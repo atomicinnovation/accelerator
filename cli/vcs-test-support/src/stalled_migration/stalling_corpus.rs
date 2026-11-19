@@ -14,7 +14,7 @@ const MIGRATION_0006: &str = "0006-canonicalise-work-item-id-and-author";
 pub const MIGRATION_0007: &str = "0007-unify-meta-corpus-frontmatter";
 
 /// Every migration migrate's registry holds, in the order it applies them.
-pub const MIGRATIONS: [&str; 11] = [
+pub const MIGRATIONS: [&str; 12] = [
     "0001-rename-tickets-to-work",
     "0002-rename-work-items-with-project-prefix",
     "0003-relocate-accelerator-state",
@@ -26,6 +26,7 @@ pub const MIGRATIONS: [&str; 11] = [
     "0009-split-work-key-from-tracker-scope-key",
     "0010-strip-research-title-prefix",
     "0011-ignore-machine-local-sync-state",
+    "0012-backfill-work-item-tags",
 ];
 
 pub const OWNED_NOTE: &str = "meta/research/codebase/2026-01-01-one.md";
