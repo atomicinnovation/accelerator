@@ -12,7 +12,6 @@ use vcs_test_support::stalled_migration::stalling_corpus::mark_applied;
 use vcs_test_support::stalled_migration::stalling_corpus::migrate_command;
 use vcs_test_support::stalled_migration::stalling_corpus::migrations_before;
 use vcs_test_support::stalled_migration::stalling_corpus::work_item;
-use vcs_test_support::stalled_migration::stalling_corpus::MIGRATIONS;
 pub use vcs_test_support::stalled_migration::stalling_corpus::MIGRATION_0007;
 
 pub type TestError = Box<dyn std::error::Error>;
@@ -66,7 +65,26 @@ pub fn run(
 }
 
 pub fn mark_all_migrations_applied(root: &Path) -> Result<(), TestError> {
-    Ok(mark_applied(root, &MIGRATIONS)?)
+    mark_registered_migrations_applied(root, |_| true)
+}
+
+pub fn mark_all_migrations_applied_except(
+    root: &Path,
+    pending: &str,
+) -> Result<(), TestError> {
+    mark_registered_migrations_applied(root, |id| id != pending)
+}
+
+fn mark_registered_migrations_applied(
+    root: &Path,
+    applied: impl Fn(&str) -> bool,
+) -> Result<(), TestError> {
+    let migrations: Vec<&str> = migrate::registry::registry()
+        .iter()
+        .map(migrate::registry::MigrationEntry::id)
+        .filter(|id| applied(id))
+        .collect();
+    Ok(mark_applied(root, &migrations)?)
 }
 
 pub fn mark_migrations_before_0007_applied(
