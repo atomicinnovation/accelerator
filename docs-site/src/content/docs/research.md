@@ -605,9 +605,9 @@ and `research-topic`'s `allowed-tools` covers all of them:
 
 - `Bash(accelerator research fetch *)` covers the fetch. The academic
   profiles search and look up through it, and `web-profile` uses it for
-  `fetch web metadata`. Any other skill that injects any profile must grant
-  the same rule, and a contract test enforces this for skills in this
-  repository.
+  `fetch web metadata` and `fetch doi metadata`. Any other skill that
+  injects any profile must grant the same rule, and a contract test
+  enforces this for skills in this repository.
 - `Bash(accelerator research topic node *)` covers the node query.
 - `Bash(accelerator config template *)` covers both template commands.
 
@@ -1228,6 +1228,10 @@ block: a nested `key: value` list directly under its line.
   record or page it cites, unchanged and in emitted order, and writes a
   block from nothing else. The composer and `synthesise` cite each source
   once, so a merged entry's block carries every key its citations carry.
+- **Sources cited by DOI.** For a web source cited by DOI, the block holds
+  the `web metadata` entries, then the `doi metadata` entries. `publisher`
+  comes from `doi metadata`. Every key `doi metadata` records ranks after
+  every key `web metadata` records, so the emitted order is the table order.
 - **Shape.** Keys are lowercase `snake_case`, values are single-line, and a
   key with no value is omitted. `url`, title and venue stay on the entry
   line and never appear in the block.
@@ -1248,7 +1252,7 @@ block: a nested `key: value` list directly under its line.
 | `accessed`         | date            | The UTC date of the CLI call the map came from                              |
 | `type`             | bibliographic   |                                                                             |
 | `authors`          | bibliographic   |                                                                             |
-| `publisher`        | bibliographic   |                                                                             |
+| `publisher`        | bibliographic   | The name Crossref holds, runs of whitespace collapsed                       |
 | `volume`           | bibliographic   |                                                                             |
 | `issue`            | bibliographic   |                                                                             |
 | `pages`            | bibliographic   |                                                                             |
