@@ -6000,6 +6000,7 @@ dependencies = [
 name = "work-adapters"
 version = "1.24.0-pre.122"
 dependencies = [
+ "adf",
  "config",
  "corpus",
  "corpus-adapters",
