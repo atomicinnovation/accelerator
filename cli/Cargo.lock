@@ -5347,6 +5347,7 @@ dependencies = [
 name = "tracker-test-support"
 version = "1.24.0-pre.122"
 dependencies = [
+ "document",
  "markdown",
  "tracker",
 ]
