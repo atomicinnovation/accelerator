@@ -19,6 +19,7 @@ use crate::sync::baseline;
 use crate::sync::baseline_digester::BaselineDigester;
 use crate::sync::baseline_store::BaselineStore;
 use crate::sync::digest;
+use crate::sync::rewrite_mark::MarkChange;
 
 #[derive(Debug)]
 pub enum RealignError {
@@ -117,7 +118,7 @@ fn realign_one_baseline(
         if let Some(realigned_entry) =
             realigned_entry(entry, original, &new_content, digester)
         {
-            store.set(id, realigned_entry)?;
+            store.record(id, realigned_entry, MarkChange::Keep)?;
             realigned += 1;
         }
     }
