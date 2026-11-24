@@ -3345,6 +3345,7 @@ name = "markdown"
 version = "1.24.0-pre.122"
 dependencies = [
  "document",
+ "icu_properties",
  "pulldown-cmark",
 ]
 
