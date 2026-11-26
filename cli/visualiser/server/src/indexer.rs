@@ -1675,7 +1675,7 @@ impl DocumentIdClaims {
 }
 
 /// The name a document's path gives it, which no other document of its type
-/// has: a nested manifest's directory, a draft's place among the drafts, or
+/// has: a set's directory, a draft's place among the drafts, or
 /// the filename stem.
 fn document_id_from_path(kind: DocTypeKey, path: &Path) -> String {
     let name_of = |path: Option<&Path>| {
