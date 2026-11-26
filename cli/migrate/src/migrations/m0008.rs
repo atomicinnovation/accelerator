@@ -99,7 +99,7 @@ fn enumerate(
     ctx: &dyn MigrationContext,
 ) -> Result<Vec<(PathBuf, FileKind)>, MigrationError> {
     let mut meta = BTreeMap::new();
-    for dir in ctx.doc_type_dirs() {
+    for dir in ctx.doc_type_dirs()? {
         let is_work_dir = dir.doc_type == "work-item";
         for file in ctx.list_md_files(&dir.dir)? {
             *meta.entry(file).or_insert(false) |= is_work_dir;
@@ -308,11 +308,11 @@ mod tests {
     }
 
     impl MigrationContext for TestCtx {
-        fn doc_type_dirs(&self) -> Vec<DocTypeDir> {
-            self.dirs.clone()
+        fn doc_type_dirs(&self) -> Result<Vec<DocTypeDir>, MigrationError> {
+            Ok(self.dirs.clone())
         }
-        fn corpus_index(&self) -> &dyn CorpusIndex {
-            &self.index
+        fn corpus_index(&self) -> Result<&dyn CorpusIndex, MigrationError> {
+            Ok(&self.index)
         }
         fn root(&self) -> &Path {
             &self.root
