@@ -73,7 +73,7 @@ fn configured_work_dir(
     let refused = |reason: &dyn std::fmt::Display| {
         MigrationError::new(format!("0012: {reason}"))
     };
-    ctx.try_doc_type_dirs()
+    ctx.doc_type_dirs()
         .map_err(|cause| refused(&cause))?
         .into_iter()
         .find(|resolved| resolved.doc_type == "work-item")
@@ -471,24 +471,24 @@ mod tests {
     }
 
     impl MigrationContext for Context {
-        fn doc_type_dirs(&self) -> Vec<DocTypeDir> {
-            self.work
-                .iter()
-                .map(|work| DocTypeDir {
-                    doc_type: "work-item".to_owned(),
-                    dir: self.path(work),
-                })
-                .collect()
+        fn doc_type_dirs(&self) -> Result<Vec<DocTypeDir>, MigrationError> {
+            self.doc_type_refusal.clone().map_or_else(
+                || {
+                    Ok(self
+                        .work
+                        .iter()
+                        .map(|work| DocTypeDir {
+                            doc_type: "work-item".to_owned(),
+                            dir: self.path(work),
+                        })
+                        .collect())
+                },
+                Err,
+            )
         }
 
-        fn try_doc_type_dirs(&self) -> Result<Vec<DocTypeDir>, MigrationError> {
-            self.doc_type_refusal
-                .clone()
-                .map_or_else(|| Ok(self.doc_type_dirs()), Err)
-        }
-
-        fn corpus_index(&self) -> &dyn CorpusIndex {
-            &NoIndex
+        fn corpus_index(&self) -> Result<&dyn CorpusIndex, MigrationError> {
+            Ok(&NoIndex)
         }
 
         fn root(&self) -> &Path {
