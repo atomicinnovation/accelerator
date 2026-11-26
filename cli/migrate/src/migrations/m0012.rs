@@ -471,6 +471,11 @@ mod tests {
     }
 
     impl MigrationContext for Context {
+        fn doc_types(&self) -> &corpus::DocTypeCatalogue {
+            static BUILT_IN: std::sync::LazyLock<corpus::DocTypeCatalogue> =
+                std::sync::LazyLock::new(corpus::DocTypeCatalogue::built_in);
+            &BUILT_IN
+        }
         fn doc_type_dirs(&self) -> Result<Vec<DocTypeDir>, MigrationError> {
             self.doc_type_refusal.clone().map_or_else(
                 || {
