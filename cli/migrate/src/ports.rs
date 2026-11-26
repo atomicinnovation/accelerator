@@ -9,6 +9,8 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use corpus::DocTypeCatalogue;
+
 use crate::interactive::Decision;
 use crate::interactive::Transformation;
 use crate::run_base::RunBase;
@@ -115,6 +117,9 @@ pub trait MigrationContext {
             "doc_type_dirs is not implemented by this context",
         ))
     }
+
+    /// The doc types the running build declares.
+    fn doc_types(&self) -> &DocTypeCatalogue;
 
     /// # Errors
     /// [`MigrationError`] when the doc type directories it indexes cannot be
