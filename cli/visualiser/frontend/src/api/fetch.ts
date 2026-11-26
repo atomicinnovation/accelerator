@@ -128,6 +128,8 @@ type WireIndexEntry = Omit<
   | "workItemKey"
   | "documentId"
   | "frontmatterId"
+  | "setId"
+  | "setRelativePath"
 > & {
   completeness?: IndexEntry["completeness"];
   linkedCount?: number;
@@ -135,6 +137,8 @@ type WireIndexEntry = Omit<
   workItemKey?: string | null;
   documentId?: string;
   frontmatterId?: string | null;
+  setId?: string | null;
+  setRelativePath?: string | null;
 };
 
 /** Normalises an `IndexEntry` shape from the wire. Servers older than the
@@ -150,6 +154,8 @@ function normaliseEntry(raw: WireIndexEntry): IndexEntry {
     workItemKey: raw.workItemKey ?? null,
     documentId: raw.documentId ?? legacyDocumentIdOf(raw.relPath),
     frontmatterId: raw.frontmatterId ?? null,
+    setId: raw.setId ?? null,
+    setRelativePath: raw.setRelativePath ?? null,
   };
 }
 
@@ -270,26 +276,35 @@ export interface SearchResult {
   workItemId: string | null;
   relPath: string;
   mtimeMs: number;
+  setId: string | null;
+  setRelativePath: string | null;
 }
 
 type WireSearchResult = Omit<
   SearchResult,
-  "documentId" | "workItemId" | "relPath"
+  "documentId" | "workItemId" | "relPath" | "setId" | "setRelativePath"
 > & {
   documentId?: string;
   workItemId?: string | null;
   relPath?: string;
+  setId?: string | null;
+  setRelativePath?: string | null;
 };
 
 /** A server that predates ids sends neither `documentId` nor `relPath`, so its rows
  *  are addressed by their slug, which the library still resolves. */
 function normaliseSearchResult(raw: WireSearchResult): SearchResult {
   const workItemId = raw.workItemId ?? null;
+  const set = {
+    setId: raw.setId ?? null,
+    setRelativePath: raw.setRelativePath ?? null,
+  };
   if (raw.relPath === undefined) {
-    return { ...raw, documentId: raw.slug, workItemId, relPath: "" };
+    return { ...raw, ...set, documentId: raw.slug, workItemId, relPath: "" };
   }
   return {
     ...raw,
+    ...set,
     workItemId,
     documentId: raw.documentId ?? legacyDocumentIdOf(raw.relPath),
     relPath: raw.relPath,
