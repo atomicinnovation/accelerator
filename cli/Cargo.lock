@@ -66,6 +66,7 @@ dependencies = [
  "config-adapters",
  "corpus",
  "corpus-adapters",
+ "declarations",
  "document",
  "kernel",
  "serde_json",
@@ -129,6 +130,7 @@ dependencies = [
  "config-adapters",
  "corpus",
  "corpus-adapters",
+ "declarations",
  "http-test-support",
  "kernel",
  "network",
@@ -931,6 +933,7 @@ version = "1.24.0-pre.122"
 dependencies = [
  "cli-test-support",
  "corpus",
+ "declarations",
  "document",
  "kernel",
  "serde_json",
