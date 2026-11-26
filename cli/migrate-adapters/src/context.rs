@@ -82,14 +82,16 @@ impl<'a> FileMigrationContext<'a> {
     /// The `corpus::linkage`-shaped doc-type table: every configured
     /// doc-type directory, keyed by its [`DocTypeKey`] rather than its bare
     /// linkage-type-name string.
-    fn linkage_table(&self) -> Vec<(DocTypeKey, PathBuf)> {
-        MigrationContext::doc_type_dirs(self)
+    fn linkage_table(
+        &self,
+    ) -> Result<Vec<(DocTypeKey, PathBuf)>, MigrationError> {
+        Ok(MigrationContext::doc_type_dirs(self)?
             .into_iter()
             .filter_map(|dir| {
                 DocTypeKey::from_linkage_type_name(&dir.doc_type)
                     .map(|key| (key, dir.dir))
             })
-            .collect()
+            .collect())
     }
 
     fn read_bytes(
@@ -111,11 +113,7 @@ impl<'a> FileMigrationContext<'a> {
 }
 
 impl MigrationContext for FileMigrationContext<'_> {
-    fn doc_type_dirs(&self) -> Vec<DocTypeDir> {
-        self.try_doc_type_dirs().unwrap_or_default()
-    }
-
-    fn try_doc_type_dirs(&self) -> Result<Vec<DocTypeDir>, MigrationError> {
+    fn doc_type_dirs(&self) -> Result<Vec<DocTypeDir>, MigrationError> {
         let dirs = config::paths::doc_type_dirs(self.capabilities.config)
             .map_err(|error| MigrationError::new(error.to_string()))?;
         Ok(dirs
@@ -127,14 +125,16 @@ impl MigrationContext for FileMigrationContext<'_> {
             .collect())
     }
 
-    fn corpus_index(&self) -> &dyn CorpusIndex {
-        self.index.get_or_init(|| {
-            FileCorpusIndex::build(
-                &self.linkage_table(),
-                self.capabilities.walker,
-                &migrate::legacy_ids::LegacyNumericIds,
-            )
-        })
+    fn corpus_index(&self) -> Result<&dyn CorpusIndex, MigrationError> {
+        if let Some(index) = self.index.get() {
+            return Ok(index);
+        }
+        let built = FileCorpusIndex::build(
+            &self.linkage_table()?,
+            self.capabilities.walker,
+            &migrate::legacy_ids::LegacyNumericIds,
+        );
+        Ok(self.index.get_or_init(|| built))
     }
 
     fn write(&self, path: &Path, content: &str) -> Result<(), MigrationError> {
@@ -300,7 +300,7 @@ impl MigrationContext for FileMigrationContext<'_> {
         &self,
         files: &[PathBuf],
     ) -> Result<(), MigrationError> {
-        let table = self.linkage_table();
+        let table = self.linkage_table()?;
         let Capabilities {
             walker,
             reader,

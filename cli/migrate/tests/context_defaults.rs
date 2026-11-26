@@ -4,7 +4,6 @@
 use std::path::Path;
 
 use migrate::ports::CorpusIndex;
-use migrate::ports::DocTypeDir;
 use migrate::ports::MigrationContext;
 use migrate::ports::MigrationError;
 
@@ -19,12 +18,8 @@ impl CorpusIndex for NoIndex {
 }
 
 impl MigrationContext for MinimalContext {
-    fn doc_type_dirs(&self) -> Vec<DocTypeDir> {
-        Vec::new()
-    }
-
-    fn corpus_index(&self) -> &dyn CorpusIndex {
-        &NoIndex
+    fn corpus_index(&self) -> Result<&dyn CorpusIndex, MigrationError> {
+        Ok(&NoIndex)
     }
 
     fn write(
@@ -44,9 +39,9 @@ fn a_lossy_read_defaults_to_a_missing_file() {
 #[test]
 fn a_strict_doc_type_lookup_refuses_rather_than_resolving_none() {
     assert_eq!(
-        MinimalContext.try_doc_type_dirs(),
+        MinimalContext.doc_type_dirs(),
         Err(MigrationError::new(
-            "try_doc_type_dirs is not implemented by this context"
+            "doc_type_dirs is not implemented by this context"
         ))
     );
 }
