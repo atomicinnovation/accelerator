@@ -106,6 +106,7 @@ dependencies = [
  "config-adapters",
  "corpus",
  "corpus-adapters",
+ "declarations",
  "jira-client",
  "kernel",
  "linear-client",
