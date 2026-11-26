@@ -19,9 +19,12 @@ impl CorpusIndex for NoIndex {
 
 impl MigrationContext for MinimalContext {
     fn doc_types(&self) -> &corpus::DocTypeCatalogue {
-        static BUILT_IN: std::sync::LazyLock<corpus::DocTypeCatalogue> =
-            std::sync::LazyLock::new(corpus::DocTypeCatalogue::built_in);
-        &BUILT_IN
+        static ASSEMBLED: std::sync::LazyLock<
+            std::sync::Arc<corpus::DocTypeCatalogue>,
+        > = std::sync::LazyLock::new(|| {
+            declarations::catalogue().unwrap_or_default()
+        });
+        &ASSEMBLED
     }
     fn corpus_index(&self) -> Result<&dyn CorpusIndex, MigrationError> {
         Ok(&NoIndex)
