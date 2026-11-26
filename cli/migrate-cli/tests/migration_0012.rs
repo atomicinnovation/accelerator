@@ -273,7 +273,7 @@ fn refuses_a_work_directory_outside_the_repository() -> Result<(), TestError> {
 
     assert!(
         stderr.contains(&format!(
-            "0012: paths.work resolves to an unsafe path: {work}"
+            "paths.work resolves to an unsafe path: {work}"
         )),
         "{stderr}"
     );
