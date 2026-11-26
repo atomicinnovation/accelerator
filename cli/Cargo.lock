@@ -4228,6 +4228,7 @@ dependencies = [
 name = "research"
 version = "1.24.0-pre.126"
 dependencies = [
+ "corpus",
  "network",
  "research-declarations",
 ]
