@@ -30,7 +30,7 @@ async fn state_over(root: &Path, plans: &[(&str, &str)]) -> Arc<AppState> {
 fn record_edit_of(state: &AppState, path: &str) {
     state.activity_feed.push(ActivityEvent {
         action: ActionKind::Edited,
-        doc_type: DocTypeKey::Plans,
+        doc_type: DocTypeKey::PLANS,
         path: path.to_owned(),
         timestamp: chrono::Utc::now(),
     });
