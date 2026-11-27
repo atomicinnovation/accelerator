@@ -792,6 +792,14 @@
   your consent, asked once, it commits each concept as its tests go green,
   naming the decisions in a `Decisions:` trailer, and otherwise once per
   phase. It never amends, squashes or rebases.
+- **`GET /api/sets/{type}/{setId}` serves a set whole.** The visualiser
+  returns a topic research set or design inventory's root and every member in
+  one response: each document's set-relative path, title, frontmatter and
+  etag, and each asset's set-relative path, size and modification time, in
+  set-relative path order, with no document bodies. A set is named by its
+  root's frontmatter `id`, or else its directory's name; when two sets share
+  an `id`, the lexically first directory is served. An unknown doc type is a
+  400, and a type that is not a set type, or an unknown set, a 404.
 
 ### Changed
 
