@@ -1079,6 +1079,7 @@ impl Indexer {
             }
             records.push(entry);
         }
+        give_shared_set_ids_way_to_set_directories(&mut records, &mut assets);
         Ok(BuiltIndex {
             records,
             assets,
@@ -1528,7 +1529,6 @@ impl Indexer {
         self.entries.read().await.values().cloned().collect()
     }
 
-    /// When two sets share an id, the lexically first directory holds it.
     pub async fn set_root(
         &self,
         kind: DocTypeKey,
@@ -2485,6 +2485,57 @@ fn filename_stem_of(path: &Path) -> String {
     filename
         .strip_suffix(".md")
         .map_or_else(|| filename.clone(), str::to_owned)
+}
+
+fn give_shared_set_ids_way_to_set_directories(
+    records: &mut [IndexEntry],
+    assets: &mut [AssetRecord],
+) {
+    let mut holders: HashMap<(DocTypeKey, String), usize> = HashMap::new();
+    for root in records.iter().filter(|entry| entry.is_set_root()) {
+        if let Some(id) = &root.frontmatter_id {
+            *holders.entry((root.r#type, id.clone())).or_insert(0) += 1;
+        }
+    }
+    let renamed: HashMap<PathBuf, Arc<SetContext>> = records
+        .iter()
+        .filter(|entry| entry.is_set_root())
+        .filter(|root| {
+            root.frontmatter_id.as_ref().is_some_and(|id| {
+                holders.get(&(root.r#type, id.clone())) > Some(&1)
+            })
+        })
+        .filter_map(|root| {
+            let context = &root.set_placement()?.context;
+            let directory_name = set_directory_of(root)?;
+            Some((
+                context.set_directory.clone(),
+                Arc::new(SetContext {
+                    set_id: directory_name,
+                    ..SetContext::clone(context)
+                }),
+            ))
+        })
+        .collect();
+    let placements = records
+        .iter_mut()
+        .filter_map(|entry| entry.set.as_mut().map(|set| &mut set.placement))
+        .chain(assets.iter_mut().map(|asset| &mut asset.placement));
+    for placement in placements {
+        if let Some(context) = renamed.get(&placement.context.set_directory) {
+            placement.context = context.clone();
+        }
+    }
+}
+
+fn set_directory_of(entry: &IndexEntry) -> Option<String> {
+    entry
+        .set_placement()?
+        .context
+        .set_directory
+        .file_name()?
+        .to_str()
+        .map(str::to_owned)
 }
 
 fn raw_frontmatter_id(state: &FrontmatterState) -> Option<&str> {
