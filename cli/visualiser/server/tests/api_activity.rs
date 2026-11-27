@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use accelerator_visualiser::activity::Activity;
 use accelerator_visualiser::activity_feed::ActivityEvent;
+use accelerator_visualiser::indexer::{ChangeSink, IndexDiff};
 use accelerator_visualiser::server::{build_router, AppState};
 use accelerator_visualiser::sse_hub::ActionKind;
 use axum::body::Body;
@@ -67,6 +68,22 @@ async fn a_row_carries_its_documents_id() {
     assert_eq!(document_ids_in_the_feed(&state).await, ["identified-plan"]);
 }
 
+struct Unheard;
+
+impl ChangeSink for Unheard {
+    fn changed<'a>(
+        &'a self,
+        _diff: &'a IndexDiff,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>>
+    {
+        Box::pin(async {})
+    }
+}
+
+async fn rescan_unheard(state: &AppState) {
+    state.indexer.rescan_with_diff(&Unheard).await.unwrap();
+}
+
 #[tokio::test]
 async fn every_row_of_a_deleted_document_carries_no_id() {
     let tmp = tempfile::tempdir().unwrap();
@@ -75,7 +92,7 @@ async fn every_row_of_a_deleted_document_carries_no_id() {
     record_edit_of(&state, PLAN);
 
     std::fs::remove_file(tmp.path().join(PLAN)).unwrap();
-    state.indexer.rescan().await.unwrap();
+    rescan_unheard(&state).await;
 
     assert_eq!(
         document_ids_in_the_feed(&state).await,
@@ -90,7 +107,7 @@ async fn an_earlier_row_follows_an_id_that_has_since_changed() {
     record_edit_of(&state, PLAN);
 
     std::fs::write(tmp.path().join(COPY), IDENTIFIED).unwrap();
-    state.indexer.rescan().await.unwrap();
+    rescan_unheard(&state).await;
 
     assert_eq!(
         document_ids_in_the_feed(&state).await,
