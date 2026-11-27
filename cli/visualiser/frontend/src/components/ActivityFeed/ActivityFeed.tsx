@@ -37,7 +37,6 @@ async function refetchActivity(queryClient: QueryClient): Promise<void> {
   await queryClient.cancelQueries({ queryKey });
   await queryClient.invalidateQueries({ queryKey });
 }
-
 function ActivityRowContent({
   row,
   label,

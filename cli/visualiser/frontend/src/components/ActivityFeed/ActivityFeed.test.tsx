@@ -173,6 +173,29 @@ describe("ActivityFeed", () => {
     await screen.findByText(/0001-mine\.md/);
   });
 
+  it("shows one row for a set whose members changed, as the server rolls them up", async () => {
+    const root = "meta/research/topics/s/manifest.md";
+    const { getListener } = mountWith({ initial: [] });
+    await screen.findByTestId("activity-empty");
+    vi.mocked(fetchModule.fetchActivity).mockResolvedValue([
+      makeEvent({ docType: "topic-research", path: root }),
+    ]);
+
+    act(() => {
+      for (const member of ["brief.md", "outline.md", "findings/01-a.md"]) {
+        getListener()!(
+          makeSseEvent({
+            docType: "topic-research",
+            path: `meta/research/topics/s/${member}`,
+          }),
+        );
+      }
+    });
+
+    await screen.findByText(/manifest\.md/);
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.queryByText(/brief\.md/)).toBeNull();
+  });
   it("shows LIVE badge when connectionState is open", async () => {
     mountWith({ initial: [makeEvent()] });
     await screen.findByText(/foo\.md/);
