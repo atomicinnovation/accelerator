@@ -422,10 +422,11 @@ async fn undotted_entries_of(
         if name.starts_with('.') {
             continue;
         }
-        let metadata = tokio::fs::symlink_metadata(entry.path())
-            .await
-            .map_err(io_error)?;
-        entries.push((name, metadata));
+        match tokio::fs::symlink_metadata(entry.path()).await {
+            Ok(metadata) => entries.push((name, metadata)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(source) => return Err(io_error(source)),
+        }
     }
     Ok(entries)
 }
@@ -518,7 +519,14 @@ impl FileDriver for LocalFileDriver {
         Box::pin(async move {
             let mut sets = Vec::new();
             for directory in set_directories_in(&root, matcher.root()).await? {
-                sets.push(self.set_listing(matcher, directory).await?);
+                match self.set_listing(matcher, directory.clone()).await {
+                    Ok(set) => sets.push(set),
+                    Err(error) => tracing::warn!(
+                        directory = %directory.display(),
+                        error = %error,
+                        "leaving out a set that could not be listed"
+                    ),
+                }
             }
             sets.sort_by(|a, b| a.directory.cmp(&b.directory));
             Ok(sets)
@@ -1112,6 +1120,36 @@ mod tests {
             .map(|asset| asset.set_relative_path.as_str())
             .collect();
         assert_eq!(assets, vec!["screenshots/kept.png"]);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_set_that_cannot_be_listed_is_left_out_of_the_others() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(tmp.path()).unwrap();
+        write_files(
+            &root,
+            &["a/manifest.md", "b/manifest.md", "b/findings/01-a.md"],
+        );
+        let unreadable = root.join("b/findings");
+        std::fs::set_permissions(
+            &unreadable,
+            std::fs::Permissions::from_mode(0o000),
+        )
+        .unwrap();
+        let driver = set_driver("research_topics", &root);
+
+        let sets = driver.list_sets(DocTypeKey::TOPIC_RESEARCH).await;
+
+        std::fs::set_permissions(
+            &unreadable,
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+        let directories: Vec<PathBuf> =
+            sets.unwrap().into_iter().map(|set| set.directory).collect();
+        assert_eq!(directories, vec![root.join("a")]);
     }
 
     #[cfg(unix)]
