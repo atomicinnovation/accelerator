@@ -393,6 +393,21 @@ impl IndexEntry {
         self.set.as_ref().map(|set| &set.placement)
     }
 
+    fn has_same_content_as(&self, other: &Self) -> bool {
+        self.etag == other.etag
+            && self.frontmatter_state == other.frontmatter_state
+    }
+
+    /// The cluster facts are back-filled only after a change, so an entry
+    /// read afresh from unchanged content takes them from its predecessor.
+    fn keep_cluster_facts_of(&mut self, previous: &Self) {
+        if self.has_same_content_as(previous) {
+            self.completeness.clone_from(&previous.completeness);
+            self.cluster_key.clone_from(&previous.cluster_key);
+            self.linked_count = previous.linked_count;
+        }
+    }
+
     fn set_role(&self) -> Option<SetDocumentRole> {
         self.set.as_ref().map(|set| set.role)
     }
@@ -459,10 +474,7 @@ impl IndexDiff {
                 after.0,
                 |entry| &entry.path,
                 IndexEntry::set_placement,
-                |was, now| {
-                    was.etag == now.etag
-                        && was.frontmatter_state == now.frontmatter_state
-                },
+                IndexEntry::has_same_content_as,
             ),
             assets: changes_between(
                 before.1,
@@ -1150,6 +1162,11 @@ impl Indexer {
             .collect();
         publish_document_ids(&mut entries);
         let mut entries_w = self.entries.write().await;
+        for (path, entry) in &mut entries {
+            if let Some(previous) = entries_w.get(path) {
+                entry.keep_cluster_facts_of(previous);
+            }
+        }
         let mut work_item_w = self.work_item_by_identity_key.write().await;
         let mut addresses_w = self.documents_by_address.write().await;
         let mut reviews_w = self.reviews_by_target.write().await;
@@ -3213,6 +3230,44 @@ mod identity_join_tests {
         assert_eq!(
             cluster_keys(&idx, tmp.path(), &[PP_0500.0, plan.0]).await,
             vec![Some("PP-0500".to_owned()), Some("PP-0500".to_owned())]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_rescan_that_changes_nothing_keeps_each_entrys_cluster_facts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let plan = (
+            "meta/plans/2026-01-01-x.md",
+            "---\ntitle: P\nparent: \"work-item:pp-0500\"\n---\n",
+        );
+        let idx = index_under(
+            tmp.path(),
+            "{key}-{number:04d}",
+            Some("PP"),
+            &[PP_0500, plan],
+        )
+        .await;
+        crate::clusters::recompute_clusters(&idx, &RwLock::new(Vec::new()))
+            .await;
+        let clustered = entry_at(&idx, tmp.path(), plan.0).await;
+
+        idx.rescan_with_diff(&RecordingSink::default())
+            .await
+            .unwrap();
+
+        let rescanned = entry_at(&idx, tmp.path(), plan.0).await;
+        assert!(clustered.completeness.is_some());
+        assert_eq!(
+            (
+                rescanned.completeness,
+                rescanned.cluster_key,
+                rescanned.linked_count
+            ),
+            (
+                clustered.completeness,
+                clustered.cluster_key,
+                clustered.linked_count
+            )
         );
     }
 

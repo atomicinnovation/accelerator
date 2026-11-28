@@ -9,7 +9,7 @@ use corpus::cluster::ClusterEntry;
 use corpus::DocTypeKey;
 use tokio::sync::RwLock;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Completeness {
     pub has_work_item: bool,
