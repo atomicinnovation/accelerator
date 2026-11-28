@@ -1177,6 +1177,26 @@ mod set_watch_tests {
         activity_feed: Arc<ActivityRingBuffer>,
     }
 
+    fn canonical_doc_paths(root: &Path) -> HashMap<String, PathBuf> {
+        DIRS.iter()
+            .map(|(key, dir)| {
+                std::fs::create_dir_all(root.join(dir)).unwrap();
+                ((*key).to_owned(), root.join(dir))
+            })
+            .collect()
+    }
+
+    #[cfg(unix)]
+    fn doc_paths_with_inventories_through_a_link(
+        root: &Path,
+    ) -> HashMap<String, PathBuf> {
+        let mut doc_paths = canonical_doc_paths(root);
+        let link = root.join("linked-inventories");
+        std::os::unix::fs::symlink(root.join(INVENTORIES), &link).unwrap();
+        doc_paths.insert("research_design_inventories".to_owned(), link);
+        doc_paths
+    }
+
     fn write_files(root: &Path, files: &[(&str, &str)]) {
         for (file, content) in files {
             let path = root.join(file);
@@ -1200,11 +1220,27 @@ mod set_watch_tests {
             debounce: Duration,
             work_items: WorkItemConfig,
         ) -> Self {
+            Self::start_scripted(
+                files,
+                debounce,
+                work_items,
+                canonical_doc_paths,
+            )
+            .await
+        }
+
+        async fn start_scripted(
+            files: &[(&str, &str)],
+            debounce: Duration,
+            work_items: WorkItemConfig,
+            doc_paths: impl FnOnce(&Path) -> HashMap<String, PathBuf>,
+        ) -> Self {
             let (sink_tx, sink_rx) = std::sync::mpsc::channel();
             let mut watch = Self::start_watching(
                 files,
                 debounce,
                 work_items,
+                doc_paths,
                 move |events| {
                     sink_tx.send(events).unwrap();
                     Ok(ScriptedWatcher)
@@ -1222,6 +1258,7 @@ mod set_watch_tests {
                 files,
                 Settings::DEFAULT.debounce,
                 WorkItemConfig::default_numeric(),
+                canonical_doc_paths,
                 os_watcher,
             )
             .await
@@ -1231,17 +1268,12 @@ mod set_watch_tests {
             files: &[(&str, &str)],
             debounce: Duration,
             work_items: WorkItemConfig,
+            doc_paths: impl FnOnce(&Path) -> HashMap<String, PathBuf>,
             open: impl FnOnce(EventSink) -> notify::Result<W> + Send + 'static,
         ) -> Self {
             let tmp = tempfile::tempdir().unwrap();
             let root = tmp.path().canonicalize().unwrap();
-            let doc_paths: HashMap<String, PathBuf> = DIRS
-                .iter()
-                .map(|(key, dir)| {
-                    std::fs::create_dir_all(root.join(dir)).unwrap();
-                    ((*key).to_owned(), root.join(dir))
-                })
-                .collect();
+            let doc_paths = doc_paths(&root);
             write_files(&root, files);
             let catalogue = crate::test_support::assembled_catalogue();
             let driver: Arc<dyn FileDriver> = Arc::new(LocalFileDriver::new(
@@ -1492,6 +1524,29 @@ mod set_watch_tests {
         watch.delete(&shot);
         assert_eq!(watch.next().await, change(ActionKind::Deleted, &shot));
         watch.assert_quiet().await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_asset_reported_at_its_canonical_path_through_a_linked_doc_root_is_one_rescan(
+    ) {
+        let mut watch = SetWatch::start_scripted(
+            &[
+                (&inventory("inventory.md"), MANIFEST),
+                (&inventory("screenshots/a.png"), "a"),
+            ],
+            fast(),
+            WorkItemConfig::default_numeric(),
+            doc_paths_with_inventories_through_a_link,
+        )
+        .await;
+
+        let shot = inventory("screenshots/b.png");
+        watch.put(&shot, "b");
+
+        assert_eq!(watch.next().await, change(ActionKind::Created, &shot));
+        watch.assert_quiet().await;
+        assert_eq!(watch.rescans(), 1);
     }
 
     #[tokio::test]
