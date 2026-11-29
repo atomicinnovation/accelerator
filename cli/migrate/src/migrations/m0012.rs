@@ -45,10 +45,8 @@ impl Migration for Migration0012 {
         &self,
         ctx: &dyn MigrationContext,
     ) -> Result<ApplyOutcome, MigrationError> {
-        let Some(configured) = backfillable_work_dir(ctx)? else {
-            return Ok(ApplyOutcome::Applied);
-        };
-        let work_dir = ctx.root().join(&configured);
+        let work_dir = configured_work_dir(ctx)?;
+        let configured = relative_to(ctx.root(), &work_dir).display();
         if !ctx.dir_exists(&work_dir) {
             eprintln!("Warning: 0012: no work directory at {configured}");
             eprintln!("{}", summary(&configured, 0, 0));
@@ -69,39 +67,25 @@ impl Migration for Migration0012 {
     }
 }
 
-fn backfillable_work_dir(
+fn configured_work_dir(
     ctx: &dyn MigrationContext,
-) -> Result<Option<String>, MigrationError> {
-    let configured = ctx.config_value("paths.work")?.unwrap_or_default();
-    if configured.is_empty() {
-        return Err(MigrationError::new(
-            "0012: config path returned empty for 'work'",
-        ));
-    }
-    if is_dangerous_path(&configured) {
-        eprintln!(
-            "Warning: 0012: not backfilling paths.work value {configured}, \
-             which is not a plain path inside the repository; add `tags: []` \
-             by hand to each work item there that lacks it"
-        );
-        return Ok(None);
-    }
-    Ok(Some(configured))
+) -> Result<PathBuf, MigrationError> {
+    let refused = |reason: &dyn std::fmt::Display| {
+        MigrationError::new(format!("0012: {reason}"))
+    };
+    ctx.try_doc_type_dirs()
+        .map_err(|cause| refused(&cause))?
+        .into_iter()
+        .find(|resolved| resolved.doc_type == "work-item")
+        .map(|resolved| resolved.dir)
+        .ok_or_else(|| refused(&"no work-item directory is configured"))
 }
 
-fn is_dangerous_path(path: &str) -> bool {
-    path.is_empty()
-        || path == "."
-        || path == ".."
-        || path == "/"
-        || path.starts_with('/')
-        || path.ends_with("/..")
-        || path.starts_with("../")
-        || path.contains("/../")
-        || path.contains("/./")
-}
-
-fn summary(configured: &str, repaired: usize, realigned: usize) -> String {
+fn summary(
+    configured: &impl std::fmt::Display,
+    repaired: usize,
+    realigned: usize,
+) -> String {
     format!(
         "0012: added tags to {repaired} work item(s) under {configured}, \
          {realigned} sync baseline(s) realigned"
@@ -391,7 +375,6 @@ mod tests {
     use corpus::Mapping;
     use corpus::Scalar;
 
-    use super::is_dangerous_path;
     use super::untouched_note;
     use super::with_empty_tags;
     use super::without_empty_tags;
@@ -421,6 +404,7 @@ mod tests {
     struct Context {
         root: PathBuf,
         work: Option<String>,
+        doc_type_refusal: Option<MigrationError>,
         work_dir_exists: bool,
         files: RefCell<BTreeMap<PathBuf, String>>,
         not_utf8: BTreeSet<PathBuf>,
@@ -437,6 +421,7 @@ mod tests {
             Self {
                 root: PathBuf::from("/repo"),
                 work: Some("meta/work".to_owned()),
+                doc_type_refusal: None,
                 work_dir_exists: true,
                 files: RefCell::new(BTreeMap::new()),
                 not_utf8: BTreeSet::new(),
@@ -487,7 +472,19 @@ mod tests {
 
     impl MigrationContext for Context {
         fn doc_type_dirs(&self) -> Vec<DocTypeDir> {
-            Vec::new()
+            self.work
+                .iter()
+                .map(|work| DocTypeDir {
+                    doc_type: "work-item".to_owned(),
+                    dir: self.path(work),
+                })
+                .collect()
+        }
+
+        fn try_doc_type_dirs(&self) -> Result<Vec<DocTypeDir>, MigrationError> {
+            self.doc_type_refusal
+                .clone()
+                .map_or_else(|| Ok(self.doc_type_dirs()), Err)
         }
 
         fn corpus_index(&self) -> &dyn CorpusIndex {
@@ -511,13 +508,6 @@ mod tests {
                 .borrow_mut()
                 .insert(path.to_path_buf(), content.to_owned());
             Ok(())
-        }
-
-        fn config_value(
-            &self,
-            key: &str,
-        ) -> Result<Option<String>, MigrationError> {
-            Ok(self.work.clone().filter(|_| key == "paths.work"))
         }
 
         fn dir_exists(&self, path: &Path) -> bool {
@@ -718,62 +708,36 @@ mod tests {
     }
 
     #[test]
-    fn refuses_an_empty_work_path() {
+    fn refuses_an_unsafe_doc_type_path_with_its_reason() {
         let ctx = Context {
-            work: Some(String::new()),
+            doc_type_refusal: Some(MigrationError::new(
+                "paths.work resolves to an unsafe path: /abs",
+            )),
             ..Context::new()
-        };
+        }
+        .holding(FIRST, &untagged("A"));
 
         let message = failure_of(&ctx);
 
-        assert!(
-            message.contains("0012: config path returned empty for 'work'"),
-            "{message}"
+        assert_eq!(
+            message,
+            "0012: paths.work resolves to an unsafe path: /abs"
         );
+        assert!(ctx.writes.borrow().is_empty());
+        assert_eq!(*ctx.realigned.borrow(), None);
     }
 
     #[test]
-    fn refuses_an_unset_work_path() {
+    fn refuses_when_no_work_item_directory_resolves() {
         let ctx = Context {
             work: None,
             ..Context::new()
         };
 
-        let message = failure_of(&ctx);
-
-        assert!(
-            message.contains("0012: config path returned empty for 'work'"),
-            "{message}"
+        assert_eq!(
+            failure_of(&ctx),
+            "0012: no work-item directory is configured"
         );
-    }
-
-    #[test]
-    fn dangerous_work_paths_are_refused() {
-        for path in [
-            "", ".", "..", "/", "/abs", "a/..", "../b", "a/../b", "a/./b",
-        ] {
-            assert!(is_dangerous_path(path), "{path}");
-        }
-        for path in ["meta/work", "docs/work"] {
-            assert!(!is_dangerous_path(path), "{path}");
-        }
-    }
-
-    #[test]
-    fn applies_without_touching_a_work_path_outside_the_project() -> TestResult
-    {
-        let ctx = Context {
-            work: Some("../elsewhere".to_owned()),
-            ..Context::new()
-        }
-        .holding("../elsewhere/0001-x.md", &untagged("X"));
-
-        let outcome = Migration0012.apply(&ctx)?;
-
-        assert!(matches!(outcome, ApplyOutcome::Applied));
-        assert!(ctx.writes.borrow().is_empty());
-        assert_eq!(*ctx.realigned.borrow(), None);
-        Ok(())
     }
 
     #[test]

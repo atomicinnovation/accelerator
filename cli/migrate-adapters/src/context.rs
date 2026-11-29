@@ -112,16 +112,19 @@ impl<'a> FileMigrationContext<'a> {
 
 impl MigrationContext for FileMigrationContext<'_> {
     fn doc_type_dirs(&self) -> Vec<DocTypeDir> {
-        config::paths::doc_type_dirs(self.capabilities.config)
-            .map(|dirs| {
-                dirs.into_iter()
-                    .map(|dir| DocTypeDir {
-                        doc_type: dir.doc_type.to_owned(),
-                        dir: self.root.join(dir.dir),
-                    })
-                    .collect()
+        self.try_doc_type_dirs().unwrap_or_default()
+    }
+
+    fn try_doc_type_dirs(&self) -> Result<Vec<DocTypeDir>, MigrationError> {
+        let dirs = config::paths::doc_type_dirs(self.capabilities.config)
+            .map_err(|error| MigrationError::new(error.to_string()))?;
+        Ok(dirs
+            .into_iter()
+            .map(|dir| DocTypeDir {
+                doc_type: dir.doc_type.to_owned(),
+                dir: self.root.join(dir.dir),
             })
-            .unwrap_or_default()
+            .collect())
     }
 
     fn corpus_index(&self) -> &dyn CorpusIndex {

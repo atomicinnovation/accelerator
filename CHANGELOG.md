@@ -1399,12 +1399,12 @@
   the sync baselines of the items it repairs. It leaves alone, and names
   with the fix each needs, any file that is not UTF-8, whose frontmatter
   doesn't parse, whose `tags` key is spelled unusually (such as
-  `"tags":`), or whose repair would change another value. A `paths.work`
-  outside the repository is left alone with a warning; add `tags: []` to
-  the items there by hand. Upgrade everyone who writes work items before
-  running it. `accelerator corpus frontmatter validate` reports any item
-  still without `tags` as `MISSING-BASE-FIELD`. To repair items written
-  without it afterwards, run
+  `"tags":`), or whose repair would change another value. Like the `work`
+  commands, it refuses an unsafe `paths.work` (absolute, or holding `..`)
+  and uses `meta/work` for an empty one. Upgrade everyone who writes work
+  items before running it. `accelerator corpus frontmatter validate`
+  reports any item still without `tags` as `MISSING-BASE-FIELD`. To
+  repair items written without it afterwards, run
   `accelerator migrate --unapply 0012-backfill-work-item-tags` (which
   removes 0012 from the applied ledger so it runs again), then
   `/accelerator:migrate`.

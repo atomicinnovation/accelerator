@@ -245,9 +245,14 @@ fn applies_when_the_work_path_is_a_file() -> Result<(), TestError> {
     Ok(())
 }
 
+fn failed(dir: &Path) -> Result<String, TestError> {
+    let output = run(dir)?;
+    assert_ne!(output.status.code(), Some(0), "{output:?}");
+    Ok(String::from_utf8(output.stderr)?)
+}
+
 #[test]
-fn leaves_a_work_directory_outside_the_repository_for_a_manual_fix(
-) -> Result<(), TestError> {
+fn refuses_a_work_directory_outside_the_repository() -> Result<(), TestError> {
     let dir = TempDir::new()?;
     let root = dir.path();
     let outside = TempDir::new()?;
@@ -264,20 +269,54 @@ fn leaves_a_work_directory_outside_the_repository_for_a_manual_fix(
     )?;
     already_applied_except_0012(root)?;
 
-    let stderr = succeeded(root)?;
+    let stderr = failed(root)?;
 
     assert!(
         stderr.contains(&format!(
-            "Warning: 0012: not backfilling paths.work value {work}"
+            "0012: paths.work resolves to an unsafe path: {work}"
         )),
         "{stderr}"
     );
-    assert!(
-        stderr.contains("add `tags: []` by hand to each work item"),
-        "{stderr}"
-    );
     assert_eq!(read(outside.path(), "0001-untagged.md")?, UNTAGGED);
-    assert!(applied(root)?.contains(MIGRATION));
+    assert!(!applied(root)?.contains(MIGRATION));
+    Ok(())
+}
+
+#[test]
+fn refuses_a_work_directory_symlinked_out_of_the_repository(
+) -> Result<(), TestError> {
+    let dir = TempDir::new()?;
+    let root = dir.path();
+    let outside = TempDir::new()?;
+    write(outside.path(), "0001-untagged.md", UNTAGGED)?;
+    fs::create_dir_all(root.join("meta"))?;
+    std::os::unix::fs::symlink(outside.path(), root.join("meta/work"))?;
+    already_applied_except_0012(root)?;
+
+    let stderr = failed(root)?;
+
+    assert!(stderr.contains("0012: adding tags failed:"), "{stderr}");
+    assert_eq!(read(outside.path(), "0001-untagged.md")?, UNTAGGED);
+    assert!(!applied(root)?.contains(MIGRATION));
+    Ok(())
+}
+
+#[test]
+fn an_empty_paths_work_backfills_the_default_work_directory(
+) -> Result<(), TestError> {
+    let dir = TempDir::new()?;
+    let root = dir.path();
+    write(root, "meta/work/0001-untagged.md", UNTAGGED)?;
+    write(
+        root,
+        ".accelerator/config.md",
+        "---\npaths:\n  work: \"\"\n---\n",
+    )?;
+    already_applied_except_0012(root)?;
+
+    succeeded(root)?;
+
+    assert_eq!(read(root, "meta/work/0001-untagged.md")?, UNTAGGED_REPAIRED);
     Ok(())
 }
 

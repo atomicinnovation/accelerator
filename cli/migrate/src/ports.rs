@@ -102,6 +102,17 @@ pub enum TextFile {
 /// migration mistake a context that cannot read strictly for a missing file.
 pub trait MigrationContext {
     fn doc_type_dirs(&self) -> Vec<DocTypeDir>;
+
+    /// As [`Self::doc_type_dirs`], but refusing an unsafe configured path
+    /// with the reason the `work` commands give, rather than resolving none.
+    ///
+    /// # Errors
+    /// [`MigrationError`] when a configured doc-type path is unsafe or
+    /// configuration cannot be read.
+    fn try_doc_type_dirs(&self) -> Result<Vec<DocTypeDir>, MigrationError> {
+        Ok(self.doc_type_dirs())
+    }
+
     fn corpus_index(&self) -> &dyn CorpusIndex;
 
     /// # Errors

@@ -323,6 +323,7 @@ pub fn migrate::ports::MigrationContext::remove_dir_if_empty(&self, _path: &std:
 pub fn migrate::ports::MigrationContext::remove_file(&self, _path: &std::path::Path) -> core::result::Result<(), migrate::ports::MigrationError>
 pub fn migrate::ports::MigrationContext::render_canonical(&self, _content: &str) -> core::result::Result<alloc::string::String, migrate::ports::MigrationError>
 pub fn migrate::ports::MigrationContext::root(&self) -> &std::path::Path
+pub fn migrate::ports::MigrationContext::try_doc_type_dirs(&self) -> core::result::Result<alloc::vec::Vec<migrate::ports::DocTypeDir>, migrate::ports::MigrationError>
 pub fn migrate::ports::MigrationContext::validate_frontmatter(&self, _files: &[std::path::PathBuf]) -> core::result::Result<(), migrate::ports::MigrationError>
 pub fn migrate::ports::MigrationContext::version_control(&self, _under: &std::path::Path) -> core::option::Option<migrate::ports::TrackedState>
 pub fn migrate::ports::MigrationContext::write(&self, path: &std::path::Path, content: &str) -> core::result::Result<(), migrate::ports::MigrationError>
