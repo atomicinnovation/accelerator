@@ -1,5 +1,6 @@
-//! A configuration whose doc roots overlap stops every `accelerator-migrate`
-//! run and listing before any migration is applied or listed.
+//! A configuration whose doc roots overlap still lets `accelerator-migrate`
+//! list and apply migrations, so one can repair it; a migration that needs
+//! the doc roots is refused.
 
 use std::fs;
 use std::path::Path;
@@ -65,8 +66,17 @@ fn assert_refused(output: &Output) {
     );
 }
 
+fn assert_succeeded(output: &Output) {
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 #[test]
-fn a_run_over_overlapping_doc_roots_applies_and_records_nothing(
+fn a_run_over_overlapping_doc_roots_stops_at_the_first_migration_needing_them(
 ) -> Result<(), TestError> {
     let dir = overlapping_project()?;
 
@@ -75,29 +85,34 @@ fn a_run_over_overlapping_doc_roots_applies_and_records_nothing(
     assert_refused(&output);
     let ledger =
         fs::read_to_string(dir.path().join(LEDGER)).unwrap_or_default();
-    assert_eq!(ledger, "");
-    assert!(!String::from_utf8_lossy(&output.stdout).contains("Applied"));
+    assert_eq!(
+        ledger.lines().last(),
+        Some("0006-canonicalise-work-item-id-and-author")
+    );
     Ok(())
 }
 
 #[test]
-fn a_listing_over_overlapping_doc_roots_is_refused() -> Result<(), TestError> {
+fn a_listing_over_overlapping_doc_roots_is_refused_by_the_migration_needing_them(
+) -> Result<(), TestError> {
     let dir = overlapping_project()?;
 
     let output = migrate(dir.path(), &["--list"])?;
 
     assert_refused(&output);
+    assert!(String::from_utf8_lossy(&output.stderr)
+        .contains("[0007-unify-meta-corpus-frontmatter]"));
     Ok(())
 }
 
 #[test]
-fn an_up_to_date_run_over_overlapping_doc_roots_is_refused(
+fn an_up_to_date_run_over_overlapping_doc_roots_succeeds(
 ) -> Result<(), TestError> {
     let dir = fully_applied_overlapping_project()?;
 
     let output = migrate(dir.path(), &[])?;
 
-    assert_refused(&output);
+    assert_succeeded(&output);
     assert_eq!(
         fs::read_to_string(dir.path().join(LEDGER))?,
         EVERY_MIGRATION
@@ -106,12 +121,12 @@ fn an_up_to_date_run_over_overlapping_doc_roots_is_refused(
 }
 
 #[test]
-fn a_listing_with_no_interactive_migration_pending_is_refused(
+fn an_up_to_date_listing_over_overlapping_doc_roots_succeeds(
 ) -> Result<(), TestError> {
     let dir = fully_applied_overlapping_project()?;
 
     let output = migrate(dir.path(), &["--list"])?;
 
-    assert_refused(&output);
+    assert_succeeded(&output);
     Ok(())
 }

@@ -142,8 +142,8 @@ fn a_repo_with_no_research_codebase_directory_still_records_applied(
 }
 
 #[test]
-fn a_dangerous_research_codebase_value_refuses_the_run() -> Result<(), TestError>
-{
+fn a_dangerous_research_codebase_value_is_refused_not_walked(
+) -> Result<(), TestError> {
     let dir = TempDir::new()?;
     let root = dir.path();
     write(
@@ -154,15 +154,15 @@ fn a_dangerous_research_codebase_value_refuses_the_run() -> Result<(), TestError
     already_applied_except_0010(root)?;
 
     let output = run(root)?;
-    assert_ne!(output.status.code(), Some(0), "{output:?}");
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
     let stderr = String::from_utf8(output.stderr)?;
     assert!(
         stderr.contains(
-            "paths.research_codebase resolves to an unsafe path: ../escape"
+            "refusing dangerous paths.research_codebase value: ../escape"
         ),
         "{stderr}"
     );
-    assert!(!applied(root)?.contains("0010-strip-research-title-prefix"));
+    assert!(applied(root)?.contains("0010-strip-research-title-prefix"));
     Ok(())
 }
 
