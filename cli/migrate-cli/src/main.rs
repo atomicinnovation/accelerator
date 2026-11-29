@@ -220,7 +220,6 @@ fn run_list(
         root,
         capabilities(&composed, &doc_types, root),
     );
-    migrate::lifecycle::ensure_doc_roots_resolve(&ctx)?;
     let records = FileCorpusStore::new(root);
     let clock = session_log_clock();
     let session_logs = FileSessionLogFactory::new(root, &records, &clock);

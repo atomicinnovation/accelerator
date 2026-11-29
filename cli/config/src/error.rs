@@ -167,11 +167,13 @@ impl Display for ConfigError {
             } => write!(
                 formatter,
                 "paths.{} ({}) overlaps paths.{} ({}); doc roots may not \
-                 equal or contain one another",
+                 equal or contain one another. Move one of them out of the \
+                 other, e.g. `accelerator config set paths.{} <dir>`",
                 container.path_key,
                 container.dir,
                 contained.path_key,
-                contained.dir
+                contained.dir,
+                container.path_key
             ),
         }
     }

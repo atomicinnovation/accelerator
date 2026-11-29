@@ -12,15 +12,16 @@
   `accelerator config paths --doc-types`, `accelerator config path` for any
   doc type's key, and the `corpus`, `work` and `research` commands. Other path
   keys still resolve, and `accelerator config set` still writes, so the
-  overlap can be fixed.
-- **`accelerator migrate` refuses doc roots the configuration resolver
-  rejects.** A run, and `accelerator migrate --list`, now stop before
-  applying or listing any migration when the doc roots overlap or a doc path
-  is unsafe (absolute, or escaping the project with `..`). An up-to-date run
-  refuses too. Migrations 0006 and 0010 used to warn and skip an unsafe path,
-  and migration 0006 used to walk two keys aliased to one directory once. A
-  migration that writes such a configuration stops the run and is not
-  recorded as applied.
+  overlap can be fixed: the refusal names the command to move one root out of
+  the other.
+- **`accelerator migrate` refuses migrations that need doc roots the
+  configuration resolver rejects.** When the doc roots overlap or a doc path
+  is unsafe (absolute, or escaping the project with `..`), a migration that
+  reads the doc roots, such as 0007, stops the run, and so does listing one
+  that must read them to list its prompts. Migrations that do not read them
+  still run and are recorded, so a migration can repair the configuration. A
+  migration that writes such a configuration where there was none stops the
+  run and is not recorded as applied.
 - **`accelerator corpus resolve` resolves a set only through its shape.** For
   a set type, such as `topic-research` or `design-inventory`, a slug now
   resolves only a directory whose name has no leading dot and which holds the

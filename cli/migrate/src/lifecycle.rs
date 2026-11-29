@@ -29,15 +29,15 @@ use crate::registry::MigrationEntry;
 /// write — immediately after the preview banner and before the apply loop
 /// begins.
 ///
-/// The doc type directories must resolve before anything is computed, and
-/// again after each applied entry before it is recorded, so a configuration
-/// whose doc roots overlap stops the run with nothing applied or recorded.
+/// An entry that leaves the doc type directories unresolvable when they
+/// resolved before it ran stops the run unrecorded. Doc roots that already
+/// overlap do not stop the run, so a later entry can repair them.
 ///
 /// # Errors
 /// The first [`MigrationError`] a pending entry's `apply()` returns, one
 /// from the injected `LedgerStore`, the first decisions-file validation
 /// failure (naming the offending position), or the failure to resolve the
-/// doc type directories.
+/// doc type directories an entry has just broken.
 #[allow(clippy::too_many_arguments)]
 pub fn run_pending(
     entries: &[MigrationEntry],
@@ -49,7 +49,6 @@ pub fn run_pending(
     timeout: Duration,
     decisions_file_content: Option<&str>,
 ) -> Result<(), MigrationError> {
-    ensure_doc_roots_resolve(ctx)?;
     let applied_ids = ledger_store.applied()?;
     let skipped_ids = ledger_store.skipped()?;
 
@@ -99,6 +98,7 @@ pub fn run_pending(
     let mut applied_count = 0usize;
     for entry in &pending {
         reporter.migration_running(entry.id());
+        let doc_roots_resolved_before = doc_roots_resolve(ctx).is_ok();
         match dispatch_entry(
             entry,
             ctx,
@@ -108,8 +108,10 @@ pub fn run_pending(
             reporter,
         )
         .and_then(|outcome| {
-            if matches!(outcome, ApplyOutcome::Applied) {
-                ensure_doc_roots_resolve(ctx)?;
+            if doc_roots_resolved_before
+                && matches!(outcome, ApplyOutcome::Applied)
+            {
+                doc_roots_resolve(ctx)?;
             }
             Ok(outcome)
         }) {
@@ -141,12 +143,7 @@ pub fn run_pending(
     Ok(())
 }
 
-/// # Errors
-/// [`MigrationError`] when the configuration cannot be read, or resolves to
-/// an unsafe or overlapping set of doc roots.
-pub fn ensure_doc_roots_resolve(
-    ctx: &dyn MigrationContext,
-) -> Result<(), MigrationError> {
+fn doc_roots_resolve(ctx: &dyn MigrationContext) -> Result<(), MigrationError> {
     ctx.doc_type_dirs().map(|_| ())
 }
 
