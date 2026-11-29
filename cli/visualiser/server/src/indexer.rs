@@ -1131,7 +1131,7 @@ impl Indexer {
             }
             records.push(entry);
         }
-        give_shared_set_ids_way_to_set_directories(&mut records, &mut assets);
+        settle_set_ids(&mut records, &mut assets);
         Ok(BuiltIndex {
             records,
             assets,
@@ -2445,46 +2445,40 @@ fn publish_document_ids(entries: &mut HashMap<PathBuf, IndexEntry>) {
         .map(|((kind, id), _)| (kind, id.to_owned()))
         .collect();
     for entry in entries.values_mut() {
-        if entry.is_member() {
-            entry.id.clone_from(&entry.frontmatter_id);
-            continue;
-        }
-        let unique_frontmatter_id = entry
-            .frontmatter_id
-            .clone()
-            .filter(|id| !shared.contains(&(entry.r#type, id.clone())));
-        entry.id = unique_frontmatter_id.or_else(|| set_directory_of(entry));
+        entry.id = match &entry.set {
+            Some(set) if set.role == SetDocumentRole::Root => {
+                Some(set.placement.context.set_id.clone())
+            }
+            Some(_) => entry.frontmatter_id.clone(),
+            None => entry
+                .frontmatter_id
+                .clone()
+                .filter(|id| !shared.contains(&(entry.r#type, id.clone()))),
+        };
     }
 }
 
-fn give_shared_set_ids_way_to_set_directories(
-    records: &mut [IndexEntry],
-    assets: &mut [AssetRecord],
-) {
-    let mut holders: HashMap<(DocTypeKey, String), usize> = HashMap::new();
-    for root in records.iter().filter(|entry| entry.is_set_root()) {
-        if let Some(id) = &root.frontmatter_id {
-            *holders.entry((root.r#type, id.clone())).or_insert(0) += 1;
-        }
-    }
-    let renamed: HashMap<PathBuf, Arc<SetContext>> = records
+/// Two sets of a type sharing an id each give way to their directory name,
+/// until no id is shared. Directory names are unique within a doc root, so
+/// giving way always settles.
+fn settle_set_ids(records: &mut [IndexEntry], assets: &mut [AssetRecord]) {
+    let mut claims: Vec<SetIdClaim> = records
         .iter()
         .filter(|entry| entry.is_set_root())
-        .filter(|root| {
-            root.frontmatter_id.as_ref().is_some_and(|id| {
-                holders.get(&(root.r#type, id.clone())) > Some(&1)
-            })
-        })
-        .filter_map(|root| {
-            let context = &root.set_placement()?.context;
-            let directory_name = set_directory_of(root)?;
-            Some((
-                context.set_directory.clone(),
+        .filter_map(SetIdClaim::of)
+        .collect();
+    while SetIdClaim::give_way_where_shared(&mut claims) {}
+    let settled: HashMap<PathBuf, Arc<SetContext>> = claims
+        .into_iter()
+        .filter(|claim| claim.set_id != claim.context.set_id)
+        .map(|claim| {
+            (
+                claim.context.set_directory.clone(),
                 Arc::new(SetContext {
-                    set_id: directory_name,
-                    ..SetContext::clone(context)
+                    set_id: claim.set_id,
+                    ..SetContext::clone(&claim.context)
                 }),
-            ))
+            )
         })
         .collect();
     let placements = records
@@ -2492,9 +2486,47 @@ fn give_shared_set_ids_way_to_set_directories(
         .filter_map(|entry| entry.set.as_mut().map(|set| &mut set.placement))
         .chain(assets.iter_mut().map(|asset| &mut asset.placement));
     for placement in placements {
-        if let Some(context) = renamed.get(&placement.context.set_directory) {
+        if let Some(context) = settled.get(&placement.context.set_directory) {
             placement.context = context.clone();
         }
+    }
+}
+
+struct SetIdClaim {
+    kind: DocTypeKey,
+    context: Arc<SetContext>,
+    directory_name: String,
+    set_id: String,
+}
+
+impl SetIdClaim {
+    fn of(root: &IndexEntry) -> Option<Self> {
+        Some(Self {
+            kind: root.r#type,
+            context: root.set_placement()?.context.clone(),
+            directory_name: set_directory_of(root)?,
+            set_id: root.set_placement()?.context.set_id.clone(),
+        })
+    }
+
+    fn give_way_where_shared(claims: &mut [Self]) -> bool {
+        let mut holders: HashMap<(DocTypeKey, String), usize> = HashMap::new();
+        for claim in claims.iter() {
+            *holders
+                .entry((claim.kind, claim.set_id.clone()))
+                .or_insert(0) += 1;
+        }
+        let mut gave_way = false;
+        for claim in claims.iter_mut() {
+            let shared = holders
+                .get(&(claim.kind, claim.set_id.clone()))
+                .is_some_and(|count| *count > 1);
+            if shared && claim.set_id != claim.directory_name {
+                claim.set_id.clone_from(&claim.directory_name);
+                gave_way = true;
+            }
+        }
+        gave_way
     }
 }
 
@@ -2849,6 +2881,28 @@ mod document_id_tests {
                 .id
         }
 
+        async fn ids_of_sets(
+            &self,
+            set_roots: &[&str],
+        ) -> Vec<(Option<String>, String)> {
+            let mut ids = Vec::new();
+            for set_root in set_roots {
+                let root = self
+                    .indexer
+                    .get(&self.root.join(set_root))
+                    .await
+                    .expect("indexed");
+                let set_id = root
+                    .set_placement()
+                    .expect("a set root")
+                    .context
+                    .set_id
+                    .clone();
+                ids.push((root.id, set_id));
+            }
+            ids
+        }
+
         async fn rewrite(&self, path: &str, content: &str) {
             let file = self.root.join(path);
             std::fs::write(&file, content).unwrap();
@@ -2901,6 +2955,45 @@ mod document_id_tests {
         assert_eq!(
             corpus.id_at(SECOND_INVENTORY).await.as_deref(),
             Some("2026-01-02-b"),
+        );
+    }
+
+    fn topic_root(directory: &str) -> String {
+        format!("meta/research/topics/{directory}/manifest.md")
+    }
+
+    fn both(id: &str) -> (Option<String>, String) {
+        (Some(id.to_owned()), id.to_owned())
+    }
+
+    #[tokio::test]
+    async fn a_set_whose_id_is_another_sets_directory_name_gives_way() {
+        let (foo, bar) = (topic_root("foo"), topic_root("bar"));
+        let corpus = Corpus::of(&[
+            (&foo, "---\ntitle: Foo\n---\n"),
+            (&bar, "---\nid: \"foo\"\n---\n"),
+        ])
+        .await;
+
+        assert_eq!(
+            corpus.ids_of_sets(&[&foo, &bar]).await,
+            vec![both("foo"), both("bar")]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_directory_name_taken_on_giving_way_also_gives_way() {
+        let (a, b, c) = (topic_root("a"), topic_root("b"), topic_root("c"));
+        let corpus = Corpus::of(&[
+            (&a, "---\nid: \"dup\"\n---\n"),
+            (&b, "---\nid: \"dup\"\n---\n"),
+            (&c, "---\nid: \"a\"\n---\n"),
+        ])
+        .await;
+
+        assert_eq!(
+            corpus.ids_of_sets(&[&a, &b, &c]).await,
+            vec![both("a"), both("b"), both("c")]
         );
     }
 
