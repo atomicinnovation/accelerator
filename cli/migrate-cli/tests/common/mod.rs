@@ -75,6 +75,13 @@ pub fn mark_all_migrations_applied_except(
     mark_registered_migrations_applied(root, |id| id != pending)
 }
 
+pub fn mark_migrations_through_applied(
+    root: &Path,
+    last: &str,
+) -> Result<(), TestError> {
+    mark_registered_migrations_applied(root, |id| id <= last)
+}
+
 fn mark_registered_migrations_applied(
     root: &Path,
     applied: impl Fn(&str) -> bool,

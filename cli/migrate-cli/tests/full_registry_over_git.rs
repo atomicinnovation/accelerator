@@ -261,3 +261,87 @@ fn an_untyped_ticket_halts_the_chain_at_the_unified_schema(
     assert_eq!(read(&root, RUN_BASE_FILE)?.trim_end(), head);
     Ok(())
 }
+
+const UNQUOTED_UNTAGGED_ITEM: &str = "---\ntype: work-item\nid: \"0002\"\n\
+     title: Synced\nkind: task\nstatus: draft\npriority: medium\n\
+     date: 2026-01-01T00:00:00+00:00\nauthor: a\nexternal_id: ENG-2\n\
+     schema_version: 1\nlast_updated: 2026-01-01T00:00:00+00:00\n\
+     last_updated_by: a\n---\n\n# 0002: Synced\n";
+
+fn seed_linear_baseline(
+    root: &Path,
+    id: &str,
+    local_hash: &str,
+) -> Result<(), TestError> {
+    write(
+        root,
+        ".accelerator/state/integrations/linear/last-sync.json",
+        &format!(
+            "{{\"timestamp\":1,\"items\":{{\"{id}\":{{\
+             \"remote_updated_at\":\"2026-06-01T00:00:00Z\",\
+             \"remote_hash\":\"rh\",\"local_hash\":\"{local_hash}\"}}}}}}\n"
+        ),
+    )
+}
+
+fn linear_local_hash(
+    root: &Path,
+    id: &str,
+) -> Result<Option<String>, TestError> {
+    let content = read(
+        root,
+        ".accelerator/state/integrations/linear/last-sync.json",
+    )?;
+    let (baseline, _) =
+        work_adapters::sync::baseline::Baseline::read(Some(&content));
+    Ok(baseline
+        .get(id)
+        .and_then(|entry| entry.legacy())
+        .and_then(|hashes| hashes.local.clone()))
+}
+
+#[test]
+fn a_synced_item_written_after_0007_stays_in_sync_through_0008_and_0012(
+) -> Result<(), TestError> {
+    vcs_test_support::hermetic::assert_git_is_recent_enough()?;
+    let work = tempdir("post-0007-item")?;
+    let env = Hermetic::rooted_at(work.path())?;
+    let root = work.path().join("repo");
+    fs::create_dir_all(&root)?;
+    env.git(&["init", "--quiet"], &root)?;
+    write(&root, "meta/work/0002-synced.md", UNQUOTED_UNTAGGED_ITEM)?;
+    seed_linear_baseline(
+        &root,
+        "0002",
+        &work_adapters::sync::digest::local(UNQUOTED_UNTAGGED_ITEM)?,
+    )?;
+    common::mark_migrations_through_applied(
+        &root,
+        "0007-unify-meta-corpus-frontmatter",
+    )?;
+    env.git(&["add", "--all"], &root)?;
+    env.git(&["commit", "--quiet", "-m", "synced after 0007"], &root)?;
+
+    let outcome = migrate_quietly(&env, &root)?;
+
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let migrated = read(&root, "meta/work/0002-synced.md")?;
+    assert!(migrated.contains("id: \"0002\"\n"), "{migrated}");
+    assert!(migrated.contains("tags: []\n"), "{migrated}");
+    assert_eq!(
+        linear_local_hash(&root, "0002")?,
+        Some(work_adapters::sync::digest::local(&migrated)?)
+    );
+    for line in [
+        "1 sync baseline entry(ies) realigned — revert",
+        "0012: added tags to 1 work item(s) under meta/work, 1 sync baseline \
+         entry(ies) realigned",
+    ] {
+        assert!(
+            outcome.stderr.contains(line),
+            "{line}\n---\n{}",
+            outcome.stderr
+        );
+    }
+    Ok(())
+}

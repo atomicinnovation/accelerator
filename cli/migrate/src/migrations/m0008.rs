@@ -16,6 +16,10 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::path::PathBuf;
 
+use corpus::frontmatter_validation::declared_type;
+use corpus::frontmatter_validation::parse_entries;
+use corpus::frontmatter_validation::Violation;
+
 use crate::ports::MigrationContext;
 use crate::ports::MigrationError;
 use crate::registry::ApplyOutcome;
@@ -132,7 +136,9 @@ fn canonicalise(
             .frontmatter_text(&rendered)
             .map_err(|error| at(path, &error.to_string()))?;
         if let Some(violation) =
-            corpus::frontmatter_validation::validate_file(&frontmatter).first()
+            corpus::frontmatter_validation::validate_file(&frontmatter)
+                .into_iter()
+                .find(|violation| !is_left_for_0012(violation, &frontmatter))
         {
             return Err(at(
                 path,
@@ -150,6 +156,13 @@ fn canonicalise(
     let loss = detect_loss(ctx, original);
     ctx.write(path, &rendered)?;
     Ok(Rewrite::Written { loss })
+}
+
+/// Migration 0012, later in the same run, adds the `tags` a work item lacks,
+/// so its absence must not stop the run before 0012 can repair it.
+fn is_left_for_0012(violation: &Violation, frontmatter: &str) -> bool {
+    matches!(violation, Violation::MissingBaseField { field: "tags" })
+        && declared_type(&parse_entries(frontmatter)) == Some("work-item")
 }
 
 fn at(path: &Path, message: &str) -> MigrationError {
@@ -463,6 +476,55 @@ mod tests {
             "{error}"
         );
         assert!(ctx.writes.borrow().is_empty());
+    }
+
+    fn untagged(content: &str) -> String {
+        content.replace("tags: []\n", "")
+    }
+
+    #[test]
+    fn an_untagged_work_item_is_re_rendered_for_0012_to_tag() {
+        let rendered = untagged(&canonical_work_item(""));
+        let original = bare_title(&rendered);
+        let ctx = TestCtx::new()
+            .with_file("/repo/meta/work/0001-x.md", &original)
+            .rendering(&original, &rendered);
+
+        apply(&ctx).expect("apply");
+
+        assert_eq!(ctx.content("/repo/meta/work/0001-x.md"), Some(rendered));
+    }
+
+    #[test]
+    fn a_work_item_missing_another_base_field_still_aborts() {
+        let rendered =
+            canonical_work_item("").replace("author: \"Toby\"\n", "");
+        let original = bare_title(&rendered);
+        let ctx = TestCtx::new()
+            .with_file("/repo/meta/work/0001-x.md", &original)
+            .rendering(&original, &rendered);
+
+        let Err(error) = apply(&ctx) else {
+            panic!("a missing author must abort");
+        };
+
+        assert!(error.to_string().contains("'author'"), "{error}");
+    }
+
+    #[test]
+    fn an_untagged_document_of_another_type_still_aborts() {
+        let rendered = untagged(&canonical_work_item(""))
+            .replace("type: \"work-item\"", "type: \"plan\"");
+        let original = bare_title(&rendered);
+        let ctx = TestCtx::new()
+            .with_file("/repo/meta/work/0001-x.md", &original)
+            .rendering(&original, &rendered);
+
+        let Err(error) = apply(&ctx) else {
+            panic!("an untagged plan must abort");
+        };
+
+        assert!(error.to_string().contains("'tags'"), "{error}");
     }
 
     #[test]
