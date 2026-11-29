@@ -677,3 +677,52 @@ fn a_re_run_after_a_failed_write_finishes_the_backfill_and_its_baselines(
     );
     Ok(())
 }
+
+#[test]
+fn unapplying_0012_in_a_committed_repository_repairs_a_later_straggler(
+) -> Result<(), TestError> {
+    vcs_test_support::hermetic::assert_git_is_recent_enough()?;
+    let work = common::tempdir("0012-straggler")?;
+    let env = vcs_test_support::hermetic::Hermetic::rooted_at(work.path())?;
+    let root = work.path().join("repo");
+    fs::create_dir_all(&root)?;
+    env.git(&["init", "--quiet"], &root)?;
+    write(&root, "meta/work/0001-untagged.md", UNTAGGED)?;
+    already_applied_except_0012(&root)?;
+    env.git(&["add", "--all"], &root)?;
+    env.git(&["commit", "--quiet", "-m", "before 0012"], &root)?;
+    let first = common::run(&env, &root, &[], &[])?;
+    assert_eq!(first.code, 0, "{}", first.stderr);
+    env.git(&["add", "--all"], &root)?;
+    env.git(&["commit", "--quiet", "-m", "apply 0012"], &root)?;
+    let straggler = UNTAGGED_DRAFT;
+    write(&root, "meta/work/drafts/draft-a1b2c3-draft.md", straggler)?;
+    seed_baseline(
+        &root,
+        "linear",
+        "draft-a1b2c3",
+        &work_adapters::sync::digest::local(straggler)?,
+    )?;
+    env.git(&["add", "--all"], &root)?;
+    env.git(&["commit", "--quiet", "-m", "an unfixed writer"], &root)?;
+
+    let unapplied = common::run(&env, &root, &["--unapply", MIGRATION], &[])?;
+    let rerun = common::run(&env, &root, &[], &[])?;
+
+    assert_eq!(unapplied.code, 0, "{}", unapplied.stderr);
+    assert_eq!(rerun.code, 0, "{}", rerun.stderr);
+    assert_eq!(
+        read(&root, "meta/work/drafts/draft-a1b2c3-draft.md")?,
+        UNTAGGED_DRAFT_REPAIRED
+    );
+    assert_eq!(
+        read(&root, "meta/work/0001-untagged.md")?,
+        UNTAGGED_REPAIRED
+    );
+    assert_eq!(
+        baseline_local_hash(&root, "linear", "draft-a1b2c3"),
+        Some(work_adapters::sync::digest::local(UNTAGGED_DRAFT_REPAIRED)?)
+    );
+    assert!(applied(&root)?.contains(MIGRATION));
+    Ok(())
+}
