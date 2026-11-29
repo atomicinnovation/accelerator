@@ -53,16 +53,61 @@ pub fn doc_type_dirs_at(
 ) -> Result<Vec<DocTypeDir>, ConfigError> {
     let mut resolved = Vec::new();
     for &(doc_type, path_key) in catalogue::DOC_TYPES {
-        let full_key = format!("paths.{path_key}");
+        let (raw, blank_fallback) =
+            configured_doc_root(config, path_key, level)?;
+        resolved.push(DocTypeDir::checked(
+            doc_type,
+            path_key,
+            &raw,
+            blank_fallback,
+        )?);
+    }
+    refuse_overlapping_roots(&resolved)?;
+    Ok(resolved)
+}
+
+/// Refuses doc roots that overlap in the effective configuration. A root
+/// [`doc_type_dirs`] would refuse as unsafe cannot be compared by text with
+/// the project-relative ones, so it is left out of the comparison.
+fn refuse_overlapping_doc_roots(
+    config: &dyn ConfigAccess,
+) -> Result<(), ConfigError> {
+    let mut comparable = Vec::new();
+    for &(doc_type, path_key) in catalogue::DOC_TYPES {
+        let (raw, blank_fallback) =
+            configured_doc_root(config, path_key, None)?;
+        if let Ok(dir) =
+            DocTypeDir::checked(doc_type, path_key, &raw, blank_fallback)
+        {
+            comparable.push(dir);
+        }
+    }
+    refuse_overlapping_roots(&comparable)
+}
+
+fn configured_doc_root(
+    config: &dyn ConfigAccess,
+    path_key: &str,
+    level: Option<Level>,
+) -> Result<(String, bool), ConfigError> {
+    let full_key = format!("paths.{path_key}");
+    let raw = config.effective(&Key::parse(&full_key)?, level)?.rendered();
+    if raw.is_empty() {
         let default = catalogue::default_for(&full_key)
             .map(|value| render_value(&value))
             .unwrap_or_default();
-        let mut raw =
-            config.effective(&Key::parse(&full_key)?, level)?.rendered();
-        let blank_fallback = raw.is_empty();
-        if blank_fallback {
-            raw = default;
-        }
+        return Ok((default, true));
+    }
+    Ok((raw, false))
+}
+
+impl DocTypeDir {
+    fn checked(
+        doc_type: &'static str,
+        path_key: &'static str,
+        raw: &str,
+        blank_fallback: bool,
+    ) -> Result<Self, ConfigError> {
         if raw.contains('\t') || raw.contains('\n') {
             return Err(ConfigError::Invalid {
                 detail: format!(
@@ -70,22 +115,20 @@ pub fn doc_type_dirs_at(
                 ),
             });
         }
-        if is_unsafe(&raw) {
+        if is_unsafe(raw) {
             return Err(ConfigError::Invalid {
                 detail: format!(
                     "paths.{path_key} resolves to an unsafe path: {raw}"
                 ),
             });
         }
-        resolved.push(DocTypeDir {
+        Ok(Self {
             doc_type,
             path_key,
-            dir: normalise(&raw),
+            dir: normalise(raw),
             blank_fallback,
-        });
+        })
     }
-    refuse_overlapping_roots(&resolved)?;
-    Ok(resolved)
 }
 
 /// Two roots, by their positions in the list compared, of which `container`
@@ -153,9 +196,9 @@ fn refuse_overlapping_roots(dirs: &[DocTypeDir]) -> Result<(), ConfigError> {
 ///
 /// [`ConfigError::Invalid`] when `path_key` has no catalogue entry — a path
 /// key is only ever one the catalogue recognises, whether or not a value
-/// happens to be set for it in config. A doc type's key is resolved through
-/// [`doc_type_dirs_at`] at the same level, so it is refused, as by
-/// [`doc_type_dirs`], whenever the doc roots overlap. A [`ConfigError`] when
+/// happens to be set for it in config. A doc type's key is refused whenever
+/// the doc roots of the effective configuration overlap, whatever `level` is
+/// read; an unsafe value is returned as written. A [`ConfigError`] when
 /// `path_key` doesn't parse as a key segment or a config level cannot be
 /// read.
 pub fn resolve_with_fallback(
@@ -169,11 +212,7 @@ pub fn resolve_with_fallback(
         return Err(unknown_path_key_error(path_key));
     };
     if names_a_doc_type(path_key) {
-        return doc_type_dirs_at(config, level)?
-            .into_iter()
-            .find(|resolved| resolved.path_key == path_key)
-            .map(|doc_root| doc_root.dir)
-            .ok_or_else(|| unknown_path_key_error(path_key));
+        refuse_overlapping_doc_roots(config)?;
     }
     Ok(match config.get(&key, level)? {
         Resolved::Found(value) => render_value(&value),
@@ -236,7 +275,7 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        doc_type_dirs, doc_type_dirs_at, first_overlap, is_unsafe, normalise,
+        doc_type_dirs, first_overlap, is_unsafe, normalise,
         resolve_with_fallback, Overlap,
     };
     use crate::error::ConfigError;
@@ -263,6 +302,20 @@ mod tests {
                 Level::Personal => None,
                 Level::Team => Some(self.0.clone()),
             })
+        }
+    }
+
+    struct LayeredReader {
+        team: Node,
+        personal: Node,
+    }
+
+    impl ReadConfigLevel for LayeredReader {
+        fn read(&self, level: Level) -> Result<Option<Node>, ConfigError> {
+            Ok(Some(match level {
+                Level::Personal => self.personal.clone(),
+                Level::Team => self.team.clone(),
+            }))
         }
     }
 
@@ -438,8 +491,8 @@ mod tests {
     }
 
     #[test]
-    fn a_doc_type_lookup_at_a_level_checks_that_level_alone(
-    ) -> Result<(), ConfigError> {
+    fn a_doc_type_lookup_at_a_level_is_refused_for_an_overlap_in_the_layering()
+    {
         let service = ConfigService::new(
             TeamOnlyReader(paths_node(&[(
                 "research_codebase",
@@ -447,17 +500,70 @@ mod tests {
             )])),
             NullWriter,
         );
+        for level in [Level::Personal, Level::Team] {
+            let refused = resolve_with_fallback(&service, "plans", Some(level));
+            assert_eq!(
+                refused.as_ref().err().and_then(overlapping_keys),
+                Some(("research_codebase", "research_issues")),
+                "{level:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_doc_type_lookup_at_a_level_judges_overlap_on_the_layering(
+    ) -> Result<(), ConfigError> {
+        let service = ConfigService::new(
+            LayeredReader {
+                team: paths_node(&[("plans", "meta/x/plans")]),
+                personal: paths_node(&[("notes", "meta/plans")]),
+            },
+            NullWriter,
+        );
         assert_eq!(
-            resolve_with_fallback(&service, "plans", Some(Level::Personal))?,
+            resolve_with_fallback(&service, "notes", Some(Level::Personal))?,
             "meta/plans"
         );
-        let refused =
-            resolve_with_fallback(&service, "plans", Some(Level::Team));
+        Ok(())
+    }
+
+    #[test]
+    fn a_doc_type_lookup_passes_an_out_of_project_value_through(
+    ) -> Result<(), ConfigError> {
+        let service = configured_paths(&[
+            ("work", "/shared/work"),
+            ("decisions", "../shared/adrs"),
+        ]);
         assert_eq!(
-            refused.as_ref().err().and_then(overlapping_keys),
-            Some(("research_codebase", "research_issues"))
+            resolve_with_fallback(&service, "work", None)?,
+            "/shared/work"
         );
-        assert!(doc_type_dirs_at(&service, Some(Level::Personal)).is_ok());
+        assert_eq!(
+            resolve_with_fallback(&service, "decisions", None)?,
+            "../shared/adrs"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_doc_type_lookup_is_not_refused_for_another_keys_unsafe_value(
+    ) -> Result<(), ConfigError> {
+        let service = configured_paths(&[("decisions", "/shared/adrs")]);
+        assert_eq!(
+            resolve_with_fallback(&service, "plans", None)?,
+            "meta/plans"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_doc_type_lookup_returns_the_value_as_written(
+    ) -> Result<(), ConfigError> {
+        let service = configured_paths(&[("plans", "./meta/plans/")]);
+        assert_eq!(
+            resolve_with_fallback(&service, "plans", None)?,
+            "./meta/plans/"
+        );
         Ok(())
     }
 
