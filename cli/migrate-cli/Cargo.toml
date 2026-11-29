@@ -29,6 +29,8 @@ work = { path = "../work" }
 work-adapters = { path = "../work-adapters" }
 tracker = { path = "../tracker" }
 jira-client = { path = "../jira-client" }
+linear-client = { path = "../linear-client" }
+shortcut-client = { path = "../shortcut-client" }
 kernel = { path = "../kernel" }
 clap = { workspace = true }
 time = { workspace = true }

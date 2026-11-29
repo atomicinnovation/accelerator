@@ -7,6 +7,7 @@
 
 pub mod attach;
 pub mod auth;
+pub mod body_dialect;
 pub mod cache;
 pub mod catalogue;
 pub mod classify;
@@ -26,6 +27,7 @@ pub mod upload;
 
 pub use crate::auth::resolve_credentials;
 pub use crate::auth::Credentials;
+pub use crate::body_dialect::LinearBodyDialect;
 pub use crate::classify::classify;
 pub use crate::classify::GraphQlError;
 pub use crate::classify::Operation;

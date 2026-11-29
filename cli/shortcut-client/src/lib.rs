@@ -5,6 +5,7 @@
 
 pub mod attach;
 pub mod auth;
+pub mod body_dialect;
 pub mod cache;
 pub mod catalogue;
 pub mod classify;
@@ -27,6 +28,7 @@ pub mod workspace;
 pub mod writes;
 
 pub use crate::auth::Credentials;
+pub use crate::body_dialect::ShortcutBodyDialect;
 pub use crate::client::ShortcutClient;
 pub use crate::error::ClientError;
 pub use crate::new_entity::story_type_for_kind;

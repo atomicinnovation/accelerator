@@ -4,6 +4,7 @@
 //! entity is reported under the `ExternalId` it was asked for, so a requested
 //! `SC-12` comes back as `SC-12` and a partition stays total.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -31,6 +32,7 @@ use tracker::RemoteTracker;
 use tracker::ScopeError;
 use tracker::SearchScope;
 use tracker::TrackerError;
+use tracker::Unrenderable;
 use tracker::ValidationOutcome;
 use tracker::VisibleEntity;
 use tracker_support::ClockJitter;
@@ -38,6 +40,7 @@ use tracker_support::SystemSleeper;
 use tracker_support::TransportConfig;
 
 use crate::auth::resolve_credentials;
+use crate::body_dialect::ShortcutBodyDialect;
 use crate::cache::ShortcutCache;
 use crate::cache::SystemFilesystem;
 use crate::catalogue::Catalogue;
@@ -677,8 +680,20 @@ impl std::fmt::Display for ReadFailure {
 impl std::error::Error for ReadFailure {}
 
 impl BodyDialect for ShortcutClient {
-    fn is_wire_document(&self, _body: &str) -> bool {
-        false
+    fn local_body(&self, description: &str) -> Result<String, Unrenderable> {
+        ShortcutBodyDialect.local_body(description)
+    }
+
+    fn as_pushed<'a>(&self, body: &'a str) -> Cow<'a, str> {
+        ShortcutBodyDialect.as_pushed(body)
+    }
+
+    fn rejects(&self, body: &str) -> bool {
+        ShortcutBodyDialect.rejects(body)
+    }
+
+    fn is_wire_document(&self, body: &str) -> bool {
+        ShortcutBodyDialect.is_wire_document(body)
     }
 }
 

@@ -9,10 +9,11 @@ use corpus_adapters::CommonMarkBody;
 use corpus_adapters::FileCorpusStore;
 use corpus_adapters::RealFs;
 use jira_client::JiraBodyDialect;
+use linear_client::LinearBodyDialect;
 use migrate::ports::MigrationError;
 use migrate::ports::SyncBaselines;
+use shortcut_client::ShortcutBodyDialect;
 use tracker::BodyDialect;
-use tracker::PlainDialect;
 use work_adapters::sync::realign::realign_baselines;
 
 pub struct WorkSyncBaselines;
@@ -24,7 +25,8 @@ fn store_rooted_at(dir: &Path) -> Box<dyn AtomicWrite> {
 fn body_rules(integration: &str) -> Option<&'static dyn BodyDialect> {
     match integration {
         "jira" => Some(&JiraBodyDialect),
-        "linear" | "shortcut" => Some(&PlainDialect),
+        "linear" => Some(&LinearBodyDialect),
+        "shortcut" => Some(&ShortcutBodyDialect),
         _ => None,
     }
 }
