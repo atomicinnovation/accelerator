@@ -172,17 +172,9 @@ fn a_typed_ticket_reaches_the_unified_schema_byte_for_byte(
     );
     assert_eq!(
         common::applied_ledger(&root)?,
-        "0001-rename-tickets-to-work\n\
-         0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n\
-         0012-backfill-work-item-tags\n"
+        common::ledger_of_all_migrations_except(&[
+            "0002-rename-work-items-with-project-prefix"
+        ])
     );
     assert!(!root.join(MANIFEST_FILE).exists());
     assert!(!root.join(RUN_BASE_FILE).exists());

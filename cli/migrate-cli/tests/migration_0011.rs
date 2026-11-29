@@ -28,7 +28,7 @@ fn a_tracked_marker_is_named_with_its_untrack_command_and_left_tracked(
     write(&root, ".accelerator/.gitignore", "config.local.md\n")?;
     mark_all_migrations_applied_except(
         &root,
-        "0011-ignore-machine-local-sync-state",
+        &["0011-ignore-machine-local-sync-state"],
     )?;
     write(&root, MARKER, "{\"state\":\"attempted\"}\n")?;
     env.git(&["add", "--all"], &root)?;

@@ -1,6 +1,8 @@
 //! Black-box coverage for migration 0008 (canonical frontmatter quoting),
 //! isolated by pre-marking every other real migration applied.
 
+mod common;
+
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -35,19 +37,12 @@ fn bare_work_item_with(id: &str, title: &str, extra: &str) -> String {
 }
 
 fn already_applied_except_0008(dir: &Path) -> Result<(), TestError> {
-    write(
+    common::mark_all_migrations_applied_except(
         dir,
-        ".accelerator/state/migrations-applied",
-        "0001-rename-tickets-to-work\n\
-         0002-rename-work-items-with-project-prefix\n\
-         0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n\
-         0012-backfill-work-item-tags\n",
+        &[
+            "0008-canonical-frontmatter-quoting",
+            "0009-split-work-key-from-tracker-scope-key",
+        ],
     )
 }
 
@@ -200,20 +195,9 @@ fn a_pre_migration_modified_baseline_is_left_flagged() -> Result<(), TestError>
 }
 
 fn only_0008_pending(dir: &Path) -> Result<(), TestError> {
-    write(
+    common::mark_all_migrations_applied_except(
         dir,
-        ".accelerator/state/migrations-applied",
-        "0001-rename-tickets-to-work\n\
-         0002-rename-work-items-with-project-prefix\n\
-         0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n\
-         0012-backfill-work-item-tags\n",
+        &["0008-canonical-frontmatter-quoting"],
     )
 }
 

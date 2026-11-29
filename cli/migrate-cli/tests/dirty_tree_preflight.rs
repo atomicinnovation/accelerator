@@ -387,19 +387,9 @@ fn force_bypasses_only_the_dirty_check_not_a_skipped_migration(
     env.git(&["commit", "--quiet", "-m", "init"], &root)?;
     fs::write(root.join("meta/a.md"), "two\n")?;
     fs::create_dir_all(root.join(".accelerator/state"))?;
-    fs::write(
-        root.join(".accelerator/state/migrations-applied"),
-        "0002-rename-work-items-with-project-prefix\n\
-         0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n\
-         0012-backfill-work-item-tags\n",
+    common::mark_all_migrations_applied_except(
+        &root,
+        &["0001-rename-tickets-to-work"],
     )?;
     fs::write(
         root.join(".accelerator/state/migrations-skipped"),

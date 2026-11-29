@@ -95,7 +95,7 @@ fn read(dir: &Path, relative: &str) -> Result<String, TestError> {
 }
 
 fn already_applied_except_0012(dir: &Path) -> Result<(), TestError> {
-    common::mark_all_migrations_applied_except(dir, MIGRATION)
+    common::mark_all_migrations_applied_except(dir, &[MIGRATION])
 }
 
 fn run(dir: &Path) -> std::io::Result<Output> {

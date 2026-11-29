@@ -24,7 +24,7 @@ fn write(dir: &Path, relative: &str, content: &str) -> Result<(), TestError> {
 fn already_applied_except_0010(dir: &Path) -> Result<(), TestError> {
     common::mark_all_migrations_applied_except(
         dir,
-        "0010-strip-research-title-prefix",
+        &["0010-strip-research-title-prefix"],
     )
 }
 
