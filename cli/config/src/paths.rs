@@ -385,7 +385,7 @@ mod tests {
     }
 
     #[test]
-    fn the_overlap_refusal_names_both_keys_and_dirs() {
+    fn the_overlap_refusal_names_both_keys_and_dirs_and_how_to_part_them() {
         let service =
             configured_paths(&[("research_codebase", "meta/research")]);
         let refusal = doc_type_dirs(&service).err();
@@ -394,7 +394,8 @@ mod tests {
             refusal.map(|error| error.to_string()).unwrap_or_default(),
             "paths.research_codebase (meta/research) overlaps \
              paths.research_issues (meta/research/issues); doc roots may not \
-             equal or contain one another"
+             equal or contain one another. Move one of them out of the other, \
+             e.g. `accelerator config set paths.research_codebase <dir>`"
         );
     }
 
