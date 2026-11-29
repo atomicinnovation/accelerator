@@ -589,7 +589,7 @@ fn names_and_leaves_alone_an_item_whose_frontmatter_does_not_parse(
 }
 
 #[test]
-fn leaves_alone_an_item_whose_misread_last_updated_sits_inside_a_value(
+fn leaves_alone_an_item_whose_yaml_a_last_updated_look_alike_breaks(
 ) -> Result<(), TestError> {
     let dir = TempDir::new()?;
     let root = dir.path();
@@ -606,6 +606,28 @@ fn leaves_alone_an_item_whose_misread_last_updated_sits_inside_a_value(
     assert!(
         stderr.contains(
             "\n  meta/work/0001-nested.md: frontmatter does not parse as YAML ("
+        ),
+        "{stderr}"
+    );
+    Ok(())
+}
+
+#[test]
+fn names_and_leaves_alone_an_item_whose_repair_would_start_a_second_document(
+) -> Result<(), TestError> {
+    let dir = TempDir::new()?;
+    let root = dir.path();
+    let ended = "---\ntype: \"work-item\"\nid: \"0001\"\n...\n---\n\n# Ended\n";
+    write(root, "meta/work/0001-ended.md", ended)?;
+    already_applied_except_0012(root)?;
+
+    let stderr = succeeded(root)?;
+
+    assert_eq!(read(root, "meta/work/0001-ended.md")?, ended);
+    assert!(
+        stderr.contains(
+            "\n  meta/work/0001-ended.md: inserting `tags: []` would change \
+             another value"
         ),
         "{stderr}"
     );
