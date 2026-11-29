@@ -272,6 +272,7 @@ fn restoration_message(
 #[derive(Default)]
 struct Backfill {
     repairs: Vec<Repair>,
+    earlier_repairs: Vec<(PathBuf, String)>,
     untouched: Vec<(PathBuf, Untouched)>,
 }
 
@@ -301,6 +302,9 @@ impl Backfill {
                 Some(TextFile::Utf8(content)) => content,
             };
             let Some(backfilled) = with_empty_tags(&content) else {
+                if let Some(before) = without_empty_tags(&content) {
+                    self.earlier_repairs.push((file, before));
+                }
                 continue;
             };
             if let Some(reason) = yaml_obstacle(ctx, &content, &backfilled) {
@@ -335,6 +339,7 @@ impl Backfill {
         self.repairs
             .iter()
             .map(|repair| (repair.file.clone(), repair.original.clone()))
+            .chain(self.earlier_repairs.iter().cloned())
             .collect()
     }
 
@@ -511,6 +516,23 @@ fn with_empty_tags(content: &str) -> Option<String> {
     ))
 }
 
+fn without_empty_tags(content: &str) -> Option<String> {
+    let lines = lines_with_offsets(content);
+    let frontmatter = fenced_frontmatter(content, &lines)?;
+    if declared_type(&frontmatter.entries) != Some("work-item") {
+        return None;
+    }
+    let empty_tags = frontmatter
+        .fields
+        .iter()
+        .find(|line| line.content() == EMPTY_TAGS)?;
+    Some(format!(
+        "{}{}",
+        &content[..empty_tags.start],
+        &content[empty_tags.end()..]
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
@@ -528,6 +550,7 @@ mod tests {
     use super::is_dangerous_path;
     use super::untouched_note;
     use super::with_empty_tags;
+    use super::without_empty_tags;
     use super::Backfill;
     use super::Migration0012;
     use super::Untouched;
@@ -1600,5 +1623,59 @@ mod tests {
     #[test]
     fn a_repaired_item_needs_no_further_repair() {
         assert_eq!(with_empty_tags(BACKFILLED), None);
+    }
+
+    #[test]
+    fn removing_empty_tags_gives_back_the_item_before_its_repair() {
+        for original in [
+            UNTAGGED,
+            "---\ntype: \"work-item\"\nid: \"0001\"\n---\n\nBody\n",
+            "---\r\ntype: \"work-item\"\r\n\
+             last_updated: \"2026-01-01T00:00:00+00:00\"\r\n---\r\n\r\nBody\r\n",
+            "---\ntype: \"work-item\"\n\
+             last_updated: \"2026-01-01T00:00:00+00:00\"\n---\n\nBody",
+            "---\ntype: \"work-item\"\n---\n",
+        ] {
+            assert_eq!(
+                without_empty_tags(&repaired(original)).as_deref(),
+                Some(original),
+                "{original}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_item_without_an_empty_tags_line_has_no_text_before_a_repair() {
+        for content in [
+            UNTAGGED,
+            "---\ntype: \"work-item\"\ntags: [\"api\"]\n---\n",
+            "---\ntype: \"work-item\"\ntags:\n  - api\n---\n",
+            "---\ntype: \"work-item\"\n---\n\ntags: []\n",
+            "---\ntype: \"plan\"\ntags: []\n---\n",
+            "type: \"work-item\"\ntags: []\n",
+        ] {
+            assert_eq!(without_empty_tags(content), None, "{content}");
+        }
+    }
+
+    #[test]
+    fn offers_an_earlier_repair_for_realignment_as_it_was_before_it(
+    ) -> TestResult {
+        let ctx = Context::new()
+            .holding(FIRST, &repaired(&untagged("A")))
+            .holding(SECOND, &untagged("B"))
+            .holding(THIRD, &tagged("C"));
+
+        Migration0012.apply(&ctx)?;
+
+        assert_eq!(*ctx.writes.borrow(), vec![ctx.path(SECOND)]);
+        assert_eq!(
+            ctx.realigned.borrow().clone().map(BTreeSet::from_iter),
+            Some(BTreeSet::from([
+                (ctx.path(FIRST), untagged("A")),
+                (ctx.path(SECOND), untagged("B")),
+            ]))
+        );
+        Ok(())
     }
 }

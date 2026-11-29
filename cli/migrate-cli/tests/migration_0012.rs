@@ -421,6 +421,61 @@ fn realigns_the_baseline_of_an_item_synced_with(
 }
 
 #[test]
+fn realigns_the_baseline_of_an_item_an_interrupted_run_repaired(
+) -> Result<(), TestError> {
+    let dir = TempDir::new()?;
+    let root = dir.path();
+    let synced = "---\ntype: \"work-item\"\nid: \"0001\"\ntitle: \"Synced\"\n\
+                  external_id: \"ENG-1\"\n\
+                  last_updated: \"2026-01-01T00:00:00+00:00\"\n---\n\n\
+                  # Synced\n";
+    let repaired = "---\ntype: \"work-item\"\nid: \"0001\"\n\
+                    title: \"Synced\"\nexternal_id: \"ENG-1\"\ntags: []\n\
+                    last_updated: \"2026-01-01T00:00:00+00:00\"\n---\n\n\
+                    # Synced\n";
+    write(root, "meta/work/0001-synced.md", repaired)?;
+    already_applied_except_0012(root)?;
+    seed_baseline(
+        root,
+        "linear",
+        "0001",
+        &work_adapters::sync::digest::local(synced)?,
+    )?;
+
+    succeeded(root)?;
+
+    assert_eq!(read(root, "meta/work/0001-synced.md")?, repaired);
+    assert_eq!(
+        baseline_local_hash(root, "linear", "0001"),
+        Some(work_adapters::sync::digest::local(repaired)?)
+    );
+    Ok(())
+}
+
+#[test]
+fn leaves_the_baseline_of_an_item_edited_since_its_sync(
+) -> Result<(), TestError> {
+    let dir = TempDir::new()?;
+    let root = dir.path();
+    let synced = "---\ntype: \"work-item\"\nid: \"0001\"\ntitle: \"Synced\"\n\
+                  last_updated: \"2026-01-01T00:00:00+00:00\"\n---\n\n\
+                  # Synced\n";
+    let edited = "---\ntype: \"work-item\"\nid: \"0001\"\n\
+                  title: \"Edited\"\ntags: []\n\
+                  last_updated: \"2026-01-01T00:00:00+00:00\"\n---\n\n\
+                  # Synced\n";
+    write(root, "meta/work/0001-synced.md", edited)?;
+    already_applied_except_0012(root)?;
+    let before = work_adapters::sync::digest::local(synced)?;
+    seed_baseline(root, "linear", "0001", &before)?;
+
+    succeeded(root)?;
+
+    assert_eq!(baseline_local_hash(root, "linear", "0001"), Some(before));
+    Ok(())
+}
+
+#[test]
 fn names_and_leaves_alone_an_item_that_is_not_utf8() -> Result<(), TestError> {
     let dir = TempDir::new()?;
     let root = dir.path();
