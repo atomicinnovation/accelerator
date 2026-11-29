@@ -570,32 +570,30 @@ fn run_over(
 }
 
 #[test]
-fn overlapping_doc_roots_stop_the_run_before_any_migration_applies(
+fn a_migration_over_doc_roots_that_already_overlap_is_recorded(
 ) -> Result<(), TestError> {
     let entries =
         vec![MigrationEntry::Mechanical(Box::new(AlwaysApplies("0001")))];
     let ledger = InMemoryLedgerStore::default();
 
-    let refused =
-        run_over(&entries, &OverlapAfterWriteContext::overlapping(), &ledger);
+    run_over(&entries, &OverlapAfterWriteContext::overlapping(), &ledger)?;
 
-    assert_eq!(refused, Err(MigrationError::new(OVERLAP_REFUSAL)));
-    assert!(ledger.applied()?.is_empty());
+    assert_eq!(ledger.applied()?, vec!["0001".to_owned()]);
     Ok(())
 }
 
 #[test]
-fn overlapping_doc_roots_stop_a_run_with_nothing_pending(
+fn a_run_with_nothing_pending_over_overlapping_doc_roots_succeeds(
 ) -> Result<(), TestError> {
     let entries =
         vec![MigrationEntry::Mechanical(Box::new(AlwaysApplies("0001")))];
     let ledger = InMemoryLedgerStore::default();
     ledger.write_applied(&["0001".to_owned()])?;
 
-    let refused =
+    let run =
         run_over(&entries, &OverlapAfterWriteContext::overlapping(), &ledger);
 
-    assert_eq!(refused, Err(MigrationError::new(OVERLAP_REFUSAL)));
+    assert_eq!(run, Ok(()));
     Ok(())
 }
 
