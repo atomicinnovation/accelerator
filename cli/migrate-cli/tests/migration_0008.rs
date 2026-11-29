@@ -282,8 +282,8 @@ fn a_baseline_under_absolute_integrations_outside_the_repo_is_realigned(
              0008-LOSSY {}/meta/work/0003-commented.md: inline frontmatter \
              comment\n\
              0008: 4 file(s) re-rendered, 1 with dropped comments/CRLF, 1 \
-             sync baseline(s) realigned — revert this migration commit to \
-             recover\n\
+             sync baseline entry(ies) realigned — revert this migration \
+             commit to recover\n\
              [0008-canonical-frontmatter-quoting] applied\n",
             root.display()
         )

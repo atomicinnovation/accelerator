@@ -88,7 +88,7 @@ fn summary(
 ) -> String {
     format!(
         "0012: added tags to {repaired} work item(s) under {configured}, \
-         {realigned} sync baseline(s) realigned"
+         {realigned} sync baseline entry(ies) realigned"
     )
 }
 

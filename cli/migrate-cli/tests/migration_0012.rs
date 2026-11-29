@@ -175,7 +175,7 @@ fn backfills_an_item_missing_tags() -> Result<(), TestError> {
     assert!(
         stderr.contains(
             "0012: added tags to 2 work item(s) under meta/work, 0 sync \
-             baseline(s) realigned"
+             baseline entry(ies) realigned"
         ),
         "{stderr}"
     );
@@ -452,7 +452,7 @@ fn realigns_the_baseline_of_an_item_synced_with(
     assert!(
         stderr.contains(
             "0012: added tags to 1 work item(s) under meta/work, 1 sync \
-             baseline(s) realigned"
+             baseline entry(ies) realigned"
         ),
         "{stderr}"
     );

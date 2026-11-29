@@ -64,8 +64,8 @@ impl Migration for Migration0008 {
         let realigned = ctx.realign_sync_baseline(&pre_migration)?;
         eprintln!(
             "0008: {rewritten} file(s) re-rendered, {lossy} with dropped \
-             comments/CRLF, {realigned} sync baseline(s) realigned — revert \
-             this migration commit to recover"
+             comments/CRLF, {realigned} sync baseline entry(ies) realigned — \
+             revert this migration commit to recover"
         );
         Ok(ApplyOutcome::Applied)
     }

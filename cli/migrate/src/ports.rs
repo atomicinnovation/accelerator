@@ -357,7 +357,7 @@ pub trait MigrationContext {
     /// pre-migration bytes, so an entry's pre-migration digest can still be
     /// computed after the files on disk have been rewritten. A pre-run
     /// diverged entry keeps its baseline, so its pending push survives.
-    /// Returns the number of realigned baselines.
+    /// Returns the number of realigned baseline entries.
     ///
     /// # Errors
     /// [`MigrationError`] when a baseline file cannot be read or written.

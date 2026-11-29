@@ -132,8 +132,8 @@ fn a_typed_ticket_reaches_the_unified_schema_byte_for_byte(
             "[0007-unify-meta-corpus-frontmatter] applied",
             "[0008-canonical-frontmatter-quoting] running",
             "0008: 2 file(s) re-rendered, 0 with dropped comments/CRLF, 0 \
-             sync baseline(s) realigned — revert this migration commit to \
-             recover",
+             sync baseline entry(ies) realigned — revert this migration \
+             commit to recover",
             "[0008-canonical-frontmatter-quoting] applied",
             "[0009-split-work-key-from-tracker-scope-key] running",
             "[0009-split-work-key-from-tracker-scope-key] applied",
@@ -146,7 +146,7 @@ fn a_typed_ticket_reaches_the_unified_schema_byte_for_byte(
             "[0011-ignore-machine-local-sync-state] applied",
             "[0012-backfill-work-item-tags] running",
             "0012: added tags to 0 work item(s) under meta/work, 0 sync \
-             baseline(s) realigned",
+             baseline entry(ies) realigned",
             "[0012-backfill-work-item-tags] applied",
         ]),
     ]
