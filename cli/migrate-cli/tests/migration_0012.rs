@@ -574,7 +574,7 @@ fn leaves_alone_an_item_whose_misread_last_updated_sits_inside_a_value(
 }
 
 #[test]
-fn a_failed_write_leaves_the_work_directory_as_it_found_it(
+fn a_re_run_after_a_failed_write_finishes_the_backfill_and_its_baselines(
 ) -> Result<(), TestError> {
     let dir = TempDir::new()?;
     let root = dir.path();
@@ -585,6 +585,8 @@ fn a_failed_write_leaves_the_work_directory_as_it_found_it(
     write(root, "meta/work/0001-a.md", first)?;
     write(root, "meta/work/locked/0002-b.md", second)?;
     already_applied_except_0012(root)?;
+    let synced = work_adapters::sync::digest::local(first)?;
+    seed_baseline(root, "linear", "0001", &synced)?;
 
     {
         let Some(_sealed) = ReadOnlyDir::new(&root.join("meta/work/locked"))?
@@ -595,15 +597,22 @@ fn a_failed_write_leaves_the_work_directory_as_it_found_it(
         let output = run(root)?;
 
         assert_ne!(output.status.code(), Some(0), "{output:?}");
-        assert_eq!(read(root, "meta/work/0001-a.md")?, first);
+        assert!(read(root, "meta/work/0001-a.md")?.contains("tags: []\n"));
         assert_eq!(read(root, "meta/work/locked/0002-b.md")?, second);
+        assert_eq!(baseline_local_hash(root, "linear", "0001"), Some(synced));
         let stderr = String::from_utf8(output.stderr)?;
-        assert!(stderr.contains("Left the 1 work item(s)"), "{stderr}");
+        assert!(stderr.contains("0012: adding tags failed:"), "{stderr}");
         assert!(!applied(root)?.contains(MIGRATION));
     }
 
     succeeded(root)?;
-    assert!(read(root, "meta/work/0001-a.md")?.contains("tags: []\n"));
+
+    let repaired = read(root, "meta/work/0001-a.md")?;
+    assert!(repaired.contains("tags: []\n"));
     assert!(read(root, "meta/work/locked/0002-b.md")?.contains("tags: []\n"));
+    assert_eq!(
+        baseline_local_hash(root, "linear", "0001"),
+        Some(work_adapters::sync::digest::local(&repaired)?)
+    );
     Ok(())
 }

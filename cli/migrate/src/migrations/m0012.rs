@@ -8,9 +8,9 @@
 //! as in m0007, so the migration repairs what `MISSING-BASE-FIELD` reports.
 //! That parser only reads bare column-0 keys, so each repair is also checked
 //! with a YAML parse, which keeps YAML readers from meeting a duplicate key
-//! or a changed value. A failed write or realignment restores the items
-//! already repaired, because once an item holds `tags` a re-run could never
-//! see its original to realign its sync baseline.
+//! or a changed value. Every item holding `tags: []` is offered for sync
+//! baseline realignment as it was before that line, so a run after a failed
+//! or interrupted one still realigns the items that run repaired.
 
 use std::path::Path;
 use std::path::PathBuf;
@@ -55,14 +55,13 @@ impl Migration for Migration0012 {
             return Ok(ApplyOutcome::Applied);
         }
         let mut backfill = Backfill::default();
-        let realigned = match backfill.repair_and_realign(ctx, &work_dir) {
-            Ok(realigned) => realigned,
-            Err(failure) => return Err(backfill.restore_after(ctx, &failure)),
-        };
-        eprintln!(
-            "{}",
-            summary(&configured, backfill.repairs.len(), realigned)
-        );
+        backfill
+            .over(ctx, &work_dir)
+            .map_err(|cause| failed("adding tags", &cause))?;
+        let realigned = ctx
+            .realign_sync_baseline(&backfill.before_repair)
+            .map_err(|cause| failed("realigning sync baselines", &cause))?;
+        eprintln!("{}", summary(&configured, backfill.repaired, realigned));
         if let Some(note) = untouched_note(ctx.root(), &backfill.untouched) {
             eprintln!("{note}");
         }
@@ -173,120 +172,18 @@ fn relative_to<'a>(root: &Path, file: &'a Path) -> &'a Path {
     file.strip_prefix(root).unwrap_or(file)
 }
 
-struct Repair {
-    file: PathBuf,
-    original: String,
-    repaired: String,
-}
-
-enum Restoration {
-    AlreadyOriginal,
-    Restored,
-    ChangedSinceRepair,
-    Failed(MigrationError),
-}
-
-impl Repair {
-    fn restore(&self, ctx: &dyn MigrationContext) -> Restoration {
-        let current = match ctx.read_text(&self.file) {
-            Ok(Some(TextFile::Utf8(current))) => current,
-            Ok(_) => return Restoration::ChangedSinceRepair,
-            Err(cause) => return Restoration::Failed(cause),
-        };
-        if current == self.original {
-            return Restoration::AlreadyOriginal;
-        }
-        if current != self.repaired {
-            return Restoration::ChangedSinceRepair;
-        }
-        match ctx.write(&self.file, &self.original) {
-            Ok(()) => Restoration::Restored,
-            Err(_) if self.holds_original(ctx) => Restoration::Restored,
-            Err(cause) => Restoration::Failed(cause),
-        }
-    }
-
-    fn holds_original(&self, ctx: &dyn MigrationContext) -> bool {
-        matches!(
-            ctx.read_text(&self.file),
-            Ok(Some(TextFile::Utf8(current))) if current == self.original
-        )
-    }
-}
-
-enum Failure {
-    Backfilling(MigrationError),
-    Realigning(MigrationError),
-}
-
-impl Failure {
-    fn headline(&self) -> String {
-        match self {
-            Self::Backfilling(cause) => {
-                format!("0012: adding tags failed: {cause}.")
-            }
-            Self::Realigning(cause) => {
-                format!("0012: realigning sync baselines failed: {cause}.")
-            }
-        }
-    }
-}
-
-const RECOVERY_STEPS: &str = "If the migrate pre-flight then reports \
-                              changes from this run, including any sync \
-                              baselines, commit them all rather than \
-                              discarding them, and don't push that commit \
-                              yet; re-run /accelerator:migrate before \
-                              syncing.";
-
-fn restoration_message(
-    root: &Path,
-    failure: &Failure,
-    restored: usize,
-    by_hand: &[(&Path, MigrationError)],
-) -> String {
-    let mut sentences = vec![failure.headline()];
-    if restored > 0 {
-        sentences.push(format!(
-            "Left the {restored} work item(s) it had repaired as it found \
-             them."
-        ));
-    }
-    if !by_hand.is_empty() {
-        let named = by_hand
-            .iter()
-            .map(|(file, cause)| {
-                format!("{} ({cause})", relative_to(root, file).display())
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
-        sentences.push(format!(
-            "Before re-running, remove the tags: [] line 0012 added from: \
-             {named}."
-        ));
-    }
-    sentences.push(RECOVERY_STEPS.to_owned());
-    sentences.join("\n")
+fn failed(stage: &str, cause: &MigrationError) -> MigrationError {
+    MigrationError::new(format!("0012: {stage} failed: {cause}"))
 }
 
 #[derive(Default)]
 struct Backfill {
-    repairs: Vec<Repair>,
-    earlier_repairs: Vec<(PathBuf, String)>,
+    repaired: usize,
+    before_repair: Vec<(PathBuf, String)>,
     untouched: Vec<(PathBuf, Untouched)>,
 }
 
 impl Backfill {
-    fn repair_and_realign(
-        &mut self,
-        ctx: &dyn MigrationContext,
-        work_dir: &Path,
-    ) -> Result<usize, Failure> {
-        self.over(ctx, work_dir).map_err(Failure::Backfilling)?;
-        ctx.realign_sync_baseline(&self.pre_migration())
-            .map_err(Failure::Realigning)
-    }
-
     fn over(
         &mut self,
         ctx: &dyn MigrationContext,
@@ -303,7 +200,7 @@ impl Backfill {
             };
             let Some(backfilled) = with_empty_tags(&content) else {
                 if let Some(before) = without_empty_tags(&content) {
-                    self.earlier_repairs.push((file, before));
+                    self.before_repair.push((file, before));
                 }
                 continue;
             };
@@ -311,64 +208,11 @@ impl Backfill {
                 self.untouched.push((file, reason));
                 continue;
             }
-            self.attempt_and_record(
-                ctx,
-                Repair {
-                    file,
-                    original: content,
-                    repaired: backfilled,
-                },
-            )?;
+            ctx.write(&file, &backfilled)?;
+            self.repaired += 1;
+            self.before_repair.push((file, content));
         }
         Ok(())
-    }
-
-    /// Records the repair whatever the write reports, because a write can
-    /// land and still report failure, and a rollback must find it.
-    fn attempt_and_record(
-        &mut self,
-        ctx: &dyn MigrationContext,
-        repair: Repair,
-    ) -> Result<(), MigrationError> {
-        let written = ctx.write(&repair.file, &repair.repaired);
-        self.repairs.push(repair);
-        written
-    }
-
-    fn pre_migration(&self) -> Vec<(PathBuf, String)> {
-        self.repairs
-            .iter()
-            .map(|repair| (repair.file.clone(), repair.original.clone()))
-            .chain(self.earlier_repairs.iter().cloned())
-            .collect()
-    }
-
-    fn restore_after(
-        &self,
-        ctx: &dyn MigrationContext,
-        failure: &Failure,
-    ) -> MigrationError {
-        let mut restored = 0usize;
-        let mut by_hand = Vec::new();
-        for repair in &self.repairs {
-            match repair.restore(ctx) {
-                Restoration::AlreadyOriginal => {}
-                Restoration::Restored => restored += 1,
-                Restoration::ChangedSinceRepair => by_hand.push((
-                    repair.file.as_path(),
-                    MigrationError::new("it changed after the repair"),
-                )),
-                Restoration::Failed(cause) => {
-                    by_hand.push((repair.file.as_path(), cause));
-                }
-            }
-        }
-        MigrationError::new(restoration_message(
-            ctx.root(),
-            failure,
-            restored,
-            &by_hand,
-        ))
     }
 }
 
@@ -582,11 +426,6 @@ mod tests {
         not_utf8: BTreeSet<PathBuf>,
         parses: HashMap<String, Parsed>,
         failing_writes: BTreeSet<(PathBuf, String)>,
-        landing_writes: BTreeSet<(PathBuf, String)>,
-        edits_on_failure: Vec<(PathBuf, String)>,
-        deletions_on_failure: Vec<PathBuf>,
-        unreadable_after_failed_writes: BTreeSet<(PathBuf, String)>,
-        unreadable: RefCell<BTreeSet<PathBuf>>,
         failing_listing: bool,
         fail_realign: bool,
         writes: RefCell<Vec<PathBuf>>,
@@ -603,11 +442,6 @@ mod tests {
                 not_utf8: BTreeSet::new(),
                 parses: HashMap::new(),
                 failing_writes: BTreeSet::new(),
-                landing_writes: BTreeSet::new(),
-                edits_on_failure: Vec::new(),
-                deletions_on_failure: Vec::new(),
-                unreadable_after_failed_writes: BTreeSet::new(),
-                unreadable: RefCell::new(BTreeSet::new()),
                 failing_listing: false,
                 fail_realign: false,
                 writes: RefCell::new(Vec::new()),
@@ -642,55 +476,12 @@ mod tests {
             self
         }
 
-        fn landing_write_of(mut self, relative: &str, content: &str) -> Self {
-            self.landing_writes
-                .insert((self.path(relative), content.to_owned()));
-            self
-        }
-
-        fn editing_on_failure(mut self, relative: &str, content: &str) -> Self {
-            self.edits_on_failure
-                .push((self.path(relative), content.to_owned()));
-            self
-        }
-
-        fn deleting_on_failure(mut self, relative: &str) -> Self {
-            self.deletions_on_failure.push(self.path(relative));
-            self
-        }
-
-        fn unreadable_after_failed_write_of(
-            mut self,
-            relative: &str,
-            content: &str,
-        ) -> Self {
-            self.unreadable_after_failed_writes
-                .insert((self.path(relative), content.to_owned()));
-            self
-        }
-
-        fn holds_file(&self, relative: &str) -> bool {
-            self.files.borrow().contains_key(&self.path(relative))
-        }
-
         fn content(&self, relative: &str) -> String {
             self.files
                 .borrow()
                 .get(&self.path(relative))
                 .cloned()
                 .unwrap_or_default()
-        }
-
-        fn write_failure(&self, path: &Path) -> MigrationError {
-            for (edited, content) in &self.edits_on_failure {
-                self.files
-                    .borrow_mut()
-                    .insert(edited.clone(), content.clone());
-            }
-            for deleted in &self.deletions_on_failure {
-                self.files.borrow_mut().remove(deleted);
-            }
-            MigrationError::new(format!("cannot write {}", path.display()))
         }
     }
 
@@ -710,19 +501,16 @@ mod tests {
         fn write(&self, path: &Path, content: &str) -> TestResult {
             self.writes.borrow_mut().push(path.to_path_buf());
             let attempt = (path.to_path_buf(), content.to_owned());
-            let lands = !self.failing_writes.contains(&attempt);
-            if lands {
-                self.files
-                    .borrow_mut()
-                    .insert(path.to_path_buf(), content.to_owned());
-                if !self.landing_writes.contains(&attempt) {
-                    return Ok(());
-                }
+            if self.failing_writes.contains(&attempt) {
+                return Err(MigrationError::new(format!(
+                    "cannot write {}",
+                    path.display()
+                )));
             }
-            if self.unreadable_after_failed_writes.contains(&attempt) {
-                self.unreadable.borrow_mut().insert(path.to_path_buf());
-            }
-            Err(self.write_failure(path))
+            self.files
+                .borrow_mut()
+                .insert(path.to_path_buf(), content.to_owned());
+            Ok(())
         }
 
         fn config_value(
@@ -761,12 +549,6 @@ mod tests {
             &self,
             path: &Path,
         ) -> Result<Option<TextFile>, MigrationError> {
-            if self.unreadable.borrow().contains(path) {
-                return Err(MigrationError::new(format!(
-                    "cannot read {}",
-                    path.display()
-                )));
-            }
             if self.not_utf8.contains(path) {
                 return Ok(Some(TextFile::NotUtf8));
             }
@@ -870,7 +652,6 @@ mod tests {
     const FIRST: &str = "meta/work/0001-a.md";
     const SECOND: &str = "meta/work/0002-b.md";
     const THIRD: &str = "meta/work/0003-c.md";
-    const REMOVE_BY_HAND: &str = "remove the tags: [] line 0012 added from:";
 
     #[test]
     fn repairs_only_the_work_items_missing_tags() -> TestResult {
@@ -1016,7 +797,7 @@ mod tests {
             backfill.untouched,
             vec![(ctx.path(FIRST), Untouched::NotUtf8)]
         );
-        assert!(backfill.repairs.is_empty());
+        assert_eq!(backfill.repaired, 0);
         Ok(())
     }
 
@@ -1241,86 +1022,34 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_write_restores_the_items_already_repaired() {
+    fn a_failed_write_keeps_the_items_already_repaired() {
         let ctx = three_untagged_items()
             .failing_write_of(SECOND, &repaired(&untagged("B")));
 
         let message = failure_of(&ctx);
 
-        assert_eq!(ctx.content(FIRST), untagged("A"));
+        assert_eq!(ctx.content(FIRST), repaired(&untagged("A")));
         assert_eq!(ctx.content(SECOND), untagged("B"));
         assert_eq!(ctx.content(THIRD), untagged("C"));
         assert_eq!(*ctx.realigned.borrow(), None);
-        assert!(
-            message.starts_with("0012: adding tags failed:"),
-            "{message}"
+        assert_eq!(
+            message,
+            "0012: adding tags failed: cannot write /repo/meta/work/0002-b.md"
         );
-        assert!(message.contains("Left the 1 work item(s)"), "{message}");
-        assert!(!message.contains(REMOVE_BY_HAND), "{message}");
     }
 
     #[test]
-    fn a_write_that_lands_then_fails_is_restored() {
-        let ctx = three_untagged_items()
-            .landing_write_of(SECOND, &repaired(&untagged("B")));
-
-        let message = failure_of(&ctx);
-
-        assert!(
-            message.starts_with("0012: adding tags failed:"),
-            "{message}"
-        );
-        assert_eq!(ctx.content(SECOND), untagged("B"));
-    }
-
-    #[test]
-    fn a_restoring_write_that_lands_then_fails_counts_as_restored() {
-        let ctx = three_untagged_items()
-            .failing_write_of(SECOND, &repaired(&untagged("B")))
-            .landing_write_of(FIRST, &untagged("A"));
-
-        let message = failure_of(&ctx);
-
-        assert_eq!(ctx.content(FIRST), untagged("A"));
-        assert!(message.contains("Left the 1 work item(s)"), "{message}");
-        assert!(!message.contains(REMOVE_BY_HAND), "{message}");
-    }
-
-    #[test]
-    fn a_write_that_never_landed_is_not_counted_as_left_as_found() {
-        let ctx = Context::new()
-            .holding(FIRST, &untagged("A"))
-            .failing_write_of(FIRST, &repaired(&untagged("A")));
-
-        let message = failure_of(&ctx);
-
-        assert_eq!(ctx.content(FIRST), untagged("A"));
-        assert!(
-            message.starts_with("0012: adding tags failed:"),
-            "{message}"
-        );
-        assert!(!message.contains("Left the"), "{message}");
-        assert!(!message.contains(REMOVE_BY_HAND), "{message}");
-    }
-
-    #[test]
-    fn a_listing_failure_omits_the_left_count() {
+    fn a_listing_failure_names_the_backfill_as_the_failed_stage() {
         let ctx = Context {
             failing_listing: true,
             ..Context::new()
         };
 
-        let message = failure_of(&ctx);
-
-        assert!(
-            message.starts_with("0012: adding tags failed:"),
-            "{message}"
-        );
-        assert!(!message.contains("Left the"), "{message}");
+        assert_eq!(failure_of(&ctx), "0012: adding tags failed: cannot list");
     }
 
     #[test]
-    fn a_failed_realignment_restores_every_repaired_item() {
+    fn a_failed_realignment_keeps_every_repair() {
         let ctx = Context {
             fail_realign: true,
             ..Context::new()
@@ -1330,107 +1059,36 @@ mod tests {
 
         let message = failure_of(&ctx);
 
-        assert_eq!(ctx.content(FIRST), untagged("A"));
-        assert_eq!(ctx.content(SECOND), untagged("B"));
-        assert!(
-            message.starts_with("0012: realigning sync baselines failed:"),
-            "{message}"
-        );
-        assert!(message.contains("Left the 2 work item(s)"), "{message}");
-        assert!(!message.contains(REMOVE_BY_HAND), "{message}");
-        assert!(!message.contains("last-sync.json"), "{message}");
-        for step in [
-            "including any sync baselines",
-            "commit them all rather than discarding them",
-            "don't push that commit yet",
-            "re-run /accelerator:migrate before syncing",
-        ] {
-            assert!(message.contains(step), "{step}\n---\n{message}");
-        }
-    }
-
-    #[test]
-    fn an_item_changed_after_its_repair_is_named_not_overwritten() {
-        let ctx = three_untagged_items()
-            .failing_write_of(SECOND, &repaired(&untagged("B")))
-            .editing_on_failure(FIRST, "edited\n");
-
-        let message = failure_of(&ctx);
-
-        assert_eq!(ctx.content(FIRST), "edited\n");
-        let named = message
-            .find(&format!("{REMOVE_BY_HAND} {FIRST} ("))
-            .unwrap_or(usize::MAX);
-        let recovery = message.find("commit them all").unwrap_or(0);
-        assert!(named < recovery, "{message}");
-    }
-
-    #[test]
-    fn a_failed_restore_names_the_write_error_when_the_re_check_cannot_read() {
-        let ctx = three_untagged_items()
-            .failing_write_of(SECOND, &repaired(&untagged("B")))
-            .failing_write_of(FIRST, &untagged("A"))
-            .unreadable_after_failed_write_of(FIRST, &untagged("A"));
-
-        let message = failure_of(&ctx);
-
-        assert!(
-            message.contains(&format!(
-                "{REMOVE_BY_HAND} {FIRST} (cannot write /repo/{FIRST})"
-            )),
-            "{message}"
+        assert_eq!(ctx.content(FIRST), repaired(&untagged("A")));
+        assert_eq!(ctx.content(SECOND), repaired(&untagged("B")));
+        assert_eq!(
+            message,
+            "0012: realigning sync baselines failed: cannot write a baseline"
         );
     }
 
     #[test]
-    fn an_item_that_cannot_be_read_back_is_named_with_the_read_error() {
-        let landed = repaired(&untagged("B"));
-        let ctx = three_untagged_items()
-            .landing_write_of(SECOND, &landed)
-            .unreadable_after_failed_write_of(SECOND, &landed);
+    fn a_re_run_after_a_failed_write_offers_the_earlier_repair_for_realignment(
+    ) -> TestResult {
+        let failing = three_untagged_items()
+            .failing_write_of(SECOND, &repaired(&untagged("B")));
+        failure_of(&failing);
+        let ctx = Context::new()
+            .holding(FIRST, &failing.content(FIRST))
+            .holding(SECOND, &failing.content(SECOND))
+            .holding(THIRD, &failing.content(THIRD));
 
-        let message = failure_of(&ctx);
+        Migration0012.apply(&ctx)?;
 
-        assert!(
-            message.contains(&format!(
-                "{REMOVE_BY_HAND} {SECOND} (cannot read /repo/{SECOND})"
-            )),
-            "{message}"
+        assert_eq!(
+            ctx.realigned.borrow().clone().map(BTreeSet::from_iter),
+            Some(BTreeSet::from([
+                (ctx.path(FIRST), untagged("A")),
+                (ctx.path(SECOND), untagged("B")),
+                (ctx.path(THIRD), untagged("C")),
+            ]))
         );
-        assert!(message.contains("Left the 1 work item(s)"), "{message}");
-    }
-
-    #[test]
-    fn an_item_deleted_after_its_repair_is_named_not_recreated() {
-        let ctx = three_untagged_items()
-            .failing_write_of(SECOND, &repaired(&untagged("B")))
-            .deleting_on_failure(FIRST);
-
-        let message = failure_of(&ctx);
-
-        assert!(!ctx.holds_file(FIRST));
-        assert!(
-            message.contains(&format!(
-                "{REMOVE_BY_HAND} {FIRST} (it changed after the repair)"
-            )),
-            "{message}"
-        );
-    }
-
-    #[test]
-    fn names_the_items_it_could_not_restore() {
-        let ctx = three_untagged_items()
-            .failing_write_of(SECOND, &repaired(&untagged("B")))
-            .failing_write_of(FIRST, &untagged("A"));
-
-        let message = failure_of(&ctx);
-
-        assert!(
-            message.contains(&format!(
-                "{REMOVE_BY_HAND} {FIRST} (cannot write /repo/{FIRST})"
-            )),
-            "{message}"
-        );
+        Ok(())
     }
 
     const UNTAGGED: &str = "---\n\
