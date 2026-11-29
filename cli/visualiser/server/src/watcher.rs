@@ -9,6 +9,7 @@ use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
+use corpus::resolve::{set_directory_of, EntryKind};
 use corpus::set::SetMatcher;
 use corpus::DocTypeCatalogue;
 
@@ -64,7 +65,9 @@ impl SetDocRoots {
         Self { roots }
     }
 
-    fn admission(&self, path: &Path) -> Admission {
+    /// `entry` is `None` for a path that has gone, whose kind can no longer
+    /// be known, so it is placed as either.
+    fn admission(&self, path: &Path, entry: Option<EntryKind>) -> Admission {
         let Some((root, matcher)) =
             self.roots.iter().find(|(root, _)| path.starts_with(root))
         else {
@@ -74,32 +77,40 @@ impl SetDocRoots {
                 Admission::Ignored
             };
         };
-        let below: Option<Vec<&str>> = path
-            .strip_prefix(root)
-            .map_or_else(|_| Vec::new(), |rest| rest.iter().collect())
+        let Some(type_relative) = type_relative(path, root) else {
+            return Admission::Ignored;
+        };
+        let kinds = entry
+            .map_or(vec![EntryKind::File, EntryKind::Directory], |kind| {
+                vec![kind]
+            });
+        kinds
             .into_iter()
-            .map(std::ffi::OsStr::to_str)
-            .collect();
-        let Some(below) = below else {
-            return Admission::Ignored;
-        };
-        let Some((set_name, within)) = below.split_first() else {
-            return Admission::Ignored;
-        };
-        if below.iter().any(|name| name.starts_with('.')) {
-            return Admission::Ignored;
-        }
-        let set_relative = within.join("/");
-        let names_a_set_directory = within.is_empty() && !path.is_file();
-        if names_a_set_directory
-            || matcher.classify(&set_relative).is_some()
-            || matcher.may_contain_members(&set_relative)
-        {
-            Admission::SetDirectory(root.join(set_name))
-        } else {
-            Admission::Ignored
-        }
+            .find_map(|kind| set_directory_of(&type_relative, kind, matcher))
+            .map_or(Admission::Ignored, |set_directory| {
+                Admission::SetDirectory(root.join(set_directory))
+            })
     }
+}
+
+fn type_relative(path: &Path, root: &Path) -> Option<String> {
+    let names: Option<Vec<&str>> = path
+        .strip_prefix(root)
+        .ok()?
+        .iter()
+        .map(std::ffi::OsStr::to_str)
+        .collect();
+    Some(names?.join("/"))
+}
+
+fn entry_kind_of(path: &Path) -> Option<EntryKind> {
+    std::fs::metadata(path).ok().map(|metadata| {
+        if metadata.is_dir() {
+            EntryKind::Directory
+        } else {
+            EntryKind::File
+        }
+    })
 }
 
 pub trait DirectoryWatcher: Send + 'static {
@@ -189,7 +200,8 @@ pub fn spawn<W: DirectoryWatcher>(
             match result {
                 Ok(event) => {
                     for path in event.paths {
-                        let key = match set_roots.admission(&path) {
+                        let entry = entry_kind_of(&path);
+                        let key = match set_roots.admission(&path, entry) {
                             Admission::Ignored => continue,
                             Admission::OwnPath => path.clone(),
                             Admission::SetDirectory(directory) => directory,
@@ -1547,6 +1559,16 @@ mod set_watch_tests {
         assert_eq!(watch.next().await, change(ActionKind::Created, &shot));
         watch.assert_quiet().await;
         assert_eq!(watch.rescans(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_file_named_like_a_member_directory_causes_no_rescan() {
+        let mut watch = topic_set().await;
+
+        watch.put(&topic("findings"), "a file, not a directory");
+
+        watch.assert_quiet().await;
+        assert_eq!(watch.rescans(), 0);
     }
 
     #[tokio::test]
