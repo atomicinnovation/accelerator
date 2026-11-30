@@ -57,7 +57,8 @@ impl ActivityEvent {
                 timestamp: *timestamp,
             }),
             SsePayload::DocInvalid { .. }
-            | SsePayload::TemplateChanged { .. } => None,
+            | SsePayload::TemplateChanged { .. }
+            | SsePayload::Resync => None,
         }
     }
 }

@@ -290,10 +290,16 @@ export interface SseTemplateChangedEvent {
   timestamp: string;
 }
 
+/** The server dropped events this client had not yet received. */
+export interface SseResyncEvent {
+  type: "resync";
+}
+
 export type SseEvent =
   | SseDocChangedEvent
   | SseDocInvalidEvent
-  | SseTemplateChangedEvent;
+  | SseTemplateChangedEvent
+  | SseResyncEvent;
 
 export interface Completeness {
   hasWorkItem: boolean;
