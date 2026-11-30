@@ -906,6 +906,8 @@ pub struct Indexer {
     #[cfg(test)]
     test_post_secondary_update:
         tokio::sync::Mutex<Option<PostSecondaryUpdateHook>>,
+    #[cfg(test)]
+    rescans_waiting: std::sync::atomic::AtomicUsize,
 }
 
 impl Indexer {
@@ -954,7 +956,15 @@ impl Indexer {
             rescan_lock: Arc::new(Semaphore::new(1)),
             #[cfg(test)]
             test_post_secondary_update: tokio::sync::Mutex::new(None),
+            #[cfg(test)]
+            rescans_waiting: std::sync::atomic::AtomicUsize::new(0),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn rescans_waiting(&self) -> usize {
+        self.rescans_waiting
+            .load(std::sync::atomic::Ordering::SeqCst)
     }
 
     pub fn rescan_lock(&self) -> Arc<Semaphore> {
@@ -968,9 +978,15 @@ impl Indexer {
         &self,
         sink: &dyn ChangeSink,
     ) -> Result<(), FileDriverError> {
+        #[cfg(test)]
+        self.rescans_waiting
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         // acquire() errors only if the semaphore is closed, which never happens.
         #[allow(clippy::unwrap_used)]
         let _permit = self.rescan_lock.acquire().await.unwrap();
+        #[cfg(test)]
+        self.rescans_waiting
+            .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
         let before_documents = self.documents_including_members().await;
         let before_assets: Vec<AssetRecord> =
             self.assets.read().await.values().cloned().collect();
