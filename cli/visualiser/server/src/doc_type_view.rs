@@ -92,7 +92,7 @@ pub fn describe_types(
             key,
             label: key.label().to_string(),
             dir_path,
-            in_lifecycle: key.in_lifecycle(),
+            in_lifecycle: key.shown_in_lifecycle_view(),
             in_kanban: key.in_kanban(),
             r#virtual: key.is_virtual(),
             count: 0,
