@@ -152,7 +152,7 @@ export function LibraryTypeView({ type: propType }: Props) {
       const found = phase.docTypes.find((dt) => dt.id === type);
       if (found) return found;
     }
-    if (data.templates.id === type) return data.templates;
+    if (data.templates?.id === type) return data.templates;
     return undefined;
   }, [structureQuery.data, type]);
 

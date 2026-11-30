@@ -451,7 +451,7 @@ export function workflowStagesComplete(present: readonly string[]): number {
 
 export interface LibraryStructureResponse {
   phases: LibraryPhase[];
-  templates: LibraryDocType;
+  templates: LibraryDocType | null;
 }
 
 export interface LibraryPhase {
