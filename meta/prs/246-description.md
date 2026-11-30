@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-885"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/246"
 pr_number: 246
 tags: ["work", "work-cli", "migrate", "frontmatter"]
-revision: "86c53738847375fc7f4226560d6eab26eaa1ea50"
+revision: "331bc8776350cfccbf8a92af21156701e45b51e3"
 repository: "accelerator"
-last_updated: "2026-11-19T21:46:52+00:00"
+last_updated: "2026-11-30T00:07:33+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -30,11 +30,6 @@ item failed `accelerator corpus frontmatter validate` with
 (as `[]` when empty) and adds migration `0012-backfill-work-item-tags` to
 repair items already written without it.
 
-> **Stacked on #234.** The base is `0351-preview-pending-push-refusals`, so
-> this diff holds the PP-886 work plus the re-key's renames of #234's
-> documents (see "Rebased onto the Linear re-key"). Retarget it to `main`
-> once #234 merges.
-
 ## Changes
 
 ### Writers always emit `tags`
@@ -45,12 +40,13 @@ repair items already written without it.
   fixes `/create-work-item`, `/extract-work-items` and `/sync-work-items`
   together. The omit-when-empty fields (`parent`, `blocks`, `blocked_by`,
   `derived_from`, `relates_to`, `source`, `external_id`) are unchanged.
-- A new unit test reads the required set from the `corpus` schema
+- A unit test reads the required set from the `corpus` schema
   (`BASE_FIELDS` plus the work-item row's `required_extras`). Any required
   field added there later will fail at the writer, not in the corpus.
 - Each of the three writer paths (`work create`, `create-batch`, a sync
   pull) has a test that pins `tags: []` before `last_updated`, the absence
-  of empty linkage keys, and a clean `validate_text`.
+  of empty linkage keys, and a clean `validate_text`. The written-item
+  helpers exist once and take the omit-when-empty keys from the schema.
 
 ### Migration 0012 backfills existing items
 
@@ -72,31 +68,50 @@ repair items already written without it.
   - already has a `tags` key spelled in a form the scanner misses (e.g.
     `"tags":`);
   - would have another field's value changed by the insertion.
-- A `paths.work` outside the repository (such as one set in
-  `config.local.md`) is left alone with a warning that names the manual
-  fix, so later migrations still run.
-- It realigns the Jira, Linear and Shortcut `/sync-work-items` baselines of
-  the items it repairs, so synced items stay `Synced` instead of reading as
-  `LocallyModified` on the next sync.
-- Realignment is all or nothing: every baseline is read before any is
-  written, each is written once, and a failed write puts back those already
-  written (`cli/work-adapters/src/sync/realign.rs`, shared with 0008).
-- If a write or the realignment fails, it restores every item already
-  repaired, and counts only the items it actually restored. An item that
-  changed after its repair is never overwritten; the error names it and
-  says to remove the one added line. The error then walks through the
-  recovery steps in order.
+- It realigns the Jira, Linear and Shortcut `/sync-work-items` baselines,
+  so synced items stay `Synced` instead of reading as `LocallyModified` on
+  the next sync. Every item holding `tags: []` is offered for realignment
+  as it was before that line. An entry advances only when it recorded
+  exactly that text, so a run after a failed or interrupted one finishes
+  the realignment that run started, and an item edited since its sync is
+  left to read as modified.
+- A failure keeps the repairs already made and reports the failed stage
+  and its cause, as other migrations do (ADR-0023: recover with VCS revert,
+  or fix the cause and re-run). There is no undo log.
+- `paths.work` is resolved as the `work` commands resolve it, through
+  `config::paths::doc_type_dirs`: an empty value means `meta/work`, and an
+  unsafe one (absolute, or holding `..`) fails 0012 with the config
+  layer's reason. The migration port gains `try_doc_type_dirs`, which
+  passes that refusal through where `doc_type_dirs` resolves none. A work
+  directory symlinked out of the repository fails at its first read, with
+  the store's refusal.
 - The migration port gains `read_text`, a strict UTF-8 read returning
   `TextFile::Utf8 | NotUtf8`. The existing `read` decodes lossily, so
-  writing its result back would turn invalid bytes into U+FFFD. The
-  default implementation errors rather than returning `Ok(None)`, so a
-  context that hasn't implemented it fails loudly instead of looking like
-  a missing file.
-- 0012 is registered after 0011, and every test that hard-codes the full
-  ledger is updated. The 0010, 0011 and 0012 suites now build their ledger
-  from the registry instead. The realignment docs in `ports.rs`,
-  `sync_baselines.rs` and `realign.rs` now describe any migration that
-  rewrites work items, not just 0008's re-render.
+  writing its result back would turn invalid bytes into U+FFFD. Its
+  default errors rather than returning `Ok(None)`, so a context that
+  hasn't implemented it fails loudly instead of looking like a missing
+  file.
+- 0012 is registered after 0011. Every migrate suite now builds its
+  ledger from the registry, so registering the next migration touches no
+  suite's ledger.
+
+### Changes to shared code for 0012
+
+- **0008 leaves missing `tags` on a work item to 0012.** 0008 validates
+  every `meta/` file and stops the run on any violation, so an untagged
+  work item (written by a 1.24.0 pre-release's `work create` after 0007
+  was applied) stopped every run at 0008, before 0012 could repair it.
+  0008 now passes over exactly that violation and still refuses every
+  other one, including missing `tags` on any other document type.
+- **Linear and Shortcut body rules have names.** `LinearBodyDialect` and
+  `ShortcutBodyDialect` join `JiraBodyDialect`: each client answers
+  through its own, and realignment uses the same types, so the two cannot
+  drift apart.
+- **Realignment counts entries.** 0008 and 0012 now report `N sync
+  baseline entry(ies) realigned`, since one `last-sync.json` holds an
+  entry per synced item.
+- `cli/work-adapters/src/sync/realign.rs` is as on `main`, apart from its
+  docs now describing any migration that rewrites work items.
 
 ### Docs and meta
 
@@ -105,28 +120,20 @@ repair items already written without it.
   list the keys that really are omitted when empty. The evals that pass
   through that text were re-run and their benchmarks re-recorded.
 - CHANGELOG entries are under `Fixed` (the writer) and `Migrations`
-  (0012). The migrate skill now documents `--unapply`.
-- The work item, codebase research, plan, plan review and validation
-  report for PP-886 (formerly 0333) are included. PP-886 is marked
-  `done`.
+  (0012). The migrate skill documents `--unapply`.
+- The work item, codebase research, plan, plan review, validation report
+  and both PR reviews for PP-886 are included. PP-886 is marked `done`.
+- A draft follow-up work item,
+  `meta/work/drafts/draft-m8c9pb-treat-empty-and-unsafe-paths-values-consistently-across.md`,
+  captures making every other migration and `accelerator config path`
+  treat empty and unsafe `paths.*` values the same way.
 
 ### Rebased onto the Linear re-key
 
 This branch was rebased onto `main` after #245 re-keyed every work item
 onto its Linear identifier. The code is unchanged by the rebase; only
-`meta/` follows the new keys.
-
-- The work item's edits moved onto the re-keyed file,
-  `meta/work/PP-886-…` (0333 is now an alias). The same applies to
-  #234's work items, PP-926 (0351) and PP-968 (0377).
-- The documents this branch and #234 added under the old numbers are
-  renamed to the PP-* keys: plans, codebase research, plan and work-item
-  reviews, and the validation report. Their `id`s, `work-item:` and
-  document references, and `meta/` paths follow, as #245 did for
-  everything already on `main`. Bare numbers in prose are left as they
-  are, also as #245 did.
-- That re-key commit renames #234's documents too, so they appear in this
-  diff until #234 merges.
+`meta/` follows the new keys. The work item's edits moved onto the
+re-keyed file, `meta/work/PP-886-…` (0333 is now an alias).
 
 ### Synced with Linear
 
@@ -148,6 +155,8 @@ onto its Linear identifier. The code is unchanged by the rebase; only
   repair those stragglers, run
   `accelerator migrate --unapply 0012-backfill-work-item-tags` and then
   `/accelerator:migrate`.
+- **An unsafe `paths.work` now fails 0012**, as it already fails every
+  `work` command. Set a relative path inside the repository.
 - No `schema_version` bump: adding `tags` brings items up to the existing
   v1 shape.
 
@@ -158,69 +167,57 @@ onto its Linear identifier. The code is unchanged by the rebase; only
 - Plan: `meta/plans/2026-11-18-PP-886-work-item-writers-omit-the-required-tags-field.md`
 - Validation:
   `meta/validations/2026-11-18-PP-886-work-item-writers-omit-the-required-tags-field-validation.md`
-- Decisions: ADR-0033 (unified base frontmatter), ADR-0040
-  (omit-when-empty emission)
+- Reviews: `meta/reviews/prs/246-review-1.md`, and the second review's
+  notes in the PR conversation
+- Decisions: ADR-0023 (migration framework, VCS revert as rollback),
+  ADR-0033 (unified base frontmatter), ADR-0040 (omit-when-empty emission)
 
 ## Testing
 
-After responding to the first review:
+After responding to the second review:
 
-- [x] `mise run` exits 0 end to end: `test:unit:cli` 8,121 run, 8,121
-      passed (lines 94.36%), `test:unit:tasks` 4,845 passed, and every
-      integration suite passed.
-- [x] `accelerator-migrate` suite: 207 passed, including 16
-      `migration_0012` end-to-end tests (now also a Shortcut baseline, a
-      `paths.work` outside the repository, and a misread `last_updated`
-      inside a value).
-- [x] `work-adapters` `sync_realign`: 12 passed, including one write per
-      baseline, a failed second write putting the first baseline back
-      byte-identical, and a baseline that can't be put back being named.
-- [x] `/create-work-item` evals 12, 40 and 49 re-run with_skill after the
-      Step 5 rewording, graded separately: all pass in full.
+- [x] `mise run` exits 0 in every lane except `test:unit:cli`, which
+      failed only its coverage floor on stale profile data (lines 69.22%).
+      After `cargo llvm-cov clean --workspace`, `mise run test:unit:cli`
+      passes: 8,558 run, 8,558 passed, 2 skipped, lines 94.48%.
+      `test:unit:tasks`: 6,049 passed.
+- [x] `accelerator-migrate`: 216 passed, including 22 `migration_0012`
+      end-to-end tests. New among them: a re-run after a failed write
+      finishing the backfill and its baseline, an item an interrupted run
+      repaired being realigned, an item edited since its sync keeping its
+      baseline, `paths.work` outside the repository, symlinked out of it
+      and empty, a document-end marker driving the YAML comparison, and
+      the CHANGELOG's `--unapply` route over git.
+- [x] `full_registry_over_git`: a synced, untagged item written after
+      0007 is re-rendered and realigned by 0008, then repaired and
+      realigned by 0012, in one run.
+- [x] `migrate`: 332 passed; `migrate-adapters`: 54 passed;
+      `work-adapters` `sync_realign`: 9 passed.
 
-After rebasing onto the Linear re-key:
+From earlier rounds, still valid:
 
-- [x] `mise run check` passed.
-- [x] `mise run test:unit:cli`: 7,809 run, 7,809 passed, including the
-      check `main` added that every schema-reference work item exists.
-- [x] All 392 work items in this repository carry `tags`.
-- [x] `/sync-work-items --preview` is clean: the six unpulled items read
-      `pull`, nothing reads `push`, and 386 are in sync.
-
-Before the rebase:
-
-- [x] `accelerator-migrate` suite: 204 passed, including the 13
-      `migration_0012` end-to-end tests (CRLF through the real YAML guard,
-      non-UTF-8, quoted-`tags` and unparseable items left alone, baseline
-      realignment, a sealed directory forcing a failed write that leaves
-      the tree as it found it, idempotence and byte stability on
-      re-application).
-- [x] Every other `mise run` task passed, including `pup:check`,
-      `public-api:check`, `deny:check`, `docs:build`, the Python suites
-      and the visualiser suites. `mise run` has not been run end to end
-      in one go since.
 - [x] Manual: in a scratch repository, a tag-less item written by the
       pre-fix `work create` gained only `tags: []` and then validated; a
       second migrate run reported no pending migrations.
-- [x] Manual: on a scratch copy of this repository, whose 390 work items
-      all already carried `tags`, 0012 changed none of them.
+- [x] Manual: on a scratch copy of this repository, whose work items all
+      already carried `tags`, 0012 changed none of them.
 - [x] Manual: PP-23 and PP-24 were pulled from Linear with
       `--pull-only --target`, so nothing was sent to Linear, and both
       lacked `tags`. After the migration both stayed `synced` under
       `--preview`. With the pre-migration `last-sync.json` put back, both
       read `locally-modified`.
+- [x] `/create-work-item` evals 12, 40 and 49 re-run with_skill after the
+      Step 5 rewording, graded separately: all pass in full.
 
 ## Notes for Reviewers
 
-- **Where to focus:** `m0012.rs`'s `yaml_obstacle` / `Repair::restore`
-  pair. The guard turns any disagreement between the line scanner and the
-  YAML parser into "leave the file alone", and `restore` only ever writes
-  back from a state it knows (repaired → original; already original → no
-  op; anything else → name it).
-- **Recording before writing:** a repair is recorded before its write, on
-  purpose. A write can land its rename and still return an error (for
-  example when the manifest append fails), and that file must still be
-  restored.
+- **Where to focus:** `m0012.rs`'s `without_empty_tags`, the inverse of
+  the insertion, and how its output reaches `realign_sync_baseline`. The
+  realignment's digest check is what makes offering it safe: a candidate
+  that the baseline never recorded advances nothing.
+- **Then:** `yaml_obstacle`, which turns any disagreement between the
+  line scanner and the YAML parser into "leave the file alone", and
+  `m0008.rs`'s `is_left_for_0012`.
 - **Known limitations, deliberately out of scope:**
   - Tracker labels are still not mapped to `tags`; the importer writes
     `tags: []`.
@@ -228,8 +225,9 @@ Before the rebase:
   - An item repaired while its promotion is stalled under `pending-push/`
     will push unchanged content once on its next sync. That is a
     redundant push; no data is lost.
+  - Realignment writes bypass the migrate run manifest, so after a failed
+    run the pre-flight reports changed baselines as unowned: commit or
+    revert them before re-running.
 - `.accelerator/state/integrations/linear/last-sync.json` starts from
-  `main`'s re-keyed baseline. The branch's earlier change to the old
-  0333 entry was dropped in the rebase, because its hashes described the
-  pre-re-key file. Only the PP-886, PP-926 and PP-968 entries change in
-  substance; every other entry differs only in `local_synced_at`.
+  `main`'s re-keyed baseline. Against `main`, only the PP-886, PP-926 and
+  PP-968 entries change, and only in their local hashes.
