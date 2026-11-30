@@ -529,7 +529,7 @@ mod tests {
         );
         let hub = Arc::new(SseHub::new(64));
         let activity_feed = Arc::new(ActivityRingBuffer::new());
-        let snapshot = indexer.all().await;
+        let snapshot = indexer.documents_excluding_members().await;
         let work_item_by_identity_key =
             indexer.work_item_by_identity_key_snapshot().await;
         let documents_by_address =
