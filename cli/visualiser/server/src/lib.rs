@@ -33,6 +33,7 @@ pub mod log;
 pub mod orchestration;
 pub mod related;
 pub mod server;
+pub mod set_doc_roots;
 pub mod shutdown;
 pub mod sse_hub;
 pub mod templates;

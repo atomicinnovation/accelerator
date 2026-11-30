@@ -9,13 +9,12 @@ use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
-use corpus::resolve::{set_directory_of, EntryKind};
-use corpus::set::SetMatcher;
-use corpus::DocTypeCatalogue;
+use corpus::resolve::EntryKind;
 
 use crate::config::TemplateTiers;
-use crate::file_driver::{resolved_root, FileDriver};
+use crate::file_driver::FileDriver;
 use crate::indexer::{ChangeSink, Indexer};
+use crate::set_doc_roots::{PathPlacement, SetDocRoots};
 use crate::sse_hub::{SseHub, SsePayload};
 use crate::templates::TemplateResolver;
 use crate::write_coordinator::WriteCoordinator;
@@ -31,10 +30,6 @@ impl Settings {
     };
 }
 
-pub struct SetDocRoots {
-    roots: Vec<(PathBuf, SetMatcher)>,
-}
-
 /// A change inside a set is debounced on its set directory, so a burst
 /// inside one set costs one rescan.
 enum Admission {
@@ -43,64 +38,22 @@ enum Admission {
     SetDirectory(PathBuf),
 }
 
-impl SetDocRoots {
-    pub fn new(
-        doc_types: &DocTypeCatalogue,
-        doc_paths: &HashMap<String, PathBuf>,
-    ) -> Self {
-        let roots = doc_types
-            .doc_types()
-            .iter()
-            .filter(|kind| kind.is_set())
-            .filter_map(|&kind| {
-                let raw = doc_paths.get(kind.config_path_key()?)?;
-                let matcher = doc_types.set_matcher(kind)?;
-                Some([
-                    (raw.clone(), matcher.clone()),
-                    (resolved_root(raw), matcher.clone()),
-                ])
-            })
-            .flatten()
-            .collect();
-        Self { roots }
+fn admission(
+    set_doc_roots: &SetDocRoots,
+    path: &Path,
+    entry: Option<EntryKind>,
+) -> Admission {
+    match set_doc_roots.place(path, entry) {
+        PathPlacement::InSet(set_directory) => {
+            Admission::SetDirectory(set_directory)
+        }
+        PathPlacement::OutsideTheSetDocRoots if is_markdown(path) => {
+            Admission::OwnPath
+        }
+        PathPlacement::OutsideTheSetDocRoots | PathPlacement::Stray => {
+            Admission::Ignored
+        }
     }
-
-    /// `entry` is `None` for a path that has gone, whose kind can no longer
-    /// be known, so it is placed as either.
-    fn admission(&self, path: &Path, entry: Option<EntryKind>) -> Admission {
-        let Some((root, matcher)) =
-            self.roots.iter().find(|(root, _)| path.starts_with(root))
-        else {
-            return if is_markdown(path) {
-                Admission::OwnPath
-            } else {
-                Admission::Ignored
-            };
-        };
-        let Some(type_relative) = type_relative(path, root) else {
-            return Admission::Ignored;
-        };
-        let kinds = entry
-            .map_or(vec![EntryKind::File, EntryKind::Directory], |kind| {
-                vec![kind]
-            });
-        kinds
-            .into_iter()
-            .find_map(|kind| set_directory_of(&type_relative, kind, matcher))
-            .map_or(Admission::Ignored, |set_directory| {
-                Admission::SetDirectory(root.join(set_directory))
-            })
-    }
-}
-
-fn type_relative(path: &Path, root: &Path) -> Option<String> {
-    let names: Option<Vec<&str>> = path
-        .strip_prefix(root)
-        .ok()?
-        .iter()
-        .map(std::ffi::OsStr::to_str)
-        .collect();
-    Some(names?.join("/"))
 }
 
 fn entry_kind_of(path: &Path) -> Option<EntryKind> {
@@ -166,7 +119,7 @@ pub fn spawn<W: DirectoryWatcher>(
     indexer: Arc<Indexer>,
     sink: Arc<dyn ChangeSink>,
     write_coordinator: Arc<WriteCoordinator>,
-    set_roots: SetDocRoots,
+    set_doc_roots: Arc<SetDocRoots>,
     template_change_handler: Option<Arc<TemplateChangeHandler>>,
     settings: Settings,
 ) -> Watching {
@@ -201,7 +154,8 @@ pub fn spawn<W: DirectoryWatcher>(
                 Ok(event) => {
                     for path in event.paths {
                         let entry = entry_kind_of(&path);
-                        let key = match set_roots.admission(&path, entry) {
+                        let key = match admission(&set_doc_roots, &path, entry)
+                        {
                             Admission::Ignored => continue,
                             Admission::OwnPath => path.clone(),
                             Admission::SetDirectory(directory) => directory,
@@ -656,10 +610,10 @@ mod tests {
             indexer.clone(),
             broadcast(indexer, clusters, hub, activity_feed),
             Arc::new(WriteCoordinator::new()),
-            SetDocRoots::new(
+            Arc::new(SetDocRoots::new(
                 &crate::test_support::assembled_catalogue(),
                 &HashMap::new(),
-            ),
+            )),
             None,
             Settings::DEFAULT,
         );
@@ -698,10 +652,10 @@ mod tests {
             indexer.clone(),
             broadcast(indexer, clusters, hub, activity_feed),
             Arc::new(WriteCoordinator::new()),
-            SetDocRoots::new(
+            Arc::new(SetDocRoots::new(
                 &crate::test_support::assembled_catalogue(),
                 &HashMap::new(),
-            ),
+            )),
             None,
             Settings::DEFAULT,
         );
@@ -768,10 +722,10 @@ mod tests {
             indexer.clone(),
             broadcast(indexer, clusters, hub, activity_feed),
             Arc::new(WriteCoordinator::new()),
-            SetDocRoots::new(
+            Arc::new(SetDocRoots::new(
                 &crate::test_support::assembled_catalogue(),
                 &HashMap::new(),
-            ),
+            )),
             None,
             Settings { debounce },
         )
@@ -1327,7 +1281,7 @@ mod set_watch_tests {
                 indexer.clone(),
                 sink.clone(),
                 write_coordinator,
-                SetDocRoots::new(&catalogue, &doc_paths),
+                Arc::new(SetDocRoots::new(&catalogue, &doc_paths)),
                 None,
                 Settings { debounce },
             )

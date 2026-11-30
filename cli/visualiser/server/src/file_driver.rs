@@ -12,6 +12,8 @@ use corpus::doc_type::{FilenameFilter, Listing};
 use corpus::set::{MemberKind, SetMatcher, SetPlace};
 use corpus::{AtomicWrite, DocTypeCatalogue, DocTypeKey, StoreError};
 
+use crate::set_doc_roots::SetDocRoots;
+
 /// A frontmatter mutation applied through the file driver.
 #[derive(Debug, Clone)]
 pub enum FrontmatterPatch {
@@ -137,9 +139,7 @@ pub trait FileDriver: Send + Sync {
 pub struct LocalFileDriver {
     doc_types: Arc<DocTypeCatalogue>,
     roots: HashMap<DocTypeKey, PathBuf>,
-    /// Each set type's doc root as configured and as resolved, so a path
-    /// matching either counts as inside it.
-    set_roots: Vec<PathBuf>,
+    set_doc_roots: Arc<SetDocRoots>,
     extra_roots: Vec<PathBuf>,
     writable_roots: Vec<PathBuf>,
     path_locks:
@@ -204,7 +204,6 @@ impl LocalFileDriver {
         writable_roots: Vec<PathBuf>,
     ) -> Self {
         let mut roots = HashMap::new();
-        let mut set_roots = Vec::new();
         for &kind in doc_types.doc_types() {
             let Some(cfg_key) = kind.config_path_key() else {
                 continue;
@@ -212,11 +211,7 @@ impl LocalFileDriver {
             let Some(raw) = doc_paths.get(cfg_key) else {
                 continue;
             };
-            let resolved = resolved_root(raw);
-            if kind.is_set() {
-                set_roots.extend([raw.clone(), resolved.clone()]);
-            }
-            roots.insert(kind, resolved);
+            roots.insert(kind, resolved_root(raw));
         }
         let extra_roots = extra_roots
             .into_iter()
@@ -229,11 +224,17 @@ impl LocalFileDriver {
         Self {
             doc_types: Arc::clone(doc_types),
             roots,
-            set_roots,
+            set_doc_roots: Arc::new(SetDocRoots::new(doc_types, doc_paths)),
             extra_roots,
             writable_roots,
             path_locks: Arc::new(std::sync::Mutex::new(HashMap::new())),
         }
+    }
+
+    /// The set doc roots this driver lists sets under, for the watcher to
+    /// place changes by the same roots.
+    pub fn set_doc_roots(&self) -> Arc<SetDocRoots> {
+        Arc::clone(&self.set_doc_roots)
     }
 
     fn root_for(&self, kind: DocTypeKey) -> Result<&Path, FileDriverError> {
@@ -720,9 +721,7 @@ impl FileDriver for LocalFileDriver {
     }
 
     fn lies_in_a_set_doc_root(&self, canonical_path: &Path) -> bool {
-        self.set_roots
-            .iter()
-            .any(|root| canonical_path.starts_with(root))
+        self.set_doc_roots.contain(canonical_path)
     }
 }
 
