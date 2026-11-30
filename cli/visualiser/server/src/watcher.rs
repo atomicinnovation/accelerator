@@ -12,7 +12,7 @@ use tokio::task::JoinHandle;
 use corpus::resolve::EntryKind;
 
 use crate::config::TemplateTiers;
-use crate::file_driver::FileDriver;
+use crate::file_driver::{resolved_root, FileDriver};
 use crate::indexer::{ChangeSink, Indexer};
 use crate::set_doc_roots::{PathPlacement, SetDocRoots};
 use crate::sse_hub::{SseHub, SsePayload};
@@ -299,35 +299,13 @@ fn is_markdown(path: &Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("md"))
 }
 
-/// Canonicalise a path that may not exist yet by walking up to the
-/// nearest existing ancestor, canonicalising it, and re-appending the
-/// descendant components. Used by both `TierPathIndex::build` (to
-/// canonicalise absent-at-startup tier paths) and by the watcher's
-/// per-event path resolution (so delete events — where canonicalize
-/// fails because the inode is gone — still match the index).
+/// [`resolved_root`] off the async runtime, so a deleted path still
+/// resolves to where it was.
 pub(crate) async fn canonicalise_path_or_ancestor(raw: &Path) -> PathBuf {
-    if let Ok(c) = tokio::fs::canonicalize(raw).await {
-        return c;
-    }
-    let mut tail: Vec<std::ffi::OsString> = Vec::new();
-    let mut cursor = raw.to_path_buf();
-    while let Some(parent) = cursor.parent().map(Path::to_path_buf) {
-        if let Some(name) = cursor.file_name() {
-            tail.push(name.to_os_string());
-        }
-        cursor = parent;
-        if let Ok(canonical_ancestor) = tokio::fs::canonicalize(&cursor).await {
-            let mut out = canonical_ancestor;
-            for name in tail.iter().rev() {
-                out.push(name);
-            }
-            return out;
-        }
-        if cursor.as_os_str().is_empty() {
-            break;
-        }
-    }
-    raw.to_path_buf()
+    let owned = raw.to_path_buf();
+    tokio::task::spawn_blocking(move || resolved_root(&owned))
+        .await
+        .unwrap_or_else(|_| raw.to_path_buf())
 }
 
 /// O(1) lookup from canonical tier-file path → list of template names
