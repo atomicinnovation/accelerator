@@ -126,8 +126,8 @@ impl<'a> ClusterContext<'a> {
 /// storage and constructs a borrowing `ClusterContext` against it.
 #[cfg(test)]
 pub struct EmptyClusterFixture {
-    pub wi: HashMap<String, PathBuf>,
-    pub pl: HashMap<corpus::LinkageAddress, PathBuf>,
+    pub work_item_by_identity_key: HashMap<String, PathBuf>,
+    pub documents_by_address: HashMap<corpus::LinkageAddress, PathBuf>,
     pub root: PathBuf,
     pub cfg: WorkItemConfig,
 }
@@ -143,16 +143,16 @@ impl Default for EmptyClusterFixture {
 impl EmptyClusterFixture {
     pub fn new() -> Self {
         Self {
-            wi: HashMap::new(),
-            pl: HashMap::new(),
+            work_item_by_identity_key: HashMap::new(),
+            documents_by_address: HashMap::new(),
             root: PathBuf::from("/repo"),
             cfg: WorkItemConfig::default(),
         }
     }
     pub fn ctx(&self) -> ClusterContext<'_> {
         ClusterContext {
-            work_item_by_identity_key: &self.wi,
-            documents_by_address: &self.pl,
+            work_item_by_identity_key: &self.work_item_by_identity_key,
+            documents_by_address: &self.documents_by_address,
             project_root: &self.root,
             work_item_cfg: &self.cfg,
         }
