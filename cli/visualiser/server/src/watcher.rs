@@ -1822,7 +1822,13 @@ mod set_watch_tests {
             .unwrap();
 
         watch.delete(&finding);
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        tokio::time::timeout(EVENT_BUDGET, async {
+            while watch.indexer.rescans_waiting() == 0 {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("the second rescan never waited for the first");
         release.send(()).unwrap();
 
         assert_eq!(watch.next().await, change(ActionKind::Created, &finding));
