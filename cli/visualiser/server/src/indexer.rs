@@ -374,6 +374,12 @@ impl Trust {
     }
 }
 
+/// A project-relative path as the API serves it: forward-slashed on every
+/// platform.
+pub fn served_path(rel_path: &Path) -> String {
+    rel_path.to_string_lossy().replace('\\', "/")
+}
+
 impl IndexEntry {
     pub fn served_rel_path(&self) -> String {
         served_path(&self.rel_path)
