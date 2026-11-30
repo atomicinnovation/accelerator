@@ -403,7 +403,7 @@ async fn related_endpoint_recovers_after_target_creation() {
         .await
         .unwrap();
     {
-        let snapshot = state.indexer.all().await;
+        let snapshot = state.indexer.documents_excluding_members().await;
         let wbi = state.indexer.work_item_by_identity_key_snapshot().await;
         let pbi = state.indexer.documents_by_address_snapshot().await;
         let work_item_cfg = state.indexer.work_item_cfg();
