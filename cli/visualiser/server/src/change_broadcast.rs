@@ -14,8 +14,8 @@ use crate::activity_feed::{
 };
 use crate::clusters::{recompute_clusters, LifecycleCluster};
 use crate::indexer::{
-    AssetRecord, Change, ChangeSink, IndexDiff, IndexEntry, Indexer,
-    SetDocumentRole, SetPlacement, FRONTMATTER_MALFORMED,
+    served_path, AssetRecord, Change, ChangeSink, IndexDiff, IndexEntry,
+    Indexer, SetDocumentRole, SetPlacement, FRONTMATTER_MALFORMED,
 };
 use crate::server::AppState;
 use crate::sse_hub::{ActionKind, SseHub, SsePayload};
@@ -158,7 +158,7 @@ fn asset_change(
         payload: SsePayload::DocChanged {
             action,
             doc_type: asset.doc_type,
-            path: served(&asset.rel_path),
+            path: served_path(&asset.rel_path),
             etag: None,
             timestamp: now,
         },
@@ -175,19 +175,15 @@ fn set_event_context(
     former: Option<&SetPlacement>,
     role: SetDocumentRole,
 ) -> SetEventContext {
-    let root_rel_path = served(&placement.context.root_rel_path);
+    let root_rel_path = served_path(&placement.context.root_rel_path);
     let former_root_rel_path = former
-        .map(|former| served(&former.context.root_rel_path))
+        .map(|former| served_path(&former.context.root_rel_path))
         .filter(|former_root| *former_root != root_rel_path);
     SetEventContext {
         root_rel_path,
         former_root_rel_path,
         role,
     }
-}
-
-fn served(rel_path: &std::path::Path) -> String {
-    rel_path.to_string_lossy().replace('\\', "/")
 }
 
 /// Single fan-out point for SSE events: records a derived `ActivityEvent`

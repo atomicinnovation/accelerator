@@ -373,10 +373,15 @@ impl Trust {
     }
 }
 
+/// A project-relative path as the API serves it: forward-slashed on every
+/// platform.
+pub fn served_path(rel_path: &Path) -> String {
+    rel_path.to_string_lossy().replace('\\', "/")
+}
+
 impl IndexEntry {
-    /// `rel_path` as the API serves it: forward-slashed on every platform.
     pub fn served_rel_path(&self) -> String {
-        self.rel_path.to_string_lossy().replace('\\', "/")
+        served_path(&self.rel_path)
     }
 
     pub fn is_member(&self) -> bool {

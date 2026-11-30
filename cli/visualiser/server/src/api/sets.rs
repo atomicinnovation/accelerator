@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use super::ApiError;
 use crate::doc_type_view::PresentationView;
-use crate::indexer::{AssetRecord, IndexEntry, IndexedSet};
+use crate::indexer::{served_path, AssetRecord, IndexEntry, IndexedSet};
 use crate::server::AppState;
 
 #[derive(Serialize)]
@@ -131,9 +131,5 @@ pub(crate) async fn set_get(
 }
 
 fn served_directory_of(root: &IndexEntry) -> String {
-    root.rel_path
-        .parent()
-        .unwrap_or_else(|| Path::new(""))
-        .to_string_lossy()
-        .replace('\\', "/")
+    served_path(root.rel_path.parent().unwrap_or_else(|| Path::new("")))
 }
