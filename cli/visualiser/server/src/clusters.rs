@@ -163,7 +163,7 @@ pub async fn recompute_clusters(
     indexer: &Indexer,
     clusters: &RwLock<Vec<LifecycleCluster>>,
 ) {
-    let snapshot = indexer.all().await;
+    let snapshot = indexer.documents_excluding_members().await;
     let work_item_by_identity_key =
         indexer.work_item_by_identity_key_snapshot().await;
     let documents_by_address = indexer.documents_by_address_snapshot().await;
