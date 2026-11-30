@@ -467,7 +467,7 @@ async fn set_id_is_percent_decoded_exactly_once() {
 }
 
 #[tokio::test]
-async fn set_members_are_in_set_relative_path_order() {
+async fn set_assets_are_in_set_relative_path_order() {
     let tmp = tempfile::tempdir().unwrap();
     let cfg = common::seeded_cfg(tmp.path());
     write_files(
@@ -525,7 +525,7 @@ async fn set_directory_outside_the_project_is_served_as_absolute() {
 }
 
 #[tokio::test]
-async fn set_members_come_in_set_relative_path_order() {
+async fn set_documents_are_in_set_relative_path_order() {
     let tmp = tempfile::tempdir().unwrap();
     let cfg = topic_cfg(tmp.path());
     write_files(
