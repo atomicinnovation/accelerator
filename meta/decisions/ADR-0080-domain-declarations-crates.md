@@ -115,8 +115,8 @@ corpus and configuration keeps its entry in its own table.
 
 - Every composition root, the launcher included, can build the complete
   doc type catalogue through one dependency.
-- `research` and `design` stay free of a `corpus` dependency their models
-  do not need.
+- `research` and `design` name no `corpus` type their models do not need.
+  They reach `corpus` only through their declarations crates.
 - A root cannot assemble a partial catalogue by forgetting a domain.
 - Configuration's hand-maintained doc type table, and the test that keeps
   it aligned with the corpus, retire once every doc type is declared by
