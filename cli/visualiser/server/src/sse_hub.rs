@@ -36,6 +36,9 @@ pub enum SsePayload {
         sha256: Option<String>,
         timestamp: DateTime<Utc>,
     },
+    /// Sent to a subscriber that fell behind and missed events, so it
+    /// refreshes everything it holds.
+    Resync,
 }
 
 pub struct SseHub {
@@ -185,5 +188,13 @@ mod tests {
             "json: {json}"
         );
         assert!(json.contains("\"template\":\"adr\""), "json: {json}");
+    }
+
+    #[test]
+    fn a_resync_goes_on_the_wire_as_its_type_alone() {
+        assert_eq!(
+            serde_json::to_string(&SsePayload::Resync).unwrap(),
+            "{\"type\":\"resync\"}"
+        );
     }
 }
