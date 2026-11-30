@@ -295,7 +295,7 @@ pub fn target_path_from_entry(
     identity: &dyn IdConvention,
     project_root: &Path,
 ) -> Option<PathBuf> {
-    if !doc_type.carries_target_frontmatter() {
+    if !doc_type.targets_a_document() {
         return None;
     }
     let raw = target?;
@@ -431,7 +431,7 @@ pub fn compute<E: ClusterEntry>(
         let key = cluster_key_by_path.get(e.path()).and_then(|o| o.as_deref());
         let bucket_key = match key {
             Some(k) => Some(k.to_owned()),
-            None if e.doc_type().participates_in_lifecycle() => {
+            None if e.doc_type().clusters_by_slug() => {
                 match e.slug().and_then(|s| slug_to_cluster_key.get(s)) {
                     Some(ck) => {
                         cluster_key_by_path

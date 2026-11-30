@@ -38,15 +38,12 @@ mod tests {
     fn topic_research_and_design_inventories_differ_only_in_their_sets() {
         let topic = DocTypeKey::TOPIC_RESEARCH;
         let inventory = DocTypeKey::DESIGN_INVENTORIES;
-        assert_eq!(topic.in_lifecycle(), inventory.in_lifecycle());
         assert_eq!(
-            topic.carries_target_frontmatter(),
-            inventory.carries_target_frontmatter()
+            topic.shown_in_lifecycle_view(),
+            inventory.shown_in_lifecycle_view()
         );
-        assert_eq!(
-            topic.participates_in_lifecycle(),
-            inventory.participates_in_lifecycle()
-        );
+        assert_eq!(topic.targets_a_document(), inventory.targets_a_document());
+        assert_eq!(topic.clusters_by_slug(), inventory.clusters_by_slug());
         assert_eq!(topic.in_kanban(), inventory.in_kanban());
         assert_eq!(topic.is_virtual(), inventory.is_virtual());
 
@@ -77,7 +74,7 @@ mod tests {
     fn templates_is_virtual_and_out_of_lifecycle() {
         assert!(DocTypeKey::TEMPLATES.is_virtual());
         assert_eq!(DocTypeKey::TEMPLATES.config_path_key(), None);
-        assert!(!DocTypeKey::TEMPLATES.in_lifecycle());
+        assert!(!DocTypeKey::TEMPLATES.shown_in_lifecycle_view());
     }
 
     #[test]
@@ -95,8 +92,8 @@ mod tests {
     fn root_cause_analyses_is_an_out_of_lifecycle_peer() {
         let rca = DocTypeKey::ROOT_CAUSE_ANALYSES;
         assert_eq!(rca.config_path_key(), Some("research_issues"));
-        assert!(!rca.in_lifecycle());
-        assert!(!rca.participates_in_lifecycle());
+        assert!(!rca.shown_in_lifecycle_view());
+        assert!(!rca.clusters_by_slug());
         assert!(!rca.is_virtual());
     }
 
@@ -117,7 +114,7 @@ mod tests {
         ];
         for kind in built_in::doc_types() {
             assert_eq!(
-                kind.carries_target_frontmatter(),
+                kind.targets_a_document(),
                 review_and_validation_types.contains(kind)
             );
         }

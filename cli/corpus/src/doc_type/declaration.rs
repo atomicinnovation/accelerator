@@ -23,9 +23,9 @@ pub struct DocType {
     /// references. `None` for a virtual type.
     pub linkage_type_name: Option<&'static str>,
     pub label: &'static str,
-    pub in_lifecycle: bool,
-    pub carries_target_frontmatter: bool,
-    pub participates_in_lifecycle: bool,
+    pub shown_in_lifecycle_view: bool,
+    pub targets_a_document: bool,
+    pub clusters_by_slug: bool,
     pub in_kanban: bool,
     pub is_virtual: bool,
     pub slug_rule: SlugRule,
@@ -74,18 +74,18 @@ impl DocTypeKey {
     }
 
     #[must_use]
-    pub const fn in_lifecycle(self) -> bool {
-        self.0.in_lifecycle
+    pub const fn shown_in_lifecycle_view(self) -> bool {
+        self.0.shown_in_lifecycle_view
     }
 
     #[must_use]
-    pub const fn carries_target_frontmatter(self) -> bool {
-        self.0.carries_target_frontmatter
+    pub const fn targets_a_document(self) -> bool {
+        self.0.targets_a_document
     }
 
     #[must_use]
-    pub const fn participates_in_lifecycle(self) -> bool {
-        self.0.participates_in_lifecycle
+    pub const fn clusters_by_slug(self) -> bool {
+        self.0.clusters_by_slug
     }
 
     #[must_use]
@@ -188,9 +188,9 @@ impl DocType {
         config_path_key: None,
         linkage_type_name: None,
         label: "",
-        in_lifecycle: false,
-        carries_target_frontmatter: false,
-        participates_in_lifecycle: false,
+        shown_in_lifecycle_view: false,
+        targets_a_document: false,
+        clusters_by_slug: false,
         in_kanban: false,
         is_virtual: false,
         slug_rule: SlugRule::VerbatimStem,
