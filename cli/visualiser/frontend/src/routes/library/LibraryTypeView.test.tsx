@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import React from "react";
 import { describe, expect, it, type Mock, vi } from "vitest";
@@ -116,6 +116,15 @@ function spyOnStructure(value: LibraryStructureResponse = baseStructure) {
 }
 
 describe("LibraryTypeView", () => {
+  it("renders a type outside every phase when there is no templates type", async () => {
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue(mockEntries);
+    const structure = spyOnStructure({ ...baseStructure, templates: null });
+    render(<LibraryTypeView type="templates" />, { wrapper: Wrapper });
+
+    await waitFor(() => expect(structure).toHaveBeenCalled());
+    expect(await screen.findByText("Foo Plan")).toBeInTheDocument();
+  });
+
   it("renders the Page chrome with title and count subtitle", async () => {
     vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue(mockEntries);
     spyOnStructure();
