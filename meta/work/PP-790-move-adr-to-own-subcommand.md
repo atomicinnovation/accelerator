@@ -10,9 +10,9 @@ kind: "task"
 priority: "medium"
 parent: "work-item:PP-1006"
 tags: ["cli", "adr", "corpus"]
-last_updated: "2026-09-05T00:00:00+00:00"
+last_updated: "2026-11-25T00:36:52+00:00"
 last_updated_by: "Toby Clemson"
-last_updated_note: "Reparented under epic 0276 (Rust CLI Consolidation and Hardening): post-migration evolution of the cli/ Rust workspace, gathered from the audit of work items numbered above 0136."
+last_updated_note: "Reparented under PP-1006 (Domain-Owned Doc Type Declarations), which gathers the work that gives each domain its own doc type declarations."
 schema_version: 1
 external_id: "PP-790"
 aliases: ["0260"]
