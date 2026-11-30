@@ -13,8 +13,9 @@ const MIGRATION_0006: &str = "0006-canonicalise-work-item-id-and-author";
 
 pub const MIGRATION_0007: &str = "0007-unify-meta-corpus-frontmatter";
 
-/// Every migration migrate's registry holds, in the order it applies them.
-pub const MIGRATIONS: [&str; 12] = [
+/// The registry's migrations up to the one this corpus stalls, in the order
+/// migrate applies them.
+pub const MIGRATIONS_THROUGH_0007: [&str; 7] = [
     "0001-rename-tickets-to-work",
     "0002-rename-work-items-with-project-prefix",
     "0003-relocate-accelerator-state",
@@ -22,11 +23,6 @@ pub const MIGRATIONS: [&str; 12] = [
     "0005-rename-work-item-type-to-kind",
     MIGRATION_0006,
     MIGRATION_0007,
-    "0008-canonical-frontmatter-quoting",
-    "0009-split-work-key-from-tracker-scope-key",
-    "0010-strip-research-title-prefix",
-    "0011-ignore-machine-local-sync-state",
-    "0012-backfill-work-item-tags",
 ];
 
 pub const OWNED_NOTE: &str = "meta/research/codebase/2026-01-01-one.md";
@@ -64,18 +60,19 @@ pub fn work_item(id: &str, title: &str, body: &str) -> String {
     )
 }
 
-/// The migrations [`MIGRATIONS`] applies before `migration`.
+/// The migrations that come before `migration` in
+/// [`MIGRATIONS_THROUGH_0007`].
 ///
 /// # Errors
 ///
-/// When [`MIGRATIONS`] holds no `migration`.
+/// When [`MIGRATIONS_THROUGH_0007`] holds no `migration`.
 pub fn migrations_before(
     migration: &str,
 ) -> Result<&'static [&'static str], Error> {
-    MIGRATIONS
+    MIGRATIONS_THROUGH_0007
         .iter()
         .position(|id| *id == migration)
-        .map(|end| &MIGRATIONS[..end])
+        .map(|end| &MIGRATIONS_THROUGH_0007[..end])
         .ok_or_else(|| Error::message(format!("no migration {migration}")))
 }
 
