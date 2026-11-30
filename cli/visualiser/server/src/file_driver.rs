@@ -400,55 +400,29 @@ impl LocalFileDriver {
     ) -> Result<SetListing, FileDriverError> {
         let mut listing = SetListing {
             root: directory.join(matcher.root()),
-            directory,
             documents: Vec::new(),
             assets: Vec::new(),
+            directory,
         };
-        let mut pending = vec![String::new()];
-        while let Some(set_relative_dir) = pending.pop() {
-            let dir = listing.directory.join(&set_relative_dir);
-            for (name, metadata) in undotted_entries_of(&dir).await? {
-                let set_relative = if set_relative_dir.is_empty() {
-                    name
-                } else {
-                    format!("{set_relative_dir}/{name}")
-                };
-                if metadata.is_dir() {
-                    if matcher.may_contain_members(&set_relative) {
-                        pending.push(set_relative);
-                    }
-                    continue;
-                }
-                let Some(SetPlace::Member(kind)) =
-                    matcher.classify(&set_relative)
-                else {
-                    continue;
-                };
-                let path = listing.directory.join(&set_relative);
-                let Ok(canonical) = tokio::fs::canonicalize(&path).await else {
-                    continue;
-                };
-                if !self.path_is_allowed(&canonical) {
-                    continue;
-                }
-                let metadata = if metadata.is_symlink() {
-                    match tokio::fs::metadata(&canonical).await {
-                        Ok(target) if target.is_file() => target,
-                        _ => continue,
-                    }
-                } else {
-                    metadata
-                };
-                match kind {
-                    MemberKind::Document => {
-                        listing.documents.push(set_relative);
-                    }
-                    MemberKind::Asset => listing.assets.push(AssetListing {
-                        set_relative_path: set_relative,
-                        size: metadata.len(),
-                        mtime_ms: mtime_ms_of(&metadata),
-                    }),
-                }
+        for (set_relative, metadata) in
+            files_in_set(&listing.directory, matcher).await?
+        {
+            let Some(SetPlace::Member(kind)) = matcher.classify(&set_relative)
+            else {
+                continue;
+            };
+            let path = listing.directory.join(&set_relative);
+            let Some(metadata) = self.admitted_member(&path, metadata).await
+            else {
+                continue;
+            };
+            match kind {
+                MemberKind::Document => listing.documents.push(set_relative),
+                MemberKind::Asset => listing.assets.push(AssetListing {
+                    set_relative_path: set_relative,
+                    size: metadata.len(),
+                    mtime_ms: mtime_ms_of(&metadata),
+                }),
             }
         }
         listing.documents.sort();
@@ -457,6 +431,52 @@ impl LocalFileDriver {
             .sort_by(|a, b| a.set_relative_path.cmp(&b.set_relative_path));
         Ok(listing)
     }
+
+    /// A member's metadata, its target's for a symlink, when it resolves
+    /// inside the doc roots to a file.
+    async fn admitted_member(
+        &self,
+        path: &Path,
+        metadata: std::fs::Metadata,
+    ) -> Option<std::fs::Metadata> {
+        let canonical = tokio::fs::canonicalize(path).await.ok()?;
+        if !self.path_is_allowed(&canonical) {
+            return None;
+        }
+        if !metadata.is_symlink() {
+            return Some(metadata);
+        }
+        tokio::fs::metadata(&canonical)
+            .await
+            .ok()
+            .filter(std::fs::Metadata::is_file)
+    }
+}
+
+/// Every file in a set by its set-relative path, descending only into the
+/// directories its shape may hold members in.
+async fn files_in_set(
+    directory: &Path,
+    matcher: &SetMatcher,
+) -> Result<Vec<(String, std::fs::Metadata)>, FileDriverError> {
+    let mut files = Vec::new();
+    let mut pending = vec![String::new()];
+    while let Some(set_relative_dir) = pending.pop() {
+        let dir = directory.join(&set_relative_dir);
+        for (name, metadata) in undotted_entries_of(&dir).await? {
+            let set_relative = if set_relative_dir.is_empty() {
+                name
+            } else {
+                format!("{set_relative_dir}/{name}")
+            };
+            if !metadata.is_dir() {
+                files.push((set_relative, metadata));
+            } else if matcher.may_contain_members(&set_relative) {
+                pending.push(set_relative);
+            }
+        }
+    }
+    Ok(files)
 }
 
 async fn set_directories_in(
