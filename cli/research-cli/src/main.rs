@@ -295,7 +295,8 @@ fn offered_node(
                 SetError::UnreadableConfig(message) => {
                     node_command::unopened(&message)
                 }
-                SetError::Unresolved(message) => message,
+                SetError::UnassembledCatalogue(message)
+                | SetError::Unresolved(message) => message,
             }
         })?;
     node_command::run_node(&set_root, run, at, &RealFs)
