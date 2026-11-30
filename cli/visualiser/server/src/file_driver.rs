@@ -299,11 +299,7 @@ impl LocalFileDriver {
                 }
             }
         })?;
-        let mtime_ms = meta
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map_or(0, |d| d.as_millis() as i64);
+        let mtime_ms = mtime_ms_of(&meta);
         let etag = etag_of(&bytes);
         Ok(FileContent {
             bytes,
@@ -687,10 +683,7 @@ impl FileDriver for LocalFileDriver {
             if new_bytes == bytes {
                 let mtime_ms = tokio::fs::metadata(&canonical)
                     .await
-                    .ok()
-                    .and_then(|m| m.modified().ok())
-                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map_or(0, |d| d.as_millis() as i64);
+                    .map_or(0, |metadata| mtime_ms_of(&metadata));
                 let size = bytes.len() as u64;
                 return Ok(FileContent {
                     bytes,
@@ -719,11 +712,7 @@ impl FileDriver for LocalFileDriver {
                         source,
                     }
                 })?;
-            let mtime_ms = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map_or(0, |d| d.as_millis() as i64);
+            let mtime_ms = mtime_ms_of(&meta);
             let size = new_bytes.len() as u64;
             let new_etag = etag_of(&new_bytes);
 
