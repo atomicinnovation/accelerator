@@ -1400,6 +1400,48 @@ mod set_watch_tests {
         .await
     }
 
+    #[tokio::test]
+    async fn a_set_directory_renamed_in_case_keeps_one_activity_row() {
+        let probe = tempfile::tempdir().unwrap();
+        std::fs::write(probe.path().join("probe"), "").unwrap();
+        if !probe.path().join("PROBE").exists() {
+            eprintln!("skipping: this volume is case-sensitive");
+            return;
+        }
+        let mut watch = SetWatch::start(
+            &[
+                (&format!("{INVENTORIES}/Inv/inventory.md"), MANIFEST),
+                (&format!("{INVENTORIES}/Inv/screenshots/a.png"), "a"),
+            ],
+            fast(),
+        )
+        .await;
+        watch.put(&format!("{INVENTORIES}/Inv/screenshots/a.png"), "a2");
+        watch.next().await;
+        let old_root = format!("{INVENTORIES}/Inv/inventory.md");
+        let new_root = format!("{INVENTORIES}/inv/inventory.md");
+
+        std::fs::rename(
+            watch.root.join(INVENTORIES).join("Inv"),
+            watch.root.join(INVENTORIES).join("inv"),
+        )
+        .unwrap();
+        watch.inject(&[
+            &format!("{INVENTORIES}/Inv"),
+            &format!("{INVENTORIES}/inv"),
+        ]);
+        let deadline = tokio::time::Instant::now() + EVENT_BUDGET;
+        while !watch.rows().iter().any(|(_, path)| *path == new_root)
+            && tokio::time::Instant::now() < deadline
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+
+        let paths: Vec<String> =
+            watch.rows().into_iter().map(|(_, path)| path).collect();
+        assert_eq!(paths, vec![new_root], "old root was {old_root}");
+    }
+
     pub(super) async fn a_case_only_rename_through_the_os_is_one_edit() {
         let probe = tempfile::tempdir().unwrap();
         std::fs::write(probe.path().join("probe"), "").unwrap();

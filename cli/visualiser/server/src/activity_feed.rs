@@ -66,6 +66,7 @@ impl ActivityEvent {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SetEventContext {
     pub root_rel_path: String,
+    pub former_root_rel_path: Option<String>,
     pub role: SetDocumentRole,
 }
 
@@ -111,10 +112,13 @@ impl ActivityRingBuffer {
             .inner
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let previous = buf
-            .iter()
-            .position(|row| row.path == set.root_rel_path)
-            .and_then(|at| buf.remove(at));
+        let mut previous = None;
+        while let Some(at) = buf.iter().position(|row| {
+            row.path == set.root_rel_path
+                || set.former_root_rel_path.as_ref() == Some(&row.path)
+        }) {
+            previous = previous.or(buf.remove(at));
+        }
         let action = match set.role {
             SetDocumentRole::Root => event.action,
             SetDocumentRole::Member => {
@@ -270,6 +274,7 @@ mod tests {
             },
             Some(SetEventContext {
                 root_rel_path: root,
+                former_root_rel_path: None,
                 role,
             }),
         )
@@ -293,6 +298,40 @@ mod tests {
 
     const A_ROOT: &str = "meta/research/topics/a/manifest.md";
     const B_ROOT: &str = "meta/research/topics/b/manifest.md";
+
+    #[test]
+    fn a_set_renamed_in_case_keeps_one_row_under_its_new_root() {
+        let buf = ActivityRingBuffer::new();
+        let (member_edit, set) = set_event(
+            ActionKind::Edited,
+            "Foo",
+            SetDocumentRole::Member,
+            "brief.md",
+            1,
+        );
+        buf.record(member_edit, set);
+        let (rename, set) =
+            set_event(ActionKind::Edited, "foo", SetDocumentRole::Root, "", 2);
+
+        buf.record(
+            rename,
+            set.map(|set| SetEventContext {
+                former_root_rel_path: Some(
+                    "meta/research/topics/Foo/manifest.md".to_owned(),
+                ),
+                ..set
+            }),
+        );
+
+        assert_eq!(
+            rows(&buf),
+            [(
+                ActionKind::Edited,
+                "meta/research/topics/foo/manifest.md".to_owned(),
+                2
+            )]
+        );
+    }
 
     #[test]
     fn a_sets_changes_roll_up_into_one_row_for_its_root() {
