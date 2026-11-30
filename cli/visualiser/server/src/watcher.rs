@@ -146,8 +146,10 @@ pub fn spawn<W: DirectoryWatcher>(
             Ok(watcher) => watcher,
             Err(e) => std::panic::resume_unwind(e.into_panic()),
         };
-        let mut pending: HashMap<PathBuf, (JoinHandle<()>, Vec<PathBuf>)> =
-            HashMap::new();
+        let mut pending: HashMap<
+            PathBuf,
+            (JoinHandle<()>, std::collections::BTreeSet<PathBuf>),
+        > = HashMap::new();
 
         while let Some(result) = rx.recv().await {
             match result {
@@ -168,10 +170,10 @@ pub fn spawn<W: DirectoryWatcher>(
                                 paths
                             })
                             .unwrap_or_default();
-                        paths.push(path);
+                        paths.insert(path);
 
                         let h = tokio::spawn(on_paths_changed_debounced(
-                            paths.clone(),
+                            paths.iter().cloned().collect(),
                             indexer.clone(),
                             sink.clone(),
                             write_coordinator.clone(),
