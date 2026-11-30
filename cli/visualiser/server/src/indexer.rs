@@ -1658,6 +1658,17 @@ impl Indexer {
         self.entries.read().await.values().cloned().collect()
     }
 
+    /// Reads every document in place under the index's read lock, so a
+    /// caller keeping only a few of them clones only those.
+    pub async fn read_documents_including_members<R>(
+        &self,
+        read: impl FnOnce(
+            std::collections::hash_map::Values<'_, PathBuf, IndexEntry>,
+        ) -> R,
+    ) -> R {
+        read(self.entries.read().await.values())
+    }
+
     pub async fn set(
         &self,
         kind: DocTypeKey,

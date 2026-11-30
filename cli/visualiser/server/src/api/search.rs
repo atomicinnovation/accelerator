@@ -46,7 +46,7 @@ pub(crate) struct SearchResponse {
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Bucket {
-    ExactSlug = 0,
+    ExactSearchKey = 0,
     Prefix = 1,
     Interior = 2,
     Body = 3,
@@ -55,24 +55,27 @@ enum Bucket {
 /// Classify a single entry into a ranking bucket against the lowercased query.
 /// Returns `None` when no field matches.
 ///
-/// Performance: title and slug are short and lowercased eagerly; `body_preview`
-/// is lowercased only after the title/slug paths fail, avoiding the largest
-/// allocation in the common case where matches come from title/slug.
+/// Performance: title and search key are short and lowercased eagerly;
+/// `body_preview` is lowercased only after they fail to match, avoiding the
+/// largest allocation in the common case.
 fn classify(entry: &IndexEntry, q_lc: &str) -> Option<Bucket> {
     let title_lc = entry.title.to_ascii_lowercase();
-    let slug_lc = entry.search_key().map(str::to_ascii_lowercase);
+    let search_key_lc = entry.search_key().map(str::to_ascii_lowercase);
 
-    if !entry.is_member() && slug_lc.as_deref() == Some(q_lc) {
-        return Some(Bucket::ExactSlug);
+    if !entry.is_member() && search_key_lc.as_deref() == Some(q_lc) {
+        return Some(Bucket::ExactSearchKey);
     }
     let title_prefix = title_lc.starts_with(q_lc);
-    let slug_prefix = slug_lc.as_deref().is_some_and(|s| s.starts_with(q_lc));
-    if title_prefix || slug_prefix {
+    let search_key_prefix = search_key_lc
+        .as_deref()
+        .is_some_and(|s| s.starts_with(q_lc));
+    if title_prefix || search_key_prefix {
         return Some(Bucket::Prefix);
     }
     let title_interior = title_lc.contains(q_lc);
-    let slug_interior = slug_lc.as_deref().is_some_and(|s| s.contains(q_lc));
-    if title_interior || slug_interior {
+    let search_key_interior =
+        search_key_lc.as_deref().is_some_and(|s| s.contains(q_lc));
+    if title_interior || search_key_interior {
         return Some(Bucket::Interior);
     }
     let body_lc = entry.body_preview.to_ascii_lowercase();
@@ -120,16 +123,21 @@ pub(crate) async fn search(
 }
 
 async fn search_index(indexer: &Indexer, q_lc: &str) -> Vec<SearchResultRow> {
-    ranked(indexer.documents_including_members().await, q_lc)
+    indexer
+        .read_documents_including_members(|entries| ranked(entries, q_lc))
+        .await
 }
 
-fn ranked(candidates: Vec<IndexEntry>, q_lc: &str) -> Vec<SearchResultRow> {
-    let mut buckets: [Vec<IndexEntry>; 4] = [vec![], vec![], vec![], vec![]];
+fn ranked<'e>(
+    candidates: impl IntoIterator<Item = &'e IndexEntry>,
+    q_lc: &str,
+) -> Vec<SearchResultRow> {
+    let mut buckets: [Vec<&IndexEntry>; 4] = [vec![], vec![], vec![], vec![]];
     for entry in candidates {
         if entry.r#type.is_virtual() {
             continue;
         }
-        if let Some(bucket) = classify(&entry, q_lc) {
+        if let Some(bucket) = classify(entry, q_lc) {
             buckets[bucket as usize].push(entry);
         }
     }
@@ -143,11 +151,7 @@ fn ranked(candidates: Vec<IndexEntry>, q_lc: &str) -> Vec<SearchResultRow> {
         });
     }
 
-    buckets
-        .into_iter()
-        .flatten()
-        .filter_map(|e| project(&e))
-        .collect()
+    buckets.into_iter().flatten().filter_map(project).collect()
 }
 
 #[cfg(test)]
@@ -195,7 +199,7 @@ mod tests {
         member.title = "dossier-a".into();
         member.mtime_ms = 2;
 
-        let rows = row_json(&ranked(vec![member, root], "dossier-a"));
+        let rows = row_json(&ranked(&[member, root], "dossier-a"));
 
         let relative_paths: Vec<&serde_json::Value> =
             rows.iter().map(|row| &row["setRelativePath"]).collect();
@@ -210,7 +214,7 @@ mod tests {
         member.slug = None;
         member.title = "Economics".into();
 
-        let rows = row_json(&ranked(vec![root, member], "cost-model"));
+        let rows = row_json(&ranked(&[root, member], "cost-model"));
 
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["title"], "Economics");
@@ -229,7 +233,7 @@ mod tests {
         member.title = "Notes".into();
         member.body_preview = "Observations.".into();
 
-        let rows = row_json(&ranked(vec![root, member], "set-id-x"));
+        let rows = row_json(&ranked(&[root, member], "set-id-x"));
 
         assert!(rows
             .iter()
@@ -240,7 +244,7 @@ mod tests {
     fn a_document_outside_a_set_has_null_set_fields_in_its_row() {
         let plan = entry_for_test(DocTypeKey::PLANS, "foo", 1, "Foo");
 
-        let rows = row_json(&ranked(vec![plan], "foo"));
+        let rows = row_json(&ranked(&[plan], "foo"));
 
         assert_eq!(rows[0]["setId"], serde_json::Value::Null);
         assert_eq!(rows[0]["setRelativePath"], serde_json::Value::Null);
