@@ -16,7 +16,7 @@ use crate::server::AppState;
 #[derive(Serialize)]
 pub(crate) struct SetResponse {
     set: SetSummary,
-    root: SetDocument,
+    root: DocumentInSet,
     members: Vec<SetMember>,
 }
 
@@ -32,13 +32,13 @@ struct SetSummary {
 #[derive(Serialize)]
 #[serde(untagged)]
 enum SetMember {
-    Document(SetDocument),
-    Asset(SetAsset),
+    Document(DocumentInSet),
+    Asset(AssetInSet),
 }
 
 #[derive(Serialize)]
 #[serde(tag = "kind", rename = "document", rename_all = "camelCase")]
-struct SetDocument {
+struct DocumentInSet {
     set_relative_path: String,
     title: String,
     frontmatter: serde_json::Value,
@@ -49,7 +49,7 @@ struct SetDocument {
 
 #[derive(Serialize)]
 #[serde(tag = "kind", rename = "asset", rename_all = "camelCase")]
-struct SetAsset {
+struct AssetInSet {
     set_relative_path: String,
     size: u64,
     mtime_ms: i64,
@@ -64,25 +64,22 @@ impl SetMember {
     }
 }
 
-impl From<IndexEntry> for SetDocument {
-    fn from(entry: IndexEntry) -> Self {
-        Self {
-            set_relative_path: entry
-                .set_placement()
-                .map(|p| p.set_relative_path.clone())
-                .unwrap_or_default(),
+impl DocumentInSet {
+    fn of(entry: IndexEntry) -> Option<Self> {
+        Some(Self {
+            set_relative_path: entry.set_placement()?.set_relative_path.clone(),
             title: entry.title,
             frontmatter: entry.frontmatter,
             frontmatter_state: entry.frontmatter_state,
             mtime_ms: entry.mtime_ms,
             etag: entry.etag,
-        }
+        })
     }
 }
 
 impl From<AssetRecord> for SetMember {
     fn from(asset: AssetRecord) -> Self {
-        Self::Asset(SetAsset {
+        Self::Asset(AssetInSet {
             set_relative_path: asset.placement.set_relative_path,
             size: asset.size,
             mtime_ms: asset.mtime_ms,
@@ -99,7 +96,7 @@ pub(crate) async fn set_get(
         .from_wire_token(&type_token)
         .ok_or(ApiError::InvalidDocType(type_token))?;
     let not_found = || ApiError::NotFound(set_id.clone());
-    let set = state.doc_types.set_matcher(kind).ok_or_else(not_found)?;
+    let matcher = state.doc_types.set_matcher(kind).ok_or_else(not_found)?;
     let IndexedSet {
         root,
         members,
@@ -110,10 +107,13 @@ pub(crate) async fn set_get(
         .await
         .ok_or_else(not_found)?;
     let context = root.set_placement().ok_or_else(not_found)?.context.clone();
+    let directory = served_directory_of(&root);
+    let root = DocumentInSet::of(root).ok_or_else(not_found)?;
 
     let mut members: Vec<SetMember> = members
         .into_iter()
-        .map(|document| SetMember::Document(document.into()))
+        .filter_map(DocumentInSet::of)
+        .map(SetMember::Document)
         .chain(assets.into_iter().map(SetMember::from))
         .collect();
     members.sort_by(|a, b| a.set_relative_path().cmp(b.set_relative_path()));
@@ -122,10 +122,10 @@ pub(crate) async fn set_get(
         set: SetSummary {
             kind,
             id: context.set_id.clone(),
-            directory: served_directory_of(&root),
-            presentation: set.presentation().into(),
+            directory,
+            presentation: matcher.presentation().into(),
         },
-        root: root.into(),
+        root,
         members,
     }))
 }
