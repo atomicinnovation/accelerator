@@ -280,7 +280,32 @@ mod tests {
         presentation: Presentation::SetPage,
     };
 
+    static DASHED: SetDeclaration = SetDeclaration {
+        shape: SetShape {
+            root: "index.md",
+            member_slots: &[MemberSlot {
+                pattern: "docs/*-*.md",
+                kind: MemberKind::Document,
+            }],
+        },
+        presentation: Presentation::SetPage,
+    };
+
     type Outcome = Result<(), (&'static str, SlotPatternError)>;
+
+    #[test]
+    fn a_file_with_only_a_dotted_extension_fills_no_slot() -> Outcome {
+        assert_eq!(place_in(&INDEXED, "docs/.md")?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_segment_may_hold_several_wildcards() -> Outcome {
+        assert_eq!(place_in(&DASHED, "docs/a-b.md")?, DOCUMENT);
+        assert_eq!(place_in(&DASHED, "docs/a-b-c.md")?, DOCUMENT);
+        assert_eq!(place_in(&DASHED, "docs/ab.md")?, None);
+        Ok(())
+    }
 
     fn place_in(
         declaration: &'static SetDeclaration,
