@@ -1873,6 +1873,10 @@ mod set_watch_tests {
 
         assert_eq!(
             watch.next().await,
+            change(ActionKind::Created, "meta/work/0400.md")
+        );
+        assert_eq!(
+            watch.next().await,
             change(ActionKind::Edited, &topic("brief.md"))
         );
         watch.assert_quiet().await;
