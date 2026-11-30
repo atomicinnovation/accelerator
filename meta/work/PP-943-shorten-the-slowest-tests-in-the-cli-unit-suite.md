@@ -251,8 +251,12 @@ figure of the target tests whose state it checks.
   units PP-958 counts. PP-958 takes its before record below its own first
   commit, on the same base as its after record, so this item's merge falls
   on both sides and neither item constrains the other's merge.
-  PP-959's rebuild work does not reach a warm no-op record, which measures
-  with every input already built. No open PP-953 sibling changes the shared
+  PP-959 changes warm no-op records: it skips `build:frontend` and
+  `deps:install:node`, and the visualiser and launcher recompiles they
+  cause. It touches no test source, Cargo dependency, dev profile setting
+  or toolchain pin, so it does not change the isolated `test:unit:cli`
+  test durations this item measures, and it calls for no rebaseline
+  record. No open PP-953 sibling changes the shared
   helpers or `shared_build`.
 - Fixture infrastructure: a shared starting state extends PP-957's build
   step in `test:unit:cli`, its copy helper and its fixture log, not a
