@@ -601,61 +601,79 @@ pub trait ChangeSink: Send + Sync {
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>>;
 }
 
-struct ReadTarget {
+enum ReadTarget {
+    Flat {
+        kind: DocTypeKey,
+        path: PathBuf,
+    },
+    Set {
+        kind: DocTypeKey,
+        listing: SetListing,
+    },
+}
+
+type ReadResult = Result<FileContent, FileDriverError>;
+
+enum ReadDocuments {
+    Flat(ReadFlat),
+    Set(ReadSet),
+}
+
+struct ReadFlat {
     kind: DocTypeKey,
     path: PathBuf,
-    place: ReadPlace,
+    content: ReadResult,
 }
 
-enum ReadPlace {
-    Flat,
-    SetRoot {
-        directory: PathBuf,
-        assets: Vec<AssetListing>,
-    },
-    SetMember {
-        set_relative_path: String,
-    },
+struct ReadSet {
+    kind: DocTypeKey,
+    directory: PathBuf,
+    root: PathBuf,
+    root_content: ReadResult,
+    members: Vec<ReadMember>,
+    assets: Vec<AssetListing>,
 }
 
-impl ReadPlace {
-    const fn is_in_a_set(&self) -> bool {
-        !matches!(self, Self::Flat)
-    }
+struct ReadMember {
+    set_relative_path: String,
+    path: PathBuf,
+    content: ReadResult,
 }
 
-impl ReadTarget {
-    const fn flat(kind: DocTypeKey, path: PathBuf) -> Self {
-        Self {
-            kind,
-            path,
-            place: ReadPlace::Flat,
+impl ReadDocuments {
+    fn each_document(&self) -> Vec<(DocTypeKey, &Path, &ReadResult)> {
+        match self {
+            Self::Flat(flat) => vec![(flat.kind, &flat.path, &flat.content)],
+            Self::Set(set) => std::iter::once((
+                set.kind,
+                set.root.as_path(),
+                &set.root_content,
+            ))
+            .chain(set.members.iter().map(|member| {
+                (set.kind, member.path.as_path(), &member.content)
+            }))
+            .collect(),
         }
     }
+}
 
-    fn of_sets(kind: DocTypeKey, sets: Vec<SetListing>) -> Vec<Self> {
-        sets.into_iter()
-            .flat_map(|set| {
-                let members: Vec<Self> = set
-                    .documents
-                    .into_iter()
-                    .map(|set_relative_path| Self {
-                        kind,
-                        path: set.directory.join(&set_relative_path),
-                        place: ReadPlace::SetMember { set_relative_path },
-                    })
-                    .collect();
-                std::iter::once(Self {
-                    kind,
-                    path: set.root,
-                    place: ReadPlace::SetRoot {
-                        directory: set.directory,
-                        assets: set.assets,
-                    },
-                })
-                .chain(members)
-            })
-            .collect()
+/// A set document that cannot be read is left out of the index alone,
+/// with its whole set when it is the root.
+fn readable_set_document(
+    path: &Path,
+    content: ReadResult,
+) -> Option<FileContent> {
+    match content {
+        Ok(content) => Some(content),
+        Err(FileDriverError::NotFound { .. }) => None,
+        Err(error) => {
+            tracing::warn!(
+                path = %path.display(),
+                error = %error,
+                "left a set document out of the index",
+            );
+            None
+        }
     }
 }
 
@@ -974,137 +992,21 @@ impl Indexer {
     }
 
     async fn build_records(&self) -> Result<BuiltIndex, FileDriverError> {
-        // Phase 2 reads files concurrently; this bounds the in-flight reads.
-        const READ_CONCURRENCY: usize = 64;
-
-        // Phase 1: enumerate every document up front, preserving doc-type
-        // and per-type listing order so the dedup folds below stay
-        // deterministic. A set's root comes just before its members.
-        let mut targets: Vec<ReadTarget> = Vec::new();
-        for &kind in self.doc_types.doc_types() {
-            if kind.is_virtual() {
-                continue;
-            }
-            let listed = if kind.is_set() {
-                self.driver
-                    .list_sets(kind)
-                    .await
-                    .map(|sets| ReadTarget::of_sets(kind, sets))
-            } else {
-                self.driver.list(kind).await.map(|paths| {
-                    paths
-                        .into_iter()
-                        .map(|path| ReadTarget::flat(kind, path))
-                        .collect()
-                })
-            };
-            match listed {
-                Ok(listed) => targets.extend(listed),
-                Err(FileDriverError::TypeNotConfigured { .. }) => {}
-                Err(e) => return Err(e),
-            }
-        }
-
-        // Phase 2: read files concurrently. Each read issues several `tokio::fs`
-        // calls that block; overlapping them lets the runtime's blocking pool
-        // service many at once instead of one round-trip at a time. `buffered`
-        // preserves input order, so the serial fold below remains deterministic.
-        let read_results: Vec<(
-            ReadTarget,
-            Result<FileContent, FileDriverError>,
-        )> = stream::iter(targets)
-            .map(|target| {
-                let driver = &self.driver;
-                async move {
-                    let content = driver.read(&target.path).await;
-                    (target, content)
-                }
-            })
-            .buffered(READ_CONCURRENCY)
-            .collect()
-            .await;
-
-        *self
-            .work_item_files
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = read_results
-            .iter()
-            .filter(|(target, _)| target.kind.cluster_anchor())
-            .filter_map(|(target, content)| {
-                content.as_ref().ok().map(|content| {
-                    (
-                        target.path.clone(),
-                        String::from_utf8(content.bytes.clone()).ok(),
-                    )
-                })
-            })
-            .collect();
+        let read = self.read_all(self.enumerate_read_targets().await?).await;
+        self.remember_work_item_files(&read);
         let trust = self.judge_trust();
         let reading = self.reading_under(&trust);
-
-        let mut records: Vec<IndexEntry> =
-            Vec::with_capacity(read_results.len());
+        let mut records: Vec<IndexEntry> = Vec::new();
         let mut assets: Vec<AssetRecord> = Vec::new();
-        let mut current_set: Option<Arc<SetContext>> = None;
-        for (target, content) in read_results {
-            let content = match content {
-                Ok(c) => Some(c),
-                Err(FileDriverError::NotFound { .. }) => None,
-                Err(e) if target.place.is_in_a_set() => {
-                    tracing::warn!(
-                        path = %target.path.display(),
-                        error = %e,
-                        "left a set document out of the index",
-                    );
-                    None
+        for documents in read {
+            match documents {
+                ReadDocuments::Flat(flat) => {
+                    records.extend(self.index_flat(flat, &reading)?);
                 }
-                Err(e) => return Err(e),
-            };
-            let placement = match target.place {
-                ReadPlace::Flat => Placement::Flat,
-                ReadPlace::SetRoot { ref directory, .. } => {
-                    current_set = None;
-                    Placement::SetRoot(directory)
+                ReadDocuments::Set(set) => {
+                    self.index_set(set, &reading, &mut records, &mut assets);
                 }
-                ReadPlace::SetMember {
-                    ref set_relative_path,
-                } => match &current_set {
-                    Some(context) => {
-                        Placement::SetMember(context.clone(), set_relative_path)
-                    }
-                    None => continue,
-                },
-            };
-            let Some(content) = content else { continue };
-            let entry = build_entry(
-                target.kind,
-                target.path.clone(),
-                &content,
-                &self.project_root,
-                &reading,
-                placement,
-            );
-            if let ReadPlace::SetRoot {
-                assets: listed_assets,
-                ..
-            } = target.place
-            {
-                let context = entry
-                    .set_placement()
-                    .map(|placement| placement.context.clone());
-                if let Some(context) = &context {
-                    assets.extend(listed_assets.into_iter().map(|asset| {
-                        AssetRecord::listed(
-                            target.kind,
-                            context,
-                            asset,
-                            &self.project_root,
-                        )
-                    }));
-                }
-                current_set = context;
             }
-            records.push(entry);
         }
         settle_set_ids(&mut records, &mut assets);
         Ok(BuiltIndex {
@@ -1113,6 +1015,191 @@ impl Indexer {
             reading,
             trust,
         })
+    }
+
+    /// In doc-type and listing order, so the index builds deterministically.
+    async fn enumerate_read_targets(
+        &self,
+    ) -> Result<Vec<ReadTarget>, FileDriverError> {
+        let mut targets: Vec<ReadTarget> = Vec::new();
+        for &kind in self.doc_types.doc_types() {
+            if kind.is_virtual() {
+                continue;
+            }
+            let listed = if kind.is_set() {
+                self.driver.list_sets(kind).await.map(|sets| {
+                    sets.into_iter()
+                        .map(|listing| ReadTarget::Set { kind, listing })
+                        .collect()
+                })
+            } else {
+                self.driver.list(kind).await.map(|paths| {
+                    paths
+                        .into_iter()
+                        .map(|path| ReadTarget::Flat { kind, path })
+                        .collect::<Vec<_>>()
+                })
+            };
+            match listed {
+                Ok(listed) => targets.extend(listed),
+                Err(FileDriverError::TypeNotConfigured { .. }) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(targets)
+    }
+
+    /// Each read blocks on several filesystem calls, so reads overlap up to
+    /// a bound; the results keep the order of `targets`.
+    async fn read_all(&self, targets: Vec<ReadTarget>) -> Vec<ReadDocuments> {
+        const READ_CONCURRENCY: usize = 64;
+        let permits = Semaphore::new(READ_CONCURRENCY);
+        stream::iter(targets)
+            .map(|target| self.read_target(target, &permits))
+            .buffered(READ_CONCURRENCY)
+            .collect()
+            .await
+    }
+
+    async fn read_target(
+        &self,
+        target: ReadTarget,
+        permits: &Semaphore,
+    ) -> ReadDocuments {
+        match target {
+            ReadTarget::Flat { kind, path } => {
+                let content = self.read_bounded(&path, permits).await;
+                ReadDocuments::Flat(ReadFlat {
+                    kind,
+                    path,
+                    content,
+                })
+            }
+            ReadTarget::Set { kind, listing } => {
+                let SetListing {
+                    directory,
+                    root,
+                    documents,
+                    assets,
+                } = listing;
+                let members = documents.into_iter().map(|set_relative_path| {
+                    let path = directory.join(&set_relative_path);
+                    async move {
+                        let content = self.read_bounded(&path, permits).await;
+                        ReadMember {
+                            set_relative_path,
+                            path,
+                            content,
+                        }
+                    }
+                });
+                let (root_content, members) = futures::future::join(
+                    self.read_bounded(&root, permits),
+                    futures::future::join_all(members),
+                )
+                .await;
+                ReadDocuments::Set(ReadSet {
+                    kind,
+                    directory,
+                    root,
+                    root_content,
+                    members,
+                    assets,
+                })
+            }
+        }
+    }
+
+    async fn read_bounded(
+        &self,
+        path: &Path,
+        permits: &Semaphore,
+    ) -> ReadResult {
+        let _permit = permits.acquire().await;
+        self.driver.read(path).await
+    }
+
+    fn remember_work_item_files(&self, read: &[ReadDocuments]) {
+        *self
+            .work_item_files
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = read
+            .iter()
+            .flat_map(ReadDocuments::each_document)
+            .filter(|(kind, _, _)| kind.cluster_anchor())
+            .filter_map(|(_, path, content)| {
+                content.as_ref().ok().map(|content| {
+                    (
+                        path.to_path_buf(),
+                        String::from_utf8(content.bytes.clone()).ok(),
+                    )
+                })
+            })
+            .collect();
+    }
+
+    fn index_flat(
+        &self,
+        flat: ReadFlat,
+        reading: &crate::config::WorkItemConfig,
+    ) -> Result<Option<IndexEntry>, FileDriverError> {
+        let content = match flat.content {
+            Ok(content) => content,
+            Err(FileDriverError::NotFound { .. }) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        Ok(Some(build_entry(
+            flat.kind,
+            flat.path,
+            &content,
+            &self.project_root,
+            reading,
+            Placement::Flat,
+        )))
+    }
+
+    fn index_set(
+        &self,
+        set: ReadSet,
+        reading: &crate::config::WorkItemConfig,
+        records: &mut Vec<IndexEntry>,
+        assets: &mut Vec<AssetRecord>,
+    ) {
+        let Some(root_content) =
+            readable_set_document(&set.root, set.root_content)
+        else {
+            return;
+        };
+        let root = build_entry(
+            set.kind,
+            set.root.clone(),
+            &root_content,
+            &self.project_root,
+            reading,
+            Placement::SetRoot(&set.directory),
+        );
+        let context = root
+            .set_placement()
+            .map(|placement| placement.context.clone());
+        records.push(root);
+        let Some(context) = context else { return };
+        assets.extend(set.assets.into_iter().map(|asset| {
+            AssetRecord::listed(set.kind, &context, asset, &self.project_root)
+        }));
+        records.extend(set.members.into_iter().filter_map(|member| {
+            let content = readable_set_document(&member.path, member.content)?;
+            Some(build_entry(
+                set.kind,
+                member.path,
+                &content,
+                &self.project_root,
+                reading,
+                Placement::SetMember(
+                    context.clone(),
+                    &member.set_relative_path,
+                ),
+            ))
+        }));
     }
 
     /// Replaces the index with `records`, swapping every map under the
