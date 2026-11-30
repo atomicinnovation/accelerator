@@ -23,13 +23,23 @@ pub struct Printed {
 #[derive(Debug)]
 pub enum SetError {
     UnreadableConfig(String),
+    UnassembledCatalogue(String),
     Unresolved(String),
+}
+
+impl From<corpus::doc_type::CatalogueError> for SetError {
+    fn from(error: corpus::doc_type::CatalogueError) -> Self {
+        Self::UnassembledCatalogue(format!(
+            "the doc type catalogue cannot be assembled: {error}"
+        ))
+    }
 }
 
 impl From<SetError> for String {
     fn from(error: SetError) -> Self {
         match error {
             SetError::UnreadableConfig(message)
+            | SetError::UnassembledCatalogue(message)
             | SetError::Unresolved(message) => message,
         }
     }
@@ -40,8 +50,9 @@ impl From<SetError> for String {
 /// # Errors
 ///
 /// [`SetError::UnreadableConfig`] when the configured directory cannot be
-/// read or the doc type catalogue cannot be assembled, and
-/// [`SetError::Unresolved`] when `slug` resolves to no set.
+/// read, [`SetError::UnassembledCatalogue`] when the doc type catalogue
+/// cannot be assembled, and [`SetError::Unresolved`] when `slug` resolves
+/// to no set.
 pub fn resolve_set(
     project: &ProjectContext,
     cwd: &Path,
@@ -50,8 +61,7 @@ pub fn resolve_set(
     let sets = project
         .type_dir(DocTypeKey::TOPIC_RESEARCH)
         .map_err(SetError::UnreadableConfig)?;
-    let catalogue = declarations::catalogue()
-        .map_err(|error| SetError::UnreadableConfig(error.to_string()))?;
+    let catalogue = declarations::catalogue()?;
     let Resolution::Resolved(set_root) =
         resolve_document(&catalogue, cwd, DOC_TYPE, slug, |_| Ok(sets))
     else {
@@ -60,4 +70,26 @@ pub fn resolve_set(
         )));
     };
     Ok(set_root)
+}
+
+#[cfg(test)]
+mod tests {
+    use corpus::doc_type::CatalogueError;
+    use corpus::DocTypeKey;
+
+    use super::SetError;
+
+    #[test]
+    fn a_catalogue_that_cannot_be_assembled_is_not_a_config_fault() {
+        let error = SetError::from(CatalogueError::KanbanSet {
+            kind: DocTypeKey::TOPIC_RESEARCH,
+        });
+
+        assert!(
+            matches!(&error, SetError::UnassembledCatalogue(_)),
+            "{error:?}"
+        );
+        assert!(String::from(error)
+            .starts_with("the doc type catalogue cannot be assembled: "));
+    }
 }
