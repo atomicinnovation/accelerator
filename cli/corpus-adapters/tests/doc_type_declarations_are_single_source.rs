@@ -92,6 +92,12 @@ fn no_production_code_names_a_built_in_doc_type() {
 
 #[test]
 fn visualiser_server_names_no_set_type_in_a_string() {
+    let seeded = format!("let token = {:?};\n", SET_TYPE_IDENTITIES[0]);
+    assert_eq!(
+        string_literals_naming(&seeded, &SET_TYPE_IDENTITIES).len(),
+        1,
+        "the scan misses a set type named in a string: {seeded}"
+    );
     let root = workspace_root();
     let server_sources = rust_sources_under(&root.join(VISUALISER_SERVER));
     assert!(
