@@ -48,6 +48,9 @@ pub enum CatalogueError {
         first: DocTypeKey,
         second: DocTypeKey,
     },
+    KanbanSet {
+        kind: DocTypeKey,
+    },
 }
 
 impl fmt::Display for Identity {
@@ -94,6 +97,11 @@ impl fmt::Display for CatalogueError {
                 "{first:?} and {second:?} are both declared virtual, and a \
                  catalogue holds at most one virtual type"
             ),
+            Self::KanbanSet { kind } => write!(
+                formatter,
+                "the set type {kind:?} is declared on the kanban, whose \
+                 writes may only reach flat documents"
+            ),
         }
     }
 }
@@ -126,6 +134,7 @@ impl DocTypeCatalogue {
             DocTypeKey::config_path_key,
         )?;
         refuse_two_virtual_types(doc_types)?;
+        refuse_kanban_sets(doc_types)?;
         Ok(Self {
             doc_types: doc_types.to_vec(),
             set_matchers: paired_sets(doc_types, set_declarations)?,
@@ -200,6 +209,13 @@ fn paired_sets(
         return Err(CatalogueError::MissingSetDeclaration { kind });
     }
     Ok(paired)
+}
+
+fn refuse_kanban_sets(doc_types: &[DocTypeKey]) -> Result<(), CatalogueError> {
+    doc_types
+        .iter()
+        .find(|kind| kind.is_set() && kind.in_kanban())
+        .map_or(Ok(()), |&kind| Err(CatalogueError::KanbanSet { kind }))
 }
 
 fn refuse_two_virtual_types(
@@ -287,6 +303,13 @@ mod tests {
     static DOSSIERS: DocType = DocType {
         wire_token: "dossiers",
         listing: Listing::Set,
+        ..DocType::FLAT_DEFAULTS
+    };
+
+    static KANBAN_ALBUMS: DocType = DocType {
+        wire_token: "albums",
+        listing: Listing::Set,
+        in_kanban: true,
         ..DocType::FLAT_DEFAULTS
     };
 
@@ -440,6 +463,20 @@ mod tests {
         );
         assert!(catalogue.set_matcher(key(&GADGETS)).is_none());
         Ok(())
+    }
+
+    #[test]
+    fn refuses_a_set_type_on_the_kanban() {
+        assert_eq!(
+            DocTypeCatalogue::new(
+                &[key(&KANBAN_ALBUMS)],
+                &[(key(&KANBAN_ALBUMS), &ALBUM)],
+            )
+            .err(),
+            Some(CatalogueError::KanbanSet {
+                kind: key(&KANBAN_ALBUMS)
+            })
+        );
     }
 
     #[test]
