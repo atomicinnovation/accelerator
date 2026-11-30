@@ -95,7 +95,7 @@ async fn excludes_templates_by_indexer_structure() {
     let activity = Arc::new(Activity::new());
     let state = AppState::build(cfg, activity).await.unwrap();
 
-    let snapshot = state.indexer.all().await;
+    let snapshot = state.indexer.documents_excluding_members().await;
     assert!(
         snapshot
             .iter()
