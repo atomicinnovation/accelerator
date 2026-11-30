@@ -372,14 +372,13 @@ pub fn corpus::doc_type::Listing::fmt(&self, f: &mut core::fmt::Formatter<'_>) -
 impl core::marker::Copy for corpus::doc_type::Listing
 impl core::marker::StructuralPartialEq for corpus::doc_type::Listing
 pub struct corpus::doc_type::DocType
-pub corpus::doc_type::DocType::carries_target_frontmatter: bool
 pub corpus::doc_type::DocType::cluster_anchor: bool
 pub corpus::doc_type::DocType::cluster_key_rule: corpus::cluster::ClusterKeyRule
+pub corpus::doc_type::DocType::clusters_by_slug: bool
 pub corpus::doc_type::DocType::completeness_mark: core::option::Option<corpus::cluster::CompletenessMark>
 pub corpus::doc_type::DocType::config_path_key: core::option::Option<&'static str>
 pub corpus::doc_type::DocType::facets: &'static [corpus::doc_type::Facet]
 pub corpus::doc_type::DocType::in_kanban: bool
-pub corpus::doc_type::DocType::in_lifecycle: bool
 pub corpus::doc_type::DocType::is_virtual: bool
 pub corpus::doc_type::DocType::label: &'static str
 pub corpus::doc_type::DocType::library_placement: core::option::Option<corpus::doc_type::LibraryPlacement>
@@ -387,8 +386,9 @@ pub corpus::doc_type::DocType::lifecycle_rank: core::option::Option<u8>
 pub corpus::doc_type::DocType::linkage_id_rule: corpus::linkage::LinkageIdRule
 pub corpus::doc_type::DocType::linkage_type_name: core::option::Option<&'static str>
 pub corpus::doc_type::DocType::listing: corpus::doc_type::Listing
-pub corpus::doc_type::DocType::participates_in_lifecycle: bool
+pub corpus::doc_type::DocType::shown_in_lifecycle_view: bool
 pub corpus::doc_type::DocType::slug_rule: corpus::slug::SlugRule
+pub corpus::doc_type::DocType::targets_a_document: bool
 pub corpus::doc_type::DocType::wire_token: &'static str
 impl core::fmt::Debug for corpus::doc_type::DocType
 pub fn corpus::doc_type::DocType::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -423,15 +423,14 @@ pub const corpus::DocTypeKey::VALIDATIONS: Self
 pub const corpus::DocTypeKey::WORK_ITEMS: Self
 pub const corpus::DocTypeKey::WORK_ITEM_REVIEWS: Self
 impl corpus::DocTypeKey
-pub const fn corpus::DocTypeKey::carries_target_frontmatter(self) -> bool
 pub const fn corpus::DocTypeKey::cluster_anchor(self) -> bool
 pub const fn corpus::DocTypeKey::cluster_key_rule(self) -> corpus::cluster::ClusterKeyRule
+pub const fn corpus::DocTypeKey::clusters_by_slug(self) -> bool
 pub const fn corpus::DocTypeKey::completeness_mark(self) -> core::option::Option<corpus::cluster::CompletenessMark>
 pub const fn corpus::DocTypeKey::config_path_key(self) -> core::option::Option<&'static str>
 pub const fn corpus::DocTypeKey::declared(doc_type: &'static corpus::doc_type::DocType) -> Self
 pub const fn corpus::DocTypeKey::facets(self) -> &'static [corpus::doc_type::Facet]
 pub const fn corpus::DocTypeKey::in_kanban(self) -> bool
-pub const fn corpus::DocTypeKey::in_lifecycle(self) -> bool
 pub const fn corpus::DocTypeKey::is_set(self) -> bool
 pub const fn corpus::DocTypeKey::is_virtual(self) -> bool
 pub const fn corpus::DocTypeKey::label(self) -> &'static str
@@ -440,8 +439,9 @@ pub const fn corpus::DocTypeKey::lifecycle_rank(self) -> core::option::Option<u8
 pub const fn corpus::DocTypeKey::linkage_id_rule(self) -> corpus::linkage::LinkageIdRule
 pub const fn corpus::DocTypeKey::linkage_type_name(self) -> core::option::Option<&'static str>
 pub const fn corpus::DocTypeKey::listing(self) -> corpus::doc_type::Listing
-pub const fn corpus::DocTypeKey::participates_in_lifecycle(self) -> bool
+pub const fn corpus::DocTypeKey::shown_in_lifecycle_view(self) -> bool
 pub const fn corpus::DocTypeKey::slug_rule(self) -> corpus::slug::SlugRule
+pub const fn corpus::DocTypeKey::targets_a_document(self) -> bool
 pub const fn corpus::DocTypeKey::wire_token(self) -> &'static str
 impl core::clone::Clone for corpus::DocTypeKey
 pub fn corpus::DocTypeKey::clone(&self) -> corpus::DocTypeKey
@@ -1575,15 +1575,14 @@ pub const corpus::DocTypeKey::VALIDATIONS: Self
 pub const corpus::DocTypeKey::WORK_ITEMS: Self
 pub const corpus::DocTypeKey::WORK_ITEM_REVIEWS: Self
 impl corpus::DocTypeKey
-pub const fn corpus::DocTypeKey::carries_target_frontmatter(self) -> bool
 pub const fn corpus::DocTypeKey::cluster_anchor(self) -> bool
 pub const fn corpus::DocTypeKey::cluster_key_rule(self) -> corpus::cluster::ClusterKeyRule
+pub const fn corpus::DocTypeKey::clusters_by_slug(self) -> bool
 pub const fn corpus::DocTypeKey::completeness_mark(self) -> core::option::Option<corpus::cluster::CompletenessMark>
 pub const fn corpus::DocTypeKey::config_path_key(self) -> core::option::Option<&'static str>
 pub const fn corpus::DocTypeKey::declared(doc_type: &'static corpus::doc_type::DocType) -> Self
 pub const fn corpus::DocTypeKey::facets(self) -> &'static [corpus::doc_type::Facet]
 pub const fn corpus::DocTypeKey::in_kanban(self) -> bool
-pub const fn corpus::DocTypeKey::in_lifecycle(self) -> bool
 pub const fn corpus::DocTypeKey::is_set(self) -> bool
 pub const fn corpus::DocTypeKey::is_virtual(self) -> bool
 pub const fn corpus::DocTypeKey::label(self) -> &'static str
@@ -1592,8 +1591,9 @@ pub const fn corpus::DocTypeKey::lifecycle_rank(self) -> core::option::Option<u8
 pub const fn corpus::DocTypeKey::linkage_id_rule(self) -> corpus::linkage::LinkageIdRule
 pub const fn corpus::DocTypeKey::linkage_type_name(self) -> core::option::Option<&'static str>
 pub const fn corpus::DocTypeKey::listing(self) -> corpus::doc_type::Listing
-pub const fn corpus::DocTypeKey::participates_in_lifecycle(self) -> bool
+pub const fn corpus::DocTypeKey::shown_in_lifecycle_view(self) -> bool
 pub const fn corpus::DocTypeKey::slug_rule(self) -> corpus::slug::SlugRule
+pub const fn corpus::DocTypeKey::targets_a_document(self) -> bool
 pub const fn corpus::DocTypeKey::wire_token(self) -> &'static str
 impl core::clone::Clone for corpus::DocTypeKey
 pub fn corpus::DocTypeKey::clone(&self) -> corpus::DocTypeKey

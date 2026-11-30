@@ -23,7 +23,7 @@ static NOTEBOOKS: DocType = DocType {
     wire_token: "notebooks",
     config_path_key: Some("notebooks"),
     label: "Notebooks",
-    participates_in_lifecycle: true,
+    clusters_by_slug: true,
     library_placement: Some(LibraryPlacement {
         phase: LibraryPhase::Remember,
         position: 9,
