@@ -264,6 +264,7 @@ def test_a_declarations_crate_reaches_only_kernel_and_platform_domains(
 @pytest.mark.parametrize(
     "target",
     [
+        "research",
         "work",
         "tracker",
         "corpus-adapters",
@@ -485,6 +486,21 @@ def test_the_launcher_may_depend_on_declarations_crates_and_the_assembly() -> (
             [_crate("store", "technical-library", downstreams=["work"])],
             f"store: {Rule.DECLARATION} (only a shared context's domain crate "
             "declares downstreams)",
+        ),
+        (
+            [
+                _crate(
+                    "research", "domain", context="research", kind="product"
+                ),
+                _crate(
+                    "research-declarations",
+                    "declarations",
+                    context="research",
+                    downstreams=["work"],
+                ),
+            ],
+            f"research-declarations: {Rule.DECLARATION} (only a shared "
+            "context's domain crate declares downstreams)",
         ),
     ],
 )
