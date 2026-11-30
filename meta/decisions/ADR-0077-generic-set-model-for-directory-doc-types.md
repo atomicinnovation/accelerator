@@ -25,9 +25,9 @@ schema_version: 1
 
 Some doc types store each entry as a directory written by one domain, the
 set's **owner**. A topic research entry is a `manifest.md` beside its
-brief, outline, findings, level notes, synthesis and reports. A design inventory is an
-`inventory.md` beside a `screenshots/` directory. More will follow, work
-items with attachments among them.
+brief, outline, findings, level notes, synthesis and reports. A design
+inventory is an `inventory.md` beside a `screenshots/` directory. More will
+follow, work items with attachments among them.
 
 Nothing declares what such a directory contains, so each reader decides
 for itself, and they disagree:
@@ -93,9 +93,9 @@ documents (markdown, whatever the state of their frontmatter) or assets.
   its own rules.
 - **The dot prefix is the owner's boundary.** Anything dot-prefixed at a
   set doc root or inside a set directory, such as temporary set
-  directories, quarantined files and run ledgers, belongs to the owner and is invisible to every other
-  reader, whether or not it fits a slot. Owners do not declare these
-  working files.
+  directories, quarantined files and run ledgers, belongs to the owner and
+  is invisible to every other reader, whether or not it fits a slot. Owners
+  do not declare these working files.
 
 Shapes are registered under ADR-0078. Doc roots may not overlap
 (ADR-0079), so every member belongs to exactly one set doc type.
