@@ -181,9 +181,9 @@ fn each_built_in_doc_type_declares_its_facts() {
         assert_eq!(kind.label(), row.label, "{context}");
         assert_eq!(
             [
-                kind.in_lifecycle(),
-                kind.carries_target_frontmatter(),
-                kind.participates_in_lifecycle(),
+                kind.shown_in_lifecycle_view(),
+                kind.targets_a_document(),
+                kind.clusters_by_slug(),
                 kind.in_kanban(),
                 kind.is_virtual(),
             ],
