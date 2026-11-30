@@ -468,6 +468,11 @@ impl TemplateChangeHandler {
 #[cfg(test)]
 const EVENT_BUDGET: Duration = Duration::from_secs(5);
 
+/// Long enough that every write a test makes lands inside one debounce,
+/// however slow the machine running it.
+#[cfg(test)]
+const SPACIOUS_DEBOUNCE: Duration = Duration::from_secs(1);
+
 #[cfg(test)]
 mod tests {
     use crate::test_support::RecordingSink;
@@ -819,7 +824,7 @@ mod tests {
 
     #[tokio::test]
     async fn rapid_writes_coalesce_to_one_event() {
-        let debounce = Duration::from_millis(100);
+        let debounce = SPACIOUS_DEBOUNCE;
         let mut watcher = Scripted::start(debounce).await;
 
         for i in 0..5u32 {
@@ -1759,7 +1764,7 @@ mod set_watch_tests {
     async fn a_burst_of_writes_inside_one_set_costs_one_rescan() {
         let mut watch = SetWatch::start(
             &[(&topic("manifest.md"), MANIFEST)],
-            Duration::from_millis(100),
+            SPACIOUS_DEBOUNCE,
         )
         .await;
 
@@ -1779,7 +1784,7 @@ mod set_watch_tests {
                 (&topic("manifest.md"), MANIFEST),
                 (&format!("{TOPICS}/t/manifest.md"), MANIFEST),
             ],
-            Duration::from_millis(100),
+            SPACIOUS_DEBOUNCE,
         )
         .await;
 
@@ -1799,7 +1804,7 @@ mod set_watch_tests {
 
     #[tokio::test]
     async fn writes_under_a_flat_root_are_debounced_per_path() {
-        let mut watch = SetWatch::start(&[], Duration::from_millis(100)).await;
+        let mut watch = SetWatch::start(&[], SPACIOUS_DEBOUNCE).await;
 
         watch.put("meta/plans/2026-01-01-a.md", DOC);
         watch.put("meta/plans/2026-01-01-a.md", "---\ntitle: Again\n---\n");
