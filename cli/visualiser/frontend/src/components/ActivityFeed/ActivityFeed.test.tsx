@@ -147,6 +147,29 @@ describe("ActivityFeed", () => {
     expect(items[1].textContent).toMatch(/old\.md/);
   });
 
+  it("does not refetch on events other than doc-changed", async () => {
+    const old = makeEvent({ path: "meta/plans/old.md" });
+    const { getListener } = mountWith({ initial: [old] });
+    await screen.findByText(/old\.md/);
+
+    act(() => {
+      getListener()!({
+        type: "doc-invalid",
+        docType: "plans",
+        path: "meta/plans/old.md",
+      });
+      getListener()!({
+        type: "template-changed",
+        template: "plan",
+        timestamp: "2026-05-13T11:00:00Z",
+      });
+      getListener()!({ type: "resync" });
+    });
+
+    await act(async () => {});
+    expect(fetchModule.fetchActivity).toHaveBeenCalledTimes(1);
+  });
+
   it("shows one row for a set whose members changed, as the server rolls them up", async () => {
     const root = "meta/research/topics/s/manifest.md";
     const { getListener } = mountWith({ initial: [] });
