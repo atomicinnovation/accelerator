@@ -136,6 +136,12 @@ pub trait FileDriver: Send + Sync {
     fn lies_in_a_set_doc_root(&self, canonical_path: &Path) -> bool;
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Readable {
+    AnyAllowedPath,
+    OutsideTheSetDocRoots,
+}
+
 pub struct LocalFileDriver {
     doc_types: Arc<DocTypeCatalogue>,
     roots: HashMap<DocTypeKey, PathBuf>,
@@ -229,6 +235,82 @@ impl LocalFileDriver {
             writable_roots,
             path_locks: Arc::new(std::sync::Mutex::new(HashMap::new())),
         }
+    }
+
+    /// Reads a document the index does not hold. Inside a set doc root only
+    /// indexed documents are served, so there it is never found.
+    pub async fn read_unindexed(
+        &self,
+        path: &Path,
+    ) -> Result<FileContent, FileDriverError> {
+        self.read_file(path.to_path_buf(), Readable::OutsideTheSetDocRoots)
+            .await
+    }
+
+    async fn read_file(
+        &self,
+        path: PathBuf,
+        readable: Readable,
+    ) -> Result<FileContent, FileDriverError> {
+        let canonical =
+            tokio::fs::canonicalize(&path).await.map_err(|source| {
+                if source.kind() == std::io::ErrorKind::NotFound {
+                    FileDriverError::NotFound { path: path.clone() }
+                } else {
+                    FileDriverError::Io {
+                        path: path.clone(),
+                        source,
+                    }
+                }
+            })?;
+        if !self.path_is_allowed(&canonical) {
+            return Err(FileDriverError::PathEscape { path });
+        }
+        if readable == Readable::OutsideTheSetDocRoots
+            && self.set_doc_roots.contain(&canonical)
+        {
+            return Err(FileDriverError::NotFound { path });
+        }
+        let meta = tokio::fs::metadata(&canonical).await.map_err(|source| {
+            FileDriverError::Io {
+                path: canonical.clone(),
+                source,
+            }
+        })?;
+        if meta.is_dir() {
+            return Err(FileDriverError::NotFound { path });
+        }
+        if meta.len() > MAX_DOC_BYTES {
+            return Err(FileDriverError::TooLarge {
+                path,
+                size: meta.len(),
+                limit: MAX_DOC_BYTES,
+            });
+        }
+        let bytes = tokio::fs::read(&canonical).await.map_err(|source| {
+            if source.kind() == std::io::ErrorKind::NotFound {
+                FileDriverError::NotFound {
+                    path: canonical.clone(),
+                }
+            } else {
+                FileDriverError::Io {
+                    path: canonical.clone(),
+                    source,
+                }
+            }
+        })?;
+        let mtime_ms = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_millis() as i64);
+        let etag = etag_of(&bytes);
+        Ok(FileContent {
+            bytes,
+            etag,
+            mtime_ms,
+            size: meta.len(),
+        })
     }
 
     /// The set doc roots this driver lists sets under, for the watcher to
@@ -545,65 +627,7 @@ impl FileDriver for LocalFileDriver {
                 + '_,
         >,
     > {
-        let path = path.to_path_buf();
-        Box::pin(async move {
-            let canonical =
-                tokio::fs::canonicalize(&path).await.map_err(|source| {
-                    if source.kind() == std::io::ErrorKind::NotFound {
-                        FileDriverError::NotFound { path: path.clone() }
-                    } else {
-                        FileDriverError::Io {
-                            path: path.clone(),
-                            source,
-                        }
-                    }
-                })?;
-            if !self.path_is_allowed(&canonical) {
-                return Err(FileDriverError::PathEscape { path });
-            }
-            let meta =
-                tokio::fs::metadata(&canonical).await.map_err(|source| {
-                    FileDriverError::Io {
-                        path: canonical.clone(),
-                        source,
-                    }
-                })?;
-            if meta.is_dir() {
-                return Err(FileDriverError::NotFound { path });
-            }
-            if meta.len() > MAX_DOC_BYTES {
-                return Err(FileDriverError::TooLarge {
-                    path,
-                    size: meta.len(),
-                    limit: MAX_DOC_BYTES,
-                });
-            }
-            let bytes =
-                tokio::fs::read(&canonical).await.map_err(|source| {
-                    if source.kind() == std::io::ErrorKind::NotFound {
-                        FileDriverError::NotFound {
-                            path: canonical.clone(),
-                        }
-                    } else {
-                        FileDriverError::Io {
-                            path: canonical.clone(),
-                            source,
-                        }
-                    }
-                })?;
-            let mtime_ms = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map_or(0, |d| d.as_millis() as i64);
-            let etag = etag_of(&bytes);
-            Ok(FileContent {
-                bytes,
-                etag,
-                mtime_ms,
-                size: meta.len(),
-            })
-        })
+        Box::pin(self.read_file(path.to_path_buf(), Readable::AnyAllowedPath))
     }
 
     fn write_frontmatter(
@@ -1119,6 +1143,21 @@ mod tests {
             .map(|asset| asset.set_relative_path.as_str())
             .collect();
         assert_eq!(assets, vec!["screenshots/kept.png"]);
+    }
+
+    #[tokio::test]
+    async fn an_unindexed_read_inside_a_set_doc_root_is_not_found() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(tmp.path()).unwrap();
+        write_files(&root, &["s/manifest.md", "s/notes.txt"]);
+        let driver = set_driver("research_topics", &root);
+
+        let notes = driver.read_unindexed(&root.join("s/notes.txt")).await;
+
+        assert!(
+            matches!(notes, Err(FileDriverError::NotFound { .. })),
+            "{notes:?}"
+        );
     }
 
     #[cfg(unix)]
