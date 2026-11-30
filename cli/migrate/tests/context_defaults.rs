@@ -42,6 +42,16 @@ fn a_lossy_read_defaults_to_a_missing_file() {
 }
 
 #[test]
+fn a_strict_doc_type_lookup_refuses_rather_than_resolving_none() {
+    assert_eq!(
+        MinimalContext.try_doc_type_dirs(),
+        Err(MigrationError::new(
+            "try_doc_type_dirs is not implemented by this context"
+        ))
+    );
+}
+
+#[test]
 fn a_strict_read_refuses_rather_than_reporting_a_missing_file() {
     assert_eq!(
         MinimalContext.read_text(Path::new("meta/x.md")),

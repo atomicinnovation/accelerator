@@ -97,9 +97,10 @@ pub enum TextFile {
 /// `read`/`list_md_files`/`config_value` default to the empty/absent case so
 /// the lifecycle-engine test doubles (`migrate/tests/lifecycle.rs`,
 /// `engine.rs`), which never exercise a real migration, do not need updating
-/// every time a migration's own needs grow this trait. `read_text` is the
-/// exception: its default errors, because an absent answer would let a
-/// migration mistake a context that cannot read strictly for a missing file.
+/// every time a migration's own needs grow this trait. `try_doc_type_dirs`
+/// and `read_text` are the exceptions: their defaults error, because an
+/// absent answer would let a migration mistake a context that cannot answer
+/// strictly for one that resolved no directory or found no file.
 pub trait MigrationContext {
     fn doc_type_dirs(&self) -> Vec<DocTypeDir>;
 
@@ -107,10 +108,13 @@ pub trait MigrationContext {
     /// with the reason the `work` commands give, rather than resolving none.
     ///
     /// # Errors
-    /// [`MigrationError`] when a configured doc-type path is unsafe or
-    /// configuration cannot be read.
+    /// [`MigrationError`] when a configured doc-type path is unsafe,
+    /// configuration cannot be read, or this context does not implement
+    /// strict lookups.
     fn try_doc_type_dirs(&self) -> Result<Vec<DocTypeDir>, MigrationError> {
-        Ok(self.doc_type_dirs())
+        Err(MigrationError::new(
+            "try_doc_type_dirs is not implemented by this context",
+        ))
     }
 
     fn corpus_index(&self) -> &dyn CorpusIndex;
