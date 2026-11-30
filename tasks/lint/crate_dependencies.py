@@ -440,10 +440,12 @@ def _domain_rules(source: Crate, target: Crate) -> list[Rule]:
     )
 
 
-def _declarations_rules(source: Crate, target: Crate) -> list[Rule]:
-    if source.role is Role.DECLARATIONS:
-        permitted = target.role is Role.KERNEL or _is_platform_domain(target)
-        return [] if permitted else [Rule.DECLARATIONS]
+def _declarations_crate_rules(target: Crate) -> list[Rule]:
+    permitted = target.role is Role.KERNEL or _is_platform_domain(target)
+    return [] if permitted else [Rule.DECLARATIONS]
+
+
+def _assembly_rules(target: Crate) -> list[Rule]:
     permitted = target.role is Role.DECLARATIONS or _is_platform_domain(target)
     return [] if permitted else [Rule.ASSEMBLY]
 
@@ -470,8 +472,10 @@ def _source_rules(source: Crate, target: Crate) -> list[Rule]:
             )
         case Role.LAUNCHER:
             return _launcher_rules(target)
-        case Role.DECLARATIONS | Role.DECLARATIONS_ASSEMBLY:
-            return _declarations_rules(source, target)
+        case Role.DECLARATIONS:
+            return _declarations_crate_rules(target)
+        case Role.DECLARATIONS_ASSEMBLY:
+            return _assembly_rules(target)
         case Role.TEST_SUPPORT | Role.BOOTSTRAP_VERIFIER:
             return []
 
