@@ -3,8 +3,8 @@
 
 use tracker::BodyDialect;
 
-/// The Shortcut body rules, shared by [`crate::ShortcutClient`] and sync-baseline
-/// realignment so both answer through one implementation.
+/// The Shortcut body rules, shared by [`crate::ShortcutClient`] and
+/// sync-baseline realignment so both answer through one implementation.
 pub struct ShortcutBodyDialect;
 
 impl BodyDialect for ShortcutBodyDialect {

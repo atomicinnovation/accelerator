@@ -393,7 +393,7 @@ Import `frontmatter_of`, `omit_when_empty_lines` and `violations` from
 
 **File**: `cli/work-cli/src/sync_author.rs` (test module)
 **Changes**: add
-`a_pulled_issue_whose_labels_are_not_imported_gets_empty_tags_after_its_external_id`
+`a_pull_not_importing_labels_writes_empty_tags_after_external_id`
 (criterion 5), using `TrackerRepo::new()` and `repo.pull("ENG-42")`. Assert:
 - the frontmatter contains `"external_id: \"ENG-42\"\n"` and
   `"tags: []\nlast_updated:"`;
@@ -1245,7 +1245,7 @@ already carries `tags: []`, so it isn't used.
 | `warns_when_the_work_directory_is_absent` | with no `meta/work`, stderr contains `Warning: 0012: no work directory at meta/work` and `0012: added tags to 0 work item(s) under meta/work`, and the ledger contains `0012-backfill-work-item-tags` |
 | `applies_when_the_work_path_is_a_file` | with `meta/work` a regular file, the run succeeds, stderr carries the same warning, the file is byte-identical, and the ledger contains `0012-backfill-work-item-tags`; without the early return, listing the file would fail with `NotADirectory` |
 | `backfills_an_item_without_last_updated_at_the_end_of_its_frontmatter` (criterion 8) | `tags: []` is the last frontmatter line; the rest is byte-identical |
-| `leaves_tagged_items_untouched_and_ignores_body_tags` (criterion 9) | the flow-`tags` and block-`tags` items are byte-identical; the body-`tags:` item gains `tags: []` in its frontmatter with its body unchanged |
+| `leaves_tagged_items_alone_and_ignores_body_tags` (criterion 9) | the flow-`tags` and block-`tags` items are byte-identical; the body-`tags:` item gains `tags: []` in its frontmatter with its body unchanged |
 | `a_backfilled_work_directory_is_unchanged_on_a_second_run` (criterion 10) | the first run repairs the fixture (its content equals the expected repaired bytes, and the ledger contains `0012-backfill-work-item-tags`); a second run then prints `No pending migrations.` and every file is byte-identical to its state after the first run |
 | `a_backfilled_work_directory_is_byte_stable_on_re_application` | modelled on `migration_0010.rs`'s `a_stripped_corpus_is_byte_stable_on_re_application`, but first asserting that the first run repaired the fixture as above; then re-seed the ledger without 0012, run again, and every file is byte-identical to its state after the first run (the stragglers procedure under Migration Notes) |
 | `a_synced_item_s_baseline_is_realigned` | a tag-less item with `id: "0001"` and `external_id`, its `linear/last-sync.json` entry seeded with `work_adapters::sync::digest::local` of the original (m0008's `seed_baseline` pattern): after the run, `baseline_local_hash(root, "0001")` equals `digest::local` of the repaired file, which differs from the original's, and stderr contains `0012: added tags to 1 work item(s) under meta/work, 1 sync baseline(s) realigned` |

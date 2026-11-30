@@ -1253,7 +1253,8 @@ mod tests {
             UNTAGGED,
             "---\ntype: \"work-item\"\nid: \"0001\"\n---\n\nBody\n",
             "---\r\ntype: \"work-item\"\r\n\
-             last_updated: \"2026-01-01T00:00:00+00:00\"\r\n---\r\n\r\nBody\r\n",
+             last_updated: \"2026-01-01T00:00:00+00:00\"\r\n---\r\n\
+             \r\nBody\r\n",
             "---\ntype: \"work-item\"\n\
              last_updated: \"2026-01-01T00:00:00+00:00\"\n---\n\nBody",
             "---\ntype: \"work-item\"\n---\n",

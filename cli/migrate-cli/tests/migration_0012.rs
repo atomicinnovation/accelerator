@@ -350,8 +350,7 @@ fn backfills_an_item_without_last_updated_at_the_end_of_its_frontmatter(
 }
 
 #[test]
-fn leaves_tagged_items_untouched_and_ignores_body_tags() -> Result<(), TestError>
-{
+fn leaves_tagged_items_alone_and_ignores_body_tags() -> Result<(), TestError> {
     let dir = TempDir::new()?;
     let root = dir.path();
     let flow = "---\ntype: \"work-item\"\nid: \"0001\"\ntags: [\"api\"]\n\

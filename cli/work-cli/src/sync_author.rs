@@ -610,8 +610,7 @@ mod tests {
     }
 
     #[test]
-    fn a_pulled_issue_whose_labels_are_not_imported_gets_empty_tags_after_its_external_id(
-    ) {
+    fn a_pull_not_importing_labels_writes_empty_tags_after_external_id() {
         let repo = TrackerRepo::new();
 
         let authored = repo.pull("ENG-42").expect("the pull authors a file");
