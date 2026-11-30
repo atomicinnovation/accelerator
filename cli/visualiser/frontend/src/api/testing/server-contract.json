@@ -1,0 +1,234 @@
+{
+  "assetSet": {
+    "members": [
+      {
+        "kind": "asset",
+        "mtimeMs": 1700000000000,
+        "setRelativePath": "screenshots/a.png",
+        "size": 1
+      }
+    ],
+    "root": {
+      "etag": "sha256-1a66ef30ff3717e7ec5e19adeacfba431f92b39e213f8752a193e4885044b320",
+      "frontmatter": {
+        "id": "i",
+        "title": "Inventory"
+      },
+      "frontmatterState": "parsed",
+      "kind": "document",
+      "mtimeMs": 1700000000000,
+      "setRelativePath": "inventory.md",
+      "title": "Inventory"
+    },
+    "set": {
+      "directory": "meta/research/design-inventories/i",
+      "id": "i",
+      "presentation": "entry-point",
+      "type": "design-inventories"
+    }
+  },
+  "documentSet": {
+    "members": [
+      {
+        "etag": "sha256-f895788d30a0a80c7c55b0c635ba1ad58c07d0ce404de34d325e747fe737087b",
+        "frontmatter": {
+          "title": "Brief"
+        },
+        "frontmatterState": "parsed",
+        "kind": "document",
+        "mtimeMs": 1700000000000,
+        "setRelativePath": "brief.md",
+        "title": "Brief"
+      }
+    ],
+    "root": {
+      "etag": "sha256-5318b6c3e3b03ccde048e668eaad1ad9774fe4081909d97178099d18b7832715",
+      "frontmatter": {
+        "id": "s",
+        "title": "Topic"
+      },
+      "frontmatterState": "parsed",
+      "kind": "document",
+      "mtimeMs": 1700000000000,
+      "setRelativePath": "manifest.md",
+      "title": "Topic"
+    },
+    "set": {
+      "directory": "meta/research/topics/s",
+      "id": "s",
+      "presentation": "set-page",
+      "type": "topic-research"
+    }
+  },
+  "types": {
+    "types": [
+      {
+        "count": 1,
+        "dirPath": "<project>/meta/decisions",
+        "inKanban": false,
+        "inLifecycle": true,
+        "key": "decisions",
+        "label": "Decisions",
+        "set": null,
+        "virtual": false
+      },
+      {
+        "count": 0,
+        "dirPath": "<project>/meta/work",
+        "inKanban": true,
+        "inLifecycle": true,
+        "key": "work-items",
+        "label": "Work items",
+        "set": null,
+        "virtual": false
+      },
+      {
+        "count": 1,
+        "dirPath": "<project>/meta/plans",
+        "inKanban": false,
+        "inLifecycle": true,
+        "key": "plans",
+        "label": "Plans",
+        "set": null,
+        "virtual": false
+      },
+      {
+        "count": 0,
+        "dirPath": "<project>/meta/research/codebase",
+        "inKanban": false,
+        "inLifecycle": true,
+        "key": "codebase-research",
+        "label": "Codebase research",
+        "set": null,
+        "virtual": false
+      },
+      {
+        "count": 1,
+        "dirPath": "<project>/meta/reviews/plans",
+        "inKanban": false,
+        "inLifecycle": true,
+        "key": "plan-reviews",
+        "label": "Plan reviews",
+        "set": null,
+        "virtual": false
+      },
+      {
+        "count": 0,
+        "dirPath": "<project>/meta/reviews/prs",
+        "inKanban": false,
+        "inLifecycle": true,
+        "key": "pr-reviews",
+        "label": "PR reviews",
+        "set": null,
+        "virtual": false
+      },
+      {
+        "count": 0,
+        "dirPath": "<project>/meta/reviews/work",
+        "inKanban": false,
+        "inLifecycle": true,
+        "key": "work-item-reviews",
+        "label": "Work item reviews",
+        "set": null,
+        "virtual": false
+      },
+      {
+        "count": 0,
+        "dirPath": "<project>/meta/validations",
+        "inKanban": false,
+        "inLifecycle": true,
+        "key": "validations",
+        "label": "Validations",
+        "set": null,
+        "virtual": false
+      },
+      {
+        "count": 0,
+        "dirPath": "<project>/meta/notes",
+        "inKanban": false,
+        "inLifecycle": true,
+        "key": "notes",
+        "label": "Notes",
+        "set": null,
+        "virtual": false
+      },
+      {
+        "count": 0,
+        "dirPath": "<project>/meta/prs",
+        "inKanban": false,
+        "inLifecycle": true,
+        "key": "pr-descriptions",
+        "label": "PR descriptions",
+        "set": null,
+        "virtual": false
+      },
+      {
+        "count": 0,
+        "dirPath": "<project>/meta/research/design-gaps",
+        "inKanban": false,
+        "inLifecycle": true,
+        "key": "design-gaps",
+        "label": "Design gaps",
+        "set": null,
+        "virtual": false
+      },
+      {
+        "count": 1,
+        "dirPath": "<project>/meta/research/design-inventories",
+        "inKanban": false,
+        "inLifecycle": true,
+        "key": "design-inventories",
+        "label": "Design inventories",
+        "set": {
+          "assetSlots": ["screenshots/*.png"],
+          "documentSlots": [],
+          "presentation": "entry-point",
+          "root": "inventory.md"
+        },
+        "virtual": false
+      },
+      {
+        "count": 1,
+        "dirPath": "<project>/meta/research/topics",
+        "inKanban": false,
+        "inLifecycle": true,
+        "key": "topic-research",
+        "label": "Topic research",
+        "set": {
+          "assetSlots": [],
+          "documentSlots": [
+            "brief.md",
+            "outline.md",
+            "synthesis.md",
+            "findings/*.md",
+            "findings/*.levels/*.md",
+            "reports/*.md"
+          ],
+          "presentation": "set-page",
+          "root": "manifest.md"
+        },
+        "virtual": false
+      },
+      {
+        "count": 1,
+        "dirPath": "<project>/meta/research/issues",
+        "inKanban": false,
+        "inLifecycle": false,
+        "key": "root-cause-analyses",
+        "label": "Root cause analyses",
+        "set": null,
+        "virtual": false
+      },
+      {
+        "count": 0,
+        "dirPath": null,
+        "inKanban": false,
+        "inLifecycle": false,
+        "key": "templates",
+        "label": "Templates",
+        "set": null,
+        "virtual": true
+      }
+    ]
+  }
+}
