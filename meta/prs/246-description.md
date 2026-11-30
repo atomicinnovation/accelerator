@@ -82,7 +82,9 @@ repair items already written without it.
   `config::paths::doc_type_dirs`: an empty value means `meta/work`, and an
   unsafe one (absolute, or holding `..`) fails 0012 with the config
   layer's reason. The migration port gains `try_doc_type_dirs`, which
-  passes that refusal through where `doc_type_dirs` resolves none. A work
+  passes that refusal through where `doc_type_dirs` resolves none. Like
+  `read_text`, its default errors, so a context that hasn't implemented
+  it cannot look like one that resolved no work directory. A work
   directory symlinked out of the repository fails at its first read, with
   the store's refusal.
 - The migration port gains `read_text`, a strict UTF-8 read returning
@@ -101,8 +103,10 @@ repair items already written without it.
   every `meta/` file and stops the run on any violation, so an untagged
   work item (written by a 1.24.0 pre-release's `work create` after 0007
   was applied) stopped every run at 0008, before 0012 could repair it.
-  0008 now passes over exactly that violation and still refuses every
-  other one, including missing `tags` on any other document type.
+  0008 now passes over exactly that violation, on a work item under
+  `paths.work`, where 0012 will repair it. It still refuses every other
+  one, including missing `tags` on any other document type or on a work
+  item outside `paths.work`.
 - **Linear and Shortcut body rules have names.** `LinearBodyDialect` and
   `ShortcutBodyDialect` join `JiraBodyDialect`: each client answers
   through its own, and realignment uses the same types, so the two cannot
@@ -112,6 +116,9 @@ repair items already written without it.
   entry per synced item.
 - `cli/work-adapters/src/sync/realign.rs` is as on `main`, apart from its
   docs now describing any migration that rewrites work items.
+- The stalling corpus in `vcs-test-support` now holds only the
+  migrations up to 0007, the prefix its callers read, so registering a
+  migration no longer edits it.
 
 ### Docs and meta
 
@@ -174,13 +181,10 @@ re-keyed file, `meta/work/PP-886-…` (0333 is now an alias).
 
 ## Testing
 
-After responding to the second review:
+After the final review fixes:
 
-- [x] `mise run` exits 0 in every lane except `test:unit:cli`, which
-      failed only its coverage floor on stale profile data (lines 69.22%).
-      After `cargo llvm-cov clean --workspace`, `mise run test:unit:cli`
-      passes: 8,558 run, 8,558 passed, 2 skipped, lines 94.48%.
-      `test:unit:tasks`: 6,049 passed.
+- [x] `mise run` exits 0. `test:unit:cli`: 8,560 run, 8,560 passed,
+      2 skipped, lines 94.49%. `test:unit:tasks`: 6,049 passed.
 - [x] `accelerator-migrate`: 216 passed, including 22 `migration_0012`
       end-to-end tests. New among them: a re-run after a failed write
       finishing the backfill and its baseline, an item an interrupted run
@@ -191,7 +195,9 @@ After responding to the second review:
 - [x] `full_registry_over_git`: a synced, untagged item written after
       0007 is re-rendered and realigned by 0008, then repaired and
       realigned by 0012, in one run.
-- [x] `migrate`: 332 passed; `migrate-adapters`: 54 passed;
+- [x] `migrate`: 334 passed, including an untagged work item outside
+      `paths.work` still stopping 0008 and a context without strict
+      doc-type lookups refusing; `migrate-adapters`: 54 passed;
       `work-adapters` `sync_realign`: 9 passed.
 
 From earlier rounds, still valid:
