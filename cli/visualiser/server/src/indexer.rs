@@ -1660,7 +1660,7 @@ impl Indexer {
         agg
     }
 
-    pub async fn all(&self) -> Vec<IndexEntry> {
+    pub async fn documents_excluding_members(&self) -> Vec<IndexEntry> {
         listed(self.entries.read().await.values())
             .cloned()
             .collect()
@@ -1681,7 +1681,7 @@ impl Indexer {
         read(self.entries.read().await.values())
     }
 
-    pub async fn set(
+    pub async fn indexed_set(
         &self,
         kind: DocTypeKey,
         set_id: &str,
@@ -3542,7 +3542,7 @@ mod identity_join_tests {
         root: &Path,
         paths: &[&str],
     ) -> Vec<Option<String>> {
-        let snapshot = idx.all().await;
+        let snapshot = idx.documents_excluding_members().await;
         let by_id = idx.work_item_by_identity_key_snapshot().await;
         let plans = idx.documents_by_address_snapshot().await;
         let work_item_cfg = idx.work_item_cfg();
@@ -4418,7 +4418,7 @@ mod tests {
         )
         .await
         .unwrap();
-        let entries = idx.all().await;
+        let entries = idx.documents_excluding_members().await;
         let foo = entries.iter().find(|e| e.title == "Foo").unwrap();
         assert_eq!(foo.body_preview, "First paragraph of the body.");
     }
@@ -4910,7 +4910,7 @@ mod tests {
             elapsed < std::time::Duration::from_secs(30),
             "scan took {elapsed:?}, expected < 30 s",
         );
-        assert_eq!(idx.all().await.len(), 2000);
+        assert_eq!(idx.documents_excluding_members().await.len(), 2000);
     }
 }
 
@@ -7210,11 +7210,11 @@ mod set_enumeration_tests {
         };
 
         let topic = indexer
-            .set(DocTypeKey::TOPIC_RESEARCH, "the-set")
+            .indexed_set(DocTypeKey::TOPIC_RESEARCH, "the-set")
             .await
             .unwrap();
         let inventory = indexer
-            .set(DocTypeKey::DESIGN_INVENTORIES, "the-set")
+            .indexed_set(DocTypeKey::DESIGN_INVENTORIES, "the-set")
             .await
             .unwrap();
 
@@ -7229,7 +7229,7 @@ mod set_enumeration_tests {
         );
         assert_eq!(relative_paths(&inventory), ["screenshots/a.png"]);
         assert!(indexer
-            .set(DocTypeKey::TOPIC_RESEARCH, "no-such-set")
+            .indexed_set(DocTypeKey::TOPIC_RESEARCH, "no-such-set")
             .await
             .is_none());
     }
@@ -7731,7 +7731,10 @@ mod set_membership_tests {
         let member = set_member_for_test(&root, "notes/a.md");
         let indexer = indexed(vec![root.clone(), member]).await;
 
-        assert_eq!(paths_of(&indexer.all().await), vec![root.path.clone()]);
+        assert_eq!(
+            paths_of(&indexer.documents_excluding_members().await),
+            vec![root.path.clone()]
+        );
         assert_eq!(
             paths_of(&indexer.all_by_type(dossiers()).await),
             vec![root.path.clone()]

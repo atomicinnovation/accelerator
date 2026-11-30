@@ -106,7 +106,7 @@ pub(crate) async fn set_get(
         assets,
     } = state
         .indexer
-        .set(kind, &set_id)
+        .indexed_set(kind, &set_id)
         .await
         .ok_or_else(not_found)?;
     let context = root.set_placement().ok_or_else(not_found)?.context.clone();
