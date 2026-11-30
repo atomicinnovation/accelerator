@@ -133,7 +133,13 @@ fn document_change(
         .as_ref()
         .or(change.before.as_ref())
         .and_then(|entry| entry.set.as_ref())
-        .map(|set| set_event_context(&set.placement, set.role));
+        .map(|set| {
+            set_event_context(
+                &set.placement,
+                change.before.as_ref().and_then(IndexEntry::set_placement),
+                set.role,
+            )
+        });
     Some(RescanChange { path, payload, set })
 }
 
@@ -156,16 +162,26 @@ fn asset_change(
             etag: None,
             timestamp: now,
         },
-        set: Some(set_event_context(&asset.placement, SetDocumentRole::Member)),
+        set: Some(set_event_context(
+            &asset.placement,
+            change.before.as_ref().map(|before| &before.placement),
+            SetDocumentRole::Member,
+        )),
     })
 }
 
 fn set_event_context(
     placement: &SetPlacement,
+    former: Option<&SetPlacement>,
     role: SetDocumentRole,
 ) -> SetEventContext {
+    let root_rel_path = served(&placement.context.root_rel_path);
+    let former_root_rel_path = former
+        .map(|former| served(&former.context.root_rel_path))
+        .filter(|former_root| *former_root != root_rel_path);
     SetEventContext {
-        root_rel_path: served(&placement.context.root_rel_path),
+        root_rel_path,
+        former_root_rel_path,
         role,
     }
 }
