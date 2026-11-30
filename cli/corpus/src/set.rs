@@ -5,6 +5,7 @@ mod rename;
 mod shape;
 
 pub use crate::set::rename::pair_case_only_renames;
+pub use crate::set::rename::CaseOnlyPairing;
 pub use crate::set::rename::CaseOnlyRename;
 pub use crate::set::rename::MemberPath;
 

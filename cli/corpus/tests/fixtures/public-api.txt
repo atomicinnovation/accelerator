@@ -1119,18 +1119,30 @@ impl core::fmt::Display for corpus::set::SlotPatternError
 pub fn corpus::set::SlotPatternError::fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for corpus::set::SlotPatternError
 impl core::marker::StructuralPartialEq for corpus::set::SlotPatternError
-pub struct corpus::set::CaseOnlyRename<'a>
-pub corpus::set::CaseOnlyRename::from: corpus::set::MemberPath<'a>
-pub corpus::set::CaseOnlyRename::to: corpus::set::MemberPath<'a>
-impl<'a> core::clone::Clone for corpus::set::CaseOnlyRename<'a>
-pub fn corpus::set::CaseOnlyRename<'a>::clone(&self) -> corpus::set::CaseOnlyRename<'a>
-impl<'a> core::cmp::Eq for corpus::set::CaseOnlyRename<'a>
-impl<'a> core::cmp::PartialEq for corpus::set::CaseOnlyRename<'a>
-pub fn corpus::set::CaseOnlyRename<'a>::eq(&self, other: &corpus::set::CaseOnlyRename<'a>) -> bool
-impl<'a> core::fmt::Debug for corpus::set::CaseOnlyRename<'a>
-pub fn corpus::set::CaseOnlyRename<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl<'a> core::marker::Copy for corpus::set::CaseOnlyRename<'a>
-impl<'a> core::marker::StructuralPartialEq for corpus::set::CaseOnlyRename<'a>
+pub struct corpus::set::CaseOnlyPairing<T>
+pub corpus::set::CaseOnlyPairing::added: alloc::vec::Vec<T>
+pub corpus::set::CaseOnlyPairing::removed: alloc::vec::Vec<T>
+pub corpus::set::CaseOnlyPairing::renames: alloc::vec::Vec<corpus::set::CaseOnlyRename<T>>
+impl<T: core::clone::Clone> core::clone::Clone for corpus::set::CaseOnlyPairing<T>
+pub fn corpus::set::CaseOnlyPairing<T>::clone(&self) -> corpus::set::CaseOnlyPairing<T>
+impl<T: core::cmp::Eq> core::cmp::Eq for corpus::set::CaseOnlyPairing<T>
+impl<T: core::cmp::PartialEq> core::cmp::PartialEq for corpus::set::CaseOnlyPairing<T>
+pub fn corpus::set::CaseOnlyPairing<T>::eq(&self, other: &corpus::set::CaseOnlyPairing<T>) -> bool
+impl<T: core::fmt::Debug> core::fmt::Debug for corpus::set::CaseOnlyPairing<T>
+pub fn corpus::set::CaseOnlyPairing<T>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T> core::marker::StructuralPartialEq for corpus::set::CaseOnlyPairing<T>
+pub struct corpus::set::CaseOnlyRename<T>
+pub corpus::set::CaseOnlyRename::from: T
+pub corpus::set::CaseOnlyRename::to: T
+impl<T: core::clone::Clone> core::clone::Clone for corpus::set::CaseOnlyRename<T>
+pub fn corpus::set::CaseOnlyRename<T>::clone(&self) -> corpus::set::CaseOnlyRename<T>
+impl<T: core::cmp::Eq> core::cmp::Eq for corpus::set::CaseOnlyRename<T>
+impl<T: core::cmp::PartialEq> core::cmp::PartialEq for corpus::set::CaseOnlyRename<T>
+pub fn corpus::set::CaseOnlyRename<T>::eq(&self, other: &corpus::set::CaseOnlyRename<T>) -> bool
+impl<T: core::fmt::Debug> core::fmt::Debug for corpus::set::CaseOnlyRename<T>
+pub fn corpus::set::CaseOnlyRename<T>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T: core::marker::Copy> core::marker::Copy for corpus::set::CaseOnlyRename<T>
+impl<T> core::marker::StructuralPartialEq for corpus::set::CaseOnlyRename<T>
 pub struct corpus::set::MemberPath<'a>
 pub corpus::set::MemberPath::set_directory: &'a std::path::Path
 pub corpus::set::MemberPath::set_relative_path: &'a str
@@ -1176,7 +1188,7 @@ impl core::clone::Clone for corpus::set::SlotPattern
 pub fn corpus::set::SlotPattern::clone(&self) -> corpus::set::SlotPattern
 impl core::fmt::Debug for corpus::set::SlotPattern
 pub fn corpus::set::SlotPattern::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-pub fn corpus::set::pair_case_only_renames<'a>(removed: &[corpus::set::MemberPath<'a>], added: &[corpus::set::MemberPath<'a>]) -> alloc::vec::Vec<corpus::set::CaseOnlyRename<'a>>
+pub fn corpus::set::pair_case_only_renames<T>(removed: alloc::vec::Vec<T>, added: alloc::vec::Vec<T>, set_place_of: impl for<'t> core::ops::function::Fn(&'t T) -> core::option::Option<corpus::set::MemberPath<'t>>) -> corpus::set::CaseOnlyPairing<T>
 pub mod corpus::slug
 pub enum corpus::slug::SlugRule
 pub corpus::slug::SlugRule::DateAndOptionalId
