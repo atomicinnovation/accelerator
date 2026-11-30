@@ -8002,6 +8002,25 @@ mod change_tests {
     }
 
     #[tokio::test]
+    async fn an_asset_retimed_at_the_same_size_is_a_change() {
+        let set = layout(
+            &[
+                ("meta/research/design-inventories/i/inventory.md", ROOT),
+                ("meta/research/design-inventories/i/screenshots/a.png", "a"),
+            ],
+            1_000,
+        )
+        .await;
+        let shot = format!("{INVENTORIES}/i/screenshots/a.png");
+        write(&set.root, &[(shot.as_str(), "b")]);
+        set_mtime_ms(&set.root.join(&shot), 9_000);
+
+        let sink = set.rescan().await;
+
+        assert_eq!(changed_paths(&sink), [(path(&shot), path(&shot))]);
+    }
+
+    #[tokio::test]
     async fn a_rescan_that_changes_nothing_hands_the_sink_an_empty_diff() {
         let set = layout(
             &[
