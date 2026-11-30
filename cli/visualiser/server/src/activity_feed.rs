@@ -300,6 +300,58 @@ mod tests {
     const B_ROOT: &str = "meta/research/topics/b/manifest.md";
 
     #[test]
+    fn a_new_sets_change_into_a_full_feed_evicts_the_oldest_row() {
+        let buf = ActivityRingBuffer::new();
+        for i in 1..=(CAPACITY as i64) {
+            buf.push(ev(i));
+        }
+        let (event, set) = set_event(
+            ActionKind::Edited,
+            "a",
+            SetDocumentRole::Member,
+            "brief.md",
+            100,
+        );
+
+        buf.record(event, set);
+
+        let out = buf.recent(CAPACITY);
+        assert_eq!(out.len(), CAPACITY);
+        assert_eq!(out[0].path, A_ROOT);
+        assert_eq!(out.last().unwrap().timestamp.timestamp(), 2);
+    }
+
+    #[test]
+    fn a_set_already_in_a_full_feed_evicts_nothing() {
+        let buf = ActivityRingBuffer::new();
+        let (first, set) = set_event(
+            ActionKind::Edited,
+            "a",
+            SetDocumentRole::Member,
+            "brief.md",
+            1,
+        );
+        buf.record(first, set);
+        for i in 2..=(CAPACITY as i64) {
+            buf.push(ev(i));
+        }
+        let (again, set) = set_event(
+            ActionKind::Edited,
+            "a",
+            SetDocumentRole::Member,
+            "outline.md",
+            100,
+        );
+
+        buf.record(again, set);
+
+        let out = buf.recent(CAPACITY);
+        assert_eq!(out.len(), CAPACITY);
+        assert_eq!(out[0].path, A_ROOT);
+        assert_eq!(out.last().unwrap().timestamp.timestamp(), 2);
+    }
+
+    #[test]
     fn a_set_renamed_in_case_keeps_one_row_under_its_new_root() {
         let buf = ActivityRingBuffer::new();
         let (member_edit, set) = set_event(
