@@ -295,7 +295,13 @@ fn refuses_a_work_directory_symlinked_out_of_the_repository(
 
     let stderr = failed(root)?;
 
-    assert!(stderr.contains("0012: adding tags failed:"), "{stderr}");
+    assert!(
+        stderr.contains(
+            "0012: adding tags failed: refusing to write through an unsafe \
+             path"
+        ),
+        "{stderr}"
+    );
     assert_eq!(read(outside.path(), "0001-untagged.md")?, UNTAGGED);
     assert!(!applied(root)?.contains(MIGRATION));
     Ok(())
