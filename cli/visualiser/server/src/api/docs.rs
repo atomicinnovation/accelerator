@@ -287,13 +287,6 @@ pub(crate) async fn doc_patch_frontmatter(
             )
             .await;
 
-        // Re-cluster + back-fill per-entry Completeness and linked_count so
-        // /api/lifecycle, /api/docs/work-items, and /api/related agree on
-        // the same slug after a kanban status edit changes cluster
-        // membership or cross-reference shape.
-        crate::clusters::recompute_clusters(&state.indexer, &state.clusters)
-            .await;
-
         // Use the etag from FileContent, not from the index after refresh. A concurrent
         // external edit between persist and refresh would change the on-disk etag, which
         // would break the self-cause filter for this tab.
