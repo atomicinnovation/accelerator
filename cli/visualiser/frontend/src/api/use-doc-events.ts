@@ -1,4 +1,8 @@
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import {
+  type InvalidateQueryFilters,
+  type QueryClient,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   createContext,
   useCallback,
@@ -72,23 +76,71 @@ function templateKeysForEvent(
   ] as const;
 }
 
-function queryKeysForEvent(event: SseEvent): ReadonlyArray<readonly unknown[]> {
+/**
+ * How long a burst of events is gathered before its invalidations run, so a
+ * burst costs one refetch per query rather than one per event.
+ */
+export const INVALIDATION_BATCH_WINDOW_MS = 50;
+
+const everythingButSessionStable: InvalidateQueryFilters = {
+  predicate: (query) => !SESSION_STABLE_QUERY_ROOTS.has(query.queryKey[0]),
+};
+
+function invalidationsForEvent(event: SseEvent): InvalidateQueryFilters[] {
   if (event.type === "template-changed") {
-    return [...templateKeysForEvent(event)];
+    return templateKeysForEvent(event).map((queryKey) => ({ queryKey }));
   }
   if (event.type !== "doc-changed" && event.type !== "doc-invalid") return [];
-  const keys: Array<readonly unknown[]> = [
-    queryKeys.types(),
-    queryKeys.docs(event.docType),
-    queryKeys.docContent(event.path),
-    queryKeys.lifecycle(),
-    queryKeys.lifecycleClusterPrefix(),
-    queryKeys.relatedPrefix(),
+  const filters: InvalidateQueryFilters[] = [
+    { queryKey: queryKeys.types() },
+    { queryKey: queryKeys.docs(event.docType) },
+    { queryKey: queryKeys.docContent(event.path) },
+    { queryKey: queryKeys.lifecycle() },
+    { queryKey: queryKeys.lifecycleClusterPrefix() },
+    // Prefix-invalidate the related namespace. The set of related-of
+    // pages that depend on a given doc is unbounded (every doc whose
+    // cluster contains it; every plan if it's a review's target;
+    // transitively…), and the lists are tiny — prefix-invalidate is
+    // the simplest correct behaviour. `refetchType: 'all'` revalidates
+    // unmounted-but-cached queries too, so navigating to a target
+    // plan after deleting one of its reviews shows fresh data on
+    // mount rather than serving stale cached data until the next
+    // event.
+    { queryKey: queryKeys.relatedPrefix(), refetchType: "all" },
   ];
   if (event.docType === "work-items") {
-    keys.push(queryKeys.kanban());
+    filters.push({ queryKey: queryKeys.kanban() });
+    filters.push({ queryKey: queryKeys.workItemConfig() });
   }
-  return keys;
+  return filters;
+}
+
+/** The invalidations a run of events calls for, each held once. */
+export class InvalidationBatch {
+  private readonly filters = new Map<string, InvalidateQueryFilters>();
+  private everything = false;
+
+  add(event: SseEvent): void {
+    if (event.type === "resync") {
+      this.everything = true;
+      return;
+    }
+    for (const filter of invalidationsForEvent(event)) {
+      this.filters.set(JSON.stringify(filter.queryKey), filter);
+    }
+  }
+
+  flush(queryClient: QueryClient): void {
+    if (this.everything) {
+      void queryClient.invalidateQueries(everythingButSessionStable);
+    } else {
+      for (const filter of this.filters.values()) {
+        void queryClient.invalidateQueries(filter);
+      }
+    }
+    this.filters.clear();
+    this.everything = false;
+  }
 }
 
 /**
@@ -111,44 +163,9 @@ export function dispatchSseEvent(
   if (event.type === "doc-changed" && registry?.has(event.etag)) {
     return;
   }
-  if (event.type === "template-changed") {
-    for (const queryKey of templateKeysForEvent(event)) {
-      void queryClient.invalidateQueries({ queryKey });
-    }
-    return;
-  }
-  if (event.type === "doc-changed" || event.type === "doc-invalid") {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.types() });
-    void queryClient.invalidateQueries({
-      queryKey: queryKeys.docs(event.docType),
-    });
-    void queryClient.invalidateQueries({
-      queryKey: queryKeys.docContent(event.path),
-    });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.lifecycle() });
-    void queryClient.invalidateQueries({
-      queryKey: queryKeys.lifecycleClusterPrefix(),
-    });
-    // Prefix-invalidate the related namespace. The set of related-of
-    // pages that depend on a given doc is unbounded (every doc whose
-    // cluster contains it; every plan if it's a review's target;
-    // transitively…), and the lists are tiny — prefix-invalidate is
-    // the simplest correct behaviour. `refetchType: 'all'` revalidates
-    // unmounted-but-cached queries too, so navigating to a target
-    // plan after deleting one of its reviews shows fresh data on
-    // mount rather than serving stale cached data until the next
-    // event.
-    void queryClient.invalidateQueries({
-      queryKey: queryKeys.relatedPrefix(),
-      refetchType: "all",
-    });
-    if (event.docType === "work-items") {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.kanban() });
-      void queryClient.invalidateQueries({
-        queryKey: queryKeys.workItemConfig(),
-      });
-    }
-  }
+  const batch = new InvalidationBatch();
+  batch.add(event);
+  batch.flush(queryClient);
 }
 
 /**
@@ -164,7 +181,8 @@ export function makeUseDocEvents(
   return function useDocEvents(options?: UseDocEventsOptions): DocEventsHandle {
     const queryClient = useQueryClient();
     const isDraggingRef = useRef(false);
-    const pendingRef = useRef(new Set<string>());
+    const batchRef = useRef(new InvalidationBatch());
+    const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const [connectionState, setConnectionState] =
       useState<ConnectionState>("connecting");
     const [justReconnected, setJustReconnected] = useState(false);
@@ -190,12 +208,7 @@ export function makeUseDocEvents(
       (v: boolean) => {
         isDraggingRef.current = v;
         if (!v) {
-          for (const qkStr of pendingRef.current) {
-            void queryClient.invalidateQueries({
-              queryKey: JSON.parse(qkStr) as unknown[],
-            });
-          }
-          pendingRef.current.clear();
+          batchRef.current.flush(queryClient);
         }
       },
       [queryClient],
@@ -213,15 +226,8 @@ export function makeUseDocEvents(
         },
         onReconnect: () => {
           registry.reset();
-          for (const qkStr of pendingRef.current) {
-            void queryClient.invalidateQueries({
-              queryKey: JSON.parse(qkStr) as unknown[],
-            });
-          }
-          pendingRef.current.clear();
-          void queryClient.invalidateQueries({
-            predicate: (q) => !SESSION_STABLE_QUERY_ROOTS.has(q.queryKey[0]),
-          });
+          batchRef.current.flush(queryClient);
+          void queryClient.invalidateQueries(everythingButSessionStable);
           if (reconnectedTimer !== null) clearTimeout(reconnectedTimer);
           setJustReconnected(true);
           reconnectedTimer = setTimeout(() => {
@@ -252,12 +258,14 @@ export function makeUseDocEvents(
           }
           if (event.type === "doc-changed" && registry.has(event.etag)) return;
           onEventRef.current?.(event);
-          if (isDraggingRef.current) {
-            for (const k of queryKeysForEvent(event)) {
-              pendingRef.current.add(JSON.stringify(k));
-            }
-          } else {
-            dispatchSseEvent(event, queryClient);
+          batchRef.current.add(event);
+          if (!isDraggingRef.current && flushTimerRef.current === null) {
+            flushTimerRef.current = setTimeout(() => {
+              flushTimerRef.current = null;
+              if (!isDraggingRef.current) {
+                batchRef.current.flush(queryClient);
+              }
+            }, INVALIDATION_BATCH_WINDOW_MS);
           }
         } catch (err) {
           console.warn("useDocEvents: failed to parse SSE message", {
@@ -269,6 +277,10 @@ export function makeUseDocEvents(
 
       return () => {
         if (reconnectedTimer !== null) clearTimeout(reconnectedTimer);
+        if (flushTimerRef.current !== null) {
+          clearTimeout(flushTimerRef.current);
+          flushTimerRef.current = null;
+        }
         reconnecting.close();
       };
       // createSource and registry are bound once by makeUseDocEvents and never
