@@ -214,6 +214,15 @@ pub struct SetPlacement {
     pub set_relative_path: String,
 }
 
+impl SetPlacement {
+    fn member_path(&self) -> MemberPath<'_> {
+        MemberPath {
+            set_directory: &self.context.set_directory,
+            set_relative_path: &self.set_relative_path,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SetDocumentRole {
     Root,
@@ -514,78 +523,25 @@ fn changes_between<T: Clone>(
     before: &[T],
     after: &[T],
     path_of: impl Fn(&T) -> &PathBuf,
-    member_place_of: impl Fn(&T) -> Option<&SetPlacement>,
+    set_place_of: impl Fn(&T) -> Option<&SetPlacement>,
     unchanged: impl Fn(&T, &T) -> bool,
 ) -> Vec<Change<T>> {
-    let before_by_path: HashMap<&PathBuf, &T> = before
-        .iter()
-        .map(|record| (path_of(record), record))
-        .collect();
-    let after_paths: HashSet<&PathBuf> = after.iter().map(&path_of).collect();
-    let mut changes: Vec<Change<T>> = Vec::new();
-    let mut added: Vec<&T> = Vec::new();
-    for record in after {
-        match before_by_path.get(path_of(record)) {
-            Some(was) if unchanged(was, record) => {}
-            Some(was) => changes.push(Change {
-                before: Some((*was).clone()),
-                after: Some(record.clone()),
-            }),
-            None => added.push(record),
-        }
-    }
-    let mut removed: Vec<&T> = before
-        .iter()
-        .filter(|record| !after_paths.contains(path_of(record)))
-        .collect();
-    let removed_members = member_paths_of(&removed, &member_place_of);
-    let added_members = member_paths_of(&added, &member_place_of);
-    let renames = pair_case_only_renames(
-        &removed_members.iter().map(|(_, p)| *p).collect::<Vec<_>>(),
-        &added_members.iter().map(|(_, p)| *p).collect::<Vec<_>>(),
-    );
-    let index_of = |members: &[(usize, MemberPath<'_>)],
-                    path: MemberPath<'_>| {
-        members
-            .iter()
-            .find(|(_, member)| *member == path)
-            .map(|(at, _)| *at)
-    };
-    let mut renamed: Vec<(usize, usize)> = renames
-        .iter()
-        .filter_map(|rename| {
-            Some((
-                index_of(&removed_members, rename.from)?,
-                index_of(&added_members, rename.to)?,
-            ))
-        })
-        .collect();
-    let renamed_from: HashSet<usize> =
-        renamed.iter().map(|(from, _)| *from).collect();
-    let renamed_to: HashSet<usize> =
-        renamed.iter().map(|(_, to)| *to).collect();
-    changes.extend(renamed.drain(..).map(|(from, to)| Change {
-        before: Some(removed[from].clone()),
-        after: Some(added[to].clone()),
+    let split = split_by_path(before, after, &path_of, unchanged);
+    let pairing =
+        pair_case_only_renames(split.removed, split.added, |record| {
+            set_place_of(record).map(SetPlacement::member_path)
+        });
+    let mut changes = split.changed;
+    changes.extend(pairing.renames.into_iter().map(|rename| Change {
+        before: Some(rename.from),
+        after: Some(rename.to),
     }));
-    changes.extend(
-        added
-            .iter()
-            .enumerate()
-            .filter(|(at, _)| !renamed_to.contains(at))
-            .map(|(_, record)| Change {
-                before: None,
-                after: Some((*record).clone()),
-            }),
-    );
-    removed = removed
-        .into_iter()
-        .enumerate()
-        .filter(|(at, _)| !renamed_from.contains(at))
-        .map(|(_, record)| record)
-        .collect();
-    changes.extend(removed.into_iter().map(|record| Change {
-        before: Some(record.clone()),
+    changes.extend(pairing.added.into_iter().map(|record| Change {
+        before: None,
+        after: Some(record),
+    }));
+    changes.extend(pairing.removed.into_iter().map(|record| Change {
+        before: Some(record),
         after: None,
     }));
     changes.sort_by_cached_key(|change| {
@@ -598,24 +554,43 @@ fn changes_between<T: Clone>(
     changes
 }
 
-fn member_paths_of<'r, T>(
-    records: &[&'r T],
-    member_place_of: &impl Fn(&T) -> Option<&SetPlacement>,
-) -> Vec<(usize, MemberPath<'r>)> {
-    records
+struct PathSplit<T> {
+    changed: Vec<Change<T>>,
+    added: Vec<T>,
+    removed: Vec<T>,
+}
+
+fn split_by_path<T: Clone>(
+    before: &[T],
+    after: &[T],
+    path_of: &impl Fn(&T) -> &PathBuf,
+    unchanged: impl Fn(&T, &T) -> bool,
+) -> PathSplit<T> {
+    let before_by_path: HashMap<&PathBuf, &T> = before
         .iter()
-        .enumerate()
-        .filter_map(|(at, record)| {
-            let placement = member_place_of(record)?;
-            Some((
-                at,
-                MemberPath {
-                    set_directory: &placement.context.set_directory,
-                    set_relative_path: &placement.set_relative_path,
-                },
-            ))
-        })
-        .collect()
+        .map(|record| (path_of(record), record))
+        .collect();
+    let after_paths: HashSet<&PathBuf> = after.iter().map(path_of).collect();
+    let mut split = PathSplit {
+        changed: Vec::new(),
+        added: Vec::new(),
+        removed: before
+            .iter()
+            .filter(|record| !after_paths.contains(path_of(record)))
+            .cloned()
+            .collect(),
+    };
+    for record in after {
+        match before_by_path.get(path_of(record)) {
+            Some(was) if unchanged(was, record) => {}
+            Some(was) => split.changed.push(Change {
+                before: Some((*was).clone()),
+                after: Some(record.clone()),
+            }),
+            None => split.added.push(record.clone()),
+        }
+    }
+    split
 }
 
 /// Hears what each rescan changed, in the order the rescans saw it.
