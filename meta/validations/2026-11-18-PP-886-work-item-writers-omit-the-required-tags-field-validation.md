@@ -9,7 +9,7 @@ status: "complete"
 result: "pass"
 target: "plan:2026-11-18-PP-886-work-item-writers-omit-the-required-tags-field"
 tags: ["work", "work-cli", "migrate", "frontmatter"]
-last_updated: "2026-11-19T09:24:58+00:00"
+last_updated: "2026-11-30T18:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -102,6 +102,11 @@ plus the clean re-run of `test:unit:cli`.
   itself: the eval re-runs (Phase 1 §9), the `--lib` test target needed
   while the transform was dead code, and two more fields on the m0012
   test double (`failing_listing`, `writes`).
+- Added 2026-11-30, after this validation: PR #246's review replaced
+  record-before-write and the three-way restore. A failed run now keeps
+  its repairs, and a re-run realigns every item holding `tags: []`. The
+  plan was updated to match; the findings above describe the design as
+  validated on 2026-11-19.
 
 #### Potential Issues:
 

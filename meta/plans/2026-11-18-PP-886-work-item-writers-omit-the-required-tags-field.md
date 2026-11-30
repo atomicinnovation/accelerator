@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-885"]
 tags: ["work", "work-cli", "migrate", "frontmatter", "create-work-item", "extract-work-items", "sync-work-items"]
 revision: "d0e5bf7340d9fd4798b94938b2bf2ce1dfce8f9f"
 repository: "accelerator"
-last_updated: "2026-11-19T01:41:06+00:00"
+last_updated: "2026-11-30T18:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -104,11 +104,10 @@ The migration leaves alone, and names, any item it can't edit safely.
   - a file where the insertion would change another field's value.
 - It realigns the sync baselines of the items it repairs, so a synced item
   that was `Synced` before stays `Synced`.
-- If a write or the realignment fails, it restores the items it had
-  already repaired, so the failed run leaves the work directory as it
-  found it. The exception is an item that changed after its repair, or
-  that can't be written back. It names those, and the fix is to remove the
-  one `tags: []` line it added.
+- If a write or the realignment fails, it keeps the items it had already
+  repaired and names the failed stage, as other migrations do. A re-run
+  repairs the rest and realigns the baselines of every item holding
+  `tags: []`, including the items the failed run repaired.
 - Once applied, it is not pending on a re-run.
 
 Verify with `mise run` (the bare default task), which must exit 0, plus the
@@ -633,12 +632,10 @@ literal input and a full literal expected output:
 //! deliberately come from the live `corpus::frontmatter_validation` parser,
 //! as in m0007, so the migration repairs what `MISSING-BASE-FIELD` reports.
 //! That parser only reads bare column-0 keys, so each repair is also checked
-//! with a YAML parse: the original must not hold a `"tags":` key the scanner
-//! can't see, and the result must read as the original plus `tags: []`, so
-//! YAML readers never meet a duplicate key or a changed value. A failed
-//! write or realignment restores the items already repaired, because once
-//! an item holds `tags` a re-run could never see its original to realign
-//! its sync baseline.
+//! with a YAML parse, which keeps YAML readers from meeting a duplicate key
+//! or a changed value. Every item holding `tags: []` is offered for sync
+//! baseline realignment as it was before that line, so a run after a failed
+//! or interrupted one still realigns the items that run repaired.
 
 const FENCE: &str = "---";
 const EMPTY_TAGS: &str = "tags: []";
@@ -884,10 +881,13 @@ fn read_text(&self, path: &Path) -> Result<Option<TextFile>, MigrationError> {
       column-0 `last_updated:` line in frontmatter that parses is a genuine
       key, so no known input reaches it. It guarantees that a disagreement
       between scanner and parser can only ever leave a file alone.
-  - Otherwise record the repair (path, original and repaired content),
-    then write it. Recording before writing matters because a write can
-    return an error after its rename has landed (for example when the
-    manifest append fails), and such a file must still be restored.
+  - Otherwise write the repair, then keep the original to offer for
+    realignment.
+  - A work item that already holds a `tags: []` line is not repaired.
+    `without_empty_tags` gives back its text without that line, and that
+    text is offered for realignment too. An earlier run, failed or
+    interrupted, may have repaired the item before it realigned its
+    baseline.
   - Only files offered a repair are parsed, so the YAML cost grows with
     the number of repairs.
 - Realign the `/sync-work-items` baselines over the recorded originals with
@@ -897,37 +897,18 @@ fn read_text(&self, path: &Path) -> Result<Option<TextFile>, MigrationError> {
   `Conflict` under a legacy baseline whose remote has also moved). The
   sync importer always wrote items without `tags`, so the items repaired
   are mostly synced ones.
-- If the backfill or the realignment fails, restore every recorded repair
-  and return an error. Once an item holds `tags`, a re-run never sees its
-  original again, so neither its repair nor its baseline could be
-  finished later. Restoring lets the re-run start afresh. Each repair is
-  restored only from a state the migration knows:
-  - a file that still holds its repaired content gets its original back;
-  - a file that already holds its original (its write never landed) is
-    left as it is;
-  - any other file changed after the repair, perhaps by a concurrent
-    edit, so it is not overwritten. It is named, and the fix is to
-    remove the added line.
-- The error names the stage that failed, then gives one set of recovery
-  steps, in the order to follow them:
-  1. For any item it couldn't restore, remove the one `tags: []` line 0012
-     added. The repair is exactly the original plus that line, so removing
-     it brings back the original and keeps any later edit. Restoring from
-     version control would also undo an earlier migration's uncommitted
-     rewrite of the file, such as 0008's.
-  2. Commit everything the run changed, including any `last-sync.json`,
-     rather than discarding it, and don't push yet. The migrate pre-flight
-     reports these as unowned changes, because realignment writes bypass
-     the run manifest. Committing only `last-sync.json` would move the run
-     base, so the next pre-flight would refuse the rest of the run's
-     output. Discarding would be wrong: in a run that also applied 0008, it
-     would throw away 0008's recorded realignment. Entries 0012 advanced
-     before the failure already match the repair the re-run makes again,
-     and realignment converges.
-  3. Re-run `/accelerator:migrate` before syncing, then push.
-
-  This holds for both stages. Even a failed backfill can leave
-  `last-sync.json` changed, by an earlier migration in the same run.
+- If the backfill or the realignment fails, keep every repair already
+  written and return an error naming the stage and its cause:
+  `0012: adding tags failed: {cause}` or `0012: realigning sync baselines
+  failed: {cause}`. 0012 stays out of the ledger. Recovery is as for every
+  other migration (ADR-0023): revert in version control, or fix the cause
+  and re-run. There is no undo log.
+- A re-run converges. It repairs the items still lacking `tags`, and offers
+  every item holding `tags: []` for realignment as it was before that line.
+  An entry advances only when it recorded exactly that text, so:
+  - an entry the failed run already advanced is left alone;
+  - an entry the failed run never reached is advanced;
+  - an item edited since its sync keeps its entry, and reads as modified.
 - Report to stderr as m0005 and m0010 do, so every successful run leaves a
   record:
   - always, the count of repaired items under the configured directory
@@ -940,8 +921,9 @@ fn read_text(&self, path: &Path) -> Result<Option<TextFile>, MigrationError> {
     - a non-canonical `tags` key: rewrite the key as `tags:`;
     - an insertion that would change another value: add `tags: []` by
       hand where it doesn't.
-- `configured_work_dir(ctx) -> Result<String, MigrationError>` returns the
-  validated relative value, so the path and the messages share it.
+- `configured_work_dir(ctx) -> Result<PathBuf, MigrationError>` returns the
+  work-item directory `ctx.try_doc_type_dirs()` resolves, so 0012 refuses
+  what the `work` commands refuse.
 - Always return `ApplyOutcome::Applied` from a successful run. A
   repository with nothing to repair must still record the migration as
   applied, or it stays pending (criterion 10).
@@ -951,54 +933,15 @@ fn read_text(&self, path: &Path) -> Result<Option<TextFile>, MigrationError> {
 enum Untouched {
     NotUtf8,
     UnparseableFrontmatter(MigrationError),
+    FrontmatterNotAMapping,
     NonCanonicalTagsKey,
     InsertionChangesMeaning,
 }
 
-struct Repair {
-    file: PathBuf,
-    original: String,
-    repaired: String,
-}
-
-impl Repair {
-    fn restore(
-        &self,
-        ctx: &dyn MigrationContext,
-    ) -> Result<(), MigrationError> {
-        if self.holds(ctx, &self.original)? {
-            return Ok(());
-        }
-        if !self.holds(ctx, &self.repaired)? {
-            return Err(MigrationError::new("it changed after the repair"));
-        }
-        let written = ctx.write(&self.file, &self.original);
-        if written.is_err() && self.holds(ctx, &self.original)? {
-            return Ok(());
-        }
-        written
-    }
-
-    fn holds(
-        &self,
-        ctx: &dyn MigrationContext,
-        content: &str,
-    ) -> Result<bool, MigrationError> {
-        Ok(matches!(
-            ctx.read_text(&self.file)?,
-            Some(TextFile::Utf8(current)) if current == content
-        ))
-    }
-}
-
-enum Failure {
-    Backfilling(MigrationError),
-    Realigning(MigrationError),
-}
-
 #[derive(Default)]
 struct Backfill {
-    repairs: Vec<Repair>,
+    repaired: usize,
+    before_repair: Vec<(PathBuf, String)>,
     untouched: Vec<(PathBuf, Untouched)>,
 }
 
@@ -1018,49 +961,20 @@ impl Backfill {
                 Some(TextFile::Utf8(content)) => content,
             };
             let Some(backfilled) = with_empty_tags(&content) else {
+                if let Some(before) = without_empty_tags(&content) {
+                    self.before_repair.push((file, before));
+                }
                 continue;
             };
             if let Some(reason) = yaml_obstacle(ctx, &content, &backfilled) {
                 self.untouched.push((file, reason));
                 continue;
             }
-            let written = ctx.write(&file, &backfilled);
-            self.repairs.push(Repair {
-                file,
-                original: content,
-                repaired: backfilled,
-            });
-            written?;
+            ctx.write(&file, &backfilled)?;
+            self.repaired += 1;
+            self.before_repair.push((file, content));
         }
         Ok(())
-    }
-
-    fn pre_migration(&self) -> Vec<(PathBuf, String)> {
-        self.repairs
-            .iter()
-            .map(|repair| (repair.file.clone(), repair.original.clone()))
-            .collect()
-    }
-
-    fn restore_after(
-        &self,
-        ctx: &dyn MigrationContext,
-        failure: &Failure,
-    ) -> MigrationError {
-        let mut restored = 0usize;
-        let mut by_hand = Vec::new();
-        for repair in &self.repairs {
-            match repair.restore(ctx) {
-                Ok(()) => restored += 1,
-                Err(cause) => by_hand.push((repair.file.as_path(), cause)),
-            }
-        }
-        MigrationError::new(restoration_message(
-            ctx.root(),
-            failure,
-            restored,
-            &by_hand,
-        ))
     }
 }
 
@@ -1071,11 +985,7 @@ fn yaml_obstacle(
 ) -> Option<Untouched> {
     let before = match ctx.parse_frontmatter(original) {
         Ok(FrontmatterValue::Mapping(before)) => before,
-        Ok(_) => {
-            return Some(Untouched::UnparseableFrontmatter(
-                MigrationError::new("the frontmatter is not a mapping"),
-            ))
-        }
+        Ok(_) => return Some(Untouched::FrontmatterNotAMapping),
         Err(cause) => return Some(Untouched::UnparseableFrontmatter(cause)),
     };
     if before.get("tags").is_some() {
@@ -1106,26 +1016,21 @@ impl Migration for Migration0012 {
         &self,
         ctx: &dyn MigrationContext,
     ) -> Result<ApplyOutcome, MigrationError> {
-        let configured = configured_work_dir(ctx)?;
-        let work_dir = ctx.root().join(&configured);
+        let work_dir = configured_work_dir(ctx)?;
+        let configured = relative_to(ctx.root(), &work_dir).display();
         if !ctx.dir_exists(&work_dir) {
             eprintln!("Warning: 0012: no work directory at {configured}");
             eprintln!("{}", summary(&configured, 0, 0));
             return Ok(ApplyOutcome::Applied);
         }
         let mut backfill = Backfill::default();
-        let realigned = backfill
+        backfill
             .over(ctx, &work_dir)
-            .map_err(Failure::Backfilling)
-            .and_then(|()| {
-                ctx.realign_sync_baseline(&backfill.pre_migration())
-                    .map_err(Failure::Realigning)
-            })
-            .map_err(|failure| backfill.restore_after(ctx, &failure))?;
-        eprintln!(
-            "{}",
-            summary(&configured, backfill.repairs.len(), realigned)
-        );
+            .map_err(|cause| failed("adding tags", &cause))?;
+        let realigned = ctx
+            .realign_sync_baseline(&backfill.before_repair)
+            .map_err(|cause| failed("realigning sync baselines", &cause))?;
+        eprintln!("{}", summary(&configured, backfill.repaired, realigned));
         if let Some(note) = untouched_note(ctx.root(), &backfill.untouched) {
             eprintln!("{note}");
         }
@@ -1135,21 +1040,10 @@ impl Migration for Migration0012 {
 ```
 
 `summary` formats `0012: added tags to {repaired} work item(s) under
-{configured}, {realigned} sync baseline(s) realigned`.
-A restoring write can fail the same way the repair's did, after its
-rename has landed. `restore` reads the file back, so such a file counts as
-restored rather than being named for fixing by hand.
-
-`restoration_message` builds its text in this order:
-- the stage: `0012: adding tags failed: {cause}.` or `0012: realigning sync
-  baselines failed: {cause}.`;
-- `Left the {restored} work item(s) it had repaired as it found them.`,
-  left out when `restored` is 0;
-- when `by_hand` is not empty: `Before re-running, remove the tags: []
-  line 0012 added from: {path} ({cause}), …`, with root-relative paths;
-- always: `If the migrate pre-flight then reports changes from this run,
-  including last-sync.json, commit them all rather than discarding them,
-  and don't push yet; re-run /accelerator:migrate before syncing.`
+{configured}, {realigned} sync baseline entry(ies) realigned`. One
+`last-sync.json` holds an entry per synced item, so the count is of
+entries, not baselines. `failed(stage, cause)` formats `0012: {stage}
+failed: {cause}`.
 
 Unit tests against an in-memory context double. Model it on m0011's
 `Context` (`m0011.rs:192-297`), whose `files` map lets a test read back
@@ -1169,16 +1063,12 @@ through global flags or write-call numbers:
   read with a changed value;
 - `failing_write_of(path, content)`: that write returns an error and
   leaves `files` unchanged;
-- `landing_write_of(path, content)`: that write updates `files` and then
-  returns an error, as a failed manifest append does;
-- `editing_on_failure(path, content)`: when a failing write fires, it also
-  sets `path` to `content`, standing in for a concurrent edit;
 - `fail_realign: bool`, making `realign_sync_baseline` return an error;
 - `realigned: RefCell<Option<Vec<(PathBuf, String)>>>`, which stays `None`
   until `realign_sync_baseline` is called, so "never called" is
   observable;
 - `failing_listing: bool`, making `list_md_files` return an error, for
-  the listing half of `a_failure_before_any_repair_omits_the_left_count`;
+  `a_listing_failure_names_the_backfill_as_the_failed_stage`;
 - `writes: RefCell<Vec<PathBuf>>`, recording every write attempted, for
   the "nothing is written" assertions.
 
@@ -1187,7 +1077,7 @@ name them.
 
 The tests of skipped files build `let mut backfill = Backfill::default();`,
 call `backfill.over(&ctx, dir)?`, and assert on `backfill.untouched` and
-`backfill.repairs`. `apply` sends `untouched` only to stderr.
+`backfill.repaired`. `apply` sends `untouched` only to stderr.
 Their repaired texts come from calling `with_empty_tags` on the original.
 
 | Test | Asserts |
@@ -1212,13 +1102,12 @@ Their repaired texts come from calling `with_empty_tags` on the original.
 | `parses_only_items_offered_a_repair` | a tagged item whose content is overridden to `Err` is not in `untouched` |
 | `names_each_untouched_file_with_its_reason_in_the_note` | `untouched_note` lists each root-relative path with its reason and its fix by hand, including the parser's error for unparseable frontmatter, for all four reasons, and returns `None` for an empty list |
 | `realigns_the_baselines_of_backfilled_items` | of a tag-less item and a tagged item, `realigned` is `Some` of exactly the tag-less item's path with its pre-migration bytes |
-| `a_failed_write_restores_the_items_already_repaired` | three tag-less items with `failing_write_of` the second's repair: `apply` is `Err`; all three hold their original bytes; `realigned` is `None`; the message starts `0012: adding tags failed:`, says `Left the 2 work item(s)`, and has no `remove the tags: []` clause |
-| `a_write_that_lands_then_fails_is_restored` | with `landing_write_of` the second's repair, the second item holds its original bytes after `apply` returns `Err` |
-| `a_restoring_write_that_lands_then_fails_counts_as_restored` | with `failing_write_of` the second's repair and `landing_write_of` the first's restoring write, the first item holds its original bytes, and the message says `Left the 2 work item(s)` with no `remove the tags: []` clause |
-| `a_failure_before_any_repair_omits_the_left_count` | with `failing_write_of` the only item's repair and that write never landing, the message says `Left the 1 work item(s)`; with a listing error before any repair, the message has no `Left the` clause |
-| `a_failed_realignment_restores_every_repaired_item` | two tag-less items with `fail_realign: true`: `apply` is `Err`; both hold their original bytes; the message starts `0012: realigning sync baselines failed:`, says `Left the 2 work item(s)`, has no `remove the tags: []` clause, and says to commit all the run's changes, including `last-sync.json`, without pushing and re-run before syncing |
-| `an_item_changed_after_its_repair_is_named_not_overwritten` | with `failing_write_of` the second's repair and `editing_on_failure` the first item to new content, the first item keeps that new content, and the message names it in the `remove the tags: []` clause, ahead of the commit-and-re-run step |
-| `names_the_items_it_could_not_restore` | with `failing_write_of` both the second's repair and the first's restoring write (which never lands), the message names the first item's root-relative path and the write error in the `remove the tags: []` clause |
+| `a_failed_write_keeps_the_items_already_repaired` | three tag-less items with `failing_write_of` the second's repair: `apply` is `Err`; the first holds its repair, the second and third their original bytes; `realigned` is `None`; the message is `0012: adding tags failed: {cause}` |
+| `a_listing_failure_names_the_backfill_as_the_failed_stage` | with `failing_listing`, the message is `0012: adding tags failed: {cause}` |
+| `a_failed_realignment_keeps_every_repair` | two tag-less items with `fail_realign: true`: `apply` is `Err`; both hold their repairs; the message is `0012: realigning sync baselines failed: {cause}` |
+| `a_re_run_after_a_failed_write_offers_the_earlier_repair_for_realignment` | after the failed write above, a re-run over what it left offers all three items for realignment, each as it was before its repair |
+| `offers_an_earlier_repair_for_realignment_as_it_was_before_it` | of an item an earlier run repaired, a tag-less item and a tagged item, only the tag-less item is written, and the first two are offered for realignment as they were before their repair |
+| `removing_empty_tags_gives_back_the_item_before_its_repair` | `without_empty_tags` undoes `with_empty_tags` byte for byte, CRLF endings and a missing final newline included |
 
 #### 4. Red: end-to-end tests
 
@@ -1252,7 +1141,9 @@ already carries `tags: []`, so it isn't used.
 | `names_and_leaves_alone_an_item_that_is_not_utf8` | a tag-less item whose body holds the raw byte `0xFF` (written with `fs::write` on bytes): after the run, its bytes are identical, stderr names its root-relative path, and the ledger contains `0012-backfill-work-item-tags` |
 | `names_and_leaves_alone_an_item_with_a_quoted_tags_key` | a work item whose only tags key is `"tags": ["api"]`, read by the real YAML parser: after the run, its bytes are identical, stderr names its root-relative path and asks for the key to be rewritten as `tags:` |
 | `names_and_leaves_alone_an_item_whose_frontmatter_does_not_parse` | a tag-less work item whose `title` is a double-quoted scalar continued on an under-indented second line, a realistic hand edit the real parser rejects: after the run, its bytes are identical, and stderr names it with the parser's error and asks for the frontmatter to be fixed |
-| `a_failed_write_leaves_the_work_directory_as_it_found_it` | tag-less items at `meta/work/0001-a.md` and `meta/work/locked/0002-b.md`, with `locked/` sealed through `store::test_support::ReadOnlyDir` (0o555, so the read succeeds and only the write fails). The test returns early when the guard yields `None` (running as root with the skip variable set), and the guard restores 0o755 on drop. The run exits non-zero; both files hold their original bytes; stderr says `Left the 2 work item(s)`; the ledger lacks 0012. Once the guard is dropped, a re-run repairs both |
+| `a_re_run_after_a_failed_write_finishes_the_backfill_and_its_baselines` | tag-less items at `meta/work/0001-a.md`, with a seeded Linear baseline entry, and `meta/work/locked/0002-b.md`, with `locked/` sealed through `store::test_support::ReadOnlyDir` (0o555, so the read succeeds and only the write fails). The test returns early when the guard yields `None` (running as root with the skip variable set), and the guard restores 0o755 on drop. The run exits non-zero; the first item holds its repair, the second its original bytes, and the baseline entry is unchanged; stderr says `0012: adding tags failed:`; the ledger lacks 0012. Once the guard is dropped, a re-run repairs the second item and advances the first item's entry to its repaired text |
+| `realigns_the_baseline_of_an_item_an_interrupted_run_repaired` | an item already holding `tags: []`, whose entry recorded its text before that line, has its entry advanced to the repaired text |
+| `leaves_the_baseline_of_an_item_edited_since_its_sync` | an item holding `tags: []` whose entry recorded neither its text before that line nor its current text keeps its entry |
 
 #### 5. Green: register the migration
 
@@ -1397,13 +1288,11 @@ the manual testing was successful.
     insertion would change another value, and parses only the items
     offered a repair;
   - realigns the sync baselines of what it wrote;
-  - restores every repaired item when a write or the realignment fails,
-    including a write that landed before failing;
-  - never overwrites an item that changed after its repair, and names it
-    and any item it couldn't write back;
-  - counts a restoring write that lands and then fails as restored;
-  - names the stage that failed, puts any by-hand fix before the
-    commit-and-re-run step, and leaves out a zero restored count;
+  - keeps every repair already written when a write or the realignment
+    fails, and names the stage that failed with its cause;
+  - on a re-run, offers every item holding `tags: []` for realignment as
+    it was before that line, and `without_empty_tags` undoes
+    `with_empty_tags` byte for byte;
   - returns `Applied` straight away when there is no work directory, and
     `Applied` even when nothing changed.
 
@@ -1420,8 +1309,10 @@ the manual testing was successful.
   realigned with its count reported, a CRLF item repaired through the real
   YAML guard, non-UTF-8, quoted-`tags`-key and unparseable items left
   byte-identical and named, the repaired count reported, a missing work
-  directory and a work path that is a file both warned about, and a failed
-  write leaving the work directory as it was. The idempotence tests first
+  directory and a work path that is a file both warned about, a failed
+  write keeping its repairs and a re-run finishing the backfill and its
+  baselines, and an interrupted run's repairs realigned while an item
+  edited since its sync keeps its baseline. The idempotence tests first
   check that the first run repaired the fixture, so they fail before
   registration.
 - `FileMigrationContext::read_text`: UTF-8 content verbatim, non-UTF-8
@@ -1463,18 +1354,12 @@ number of repairs, not with the size of the work directory.
   `/accelerator:migrate`. `--unapply` removes only that ID from the ledger,
   under the run lock. Don't edit the ledger by hand. The migration is
   idempotent, so a re-run only touches items still lacking `tags`.
-- A failed run restores the items it had repaired, so a re-run starts
-  afresh. Recover in this order:
-  1. Remove the `tags: []` line from any item the error names. Don't
-     restore it from version control, which would also undo an earlier
-     migration's rewrite of the file.
-  2. Commit everything the run changed, including any `last-sync.json`,
-     rather than discarding it. Committing only part of it moves the run
-     base, so the pre-flight refuses the rest. Discarding `last-sync.json`
-     in a run that also applied 0008 would throw away 0008's recorded
-     realignment. Entries 0012 already advanced converge on the re-run.
-  3. Re-run `/accelerator:migrate` before syncing, and push only after it
-     succeeds, so teammates never pull a half-realigned baseline.
+- A failed run keeps the items it had repaired and leaves 0012 out of the
+  ledger. Recover as for every other migration: revert the run in version
+  control, or fix the cause and re-run `/accelerator:migrate`. The re-run
+  repairs what is left and realigns the baselines the failed run did not
+  reach. Run it before syncing, so a synced item does not read as
+  locally modified.
 
 ## References
 
