@@ -1538,6 +1538,25 @@ mod set_watch_tests {
     }
 
     #[tokio::test]
+    async fn a_member_edited_into_malformed_frontmatter_is_invalid_and_leaves_no_row(
+    ) {
+        let mut watch = topic_set().await;
+        let brief = topic("brief.md");
+
+        watch.put(&brief, "---\ntitle: \"unclosed\n---\n");
+
+        let event = tokio::time::timeout(EVENT_BUDGET, watch.rx.recv())
+            .await
+            .expect("timed out waiting for SSE event")
+            .expect("channel closed");
+        assert!(
+            matches!(&event, SsePayload::DocInvalid { path, .. } if *path == brief),
+            "{event:?}"
+        );
+        assert!(watch.rows().is_empty(), "{:?}", watch.rows());
+    }
+
+    #[tokio::test]
     async fn a_file_named_like_a_member_directory_causes_no_rescan() {
         let mut watch = topic_set().await;
 
