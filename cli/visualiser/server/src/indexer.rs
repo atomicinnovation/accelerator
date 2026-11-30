@@ -1299,7 +1299,7 @@ impl Indexer {
             self.rescan_with_diff(sink).await?;
             return Ok(self.get(path).await);
         }
-        let refreshed = self.refresh_entry(path).await?;
+        let refreshed = self.refresh_entry(path, sink).await?;
         let trust_flipped = {
             // acquire() errors only if the semaphore is closed, which never happens.
             #[allow(clippy::unwrap_used)]
@@ -1332,6 +1332,7 @@ impl Indexer {
     async fn refresh_entry(
         &self,
         path: &Path,
+        sink: &dyn ChangeSink,
     ) -> Result<Option<IndexEntry>, FileDriverError> {
         // acquire() errors only if the semaphore is closed, which never happens.
         #[allow(clippy::unwrap_used)]
@@ -1352,10 +1353,13 @@ impl Indexer {
                     // Hold entries.write() and clean each secondary index for
                     // any previous entry under this path before dropping.
                     let mut entries = self.entries.write().await;
-                    if let Some(previous) = entries.get(&canonical).cloned() {
-                        self.forget(&mut entries, &previous).await;
+                    let removed = entries.get(&canonical).cloned();
+                    if let Some(previous) = &removed {
+                        self.forget(&mut entries, previous).await;
                         publish_document_ids(&mut entries);
                     }
+                    drop(entries);
+                    hand_on_refreshed(removed, None, sink).await;
                     return Ok(None);
                 };
 
@@ -1437,6 +1441,7 @@ impl Indexer {
                     let _ = hook.proceed.await;
                 }
                 drop(entries);
+                hand_on_refreshed(previous, Some(entry.clone()), sink).await;
 
                 Ok(Some(entry))
             }
@@ -1446,8 +1451,9 @@ impl Indexer {
                 // and keeps deletion under the same single-writer-lock
                 // invariant.
                 let mut entries = self.entries.write().await;
-                if let Some(previous) = find_entry_for_deleted(&entries, path) {
-                    self.forget(&mut entries, &previous).await;
+                let removed = find_entry_for_deleted(&entries, path);
+                if let Some(previous) = &removed {
+                    self.forget(&mut entries, previous).await;
                     publish_document_ids(&mut entries);
                 }
 
@@ -1459,6 +1465,7 @@ impl Indexer {
                     let _ = hook.proceed.await;
                 }
                 drop(entries);
+                hand_on_refreshed(removed, None, sink).await;
 
                 Ok(None)
             }
@@ -2592,6 +2599,25 @@ impl SetIdClaim {
     }
 }
 
+async fn hand_on_refreshed(
+    before: Option<IndexEntry>,
+    after: Option<IndexEntry>,
+    sink: &dyn ChangeSink,
+) {
+    let unchanged = match (&before, &after) {
+        (Some(was), Some(now)) => was.has_same_content_as(now),
+        (None, None) => true,
+        _ => false,
+    };
+    if !unchanged {
+        sink.changed(&IndexDiff {
+            documents: vec![Change { before, after }],
+            assets: Vec::new(),
+        })
+        .await;
+    }
+}
+
 fn set_directory_of(entry: &IndexEntry) -> Option<String> {
     entry
         .set_placement()?
@@ -2989,6 +3015,42 @@ mod document_id_tests {
     const SECOND_INVENTORY: &str =
         "meta/research/design-inventories/2026-01-02-b/inventory.md";
     const SHARED_ID: &str = "---\nid: \"inventory\"\n---\n";
+
+    struct PermitWitness {
+        rescan_lock: Arc<Semaphore>,
+        seen: std::sync::Mutex<Vec<(usize, usize)>>,
+    }
+
+    impl ChangeSink for PermitWitness {
+        fn changed<'a>(
+            &'a self,
+            diff: &'a IndexDiff,
+        ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>>
+        {
+            self.seen.lock().unwrap().push((
+                diff.documents.len(),
+                self.rescan_lock.available_permits(),
+            ));
+            Box::pin(std::future::ready(()))
+        }
+    }
+
+    #[tokio::test]
+    async fn refreshing_a_document_hands_its_change_on_under_the_rescan_permit()
+    {
+        let plan = "meta/plans/2026-01-01-a.md";
+        let corpus = Corpus::of(&[(plan, "---\ntitle: A\n---\n")]).await;
+        let witness = PermitWitness {
+            rescan_lock: corpus.indexer.rescan_lock(),
+            seen: std::sync::Mutex::new(Vec::new()),
+        };
+        let file = corpus.root.join(plan);
+        std::fs::write(&file, "---\ntitle: B\n---\n").unwrap();
+
+        corpus.indexer.refresh_one(&file, &witness).await.unwrap();
+
+        assert_eq!(*witness.seen.lock().unwrap(), vec![(1, 0)]);
+    }
 
     #[tokio::test]
     async fn plans_sharing_an_id_carry_none() {
