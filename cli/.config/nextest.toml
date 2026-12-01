@@ -21,8 +21,8 @@ priority = 100
 # recorded sends.
 [[profile.default.overrides]]
 filter = '''binary(=fetch_doi) & (
-    test(public_pool_calls_start_no_more_than_five_a_second_and_all_within_two)
-    | test(polite_pool_calls_all_start_within_a_second)
+    test(public_pool_calls_start_no_more_than_five_a_second_without_needless_waits)
+    | test(polite_pool_calls_start_without_needless_waits)
     | test(polite_pool_calls_start_no_more_than_ten_a_second)
     | test(an_implausible_contact_keeps_calls_to_the_public_limits)
     | test(each_pool_keeps_to_its_own_limits_when_both_are_busy)
