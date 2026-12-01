@@ -2,6 +2,8 @@
 //! compiled binary, asserted against the golden captured at
 //! `tests/fixtures/0001/`.
 
+mod common;
+
 use std::fs;
 use std::process::Command;
 
@@ -34,18 +36,9 @@ fn setup_old_repo() -> Result<TempDir, TestError> {
         "---\npaths:\n  tickets: meta/tickets\n---\n",
     )?;
     fs::create_dir_all(dir.path().join(".accelerator/state"))?;
-    fs::write(
-        dir.path().join(".accelerator/state/migrations-applied"),
-        "0002-rename-work-items-with-project-prefix\n\
-         0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n",
+    common::mark_all_migrations_applied_except(
+        dir.path(),
+        &["0001-rename-tickets-to-work"],
     )?;
     Ok(dir)
 }
@@ -95,16 +88,7 @@ fn matches_the_golden_byte_for_byte() -> Result<(), TestError> {
         fs::read_to_string(
             dir.path().join(".accelerator/state/migrations-applied")
         )?,
-        "0002-rename-work-items-with-project-prefix\n\
-         0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n0011-ignore-machine-local-sync-state\n\
-         0001-rename-tickets-to-work\n"
+        common::ledger_after_applying("0001-rename-tickets-to-work")
     );
     assert!(!dir.path().join("meta/tickets").exists());
     assert!(!dir.path().join("meta/reviews/tickets").exists());
@@ -113,18 +97,9 @@ fn matches_the_golden_byte_for_byte() -> Result<(), TestError> {
 
 fn already_applied_except_0001(dir: &std::path::Path) -> Result<(), TestError> {
     fs::create_dir_all(dir.join(".accelerator/state"))?;
-    fs::write(
-        dir.join(".accelerator/state/migrations-applied"),
-        "0002-rename-work-items-with-project-prefix\n\
-         0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n",
+    common::mark_all_migrations_applied_except(
+        dir,
+        &["0001-rename-tickets-to-work"],
     )?;
     Ok(())
 }
@@ -267,18 +242,9 @@ fn preserves_a_pinned_non_default_tickets_directory() -> Result<(), TestError> {
         "---\npaths:\n  tickets: meta/custom-tickets\n---\n",
     )?;
     fs::create_dir_all(dir.path().join(".accelerator/state"))?;
-    fs::write(
-        dir.path().join(".accelerator/state/migrations-applied"),
-        "0002-rename-work-items-with-project-prefix\n\
-         0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n",
+    common::mark_all_migrations_applied_except(
+        dir.path(),
+        &["0001-rename-tickets-to-work"],
     )?;
 
     let output = Command::new(BIN).current_dir(dir.path()).output()?;
@@ -323,18 +289,9 @@ fn the_transform_itself_converges_without_the_ledger_filter(
 ) -> Result<(), TestError> {
     let dir = setup_old_repo()?;
     Command::new(BIN).current_dir(dir.path()).output()?;
-    fs::write(
-        dir.path().join(".accelerator/state/migrations-applied"),
-        "0002-rename-work-items-with-project-prefix\n\
-         0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n",
+    common::mark_all_migrations_applied_except(
+        dir.path(),
+        &["0001-rename-tickets-to-work"],
     )?;
 
     let output = Command::new(BIN).current_dir(dir.path()).output()?;

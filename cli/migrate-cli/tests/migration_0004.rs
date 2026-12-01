@@ -2,6 +2,8 @@
 //! driven end to end against the compiled binary, asserted against goldens
 //! captured in isolation.
 
+mod common;
+
 use std::fs;
 use std::process::Command;
 
@@ -23,19 +25,9 @@ fn write(
 }
 
 fn already_applied(dir: &std::path::Path) -> Result<(), TestError> {
-    write(
+    common::mark_all_migrations_applied_except(
         dir,
-        ".accelerator/state/migrations-applied",
-        "0001-rename-tickets-to-work\n\
-         0002-rename-work-items-with-project-prefix\n\
-         0003-relocate-accelerator-state\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n",
+        &["0004-restructure-meta-research-into-subject-subcategories"],
     )
 }
 
@@ -219,21 +211,7 @@ fn a_second_run_against_an_already_migrated_tree_makes_zero_further_changes(
 
     Command::new(BIN).current_dir(root).output()?;
     let after_first = read_tree(root)?;
-    write(
-        root,
-        ".accelerator/state/migrations-applied",
-        "0001-rename-tickets-to-work\n\
-         0002-rename-work-items-with-project-prefix\n\
-         0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n",
-    )?;
+    common::mark_all_migrations_applied(root)?;
 
     let output = Command::new(BIN).current_dir(root).output()?;
 
@@ -439,16 +417,9 @@ fn is_a_true_no_op_when_no_legacy_directories_exist() -> Result<(), TestError> {
         fs::read_to_string(
             dir.path().join(".accelerator/state/migrations-applied")
         )?,
-        "0001-rename-tickets-to-work\n\
-         0002-rename-work-items-with-project-prefix\n\
-         0003-relocate-accelerator-state\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n0011-ignore-machine-local-sync-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n"
+        common::ledger_after_applying(
+            "0004-restructure-meta-research-into-subject-subcategories"
+        )
     );
     Ok(())
 }

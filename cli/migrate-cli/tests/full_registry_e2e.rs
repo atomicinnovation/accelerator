@@ -3,6 +3,8 @@
 //! black-box test pre-marks all-but-one migration applied to isolate it;
 //! this is the one place the whole chain runs together.
 
+mod common;
+
 use std::fs;
 use std::process::Command;
 
@@ -42,23 +44,16 @@ fn a_pristine_legacy_repo_applies_every_real_migration_in_order(
     // 0002 has no project-token pattern configured in this fixture, so it
     // legitimately stays a no-op-pending (never recorded applied) — every
     // other migration in the chain applies for real.
-    for id in [
-        "0001-rename-tickets-to-work",
-        "0003-relocate-accelerator-state",
-        "0004-restructure-meta-research-into-subject-subcategories",
-        "0005-rename-work-item-type-to-kind",
-        "0006-canonicalise-work-item-id-and-author",
-        "0007-unify-meta-corpus-frontmatter",
-        "0008-canonical-frontmatter-quoting",
-        "0009-split-work-key-from-tracker-scope-key",
-        "0010-strip-research-title-prefix",
-        "0011-ignore-machine-local-sync-state",
-    ] {
+    for id in common::ledger_of_all_migrations_except(&[
+        "0002-rename-work-items-with-project-prefix",
+    ])
+    .lines()
+    {
         assert!(applied.contains(id), "missing {id} in {applied}");
     }
     let stdout = String::from_utf8(output.stdout)?;
     assert!(
-        stdout.contains("applied: 10; pending (no-op): 1."),
+        stdout.contains("applied: 11; pending (no-op): 1."),
         "{stdout}"
     );
 

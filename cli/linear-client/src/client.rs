@@ -3,6 +3,7 @@
 //! No conversion layer in either direction: Linear is Markdown-native, so a
 //! body passes through verbatim.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
@@ -30,6 +31,7 @@ use tracker::RemoteTracker;
 use tracker::ScopeError;
 use tracker::SearchScope;
 use tracker::TrackerError;
+use tracker::Unrenderable;
 use tracker::ValidationOutcome;
 use tracker::VisibleEntity;
 use tracker_support::port_body;
@@ -40,6 +42,7 @@ use tracker_support::TransportConfig;
 use crate::auth::check_identifier;
 use crate::auth::resolve_credentials;
 use crate::auth::Credentials;
+use crate::body_dialect::LinearBodyDialect;
 use crate::catalogue::Catalogue;
 use crate::catalogue::CatalogueSection;
 use crate::catalogue::LiveCatalogueData;
@@ -883,8 +886,20 @@ fn refuse_identifier(
 }
 
 impl BodyDialect for LinearClient {
-    fn is_wire_document(&self, _body: &str) -> bool {
-        false
+    fn local_body(&self, description: &str) -> Result<String, Unrenderable> {
+        LinearBodyDialect.local_body(description)
+    }
+
+    fn as_pushed<'a>(&self, body: &'a str) -> Cow<'a, str> {
+        LinearBodyDialect.as_pushed(body)
+    }
+
+    fn rejects(&self, body: &str) -> bool {
+        LinearBodyDialect.rejects(body)
+    }
+
+    fn is_wire_document(&self, body: &str) -> bool {
+        LinearBodyDialect.is_wire_document(body)
     }
 }
 

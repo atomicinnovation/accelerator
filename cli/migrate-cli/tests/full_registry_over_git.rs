@@ -113,7 +113,7 @@ fn a_typed_ticket_reaches_the_unified_schema_byte_for_byte(
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
     assert!(
         outcome.stdout.ends_with(
-            "\nMigration complete. applied: 10; pending (no-op): 1.\n"
+            "\nMigration complete. applied: 11; pending (no-op): 1.\n"
         ),
         "{}",
         outcome.stdout
@@ -132,8 +132,8 @@ fn a_typed_ticket_reaches_the_unified_schema_byte_for_byte(
             "[0007-unify-meta-corpus-frontmatter] applied",
             "[0008-canonical-frontmatter-quoting] running",
             "0008: 2 file(s) re-rendered, 0 with dropped comments/CRLF, 0 \
-             sync baseline(s) realigned — revert this migration commit to \
-             recover",
+             sync baseline entry(ies) realigned — revert this migration \
+             commit to recover",
             "[0008-canonical-frontmatter-quoting] applied",
             "[0009-split-work-key-from-tracker-scope-key] running",
             "[0009-split-work-key-from-tracker-scope-key] applied",
@@ -144,6 +144,10 @@ fn a_typed_ticket_reaches_the_unified_schema_byte_for_byte(
             "[0010-strip-research-title-prefix] applied",
             "[0011-ignore-machine-local-sync-state] running",
             "[0011-ignore-machine-local-sync-state] applied",
+            "[0012-backfill-work-item-tags] running",
+            "0012: added tags to 0 work item(s) under meta/work, 0 sync \
+             baseline entry(ies) realigned",
+            "[0012-backfill-work-item-tags] applied",
         ]),
     ]
     .concat();
@@ -168,16 +172,9 @@ fn a_typed_ticket_reaches_the_unified_schema_byte_for_byte(
     );
     assert_eq!(
         common::applied_ledger(&root)?,
-        "0001-rename-tickets-to-work\n\
-         0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n"
+        common::ledger_of_all_migrations_except(&[
+            "0002-rename-work-items-with-project-prefix"
+        ])
     );
     assert!(!root.join(MANIFEST_FILE).exists());
     assert!(!root.join(RUN_BASE_FILE).exists());
@@ -254,5 +251,89 @@ fn an_untyped_ticket_halts_the_chain_at_the_unified_schema(
          .gitignore\n"
     );
     assert_eq!(read(&root, RUN_BASE_FILE)?.trim_end(), head);
+    Ok(())
+}
+
+const UNQUOTED_UNTAGGED_ITEM: &str = "---\ntype: work-item\nid: \"0002\"\n\
+     title: Synced\nkind: task\nstatus: draft\npriority: medium\n\
+     date: 2026-01-01T00:00:00+00:00\nauthor: a\nexternal_id: ENG-2\n\
+     schema_version: 1\nlast_updated: 2026-01-01T00:00:00+00:00\n\
+     last_updated_by: a\n---\n\n# 0002: Synced\n";
+
+fn seed_linear_baseline(
+    root: &Path,
+    id: &str,
+    local_hash: &str,
+) -> Result<(), TestError> {
+    write(
+        root,
+        ".accelerator/state/integrations/linear/last-sync.json",
+        &format!(
+            "{{\"timestamp\":1,\"items\":{{\"{id}\":{{\
+             \"remote_updated_at\":\"2026-06-01T00:00:00Z\",\
+             \"remote_hash\":\"rh\",\"local_hash\":\"{local_hash}\"}}}}}}\n"
+        ),
+    )
+}
+
+fn linear_local_hash(
+    root: &Path,
+    id: &str,
+) -> Result<Option<String>, TestError> {
+    let content = read(
+        root,
+        ".accelerator/state/integrations/linear/last-sync.json",
+    )?;
+    let (baseline, _) =
+        work_adapters::sync::baseline::Baseline::read(Some(&content));
+    Ok(baseline
+        .get(id)
+        .and_then(|entry| entry.legacy())
+        .and_then(|hashes| hashes.local.clone()))
+}
+
+#[test]
+fn a_synced_item_written_after_0007_stays_in_sync_through_0008_and_0012(
+) -> Result<(), TestError> {
+    vcs_test_support::hermetic::assert_git_is_recent_enough()?;
+    let work = tempdir("post-0007-item")?;
+    let env = Hermetic::rooted_at(work.path())?;
+    let root = work.path().join("repo");
+    fs::create_dir_all(&root)?;
+    env.git(&["init", "--quiet"], &root)?;
+    write(&root, "meta/work/0002-synced.md", UNQUOTED_UNTAGGED_ITEM)?;
+    seed_linear_baseline(
+        &root,
+        "0002",
+        &work_adapters::sync::digest::local(UNQUOTED_UNTAGGED_ITEM)?,
+    )?;
+    common::mark_migrations_through_applied(
+        &root,
+        "0007-unify-meta-corpus-frontmatter",
+    )?;
+    env.git(&["add", "--all"], &root)?;
+    env.git(&["commit", "--quiet", "-m", "synced after 0007"], &root)?;
+
+    let outcome = migrate_quietly(&env, &root)?;
+
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    let migrated = read(&root, "meta/work/0002-synced.md")?;
+    assert!(migrated.contains("id: \"0002\"\n"), "{migrated}");
+    assert!(migrated.contains("tags: []\n"), "{migrated}");
+    assert_eq!(
+        linear_local_hash(&root, "0002")?,
+        Some(work_adapters::sync::digest::local(&migrated)?)
+    );
+    for line in [
+        "1 sync baseline entry(ies) realigned — revert",
+        "0012: added tags to 1 work item(s) under meta/work, 1 sync baseline \
+         entry(ies) realigned",
+    ] {
+        assert!(
+            outcome.stderr.contains(line),
+            "{line}\n---\n{}",
+            outcome.stderr
+        );
+    }
     Ok(())
 }

@@ -1,8 +1,10 @@
 //! Migration 0009 (`split-work-key-from-tracker-scope-key`) driven end to end
-//! against the compiled binary, with the ledger pre-seeded through 0008 so 0009
-//! is the sole pending migration.
+//! against the compiled binary, with every other migration pre-seeded in the
+//! ledger, so 0009 is the sole pending migration.
 #![allow(clippy::literal_string_with_formatting_args)]
 #![allow(clippy::expect_used, clippy::unwrap_used)]
+
+mod common;
 
 use std::fs;
 use std::path::Path;
@@ -14,17 +16,6 @@ type TestError = Box<dyn std::error::Error>;
 
 const BIN: &str = env!("CARGO_BIN_EXE_accelerator-migrate");
 
-const LEDGER_THROUGH_0008: &str = "0001-rename-tickets-to-work\n\
-     0002-rename-work-items-with-project-prefix\n\
-     0003-relocate-accelerator-state\n\
-     0004-restructure-meta-research-into-subject-subcategories\n\
-     0005-rename-work-item-type-to-kind\n\
-     0006-canonicalise-work-item-id-and-author\n\
-     0007-unify-meta-corpus-frontmatter\n\
-     0008-canonical-frontmatter-quoting\n\
-     0010-strip-research-title-prefix\n\
-     0011-ignore-machine-local-sync-state\n";
-
 fn write(dir: &Path, relative: &str, content: &str) -> Result<(), TestError> {
     let path = dir.join(relative);
     fs::create_dir_all(path.parent().ok_or("no parent")?)?;
@@ -35,10 +26,9 @@ fn write(dir: &Path, relative: &str, content: &str) -> Result<(), TestError> {
 fn scratch(config: &str) -> Result<TempDir, TestError> {
     let dir = TempDir::new()?;
     write(dir.path(), ".accelerator/config.md", config)?;
-    write(
+    common::mark_all_migrations_applied_except(
         dir.path(),
-        ".accelerator/state/migrations-applied",
-        LEDGER_THROUGH_0008,
+        &["0009-split-work-key-from-tracker-scope-key"],
     )?;
     Ok(dir)
 }
@@ -215,10 +205,9 @@ fn the_personal_file_and_its_backup_stay_owner_only() -> Result<(), TestError> {
         dir.path().join(".accelerator/config.local.md"),
         fs::Permissions::from_mode(0o600),
     )?;
-    write(
+    common::mark_all_migrations_applied_except(
         dir.path(),
-        ".accelerator/state/migrations-applied",
-        LEDGER_THROUGH_0008,
+        &["0009-split-work-key-from-tracker-scope-key"],
     )?;
 
     let out = run(dir.path())?;

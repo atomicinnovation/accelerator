@@ -13,17 +13,6 @@ use vcs_test_support::hermetic::Hermetic;
 
 const RUN_LOCK: &str = ".accelerator/state/migrate-run.lockdir";
 
-const PENDING_ONLY_0008: &str = "0001-rename-tickets-to-work\n\
-     0002-rename-work-items-with-project-prefix\n\
-     0003-relocate-accelerator-state\n\
-     0004-restructure-meta-research-into-subject-subcategories\n\
-     0005-rename-work-item-type-to-kind\n\
-     0006-canonicalise-work-item-id-and-author\n\
-     0007-unify-meta-corpus-frontmatter\n\
-     0009-split-work-key-from-tracker-scope-key\n\
-     0010-strip-research-title-prefix\n\
-     0011-ignore-machine-local-sync-state\n";
-
 #[test]
 fn a_lock_held_by_a_live_run_refuses_a_second_run() -> Result<(), TestError> {
     vcs_test_support::hermetic::assert_git_is_recent_enough()?;
@@ -33,10 +22,9 @@ fn a_lock_held_by_a_live_run_refuses_a_second_run() -> Result<(), TestError> {
     fs::create_dir_all(&root)?;
     env.git(&["init", "--quiet"], &root)?;
     write(&root, "README.md", "fixture\n")?;
-    write(
+    common::mark_all_migrations_applied_except(
         &root,
-        ".accelerator/state/migrations-applied",
-        PENDING_ONLY_0008,
+        &["0008-canonical-frontmatter-quoting"],
     )?;
     env.git(&["add", "--all"], &root)?;
     env.git(&["commit", "--quiet", "-m", "init"], &root)?;

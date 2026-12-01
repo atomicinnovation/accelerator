@@ -4,6 +4,8 @@
 //! `tests/fixtures/0002/` chains 0002 with 0003/0005/0006.
 #![allow(clippy::literal_string_with_formatting_args)]
 
+mod common;
+
 use std::fs;
 use std::process::Command;
 
@@ -95,18 +97,9 @@ fn setup_repo() -> Result<TempDir, TestError> {
          migration.\n\nReferences to 0001 and 0042 in this file should be \
          left alone.\n",
     )?;
-    write(
+    common::mark_all_migrations_applied_except(
         root,
-        ".accelerator/state/migrations-applied",
-        "0001-rename-tickets-to-work\n0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n",
+        &["0002-rename-work-items-with-project-prefix"],
     )?;
     Ok(dir)
 }
@@ -208,21 +201,7 @@ fn a_second_run_against_the_now_migrated_tree_is_byte_identical(
     Command::new(BIN).current_dir(root).output()?;
     let after_first =
         fs::read_to_string(root.join("meta/work/PROJ-0001-add-foo.md"))?;
-    write(
-        root,
-        ".accelerator/state/migrations-applied",
-        "0001-rename-tickets-to-work\n\
-         0002-rename-work-items-with-project-prefix\n\
-         0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n",
-    )?;
+    common::mark_all_migrations_applied(root)?;
 
     let output = Command::new(BIN).current_dir(root).output()?;
 
@@ -254,18 +233,9 @@ fn an_already_prefixed_tree_forced_pending_again_does_not_double_prefix(
          foo feature\nstatus: in-progress\n---\n\n# 0001 Add foo \
          feature\n\nThis is the foo work item.\n";
     write(root, "meta/work/PROJ-0001-add-foo.md", already_prefixed)?;
-    write(
+    common::mark_all_migrations_applied_except(
         root,
-        ".accelerator/state/migrations-applied",
-        "0001-rename-tickets-to-work\n0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n",
+        &["0002-rename-work-items-with-project-prefix"],
     )?;
 
     let output = Command::new(BIN).current_dir(root).output()?;
@@ -282,18 +252,9 @@ fn an_already_prefixed_tree_forced_pending_again_does_not_double_prefix(
 #[test]
 fn no_project_token_in_pattern_is_a_no_op_pending() -> Result<(), TestError> {
     let dir = TempDir::new()?;
-    write(
+    common::mark_all_migrations_applied_except(
         dir.path(),
-        ".accelerator/state/migrations-applied",
-        "0001-rename-tickets-to-work\n0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n",
+        &["0002-rename-work-items-with-project-prefix"],
     )?;
 
     let output = Command::new(BIN).current_dir(dir.path()).output()?;
@@ -320,18 +281,9 @@ fn missing_default_project_code_is_a_fatal_error() -> Result<(), TestError> {
         "meta/work/0001-add-foo.md",
         "---\nwork_item_id: \"0001\"\n---\n",
     )?;
-    write(
+    common::mark_all_migrations_applied_except(
         dir.path(),
-        ".accelerator/state/migrations-applied",
-        "0001-rename-tickets-to-work\n0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n",
+        &["0002-rename-work-items-with-project-prefix"],
     )?;
 
     let output = Command::new(BIN).current_dir(dir.path()).output()?;
@@ -365,18 +317,9 @@ fn a_rename_collision_refuses_without_mutating() -> Result<(), TestError> {
         "meta/work/PROJ-0001-add-foo.md",
         "---\nwork_item_id: \"PROJ-0001\"\n---\n\nalready here\n",
     )?;
-    write(
+    common::mark_all_migrations_applied_except(
         dir.path(),
-        ".accelerator/state/migrations-applied",
-        "0001-rename-tickets-to-work\n0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n",
+        &["0002-rename-work-items-with-project-prefix"],
     )?;
 
     let output = Command::new(BIN).current_dir(dir.path()).output()?;
@@ -435,18 +378,9 @@ fn a_modern_id_field_stays_unprefixed_while_its_file_is_renamed(
         "---\ntype: plan\nwork_item_id: \"0001\"\n---\n\n\
          # Plan\n\nImplements 0001.\n",
     )?;
-    write(
+    common::mark_all_migrations_applied_except(
         root,
-        ".accelerator/state/migrations-applied",
-        "0001-rename-tickets-to-work\n0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n",
+        &["0002-rename-work-items-with-project-prefix"],
     )?;
 
     let output = Command::new(BIN).current_dir(root).output()?;
@@ -470,17 +404,6 @@ fn a_modern_id_field_stays_unprefixed_while_its_file_is_renamed(
     Ok(())
 }
 
-const LEDGER_WITHOUT_0002: &str = "0001-rename-tickets-to-work\n\
-     0003-relocate-accelerator-state\n\
-     0004-restructure-meta-research-into-subject-subcategories\n\
-     0005-rename-work-item-type-to-kind\n\
-     0006-canonicalise-work-item-id-and-author\n\
-     0007-unify-meta-corpus-frontmatter\n\
-     0008-canonical-frontmatter-quoting\n\
-     0009-split-work-key-from-tracker-scope-key\n\
-     0010-strip-research-title-prefix\n\
-     0011-ignore-machine-local-sync-state\n";
-
 fn legacy_item_under(work_config: &str) -> Result<TempDir, TestError> {
     let dir = TempDir::new()?;
     write(
@@ -493,10 +416,9 @@ fn legacy_item_under(work_config: &str) -> Result<TempDir, TestError> {
         "meta/work/0007-x.md",
         "---\nwork_item_id: \"0007\"\n---\n",
     )?;
-    write(
+    common::mark_all_migrations_applied_except(
         dir.path(),
-        ".accelerator/state/migrations-applied",
-        LEDGER_WITHOUT_0002,
+        &["0002-rename-work-items-with-project-prefix"],
     )?;
     Ok(dir)
 }

@@ -16,6 +16,7 @@ use migrate::ports::DocTypeDir;
 use migrate::ports::ManifestStore as _;
 use migrate::ports::MigrationContext;
 use migrate::ports::MigrationError;
+use migrate::ports::TextFile;
 use migrate::ports::TrackedState;
 use migrate::ports::VersionControl;
 use store::NewFileMode;
@@ -91,6 +92,14 @@ impl<'a> FileMigrationContext<'a> {
             .collect()
     }
 
+    fn read_bytes(
+        &self,
+        path: &Path,
+    ) -> Result<Option<Vec<u8>>, MigrationError> {
+        store::read_within(path, &self.bounds())
+            .map_err(|error| MigrationError::new(error.to_string()))
+    }
+
     fn resolve(&self, key: &str) -> Result<config::Resolution, MigrationError> {
         let key = Key::parse(key)
             .map_err(|error| MigrationError::new(error.to_string()))?;
@@ -103,16 +112,19 @@ impl<'a> FileMigrationContext<'a> {
 
 impl MigrationContext for FileMigrationContext<'_> {
     fn doc_type_dirs(&self) -> Vec<DocTypeDir> {
-        config::paths::doc_type_dirs(self.capabilities.config)
-            .map(|dirs| {
-                dirs.into_iter()
-                    .map(|dir| DocTypeDir {
-                        doc_type: dir.doc_type.to_owned(),
-                        dir: self.root.join(dir.dir),
-                    })
-                    .collect()
+        self.try_doc_type_dirs().unwrap_or_default()
+    }
+
+    fn try_doc_type_dirs(&self) -> Result<Vec<DocTypeDir>, MigrationError> {
+        let dirs = config::paths::doc_type_dirs(self.capabilities.config)
+            .map_err(|error| MigrationError::new(error.to_string()))?;
+        Ok(dirs
+            .into_iter()
+            .map(|dir| DocTypeDir {
+                doc_type: dir.doc_type.to_owned(),
+                dir: self.root.join(dir.dir),
             })
-            .unwrap_or_default()
+            .collect())
     }
 
     fn corpus_index(&self) -> &dyn CorpusIndex {
@@ -178,9 +190,18 @@ impl MigrationContext for FileMigrationContext<'_> {
     }
 
     fn read(&self, path: &Path) -> Result<Option<String>, MigrationError> {
-        let bytes = store::read_within(path, &self.bounds())
-            .map_err(|error| MigrationError::new(error.to_string()))?;
-        Ok(bytes.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
+        Ok(self
+            .read_bytes(path)?
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
+    }
+
+    fn read_text(
+        &self,
+        path: &Path,
+    ) -> Result<Option<TextFile>, MigrationError> {
+        Ok(self.read_bytes(path)?.map(|bytes| {
+            String::from_utf8(bytes).map_or(TextFile::NotUtf8, TextFile::Utf8)
+        }))
     }
 
     fn dir_exists(&self, path: &Path) -> bool {

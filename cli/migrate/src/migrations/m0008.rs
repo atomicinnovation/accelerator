@@ -7,14 +7,22 @@
 //! re-parsed value tree that differs from the original, or a re-rendered
 //! `meta/` file that still fails structural validation, aborts the run and
 //! leaves the ledger unmarked, so VCS revert (and a re-run after the fix) is
-//! the recovery path. Dropped inline comments and CRLF endings — which this
-//! repository's corpus does not carry, but a downstream one might — are
-//! surfaced per file as `0008-LOSSY` diagnostics and proceed, since blocking
-//! adoption over a comment would be worse than the visible loss.
+//! the recovery path. The one violation let through is a work item under
+//! `paths.work` that lacks only `tags`, which 0012 adds later in the same
+//! run; when 0012 is skipped, that item stays failing validation.
+//!
+//! Dropped inline comments and CRLF endings — which this repository's corpus
+//! does not carry, but a downstream one might — are surfaced per file as
+//! `0008-LOSSY` diagnostics and proceed, since blocking adoption over a
+//! comment would be worse than the visible loss.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::path::PathBuf;
+
+use corpus::frontmatter_validation::declared_type;
+use corpus::frontmatter_validation::parse_entries;
+use corpus::frontmatter_validation::Violation;
 
 use crate::ports::MigrationContext;
 use crate::ports::MigrationError;
@@ -48,7 +56,7 @@ impl Migration for Migration0008 {
             let Some(original) = ctx.read(&path)? else {
                 continue;
             };
-            if kind == FileKind::Meta {
+            if matches!(kind, FileKind::Meta { .. }) {
                 pre_migration.push((path.clone(), original.clone()));
             }
             if let Rewrite::Written { loss } =
@@ -64,8 +72,8 @@ impl Migration for Migration0008 {
         let realigned = ctx.realign_sync_baseline(&pre_migration)?;
         eprintln!(
             "0008: {rewritten} file(s) re-rendered, {lossy} with dropped \
-             comments/CRLF, {realigned} sync baseline(s) realigned — revert \
-             this migration commit to recover"
+             comments/CRLF, {realigned} sync baseline entry(ies) realigned — \
+             revert this migration commit to recover"
         );
         Ok(ApplyOutcome::Applied)
     }
@@ -73,7 +81,7 @@ impl Migration for Migration0008 {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum FileKind {
-    Meta,
+    Meta { in_work_dir: bool },
     Config,
 }
 
@@ -90,15 +98,16 @@ enum Rewrite {
 fn enumerate(
     ctx: &dyn MigrationContext,
 ) -> Result<Vec<(PathBuf, FileKind)>, MigrationError> {
-    let mut meta = BTreeSet::new();
+    let mut meta = BTreeMap::new();
     for dir in ctx.doc_type_dirs() {
+        let is_work_dir = dir.doc_type == "work-item";
         for file in ctx.list_md_files(&dir.dir)? {
-            meta.insert(file);
+            *meta.entry(file).or_insert(false) |= is_work_dir;
         }
     }
     let mut files: Vec<(PathBuf, FileKind)> = meta
         .into_iter()
-        .map(|path| (path, FileKind::Meta))
+        .map(|(path, in_work_dir)| (path, FileKind::Meta { in_work_dir }))
         .collect();
     let config = ctx.root().join(".accelerator/config.md");
     if ctx.read(&config)?.is_some() {
@@ -127,12 +136,16 @@ fn canonicalise(
         return Err(at(path, "re-rendering changed a frontmatter value"));
     }
 
-    if kind == FileKind::Meta {
+    if let FileKind::Meta { in_work_dir } = kind {
         let frontmatter = ctx
             .frontmatter_text(&rendered)
             .map_err(|error| at(path, &error.to_string()))?;
         if let Some(violation) =
-            corpus::frontmatter_validation::validate_file(&frontmatter).first()
+            corpus::frontmatter_validation::validate_file(&frontmatter)
+                .into_iter()
+                .find(|violation| {
+                    !(in_work_dir && is_left_for_0012(violation, &frontmatter))
+                })
         {
             return Err(at(
                 path,
@@ -150,6 +163,14 @@ fn canonicalise(
     let loss = detect_loss(ctx, original);
     ctx.write(path, &rendered)?;
     Ok(Rewrite::Written { loss })
+}
+
+/// Migration 0012, later in the same run, adds the `tags` a work item under
+/// `paths.work` lacks, so its absence must not stop the run before 0012 can
+/// repair it.
+fn is_left_for_0012(violation: &Violation, frontmatter: &str) -> bool {
+    matches!(violation, Violation::MissingBaseField { field: "tags" })
+        && declared_type(&parse_entries(frontmatter)) == Some("work-item")
 }
 
 fn at(path: &Path, message: &str) -> MigrationError {
@@ -463,6 +484,75 @@ mod tests {
             "{error}"
         );
         assert!(ctx.writes.borrow().is_empty());
+    }
+
+    fn untagged(content: &str) -> String {
+        content.replace("tags: []\n", "")
+    }
+
+    #[test]
+    fn an_untagged_work_item_is_re_rendered_for_0012_to_tag() {
+        let rendered = untagged(&canonical_work_item(""));
+        let original = bare_title(&rendered);
+        let ctx = TestCtx::new()
+            .with_file("/repo/meta/work/0001-x.md", &original)
+            .rendering(&original, &rendered);
+
+        apply(&ctx).expect("apply");
+
+        assert_eq!(ctx.content("/repo/meta/work/0001-x.md"), Some(rendered));
+    }
+
+    #[test]
+    fn a_work_item_missing_another_base_field_still_aborts() {
+        let rendered =
+            canonical_work_item("").replace("author: \"Toby\"\n", "");
+        let original = bare_title(&rendered);
+        let ctx = TestCtx::new()
+            .with_file("/repo/meta/work/0001-x.md", &original)
+            .rendering(&original, &rendered);
+
+        let Err(error) = apply(&ctx) else {
+            panic!("a missing author must abort");
+        };
+
+        assert!(error.to_string().contains("'author'"), "{error}");
+    }
+
+    #[test]
+    fn an_untagged_document_of_another_type_still_aborts() {
+        let rendered = untagged(&canonical_work_item(""))
+            .replace("type: \"work-item\"", "type: \"plan\"");
+        let original = bare_title(&rendered);
+        let ctx = TestCtx::new()
+            .with_file("/repo/meta/work/0001-x.md", &original)
+            .rendering(&original, &rendered);
+
+        let Err(error) = apply(&ctx) else {
+            panic!("an untagged plan must abort");
+        };
+
+        assert!(error.to_string().contains("'tags'"), "{error}");
+    }
+
+    #[test]
+    fn an_untagged_work_item_outside_the_work_directory_still_aborts() {
+        let mut ctx = TestCtx::new();
+        ctx.dirs.push(DocTypeDir {
+            doc_type: "note".to_owned(),
+            dir: PathBuf::from("/repo/meta/notes"),
+        });
+        let rendered = untagged(&canonical_work_item(""));
+        let original = bare_title(&rendered);
+        let ctx = ctx
+            .with_file("/repo/meta/notes/0001-x.md", &original)
+            .rendering(&original, &rendered);
+
+        let Err(error) = apply(&ctx) else {
+            panic!("0012 does not reach an untagged item outside meta/work");
+        };
+
+        assert!(error.to_string().contains("'tags'"), "{error}");
     }
 
     #[test]

@@ -2,6 +2,8 @@
 //! against the compiled binary, asserted against a golden captured in
 //! isolation.
 
+mod common;
+
 use std::fs;
 use std::process::Command;
 
@@ -23,19 +25,9 @@ fn write(
 }
 
 fn already_applied(dir: &std::path::Path) -> Result<(), TestError> {
-    write(
+    common::mark_all_migrations_applied_except(
         dir,
-        ".accelerator/state/migrations-applied",
-        "0001-rename-tickets-to-work\n\
-         0002-rename-work-items-with-project-prefix\n\
-         0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n",
+        &["0005-rename-work-item-type-to-kind"],
     )
 }
 
@@ -238,21 +230,7 @@ fn a_second_run_against_the_now_migrated_tree_is_byte_identical(
         fs::read_to_string(root.join("meta/work/b.md"))?,
         fs::read_to_string(root.join("meta/work/c.md"))?,
     ];
-    write(
-        root,
-        ".accelerator/state/migrations-applied",
-        "0001-rename-tickets-to-work\n\
-         0002-rename-work-items-with-project-prefix\n\
-         0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n",
-    )?;
+    common::mark_all_migrations_applied(root)?;
 
     let output = Command::new(BIN).current_dir(root).output()?;
 

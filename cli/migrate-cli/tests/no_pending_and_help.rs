@@ -1,6 +1,8 @@
 //! The fully-applied-registry default run and the `--help` surface, driven
 //! end to end against the compiled binary.
 
+mod common;
+
 use std::fs;
 use std::process::Command;
 
@@ -23,20 +25,7 @@ fn project() -> Result<TempDir, TestError> {
 fn fully_applied_project() -> Result<TempDir, TestError> {
     let dir = project()?;
     fs::create_dir_all(dir.path().join(".accelerator/state"))?;
-    fs::write(
-        dir.path().join(".accelerator/state/migrations-applied"),
-        "0001-rename-tickets-to-work\n\
-         0002-rename-work-items-with-project-prefix\n\
-         0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n",
-    )?;
+    common::mark_all_migrations_applied(dir.path())?;
     Ok(dir)
 }
 

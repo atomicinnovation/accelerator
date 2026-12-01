@@ -4,6 +4,8 @@
 //! pinned-override warning, the root/inner `.gitignore` rewrites, and the
 //! legacy state-file merge.
 
+mod common;
+
 use std::fs;
 use std::process::Command;
 
@@ -25,19 +27,9 @@ fn write(
 }
 
 fn already_applied(dir: &std::path::Path) -> Result<(), TestError> {
-    write(
+    common::mark_all_migrations_applied_except(
         dir,
-        ".accelerator/state/migrations-applied",
-        "0001-rename-tickets-to-work\n\
-         0002-rename-work-items-with-project-prefix\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n",
+        &["0003-relocate-accelerator-state"],
     )
 }
 
@@ -165,17 +157,9 @@ fn matches_the_isolated_golden() -> Result<(), TestError> {
 
     assert_eq!(
         fs::read_to_string(root.join(".accelerator/state/migrations-applied"))?,
-        "0001-rename-tickets-to-work\n\
-         0002-rename-work-items-with-project-prefix\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n0011-ignore-machine-local-sync-state\n\
-         a\nb\n\
-         0003-relocate-accelerator-state\n"
+        common::ledger_of_all_migrations_except(&[
+            "0003-relocate-accelerator-state",
+        ]) + "a\nb\n0003-relocate-accelerator-state\n"
     );
     assert_eq!(
         fs::read_to_string(root.join(".accelerator/state/migrations-skipped"))?,
@@ -249,21 +233,7 @@ fn a_second_run_reports_no_pending_and_does_not_duplicate_the_gitignore_rule(
     already_applied(root)?;
 
     Command::new(BIN).current_dir(root).output()?;
-    write(
-        root,
-        ".accelerator/state/migrations-applied",
-        "0001-rename-tickets-to-work\n\
-         0002-rename-work-items-with-project-prefix\n\
-         0003-relocate-accelerator-state\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n\
-         0011-ignore-machine-local-sync-state\n",
-    )?;
+    common::mark_all_migrations_applied(root)?;
 
     let output = Command::new(BIN).current_dir(root).output()?;
 
@@ -471,16 +441,9 @@ fn merges_legacy_and_existing_state_files_deduplicating_first_seen(
     write(
         root,
         ".accelerator/state/migrations-applied",
-        "0001-rename-tickets-to-work\n\
-         0002-rename-work-items-with-project-prefix\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n0011-ignore-machine-local-sync-state\n\
-         x\ny\n",
+        &(common::ledger_of_all_migrations_except(&[
+            "0003-relocate-accelerator-state",
+        ]) + "x\ny\n"),
     )?;
     write(root, "meta/.migrations-applied", "y\nz\n")?;
 
@@ -489,17 +452,9 @@ fn merges_legacy_and_existing_state_files_deduplicating_first_seen(
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
         fs::read_to_string(root.join(".accelerator/state/migrations-applied"))?,
-        "0001-rename-tickets-to-work\n\
-         0002-rename-work-items-with-project-prefix\n\
-         0004-restructure-meta-research-into-subject-subcategories\n\
-         0005-rename-work-item-type-to-kind\n\
-         0006-canonicalise-work-item-id-and-author\n\
-         0007-unify-meta-corpus-frontmatter\n\
-         0008-canonical-frontmatter-quoting\n\
-         0009-split-work-key-from-tracker-scope-key\n\
-         0010-strip-research-title-prefix\n0011-ignore-machine-local-sync-state\n\
-         x\ny\nz\n\
-         0003-relocate-accelerator-state\n"
+        common::ledger_of_all_migrations_except(&[
+            "0003-relocate-accelerator-state",
+        ]) + "x\ny\nz\n0003-relocate-accelerator-state\n"
     );
     Ok(())
 }
