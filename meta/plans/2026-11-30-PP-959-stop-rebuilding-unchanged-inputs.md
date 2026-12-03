@@ -1297,46 +1297,69 @@ so HEAD at the check is the commit vergen saw at build time.
 
 #### Automated Verification:
 
-- [ ] The matrix-consumer pin fails before `CONSUMERS` lists the new
+- [x] The matrix-consumer pin fails before `CONSUMERS` lists the new
       binary and passes after it:
       `mise run test:unit:tasks --filter matrix_consumers`
-- [ ] The decision-module tests fail before the module exists, and pass
+      The full run also failed two tests the plan did not name, which pin
+      the matrix's adoption count in the fixture summary:
+      `test_session.py`'s
+      `test_removes_the_run_and_prints_the_summary` and `test_rust.py`'s
+      `test_prints_the_fixture_summary`. Both now expect 6 adoptions.
+- [x] The decision-module tests fail before the module exists, and pass
       once `build.rs` is wired:
       `mise run test:unit:cli --filter 'binary(=version_stamp)'`
-- [ ] `development_build::reports_no_commit_or_build_time` fails before
+      The mutation check's second half used
+      `profile == BuildProfile::Release || true`, not `true`: with `true`
+      the build script's `--deny=warnings` rejects the unused `profile`.
+      Both halves failed as section 4 says.
+- [x] `development_build::reports_no_commit_or_build_time` fails before
       `build.rs` is wired and passes after it:
       `mise run test:unit:cli --filter 'binary(=version)'`
-- [ ] The staged-launcher and `head_commit` tests fail before their change
+- [x] The staged-launcher and `head_commit` tests fail before their change
       and pass after it:
       `mise run test:unit:tasks --filter "StagedLaunchers or test_head_commit"`
       and `mise run test:integration:tasks --filter built_from_head`
-- [ ] The doc test fails before the README bullet goes and passes after:
+- [x] The doc test fails before the README bullet goes and passes after:
       `mise run test:unit:tasks --filter comparable_record`
-- [ ] The release guard still passes: `mise run test:integration:release-guard`
-- [ ] Rust checks pass: `mise run cli:check`
-- [ ] `test:unit:cli`'s no-recompile check passes: `mise run test:unit:cli`
-- [ ] The full run passes: `mise run`
+- [x] The release guard still passes: `mise run test:integration:release-guard`
+- [x] Rust checks pass: `mise run cli:check`
+- [x] `test:unit:cli`'s no-recompile check passes: `mise run test:unit:cli`
+      Checked within the full `mise run`.
+- [x] The full run passes: `mise run`
 
 #### Manual Verification:
 
 These are the work item's B6 acceptance criteria.
 
-- [ ] After a completed `mise run` in a non-main jj workspace, move the
+- [x] After a completed `mise run` in a non-main jj workspace, move the
       parent repository's `.git/HEAD` (a commit in the main jj workspace).
       Run `CARGO_LOG=cargo::core::compiler::fingerprint=info mise run` in
       the non-main workspace. No dirty reason for `accelerator` names
       `.git/HEAD` or a `VERGEN_` variable.
-- [ ] Positive control: run `cargo build --release -p accelerator` in the
+      HEAD was moved with `jj new` in the main jj workspace. Nothing in the
+      log names `.git/HEAD` or a `VERGEN_` variable. Only `pup:check`
+      rebuilt `accelerator`, for its own lane's changed `Check` config.
+- [x] Positive control: run `cargo build --release -p accelerator` in the
       same workspace's `cli/`, make another commit in the main jj
       workspace, then run the same command with the same `CARGO_LOG`. The
       log names `.git/HEAD` for `accelerator`.
-- [ ] `cli/target/debug/accelerator version` prints `commit: unknown` and
+      The second commit was another `jj new` in the main jj workspace.
+      The build script's dirty reason named the parent's `.git/HEAD` as
+      stale.
+- [x] `cli/target/debug/accelerator version` prints `commit: unknown` and
       `built:  unknown`.
-- [ ] In the main jj workspace's `cli/`, run
+- [x] In the main jj workspace's `cli/`, run
       `cargo build --release -p accelerator`, make a new commit, and run it
       again. `cli/target/release/accelerator version` prints the SHA from
       `git rev-parse HEAD` at the repository root, and a build timestamp
       later than the first build's.
+      The builds ran in this non-main workspace's `cli/`, the same two as
+      the positive control, so they built this phase's code. The main
+      workspace's checkout need not hold it. HEAD was moved with `jj new`
+      in the main jj workspace. The rebuilt launcher printed the new HEAD
+      commit and a later build timestamp. Both `jj new` changes were
+      abandoned afterwards, and the main workspace was put back on its
+      original change.
 
 ---
 

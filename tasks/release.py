@@ -194,7 +194,9 @@ def prerelease_prepare(context: Context) -> None:
     build.frontend(context)
     build.server_cross_compile(context)
     build.cli_cross_compile(context)
-    build.assert_staged_launcher_versions(resolved_version)
+    build.assert_staged_launchers_built_from(
+        resolved_version, commit=git.head_commit(context)
+    )
     _assert_assembled_matches_pins()
     build.create_debug_archives(context)
     build.stage_notices(context)
@@ -227,7 +229,9 @@ def release_prepare(context: Context) -> None:
     build.frontend(context)
     build.server_cross_compile(context)
     build.cli_cross_compile(context)
-    build.assert_staged_launcher_versions(resolved_version)
+    build.assert_staged_launchers_built_from(
+        resolved_version, commit=git.head_commit(context)
+    )
     _assert_assembled_matches_pins()
     build.create_debug_archives(context)
     build.stage_notices(context)
