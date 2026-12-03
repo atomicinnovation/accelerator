@@ -96,11 +96,14 @@ main jj workspace. The other jj workspaces sit inside it and share its
 `.git`. "Dev builds" in this item means every Cargo profile other than
 `release`.
 
-The default `mise run` builds the launcher under the dev profile only.
-Release-profile launcher builds come from `build:cli:cross-compile`, which
-the release and prerelease tasks use, and from `measure:warm-dispatch`,
-`measure:launcher-size` and `measure:summary-latency`. `measure:build` does
-not build a release launcher.
+The default `mise run` builds the launcher under the dev profile, and
+under the release profile only in `test:integration:release-guard`. The
+implementation plan makes those release-guard builds idempotent, so they
+do not watch `.git/HEAD`. Other release-profile launcher builds come from
+`build:cli:cross-compile`, which the release and prerelease tasks use, and
+from `measure:warm-dispatch`, `measure:launcher-size` and
+`measure:summary-latency`. `measure:build` builds a release launcher only
+through the release-guard lane.
 
 The docs tasks are the only tasks that declare working `sources`/`outputs`
 today, and they were skipped correctly in warm runs.
@@ -261,8 +264,11 @@ None.
 - vergen setup: `cli/launcher/build.rs:18-25`. Cargo sets `PROFILE` to
   `release` for the release profile and to `debug` otherwise.
 - `cli/launcher/tests/version.rs:58` compares each printed field to the same
-  `option_env!("VERGEN_*")` value the binary reads. A dev build without the
-  SHA or timestamp prints `unknown` on both sides, so it stays green.
+  `option_env!("VERGEN_*")` value the binary reads. Its guards at lines
+  84-111 require a real SHA and build date, so they fail in a dev build
+  without them. The implementation plan replaces them with a dev-profile
+  check and a release-time check that every staged launcher embeds the
+  HEAD commit.
 - `tsBuildInfoFile` location: `cli/visualiser/frontend/tsconfig.app.json:3`.
 - The frontend uses Vite `^6`, which writes the manifest to
   `dist/.vite/manifest.json`.
@@ -312,8 +318,10 @@ None.
   covers B3 and B4. B6 is in this item because it is small and shares the
   theme.
 - Put the `PROFILE` decision in a module with its own tests, so a later
-  break fails a test. `version.rs` stays green either way, so it cannot
-  guard the split. Agreed in conversation.
+  break fails a test. `version.rs`'s guards at lines 84-111 fail in a dev
+  build once the split lands, so the implementation plan replaces them with
+  a dev-profile check and a release-time check of the staged launchers.
+  Agreed in conversation.
 - Added a build-system test for the B3 and B4 freshness setup, so a later
   edit that drops it fails a test, not only a later `measure:build` record.
   It checks configuration, not behaviour; the behaviour stays with the

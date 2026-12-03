@@ -1352,8 +1352,7 @@ def test_warm_path_survives_a_non_writable_cache_dir(
     launcher_bin: Path,
 ) -> None:
     # Equality against a direct launcher run proves the cached binary is the one
-    # the fixture built. It pins the vergen commit/build stamps too, so a
-    # relink between fixture setup and this call would fail it.
+    # the fixture built.
     _require_unprivileged()
     installation = new_installation(launcher_source=launcher_bin)
     root, server = installation.root, installation.server

@@ -6,12 +6,8 @@
 //! integration tests too). So the equalities are deterministic and about the
 //! built artefact, not live git state or the wall clock.
 
-use std::collections::HashSet;
 use std::error::Error;
 use std::process::{Command, Output};
-
-use time::format_description::well_known::Rfc3339;
-use time::OffsetDateTime;
 
 const UNKNOWN: &str = "unknown";
 
@@ -80,37 +76,31 @@ fn version_reports_build_baked_metadata() -> Result<(), Box<dyn Error>> {
         option_env!("VERGEN_CARGO_TARGET_TRIPLE").unwrap_or(UNKNOWN)
     );
 
-    // Symmetry-breaking guards so the equalities are not tautologies.
     for value in [&version, &commit_sha, &build_date, &target_triple] {
         assert!(!value.is_empty(), "a printed field was empty");
     }
-    let distinct: HashSet<&str> = [
-        version.as_str(),
-        commit_sha.as_str(),
-        build_date.as_str(),
-        target_triple.as_str(),
-    ]
-    .into_iter()
-    .collect();
-    assert_eq!(distinct.len(), 4, "two printed fields are identical");
-
-    // Only commit_sha is git-derived; CI and local dev always build inside a git
-    // working tree, so it is a real SHA, not the degraded sentinel.
-    assert_ne!(commit_sha, UNKNOWN);
-    // build_date and target_triple are non-git vergen outputs Cargo always
-    // supplies — a sentinel here is a real emit bug, so the guard is unconditional.
-    assert_ne!(build_date, UNKNOWN);
     assert_ne!(target_triple, UNKNOWN);
-
-    // The build date is a real RFC 3339 timestamp, not in the future. No lower
-    // bound: an incremental build legitimately carries an earlier real timestamp.
-    let parsed = OffsetDateTime::parse(&build_date, &Rfc3339)?;
-    assert!(
-        parsed <= OffsetDateTime::now_utc(),
-        "build date is in the future: {build_date}"
-    );
+    assert_ne!(version, target_triple);
 
     Ok(())
+}
+
+// Tests cannot see Cargo's `PROFILE`, so `debug_assertions` stands in for
+// the dev profile.
+#[cfg(debug_assertions)]
+mod development_build {
+    use super::{run, version_fields, UNKNOWN};
+    use std::error::Error;
+
+    #[test]
+    fn reports_no_commit_or_build_time() -> Result<(), Box<dyn Error>> {
+        let output = run(&["version"], &[])?;
+        let (_, commit_sha, build_date, _) =
+            version_fields(&String::from_utf8(output.stdout)?)?;
+        assert_eq!(commit_sha, UNKNOWN);
+        assert_eq!(build_date, UNKNOWN);
+        Ok(())
+    }
 }
 
 #[test]
