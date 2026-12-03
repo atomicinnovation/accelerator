@@ -76,6 +76,7 @@ rebuilding them. Paths are relative to the skill directory.
 | `assets/file-navigator.js` | The All files navigator: the directory tree with its folder totals, the groupings and sorts, the facet filters with their counts and the path search, inlined into every build |
 | `assets/bulk-verdicts.js` | What a bulk verdict writes, which files it leaves alone because they carry an Issue, and what undoing any verdict or line mark puts back, inlined into every build |
 | `assets/review-keys.js` | The keyboard shortcuts of All files and By commit, what each key does on each view, and the list `?` shows, inlined into every build |
+| `assets/peek-placement.js` | Where a peeked card opens: below or above its link, else beside it, else over the page, so that only a card taller than the screen scrolls, inlined into every build |
 | `assets/catalogue.js` | The Reference catalogues: every decision, abstraction, invariant, risk and named test, each with where it was declared or what names it, inlined into every build |
 | `../diagram-kit/` | The diagram kit, a skill beside this one: it checks and lays out every diagram of a kind a `draw-*` skill draws when the page is built, and its renderer, stylesheet and tracing are inlined into every build. Tracing follows a graph's arrows, outbound and inbound, from every box the reviewer has pressed; pressing a box again drops it and Esc clears them all |
 | `assets/vendor/` | marked 12.0.2 and highlight.js 11.9.0, inlined by the standalone build |
