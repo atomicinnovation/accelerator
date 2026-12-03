@@ -2760,6 +2760,7 @@ function closePeek({ refocus = false } = {}) {
   if (!openPeek) return;
   const { link, peek } = openPeek;
   openPeek = null;
+  peekGrowth.disconnect();
   peek.remove();
   link.setAttribute('aria-expanded', 'false');
   if (refocus && link.isConnected) link.focus();
@@ -2773,19 +2774,22 @@ function placeInline(peek, link) {
 }
 const PEEK_MARGIN = 12;
 function placePopover(peek, link) {
-  document.body.append(peek);
-  const anchor = link.getBoundingClientRect();
-  const topBar = $('.topbar').getBoundingClientRect().bottom;
-  const below = innerHeight - anchor.bottom - 2 * PEEK_MARGIN, above = anchor.top - topBar - 2 * PEEK_MARGIN;
-  const natural = peek.scrollHeight;
-  const goesBelow = natural <= below || (natural > above && below >= above);
-  const height = Math.min(natural, goesBelow ? below : above);
-  peek.style.maxHeight = height + 'px';
-  const width = peek.offsetWidth;
-  const left = Math.min(Math.max(anchor.left, PEEK_MARGIN), innerWidth - width - PEEK_MARGIN);
-  const top = goesBelow ? anchor.bottom + PEEK_MARGIN : anchor.top - PEEK_MARGIN - height;
-  peek.style.left = left + scrollX + 'px';
-  peek.style.top = top + scrollY + 'px';
+  if (!peek.isConnected) document.body.append(peek);
+  peek.style.maxHeight = 'none';
+  const spot = PeekPlacement.place({
+    link: link.getBoundingClientRect(),
+    card: { width: peek.offsetWidth, height: peek.offsetHeight },
+    screen: { width: document.documentElement.clientWidth, height: innerHeight, top: $('.topbar').getBoundingClientRect().bottom },
+    margin: PEEK_MARGIN,
+  });
+  peek.style.maxHeight = spot.maxHeight + 'px';
+  peek.style.left = spot.left + scrollX + 'px';
+  peek.style.top = spot.top + scrollY + 'px';
+}
+const peekGrowth = new ResizeObserver(() => { if (openPeek && openPeek.peek.matches('.peek-pop')) placePopover(openPeek.peek, openPeek.link); });
+function followPeekGrowth(peek) {
+  peekGrowth.disconnect();
+  [...peek.children].forEach(child => peekGrowth.observe(child));
 }
 function openPeekFrom(link) {
   const at = link.dataset.peek.indexOf(':');
@@ -2805,7 +2809,7 @@ function openPeekFrom(link) {
   openPeek = { link, peek };
   link.setAttribute('aria-expanded', 'true');
   refreshControls();
-  if (widePeeks.matches) peek.focus({ preventScroll: true });
+  if (widePeeks.matches) { followPeekGrowth(peek); peek.focus({ preventScroll: true }); }
   return true;
 }
 document.addEventListener('click', e => {

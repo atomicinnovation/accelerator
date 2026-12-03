@@ -370,7 +370,25 @@ const LAYOUT_PROBE = `(async () => {
       if (height > room + 2) overgrownCode.push(stop.id);
     }
   }
-  return { pageScrollbarShown, crampedCode, overgrownCode };
+  const needlessScrolls = [];
+  const views = ['design', ...(window.ExplorePR.api.content.chapters || []).map(chapter => 'tour-' + chapter.id)];
+  for (const kind of ['decision', 'invariant', 'risk', 'finding']) {
+    let link = null;
+    for (const view of views) {
+      location.hash = view; await settle(500);
+      link = document.querySelector('#main a[data-peek^="' + kind + ':"]');
+      if (link) break;
+    }
+    if (!link) continue;
+    link.scrollIntoView({ block: 'center' }); await settle();
+    link.click(); await settle();
+    const card = document.querySelector('.peek.peek-pop');
+    if (!card) continue;
+    const screenRoom = innerHeight - document.querySelector('.topbar').getBoundingClientRect().bottom - 24;
+    if (card.scrollHeight <= screenRoom && card.scrollHeight > card.clientHeight + 1) needlessScrolls.push(kind + ' ' + card.scrollHeight + ' in ' + card.clientHeight);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle();
+  }
+  return { pageScrollbarShown, crampedCode, overgrownCode, needlessScrolls };
 })()`;
 
 const RESTORE_PROBE = `(async () => {
@@ -1138,7 +1156,7 @@ async function main() {
   const marks = report.marks || {};
   const marksHold = !!(marks.unfilled && !marks.unfilled.length && !marks.unmarked.length && !marks.offTheLine.length && marks.outstandingLinked && marks.railMarked);
   const layout = report.layout || {};
-  const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode'].every(list => (layout[list] || ['not checked']).length === 0);
+  const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode', 'needlessScrolls'].every(list => (layout[list] || ['not checked']).length === 0);
   const phone = report.phone || {};
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
   report.ok = layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
