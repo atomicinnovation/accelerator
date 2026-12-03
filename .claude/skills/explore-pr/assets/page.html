@@ -3024,10 +3024,22 @@ function stepUnread(by) {
   setTimeout(() => target.classList.remove('flash'), 1600);
   placeChunkCursor(allChunks().find(rows => rows.includes(target)) || null);
 }
+const currentFileBlock = () => (currentRoute === 'commits' ? commitFileBlockOf(selectedCommitFile) || currentCodeBlock() : $('#file-code'));
+function chunkInHand() {
+  const held = cursorChunk();
+  if (held) return held;
+  const block = currentFileBlock();
+  const chunks = block ? chunksIn(block) : [];
+  const at = ReviewCoverage.chunkInHand(chunks.map(rows => rows.filter(tr => tr.classList.contains('unread')).length), -1);
+  if (at < 0) return null;
+  placeChunkCursor(chunks[at]);
+  chunks[at][0].scrollIntoView({ block: 'center' });
+  return chunks[at];
+}
 function markChunk() {
-  if (!cursorChunk()) stepChunk(1);
-  const rows = cursorChunk();
-  if (!rows || !Store.canWrite) return;
+  if (!Store.canWrite) return;
+  const rows = chunkInHand();
+  if (!rows) { showToast('Every changed line in this file is read'); return; }
   const byPath = claimsByPath(recordedClaims());
   if (rows.every(tr => readersOfRow(tr, byPath).includes(MARKED))) { markRows(rows, false); return; }
   const unread = rows.filter(tr => tr.classList.contains('unread'));

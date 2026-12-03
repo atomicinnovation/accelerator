@@ -14,7 +14,7 @@
     binding(['['], 'previous-chunk', 'Moving', 'Previous chunk of changed lines'),
     binding(['n'], 'next-unread', 'Moving', 'Next line still to read'),
     binding(['N'], 'previous-unread', 'Moving', 'Previous line still to read'),
-    binding(['m'], 'mark-chunk', 'Reading', 'Mark the chunk read, or unmark it'),
+    binding(['m'], 'mark-chunk', 'Reading', 'Mark the chunk read, or unmark it: the chunk chosen, or else the first in this file still to read'),
     binding(['M'], 'mark-file', 'Reading', 'Mark the rest of the file read'),
     binding(['r'], 'reviewed', 'Verdicts', 'Reviewed: the selection, or else this file'),
     binding(['s'], 'skimmed', 'Verdicts', 'Skimmed: the selection, or else this file'),
