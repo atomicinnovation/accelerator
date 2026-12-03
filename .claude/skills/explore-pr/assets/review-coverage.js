@@ -248,9 +248,11 @@
     return chunks;
   }
 
+  const chunkInHand = (unreadPerChunk, cursorAt) => (cursorAt >= 0 ? cursorAt : unreadPerChunk.findIndex(unread => unread > 0));
+
   const ReviewCoverage = {
     changedLinesOf, readingClaimsIn, fileCoverage, coveredElsewhere,
-    withLinesMarked, lineMarkClaims, claimedLines, carriedOver, standingClaim, changedSince, filesChangedSince, commitLines, commitFileClaims, commitClaims, commitCoverage, readersAt, originsOf, chunksOf,
+    withLinesMarked, lineMarkClaims, claimedLines, carriedOver, standingClaim, changedSince, filesChangedSince, commitLines, commitFileClaims, commitClaims, commitCoverage, readersAt, originsOf, chunksOf, chunkInHand,
   };
   if (typeof module === 'object' && module.exports) module.exports = ReviewCoverage;
   else root.ReviewCoverage = ReviewCoverage;
