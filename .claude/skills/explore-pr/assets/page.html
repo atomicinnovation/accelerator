@@ -1021,7 +1021,7 @@ function readVia(target, recorded = recordedClaims()) {
   if (!claim || Store.get(target).status || !D || !D[claim.path]) return [];
   return ReviewCoverage.coveredElsewhere(claim, recorded, D[claim.path]);
 }
-const shareRead = cov => cov.changed ? cov.read / cov.changed : (cov.state === 'read' ? 1 : 0);
+const shareRead = cov => cov.changed ? cov.read / cov.changed : (['read', 'nothing'].includes(cov.state) ? 1 : 0);
 const sideName = side => side === 'old' ? 'base' : 'head';
 const rangeText = r => `${sideName(r.side)} ${r.start}${r.end !== r.start ? '–' + r.end : ''}`;
 function coverageSummary(cov) {
@@ -1139,12 +1139,12 @@ document.addEventListener('click', e => {
 
 /* ---------- Commit coverage ---------- */
 function commitSummary(cov) {
-  if (!cov.changed) return cov.superseded ? `Only superseded lines (${fmt(cov.superseded)}), none counted.` : 'No line-level changes.';
+  if (!cov.changed) return cov.superseded ? `Nothing to review: later commits superseded all ${plural(cov.superseded, 'line')}.` : 'Nothing to review: no line-level changes.';
   return `Read ${fmt(cov.read)} of ${plural(cov.changed, 'counted line')}${cov.superseded ? `; ${plural(cov.superseded, 'superseded line')} not counted` : ''}.`;
 }
 function refreshCommitCoverage(recorded) {
   if (!window.ReviewCoverage) return;
-  const coverage = sha => COMMIT[sha] && ReviewCoverage.commitCoverage(COMMIT[sha], recorded);
+  const coverage = sha => COMMIT[sha] && ReviewCoverage.commitProgress(COMMIT[sha], recorded);
   $$('[data-commit-coverage]').forEach(el => {
     const cov = coverage(el.dataset.commitCoverage);
     if (!cov) return;
@@ -1153,7 +1153,7 @@ function refreshCommitCoverage(recorded) {
   });
   $$('[data-commit-count]').forEach(el => {
     const cov = coverage(el.dataset.commitCount);
-    if (cov && cov.changed) el.textContent = `${fmt(cov.read)}/${fmt(cov.changed)}`;
+    if (cov) el.textContent = cov.changed ? `${fmt(cov.read)}/${fmt(cov.changed)}` : '—';
   });
   $$('[data-commit-summary]').forEach(el => {
     const cov = coverage(el.dataset.commitSummary);
@@ -1212,7 +1212,7 @@ function totals() {
   const done = ks => ks.filter(k => Store.get(k).status || (k.startsWith('stop:') && readVia(k, recorded).length)).length;
   const out = Object.fromEntries(Object.entries(t).map(([k, ks]) => [k, { n: ks.length, done: done(ks) }]));
   const real = (C.commits || []).filter(c => !c.merge);
-  out.commits = { n: real.length, done: real.filter(c => Store.get('commit:' + c.sha).status || (COMMIT[c.sha] && ReviewCoverage.commitCoverage(COMMIT[c.sha], recorded).state === 'read')).length };
+  out.commits = { n: real.length, done: real.filter(c => Store.get('commit:' + c.sha).status || (COMMIT[c.sha] && ['read', 'nothing'].includes(ReviewCoverage.commitProgress(COMMIT[c.sha], recorded).state))).length };
   const covs = C.files.map(f => coverageOf(f.path, recorded));
   if (covs.every(Boolean)) {
     out.files.done = covs.filter(cov => cov.state === 'read').length;
@@ -2241,7 +2241,7 @@ const commitEntries = () => memoised('commits', recorded => {
       key: `${c.sha}:${path}`, sha: c.sha, path, layer: f.layer || '', risk: f.risk, chapter: f.chapter || '',
       readingOrder: readingOrder[path] ?? null, firstCommit: commitIndex(c.sha),
       changes: [COMMIT_CHANGE[file.status] || file.status || 'modified', ...(file.binary ? ['binary'] : [])],
-      add: file.add, del: file.del, coverage: coverageFacts(ReviewCoverage.commitCoverage({ ...c, files: [file] }, recorded)),
+      add: file.add, del: file.del, coverage: coverageFacts(ReviewCoverage.commitProgress({ ...c, files: [file] }, recorded)),
       verdict: Store.get(`commitfile:${c.sha}:${path}`).status || '',
       mentions: [...(mentions[path] || [])], commits: [c.sha],
     };
@@ -2360,7 +2360,8 @@ document.addEventListener('click', e => {
 
 const folderShare = t => (t.changed ? 100 * t.read / t.changed : 0);
 const folderCount = t => (t.changed ? `${fmt(t.read)}/${fmt(t.changed)}` : plural(t.files, 'file'));
-const commitCount = t => (t.files ? `${fmt(t.files - t.verdicts.none)}/${plural(t.files, 'file')}` : '—');
+const commitCount = t => (t.changed ? `${fmt(t.read)}/${fmt(t.changed)}` : '—');
+const nodeShare = node => (node.kind === 'commit' && !node.totals.changed ? 100 : folderShare(node.totals));
 const folderTitle = (node, t) => `${node.path || node.name}: ${plural(t.files, 'file')}; ${fmt(t.read)} of ${plural(t.changed, 'changed line')} read; ${t.verdicts.ok} reviewed, ${t.verdicts.skip} skimmed, ${t.verdicts.issue} with an issue${t.highestRisk ? `; highest risk ${t.highestRisk}` : ''}`;
 const nodeCount = node => (node.kind === 'commit' ? (node.merge ? 'merge' : commitCount(node.totals)) : folderCount(node.totals));
 const entryCount = e => (e.coverage.changed ? `${fmt(e.coverage.read)}/${fmt(e.coverage.changed)}` : `+${fmt(e.add)}`);
@@ -2383,7 +2384,7 @@ function navRowHtml({ node, depth }, collapsed, route) {
   const commitAttrs = isCommit ? ` data-commit="${esc(node.sha)}" aria-current="${node.sha === selectedCommit}"` : '';
   const status = isCommit ? ` data-status-of="commit:${esc(node.sha)}"` : '';
   const pickLabel = isCommit ? `Select every file in commit ${node.index + 1}` : `Select every file in ${node.path || node.name}`;
-  return navRow(depth, pickBox(`data-pick-node="${esc(node.id)}"`, pickLabel), `<button type="button" class="fl-item nav-${node.kind}" ${at} tabindex="-1" aria-expanded="${!collapsed.has(node.id)}" data-toggle-node="${esc(node.id)}"${commitAttrs} data-risk="${esc(t.highestRisk || '')}" title="${esc(isCommit ? node.name : folderTitle(node, t))}"><span class="chev" aria-hidden="true"></span><span class="cov" data-folder-of="${esc(node.id)}"${status}><i style="width:${folderShare(t)}%"></i></span><span class="nm">${name}</span><span class="ct" data-folder-count-of="${esc(node.id)}">${nodeCount(node)}</span></button>`);
+  return navRow(depth, pickBox(`data-pick-node="${esc(node.id)}"`, pickLabel), `<button type="button" class="fl-item nav-${node.kind}" ${at} tabindex="-1" aria-expanded="${!collapsed.has(node.id)}" data-toggle-node="${esc(node.id)}"${commitAttrs} data-risk="${esc(t.highestRisk || '')}" title="${esc(isCommit ? node.name : folderTitle(node, t))}"><span class="chev" aria-hidden="true"></span><span class="cov" data-folder-of="${esc(node.id)}"${status}><i style="width:${nodeShare(node)}%"></i></span><span class="nm">${name}</span><span class="ct" data-folder-count-of="${esc(node.id)}">${nodeCount(node)}</span></button>`);
 }
 function facetsHtml(route, counts) {
   return facetUi(route).map(([facet, label, options]) => {
@@ -2439,7 +2440,7 @@ function refreshNavigator() {
   $$('[data-toggle-node]', treeEl).forEach(row => {
     const node = folders[row.dataset.toggleNode];
     if (!node) return;
-    $('[data-folder-of] i', row).style.width = `${folderShare(node.totals)}%`;
+    $('[data-folder-of] i', row).style.width = `${nodeShare(node)}%`;
     $('[data-folder-count-of]', row).textContent = nodeCount(node);
     if (node.kind !== 'commit') row.title = folderTitle(node, node.totals);
   });

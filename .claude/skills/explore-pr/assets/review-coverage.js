@@ -222,6 +222,13 @@
     return { changed: counted.length, read, superseded: rows.length - counted.length, state };
   }
 
+  const NOTHING_TO_REVIEW = 'nothing';
+  function commitProgress(commit, claims) {
+    if (commit.merge) return { changed: 0, read: 0, superseded: 0, state: NOTHING_TO_REVIEW };
+    const coverage = commitCoverage(commit, claims);
+    return coverage.changed ? coverage : { ...coverage, state: NOTHING_TO_REVIEW };
+  }
+
   function originsOf(commits) {
     const origins = {};
     for (const commit of commits) {
@@ -252,7 +259,7 @@
 
   const ReviewCoverage = {
     changedLinesOf, readingClaimsIn, fileCoverage, coveredElsewhere,
-    withLinesMarked, lineMarkClaims, claimedLines, carriedOver, standingClaim, changedSince, filesChangedSince, commitLines, commitFileClaims, commitClaims, commitCoverage, readersAt, originsOf, chunksOf, chunkInHand,
+    withLinesMarked, lineMarkClaims, claimedLines, carriedOver, standingClaim, changedSince, filesChangedSince, commitLines, commitFileClaims, commitClaims, commitCoverage, commitProgress, readersAt, originsOf, chunksOf, chunkInHand,
   };
   if (typeof module === 'object' && module.exports) module.exports = ReviewCoverage;
   else root.ReviewCoverage = ReviewCoverage;
