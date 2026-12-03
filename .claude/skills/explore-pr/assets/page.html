@@ -262,6 +262,7 @@ kbd { border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4p
 .chapter-card .meta { display: grid; gap: 4px; justify-items: end; text-align: right; }
 .stop { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 18px; align-items: start; padding-block: 18px; border-top: 1px solid var(--rule); }
 .stop-note { display: grid; gap: 10px; position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--top-h) + 12px); min-width: 0; }
+.stop > .code { max-height: max(560px, var(--note-h, 0px)); }
 .fit, .why, .stop-risk, .check { display: grid; gap: 4px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--panel-2); border-radius: 0 8px 8px 0; }
 .why { border-left-color: var(--none); }
 .stop-figure, .stop-head { grid-column: 1 / -1; }
@@ -513,6 +514,7 @@ details[open] > summary { margin-bottom: 8px; }
 @media (max-width: 980px) {
   .stop, .sim-layout, .files-layout { grid-template-columns: minmax(0, 1fr); }
   .stop-note, .file-list, .nav-drawer { position: static; max-height: none; }
+  .stop > .code { max-height: 560px; }
   .file-list { max-height: 420px; }
   .nav-resizer { display: none; }
   .nav-drawer > summary { display: block; cursor: pointer; font-weight: 600; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 10px; background: var(--panel); margin-bottom: 6px; }
@@ -1932,7 +1934,12 @@ function vChapter(ch) {
     <section class="panel stack"><div class="eyebrow">Sign off this chapter</div><div class="md" style="font-size:16px">${md(ch.signOff)}</div>${ctl('chapter:' + ch.id, 'chapter', { label: `Chapter: ${ch.title}` }, { noteOpen: true })}</section>
     <div class="pager">${prev ? `<a href="#tour-${prev.id}"><span class="eyebrow">← Chapter ${i}</span><span>${markSlot('chapter:' + prev.id)}${esc(prev.title)}</span></a>` : '<span></span>'}${next ? `<a href="#tour-${next.id}" style="text-align:right"><span class="eyebrow">Chapter ${i + 2} →</span><span>${markSlot('chapter:' + next.id)}${esc(next.title)}</span></a>` : '<span></span>'}</div>`;
 }
-after.tour = () => { if (D) fillPendingSlices(); };
+const stopNotes = new ResizeObserver(entries => entries.forEach(({ target, borderBoxSize }) => target.parentElement.style.setProperty('--note-h', borderBoxSize[0].blockSize + 'px')));
+function measureStopNotes() {
+  stopNotes.disconnect();
+  $$('.stop > .stop-note').forEach(note => stopNotes.observe(note));
+}
+after.tour = () => { if (D) fillPendingSlices(); measureStopNotes(); };
 function findingsHere(ch) {
   const here = C.findings.filter(f => C.findingChapter[f.id] === ch.id || f.chapter === ch.id || (f.alsoRaisedIn || []).includes(ch.id));
   return here.map(f => {

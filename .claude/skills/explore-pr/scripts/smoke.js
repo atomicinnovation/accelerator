@@ -357,7 +357,20 @@ const LAYOUT_PROBE = `(async () => {
   const settle = (ms = 400) => new Promise(resolve => setTimeout(resolve, ms));
   location.hash = 'overview'; await settle();
   const pageScrollbarShown = innerWidth - document.documentElement.clientWidth > 0;
-  return { pageScrollbarShown };
+  const CODE_FLOOR = 560;
+  const crampedCode = [], overgrownCode = [];
+  for (const chapter of window.ExplorePR.api.content.chapters || []) {
+    location.hash = 'tour-' + chapter.id; await settle(700);
+    for (const stop of document.querySelectorAll('.stop')) {
+      const note = stop.querySelector(':scope > .stop-note'), code = stop.querySelector(':scope > .code');
+      if (!note || !code) continue;
+      const room = Math.max(CODE_FLOOR, note.getBoundingClientRect().height);
+      const height = code.getBoundingClientRect().height;
+      if (code.scrollHeight > code.clientHeight + 1 && height < room - 2) crampedCode.push(stop.id);
+      if (height > room + 2) overgrownCode.push(stop.id);
+    }
+  }
+  return { pageScrollbarShown, crampedCode, overgrownCode };
 })()`;
 
 const RESTORE_PROBE = `(async () => {
@@ -1125,7 +1138,7 @@ async function main() {
   const marks = report.marks || {};
   const marksHold = !!(marks.unfilled && !marks.unfilled.length && !marks.unmarked.length && !marks.offTheLine.length && marks.outstandingLinked && marks.railMarked);
   const layout = report.layout || {};
-  const layoutHolds = !!layout.pageScrollbarShown;
+  const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode'].every(list => (layout[list] || ['not checked']).length === 0);
   const phone = report.phone || {};
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
   report.ok = layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
