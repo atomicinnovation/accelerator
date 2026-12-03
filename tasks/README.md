@@ -522,7 +522,10 @@ which is the one way a release build slips past the feature's
 The builds go to `cli/target/release-guard`, so a binary that trusts a test
 seam never lands in `cli/target/release/`. The directory persists between
 runs, and CI caches it, so a warm run relinks only the binaries. A cold run
-costs one thin-LTO release build of the dependency graph.
+costs one thin-LTO release build of the dependency graph. The builds set
+`VERGEN_IDEMPOTENT=1`, so the launcher's build script neither watches the
+parent `.git/HEAD` nor stamps a build time, and a commit does not rebuild
+them.
 
 ### Debug builds for the test lanes
 
@@ -783,8 +786,6 @@ to compare with the baseline):
   steps for each setting are in
   [Faster local builds on macOS](../CONTRIBUTING.md#faster-local-builds-on-macos).
 - keep the IDE open on the project, so the IDE and `fsnotifier` are measured.
-- make no commit in any workspace while a run is going: the launcher's
-  `build.rs` watches the parent `.git/HEAD`.
 - record `none` first, since undoing the exemption can need a reboot.
 - run nothing heavy in any other workspace of the repository; the session lock
   covers only this one.
