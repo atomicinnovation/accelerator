@@ -257,9 +257,15 @@
 
   const chunkInHand = (unreadPerChunk, cursorAt) => (cursorAt >= 0 ? cursorAt : unreadPerChunk.findIndex(unread => unread > 0));
 
+  function percentRead({ changed, read, state }) {
+    if (!changed) return state === 'read' || state === NOTHING_TO_REVIEW ? 100 : 0;
+    if (read === changed) return 100;
+    return read ? Math.min(99, Math.max(1, Math.round(100 * read / changed))) : 0;
+  }
+
   const ReviewCoverage = {
     changedLinesOf, readingClaimsIn, fileCoverage, coveredElsewhere,
-    withLinesMarked, lineMarkClaims, claimedLines, carriedOver, standingClaim, changedSince, filesChangedSince, commitLines, commitFileClaims, commitClaims, commitCoverage, commitProgress, readersAt, originsOf, chunksOf, chunkInHand,
+    withLinesMarked, lineMarkClaims, claimedLines, carriedOver, standingClaim, changedSince, filesChangedSince, commitLines, commitFileClaims, commitClaims, commitCoverage, commitProgress, readersAt, originsOf, chunksOf, chunkInHand, percentRead,
   };
   if (typeof module === 'object' && module.exports) module.exports = ReviewCoverage;
   else root.ReviewCoverage = ReviewCoverage;

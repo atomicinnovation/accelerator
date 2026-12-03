@@ -1006,6 +1006,33 @@ const MARK_KEY_PROBE = `(async () => {
   return { file: path, firstStaysMarked, marksFirstUnreadChunk, marksInCurrentCommitFile };
 })()`;
 
+const MAP_PROBE = `(async () => {
+  const api = window.ExplorePR.api;
+  const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
+  if (!window.ExplorePR.routes().includes('map')) return { skipped: 'no attention map' };
+  location.hash = 'map'; await settle(700);
+  const unread = api.content.files.filter(f => { const cov = api.coverageOf(f.path); return cov && cov.changed >= 4 && !cov.read; })
+    .sort((a, b) => (b.add + b.del) - (a.add + a.del));
+  const file = unread.find(f => document.querySelector('.tm-tile[data-open="' + CSS.escape(f.path) + '"]'));
+  if (!file) return { skipped: 'no unread file drawn on the map' };
+  const tile = () => document.querySelector('.tm-tile[data-open="' + CSS.escape(file.path) + '"]');
+  const readCell = () => document.querySelector('[data-read-of="' + CSS.escape(file.path) + '"]');
+  const hoursLeft = () => parseFloat((document.querySelector('[data-hours-left]') || {}).textContent);
+  const hoursBefore = hoursLeft();
+  api.store.put('file:' + file.path, 'file', { status: 'ok' }, {}); await settle();
+  const readTileShown = !!tile() && tile().classList.contains('read') && tile().dataset.readShare === '100';
+  const readRowShown = !!readCell() && readCell().textContent.includes('100%');
+  const hoursFall = hoursLeft() < hoursBefore;
+  api.store.put('file:' + file.path, 'file', { status: '' }, {}); await settle();
+  const changed = window.ReviewCoverage.changedLinesOf(api.diff[file.path]);
+  const half = changed.slice(0, Math.floor(changed.length / 2)).map(line => line.side + ':' + line.line);
+  api.store.put('lines:' + file.path, 'lines', { lines: half, status: 'marked' }, {}); await settle();
+  const share = Number(tile() && tile().dataset.readShare);
+  const partTileShown = share > 0 && share < 100 && !tile().classList.contains('read');
+  api.store.put('lines:' + file.path, 'lines', { lines: [], status: '' }, {}); await settle();
+  return { file: file.path, readTileShown, readRowShown, hoursFall, partTileShown };
+})()`;
+
 const COMMIT_PROGRESS_PROBE = `(async () => {
   const api = window.ExplorePR.api;
   const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
@@ -1158,6 +1185,7 @@ async function main() {
     report.keys = await cdp.evaluate(KEYS_PROBE);
     report.markKey = await cdp.evaluate(MARK_KEY_PROBE);
     report.commitProgress = await cdp.evaluate(COMMIT_PROGRESS_PROBE);
+    report.map = await cdp.evaluate(MAP_PROBE);
     report.commitNavigator = await cdp.evaluate(COMMIT_NAVIGATOR_PROBE);
     report.references = await cdp.evaluate(REFERENCES_PROBE);
     report.evidence = await cdp.evaluate(EVIDENCE_PROBE);
@@ -1220,6 +1248,8 @@ async function main() {
   const markKeyHolds = !!markKey.skipped || !!(markKey.firstStaysMarked && markKey.marksFirstUnreadChunk && markKey.marksInCurrentCommitFile !== false);
   const commitProgress = report.commitProgress || {};
   const commitProgressHolds = !!commitProgress.skipped || !!(commitProgress.readThroughFilesLooksDone !== false && (commitProgress.nothingCountedLooksUndone || ['not checked']).length === 0);
+  const map = report.map || {};
+  const mapHolds = !!map.skipped || !!(map.readTileShown && map.readRowShown && map.hoursFall && map.partTileShown);
   const commitNavigator = report.commitNavigator || {};
   const commitNavigatorHolds = !!commitNavigator.skipped || !!(commitNavigator.onlySelectedOpen && commitNavigator.crossesCommits && commitNavigator.verdictScoped !== false && commitNavigator.chevronOpensWithoutSelecting && commitNavigator.wholeShowsAll && commitNavigator.oneShowsOne && commitNavigator.longLinesCut !== false);
   const touch = report.touch || {};
@@ -1241,7 +1271,7 @@ async function main() {
   const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode', 'needlessScrolls'].every(list => (layout[list] || ['not checked']).length === 0);
   const phone = report.phone || {};
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
-  report.ok = commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = mapHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;
