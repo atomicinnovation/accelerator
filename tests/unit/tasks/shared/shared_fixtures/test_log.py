@@ -35,6 +35,7 @@ TREE = Path("/tmp/accelerator-shared-fixtures-501/run/matrix")
 CLASSIFY = "vcs-adapters::classify"
 GOLDENS = "accelerator-vcs::status_log_goldens"
 MATRIX_CONSUMERS = (
+    "accelerator::version_stamp",
     "vcs-adapters::classify",
     "vcs-adapters::queries",
     "vcs-adapters::scrub",
@@ -486,7 +487,10 @@ class TestProblems:
     ):
         log = _log(
             tmp_path,
-            [_shared_build(), *(_adoption(b) for b in MATRIX_CONSUMERS[1:])],
+            [
+                _shared_build(),
+                *(_adoption(b) for b in MATRIX_CONSUMERS if b != CLASSIFY),
+            ],
         )
 
         assert log.problems(_finished()) == [
@@ -544,7 +548,7 @@ class TestProblems:
             [
                 _shared_build(),
                 _copy(CLASSIFY, family="matrix"),
-                *(_adoption(b) for b in MATRIX_CONSUMERS[1:]),
+                *(_adoption(b) for b in MATRIX_CONSUMERS if b != CLASSIFY),
             ],
         )
 
