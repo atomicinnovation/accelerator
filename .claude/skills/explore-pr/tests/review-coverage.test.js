@@ -396,3 +396,20 @@ test('with no cursor and every line read, no chunk is in hand', () => {
   assert.equal(ReviewCoverage.chunkInHand([0, 0], -1), -1);
   assert.equal(ReviewCoverage.chunkInHand([], -1), -1);
 });
+
+test('the share of a file read is a whole percentage that says 100 only when every line is read', () => {
+  assert.equal(ReviewCoverage.percentRead({ changed: 1000, read: 997 }), 99);
+  assert.equal(ReviewCoverage.percentRead({ changed: 1000, read: 1000 }), 100);
+  assert.equal(ReviewCoverage.percentRead({ changed: 4, read: 1 }), 25);
+});
+
+test('the share of a file read says 0 only when no line is read', () => {
+  assert.equal(ReviewCoverage.percentRead({ changed: 1000, read: 1 }), 1);
+  assert.equal(ReviewCoverage.percentRead({ changed: 1000, read: 0 }), 0);
+});
+
+test('a file with no changed lines is all read once its state says so', () => {
+  assert.equal(ReviewCoverage.percentRead({ changed: 0, read: 0, state: 'read' }), 100);
+  assert.equal(ReviewCoverage.percentRead({ changed: 0, read: 0, state: 'nothing' }), 100);
+  assert.equal(ReviewCoverage.percentRead({ changed: 0, read: 0, state: 'unread' }), 0);
+});
