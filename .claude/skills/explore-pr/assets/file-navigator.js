@@ -6,11 +6,13 @@
   const RISKS = ['high', 'medium', 'low', 'skim'];
   const CHANGES = ['added', 'modified', 'deleted', 'renamed'];
   const OUTSIDE_THE_TOUR = 'Not in the tour';
+  const NOTHING_TO_REVIEW = 'nothing';
 
   const riskOf = entry => entry.risk || 'skim';
   function progressOf(entry) {
     const { changed, state } = entry.coverage || {};
     if (changed) return state;
+    if (state === NOTHING_TO_REVIEW) return 'read';
     return entry.verdict ? 'read' : 'unread';
   }
   const VALUES_OF = {

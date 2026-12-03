@@ -769,7 +769,10 @@ without a verdict of its own. In **By commit**, each line a commit changes is tr
 it is the same line there as in All files and the tour. A line a later commit
 rewrites or removes, a line removed after an earlier commit added it, and a
 change a later commit restores are **superseded**: they can be read and
-marked, but are not counted. `assets/review-coverage.js` is the model; **Your
+marked, but are not counted. A commit, or a file in one, is read once every
+line it counts is read, by whatever verdict or mark; one that counts no line,
+a merge or a commit whose every line was superseded, has nothing to review and
+shows as done. `assets/review-coverage.js` is the model; **Your
 notes** ends with the lines still to read.
 
 ### When the head moves
