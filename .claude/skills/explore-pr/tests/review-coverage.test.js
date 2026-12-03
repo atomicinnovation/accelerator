@@ -357,3 +357,17 @@ test('a verdict on one file in a commit leaves the commit’s other files unread
   assert.equal(coverage.read, 2);
   assert.equal(coverage.changed, 3);
 });
+
+test('the chunk in hand is the one the cursor is on, read or not', () => {
+  assert.equal(ReviewCoverage.chunkInHand([0, 3, 2], 0), 0);
+  assert.equal(ReviewCoverage.chunkInHand([0, 3, 2], 2), 2);
+});
+
+test('with no cursor, the chunk in hand is the first with a line still to read', () => {
+  assert.equal(ReviewCoverage.chunkInHand([0, 0, 2, 4], -1), 2);
+});
+
+test('with no cursor and every line read, no chunk is in hand', () => {
+  assert.equal(ReviewCoverage.chunkInHand([0, 0], -1), -1);
+  assert.equal(ReviewCoverage.chunkInHand([], -1), -1);
+});
