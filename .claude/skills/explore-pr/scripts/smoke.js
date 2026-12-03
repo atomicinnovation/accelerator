@@ -353,6 +353,13 @@ const PEEK_PROBE = `(async () => {
   return { opensInPlace, popoverInView, markFollows, escapeCloses, outsideCloses };
 })()`;
 
+const LAYOUT_PROBE = `(async () => {
+  const settle = (ms = 400) => new Promise(resolve => setTimeout(resolve, ms));
+  location.hash = 'overview'; await settle();
+  const pageScrollbarShown = innerWidth - document.documentElement.clientWidth > 0;
+  return { pageScrollbarShown };
+})()`;
+
 const RESTORE_PROBE = `(async () => {
   const settle = (ms = 300) => new Promise(resolve => setTimeout(resolve, ms));
   const routes = window.ExplorePR.routes();
@@ -1055,6 +1062,7 @@ async function main() {
     report.peek = await cdp.evaluate(PEEK_PROBE);
     report.restore = await cdp.evaluate(RESTORE_PROBE);
     report.marks = await cdp.evaluate(MARKS_PROBE);
+    report.layout = await cdp.evaluate(LAYOUT_PROBE);
     await viewport(400);
     for (const route of routes) {
       await cdp.evaluate(`location.hash = ${JSON.stringify(route)}`);
@@ -1116,9 +1124,11 @@ async function main() {
   const restoreHolds = !!restore.skipped || !!(restore.left && restore.landsWhereItLeads && restore.restores && restore.newViewAtTop);
   const marks = report.marks || {};
   const marksHold = !!(marks.unfilled && !marks.unfilled.length && !marks.unmarked.length && !marks.offTheLine.length && marks.outstandingLinked && marks.railMarked);
+  const layout = report.layout || {};
+  const layoutHolds = !!layout.pageScrollbarShown;
   const phone = report.phone || {};
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
-  report.ok = peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;
