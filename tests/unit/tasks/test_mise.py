@@ -465,6 +465,17 @@ def test_the_vitest_suite_waits_out_the_rust_compiling_unit_lanes(mise):
     )
 
 
+@pytest.mark.parametrize(
+    "task", ["build:frontend:stub", "types:frontend:check"]
+)
+def test_a_task_sharing_the_frontend_builds_files_waits_for_it(mise, task):
+    assert "build:frontend" in mise["tasks"][task].get("wait_for", []), (
+        f"{task} reads or writes files build:frontend writes; alongside "
+        f"it, a stub can replace the real index.html and stay fresh, or a "
+        f"type-check repeats the build's tsc -b"
+    )
+
+
 _FILTER_FLAG = re.compile(
     r'flag "--filter <(?P<value>[a-z]+)>" help="(?P<help>[^"]*)"'
 )

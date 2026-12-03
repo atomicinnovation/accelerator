@@ -31,9 +31,11 @@ def visualiser(context: Context, filter_: str | None = None) -> None:
       1. `--no-default-features --features dev-frontend` — covers
          `path_normalisation_tests` and `dev_frontend_tests`. Does not
          require the SPA to be built.
-      2. default features (embed-dist) — covers `path_normalisation_tests`
-         and `embed_tests`. Requires `frontend/dist/index.html` because
-         rust-embed reads the folder at compile time; when invoked via
+      2. default features (embed-dist) — covers `path_normalisation_tests`,
+         `embed_tests` and `frontend_embed_tests`. rust-embed reads
+         `frontend/dist/` at compile time, and `frontend_embed_tests`
+         checks the real embed, so this pass needs a real `build:frontend`,
+         not only the stub's `dist/index.html`; when invoked via
          `mise run test:unit:visualiser`, `build:frontend` runs first.
     """
     run_libtest_lane(

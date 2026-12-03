@@ -55,6 +55,9 @@ const apiPort = resolveApiPort();
 
 export default defineConfig({
   plugins: [bootThemePlugin(), react()],
+  build: {
+    manifest: true,
+  },
   server: {
     proxy: {
       "/api": {

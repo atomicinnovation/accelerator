@@ -739,17 +739,20 @@ so three paths read as "a, b and c".
 
 #### Automated Verification:
 
-- [ ] Each new or changed test fails before its change and passes after
+- [x] Each new or changed test fails before its change and passes after
       it, apart from the guards and the help test, as section 6 says:
       `mise run test:unit:tasks --filter "frontend_build or vite_writes or waits_for"`,
       `mise run test:unit:visualiser --filter vite_build_manifest`,
       `mise run test:unit:tasks --filter "cache_state or deletes or isolate_with_cold or being_deleted or unremoved_trash or cold_preflight"`
-- [ ] The phase 1 guard passes for the new `sources`:
+- [x] The phase 1 guard passes for the new `sources`:
       `mise run test:unit:tasks --filter every_task_source_pattern`
-- [ ] Rust checks pass: `mise run cli:check` and `mise run server:check`
-- [ ] Build-system checks pass: `mise run build-system:check`
-- [ ] Frontend checks pass: `mise run frontend:check`
-- [ ] The full run passes: `mise run`
+- [x] Rust checks pass: `mise run cli:check` and `mise run server:check`
+      Checked with the aggregate `mise run check`, which runs both.
+- [x] Build-system checks pass: `mise run build-system:check`
+      Checked with the aggregate `mise run check`.
+- [x] Frontend checks pass: `mise run frontend:check`
+      Checked with the aggregate `mise run check`.
+- [x] The full run passes: `mise run`
 
 #### Manual Verification:
 

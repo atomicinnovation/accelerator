@@ -19,7 +19,11 @@ from tasks.shared.build_measurement.cache_states import BuildCacheState
             BuildCacheState.COLD,
             False,
             (),
-            (Path("cli/target"), Path("cli/visualiser/frontend/node_modules")),
+            (
+                Path("cli/target"),
+                Path("cli/visualiser/frontend/node_modules"),
+                Path("cli/visualiser/frontend/dist"),
+            ),
         ),
     ],
 )
