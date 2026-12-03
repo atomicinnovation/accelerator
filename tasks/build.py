@@ -591,22 +591,29 @@ def vendor_shim_marker_digest(root: Path = REPO_ROOT) -> str:
     return hasher.hexdigest()
 
 
-def assert_staged_launcher_versions(version: str) -> None:
-    """Confirm each staged launcher embeds the release version.
+def assert_staged_launchers_built_from(version: str, *, commit: str) -> None:
+    """Confirm each staged launcher embeds the release version and commit.
 
     The launcher bakes `CARGO_PKG_VERSION` in as the manifest anti-rollback
     check, so a stale cross-compile would later reject its own manifest. The
-    three foreign-arch launchers cannot be executed on the host runner, so the
-    version string is grepped out of the binary bytes rather than read via
-    `--version`.
+    commit shows the launcher's build script last ran at the HEAD current at
+    this check, so a cross-compile left over from an earlier commit is
+    refused too. The three foreign-arch launchers cannot be executed on the
+    host runner, so both strings are grepped out of the binary bytes rather
+    than read via `version`.
     """
-    needle = version.encode()
     for _triple, platform in TARGETS:
         binary = cli_binary_path("accelerator", platform)
-        if needle not in binary.read_bytes():
+        contents = binary.read_bytes()
+        if version.encode() not in contents:
             raise RuntimeError(
                 f"staged launcher {binary.name} does not embed the release "
                 f"version {version}"
+            )
+        if commit.encode() not in contents:
+            raise RuntimeError(
+                f"staged launcher {binary.name} does not embed the commit "
+                f"{commit}"
             )
 
 
