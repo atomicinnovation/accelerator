@@ -885,7 +885,8 @@ const KEYS_PROBE = `(async () => {
   choose('groupBy', 'tree'); await settle();
   const treeRow = document.querySelector('#nav-tree .fl-item[tabindex="0"]');
   treeRow.focus();
-  press('ArrowDown', treeRow); await settle();
+  const lastRow = [...document.querySelectorAll('#nav-tree .fl-item')].pop() === treeRow;
+  press(lastRow ? 'ArrowUp' : 'ArrowDown', treeRow); await settle();
   const arrowMoves = document.activeElement !== treeRow && document.activeElement.classList.contains('fl-item');
   const folder = document.querySelector('#nav-tree .nav-folder[aria-expanded="true"]');
   folder.focus();
