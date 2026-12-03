@@ -27,6 +27,8 @@ _LOOPBACK_SEAMED_NAMES = [binary.name for binary in _LOOPBACK_SEAMED]
 # lands where another task measures or runs release binaries.
 _RELEASE_GUARD_TARGET_DIR = CLI_DIR / "target" / "release-guard"
 
+_ENV_WITHOUT_GIT_HEAD_WATCH = {"VERGEN_IDEMPOTENT": "1"}
+
 
 def _build_release(*, with_test_loopback: bool, destination: Path) -> Path:
     destination.mkdir()
@@ -56,6 +58,7 @@ def _build_release(*, with_test_loopback: bool, destination: Path) -> Path:
         check=True,
         env={
             **os.environ,
+            **_ENV_WITHOUT_GIT_HEAD_WATCH,
             "CARGO_TARGET_DIR": str(_RELEASE_GUARD_TARGET_DIR),
             # A release build that turns debug assertions back on slips past
             # the feature's compile_error!, leaving the byte scan as the only
@@ -131,6 +134,7 @@ def guarded_release_check() -> subprocess.CompletedProcess[str]:
         check=False,
         env={
             **os.environ,
+            **_ENV_WITHOUT_GIT_HEAD_WATCH,
             "CARGO_TARGET_DIR": str(_RELEASE_GUARD_TARGET_DIR),
             "CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS": "false",
         },

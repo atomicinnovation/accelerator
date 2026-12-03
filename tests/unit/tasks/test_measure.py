@@ -1368,11 +1368,11 @@ class TestMeasureNamespaceDocs:
             "`devtools`",
             "`devtools+ide-exclusion`",
             "keep the IDE open",
-            "make no commit",
             "retake on any fetch failure",
             "nothing heavy in any other workspace",
         ):
             assert required in rules, required
+        assert "make no commit" not in rules
 
     def test_it_states_every_prerequisite_a_run_needs(self):
         text = README.read_text()
