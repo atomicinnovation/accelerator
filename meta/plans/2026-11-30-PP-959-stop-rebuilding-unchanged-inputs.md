@@ -374,29 +374,31 @@ outputs = ["cli/visualiser/frontend/node_modules/.package-lock.json"]
 
 #### Automated Verification:
 
-- [ ] The new tests fail before the change and pass after it, apart from
+- [x] The new tests fail before the change and pass after it, apart from
       the self-invalidation guard:
       `mise run test:unit:tasks --filter frontend_install`
-- [ ] Build-system checks pass: `mise run build-system:check`
-- [ ] The full run passes: `mise run`
+- [x] Build-system checks pass: `mise run build-system:check`
+- [x] The full run passes: `mise run`
 
 #### Manual Verification:
 
 These are the work item's B4 acceptance criteria.
 
-- [ ] After a completed `mise run`, place a sentinel file in
+- [x] After a completed `mise run`, place a sentinel file in
       `cli/visualiser/frontend/node_modules/.tmp/`. Run `mise run` again.
       `deps:install:node` prints `sources up-to-date, skipping`, and the
       sentinel still exists.
-- [ ] Bump one dependency with
+- [x] Bump one dependency with
       `npm --prefix cli/visualiser/frontend install <name>@<version> --package-lock-only`.
       Run `mise run`. `deps:install:node` is not skipped.
       `node_modules/.package-lock.json` is newer than `package-lock.json`.
       The version in `node_modules/<name>/package.json` equals the version
       in `package-lock.json`. Revert the bump afterwards.
-- [ ] Change only `package.json`'s `description`. Run `mise run`.
+      Checked with `mise run deps:install:node`, not the full `mise run`.
+- [x] Change only `package.json`'s `description`. Run `mise run`.
       `deps:install:node` is not skipped. Revert afterwards.
-- [ ] Delete `cli/visualiser/frontend/node_modules`. Run `mise run`.
+      Checked with `mise run deps:install:node`, not the full `mise run`.
+- [x] Delete `cli/visualiser/frontend/node_modules`. Run `mise run`.
       `deps:install:node` is not skipped, and
       `node_modules/.package-lock.json` exists afterwards.
 

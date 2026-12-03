@@ -84,6 +84,11 @@ run = "invoke deps.install-public-api"
 [tasks."deps:install:node"]
 description = "Install Node.js dependencies for the visualiser frontend"
 run = "invoke deps.install-node"
+sources = [
+  "cli/visualiser/frontend/package.json",
+  "cli/visualiser/frontend/package-lock.json",
+]
+outputs = ["cli/visualiser/frontend/node_modules/.package-lock.json"]
 
 [tasks."deps:install:cargo-about"]
 description = "Provision the pinned cargo-about (built from source on stable; its 0.9.x release binaries omit x86_64-apple-darwin, so a ubi pin would break mise install on the Intel-mac leg)"
