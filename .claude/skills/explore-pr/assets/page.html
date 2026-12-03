@@ -356,7 +356,10 @@ details[open] > summary { margin-bottom: 8px; }
 .tm-group-label { position: absolute; left: 6px; top: 3px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tm-tile { position: absolute; border-radius: 3px; overflow: hidden; cursor: pointer; padding: 3px 5px; font-size: 11px; line-height: 1.25; border: 0; text-align: left; font-family: var(--f-mono); }
 .tm-tile:hover, .tm-tile:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; z-index: 2; }
-.tm-tile span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-tile span { position: relative; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--panel); opacity: .55; pointer-events: none; }
+.tm-tile.read .tm-fill { opacity: .7; }
+.tm-tile.read { color: var(--ink); }
 .r-high { background: var(--risk-high); color: var(--risk-high-ink); }
 .r-medium { background: var(--risk-med); color: var(--risk-med-ink); }
 .r-low { background: var(--risk-low); color: var(--risk-low-ink); }
@@ -821,6 +824,7 @@ function onStateChange() {
   renderMeters();
   if (currentRoute === 'notes') refreshNotes();
   if (currentRoute === 'readiness') refreshReadiness();
+  if (currentRoute === 'map') refreshMap();
 }
 
 function renderBanner() {
@@ -1788,6 +1792,24 @@ const chapterOptions = extra => [['', 'any'], ...extra, ...C.chapters.map(c => [
 /* Attention map */
 let mapSize = 'all';
 function riskOf(f) { return f.risk || 'skim'; }
+const REVIEW_RATE = { high: 200, medium: 400, low: 1000, skim: 5000 };
+function hoursFor(f) {
+  const total = f.add + f.del, inlineTests = f.layer === 'prod' ? Math.min(total, f.testLines || 0) : 0;
+  return (total - inlineTests) / REVIEW_RATE[riskOf(f)] + inlineTests / REVIEW_RATE.low;
+}
+const hoursLeft = () => C.files.reduce((sum, f) => { const cov = coverageOf(f.path); return sum + hoursFor(f) * (1 - (cov ? shareRead(cov) : 0)); }, 0);
+const percentReadOf = path => { const cov = coverageOf(path); return cov ? ReviewCoverage.percentRead(cov) : 0; };
+function readText(path) {
+  const cov = coverageOf(path);
+  if (!cov) return '—';
+  return cov.changed ? `${fmt(cov.read)}/${fmt(cov.changed)} · ${ReviewCoverage.percentRead(cov)}%` : `${ReviewCoverage.percentRead(cov)}%`;
+}
+function refreshMap() {
+  drawTreemap();
+  $$('[data-read-of]').forEach(cell => { cell.textContent = readText(cell.dataset.readOf); });
+  const left = $('[data-hours-left]');
+  if (left) left.textContent = hoursLeft().toFixed(1);
+}
 const RISKS = [['high', 'High: destroys or rewrites data, decides trust or access, or sits on a hot path'], ['medium', 'Medium: wiring or logic a bug could hide in'], ['low', 'Low: tests and support code'], ['skim', 'Skim: docs, lockfiles, records']];
 function vMap() {
   const tiers = {};
@@ -1800,22 +1822,22 @@ function vMap() {
     tiers[r].files++;
   });
   const all = C.files.reduce((s, f) => s + f.add + f.del, 0);
-  const rate = { high: 200, medium: 400, low: 1000, skim: 5000 };
+  const rate = REVIEW_RATE;
   const hours = Object.fromEntries(RISKS.map(([r]) => [r, tiers[r].lines / rate[r]]));
   const totalH = Object.values(hours).reduce((a, b) => a + b, 0);
   return `<div class="view-head"><div class="eyebrow">Attention map</div><h1>Where the review time should go</h1>
-    <p class="lede">Area is changed lines; shade is review risk, set per file by the code-reading pass. ${fmt(tiers.high.lines)} of ${fmt(all)} changed lines are high-risk production code, in ${plural(tiers.high.files, 'file')}. Inline <code>#[cfg(test)]</code> modules count as tests in the bar below.</p></div>
+    <p class="lede">Area is changed lines; shade is review risk, set per file by the code-reading pass; a pale band rises from the foot of each tile as its lines are read, and a ticked tile is read in full. ${fmt(tiers.high.lines)} of ${fmt(all)} changed lines are high-risk production code, in ${plural(tiers.high.files, 'file')}. Inline <code>#[cfg(test)]</code> modules count as tests in the bar below.</p></div>
     <section class="section">
       <div class="budget" role="img" aria-label="Changed lines by risk tier">${RISKS.map(([r]) => tiers[r].lines ? `<div class="r-${r}" style="flex:${tiers[r].lines}" title="${r}: ${fmt(tiers[r].lines)} lines">${r} ${fmt(tiers[r].lines)}</div>` : '').join('')}</div>
       <div class="legend">${RISKS.map(([r, l]) => `<span><span class="sw r-${r}"></span>${esc(l)}</span>`).join('')}</div>
-      <p class="small muted">At ${rate.high} lines an hour for high-risk code, ${rate.medium} for medium, ${rate.low} for low and ${fmt(rate.skim)} for skimming, a full pass is about ${totalH.toFixed(1)} hours, ${(100 * (hours.high + hours.medium) / totalH).toFixed(0)}% of it on high and medium files. The rates are a planning device, not a measurement.</p>
+      <p class="small muted">At ${rate.high} lines an hour for high-risk code, ${rate.medium} for medium, ${rate.low} for low and ${fmt(rate.skim)} for skimming, a full pass is about ${totalH.toFixed(1)} hours, ${(100 * (hours.high + hours.medium) / totalH).toFixed(0)}% of it on high and medium files; <strong><span data-hours-left>${hoursLeft().toFixed(1)}</span> hours</strong> of it are still to read. The rates are a planning device, not a measurement.</p>
     </section>
     <section class="section">
       <div class="row"><div class="seg" role="group" aria-label="Tile size"><button type="button" class="t-info" data-size="all" aria-pressed="${mapSize === 'all'}">All changed lines</button><button type="button" class="t-info" data-size="prod" aria-pressed="${mapSize === 'prod'}">Production lines only</button></div><span class="small muted">Select a tile to open the file.</span></div>
       <div class="tm-wrap" id="tm"></div>
     </section>
-    <section class="section"><h2>As a table</h2><div class="table-wrap"><table class="data small"><thead><tr><th>Risk</th><th>File</th><th>Added</th><th>Removed</th><th>Chapter</th><th>What changed</th></tr></thead><tbody>
-      ${[...C.files].sort((a, b) => RISKS.findIndex(r => r[0] === riskOf(a)) - RISKS.findIndex(r => r[0] === riskOf(b)) || (b.add + b.del) - (a.add + a.del)).map(f => `<tr><td><span class="chip c-${riskOf(f) === 'skim' ? 'suggestion' : riskOf(f)}">${riskOf(f)}</span></td><td>${locBtn(f.path)}</td><td class="tnum">+${fmt(f.add)}</td><td class="tnum">−${fmt(f.del)}</td><td>${CH[f.chapter] ? `<a href="#tour-${f.chapter}">${esc(CH[f.chapter].title)}</a>` : '<span class="muted">context</span>'}</td><td>${md(f.summary, true)}</td></tr>`).join('')}
+    <section class="section"><h2>As a table</h2><div class="table-wrap"><table class="data small"><thead><tr><th>Risk</th><th>File</th><th>Added</th><th>Removed</th><th>Read</th><th>Chapter</th><th>What changed</th></tr></thead><tbody>
+      ${[...C.files].sort((a, b) => RISKS.findIndex(r => r[0] === riskOf(a)) - RISKS.findIndex(r => r[0] === riskOf(b)) || (b.add + b.del) - (a.add + a.del)).map(f => `<tr><td><span class="chip c-${riskOf(f) === 'skim' ? 'suggestion' : riskOf(f)}">${riskOf(f)}</span></td><td>${locBtn(f.path)}</td><td class="tnum">+${fmt(f.add)}</td><td class="tnum">−${fmt(f.del)}</td><td class="tnum" data-read-of="${esc(f.path)}">${readText(f.path)}</td><td>${CH[f.chapter] ? `<a href="#tour-${f.chapter}">${esc(CH[f.chapter].title)}</a>` : '<span class="muted">context</span>'}</td><td>${md(f.summary, true)}</td></tr>`).join('')}
     </tbody></table></div></section>`;
 }
 after.map = () => {
@@ -1857,9 +1879,9 @@ function drawTreemap() {
     html += `<div class="tm-group" style="left:${g.x}px;top:${g.y}px;width:${g.w}px;height:${g.h}px">${head > 4 ? `<div class="tm-group-label">${esc(g.label)} · ${fmt(g.v)}</div>` : ''}</div>`;
     const tiles = squarify(g.files.map(f => ({ f, v: val(f) })), { x: g.x + pad, y: g.y + head, w: g.w - pad * 2, h: g.h - head - pad });
     tiles.forEach(t => {
-      const f = t.f, w = Math.max(0, t.w - 2), h = Math.max(0, t.h - 2);
-      const lbl = w > 46 && h > 16 ? `<span>${esc(base(f.path))}</span>${h > 32 ? `<span style="opacity:.8">${fmt(val(f))}</span>` : ''}` : '';
-      html += `<button type="button" class="tm-tile r-${riskOf(f)}" style="left:${t.x + 1}px;top:${t.y + 1}px;width:${w}px;height:${h}px" data-open="${esc(f.path)}" data-tip="${esc(f.path)}" aria-label="${esc(f.path)}, ${riskOf(f)} risk, ${val(f)} lines">${lbl}</button>`;
+      const f = t.f, w = Math.max(0, t.w - 2), h = Math.max(0, t.h - 2), read = percentReadOf(f.path);
+      const lbl = w > 46 && h > 16 ? `<span>${read === 100 ? '✓ ' : ''}${esc(base(f.path))}</span>${h > 32 ? `<span style="opacity:.8">${fmt(val(f))}${read === 100 ? ' · read' : read ? ` · ${read}% read` : ''}</span>` : ''}` : '';
+      html += `<button type="button" class="tm-tile r-${riskOf(f)}${read === 100 ? ' read' : ''}" style="left:${t.x + 1}px;top:${t.y + 1}px;width:${w}px;height:${h}px" data-open="${esc(f.path)}" data-tip="${esc(f.path)}" data-read-share="${read}" aria-label="${esc(f.path)}, ${riskOf(f)} risk, ${val(f)} lines, ${read}% read"><i class="tm-fill" style="height:${read}%"></i>${lbl}</button>`;
     });
   });
   el.innerHTML = html;
@@ -1872,7 +1894,7 @@ document.addEventListener('pointermove', e => {
   if (!t) { tip.hidden = true; return; }
   const f = FILE[t.dataset.tip];
   if (!f) { tip.hidden = true; return; }
-  tip.innerHTML = `<div class="mono small" style="font-weight:600;overflow-wrap:anywhere">${esc(f.path)}</div><div class="row small"><span class="chip c-${riskOf(f) === 'skim' ? 'suggestion' : riskOf(f)}">${riskOf(f)}</span><span class="tnum">+${fmt(f.add)} −${fmt(f.del)}</span>${f.layer === 'prod' && f.testLines ? `<span class="muted tnum">${fmt(f.prodLines)} prod · ${fmt(f.testLines)} inline tests</span>` : ''}</div><div class="small">${md(f.summary, true)}</div>${CH[f.chapter] ? `<div class="small muted">Chapter: ${esc(CH[f.chapter].title)}</div>` : ''}`;
+  tip.innerHTML = `<div class="mono small" style="font-weight:600;overflow-wrap:anywhere">${esc(f.path)}</div><div class="row small"><span class="chip c-${riskOf(f) === 'skim' ? 'suggestion' : riskOf(f)}">${riskOf(f)}</span><span class="tnum">+${fmt(f.add)} −${fmt(f.del)}</span>${f.layer === 'prod' && f.testLines ? `<span class="muted tnum">${fmt(f.prodLines)} prod · ${fmt(f.testLines)} inline tests</span>` : ''}</div><div class="small">${md(f.summary, true)}</div><div class="small">Read: ${readText(f.path)}</div>${CH[f.chapter] ? `<div class="small muted">Chapter: ${esc(CH[f.chapter].title)}</div>` : ''}`;
   tip.hidden = false;
   const x = Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth - 12), y = Math.min(e.clientY + 14, window.innerHeight - tip.offsetHeight - 12);
   tip.style.left = x + 'px'; tip.style.top = y + 'px';
