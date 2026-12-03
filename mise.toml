@@ -213,6 +213,16 @@ run = "invoke dev.frontend"
 description = "Build the visualiser frontend (Vite production build into dist/)"
 depends = ["deps:install:node"]
 run = "invoke build.frontend"
+sources = [
+  "cli/visualiser/frontend/src/**/*",
+  "cli/visualiser/frontend/public/**/*",
+  "cli/visualiser/frontend/index.html",
+  "cli/visualiser/frontend/vite.config.ts",
+  "cli/visualiser/frontend/tsconfig*.json",
+  "cli/visualiser/frontend/package.json",
+  "cli/visualiser/frontend/package-lock.json",
+]
+outputs = ["cli/visualiser/frontend/dist/.vite/manifest.json"]
 
 [tasks."build:server:dev"]
 description = "Build the visualiser server binary with the dev-frontend feature"
@@ -759,6 +769,7 @@ run = "invoke format.cli.fix"
 [tasks."build:frontend:stub"]
 description = "Write a placeholder frontend/dist/index.html if absent (satisfies embed-dist build.rs for lint-only compiles; not a real build; real build:frontend overwrites it)"
 run = "invoke build.frontend-stub"
+wait_for = ["build:frontend"]
 
 [tasks."lint:server:check"]
 description = "Lint Rust with clippy, two feature passes, -D warnings (gated on a dist stub, not a full SPA build; still two cold compiles — slow on a cold cache)"
@@ -881,6 +892,7 @@ run = "invoke lint.frontend.fix"
 description = "Type-check the frontend with tsc (tsc -b --noEmit)"
 depends = ["deps:install:node"]
 run = "invoke types.frontend.check"
+wait_for = ["build:frontend"]
 
 [tasks."frontend:check"]
 description = "Run all frontend format, lint, and type checks (Biome + tsc)"

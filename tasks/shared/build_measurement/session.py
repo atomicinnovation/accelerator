@@ -177,6 +177,11 @@ def measure_build(settings: BuildSettings, ports: BuildPorts) -> SessionOutcome:
         return _Session(settings, ports, graph).run()
 
 
+def _listed(paths: Sequence[Path]) -> str:
+    *others, last = (str(path) for path in paths)
+    return f"{', '.join(others)} and {last}" if others else last
+
+
 def _run_hostname(host: HostDescription, ports: BuildPorts) -> str:
     return (
         host.hostname
@@ -421,9 +426,7 @@ class _Session:
         unremoved = self.unremoved
         if unremoved is None or run.number == self.settings.runs:
             return
-        deletions = " and ".join(
-            str(path) for path in self.settings.cache_state.deletions
-        )
+        deletions = _listed(self.settings.cache_state.deletions)
         raise TrashNotRemovedError(
             f"stopped before timed run {run.number + 1}: the cold trash "
             f"from timed run {run.number} could not be removed "

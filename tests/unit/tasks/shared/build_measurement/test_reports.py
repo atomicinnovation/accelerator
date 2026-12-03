@@ -378,6 +378,7 @@ class TestPreflightReport:
                     "  deletes before each timed run:",
                     "    /checkout/cli/target",
                     "    /checkout/cli/visualiser/frontend/node_modules",
+                    "    /checkout/cli/visualiser/frontend/dist",
                 ],
             ),
         ],

@@ -20,6 +20,7 @@ from tests.unit.tasks.shared.build_measurement.doubles import FakeSession
 KERNEL = "cli/kernel/src/lib.rs"
 TARGET = "cli/target"
 FRONTEND_MODULES = "cli/visualiser/frontend/node_modules"
+FRONTEND_DIST = "cli/visualiser/frontend/dist"
 DOCS_MODULES = "docs-site/node_modules"
 
 
@@ -35,6 +36,7 @@ def _checkout(root):
     _sentinel(root, TARGET, "debug/accelerator", b"x" * 100)
     _sentinel(root, TARGET)
     _sentinel(root, FRONTEND_MODULES, "react/index.js")
+    _sentinel(root, FRONTEND_DIST, "index.html")
     _sentinel(root, DOCS_MODULES, "astro/index.js")
 
 
@@ -170,7 +172,7 @@ class TestPreparation:
         assert kernel.stat().st_mtime == 0
         assert (tmp_path / TARGET / "debug/accelerator").exists()
 
-    def test_cold_deletes_the_target_and_frontend_node_modules(
+    def test_cold_deletes_the_target_and_the_frontend_install_and_build(
         self, tmp_path, run_directory
     ):
         trash = run_directory / "cold-trash-1"
@@ -179,6 +181,7 @@ class TestPreparation:
         assert workspace.remove_trash(trash) is None
         assert not (tmp_path / TARGET).exists()
         assert not (tmp_path / FRONTEND_MODULES).exists()
+        assert not (tmp_path / FRONTEND_DIST).exists()
         assert (tmp_path / DOCS_MODULES / "astro/index.js").exists()
         assert not trash.exists()
 
@@ -368,6 +371,7 @@ class Observation:
     kernel_bytes: bytes
     target_built: bool
     frontend_installed: bool
+    frontend_built: bool
     docs_installed: bool
 
 
@@ -387,11 +391,13 @@ class ObservedBuild:
             kernel_bytes=kernel.read_bytes(),
             target_built=(root / TARGET / "sentinel").exists(),
             frontend_installed=(root / FRONTEND_MODULES).exists(),
+            frontend_built=(root / FRONTEND_DIST).exists(),
             docs_installed=(root / DOCS_MODULES / "astro/index.js").exists(),
         )
         os.utime(kernel, (0, 0))
         _sentinel(root, TARGET)
         _sentinel(root, FRONTEND_MODULES, "react/index.js")
+        _sentinel(root, FRONTEND_DIST, "index.html")
         if log.name in self.during:
             self.during[log.name](root)
 
@@ -429,7 +435,7 @@ class TestObservedSessions:
         measure()
         assert session.build.calls[0][1].name == "priming.log"
 
-    def test_cold_deletes_the_target_and_frontend_node_modules_before_each_run(
+    def test_cold_deletes_the_target_and_the_frontend_install_and_build(
         self, tmp_path
     ):
         _, observed, measure = _observed_session(tmp_path, state="cold")
@@ -437,6 +443,7 @@ class TestObservedSessions:
         for log in ("run-1.log", "run-2.log"):
             assert not observed.seen[log].target_built
             assert not observed.seen[log].frontend_installed
+            assert not observed.seen[log].frontend_built
 
     def test_a_cold_session_leaves_no_trash_behind(self, tmp_path):
         _, _, measure = _observed_session(tmp_path, state="cold")

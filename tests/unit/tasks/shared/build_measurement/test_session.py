@@ -530,10 +530,11 @@ class TestCacheStates:
         progress = session.progress
         start = progress.index("timed run 1/1")
         assert "priming skipped (cold)" in progress[:start]
-        assert progress[start + 1 : start + 4] == [
+        assert progress[start + 1 : start + 5] == [
             "  deleting before this run:",
             f"    {root / 'cli/target'}",
             f"    {root / 'cli/visualiser/frontend/node_modules'}",
+            f"    {root / 'cli/visualiser/frontend/dist'}",
         ]
 
     def test_a_state_that_deletes_nothing_names_no_deletion(self, session):
@@ -561,9 +562,10 @@ class TestUnremovedTrash:
         assert str(refusal.value) == (
             "stopped before timed run 2: the cold trash from timed run 1 "
             "could not be removed ([Errno 13] Permission denied), and each "
-            "further cold run would leave another copy of cli/target and "
-            "cli/visualiser/frontend/node_modules; delete the trash listed "
-            "above once the cause is fixed"
+            "further cold run would leave another copy of cli/target, "
+            "cli/visualiser/frontend/node_modules and "
+            "cli/visualiser/frontend/dist; delete the trash listed above "
+            "once the cause is fixed"
         )
         assert [log.name for _, log in session.build.calls] == ["run-1.log"]
         assert [trash.name for _, trash in session.workspace.prepared] == [
@@ -620,6 +622,7 @@ class TestPreflightOfCacheStates:
         lines = _preflight_of(session)
         assert f"    {root / 'cli/target'}" in lines
         assert f"    {root / 'cli/visualiser/frontend/node_modules'}" in lines
+        assert f"    {root / 'cli/visualiser/frontend/dist'}" in lines
         events = session.events
         assert _index(events, "progress preflight") < events.index(
             "start cpu idle-iostat.log"
