@@ -98,6 +98,9 @@ plan review agreed:
 - A stub-only `dist/` always counts as stale.
 - When `build:frontend` runs, `build:frontend:stub` and every lane that
   depends on it start after it. So does `types:frontend:check`.
+- Only a release build of the visualiser reruns its build script when
+  `dist/` changes, so no debug or check build recompiles the visualiser
+  after a frontend build.
 - The release visualiser does not embed `.vite/manifest.json`.
   `GET /.vite/manifest.json` falls back to `index.html`, as today. The
   `dev-frontend` visualiser serves `dist/` from disk, so it still serves
@@ -735,6 +738,37 @@ so three paths read as "a, b and c".
     touching a source reruns its task, and that a `dist/` holding only
     the stub's `index.html` reruns `build:frontend`.
 
+#### 8. Watch `dist/` only in release builds (added during implementation)
+
+The first manual check found that, after a real frontend build, the clippy
+lanes re-checked `accelerator-visualiser` on every later no-change run.
+The visualiser `build.rs` re-ran because `dist/` changed. clippy then
+re-checked the lib, but rustc does not rewrite an unchanged `.rmeta`, and
+Cargo judges a check unit by that file. So the lib stayed older than the
+build script's output for good. Before this phase the build script re-ran
+on every run, which hid this.
+
+In a debug build rust-embed reads `dist/` at runtime, so its contents never
+reach the compiler. The fix moves the watch decision into
+`cli/visualiser/server/build/frontend_dist.rs`, which `build.rs` and
+`cli/visualiser/server/tests/frontend_dist_watch.rs` include through
+`#[path]`. `build.rs` emits `cargo:rerun-if-changed=../frontend/dist` only
+when Cargo's `PROFILE` is `release`, where rust-embed embeds the bytes.
+`CARGO_CFG_DEBUG_ASSERTIONS`, the signal rust-embed itself uses, is not set
+for this build script under cargo 1.90, so the profile stands in for it.
+
+The `dist/index.html` assert still runs whenever the build script runs: on
+a first build, and on a release build after `dist/` changes. A debug build
+of an already-built target no longer notices a deleted `dist/` at compile
+time. If the crate recompiles, rust-embed's derive fails on a missing
+folder. Otherwise the binary reads `dist/` at runtime and answers 404
+without an `index.html`. No lane relies on the compile-time failure. The
+lanes that need a real bundle depend on `build:frontend`, and
+`frontend_embed_tests` checks `dist/` on disk. A fresh clone still runs
+the build script, so the compile-only lanes still need
+`build:frontend:stub`. A target already stuck in the loop heals once, with
+`cargo clean -p accelerator-visualiser`.
+
 ### Success Criteria:
 
 #### Automated Verification:
@@ -746,6 +780,9 @@ so three paths read as "a, b and c".
       `mise run test:unit:tasks --filter "cache_state or deletes or isolate_with_cold or being_deleted or unremoved_trash or cold_preflight"`
 - [x] The phase 1 guard passes for the new `sources`:
       `mise run test:unit:tasks --filter every_task_source_pattern`
+- [x] The release-only `dist/` watch tests (section 8) fail before the
+      module exists and pass after it:
+      `mise run test:integration:visualiser --filter frontend`
 - [x] Rust checks pass: `mise run cli:check` and `mise run server:check`
       Checked with the aggregate `mise run check`, which runs both.
 - [x] Build-system checks pass: `mise run build-system:check`
@@ -759,27 +796,40 @@ so three paths read as "a, b and c".
 These are the work item's B3 acceptance criteria, plus one check of mise's
 state across jj workspaces.
 
-- [ ] After a `mise run` that did a real frontend build, with no changes
+- [x] After a `mise run` that did a real frontend build, with no changes
       since, run
       `CARGO_LOG=cargo::core::compiler::fingerprint=info mise run`.
       `build:frontend` is skipped. The log has no dirty reason under
       `dist/` for `accelerator-visualiser`.
-- [ ] For each `sources` entry, touch one representative file and run
+      Passed as written before section 8. Rechecked after it: following two
+      real frontend builds, a no-change run showed no dirty reason for
+      `accelerator-visualiser` in any lane but `pup:check`'s own.
+- [x] For each `sources` entry, touch one representative file and run
       `mise run`. `build:frontend` is not skipped, and
       `dist/.vite/manifest.json` is newer than the touched file. The
       fingerprint log of one such run names `dist/` for
       `accelerator-visualiser`, which shows the check can see a recompile.
-- [ ] Add a unique marker string to a rendered component under `src/`.
+      Checked with `mise run build:frontend` per entry, not the full
+      `mise run`. After section 8 only release builds watch `dist/`, so the
+      log naming `dist/` came from `mise run build:server:release`.
+- [x] Add a unique marker string to a rendered component under `src/`.
       Run `mise run`. The marker appears in a file under `dist/assets/`.
       Revert afterwards.
-- [ ] Replace `dist/` with only the stub: delete `dist/`, run
+      The marker was a `data-` attribute on `ActivityFeed`'s section, so no
+      text-matching test saw it.
+- [x] Replace `dist/` with only the stub: delete `dist/`, run
       `mise run build:frontend:stub`. Run `mise run build:frontend`. It is
       not skipped, and `dist/.vite/manifest.json` exists afterwards.
-- [ ] Run a release visualiser (`mise run build:server:release`) and
+- [x] Run a release visualiser (`mise run build:server:release`) and
       request `/.vite/manifest.json`. It returns `index.html`.
-- [ ] Complete a `mise run` in two jj workspaces of this repository. Run
+      Served with `accelerator-visualiser serve` from a scratch project; the
+      response was byte-identical to `dist/index.html`.
+- [x] Complete a `mise run` in two jj workspaces of this repository. Run
       `mise run` again in the first. `deps:install:node` and
       `build:frontend` are still skipped there.
+      The second workspace was a temporary one at this phase's last commit,
+      forgotten and deleted afterwards. Its cold `mise run` changed no
+      tracked file.
 
 ---
 
@@ -1338,7 +1388,9 @@ This is an absolute check on purpose. The old waste happened identically
 in every run: the 17 Nov record shows 2, 1 and 1 for these lanes in all
 five runs. So a check that runs agree with each other cannot see it.
 `lint:cli:check` reports its visualiser re-check under `units.checking`,
-which is why both counts are summed. `pup:check` is left out: cargo
+which is why both counts are summed. The check also relies on phase 3's
+release-only `dist/` watch: without it, the clippy lanes re-check the
+visualiser on every run after any real frontend build. `pup:check` is left out: cargo
 prints one line per package, and pup re-checks every workspace member on
 every run, so its count says nothing about `dist/`.
 
@@ -1366,6 +1418,8 @@ every run, so its count says nothing about `dist/`.
   every deleted path; and `--isolate` with cold deletes none of them.
 - `test_consumers.py` and `test_log.py`: `accelerator::version_stamp` is a
   listed matrix consumer.
+- `cli/visualiser/server/tests/frontend_dist_watch.rs`: only a release
+  build embeds the frontend, and only an embedding build watches `dist/`.
 - `assets.rs` `frontend_embed_tests`: the real embed holds `index.html` and
   `assets/` but leaves out `.vite/manifest.json`, with a precondition that
   the manifest is on disk.

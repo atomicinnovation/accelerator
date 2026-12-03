@@ -1,11 +1,11 @@
 use axum::Router;
 
 /// Relative path from this crate's manifest directory to the built frontend.
-/// Single source of truth for the dist-path literal — `build.rs` and the
-/// rust-embed `#[folder = ...]` proc-macro attribute duplicate this value
-/// because they cannot reference the constant directly (build.rs runs
-/// before the crate compiles; proc-macros require string literals). Keep
-/// all three in sync.
+/// Single source of truth for the dist-path literal — the build script's
+/// `build/frontend_dist.rs` and the rust-embed `#[folder = ...]` proc-macro
+/// attribute duplicate this value because they cannot reference the
+/// constant directly (the build script runs before the crate compiles;
+/// proc-macros require string literals). Keep all three in sync.
 pub const FRONTEND_DIST_REL: &str = "../frontend/dist";
 
 /// Resolves `FRONTEND_DIST_REL` against this crate's manifest directory.
