@@ -134,7 +134,7 @@ sources = [
   "docs-site/public/**/*",
   # docs-site/src/fonts is a symlink into the visualiser frontend, so
   # the target must be a source too or font edits leave a stale cache
-  "skills/visualisation/visualise/frontend/public/fonts/**/*",
+  "cli/visualiser/frontend/public/fonts/**/*",
   "docs-site/astro.config.mjs",
   "docs-site/package.json",
   "docs-site/package-lock.json",

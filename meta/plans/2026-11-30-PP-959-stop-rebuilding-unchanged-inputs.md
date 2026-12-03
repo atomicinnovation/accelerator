@@ -282,14 +282,14 @@ source, which the code cannot express.
 
 #### Automated Verification:
 
-- [ ] The new guard fails before the fix and passes after it:
+- [x] The new guard fails before the fix and passes after it:
       `mise run test:unit:tasks --filter every_task_source_pattern`
-- [ ] Build-system checks pass: `mise run build-system:check`
-- [ ] The full run passes: `mise run`
+- [x] Build-system checks pass: `mise run build-system:check`
+- [x] The full run passes: `mise run`
 
 #### Manual Verification:
 
-- [ ] After a warm `mise run docs:build`, touch a file under
+- [x] After a warm `mise run docs:build`, touch a file under
       `cli/visualiser/frontend/public/fonts/`. Then `mise run docs:build`
       is not skipped.
 
