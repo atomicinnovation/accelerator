@@ -1006,6 +1006,33 @@ const MARK_KEY_PROBE = `(async () => {
   return { file: path, firstStaysMarked, marksFirstUnreadChunk, marksInCurrentCommitFile };
 })()`;
 
+const COMMIT_PROGRESS_PROBE = `(async () => {
+  const api = window.ExplorePR.api;
+  const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
+  for (let i = 0; i < 30 && !Object.keys(api.commits || {}).length; i++) await settle();
+  const commits = Object.values(api.commits || {});
+  if (!commits.length) return { skipped: 'no commits' };
+  const counted = commit => window.ReviewCoverage.commitLines(commit).filter(row => row.counted).length;
+  const row = sha => document.querySelector('#nav-tree [data-toggle-node="commit:' + sha + '"]');
+  const looksDone = sha => {
+    const [read, changed] = (row(sha).querySelector('[data-folder-count-of]').textContent.replace(/,/g, '').match(/^(\\d+)\\/(\\d+)$/) || []).slice(1).map(Number);
+    return { counts: read === changed && changed > 0, fills: row(sha).querySelector('[data-folder-of] i').style.width === '100%' };
+  };
+  location.hash = 'commits'; await settle(700);
+  const readThrough = commits.find(c => !c.merge && counted(c) > 0 && c.files.length <= 3 && c.files.every(file => api.diff[file.headPath]));
+  let readThroughFilesLooksDone = null;
+  if (readThrough) {
+    const paths = readThrough.files.map(file => file.headPath);
+    paths.forEach(path => api.store.put('file:' + path, 'file', { status: 'ok' }, {})); await settle();
+    const done = looksDone(readThrough.sha);
+    readThroughFilesLooksDone = done.counts && done.fills;
+    paths.forEach(path => api.store.put('file:' + path, 'file', { status: '' }, {})); await settle();
+  }
+  const nothingCounted = commits.filter(c => c.merge || !counted(c)).filter(c => row(c.sha));
+  const nothingCountedLooksDone = nothingCounted.filter(c => !looksDone(c.sha).fills).map(c => c.sha.slice(0, 8));
+  return { readThrough: readThrough && readThrough.sha, readThroughFilesLooksDone, nothingCounted: nothingCounted.length, nothingCountedLooksUndone: nothingCountedLooksDone };
+})()`;
+
 const COMMIT_NAVIGATOR_PROBE = `(async () => {
   const api = window.ExplorePR.api;
   const settle = (ms = 400) => new Promise(r => setTimeout(r, ms));
@@ -1130,6 +1157,7 @@ async function main() {
     report.bulk = await cdp.evaluate(BULK_PROBE);
     report.keys = await cdp.evaluate(KEYS_PROBE);
     report.markKey = await cdp.evaluate(MARK_KEY_PROBE);
+    report.commitProgress = await cdp.evaluate(COMMIT_PROGRESS_PROBE);
     report.commitNavigator = await cdp.evaluate(COMMIT_NAVIGATOR_PROBE);
     report.references = await cdp.evaluate(REFERENCES_PROBE);
     report.evidence = await cdp.evaluate(EVIDENCE_PROBE);
@@ -1190,6 +1218,8 @@ async function main() {
   const keysHold = !!keys.skipped || !!(keys.jMoves && keys.kReturns && keys.chunkCursor && keys.chunkMarked && keys.markUndone && keys.issueNoted && keys.fieldLeft && keys.issueUndone && keys.helpOpens && keys.helpCloses && keys.advances && keys.xSelects && keys.escapeDeselects && keys.uNarrows && keys.gCycles && keys.arrowMoves && keys.arrowCollapses && keys.fFocusesList && keys.cFocusesCode && keys.commitKeys !== false && keys.commitFileKeys !== false);
   const markKey = report.markKey || {};
   const markKeyHolds = !!markKey.skipped || !!(markKey.firstStaysMarked && markKey.marksFirstUnreadChunk && markKey.marksInCurrentCommitFile !== false);
+  const commitProgress = report.commitProgress || {};
+  const commitProgressHolds = !!commitProgress.skipped || !!(commitProgress.readThroughFilesLooksDone !== false && (commitProgress.nothingCountedLooksUndone || ['not checked']).length === 0);
   const commitNavigator = report.commitNavigator || {};
   const commitNavigatorHolds = !!commitNavigator.skipped || !!(commitNavigator.onlySelectedOpen && commitNavigator.crossesCommits && commitNavigator.verdictScoped !== false && commitNavigator.chevronOpensWithoutSelecting && commitNavigator.wholeShowsAll && commitNavigator.oneShowsOne && commitNavigator.longLinesCut !== false);
   const touch = report.touch || {};
@@ -1211,7 +1241,7 @@ async function main() {
   const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode', 'needlessScrolls'].every(list => (layout[list] || ['not checked']).length === 0);
   const phone = report.phone || {};
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
-  report.ok = markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;

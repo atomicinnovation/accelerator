@@ -210,6 +210,31 @@ test('a commit with lines left to read is read in part', () => {
   assert.equal(ReviewCoverage.commitCoverage(COMMIT, marks).state, 'partial');
 });
 
+const ALL_SUPERSEDED = {
+  sha: 'c3abcdef0000', merge: false,
+  files: [{ path: 'src/a.rs', headPath: 'src/a.rs', hunks: [{ o: 1, n: 1, l: ['-b', '+c'] }], fate: ['^c0', '~c4'] }],
+};
+
+test('a commit\'s progress is its coverage while it counts lines', () => {
+  const marks = ReviewCoverage.lineMarkClaims('src/a.rs', ['new:2'], MARKS);
+
+  assert.deepEqual(ReviewCoverage.commitProgress(COMMIT, marks), ReviewCoverage.commitCoverage(COMMIT, marks));
+});
+
+test('a commit whose every line a later commit superseded leaves nothing to review', () => {
+  const progress = ReviewCoverage.commitProgress(ALL_SUPERSEDED, []);
+
+  assert.equal(progress.state, 'nothing');
+  assert.equal(progress.changed, 0);
+  assert.equal(progress.superseded, 2);
+});
+
+test('a merge commit leaves nothing to review', () => {
+  const progress = ReviewCoverage.commitProgress({ sha: 'm1', merge: true, files: [] }, []);
+
+  assert.deepEqual(progress, { changed: 0, read: 0, superseded: 0, state: 'nothing' });
+});
+
 test('the readers of one line are named for it', () => {
   const marks = ReviewCoverage.lineMarkClaims('src/a.rs', ['new:2'], MARKS);
 
