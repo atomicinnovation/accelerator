@@ -1006,6 +1006,27 @@ const MARK_KEY_PROBE = `(async () => {
   return { file: path, firstStaysMarked, marksFirstUnreadChunk, marksInCurrentCommitFile };
 })()`;
 
+const VANISHED_COMMIT_PROBE = `(async () => {
+  const api = window.ExplorePR.api, store = api.store, head = api.content.pr.head;
+  const settle = (ms = 400) => new Promise(r => setTimeout(r, ms));
+  for (let i = 0; i < 30 && !Object.keys(api.commits || {}).length; i++) await settle();
+  const commit = Object.values(api.commits || {}).find(c => !c.merge && window.ReviewCoverage.commitLines(c).some(row => row.counted && api.diff[row.path]));
+  if (!commit) return { skipped: 'no commit with a line in the whole diff' };
+  const target = 'commit:' + commit.sha;
+  store.put(target, 'commit', { status: 'ok' }, { label: 'probe' }); await settle();
+  const claimed = store.get(target).claimed;
+  const stamped = Array.isArray(claimed) && claimed.length > 0 && claimed.every(entry => entry.path && entry.lines.length);
+  const recorded = window.ReviewCoverage.commitReadLines(commit);
+  store.put(target, 'commit', { status: '' }, {}); await settle();
+  const path = recorded[0].path;
+  const readBefore = api.coverageOf(path).read;
+  const vanished = 'commit:' + 'f'.repeat(40);
+  store.put(vanished, 'commit', { status: 'ok', head, claimed: recorded }, { label: 'vanished' }, { preserveHead: true }); await settle();
+  const vanishedCommitStillReads = api.coverageOf(path).read > readBefore;
+  store.put(vanished, 'commit', { status: '' }, {}, { preserveHead: true }); store.docs.delete(vanished); await settle();
+  return { commit: commit.sha, stamped, vanishedCommitStillReads };
+})()`;
+
 const REGIVEN_PROBE = `(async () => {
   const api = window.ExplorePR.api, store = api.store, head = api.content.pr.head;
   const settle = (ms = 400) => new Promise(r => setTimeout(r, ms));
@@ -1258,6 +1279,7 @@ async function main() {
     report.map = await cdp.evaluate(MAP_PROBE);
     report.saving = await cdp.evaluate(SAVING_PROBE);
     report.regiven = await cdp.evaluate(REGIVEN_PROBE);
+    report.vanishedCommit = await cdp.evaluate(VANISHED_COMMIT_PROBE);
     report.commitNavigator = await cdp.evaluate(COMMIT_NAVIGATOR_PROBE);
     report.references = await cdp.evaluate(REFERENCES_PROBE);
     report.evidence = await cdp.evaluate(EVIDENCE_PROBE);
@@ -1320,6 +1342,8 @@ async function main() {
   const markKeyHolds = !!markKey.skipped || !!(markKey.firstStaysMarked && markKey.marksFirstUnreadChunk && markKey.marksInCurrentCommitFile !== false);
   const commitProgress = report.commitProgress || {};
   const commitProgressHolds = !!commitProgress.skipped || !!(commitProgress.readThroughFilesLooksDone !== false && (commitProgress.nothingCountedLooksUndone || ['not checked']).length === 0);
+  const vanishedCommit = report.vanishedCommit || {};
+  const vanishedCommitHolds = !!vanishedCommit.skipped || !!(vanishedCommit.stamped && vanishedCommit.vanishedCommitStillReads);
   const regiven = report.regiven || {};
   const regivenHolds = !!regiven.skipped || ['keyGivesAgain', 'buttonGivesAgain', 'buttonStillTakesBack', 'bulkGivesAgain'].every(check => regiven[check] === true);
   const saving = report.saving || {};
@@ -1347,7 +1371,7 @@ async function main() {
   const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode', 'needlessScrolls'].every(list => (layout[list] || ['not checked']).length === 0);
   const phone = report.phone || {};
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
-  report.ok = regivenHolds && savingHolds && mapHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = vanishedCommitHolds && regivenHolds && savingHolds && mapHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;

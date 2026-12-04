@@ -801,8 +801,12 @@ claims only the lines that survive, at their new places, so:
   at an earlier head gives it again rather than taking it back. Adding a
   note does not.
 
-A commit's verdict needs none of this: its lines are traced onto whatever the
-whole diff now is. A verdict from a head with no kept diff claims no lines,
+A commit that is still in the pull request needs none of this: its lines are
+traced onto whatever the whole diff now is. A commit's or a commit file's
+verdict also records, in `claimed`, the lines it read in the whole diff, file
+by file (`[{ path, lines }]`), so that when a rewrite gives the commit a new
+SHA the verdict still reads the lines that survive, where they now are. A
+verdict from a head with no kept diff claims no lines,
 and one recorded before heads were kept counts as given at the current head.
 `pr.head` in `explore.json` names the head, so keep it current and never
 delete `data/heads/`.
