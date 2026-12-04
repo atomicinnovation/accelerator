@@ -413,3 +413,37 @@ test('a file with no changed lines is all read once its state says so', () => {
   assert.equal(ReviewCoverage.percentRead({ changed: 0, read: 0, state: 'nothing' }), 100);
   assert.equal(ReviewCoverage.percentRead({ changed: 0, read: 0, state: 'unread' }), 0);
 });
+
+const GONE_BY = { target: 'commit:c9abcdef0000', label: 'Commit c9abcde' };
+const keysByPath = claims => Object.fromEntries(claims.map(claim => [claim.path, [...claim.keys].sort()]));
+
+test('a commit verdict records the lines it reads in the whole diff, file by file', () => {
+  assert.deepEqual(ReviewCoverage.commitReadLines(COMMIT), [
+    { path: 'src/a.rs', lines: ['new:2', 'old:2'] },
+    { path: 'src/new.rs', lines: ['new:7'] },
+  ]);
+});
+
+test('a verdict on one file in a commit records only that file\'s lines', () => {
+  assert.deepEqual(ReviewCoverage.commitReadLines(COMMIT, COMMIT.files[1]), [{ path: 'src/new.rs', lines: ['new:7'] }]);
+});
+
+test('a verdict on a commit no longer in the pull request reads the lines it read, where they are now', () => {
+  const record = { head: EARLIER, claimed: [{ path: 'src/a.rs', lines: ['new:2-3', 'old:2'] }, { path: 'src/b.rs', lines: ['new:1'] }] };
+
+  const claims = ReviewCoverage.orphanedCommitClaims(record, HEAD, LINEAGE, GONE_BY);
+
+  assert.deepEqual(keysByPath(claims), { 'src/a.rs': ['new:5', 'new:6', 'old:2'], 'src/b.rs': ['new:1'] });
+  assert.ok(claims.every(claim => claim.by === GONE_BY));
+});
+
+test('a verdict on a vanished commit recorded at this head reads its lines as they are', () => {
+  const record = { head: HEAD, claimed: [{ path: 'src/a.rs', lines: ['new:2-3'] }] };
+
+  assert.deepEqual(keysByPath(ReviewCoverage.orphanedCommitClaims(record, HEAD, LINEAGE, GONE_BY)), { 'src/a.rs': ['new:2', 'new:3'] });
+});
+
+test('a verdict on a vanished commit that recorded no lines reads nothing', () => {
+  assert.deepEqual(ReviewCoverage.orphanedCommitClaims({ head: EARLIER }, HEAD, LINEAGE, GONE_BY), []);
+  assert.deepEqual(ReviewCoverage.orphanedCommitClaims({ head: EARLIER, claimed: ['new:2-3'] }, HEAD, LINEAGE, GONE_BY), []);
+});
