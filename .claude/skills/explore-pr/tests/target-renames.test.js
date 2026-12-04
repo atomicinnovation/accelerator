@@ -34,3 +34,33 @@ test('a rename whose old target has no record is ignored', () => {
   assert.deepEqual(TargetRenames.pending([], RENAMES), []);
   assert.deepEqual(TargetRenames.pending([OLD], undefined), []);
 });
+
+const COMMIT_RECORDS = [
+  { target: 'commit:old1', kind: 'commit', status: 'ok' },
+  { target: 'commitfile:old1:src/a.rs', kind: 'commitfile', status: 'issue', note: 'Look again.' },
+  { target: 'lines:commit:old1:src/gone.rs', kind: 'lines', status: 'marked', lines: ['new:3'] },
+  { target: 'commit:kept', kind: 'commit', status: 'ok' },
+  { target: 'file:src/a.rs', kind: 'file', status: 'ok' },
+];
+
+test('a commit a rewrite gave a new SHA takes its verdict, its files\' verdicts and its line marks with it', () => {
+  assert.deepEqual(TargetRenames.ofCommits(COMMIT_RECORDS, { old1: 'new1' }), {
+    'commit:old1': 'commit:new1',
+    'commitfile:old1:src/a.rs': 'commitfile:new1:src/a.rs',
+    'lines:commit:old1:src/gone.rs': 'lines:commit:new1:src/gone.rs',
+  });
+});
+
+test('no commit is renamed when no rewrite carried one over', () => {
+  assert.deepEqual(TargetRenames.ofCommits(COMMIT_RECORDS, undefined), {});
+});
+
+test('a renamed record keeps its own kind, and a line mark its lines', () => {
+  const copies = TargetRenames.pending(COMMIT_RECORDS, TargetRenames.ofCommits(COMMIT_RECORDS, { old1: 'new1' }));
+
+  assert.deepEqual(copies.map(copy => [copy.target, copy.kind]), [
+    ['commit:new1', 'commit'], ['commitfile:new1:src/a.rs', 'commitfile'], ['lines:commit:new1:src/gone.rs', 'lines'],
+  ]);
+  assert.deepEqual(copies[2].meta.lines, ['new:3']);
+  assert.equal(copies[2].status, 'marked');
+});

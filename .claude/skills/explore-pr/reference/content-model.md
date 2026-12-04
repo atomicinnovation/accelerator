@@ -743,7 +743,11 @@ lines marked one at a time (its `lines` field lists them as `new:12-15` or
 `old:4`; `<path>` is `commit:<sha>:<path>` for a superseded line). The
 page renames an old `own:<chapter>-<n>` record to `finding:N-<chapter>-<n>`
 when it loads, copying its verdict, note and head once and leaving the old
-record in place, ignored. The freeform box at the top of **Your notes**
+record in place, ignored. It does the same for a commit a rewrite gave a new
+SHA without changing its patch: each build keeps a digest of every commit's
+added and removed lines in `data/heads/commits/<head>.json`, and a commit no
+longer in the pull request whose digest exactly one commit now has passes its
+`commit:`, `commitfile:` and `lines:commit:` records to that commit. The freeform box at the top of **Your notes**
 writes `notes:general`, of kind
 `notes`, with only a `note`; the Markdown export opens with it. Each
 record carries `target`, `kind`, `status`, `note`, `label`, `where`,

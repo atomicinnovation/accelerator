@@ -17,6 +17,7 @@ its file, rewriting the content files that hold them.
 
 import argparse
 import base64
+import hashlib
 import html
 import json
 import re
@@ -534,6 +535,7 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
         "lineage": lineage_from_earlier_heads(
             workspace, pr.get("head", ""), diff
         ),
+        "commitRenames": commit_renames(workspace, pr.get("head", ""), commits),
         "readiness": held(content, "readiness", "readiness", faults),
     }
     if not (content / "readiness.json").exists():
@@ -1238,6 +1240,39 @@ def heads_dir(workspace: Path) -> Path:
     return workspace / "data/heads"
 
 
+def commit_patch(commit: dict) -> str | None:
+    """Name a commit's change by what it adds and removes, wherever it lands."""
+    if commit.get("merge"):
+        return None
+    changes = [
+        [
+            file.get("path"),
+            file.get("previous"),
+            file.get("status"),
+            [
+                row
+                for hunk in file.get("hunks", [])
+                for row in hunk["l"]
+                if row.startswith(("+", "-"))
+            ],
+        ]
+        for file in commit.get("files", [])
+    ]
+    return hashlib.sha256(json.dumps(changes).encode()).hexdigest()
+
+
+def commit_patches(commits: dict) -> dict[str, str]:
+    patches = {
+        commit["sha"]: commit_patch(commit)
+        for commit in commits.get("commits", [])
+    }
+    return {sha: patch for sha, patch in patches.items() if patch}
+
+
+def commit_patches_dir(workspace: Path) -> Path:
+    return heads_dir(workspace) / "commits"
+
+
 def remember_head(workspace: Path) -> None:
     """Keep this head's diff, so a later head can carry verdicts over."""
     manifest = read_content(workspace / "explore.json", dict, []) or {}
@@ -1246,6 +1281,30 @@ def remember_head(workspace: Path) -> None:
     if isinstance(head, str) and COMMIT_NAME.fullmatch(head) and diff.exists():
         heads_dir(workspace).mkdir(parents=True, exist_ok=True)
         (heads_dir(workspace) / f"{head}.json").write_text(diff.read_text())
+        commits = workspace / "data/commits.json"
+        if commits.exists():
+            commit_patches_dir(workspace).mkdir(exist_ok=True)
+            patches = commit_patches(json.loads(commits.read_text()))
+            (commit_patches_dir(workspace) / f"{head}.json").write_text(
+                json.dumps(patches, indent=1)
+            )
+
+
+def commit_renames(workspace: Path, head: str, commits: dict) -> dict[str, str]:
+    """Map each commit a rewrite replaced to the one now carrying its patch."""
+    present = {commit["sha"] for commit in commits.get("commits", [])}
+    carriers: dict[str, list[str]] = {}
+    for sha, patch in commit_patches(commits).items():
+        carriers.setdefault(patch, []).append(sha)
+    renames: dict[str, str] = {}
+    for kept in sorted(commit_patches_dir(workspace).glob("*.json")):
+        if kept.stem == head:
+            continue
+        for sha, patch in json.loads(kept.read_text()).items():
+            carrier = carriers.get(patch, [])
+            if sha not in present and len(carrier) == 1:
+                renames.setdefault(sha, carrier[0])
+    return renames
 
 
 def lineage_from_earlier_heads(workspace: Path, head: str, diff: dict) -> dict:
