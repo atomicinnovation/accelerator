@@ -5,7 +5,7 @@ title: "Stop Rebuilding Unchanged Inputs Implementation Plan"
 date: "2026-11-30T17:29:07+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "done"
 work_item_id: "work-item:PP-959"
 parent: "work-item:PP-959"
 derived_from: ["codebase-research:2026-11-30-PP-959-stop-rebuilding-unchanged-inputs"]
