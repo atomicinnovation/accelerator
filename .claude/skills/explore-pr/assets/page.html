@@ -738,10 +738,9 @@ document.addEventListener('click', e => {
     if (!ta.hidden) ta.focus();
     return;
   }
-  const v = b.dataset.v;
-  const cur = Store.get(target).status;
-  const change = { target, kind, patch: { status: cur === v ? '' : v }, meta };
-  if (UNDOABLE_KINDS.has(kind)) changeUndoably(`${meta.label || target}: ${cur === v ? 'cleared' : b.textContent}`, [change]);
+  const status = VerdictMarks.afterPress(Store.get(target), b.dataset.v, C.pr.head);
+  const change = { target, kind, patch: { status }, meta };
+  if (UNDOABLE_KINDS.has(kind)) changeUndoably(`${meta.label || target}: ${status ? b.textContent : 'cleared'}`, [change]);
   else Store.put(target, kind, change.patch, meta);
 });
 const UNDO_DEPTH = 20, TOAST_MS = 8000;
@@ -2377,7 +2376,7 @@ function clearSelection() {
 const BULK_WORDS = { ok: 'Reviewed', skip: 'Skimmed' };
 function giveBulkVerdict(status) {
   const subjects = new Map([...navOf().selection.keys].map(key => verdictOfKey(currentRoute, key)).map(subject => [subject.target, subject]));
-  const { writes, skipped, undo } = BulkVerdicts.plan(target => Store.get(target), [...subjects.keys()], status);
+  const { writes, skipped, undo } = BulkVerdicts.plan(target => Store.get(target), [...subjects.keys()], status, C.pr.head);
   const about = ({ target, patch }) => ({ target, patch, kind: subjects.get(target).kind, meta: subjects.get(target).meta });
   const label = status ? `Marked ${plural(writes.length, 'file')} ${BULK_WORDS[status]}` : `Cleared the verdict on ${plural(writes.length, 'file')}`;
   Store.putMany(writes.map(about));
@@ -3103,7 +3102,7 @@ function giveVerdict(status) {
   if (navOf().selection.keys.size && status !== 'issue') { giveBulkVerdict(status); return; }
   const subject = verdictSubject();
   if (!subject) return;
-  if ((Store.get(subject.target).status || '') !== status) changeUndoably(`${subject.meta.label}: ${VERDICT_WORDS[status]}`, [{ target: subject.target, kind: subject.kind, patch: { status }, meta: subject.meta }]);
+  if (VerdictMarks.needsRecording(Store.get(subject.target), status, C.pr.head)) changeUndoably(`${subject.meta.label}: ${VERDICT_WORDS[status]}`, [{ target: subject.target, kind: subject.kind, patch: { status }, meta: subject.meta }]);
   if (status === 'issue') openIssueNote(subject);
   else if (status && NavigatorPrefs.get().advance) advanceToUnreadFile();
 }

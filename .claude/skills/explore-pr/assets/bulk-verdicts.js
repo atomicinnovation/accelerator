@@ -1,6 +1,7 @@
 (function (root) {
   'use strict';
 
+  const VerdictMarks = typeof module === 'object' && module.exports ? require('./verdict-marks.js') : root.VerdictMarks;
   const ISSUE = 'issue';
   const LINE_MARKS = 'lines:';
 
@@ -14,12 +15,12 @@
 
   const undoOf = (recordOf, targets) => [...new Set(targets)].map(target => restoring(target, recordOf(target)));
 
-  function plan(recordOf, targets, status) {
+  function plan(recordOf, targets, status, head) {
     if (status === ISSUE) throw new Error('An issue is raised one file at a time, with its own note');
     const writes = [], skipped = [];
     for (const target of new Set(targets)) {
       const held = recordOf(target).status || '';
-      if (held === status) continue;
+      if (!VerdictMarks.needsRecording(recordOf(target), status, head)) continue;
       if (held === ISSUE && status) { skipped.push({ target, reason: ISSUE }); continue; }
       writes.push({ target, patch: { status } });
     }
