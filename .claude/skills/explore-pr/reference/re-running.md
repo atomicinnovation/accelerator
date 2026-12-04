@@ -6,9 +6,18 @@ survive a moved head (`reference/content-model.md`, "When the head moves").
 
 ## When the head has moved
 
-1. Export and extract again (step 4 of the skill).
-2. Set `pr.head` in `explore.json` to the new head, and `pr.base` if the
-   merge base moved.
+1. Make sure the workspace keeps every head the reviewer gave a verdict at.
+   Read the distinct `head` values of the records in the artifact's
+   `reviews` collection, and for any without a `data/heads/<head>.json`,
+   or without a `data/heads/commits/<head>.json` when the page has By
+   commit, run
+   `python3 {skill dir}/scripts/recover_head.py {owner/repo} {workspace} {head} …`.
+   A verdict from a head with no kept diff claims no lines, so skipping this
+   loses the reviewer's reading.
+2. Export and extract again (step 4 of the skill), and set `pr.head` in
+   `explore.json` to the new head, and `pr.base` if the merge base moved,
+   before building. A build never overwrites a kept head: if `data/diff.json`
+   is not the diff kept for `pr.head`, it warns.
 3. Run `python3 {skill dir}/scripts/build.py {workspace} --reanchor`. Every
    stop and ledger row quotes the code it stands on (content model,
    "Anchors"), so this moves each one whose code merely shifted and warns
