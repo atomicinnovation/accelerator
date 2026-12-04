@@ -685,7 +685,9 @@ const Store = {
 };
 
 function carryOverRenames() {
-  TargetRenames.pending([...Store.docs.values()], C.targetRenames).forEach(copy => Store.put(copy.target, copy.kind,
+  const records = [...Store.docs.values()];
+  const renames = { ...C.targetRenames, ...TargetRenames.ofCommits(records, C.commitRenames) };
+  TargetRenames.pending(records, renames).forEach(copy => Store.put(copy.target, copy.kind,
     { status: copy.status, note: copy.note, head: copy.head, claimed: copy.claimed }, copy.meta, { preserveHead: true }));
 }
 function headOfVerdict(target, cur, patch) {
