@@ -77,6 +77,8 @@ rebuilding them. Paths are relative to the skill directory.
 | `assets/bulk-verdicts.js` | What a bulk verdict writes, which files it leaves alone because they carry an Issue, and what undoing any verdict or line mark puts back, inlined into every build |
 | `assets/review-keys.js` | The keyboard shortcuts of All files and By commit, what each key does on each view, and the list `?` shows, inlined into every build |
 | `assets/peek-placement.js` | Where a peeked card opens: below or above its link, else beside it, else over the page, so that only a card taller than the screen scrolls, inlined into every build |
+| `assets/saving.js` | The id each review record is stored under, shortened with a digest where the target is longer than the store allows, and what the page does when the store refuses a write: ask again later, set that record aside, or stop writing, inlined into every build |
+| `assets/rechecks.js` | What the reviewer raised that a later pass should re-check, and what each re-check at the current head found, inlined into every build |
 | `assets/catalogue.js` | The Reference catalogues: every decision, abstraction, invariant, risk and named test, each with where it was declared or what names it, inlined into every build |
 | `../diagram-kit/` | The diagram kit, a skill beside this one: it checks and lays out every diagram of a kind a `draw-*` skill draws when the page is built, and its renderer, stylesheet and tracing are inlined into every build. Tracing follows a graph's arrows, outbound and inbound, from every box the reviewer has pressed; pressing a box again drops it and Esc clears them all |
 | `assets/vendor/` | marked 12.0.2 and highlight.js 11.9.0, inlined by the standalone build |
@@ -84,6 +86,7 @@ rebuilding them. Paths are relative to the skill directory.
 | `scripts/extract_diff.py` | `data/diff.json` from those trees |
 | `scripts/export_commits.py` | Every file each commit leaves behind, through the GitHub API |
 | `scripts/extract_commits.py` | `data/commits.json`: each commit's hunks, every changed line traced onto the whole diff |
+| `scripts/recover_head.py` | `data/heads/<head>.json` and `data/heads/commits/<head>.json` for an earlier head the workspace kept nothing for, exported from GitHub and extracted as a build would have kept them |
 | `scripts/parse_review.py` | `content/findings.json` from a review-pr review |
 | `scripts/criteria_map.py` | `content/criteria.json` from a plan's acceptance-criterion map |
 | `scripts/build.py` | The standalone page, or the hosted layout, with every reference checked and every stop and ledger row compared with the code it quotes; `--reanchor` moves those whose code shifted |

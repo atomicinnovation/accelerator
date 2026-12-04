@@ -189,6 +189,10 @@ table.data tr:last-child td { border-bottom: 0; }
 .ctl.via .seg button.t-ok[aria-pressed="false"] { border-style: dashed; border-color: var(--ok); color: var(--ok); }
 .via-note { font-size: 11.5px; color: var(--ink-3); }
 .since-note { font-size: 11.5px; color: var(--warn); }
+.recheck-note { font-size: 12.5px; color: var(--ink-2); border-left: 3px solid var(--rule); padding-left: 8px; }
+.recheck-note[data-tone="ok"] { border-left-color: var(--ok); }
+.recheck-note[data-tone="warn"] { border-left-color: var(--warn); }
+.recheck-note[data-tone="bad"] { border-left-color: var(--bad); }
 
 /* Banners */
 .banner { border: 1px solid var(--rule); background: var(--panel); border-radius: 8px; padding: 10px 14px; font-size: 13.5px; color: var(--ink-2); }
@@ -598,8 +602,8 @@ function md(s, inline, self) {
 const KINDS = VerdictMarks.KINDS;
 const Store = {
   mode: 'none', canWrite: true, version: 0, docs: new Map(), db: null, pending: new Map(), inflight: new Set(), reachable: true,
+  retries: new Map(), setAside: new Map(),
   key: 'explore-pr',
-  enc: t => t.replace(/[^A-Za-z0-9_.~:@+-]/g, c => '~' + c.charCodeAt(0).toString(16).padStart(2, '0')),
   get(t) { return this.docs.get(t) || {}; },
   async init() {
     this.key = `explore-pr:${C.pr.repo || ''}#${C.pr.number}`;
@@ -616,7 +620,7 @@ const Store = {
         if (!snap.metadata.fromCache) { clearTimeout(timer); this.reachable = true; }
         const next = new Map();
         snap.docs.forEach(d => { const v = d.data(); if (v && v.target) next.set(v.target, v); });
-        for (const [t, v] of this.pending) next.set(t, { ...(next.get(t) || {}), ...v });
+        for (const [t, v] of [...this.setAside, ...this.pending]) next.set(t, { ...(next.get(t) || {}), ...v });
         this.docs = next;
         this.version++;
         carryOverRenames();
@@ -654,31 +658,61 @@ const Store = {
     try {
       while (this.pending.has(target)) {
         const doc = this.pending.get(target);
-        let ok = false;
-        for (let attempt = 0; attempt < 2 && !ok; attempt++) {
-          try { await this.db.collection('reviews').doc(this.enc(target)).set(doc); ok = true; }
-          catch (e) {
-            if (e && e.code === 'unavailable' && attempt === 0) { await new Promise(r => setTimeout(r, 600 + Math.random() * 600)); continue; }
-            if (e && e.code === 'invalid_argument') { this.canWrite = false; renderBanner(); refreshControls(); }
-            break;
-          }
+        try {
+          await this.db.collection('reviews').doc(Saving.idFor(target)).set(doc);
+        } catch (e) {
+          this.refused(target, doc, e && e.code);
+          break;
         }
+        this.retries.delete(target);
+        this.setAside.delete(target);
         if (this.pending.get(target) === doc) this.pending.delete(target);
-        if (!ok) break;
       }
-    } finally { this.inflight.delete(target); }
+    } finally {
+      this.inflight.delete(target);
+      renderBanner();
+    }
+  },
+  refused(target, doc, code) {
+    const attempts = this.retries.get(target) || 0;
+    const next = Saving.afterRefusal(code, attempts);
+    if (next.then === 'read-only') { this.canWrite = false; refreshControls(); }
+    else if (next.then === 'set-aside') {
+      this.retries.delete(target);
+      this.setAside.set(target, doc);
+      if (this.pending.get(target) === doc) this.pending.delete(target);
+    } else {
+      this.retries.set(target, attempts + 1);
+      setTimeout(() => this.flush(target), next.inMs);
+    }
   },
 };
 
 function carryOverRenames() {
-  TargetRenames.pending([...Store.docs.values()], C.targetRenames).forEach(copy => Store.put(copy.target, copy.kind,
+  const records = [...Store.docs.values()];
+  const renames = { ...C.targetRenames, ...TargetRenames.ofCommits(records, C.commitRenames) };
+  TargetRenames.pending(records, renames).forEach(copy => Store.put(copy.target, copy.kind,
     { status: copy.status, note: copy.note, head: copy.head, claimed: copy.claimed }, copy.meta, { preserveHead: true }));
 }
 function headOfVerdict(target, cur, patch) {
   if (!('status' in patch) && !('lines' in patch) && cur.head) return { head: cur.head, claimed: cur.claimed || [] };
+  return { head: C.pr.head || '', claimed: window.ReviewCoverage ? linesReadBy(target) : [] };
+}
+const COMMIT_TARGET = 'commit:', COMMIT_FILE_TARGET = 'commitfile:';
+function commitOfTarget(target) {
+  if (target.startsWith(COMMIT_TARGET)) return { sha: target.slice(COMMIT_TARGET.length), path: null };
+  if (target.startsWith(COMMIT_FILE_TARGET)) { const [sha, path] = splitKey(target.slice(COMMIT_FILE_TARGET.length)); return { sha, path }; }
+  return null;
+}
+function linesReadBy(target) {
+  const named = commitOfTarget(target);
+  if (named) {
+    const commit = COMMIT[named.sha];
+    const file = commit && named.path && commit.files.find(f => commitFilePath(f) === named.path);
+    return commit && (file || !named.path) ? ReviewCoverage.commitReadLines(commit, file || null) : [];
+  }
   const claim = READING_CLAIM[target];
-  const claimed = claim && window.ReviewCoverage && D && D[claim.path] ? ReviewCoverage.claimedLines(claim, D[claim.path]) : [];
-  return { head: C.pr.head || '', claimed };
+  return claim && D && D[claim.path] ? ReviewCoverage.claimedLines(claim, D[claim.path]) : [];
 }
 const recordedEarlier = doc => !!(doc.head && C.pr.head && doc.head !== C.pr.head);
 function sinceText(target, cur = Store.get(target)) {
@@ -697,6 +731,11 @@ function sinceText(target, cur = Store.get(target)) {
   return target === 'decision' || target.startsWith('design') ? `${at}, before the pull request moved; ${plural(files, 'file')} changed since` : '';
 }
 const currentMarks = doc => (recordedEarlier(doc) ? ReviewCoverage.carriedOver(doc.lines, ((C.lineage || {})[doc.head] || {})[doc.target.slice('lines:'.length)]) : doc.lines || []);
+const standingRechecks = () => Rechecks.standing(C.rechecks, C.pr.head);
+function recheckNote(target) {
+  const recheck = standingRechecks()[target], outcome = recheck && Rechecks.OUTCOMES[recheck.outcome];
+  return outcome ? `<span class="recheck-note" data-tone="${outcome.tone}" data-recheck-note>Re-checked at ${esc(shortSha(recheck.head))}: <b>${esc(outcome.said)}</b> — ${md(recheck.said, true)}</span>` : '';
+}
 function ctl(target, kind, meta, opts = {}) {
   const k = KINDS[kind];
   const cur = Store.get(target);
@@ -709,6 +748,7 @@ function ctl(target, kind, meta, opts = {}) {
     </div>
     <span class="via-note" data-via-note hidden></span>
     <span class="since-note" data-since-note hidden></span>
+    ${recheckNote(target)}
     <textarea data-note placeholder="Your note: what to change, what to ask, what you checked" ${noteOpen ? '' : 'hidden'} aria-label="Note">${esc(cur.note || '')}</textarea>
   </div>`;
 }
@@ -724,10 +764,9 @@ document.addEventListener('click', e => {
     if (!ta.hidden) ta.focus();
     return;
   }
-  const v = b.dataset.v;
-  const cur = Store.get(target).status;
-  const change = { target, kind, patch: { status: cur === v ? '' : v }, meta };
-  if (UNDOABLE_KINDS.has(kind)) changeUndoably(`${meta.label || target}: ${cur === v ? 'cleared' : b.textContent}`, [change]);
+  const status = VerdictMarks.afterPress(Store.get(target), b.dataset.v, C.pr.head);
+  const change = { target, kind, patch: { status }, meta };
+  if (UNDOABLE_KINDS.has(kind)) changeUndoably(`${meta.label || target}: ${status ? b.textContent : 'cleared'}`, [change]);
   else Store.put(target, kind, change.patch, meta);
 });
 const UNDO_DEPTH = 20, TOAST_MS = 8000;
@@ -834,11 +873,18 @@ function renderBanner() {
   if (Store.mode === 'local') html = `<strong>Notes are saved in this browser only.</strong> To share them, open <a href="#notes">Your notes</a> and copy them as Markdown.`;
   else if (Store.mode === 'db' && !Store.canWrite) html = `<strong>Read-only.</strong> You can read the review but only the artifact's owner records verdicts and notes.`;
   else if (Store.mode === 'db' && !Store.reachable) html = `<strong>Saved notes can't be reached yet.</strong> What you see may be out of date; new notes are kept and sent when the store answers.`;
+  if (Store.retries.size) html += `${html ? '<br>' : ''}<strong>${plural(Store.retries.size, 'change')} waiting to be saved.</strong> The store has not answered yet, so the page keeps asking.`;
+  if (Store.setAside.size) {
+    const named = [...Store.setAside.values()].map(doc => doc.label || doc.target);
+    html += `${html ? '<br>' : ''}<strong>${plural(named.length, 'change')} could not be saved.</strong> The store refused ${esc(named.slice(0, 3).join('; '))}${named.length > 3 ? ` and ${named.length - 3} more` : ''}. Copy them from <a href="#notes">Your notes</a> before you leave.`;
+  }
   const earlier = [...Store.docs.values()].filter(d => d.status && recordedEarlier(d));
   if (earlier.length) {
     const heads = [...new Set(earlier.map(d => shortSha(d.head)))].join(', ');
     html += `${html ? '<br>' : ''}<strong>The pull request has moved since you reviewed it.</strong> ${plural(earlier.length, 'verdict')} ${earlier.length === 1 ? 'was' : 'were'} recorded at ${esc(heads)}, before ${esc(shortSha(C.pr.head))}. Lines changed since are unread again in <a href="#files">All files</a>, and each verdict whose code changed says so.`;
   }
+  const since = sinceLastPass();
+  if (since) html += `${html ? '<br>' : ''}<strong>Since your last pass</strong>, what you raised was re-checked at ${esc(shortSha(C.pr.head))}: ${esc(since.said)}. See <a href="#notes">Your notes</a>.`;
   el.innerHTML = html;
   el.hidden = !html;
 }
@@ -1013,7 +1059,9 @@ function recordedClaims() {
     const file = commit && commit.files.find(f => commitFilePath(f) === path);
     return file ? ReviewCoverage.commitFileClaims(commit, file, { target: d.target, label: 'Commit ' + shortSha(sha) }) : [];
   });
-  claimsMemo = { at, claims: [...verdicts, ...marks, ...commits, ...commitFiles] };
+  const vanished = [...Store.docs.values()].filter(d => d.status && commitOfTarget(d.target) && !COMMIT[commitOfTarget(d.target).sha])
+    .flatMap(d => ReviewCoverage.orphanedCommitClaims(d, C.pr.head, C.lineage, { target: d.target, label: 'Commit ' + shortSha(commitOfTarget(d.target).sha) }));
+  claimsMemo = { at, claims: [...verdicts, ...marks, ...commits, ...commitFiles, ...vanished] };
   return claimsMemo.claims;
 }
 const shortSha = sha => String(sha || '').slice(0, 7);
@@ -2358,7 +2406,7 @@ function clearSelection() {
 const BULK_WORDS = { ok: 'Reviewed', skip: 'Skimmed' };
 function giveBulkVerdict(status) {
   const subjects = new Map([...navOf().selection.keys].map(key => verdictOfKey(currentRoute, key)).map(subject => [subject.target, subject]));
-  const { writes, skipped, undo } = BulkVerdicts.plan(target => Store.get(target), [...subjects.keys()], status);
+  const { writes, skipped, undo } = BulkVerdicts.plan(target => Store.get(target), [...subjects.keys()], status, C.pr.head);
   const about = ({ target, patch }) => ({ target, patch, kind: subjects.get(target).kind, meta: subjects.get(target).meta });
   const label = status ? `Marked ${plural(writes.length, 'file')} ${BULK_WORDS[status]}` : `Cleared the verdict on ${plural(writes.length, 'file')}`;
   Store.putMany(writes.map(about));
@@ -3084,7 +3132,7 @@ function giveVerdict(status) {
   if (navOf().selection.keys.size && status !== 'issue') { giveBulkVerdict(status); return; }
   const subject = verdictSubject();
   if (!subject) return;
-  if ((Store.get(subject.target).status || '') !== status) changeUndoably(`${subject.meta.label}: ${VERDICT_WORDS[status]}`, [{ target: subject.target, kind: subject.kind, patch: { status }, meta: subject.meta }]);
+  if (VerdictMarks.needsRecording(Store.get(subject.target), status, C.pr.head)) changeUndoably(`${subject.meta.label}: ${VERDICT_WORDS[status]}`, [{ target: subject.target, kind: subject.kind, patch: { status }, meta: subject.meta }]);
   if (status === 'issue') openIssueNote(subject);
   else if (status && NavigatorPrefs.get().advance) advanceToUnreadFile();
 }
@@ -3285,7 +3333,19 @@ function noteEntries() {
   return ReviewNotes.entries([...Store.docs.values()], C.targetRenames);
 }
 function notesMarkdown(entries = noteEntries()) {
-  return ReviewNotes.markdown(entries, { number: C.pr.number, head: C.pr.head, kinds: KINDS, verdict: Store.get('decision'), linesRead: linesReadMarkdown() });
+  return ReviewNotes.markdown(entries, { number: C.pr.number, head: C.pr.head, kinds: KINDS, verdict: Store.get('decision'), linesRead: linesReadMarkdown(), rechecks: standingRechecks(), outcomes: Rechecks.OUTCOMES });
+}
+const RECHECK_ORDER = [['addressed', 'addressed'], ['partly', 'partly addressed'], ['open', 'still open'], ['unchecked', 'not re-checked yet']];
+function sinceLastPass() {
+  const sorted = Rechecks.summary([...Store.docs.values()], C.rechecks, C.pr.head);
+  const counted = RECHECK_ORDER.filter(([outcome]) => sorted[outcome].length);
+  return counted.length ? { sorted, said: counted.map(([outcome, words]) => `${fmt(sorted[outcome].length)} ${words}`).join(', ') } : null;
+}
+function sinceLastPassHtml() {
+  const since = sinceLastPass();
+  if (!since) return '';
+  const lists = RECHECK_ORDER.filter(([outcome]) => since.sorted[outcome].length).map(([outcome, words]) => `<div><div class="eyebrow">${esc(words)}</div><ul class="item-list">${since.sorted[outcome].map(target => `<li>${esc(Store.get(target).label || target)}</li>`).join('')}</ul></div>`).join('');
+  return `<section class="section" data-since-last-pass><h2>Since your last pass</h2><p class="small">Of what you raised before the pull request moved, re-checked at ${esc(shortSha(C.pr.head))}: ${esc(since.said)}.</p>${lists}</section>`;
 }
 function linesReadMarkdown() {
   const recorded = recordedClaims();
@@ -3315,6 +3375,7 @@ function vNotes() {
     <p class="lede"><span id="notes-count">${itemCount(entries)}</span> with a verdict or a note. ${Store.mode === 'db' ? 'They are saved with this artifact, so Claude Code can read them back: ask it to turn them into PR comments, or to start a respond-to-pr pass from them.' : 'They are saved in this browser only.'}</p></div>
     <section class="section"><label class="eyebrow" for="general-notes">General notes</label>
       <textarea class="copy-area general-notes" id="general-notes" placeholder="Anything to remember or raise: questions, what to check, what to say in the review" ${Store.canWrite ? '' : 'readonly'}>${esc(Store.get(GENERAL_NOTES).note || '')}</textarea></section>
+    <div id="since-last-pass">${sinceLastPassHtml()}</div>
     ${cards}
     <section class="section"><h2>As Markdown</h2>
       <div class="row"><button class="btn primary" id="copy-notes" type="button">Copy as Markdown</button><span class="small muted" id="copy-status" aria-live="polite"></span></div>
@@ -3331,6 +3392,7 @@ function refreshNotes() {
   }
   $('#notes-md').value = notesMarkdown(entries);
   $('#notes-count').textContent = itemCount(entries);
+  $('#since-last-pass').innerHTML = sinceLastPassHtml();
   const general = $('#general-notes'), saved = Store.get(GENERAL_NOTES).note || '';
   general.readOnly = !Store.canWrite;
   if (document.activeElement !== general && general.value !== saved) general.value = saved;

@@ -729,7 +729,18 @@ can be mapped to the same shape:
   "layers": [{ "id": "entry", "label": "Entry", "sub": "…" }],
   "nodes": [{ "id": "start_up", "layer": "entry", "label": "start_up", "sub": "…", "isNew": true, "chapter": "identity" }],
   "edges": [["start_up", "root_retention"]] }
+
+// rechecks.json — written when the deck is updated after a fix pass (re-running.md)
+[{ "target": "finding:R1-12", "outcome": "addressed|partly|open",
+   "said": "md, one or two sentences: what changed, naming the line", "head": "the head re-checked at" }]
 ```
+
+A re-check stands only at the head it names, so the next push leaves it
+stale rather than carried over. The page shows it under the item's control,
+and **Your notes** and the banner sort what the reviewer raised before the
+pull request moved (a concern, question or issue, or a note; not *follow-up*,
+*reject* or the overall verdict) into addressed, partly addressed, still open
+and not re-checked yet (`assets/rechecks.js`).
 
 ## Review state
 
@@ -743,13 +754,23 @@ lines marked one at a time (its `lines` field lists them as `new:12-15` or
 `old:4`; `<path>` is `commit:<sha>:<path>` for a superseded line). The
 page renames an old `own:<chapter>-<n>` record to `finding:N-<chapter>-<n>`
 when it loads, copying its verdict, note and head once and leaving the old
-record in place, ignored. The freeform box at the top of **Your notes**
+record in place, ignored. It does the same for a commit a rewrite gave a new
+SHA without changing its patch: each build keeps a digest of every commit's
+added and removed lines in `data/heads/commits/<head>.json`, and a commit no
+longer in the pull request whose digest exactly one commit now has passes its
+`commit:`, `commitfile:` and `lines:commit:` records to that commit. The freeform box at the top of **Your notes**
 writes `notes:general`, of kind
 `notes`, with only a `note`; the Markdown export opens with it. Each
 record carries `target`, `kind`, `status`, `note`, `label`, `where`,
 `updatedAt`, the `head` its verdict was given at and, for a stop, ledger row
 or file, the lines it `claimed` there. Hosted on claude.ai, records live in
 the artifact's `reviews` collection, with `/` in a target written as `~2f`.
+The store refuses an id longer than 200 bytes, so a longer target is kept
+under its first characters and a digest of the whole (`assets/saving.js`); the
+record's `target` field always holds it in full. A write the store cannot take
+yet is asked again, waiting longer each time; one it refuses outright is set
+aside and named in a banner, and the others carry on saving. Only a refusal of
+permission makes the page read-only.
 Opened as a file, they live in the browser's local storage under
 `explore-pr:<repo>#<number>`.
 
@@ -790,11 +811,17 @@ claims only the lines that survive, at their new places, so:
 - a banner counts the verdicts recorded before the head moved, and **Your
   notes** marks each one;
 - line marks move with their lines;
-- giving the verdict again records it at the current head. Adding a note
-  does not.
+- giving the verdict again records it at the current head, whether by its
+  button, its key or a bulk verdict: pressing the button of a verdict given
+  at an earlier head gives it again rather than taking it back. Adding a
+  note does not.
 
-A commit's verdict needs none of this: its lines are traced onto whatever the
-whole diff now is. A verdict from a head with no kept diff claims no lines,
+A commit that is still in the pull request needs none of this: its lines are
+traced onto whatever the whole diff now is. A commit's or a commit file's
+verdict also records, in `claimed`, the lines it read in the whole diff, file
+by file (`[{ path, lines }]`), so that when a rewrite gives the commit a new
+SHA the verdict still reads the lines that survive, where they now are. A
+verdict from a head with no kept diff claims no lines,
 and one recorded before heads were kept counts as given at the current head.
 `pr.head` in `explore.json` names the head, so keep it current and never
 delete `data/heads/`.
