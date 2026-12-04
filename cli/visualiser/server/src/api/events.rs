@@ -1,4 +1,4 @@
-//! `GET /api/events` — SSE stream of doc-changed / doc-invalid events.
+//! `GET /api/events` — SSE stream of the index and template changes.
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -10,30 +10,36 @@ use axum::{
         IntoResponse,
     },
 };
+use tokio::sync::broadcast;
+use tokio_stream::wrappers::errors::BroadcastStreamRecvError;
 use tokio_stream::wrappers::BroadcastStream;
-use tokio_stream::StreamExt as _;
+use tokio_stream::{Stream, StreamExt as _};
 
 use crate::server::AppState;
+use crate::sse_hub::SsePayload;
 
 pub async fn events(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    let rx = state.sse_hub.subscribe();
-    let stream = BroadcastStream::new(rx).filter_map(|msg| match msg {
-        Ok(payload) => {
+    let stream =
+        payloads_for(state.sse_hub.subscribe()).filter_map(|payload| {
             let data = serde_json::to_string(&payload).ok()?;
             Some(Ok::<Event, Infallible>(Event::default().data(data)))
-        }
-        Err(
-            tokio_stream::wrappers::errors::BroadcastStreamRecvError::Lagged(n),
-        ) => {
-            tracing::warn!(
-                dropped = n,
-                "SSE subscriber lagged; messages dropped"
-            );
-            None
-        }
-    });
-
+        });
     Sse::new(stream).keep_alive(KeepAlive::default())
+}
+
+fn payloads_for(
+    rx: broadcast::Receiver<SsePayload>,
+) -> impl Stream<Item = SsePayload> {
+    BroadcastStream::new(rx).map(|received| match received {
+        Ok(payload) => payload,
+        Err(BroadcastStreamRecvError::Lagged(missed)) => {
+            tracing::warn!(
+                missed,
+                "SSE subscriber lagged; telling it to resync"
+            );
+            SsePayload::Resync
+        }
+    })
 }
 
 #[cfg(test)]
@@ -58,6 +64,7 @@ mod tests {
             owner_start_time: None,
             log_path: tmp.path().join("server.log"),
             doc_paths: std::collections::HashMap::default(),
+            doc_types: Some(crate::test_support::assembled_catalogue()),
             templates: std::collections::HashMap::default(),
             work_item: crate::config::WorkItemScheme::Default,
             kanban_columns: None,
@@ -67,6 +74,31 @@ mod tests {
         };
         let activity = Arc::new(crate::activity::Activity::new());
         AppState::build(cfg, activity).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_subscriber_that_falls_behind_is_told_to_resync() {
+        use tokio_stream::StreamExt as _;
+
+        let hub = crate::sse_hub::SseHub::new(2);
+        let rx = hub.subscribe();
+        for n in 0..10 {
+            hub.broadcast(SsePayload::DocChanged {
+                action: crate::sse_hub::ActionKind::Edited,
+                doc_type: DocTypeKey::PLANS,
+                path: format!("meta/plans/{n}.md"),
+                etag: None,
+                timestamp: chrono::Utc::now(),
+            });
+        }
+
+        let mut payloads = Box::pin(super::payloads_for(rx));
+
+        assert!(matches!(payloads.next().await, Some(SsePayload::Resync)));
+        assert!(matches!(
+            payloads.next().await,
+            Some(SsePayload::DocChanged { .. })
+        ));
     }
 
     #[tokio::test]
@@ -120,7 +152,7 @@ mod tests {
 
         hub.broadcast(SsePayload::DocChanged {
             action: crate::sse_hub::ActionKind::Edited,
-            doc_type: DocTypeKey::Plans,
+            doc_type: DocTypeKey::PLANS,
             path: "meta/plans/foo.md".into(),
             etag: Some("sha256-abc".into()),
             timestamp: chrono::Utc::now(),
