@@ -222,6 +222,28 @@
     return { changed: counted.length, read, superseded: rows.length - counted.length, state };
   }
 
+  function commitReadLines(commit, file = null) {
+    const byPath = new Map();
+    for (const row of commitLines(commit)) {
+      if (!row.counted || (file && row.file !== file)) continue;
+      const [side, line] = row.key.split(':');
+      const sides = byPath.get(row.path) || byPath.set(row.path, { new: [], old: [] }).get(row.path);
+      sides[side].push(Number(line));
+    }
+    return [...byPath].map(([path, sides]) => ({ path, lines: ['new', 'old'].flatMap(side => asLines(side, sides[side])) }));
+  }
+
+  const readLinesRecorded = claimed => Array.isArray(claimed) && claimed.every(entry => entry && typeof entry === 'object' && entry.path);
+
+  function orphanedCommitClaims(record, head, lineage, by) {
+    if (!readLinesRecorded(record.claimed)) return [];
+    return record.claimed.map(({ path, lines }) => {
+      const standing = recordedEarlier(record, head) ? carriedOver(lines, lineageOf(record, lineage, path)) : lines || [];
+      const keys = new Set(['new', 'old'].flatMap(side => numbersOf(standing, side).map(number => lineKey(side, number))));
+      return { path, keys, by };
+    }).filter(claim => claim.keys.size);
+  }
+
   const NOTHING_TO_REVIEW = 'nothing';
   function commitProgress(commit, claims) {
     if (commit.merge) return { changed: 0, read: 0, superseded: 0, state: NOTHING_TO_REVIEW };
@@ -265,7 +287,7 @@
 
   const ReviewCoverage = {
     changedLinesOf, readingClaimsIn, fileCoverage, coveredElsewhere,
-    withLinesMarked, lineMarkClaims, claimedLines, carriedOver, standingClaim, changedSince, filesChangedSince, commitLines, commitFileClaims, commitClaims, commitCoverage, commitProgress, readersAt, originsOf, chunksOf, chunkInHand, percentRead,
+    withLinesMarked, lineMarkClaims, claimedLines, carriedOver, standingClaim, changedSince, filesChangedSince, commitLines, commitFileClaims, commitClaims, commitCoverage, commitProgress, commitReadLines, orphanedCommitClaims, readersAt, originsOf, chunksOf, chunkInHand, percentRead,
   };
   if (typeof module === 'object' && module.exports) module.exports = ReviewCoverage;
   else root.ReviewCoverage = ReviewCoverage;
