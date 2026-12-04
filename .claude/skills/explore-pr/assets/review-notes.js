@@ -36,7 +36,11 @@
   }
 
   function markdown(listed, context) {
-    const { number, head, kinds = {}, verdict = {}, linesRead = '' } = context;
+    const { number, head, kinds = {}, verdict = {}, linesRead = '', rechecks = {}, outcomes = {} } = context;
+    const recheckOf = entry => {
+      const recheck = rechecks[entry.target];
+      return recheck ? `\n  Re-checked at ${shortSha(recheck.head)}: ${(outcomes[recheck.outcome] || {}).said || recheck.outcome} — ${recheck.said}` : '';
+    };
     const labelOf = (kind, status) => (((kinds[kind] || {}).opts || []).find(([value]) => value === status) || [status, status])[1];
     const earlier = record => !!(record.head && head && record.head !== head);
     let out = `# PR ${number} review notes\n\n${head ? `Head: ${shortSha(head)}\n\n` : ''}`;
@@ -48,7 +52,7 @@
     const item = entry => `- [${entry.status ? labelOf(entry.kind, entry.status) : 'note'}] ${entry.label || entry.target}`
       + `${entry.where ? ` (${entry.where})` : ''}`
       + `${earlier(entry) ? ` — recorded at ${shortSha(entry.head)}, before the pull request moved` : ''}`
-      + `${entry.note ? `\n  ${entry.note.replace(/\n/g, '\n  ')}` : ''}\n`;
+      + `${entry.note ? `\n  ${entry.note.replace(/\n/g, '\n  ')}` : ''}${recheckOf(entry)}\n`;
     [...SECTIONS, [OTHER, null, null]].forEach(([title, , order]) => {
       const inSection = listed.filter(entry => entry.section === title);
       if (!inSection.length) return;

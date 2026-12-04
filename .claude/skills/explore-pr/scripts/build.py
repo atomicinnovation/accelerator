@@ -65,6 +65,7 @@ VERDICT_MARKS_MODEL = ASSETS / "verdict-marks.js"
 STOP_TERMS_MODEL = ASSETS / "stop-terms.js"
 PEEK_PLACEMENT_MODEL = ASSETS / "peek-placement.js"
 SAVING_MODEL = ASSETS / "saving.js"
+RECHECKS_MODEL = ASSETS / "rechecks.js"
 TITLE_PLACEHOLDER = "__EXPLORE_PR_TITLE__"
 LIBRARIES = {
     "marked": (
@@ -156,6 +157,7 @@ REQUIRED = {
     "finding check": {"id": str},
     "observation": {"id": str},
     "accepted risk": {"id": str},
+    "re-check": {"target": str, "outcome": str, "said": str, "head": str},
     "check": {"question": str, "problem": str},
     "focus": {"line": int},
     "article section": {"id": str, "heading": str, "blocks": list},
@@ -492,6 +494,24 @@ def held(content: Path, name: str, kind: str, faults: list[str]) -> dict:
     return with_lists_of_objects(value, kind, name, faults)
 
 
+RECHECK_OUTCOMES = ("addressed", "partly", "open")
+
+
+def rechecks_in(content: Path, faults: list[str]) -> list[dict]:
+    """Keep each re-check of a raised item that the page can show."""
+    kept = []
+    outcomes = ", ".join(RECHECK_OUTCOMES)
+    for recheck in listed(content, "rechecks", "re-check", faults):
+        if recheck["outcome"] in RECHECK_OUTCOMES:
+            kept.append(recheck)
+            continue
+        faults.append(
+            f"rechecks.json: re-check of {recheck['target']} has outcome "
+            f"{recheck['outcome']!r}, not one of {outcomes}; left out"
+        )
+    return kept
+
+
 def listed(content: Path, name: str, kind: str, faults: list[str]) -> list:
     path = content / f"{name}.json"
     rows = read_content(path, list, faults) or []
@@ -537,6 +557,7 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
         ),
         "commitRenames": commit_renames(workspace, pr.get("head", ""), commits),
         "readiness": held(content, "readiness", "readiness", faults),
+        "rechecks": rechecks_in(content, faults),
     }
     if not (content / "readiness.json").exists():
         faults.append("no readiness assessment; write content/readiness.json")
@@ -2325,6 +2346,7 @@ def with_page_models(page: str, views: list[str]) -> str:
         REVIEW_KEYS_MODEL,
         PEEK_PLACEMENT_MODEL,
         SAVING_MODEL,
+        RECHECKS_MODEL,
     )
     styles = f"<style>{(KIT / 'lib/diagram.css').read_text()}</style>"
     scripts = "".join(inline_script(model.read_text()) for model in models)

@@ -729,7 +729,18 @@ can be mapped to the same shape:
   "layers": [{ "id": "entry", "label": "Entry", "sub": "…" }],
   "nodes": [{ "id": "start_up", "layer": "entry", "label": "start_up", "sub": "…", "isNew": true, "chapter": "identity" }],
   "edges": [["start_up", "root_retention"]] }
+
+// rechecks.json — written when the deck is updated after a fix pass (re-running.md)
+[{ "target": "finding:R1-12", "outcome": "addressed|partly|open",
+   "said": "md, one or two sentences: what changed, naming the line", "head": "the head re-checked at" }]
 ```
+
+A re-check stands only at the head it names, so the next push leaves it
+stale rather than carried over. The page shows it under the item's control,
+and **Your notes** and the banner sort what the reviewer raised before the
+pull request moved (a concern, question or issue, or a note; not *follow-up*,
+*reject* or the overall verdict) into addressed, partly addressed, still open
+and not re-checked yet (`assets/rechecks.js`).
 
 ## Review state
 
