@@ -17,6 +17,15 @@ def _commands(ctx):
     return [call.args[0] for call in ctx.run.call_args_list]
 
 
+def test_head_commit_is_the_stripped_output_of_rev_parse_head(ctx):
+    ctx.run.return_value = MagicMock(
+        return_code=0, stdout="c33c2e1654faac2007faa0d2c430124c2de24c90\n"
+    )
+
+    assert tg.head_commit(ctx) == "c33c2e1654faac2007faa0d2c430124c2de24c90"
+    assert _commands(ctx) == ["git rev-parse HEAD"]
+
+
 class TestPush:
     def test_pushes_to_origin_without_a_releaser_token(
         self, ctx, mocker, monkeypatch

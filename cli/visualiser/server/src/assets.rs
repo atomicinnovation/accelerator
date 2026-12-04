@@ -1,11 +1,11 @@
 use axum::Router;
 
 /// Relative path from this crate's manifest directory to the built frontend.
-/// Single source of truth for the dist-path literal — `build.rs` and the
-/// rust-embed `#[folder = ...]` proc-macro attribute duplicate this value
-/// because they cannot reference the constant directly (build.rs runs
-/// before the crate compiles; proc-macros require string literals). Keep
-/// all three in sync.
+/// Single source of truth for the dist-path literal — the build script's
+/// `build/frontend_dist.rs` and the rust-embed `#[folder = ...]` proc-macro
+/// attribute duplicate this value because they cannot reference the
+/// constant directly (the build script runs before the crate compiles;
+/// proc-macros require string literals). Keep all three in sync.
 pub const FRONTEND_DIST_REL: &str = "../frontend/dist";
 
 /// Resolves `FRONTEND_DIST_REL` against this crate's manifest directory.
@@ -69,6 +69,7 @@ fn normalise_asset_path(uri_path: &str) -> &str {
 #[cfg(not(feature = "dev-frontend"))]
 #[derive(rust_embed::Embed)]
 #[folder = "../frontend/dist"]
+#[exclude = ".vite/*"]
 struct Frontend;
 
 #[cfg(not(feature = "dev-frontend"))]
@@ -211,6 +212,24 @@ mod embed_tests {
         let resp = serve_embedded::<TestFrontend>("/../etc/passwd");
         assert_eq!(resp.status(), StatusCode::OK);
         assert!(body_of(resp).await.contains("mini-dist index"));
+    }
+}
+
+#[cfg(all(test, not(feature = "dev-frontend")))]
+mod frontend_embed_tests {
+    use super::{default_dist_path, Frontend};
+
+    #[test]
+    fn the_vite_build_manifest_is_left_out_of_the_embedded_frontend() {
+        let built_manifest = default_dist_path().join(".vite/manifest.json");
+        assert!(
+            built_manifest.is_file(),
+            "no {} — run build:frontend first",
+            built_manifest.display()
+        );
+        assert!(Frontend::get("index.html").is_some());
+        assert!(Frontend::iter().any(|path| path.starts_with("assets/")));
+        assert!(Frontend::get(".vite/manifest.json").is_none());
     }
 }
 

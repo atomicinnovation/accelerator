@@ -15,6 +15,7 @@ _STATUS_LOG = frozenset({Family.STATUS_LOG})
 _STALLED_MIGRATION = frozenset({Family.STALLED_MIGRATION})
 
 CONSUMERS: Mapping[str, frozenset[Family]] = {
+    "accelerator::version_stamp": _MATRIX,
     "accelerator-migrate::guarded_resume": _STALLED_MIGRATION,
     "accelerator-vcs::status_log_goldens": _STATUS_LOG,
     "vcs-adapters::classify": _MATRIX,

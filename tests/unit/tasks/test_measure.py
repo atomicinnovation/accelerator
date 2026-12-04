@@ -1368,11 +1368,11 @@ class TestMeasureNamespaceDocs:
             "`devtools`",
             "`devtools+ide-exclusion`",
             "keep the IDE open",
-            "make no commit",
             "retake on any fetch failure",
             "nothing heavy in any other workspace",
         ):
             assert required in rules, required
+        assert "make no commit" not in rules
 
     def test_it_states_every_prerequisite_a_run_needs(self):
         text = README.read_text()
@@ -3934,8 +3934,7 @@ class TestBuildTask:
             "warm-no-op",
             "incremental",
             "cold",
-            "cli/target",
-            "cli/visualiser/frontend/node_modules",
+            *(str(path) for path in BuildCacheState.COLD.deletions),
         ):
             assert required in help_text, required
 
@@ -3944,8 +3943,8 @@ class TestBuildTask:
     ):
         monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
         built = [
-            tmp_path / "cli/target/debug/accelerator",
-            tmp_path / "cli/visualiser/frontend/node_modules/react/index.js",
+            tmp_path / deleted / "sentinel"
+            for deleted in BuildCacheState.COLD.deletions
         ]
         for path in built:
             path.parent.mkdir(parents=True)

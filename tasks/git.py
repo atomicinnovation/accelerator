@@ -5,6 +5,10 @@ from invoke import Context, task
 from . import version
 
 
+def head_commit(context: Context) -> str:
+    return context.run("git rev-parse HEAD", hide=True).stdout.strip()
+
+
 @task
 def check_clean(context: Context) -> None:
     """Abort if the working tree has any uncommitted changes."""
