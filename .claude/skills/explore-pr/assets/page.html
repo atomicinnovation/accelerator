@@ -690,9 +690,23 @@ function carryOverRenames() {
 }
 function headOfVerdict(target, cur, patch) {
   if (!('status' in patch) && !('lines' in patch) && cur.head) return { head: cur.head, claimed: cur.claimed || [] };
+  return { head: C.pr.head || '', claimed: window.ReviewCoverage ? linesReadBy(target) : [] };
+}
+const COMMIT_TARGET = 'commit:', COMMIT_FILE_TARGET = 'commitfile:';
+function commitOfTarget(target) {
+  if (target.startsWith(COMMIT_TARGET)) return { sha: target.slice(COMMIT_TARGET.length), path: null };
+  if (target.startsWith(COMMIT_FILE_TARGET)) { const [sha, path] = splitKey(target.slice(COMMIT_FILE_TARGET.length)); return { sha, path }; }
+  return null;
+}
+function linesReadBy(target) {
+  const named = commitOfTarget(target);
+  if (named) {
+    const commit = COMMIT[named.sha];
+    const file = commit && named.path && commit.files.find(f => commitFilePath(f) === named.path);
+    return commit && (file || !named.path) ? ReviewCoverage.commitReadLines(commit, file || null) : [];
+  }
   const claim = READING_CLAIM[target];
-  const claimed = claim && window.ReviewCoverage && D && D[claim.path] ? ReviewCoverage.claimedLines(claim, D[claim.path]) : [];
-  return { head: C.pr.head || '', claimed };
+  return claim && D && D[claim.path] ? ReviewCoverage.claimedLines(claim, D[claim.path]) : [];
 }
 const recordedEarlier = doc => !!(doc.head && C.pr.head && doc.head !== C.pr.head);
 function sinceText(target, cur = Store.get(target)) {
@@ -1031,7 +1045,9 @@ function recordedClaims() {
     const file = commit && commit.files.find(f => commitFilePath(f) === path);
     return file ? ReviewCoverage.commitFileClaims(commit, file, { target: d.target, label: 'Commit ' + shortSha(sha) }) : [];
   });
-  claimsMemo = { at, claims: [...verdicts, ...marks, ...commits, ...commitFiles] };
+  const vanished = [...Store.docs.values()].filter(d => d.status && commitOfTarget(d.target) && !COMMIT[commitOfTarget(d.target).sha])
+    .flatMap(d => ReviewCoverage.orphanedCommitClaims(d, C.pr.head, C.lineage, { target: d.target, label: 'Commit ' + shortSha(commitOfTarget(d.target).sha) }));
+  claimsMemo = { at, claims: [...verdicts, ...marks, ...commits, ...commitFiles, ...vanished] };
   return claimsMemo.claims;
 }
 const shortSha = sha => String(sha || '').slice(0, 7);
