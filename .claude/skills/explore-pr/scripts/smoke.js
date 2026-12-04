@@ -1006,6 +1006,38 @@ const MARK_KEY_PROBE = `(async () => {
   return { file: path, firstStaysMarked, marksFirstUnreadChunk, marksInCurrentCommitFile };
 })()`;
 
+const REGIVEN_PROBE = `(async () => {
+  const api = window.ExplorePR.api, store = api.store, head = api.content.pr.head;
+  const settle = (ms = 400) => new Promise(r => setTimeout(r, ms));
+  const press = key => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  const EARLIER = 'e'.repeat(40);
+  location.hash = 'files'; await settle();
+  const choose = (pref, value) => { const select = document.querySelector('[data-nav-pref="' + pref + '"]'); select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); };
+  choose('groupBy', 'none'); await settle();
+  const path = api.content.files.map(f => f.path).find(p => document.querySelector('#nav-tree .nav-file[data-file="' + CSS.escape(p) + '"]'));
+  if (!path) return { skipped: 'no file listed' };
+  const target = 'file:' + path;
+  const givenEarlier = () => store.put(target, 'file', { status: 'ok', head: EARLIER }, { label: path }, { preserveHead: true });
+  const record = () => store.get(target);
+  const atThisHead = () => record().status === 'ok' && record().head === head;
+  const open = async () => { document.querySelector('#nav-tree .nav-file[data-file="' + CSS.escape(path) + '"]').click(); await settle(); };
+  await open();
+  givenEarlier(); await settle();
+  press('r'); await settle();
+  const keyGivesAgain = atThisHead();
+  givenEarlier(); await open();
+  document.querySelector('#file-pane .ctl[data-ctl="' + CSS.escape(target) + '"] button[data-v="ok"]').click(); await settle();
+  const buttonGivesAgain = atThisHead();
+  document.querySelector('#file-pane .ctl[data-ctl="' + CSS.escape(target) + '"] button[data-v="ok"]').click(); await settle();
+  const buttonStillTakesBack = !record().status;
+  givenEarlier(); await settle();
+  document.querySelector('[data-pick-file="' + CSS.escape(path) + '"]').click(); await settle();
+  document.querySelector('#bulk-bar [data-bulk="ok"]').click(); await settle();
+  const bulkGivesAgain = atThisHead();
+  store.put(target, 'file', { status: '' }, {}); await settle();
+  return { file: path, keyGivesAgain, buttonGivesAgain, buttonStillTakesBack, bulkGivesAgain };
+})()`;
+
 const SAVING_PROBE = `(async () => {
   const store = window.ExplorePR.api.store;
   const settle = (ms = 300) => new Promise(r => setTimeout(r, ms));
@@ -1225,6 +1257,7 @@ async function main() {
     report.commitProgress = await cdp.evaluate(COMMIT_PROGRESS_PROBE);
     report.map = await cdp.evaluate(MAP_PROBE);
     report.saving = await cdp.evaluate(SAVING_PROBE);
+    report.regiven = await cdp.evaluate(REGIVEN_PROBE);
     report.commitNavigator = await cdp.evaluate(COMMIT_NAVIGATOR_PROBE);
     report.references = await cdp.evaluate(REFERENCES_PROBE);
     report.evidence = await cdp.evaluate(EVIDENCE_PROBE);
@@ -1287,6 +1320,8 @@ async function main() {
   const markKeyHolds = !!markKey.skipped || !!(markKey.firstStaysMarked && markKey.marksFirstUnreadChunk && markKey.marksInCurrentCommitFile !== false);
   const commitProgress = report.commitProgress || {};
   const commitProgressHolds = !!commitProgress.skipped || !!(commitProgress.readThroughFilesLooksDone !== false && (commitProgress.nothingCountedLooksUndone || ['not checked']).length === 0);
+  const regiven = report.regiven || {};
+  const regivenHolds = !!regiven.skipped || ['keyGivesAgain', 'buttonGivesAgain', 'buttonStillTakesBack', 'bulkGivesAgain'].every(check => regiven[check] === true);
   const saving = report.saving || {};
   const savingHolds = ['stillWritable', 'refusalAnnounced', 'laterWritesSaved', 'waitingAnnounced', 'retriedUntilSaved', 'waitingCleared', 'longIdFits'].every(check => saving[check] === true);
   const map = report.map || {};
@@ -1312,7 +1347,7 @@ async function main() {
   const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode', 'needlessScrolls'].every(list => (layout[list] || ['not checked']).length === 0);
   const phone = report.phone || {};
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
-  report.ok = savingHolds && mapHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = regivenHolds && savingHolds && mapHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;

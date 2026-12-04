@@ -47,7 +47,11 @@
 
   const glyphOf = tone => GLYPHS[tone];
 
-  const VerdictMarks = { KINDS, targetOf, of, glyphOf };
+  const givenEarlier = (record, head) => !!(record && record.head && head && record.head !== head);
+  const needsRecording = (record, status, head) => ((record || {}).status || '') !== status || (!!status && givenEarlier(record, head));
+  const afterPress = (record, value, head) => ((record || {}).status === value && !givenEarlier(record, head) ? '' : value);
+
+  const VerdictMarks = { KINDS, targetOf, of, glyphOf, needsRecording, afterPress };
   if (typeof module === 'object' && module.exports) module.exports = VerdictMarks;
   else root.VerdictMarks = VerdictMarks;
 })(typeof window !== 'undefined' ? window : globalThis);
