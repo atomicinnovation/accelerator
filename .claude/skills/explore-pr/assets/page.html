@@ -598,8 +598,8 @@ function md(s, inline, self) {
 const KINDS = VerdictMarks.KINDS;
 const Store = {
   mode: 'none', canWrite: true, version: 0, docs: new Map(), db: null, pending: new Map(), inflight: new Set(), reachable: true,
+  retries: new Map(), setAside: new Map(),
   key: 'explore-pr',
-  enc: t => t.replace(/[^A-Za-z0-9_.~:@+-]/g, c => '~' + c.charCodeAt(0).toString(16).padStart(2, '0')),
   get(t) { return this.docs.get(t) || {}; },
   async init() {
     this.key = `explore-pr:${C.pr.repo || ''}#${C.pr.number}`;
@@ -616,7 +616,7 @@ const Store = {
         if (!snap.metadata.fromCache) { clearTimeout(timer); this.reachable = true; }
         const next = new Map();
         snap.docs.forEach(d => { const v = d.data(); if (v && v.target) next.set(v.target, v); });
-        for (const [t, v] of this.pending) next.set(t, { ...(next.get(t) || {}), ...v });
+        for (const [t, v] of [...this.setAside, ...this.pending]) next.set(t, { ...(next.get(t) || {}), ...v });
         this.docs = next;
         this.version++;
         carryOverRenames();
@@ -654,19 +654,33 @@ const Store = {
     try {
       while (this.pending.has(target)) {
         const doc = this.pending.get(target);
-        let ok = false;
-        for (let attempt = 0; attempt < 2 && !ok; attempt++) {
-          try { await this.db.collection('reviews').doc(this.enc(target)).set(doc); ok = true; }
-          catch (e) {
-            if (e && e.code === 'unavailable' && attempt === 0) { await new Promise(r => setTimeout(r, 600 + Math.random() * 600)); continue; }
-            if (e && e.code === 'invalid_argument') { this.canWrite = false; renderBanner(); refreshControls(); }
-            break;
-          }
+        try {
+          await this.db.collection('reviews').doc(Saving.idFor(target)).set(doc);
+        } catch (e) {
+          this.refused(target, doc, e && e.code);
+          break;
         }
+        this.retries.delete(target);
+        this.setAside.delete(target);
         if (this.pending.get(target) === doc) this.pending.delete(target);
-        if (!ok) break;
       }
-    } finally { this.inflight.delete(target); }
+    } finally {
+      this.inflight.delete(target);
+      renderBanner();
+    }
+  },
+  refused(target, doc, code) {
+    const attempts = this.retries.get(target) || 0;
+    const next = Saving.afterRefusal(code, attempts);
+    if (next.then === 'read-only') { this.canWrite = false; refreshControls(); }
+    else if (next.then === 'set-aside') {
+      this.retries.delete(target);
+      this.setAside.set(target, doc);
+      if (this.pending.get(target) === doc) this.pending.delete(target);
+    } else {
+      this.retries.set(target, attempts + 1);
+      setTimeout(() => this.flush(target), next.inMs);
+    }
   },
 };
 
@@ -834,6 +848,11 @@ function renderBanner() {
   if (Store.mode === 'local') html = `<strong>Notes are saved in this browser only.</strong> To share them, open <a href="#notes">Your notes</a> and copy them as Markdown.`;
   else if (Store.mode === 'db' && !Store.canWrite) html = `<strong>Read-only.</strong> You can read the review but only the artifact's owner records verdicts and notes.`;
   else if (Store.mode === 'db' && !Store.reachable) html = `<strong>Saved notes can't be reached yet.</strong> What you see may be out of date; new notes are kept and sent when the store answers.`;
+  if (Store.retries.size) html += `${html ? '<br>' : ''}<strong>${plural(Store.retries.size, 'change')} waiting to be saved.</strong> The store has not answered yet, so the page keeps asking.`;
+  if (Store.setAside.size) {
+    const named = [...Store.setAside.values()].map(doc => doc.label || doc.target);
+    html += `${html ? '<br>' : ''}<strong>${plural(named.length, 'change')} could not be saved.</strong> The store refused ${esc(named.slice(0, 3).join('; '))}${named.length > 3 ? ` and ${named.length - 3} more` : ''}. Copy them from <a href="#notes">Your notes</a> before you leave.`;
+  }
   const earlier = [...Store.docs.values()].filter(d => d.status && recordedEarlier(d));
   if (earlier.length) {
     const heads = [...new Set(earlier.map(d => shortSha(d.head)))].join(', ');

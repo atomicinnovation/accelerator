@@ -750,6 +750,12 @@ record carries `target`, `kind`, `status`, `note`, `label`, `where`,
 `updatedAt`, the `head` its verdict was given at and, for a stop, ledger row
 or file, the lines it `claimed` there. Hosted on claude.ai, records live in
 the artifact's `reviews` collection, with `/` in a target written as `~2f`.
+The store refuses an id longer than 200 bytes, so a longer target is kept
+under its first characters and a digest of the whole (`assets/saving.js`); the
+record's `target` field always holds it in full. A write the store cannot take
+yet is asked again, waiting longer each time; one it refuses outright is set
+aside and named in a banner, and the others carry on saving. Only a refusal of
+permission makes the page read-only.
 Opened as a file, they live in the browser's local storage under
 `explore-pr:<repo>#<number>`.
 
