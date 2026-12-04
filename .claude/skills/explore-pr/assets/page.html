@@ -189,6 +189,10 @@ table.data tr:last-child td { border-bottom: 0; }
 .ctl.via .seg button.t-ok[aria-pressed="false"] { border-style: dashed; border-color: var(--ok); color: var(--ok); }
 .via-note { font-size: 11.5px; color: var(--ink-3); }
 .since-note { font-size: 11.5px; color: var(--warn); }
+.recheck-note { font-size: 12.5px; color: var(--ink-2); border-left: 3px solid var(--rule); padding-left: 8px; }
+.recheck-note[data-tone="ok"] { border-left-color: var(--ok); }
+.recheck-note[data-tone="warn"] { border-left-color: var(--warn); }
+.recheck-note[data-tone="bad"] { border-left-color: var(--bad); }
 
 /* Banners */
 .banner { border: 1px solid var(--rule); background: var(--panel); border-radius: 8px; padding: 10px 14px; font-size: 13.5px; color: var(--ink-2); }
@@ -727,6 +731,11 @@ function sinceText(target, cur = Store.get(target)) {
   return target === 'decision' || target.startsWith('design') ? `${at}, before the pull request moved; ${plural(files, 'file')} changed since` : '';
 }
 const currentMarks = doc => (recordedEarlier(doc) ? ReviewCoverage.carriedOver(doc.lines, ((C.lineage || {})[doc.head] || {})[doc.target.slice('lines:'.length)]) : doc.lines || []);
+const standingRechecks = () => Rechecks.standing(C.rechecks, C.pr.head);
+function recheckNote(target) {
+  const recheck = standingRechecks()[target], outcome = recheck && Rechecks.OUTCOMES[recheck.outcome];
+  return outcome ? `<span class="recheck-note" data-tone="${outcome.tone}" data-recheck-note>Re-checked at ${esc(shortSha(recheck.head))}: <b>${esc(outcome.said)}</b> — ${md(recheck.said, true)}</span>` : '';
+}
 function ctl(target, kind, meta, opts = {}) {
   const k = KINDS[kind];
   const cur = Store.get(target);
@@ -739,6 +748,7 @@ function ctl(target, kind, meta, opts = {}) {
     </div>
     <span class="via-note" data-via-note hidden></span>
     <span class="since-note" data-since-note hidden></span>
+    ${recheckNote(target)}
     <textarea data-note placeholder="Your note: what to change, what to ask, what you checked" ${noteOpen ? '' : 'hidden'} aria-label="Note">${esc(cur.note || '')}</textarea>
   </div>`;
 }
@@ -873,6 +883,8 @@ function renderBanner() {
     const heads = [...new Set(earlier.map(d => shortSha(d.head)))].join(', ');
     html += `${html ? '<br>' : ''}<strong>The pull request has moved since you reviewed it.</strong> ${plural(earlier.length, 'verdict')} ${earlier.length === 1 ? 'was' : 'were'} recorded at ${esc(heads)}, before ${esc(shortSha(C.pr.head))}. Lines changed since are unread again in <a href="#files">All files</a>, and each verdict whose code changed says so.`;
   }
+  const since = sinceLastPass();
+  if (since) html += `${html ? '<br>' : ''}<strong>Since your last pass</strong>, what you raised was re-checked at ${esc(shortSha(C.pr.head))}: ${esc(since.said)}. See <a href="#notes">Your notes</a>.`;
   el.innerHTML = html;
   el.hidden = !html;
 }
@@ -3321,7 +3333,19 @@ function noteEntries() {
   return ReviewNotes.entries([...Store.docs.values()], C.targetRenames);
 }
 function notesMarkdown(entries = noteEntries()) {
-  return ReviewNotes.markdown(entries, { number: C.pr.number, head: C.pr.head, kinds: KINDS, verdict: Store.get('decision'), linesRead: linesReadMarkdown() });
+  return ReviewNotes.markdown(entries, { number: C.pr.number, head: C.pr.head, kinds: KINDS, verdict: Store.get('decision'), linesRead: linesReadMarkdown(), rechecks: standingRechecks(), outcomes: Rechecks.OUTCOMES });
+}
+const RECHECK_ORDER = [['addressed', 'addressed'], ['partly', 'partly addressed'], ['open', 'still open'], ['unchecked', 'not re-checked yet']];
+function sinceLastPass() {
+  const sorted = Rechecks.summary([...Store.docs.values()], C.rechecks, C.pr.head);
+  const counted = RECHECK_ORDER.filter(([outcome]) => sorted[outcome].length);
+  return counted.length ? { sorted, said: counted.map(([outcome, words]) => `${fmt(sorted[outcome].length)} ${words}`).join(', ') } : null;
+}
+function sinceLastPassHtml() {
+  const since = sinceLastPass();
+  if (!since) return '';
+  const lists = RECHECK_ORDER.filter(([outcome]) => since.sorted[outcome].length).map(([outcome, words]) => `<div><div class="eyebrow">${esc(words)}</div><ul class="item-list">${since.sorted[outcome].map(target => `<li>${esc(Store.get(target).label || target)}</li>`).join('')}</ul></div>`).join('');
+  return `<section class="section" data-since-last-pass><h2>Since your last pass</h2><p class="small">Of what you raised before the pull request moved, re-checked at ${esc(shortSha(C.pr.head))}: ${esc(since.said)}.</p>${lists}</section>`;
 }
 function linesReadMarkdown() {
   const recorded = recordedClaims();
@@ -3351,6 +3375,7 @@ function vNotes() {
     <p class="lede"><span id="notes-count">${itemCount(entries)}</span> with a verdict or a note. ${Store.mode === 'db' ? 'They are saved with this artifact, so Claude Code can read them back: ask it to turn them into PR comments, or to start a respond-to-pr pass from them.' : 'They are saved in this browser only.'}</p></div>
     <section class="section"><label class="eyebrow" for="general-notes">General notes</label>
       <textarea class="copy-area general-notes" id="general-notes" placeholder="Anything to remember or raise: questions, what to check, what to say in the review" ${Store.canWrite ? '' : 'readonly'}>${esc(Store.get(GENERAL_NOTES).note || '')}</textarea></section>
+    <div id="since-last-pass">${sinceLastPassHtml()}</div>
     ${cards}
     <section class="section"><h2>As Markdown</h2>
       <div class="row"><button class="btn primary" id="copy-notes" type="button">Copy as Markdown</button><span class="small muted" id="copy-status" aria-live="polite"></span></div>
@@ -3367,6 +3392,7 @@ function refreshNotes() {
   }
   $('#notes-md').value = notesMarkdown(entries);
   $('#notes-count').textContent = itemCount(entries);
+  $('#since-last-pass').innerHTML = sinceLastPassHtml();
   const general = $('#general-notes'), saved = Store.get(GENERAL_NOTES).note || '';
   general.readOnly = !Store.canWrite;
   if (document.activeElement !== general && general.value !== saved) general.value = saved;
