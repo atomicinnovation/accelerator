@@ -85,6 +85,7 @@ rebuilding them. Paths are relative to the skill directory.
 | `scripts/extract_diff.py` | `data/diff.json` from those trees |
 | `scripts/export_commits.py` | Every file each commit leaves behind, through the GitHub API |
 | `scripts/extract_commits.py` | `data/commits.json`: each commit's hunks, every changed line traced onto the whole diff |
+| `scripts/recover_head.py` | `data/heads/<head>.json` and `data/heads/commits/<head>.json` for an earlier head the workspace kept nothing for, exported from GitHub and extracted as a build would have kept them |
 | `scripts/parse_review.py` | `content/findings.json` from a review-pr review |
 | `scripts/criteria_map.py` | `content/criteria.json` from a plan's acceptance-criterion map |
 | `scripts/build.py` | The standalone page, or the hosted layout, with every reference checked and every stop and ledger row compared with the code it quotes; `--reanchor` moves those whose code shifted |
