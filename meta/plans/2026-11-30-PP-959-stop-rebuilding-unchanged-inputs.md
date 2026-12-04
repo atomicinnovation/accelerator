@@ -1398,12 +1398,18 @@ Follow `tasks/README.md:639-783`:
 
 #### Automated Verification:
 
-- [ ] Every committed record is readable:
+- [x] Every committed record is readable:
       `mise run test:unit:tasks --filter every_committed_build_record_is_readable`
-- [ ] In the new record, `build:frontend` and `deps:install:node` are each
+      The record is
+      `build_2026-12-04T121353Z_engywook_warm-no-op_devtools`. It measures
+      the dompurify bump that fixed GHSA-hrxw-jjj6-2g2j, which landed on
+      top of phase 4. A first take that day was discarded: the advisory,
+      published between the warm-up runs and the session, failed
+      `docs:audit:check` in every run, and the host was on battery.
+- [x] In the new record, `build:frontend` and `deps:install:node` are each
       `absent` / `skipped`:
       `jq -e '.summary.tasks | [.["build:frontend"], .["deps:install:node"]] | all(.presence == {"standing": "absent", "absence": "skipped"})' meta/measurements/<run id>.json`
-- [ ] In every timed run, the lanes that only recompiled the visualiser
+- [x] In every timed run, the lanes that only recompiled the visualiser
       compile and check nothing:
       `jq -e '[.runs[].tasks | .["lint:server:check"], .["lint:cli:check"], .["test:unit:visualiser"] | .units.compiling + .units.checking] | all(. == 0)' meta/measurements/<run id>.json`
 
@@ -1419,8 +1425,36 @@ every run, so its count says nothing about `dist/`.
 
 #### Manual Verification:
 
-- [ ] The record's `mise` field names the mise version used.
-- [ ] The compare report shows no unexplained regression in other tasks.
+- [x] The record's `mise` field names the mise version used.
+      `2026.10.8 macos-arm64 (2026-10-11)`.
+- [x] The compare report shows no unexplained regression in other tasks.
+      Against the 17 Nov record the conditions match. Wall-clock fell
+      from 276.7 s to 221.1 s, and cargo units compiling from 5 to 2.
+      `test:unit:visualiser`, `lint:server:check`, `lint:cli:check`,
+      `test:unit:cli`, `test:unit:frontend-licenses` and
+      `test:e2e:visualiser` all fell beyond noise. The rises beyond noise
+      have causes outside this plan:
+      - Five tasks joined `default` since 17 Nov:
+        `test:integration:design-automation`,
+        `test:integration:eval-fixtures`, `test:integration:evals`,
+        `build:cli:work:dev` and `lint:corpus-identity:check`.
+      - `lint:store-duplication:check` rose from 7.3 s to 28.5 s. It
+        rglobs `cli/` for `*.rs`, so it walks all of `cli/target` (108 GB,
+        about 830k entries), and its time follows I/O contention.
+      - `notices:check` was `flagged` on 17 Nov and is measured now.
+      - `public-api:check` rose from 90.1 s to 132.9 s. Its queueing
+        delay fell from 16–29 s to 3–14 s, and its lock wait from 6–32 s
+        to 0–6 s, so its rustdoc work now runs inside a shorter, busier
+        test phase. Its fastest run, 73.9 s, matches the old minimum, and
+        it ends well before `test:unit:cli`.
+      - The lanes that start in the first seconds rose by 1–9 s, compiling
+        nothing: `test:integration:dev`, `:tasks`, `:release-guard`,
+        `test:unit:vcs` and the `build:*:dev` builds. More tasks now start
+        together, since none waits on the frontend.
+      - `syspolicyd` rose from 2.1 s to 52.3 s. It is idle while the host
+        is, and burns about half a CPU-second per second through the
+        test phase, not at any task this plan changed. The 15 and 16 Nov
+        full records, taken before this plan, show 31.8–92.0 s.
 
 ---
 
