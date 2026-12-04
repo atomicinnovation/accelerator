@@ -5,7 +5,7 @@ title: "Stop rebuilding unchanged inputs"
 date: "2026-10-28T16:18:46+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
-status: "ready"
+status: "done"
 kind: "task"
 priority: "high"
 parent: "work-item:PP-953"
@@ -23,7 +23,7 @@ aliases: ["0367"]
 # PP-959: Stop rebuilding unchanged inputs
 
 **Kind**: Task
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
