@@ -1273,21 +1273,41 @@ def commit_patches_dir(workspace: Path) -> Path:
     return heads_dir(workspace) / "commits"
 
 
-def remember_head(workspace: Path) -> None:
-    """Keep this head's diff, so a later head can carry verdicts over."""
+def remember_head(workspace: Path) -> list[str]:
+    """Keep this head's diff, so a later head can carry verdicts over.
+
+    A head is kept once and never overwritten: a diff exported for a later
+    head but built under the earlier one would otherwise replace it, and
+    every verdict from that head would then claim the wrong lines.
+    """
     manifest = read_content(workspace / "explore.json", dict, []) or {}
     head = manifest.get("pr", {}).get("head")
     diff = workspace / "data/diff.json"
-    if isinstance(head, str) and COMMIT_NAME.fullmatch(head) and diff.exists():
-        heads_dir(workspace).mkdir(parents=True, exist_ok=True)
-        (heads_dir(workspace) / f"{head}.json").write_text(diff.read_text())
-        commits = workspace / "data/commits.json"
-        if commits.exists():
-            commit_patches_dir(workspace).mkdir(exist_ok=True)
-            patches = commit_patches(json.loads(commits.read_text()))
-            (commit_patches_dir(workspace) / f"{head}.json").write_text(
-                json.dumps(patches, indent=1)
+    if not (isinstance(head, str) and COMMIT_NAME.fullmatch(head)):
+        return []
+    if not diff.exists():
+        return []
+    kept = heads_dir(workspace) / f"{head}.json"
+    if kept.exists():
+        if json.loads(kept.read_text()) != json.loads(diff.read_text()):
+            fault = (
+                f"data/diff.json is not the diff kept for {head}; set "
+                "pr.head in explore.json to the head it was exported at"
             )
+            return [fault]
+    else:
+        heads_dir(workspace).mkdir(parents=True, exist_ok=True)
+        kept.write_text(diff.read_text())
+    commits = workspace / "data/commits.json"
+    patches = commit_patches_dir(workspace) / f"{head}.json"
+    if commits.exists() and not patches.exists():
+        patches.parent.mkdir(exist_ok=True)
+        patches.write_text(
+            json.dumps(
+                commit_patches(json.loads(commits.read_text())), indent=1
+            )
+        )
+    return []
 
 
 def commit_renames(workspace: Path, head: str, commits: dict) -> dict[str, str]:
@@ -2409,8 +2429,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.reanchor:
         for move in reanchor(workspace):
             print(f"reanchored {move}")
-    remember_head(workspace)
+    kept_head_faults = remember_head(workspace)
     content, remarks = assemble(workspace)
+    remarks = [*kept_head_faults, *remarks]
     notes = [remark for remark in remarks if isinstance(remark, Note)]
     warnings = [remark for remark in remarks if not isinstance(remark, Note)]
     for warning in warnings:
