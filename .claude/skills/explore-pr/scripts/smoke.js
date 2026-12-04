@@ -1006,6 +1006,44 @@ const MARK_KEY_PROBE = `(async () => {
   return { file: path, firstStaysMarked, marksFirstUnreadChunk, marksInCurrentCommitFile };
 })()`;
 
+const SAVING_PROBE = `(async () => {
+  const store = window.ExplorePR.api.store;
+  const settle = (ms = 300) => new Promise(r => setTimeout(r, ms));
+  const refusal = code => Object.assign(new Error(code), { code });
+  const saved = new Map();
+  let flakyRefusals = 2;
+  const fakeDb = { collection: () => ({ doc: id => ({ set: async doc => {
+    if (doc.target === 'notes:probe-refused') throw refusal('invalid_argument');
+    if (doc.target === 'notes:probe-flaky' && flakyRefusals-- > 0) throw refusal('unavailable');
+    saved.set(id, doc);
+  } }) }) };
+  const before = { mode: store.mode, db: store.db, canWrite: store.canWrite };
+  const savedTarget = target => [...saved.values()].some(doc => doc.target === target);
+  const banner = () => (document.querySelector('#store-banner') || {}).textContent || '';
+  location.hash = 'overview'; await settle();
+  Object.assign(store, { mode: 'db', db: fakeDb });
+  store.put('notes:probe-refused', 'notes', { note: 'refused' }, {}); await settle();
+  const stillWritable = store.canWrite === true;
+  const refusalAnnounced = /could not be saved/i.test(banner());
+  store.put('notes:probe-after', 'notes', { note: 'after' }, {}); await settle();
+  const laterWritesSaved = savedTarget('notes:probe-after');
+  store.put('notes:probe-flaky', 'notes', { note: 'flaky' }, {}); await settle(150);
+  const waitingAnnounced = /waiting to be saved/i.test(banner());
+  await settle(2500);
+  const retriedUntilSaved = savedTarget('notes:probe-flaky');
+  const waitingCleared = !/waiting to be saved/i.test(banner());
+  const longTarget = 'lines:' + 'deep/'.repeat(60) + 'file.rs';
+  store.put(longTarget, 'lines', { lines: [], status: '' }, {}); await settle();
+  const longEntry = [...saved].find(([, doc]) => doc.target === longTarget);
+  const longIdFits = !!longEntry && longEntry[0].length <= 200;
+  for (const target of ['notes:probe-refused', 'notes:probe-after', 'notes:probe-flaky', longTarget]) {
+    store.docs.delete(target); store.pending.delete(target); if (store.setAside) store.setAside.delete(target);
+  }
+  Object.assign(store, before);
+  location.hash = 'notes'; await settle(); location.hash = 'overview'; await settle();
+  return { stillWritable, refusalAnnounced, laterWritesSaved, waitingAnnounced, retriedUntilSaved, waitingCleared, longIdFits };
+})()`;
+
 const MAP_PROBE = `(async () => {
   const api = window.ExplorePR.api;
   const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
@@ -1186,6 +1224,7 @@ async function main() {
     report.markKey = await cdp.evaluate(MARK_KEY_PROBE);
     report.commitProgress = await cdp.evaluate(COMMIT_PROGRESS_PROBE);
     report.map = await cdp.evaluate(MAP_PROBE);
+    report.saving = await cdp.evaluate(SAVING_PROBE);
     report.commitNavigator = await cdp.evaluate(COMMIT_NAVIGATOR_PROBE);
     report.references = await cdp.evaluate(REFERENCES_PROBE);
     report.evidence = await cdp.evaluate(EVIDENCE_PROBE);
@@ -1248,6 +1287,8 @@ async function main() {
   const markKeyHolds = !!markKey.skipped || !!(markKey.firstStaysMarked && markKey.marksFirstUnreadChunk && markKey.marksInCurrentCommitFile !== false);
   const commitProgress = report.commitProgress || {};
   const commitProgressHolds = !!commitProgress.skipped || !!(commitProgress.readThroughFilesLooksDone !== false && (commitProgress.nothingCountedLooksUndone || ['not checked']).length === 0);
+  const saving = report.saving || {};
+  const savingHolds = ['stillWritable', 'refusalAnnounced', 'laterWritesSaved', 'waitingAnnounced', 'retriedUntilSaved', 'waitingCleared', 'longIdFits'].every(check => saving[check] === true);
   const map = report.map || {};
   const mapHolds = !!map.skipped || !!(map.readTileShown && map.readRowShown && map.hoursFall && map.partTileShown);
   const commitNavigator = report.commitNavigator || {};
@@ -1271,7 +1312,7 @@ async function main() {
   const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode', 'needlessScrolls'].every(list => (layout[list] || ['not checked']).length === 0);
   const phone = report.phone || {};
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
-  report.ok = mapHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = savingHolds && mapHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;
