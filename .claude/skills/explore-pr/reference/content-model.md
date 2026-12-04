@@ -796,8 +796,10 @@ claims only the lines that survive, at their new places, so:
 - a banner counts the verdicts recorded before the head moved, and **Your
   notes** marks each one;
 - line marks move with their lines;
-- giving the verdict again records it at the current head. Adding a note
-  does not.
+- giving the verdict again records it at the current head, whether by its
+  button, its key or a bulk verdict: pressing the button of a verdict given
+  at an earlier head gives it again rather than taking it back. Adding a
+  note does not.
 
 A commit's verdict needs none of this: its lines are traced onto whatever the
 whole diff now is. A verdict from a head with no kept diff claims no lines,
