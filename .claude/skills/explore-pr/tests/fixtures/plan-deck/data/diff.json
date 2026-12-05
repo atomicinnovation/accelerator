@@ -1,4 +1,42 @@
 {
+  "src/lib.rs": {
+    "status": "modified",
+    "binary": false,
+    "full": true,
+    "add": 4,
+    "del": 2,
+    "hunks": [
+      {
+        "o": 1,
+        "n": 1,
+        "l": [
+          " //! Records, kept on disk.",
+          " //!",
+          " //! Every record is written whole and synced before the",
+          " //! store returns, so a crash loses at most the record",
+          " //! being written.",
+          " ",
+          "-mod fs_store;",
+          "+mod disk;",
+          " mod record;",
+          "+mod recorder;",
+          " mod store;",
+          " ",
+          "-pub use fs_store::store;",
+          "+pub use disk::Disk;",
+          "+pub use store::store;",
+          " ",
+          " pub fn version() -> u32 {",
+          "     1",
+          " }",
+          " ",
+          " pub fn kept_records() -> usize {",
+          "     0",
+          " }"
+        ]
+      }
+    ]
+  },
   "src/store.rs": {
     "status": "modified",
     "binary": false,
