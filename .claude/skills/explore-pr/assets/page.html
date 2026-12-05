@@ -1691,8 +1691,9 @@ function figureViews() {
 /* ---------- Design ---------- */
 const STATUS_CHIP = { new: 'c-info', changed: 'c-warn', removed: 'c-bad', existing: 'c-none' };
 const ASSESS_CHIP = { sound: 'c-ok', questionable: 'c-warn', unsound: 'c-bad' };
+const LOG_CHIP = { holds: ['c-ok', 'holds'], drifted: ['c-warn', 'drifted'], 'not-enforced': ['c-bad', 'not enforced'], 'not-found': ['c-bad', 'not found'], unchecked: ['c-none', 'unchecked'], unlogged: ['c-warn', 'not in the log'] };
 const VERDICT_CHIP = { holds: 'c-ok', strained: 'c-warn', broken: 'c-bad' };
-const withItsChapter = ({ item, chapter }) => ({ item, chapter: CH[chapter || item.chapter] || null });
+const withItsChapter = ({ item, chapter, ...rest }) => ({ ...rest, item, chapter: CH[chapter || item.chapter] || null });
 const decisionEntries = () => CATALOGUE.decisions.map(withItsChapter);
 function keyAbstractions() {
   return CATALOGUE.abstractions.map(({ item, chapters }) => ({ item, chapters: chapters.map(id => CH[id]).filter(Boolean) }));
@@ -1779,16 +1780,19 @@ function abstractionCard({ item: a, chapters }, opts = {}) {
   </article>`;
 }
 const collaboratorName = c => (typeof c === 'string' ? c : c.name || '');
-function decisionCard({ item: d, chapter }, opts = {}) {
+function decisionCard({ item: d, chapter, log }, opts = {}) {
   const chip = d.assessment ? `<span class="chip ${ASSESS_CHIP[d.assessment] || 'c-none'}">${esc(d.assessment)}</span>` : '';
+  const [logTone, logSaid] = LOG_CHIP[log] || [];
+  const logChip = logSaid ? `<span class="chip ${logTone}">${d.logged ? `Log ${esc(d.logged)} · ${logSaid}` : logSaid}</span>` : '';
   return `<article class="finding decision" id="dec-${esc(d.id || '')}">
-    <div class="finding-head"><b style="flex:1;min-width:0">${md(d.decision, true, d.id)}</b>${chip}</div>
+    <div class="finding-head"><b style="flex:1;min-width:0">${md(d.decision, true, d.id)}</b>${chip}${logChip}</div>
     <div class="dec-grid">
       ${(d.alternatives || []).length ? `<div><div class="eyebrow">Chosen over</div><ul class="prose small" style="margin:0">${d.alternatives.map(a => `<li>${md(a, true, d.id)}</li>`).join('')}</ul></div>` : ''}
-      ${d.rationale ? `<div><div class="eyebrow">Because</div><div class="md small">${md(d.rationale, false, d.id)}</div></div>` : ''}
+      ${d.rationale ? `<div><div class="eyebrow">${d.logged ? 'Because (decision log)' : 'Because'}</div><div class="md small">${md(d.rationale, false, d.id)}</div></div>` : ''}
       ${d.consequences ? `<div><div class="eyebrow">At the cost of</div><div class="md small">${md(d.consequences, false, d.id)}</div></div>` : ''}
     </div>
     ${d.note ? `<div class="verdict-box"><div class="row"><span class="eyebrow">Reading pass</span>${chip}</div><div class="md small">${md(d.note, false, d.id)}</div></div>` : ''}
+    ${d.logged && d.logNote ? `<div class="verdict-box"><div class="row"><span class="eyebrow">Decision log <code>${esc(d.logged)}</code></span>${logChip}</div><div class="md small">${md(d.logNote, false, d.id)}</div></div>` : ''}
     <div class="row small">${whereBtn(d.where)}${d.adr ? `<span class="muted">Recorded in</span> <code>${esc(d.adr)}</code>` : ''}${chapter ? chapterLink(chapter.id) : ''}</div>
     ${opts.compact ? '' : shownAt(d)}
     ${ctl(decisionTarget(d), 'design', { label: `Design decision: ${plain(d.decision)}`, where: d.where || null })}
@@ -1907,7 +1911,7 @@ function vOverview() {
 }
 const BLANK_FILTERS = {
   findings: { source: '', sev: '', lens: '', verdict: '', triage: '', chapter: '', level: '', q: '' },
-  decisions: { assessment: '', chapter: '', verdict: '' },
+  decisions: { assessment: '', chapter: '', verdict: '', log: '' },
   abstractions: { status: '', chapter: '' },
   invariants: { holds: '', pinned: '', chapter: '', verdict: '' },
   files: FileNavigator.BLANK,
@@ -2370,10 +2374,12 @@ after.findings = () => {
 };
 
 /* Catalogues */
+const LOG_FILTER = { broken: ['not-enforced', 'not-found'] };
 function vDecisions() {
   const f = filters.decisions;
-  const shown = CATALOGUE.decisions.filter(({ item, chapter }) => (!f.assessment || (item.assessment || 'none') === f.assessment)
+  const shown = CATALOGUE.decisions.filter(({ item, chapter, log }) => (!f.assessment || (item.assessment || 'none') === f.assessment)
     && (!f.chapter || (chapter || 'design') === f.chapter)
+    && (!f.log || (LOG_FILTER[f.log] || [f.log]).includes(log))
     && verdictMatches(f.verdict, decisionTarget(item))).map(withItsChapter);
   return `<div class="view-head"><div class="eyebrow">Reference</div><h1>Design decisions</h1>
     <p class="lede">${plural(CATALOGUE.decisions.length, 'decision')}: what was chosen, over what, why, and at what cost. Whether you agree with these matters more than any single line.</p></div>
@@ -2381,6 +2387,7 @@ function vDecisions() {
       <label>Assessment ${filterSelect('decisions', 'assessment', [['', 'any'], ['sound', 'sound'], ['questionable', 'questionable'], ['unsound', 'unsound'], ['none', 'not assessed']])}</label>
       <label>Chapter ${filterSelect('decisions', 'chapter', chapterOptions([['design', 'the design as a whole']]))}</label>
       <label>Your verdict ${filterSelect('decisions', 'verdict', verdictOptions('design'))}</label>
+      ${C.decisionLog ? `<label>Decision log ${filterSelect('decisions', 'log', [['', 'any'], ['holds', 'holds'], ['drifted', 'drifted'], ['broken', 'not enforced or not found'], ['unlogged', 'not in the log']])}</label>` : ''}
       <span class="small muted">${shown.length} shown</span>
     </div>
     <div class="stack">${shown.map(decisionCard).join('') || '<div class="empty">No decisions match these filters.</div>'}</div>
