@@ -25,6 +25,10 @@
       if (!byFile.has(definition.path)) byFile.set(definition.path, { new: [], old: [] });
       byFile.get(definition.path)[side].push(definition);
     }
+    for (const { path, line, end, kind, name, qualifier, text } of (raw && raw.outside) || []) {
+      if (!definitions.has(name)) definitions.set(name, []);
+      definitions.get(name).push({ path, side: 'new', line, end, kind, name, qualifier, changed: false, text });
+    }
     return { files, fileNumber: new Map(files.map((file, n) => [file, n])), languages: (raw && raw.languages) || {}, definitions, byFile, code: new Map(), uses: new Map() };
   }
 
@@ -288,25 +292,54 @@
     return [...shown].sort(compare).slice(0, MOST_DEFINITIONS);
   }
 
-  function usesOf(index, diff, name) {
-    if (index.uses.has(name)) return index.uses.get(name);
-    const definitions = index.definitions.get(name) || [];
-    const languages = new Set(definitions.map(d => (languageOf(index, d.path) || {}).name).filter(Boolean));
-    const declaredAt = new Set(definitions.filter(d => d.side === 'new').map(d => d.path + ':' + d.line));
-    const word = new RegExp(`(?<![\\w$])${escapeRegExp(name)}(?![\\w$])`);
+  const THROUGH = /(?:([A-Za-z_]\w*)\s*)?(::|\.)\s*$/;
+  const CALLED = /^\s*(?:::\s*<[^()]*>\s*)?!?\s*\(/;
+  const PATH_ROOTS = new Set(['', 'crate', 'super', 'self']);
+  const moduleNames = file => new Set(file.split('/').map((part, k, parts) => (k === parts.length - 1 ? part.replace(/\.[^.]*$/, '') : part).replace(/-/g, '_')));
+
+  function enclosingQualifier(index, file, number) {
+    const around = ((index.byFile.get(file) || {}).new || []).filter(d => d.qualifier && d.line <= number && number <= d.end);
+    return around.length ? around.reduce((inner, d) => (d.line >= inner.line ? d : inner)).qualifier : '';
+  }
+  function occurrenceAt(index, file, number, code, start, name) {
+    const through = code.slice(Math.max(0, start - 80), start).match(THROUGH);
+    if (!through) return { path: file, through: 'bare' };
+    const named = through[1] || '';
+    if (named === 'Self') return { path: file, through: 'type', qualifier: enclosingQualifier(index, file, number) };
+    if (/^[A-Z]/.test(named)) return { path: file, through: 'type', qualifier: named };
+    if (through[2] === '.') return { path: file, through: 'method', called: CALLED.test(code.slice(start + name.length)) };
+    return PATH_ROOTS.has(named) ? { path: file, through: 'bare' } : { path: file, through: 'module', module: named };
+  }
+  function canBe(definition, occurrence, others) {
+    const nearerIn = file => definition.path !== file && others.some(other => other.path === file && (definition.qualifier || !other.qualifier));
+    if (occurrence.through === 'type') return !!definition.qualifier && occurrence.qualifier === definition.qualifier;
+    if (occurrence.through === 'module') return !definition.qualifier && moduleNames(definition.path).has(occurrence.module);
+    if (occurrence.through === 'method') return definition.qualifier ? occurrence.called && !nearerIn(occurrence.path) : !others.some(other => other.qualifier);
+    return !definition.qualifier && !nearerIn(occurrence.path);
+  }
+
+  function usesOf(index, diff, definition) {
+    const key = [definition.path, definition.side, definition.line, definition.name].join(':');
+    if (index.uses.has(key)) return index.uses.get(key);
+    const live = (index.definitions.get(definition.name) || []).filter(d => d.side === 'new');
+    const others = live.filter(d => d !== definition);
+    const language = (languageOf(index, definition.path) || {}).name;
+    const declaredAt = new Set(live.map(d => d.path + ':' + d.line));
+    const word = new RegExp(`(?<![\\w$])${escapeRegExp(definition.name)}(?![\\w$])`, 'g');
     const uses = [];
     let total = 0;
     for (const file of Object.keys(diff || {})) {
-      const language = languageOf(index, file);
-      if (!language || !languages.has(language.name)) continue;
+      if (!language || (languageOf(index, file) || {}).name !== language) continue;
       codeLines(index, diff, file, 'new').forEach((line, i) => {
-        if (!word.test(line) || declaredAt.has(file + ':' + (i + 1))) return;
+        if (declaredAt.has(file + ':' + (i + 1))) return;
+        const occurrences = [...line.matchAll(word)].map(found => occurrenceAt(index, file, i + 1, line, found.index, definition.name));
+        if (!occurrences.some(occurrence => canBe(definition, occurrence, others))) return;
         total += 1;
         if (uses.length < MOST_USES) uses.push({ path: file, line: i + 1 });
       });
     }
-    const found = { total, uses };
-    index.uses.set(name, found);
+    const found = { total, uses, sharedBy: live.length };
+    index.uses.set(key, found);
     return found;
   }
 

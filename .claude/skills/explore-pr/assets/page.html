@@ -3340,23 +3340,33 @@ function termCard(term) {
 const MOST_DEFINITION_LINES = 12;
 const withoutSymbolLinks = html => html.replace(/<a class="sym"[^>]*>(\w+)<\/a>/g, '$1');
 const symbolDefinitions = (name, link) => SymbolIndex.definitionsOf(S, name, SymbolIndex.useSite(S, link && link.dataset.from));
+function outsideExcerpt(definition) {
+  const lines = definition.text ? definition.text.split('\n').slice(0, MOST_DEFINITION_LINES) : [];
+  const rows = hlLines(lines, langOf(definition.path)).map((html, k) => rowHtml({ t: 0, o: 0, n: definition.line + k, html }, false));
+  return rows.length ? `<div class="code"><table>${rows.join('')}</table></div>` : '';
+}
 function definitionExcerpt(definition) {
   const last = Math.min(definition.end, definition.line + MOST_DEFINITION_LINES - 1);
   const more = definition.end - last;
-  return `${withoutSymbolLinks(codeSlice(definition.path, definition.line, last, definition.side))}${more ? `<div class="muted small">+${plural(more, 'more line')}</div>` : ''}`;
+  const excerpt = definition.changed ? withoutSymbolLinks(codeSlice(definition.path, definition.line, last, definition.side)) : outsideExcerpt(definition);
+  return `${excerpt}${more ? `<div class="muted small">+${plural(more, 'more line')}</div>` : ''}`;
 }
+const symbolPlace = d => d.changed ? locBtn(d.path, d.line, d.side) : `<span class="small">${esc(short(d.path))}:${d.line}</span><span class="muted small">unchanged by the PR</span>`;
 function symbolCard(name, link) {
   const [shown, ...others] = symbolDefinitions(name, link);
   if (!shown) return null;
-  const uses = SymbolIndex.usesOf(S, D, name);
-  const where = d => `<span class="sym-where"><code>${esc(d.kind)} ${esc(d.qualifier ? d.qualifier + '::' : '')}${esc(d.name)}</code>${locBtn(d.path, d.line, d.side)}</span>`;
+  const uses = SymbolIndex.usesOf(S, D, shown);
+  const where = d => `<span class="sym-where"><code>${esc(d.kind)} ${esc(d.qualifier ? d.qualifier + '::' : '')}${esc(d.name)}</code>${symbolPlace(d)}</span>`;
   const elsewhere = others.length ? `<div class="small"><span class="muted">Also defined at</span> <span class="sym-list">${others.map(where).join('')}</span></div>` : '';
+  const shared = uses.sharedBy > 1 ? `<div class="small muted" data-shared><code>${esc(name)}</code>: name shared by ${plural(uses.sharedBy, 'definition')}; counting only the uses that can be this one</div>` : '';
   const used = `<div class="small" data-uses><span class="muted">Used in this PR (${fmt(uses.total)})</span> <span class="sym-list">${uses.uses.map(use => locBtn(use.path, use.line, 'new')).join('')}${uses.total > uses.uses.length ? `<span class="muted">+${fmt(uses.total - uses.uses.length)} more</span>` : ''}</span></div>`;
-  return `<article class="stack">${where(shown)}${definitionExcerpt(shown)}${elsewhere}${used}</article>`;
+  return `<article class="stack">${where(shown)}${definitionExcerpt(shown)}${elsewhere}${shared}${used}</article>`;
 }
 function definitionFoot(name, link) {
   const [shown] = symbolDefinitions(name, link);
-  return shown ? `<button type="button" class="loc" data-open="${esc(shown.path)}" data-line="${shown.line}" data-side="${shown.side}">Open at definition →</button>` : '';
+  if (!shown) return '';
+  if (!shown.changed) return GH ? `<a href="${ghLink(shown.path, shown.line, shown.end)}" target="_blank" rel="noopener">on GitHub ↗</a>` : '';
+  return `<button type="button" class="loc" data-open="${esc(shown.path)}" data-line="${shown.line}" data-side="${shown.side}">Open at definition →</button>`;
 }
 const PEEK_CARDS = {
   decision: id => DECISION[id] && decisionCard(withItsChapter(DECISION[id]), { compact: true }),

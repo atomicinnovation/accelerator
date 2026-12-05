@@ -1848,7 +1848,8 @@ const SYMBOLS_PROBE = `(async () => {
   if (!api.symbols) return { linked: false };
   const symbols = api.symbols();
   if (!symbols.files.length) return { skipped: 'no file the symbol index reads' };
-  const usesOf = link => window.SymbolIndex.usesOf(symbols, api.diff, link.dataset.peek.slice('symbol:'.length)).total;
+  const definitionOf = link => window.SymbolIndex.definitionsOf(symbols, link.dataset.peek.slice('symbol:'.length), window.SymbolIndex.useSite(symbols, link.dataset.from))[0];
+  const usesOf = link => window.SymbolIndex.usesOf(symbols, api.diff, definitionOf(link)).total;
   let link = null, chapter = null;
   for (const each of api.content.chapters || []) {
     location.hash = 'tour-' + each.id; await settle(700);

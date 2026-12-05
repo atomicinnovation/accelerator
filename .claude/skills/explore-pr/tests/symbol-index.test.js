@@ -17,6 +17,7 @@ const RUST = {
 const indexOf = (files, declarations) => SymbolIndex.of({ languages: { rust: RUST }, files, declarations });
 const whole = lines => ({ status: 'modified', binary: false, full: true, hunks: [{ o: 1, n: 1, l: lines.map(line => ' ' + line) }] });
 const added = lines => ({ status: 'added', binary: false, full: true, hunks: [{ o: 1, n: 1, l: lines.map(line => '+' + line) }] });
+const definitionOf = (index, name, qualifier = '') => index.definitions.get(name).find(d => d.qualifier === qualifier);
 const linked = html => [...html.matchAll(/<a class="sym" data-peek="symbol:(\w+)"[^>]*>(\w+)<\/a>/g)].map(m => m[1]);
 
 test('definitions are ranked by qualifier, then file, then directory', () => {
@@ -61,7 +62,7 @@ test('a definition on both sides of one file is shown once, from the side of the
 test('uses of a name leave out its declaration lines and stop at fifty', () => {
   const index = indexOf(['src/a.rs'], [[0, 'new', 1, 3, 'function', 'paced', '']]);
   const lines = ['fn paced() {', '}', '', ...Array.from({ length: 60 }, () => 'paced();')];
-  const uses = SymbolIndex.usesOf(index, { 'src/a.rs': whole(lines) }, 'paced');
+  const uses = SymbolIndex.usesOf(index, { 'src/a.rs': whole(lines) }, definitionOf(index, 'paced'));
   assert.equal(uses.total, 60);
   assert.equal(uses.uses.length, 50);
   assert.deepEqual(uses.uses[0], { path: 'src/a.rs', line: 4 });
@@ -74,15 +75,15 @@ test('uses in prose files, strings and comments are not counted', () => {
     'CHANGELOG.md': added(['- `paced` now waits']),
     'skills/run/SKILL.md': added(['Call paced first.']),
   };
-  assert.deepEqual(SymbolIndex.usesOf(index, diff, 'paced'), { total: 1, uses: [{ path: 'src/a.rs', line: 6 }] });
+  assert.deepEqual(SymbolIndex.usesOf(index, diff, definitionOf(index, 'paced')), { total: 1, uses: [{ path: 'src/a.rs', line: 6 }], sharedBy: 1 });
 });
 
-test('uses are worked out once per name', () => {
+test('uses are worked out once per definition', () => {
   const index = indexOf(['src/a.rs'], [[0, 'new', 1, 1, 'function', 'paced', '']]);
   const diff = { 'src/a.rs': whole(['fn paced() {}', 'paced();']) };
-  const first = SymbolIndex.usesOf(index, diff, 'paced');
+  const first = SymbolIndex.usesOf(index, diff, definitionOf(index, 'paced'));
   diff['src/a.rs'] = whole(['fn paced() {}']);
-  assert.equal(SymbolIndex.usesOf(index, diff, 'paced'), first);
+  assert.equal(SymbolIndex.usesOf(index, diff, definitionOf(index, 'paced')), first);
 });
 
 test('identifiers are linked outside tags, strings and comments only', () => {
@@ -186,4 +187,73 @@ test('the names a set of changed lines uses come in order of first use', () => {
   };
   assert.deepEqual(SymbolIndex.usedIn(index, diff, 'src/a.rs', ['new:5', 'new:4']), ['serve', 'paced', 'Service']);
   assert.deepEqual(SymbolIndex.usedIn(index, diff, 'NOTES.md', ['new:1']), []);
+});
+
+test('uses of a method count its qualified calls, and method calls only where no other definition is nearer', () => {
+  const index = indexOf(
+    ['src/support.rs', 'src/ports.rs', 'tests/fetch.rs'],
+    [
+      [0, 'new', 1, 1, 'type', 'Project', ''],
+      [0, 'new', 3, 3, 'function', 'new', 'Project'],
+      [0, 'new', 4, 4, 'function', 'again', 'Project'],
+      [1, 'new', 2, 2, 'function', 'new', 'Unavailable'],
+    ],
+  );
+  const diff = {
+    'src/support.rs': whole(['pub struct Project;', 'impl Project {', '    pub fn new() -> Self { Project }', '    pub fn again() -> Self { Self::new() }', '}']),
+    'src/ports.rs': whole(['impl Unavailable {', '    pub fn new() -> Self { Unavailable }', '}', 'fn make() { let u = x.new(); }']),
+    'tests/fetch.rs': added(['let p = Project::new();', 'let u = Unavailable::new();', 'let v = Vec::new();', 'let q = builder.new();', 'let w = HashMap::new(new);']),
+  };
+  const project = SymbolIndex.usesOf(index, diff, definitionOf(index, 'new', 'Project'));
+  assert.deepEqual(project.uses, [{ path: 'src/support.rs', line: 4 }, { path: 'tests/fetch.rs', line: 1 }, { path: 'tests/fetch.rs', line: 4 }]);
+  assert.equal(project.sharedBy, 2);
+  const unavailable = SymbolIndex.usesOf(index, diff, definitionOf(index, 'new', 'Unavailable'));
+  assert.deepEqual(unavailable.uses, [{ path: 'src/ports.rs', line: 4 }, { path: 'tests/fetch.rs', line: 2 }, { path: 'tests/fetch.rs', line: 4 }]);
+});
+
+test('uses of a free function or a type count its bare uses and paths through its module', () => {
+  const index = indexOf(
+    ['src/timing.rs', 'src/pacer.rs', 'src/main.rs'],
+    [[0, 'new', 1, 1, 'function', 'paced', ''], [0, 'new', 2, 2, 'type', 'Window', ''], [1, 'new', 2, 2, 'function', 'paced', 'Pacer']],
+  );
+  const diff = {
+    'src/timing.rs': whole(['pub fn paced() {}', 'pub struct Window;']),
+    'src/pacer.rs': whole(['impl Pacer {', '    pub fn paced(&self) {}', '}']),
+    'src/main.rs': added(['paced();', 'pacer.paced();', 'Pacer::paced();', 'timing::paced();', 'other::paced();', 'let w: Window = crate::Window;']),
+  };
+  assert.deepEqual(SymbolIndex.usesOf(index, diff, definitionOf(index, 'paced')).uses.map(use => use.line), [1, 4]);
+  assert.deepEqual(SymbolIndex.usesOf(index, diff, definitionOf(index, 'paced', 'Pacer')).uses.map(use => use.line), [2, 3]);
+  assert.deepEqual(SymbolIndex.usesOf(index, diff, definitionOf(index, 'Window')), { total: 1, uses: [{ path: 'src/main.rs', line: 6 }], sharedBy: 1 });
+});
+
+test('a name shared by several definitions counts for each only the uses that can be it', () => {
+  const index = indexOf(
+    ['src/alpha.rs', 'src/beta.rs', 'src/main.rs'],
+    [[0, 'new', 1, 1, 'function', 'run', ''], [1, 'new', 1, 1, 'function', 'run', '']],
+  );
+  const diff = {
+    'src/alpha.rs': whole(['pub fn run() {}', 'fn again() { run(); }']),
+    'src/beta.rs': whole(['pub fn run() {}']),
+    'src/main.rs': added(['alpha::run();', 'beta::run();', 'run();']),
+  };
+  const alpha = SymbolIndex.usesOf(index, diff, SymbolIndex.definitionsOf(index, 'run', { path: 'src/alpha.rs' })[0]);
+  const beta = SymbolIndex.usesOf(index, diff, SymbolIndex.definitionsOf(index, 'run', { path: 'src/beta.rs' })[0]);
+  assert.deepEqual(alpha, { total: 3, uses: [{ path: 'src/alpha.rs', line: 2 }, { path: 'src/main.rs', line: 1 }, { path: 'src/main.rs', line: 3 }], sharedBy: 2 });
+  assert.deepEqual(beta.uses, [{ path: 'src/main.rs', line: 2 }, { path: 'src/main.rs', line: 3 }]);
+});
+
+const OUTSIDE = { path: 'cli/research/src/project.rs', line: 40, end: 42, kind: 'function', name: 'start', qualifier: '', text: 'pub fn start() {\n    go()\n}' };
+
+test('a changed definition ranks before an outside one', () => {
+  const index = SymbolIndex.of({ languages: { rust: RUST }, files: ['cli/research/src/engine.rs'], declarations: [[0, 'new', 3, 5, 'function', 'start', '']], outside: [OUTSIDE] });
+  const ranked = SymbolIndex.definitionsOf(index, 'start', { path: 'cli/research/src/use.rs', side: 'new', qualifier: '' });
+  assert.deepEqual(ranked.map(d => [d.path, d.changed]), [['cli/research/src/engine.rs', true], ['cli/research/src/project.rs', false]]);
+});
+
+test('an outside definition carries its excerpt, and links where the change uses it', () => {
+  const index = SymbolIndex.of({ languages: { rust: RUST }, files: ['src/go.rs'], declarations: [], outside: [OUTSIDE] });
+  const [definition] = SymbolIndex.definitionsOf(index, 'start', { path: 'src/go.rs', side: 'new', qualifier: '' });
+  assert.deepEqual(definition, { ...OUTSIDE, side: 'new', changed: false });
+  assert.deepEqual(linked(SymbolIndex.linkIdentifiers(index, ['start();'], 'src/go.rs', 'new')[0]), ['start']);
+  assert.equal(SymbolIndex.usesOf(index, { 'src/go.rs': added(['start();']) }, definition).total, 1);
 });
