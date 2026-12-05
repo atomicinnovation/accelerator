@@ -479,3 +479,12 @@ def test_the_overview_keeps_a_readiness_strip_and_gives_up_the_verdict():
     assert "ctl('decision'" not in overview
     assert "readinessStrip()" in overview
     assert 'href="#readiness"' in renderer("readinessStrip")
+
+
+def test_a_missing_decision_log_reads_so_and_never_counts_against_readiness():
+    shell = SHELL.read_text()
+
+    assert "absent: ['c-none', 'no decision log']" in shell
+    assert "['not-met', 'needs-you', 'met'].map(" in renderer(
+        "readinessStrip"
+    )

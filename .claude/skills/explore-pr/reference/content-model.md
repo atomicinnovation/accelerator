@@ -310,9 +310,9 @@ reasons:
   `logged`, and is *not in the log*.
 
 A plan without the section is normal. No file is written, the reasons are
-reconstructed as before, and the build says nothing about it. A plan with
-the section and no entries is an empty log, so every decision found is
-*not in the log*.
+reconstructed as before, the build says nothing about it, and the Readiness
+gate reads *no decision log*. A plan with the section and no entries is an
+empty log, so every decision found is *not in the log*.
 
 The build warns about an active entry no decision adopts, or two adopt; a
 `logged` that names no entry or a superseded one; a logged decision without
