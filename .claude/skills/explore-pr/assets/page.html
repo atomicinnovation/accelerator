@@ -271,6 +271,12 @@ kbd { border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4p
 .why { border-left-color: var(--none); }
 .stop-figure, .stop-head { grid-column: 1 / -1; }
 .stop-num { font-family: var(--f-mono); font-size: 12px; color: var(--accent); font-weight: 600; }
+.stop.compact { padding-block: 10px; }
+.stop.compact .stop-note { gap: 6px; }
+.stop.compact .row { align-items: baseline; }
+.passage-line { flex: 1; min-width: 0; font-size: 14px; color: var(--ink-2); }
+.ctl.compact { gap: 4px; }
+.ctl.compact .seg button { padding: 2px 8px; font-size: 12px; }
 .check { border-left-color: var(--warn); font-size: 14px; gap: 6px; }
 .check .eyebrow { color: var(--warn); }
 .checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
@@ -871,7 +877,7 @@ function ctl(target, kind, meta, opts = {}) {
   const cur = Store.get(target);
   const m = esc(JSON.stringify(meta || {}));
   const noteOpen = !!cur.note || opts.noteOpen;
-  return `<div class="ctl ${Store.canWrite ? '' : 'ro'}" data-ctl="${esc(target)}" data-kind="${kind}" data-meta="${m}">
+  return `<div class="ctl${opts.compact ? ' compact' : ''} ${Store.canWrite ? '' : 'ro'}" data-ctl="${esc(target)}" data-kind="${kind}" data-meta="${m}">
     <div class="seg" role="group" aria-label="${esc(k.label)}">
       ${k.opts.map(([v, l, tone]) => `<button type="button" class="t-${tone}" data-v="${v}" aria-pressed="${cur.status === v}">${esc(l)}</button>`).join('')}
       <button type="button" class="note-toggle" data-note-toggle aria-expanded="${noteOpen}">${noteOpen ? 'Note' : '+ Note'}</button>
@@ -2152,7 +2158,15 @@ document.addEventListener('pointermove', e => {
 });
 
 /* Tour */
-const linesOf = ch => (ch.passages || []).reduce((n, p) => n + (p.end - p.start + 1), 0);
+const spanLength = span => { const [start, end = start] = span.split(':')[1].split('-').map(Number); return end - start + 1; };
+const linesOf = ch => (ch.passages || []).reduce((n, p) => n + (p.owns ? p.owns.reduce((m, span) => m + spanLength(span), 0) : p.end - p.start + 1), 0);
+const WEIGHT_ORDER = ['essential', 'supporting', 'routine', 'bulk'];
+function weightTally(ch) {
+  const passages = ch.passages || [];
+  const counts = WEIGHT_ORDER.map(weight => [weight, passages.filter(p => (p.weight || 'essential') === weight).length]).filter(([, n]) => n);
+  const total = plural(passages.length, 'passage');
+  return counts.length > 1 ? `${total}: ${counts.map(([weight, n]) => `${n} ${weight}`).join(', ')}` : total;
+}
 function vTour() {
   if (currentSub && CH[currentSub]) return vChapter(CH[currentSub]);
   return `<div class="view-head"><div class="eyebrow">Guided tour</div><h1>The change in reading order</h1>
@@ -2160,7 +2174,7 @@ function vTour() {
     <div class="chapter-list">${C.chapters.map((c, i) => {
       const s = Store.get('chapter:' + c.id).status;
       return `<a class="chapter-card" href="#tour-${c.id}"><span class="ch-num">${i + 1}</span><div class="stack" style="gap:4px"><h3>${esc(c.title)}</h3><div class="small muted">${md(c.oneLiner, true)}</div></div>
-      <div class="meta small"><span class="muted tnum">${(c.passages || []).length} passages · ${fmt(linesOf(c))} lines</span>${s ? `<span class="chip c-${s}">${KINDS.chapter.opts.find(x => x[0] === s)[1]}</span>` : ''}</div></a>`;
+      <div class="meta small"><span class="muted tnum">${weightTally(c)} · ${fmt(linesOf(c))} lines</span>${s ? `<span class="chip c-${s}">${KINDS.chapter.opts.find(x => x[0] === s)[1]}</span>` : ''}</div></a>`;
     }).join('')}</div>`;
 }
 function passageChecks(p) {
@@ -2168,14 +2182,32 @@ function passageChecks(p) {
   if (!checks.length) return '';
   return `<div class="check"><div class="eyebrow">Check</div><ul class="checks">${checks.map(c => `<li><div class="md">${md(c.question)}</div>${c.where ? `<div class="small">${whereBtn(c.where)}</div>` : ''}<div class="small problem"><span class="eyebrow">A problem if</span>${md(c.problem, true)}</div></li>`).join('')}</ul></div>`;
 }
+const LIGHTER_WEIGHTS = ['supporting', 'routine'];
+function compactPassageHtml(p, number, chapterTitle) {
+  const routine = p.weight === 'routine';
+  const says = routine ? '<span class="eyebrow">Routine</span>' : `<span class="passage-line">${md(p.note, true)}</span>`;
+  const meta = { label: `${chapterTitle} ${number}: ${routine ? 'Routine' : plain(p.note)}`, where: `${p.file}:${p.start}-${p.end}` };
+  return `
+    <div class="stop compact" id="passage-${esc(p.id)}" data-passage="${esc(p.id)}" data-weight="${esc(p.weight)}">
+      <div class="stop-note">
+        <div class="row"><span class="stop-num">${number}</span>${says}</div>
+        ${routine ? '' : passageStrip(p)}
+        ${ctl('passage:' + p.id, 'passage', meta, { compact: true })}
+      </div>
+      ${codeSlice(p.file, p.start, p.end, p.side || 'new', { pad: 0, focus: p.focus })}
+    </div>`;
+}
 function vChapter(ch) {
   const i = C.chapters.indexOf(ch);
   const prev = C.chapters[i - 1], next = C.chapters[i + 1];
-  const passages = (ch.passages || []).map((p, j) => `
+  const numberOf = (p, j) => p.number || `${i + 1}.${j + 1}`;
+  const passages = (ch.passages || []).map((p, j) => LIGHTER_WEIGHTS.includes(p.weight)
+    ? compactPassageHtml(p, numberOf(p, j), ch.title)
+    : `
     <div class="stop" id="passage-${esc(p.id)}" data-passage="${esc(p.id)}">
-      ${p.figure && spansTheRow(p.figure) ? `<div class="row stop-head"><span class="stop-num">${i + 1}.${j + 1}</span><h3 style="flex:1">${esc(p.title)}</h3></div><div class="stop-figure">${figureHtml(p.figure)}</div>` : ''}
+      ${p.figure && spansTheRow(p.figure) ? `<div class="row stop-head"><span class="stop-num">${numberOf(p, j)}</span><h3 style="flex:1">${esc(p.title)}</h3></div><div class="stop-figure">${figureHtml(p.figure)}</div>` : ''}
       <div class="stop-note">
-        ${p.figure && spansTheRow(p.figure) ? '' : `<div class="row"><span class="stop-num">${i + 1}.${j + 1}</span><h3 style="flex:1">${esc(p.title)}</h3></div>`}
+        ${p.figure && spansTheRow(p.figure) ? '' : `<div class="row"><span class="stop-num">${numberOf(p, j)}</span><h3 style="flex:1">${esc(p.title)}</h3></div>`}
         ${p.figure && !spansTheRow(p.figure) ? figureHtml(p.figure, { compact: true }) : ''}
         ${passageStrip(p)}
         ${p.fit ? `<div class="fit"><div class="eyebrow">Role in the design</div><div class="md">${md(p.fit)}</div></div>` : ''}
@@ -2183,7 +2215,7 @@ function vChapter(ch) {
         ${p.risk ? `<div class="stop-risk"><div class="eyebrow">If this is wrong</div><div class="md">${md(p.risk)}</div></div>` : ''}
         ${passageChecks(p)}
         ${(p.findings || []).length ? `<div class="row small">${p.findings.map(id => F[id] ? `${findingLink(id, id, ` title="${esc(F[id].summary)}"`)} ${sevChip(F[id].severity)}` : '').join(' ')}</div>` : ''}
-        ${ctl('passage:' + p.id, 'passage', { label: `${ch.title} ${i + 1}.${j + 1}: ${p.title}`, where: `${p.file}:${p.start}-${p.end}` })}
+        ${ctl('passage:' + p.id, 'passage', { label: `${ch.title} ${numberOf(p, j)}: ${p.title}`, where: `${p.file}:${p.start}-${p.end}` })}
       </div>
       ${codeSlice(p.file, p.start, p.end, p.side || 'new', { pad: 0, focus: p.focus })}
     </div>`).join('');
