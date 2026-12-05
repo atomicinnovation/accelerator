@@ -72,3 +72,12 @@ test('a stop verdict copied to its passage takes the kind passages are recorded 
     target: 'passage:claims-s1', kind: 'passage', status: 'ok', note: '', head: 'abc', claimed: ['new:2-3'], meta: {},
   }]);
 });
+
+test('a record whose target was renamed no longer stands, so it is counted once, under its new target', () => {
+  const stop = { target: 'stop:claims-s1', kind: 'stop', status: 'ok', head: 'abc' };
+  const passage = { target: 'passage:claims-s1', kind: 'passage', status: 'ok', head: 'abc' };
+  const file = { target: 'file:src/a.rs', kind: 'file', status: 'ok' };
+
+  assert.deepEqual(TargetRenames.current([stop, passage, file], { 'stop:claims-s1': 'passage:claims-s1' }), [passage, file]);
+  assert.deepEqual(TargetRenames.current([file], undefined), [file]);
+});

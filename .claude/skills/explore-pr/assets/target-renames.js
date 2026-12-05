@@ -18,6 +18,8 @@
       }));
   }
 
+  const current = (records, renames) => (records || []).filter(record => !(record.target in (renames || {})));
+
   const COMMIT_TARGETS = ['commit:', 'commitfile:', 'lines:commit:'];
 
   function ofCommits(records, commitRenames) {
@@ -33,7 +35,7 @@
     return renames;
   }
 
-  const TargetRenames = { pending, ofCommits };
+  const TargetRenames = { pending, current, ofCommits };
   if (typeof module === 'object' && module.exports) module.exports = TargetRenames;
   else root.TargetRenames = TargetRenames;
 })(typeof window !== 'undefined' ? window : globalThis);
