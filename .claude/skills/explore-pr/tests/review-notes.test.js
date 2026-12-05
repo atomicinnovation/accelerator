@@ -112,3 +112,12 @@ test('a verdict on a file within a commit goes under Commit files, after Commits
   assert.deepEqual(titles, ['Commits', 'Commit files']);
   assert.ok(notes.indexOf('src/a.rs in c1') < notes.indexOf('src/b.rs in c1'));
 });
+
+test('an item re-checked at this head says what the re-check found, under it', () => {
+  const rechecks = { 'finding:R1-01': { target: 'finding:R1-01', outcome: 'partly', said: 'Bounded, but not logged.', head: HEAD } };
+  const outcomes = { partly: { said: 'Partly addressed' } };
+
+  const notes = ReviewNotes.markdown(ReviewNotes.entries(RECORDS, RENAMES), { number: 7, head: HEAD, kinds: KINDS, rechecks, outcomes });
+
+  assert.match(notes, /- \[Fix in PR\] R1-01 — recorded at beef000, before the pull request moved\n {2}Re-checked at c0ffee0: Partly addressed — Bounded, but not logged\.\n/);
+});

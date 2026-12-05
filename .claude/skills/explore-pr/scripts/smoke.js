@@ -1006,6 +1006,121 @@ const MARK_KEY_PROBE = `(async () => {
   return { file: path, firstStaysMarked, marksFirstUnreadChunk, marksInCurrentCommitFile };
 })()`;
 
+const RECHECKS_PROBE = `(async () => {
+  const api = window.ExplorePR.api, store = api.store, head = api.content.pr.head;
+  const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
+  const finding = (api.content.findings || [])[0];
+  if (!finding) return { skipped: 'no finding' };
+  const target = 'finding:' + finding.id;
+  const kept = { ...store.get(target) }, keptRechecks = api.content.rechecks;
+  api.content.rechecks = [{ target, outcome: 'addressed', said: 'Probe: now bounded.', head }];
+  store.put(target, 'finding', { status: 'fix-now', head: 'e'.repeat(40) }, { label: 'Probe finding' }, { preserveHead: true });
+  location.hash = 'overview'; await settle();
+  const announced = /re-checked/i.test((document.querySelector('#store-banner') || {}).textContent || '');
+  location.hash = 'notes'; await settle();
+  const control = document.querySelector('.ctl[data-ctl="' + CSS.escape(target) + '"]');
+  const shownWithTheItem = !!control && /Addressed/.test(control.textContent) && control.textContent.includes('Probe: now bounded.');
+  const summary = document.querySelector('[data-since-last-pass]');
+  const summarised = !!summary && /1 addressed/i.test(summary.textContent);
+  const exported = /Re-checked at [0-9a-f]{7}: Addressed — Probe: now bounded\\./.test(document.getElementById('notes-md').value);
+  api.content.rechecks = keptRechecks;
+  if (kept.target) store.put(target, 'finding', { status: kept.status || '', note: kept.note || '', head: kept.head, claimed: kept.claimed }, {}, { preserveHead: true });
+  else store.docs.delete(target);
+  location.hash = 'overview'; await settle();
+  return { announced, shownWithTheItem, summarised, exported };
+})()`;
+
+const VANISHED_COMMIT_PROBE = `(async () => {
+  const api = window.ExplorePR.api, store = api.store, head = api.content.pr.head;
+  const settle = (ms = 400) => new Promise(r => setTimeout(r, ms));
+  for (let i = 0; i < 30 && !Object.keys(api.commits || {}).length; i++) await settle();
+  const commit = Object.values(api.commits || {}).find(c => !c.merge && window.ReviewCoverage.commitLines(c).some(row => row.counted && api.diff[row.path]));
+  if (!commit) return { skipped: 'no commit with a line in the whole diff' };
+  const target = 'commit:' + commit.sha;
+  store.put(target, 'commit', { status: 'ok' }, { label: 'probe' }); await settle();
+  const claimed = store.get(target).claimed;
+  const stamped = Array.isArray(claimed) && claimed.length > 0 && claimed.every(entry => entry.path && entry.lines.length);
+  const recorded = window.ReviewCoverage.commitReadLines(commit);
+  store.put(target, 'commit', { status: '' }, {}); await settle();
+  const path = recorded[0].path;
+  const readBefore = api.coverageOf(path).read;
+  const vanished = 'commit:' + 'f'.repeat(40);
+  store.put(vanished, 'commit', { status: 'ok', head, claimed: recorded }, { label: 'vanished' }, { preserveHead: true }); await settle();
+  const vanishedCommitStillReads = api.coverageOf(path).read > readBefore;
+  store.put(vanished, 'commit', { status: '' }, {}, { preserveHead: true }); store.docs.delete(vanished); await settle();
+  return { commit: commit.sha, stamped, vanishedCommitStillReads };
+})()`;
+
+const REGIVEN_PROBE = `(async () => {
+  const api = window.ExplorePR.api, store = api.store, head = api.content.pr.head;
+  const settle = (ms = 400) => new Promise(r => setTimeout(r, ms));
+  const press = key => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  const EARLIER = 'e'.repeat(40);
+  location.hash = 'files'; await settle();
+  const choose = (pref, value) => { const select = document.querySelector('[data-nav-pref="' + pref + '"]'); select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); };
+  choose('groupBy', 'none'); await settle();
+  const path = api.content.files.map(f => f.path).find(p => document.querySelector('#nav-tree .nav-file[data-file="' + CSS.escape(p) + '"]'));
+  if (!path) return { skipped: 'no file listed' };
+  const target = 'file:' + path;
+  const givenEarlier = () => store.put(target, 'file', { status: 'ok', head: EARLIER }, { label: path }, { preserveHead: true });
+  const record = () => store.get(target);
+  const atThisHead = () => record().status === 'ok' && record().head === head;
+  const open = async () => { document.querySelector('#nav-tree .nav-file[data-file="' + CSS.escape(path) + '"]').click(); await settle(); };
+  await open();
+  givenEarlier(); await settle();
+  press('r'); await settle();
+  const keyGivesAgain = atThisHead();
+  givenEarlier(); await open();
+  document.querySelector('#file-pane .ctl[data-ctl="' + CSS.escape(target) + '"] button[data-v="ok"]').click(); await settle();
+  const buttonGivesAgain = atThisHead();
+  document.querySelector('#file-pane .ctl[data-ctl="' + CSS.escape(target) + '"] button[data-v="ok"]').click(); await settle();
+  const buttonStillTakesBack = !record().status;
+  givenEarlier(); await settle();
+  document.querySelector('[data-pick-file="' + CSS.escape(path) + '"]').click(); await settle();
+  document.querySelector('#bulk-bar [data-bulk="ok"]').click(); await settle();
+  const bulkGivesAgain = atThisHead();
+  store.put(target, 'file', { status: '' }, {}); await settle();
+  return { file: path, keyGivesAgain, buttonGivesAgain, buttonStillTakesBack, bulkGivesAgain };
+})()`;
+
+const SAVING_PROBE = `(async () => {
+  const store = window.ExplorePR.api.store;
+  const settle = (ms = 300) => new Promise(r => setTimeout(r, ms));
+  const refusal = code => Object.assign(new Error(code), { code });
+  const saved = new Map();
+  let flakyRefusals = 2;
+  const fakeDb = { collection: () => ({ doc: id => ({ set: async doc => {
+    if (doc.target === 'notes:probe-refused') throw refusal('invalid_argument');
+    if (doc.target === 'notes:probe-flaky' && flakyRefusals-- > 0) throw refusal('unavailable');
+    saved.set(id, doc);
+  } }) }) };
+  const before = { mode: store.mode, db: store.db, canWrite: store.canWrite };
+  const savedTarget = target => [...saved.values()].some(doc => doc.target === target);
+  const banner = () => (document.querySelector('#store-banner') || {}).textContent || '';
+  location.hash = 'overview'; await settle();
+  Object.assign(store, { mode: 'db', db: fakeDb });
+  store.put('notes:probe-refused', 'notes', { note: 'refused' }, {}); await settle();
+  const stillWritable = store.canWrite === true;
+  const refusalAnnounced = /could not be saved/i.test(banner());
+  store.put('notes:probe-after', 'notes', { note: 'after' }, {}); await settle();
+  const laterWritesSaved = savedTarget('notes:probe-after');
+  store.put('notes:probe-flaky', 'notes', { note: 'flaky' }, {}); await settle(150);
+  const waitingAnnounced = /waiting to be saved/i.test(banner());
+  await settle(2500);
+  const retriedUntilSaved = savedTarget('notes:probe-flaky');
+  const waitingCleared = !/waiting to be saved/i.test(banner());
+  const longTarget = 'lines:' + 'deep/'.repeat(60) + 'file.rs';
+  store.put(longTarget, 'lines', { lines: [], status: '' }, {}); await settle();
+  const longEntry = [...saved].find(([, doc]) => doc.target === longTarget);
+  const longIdFits = !!longEntry && longEntry[0].length <= 200;
+  for (const target of ['notes:probe-refused', 'notes:probe-after', 'notes:probe-flaky', longTarget]) {
+    store.docs.delete(target); store.pending.delete(target); if (store.setAside) store.setAside.delete(target);
+  }
+  Object.assign(store, before);
+  location.hash = 'notes'; await settle(); location.hash = 'overview'; await settle();
+  return { stillWritable, refusalAnnounced, laterWritesSaved, waitingAnnounced, retriedUntilSaved, waitingCleared, longIdFits };
+})()`;
+
 const MAP_PROBE = `(async () => {
   const api = window.ExplorePR.api;
   const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
@@ -1186,6 +1301,10 @@ async function main() {
     report.markKey = await cdp.evaluate(MARK_KEY_PROBE);
     report.commitProgress = await cdp.evaluate(COMMIT_PROGRESS_PROBE);
     report.map = await cdp.evaluate(MAP_PROBE);
+    report.saving = await cdp.evaluate(SAVING_PROBE);
+    report.regiven = await cdp.evaluate(REGIVEN_PROBE);
+    report.vanishedCommit = await cdp.evaluate(VANISHED_COMMIT_PROBE);
+    report.rechecks = await cdp.evaluate(RECHECKS_PROBE);
     report.commitNavigator = await cdp.evaluate(COMMIT_NAVIGATOR_PROBE);
     report.references = await cdp.evaluate(REFERENCES_PROBE);
     report.evidence = await cdp.evaluate(EVIDENCE_PROBE);
@@ -1248,6 +1367,14 @@ async function main() {
   const markKeyHolds = !!markKey.skipped || !!(markKey.firstStaysMarked && markKey.marksFirstUnreadChunk && markKey.marksInCurrentCommitFile !== false);
   const commitProgress = report.commitProgress || {};
   const commitProgressHolds = !!commitProgress.skipped || !!(commitProgress.readThroughFilesLooksDone !== false && (commitProgress.nothingCountedLooksUndone || ['not checked']).length === 0);
+  const rechecks = report.rechecks || {};
+  const rechecksHold = !!rechecks.skipped || ['announced', 'shownWithTheItem', 'summarised', 'exported'].every(check => rechecks[check] === true);
+  const vanishedCommit = report.vanishedCommit || {};
+  const vanishedCommitHolds = !!vanishedCommit.skipped || !!(vanishedCommit.stamped && vanishedCommit.vanishedCommitStillReads);
+  const regiven = report.regiven || {};
+  const regivenHolds = !!regiven.skipped || ['keyGivesAgain', 'buttonGivesAgain', 'buttonStillTakesBack', 'bulkGivesAgain'].every(check => regiven[check] === true);
+  const saving = report.saving || {};
+  const savingHolds = ['stillWritable', 'refusalAnnounced', 'laterWritesSaved', 'waitingAnnounced', 'retriedUntilSaved', 'waitingCleared', 'longIdFits'].every(check => saving[check] === true);
   const map = report.map || {};
   const mapHolds = !!map.skipped || !!(map.readTileShown && map.readRowShown && map.hoursFall && map.partTileShown);
   const commitNavigator = report.commitNavigator || {};
@@ -1271,7 +1398,7 @@ async function main() {
   const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode', 'needlessScrolls'].every(list => (layout[list] || ['not checked']).length === 0);
   const phone = report.phone || {};
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
-  report.ok = mapHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && mapHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;

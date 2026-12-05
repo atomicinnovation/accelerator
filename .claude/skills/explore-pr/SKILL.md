@@ -339,10 +339,10 @@ follow-up work items for findings triaged *follow-up*.
 
 ## Re-running
 
-Never delete or replace an existing workspace: it holds what lets the
-reviewer's verdicts survive a moved head. An unchanged head needs only the
-steps the user asks for. If the PR's head moved since `explore.json` was
-written, follow `{skill dir}/reference/re-running.md`.
+Never delete or replace an existing workspace: it lets verdicts survive a
+moved head. A filled-in deck can always be updated after a fix pass: if the
+head moved, follow `{skill dir}/reference/re-running.md`, which ends by
+re-checking what the reviewer raised. Otherwise do only what is asked.
 
 ## Report
 

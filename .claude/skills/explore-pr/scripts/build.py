@@ -17,6 +17,7 @@ its file, rewriting the content files that hold them.
 
 import argparse
 import base64
+import hashlib
 import html
 import json
 import re
@@ -63,6 +64,8 @@ ITEM_ADDRESSES_MODEL = ASSETS / "item-addresses.js"
 VERDICT_MARKS_MODEL = ASSETS / "verdict-marks.js"
 STOP_TERMS_MODEL = ASSETS / "stop-terms.js"
 PEEK_PLACEMENT_MODEL = ASSETS / "peek-placement.js"
+SAVING_MODEL = ASSETS / "saving.js"
+RECHECKS_MODEL = ASSETS / "rechecks.js"
 TITLE_PLACEHOLDER = "__EXPLORE_PR_TITLE__"
 LIBRARIES = {
     "marked": (
@@ -154,6 +157,7 @@ REQUIRED = {
     "finding check": {"id": str},
     "observation": {"id": str},
     "accepted risk": {"id": str},
+    "re-check": {"target": str, "outcome": str, "said": str, "head": str},
     "check": {"question": str, "problem": str},
     "focus": {"line": int},
     "article section": {"id": str, "heading": str, "blocks": list},
@@ -490,6 +494,24 @@ def held(content: Path, name: str, kind: str, faults: list[str]) -> dict:
     return with_lists_of_objects(value, kind, name, faults)
 
 
+RECHECK_OUTCOMES = ("addressed", "partly", "open")
+
+
+def rechecks_in(content: Path, faults: list[str]) -> list[dict]:
+    """Keep each re-check of a raised item that the page can show."""
+    kept = []
+    outcomes = ", ".join(RECHECK_OUTCOMES)
+    for recheck in listed(content, "rechecks", "re-check", faults):
+        if recheck["outcome"] in RECHECK_OUTCOMES:
+            kept.append(recheck)
+            continue
+        faults.append(
+            f"rechecks.json: re-check of {recheck['target']} has outcome "
+            f"{recheck['outcome']!r}, not one of {outcomes}; left out"
+        )
+    return kept
+
+
 def listed(content: Path, name: str, kind: str, faults: list[str]) -> list:
     path = content / f"{name}.json"
     rows = read_content(path, list, faults) or []
@@ -533,7 +555,9 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
         "lineage": lineage_from_earlier_heads(
             workspace, pr.get("head", ""), diff
         ),
+        "commitRenames": commit_renames(workspace, pr.get("head", ""), commits),
         "readiness": held(content, "readiness", "readiness", faults),
+        "rechecks": rechecks_in(content, faults),
     }
     if not (content / "readiness.json").exists():
         faults.append("no readiness assessment; write content/readiness.json")
@@ -1237,14 +1261,91 @@ def heads_dir(workspace: Path) -> Path:
     return workspace / "data/heads"
 
 
-def remember_head(workspace: Path) -> None:
-    """Keep this head's diff, so a later head can carry verdicts over."""
+def commit_patch(commit: dict) -> str | None:
+    """Name a commit's change by what it adds and removes, wherever it lands."""
+    if commit.get("merge"):
+        return None
+    changes = [
+        [
+            file.get("path"),
+            file.get("previous"),
+            file.get("status"),
+            [
+                row
+                for hunk in file.get("hunks", [])
+                for row in hunk["l"]
+                if row.startswith(("+", "-"))
+            ],
+        ]
+        for file in commit.get("files", [])
+    ]
+    return hashlib.sha256(json.dumps(changes).encode()).hexdigest()
+
+
+def commit_patches(commits: dict) -> dict[str, str]:
+    patches = {
+        commit["sha"]: commit_patch(commit)
+        for commit in commits.get("commits", [])
+    }
+    return {sha: patch for sha, patch in patches.items() if patch}
+
+
+def commit_patches_dir(workspace: Path) -> Path:
+    return heads_dir(workspace) / "commits"
+
+
+def remember_head(workspace: Path) -> list[str]:
+    """Keep this head's diff, so a later head can carry verdicts over.
+
+    A head is kept once and never overwritten: a diff exported for a later
+    head but built under the earlier one would otherwise replace it, and
+    every verdict from that head would then claim the wrong lines.
+    """
     manifest = read_content(workspace / "explore.json", dict, []) or {}
     head = manifest.get("pr", {}).get("head")
     diff = workspace / "data/diff.json"
-    if isinstance(head, str) and COMMIT_NAME.fullmatch(head) and diff.exists():
+    if not (isinstance(head, str) and COMMIT_NAME.fullmatch(head)):
+        return []
+    if not diff.exists():
+        return []
+    kept = heads_dir(workspace) / f"{head}.json"
+    if kept.exists():
+        if json.loads(kept.read_text()) != json.loads(diff.read_text()):
+            fault = (
+                f"data/diff.json is not the diff kept for {head}; set "
+                "pr.head in explore.json to the head it was exported at"
+            )
+            return [fault]
+    else:
         heads_dir(workspace).mkdir(parents=True, exist_ok=True)
-        (heads_dir(workspace) / f"{head}.json").write_text(diff.read_text())
+        kept.write_text(diff.read_text())
+    commits = workspace / "data/commits.json"
+    patches = commit_patches_dir(workspace) / f"{head}.json"
+    if commits.exists() and not patches.exists():
+        patches.parent.mkdir(exist_ok=True)
+        patches.write_text(
+            json.dumps(
+                commit_patches(json.loads(commits.read_text())), indent=1
+            )
+        )
+    return []
+
+
+def commit_renames(workspace: Path, head: str, commits: dict) -> dict[str, str]:
+    """Map each commit a rewrite replaced to the one now carrying its patch."""
+    present = {commit["sha"] for commit in commits.get("commits", [])}
+    carriers: dict[str, list[str]] = {}
+    for sha, patch in commit_patches(commits).items():
+        carriers.setdefault(patch, []).append(sha)
+    renames: dict[str, str] = {}
+    for kept in sorted(commit_patches_dir(workspace).glob("*.json")):
+        if kept.stem == head:
+            continue
+        for sha, patch in json.loads(kept.read_text()).items():
+            carrier = carriers.get(patch, [])
+            if sha not in present and len(carrier) == 1:
+                renames.setdefault(sha, carrier[0])
+    return renames
 
 
 def lineage_from_earlier_heads(workspace: Path, head: str, diff: dict) -> dict:
@@ -2244,6 +2345,8 @@ def with_page_models(page: str, views: list[str]) -> str:
         BULK_VERDICTS_MODEL,
         REVIEW_KEYS_MODEL,
         PEEK_PLACEMENT_MODEL,
+        SAVING_MODEL,
+        RECHECKS_MODEL,
     )
     styles = f"<style>{(KIT / 'lib/diagram.css').read_text()}</style>"
     scripts = "".join(inline_script(model.read_text()) for model in models)
@@ -2348,8 +2451,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.reanchor:
         for move in reanchor(workspace):
             print(f"reanchored {move}")
-    remember_head(workspace)
+    kept_head_faults = remember_head(workspace)
     content, remarks = assemble(workspace)
+    remarks = [*kept_head_faults, *remarks]
     notes = [remark for remark in remarks if isinstance(remark, Note)]
     warnings = [remark for remark in remarks if not isinstance(remark, Note)]
     for warning in warnings:

@@ -61,3 +61,27 @@ test('the verdict vocabulary names every option the controls offer', () => {
   assert.deepEqual(VerdictMarks.KINDS.design.opts.map(([value]) => value), ['agree', 'question', 'disagree']);
   assert.deepEqual(VerdictMarks.KINDS.stop.opts.map(([value]) => value), ['ok', 'question', 'issue']);
 });
+
+test('pressing a verdict other than the one given records it', () => {
+  assert.equal(VerdictMarks.afterPress({ status: 'ok', head: 'h2' }, 'skip', 'h2'), 'skip');
+  assert.equal(VerdictMarks.afterPress({}, 'ok', 'h2'), 'ok');
+});
+
+test('pressing the verdict given at this head takes it back', () => {
+  assert.equal(VerdictMarks.afterPress({ status: 'ok', head: 'h2' }, 'ok', 'h2'), '');
+});
+
+test('pressing the verdict given at an earlier head gives it again at this one, rather than taking it back', () => {
+  assert.equal(VerdictMarks.afterPress({ status: 'ok', head: 'h1' }, 'ok', 'h2'), 'ok');
+});
+
+test('a verdict needs recording when it differs, or when the same one was given at an earlier head', () => {
+  assert.equal(VerdictMarks.needsRecording({ status: 'ok', head: 'h2' }, 'skip', 'h2'), true);
+  assert.equal(VerdictMarks.needsRecording({ status: 'ok', head: 'h1' }, 'ok', 'h2'), true);
+  assert.equal(VerdictMarks.needsRecording({ status: 'ok', head: 'h2' }, 'ok', 'h2'), false);
+});
+
+test('a verdict recorded before heads were kept counts as given at this head', () => {
+  assert.equal(VerdictMarks.needsRecording({ status: 'ok' }, 'ok', 'h2'), false);
+  assert.equal(VerdictMarks.afterPress({ status: 'ok' }, 'ok', 'h2'), '');
+});
