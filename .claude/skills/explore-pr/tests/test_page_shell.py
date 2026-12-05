@@ -485,6 +485,34 @@ def test_a_missing_decision_log_reads_so_and_never_counts_against_readiness():
     shell = SHELL.read_text()
 
     assert "absent: ['c-none', 'no decision log']" in shell
-    assert "['not-met', 'needs-you', 'met'].map(" in renderer(
-        "readinessStrip"
+    assert "['not-met', 'needs-you', 'met'].map(" in renderer("readinessStrip")
+
+
+def test_a_decision_shows_its_standing_against_the_decision_log():
+    shell = SHELL.read_text()
+    card = renderer("decisionCard")
+
+    assert "const LOG_CHIP = {" in shell
+    assert "unlogged: ['c-warn', 'not in the log']" in shell
+    assert "LOG_CHIP[log]" in card
+    assert "Because (decision log)" in card
+    assert "Decision log" in card and "d.logNote" in card
+
+
+def test_a_decision_peeked_at_keeps_its_standing_against_the_log():
+    shell = SHELL.read_text()
+
+    assert "const withItsChapter = ({ item, chapter, ...rest })" in shell
+
+
+def test_the_decisions_catalogue_filters_by_standing_against_the_log():
+    shell = SHELL.read_text()
+    catalogue = renderer("vDecisions")
+
+    assert (
+        "decisions: { assessment: '', chapter: '', verdict: '', log: '' }"
+        in (shell)
     )
+    assert "C.decisionLog" in catalogue
+    assert "filterSelect('decisions', 'log'" in catalogue
+    assert "['broken', 'not enforced or not found']" in catalogue
