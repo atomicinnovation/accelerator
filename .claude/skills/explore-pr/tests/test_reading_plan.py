@@ -324,6 +324,21 @@ def test_a_pending_chapters_tests_part_is_noted_not_warned(tmp_path, script):
     assert isinstance(pins, build.Note)
 
 
+def test_a_passage_that_reaches_across_another_passages_lines_is_reported(
+    tmp_path, script
+):
+    diff = {"src/a.rs": modified(" a", "-gone", "+came", "-went", " b")}
+    removals = passage("c-p1", 2, 3, side="old", anchor="gone")
+    passages = [removals, passage("c-p2", 2, 2, anchor="came")]
+
+    _, warnings = assemble(tmp_path, script, diff, [chapter(passages=passages)])
+
+    assert placement(warnings) == [
+        "placement: src/a.rs: c-p1 reaches across the lines of c-p2; split "
+        "it there, so each passage's lines run unbroken"
+    ]
+
+
 def test_unchanged_lines_inside_a_passage_are_owned_by_nothing(
     tmp_path, script
 ):
