@@ -13,11 +13,10 @@ test suite's process-per-test load and leaves the client unbuildable.
 """
 
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
-import pytest
+from tests.support.tools import require
 
 _CLI = Path(__file__).resolve().parents[3] / "cli"
 _BUILDER = re.compile(r"\bClient::builder\(\)")
@@ -71,17 +70,16 @@ def test_the_scan_catches_a_client_without_the_bundled_roots() -> None:
 
 
 def test_the_github_client_trusts_only_the_bundled_roots() -> None:
-    cargo = shutil.which("cargo")
-    if cargo is None:
-        pytest.skip("cargo not on PATH")
-    tree = subprocess.run(
-        [cargo, "tree", "-e", "features", "-p", "github", "-i", "octocrab"],
+    require("cargo")
+    result = subprocess.run(
+        ["cargo", "tree", "-e", "features", "-p", "github", "-i", "octocrab"],
         cwd=_CLI,
         capture_output=True,
         text=True,
-        check=True,
-    ).stdout
+        check=False,
+    )
 
-    assert _OCTOCRAB_BUNDLED_ROOTS in tree, (
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _OCTOCRAB_BUNDLED_ROOTS in result.stdout, (
         "octocrab builds its connector over the host certificate store"
     )
