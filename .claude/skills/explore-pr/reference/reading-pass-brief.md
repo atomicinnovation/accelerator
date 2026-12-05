@@ -27,21 +27,23 @@ the alternative it was chosen over, why, and what it costs. Compare it with
 how the rest of the codebase does the same kind of thing. Record these as
 the chapter's `abstractions` and `decisions`, and say how each abstraction
 is related to each collaborator (`implements`, `extends`, `owns`, `holds`
-or `uses`): the page draws them as a class diagram. Then choose stops as evidence
-for that design: where a responsibility lives, where a decision is enforced,
-where a boundary is crossed. Do not walk every hunk.
+or `uses`): the page draws them as a class diagram. Then choose passages as
+evidence for that design, in the chapter's `passages` list: where a
+responsibility lives, where a decision is enforced, where a boundary is
+crossed. Do not walk every hunk.
 
-**Write what the code cannot say** (contract, "What a stop says"). The
-reviewer sees a stop's lines beside your text, so never tell them what those
-lines do. Write the chapter's decisions, invariants and risks first, then
-for each stop:
+**Write what the code cannot say** (contract, "What a passage says"). The
+reviewer sees a passage's lines beside your text, so never tell them what
+those lines do. Write the chapter's decisions, invariants and risks first,
+then for each passage, with the id `<chapter id>-p<n>`:
 
 - `carries`: the ids of the decisions, abstractions, invariants and risks it
   is evidence for. Every decision, every abstraction and every high risk
-  needs a stop that carries it; give a high risk an `id` so one can. The
-  page names each above the stop, opening in place, and badges it at the
-  first stop that carries it, so order the stops that this first stop is
-  where it is best explained. A stop's text need not restate what it
+  needs a passage that carries it; give a high risk an `id` so one can.
+  The page names each above the passage, opening in place, and badges it
+  at the first passage that carries it, so order the passages that this
+  first one is where it is best explained. A passage's text need not
+  restate what it
   carries, nor define a domain term it uses: the page shows both.
 - `fit`: the role the code plays in the design, not who calls it. Write the
   `fit` lines of a chapter together, in order, and read them back: they
@@ -68,7 +70,7 @@ inferring a reason.
 **Draw first, write second** (contract, "Pictures first"). For each chapter,
 decide the figures before you write any prose, choosing from the contract's
 kinds. Open every chapter with at least one figure, and usually two or
-three. Give a stop a figure whenever its point is structural. Then write
+three. Give a passage a figure whenever its point is structural. Then write
 only what the figures cannot say: why the design is this way, what could go
 wrong, and what to check.
 
@@ -160,31 +162,31 @@ same things.
 reusing the code's own names: {domain terms already established}. Record
 anything you could not verify as unverified rather than guessing.
 
-**Anchors**: give every stop and every ledger row an `anchor`, following the
-contract's Anchors section: a piece of one line copied exactly from the
-`head/` copy (the `base/` copy for a stop with `side: "old"`) that no other
-line of that file contains. A stop's anchor is on its `start` line; when
-that line is a comment, an attribute or not distinctive, anchor on a later
-line of the range and name it in `anchorLine`. A ledger row's anchor is on
-its `line`. Copy, never retype: the build compares the text.
+**Anchors**: give every passage and every ledger row an `anchor`, following
+the contract's Anchors section: a piece of one line copied exactly from the
+`head/` copy (the `base/` copy for a passage with `side: "old"`) that no
+other line of that file contains. A passage's anchor is on its `start`
+line; when that line is a comment, an attribute or not distinctive, anchor
+on a later line of the range and name it in `anchorLine`. A ledger row's
+anchor is on its `line`. Copy, never retype: the build compares the text.
 
 **Citations**: every `where`, `pinnedBy` and `tests` entry must name a
 changed file by its full repository path, and a test by the name it is
-declared with. Refer to another stop by its id in backticks and to another
-chapter as chapter `<id>`: the page turns both into links, and the build
-reports any that do not resolve. Stops other passes write are named
-`<chapter id>-s<n>`; name one only if you were told it exists, and otherwise
-name its chapter.
+declared with. Refer to another passage by its id in backticks and to
+another chapter as chapter `<id>`: the page turns both into links, and the
+build reports any that do not resolve. Passages other passes write are
+named `<chapter id>-p<n>` (or `<chapter id>-s<n>`, as stops were); name one
+only if you were told it exists, and otherwise name its chapter.
 
 **Before you finish**, run `python3 -m json.tool <file> > /dev/null` on every
 JSON file you wrote. Use only the values the contract lists for a field
 that has a list (`risk`, `level`, `verdict`, `triage`, `tone` and the
 rest): the build rejects any other. Check at least five `start`/`end` and ledger `line`,
 `start` and `end` values, and three figure `where` values, against the
-`head/` copies. Confirm that every stop and ledger row has an anchor that
+`head/` copies. Confirm that every passage and ledger row has an anchor that
 appears on its line, that every chapter you wrote has a figure and at
 least one abstraction or decision, and that every `focus` line is the line
-you meant in the `head/` copy. Read each stop's text once more against its
+you meant in the `head/` copy. Read each passage's text once more against its
 lines and delete whatever only repeats them.
 
 **Your final message** (at most 150 words): the files you wrote, the
