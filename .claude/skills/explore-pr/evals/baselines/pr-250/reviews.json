@@ -1,0 +1,4993 @@
+[
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "chapter",
+      "label": "Chapter: Docs, changelog and records",
+      "note": "",
+      "status": "understood",
+      "target": "chapter:docs",
+      "updatedAt": "2026-11-26T14:52:06.488Z"
+    },
+    "id": "chapter:docs",
+    "updatedAt": "2026-11-26T14:52:06.637037Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "chapter",
+      "label": "Chapter: Permitted commands per role",
+      "note": "",
+      "status": "understood",
+      "target": "chapter:guard",
+      "updatedAt": "2026-11-26T13:34:31.628Z"
+    },
+    "id": "chapter:guard",
+    "updatedAt": "2026-11-26T13:34:31.818555Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "chapter",
+      "label": "Chapter: The node query",
+      "note": "",
+      "status": "understood",
+      "target": "chapter:node-query",
+      "updatedAt": "2026-11-26T01:19:35.381Z"
+    },
+    "id": "chapter:node-query",
+    "updatedAt": "2026-11-26T01:19:35.518209Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "chapter",
+      "label": "Chapter: Offered-node snapshot",
+      "note": "",
+      "status": "understood",
+      "target": "chapter:snapshot",
+      "updatedAt": "2026-11-26T00:42:28.240Z"
+    },
+    "id": "chapter:snapshot",
+    "updatedAt": "2026-11-26T00:42:28.466173Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "chapter",
+      "label": "Chapter: The spawn contract in prose",
+      "note": "",
+      "status": "understood",
+      "target": "chapter:spawn-contract",
+      "updatedAt": "2026-11-26T14:40:35.950Z"
+    },
+    "id": "chapter:spawn-contract",
+    "updatedAt": "2026-11-26T14:40:36.153112Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "chapter",
+      "label": "Chapter: Template resolution in config",
+      "note": "",
+      "status": "understood",
+      "target": "chapter:templates",
+      "updatedAt": "2026-11-26T14:13:01.339Z"
+    },
+    "id": "chapter:templates",
+    "updatedAt": "2026-11-26T14:13:01.510401Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "commit",
+      "label": "Commit 71afbd1: Drop doc comments that restate offers and the template stub",
+      "note": "",
+      "status": "ok",
+      "target": "commit:71afbd19958a2cd6583daaa43956ae2a2d7af9f6",
+      "updatedAt": "2026-11-26T15:00:13.221Z",
+      "where": "71afbd1"
+    },
+    "id": "commit:71afbd19958a2cd6583daaa43956ae2a2d7af9f6",
+    "updatedAt": "2026-11-26T15:00:13.3928Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "chapter",
+      "label": "The design as a whole",
+      "note": "",
+      "status": "understood",
+      "target": "design-overall",
+      "updatedAt": "2026-11-24T12:37:07.271Z"
+    },
+    "id": "design-overall",
+    "updatedAt": "2026-11-24T12:37:07.422922Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: Only node spawns pass by reference; single_pass and compose prompts stay inline",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-design-nodes-only",
+      "updatedAt": "2026-11-23T20:22:07.868Z",
+      "where": "cli/research-cli/src/node_command.rs:20"
+    },
+    "id": "design:d-design-nodes-only",
+    "updatedAt": "2026-11-23T20:22:08.025114Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: A spawn gets its template by running a guarded command, not by reading a path",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-design-template-by-command",
+      "updatedAt": "2026-11-24T00:41:00.688Z",
+      "where": "skills/research/outputters/level-note-outputter/SKILL.md:51"
+    },
+    "id": "design:d-design-template-by-command",
+    "updatedAt": "2026-11-24T00:41:00.904475Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: The wait before --spawned, and the grants reaching a spawn, are held by prose and the harness",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-design-wait-held-by-prose",
+      "updatedAt": "2026-11-24T00:20:08.974Z",
+      "where": "skills/research/research-topic/SKILL.md:454"
+    },
+    "id": "design:d-design-wait-held-by-prose",
+    "updatedAt": "2026-11-24T00:20:09.156858Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: outstanding's additive-only promise starts at the first stable release",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-docs-additive-from-stable",
+      "updatedAt": "2026-11-26T14:49:24.685Z",
+      "where": "docs-site/src/content/docs/research.md:694"
+    },
+    "id": "design:d-docs-additive-from-stable",
+    "updatedAt": "2026-11-26T14:49:24.844852Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: File the researcher-contract breaks under Changed, not Breaking",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-docs-breaks-under-changed",
+      "updatedAt": "2026-11-26T14:51:16.497Z",
+      "where": "CHANGELOG.md:880"
+    },
+    "id": "design:d-docs-breaks-under-changed",
+    "updatedAt": "2026-11-26T14:51:16.642763Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: Document four project allow rules as a fallback, with a caution beside them",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-docs-project-rules-fallback",
+      "updatedAt": "2026-11-24T12:34:48.708Z",
+      "where": "docs-site/src/content/docs/research.md:546"
+    },
+    "id": "design:d-docs-project-rules-fallback",
+    "updatedAt": "2026-11-24T12:34:48.936159Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: Template commands match exactly; only commands that take arguments match by prefix",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-guard-exact-or-prefixed",
+      "updatedAt": "2026-11-24T12:33:49.360Z",
+      "where": "cli/research/src/confinement.rs:25"
+    },
+    "id": "design:d-guard-exact-or-prefixed",
+    "updatedAt": "2026-11-24T12:33:49.704382Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: The guard still fails open; the spawning skill's grants are the second limit",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-guard-fail-open",
+      "updatedAt": "2026-11-24T00:20:53.376Z",
+      "where": "cli/research/src/confinement.rs:216"
+    },
+    "id": "design:d-guard-fail-open",
+    "updatedAt": "2026-11-24T00:20:53.520465Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: The first permitted command that recognises the text decides, pass or refusal",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-guard-first-match",
+      "updatedAt": "2026-11-24T12:36:37.458Z",
+      "where": "cli/research/src/confinement.rs:361"
+    },
+    "id": "design:d-guard-first-match",
+    "updatedAt": "2026-11-24T12:36:37.658931Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: Each role returns a list of permitted commands; the guard no longer branches on role",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-guard-list-per-role",
+      "updatedAt": "2026-11-24T00:32:08.056Z",
+      "where": "cli/research/src/confinement.rs:109"
+    },
+    "id": "design:d-guard-list-per-role",
+    "updatedAt": "2026-11-24T00:32:08.279307Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: ConductTemplate names the template set and kinds and hands back the guard's constants",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-guard-template-identity",
+      "updatedAt": "2026-11-24T00:01:05.344Z",
+      "where": "cli/research/src/conduct/template.rs:33"
+    },
+    "id": "design:d-guard-template-identity",
+    "updatedAt": "2026-11-24T00:01:05.483734Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: The node query's prefix ends in a space, so no other topic subcommand shares it",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-guard-trailing-space",
+      "updatedAt": "2026-11-24T12:34:21.194Z",
+      "where": "cli/research/src/confinement.rs:47"
+    },
+    "id": "design:d-guard-trailing-space",
+    "updatedAt": "2026-11-24T12:34:21.37915Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: owned_ledger returns None for no ledger and lets each caller decide",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-node-query-absence-is-callers",
+      "updatedAt": "2026-11-24T00:01:43.081Z",
+      "where": "cli/research-cli/src/topic_command.rs:575"
+    },
+    "id": "design:d-node-query-absence-is-callers",
+    "updatedAt": "2026-11-24T00:01:43.2165Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: One domain function decides a node's search budget for plan and query",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-node-query-budget-in-domain",
+      "updatedAt": "2026-11-24T01:18:06.782Z",
+      "where": "cli/research/src/conduct/search_budget.rs:151"
+    },
+    "id": "design:d-node-query-budget-in-domain",
+    "updatedAt": "2026-11-24T01:18:06.922078Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: A node researcher fetches its context with a read-only query",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-node-query-by-reference",
+      "updatedAt": "2026-11-23T20:24:39.296Z",
+      "where": "cli/research-cli/src/node_command.rs:36"
+    },
+    "id": "design:d-node-query-by-reference",
+    "updatedAt": "2026-11-23T20:24:39.53038Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: --run and --node are raw strings, validated by hand before the set is resolved",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-node-query-hand-validated",
+      "updatedAt": "2026-11-26T01:01:54.116Z",
+      "where": "cli/research-cli/src/main.rs:203"
+    },
+    "id": "design:d-node-query-hand-validated",
+    "updatedAt": "2026-11-26T01:01:54.328527Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: The plan's node entry and the query render a node's address with one function",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-node-query-one-address",
+      "updatedAt": "2026-11-24T01:17:42.728Z",
+      "where": "cli/research-cli/src/node_address.rs:14"
+    },
+    "id": "design:d-node-query-one-address",
+    "updatedAt": "2026-11-24T01:17:42.873455Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: Plan node entries drop question and known_questions",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-node-query-plan-references-only",
+      "updatedAt": "2026-11-23T23:41:18.471Z",
+      "where": "cli/research-cli/src/topic_command.rs:966"
+    },
+    "id": "design:d-node-query-plan-references-only",
+    "updatedAt": "2026-11-23T23:41:18.640161Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: Nothing is answered unless --run owns the ledger",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-node-query-run-first",
+      "updatedAt": "2026-11-26T15:00:36.409Z",
+      "where": "cli/research-cli/src/node_command.rs:42"
+    },
+    "id": "design:d-node-query-run-first",
+    "updatedAt": "2026-11-26T15:00:36.589389Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: Acknowledging a batch clears its contexts; a later query is refused",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-snapshot-clear-on-acknowledge",
+      "updatedAt": "2026-11-23T23:39:53.073Z",
+      "where": "cli/research/src/conduct/memory.rs:68"
+    },
+    "id": "design:d-snapshot-clear-on-acknowledge",
+    "updatedAt": "2026-11-23T23:39:54.154749Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: A node still pending keeps the context it was first offered with",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-snapshot-first-context",
+      "updatedAt": "2026-11-23T23:40:47.690Z",
+      "where": "cli/research/src/conduct/memory.rs:88"
+    },
+    "id": "design:d-snapshot-first-context",
+    "updatedAt": "2026-11-23T23:40:47.865639Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: A malformed offered_nodes decodes as an empty snapshot, not a corrupt ledger",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-snapshot-lenient-decode",
+      "updatedAt": "2026-11-26T00:41:40.956Z",
+      "where": "cli/research-adapters/src/conduct/ledger.rs:226"
+    },
+    "id": "design:d-snapshot-lenient-decode",
+    "updatedAt": "2026-11-26T00:41:41.122508Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: The pending batch owns the snapshot; replace and acknowledge are its only writers",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-snapshot-owned-by-batch",
+      "updatedAt": "2026-11-25T20:38:27.844Z",
+      "where": "cli/research/src/conduct/memory.rs:34"
+    },
+    "id": "design:d-snapshot-owned-by-batch",
+    "updatedAt": "2026-11-25T20:38:28.066441Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: Persist the snapshot as top-level offered_nodes, beside pending",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-snapshot-sibling-key",
+      "updatedAt": "2026-11-24T12:37:05.779Z",
+      "where": "cli/research-adapters/src/conduct/ledger.rs:150"
+    },
+    "id": "design:d-snapshot-sibling-key",
+    "updatedAt": "2026-11-24T12:37:05.958148Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: Store only profile, question and known questions; derive the rest",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-snapshot-store-underivable",
+      "updatedAt": "2026-11-24T23:24:43.426Z",
+      "where": "cli/research/src/conduct/offered_nodes.rs:11"
+    },
+    "id": "design:d-snapshot-store-underivable",
+    "updatedAt": "2026-11-24T23:24:43.59926Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: {search budget} is resolved only in the researcher definition",
+      "note": "",
+      "status": "question",
+      "target": "design:d-spawn-contract-budget-one-place",
+      "updatedAt": "2026-11-24T01:18:49.474Z",
+      "where": "agents/researcher.md:59"
+    },
+    "id": "design:d-spawn-contract-budget-one-place",
+    "updatedAt": "2026-11-24T01:18:49.638703Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: A node prompt carries references; the researcher fetches its own context",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-spawn-contract-by-reference",
+      "updatedAt": "2026-11-23T20:23:50.138Z",
+      "where": "skills/research/research-topic/SKILL.md:470"
+    },
+    "id": "design:d-spawn-contract-by-reference",
+    "updatedAt": "2026-11-23T20:23:50.336699Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: conduct runs both template commands itself before the first plan",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-spawn-contract-check-first",
+      "updatedAt": "2026-11-26T14:29:36.505Z",
+      "where": "skills/research/research-topic/SKILL.md:275"
+    },
+    "id": "design:d-spawn-contract-check-first",
+    "updatedAt": "2026-11-26T14:29:36.712301Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: The composer runs no command and is handed the finding template inline",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-spawn-contract-composer-inline",
+      "updatedAt": "2026-11-24T00:41:42.510Z",
+      "where": "skills/research/research-topic/SKILL.md:488"
+    },
+    "id": "design:d-spawn-contract-composer-inline",
+    "updatedAt": "2026-11-24T00:41:42.701568Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: A denied or failed command fails its spawn; it does not halt the run",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-spawn-contract-fail-per-spawn",
+      "updatedAt": "2026-11-24T00:39:19.538Z",
+      "where": "skills/research/research-topic/SKILL.md:687"
+    },
+    "id": "design:d-spawn-contract-fail-per-spawn",
+    "updatedAt": "2026-11-24T00:39:19.724456Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: Grant one rule per config read instead of Bash(accelerator config *)",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-spawn-contract-narrow-grant",
+      "updatedAt": "2026-11-24T00:40:20.891Z",
+      "where": "skills/research/research-topic/SKILL.md:17"
+    },
+    "id": "design:d-spawn-contract-narrow-grant",
+    "updatedAt": "2026-11-24T00:40:21.039601Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: The summary names a node by its pair's question and its lineage",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-spawn-contract-pair-question",
+      "updatedAt": "2026-11-26T14:38:20.353Z",
+      "where": "skills/research/research-topic/SKILL.md:613"
+    },
+    "id": "design:d-spawn-contract-pair-question",
+    "updatedAt": "2026-11-26T14:38:20.511169Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: A fallback is carried as a TemplateFallback value; each consumer adds its own prefix",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-templates-fallback-value",
+      "updatedAt": "2026-11-23T23:59:27.911Z",
+      "where": "cli/config/src/service.rs:248"
+    },
+    "id": "design:d-templates-fallback-value",
+    "updatedAt": "2026-11-23T23:59:28.053358Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: Three-tier template resolution lives in the config crate, not the launcher",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-templates-resolution-in-config",
+      "updatedAt": "2026-11-23T23:57:45.052Z",
+      "where": "cli/config/src/template.rs:20"
+    },
+    "id": "design:d-templates-resolution-in-config",
+    "updatedAt": "2026-11-23T23:57:45.23537Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: The fallback warning appears once, on the plan that starts the run",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-templates-start-only",
+      "updatedAt": "2026-11-26T14:07:43.187Z",
+      "where": "cli/research-cli/src/main.rs:255"
+    },
+    "id": "design:d-templates-start-only",
+    "updatedAt": "2026-11-26T14:07:43.350467Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: outstanding --start leaves out a template it cannot resolve rather than failing or warning",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-templates-swallow",
+      "updatedAt": "2026-11-26T14:07:20.035Z",
+      "where": "cli/research-cli/src/topic_command.rs:267"
+    },
+    "id": "design:d-templates-swallow",
+    "updatedAt": "2026-11-26T14:07:20.265561Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "design",
+      "label": "Design decision: Composers get the finding template conduct read at the start; researchers fetch theirs at spawn",
+      "note": "",
+      "status": "agree",
+      "target": "design:d-templates-two-readers",
+      "updatedAt": "2026-11-26T14:08:07.141Z",
+      "where": "docs-site/src/content/docs/research.md:747"
+    },
+    "id": "design:d-templates-two-readers",
+    "updatedAt": "2026-11-26T14:08:07.333287Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:1",
+        "old:1"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File .accelerator/state/integrations/linear/last-sync.json",
+      "note": "",
+      "status": "ok",
+      "target": "file:.accelerator/state/integrations/linear/last-sync.json",
+      "updatedAt": "2026-11-26T00:43:05.636Z",
+      "where": ".accelerator/state/integrations/linear/last-sync.json"
+    },
+    "id": "file:.accelerator~2fstate~2fintegrations~2flinear~2flast-sync.json",
+    "updatedAt": "2026-11-26T00:43:05.887806Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:23",
+        "new:57"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File cli/config/src/lib.rs",
+      "note": "",
+      "status": "ok",
+      "target": "file:cli/config/src/lib.rs",
+      "updatedAt": "2026-11-26T14:53:40.628Z",
+      "where": "cli/config/src/lib.rs"
+    },
+    "id": "file:cli~2fconfig~2fsrc~2flib.rs",
+    "updatedAt": "2026-11-26T14:53:40.805227Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:769",
+        "new:771-782",
+        "new:819-821",
+        "new:1188",
+        "new:1190-1201",
+        "old:770",
+        "old:1174"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File cli/config/tests/fixtures/public-api.txt",
+      "note": "",
+      "status": "ok",
+      "target": "file:cli/config/tests/fixtures/public-api.txt",
+      "updatedAt": "2026-11-26T00:43:26.957Z",
+      "where": "cli/config/tests/fixtures/public-api.txt"
+    },
+    "id": "file:cli~2fconfig~2ftests~2ffixtures~2fpublic-api.txt",
+    "updatedAt": "2026-11-26T00:43:27.212771Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:173-256",
+        "new:283-305",
+        "old:173"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File cli/research-cli/tests/guard.rs",
+      "note": "",
+      "status": "ok",
+      "target": "file:cli/research-cli/tests/guard.rs",
+      "updatedAt": "2026-11-26T14:56:29.779Z",
+      "where": "cli/research-cli/tests/guard.rs"
+    },
+    "id": "file:cli~2fresearch-cli~2ftests~2fguard.rs",
+    "updatedAt": "2026-11-26T14:56:30.004219Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:175",
+        "old:23-31",
+        "old:60-63",
+        "old:188"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File cli/research-cli/tests/topic_consultable.rs",
+      "note": "",
+      "status": "ok",
+      "target": "file:cli/research-cli/tests/topic_consultable.rs",
+      "updatedAt": "2026-11-26T14:56:30.741Z",
+      "where": "cli/research-cli/tests/topic_consultable.rs"
+    },
+    "id": "file:cli~2fresearch-cli~2ftests~2ftopic_consultable.rs",
+    "updatedAt": "2026-11-26T14:56:30.964689Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:1-523"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File cli/research-cli/tests/topic_node.rs",
+      "note": "",
+      "status": "ok",
+      "target": "file:cli/research-cli/tests/topic_node.rs",
+      "updatedAt": "2026-11-26T14:56:31.516Z",
+      "where": "cli/research-cli/tests/topic_node.rs"
+    },
+    "id": "file:cli~2fresearch-cli~2ftests~2ftopic_node.rs",
+    "updatedAt": "2026-11-26T14:56:31.94638Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:13",
+        "new:15-32",
+        "new:77",
+        "new:122",
+        "new:165",
+        "new:293",
+        "new:295",
+        "new:312",
+        "new:461-493",
+        "new:825-845",
+        "new:1509",
+        "new:1542",
+        "new:1769",
+        "new:1775",
+        "new:1784-1849",
+        "new:3365",
+        "new:3419",
+        "new:3430-3551",
+        "old:7-8",
+        "old:15",
+        "old:17-184",
+        "old:229",
+        "old:274",
+        "old:317",
+        "old:445",
+        "old:447-451",
+        "old:468",
+        "old:493-528",
+        "old:646",
+        "old:650",
+        "old:850-860",
+        "old:946-966",
+        "old:1681",
+        "old:1714",
+        "old:1941",
+        "old:1947",
+        "old:2808-2813",
+        "old:3477",
+        "old:3531"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File cli/research-cli/tests/topic_outstanding.rs",
+      "note": "",
+      "status": "ok",
+      "target": "file:cli/research-cli/tests/topic_outstanding.rs",
+      "updatedAt": "2026-11-26T14:56:31.862Z",
+      "where": "cli/research-cli/tests/topic_outstanding.rs"
+    },
+    "id": "file:cli~2fresearch-cli~2ftests~2ftopic_outstanding.rs",
+    "updatedAt": "2026-11-26T14:56:32.220074Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:1-2",
+        "new:13-15",
+        "new:20-22",
+        "new:37",
+        "new:39",
+        "new:43-47",
+        "new:56-68",
+        "new:70-80",
+        "new:89-91",
+        "new:99-101",
+        "new:104-106",
+        "new:108-182",
+        "new:186-197",
+        "new:233-372",
+        "old:1-2",
+        "old:31",
+        "old:33",
+        "old:37",
+        "old:47",
+        "old:56-59",
+        "old:67",
+        "old:70-71",
+        "old:73-76"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File cli/research-cli/tests/topic_project/mod.rs",
+      "note": "",
+      "status": "ok",
+      "target": "file:cli/research-cli/tests/topic_project/mod.rs",
+      "updatedAt": "2026-11-26T14:56:25.388Z",
+      "where": "cli/research-cli/tests/topic_project/mod.rs"
+    },
+    "id": "file:cli~2fresearch-cli~2ftests~2ftopic_project~2fmod.rs",
+    "updatedAt": "2026-11-26T14:56:25.613573Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:1-30"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File cli/research/tests/conduct_template.rs",
+      "note": "",
+      "status": "ok",
+      "target": "file:cli/research/tests/conduct_template.rs",
+      "updatedAt": "2026-11-26T14:58:36.840Z",
+      "where": "cli/research/tests/conduct_template.rs"
+    },
+    "id": "file:cli~2fresearch~2ftests~2fconduct_template.rs",
+    "updatedAt": "2026-11-26T14:58:37.045163Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:1",
+        "new:17",
+        "new:27-30",
+        "new:87-111",
+        "new:154",
+        "new:255-264",
+        "new:297-397",
+        "new:534-536",
+        "new:565-568",
+        "old:1",
+        "old:26",
+        "old:125",
+        "old:226-231",
+        "old:264-265",
+        "old:402",
+        "old:431"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File cli/research/tests/confinement.rs",
+      "note": "",
+      "status": "ok",
+      "target": "file:cli/research/tests/confinement.rs",
+      "updatedAt": "2026-11-26T14:58:37.481Z",
+      "where": "cli/research/tests/confinement.rs"
+    },
+    "id": "file:cli~2fresearch~2ftests~2fconfinement.rs",
+    "updatedAt": "2026-11-26T14:58:37.671469Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:141",
+        "new:145",
+        "new:169-179",
+        "new:183",
+        "new:185",
+        "new:187-188",
+        "new:253-282",
+        "new:360-361",
+        "new:386-404",
+        "new:424-425",
+        "new:510-523",
+        "new:529",
+        "new:626-629",
+        "new:633",
+        "old:172",
+        "old:542",
+        "old:546"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File cli/research/tests/fixtures/public-api.txt",
+      "note": "",
+      "status": "ok",
+      "target": "file:cli/research/tests/fixtures/public-api.txt",
+      "updatedAt": "2026-11-26T00:43:26.957Z",
+      "where": "cli/research/tests/fixtures/public-api.txt"
+    },
+    "id": "file:cli~2fresearch~2ftests~2ffixtures~2fpublic-api.txt",
+    "updatedAt": "2026-11-26T00:43:27.221213Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:94",
+        "old:94"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File cli/work-cli/src/test_support.rs",
+      "note": "",
+      "status": "ok",
+      "target": "file:cli/work-cli/src/test_support.rs",
+      "updatedAt": "2026-11-26T14:58:40.496Z",
+      "where": "cli/work-cli/src/test_support.rs"
+    },
+    "id": "file:cli~2fwork-cli~2fsrc~2ftest_support.rs",
+    "updatedAt": "2026-11-26T14:58:40.704829Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:1-1526"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File meta/plans/2026-11-18-PP-893-pass-conduct-spawn-context-by-reference.md",
+      "note": "",
+      "status": "ok",
+      "target": "file:meta/plans/2026-11-18-PP-893-pass-conduct-spawn-context-by-reference.md",
+      "updatedAt": "2026-11-26T00:43:05.636Z",
+      "where": "meta/plans/2026-11-18-PP-893-pass-conduct-spawn-context-by-reference.md"
+    },
+    "id": "file:meta~2fplans~2f2026-11-18-PP-893-pass-conduct-spawn-context-by-reference.md",
+    "updatedAt": "2026-11-26T00:43:05.895725Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:1-253"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File meta/prs/250-description.md",
+      "note": "",
+      "status": "ok",
+      "target": "file:meta/prs/250-description.md",
+      "updatedAt": "2026-11-26T00:43:05.636Z",
+      "where": "meta/prs/250-description.md"
+    },
+    "id": "file:meta~2fprs~2f250-description.md",
+    "updatedAt": "2026-11-26T00:43:05.903926Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:1-712"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File meta/research/codebase/2026-11-18-PP-893-pass-conduct-spawn-context-by-reference.md",
+      "note": "",
+      "status": "ok",
+      "target": "file:meta/research/codebase/2026-11-18-PP-893-pass-conduct-spawn-context-by-reference.md",
+      "updatedAt": "2026-11-26T00:43:05.636Z",
+      "where": "meta/research/codebase/2026-11-18-PP-893-pass-conduct-spawn-context-by-reference.md"
+    },
+    "id": "file:meta~2fresearch~2fcodebase~2f2026-11-18-PP-893-pass-conduct-spawn-context-by-reference.md",
+    "updatedAt": "2026-11-26T00:43:05.912316Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:1-581"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File meta/reviews/plans/2026-11-18-PP-893-pass-conduct-spawn-context-by-reference-review-1.md",
+      "note": "",
+      "status": "ok",
+      "target": "file:meta/reviews/plans/2026-11-18-PP-893-pass-conduct-spawn-context-by-reference-review-1.md",
+      "updatedAt": "2026-11-26T00:43:05.636Z",
+      "where": "meta/reviews/plans/2026-11-18-PP-893-pass-conduct-spawn-context-by-reference-review-1.md"
+    },
+    "id": "file:meta~2freviews~2fplans~2f2026-11-18-PP-893-pass-conduct-spawn-context-by-reference-review-1.md",
+    "updatedAt": "2026-11-26T00:43:05.920467Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:1-337"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File meta/reviews/prs/250-review-1.md",
+      "note": "",
+      "status": "ok",
+      "target": "file:meta/reviews/prs/250-review-1.md",
+      "updatedAt": "2026-11-26T00:43:05.636Z",
+      "where": "meta/reviews/prs/250-review-1.md"
+    },
+    "id": "file:meta~2freviews~2fprs~2f250-review-1.md",
+    "updatedAt": "2026-11-26T00:43:05.928198Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:1-577"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File meta/reviews/work/PP-893-pass-conduct-spawn-context-by-reference-review-1.md",
+      "note": "",
+      "status": "ok",
+      "target": "file:meta/reviews/work/PP-893-pass-conduct-spawn-context-by-reference-review-1.md",
+      "updatedAt": "2026-11-26T00:43:05.636Z",
+      "where": "meta/reviews/work/PP-893-pass-conduct-spawn-context-by-reference-review-1.md"
+    },
+    "id": "file:meta~2freviews~2fwork~2fPP-893-pass-conduct-spawn-context-by-reference-review-1.md",
+    "updatedAt": "2026-11-26T00:43:05.935923Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:1-234"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File meta/validations/2026-11-18-PP-893-pass-conduct-spawn-context-by-reference-validation.md",
+      "note": "",
+      "status": "ok",
+      "target": "file:meta/validations/2026-11-18-PP-893-pass-conduct-spawn-context-by-reference-validation.md",
+      "updatedAt": "2026-11-26T00:43:05.636Z",
+      "where": "meta/validations/2026-11-18-PP-893-pass-conduct-spawn-context-by-reference-validation.md"
+    },
+    "id": "file:meta~2fvalidations~2f2026-11-18-PP-893-pass-conduct-spawn-context-by-reference-validation.md",
+    "updatedAt": "2026-11-26T00:43:05.943873Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:8",
+        "new:14",
+        "new:24",
+        "new:50-51",
+        "new:58",
+        "new:60-61",
+        "new:63",
+        "new:65",
+        "new:78-79",
+        "new:83-84",
+        "new:94",
+        "new:104",
+        "new:108",
+        "new:116",
+        "new:121",
+        "new:127-128",
+        "new:131-133",
+        "new:137",
+        "new:142",
+        "new:157",
+        "new:160",
+        "new:169",
+        "new:175",
+        "new:179",
+        "new:183",
+        "new:188",
+        "new:196",
+        "new:207",
+        "new:242",
+        "new:249",
+        "new:252",
+        "new:256",
+        "new:260",
+        "new:263",
+        "new:267",
+        "new:273",
+        "new:278",
+        "new:281",
+        "new:283",
+        "new:286",
+        "new:291",
+        "new:295",
+        "new:297",
+        "new:300-302",
+        "new:305",
+        "new:308",
+        "new:310",
+        "new:313",
+        "new:317",
+        "new:319",
+        "new:325",
+        "new:328",
+        "new:333",
+        "new:337",
+        "new:340",
+        "new:347",
+        "new:358",
+        "new:360",
+        "new:363",
+        "new:369-370",
+        "new:373",
+        "new:379",
+        "new:387",
+        "new:389-390",
+        "new:403",
+        "new:408",
+        "new:415",
+        "new:427",
+        "new:434",
+        "new:440",
+        "new:444",
+        "new:450",
+        "new:452",
+        "new:458",
+        "new:461",
+        "new:468",
+        "new:472",
+        "new:477",
+        "new:483",
+        "new:485",
+        "new:492",
+        "new:495",
+        "new:497-498",
+        "new:506",
+        "new:508",
+        "new:512",
+        "new:516",
+        "new:520",
+        "new:527",
+        "new:529",
+        "new:531",
+        "new:533",
+        "new:536",
+        "new:542",
+        "new:551",
+        "new:555",
+        "new:565-566",
+        "old:8",
+        "old:14",
+        "old:24",
+        "old:50-51",
+        "old:58",
+        "old:60-61",
+        "old:63",
+        "old:65",
+        "old:78-79",
+        "old:83",
+        "old:93",
+        "old:103",
+        "old:107",
+        "old:115",
+        "old:120",
+        "old:126-127",
+        "old:130-132",
+        "old:136",
+        "old:141",
+        "old:156",
+        "old:159",
+        "old:168",
+        "old:174",
+        "old:178",
+        "old:182",
+        "old:187",
+        "old:195",
+        "old:206",
+        "old:241",
+        "old:248",
+        "old:251",
+        "old:255",
+        "old:259",
+        "old:262",
+        "old:266",
+        "old:272",
+        "old:277",
+        "old:280",
+        "old:282",
+        "old:285",
+        "old:290",
+        "old:294",
+        "old:296",
+        "old:299-301",
+        "old:304",
+        "old:307",
+        "old:309",
+        "old:312",
+        "old:316",
+        "old:318",
+        "old:324",
+        "old:327",
+        "old:332",
+        "old:336",
+        "old:339",
+        "old:346",
+        "old:357",
+        "old:359",
+        "old:362",
+        "old:368-369",
+        "old:372",
+        "old:378",
+        "old:386",
+        "old:388-389",
+        "old:402",
+        "old:407",
+        "old:414",
+        "old:426",
+        "old:433",
+        "old:439",
+        "old:443",
+        "old:449",
+        "old:451",
+        "old:457",
+        "old:460",
+        "old:467",
+        "old:471",
+        "old:476",
+        "old:482",
+        "old:484",
+        "old:491",
+        "old:494",
+        "old:496",
+        "old:504",
+        "old:506",
+        "old:510",
+        "old:514",
+        "old:518",
+        "old:525",
+        "old:527",
+        "old:529",
+        "old:531",
+        "old:534",
+        "old:540",
+        "old:549",
+        "old:553",
+        "old:563-564"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File meta/work/PP-893-pass-conduct-spawn-context-by-reference.md",
+      "note": "",
+      "status": "ok",
+      "target": "file:meta/work/PP-893-pass-conduct-spawn-context-by-reference.md",
+      "updatedAt": "2026-11-26T00:43:05.636Z",
+      "where": "meta/work/PP-893-pass-conduct-spawn-context-by-reference.md"
+    },
+    "id": "file:meta~2fwork~2fPP-893-pass-conduct-spawn-context-by-reference.md",
+    "updatedAt": "2026-11-26T00:43:05.952437Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:48",
+        "new:52",
+        "old:48",
+        "old:52"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File tasks/lint/claude_coupling.py",
+      "note": "",
+      "status": "ok",
+      "target": "file:tasks/lint/claude_coupling.py",
+      "updatedAt": "2026-11-26T14:59:40.299Z",
+      "where": "tasks/lint/claude_coupling.py"
+    },
+    "id": "file:tasks~2flint~2fclaude_coupling.py",
+    "updatedAt": "2026-11-26T14:59:40.474159Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:33-34",
+        "new:44-50",
+        "new:116-117",
+        "new:122-127",
+        "new:129-134",
+        "new:141-142",
+        "new:146",
+        "old:42",
+        "old:108",
+        "old:114",
+        "old:121",
+        "old:125"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File tests/integration/research/test_lexer_differential.py",
+      "note": "",
+      "status": "ok",
+      "target": "file:tests/integration/research/test_lexer_differential.py",
+      "updatedAt": "2026-11-26T14:59:45.192Z",
+      "where": "tests/integration/research/test_lexer_differential.py"
+    },
+    "id": "file:tests~2fintegration~2fresearch~2ftest_lexer_differential.py",
+    "updatedAt": "2026-11-26T14:59:45.411168Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:1-46"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File tests/support/guard_commands.py",
+      "note": "",
+      "status": "ok",
+      "target": "file:tests/support/guard_commands.py",
+      "updatedAt": "2026-11-26T14:59:51.538Z",
+      "where": "tests/support/guard_commands.py"
+    },
+    "id": "file:tests~2fsupport~2fguard_commands.py",
+    "updatedAt": "2026-11-26T14:59:51.727275Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:307-313",
+        "old:307"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File tests/unit/tasks/test_ask_and_report_eval.py",
+      "note": "",
+      "status": "ok",
+      "target": "file:tests/unit/tasks/test_ask_and_report_eval.py",
+      "updatedAt": "2026-11-26T14:59:55.901Z",
+      "where": "tests/unit/tasks/test_ask_and_report_eval.py"
+    },
+    "id": "file:tests~2funit~2ftasks~2ftest_ask_and_report_eval.py",
+    "updatedAt": "2026-11-26T14:59:56.085871Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:181",
+        "old:181"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File tests/unit/tasks/test_claude_coupling.py",
+      "note": "",
+      "status": "ok",
+      "target": "file:tests/unit/tasks/test_claude_coupling.py",
+      "updatedAt": "2026-11-26T14:59:56.711Z",
+      "where": "tests/unit/tasks/test_claude_coupling.py"
+    },
+    "id": "file:tests~2funit~2ftasks~2ftest_claude_coupling.py",
+    "updatedAt": "2026-11-26T14:59:56.880408Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:1-59"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File tests/unit/tasks/test_guard_commands.py",
+      "note": "",
+      "status": "ok",
+      "target": "file:tests/unit/tasks/test_guard_commands.py",
+      "updatedAt": "2026-11-26T14:59:57.816Z",
+      "where": "tests/unit/tasks/test_guard_commands.py"
+    },
+    "id": "file:tests~2funit~2ftasks~2ftest_guard_commands.py",
+    "updatedAt": "2026-11-26T14:59:58.074018Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:24",
+        "new:263-264",
+        "new:309-312",
+        "new:564-608",
+        "new:709-711",
+        "new:735-741",
+        "new:856",
+        "new:1093",
+        "new:1096-1097",
+        "new:1120-1121",
+        "new:1129-1133",
+        "new:1410-1412",
+        "new:2369",
+        "new:2674-3333",
+        "old:262",
+        "old:307-308",
+        "old:660-661",
+        "old:685-689",
+        "old:804",
+        "old:1041",
+        "old:1044",
+        "old:1047-1048",
+        "old:1069-1071",
+        "old:1079-1083",
+        "old:2316"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "file",
+      "label": "File tests/unit/tasks/test_research_structure.py",
+      "note": "",
+      "status": "ok",
+      "target": "file:tests/unit/tasks/test_research_structure.py",
+      "updatedAt": "2026-11-26T14:59:58.116Z",
+      "where": "tests/unit/tasks/test_research_structure.py"
+    },
+    "id": "file:tests~2funit~2ftasks~2ftest_research_structure.py",
+    "updatedAt": "2026-11-26T14:59:58.359705Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-docs-01 (question) `research.md` says a headless run also needs `Bash(accelerator research topic outstanding *)`, but the block a reader copies lists four rules and omits it. If grants lapse after a turn, `end-run`, `counts` and the corpus commands of step 7 would lapse too; is `outstanding` really the only one needed?",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-docs-01",
+      "updatedAt": "2026-11-26T14:47:25.259Z",
+      "where": "docs-site/src/content/docs/research.md:538"
+    },
+    "id": "finding:P-docs-01",
+    "updatedAt": "2026-11-26T14:47:25.422995Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-docs-02 (minor) The Unreleased Security entry says the guard limits the researcher \"to running `accelerator research fetch`\". The PR's own Added and Changed entries in the same block now say it also permits the node query and two template commands. A reader of Security alone gets the old boundary.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-docs-02",
+      "updatedAt": "2026-11-26T14:52:03.982Z",
+      "where": "CHANGELOG.md:1293"
+    },
+    "id": "finding:P-docs-02",
+    "updatedAt": "2026-11-26T14:52:04.125921Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-docs-03 (question) `outstanding`'s JSON is promised additive-only from the first stable release. The node query's reference makes no promise, though an `agents.researcher` override is told to take eight named keys from it. Is the same promise intended, and from when?",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-docs-03",
+      "updatedAt": "2026-11-26T14:50:46.602Z",
+      "where": "docs-site/src/content/docs/research.md:851"
+    },
+    "id": "finding:P-docs-03",
+    "updatedAt": "2026-11-26T14:50:46.768106Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-docs-04 (suggestion) The PR description leaves \"the full `mise run` has not been re-run since the rebase\" unticked, and the validation's pass predates the eighteen review-fix commits. CI at head covers the gap, as this page's CI view records. Tick or reword the box so the description does not read as an open item.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-docs-04",
+      "updatedAt": "2026-11-26T14:51:55.232Z",
+      "where": "meta/prs/250-description.md:168"
+    },
+    "id": "finding:P-docs-04",
+    "updatedAt": "2026-11-26T14:51:55.393229Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-guard-01 (minor) `ConductTemplate::permitted_command` has no production caller, and `Role::permitted_commands` lists `FINDING_TEMPLATE` and `LEVEL_NOTE_TEMPLATE` itself. The test compares each command's text with `SET` and `kind()`, but nothing asserts that every `ConductTemplate`'s command is in the researcher's list, so a third template could be warned about and fetched by an outputter yet refused by the guard.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-guard-01",
+      "updatedAt": "2026-11-26T13:32:50.657Z",
+      "where": "cli/research/src/conduct/template.rs:33"
+    },
+    "id": "finding:P-guard-01",
+    "updatedAt": "2026-11-26T13:32:50.809901Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-guard-02 (suggestion) `find_map` lets the first candidate that recognises a command decide, a `Syntax` refusal included. That is order-independent only while no permitted text is a prefix of another, which holds for the four at head but is neither asserted nor stated. A test over `Role::Researcher.permitted_commands()` would turn it into a checked invariant.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-guard-02",
+      "updatedAt": "2026-11-26T13:33:41.011Z",
+      "where": "cli/research/src/confinement.rs:361"
+    },
+    "id": "finding:P-guard-02",
+    "updatedAt": "2026-11-26T13:33:41.17969Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-guard-03 (question) Commit 0168e51d narrowed `Bash(accelerator config *)` to one rule per read because a researcher whose guard could not run inherited `config set`. `Bash(accelerator research topic *)` is inherited the same way and covers `end-run` and `outstanding --start`, which rewrite the run ledger. No source says whether listing `topic node *`, `topic outstanding *` and the others separately was considered; the orchestrator needs them all, so per-subcommand rules would not narrow what a spawn inherits.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-guard-03",
+      "updatedAt": "2026-11-26T14:26:39.717Z",
+      "where": "skills/research/research-topic/SKILL.md:28"
+    },
+    "id": "finding:P-guard-03",
+    "updatedAt": "2026-11-26T14:26:39.99713Z",
+    "version": 3
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-guard-04 (suggestion) An exact command followed by `\\r`, and `topic node` followed by a tab instead of a space, are both `WrongCommand` by reading `SHELL_BLANKS` and `strip_prefix`. Neither appears in `a_template_command_must_match_exactly` or `every_other_topic_subcommand_stays_blocked`, and the boundary fixture's carriage-return rows are all fetches. One row each would pin the comment on `SHELL_BLANKS` for exact commands.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-guard-04",
+      "updatedAt": "2026-11-26T13:34:22.461Z",
+      "where": "cli/research/tests/confinement.rs:307"
+    },
+    "id": "finding:P-guard-04",
+    "updatedAt": "2026-11-26T13:34:22.630788Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-node-query-01 (suggestion) `E_TOPIC_RESEARCH_NODE_NOT_OFFERED` says \"which conduct may have acknowledged\" for every cause. The ledger already loaded knows more: `attempted` holds each acknowledged or displaced spawn, and `withheld` each halted profile, so the query could say \"already acknowledged\" for one and \"never offered by this run\" for a mistyped ref or a discarded snapshot. That would make the timing fault R1-01 describes self-diagnosing.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-node-query-01",
+      "updatedAt": "2026-11-26T01:09:21.829Z",
+      "where": "cli/research-cli/src/node_command.rs:44"
+    },
+    "id": "finding:P-node-query-01",
+    "updatedAt": "2026-11-26T01:09:22.005308Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-node-query-02 (question) `offered_node` opens the project with `working_project`, which returns `ProjectContext::enclosing`'s error as plain text (`main.rs:408-415`). For `outstanding`, a malformed config prints a line a test matches only by \"has malformed frontmatter\". The plan says every failure the query reports carries a code, and the troubleshooting row for the query keys on codes; no `topic node` test covers this path, and this pass did not verify the error's exact text.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-node-query-02",
+      "updatedAt": "2026-11-26T01:05:40.008Z",
+      "where": "cli/research-cli/src/main.rs:284"
+    },
+    "id": "finding:P-node-query-02",
+    "updatedAt": "2026-11-26T01:05:40.192859Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-node-query-03 (question) A query with any well-formed run id that does not own the ledger is refused with a line naming the run that does. Whoever may run the query can therefore learn the owning run and read any pending node's context. That is harmless if `--run` exists to stop a superseded run's researchers, which is how the plan describes it, and a gap if a reviewer assumed it scopes a researcher to its own spawn.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:P-node-query-03",
+      "updatedAt": "2026-11-26T01:16:33.994Z",
+      "where": "cli/research-cli/src/ledger_wording.rs:33"
+    },
+    "id": "finding:P-node-query-03",
+    "updatedAt": "2026-11-26T01:16:34.224148Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-snapshot-01 (minor) R1-01's first suggestion assumes time passes between `acknowledge` and the next `replace`. `continue_as` (line 156) and `record` (line 180) run inside one `outstanding --run … --spawned N` call and the ledger is written once after both, so no stored ledger ever holds an acknowledged batch's contexts. A real extension must keep contexts for nodes already in `attempted`, breaking `snapshot-i1`, and a late researcher's note would still be reported `unexpected` by the next plan.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-snapshot-01",
+      "updatedAt": "2026-11-26T00:33:47.167Z",
+      "where": "cli/research/src/conduct/ledger.rs:145"
+    },
+    "id": "finding:P-snapshot-01",
+    "updatedAt": "2026-11-26T00:33:47.320922Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-snapshot-02 (minor) `offered_nodes_from` turns a present but malformed snapshot into an empty one with no warning to `outstanding`'s caller and none to the node query. Until the next offer every pending node is refused `E_TOPIC_RESEARCH_NODE_NOT_OFFERED`, whose text names an early acknowledgement, and the next plan re-snapshots from the current tree. A `warnings` entry on the plan that found it malformed would make the cause visible.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-snapshot-02",
+      "updatedAt": "2026-11-26T00:41:01.131Z",
+      "where": "cli/research-adapters/src/conduct/ledger.rs:226"
+    },
+    "id": "finding:P-snapshot-02",
+    "updatedAt": "2026-11-26T00:41:01.291753Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-snapshot-03 (minor) `a_repeat_plan_keeps_pending_nodes_first_context` writes `2-1`'s note and re-plans, but level gating (`tree.rs` derives a level only once every node above it has its note) means the tree derives the same known questions for `2-2` and `2-3` before and after. The test passes whichever context `replace` prefers; the plan says as much of its sibling test. Only the domain test `a_repeated_offer_keeps_a_still_pending_nodes_first_context` pins `memory.rs:88`. A black-box case that rewrites a parent note mid-batch would.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-snapshot-03",
+      "updatedAt": "2026-11-26T00:28:50.269Z",
+      "where": "cli/research-cli/tests/topic_node.rs:223"
+    },
+    "id": "finding:P-snapshot-03",
+    "updatedAt": "2026-11-26T00:28:50.418894Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-snapshot-04 (suggestion) `node_context_from` discards the snapshot for `\"profile\": \"\"` but accepts `\"question\": \"\"`, which the node query would then answer as the researcher's question. No source says why the two differ; the encoder never writes either unless the tree holds one. Is an empty question meant to be answerable?",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-snapshot-04",
+      "updatedAt": "2026-11-26T00:41:11.035Z",
+      "where": "cli/research-adapters/src/conduct/ledger.rs:243"
+    },
+    "id": "finding:P-snapshot-04",
+    "updatedAt": "2026-11-26T00:41:11.190699Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-spawn-contract-01 (minor) Step 4's \"each waited on in full before the next step\" now decides whether a node query can answer, yet no structure test contains it; the tests around it pin the following sentence instead. Rewording or removing it passes CI. One assertion in `test_the_node_bullet_injects_only_references`, or its own test, would hold the invariant R1-01 says correctness rests on.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-spawn-contract-01",
+      "updatedAt": "2026-11-26T14:33:37.223Z",
+      "where": "skills/research/research-topic/SKILL.md:453"
+    },
+    "id": "finding:P-spawn-contract-01",
+    "updatedAt": "2026-11-26T14:33:37.421891Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-spawn-contract-02 (minor) \"node query denied by permissions\" and \"node query failed\" are defined in `agents/researcher.md`, which an `agents.researcher` override replaces; the template strings, by contrast, are in the outputters every researcher reads. The CHANGELOG and `research.md` tell an override to run the query but not how to report its failure, so the troubleshooting rows cannot match an override's summary.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-spawn-contract-02",
+      "updatedAt": "2026-11-26T14:35:01.615Z",
+      "where": "agents/researcher.md:26"
+    },
+    "id": "finding:P-spawn-contract-02",
+    "updatedAt": "2026-11-26T14:35:01.833224Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-spawn-contract-03 (minor) The template check stops `conduct` when either command exits non-zero. At depth 1 every pair is `single_pass` and nothing fills a level note, so an unreadable level-note override blocks a run that would not have used it.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-spawn-contract-03",
+      "updatedAt": "2026-11-26T14:32:12.952Z",
+      "where": "skills/research/research-topic/SKILL.md:297"
+    },
+    "id": "finding:P-spawn-contract-03",
+    "updatedAt": "2026-11-26T14:32:13.11391Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-spawn-contract-04 (question) `conduct` and both outputters quote \"the first line of its stderr\", and the troubleshooting rows match on that line. The skill itself says the launcher writes warnings before the template and that the tool result mixes the streams; the plan notes a dev build adds an \"unverified launcher\" line. No source says a failing command prints its error first.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-spawn-contract-04",
+      "updatedAt": "2026-11-26T14:32:25.431Z",
+      "where": "skills/research/research-topic/SKILL.md:286"
+    },
+    "id": "finding:P-spawn-contract-04",
+    "updatedAt": "2026-11-26T14:32:25.596826Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-spawn-contract-05 (minor) `fenced()` wraps a template in a `markdown` fence unless it already begins with one, and does not lengthen the fence for a template that contains a code block. The template check keeps \"the finding command's fenced block, from its opening fence line to its closing one\", so for such an override the orchestrator may hand composers a truncated template. The default template has no inner fence; unverified in a live run.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-spawn-contract-05",
+      "updatedAt": "2026-11-26T14:32:49.165Z",
+      "where": "skills/research/research-topic/SKILL.md:289"
+    },
+    "id": "finding:P-spawn-contract-05",
+    "updatedAt": "2026-11-26T14:32:49.49011Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-templates-01 (suggestion) `TemplateFallback`'s `Display` holds the user-facing sentence, and the launcher and `plan_wording` each add only a prefix. That removes the prefix-stripping R1-38 named, but the two outputs are still one string in a domain crate: rewording `--start`'s notice changes `config template`'s stderr, which a launcher test pins byte for byte. A `configured()` accessor with each consumer writing its whole sentence would make them independent.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-templates-01",
+      "updatedAt": "2026-11-26T14:02:01.100Z",
+      "where": "cli/config/src/service.rs:252"
+    },
+    "id": "finding:P-templates-01",
+    "updatedAt": "2026-11-26T14:02:01.273597Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "P-templates-02 (suggestion) `resolve` discards the composite name's result when it is `None`, fallback included, then resolves the general name, which has its own configuration key. So a missing `templates.topic-research-finding` path yields no warning if only `topic-research.md` exists. The launcher behaved this way at the base; it needs a plugin without the kind-specific default, which the shipped plugin has, so it is unreachable in a sound install.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:P-templates-02",
+      "updatedAt": "2026-11-26T13:59:38.900Z",
+      "where": "cli/config/src/template.rs:26"
+    },
+    "id": "finding:P-templates-02",
+    "updatedAt": "2026-11-26T13:59:39.074432Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-01 (major) Researcher context now depends on the orchestrator's acknowledgement timing",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:R1-01",
+      "updatedAt": "2026-11-26T00:29:42.211Z",
+      "where": "cli/research/src/conduct/memory.rs:68"
+    },
+    "id": "finding:R1-01",
+    "updatedAt": "2026-11-26T00:29:42.382833Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-02 (major) {search budget} is now defined only in the default researcher agent",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:R1-02",
+      "updatedAt": "2026-11-26T14:36:03.324Z",
+      "where": "skills/research/profiles/web-profile/SKILL.md:77"
+    },
+    "id": "finding:R1-02",
+    "updatedAt": "2026-11-26T14:36:03.539753Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-03 (major) researcher context now depends on when the batch is acknowledged.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:R1-03",
+      "updatedAt": "2026-11-26T00:30:18.563Z",
+      "where": "cli/research/src/conduct/memory.rs:68"
+    },
+    "id": "finding:R1-03",
+    "updatedAt": "2026-11-26T00:30:18.735889Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-04 (major) `{search budget}` is now defined only in the default researcher agent.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:R1-04",
+      "updatedAt": "2026-11-26T14:36:07.211Z",
+      "where": "skills/research/profiles/web-profile/SKILL.md:77"
+    },
+    "id": "finding:R1-04",
+    "updatedAt": "2026-11-26T14:36:07.376728Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-05 (major) Researchers now need inherited Bash grants to write anything, which exposes them to the known headless grant-loss behaviour.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:R1-05",
+      "updatedAt": "2026-11-26T14:35:12.505Z",
+      "where": null
+    },
+    "id": "finding:R1-05",
+    "updatedAt": "2026-11-26T14:35:12.670777Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-06 (minor) New `research topic node` subcommand is listed under Changed, not Added (Standards, Documentation)",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-06",
+      "updatedAt": "2026-11-26T14:50:56.727Z",
+      "where": "CHANGELOG.md:874"
+    },
+    "id": "finding:R1-06",
+    "updatedAt": "2026-11-26T14:50:56.957888Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-07 (minor) The conduct template identity is written out in several layers (Architecture, Code Quality)",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-07",
+      "updatedAt": "2026-11-26T13:31:30.022Z",
+      "where": "cli/research-cli/src/context.rs:20"
+    },
+    "id": "finding:R1-07",
+    "updatedAt": "2026-11-26T13:31:30.176134Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-08 (minor) ProjectContext takes on conduct-specific template policy and wording (Architecture, Code Quality, Standards)",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-08",
+      "updatedAt": "2026-11-26T14:12:42.088Z",
+      "where": "cli/research-cli/src/context.rs:48"
+    },
+    "id": "finding:R1-08",
+    "updatedAt": "2026-11-26T14:12:42.312157Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-09 (minor) Swallowed resolution errors in conduct_template_fallbacks are untested",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:R1-09",
+      "updatedAt": "2026-11-26T14:08:59.766Z",
+      "where": "cli/research-cli/src/context.rs:56"
+    },
+    "id": "finding:R1-09",
+    "updatedAt": "2026-11-26T14:08:59.994883Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-10 (minor) No test of a malformed --run for the node query",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-10",
+      "updatedAt": "2026-11-26T01:02:55.156Z",
+      "where": "cli/research-cli/src/main.rs:202"
+    },
+    "id": "finding:R1-10",
+    "updatedAt": "2026-11-26T01:02:55.305408Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-11 (minor) The node JSON contract has two independent renderers (Architecture, Code Quality)",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-11",
+      "updatedAt": "2026-11-26T01:13:29.205Z",
+      "where": "cli/research-cli/src/node_command.rs:51"
+    },
+    "id": "finding:R1-11",
+    "updatedAt": "2026-11-26T01:13:29.378908Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-12 (minor) Unreadable ledger still reported without its E_ code on `outstanding` (Correctness, Compatibility, Standards, Code Quality, Documentation)",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-12",
+      "updatedAt": "2026-11-26T01:15:40.055Z",
+      "where": "cli/research-cli/src/topic_command.rs:617"
+    },
+    "id": "finding:R1-12",
+    "updatedAt": "2026-11-26T01:15:40.254014Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-13 (minor) The recommended project rule for the node query also applies to sessions the guard does not cover",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-13",
+      "updatedAt": "2026-11-26T14:47:15.726Z",
+      "where": "docs-site/src/content/docs/research.md:535"
+    },
+    "id": "finding:R1-13",
+    "updatedAt": "2026-11-26T14:47:15.885431Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-14 (minor) the new `research topic node` subcommand is listed under Changed, not Added.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-14",
+      "updatedAt": "2026-11-26T14:50:58.935Z",
+      "where": "CHANGELOG.md:874"
+    },
+    "id": "finding:R1-14",
+    "updatedAt": "2026-11-26T14:50:59.066535Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-15 (minor) template identity duplicated between `context.rs` and `confinement.rs`.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-15",
+      "updatedAt": "2026-11-26T13:32:18.962Z",
+      "where": "cli/research-cli/src/context.rs:20"
+    },
+    "id": "finding:R1-15",
+    "updatedAt": "2026-11-26T13:32:19.127344Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-16 (minor) the conduct template identity is duplicated across four layers.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:R1-16",
+      "updatedAt": "2026-11-26T13:32:37.599Z",
+      "where": "cli/research-cli/src/context.rs:21"
+    },
+    "id": "finding:R1-16",
+    "updatedAt": "2026-11-26T13:32:37.775582Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-17 (minor) `ProjectContext` takes on conduct-specific template policy.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-17",
+      "updatedAt": "2026-11-26T14:12:48.068Z",
+      "where": "cli/research-cli/src/context.rs:48"
+    },
+    "id": "finding:R1-17",
+    "updatedAt": "2026-11-26T14:12:48.248403Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-18 (minor) swallowed resolution errors are untested.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:R1-18",
+      "updatedAt": "2026-11-26T14:09:09.270Z",
+      "where": "cli/research-cli/src/context.rs:56"
+    },
+    "id": "finding:R1-18",
+    "updatedAt": "2026-11-26T14:09:09.634125Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-19 (minor) fallback warnings depend on a display string and drop errors silently.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-19",
+      "updatedAt": "2026-11-26T14:00:44.458Z",
+      "where": "cli/research-cli/src/context.rs:60"
+    },
+    "id": "finding:R1-19",
+    "updatedAt": "2026-11-26T14:00:44.685668Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-20 (minor) no test of a malformed `--run` for the node query.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-20",
+      "updatedAt": "2026-11-26T01:03:03.511Z",
+      "where": "cli/research-cli/src/main.rs:202"
+    },
+    "id": "finding:R1-20",
+    "updatedAt": "2026-11-26T01:03:03.690858Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-21 (minor) the node JSON contract has two independent renderers.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-21",
+      "updatedAt": "2026-11-26T01:13:33.973Z",
+      "where": "cli/research-cli/src/node_command.rs:51"
+    },
+    "id": "finding:R1-21",
+    "updatedAt": "2026-11-26T01:13:34.1236Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-22 (minor) node JSON fields rendered in two places.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-22",
+      "updatedAt": "2026-11-26T01:13:38.755Z",
+      "where": "cli/research-cli/src/node_command.rs:52"
+    },
+    "id": "finding:R1-22",
+    "updatedAt": "2026-11-26T01:13:38.896318Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-23 (minor) `continued_ledger` still reports an unreadable ledger without its `E_` code.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-23",
+      "updatedAt": "2026-11-26T01:17:42.056Z",
+      "where": "cli/research-cli/src/topic_command.rs:617"
+    },
+    "id": "finding:R1-23",
+    "updatedAt": "2026-11-26T01:17:42.223566Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-24 (minor) `owned_ledger` and `continued_ledger` now handle an unreadable ledger differently.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-24",
+      "updatedAt": "2026-11-26T01:07:47.016Z",
+      "where": "cli/research-cli/src/topic_command.rs:617"
+    },
+    "id": "finding:R1-24",
+    "updatedAt": "2026-11-26T01:07:47.167301Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-25 (minor) `outstanding --run` still returns an error without its code, contrary to the updated exit-code table.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-25",
+      "updatedAt": "2026-11-26T01:18:03.443Z",
+      "where": "cli/research-cli/src/topic_command.rs:617"
+    },
+    "id": "finding:R1-25",
+    "updatedAt": "2026-11-26T01:18:03.582888Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-26 (minor) an unreadable ledger produces a coded error on one path and an uncoded one on others.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-26",
+      "updatedAt": "2026-11-26T01:18:10.659Z",
+      "where": "cli/research-cli/src/topic_command.rs:617"
+    },
+    "id": "finding:R1-26",
+    "updatedAt": "2026-11-26T01:18:10.808872Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-27 (minor) the documented additive-only JSON guarantee is weakened after the fact.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-27",
+      "updatedAt": "2026-11-26T14:49:33.027Z",
+      "where": "docs-site/src/content/docs/research.md:651"
+    },
+    "id": "finding:R1-27",
+    "updatedAt": "2026-11-26T14:49:33.15969Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-28 (minor) the `outstanding` exit-code table promises `E_TOPIC_RESEARCH_RUN_LEDGER` for an unreadable ledger.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-28",
+      "updatedAt": "2026-11-26T14:50:31.527Z",
+      "where": "docs-site/src/content/docs/research.md:790"
+    },
+    "id": "finding:R1-28",
+    "updatedAt": "2026-11-26T14:50:31.700937Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-29 (minor) `E_TOPIC_RESEARCH_RUN_LEDGER` is now claimed for \"cannot be read\" on `outstanding`.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-29",
+      "updatedAt": "2026-11-26T14:50:35.219Z",
+      "where": "docs-site/src/content/docs/research.md:790"
+    },
+    "id": "finding:R1-29",
+    "updatedAt": "2026-11-26T14:50:35.386053Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-30 (minor) the template-failure contract is repeated word for word in both outputters.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-30",
+      "updatedAt": "2026-11-26T14:37:35.887Z",
+      "where": "skills/research/outputters/level-note-outputter/SKILL.md:49"
+    },
+    "id": "finding:R1-30",
+    "updatedAt": "2026-11-26T14:37:36.133609Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-31 (minor) a line injected \"verbatim\" still contains placeholders.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-31",
+      "updatedAt": "2026-11-26T14:33:31.702Z",
+      "where": "skills/research/research-topic/SKILL.md:471"
+    },
+    "id": "finding:R1-31",
+    "updatedAt": "2026-11-26T14:33:32.146074Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-32 (minor) the Halt notice mixes the `{pair question}` and `{question}` placeholders.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-32",
+      "updatedAt": "2026-11-26T14:38:36.945Z",
+      "where": "skills/research/research-topic/SKILL.md:620"
+    },
+    "id": "finding:R1-32",
+    "updatedAt": "2026-11-26T14:38:37.10976Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-33 (minor) Composers and researchers get the finding template from different sources, so findings in one run can differ in shape if config changes mid-run.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:R1-33",
+      "updatedAt": "2026-11-26T14:09:37.825Z",
+      "where": null
+    },
+    "id": "finding:R1-33",
+    "updatedAt": "2026-11-26T14:09:38.049491Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-34 (minor) No test confirms `conduct` stops when the template command is denied (the manual item is unchecked).",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-34",
+      "updatedAt": "2026-11-26T14:30:35.979Z",
+      "where": null
+    },
+    "id": "finding:R1-34",
+    "updatedAt": "2026-11-26T14:30:36.221147Z",
+    "version": 2
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-35 (minor) The researcher-override and `outstanding`-JSON breaks are not listed under the CHANGELOG's Breaking section, although prerelease builds already ship `conduct`.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-35",
+      "updatedAt": "2026-11-26T14:51:26.885Z",
+      "where": null
+    },
+    "id": "finding:R1-35",
+    "updatedAt": "2026-11-26T14:51:27.067336Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-36 (suggestion) the new `research topic node` command is filed under Changed rather than Added.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-36",
+      "updatedAt": "2026-11-26T14:51:02.456Z",
+      "where": "CHANGELOG.md:874"
+    },
+    "id": "finding:R1-36",
+    "updatedAt": "2026-11-26T14:51:04.097556Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-37 (suggestion) the snapshot is persisted outside the pending batch that owns it.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:R1-37",
+      "updatedAt": "2026-11-26T00:38:26.222Z",
+      "where": "cli/research-adapters/src/conduct/ledger.rs:150"
+    },
+    "id": "finding:R1-37",
+    "updatedAt": "2026-11-26T00:38:26.403276Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-38 (suggestion) the template fallback warning is worded outside the `*_wording` modules.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-38",
+      "updatedAt": "2026-11-26T14:01:06.241Z",
+      "where": "cli/research-cli/src/context.rs:70"
+    },
+    "id": "finding:R1-38",
+    "updatedAt": "2026-11-26T14:01:06.409253Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-39 (suggestion) one sequential test covers nine refusal scenarios.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-39",
+      "updatedAt": "2026-11-26T01:19:33.011Z",
+      "where": "cli/research-cli/tests/topic_node.rs:349"
+    },
+    "id": "finding:R1-39",
+    "updatedAt": "2026-11-26T01:19:33.160034Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-40 (suggestion) a test function name runs past the 80-column limit.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-40",
+      "updatedAt": "2026-11-26T00:42:23.856Z",
+      "where": "cli/research/src/conduct/ledger.rs:753"
+    },
+    "id": "finding:R1-40",
+    "updatedAt": "2026-11-26T00:42:23.993615Z",
+    "version": 3
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-41 (suggestion) `PendingBatch` has two public constructors, and only tests use `new`.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:R1-41",
+      "updatedAt": "2026-11-26T00:24:04.968Z",
+      "where": "cli/research/src/conduct/memory.rs:42"
+    },
+    "id": "finding:R1-41",
+    "updatedAt": "2026-11-26T00:24:05.127244Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-42 (suggestion) the module doc's `Bash(… *)` matching sentence now applies only to prefixed commands.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-42",
+      "updatedAt": "2026-11-26T13:33:23.632Z",
+      "where": "cli/research/src/confinement.rs:7"
+    },
+    "id": "finding:R1-42",
+    "updatedAt": "2026-11-26T13:33:23.820701Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-43 (suggestion) an edited paragraph was not reflowed.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-43",
+      "updatedAt": "2026-11-26T14:40:32.357Z",
+      "where": "skills/research/research-topic/SKILL.md:327"
+    },
+    "id": "finding:R1-43",
+    "updatedAt": "2026-11-26T14:40:32.544964Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-44 (suggestion) the \"node query failed\" troubleshooting row is very dense.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-44",
+      "updatedAt": "2026-11-26T14:39:44.145Z",
+      "where": "skills/research/research-topic/SKILL.md:680"
+    },
+    "id": "finding:R1-44",
+    "updatedAt": "2026-11-26T14:39:44.360775Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-45 (suggestion) The outputters' `allowed-tools` frontmatter probably grants nothing.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:R1-45",
+      "updatedAt": "2026-11-26T14:37:07.545Z",
+      "where": null
+    },
+    "id": "finding:R1-45",
+    "updatedAt": "2026-11-26T14:37:07.711143Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-46 (suggestion) Structure tests pin many sentences word for word, and the order of doc lines.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-46",
+      "updatedAt": "2026-11-26T14:40:23.003Z",
+      "where": null
+    },
+    "id": "finding:R1-46",
+    "updatedAt": "2026-11-26T14:40:23.185188Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-47 (suggestion) The troubleshooting rows have become dense decision procedures.",
+      "note": "",
+      "status": "reject",
+      "target": "finding:R1-47",
+      "updatedAt": "2026-11-26T14:39:56.145Z",
+      "where": null
+    },
+    "id": "finding:R1-47",
+    "updatedAt": "2026-11-26T14:39:56.29303Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "finding",
+      "label": "R1-48 (suggestion) Composers and researchers take the finding template at different times.",
+      "note": "",
+      "status": "fix-now",
+      "target": "finding:R1-48",
+      "updatedAt": "2026-11-26T14:09:49.147Z",
+      "where": null
+    },
+    "id": "finding:R1-48",
+    "updatedAt": "2026-11-26T14:09:49.292703Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "Docs, changelog and records: The node query's reference table lists exactly the keys `run_node` prints: `question`, `lineage`, `level`, `cap`, `known_questions`, `id`, `path`, and `search_budget` for a web node.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:docs-i1",
+      "updatedAt": "2026-11-26T14:50:13.755Z",
+      "where": "docs-site/src/content/docs/research.md:853"
+    },
+    "id": "inv:docs-i1",
+    "updatedAt": "2026-11-26T14:50:13.911775Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "Docs, changelog and records: Every `E_` code the node query can emit is in its exit-code table, and exits `1`.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:docs-i2",
+      "updatedAt": "2026-11-26T14:50:24.386Z",
+      "where": "docs-site/src/content/docs/research.md:879"
+    },
+    "id": "inv:docs-i2",
+    "updatedAt": "2026-11-26T14:50:24.557439Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "Docs, changelog and records: The allow rules the docs tell users to add name the commands exactly as the guard's constants define them.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:docs-i3",
+      "updatedAt": "2026-11-26T14:47:08.468Z",
+      "where": "docs-site/src/content/docs/research.md:546"
+    },
+    "id": "inv:docs-i3",
+    "updatedAt": "2026-11-26T14:47:08.692155Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "Permitted commands per role: An exact command passes only when the command, trimmed of space, tab and newline, equals it byte for byte.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:guard-i1",
+      "updatedAt": "2026-11-26T01:38:02.907Z",
+      "where": "cli/research/src/confinement.rs:26"
+    },
+    "id": "inv:guard-i1",
+    "updatedAt": "2026-11-26T01:38:03.106599Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "Permitted commands per role: Of every `accelerator research topic …` command, only `node ` followed by arguments that lex clean passes.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:guard-i2",
+      "updatedAt": "2026-11-26T01:38:42.372Z",
+      "where": "cli/research/src/confinement.rs:47"
+    },
+    "id": "inv:guard-i2",
+    "updatedAt": "2026-11-26T01:38:42.53259Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "Permitted commands per role: After either prefix, no construct that starts a second command, redirects output to a file, or expands a variable passes.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:guard-i3",
+      "updatedAt": "2026-11-26T10:43:05.333Z",
+      "where": "cli/research/src/confinement.rs:413"
+    },
+    "id": "inv:guard-i3",
+    "updatedAt": "2026-11-26T10:43:05.642227Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "Permitted commands per role: A composer passes no command, whatever its text.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:guard-i4",
+      "updatedAt": "2026-11-26T10:40:52.070Z",
+      "where": "cli/research/src/confinement.rs:358"
+    },
+    "id": "inv:guard-i4",
+    "updatedAt": "2026-11-26T10:40:52.28275Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "Permitted commands per role: No permitted command's text is a prefix of another's, so at most one candidate recognises a command and list order cannot change a decision.",
+      "note": "",
+      "status": "question",
+      "target": "inv:guard-i5",
+      "updatedAt": "2026-11-26T10:39:34.853Z",
+      "where": "cli/research/src/confinement.rs:112"
+    },
+    "id": "inv:guard-i5",
+    "updatedAt": "2026-11-26T10:39:35.063057Z",
+    "version": 3
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "Permitted commands per role: A wrong-command refusal names exactly the commands the role's list holds.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:guard-i6",
+      "updatedAt": "2026-11-26T10:50:43.699Z",
+      "where": "cli/research/src/confinement.rs:565"
+    },
+    "id": "inv:guard-i6",
+    "updatedAt": "2026-11-26T10:50:43.891351Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "The node query: The query answers nothing about any node unless `--run` is the run that owns the set's ledger.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:node-query-i1",
+      "updatedAt": "2026-11-26T01:06:56.420Z",
+      "where": "cli/research-cli/src/node_command.rs:42"
+    },
+    "id": "inv:node-query-i1",
+    "updatedAt": "2026-11-26T01:06:56.586374Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "The node query: The query writes nothing: not the ledger, not the set.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:node-query-i2",
+      "updatedAt": "2026-11-26T01:04:29.221Z",
+      "where": "cli/research-cli/src/node_command.rs:36"
+    },
+    "id": "inv:node-query-i2",
+    "updatedAt": "2026-11-26T01:04:29.390212Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "The node query: A node's lineage, level, cap, id, path and search budget are equal in its plan entry and its query answer.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:node-query-i3",
+      "updatedAt": "2026-11-24T01:18:57.154Z",
+      "where": "cli/research-cli/src/node_address.rs:14"
+    },
+    "id": "inv:node-query-i3",
+    "updatedAt": "2026-11-24T01:18:57.300816Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "The node query: Every command that reads the run ledger reports a read failure as `E_TOPIC_RESEARCH_RUN_LEDGER: could not read <path>: …`.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:node-query-i4",
+      "updatedAt": "2026-11-26T01:07:04.499Z",
+      "where": "cli/research-cli/src/ledger_wording.rs:47"
+    },
+    "id": "inv:node-query-i4",
+    "updatedAt": "2026-11-26T01:07:04.64613Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "The node query: A note id is scoped by the set directory's name, whichever of slug, directory or sub-document path named the set.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:node-query-i5",
+      "updatedAt": "2026-11-26T01:04:46.190Z",
+      "where": "cli/research-cli/src/node_address.rs:27"
+    },
+    "id": "inv:node-query-i5",
+    "updatedAt": "2026-11-26T01:04:46.324917Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "The node query: Every refusal of the query exits 1 with empty stdout and one `E_` code on stderr.",
+      "note": "",
+      "status": "question",
+      "target": "inv:node-query-i6",
+      "updatedAt": "2026-11-26T01:19:25.956Z",
+      "where": "cli/research-cli/src/main.rs:284"
+    },
+    "id": "inv:node-query-i6",
+    "updatedAt": "2026-11-26T01:19:26.214728Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "Offered-node snapshot: The snapshot holds a context only for a node spawn in the pending batch, so it cannot outlive or be wider than the pending spawns.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:snapshot-i1",
+      "updatedAt": "2026-11-25T20:22:25.119Z",
+      "where": "cli/research/src/conduct/memory.rs:25"
+    },
+    "id": "inv:snapshot-i1",
+    "updatedAt": "2026-11-25T20:22:25.329948Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "Offered-node snapshot: Every node spawn in a pending batch has a context.",
+      "note": "",
+      "status": "question",
+      "target": "inv:snapshot-i2",
+      "updatedAt": "2026-11-24T23:31:19.275Z",
+      "where": "cli/research/src/conduct/window.rs:45"
+    },
+    "id": "inv:snapshot-i2",
+    "updatedAt": "2026-11-24T23:31:19.459898Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "Offered-node snapshot: A node still pending keeps the context it was first offered with, whatever a later plan derives for it.",
+      "note": "",
+      "status": "question",
+      "target": "inv:snapshot-i3",
+      "updatedAt": "2026-11-26T00:25:12.431Z",
+      "where": "cli/research/src/conduct/memory.rs:88"
+    },
+    "id": "inv:snapshot-i3",
+    "updatedAt": "2026-11-26T00:25:12.612571Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "Offered-node snapshot: No value of `offered_nodes`, present, absent or malformed, makes a ledger corrupt or changes any other field it decodes to.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:snapshot-i4",
+      "updatedAt": "2026-11-26T00:38:41.755Z",
+      "where": "cli/research-adapters/src/conduct/ledger.rs:226"
+    },
+    "id": "inv:snapshot-i4",
+    "updatedAt": "2026-11-26T00:38:41.965156Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "Offered-node snapshot: Pair spawns, withheld spawns and spawns beyond the concurrency are never snapshotted.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:snapshot-i5",
+      "updatedAt": "2026-11-24T23:31:35.622Z",
+      "where": "cli/research/src/conduct/window.rs:49"
+    },
+    "id": "inv:snapshot-i5",
+    "updatedAt": "2026-11-24T23:31:35.804217Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "The spawn contract in prose: A node's prompt carries no question, known questions, template text or search budget.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:spawn-contract-i1",
+      "updatedAt": "2026-11-26T14:32:55.302Z",
+      "where": "skills/research/research-topic/SKILL.md:470"
+    },
+    "id": "inv:spawn-contract-i1",
+    "updatedAt": "2026-11-26T14:32:55.547014Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "The spawn contract in prose: Every spawn of a batch has returned before the batch is acknowledged with `--spawned`.",
+      "note": "",
+      "status": "question",
+      "target": "inv:spawn-contract-i2",
+      "updatedAt": "2026-11-24T12:35:03.537Z",
+      "where": "skills/research/research-topic/SKILL.md:454"
+    },
+    "id": "inv:spawn-contract-i2",
+    "updatedAt": "2026-11-24T12:35:03.728831Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "The spawn contract in prose: No rule in `research-topic`'s `allowed-tools` covers `config set`, `config init` or `config templates eject`.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:spawn-contract-i3",
+      "updatedAt": "2026-11-26T14:26:20.096Z",
+      "where": "skills/research/research-topic/SKILL.md:17"
+    },
+    "id": "inv:spawn-contract-i3",
+    "updatedAt": "2026-11-26T14:26:20.282432Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "The spawn contract in prose: Every skill that injects a template outputter, or spawns node researchers, grants a rule covering the command the spawn must run.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:spawn-contract-i4",
+      "updatedAt": "2026-11-26T14:36:30.382Z",
+      "where": "skills/research/research-topic/SKILL.md:23"
+    },
+    "id": "inv:spawn-contract-i4",
+    "updatedAt": "2026-11-26T14:36:30.543186Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "The spawn contract in prose: `conduct` starts no run and spawns nothing when a template command fails or is denied.",
+      "note": "",
+      "status": "question",
+      "target": "inv:spawn-contract-i5",
+      "updatedAt": "2026-11-26T14:29:50.050Z",
+      "where": "skills/research/research-topic/SKILL.md:297"
+    },
+    "id": "inv:spawn-contract-i5",
+    "updatedAt": "2026-11-26T14:29:50.21894Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "The spawn contract in prose: A researcher runs its node query, then its template command, before any search or fetch.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:spawn-contract-i6",
+      "updatedAt": "2026-11-26T14:34:42.344Z",
+      "where": "agents/researcher.md:37"
+    },
+    "id": "inv:spawn-contract-i6",
+    "updatedAt": "2026-11-26T14:34:42.520315Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "Template resolution in config: `config::template` reaches configuration and disk only through the `ConfigAccess` and `ReadTemplate` ports; `config` depends on no adapter and no binary.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:templates-i1",
+      "updatedAt": "2026-11-24T00:01:59.369Z",
+      "where": "cli/config/src/template.rs:20"
+    },
+    "id": "inv:templates-i1",
+    "updatedAt": "2026-11-24T00:01:59.516357Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "Template resolution in config: `accelerator config template` prints the same bytes on stdout and stderr as before the move, fallback warning included.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:templates-i2",
+      "updatedAt": "2026-11-26T13:59:52.166Z",
+      "where": "cli/launcher/src/config_command/render/template.rs:41"
+    },
+    "id": "inv:templates-i2",
+    "updatedAt": "2026-11-26T13:59:52.35992Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "Template resolution in config: A conduct template that cannot be resolved never fails `outstanding --start` and adds nothing to `warnings` or stderr.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:templates-i3",
+      "updatedAt": "2026-11-26T14:08:16.170Z",
+      "where": "cli/research-cli/src/topic_command.rs:267"
+    },
+    "id": "inv:templates-i3",
+    "updatedAt": "2026-11-26T14:08:16.34282Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "invariant",
+      "label": "Template resolution in config: A fallback warning names its template as `ConductTemplate::name` does, covers only the two conduct templates, and appears only on the starting plan.",
+      "note": "",
+      "status": "ok",
+      "target": "inv:templates-i4",
+      "updatedAt": "2026-11-26T14:12:15.701Z",
+      "where": "cli/research-cli/src/topic_command.rs:333"
+    },
+    "id": "inv:templates-i4",
+    "updatedAt": "2026-11-26T14:12:15.880299Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in CHANGELOG.md",
+      "lines": [
+        "new:873"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:CHANGELOG.md",
+      "updatedAt": "2026-11-26T15:00:06.830Z",
+      "where": "CHANGELOG.md"
+    },
+    "id": "lines:CHANGELOG.md",
+    "updatedAt": "2026-11-26T15:00:06.973969Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in agents/researcher.md",
+      "lines": [
+        "new:5-7",
+        "new:12-15",
+        "new:50",
+        "new:53-55",
+        "new:58-65",
+        "new:76-81",
+        "old:5-6",
+        "old:11-12",
+        "old:18",
+        "old:21-25",
+        "old:29-33",
+        "old:36-38",
+        "old:51-53"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:agents/researcher.md",
+      "updatedAt": "2026-11-26T14:53:01.199Z",
+      "where": "agents/researcher.md"
+    },
+    "id": "lines:agents~2fresearcher.md",
+    "updatedAt": "2026-11-26T14:53:01.346763Z",
+    "version": 8
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/config-adapters/src/store.rs",
+      "lines": [
+        "new:11-12",
+        "new:477",
+        "new:486",
+        "new:859-860",
+        "new:1626-1649",
+        "old:11-12",
+        "old:402",
+        "old:412-416",
+        "old:425",
+        "old:433",
+        "old:479",
+        "old:488",
+        "old:861-862"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/config-adapters/src/store.rs",
+      "updatedAt": "2026-11-26T14:53:32.612Z",
+      "where": "cli/config-adapters/src/store.rs"
+    },
+    "id": "lines:cli~2fconfig-adapters~2fsrc~2fstore.rs",
+    "updatedAt": "2026-11-26T14:53:32.780443Z",
+    "version": 9
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/config/src/service.rs",
+      "lines": [
+        "old:237-238",
+        "old:244"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/config/src/service.rs",
+      "updatedAt": "2026-11-26T14:53:46.332Z",
+      "where": "cli/config/src/service.rs"
+    },
+    "id": "lines:cli~2fconfig~2fsrc~2fservice.rs",
+    "updatedAt": "2026-11-26T14:53:46.479063Z",
+    "version": 2
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/config/src/template.rs",
+      "lines": [
+        "new:1-19",
+        "new:65-203"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/config/src/template.rs",
+      "updatedAt": "2026-11-26T14:53:54.377Z",
+      "where": "cli/config/src/template.rs"
+    },
+    "id": "lines:cli~2fconfig~2fsrc~2ftemplate.rs",
+    "updatedAt": "2026-11-26T14:53:54.619689Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/launcher/src/config_command/core/template.rs",
+      "lines": [
+        "new:148",
+        "old:1-5",
+        "old:7",
+        "old:14-49",
+        "old:101-111",
+        "old:120-128",
+        "old:205-336"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/launcher/src/config_command/core/template.rs",
+      "updatedAt": "2026-11-26T14:54:28.755Z",
+      "where": "cli/launcher/src/config_command/core/template.rs"
+    },
+    "id": "lines:cli~2flauncher~2fsrc~2fconfig_command~2fcore~2ftemplate.rs",
+    "updatedAt": "2026-11-26T14:54:28.938217Z",
+    "version": 6
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/launcher/src/config_command/render/template.rs",
+      "lines": [
+        "old:22",
+        "old:37"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/launcher/src/config_command/render/template.rs",
+      "updatedAt": "2026-11-26T14:54:37.482Z",
+      "where": "cli/launcher/src/config_command/render/template.rs"
+    },
+    "id": "lines:cli~2flauncher~2fsrc~2fconfig_command~2frender~2ftemplate.rs",
+    "updatedAt": "2026-11-26T14:54:37.643182Z",
+    "version": 2
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/launcher/tests/config_read.rs",
+      "lines": [
+        "new:1979-2003"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/launcher/tests/config_read.rs",
+      "updatedAt": "2026-11-26T14:54:41.897Z",
+      "where": "cli/launcher/tests/config_read.rs"
+    },
+    "id": "lines:cli~2flauncher~2ftests~2fconfig_read.rs",
+    "updatedAt": "2026-11-26T14:54:42.069537Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/research-adapters/src/conduct/ledger.rs",
+      "lines": [
+        "new:17",
+        "new:22-23",
+        "new:221",
+        "new:383",
+        "new:388-389",
+        "new:473",
+        "new:475-485",
+        "new:587",
+        "new:607-616",
+        "new:770-877",
+        "old:173",
+        "old:175",
+        "old:409",
+        "old:411"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/research-adapters/src/conduct/ledger.rs",
+      "updatedAt": "2026-11-26T14:55:00.694Z",
+      "where": "cli/research-adapters/src/conduct/ledger.rs"
+    },
+    "id": "lines:cli~2fresearch-adapters~2fsrc~2fconduct~2fledger.rs",
+    "updatedAt": "2026-11-26T14:55:00.899105Z",
+    "version": 12
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/research-cli/src/context.rs",
+      "lines": [
+        "new:9",
+        "new:12"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/research-cli/src/context.rs",
+      "updatedAt": "2026-11-26T14:55:07.911Z",
+      "where": "cli/research-cli/src/context.rs"
+    },
+    "id": "lines:cli~2fresearch-cli~2fsrc~2fcontext.rs",
+    "updatedAt": "2026-11-26T14:55:08.069029Z",
+    "version": 4
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/research-cli/src/fetch_command.rs",
+      "lines": [
+        "new:315",
+        "new:701-703"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/research-cli/src/fetch_command.rs",
+      "updatedAt": "2026-11-26T14:55:14.412Z",
+      "where": "cli/research-cli/src/fetch_command.rs"
+    },
+    "id": "lines:cli~2fresearch-cli~2fsrc~2ffetch_command.rs",
+    "updatedAt": "2026-11-26T14:55:14.584883Z",
+    "version": 2
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/research-cli/src/ledger_wording.rs",
+      "lines": [
+        "new:1-2",
+        "new:4-7",
+        "new:32-52",
+        "old:1-2"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/research-cli/src/ledger_wording.rs",
+      "updatedAt": "2026-11-26T14:55:22.431Z",
+      "where": "cli/research-cli/src/ledger_wording.rs"
+    },
+    "id": "lines:cli~2fresearch-cli~2fsrc~2fledger_wording.rs",
+    "updatedAt": "2026-11-26T14:55:22.672641Z",
+    "version": 3
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/research-cli/src/main.rs",
+      "lines": [
+        "new:17-18",
+        "new:52",
+        "new:203-205",
+        "new:255-261",
+        "new:282-283"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/research-cli/src/main.rs",
+      "updatedAt": "2026-11-26T14:55:35.408Z",
+      "where": "cli/research-cli/src/main.rs"
+    },
+    "id": "lines:cli~2fresearch-cli~2fsrc~2fmain.rs",
+    "updatedAt": "2026-11-26T14:55:35.573261Z",
+    "version": 5
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/research-cli/src/node_command.rs",
+      "lines": [
+        "new:1-16",
+        "new:29"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/research-cli/src/node_command.rs",
+      "updatedAt": "2026-11-26T14:55:42.233Z",
+      "where": "cli/research-cli/src/node_command.rs"
+    },
+    "id": "lines:cli~2fresearch-cli~2fsrc~2fnode_command.rs",
+    "updatedAt": "2026-11-26T14:55:42.400965Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/research-cli/src/plan_wording.rs",
+      "lines": [
+        "new:4-5",
+        "new:135-136"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/research-cli/src/plan_wording.rs",
+      "updatedAt": "2026-11-26T14:55:45.941Z",
+      "where": "cli/research-cli/src/plan_wording.rs"
+    },
+    "id": "lines:cli~2fresearch-cli~2fsrc~2fplan_wording.rs",
+    "updatedAt": "2026-11-26T14:55:46.111357Z",
+    "version": 2
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/research-cli/src/topic_command.rs",
+      "lines": [
+        "new:10-11",
+        "new:31",
+        "new:60",
+        "new:138",
+        "new:275",
+        "new:333",
+        "new:717-720",
+        "old:26",
+        "old:525-538",
+        "old:550-552",
+        "old:662",
+        "old:664-677",
+        "old:913-915",
+        "old:924-933",
+        "old:945-951"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/research-cli/src/topic_command.rs",
+      "updatedAt": "2026-11-26T14:56:12.204Z",
+      "where": "cli/research-cli/src/topic_command.rs"
+    },
+    "id": "lines:cli~2fresearch-cli~2fsrc~2ftopic_command.rs",
+    "updatedAt": "2026-11-26T14:56:12.386285Z",
+    "version": 14
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/research-cli/tests/topic_project/mod.rs",
+      "lines": [
+        "new:1-2",
+        "new:13-15",
+        "new:20-22",
+        "new:37",
+        "new:39",
+        "new:43-47",
+        "new:56-68",
+        "old:1-2",
+        "old:31",
+        "old:33",
+        "old:37"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/research-cli/tests/topic_project/mod.rs",
+      "updatedAt": "2026-11-26T14:56:24.070Z",
+      "where": "cli/research-cli/tests/topic_project/mod.rs"
+    },
+    "id": "lines:cli~2fresearch-cli~2ftests~2ftopic_project~2fmod.rs",
+    "updatedAt": "2026-11-26T14:56:24.294424Z",
+    "version": 7
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/research/src/conduct.rs",
+      "lines": [
+        "new:8",
+        "new:12"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/research/src/conduct.rs",
+      "updatedAt": "2026-11-26T14:58:09.436Z",
+      "where": "cli/research/src/conduct.rs"
+    },
+    "id": "lines:cli~2fresearch~2fsrc~2fconduct.rs",
+    "updatedAt": "2026-11-26T14:58:09.596842Z",
+    "version": 2
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/research/src/conduct/ledger.rs",
+      "lines": [
+        "new:5",
+        "new:10-11",
+        "new:16",
+        "new:224",
+        "new:253",
+        "new:255-257",
+        "new:260",
+        "new:263",
+        "new:265-269",
+        "new:642-656",
+        "new:703-867",
+        "old:176"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/research/src/conduct/ledger.rs",
+      "updatedAt": "2026-11-26T14:56:56.446Z",
+      "where": "cli/research/src/conduct/ledger.rs"
+    },
+    "id": "lines:cli~2fresearch~2fsrc~2fconduct~2fledger.rs",
+    "updatedAt": "2026-11-26T14:56:56.636652Z",
+    "version": 12
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/research/src/conduct/memory.rs",
+      "lines": [
+        "new:10-11",
+        "new:13",
+        "new:16-29",
+        "new:94-102",
+        "new:170",
+        "new:173-174",
+        "new:176-178",
+        "new:185-259",
+        "new:273",
+        "new:275",
+        "new:278",
+        "old:14",
+        "old:24",
+        "old:37-39",
+        "old:43",
+        "old:46",
+        "old:49",
+        "old:140",
+        "old:142",
+        "old:145"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/research/src/conduct/memory.rs",
+      "updatedAt": "2026-11-26T14:57:24.470Z",
+      "where": "cli/research/src/conduct/memory.rs"
+    },
+    "id": "lines:cli~2fresearch~2fsrc~2fconduct~2fmemory.rs",
+    "updatedAt": "2026-11-26T14:57:24.631266Z",
+    "version": 17
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/research/src/conduct/offered_nodes.rs",
+      "lines": [
+        "new:1-8"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/research/src/conduct/offered_nodes.rs",
+      "updatedAt": "2026-11-26T14:57:26.855Z",
+      "where": "cli/research/src/conduct/offered_nodes.rs"
+    },
+    "id": "lines:cli~2fresearch~2fsrc~2fconduct~2foffered_nodes.rs",
+    "updatedAt": "2026-11-26T14:57:27.038Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/research/src/conduct/search_budget.rs",
+      "lines": [
+        "new:13-14",
+        "new:162-163",
+        "new:267-270",
+        "new:273-275",
+        "new:322-366"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/research/src/conduct/search_budget.rs",
+      "updatedAt": "2026-11-26T14:57:49.992Z",
+      "where": "cli/research/src/conduct/search_budget.rs"
+    },
+    "id": "lines:cli~2fresearch~2fsrc~2fconduct~2fsearch_budget.rs",
+    "updatedAt": "2026-11-26T14:57:50.183316Z",
+    "version": 5
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/research/src/conduct/template.rs",
+      "lines": [
+        "new:1-7"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/research/src/conduct/template.rs",
+      "updatedAt": "2026-11-26T14:57:52.638Z",
+      "where": "cli/research/src/conduct/template.rs"
+    },
+    "id": "lines:cli~2fresearch~2fsrc~2fconduct~2ftemplate.rs",
+    "updatedAt": "2026-11-26T14:57:52.808045Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/research/src/conduct/window.rs",
+      "lines": [
+        "new:7",
+        "new:11-12",
+        "new:41-42",
+        "new:222-283",
+        "new:288-290",
+        "old:214",
+        "old:217",
+        "old:219",
+        "old:240-251",
+        "old:258-275"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/research/src/conduct/window.rs",
+      "updatedAt": "2026-11-26T14:58:05.355Z",
+      "where": "cli/research/src/conduct/window.rs"
+    },
+    "id": "lines:cli~2fresearch~2fsrc~2fconduct~2fwindow.rs",
+    "updatedAt": "2026-11-26T14:58:05.550615Z",
+    "version": 10
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in cli/research/src/confinement.rs",
+      "lines": [
+        "new:1",
+        "new:3-10",
+        "new:43",
+        "new:117",
+        "new:292",
+        "new:601-602",
+        "old:1-3",
+        "old:5-7",
+        "old:13",
+        "old:28",
+        "old:240",
+        "old:284-289",
+        "old:307-315",
+        "old:326-327",
+        "old:505-509"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:cli/research/src/confinement.rs",
+      "updatedAt": "2026-11-26T14:58:27.892Z",
+      "where": "cli/research/src/confinement.rs"
+    },
+    "id": "lines:cli~2fresearch~2fsrc~2fconfinement.rs",
+    "updatedAt": "2026-11-26T14:58:28.113139Z",
+    "version": 11
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in docs-site/src/content/docs/research.md",
+      "lines": [
+        "new:432-436",
+        "new:451-452",
+        "new:467-468",
+        "new:495",
+        "new:532",
+        "new:744",
+        "old:432-433",
+        "old:448",
+        "old:463",
+        "old:490",
+        "old:500",
+        "old:502-508",
+        "old:510-511",
+        "old:516",
+        "old:650-652",
+        "old:664-666",
+        "old:784"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:docs-site/src/content/docs/research.md",
+      "updatedAt": "2026-11-26T14:58:55.704Z",
+      "where": "docs-site/src/content/docs/research.md"
+    },
+    "id": "lines:docs-site~2fsrc~2fcontent~2fdocs~2fresearch.md",
+    "updatedAt": "2026-11-26T14:58:55.88395Z",
+    "version": 12
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in skills/research/outputters/finding-outputter/SKILL.md",
+      "lines": [
+        "new:5-6",
+        "new:52",
+        "new:55-56",
+        "new:70-74",
+        "old:5",
+        "old:25",
+        "old:36-42",
+        "old:56-59"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:skills/research/outputters/finding-outputter/SKILL.md",
+      "updatedAt": "2026-11-26T14:59:07.206Z",
+      "where": "skills/research/outputters/finding-outputter/SKILL.md"
+    },
+    "id": "lines:skills~2fresearch~2foutputters~2ffinding-outputter~2fSKILL.md",
+    "updatedAt": "2026-11-26T14:59:07.354235Z",
+    "version": 5
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in skills/research/outputters/level-note-outputter/SKILL.md",
+      "lines": [
+        "old:18",
+        "old:22-23",
+        "old:27-28",
+        "old:30-39"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:skills/research/outputters/level-note-outputter/SKILL.md",
+      "updatedAt": "2026-11-26T14:59:12.363Z",
+      "where": "skills/research/outputters/level-note-outputter/SKILL.md"
+    },
+    "id": "lines:skills~2fresearch~2foutputters~2flevel-note-outputter~2fSKILL.md",
+    "updatedAt": "2026-11-26T14:59:12.517242Z",
+    "version": 4
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in skills/research/profiles/web-profile/SKILL.md",
+      "lines": [
+        "old:77-81"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:skills/research/profiles/web-profile/SKILL.md",
+      "updatedAt": "2026-11-26T14:59:15.159Z",
+      "where": "skills/research/profiles/web-profile/SKILL.md"
+    },
+    "id": "lines:skills~2fresearch~2fprofiles~2fweb-profile~2fSKILL.md",
+    "updatedAt": "2026-11-26T14:59:15.354696Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "lines",
+      "label": "Lines you marked in skills/research/research-topic/SKILL.md",
+      "lines": [
+        "new:43",
+        "new:275-308",
+        "new:334-338",
+        "new:404-406",
+        "new:433-436",
+        "old:17",
+        "old:37",
+        "old:48-53",
+        "old:300-303",
+        "old:369-371",
+        "old:398-401",
+        "old:430",
+        "old:438",
+        "old:441-446",
+        "old:448-454",
+        "old:461",
+        "old:469-470",
+        "old:585",
+        "old:595-596",
+        "old:598",
+        "old:603-607",
+        "old:610-615"
+      ],
+      "note": "",
+      "status": "marked",
+      "target": "lines:skills/research/research-topic/SKILL.md",
+      "updatedAt": "2026-11-26T14:59:34.517Z",
+      "where": "skills/research/research-topic/SKILL.md"
+    },
+    "id": "lines:skills~2fresearch~2fresearch-topic~2fSKILL.md",
+    "updatedAt": "2026-11-26T14:59:34.684228Z",
+    "version": 18
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:505-531"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Docs, changelog and records 6.1: Which rule reaches a researcher",
+      "note": "",
+      "status": "ok",
+      "target": "stop:docs-s1",
+      "updatedAt": "2026-11-26T14:46:15.168Z",
+      "where": "docs-site/src/content/docs/research.md:505-531"
+    },
+    "id": "stop:docs-s1",
+    "updatedAt": "2026-11-26T14:46:15.358613Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:533-563"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Docs, changelog and records 6.2: Project rules, headless runs and the caution",
+      "note": "",
+      "status": "ok",
+      "target": "stop:docs-s2",
+      "updatedAt": "2026-11-26T14:47:27.546Z",
+      "where": "docs-site/src/content/docs/research.md:533-563"
+    },
+    "id": "stop:docs-s2",
+    "updatedAt": "2026-11-26T14:47:27.690098Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:694-711"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Docs, changelog and records 6.3: Additive-only, from the first stable release",
+      "note": "",
+      "status": "ok",
+      "target": "stop:docs-s3",
+      "updatedAt": "2026-11-26T14:49:35.539Z",
+      "where": "docs-site/src/content/docs/research.md:694-711"
+    },
+    "id": "stop:docs-s3",
+    "updatedAt": "2026-11-26T14:49:35.708398Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:745-751"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Docs, changelog and records 6.4: Composer and researcher template timing",
+      "note": "",
+      "status": "ok",
+      "target": "stop:docs-s4",
+      "updatedAt": "2026-11-26T14:50:01.477Z",
+      "where": "docs-site/src/content/docs/research.md:745-751"
+    },
+    "id": "stop:docs-s4",
+    "updatedAt": "2026-11-26T14:50:01.663353Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:837-886"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Docs, changelog and records 6.5: Node query reference and exit codes",
+      "note": "",
+      "status": "ok",
+      "target": "stop:docs-s5",
+      "updatedAt": "2026-11-26T14:50:49.869Z",
+      "where": "docs-site/src/content/docs/research.md:837-886"
+    },
+    "id": "stop:docs-s5",
+    "updatedAt": "2026-11-26T14:50:50.015453Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:676-683"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Docs, changelog and records 6.6: Changelog: the node query under Added",
+      "note": "",
+      "status": "ok",
+      "target": "stop:docs-s6",
+      "updatedAt": "2026-11-26T14:51:06.469Z",
+      "where": "CHANGELOG.md:676-683"
+    },
+    "id": "stop:docs-s6",
+    "updatedAt": "2026-11-26T14:51:06.908671Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:874-914"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Docs, changelog and records 6.7: Changelog: the breaks, filed under Changed",
+      "note": "",
+      "status": "ok",
+      "target": "stop:docs-s7",
+      "updatedAt": "2026-11-26T14:51:31.819Z",
+      "where": "CHANGELOG.md:874-914"
+    },
+    "id": "stop:docs-s7",
+    "updatedAt": "2026-11-26T14:51:31.947921Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:176-211"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Docs, changelog and records 6.8: Plan: what the change accepts by name",
+      "note": "",
+      "status": "ok",
+      "target": "stop:docs-s8",
+      "updatedAt": "2026-11-26T14:51:38.665Z",
+      "where": "meta/plans/2026-11-18-PP-893-pass-conduct-spawn-context-by-reference.md:176-211"
+    },
+    "id": "stop:docs-s8",
+    "updatedAt": "2026-11-26T14:51:38.834985Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:189-226"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Docs, changelog and records 6.9: Validation: pass, before the review fixes",
+      "note": "",
+      "status": "ok",
+      "target": "stop:docs-s9",
+      "updatedAt": "2026-11-26T14:51:56.298Z",
+      "where": "meta/validations/2026-11-18-PP-893-pass-conduct-spawn-context-by-reference-validation.md:189-226"
+    },
+    "id": "stop:docs-s9",
+    "updatedAt": "2026-11-26T14:51:56.526181Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:16-42"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Permitted commands per role 3.1: A permitted command, exact or prefixed",
+      "note": "",
+      "status": "ok",
+      "target": "stop:guard-s1",
+      "updatedAt": "2026-11-26T01:37:54.134Z",
+      "where": "cli/research/src/confinement.rs:16-42"
+    },
+    "id": "stop:guard-s1",
+    "updatedAt": "2026-11-26T01:37:54.330245Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:603-617"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Permitted commands per role 3.10: Joining the alternatives",
+      "note": "",
+      "status": "ok",
+      "target": "stop:guard-s10",
+      "updatedAt": "2026-11-26T10:51:15.542Z",
+      "where": "cli/research/src/confinement.rs:603-617"
+    },
+    "id": "stop:guard-s10",
+    "updatedAt": "2026-11-26T10:51:16.787121Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:189-225"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Permitted commands per role 3.11: Where the guard does not apply",
+      "note": "",
+      "status": "issue",
+      "target": "stop:guard-s11",
+      "updatedAt": "2026-11-26T11:10:13.548Z",
+      "where": "cli/research/src/confinement.rs:189-225"
+    },
+    "id": "stop:guard-s11",
+    "updatedAt": "2026-11-26T11:10:13.70077Z",
+    "version": 4
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:8-39"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Permitted commands per role 3.12: The templates conduct fills, and their commands",
+      "note": "",
+      "status": "ok",
+      "target": "stop:guard-s12",
+      "updatedAt": "2026-11-26T13:32:54.357Z",
+      "where": "cli/research/src/conduct/template.rs:8-39"
+    },
+    "id": "stop:guard-s12",
+    "updatedAt": "2026-11-26T13:32:54.501607Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:44-56"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Permitted commands per role 3.2: The four commands, written once",
+      "note": "",
+      "status": "ok",
+      "target": "stop:guard-s2",
+      "updatedAt": "2026-11-26T01:38:54.218Z",
+      "where": "cli/research/src/confinement.rs:44-56"
+    },
+    "id": "stop:guard-s2",
+    "updatedAt": "2026-11-26T01:38:54.409683Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:103-116"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Permitted commands per role 3.3: Each role's list",
+      "note": "",
+      "status": "ok",
+      "target": "stop:guard-s3",
+      "updatedAt": "2026-11-26T10:40:17.295Z",
+      "where": "cli/research/src/confinement.rs:103-116"
+    },
+    "id": "stop:guard-s3",
+    "updatedAt": "2026-11-26T10:40:17.484129Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:330-365"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Permitted commands per role 3.4: The boundary: trim, then ask the list",
+      "note": "",
+      "status": "ok",
+      "target": "stop:guard-s4",
+      "updatedAt": "2026-11-26T10:42:36.395Z",
+      "where": "cli/research/src/confinement.rs:330-365"
+    },
+    "id": "stop:guard-s4",
+    "updatedAt": "2026-11-26T10:42:36.718662Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:62-73"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Permitted commands per role 3.5: What is trimmed, and what is stricter",
+      "note": "",
+      "status": "ok",
+      "target": "stop:guard-s5",
+      "updatedAt": "2026-11-26T10:45:22.546Z",
+      "where": "cli/research/src/confinement.rs:62-73"
+    },
+    "id": "stop:guard-s5",
+    "updatedAt": "2026-11-26T10:45:22.754619Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:303-330"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Permitted commands per role 3.6: Nothing rides behind an exact command",
+      "note": "",
+      "status": "ok",
+      "target": "stop:guard-s6",
+      "updatedAt": "2026-11-26T10:45:45.788Z",
+      "where": "cli/research/tests/confinement.rs:303-330"
+    },
+    "id": "stop:guard-s6",
+    "updatedAt": "2026-11-26T10:45:45.964833Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:375-411"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Permitted commands per role 3.7: One lexer for both prefixes",
+      "note": "",
+      "status": "ok",
+      "target": "stop:guard-s7",
+      "updatedAt": "2026-11-26T10:48:28.201Z",
+      "where": "cli/research/src/confinement.rs:375-411"
+    },
+    "id": "stop:guard-s7",
+    "updatedAt": "2026-11-26T10:48:28.49458Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:238-266"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Permitted commands per role 3.8: Chaining refused after either prefix",
+      "note": "",
+      "status": "ok",
+      "target": "stop:guard-s8",
+      "updatedAt": "2026-11-26T10:49:33.881Z",
+      "where": "cli/research/tests/confinement.rs:238-266"
+    },
+    "id": "stop:guard-s8",
+    "updatedAt": "2026-11-26T10:49:34.175785Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:556-570"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Permitted commands per role 3.9: The refusal reads the same list",
+      "note": "",
+      "status": "ok",
+      "target": "stop:guard-s9",
+      "updatedAt": "2026-11-26T10:50:37.705Z",
+      "where": "cli/research/src/confinement.rs:556-570"
+    },
+    "id": "stop:guard-s9",
+    "updatedAt": "2026-11-26T10:50:43.38313Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:145-157"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "The node query 2.1: The command's surface and its promise",
+      "note": "",
+      "status": "ok",
+      "target": "stop:node-query-s1",
+      "updatedAt": "2026-11-26T01:01:15.048Z",
+      "where": "cli/research-cli/src/cli.rs:145-157"
+    },
+    "id": "stop:node-query-s1",
+    "updatedAt": "2026-11-26T01:01:15.203245Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:592-609"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "The node query 2.11: Continuing a run now reports the code too",
+      "note": "",
+      "status": "ok",
+      "target": "stop:node-query-s11",
+      "updatedAt": "2026-11-26T01:18:13.790Z",
+      "where": "cli/research-cli/src/topic_command.rs:592-609"
+    },
+    "id": "stop:node-query-s11",
+    "updatedAt": "2026-11-26T01:18:13.955652Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:17-28"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "The node query 2.3: Only a node's spawn ref is a question",
+      "note": "",
+      "status": "ok",
+      "target": "stop:node-query-s3",
+      "updatedAt": "2026-11-26T01:03:32.469Z",
+      "where": "cli/research-cli/src/node_command.rs:17-28"
+    },
+    "id": "stop:node-query-s3",
+    "updatedAt": "2026-11-26T01:03:32.624868Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:284-292"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "The node query 2.4: The same set root the plan used",
+      "note": "",
+      "status": "ok",
+      "target": "stop:node-query-s4",
+      "updatedAt": "2026-11-26T01:05:41.574Z",
+      "where": "cli/research-cli/src/main.rs:284-292"
+    },
+    "id": "stop:node-query-s4",
+    "updatedAt": "2026-11-26T01:05:41.722838Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:545-590"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "The node query 2.5: One owned-ledger read for end-run and the query",
+      "note": "",
+      "status": "ok",
+      "target": "stop:node-query-s5",
+      "updatedAt": "2026-11-26T01:07:48.987Z",
+      "where": "cli/research-cli/src/topic_command.rs:545-590"
+    },
+    "id": "stop:node-query-s5",
+    "updatedAt": "2026-11-26T01:07:49.294805Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:30-62"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "The node query 2.6: Ownership, then the snapshot, then the answer",
+      "note": "",
+      "status": "ok",
+      "target": "stop:node-query-s6",
+      "updatedAt": "2026-11-26T01:09:23.512Z",
+      "where": "cli/research-cli/src/node_command.rs:30-62"
+    },
+    "id": "stop:node-query-s6",
+    "updatedAt": "2026-11-26T01:09:23.653091Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:1-32"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "The node query 2.7: One renderer of a node's address",
+      "note": "",
+      "status": "ok",
+      "target": "stop:node-query-s7",
+      "updatedAt": "2026-11-26T01:13:42.027Z",
+      "where": "cli/research-cli/src/node_address.rs:1-32"
+    },
+    "id": "stop:node-query-s7",
+    "updatedAt": "2026-11-26T01:13:42.260908Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:952-975"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "The node query 2.8: The plan's node entry becomes references",
+      "note": "",
+      "status": "ok",
+      "target": "stop:node-query-s8",
+      "updatedAt": "2026-11-26T01:14:51.513Z",
+      "where": "cli/research-cli/src/topic_command.rs:952-975"
+    },
+    "id": "stop:node-query-s8",
+    "updatedAt": "2026-11-26T01:14:51.710261Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:150-161"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "The node query 2.9: The budget rule, stated once",
+      "note": "",
+      "status": "ok",
+      "target": "stop:node-query-s9",
+      "updatedAt": "2026-11-26T01:15:10.085Z",
+      "where": "cli/research/src/conduct/search_budget.rs:150-161"
+    },
+    "id": "stop:node-query-s9",
+    "updatedAt": "2026-11-26T01:15:10.228433Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:9-48"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Offered-node snapshot 1.1: What a context holds and omits",
+      "note": "",
+      "status": "ok",
+      "target": "stop:snapshot-s1",
+      "updatedAt": "2026-11-24T23:29:22.705Z",
+      "where": "cli/research/src/conduct/offered_nodes.rs:9-48"
+    },
+    "id": "stop:snapshot-s1",
+    "updatedAt": "2026-11-24T23:29:22.879217Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:185-220"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Offered-node snapshot 1.10: Decoding rebuilds the batch through an offer",
+      "note": "",
+      "status": "ok",
+      "target": "stop:snapshot-s10",
+      "updatedAt": "2026-11-26T00:39:14.681Z",
+      "where": "cli/research-adapters/src/conduct/ledger.rs:185-220"
+    },
+    "id": "stop:snapshot-s10",
+    "updatedAt": "2026-11-26T00:39:14.844515Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:222-259"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Offered-node snapshot 1.11: The decoder's one lenient path",
+      "note": "",
+      "status": "ok",
+      "target": "stop:snapshot-s11",
+      "updatedAt": "2026-11-26T00:41:14.598Z",
+      "where": "cli/research-adapters/src/conduct/ledger.rs:222-259"
+    },
+    "id": "stop:snapshot-s11",
+    "updatedAt": "2026-11-26T00:41:14.734008Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:868-887"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Offered-node snapshot 1.12: The pinned exception: a context-less node heals",
+      "note": "",
+      "status": "ok",
+      "target": "stop:snapshot-s12",
+      "updatedAt": "2026-11-26T00:42:00.806Z",
+      "where": "cli/research/src/conduct/ledger.rs:868-887"
+    },
+    "id": "stop:snapshot-s12",
+    "updatedAt": "2026-11-26T00:42:00.943889Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:43-67"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Offered-node snapshot 1.2: Contexts are copied out of the tree",
+      "note": "",
+      "status": "ok",
+      "target": "stop:snapshot-s2",
+      "updatedAt": "2026-11-24T23:32:58.016Z",
+      "where": "cli/research/src/conduct/window.rs:43-67"
+    },
+    "id": "stop:snapshot-s2",
+    "updatedAt": "2026-11-24T23:32:58.204615Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:30-59"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Offered-node snapshot 1.4: The batch owns its nodes' contexts",
+      "note": "",
+      "status": "ok",
+      "target": "stop:snapshot-s4",
+      "updatedAt": "2026-11-26T00:23:39.681Z",
+      "where": "cli/research/src/conduct/memory.rs:30-59"
+    },
+    "id": "stop:snapshot-s4",
+    "updatedAt": "2026-11-26T00:23:39.865498Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:72-93"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Offered-node snapshot 1.5: A pending node keeps its first context",
+      "note": "",
+      "status": "ok",
+      "target": "stop:snapshot-s5",
+      "updatedAt": "2026-11-26T00:28:51.945Z",
+      "where": "cli/research/src/conduct/memory.rs:72-93"
+    },
+    "id": "stop:snapshot-s5",
+    "updatedAt": "2026-11-26T00:28:52.138013Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:61-70"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Offered-node snapshot 1.6: Acknowledging ends every context's life",
+      "note": "",
+      "status": "ok",
+      "target": "stop:snapshot-s6",
+      "updatedAt": "2026-11-26T00:31:09.812Z",
+      "where": "cli/research/src/conduct/memory.rs:61-70"
+    },
+    "id": "stop:snapshot-s6",
+    "updatedAt": "2026-11-26T00:31:10.048684Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:138-188"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Offered-node snapshot 1.7: Acknowledge and the next offer are one call",
+      "note": "",
+      "status": "ok",
+      "target": "stop:snapshot-s7",
+      "updatedAt": "2026-11-26T00:33:49.617Z",
+      "where": "cli/research/src/conduct/ledger.rs:138-188"
+    },
+    "id": "stop:snapshot-s7",
+    "updatedAt": "2026-11-26T00:33:49.740243Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:225-239"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Offered-node snapshot 1.8: What a run will say about a node",
+      "note": "",
+      "status": "ok",
+      "target": "stop:snapshot-s8",
+      "updatedAt": "2026-11-26T00:36:04.067Z",
+      "where": "cli/research/src/conduct/ledger.rs:225-239"
+    },
+    "id": "stop:snapshot-s8",
+    "updatedAt": "2026-11-26T00:36:04.238926Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:126-171"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Offered-node snapshot 1.9: Stored beside pending, not inside it",
+      "note": "",
+      "status": "ok",
+      "target": "stop:snapshot-s9",
+      "updatedAt": "2026-11-26T00:38:28.659Z",
+      "where": "cli/research-adapters/src/conduct/ledger.rs:126-171"
+    },
+    "id": "stop:snapshot-s9",
+    "updatedAt": "2026-11-26T00:38:28.862116Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:16-30"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "The spawn contract in prose 5.1: Seven config reads replace one wildcard",
+      "note": "",
+      "status": "ok",
+      "target": "stop:spawn-contract-s1",
+      "updatedAt": "2026-11-26T14:27:26.930Z",
+      "where": "skills/research/research-topic/SKILL.md:16-30"
+    },
+    "id": "stop:spawn-contract-s1",
+    "updatedAt": "2026-11-26T14:27:27.219539Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:561-574"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "The spawn contract in prose 5.10: The re-plan that clears node context",
+      "note": "",
+      "status": "ok",
+      "target": "stop:spawn-contract-s10",
+      "updatedAt": "2026-11-26T14:37:56.237Z",
+      "where": "skills/research/research-topic/SKILL.md:561-574"
+    },
+    "id": "stop:spawn-contract-s10",
+    "updatedAt": "2026-11-26T14:37:56.416087Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:613-657"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "The spawn contract in prose 5.11: The summary names nodes by pair question",
+      "note": "",
+      "status": "ok",
+      "target": "stop:spawn-contract-s11",
+      "updatedAt": "2026-11-26T14:38:40.478Z",
+      "where": "skills/research/research-topic/SKILL.md:613-657"
+    },
+    "id": "stop:spawn-contract-s11",
+    "updatedAt": "2026-11-26T14:38:40.653662Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:687-700"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "The spawn contract in prose 5.12: One row per report string and code",
+      "note": "",
+      "status": "ok",
+      "target": "stop:spawn-contract-s12",
+      "updatedAt": "2026-11-26T14:39:59.320Z",
+      "where": "skills/research/research-topic/SKILL.md:687-700"
+    },
+    "id": "stop:spawn-contract-s12",
+    "updatedAt": "2026-11-26T14:39:59.469094Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:3059-3083"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "The spawn contract in prose 5.13: The test that reads the node bullet",
+      "note": "",
+      "status": "ok",
+      "target": "stop:spawn-contract-s13",
+      "updatedAt": "2026-11-26T14:40:24.953Z",
+      "where": "tests/unit/tasks/test_research_structure.py:3059-3083"
+    },
+    "id": "stop:spawn-contract-s13",
+    "updatedAt": "2026-11-26T14:40:25.147654Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:453-481"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "The spawn contract in prose 5.3: A node prompt carries references only",
+      "note": "",
+      "status": "ok",
+      "target": "stop:spawn-contract-s3",
+      "updatedAt": "2026-11-26T14:33:39.852Z",
+      "where": "skills/research/research-topic/SKILL.md:453-481"
+    },
+    "id": "stop:spawn-contract-s3",
+    "updatedAt": "2026-11-26T14:33:40.023538Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:482-502"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "The spawn contract in prose 5.4: Only the composer is handed a template",
+      "note": "",
+      "status": "ok",
+      "target": "stop:spawn-contract-s4",
+      "updatedAt": "2026-11-26T14:34:13.686Z",
+      "where": "skills/research/research-topic/SKILL.md:482-502"
+    },
+    "id": "stop:spawn-contract-s4",
+    "updatedAt": "2026-11-26T14:34:13.867549Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:21-49"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "The spawn contract in prose 5.5: Researcher start-up: query, read, template",
+      "note": "",
+      "status": "ok",
+      "target": "stop:spawn-contract-s5",
+      "updatedAt": "2026-11-26T14:35:29.986Z",
+      "where": "agents/researcher.md:21-49"
+    },
+    "id": "stop:spawn-contract-s5",
+    "updatedAt": "2026-11-26T14:35:30.212128Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:75-79"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "The spawn contract in prose 5.7: Web profile: a limit with no source",
+      "note": "",
+      "status": "ok",
+      "target": "stop:spawn-contract-s7",
+      "updatedAt": "2026-11-26T14:36:19.891Z",
+      "where": "skills/research/profiles/web-profile/SKILL.md:75-79"
+    },
+    "id": "stop:spawn-contract-s7",
+    "updatedAt": "2026-11-26T14:36:20.068316Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:9-58"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "The spawn contract in prose 5.8: Level-note outputter: three sources of values",
+      "note": "",
+      "status": "ok",
+      "target": "stop:spawn-contract-s8",
+      "updatedAt": "2026-11-26T14:37:38.474Z",
+      "where": "skills/research/outputters/level-note-outputter/SKILL.md:9-58"
+    },
+    "id": "stop:spawn-contract-s8",
+    "updatedAt": "2026-11-26T14:37:38.769072Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:9-51"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "The spawn contract in prose 5.9: Finding outputter: two readers, two sources",
+      "note": "",
+      "status": "ok",
+      "target": "stop:spawn-contract-s9",
+      "updatedAt": "2026-11-26T14:37:49.366Z",
+      "where": "skills/research/outputters/finding-outputter/SKILL.md:9-51"
+    },
+    "id": "stop:spawn-contract-s9",
+    "updatedAt": "2026-11-26T14:37:49.62059Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:20-64"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Template resolution in config 4.1: Resolution, moved into config",
+      "note": "",
+      "status": "ok",
+      "target": "stop:templates-s1",
+      "updatedAt": "2026-11-26T13:59:22.441Z",
+      "where": "cli/config/src/template.rs:20-64"
+    },
+    "id": "stop:templates-s1",
+    "updatedAt": "2026-11-26T13:59:22.61911Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:1-13"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Template resolution in config 4.2: The launcher re-exports what it gave up",
+      "note": "",
+      "status": "ok",
+      "target": "stop:templates-s2",
+      "updatedAt": "2026-11-26T13:59:54.375Z",
+      "where": "cli/launcher/src/config_command/core/template.rs:1-13"
+    },
+    "id": "stop:templates-s2",
+    "updatedAt": "2026-11-26T13:59:54.55172Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:234-261"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Template resolution in config 4.3: The fallback becomes a value",
+      "note": "",
+      "status": "ok",
+      "target": "stop:templates-s3",
+      "updatedAt": "2026-11-26T14:02:06.375Z",
+      "where": "cli/config/src/service.rs:234-261"
+    },
+    "id": "stop:templates-s3",
+    "updatedAt": "2026-11-26T14:02:06.55348Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:395-435"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Template resolution in config 4.4: The adapter records what it fell back from",
+      "note": "",
+      "status": "ok",
+      "target": "stop:templates-s4",
+      "updatedAt": "2026-11-26T14:02:33.831Z",
+      "where": "cli/config-adapters/src/store.rs:395-435"
+    },
+    "id": "stop:templates-s4",
+    "updatedAt": "2026-11-26T14:02:33.986267Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:14-47"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Template resolution in config 4.5: The launcher words its own warning",
+      "note": "",
+      "status": "ok",
+      "target": "stop:templates-s5",
+      "updatedAt": "2026-11-26T14:02:49.954Z",
+      "where": "cli/launcher/src/config_command/render/template.rs:14-47"
+    },
+    "id": "stop:templates-s5",
+    "updatedAt": "2026-11-26T14:02:50.114422Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:247-274"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Template resolution in config 4.6: The fallback check for a starting run",
+      "note": "",
+      "status": "ok",
+      "target": "stop:templates-s6",
+      "updatedAt": "2026-11-26T14:09:51.555Z",
+      "where": "cli/research-cli/src/topic_command.rs:247-274"
+    },
+    "id": "stop:templates-s6",
+    "updatedAt": "2026-11-26T14:09:51.722399Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:137-142"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Template resolution in config 4.7: Conduct's wording of a fallback",
+      "note": "",
+      "status": "ok",
+      "target": "stop:templates-s7",
+      "updatedAt": "2026-11-26T14:12:22.143Z",
+      "where": "cli/research-cli/src/plan_wording.rs:137-142"
+    },
+    "id": "stop:templates-s7",
+    "updatedAt": "2026-11-26T14:12:22.303388Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:20-43"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Template resolution in config 4.8: ProjectContext gains a port, not a policy",
+      "note": "",
+      "status": "ok",
+      "target": "stop:templates-s8",
+      "updatedAt": "2026-11-26T14:12:49.472Z",
+      "where": "cli/research-cli/src/context.rs:20-43"
+    },
+    "id": "stop:templates-s8",
+    "updatedAt": "2026-11-26T14:12:49.632028Z",
+    "version": 1
+  },
+  {
+    "data": {
+      "claimed": [
+        "new:765-782"
+      ],
+      "head": "673863a4977fea22624927968a7253264731e504",
+      "kind": "stop",
+      "label": "Template resolution in config 4.9: The public-API fixture records the move",
+      "note": "",
+      "status": "ok",
+      "target": "stop:templates-s9",
+      "updatedAt": "2026-11-26T14:12:56.839Z",
+      "where": "cli/config/tests/fixtures/public-api.txt:765-782"
+    },
+    "id": "stop:templates-s9",
+    "updatedAt": "2026-11-26T14:12:57.000032Z",
+    "version": 1
+  }
+]
