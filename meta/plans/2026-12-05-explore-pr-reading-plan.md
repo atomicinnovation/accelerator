@@ -1706,14 +1706,17 @@ def logged_lines(decision: dict, log: dict, diff: dict) -> list[str]: ...
 - [x] With the #258 copy given a records chapter of a `reviewed-record`
   bulk passage over the plan, the build reports the plan's lines changed
   after the commit that carries its review in `toRead`: 2,019 of its
-  2,458 changed lines covered and 439 to read. It reports the work item as needing its
-  changed lines read, not as covered.
+  2,458 changed lines covered and 439 to read. The work item's approving
+  review covers 589 of its 819 changed lines, and 230 are left to read.
+  (Updated with the user's approval for the commit-order rule; it was
+  written for the old date rule.)
 
 #### Manual verification
 
-- [ ] On the #258 copy, the plan's claim card is honest about what the
+- [x] On the #258 copy, the plan's claim card is honest about what the
   review did and did not see: a reader can tell in five seconds which lines
-  still need reading. Needs the user's judgement; screenshot taken.
+  still need reading. Judged clear by the user from the #258 records
+  screenshot.
 - [x] Confirming the plan region and then marking its to-read lines leaves
   the plan read in full in All files.
 
