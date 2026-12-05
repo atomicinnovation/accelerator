@@ -1,3 +1,7 @@
+//! Only a release build is stamped with the commit and build time. Stamping
+//! the commit watches the repository's `.git/HEAD`, which every jj workspace
+//! shares, so a commit in one workspace rebuilt every other's launcher.
+//!
 //! vergen's `fail_on_error()` is intentionally not called: a git-less or
 //! shallow build degrades to a placeholder rather than failing to compile.
 //!
