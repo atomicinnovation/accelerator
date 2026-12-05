@@ -41,6 +41,8 @@ def plan_text(plan: str, workspace: Path) -> tuple[str, bool]:
 
 
 def closes(line: str, fence: str) -> bool:
+    # A longer fence can quote a shorter one, so a run closes the block only
+    # when it is at least as long as the run that opened it.
     stripped = line.strip()
     return stripped.startswith(fence) and stripped == stripped[0] * len(
         stripped
@@ -48,11 +50,6 @@ def closes(line: str, fence: str) -> bool:
 
 
 def outside_fences(lines: list[str]) -> list[int]:
-    """Return the indices of the lines outside fenced code blocks.
-
-    A fence closes only on a bare run of its own character at least as long
-    as the one that opened it, so a longer fence can quote a shorter one.
-    """
     fence = None
     indices = []
     for index, line in enumerate(lines):
@@ -209,7 +206,6 @@ def cross_entry_problems(entries: list[dict]) -> list[str]:
 
 
 def decision_log(plan: str, text: str, in_pull_request: bool) -> dict | None:
-    """Return the plan's decision log as data, or None when it keeps none."""
     lines = text.splitlines()
     section = log_lines(lines)
     if section is None:
