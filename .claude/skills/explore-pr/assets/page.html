@@ -302,6 +302,11 @@ kbd { border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4p
 .routine-line .ctl { flex: 1; min-width: 0; }
 .passage-extra, .frame-extra { min-width: 0; }
 .code tr.gap[data-elsewhere] td { font-style: italic; }
+.code tr.enclosing-outline > td { --tint: color-mix(in srgb, var(--accent) 12%, transparent); background-image: linear-gradient(var(--tint), var(--tint)); }
+.code tr.enclosing-outline > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.frame-extra:has(> .frame-names[open]) { flex-basis: 100%; }
+.frame-names summary { cursor: pointer; font-family: var(--f-body); color: var(--ink-2); }
+.frame-names .sym-list { display: flex; gap: 4px 12px; flex-wrap: wrap; padding-top: 6px; }
 .fit, .why, .stop-risk, .check { display: grid; gap: 4px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--panel-2); border-radius: 0 8px 8px 0; }
 .why { border-left-color: var(--none); }
 .stop-figure, .stop-head { grid-column: 1 / -1; }
@@ -2434,8 +2439,14 @@ function shownInFile(path, notes) {
   const nearOpened = openedNear(path);
   return r => r.t === 1 || r.t === -1 || !!(r.n && (notes.badges[r.n] || notes.after[r.n])) || nearOpened(r);
 }
+const legsIn = frame => id => ReadingFrames.legOn(PASSAGE[id], frame.file) || PASSAGE[id];
+function frameSegments(frame, view = TOUR_VIEW) {
+  const ownerOf = key => ReadingFrames.passageAt(OWNERS, frame.file, key);
+  const options = view === FILES_VIEW ? { shown: shownInFile(frame.file, annotationsFor(frame.file)) } : {};
+  return ReadingFrames.segmentsOf(rowsOf(frame.file), frame.passages.map(legsIn(frame)), ownerOf, options);
+}
 function frameSegmentsHtml(frame, view = TOUR_VIEW) {
-  const legOf = id => ReadingFrames.legOn(PASSAGE[id], frame.file) || PASSAGE[id];
+  const legOf = legsIn(frame);
   const passages = frame.passages.map(legOf), rows = D ? rowsOf(frame.file) : null;
   const inFiles = view === FILES_VIEW, notes = inFiles ? annotationsFor(frame.file) : NO_NOTES;
   const led = routineRunsLed(passages), runs = [...led.values()];
@@ -2443,10 +2454,8 @@ function frameSegmentsHtml(frame, view = TOUR_VIEW) {
   const wrapped = (id, html) => `${opensRun(id) ? '<div class="routine-run">' : ''}${html}${closesRun(id) ? '</div>' : ''}`;
   if (!rows && inFiles) return D ? `<div style="padding:12px 14px" class="muted small">The diff holds no lines of this file.</div>` : `<div class="loading" style="padding:14px">Loading code…</div>`;
   if (!rows) return passages.map(p => wrapped(p.id, segmentHtml(p, D ? [] : null, opensRun(p.id)))).join('');
-  const ownerOf = key => ReadingFrames.passageAt(OWNERS, frame.file, key);
-  const options = inFiles ? { shown: shownInFile(frame.file, notes) } : {};
   let out = '', between = '';
-  ReadingFrames.segmentsOf(rows, passages, ownerOf, options).forEach(segment => {
+  frameSegments(frame, view).forEach(segment => {
     const span = rows.slice(segment.first, segment.last + 1);
     if (segment.kind !== 'passage') {
       between += segment.kind === 'context' ? segmentRowsHtml(frame.file, span, undefined, undefined, notes) : gapRowHtml(segment, rows);
@@ -3315,14 +3324,20 @@ document.addEventListener('keydown', e => {
 const placeOpenFacetMenus = () => openFacetMenus().forEach(placeFacetMenu);
 window.addEventListener('resize', placeOpenFacetMenus);
 document.addEventListener('scroll', placeOpenFacetMenus, true);
+const unfoldRange = button => button.dataset.unfold.split('-').map(Number);
+function unfoldGap(button, from = 0, to = Infinity) {
+  const [i, j] = unfoldRange(button), gap = button.closest('tr');
+  const holder = button.closest('#file-code, [data-frame-file]'), path = holder.dataset.path || holder.dataset.frameFile, rows = rowsOf(path);
+  const shownFrom = Math.max(i, from), shownTo = Math.min(j, to);
+  const stillFolded = (first, end) => (first < end ? gapRowHtml({ kind: gap.dataset.elsewhere ? 'elsewhere' : 'fold', id: gap.dataset.elsewhere, first, last: end - 1 }, rows) : '');
+  const unfolded = document.createElement('tbody');
+  unfolded.innerHTML = stillFolded(i, shownFrom) + rows.slice(shownFrom, shownTo).map(r => rowHtml(r, false, r.t ? lineAttrs(path, r) : '')).join('') + stillFolded(shownTo, j);
+  gap.replaceWith(...unfolded.children);
+}
 document.addEventListener('click', e => {
   const button = e.target.closest('#file-code [data-unfold], .frame [data-unfold]');
   if (!button) return;
-  const [i, j] = button.dataset.unfold.split('-').map(Number);
-  const holder = button.closest('#file-code, [data-frame-file]'), path = holder.dataset.path || holder.dataset.frameFile;
-  const unfolded = document.createElement('tbody');
-  unfolded.innerHTML = rowsOf(path).slice(i, j).map(r => rowHtml(r, false, r.t ? lineAttrs(path, r) : '')).join('');
-  button.closest('tr').replaceWith(...unfolded.children);
+  unfoldGap(button);
   refreshCoverage(recordedClaims());
 });
 document.addEventListener('click', e => {
@@ -4102,6 +4117,86 @@ window.ExplorePR = {
   get api() { return api(); },
   get activity() { return Activity; },
 };
+
+/* ---------- Context in place ---------- */
+const ENCLOSING_OUTLINE_MS = 3000;
+function blockRowSpan(rows, block) {
+  const key = block.side === 'old' ? 'o' : 'n';
+  const first = rows.findIndex(r => r[key] === block.line), last = rows.findLastIndex(r => r[key] === block.end);
+  return first < 0 || last < 0 ? null : { first, last };
+}
+const crosses = span => ({ first, last }) => first <= span.last && last >= span.first;
+const foldsIn = segments => segments.filter(segment => segment.kind === 'fold' || segment.kind === 'elsewhere');
+function enclosingBlock(passage) {
+  if (!D || !S) return null;
+  const block = SymbolIndex.enclosing(S, passage.file, passage.side || 'new', passage.start, passage.end), rows = rowsOf(passage.file);
+  const span = block && rows && blockRowSpan(rows, block);
+  return span ? { ...block, span } : null;
+}
+function enclosingOffer(passage) {
+  const block = enclosingBlock(passage), frame = block && frameOf(passage.id);
+  if (!frame || !foldsIn(frameSegments(frame)).some(crosses(block.span))) return '';
+  return `<button type="button" class="loc" data-open-enclosing>Open enclosing <code>${esc(block.kind)} ${esc(block.name)}</code></button>`;
+}
+function outlineRows(frame, rows) {
+  const wanted = new Set(rows.map(r => `${r.n || ''}:${r.o || ''}`));
+  const outlined = $$('tr[data-n]', frame).filter(tr => wanted.has(`${tr.dataset.n}:${tr.dataset.o}`));
+  outlined.forEach(tr => tr.classList.add('enclosing-outline'));
+  setTimeout(() => outlined.forEach(tr => tr.classList.remove('enclosing-outline')), ENCLOSING_OUTLINE_MS);
+  return outlined;
+}
+function openEnclosing(passage, frame) {
+  const block = enclosingBlock(passage);
+  if (!block || !frame) return;
+  $$('tr.gap [data-unfold]', frame).filter(button => { const [i, j] = unfoldRange(button); return crosses(block.span)({ first: i, last: j - 1 }); })
+    .forEach(button => unfoldGap(button, block.span.first, block.span.last + 1));
+  refreshCoverage(recordedClaims());
+  refreshLineMarks(recordedClaims());
+  const [first] = outlineRows(frame, rowsOf(passage.file).slice(block.span.first, block.span.last + 1));
+  releaseScroll();
+  if (first) bringBelowTopBar(first);
+}
+function wholeFileToggle(frame) {
+  if (!D || !foldsIn(frameSegments(frame)).length) return '';
+  return '<button type="button" class="loc" data-whole-file>Whole file</button>';
+}
+function foldToPassages(element) {
+  const holder = document.createElement('div');
+  holder.innerHTML = frameHtml(frameOf($('[data-passage]', element).dataset.passage));
+  const drawn = holder.firstElementChild;
+  element.replaceWith(drawn);
+  mountPassageExtras(drawn);
+  onStateChange();
+  refreshLineMarks(recordedClaims());
+}
+document.addEventListener('click', e => {
+  const button = e.target.closest('.frame [data-whole-file]');
+  if (!button) return;
+  const frame = button.closest('.frame');
+  if (button.dataset.wholeFile === 'shown') { foldToPassages(frame); return; }
+  $$('tr.gap [data-unfold]', frame).forEach(gap => unfoldGap(gap));
+  refreshCoverage(recordedClaims());
+  refreshLineMarks(recordedClaims());
+  button.dataset.wholeFile = 'shown';
+  button.textContent = 'Fold to passages';
+});
+function definitionsList(frame) {
+  if (!D || !S) return '';
+  const owned = OWNERS[frame.file] || {};
+  const keys = rowsOf(frame.file).map(ReadingFrames.keyOf).filter(key => key && frame.passages.includes(owned[key]));
+  const names = SymbolIndex.usedIn(S, D, frame.file, keys);
+  if (!names.length) return '';
+  const from = `${S.fileNumber.get(frame.file)}:new:`;
+  const links = names.map(name => `<a href="#" class="sym-name" data-peek="symbol:${esc(name)}" data-from="${esc(from)}">${esc(name)}</a>`).join('');
+  return `<details class="frame-names"><summary>Names used here (${fmt(names.length)})</summary><span class="sym-list">${links}</span></details>`;
+}
+ExplorePR.registerPassageExtra({
+  id: 'enclosing',
+  render: passage => enclosingOffer(passage),
+  mount: (element, passage) => $('[data-open-enclosing]', element).addEventListener('click', () => openEnclosing(passage, element.closest('.frame'))),
+});
+ExplorePR.registerFrameExtra({ id: 'whole-file', render: wholeFileToggle });
+ExplorePR.registerFrameExtra({ id: 'definitions', render: definitionsList });
 
 /* ---------- Boot ---------- */
 const NO_SYMBOLS = { files: [], declarations: [] };

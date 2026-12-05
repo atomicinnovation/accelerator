@@ -1842,6 +1842,91 @@ const TOUCH_PROBE = `(async () => {
   return { hoverNone: matchMedia('(hover: none)').matches, mobile: matchMedia('(pointer: coarse)').matches, picks: picks.length, picksShown: picks.length > 0 && picks.every(box => getComputedStyle(box).visibility === 'visible') };
 })()`;
 
+const CONTEXT_PROBE = `(async () => {
+  const api = window.ExplorePR.api;
+  const settle = (ms = 400) => new Promise(resolve => setTimeout(resolve, ms));
+  if (!api.symbols || !api.symbols().files.length) return { skipped: 'no file the symbol index reads' };
+  const sideKey = passage => (passage.side === 'old' ? 'o' : 'n');
+  const shownLines = (frame, key) => new Set([...frame.querySelectorAll('tr[data-' + key + ']')].map(row => Number(row.dataset[key])).filter(Boolean));
+  const blockOf = passage => window.SymbolIndex.enclosing(api.symbols(), passage.file, passage.side || 'new', passage.start, passage.end);
+  const lines = block => Array.from({ length: block.end - block.line + 1 }, (_, k) => block.line + k);
+  const frameOn = (file, id) => [...document.querySelectorAll('#main .frame')].find(frame => frame.dataset.frameFile === file && frame.querySelector('[data-passage="' + id + '"]'));
+  const result = { offered: false, absentWhenShown: null };
+  let offer = null;
+  for (const chapter of api.content.chapters) {
+    location.hash = 'tour-' + chapter.id; await settle(700);
+    for (const segment of document.querySelectorAll('#main .segment[data-passage]')) {
+      const passage = api.passages().find(p => p.id === segment.dataset.passage), block = blockOf(passage);
+      const offered = segment.querySelector('[data-extra="enclosing"] button');
+      if (offered && !offer) offer = { chapter: chapter.id, passage, block };
+      if (!offered && block && result.absentWhenShown !== false) {
+        const shown = shownLines(segment.closest('.frame'), sideKey(passage));
+        if (lines(block).every(line => shown.has(line))) result.absentWhenShown = true;
+      }
+      if (offered && block) {
+        const shown = shownLines(segment.closest('.frame'), sideKey(passage));
+        if (lines(block).every(line => shown.has(line))) result.absentWhenShown = false;
+      }
+    }
+  }
+  if (!offer) return result;
+  const { passage, block } = offer, key = sideKey(passage);
+  location.hash = 'tour-' + offer.chapter; await settle(700);
+  let frame = frameOn(passage.file, passage.id);
+  const button = frame.querySelector('[data-passage="' + passage.id + '"] [data-extra="enclosing"] button');
+  Object.assign(result, { offered: true, passage: passage.id, label: button.textContent, block: [block.kind, block.name, block.line, block.end] });
+  const before = shownLines(frame, key);
+  button.click(); await settle();
+  const after = shownLines(frame, key);
+  result.blockShown = lines(block).every(line => after.has(line));
+  result.nothingElseUnfolds = [...after].every(line => before.has(line) || (line >= block.line && line <= block.end));
+  const blockRows = [...frame.querySelectorAll('tr[data-' + key + ']')].filter(row => Number(row.dataset[key]) >= block.line && Number(row.dataset[key]) <= block.end);
+  result.outlined = blockRows.length > 0 && blockRows.every(row => row.classList.contains('enclosing-outline'));
+  const top = blockRows[0].getBoundingClientRect().top, bar = document.querySelector('.topbar').getBoundingClientRect().bottom;
+  result.scrolledBelowBar = top >= bar - 1 && top < bar + 80;
+  if (api.store.canWrite) {
+    api.store.put('passage:' + passage.id, 'passage', { status: 'ok' }, {}); await settle();
+    const owned = new Set((passage.owns || []).flatMap(span => { const [side, range] = span.split(':'), [first, last = first] = range.split('-').map(Number); return Array.from({ length: last - first + 1 }, (_, k) => side + ':' + (first + k)); }));
+    const read = [...frame.querySelectorAll('tr.read[data-lk]')].map(row => row.dataset.lk);
+    result.claimsOnlyItsLines = read.length > 0 && read.every(each => owned.has(each));
+    api.store.put('passage:' + passage.id, 'passage', { status: '' }, {}); await settle();
+  }
+  location.hash = 'overview'; await settle();
+  location.hash = 'tour-' + offer.chapter; await settle(700);
+  frame = frameOn(passage.file, passage.id);
+  const folds = frame.querySelectorAll('tr.gap').length;
+  const whole = frame.querySelector('[data-extra="whole-file"] button');
+  if (whole) {
+    whole.click(); await settle();
+    result.wholeFileUnfolds = !frame.querySelector('tr.gap') && /Fold to passages/.test(whole.textContent);
+    whole.click(); await settle();
+    const refolded = frameOn(passage.file, passage.id);
+    result.foldsBack = !!refolded && refolded.querySelectorAll('tr.gap').length === folds && /Whole file/.test(refolded.querySelector('[data-extra="whole-file"] button').textContent);
+  } else result.wholeFileUnfolds = false;
+  const namedIn = each => new Set([...each.querySelectorAll('.segment tr.add a.sym, .segment tr.del a.sym')].map(link => link.dataset.peek));
+  for (const chapter of api.content.chapters) {
+    location.hash = 'tour-' + chapter.id; await settle(700);
+    frame = [...document.querySelectorAll('#main .frame')].find(each => namedIn(each).size);
+    if (frame) break;
+  }
+  if (!frame) return result;
+  const named = namedIn(frame);
+  const list = frame.querySelector('[data-extra="definitions"] details');
+  const listed = list ? [...list.querySelectorAll('a[data-peek^="symbol:"]')] : [];
+  result.namesListed = named.size > 0 && listed.length === named.size && listed.every(link => named.has(link.dataset.peek));
+  if (list) {
+    const summary = list.querySelector('summary');
+    summary.focus();
+    result.tabReachesNames = document.activeElement === summary && listed.every(link => link.tabIndex >= 0 && link.hasAttribute('href'));
+    list.open = true; await settle(100);
+    listed[0].click(); await settle();
+    const peek = document.querySelector('.peek');
+    result.namePeeks = !!peek && peek.dataset.peekOf === listed[0].dataset.peek && !!peek.querySelector('[data-uses]');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle();
+  }
+  return result;
+})()`;
+
 const SYMBOLS_PROBE = `(async () => {
   const settle = (ms = 400) => new Promise(resolve => setTimeout(resolve, ms));
   const api = window.ExplorePR.api;
@@ -2012,6 +2097,7 @@ async function main() {
     report.marks = await cdp.evaluate(MARKS_PROBE);
     report.layout = await cdp.evaluate(LAYOUT_PROBE);
     report.symbols = await cdp.evaluate(SYMBOLS_PROBE);
+    report.context = await cdp.evaluate(CONTEXT_PROBE);
     const seed = await cdp.evaluate(STOP_RECORD_SEED);
     if (seed.skipped) report.passages = seed;
     else {
@@ -2142,7 +2228,9 @@ async function main() {
   const symbolsHold = !!symbols.skipped || (['linked', 'looksLikeCode', 'holdsDefinition', 'pageStill', 'usesListed', 'escapeRefocuses', 'useOpens'].every(check => symbols[check] === true)
     && ['lineNumberMarks', 'selectingOpensNothing'].every(check => symbols[check] !== false)
     && ['inlineInRow', 'codeKeepsItsLook', 'noSidewaysScroll', 'closesWithItsRow'].every(check => symbolsPhone[check] === true));
-  report.ok = symbolsHold && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  const context = report.context || {};
+  const contextHolds = !!context.skipped || (context.absentWhenShown !== false && ['offered', 'blockShown', 'nothingElseUnfolds', 'outlined', 'scrolledBelowBar', 'wholeFileUnfolds', 'foldsBack', 'namesListed', 'tabReachesNames', 'namePeeks'].every(check => context[check] === true) && context.claimsOnlyItsLines !== false);
+  report.ok = contextHolds && symbolsHold && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;
