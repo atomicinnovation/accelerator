@@ -195,3 +195,48 @@ test('every row is keyed as a line of its side, and an unchanged row by none', (
 
   assert.deepEqual(rows.map(ReadingFrames.keyOf), rows.map(keyOf));
 });
+
+test("a file's frame holds every passage of the file in file order", () => {
+  const frame = ReadingFrames.fileFrame('src/a.rs', [
+    passage('one-p1', { start: 20, end: 24 }), passage('one-p2', { file: 'src/b.rs' }),
+    passage('two-p1', { start: 3, end: 6 }), passage('two-t1', { start: 40, end: 44, part: 'tests' }),
+  ]);
+
+  assert.deepEqual(frame, { file: 'src/a.rs', part: null, passages: ['two-p1', 'one-p1', 'two-t1'], first: 0, last: 3 });
+});
+
+test("a file's frame places an old-side passage where its base lines are drawn", () => {
+  const rows = rowsOf(['+a', '-x', '-y', ' ', '+b']);
+  const frame = ReadingFrames.fileFrame('src/a.rs', [
+    passage('b', { start: 3, end: 3 }), passage('r', { side: 'old', start: 1, end: 2 }), passage('a', { start: 1, end: 1 }),
+  ], rows);
+
+  assert.deepEqual(frame.passages, ['a', 'r', 'b']);
+});
+
+test('a file no passage reads has an empty frame', () => {
+  assert.deepEqual(ReadingFrames.fileFrame('src/z.rs', [passage('a')]), { file: 'src/z.rs', part: null, passages: [], first: -1, last: -1 });
+});
+
+const changed = row => row.t !== 0;
+
+test('in a whole file, changed lines no passage owns are shown with their context', () => {
+  const rows = rowsOf(['+a', ...unchanged(8), '+z', ...unchanged(8)]);
+  const segments = ReadingFrames.segmentsOf(rows, [passage('a', { start: 1, end: 1 })], ownedBy({ 'new:1': 'a' }), { shown: changed });
+
+  assert.deepEqual(shapeOf(segments), ['passage a 0-0', 'context 1-3', 'fold 4-5', 'context 6-12', 'fold 13-17']);
+});
+
+test('a file in no passage shows its changed lines with context and folds the rest', () => {
+  const rows = rowsOf([...unchanged(5), '+z', ...unchanged(5)]);
+  const segments = ReadingFrames.segmentsOf(rows, [], ownedBy({}), { shown: changed });
+
+  assert.deepEqual(shapeOf(segments), ['fold 0-1', 'context 2-8', 'fold 9-10']);
+});
+
+test('an unchanged row the view must show is kept with its context', () => {
+  const rows = rowsOf(['+a', ...unchanged(12)]);
+  const segments = ReadingFrames.segmentsOf(rows, [passage('a', { start: 1, end: 1 })], ownedBy({ 'new:1': 'a' }), { shown: (row, i) => i === 9 });
+
+  assert.deepEqual(shapeOf(segments), ['passage a 0-0', 'context 1-3', 'fold 4-5', 'context 6-12']);
+});
