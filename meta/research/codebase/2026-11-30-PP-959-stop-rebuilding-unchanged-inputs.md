@@ -184,7 +184,7 @@ imports `defineConfig` from `vitest/config` (line 4) and sets `plugins`,
 `server` and `test` only (lines 56-89). The installed Vite is 6.4.6
 (`package-lock.json:6649-6650`). `build: { manifest: true }` writes
 `dist/.vite/manifest.json`. Vite empties `dist/`, including `.vite/`, on
-every build, because `outDir` is inside the root. draft-4h880w builds on
+every build, because `outDir` is inside the root. PP-1011 builds on
 this `build` block, and it records that `emptyOutDir: false` was rejected.
 
 **The stub.** `build:frontend:stub` (`mise.toml:754-756`,
@@ -609,7 +609,7 @@ profile.
   reason checks rather than a missing `Compiling` line, positive controls, a
   `package.json`-only rerun check, and the single-entry build-system test.
   No timing threshold as a criterion.
-- `meta/work/drafts/draft-4h880w-stop-the-frontend-build-racing-the-dist-assert.md`
+- `meta/work/PP-1011-stop-the-frontend-build-racing-the-dist-assert.md`
   - expects PP-959 to leave a `build` block with the manifest, the manifest
   as the only `outputs` entry, the stub's behaviour, and mtime-based
   freshness.

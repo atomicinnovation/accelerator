@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-01raev"
+id: "PP-1010"
+external_id: "PP-1010"
+aliases: ["draft-01raev"]
 title: "Keep conduct's Grants Through a Headless Session"
 date: "2026-11-26T16:32:37+00:00"
 author: "Toby Clemson"
@@ -14,7 +16,7 @@ last_updated: "2026-11-26T16:32:37+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-01raev: Keep conduct's Grants Through a Headless Session
+# PP-1010: Keep conduct's Grants Through a Headless Session
 
 **Kind**: Story
 **Status**: Draft

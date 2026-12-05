@@ -122,7 +122,7 @@ commit. On the macOS host, a warm no-op `mise run` falls from 276.7 s to
 - Validation: `meta/validations/2026-11-30-PP-959-stop-rebuilding-unchanged-inputs-validation.md`
 - Record: `meta/measurements/build_2026-12-04T121353Z_engywook_warm-no-op_devtools.json`,
   compared with `build_2026-11-17T070532Z_engywook_warm-no-op_devtools.json`
-- Follow-up: `meta/work/drafts/draft-4h880w-stop-the-frontend-build-racing-the-dist-assert.md`
+- Follow-up: `meta/work/PP-1011-stop-the-frontend-build-racing-the-dist-assert.md`
   covers the other half of the `dist/` race, between the frontend build and
   the test lanes' `dist/` assert.
 

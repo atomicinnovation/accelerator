@@ -48,35 +48,35 @@ it, so a remote title edit goes undetected until this story lands.
 
 ## Requirements
 
-- Extend the `RemoteTracker` port so status, kind, priority and title cross it
+* Extend the `RemoteTracker` port so status, kind, priority and title cross it
   as structured fields on both read (`RemoteIssue`) and write (push draft), not
   embedded in `body`.
-- Title: maps identically to Linear's `title` and Jira's `summary`, with no
+* Title: maps identically to Linear's `title` and Jira's `summary`, with no
   mapping table.
-- Ship built-in per-tracker default mapping tables between Accelerator's fixed
+* Ship built-in per-tracker default mapping tables between Accelerator's fixed
   vocabularies (status: draft/ready/in-progress/review/done/blocked/abandoned;
   kind: story/epic/task/bug/spike; priority: high/medium/low) and each tracker's
   values, both directions; allow config to override or extend them per tracker
   (reusing the config-catalogue structured-value extension from 0229).
-- Priority: the default table documents the lossy collapse across Jira's five
+* Priority: the default table documents the lossy collapse across Jira's five
   default levels, Accelerator's three, and Linear's 0–4 (including the Linear
   "0 = no priority" rule).
-- Kind: Jira maps to native issue types by id, constrained to the project's
+* Kind: Jira maps to native issue types by id, constrained to the project's
   issue-type scheme (a missing type such as spike falls back per the table).
   Linear kind is emulated via user-defined labels — the kind↔label table is
   config-defined, with no built-in default.
-- Per-field, per-tracker opt-out: any mapped field can be disabled in config.
-- Bidirectional application: pull maps remote→local, push maps local→remote;
+* Per-field, per-tracker opt-out: any mapped field can be disabled in config.
+* Bidirectional application: pull maps remote→local, push maps local→remote;
   Jira status is written by discovering a valid workflow transition and posting it.
-- Conflict resolution: three-way (baseline/local/remote); when both sides changed
+* Conflict resolution: three-way (baseline/local/remote); when both sides changed
   a field since baseline, the later timestamp wins (local `last_updated` vs remote
   `updated`), and the resolution is reported.
-- Unmappable value (no table entry either direction, or a Linear issue matching
+* Unmappable value (no table entry either direction, or a Linear issue matching
   zero or multiple mapped kind labels): leave the field unchanged, sync the rest of
   the item, warn with item/field/value.
-- Mapped fields join the digest and baseline so divergence is detected (today only
+* Mapped fields join the digest and baseline so divergence is detected (today only
   body is digested).
-- The baseline stores each mapped field's last-synced value, so three-way
+* The baseline stores each mapped field's last-synced value, so three-way
   resolution works per field rather than per frontmatter hash.
 
 ## Acceptance Criteria
@@ -105,58 +105,62 @@ it, so a remote title edit goes undetected until this story lands.
 
 ## Open Questions
 
-- Local `last_updated` is item-level, not per-field: a change to one field bumps the
+* Local `last_updated` is item-level, not per-field: a change to one field bumps the
   item stamp, so under last-writer-wins a stale unrelated field on the more-recent
   side can win. Is item-level acceptable, or is per-field change tracking needed?
-- Tie-break when local and remote timestamps are equal or within clock skew.
-- Priority round-trip expectation: if Jira Highest and High both collapse to `high`,
+* Tie-break when local and remote timestamps are equal or within clock skew.
+* Priority round-trip expectation: if Jira Highest and High both collapse to `high`,
   which Jira value is written on push back?
-- Opt-out granularity: per-field per-tracker is assumed; is a global per-field
+* Opt-out granularity: per-field per-tracker is assumed; is a global per-field
   switch also wanted?
-- Does a pulled title also rewrite the body's H1, which repeats it?
+* Does a pulled title also rewrite the body's H1, which repeats it?
 
 ## Dependencies
 
-- Blocked by: 0296 — this story extends its baseline `Entry` and bumps its
+* Blocked by: 0296 — this story extends its baseline `Entry` and bumps its
   digest-recipe marker. 0228 (config key model) is done and 0229 (pull scope)
   is ready; both are orthogonal.
-- Blocks: none.
+* Blocks: none.
+* Coordinated: 0320 — Linear Push Corrupts Markdown Content escapes the
+  description on the `sync` push path. Whichever lands second adapts: the
+  description-sending path keeps routing through 0320's escaper, and 0320's
+  equivalence fixtures run against the current digest recipe.
 
 ## Assumptions
 
-- Accelerator's template vocabularies are canonical; trackers map onto them.
-- Jira priority and issue-type resolution is by id via the project's schemes (names
+* Accelerator's template vocabularies are canonical; trackers map onto them.
+* Jira priority and issue-type resolution is by id via the project's schemes (names
   are not guaranteed to be the defaults).
 
 ## Technical Notes
 
-- `RemoteIssue` (`cli/tracker/src/lib.rs`) carries only `updated` + `body`; extend
+* `RemoteIssue` (`cli/tracker/src/lib.rs`) carries only `updated` + `body`; extend
   read and push draft with structured status/kind/priority.
-- `fetch.rs`/`apply.rs`/`digest.rs`/`baseline.rs`: mapped fields must be projected,
+* `fetch.rs`/`apply.rs`/`digest.rs`/`baseline.rs`: mapped fields must be projected,
   applied, digested, and baselined.
-- Jira (`cli/jira-client/src/mutation.rs`) already models `issue_type` and
+* Jira (`cli/jira-client/src/mutation.rs`) already models `issue_type` and
   `priority` on write; status needs transition discovery (GET/POST transitions).
-- Linear (`cli/linear-client/src/transition.rs`) resolves state name→UUID with a
+* Linear (`cli/linear-client/src/transition.rs`) resolves state name→UUID with a
   direct `stateId` write and no transition graph; priority is integer 0–4; kind has
   no native field, so label emulation via the config-defined table.
 
 ## Drafting Notes
 
-- Kept status/kind/priority as one story (shared mechanism: port extension +
+* Kept status/kind/priority as one story (shared mechanism: port extension +
   mapping tables + conflict policy). Split into three if independent tracking is
   wanted.
-- Treated "bidirectional" as full three-way sync with last-writer-wins, per the
+* Treated "bidirectional" as full three-way sync with last-writer-wins, per the
   user's decision.
-- Priority set to medium to match epic 0146 and sibling 0229; raise if field
+* Priority set to medium to match epic 0146 and sibling 0229; raise if field
   mapping is the epic's critical path.
-- Per-field per-tracker opt-out inferred from the user's "opt out of kind mapping as
+* Per-field per-tracker opt-out inferred from the user's "opt out of kind mapping as
   well"; confirm whether a global switch is also wanted.
-- Linear kind via user-defined labels, per the user's decision; no built-in default
+* Linear kind via user-defined labels, per the user's decision; no built-in default
   label table, so Linear kind mapping is config-required when enabled.
-- Title joined the field set when 0296 stopped the projected title line
+* Title joined the field set when 0296 stopped the projected title line
   registering as a body change.
 
 ## References
 
-- Source: `meta/work/PP-167-work-item-sync-enhancements.md`
-- Related: 0146 (parent), 0228, 0229, 0291, 0296
+* Source: `meta/work/PP-167-work-item-sync-enhancements.md`
+* Related: 0146 (parent), 0228, 0229, 0291, 0296
