@@ -174,7 +174,7 @@ plan review agreed:
 ## What We're NOT Doing
 
 - Fixing the race between the frontend build and the `dist/` assert in the
-  test lanes. draft-4h880w owns it, and builds on this plan's `build` block.
+  test lanes. PP-1011 owns it, and builds on this plan's `build` block.
   This plan closes only the stub's half of the race.
 - Changing the vergen pins (`cli/Cargo.toml:67-71`).
 - Changing how release flows build the frontend. `tasks/release.py:194,
@@ -1567,4 +1567,4 @@ order. Revert every temporary edit (marker strings, dependency bumps,
 - Structural test template: `tests/unit/tasks/test_frontend_dist.py`
 - Fixture repositories: `cli/vcs-test-support/src/fixtures.rs:164-173`
 - Follow-up that builds on this plan:
-  `meta/work/drafts/draft-4h880w-stop-the-frontend-build-racing-the-dist-assert.md`
+  `meta/work/PP-1011-stop-the-frontend-build-racing-the-dist-assert.md`

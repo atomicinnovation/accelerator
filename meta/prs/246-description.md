@@ -131,7 +131,7 @@ repair items already written without it.
 - The work item, codebase research, plan, plan review, validation report
   and both PR reviews for PP-886 are included. PP-886 is marked `done`.
 - A draft follow-up work item,
-  `meta/work/drafts/draft-m8c9pb-treat-empty-and-unsafe-paths-values-consistently-across.md`,
+  `meta/work/PP-1012-treat-empty-and-unsafe-paths-values-consistently-across.md`,
   captures making every other migration and `accelerator config path`
   treat empty and unsafe `paths.*` values the same way.
 

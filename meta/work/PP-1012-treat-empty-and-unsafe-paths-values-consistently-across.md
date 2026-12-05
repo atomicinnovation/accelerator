@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-m8c9pb"
+id: "PP-1012"
+external_id: "PP-1012"
+aliases: ["draft-m8c9pb"]
 title: "Treat empty and unsafe paths.* values consistently across migrations"
 date: "2026-11-29T23:52:37+00:00"
 author: "Toby Clemson"
@@ -15,7 +17,7 @@ last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 
-# draft-m8c9pb: Treat empty and unsafe paths.* values consistently across migrations
+# PP-1012: Treat empty and unsafe paths.* values consistently across migrations
 
 **Kind**: Task
 **Status**: Draft

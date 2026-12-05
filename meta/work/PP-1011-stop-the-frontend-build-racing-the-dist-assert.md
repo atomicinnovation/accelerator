@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-4h880w"
+id: "PP-1011"
+external_id: "PP-1011"
+aliases: ["draft-4h880w"]
 title: "Stop the frontend build racing the dist assert"
 date: "2026-11-29T23:49:13+00:00"
 author: "Toby Clemson"
@@ -17,7 +19,7 @@ last_updated: "2026-11-29T23:49:13+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-4h880w: Stop the frontend build racing the dist assert
+# PP-1011: Stop the frontend build racing the dist assert
 
 **Kind**: Task
 **Status**: Draft

@@ -46,17 +46,16 @@ and configured.
 
 Three structural findings frame the scoping work:
 
-- **The gate encodes one tracker's semantics for all.** `discovery_enabled =
-  scope.project.is_some() || scope.all_projects` (`cli/work-adapters/src/sync/run.rs`)
+* **The gate encodes one tracker's semantics for all.** `discovery_enabled = scope.project.is_some() || scope.all_projects` (`cli/work-adapters/src/sync/run.rs`)
   is Jira's `E_JQL_NO_PROJECT` constraint (`cli/jira-client/src/jql.rs`) hoisted
   into tracker-agnostic code. Linear's client self-bounds to a team, so the gate
   suppresses a search that was never at risk of flooding.
-- **`default_project_code` is misnamed and overloaded.** Its real job is the key a
+* `default_project_code` **is misnamed and overloaded.** Its real job is the key a
   tracker stamps on issue identifiers — a Jira *project* key, a Linear *team* key —
   i.e. the key of the entity that owns the issue-number sequence. It is not a
   "project", and its second, accidental role as the sync scope is what let the bug
   hide.
-- **The key concept and the integration concept live at different layers.** The
+* **The key concept and the integration concept live at different layers.** The
   tracker-native key (`linear.team_key` / `jira.project_key`) is the integration-owned
   *scope key*, meaningful to the standalone integration skills with no work-management
   framework present; the work-item prefix (`work.key`) is a distinct, independently-set
@@ -67,23 +66,23 @@ Three structural findings frame the scoping work:
 
 ### Field mapping and relationships
 
-- Map **status**, **kind**, and **priority** on work item synchronisation —
+* Map **status**, **kind**, and **priority** on work item synchronisation —
   realised by 0290 (per-tracker mapping tables, last-writer-wins, skip-and-warn on
   unmappable values).
-- Establish **parent-child relationships** between work items on synchronisation —
+* Establish **parent-child relationships** between work items on synchronisation —
   realised by 0291 (single parent edge, parents-before-children ordering).
-- **Restrict** work item sync based on configured labels or projects — realised by
+* **Restrict** work item sync based on configured labels or projects — realised by
   the per-tracker pull-scope child (0229).
 
 ### Scope-and-configuration redesign (children)
 
-- **Tracker-aware discovery gate** — replace the `scope.project.is_some()` gate
+* **Tracker-aware discovery gate** — replace the `scope.project.is_some()` gate
   with a tracker capability so a self-bounding client (Linear) enables discovery,
   while a project-requiring client (Jira) still refuses an unbounded search.
   Bound Linear discovery to the configured key's team and require the key; a loud
   error replaces the silent zero-pulls. This is the fix for **0220** and the first
   child to ship.
-- **Configuration key model** — rename `work.default_project_code` → `work.key`
+* **Configuration key model** — rename `work.default_project_code` → `work.key`
   and the `id_pattern` placeholder `{project}` → `{key}`. Separate the two concepts
   the old field conflated: `linear.team_key` / `jira.project_key` is the canonical,
   integration-owned *scope key*; `work.key` is the *local ID prefix*, set explicitly
@@ -91,7 +90,7 @@ Three structural findings frame the scoping work:
   `id_pattern` requires an explicit `work.key` (local IDs stay independent of remote,
   joined on `external_id`). Provide a tracker-aware migration / read-time alias.
   `init-linear` / `init-jira` write the key they discover. See 0228.
-- **Per-tracker pull scope** — a per-tracker `pull` block: `additional_teams` /
+* **Per-tracker pull scope** — a per-tracker `pull` block: `additional_teams` /
   `additional_projects` (broaden beyond the creation entity), `all_teams` /
   `all_projects` (whole accessible workspace, mutually exclusive with the
   `additional_*` list), and a generic `filters` bag (with the config-catalogue
@@ -100,7 +99,7 @@ Three structural findings frame the scoping work:
   `max_items` / `max_pages` ceilings (promoting today's silent truncation to a
   hard error), and the broadened discovery deduplicates and reconciles in stable
   order. See 0229.
-- **Tracker-owned ID generation** — optionally let a configured tracker mint the
+* **Tracker-owned ID generation** — optionally let a configured tracker mint the
   work-item ID (create the remote issue first and adopt its key locally so
   `id == external_id`); write offline creations as random `draft-` items that
   sync promotes; retire replaced IDs into `aliases`; follow keys the tracker
@@ -111,10 +110,10 @@ Three structural findings frame the scoping work:
 
 ### Work-item ID model (children)
 
-- **Tracker-owned IDs and drafts** — as above; see 0230.
-- **Re-keying** — converge existing IDs onto the current `work.id_pattern`,
+* **Tracker-owned IDs and drafts** — as above; see 0230.
+* **Re-keying** — converge existing IDs onto the current `work.id_pattern`,
   retiring old IDs into `aliases`. See 0302, with alias normalisation in 0343.
-- **Explicit IDs on create** — let a caller name the ID `work create` writes,
+* **Explicit IDs on create** — let a caller name the ID `work create` writes,
   refusing taken, mismatched, draft-form and `{tracker}` IDs. See 0319, with
   general dry-run validation in 0390.
 
@@ -205,108 +204,106 @@ surface uses each tracker's vocabulary.
 
 ## Open Questions
 
-- What is the conflict-resolution policy when local and remote values diverge on a
+* What is the conflict-resolution policy when local and remote values diverge on a
   mapped field (status/kind/priority)?
 
 Resolved during review of 0230 (2026-09-25):
 
-- *Under tracker-owned ID generation, how is offline / tracker-unreachable
-  creation handled?* — neither blocked nor `key`-prefixed: the item is written
+* *Under tracker-owned ID generation, how is offline / tracker-unreachable*
+  *creation handled?* — neither blocked nor `key`-prefixed: the item is written
   as a `draft-` item with a random six-character suffix, which sync promotes
   to its tracker ID, retiring the draft ID into `aliases` (0230).
 
 Resolved during refinement (2026-08-30):
 
-- *How are scope/mappings configured per tracker?* — via per-tracker `pull` blocks
+* *How are scope/mappings configured per tracker?* — via per-tracker `pull` blocks
   with a per-tracker filter schema; the base key is the integration-owned
   `<tracker>.<entity>_key`, from which `work.key` derives.
 
 ## Dependencies
 
-- Blocked by: none.
-- Blocks: none.
+* Blocked by: none.
+* Blocks: none.
 
 ## Assumptions
 
-- Builds on the existing `/sync-work-items` engine and the `external_id`
+* Builds on the existing `/sync-work-items` engine and the `external_id`
   remote-key convention.
-- The key configured for a tracker names an entity the credential can write to;
+* The key configured for a tracker names an entity the credential can write to;
   a mismatch is an authz/config error, not a silent fallback.
 
 ## Technical Notes
 
-- The port already models arbitrary filters (`SearchScope.filters:
-  Vec<(String, String)>` in `cli/tracker/src/lib.rs`) — promote it to the primary
+* The port already models arbitrary filters (`SearchScope.filters: Vec<(String, String)>` in `cli/tracker/src/lib.rs`) — promote it to the primary
   scoping mechanism and demote `project` to one filter among many.
-- Linear already resolves a team key → UUID via the catalogue
+* Linear already resolves a team key → UUID via the catalogue
   (`cli/linear-client/src/auth.rs`), and already falls back to the credentialed
   team at search time (`cli/linear-client/src/client.rs`); the scoping child routes
   the configured key through the existing resolver rather than building new
   machinery.
-- Only Jira and Linear are wired trackers today
+* Only Jira and Linear are wired trackers today
   (`cli/work-cli/src/tracker_registry.rs`); Trello and GitHub Issues are `0181`.
   A future self-scoping adapter (e.g. single-repo GitHub Issues) would hit the same
   gate defect the tracker-aware gate prevents.
 
 ## Stories
 
-- 0220 — Tracker-aware discovery gate (fixes silent Linear untracked pulls);
+* 0220 — Tracker-aware discovery gate (fixes silent Linear untracked pulls);
   reparented here.
-- 0228 — Configuration key model (`work.key` rename + scope-key / local-prefix
+* 0228 — Configuration key model (`work.key` rename + scope-key / local-prefix
   separation + tracker-aware migration).
-- 0229 — Per-tracker pull scope (`additional_*`, `all_*`, `filters` + catalogue
+* 0229 — Per-tracker pull scope (`additional_*`, `all_*`, `filters` + catalogue
   structured-value extension, config-time schema, `max_items` / `max_pages`
   ceilings with truncation-to-hard-error, dedup + stable ordering).
-- 0230 — Tracker-owned work-item ID generation (stub-mint; `id`-immutability
+* 0230 — Tracker-owned work-item ID generation (stub-mint; `id`-immutability
   boundary).
-- 0257 — Sync specific work items (reconcile one or more named items without a
+* 0257 — Sync specific work items (reconcile one or more named items without a
   full sync's cost and blast radius).
-- 0285 — Targeted pull of remote-only work items (`work sync --target` imports a
+* 0285 — Targeted pull of remote-only work items (`work sync --target` imports a
   named remote issue absent locally; normalises targeted local/remote resolution
   and collision behaviour via shared `resolve_targets`).
-- 0290 — Bidirectional field mapping (status / kind / priority / title via
+* 0290 — Bidirectional field mapping (status / kind / priority / title via
   per-tracker mapping tables, last-writer-wins, skip-and-warn on unmappable
   values); closes the field-mapping acceptance criteria.
-- 0291 — Parent-child relationship synchronisation (push/pull the single parent
+* 0291 — Parent-child relationship synchronisation (push/pull the single parent
   edge, parents-before-children ordering, last-writer-wins); closes the
   parent-child acceptance criterion.
-- 0292 — Linear pull filters via catalogue-resolved ids (splits 0229's shared
+* 0292 — Linear pull filters via catalogue-resolved ids (splits 0229's shared
   filter schema per-tracker; adds a Linear `project` filter and converts
   `label` / `assignee` to catalogue-resolved ids, lowering to `project.id`,
   `labels.id`, and `assignee.id` so every Linear filter is id-keyed).
-- 0293 — Negated pull filters (`not_in` / not-equal across Jira and Linear;
+* 0293 — Negated pull filters (`not_in` / not-equal across Jira and Linear;
   promotes Jira's dormant `NOT IN` seam and adds Linear `nin` / `every`
   lowering, bounded to set-membership negation as Linear has no top-level `not`).
-- 0294 — Remove the legacy Linear catalogue projections (drop the `team` /
+* 0294 — Remove the legacy Linear catalogue projections (drop the `team` /
   `workflowStates` keys 0292 keeps writing for one release; blocked by 0292).
-- 0296 — Sync round-trip defects between local work items and the tracker
+* 0296 — Sync round-trip defects between local work items and the tracker
   (body equivalence, title-line stripping, corpus recovery, digest-recipe
   migration); lands before 0320 and 0290.
-- 0320 — Linear push corrupts markdown content (push-side fixes for the three
-  meaning-changing rewrites); blocked by 0296.
-- 0321 — Sync authority model between local work items and the tracker (ADR
+* 0320 — Linear push corrupts markdown content (push-side fixes for the two
+  meaning-changing rewrites); 0296 done.
+* 0321 — Sync authority model between local work items and the tracker (ADR
   ratifying or revising 0296's representation rule).
-- 0335 — Remove the legacy sync digest recipe (once no unmarked
+* 0335 — Remove the legacy sync digest recipe (once no unmarked
   `last-sync.json` entry remains; blocked by 0296, classification set by
   0290's recipe bump).
-- 0302 — Work item re-key command (`work rekey` converges existing IDs onto
+* 0302 — Work item re-key command (`work rekey` converges existing IDs onto
   the current `work.id_pattern`; blocked by 0230).
-- 0343 — Alias normalisation for re-keyed work items (split out of 0302).
-- 0345 — Bare-number review during alias normalisation (blocked by 0343 and
+* 0343 — Alias normalisation for re-keyed work items (split out of 0302).
+* 0345 — Bare-number review during alias normalisation (blocked by 0343 and
   0344).
-- 0346 — Remove deprecated `ACCELERATOR_MIGRATE_FORCE` (blocked by 0302).
-- 0300 — Sync pulls of tracked work items fail silently (every pull into an
+* 0346 — Remove deprecated `ACCELERATOR_MIGRATE_FORCE` (blocked by 0302).
+* 0300 — Sync pulls of tracked work items fail silently (every pull into an
   already-tracked item fails, reported as a bare `failed` row with exit 0).
-- 0319 — Explicit work item ID on `accelerator work create` (`--id`
+* 0319 — Explicit work item ID on `accelerator work create` (`--id`
   refuses taken, mismatched, draft-form and `{tracker}` IDs).
-- 0336 — Linear init cannot bootstrap a fresh repository (resolve the team
+* 0336 — Linear init cannot bootstrap a fresh repository (resolve the team
   from `linear.team_key` before a catalogue exists; coordinates with 0294).
-- 0338 — Linear update overwrites fields it was not given (`accelerator
-  linear update` sends empty title / description and drops named flags; sync
+* 0338 — Linear update overwrites fields it was not given (`accelerator linear update` sends empty title / description and drops named flags; sync
   is unaffected).
-- 0390 — Invocation validation on `accelerator work create --dry-run`
+* 0390 — Invocation validation on `accelerator work create --dry-run`
   (parity with the real create's checks; blocked by 0319).
-- 0333 — Work item writers omit the required tags field (`work create`, its
+* 0333 — Work item writers omit the required tags field (`work create`, its
   batch mode and the sync importer drop `tags` when empty, failing frontmatter
   validation).
 
@@ -315,29 +312,29 @@ Resolved during refinement (2026-08-30):
 Out of scope for the shipping children above; captured here to track potential
 follow-on work.
 
-- **Nested AND/OR filters** — promote the reserved `all` / `any` grouping keys in
+* **Nested AND/OR filters** — promote the reserved `all` / `any` grouping keys in
   0229's flat filter model to full boolean nesting (`(A AND B) OR (C AND D)`). 0229
   reserves the keys so this lands with no config migration.
-- **Raw filter escape hatch** — a per-tracker raw query fragment (JQL / Linear
+* **Raw filter escape hatch** — a per-tracker raw query fragment (JQL / Linear
   `IssueFilter`) for tracker-specific operators the normalised bag cannot express
   (Jira `WAS` / `CHANGED`, custom fields; Linear `every`). Deferred to preserve
   0229's config-time validation guarantee.
-- **Named pull scopes** — multiple named `pull` blocks per tracker selectable at
+* **Named pull scopes** — multiple named `pull` blocks per tracker selectable at
   sync time (a narrow daily scope vs a wide release-time sweep), rather than the
   single block per tracker 0229 ships.
-- **Remote-existence scope validation** — verify configured `additional_*` entities
+* **Remote-existence scope validation** — verify configured `additional_*` entities
   and filter values against the remote, surfacing typos at validation time. 0229
   validates structure only; this coordinates with 0227's `config validate` command.
 
 ## Drafting Notes
 
-- Enriched 2026-08-30 from an interactive design session driven by bug 0220. The
+* Enriched 2026-08-30 from an interactive design session driven by bug 0220. The
   epic was previously a thin extract; the scope-and-configuration model, the config
   shape, and the child breakdown are new.
-- Key naming settled on `work.key` (not `default_project_code` / `id_key`) because
+* Key naming settled on `work.key` (not `default_project_code` / `id_key`) because
   the value identifies the tracker entity, of which the ID prefix is one
   consequence.
-- Ownership inverted relative to the first proposal: the integration section owns
+* Ownership inverted relative to the first proposal: the integration section owns
   the canonical scope key and `work.key` (the local ID prefix) is a separate,
   independently-set value, so integration skills never depend on `work.*` and can be
   packaged independently. `work.key` never derives from the scope key — the two were
@@ -345,13 +342,13 @@ follow-on work.
   an explicit `work.key`, and a silent default to the scope key was rejected because it
   would give local IDs the tracker prefix over an independent number sequence, falsely
   implying they correspond to remote issues (2026-09-10).
-- Linear scope required and taken from the key, with the credential reframed as
+* Linear scope required and taken from the key, with the credential reframed as
   access control — a deliberate departure from defaulting scope to the credentialed
   team.
-- 2026-09-09: captured four future candidates (nested filters, raw escape hatch,
+* 2026-09-09: captured four future candidates (nested filters, raw escape hatch,
   named scopes, remote-existence validation) deferred during 0229's refinement.
 
 ## References
 
-- Source: `meta/notes/2026-06-22-ideas-backlog.md`
-- Related: 0171, 0220, 0372
+* Source: `meta/notes/2026-06-22-ideas-backlog.md`
+* Related: 0171, 0220, 0372

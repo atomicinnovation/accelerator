@@ -9,7 +9,7 @@ status: "done"
 kind: "task"
 priority: "high"
 parent: "work-item:PP-953"
-blocks: ["work-item:PP-962", "work-item:draft-4h880w"]
+blocks: ["work-item:PP-962", "work-item:PP-1011"]
 relates_to: ["work-item:PP-960", "work-item:PP-958", "work-item:PP-943"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "performance", "frontend", "rust"]
@@ -71,7 +71,7 @@ races that `build.rs` assert. A real `build:frontend` can empty `dist/`
 while a clippy or pup compile checks for `dist/index.html`.
 This item removes the race only from runs with no frontend change, where
 `build:frontend` is skipped. The race stays on runs that do a real build.
-Its fix is out of scope here, and draft-4h880w captures it.
+Its fix is out of scope here, and PP-1011 captures it.
 
 `build:frontend:stub` writes a placeholder `dist/index.html` when none
 exists. So lint-only compiles, which never run the real frontend build,
@@ -222,7 +222,7 @@ None.
   of the current per-task costs.
 - Blocks: PP-962, which measures the macOS host settings once this item,
   PP-954 and PP-955 have each landed or been abandoned.
-- Blocks: draft-4h880w, which fixes the `emptyOutDir` race on runs that do
+- Blocks: PP-1011, which fixes the `emptyOutDir` race on runs that do
   a real frontend build. It builds on this item's `build` block and
   manifest.
 - Related: PP-960, whose cold state deletes
@@ -310,7 +310,7 @@ None.
 - Left the `emptyOutDir` race on real-build runs out of scope.
   `emptyOutDir: false` would leave stale hashed assets in `dist/` and so in
   the binary, and a fix to the ordering is a separate change. The fix goes
-  to draft-4h880w. Agreed in conversation.
+  to PP-1011. Agreed in conversation.
 - The `measure:build` criterion is checked on the branch before merge, so
   this item closes at merge. It checks the skipped state, not the 200 s
   target, which stays with PP-953. Agreed in conversation.
