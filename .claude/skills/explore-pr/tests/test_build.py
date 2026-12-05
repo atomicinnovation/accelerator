@@ -103,9 +103,23 @@ def test_manifest_layers_replace_the_defaults(tmp_path, script):
         "rest"
     )
     assert content["layers"] == [
-        {"id": "core", "label": "Core"},
-        {"id": "rest", "label": "Rest"},
+        {"id": "core", "label": "Core", "match": ["^src/"]},
+        {"id": "rest", "label": "Rest", "fallback": True},
     ]
+
+
+def test_layers_reach_the_page_with_the_rules_that_place_a_path(
+    tmp_path, script
+):
+    build = script("build")
+
+    content, _ = build.assemble(workspace(tmp_path))
+
+    ruled = [layer for layer in content["layers"] if not layer.get("fallback")]
+    fallback = [layer for layer in content["layers"] if layer.get("fallback")]
+    assert ruled
+    assert all(layer["match"] for layer in ruled)
+    assert [layer["id"] for layer in fallback] == ["prod"]
 
 
 def test_a_file_without_a_summary_is_skimmed_and_reported(tmp_path, script):
@@ -231,6 +245,26 @@ def test_both_layouts_carry_the_stop_evidence_model(tmp_path, script):
         assert html.index("StopEvidence") < html.index("window.APP")
 
 
+def test_both_layouts_carry_the_review_pace_model(tmp_path, script):
+    build = script("build")
+
+    page = build.standalone(PAGE, {}, {}, [], {}, "t")
+    build.hosted(PAGE, tmp_path, {}, {}, [], "t")
+
+    for html in (page, (tmp_path / "index.html").read_text()):
+        assert html.index("ReviewPace") < html.index("window.APP")
+
+
+def test_both_layouts_carry_the_review_activity_model(tmp_path, script):
+    build = script("build")
+
+    page = build.standalone(PAGE, {}, {}, [], {}, "t")
+    build.hosted(PAGE, tmp_path, {}, {}, [], "t")
+
+    for html in (page, (tmp_path / "index.html").read_text()):
+        assert html.index("ReviewActivity") < html.index("window.APP")
+
+
 PAGE_MODEL_SUITES = (
     "review-sections",
     "catalogue",
@@ -246,6 +280,9 @@ PAGE_MODEL_SUITES = (
     "peek-placement",
     "saving",
     "rechecks",
+    "review-pace",
+    "profile-review",
+    "review-activity",
 )
 TESTS = Path(__file__).resolve().parent
 

@@ -577,17 +577,58 @@ expected numbers.
 
 #### Automated Verification
 
-- [ ] `node --test .claude/skills/explore-pr/tests/review-pace.test.js .claude/skills/explore-pr/tests/profile-review.test.js` passes
-- [ ] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests` passes, including the two new suites in `PAGE_MODEL_SUITES` and the layers test
-- [ ] `node --test .claude/skills/explore-pr/tests/*.test.js` passes
-- [ ] `uvx ruff format --check .claude/skills/explore-pr` and `uvx ruff check .claude/skills/explore-pr` report nothing new
-- [ ] `evals/baselines/pr-250/reviews.json` contains no non-empty `note`: `jq '[.[] | select(.data.note != "")] | length'` prints `0`
-- [ ] `mise run` exits 0
+- [x] `node --test .claude/skills/explore-pr/tests/review-pace.test.js .claude/skills/explore-pr/tests/profile-review.test.js` passes
+- [x] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests` passes, including the two new suites in `PAGE_MODEL_SUITES` and the layers test
+- [x] `node --test .claude/skills/explore-pr/tests/*.test.js` passes
+- [x] `uvx ruff format --check .claude/skills/explore-pr` and `uvx ruff check .claude/skills/explore-pr` report nothing new
+- [x] `evals/baselines/pr-250/reviews.json` contains no non-empty `note`: `jq '[.[] | select(.data.note != "")] | length'` prints `0`
+- [ ] `mise run` exits 0 — it exits 1 on `docs:audit:check` alone, as
+  `main` does: the ignore of GHSA-fc5q-39xc-vjpf in
+  `docs-site/audit-ignores.toml` passed its review-by date of 2026-12-01.
+  Every other task passes, `mise run check` among them
 
 #### Manual Verification
 
-- [ ] `profile.md` reads clearly to someone who has not seen the model, and its figures agree with the scratch analysis as listed above
-- [ ] The sensitivity table shows the pace across cutoffs, close to the research figures (≈310 / 380 / 435 lines/h, and ≈1,630 with no cutoff)
+- [x] `profile.md` reads clearly to someone who has not seen the model, and its figures agree with the scratch analysis as listed above
+  — figures agree (8 sittings, 5 h 24 min, the 00:43 nine-record gesture
+  confirmed, 98% of the 14:53–15:00 sweep confirmed, 382 lines/h); accepted
+  by the user as reading clearly
+- [x] The sensitivity table shows the pace across cutoffs, close to the research figures (≈310 / 380 / 435 lines/h, and ≈1,630 with no cutoff)
+
+### Implementation notes
+
+- Measured on the #250 baseline: 10,073 lines first read, 1,216 paced at
+  382 lines/h, 8,827 confirmed, 30 untimed; sensitivity 310 / 382 / 435, and
+  1,633 with no cutoff. Of the 3,986 lines the 14:53–15:00 sweep first read,
+  3,918 were confirmed and 68 paced.
+- `profile` also returns `gestures` (each with `at`, `records`, `targets`,
+  `kinds`, `lines`, `byLayer`, `intervalMs`, `confirms` and `reading`), and
+  each sitting carries its own `activeMs`. The profiler lists confirmed
+  gestures from them. A gesture that read nothing new has `reading: null`.
+- The rate cutoff applies only to a gesture with a measurable interval, so a
+  sitting's first verdict is *untimed*, never *confirmed* by an infinite
+  rate.
+- Rates are computed as `lines * HOUR_MS / ms`, which keeps whole-number
+  paces exact in the tests.
+- `hoursLeft` returns the total hours over all files, and treats a file with
+  no `risk` as `skim`, as `riskOf` does today.
+- The profiler's JSON is the report the Markdown is rendered from:
+  `{pr, records, sittings, activeMs, byLayer, totals, bulkCutoff,
+  sensitivity, confirmedGestures}`. Each `byLayer` entry adds `label` and
+  `planningRate`, the blended lines an hour the planning rates give the
+  layer's listed files. The "no cutoff" row's `cutoff` is `null` in JSON.
+- The profiler takes no `--activity` yet; Phase 4 adds it with the activity
+  sections. It has no shebang, as the skill's other scripts are not
+  executable.
+- `content.json` is made exactly as the plan's `jq` says, so files with no
+  `testLines` carry `null`; the model reads that as 0.
+- `test_manifest_layers_replace_the_defaults` now expects `match` and
+  `fallback` too. Layers keep their rules in the hosted `content.json`; the
+  page reads only `id` and `label` until Phase 2.
+- Deck data for #250 and #258 copied into this workspace's
+  `.accelerator/tmp/`.
+- The bare `mise run` was not run, by the coordinator's instruction.
+- `profile.md` was accepted by the user as reading clearly.
 
 ---
 
@@ -734,18 +775,63 @@ Finally it restores the snapshot.
 
 #### Automated Verification
 
-- [ ] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests` passes, including `test_both_layouts_carry_the_review_pace_model`
-- [ ] `node --test .claude/skills/explore-pr/tests/*.test.js` passes
-- [ ] `uvx ruff format --check` and `uvx ruff check` on `.claude/skills/explore-pr` report nothing new
-- [ ] `python3 .claude/skills/explore-pr/scripts/build.py .accelerator/tmp/explore-pr-258` exits 0
-- [ ] `node .claude/skills/explore-pr/scripts/smoke.js .accelerator/tmp/explore-pr-258/explore-pr-258.html` reports `"ok": true` with `report.pace` passing
-- [ ] `mise run` exits 0
+- [x] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests` passes, including `test_both_layouts_carry_the_review_pace_model`
+- [x] `node --test .claude/skills/explore-pr/tests/*.test.js` passes
+- [x] `uvx ruff format --check` and `uvx ruff check` on `.claude/skills/explore-pr` report nothing new
+- [x] `python3 .claude/skills/explore-pr/scripts/build.py .accelerator/tmp/explore-pr-258` exits 0
+- [x] `node .claude/skills/explore-pr/scripts/smoke.js .accelerator/tmp/explore-pr-258/explore-pr-258.html` reports `"ok": true` with `report.pace` passing
+- [ ] `mise run` exits 0 — it exits 1 on `docs:audit:check` alone, as
+  `main` does: the ignore of GHSA-fc5q-39xc-vjpf in
+  `docs-site/audit-ignores.toml` passed its review-by date of 2026-12-01.
+  Every other task passes, `mise run check` among them
 
 #### Manual Verification
 
-- [ ] With #258's real records pasted into local storage (or via the hosted deck), **Where you are** shows a believable pace for Production Rust and "not enough yet" for the layers barely touched
-- [ ] The attention map's sentence names which layers use your pace, and its hours left fall as lines are marked
-- [ ] "Copy records as JSON" on a standalone deck produces a file the profiler reads
+- [x] With #258's real records pasted into local storage (or via the hosted deck), **Where you are** shows a believable pace for Production Rust and "not enough yet" for the layers barely touched
+  — checked with #250's records in #250's deck, as #258's live only in its
+  hosted store: 5 h 24 min over 8 sittings, Production code and prompts at
+  360 lines an hour, "not enough yet" for the other three layers, 8,827
+  lines confirmed in bulk
+- [x] The attention map's sentence names which layers use your pace, and its hours left fall as lines are marked
+  — 8.42 h fell to 8.40 h on marking 20 lines
+- [x] "Copy records as JSON" on a standalone deck produces a file the profiler reads
+  — 264 records, the baseline's figures plus the one mark made in the check
+
+### Implementation notes
+
+- `ReviewPace.describe(profiled, pace, layers)` also returns `pacedLayers`
+  and `plannedLayers`, the labels with and without a pace, or `null`. Both
+  **Where you are** and the attention map's sentence use them. Labels are
+  joined by commas alone, because labels such as "Docs and records" hold an
+  "and". A pace shows to the nearest ten lines an hour; with nothing
+  recorded, the time so far reads "nothing recorded yet".
+- `ReviewPace.duration(ms)` is shared with the profiler, and drops "0 min"
+  from whole hours ("2 h"). The #250 golden files are unchanged.
+- **Deviation:** a record with no `status` now reads nothing. Notes alone
+  and verdicts taken back carry `claimed` lines, and the page's coverage
+  already ignores them. No #250 record is affected.
+- The page memoises the pace on `Store.version` and the commit count, as
+  `recordedClaims` is, since coverage, and so hours left, moves with both.
+  The page's layer lookup is `layerOfPath`.
+- The time left names "at the planning rates" while no layer has a pace,
+  and "at your pace" once one has. The attention map keeps its full pass at
+  the planning rates, then gives the time left in
+  `[data-time-left-on-map]`, which `refreshMap` redraws.
+- `render` now redraws the meters, so `api.rerender()` refreshes the Files
+  meter's time left.
+- `PACE_PROBE` swaps `store.docs` for its records, choosing the largest
+  three non-overlapping stops in one layer and two files apart from them,
+  then restores the snapshot.
+- **Post-review fix:** a state change on the Overview redrew only the pace
+  and the path times, never **Where you are**, the chapters' sign-off or
+  the readiness counts. The page draws its first view before `Store.init`
+  loads the records, so a deck opened or reloaded on the Overview, local or
+  hosted, counted nothing until the reviewer left it and came back, while
+  the meters were right. This was pre-existing, since the skill's first
+  page. `refreshOverview` now redraws all four, and `OVERVIEW_PROBE` gives
+  a verdict with the Overview shown and reads them. The page never reloads
+  itself; each activity visit is a fresh load of it.
+- The bare `mise run` was not run, by the coordinator's instruction.
 
 ---
 
@@ -956,16 +1042,67 @@ keeping its four lines:
 
 #### Automated Verification
 
-- [ ] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests` passes, including `tests/test_paths.py` and `test_the_skill_stays_short_enough_to_load_whole`
-- [ ] `node --test .claude/skills/explore-pr/tests/*.test.js` passes
-- [ ] `uvx ruff format --check` and `uvx ruff check` on `.claude/skills/explore-pr` report nothing new
-- [ ] `python3 .claude/skills/explore-pr/scripts/build.py .accelerator/tmp/explore-pr-258` warns about every path's missing `reads` and leftover `time`. With `reads` added to a scratch copy of its `overview.json`, it exits 0.
-- [ ] The smoke check on that copy reports `"ok": true` with `report.pathTimes` passing
-- [ ] `mise run` exits 0
+- [x] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests` passes, including `tests/test_paths.py` and `test_the_skill_stays_short_enough_to_load_whole`
+- [x] `node --test .claude/skills/explore-pr/tests/*.test.js` passes
+- [x] `uvx ruff format --check` and `uvx ruff check` on `.claude/skills/explore-pr` report nothing new
+  — run as `uv run ruff`
+- [x] `python3 .claude/skills/explore-pr/scripts/build.py .accelerator/tmp/explore-pr-258` warns about every path's missing `reads` and leftover `time`. With `reads` added to a scratch copy of its `overview.json`, it exits 0.
+- [x] The smoke check on that copy reports `"ok": true` with `report.pathTimes` passing
+- [ ] `mise run` exits 0 — it exits 1 on `docs:audit:check` alone, as
+  `main` does: the ignore of GHSA-fc5q-39xc-vjpf in
+  `docs-site/audit-ignores.toml` passed its review-by date of 2026-12-01.
+  Every other task passes, `mise run check` among them
 
 #### Manual Verification
 
-- [ ] For #258's four paths, given `reads` that match their bodies, the times shown at planning rates are of the order the research found (the design path well under an hour; the line-level audit several hours), and they fall as a pace is measured
+- [x] For #258's four paths, given `reads` that match their bodies, the times shown at planning rates are of the order the research found (the design path well under an hour; the line-level audit several hours), and they fall as a pace is measured
+  — design 33 minutes, merge decision 3¾ hours, own the code 14¼ hours,
+  line-level audit 32¾ hours, against the model's 30 minutes, 1, 2 and
+  4–5 hours. The audit agrees with the research's ≈3 h 20 min of prose
+  and the attention map's 25.7 h full pass at planning rates. With
+  Production Rust at 380 lines an hour, owning falls to 11¼ hours and the
+  audit to 27½; the smoke probe's 2,400 takes the audit to 17¼
+
+### Implementation notes
+
+- A reading kind is a function `(PathReading, PathReference) -> PathSize |
+  str` in `PATH_READS`; a chapter part is `(PathReading, chapter) ->
+  PathSize` in `CHAPTER_PARTS`. Each is a one-line registration, and a
+  string returned becomes the warning. Kinds read whole are registered
+  through `whole_only(size)`, which warns about an id given to them.
+- `code_read_in(chapter)` is the one place that turns a chapter's stops
+  into `CodeSpan`s. Whole-chapter sizing and `layer:<id>`'s "no chapter
+  covers" both use it, so plan 3 switches stops to passages there alone.
+- **Deviation:** `PathSize.lines` holds each line read
+  (`LineRead(layer, risk, path, side, number)`) and sums by union, so a
+  line that a stop, a ledger row and a design excerpt all show is counted
+  once. Without it, #258's ownership path counted 3,195 lines for 2,849.
+  `as_json` still gives `[{layer, risk, n}]`, sorted by layer and risk.
+- A part read beside its whole chapter (`chapter:a:figures` with
+  `chapter:a`) is counted as the whole; references are deduplicated by
+  their text first.
+- What each reference counts: the design is its summary, sign-off,
+  section headings, prose, the headlines its asides name, its figures,
+  the module map and its code excerpts' lines. A whole chapter is every
+  text field but ids, locations and vocabulary (`NOT_PROSE`, which also
+  leaves out figures, counted apart), its figures and its stops' lines.
+  `chapter:<id>:figures` is its title, one-liner, purpose and mechanism
+  and its own figures. `ledger` adds its rows' lines.
+- The build drops a leftover `time` from the page's content as it warns,
+  and gives no `size` to a path with no `reads`; the page then shows no
+  chip for it. A view is known by its file's stem or the id it registers.
+- `ReviewPace.pathTimeText` never says less than "about 1 minute", and
+  says "about 1 hour" from 59½ minutes.
+- The chips refresh through `refreshPathTimes`, called beside
+  `refreshYourPace` in `onStateChange`.
+- `PATH_TIMES_PROBE` marks 800 lines of one file in the layer where a
+  2,400-lines-an-hour pace saves the most, 200 every five minutes, and
+  checks the chip shows the new, shorter time.
+- The #258 scratch copy with `reads` is
+  `.accelerator/tmp/explore-pr-258-reads`. Its merge-decision path reads
+  all of `findings` (4,626 words), though its body triages a filtered
+  part.
+- The bare `mise run` was not run, by the coordinator's instruction.
 
 ---
 
@@ -1225,18 +1362,73 @@ from review saving".
 
 #### Automated Verification
 
-- [ ] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests` passes, including the new suite, both-layouts test and documents test, with `SKILL.md` still at most 360 lines
-- [ ] `node --test .claude/skills/explore-pr/tests/*.test.js` passes
-- [ ] `uvx ruff format --check` and `uvx ruff check` on `.claude/skills/explore-pr` report nothing new
-- [ ] The smoke check against a rebuilt #258 deck reports `"ok": true` with `report.activity` passing
-- [ ] The #250 golden test still passes: no activity means an unchanged profile
-- [ ] `mise run` exits 0
+- [x] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests` passes, including the new suite, both-layouts test and documents test, with `SKILL.md` still at most 360 lines
+- [x] `node --test .claude/skills/explore-pr/tests/*.test.js` passes
+- [x] `uvx ruff format --check` and `uvx ruff check` on `.claude/skills/explore-pr` report nothing new
+  — run as `uv run ruff`
+- [x] The smoke check against a rebuilt #258 deck reports `"ok": true` with `report.activity` passing
+  — against `.accelerator/tmp/explore-pr-258-reads`, the #258 copy with `reads`
+- [x] The #250 golden test still passes: no activity means an unchanged profile
+- [ ] `mise run` exits 0 — it exits 1 on `docs:audit:check` alone, as
+  `main` does: the ignore of GHSA-fc5q-39xc-vjpf in
+  `docs-site/audit-ignores.toml` passed its review-by date of 2026-12-01.
+  Every other task passes, `mise run check` among them
 
 #### Manual Verification
 
 - [ ] On a hosted scratch deck with the rule declared, ten minutes of use leaves one or two `activity` documents readable with the db tools, and none for a second account with view access
+  — hosted check: coordinator runs before PR. Locally, `ACTIVITY_PROBE`'s
+  fake store takes spans for its owner in `activity` alone and nothing for
+  a viewer, and a standalone deck keeps the visit in local storage
 - [ ] Review saving behaves as before when the `activity` path is refused (simulate this by declaring `write: "admin"` on it for a non-owner test)
+  — hosted check: coordinator runs before PR. Locally, a fake store
+  refusing `activity` with `quota_exceeded` stops recording after one
+  write, leaves `#store-banner` as it was, and still saves a review record
 - [ ] The profiler's "opened but not marked" for that session names the items opened and left without a verdict
+  — hosted check: coordinator runs before PR. Locally, a scripted session
+  on the standalone #258 deck (two files, one given a verdict, a stop held
+  in view, a decision peeked) copied from **Your notes** profiles as the
+  stop, the unmarked file and the decision, and not the file with a
+  verdict
+
+### Implementation notes
+
+- `ReviewActivity` adds three functions beside the plan's: `spansSoFar(state,
+  at)` (closed spans plus the open one once it is past the glance minimum,
+  so a hidden or closing page writes the span in hand), `visitId(now,
+  random)` and `hasRoom(documentsHeld)`. `documentsFor(visit, spans, head)`
+  takes the head, so each document is `{visit, head, spans}`.
+- An `open`, and the page becoming visible, count as input. A span's `from`
+  is ISO; `activeMs` is credited only while visible and within `IDLE_MS` of
+  the last input.
+- `openedNotMarked` counts a status on the item or either side of a rename
+  as a verdict, and a `lines:<path>` record with lines (or
+  `lines:commit:<sha>:<path>` for a commit's file) as a line read. `peek:`
+  items and views alone are never listed. It knows no other route to
+  reading, so a file read only through stops is still listed.
+- **Deviation:** the tour hook notes the passage or stop holding most of the
+  viewport as soon as it leads, and the chapter again when none does; the
+  glance minimum then drops a lead under five seconds. Noting only after
+  five seconds' lead, as planned, made a stop's own span start late, so a
+  stop held for seven seconds was dropped as a glance.
+- `Activity` is reachable as `window.ExplorePR.activity`, not through
+  `api()`, for the smoke probe. It keeps `home` (`local` or `db`) apart from
+  `mode`, so the owner can still export activity after recording stops.
+  Activity is started from `Store.init` once `db` and `user` are known; a
+  db write chain keeps writes one at a time. Peeks note their target and,
+  on closing, the item under them. `render` notes the route with the file,
+  commit file or chapter in hand.
+- **Your notes** copies `{reviews, activity}`; `PACE_PROBE` now reads
+  `reviews` from it. The profiler reads that object, a bare records file,
+  or `--activity <file>`, and adds `activity: {activeMs, bySitting,
+  outsideSittingsMs, byRoute, byItem, openedNotMarked}` only when there is
+  some activity. Activity tables give seconds under a minute.
+- `test_documents.py`'s `step()` now ends a step at any following heading,
+  since step 10 is the last numbered one.
+- The first full smoke run timed out once on a DevTools call while the
+  node suites ran beside it; every run since, alone, reports `"ok": true`.
+  `ACTIVITY_PROBE` adds about 45 seconds.
+- The bare `mise run` was not run, by the coordinator's instruction.
 
 ---
 
@@ -1374,14 +1566,53 @@ to how decks are built".
 
 #### Automated Verification
 
-- [ ] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests/test_build_cost.py` passes
-- [ ] Every command under "Verification commands" passes
-- [ ] `python3 .claude/skills/explore-pr/scripts/build_cost.py <258-1 session> --json` gives a total within 2% of the cost report's $151.7 for 258-1
+- [x] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests/test_build_cost.py` passes
+- [x] Every command under "Verification commands" passes — all but
+  `mise run` (see below). `build.py` on `explore-pr-258` exits 1 with Phase 3's intended
+  `reads` and `time` warnings, as that phase recorded; on
+  `explore-pr-258-reads` it exits 0 and the smoke check reports
+  `"ok": true`
+- [x] `python3 .claude/skills/explore-pr/scripts/build_cost.py <258-1 session> --json` gives a total within 2% of the cost report's $151.7 for 258-1
+  — $151.73; 250-1, 250-2 and 264-2 also round to the report's $162.7,
+  $154.0 and $187.5
 
 #### Manual Verification
 
-- [ ] `baseline.json` holds no prompt text or file contents
-- [ ] The README's targets match the ones agreed for plan 1b
+- [x] `baseline.json` holds no prompt text or file contents
+  — its only strings are run labels, session ids, windows, workspace
+  names, models, roles, pass ids and the passes' short descriptions
+- [x] The README's targets match the ones agreed for plan 1b
+  — reading passes at most $2.79 per 1,000 changed lines against 258-1's
+  $5.58, and 25 turns or fewer a pass against 59.3
+
+### Implementation notes
+
+- **Deviation:** `PASS_ID` is `\bpass\s+([A-Za-z]|[A-Za-z]?\d+)\b`, so
+  "Design pass for PR 258" has no pass id, where the plan's pattern read
+  "for". Pass ids are lower-cased, to match `files-<pass>.json` and
+  `bundle-<pass>.json`.
+- A subagent belongs to the window when the tool call that spawned it
+  does, found in the main session or in another subagent's transcript, so
+  nested agents follow their parent. All of its turns count. The main
+  session's turns are windowed: `--since` inclusive, `--until` exclusive,
+  naive times read as UTC. A subagent whose spawn cannot be found counts
+  only with no window.
+- Each row also carries `name`, `pass` and `input`. Each role total adds
+  `agents` and `meanTurns`; its `changedLines` and
+  `dollarsPerThousandLines` cover only the passes whose lines are known.
+  The total's `changedLines` are the whole of `data/diff.json`. The JSON is
+  `{agents, roles, total}`, unrounded.
+- A transcript that is missing or has a line that is not JSON, and a model
+  with no price class (`UnpricedModelError`), are named on stderr with
+  exit 2.
+- `baseline.json` is `{builds: {<run>: {pr, kind, session, window,
+  workspace, agents, roles, total}}}`. Plan 1b's measured rebuild compares
+  with `builds["258-1"].roles.reading`: $5.58 per 1,000 changed lines and
+  59.3 turns a pass.
+- The #250 workspace is from a later build with passes `a`, `b` and
+  `records`, so 250-2's pass C has no lines and its reading figure covers A
+  and B. #258's is at the later head `ff818d3e`. The README says so.
+- The bare `mise run` was not run, by the coordinator's instruction.
 
 ---
 

@@ -72,6 +72,15 @@
 // the high-risk files still to read, and its verdict control drives the top bar. Your
 // notes saves what is typed in its freeform box and in a card's note, puts the
 // freeform notes first in the export, and keeps the focus while it saves.
+// Given a short review of three stops and two files confirmed together, Where
+// you are shows a pace for the stops' layer and names the lines confirmed in
+// bulk, the time left agrees with the attention map and the Files meter, and
+// Your notes copies the records as JSON. A verdict given while the Overview
+// is shown recounts Where you are and the chapter's sign-off. What is opened,
+// a file, a peek or a stop held in view, is recorded, kept in local storage
+// when the page is opened as a file and written to the store's activity
+// collection only for its owner, and a refused activity write stops recording
+// without touching the banner or review saving.
 // A view with figures is captured at full height, in tiles 5,000 px tall when it
 // is taller (`design-1.png`, `design-2.png`, …). A DevTools call that gets no
 // reply within two minutes fails the check instead of hanging it.
@@ -1083,6 +1092,42 @@ const REGIVEN_PROBE = `(async () => {
   return { file: path, keyGivesAgain, buttonGivesAgain, buttonStillTakesBack, bulkGivesAgain };
 })()`;
 
+const OVERVIEW_PROBE = `(async () => {
+  const api = window.ExplorePR.api, store = api.store;
+  const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
+  const chapter = api.content.chapters[0], finding = api.content.findings[0];
+  if (!chapter || !finding) return { skipped: 'no chapter and finding to give verdicts' };
+  const counted = label => {
+    const where = [...document.querySelectorAll('#main .eyebrow')].find(e => e.textContent === 'Where you are');
+    const row = where && [...where.parentElement.querySelectorAll('tr')].find(tr => tr.cells[0].textContent === label);
+    return row ? row.cells[1].textContent.trim() : null;
+  };
+  const signOff = () => {
+    const link = [...document.querySelectorAll('#main tr a[href="#tour-' + CSS.escape(chapter.id) + '"]')].pop();
+    return link ? link.closest('tr').lastElementChild.textContent.trim() : null;
+  };
+  const shown = () => ({ chapters: counted('Chapters signed off'), findings: counted('Findings triaged'), signOff: signOff() });
+  const give = (target, kind, status) => store.put(target, kind, { status }, {});
+  location.hash = 'overview'; await settle(700);
+  const before = shown();
+  give('chapter:' + chapter.id, 'chapter', 'understood');
+  give('finding:' + finding.id, 'finding', 'fix-now');
+  await settle();
+  const given = shown();
+  give('chapter:' + chapter.id, 'chapter', '');
+  give('finding:' + finding.id, 'finding', '');
+  await settle();
+  const takenBack = shown();
+  const plusOne = text => text && text.replace(/^\\d+/, n => String(+n + 1));
+  return {
+    before, given, takenBack,
+    chaptersRecounted: given.chapters === plusOne(before.chapters),
+    findingsRecounted: given.findings === plusOne(before.findings),
+    signOffShown: given.signOff === 'Signed off',
+    takenBackRecounted: JSON.stringify(takenBack) === JSON.stringify(before),
+  };
+})()`;
+
 const SAVING_PROBE = `(async () => {
   const store = window.ExplorePR.api.store;
   const settle = (ms = 300) => new Promise(r => setTimeout(r, ms));
@@ -1121,6 +1166,106 @@ const SAVING_PROBE = `(async () => {
   return { stillWritable, refusalAnnounced, laterWritesSaved, waitingAnnounced, retriedUntilSaved, waitingCleared, longIdFits };
 })()`;
 
+const ACTIVITY_PROBE = `(async () => {
+  const explorer = window.ExplorePR, activity = explorer.activity, store = explorer.api.store;
+  if (!activity || !window.ReviewActivity) return { activityMissing: true };
+  const settle = (ms = 400) => new Promise(r => setTimeout(r, ms));
+  const pastTheMinimum = () => settle(window.ReviewActivity.MIN_SPAN_MS + 700);
+  const refusal = code => Object.assign(new Error(code), { code });
+  const fakeDb = refused => {
+    const writes = {};
+    const collection = name => ({
+      doc: id => ({ set: async body => {
+        if (refused && name === 'activity') { (writes.refused = writes.refused || []).push(id); throw refusal(refused); }
+        (writes[name] = writes[name] || []).push({ id, body: JSON.parse(JSON.stringify(body)) });
+      } }),
+      limit: () => ({ get: async () => ({ docs: [] }) }),
+      get: async () => ({ docs: [] }),
+    });
+    return { writes, collection };
+  };
+  const person = owner => ({ isOwner: async () => owner });
+  const leave = async () => { window.dispatchEvent(new PageTransitionEvent('pagehide')); await settle(); };
+  const go = async route => { location.hash = route; await settle(700); };
+  const itemsWritten = db => (db.writes.activity || []).flatMap(write => write.body.spans.map(span => span.item));
+  const bannerNow = () => { const el = document.querySelector('#store-banner'); return el ? el.hidden + '|' + el.textContent : ''; };
+  const standalone = activity.mode === 'local';
+  try {
+    await go('map');
+    await pastTheMinimum();
+    await leave();
+    let kept = [];
+    try { kept = JSON.parse(localStorage.getItem(activity.key()) || '[]'); } catch (e) { kept = []; }
+    const keptLocally = standalone && kept.some(visit => (visit.spans || []).some(span => span.route === 'map'));
+
+    const owned = fakeDb();
+    await go('files');
+    await activity.start(owned, person(true));
+    const current = (document.querySelector('#nav-tree .nav-file[aria-current="true"]') || {}).dataset?.file;
+    const row = [...document.querySelectorAll('#nav-tree .nav-file[data-file]')].find(each => each.dataset.file !== current);
+    if (row) row.click();
+    await pastTheMinimum();
+    let peeked = null;
+    for (const route of ['design', ...explorer.api.content.chapters.map(c => 'tour-' + c.id)]) {
+      if (!explorer.routes().includes(route) && !route.startsWith('tour-')) continue;
+      await go(route);
+      const link = document.querySelector('#main a[data-peek^="decision:"]');
+      if (!link) continue;
+      link.click();
+      peeked = 'design:' + link.dataset.peek.slice('decision:'.length);
+      await pastTheMinimum();
+      break;
+    }
+    const chapter = explorer.api.content.chapters[0];
+    let passage = null;
+    if (chapter) {
+      await go('tour-' + chapter.id);
+      const shown = document.querySelector('#main [data-passage]') || document.querySelector('#main .stop[id^="stop-"]');
+      if (shown) {
+        shown.scrollIntoView({ block: 'start' });
+        passage = shown.dataset.passage ? 'passage:' + shown.dataset.passage : 'stop:' + shown.id.slice('stop-'.length);
+        await pastTheMinimum();
+      }
+    }
+    await leave();
+    const ownerWritten = itemsWritten(owned).length > 0;
+    const onlyActivity = !owned.writes.reviews;
+    const fileNoted = !!row && itemsWritten(owned).includes('file:' + row.dataset.file);
+    const peekNoted = peeked === null ? null : itemsWritten(owned).includes(peeked);
+    const passageNoted = passage === null ? null : itemsWritten(owned).includes(passage);
+
+    const viewed = fakeDb();
+    await activity.start(viewed, person(false));
+    await go('map');
+    await pastTheMinimum();
+    await leave();
+    const viewerWritesNothing = Object.keys(viewed.writes).length === 0;
+
+    const refusing = fakeDb('quota_exceeded');
+    await go('overview');
+    const bannerBefore = bannerNow();
+    await activity.start(refusing, person(true));
+    await pastTheMinimum();
+    await leave();
+    await go('map');
+    await pastTheMinimum();
+    await leave();
+    const refusalStops = (refusing.writes.refused || []).length === 1 && activity.mode === 'off';
+    await go('overview');
+    const bannerUnchanged = bannerNow() === bannerBefore;
+    const before = { mode: store.mode, db: store.db };
+    Object.assign(store, { mode: 'db', db: refusing });
+    store.put('notes:probe-activity', 'notes', { note: 'after a refused activity write' }, {}); await settle();
+    const reviewsStillSave = (refusing.writes.reviews || []).some(write => write.body.target === 'notes:probe-activity');
+    Object.assign(store, before);
+    store.docs.delete('notes:probe-activity'); store.pending.delete('notes:probe-activity');
+    return { standalone, keptLocally, ownerWritten, onlyActivity, fileNoted, peekNoted, passageNoted, viewerWritesNothing, refusalStops, bannerUnchanged, reviewsStillSave };
+  } finally {
+    await activity.start(null, null);
+    await go('overview');
+  }
+})()`;
+
 const MAP_PROBE = `(async () => {
   const api = window.ExplorePR.api;
   const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
@@ -1146,6 +1291,103 @@ const MAP_PROBE = `(async () => {
   const partTileShown = share > 0 && share < 100 && !tile().classList.contains('read');
   api.store.put('lines:' + file.path, 'lines', { lines: [], status: '' }, {}); await settle();
   return { file: file.path, readTileShown, readRowShown, hoursFall, partTileShown };
+})()`;
+
+const PACE_PROBE = `(async () => {
+  const api = window.ExplorePR.api, store = api.store, coverage = window.ReviewCoverage;
+  const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
+  if (typeof api.pace !== 'function') return { paceMissing: true };
+  const fileOf = Object.fromEntries(api.content.files.map(f => [f.path, f]));
+  const stopClaims = coverage.readingClaimsIn(api.content)
+    .filter(c => c.by.target.startsWith('stop:') && fileOf[c.path] && api.diff[c.path] && c.end >= c.start && c.end - c.start < 400);
+  const overlaps = (a, b) => a.path === b.path && a.side === b.side && a.start <= b.end && b.start <= a.end;
+  const threeIn = layer => stopClaims.filter(c => fileOf[c.path].layer === layer)
+    .sort((a, b) => (b.end - b.start) - (a.end - a.start))
+    .reduce((chosen, c) => (chosen.length < 3 && !chosen.some(other => overlaps(other, c)) ? [...chosen, c] : chosen), []);
+  const lineCount = claims => claims.reduce((n, c) => n + c.end - c.start + 1, 0);
+  const layer = [...new Set(stopClaims.map(c => fileOf[c.path].layer))]
+    .find(id => threeIn(id).length === 3 && lineCount(threeIn(id)) >= 120);
+  if (!layer) return { skipped: 'no layer with three stops of at least 120 lines between them' };
+  const stops = threeIn(layer), stopPaths = new Set(stops.map(c => c.path));
+  const bulkFiles = api.content.files.filter(f => !stopPaths.has(f.path) && api.diff[f.path] && f.add + f.del > 0).slice(0, 2);
+  if (bulkFiles.length < 2) return { skipped: 'no two files apart from the stops' };
+  const minutesAgo = minutes => new Date(Date.now() - minutes * 60000).toISOString();
+  const injected = [
+    ...bulkFiles.map(f => ({ target: 'file:' + f.path, kind: 'file', status: 'ok', note: '',
+      claimed: coverage.claimedLines({ path: f.path, whole: true }, api.diff[f.path]), updatedAt: minutesAgo(50) })),
+    ...stops.map((c, i) => ({ target: c.by.target, kind: 'stop', status: 'ok', note: '', where: c.path + ':' + c.start + '-' + c.end,
+      claimed: coverage.claimedLines(c, api.diff[c.path]), updatedAt: minutesAgo(40 - 20 * i) })),
+  ];
+  const snapshot = new Map(store.docs);
+  const restore = async () => { store.docs = snapshot; store.version++; api.rerender(); await settle(); };
+  try {
+    store.docs = new Map(injected.map(record => [record.target, record]));
+    store.version++;
+    location.hash = 'overview'; await settle(700);
+    api.rerender(); await settle();
+    const paceRow = document.querySelector('[data-pace-of="' + CSS.escape(layer) + '"]');
+    const paceShown = !!paceRow && /[0-9] lines an hour/.test(paceRow.textContent);
+    const bulkNamed = /confirmed in bulk/.test((document.querySelector('[data-confirmed]') || {}).textContent || '');
+    const timeLeft = (document.querySelector('[data-time-left]') || {}).textContent;
+    const timeLeftIsANumber = timeLeft !== undefined && timeLeft.trim() !== '' && Number.isFinite(Number(timeLeft));
+    const hoursLeft = api.pace().hoursLeft;
+    const filesMeter = [...document.querySelectorAll('#meters .meter')].find(m => (m.title || '').startsWith('Files:'));
+    const meterNamesTimeLeft = !!filesMeter && filesMeter.title.endsWith('; about ' + hoursLeft.toFixed(1) + ' h left at your pace');
+    let mapAgrees = null;
+    if (window.ExplorePR.routes().includes('map')) {
+      location.hash = 'map'; await settle(700);
+      mapAgrees = (document.querySelector('[data-hours-left]') || {}).textContent === hoursLeft.toFixed(1);
+    }
+    location.hash = 'notes'; await settle(700);
+    let copied = null;
+    try { copied = JSON.parse(document.getElementById('records-json').value).reviews; } catch (e) { copied = null; }
+    const recordsCopied = Array.isArray(copied) && injected.every(record => copied.some(entry => entry.data && entry.data.target === record.target && entry.data.updatedAt === record.updatedAt));
+    return { layer, paceShown, bulkNamed, timeLeftIsANumber, mapAgrees, meterNamesTimeLeft, recordsCopied };
+  } finally {
+    await restore();
+    location.hash = 'overview'; await settle();
+  }
+})()`;
+
+const PATH_TIMES_PROBE = `(async () => {
+  const api = window.ExplorePR.api, store = api.store, pace = window.ReviewPace;
+  const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
+  const paths = api.content.overview.paths || [];
+  if (!paths.length) return { skipped: 'no ways through' };
+  const chips = () => [...document.querySelectorAll('[data-path-time]')].map(chip => chip.textContent);
+  const LINES_PER_HOUR = 2400, LINES_A_MARK = 200;
+  const saving = (size, layer) => (size.lines || []).filter(each => each.layer === layer)
+    .reduce((minutes, each) => minutes + 60 * each.n * (1 / (pace.PLANNING_RATES[each.risk] || pace.PLANNING_RATES.skim) - 1 / LINES_PER_HOUR), 0);
+  const candidates = paths.flatMap((p, i) => (p.size ? (p.size.lines || []).map(each => ({ i, layer: each.layer, saves: saving(p.size, each.layer) })) : []))
+    .filter(each => api.content.files.some(f => f.layer === each.layer))
+    .sort((a, b) => b.saves - a.saves);
+  const chosen = candidates[0];
+  location.hash = 'overview'; await settle(700);
+  const before = chips();
+  const everyPathTimed = before.length === paths.length && before.every(text => /^about \\d/.test(text));
+  if (!chosen || chosen.saves < 2) return { everyPathTimed, skipped: 'no path whose code a faster pace would shorten' };
+  const file = api.content.files.find(f => f.layer === chosen.layer);
+  const minutesAgo = minutes => new Date(Date.now() - minutes * 60000).toISOString();
+  const minutesAMark = 60 * LINES_A_MARK / LINES_PER_HOUR;
+  const marks = [0, 1, 2, 3].map(n => ({ target: 'lines:' + file.path, kind: 'lines', status: 'ok', note: '',
+    lines: ['new:' + (n * LINES_A_MARK + 1) + '-' + ((n + 1) * LINES_A_MARK)], updatedAt: minutesAgo((3 - n) * minutesAMark) }));
+  const snapshot = new Map(store.docs);
+  try {
+    store.docs = new Map(marks.map((record, n) => [record.target + '#' + n, record]));
+    store.version++;
+    api.rerender(); await settle();
+    const after = chips();
+    const measured = api.pace().pace[chosen.layer];
+    const expected = pace.pathTimeText(pace.pathMinutes(paths[chosen.i].size, api.pace().pace));
+    return {
+      everyPathTimed: everyPathTimed && after.every(text => /^about \\d/.test(text)),
+      layer: chosen.layer, measured, before: before[chosen.i], after: after[chosen.i],
+      shortened: after[chosen.i] === expected && after[chosen.i] !== before[chosen.i]
+        && pace.pathMinutes(paths[chosen.i].size, api.pace().pace) < pace.pathMinutes(paths[chosen.i].size, {}),
+    };
+  } finally {
+    store.docs = snapshot; store.version++; api.rerender(); await settle();
+  }
 })()`;
 
 const COMMIT_PROGRESS_PROBE = `(async () => {
@@ -1301,7 +1543,11 @@ async function main() {
     report.markKey = await cdp.evaluate(MARK_KEY_PROBE);
     report.commitProgress = await cdp.evaluate(COMMIT_PROGRESS_PROBE);
     report.map = await cdp.evaluate(MAP_PROBE);
+    report.pace = await cdp.evaluate(PACE_PROBE);
+    report.pathTimes = await cdp.evaluate(PATH_TIMES_PROBE);
+    report.overview = await cdp.evaluate(OVERVIEW_PROBE);
     report.saving = await cdp.evaluate(SAVING_PROBE);
+    report.activity = await cdp.evaluate(ACTIVITY_PROBE);
     report.regiven = await cdp.evaluate(REGIVEN_PROBE);
     report.vanishedCommit = await cdp.evaluate(VANISHED_COMMIT_PROBE);
     report.rechecks = await cdp.evaluate(RECHECKS_PROBE);
@@ -1375,8 +1621,16 @@ async function main() {
   const regivenHolds = !!regiven.skipped || ['keyGivesAgain', 'buttonGivesAgain', 'buttonStillTakesBack', 'bulkGivesAgain'].every(check => regiven[check] === true);
   const saving = report.saving || {};
   const savingHolds = ['stillWritable', 'refusalAnnounced', 'laterWritesSaved', 'waitingAnnounced', 'retriedUntilSaved', 'waitingCleared', 'longIdFits'].every(check => saving[check] === true);
+  const activity = report.activity || {};
+  const activityHolds = ['standalone', 'keptLocally', 'ownerWritten', 'onlyActivity', 'fileNoted', 'viewerWritesNothing', 'refusalStops', 'bannerUnchanged', 'reviewsStillSave'].every(check => activity[check] === true) && activity.peekNoted !== false && activity.passageNoted !== false;
   const map = report.map || {};
   const mapHolds = !!map.skipped || !!(map.readTileShown && map.readRowShown && map.hoursFall && map.partTileShown);
+  const pace = report.pace || {};
+  const paceHolds = !!pace.skipped || !!(pace.paceShown && pace.bulkNamed && pace.timeLeftIsANumber && pace.mapAgrees !== false && pace.meterNamesTimeLeft && pace.recordsCopied);
+  const pathTimes = report.pathTimes || {};
+  const pathTimesHold = pathTimes.everyPathTimed !== false && (!!pathTimes.skipped || !!pathTimes.shortened);
+  const overview = report.overview || {};
+  const overviewHolds = !!overview.skipped || ['chaptersRecounted', 'findingsRecounted', 'signOffShown', 'takenBackRecounted'].every(check => overview[check] === true);
   const commitNavigator = report.commitNavigator || {};
   const commitNavigatorHolds = !!commitNavigator.skipped || !!(commitNavigator.onlySelectedOpen && commitNavigator.crossesCommits && commitNavigator.verdictScoped !== false && commitNavigator.chevronOpensWithoutSelecting && commitNavigator.wholeShowsAll && commitNavigator.oneShowsOne && commitNavigator.longLinesCut !== false);
   const touch = report.touch || {};
@@ -1398,7 +1652,7 @@ async function main() {
   const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode', 'needlessScrolls'].every(list => (layout[list] || ['not checked']).length === 0);
   const phone = report.phone || {};
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
-  report.ok = rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && mapHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;

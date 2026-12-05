@@ -1,0 +1,220 @@
+{
+  "pr": {
+    "number": 250,
+    "head": "673863a4977fea22624927968a7253264731e504"
+  },
+  "records": 263,
+  "sittings": [
+    {
+      "from": "2026-11-23T20:22:07.868Z",
+      "to": "2026-11-23T20:24:39.296Z",
+      "activeMs": 151428,
+      "saves": 3,
+      "kinds": {
+        "design": 3
+      }
+    },
+    {
+      "from": "2026-11-23T23:39:53.073Z",
+      "to": "2026-11-24T01:18:57.154Z",
+      "activeMs": 5944081,
+      "saves": 19,
+      "kinds": {
+        "design": 17,
+        "invariant": 2
+      }
+    },
+    {
+      "from": "2026-11-24T12:33:49.360Z",
+      "to": "2026-11-24T12:37:07.271Z",
+      "activeMs": 197911,
+      "saves": 7,
+      "kinds": {
+        "design": 5,
+        "chapter": 1,
+        "invariant": 1
+      }
+    },
+    {
+      "from": "2026-11-24T23:24:43.426Z",
+      "to": "2026-11-24T23:32:58.016Z",
+      "activeMs": 494590,
+      "saves": 5,
+      "kinds": {
+        "invariant": 2,
+        "stop": 2,
+        "design": 1
+      }
+    },
+    {
+      "from": "2026-11-25T20:22:25.119Z",
+      "to": "2026-11-25T20:38:27.844Z",
+      "activeMs": 962725,
+      "saves": 2,
+      "kinds": {
+        "design": 1,
+        "invariant": 1
+      }
+    },
+    {
+      "from": "2026-11-26T00:23:39.681Z",
+      "to": "2026-11-26T01:38:54.218Z",
+      "activeMs": 4514537,
+      "saves": 67,
+      "kinds": {
+        "finding": 23,
+        "stop": 20,
+        "file": 11,
+        "invariant": 9,
+        "chapter": 2,
+        "design": 2
+      }
+    },
+    {
+      "from": "2026-11-26T10:39:34.853Z",
+      "to": "2026-11-26T11:10:13.548Z",
+      "activeMs": 1838695,
+      "saves": 13,
+      "kinds": {
+        "stop": 9,
+        "invariant": 4
+      }
+    },
+    {
+      "from": "2026-11-26T13:31:30.022Z",
+      "to": "2026-11-26T15:00:36.409Z",
+      "activeMs": 5346387,
+      "saves": 147,
+      "kinds": {
+        "finding": 47,
+        "lines": 30,
+        "stop": 30,
+        "file": 16,
+        "invariant": 11,
+        "design": 8,
+        "chapter": 4,
+        "commit": 1
+      }
+    }
+  ],
+  "activeMs": 19450354,
+  "byLayer": {
+    "tests": {
+      "label": "Tests",
+      "read": 2747,
+      "paced": 34,
+      "pacedMs": 73047,
+      "confirmed": 2713,
+      "untimed": 0,
+      "linesPerHour": null,
+      "planningRate": 1027.6127228241874
+    },
+    "records": {
+      "label": "Records and docs",
+      "read": 4658,
+      "paced": 92,
+      "pacedMs": 601838,
+      "confirmed": 4566,
+      "untimed": 0,
+      "linesPerHour": null,
+      "planningRate": 5000.000000000001
+    },
+    "build": {
+      "label": "Build system",
+      "read": 4,
+      "paced": 4,
+      "pacedMs": 5782,
+      "confirmed": 0,
+      "untimed": 0,
+      "linesPerHour": null,
+      "planningRate": 5000
+    },
+    "prod": {
+      "label": "Production code and prompts",
+      "read": 2664,
+      "paced": 1086,
+      "pacedMs": 10774409,
+      "confirmed": 1548,
+      "untimed": 30,
+      "linesPerHour": 362.8598097584749,
+      "planningRate": 381.43345795879407
+    }
+  },
+  "totals": {
+    "read": 10073,
+    "paced": 1216,
+    "pacedMs": 11455076,
+    "confirmed": 8827,
+    "untimed": 30,
+    "linesPerHour": 382.1537281812884
+  },
+  "bulkCutoff": 3000,
+  "sensitivity": [
+    {
+      "cutoff": 1500,
+      "pacedLines": 943,
+      "pacedHours": 3.0431580555555557,
+      "linesPerHour": 309.87545923829674
+    },
+    {
+      "cutoff": 3000,
+      "pacedLines": 1216,
+      "pacedHours": 3.1819655555555557,
+      "linesPerHour": 382.1537281812884
+    },
+    {
+      "cutoff": 5000,
+      "pacedLines": 1407,
+      "pacedHours": 3.2334994444444445,
+      "linesPerHour": 435.13228444105704
+    },
+    {
+      "cutoff": null,
+      "pacedLines": 5479,
+      "pacedHours": 3.3551330555555556,
+      "linesPerHour": 1633.0201840811249
+    }
+  ],
+  "confirmedGestures": [
+    {
+      "at": "2026-11-26T00:43:05.636Z",
+      "records": 9,
+      "lines": 4440,
+      "kinds": {
+        "file": 9
+      }
+    },
+    {
+      "at": "2026-11-26T00:43:26.957Z",
+      "records": 2,
+      "lines": 124,
+      "kinds": {
+        "file": 2
+      }
+    },
+    {
+      "at": "2026-11-26T14:56:31.516Z",
+      "records": 1,
+      "lines": 523,
+      "kinds": {
+        "file": 1
+      }
+    },
+    {
+      "at": "2026-11-26T14:56:31.862Z",
+      "records": 1,
+      "lines": 536,
+      "kinds": {
+        "file": 1
+      }
+    },
+    {
+      "at": "2026-11-26T14:59:58.116Z",
+      "records": 1,
+      "lines": 736,
+      "kinds": {
+        "file": 1
+      }
+    }
+  ]
+}
