@@ -18,6 +18,12 @@
     "summary": "The `Disk` port."
   },
   {
+    "path": "src/record.rs",
+    "chapter": "disk",
+    "risk": "low",
+    "summary": "Each record ends in a checksum of its body."
+  },
+  {
     "path": "tests/store.rs",
     "chapter": "disk",
     "risk": "low",

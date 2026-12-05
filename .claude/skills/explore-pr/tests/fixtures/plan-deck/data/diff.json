@@ -261,5 +261,50 @@
         ]
       }
     ]
+  },
+  "src/record.rs": {
+    "status": "modified",
+    "binary": false,
+    "full": true,
+    "add": 2,
+    "del": 0,
+    "hunks": [
+      {
+        "o": 1,
+        "n": 1,
+        "l": [
+          " use std::path::PathBuf;",
+          " ",
+          " pub struct Record {",
+          "     id: u64,",
+          "     body: Vec<u8>,",
+          " }",
+          " ",
+          " impl Record {",
+          "     pub fn new(id: u64, body: Vec<u8>) -> Self {",
+          "         Record { id, body }",
+          "     }",
+          " ",
+          "     pub fn bytes(&self) -> Vec<u8> {",
+          "         let mut bytes = Vec::with_capacity(self.body.len() + 12);",
+          "         bytes.extend_from_slice(&self.id.to_be_bytes());",
+          "         bytes.push(b'\\n');",
+          "         bytes.extend_from_slice(&self.body);",
+          "         bytes.push(b'\\n');",
+          "+        let checksum = self.body.iter().fold(0u8, |sum, b| sum ^ b);",
+          "+        bytes.push(checksum);",
+          "         bytes.push(b'\\n');",
+          "         bytes.push(b'\\n');",
+          "         bytes.push(b'\\n');",
+          "         bytes",
+          "     }",
+          " }",
+          " ",
+          " pub fn path_of(record: &Record) -> PathBuf {",
+          "     PathBuf::from(format!(\"{}.rec\", record.id))",
+          " }"
+        ]
+      }
+    ]
   }
 }

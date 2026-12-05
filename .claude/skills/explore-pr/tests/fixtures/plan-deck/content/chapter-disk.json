@@ -100,6 +100,15 @@
       "note": "The plan's approving review, read as written."
     },
     {
+      "id": "disk-p8",
+      "file": "src/record.rs",
+      "start": 19,
+      "end": 20,
+      "anchor": "let checksum =",
+      "weight": "supporting",
+      "note": "A record now ends in a checksum of its body."
+    },
+    {
       "id": "disk-t1",
       "file": "tests/store.rs",
       "start": 1,
