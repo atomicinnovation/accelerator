@@ -54,7 +54,9 @@ def workspace(root, raw=None, **content):
     (root / "content").mkdir(parents=True)
     (root / "data").mkdir()
     (root / "data/diff.json").write_text(json.dumps(DIFF))
-    (root / "explore.json").write_text(json.dumps({"pr": {"number": 1}}))
+    (root / "explore.json").write_text(
+        json.dumps({"pr": {"number": 1}, "depth": "standard"})
+    )
     for name, value in {**SOUND, **content}.items():
         (root / f"content/{name}.json").write_text(json.dumps(value))
     for name, text in (raw or {}).items():

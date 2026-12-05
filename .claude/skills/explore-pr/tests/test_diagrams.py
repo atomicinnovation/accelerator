@@ -62,7 +62,9 @@ def assembled(root, script, **content):
     (root / "content").mkdir(parents=True)
     (root / "data").mkdir()
     (root / "data/diff.json").write_text(json.dumps(DIFF))
-    (root / "explore.json").write_text(json.dumps({"pr": {"number": 1}}))
+    (root / "explore.json").write_text(
+        json.dumps({"pr": {"number": 1}, "depth": "standard"})
+    )
     files = [{"path": "src/core.rs", "summary": "s", "risk": "high"}]
     base = {
         "chapter-first": CHAPTER,

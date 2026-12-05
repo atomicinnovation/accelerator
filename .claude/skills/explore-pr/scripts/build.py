@@ -34,6 +34,10 @@ from functools import cached_property
 from pathlib import Path
 from typing import NamedTuple
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from wording import content_words, overlap
+
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 DATA_MARKER = "<!-- explore-pr:data -->"
 VIEWS_MARKER = "<!-- explore-pr:views -->"
@@ -729,6 +733,8 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
     faults += size_overview_paths(
         model, diff, view_ids(view_files(workspace, manifest))
     )
+    model["depth"] = manifest.get("depth")
+    model["words"] = words_of_the_deck(model, model["depth"])
     summarised = {entry["path"] for entry in summaries}
     warnings = faults + check(model, diff) + commit_warnings(commits, diff)
     pending = pending_chapters(manifest)
@@ -2358,6 +2364,206 @@ CLAIMS: dict[str, Claim] = {
 }
 
 
+WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9'\u2019-]*")
+NOT_PROSE = frozenset(
+    (
+        "id",
+        "file",
+        "side",
+        "start",
+        "end",
+        "anchor",
+        "where",
+        "kind",
+        "tone",
+        "status",
+        "risk",
+        "severity",
+        "level",
+        "chapter",
+        "carries",
+        "refs",
+        "findings",
+        "pinnedBy",
+        "lines",
+        "focus",
+        "weight",
+        "pins",
+        "claim",
+        "spans",
+        "owns",
+        "covers",
+        "toRead",
+        "number",
+        "part",
+        "figure",
+        "figures",
+    )
+)
+
+
+def words_in(value: object) -> int:
+    """Return the words a reader reads in a value, leaving out non-prose."""
+    if isinstance(value, str):
+        return len(WORD.findall(value))
+    if isinstance(value, dict):
+        return sum(
+            words_in(held)
+            for key, held in value.items()
+            if key not in NOT_PROSE
+        )
+    if isinstance(value, list):
+        return sum(words_in(held) for held in value)
+    return 0
+
+
+WORD_BUDGETS = {ESSENTIAL: 120, SUPPORTING: 20, ROUTINE: 0, "bulk": 20}
+PROSE_OF_WEIGHT = {
+    ESSENTIAL: ("fit", "why", "risk", "checks", "focus"),
+    SUPPORTING: ("note",),
+    ROUTINE: ("note",),
+    "bulk": ("note",),
+}
+BUDGETED_AS = {
+    ESSENTIAL: "an essential passage",
+    SUPPORTING: "a supporting note",
+    "bulk": "a bulk passage's note",
+}
+DECK_WORDS = {"quick": 8_000, "standard": 20_000, "deep": 30_000}
+RESTATING_OVERLAP = 0.6
+FEWEST_WORDS_RESTATED = 6
+RESTATING_FIELDS = ("fit", "why", "risk")
+SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+NO_DEPTH = "explore.json gives no depth; the deck's word cap is not checked"
+
+
+def weight_of(passage: dict) -> str:
+    return passage.get("weight") or ESSENTIAL
+
+
+def passage_words(passage: dict) -> int:
+    """Return the words of the prose a passage's weight has it say."""
+    fields = PROSE_OF_WEIGHT.get(weight_of(passage), ())
+    return sum(words_in(passage.get(field)) for field in fields)
+
+
+def deck_words(model: dict) -> dict[str, int]:
+    """Return the deck's words in each part the reviewer reads."""
+    return {
+        "overview": words_in(model.get("overview")),
+        "design": words_in(model.get("design")),
+        **{
+            f"chapter {chapter['id']}": words_in(chapter)
+            for chapter in model["chapters"]
+        },
+        "ledger": words_in(model["ledger"]),
+        "files": sum(words_in(f.get("summary")) for f in model["files"]),
+        "readiness": words_in(model.get("readiness")),
+    }
+
+
+def words_of_the_deck(model: dict, depth: str | None) -> dict:
+    by_part = deck_words(model)
+    return {
+        "total": sum(by_part.values()),
+        "cap": DECK_WORDS.get(depth or ""),
+        "byPart": by_part,
+    }
+
+
+def over_budget(passage: dict) -> list[str]:
+    weight = weight_of(passage)
+    words = passage_words(passage)
+    if weight not in BUDGETED_AS or words <= WORD_BUDGETS[weight]:
+        return []
+    return [
+        f"passage {passage['id']}: {words} words; {BUDGETED_AS[weight]} "
+        f"keeps to {WORD_BUDGETS[weight]}"
+    ]
+
+
+def sentences_in(text: str) -> list[str]:
+    return [each for each in SENTENCE_END.split(text.strip()) if each]
+
+
+def decision_text(decision: dict) -> str:
+    return " ".join(
+        decision.get(field) or ""
+        for field in ("decision", "rationale", "consequences")
+    )
+
+
+def restated_decisions(passage: dict, decisions: dict[str, dict]) -> list:
+    """Return a note for each sentence restating a decision it carries."""
+    carried = [
+        ident for ident in passage.get("carries", []) if ident in decisions
+    ]
+    notes = []
+    for field in RESTATING_FIELDS:
+        for sentence in sentences_in(passage.get(field) or ""):
+            if len(content_words(sentence)) < FEWEST_WORDS_RESTATED:
+                continue
+            notes += [
+                Note(
+                    f'passage {passage["id"]} restates {ident} ("{sentence}"); '
+                    "the strip links it"
+                )
+                for ident in carried
+                if overlap(sentence, decision_text(decisions[ident]))
+                >= RESTATING_OVERLAP
+            ]
+    return notes
+
+
+def decisions_by_id(model: dict) -> dict[str, dict]:
+    declared = [*model["design"].get("decisions", [])]
+    for chapter in model["chapters"]:
+        declared += chapter.get("decisions", [])
+    return {
+        decision["id"]: decision
+        for decision in declared
+        if isinstance(decision, dict) and decision.get("id")
+    }
+
+
+def deck_cap_remarks(words: dict, depth: str | None) -> list[str]:
+    if depth is None:
+        return [Note(NO_DEPTH)]
+    if words["cap"] is None:
+        return [
+            f"explore.json: unknown depth {depth}; give quick, standard or deep"
+        ]
+    if words["total"] <= words["cap"]:
+        return []
+    largest_first = sorted(
+        words["byPart"].items(), key=lambda part: part[1], reverse=True
+    )
+    where = ", ".join(f"{part} {count:,}" for part, count in largest_first)
+    return [
+        f"deck: {words['total']:,} words; a {depth} deck keeps to "
+        f"{words['cap']:,} ({where})"
+    ]
+
+
+def budget_warnings(model: dict, depth: str | None) -> list:
+    """Return the remarks on prose over its budget or restating a decision.
+
+    In a deck of stops alone they are all notes.
+    """
+    remark = str if model["readingPlan"] else Note
+    decisions = decisions_by_id(model)
+    remarks = []
+    for chapter in model["chapters"]:
+        for passage in chapter["passages"]:
+            remarks += [remark(each) for each in over_budget(passage)]
+            remarks += restated_decisions(passage, decisions)
+    remarks += [
+        each if isinstance(each, Note) else remark(each)
+        for each in deck_cap_remarks(model["words"], depth)
+    ]
+    return remarks
+
+
 def changed_numbers(entry: dict, side: str) -> set[int]:
     return {
         int(key.partition(":")[2])
@@ -3647,6 +3853,7 @@ def check(model: dict, diff: dict) -> list[str]:
     warnings += design_warnings(model)
     warnings += article_warnings(model, diff)
     warnings += readiness_warnings(model)
+    warnings += budget_warnings(model, model["depth"])
     warnings += evidence_warnings(model, diff)
     warnings += reference_warnings(model, diff)
     warnings += vocabulary_warnings(model)

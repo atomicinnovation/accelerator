@@ -8,6 +8,7 @@
     "base": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
     "branch": "disk-port"
   },
+  "depth": "standard",
   "chapters": [
     "disk",
     "retire",
