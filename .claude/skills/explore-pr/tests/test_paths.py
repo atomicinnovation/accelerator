@@ -301,3 +301,17 @@ def test_a_new_part_of_a_chapter_can_be_registered_without_changing_the_sizing(
     size = size_of(tmp_path, script, ["chapter:b:probe"], build)
 
     assert size["figures"] == 1
+
+
+def test_a_line_two_references_read_is_counted_once(tmp_path, script):
+    ledger_row = {"id": "L1", "file": "src/a.rs", "line": 3, "start": 2}
+    ledger_row["end"] = 6
+    paths = [{"title": "P", "body": "b", "reads": ["chapter:a", "ledger"]}]
+    root = workspace(tmp_path, paths)
+    (root / "content/ledger.json").write_text(json.dumps([ledger_row]))
+
+    model, _ = script("build").assemble(root)
+
+    assert model["overview"]["paths"][0]["size"]["lines"] == [
+        {"layer": "prod", "risk": "high", "n": 6}
+    ]
