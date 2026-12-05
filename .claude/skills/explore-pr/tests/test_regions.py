@@ -1,0 +1,530 @@
+import json
+
+PLAN = "meta/plans/2026-11-21-pp-1-plan.md"
+REVIEW = "meta/reviews/plans/2026-11-21-pp-1-plan-review-1.md"
+PLAN_LINES = [
+    "---",
+    'type: "plan"',
+    'id: "2026-11-21-pp-1-plan"',
+    "---",
+    "# Plan",
+    "Do the thing.",
+]
+REVIEW_FRONT = {
+    "type": "plan-review",
+    "target": "plan:2026-11-21-pp-1-plan",
+    "status": "complete",
+    "verdict": "APPROVE",
+    "last_updated": "2026-11-22T01:23:52+00:00",
+}
+FIGURE = {
+    "id": "f-drawing",
+    "kind": "svg",
+    "title": "Shape",
+    "svg": "<svg viewBox='0 0 1 1'/>",
+}
+READINESS = {"recommendation": "comment", "summary": "s", "conditions": []}
+DESIGN = {"summary": "One port.", "figures": [dict(FIGURE, id="f-design")]}
+
+
+def added(*lines):
+    return {
+        "status": "added",
+        "add": len(lines),
+        "del": 0,
+        "hunks": [{"o": 0, "n": 1, "l": [f"+{line}" for line in lines]}],
+    }
+
+
+def modified(*rows):
+    return {
+        "status": "modified",
+        "add": sum(row[0] == "+" for row in rows),
+        "del": sum(row[0] == "-" for row in rows),
+        "hunks": [{"o": 1, "n": 1, "l": list(rows)}],
+    }
+
+
+def review_text(**changes):
+    front = {**REVIEW_FRONT, **changes}
+    return ["---", *(f'{k}: "{v}"' for k, v in front.items()), "---", "Fine."]
+
+
+def commit(sha, date, *changes):
+    return {
+        "sha": sha,
+        "subject": sha,
+        "date": date,
+        "files": [
+            {"path": path, "headPath": path, "fate": fates, "hunks": []}
+            for path, fates in changes
+        ],
+    }
+
+
+def keys(side, first, last):
+    return [f"{side}:{n}" for n in range(first, last + 1)]
+
+
+REVIEWED_THEN_CHANGED = {
+    "commits": [
+        commit(
+            "a1",
+            "2026-11-22T01:26:03Z",
+            (PLAN, keys("new", 1, 4)),
+            (REVIEW, keys("new", 1, 8)),
+        ),
+        commit("b2", "2026-11-22T09:41:24Z", (PLAN, keys("new", 5, 6))),
+    ]
+}
+
+
+def bulk(passage_id, claim, *spans, **fields):
+    return {
+        "id": passage_id,
+        "weight": "bulk",
+        "title": "The plan, as reviewed",
+        "note": "Approved in review 1.",
+        "claim": claim,
+        "spans": list(spans) or [{"file": PLAN}],
+        **fields,
+    }
+
+
+def reviewed(passage_id="r-b1", review=REVIEW, *spans):
+    return bulk(
+        passage_id, {"kind": "reviewed-record", "review": review}, *spans
+    )
+
+
+def records(*passages, chapter_id="r", **fields):
+    return {
+        "id": chapter_id,
+        "title": "Records",
+        "passages": list(passages),
+        **fields,
+    }
+
+
+def workspace(
+    root,
+    diff,
+    chapters,
+    commits=None,
+    ci=None,
+    decision_log=None,
+    design=None,
+):
+    (root / "content").mkdir(parents=True)
+    (root / "data").mkdir()
+    (root / "data/diff.json").write_text(json.dumps(diff))
+    if commits is not None:
+        (root / "data/commits.json").write_text(json.dumps(commits))
+    if decision_log is not None:
+        (root / "data/decision-log.json").write_text(json.dumps(decision_log))
+    (root / "explore.json").write_text(json.dumps({"pr": {"number": 1}}))
+    summaries = [{"path": path, "summary": "s", "risk": "low"} for path in diff]
+    (root / "content/files.json").write_text(json.dumps(summaries))
+    (root / "content/overview.json").write_text(
+        json.dumps({"figures": [dict(FIGURE, id="f-over")]})
+    )
+    (root / "content/design.json").write_text(json.dumps(design or DESIGN))
+    (root / "content/readiness.json").write_text(json.dumps(READINESS))
+    if ci is not None:
+        (root / "content/ci.json").write_text(json.dumps(ci))
+    for each in chapters:
+        (root / f"content/chapter-{each['id']}.json").write_text(
+            json.dumps(each)
+        )
+    return root
+
+
+def assemble(root, script, diff, chapters, **options):
+    return script("build").assemble(workspace(root, diff, chapters, **options))
+
+
+def the_passage(model, passage_id):
+    return next(
+        p
+        for c in model["chapters"]
+        for p in c["passages"]
+        if p["id"] == passage_id
+    )
+
+
+def regions(model, passage_id):
+    passage = the_passage(model, passage_id)
+    return {k: passage[k] for k in ("owns", "covers", "toRead")}
+
+
+def about(warnings, passage_id):
+    return [w for w in warnings if f"passage {passage_id}" in w]
+
+
+RECORD_DIFF = {PLAN: added(*PLAN_LINES), REVIEW: added(*review_text())}
+
+
+def test_a_record_approved_by_a_review_in_the_pr_is_covered_up_to_the_review(
+    tmp_path, script
+):
+    history = {
+        "commits": [
+            commit("a1", "2026-11-20T10:00:00Z", (PLAN, keys("new", 1, 6))),
+            commit("b2", "2026-11-22T10:00:00Z", (REVIEW, keys("new", 1, 8))),
+        ]
+    }
+
+    model, _ = assemble(
+        tmp_path,
+        script,
+        RECORD_DIFF,
+        [records(reviewed(), reviewed("r-b2", REVIEW, {"file": REVIEW}))],
+        commits=history,
+    )
+
+    assert regions(model, "r-b1") == {
+        "owns": {PLAN: ["new:1-6"]},
+        "covers": {PLAN: ["new:1-6"]},
+        "toRead": {PLAN: []},
+    }
+
+
+def test_a_record_committed_with_its_review_is_covered(tmp_path, script):
+    together = {
+        "commits": [
+            commit(
+                "a1",
+                "2026-11-22T01:26:03Z",
+                (PLAN, keys("new", 1, 6)),
+                (REVIEW, keys("new", 1, 8)),
+            )
+        ]
+    }
+
+    model, _ = assemble(
+        tmp_path, script, RECORD_DIFF, [records(reviewed())], commits=together
+    )
+
+    assert regions(model, "r-b1")["covers"] == {PLAN: ["new:1-6"]}
+
+
+def test_lines_a_commit_changed_after_the_review_are_left_to_read(
+    tmp_path, script
+):
+    model, warnings = assemble(
+        tmp_path,
+        script,
+        RECORD_DIFF,
+        [records(reviewed())],
+        commits=REVIEWED_THEN_CHANGED,
+    )
+
+    assert regions(model, "r-b1") == {
+        "owns": {PLAN: ["new:1-6"]},
+        "covers": {PLAN: ["new:1-4"]},
+        "toRead": {PLAN: ["new:5-6"]},
+    }
+    assert about(warnings, "r-b1") == []
+
+
+def test_a_record_that_grows_after_its_review_leaves_the_growth_to_read(
+    tmp_path, script
+):
+    grown = {**RECORD_DIFF, PLAN: added(*PLAN_LINES, "## Later", "More.")}
+    history = {
+        "commits": [
+            *REVIEWED_THEN_CHANGED["commits"],
+            commit("c3", "2026-11-23T09:00:00Z", (PLAN, keys("new", 7, 8))),
+        ]
+    }
+
+    model, _ = assemble(
+        tmp_path, script, grown, [records(reviewed())], commits=history
+    )
+
+    assert regions(model, "r-b1")["toRead"] == {PLAN: ["new:5-8"]}
+
+
+def claim_warnings(tmp_path, script, diff, passage, commits=None):
+    _, warnings = assemble(
+        tmp_path,
+        script,
+        diff,
+        [records(passage)],
+        commits=REVIEWED_THEN_CHANGED if commits is None else commits,
+    )
+    return about(warnings, passage["id"])
+
+
+def test_a_review_that_does_not_approve_is_reported(tmp_path, script):
+    diff = {**RECORD_DIFF, REVIEW: added(*review_text(verdict="REVISE"))}
+
+    assert claim_warnings(tmp_path, script, diff, reviewed()) == [
+        f"passage r-b1: review {REVIEW} does not approve (verdict REVISE); "
+        "read the record"
+    ]
+
+
+def test_an_incomplete_review_is_reported(tmp_path, script):
+    diff = {**RECORD_DIFF, REVIEW: added(*review_text(status="draft"))}
+
+    assert claim_warnings(tmp_path, script, diff, reviewed()) == [
+        f"passage r-b1: review {REVIEW} is not complete (status draft); "
+        "read the record"
+    ]
+
+
+def test_a_review_whose_target_names_another_record_is_reported(
+    tmp_path, script
+):
+    diff = {**RECORD_DIFF, REVIEW: added(*review_text(target="plan:other"))}
+
+    assert claim_warnings(tmp_path, script, diff, reviewed()) == [
+        f"passage r-b1: review {REVIEW} targets plan:other, not "
+        f"plan:2026-11-21-pp-1-plan of {PLAN}; read the record"
+    ]
+
+
+def test_a_review_that_is_not_a_changed_file_is_reported(tmp_path, script):
+    diff = {PLAN: added(*PLAN_LINES)}
+
+    assert claim_warnings(tmp_path, script, diff, reviewed()) == [
+        f"passage r-b1: review {REVIEW} is not a changed file; read the record"
+    ]
+
+
+def test_without_commit_history_the_claim_is_reported_naming_the_export_commands(  # noqa: E501
+    tmp_path, script
+):
+    model, warnings = assemble(
+        tmp_path, script, RECORD_DIFF, [records(reviewed())]
+    )
+
+    assert about(warnings, "r-b1") == [
+        "passage r-b1: a reviewed-record claim needs the PR's commits; run "
+        "scripts/export_commits.py and scripts/extract_commits.py"
+    ]
+    assert regions(model, "r-b1")["covers"] == {PLAN: []}
+
+
+def test_a_claim_kind_outside_the_vocabulary_is_reported(tmp_path, script):
+    passage = bulk("r-b1", {"kind": "trusted"})
+
+    model, warnings = assemble(
+        tmp_path,
+        script,
+        RECORD_DIFF,
+        [records(passage)],
+        commits=REVIEWED_THEN_CHANGED,
+    )
+
+    assert (
+        'chapter r: passages[r-b1].claim: kind "trusted" is not one of '
+        "reviewed-record, generated, fixture, moved, decision-log" in warnings
+    )
+    assert regions(model, "r-b1")["covers"] == {PLAN: []}
+
+
+def test_a_bulk_passage_without_spans_is_reported(tmp_path, script):
+    passage = reviewed()
+    del passage["spans"]
+
+    _, warnings = assemble(
+        tmp_path,
+        script,
+        RECORD_DIFF,
+        [records(passage)],
+        commits=REVIEWED_THEN_CHANGED,
+    )
+
+    assert "chapter r: bulk passage r-b1 has no spans; left out" in warnings
+
+
+SOURCE = ["fn a() {", "    b();", "}", "fn c() {", "    d();", "}"]
+
+
+def test_a_whole_file_span_yields_to_a_ranged_passage_on_the_same_file(
+    tmp_path, script
+):
+    read = {
+        "id": "r-p1",
+        "file": PLAN,
+        "start": 5,
+        "end": 6,
+        "anchor": "# Plan",
+        "weight": "routine",
+    }
+
+    model, warnings = assemble(
+        tmp_path,
+        script,
+        RECORD_DIFF,
+        [records(reviewed(), read)],
+        commits=REVIEWED_THEN_CHANGED,
+    )
+
+    assert regions(model, "r-b1")["owns"] == {PLAN: ["new:1-4"]}
+    assert the_passage(model, "r-p1")["owns"] == ["new:5-6"]
+    assert [w for w in warnings if w.startswith("placement")] == [
+        f"placement: {REVIEW}: new:1-8 in no passage"
+    ]
+
+
+def test_two_whole_file_spans_on_one_file_are_reported(tmp_path, script):
+    _, warnings = assemble(
+        tmp_path,
+        script,
+        RECORD_DIFF,
+        [
+            records(
+                reviewed(),
+                reviewed("r-b2"),
+                reviewed("r-b3", REVIEW, {"file": REVIEW}),
+            )
+        ],
+        commits=REVIEWED_THEN_CHANGED,
+    )
+
+    assert [w for w in warnings if w.startswith("placement")] == [
+        f"placement: {PLAN}: new:1-6 owned by both r-b1 and r-b2"
+    ]
+
+
+def test_a_ranged_span_needs_an_anchor(tmp_path, script):
+    passage = reviewed("r-b1", REVIEW, {"file": PLAN, "start": 5, "end": 6})
+
+    warnings = claim_warnings(tmp_path, script, RECORD_DIFF, passage)
+
+    assert warnings == [
+        "passage r-b1 span 1: no anchor; quote the code on line 5"
+    ]
+
+
+def test_a_chapter_of_bulk_passages_alone_needs_no_figure_and_no_decision(
+    tmp_path, script
+):
+    _, warnings = assemble(
+        tmp_path,
+        script,
+        RECORD_DIFF,
+        [records(reviewed(), reviewed("r-b2", REVIEW, {"file": REVIEW}))],
+        commits=REVIEWED_THEN_CHANGED,
+    )
+
+    assert [w for w in warnings if w.startswith("chapter r")] == []
+
+
+SNAPSHOT = "cli/tests/snapshots/api.txt"
+SNAPSHOT_TEST = "cli/tests/api.rs"
+FIXTURE = "cli/tests/fixtures/crossref.json"
+UNLOADED = "cli/tests/fixtures/openalex.json"
+CODE_DIFF = {
+    SNAPSHOT: added("pub fn a()", "pub fn b()"),
+    SNAPSHOT_TEST: added(
+        "fn the_api_is_unchanged() {",
+        '    check("snapshots/api.txt");',
+        "}",
+        "fn a_venue_is_read() {",
+        '    load("fixtures/crossref.json");',
+        "}",
+    ),
+    FIXTURE: added("{", '  "venue": "WWW"', "}"),
+    UNLOADED: added("{}"),
+}
+CI_PASSED = {"checks": [{"name": "public api", "status": "pass"}]}
+
+
+def generated(checked_by, file=SNAPSHOT):
+    return bulk(
+        "g-b1",
+        {"kind": "generated", "generator": "cargo public-api", **checked_by},
+        {"file": file},
+    )
+
+
+def fixture(*loaded_by, file=FIXTURE):
+    return bulk(
+        "g-b2",
+        {"kind": "fixture", "loadedBy": list(loaded_by)},
+        {"file": file},
+    )
+
+
+def code_regions(tmp_path, script, passage, ci=None):
+    return assemble(
+        tmp_path, script, CODE_DIFF, [records(passage, chapter_id="g")], ci=ci
+    )
+
+
+def test_a_generated_file_checked_by_a_passing_ci_check_is_covered(
+    tmp_path, script
+):
+    passage = generated({"checkedBy": {"ci": "public api"}})
+
+    model, warnings = code_regions(tmp_path, script, passage, ci=CI_PASSED)
+
+    assert regions(model, "g-b1")["covers"] == {SNAPSHOT: ["new:1-2"]}
+    assert about(warnings, "g-b1") == []
+
+
+def test_a_failing_or_missing_ci_check_is_reported(tmp_path, script):
+    failed = {"checks": [{"name": "public api", "status": "fail"}]}
+    passage = generated({"checkedBy": {"ci": "public api"}})
+
+    model, failing = code_regions(tmp_path, script, passage, ci=failed)
+    _, missing = code_regions(tmp_path / "2", script, passage)
+
+    assert about(failing, "g-b1") == [
+        "passage g-b1: CI check public api did not pass (status fail); "
+        "read its lines"
+    ]
+    assert about(missing, "g-b1") == [
+        "passage g-b1: CI check public api is not in ci.json; read its lines"
+    ]
+    assert regions(model, "g-b1")["toRead"] == {SNAPSHOT: ["new:1-2"]}
+
+
+def test_a_test_whose_file_names_the_generated_file_is_evidence(
+    tmp_path, script
+):
+    test = f"{SNAPSHOT_TEST}::the_api_is_unchanged"
+    passage = generated({"checkedBy": {"test": test}})
+
+    model, warnings = code_regions(tmp_path, script, passage)
+
+    assert regions(model, "g-b1")["covers"] == {SNAPSHOT: ["new:1-2"]}
+    assert about(warnings, "g-b1") == []
+
+
+def test_a_fixture_named_by_its_loading_test_is_covered(tmp_path, script):
+    passage = fixture(f"{SNAPSHOT_TEST}::a_venue_is_read")
+
+    model, warnings = code_regions(tmp_path, script, passage)
+
+    assert regions(model, "g-b2")["covers"] == {FIXTURE: ["new:1-3"]}
+    assert about(warnings, "g-b2") == []
+
+
+def test_a_test_whose_file_does_not_name_the_fixture_is_reported(
+    tmp_path, script
+):
+    test = f"{SNAPSHOT_TEST}::a_venue_is_read"
+    passage = fixture(test, file=UNLOADED)
+
+    model, warnings = code_regions(tmp_path, script, passage)
+
+    assert about(warnings, "g-b2") == [
+        f"passage g-b2: no test in {test} names openalex.json; read its lines"
+    ]
+    assert regions(model, "g-b2")["covers"] == {UNLOADED: []}
+
+
+def test_an_unknown_test_is_reported(tmp_path, script):
+    passage = fixture(f"{SNAPSHOT_TEST}::no_such_test")
+
+    _, warnings = code_regions(tmp_path, script, passage)
+
+    assert about(warnings, "g-b2") == [
+        f"passage g-b2: test no_such_test not found in {SNAPSHOT_TEST}; "
+        "read its lines"
+    ]

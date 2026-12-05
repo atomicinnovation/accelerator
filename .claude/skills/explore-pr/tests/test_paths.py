@@ -385,3 +385,58 @@ def test_a_line_two_references_read_is_counted_once(tmp_path, script):
     assert model["overview"]["paths"][0]["size"]["lines"] == [
         {"layer": "prod", "risk": "high", "n": 6}
     ]
+
+
+GENERATED = {
+    "id": "b-b1",
+    "weight": "bulk",
+    "title": "Generated checks",
+    "note": "Written by the generator.",
+    "claim": {
+        "kind": "generated",
+        "generator": "gen.py",
+        "checkedBy": {"ci": "build"},
+    },
+    "spans": [{"file": "tests/a_test.rs"}],
+}
+
+
+def with_a_bulk_passage(tmp_path, reads, ci_status):
+    root = workspace(tmp_path, [{"title": "P", "body": "b", "reads": reads}])
+    chapter = dict(CHAPTER_B, passages=[*CHAPTER_B["passages"], GENERATED])
+    (root / "content/chapter-b.json").write_text(json.dumps(chapter))
+    checks = [{"name": "build", "status": ci_status}]
+    (root / "content/ci.json").write_text(json.dumps({"checks": checks}))
+    return root
+
+
+def bulk_size(tmp_path, script, reads, ci_status):
+    model, _ = script("build").assemble(
+        with_a_bulk_passage(tmp_path, reads, ci_status)
+    )
+    return model["overview"]["paths"][0]["size"]
+
+
+def test_a_path_reads_the_lines_a_bulk_passage_leaves_to_read(tmp_path, script):
+    size = bulk_size(tmp_path, script, ["passage:b-b1"], "fail")
+
+    assert size == {
+        "words": 2 + 4,
+        "figures": 0,
+        "minutes": 0,
+        "lines": [{"layer": "tests", "risk": "low", "n": 3}],
+    }
+
+
+def test_a_path_does_not_read_the_lines_a_bulk_claim_covers(tmp_path, script):
+    size = bulk_size(tmp_path, script, ["passage:b-b1"], "pass")
+
+    assert size["lines"] == []
+
+
+def test_reading_a_layer_leaves_out_the_lines_a_bulk_passage_owns(
+    tmp_path, script
+):
+    size = bulk_size(tmp_path, script, ["layer:tests"], "fail")
+
+    assert size["lines"] == []
