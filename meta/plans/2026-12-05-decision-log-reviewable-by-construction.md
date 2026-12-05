@@ -1717,6 +1717,27 @@ measures that directly, and no figure is claimed before it.
 
 ---
 
+## Integration
+
+Rebased onto plan 1a's `explore-pr-review-pace` (PR #281). The only
+conflicts were in `reference/page.md`:
+
+- the bundled-files table, where this plan's `scripts/decision_log.py` row
+  now sits above plan 1a's `scripts/build.py` and `scripts/smoke.js` rows;
+- the Readiness and Your notes rows, which keep this plan's decision-log
+  gate and plan 1a's "or as records to profile".
+
+`SKILL.md` stayed at 360 lines and the evals' ids did not clash. Plan 1a
+moved the Readiness counts out of `readinessStrip` into `readinessCounts`,
+so the test that absent gates are never counted now reads the latter.
+
+The #258 copies predate plan 1a's path `reads`, so their paths were given
+`reads` before the smoke check, which then reported `"ok": true` on both
+the plain copy and the three-entry decision-log copy. The skill's Python
+and Node suites, both ruff checks, `mise run check`,
+`mise run test:unit:tasks` and the bare `mise run`, `docs:audit:check`
+included, all pass.
+
 ## Testing Strategy
 
 ### Unit Tests
