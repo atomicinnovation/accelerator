@@ -1,0 +1,415 @@
+{
+  "pr": {
+    "number": 250,
+    "head": "673863a4977fea22624927968a7253264731e504"
+  },
+  "layers": [
+    {
+      "id": "tests",
+      "label": "Tests",
+      "match": [
+        "(^|/)tests/"
+      ]
+    },
+    {
+      "id": "records",
+      "label": "Records and docs",
+      "match": [
+        "^meta/",
+        "^docs-site/",
+        "^CHANGELOG\\.md$",
+        "^\\.accelerator/"
+      ]
+    },
+    {
+      "id": "build",
+      "label": "Build system",
+      "match": [
+        "^tasks/"
+      ]
+    },
+    {
+      "id": "prod",
+      "label": "Production code and prompts",
+      "fallback": true
+    }
+  ],
+  "files": [
+    {
+      "path": ".accelerator/state/integrations/linear/last-sync.json",
+      "layer": "records",
+      "risk": "skim",
+      "add": 1,
+      "del": 1,
+      "testLines": null
+    },
+    {
+      "path": "CHANGELOG.md",
+      "layer": "records",
+      "risk": "skim",
+      "add": 40,
+      "del": 0,
+      "testLines": null
+    },
+    {
+      "path": "agents/researcher.md",
+      "layer": "prod",
+      "risk": "high",
+      "add": 49,
+      "del": 21,
+      "testLines": null
+    },
+    {
+      "path": "cli/config/src/lib.rs",
+      "layer": "prod",
+      "risk": "skim",
+      "add": 1,
+      "del": 0,
+      "testLines": 0
+    },
+    {
+      "path": "cli/config/src/template.rs",
+      "layer": "prod",
+      "risk": "medium",
+      "add": 203,
+      "del": 0,
+      "testLines": 138
+    },
+    {
+      "path": "cli/config/tests/fixtures/public-api.txt",
+      "layer": "tests",
+      "risk": "skim",
+      "add": 3,
+      "del": 0,
+      "testLines": null
+    },
+    {
+      "path": "cli/launcher/src/config_command/core/template.rs",
+      "layer": "prod",
+      "risk": "low",
+      "add": 6,
+      "del": 194,
+      "testLines": 0
+    },
+    {
+      "path": "cli/research-adapters/src/conduct/ledger.rs",
+      "layer": "prod",
+      "risk": "high",
+      "add": 197,
+      "del": 4,
+      "testLines": 134
+    },
+    {
+      "path": "cli/research-cli/src/cli.rs",
+      "layer": "prod",
+      "risk": "low",
+      "add": 13,
+      "del": 0,
+      "testLines": 0
+    },
+    {
+      "path": "cli/research-cli/src/context.rs",
+      "layer": "prod",
+      "risk": "medium",
+      "add": 37,
+      "del": 0,
+      "testLines": 0
+    },
+    {
+      "path": "cli/research-cli/src/fetch_command.rs",
+      "layer": "prod",
+      "risk": "skim",
+      "add": 4,
+      "del": 0,
+      "testLines": 4
+    },
+    {
+      "path": "cli/research-cli/src/ledger_wording.rs",
+      "layer": "prod",
+      "risk": "low",
+      "add": 17,
+      "del": 2,
+      "testLines": 0
+    },
+    {
+      "path": "cli/research-cli/src/main.rs",
+      "layer": "prod",
+      "risk": "medium",
+      "add": 19,
+      "del": 0,
+      "testLines": 0
+    },
+    {
+      "path": "cli/research-cli/src/node_command.rs",
+      "layer": "prod",
+      "risk": "high",
+      "add": 68,
+      "del": 0,
+      "testLines": 0
+    },
+    {
+      "path": "cli/research-cli/src/topic_command.rs",
+      "layer": "prod",
+      "risk": "high",
+      "add": 47,
+      "del": 44,
+      "testLines": 0
+    },
+    {
+      "path": "cli/research-cli/tests/guard.rs",
+      "layer": "tests",
+      "risk": "low",
+      "add": 107,
+      "del": 1,
+      "testLines": null
+    },
+    {
+      "path": "cli/research-cli/tests/topic_consultable.rs",
+      "layer": "tests",
+      "risk": "low",
+      "add": 2,
+      "del": 22,
+      "testLines": null
+    },
+    {
+      "path": "cli/research-cli/tests/topic_node.rs",
+      "layer": "tests",
+      "risk": "low",
+      "add": 399,
+      "del": 0,
+      "testLines": null
+    },
+    {
+      "path": "cli/research-cli/tests/topic_outstanding.rs",
+      "layer": "tests",
+      "risk": "low",
+      "add": 199,
+      "del": 262,
+      "testLines": null
+    },
+    {
+      "path": "cli/research-cli/tests/topic_project/mod.rs",
+      "layer": "tests",
+      "risk": "low",
+      "add": 279,
+      "del": 7,
+      "testLines": null
+    },
+    {
+      "path": "cli/research/src/conduct.rs",
+      "layer": "prod",
+      "risk": "skim",
+      "add": 1,
+      "del": 0,
+      "testLines": 0
+    },
+    {
+      "path": "cli/research/src/conduct/ledger.rs",
+      "layer": "prod",
+      "risk": "high",
+      "add": 233,
+      "del": 1,
+      "testLines": 212
+    },
+    {
+      "path": "cli/research/src/conduct/memory.rs",
+      "layer": "prod",
+      "risk": "high",
+      "add": 144,
+      "del": 11,
+      "testLines": 84
+    },
+    {
+      "path": "cli/research/src/conduct/offered_nodes.rs",
+      "layer": "prod",
+      "risk": "medium",
+      "add": 48,
+      "del": 0,
+      "testLines": 0
+    },
+    {
+      "path": "cli/research/src/conduct/search_budget.rs",
+      "layer": "prod",
+      "risk": "medium",
+      "add": 67,
+      "del": 0,
+      "testLines": 52
+    },
+    {
+      "path": "cli/research/src/conduct/window.rs",
+      "layer": "prod",
+      "risk": "medium",
+      "add": 94,
+      "del": 33,
+      "testLines": 65
+    },
+    {
+      "path": "cli/research/src/confinement.rs",
+      "layer": "prod",
+      "risk": "high",
+      "add": 100,
+      "del": 28,
+      "testLines": 0
+    },
+    {
+      "path": "cli/research/tests/confinement.rs",
+      "layer": "tests",
+      "risk": "low",
+      "add": 150,
+      "del": 13,
+      "testLines": null
+    },
+    {
+      "path": "cli/research/tests/fixtures/public-api.txt",
+      "layer": "tests",
+      "risk": "skim",
+      "add": 71,
+      "del": 3,
+      "testLines": null
+    },
+    {
+      "path": "docs-site/src/content/docs/research.md",
+      "layer": "records",
+      "risk": "skim",
+      "add": 91,
+      "del": 23,
+      "testLines": null
+    },
+    {
+      "path": "meta/plans/2026-11-18-PP-893-pass-conduct-spawn-context-by-reference.md",
+      "layer": "records",
+      "risk": "skim",
+      "add": 1526,
+      "del": 0,
+      "testLines": null
+    },
+    {
+      "path": "meta/prs/250-description.md",
+      "layer": "records",
+      "risk": "skim",
+      "add": 213,
+      "del": 0,
+      "testLines": null
+    },
+    {
+      "path": "meta/research/codebase/2026-11-18-PP-893-pass-conduct-spawn-context-by-reference.md",
+      "layer": "records",
+      "risk": "skim",
+      "add": 712,
+      "del": 0,
+      "testLines": null
+    },
+    {
+      "path": "meta/reviews/plans/2026-11-18-PP-893-pass-conduct-spawn-context-by-reference-review-1.md",
+      "layer": "records",
+      "risk": "skim",
+      "add": 581,
+      "del": 0,
+      "testLines": null
+    },
+    {
+      "path": "meta/reviews/work/PP-893-pass-conduct-spawn-context-by-reference-review-1.md",
+      "layer": "records",
+      "risk": "skim",
+      "add": 577,
+      "del": 0,
+      "testLines": null
+    },
+    {
+      "path": "meta/validations/2026-11-18-PP-893-pass-conduct-spawn-context-by-reference-validation.md",
+      "layer": "records",
+      "risk": "skim",
+      "add": 234,
+      "del": 0,
+      "testLines": null
+    },
+    {
+      "path": "meta/work/PP-893-pass-conduct-spawn-context-by-reference.md",
+      "layer": "records",
+      "risk": "skim",
+      "add": 110,
+      "del": 108,
+      "testLines": null
+    },
+    {
+      "path": "skills/research/outputters/finding-outputter/SKILL.md",
+      "layer": "prod",
+      "risk": "medium",
+      "add": 28,
+      "del": 13,
+      "testLines": null
+    },
+    {
+      "path": "skills/research/outputters/level-note-outputter/SKILL.md",
+      "layer": "prod",
+      "risk": "medium",
+      "add": 34,
+      "del": 15,
+      "testLines": null
+    },
+    {
+      "path": "skills/research/profiles/web-profile/SKILL.md",
+      "layer": "prod",
+      "risk": "low",
+      "add": 2,
+      "del": 5,
+      "testLines": null
+    },
+    {
+      "path": "skills/research/research-topic/SKILL.md",
+      "layer": "prod",
+      "risk": "high",
+      "add": 87,
+      "del": 48,
+      "testLines": null
+    },
+    {
+      "path": "tasks/lint/claude_coupling.py",
+      "layer": "build",
+      "risk": "skim",
+      "add": 2,
+      "del": 2,
+      "testLines": null
+    },
+    {
+      "path": "tests/integration/research/test_lexer_differential.py",
+      "layer": "tests",
+      "risk": "low",
+      "add": 26,
+      "del": 5,
+      "testLines": null
+    },
+    {
+      "path": "tests/support/guard_commands.py",
+      "layer": "tests",
+      "risk": "low",
+      "add": 46,
+      "del": 0,
+      "testLines": null
+    },
+    {
+      "path": "tests/unit/tasks/test_claude_coupling.py",
+      "layer": "tests",
+      "risk": "skim",
+      "add": 1,
+      "del": 1,
+      "testLines": null
+    },
+    {
+      "path": "tests/unit/tasks/test_guard_commands.py",
+      "layer": "tests",
+      "risk": "low",
+      "add": 59,
+      "del": 0,
+      "testLines": null
+    },
+    {
+      "path": "tests/unit/tasks/test_research_structure.py",
+      "layer": "tests",
+      "risk": "low",
+      "add": 672,
+      "del": 24,
+      "testLines": null
+    }
+  ]
+}
