@@ -334,21 +334,22 @@
       ]
     }
   ],
-  "stops": [
+  "passages": [
     {
-      "id": "claims-s1",
-      "anchor": "pub const AGE_BACKSTOP: Duration",
-      "anchorLine": 7,
+      "id": "claims-p1",
       "file": "cli/launcher/src/launch/outbound/resolve/retention_windows.rs",
       "side": "new",
       "start": 1,
       "end": 27,
+      "anchor": "pub const AGE_BACKSTOP: Duration",
+      "anchorLine": 7,
+      "weight": "essential",
       "title": "The windows every prune shares",
       "carries": [
         "d-claim-heartbeat",
         "a-fresh-versions"
       ],
-      "fit": "The clock the retention design runs on. Every later stop either writes a claim or reads one against these windows, so the numbers behind the heartbeat decision (refresh after 1.4 days, protect for 14) are meant to be set here and nowhere else.",
+      "fit": "The clock the retention design runs on. Every later passage either writes a claim or reads one against these windows, so the numbers behind the heartbeat decision (refresh after 1.4 days, protect for 14) are meant to be set here and nowhere else.",
       "why": "The windows sit in a leaf module so that single-file and tree prune share them without importing each other: two copies could drift into two retention policies. Every comparison is biased to keep. An unknown mtime never ages and a future one is age zero, so clock trouble can only keep entries, never remove them.",
       "risk": "The two edges are deliberately opposite: an entry exactly at the backstop is aged, while a claim exactly at the window is already stale, because `FreshVersions::within` tests `<`. Normalising either edge changes what a prune deletes without any error.",
       "checks": [
@@ -370,13 +371,24 @@
       "findings": []
     },
     {
-      "id": "claims-s2",
-      "anchor": "pub fn launcher_id() -> String {",
-      "anchorLine": 16,
+      "id": "claims-p2",
+      "file": "cli/launcher/src/launch/outbound/resolve/retention/mod.rs",
+      "side": "new",
+      "start": 1,
+      "end": 11,
+      "anchor": "pub mod version_claims;",
+      "anchorLine": 11,
+      "weight": "routine"
+    },
+    {
+      "id": "claims-p3",
       "file": "cli/launcher/src/launch/outbound/resolve/retention/mod.rs",
       "side": "new",
       "start": 13,
       "end": 29,
+      "anchor": "pub fn launcher_id() -> String {",
+      "anchorLine": 16,
+      "weight": "essential",
       "title": "Launcher id: one claim per install",
       "carries": [
         "d-claim-per-install",
@@ -398,7 +410,7 @@
         }
       ],
       "figure": {
-        "id": "claims-s2-f",
+        "id": "claims-p3-f",
         "kind": "block-diagram",
         "title": "One claim per install, not per version",
         "direction": "right",
@@ -445,13 +457,24 @@
       "findings": []
     },
     {
-      "id": "claims-s3",
-      "anchor": "pub struct VersionClaim<'a> {",
-      "anchorLine": 24,
+      "id": "claims-p4",
+      "file": "cli/launcher/src/launch/outbound/resolve/retention/version_claims.rs",
+      "side": "new",
+      "start": 5,
+      "end": 17,
+      "anchor": "use std::collections::BTreeSet;",
+      "weight": "supporting",
+      "note": "The claim window and refresh fraction come from `retention_windows`; this file keeps no duration of its own."
+    },
+    {
+      "id": "claims-p5",
       "file": "cli/launcher/src/launch/outbound/resolve/retention/version_claims.rs",
       "side": "new",
       "start": 18,
       "end": 31,
+      "anchor": "pub struct VersionClaim<'a> {",
+      "anchorLine": 24,
+      "weight": "essential",
       "title": "Claim path and the version it names",
       "carries": [
         "a-version-claim",
@@ -477,6 +500,20 @@
         }
       ],
       "findings": []
+    },
+    {
+      "id": "claims-p6",
+      "file": "cli/launcher/src/launch/outbound/resolve/retention/version_claims.rs",
+      "side": "new",
+      "start": 345,
+      "end": 390,
+      "anchor": "fn a_missing_claim_is_written()",
+      "anchorLine": 346,
+      "weight": "supporting",
+      "note": "A missing claim, one exactly a tenth of the window old and a younger one: only the age differs.",
+      "pins": [
+        "claims-i2"
+      ]
     }
   ],
   "tests": [
