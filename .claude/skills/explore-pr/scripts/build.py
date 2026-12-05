@@ -25,10 +25,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import Path
+from typing import NamedTuple
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 DATA_MARKER = "<!-- explore-pr:data -->"
@@ -2334,33 +2336,38 @@ HEADLINE_FIELDS = ("decision", "name", "text")
 SIDES = ("new", "old")
 
 
+class LineRead(NamedTuple):
+    layer: str
+    risk: str
+    path: str
+    side: str
+    number: int
+
+
 @dataclass(frozen=True)
 class PathSize:
     words: int = 0
     figures: int = 0
     minutes: float = 0
-    lines: tuple[tuple[str, str, int], ...] = ()
+    lines: frozenset[LineRead] = frozenset()
 
     def __add__(self, other: PathSize) -> PathSize:
         return PathSize(
             self.words + other.words,
             self.figures + other.figures,
             self.minutes + other.minutes,
-            self.lines + other.lines,
+            self.lines | other.lines,
         )
 
     def as_json(self) -> dict:
-        counted: dict[tuple[str, str], int] = {}
-        for layer, risk, n in self.lines:
-            counted[layer, risk] = counted.get((layer, risk), 0) + n
+        counted = Counter((line.layer, line.risk) for line in self.lines)
         return {
             "words": self.words,
             "figures": self.figures,
             "minutes": self.minutes,
             "lines": [
                 {"layer": layer, "risk": risk, "n": n}
-                for (layer, risk), n in counted.items()
-                if n
+                for (layer, risk), n in sorted(counted.items())
             ],
         }
 
@@ -2462,16 +2469,18 @@ class PathReading:
                 )
         return covered
 
+    def line_read(self, path: str, side: str, number: int) -> LineRead:
+        file = self.files[path]
+        risk = file.get("risk", "skim")
+        return LineRead(file["layer"], risk, path, side, number)
+
     def lines_of(self, spans: list[CodeSpan]) -> PathSize:
         return PathSize(
-            lines=tuple(
-                (
-                    self.files[span.path]["layer"],
-                    self.files[span.path].get("risk", "skim"),
-                    len(span.numbers),
-                )
+            lines=frozenset(
+                self.line_read(span.path, span.side, number)
                 for span in spans
                 if span.path in self.files
+                for number in span.numbers
             )
         )
 
@@ -2587,27 +2596,19 @@ def layer_read(
     if layer not in reading.layer_ids:
         known = ", ".join(reading.layer_ids)
         return f"no layer {layer or 'named'}; the layers are {known}"
-    unread = tuple(
-        (
-            layer,
-            file.get("risk", "skim"),
-            uncovered_lines(reading, file["path"]),
-        )
+    unread = frozenset(
+        reading.line_read(file["path"], side, number)
         for file in reading.model["files"]
         if file["layer"] == layer and file["path"] in reading.diff
+        for side in SIDES
+        for number in uncovered_lines(reading, file["path"], side)
     )
     return PathSize(lines=unread)
 
 
-def uncovered_lines(reading: PathReading, path: str) -> int:
-    entry = reading.diff[path]
-    return sum(
-        len(
-            changed_numbers(entry, side)
-            - reading.covered.get((path, side), set())
-        )
-        for side in SIDES
-    )
+def uncovered_lines(reading: PathReading, path: str, side: str) -> set[int]:
+    changed = changed_numbers(reading.diff[path], side)
+    return changed - reading.covered.get((path, side), set())
 
 
 def view_read(reading: PathReading, reference: PathReference) -> PathSize | str:
