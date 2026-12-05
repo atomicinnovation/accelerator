@@ -3,7 +3,9 @@
 Usage: export_trees.py OWNER/REPO NUMBER WORKSPACE
 
 Writes `WORKSPACE/base/<path>` and `WORKSPACE/head/<path>` for every file the
-pull request changes, and `WORKSPACE/data/changed-files.txt`. Bodies come from
+pull request changes, `WORKSPACE/data/changed-files.txt`, and
+`WORKSPACE/data/renames.json` mapping each renamed or copied file to its old
+path. Bodies come from
 the GitHub API through `gh`, so no local checkout of either revision is
 needed. The base is the merge base, so the result matches the diff GitHub
 shows. A renamed file's base body is written under its new name, so its
@@ -114,6 +116,12 @@ def export(
     listing = workspace / "data/changed-files.txt"
     listing.parent.mkdir(parents=True, exist_ok=True)
     listing.write_text("".join(f"{e['filename']}\n" for e in entries))
+    renames = {
+        e["filename"]: e["previous_filename"]
+        for e in entries
+        if e["status"] in MOVED
+    }
+    (listing.parent / "renames.json").write_text(json.dumps(renames))
 
 
 def main(argv: list[str]) -> None:

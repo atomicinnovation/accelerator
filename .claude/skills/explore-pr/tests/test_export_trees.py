@@ -1,3 +1,5 @@
+import json
+
 FILES = {
     ("BASE", "src/kept.rs"): b"old kept\n",
     ("HEAD", "src/kept.rs"): b"new kept\n",
@@ -83,3 +85,31 @@ def test_a_path_cannot_escape_its_tree(tmp_path, script):
     export.export(hostile, lambda ref, path: b"x", tmp_path / "ws", "B", "H")
 
     assert not (tmp_path / "outside.rs").exists()
+
+
+def test_renamed_and_copied_files_are_listed_with_their_previous_names(
+    tmp_path, script
+):
+    export = script("export_trees")
+    fetch, _ = fetched()
+    copied = {
+        "filename": "src/copy.rs",
+        "status": "copied",
+        "previous_filename": "src/kept.rs",
+    }
+
+    export.export([*ENTRIES, copied], fetch, tmp_path, "BASE", "HEAD")
+
+    assert json.loads((tmp_path / "data/renames.json").read_text()) == {
+        "src/after.rs": "src/before.rs",
+        "src/copy.rs": "src/kept.rs",
+    }
+
+
+def test_a_pull_request_with_no_renames_lists_none(tmp_path, script):
+    export = script("export_trees")
+    fetch, _ = fetched()
+
+    export.export(ENTRIES[:3], fetch, tmp_path, "BASE", "HEAD")
+
+    assert json.loads((tmp_path / "data/renames.json").read_text()) == {}
