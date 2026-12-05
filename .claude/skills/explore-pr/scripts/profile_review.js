@@ -4,11 +4,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ReviewPace = require(path.join(__dirname, '..', 'assets', 'review-pace.js'));
 const ReviewCoverage = require(path.join(__dirname, '..', 'assets', 'review-coverage.js'));
+const ReviewActivity = require(path.join(__dirname, '..', 'assets', 'review-activity.js'));
 
-const USAGE = 'usage: profile_review.js <content.json> <records.json> [--json]';
+const USAGE = 'usage: profile_review.js <content.json> <records.json> [--activity <activity.json>] [--json]';
 const UNREADABLE = 2;
 const LISTED_GESTURE_LINES = 500;
 const MAIN_KINDS = 3;
+const LISTED_UNMARKED = 50;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function layerPlacer(content) {
@@ -31,7 +33,43 @@ function planningRateOf(files) {
   return hours ? lines / hours : null;
 }
 
-function reportOf(content, records) {
+const byLongest = totals => Object.fromEntries(Object.entries(totals)
+  .sort(([a, aMs], [b, bMs]) => bMs - aMs || (a < b ? -1 : 1)));
+
+function labelIn(content, item) {
+  const stop = (content.chapters || []).flatMap(chapter => chapter.stops || []).find(each => `stop:${each.id}` === item);
+  const chapter = (content.chapters || []).find(each => `chapter:${each.id}` === item);
+  return (stop && stop.title) || (chapter && chapter.title) || null;
+}
+
+function activitySittings(sittings, spans) {
+  const within = (sitting, span) => {
+    const from = Date.parse(span.from);
+    return from >= Date.parse(sitting.from) - ReviewPace.SITTING_GAP_MS && from <= Date.parse(sitting.to) + ReviewPace.SITTING_GAP_MS;
+  };
+  const owner = span => sittings.findIndex(sitting => within(sitting, span));
+  const activeIn = at => spans.filter(span => owner(span) === at).reduce((ms, span) => ms + span.activeMs, 0);
+  return {
+    bySitting: sittings.map((sitting, at) => ({ from: sitting.from, savedMs: sitting.activeMs, activeMs: activeIn(at) })),
+    outsideSittingsMs: activeIn(-1),
+  };
+}
+
+function activityOf(content, records, sittings, documents) {
+  const dwell = ReviewActivity.dwell(documents);
+  const renames = content.targetRenames || {};
+  const recordOf = item => records.find(record => record.target === item || record.target === renames[item]);
+  return {
+    activeMs: dwell.activeMs,
+    ...activitySittings(sittings, dwell.spans),
+    byRoute: byLongest(dwell.byRoute),
+    byItem: byLongest(dwell.byItem),
+    openedNotMarked: ReviewActivity.openedNotMarked(dwell.byItem, records, renames).slice(0, LISTED_UNMARKED)
+      .map(each => ({ ...each, label: (recordOf(each.item) || {}).label || labelIn(content, each.item) })),
+  };
+}
+
+function reportOf(content, records, activity = []) {
   const profiled = ReviewPace.profile(records, { claimOf: claimLookup(content), layerOf: layerPlacer(content) });
   const layers = content.layers || [];
   const rank = id => { const at = layers.findIndex(layer => layer.id === id); return at < 0 ? layers.length : at; };
@@ -54,6 +92,7 @@ function reportOf(content, records) {
     confirmedGestures: profiled.gestures
       .filter(gesture => gesture.reading === 'confirmed' && (gesture.records > 1 || gesture.lines > LISTED_GESTURE_LINES))
       .map(({ at, records: saved, lines, kinds }) => ({ at, records: saved, lines, kinds })),
+    ...(activity.length ? { activity: activityOf(content, records, profiled.sittings, activity) } : {}),
   };
 }
 
@@ -158,11 +197,49 @@ function confirmedTable(report) {
   ];
 }
 
+function activityTimeTable({ sittings, activity }) {
+  return [
+    '## Active time from activity',
+    '',
+    'The time the page was open, in view and in use, recorded as the reviewer worked, beside the time between each sitting\'s first save and its last. Activity is placed in the sitting whose saves it falls within 45 minutes of.',
+    '',
+    ...header('#', 'Start', 'From saves', 'From activity'),
+    ...activity.bySitting.map((sitting, i) => row([
+      i + 1, `${day(sitting.from)} ${clock(sitting.from)}`, duration(sitting.savedMs), duration(sitting.activeMs),
+    ])),
+    ...(activity.outsideSittingsMs ? [row(['—', 'Outside any sitting', '—', duration(activity.outsideSittingsMs)])] : []),
+    row(['', '**In all**', duration(sittings.reduce((ms, sitting) => ms + sitting.activeMs, 0)), duration(activity.activeMs)]),
+  ];
+}
+
+function dwellTable({ activity }) {
+  return [
+    '## Dwell by view',
+    '',
+    ...header('View', 'Time'),
+    ...Object.entries(activity.byRoute).map(([route, ms]) => row([route, duration(ms)])),
+  ];
+}
+
+function unmarkedTable({ activity }) {
+  const listed = activity.openedNotMarked;
+  return [
+    '## Opened but not marked',
+    '',
+    `Items that take a verdict, opened and given neither a verdict nor a line read, longest first, up to ${LISTED_UNMARKED}.`,
+    '',
+    ...(listed.length
+      ? [...header('Item', 'Time', 'What it is'), ...listed.map(each => row([each.item, duration(each.activeMs), each.label || '—']))]
+      : ['None.']),
+  ];
+}
+
 function markdownOf(report) {
   const { number, head } = report.pr;
   const title = `# Review profile${number ? `: PR ${number}` : ''}${head ? ` at ${head.slice(0, 7)}` : ''}`;
-  return [title, '', ...[summary, sittingsTable, paceTable, sensitivityTable, confirmedTable]
-    .flatMap(section => [...section(report), ''])].join('\n');
+  const sections = [summary, sittingsTable, paceTable, sensitivityTable, confirmedTable,
+    ...(report.activity ? [activityTimeTable, dwellTable, unmarkedTable] : [])];
+  return [title, '', ...sections.flatMap(section => [...section(report), ''])].join('\n');
 }
 
 class Unreadable extends Error {}
@@ -175,21 +252,42 @@ function readJson(file, what) {
   }
 }
 
+const copiedFromThePage = exported => !Array.isArray(exported) && Array.isArray(exported.reviews);
+
 function readRecords(file) {
   const exported = readJson(file, 'records');
   if (!exported || typeof exported !== 'object') throw new Unreadable(`cannot read records from ${file}: neither a list nor a map of records`);
-  return ReviewPace.recordsOf(exported);
+  return copiedFromThePage(exported)
+    ? { records: ReviewPace.recordsOf(exported.reviews), activity: exported.activity || [] }
+    : { records: ReviewPace.recordsOf(exported), activity: [] };
+}
+
+function readActivity(file) {
+  const documents = readJson(file, 'activity');
+  if (!Array.isArray(documents)) throw new Unreadable(`cannot read activity from ${file}: not a list of activity documents`);
+  return documents;
+}
+
+function argumentsOf(argv) {
+  const asJson = argv.includes('--json');
+  const rest = argv.filter(arg => arg !== '--json');
+  const at = rest.indexOf('--activity');
+  const activityFile = at < 0 ? null : rest[at + 1];
+  const files = at < 0 ? rest : rest.filter((_, i) => i !== at && i !== at + 1);
+  const understood = files.length === 2 && !files.some(arg => arg.startsWith('--')) && (at < 0 || !!activityFile);
+  return understood ? { asJson, files, activityFile } : null;
 }
 
 function main(argv) {
-  const asJson = argv.includes('--json');
-  const files = argv.filter(arg => arg !== '--json');
-  if (files.length !== 2 || files.some(arg => arg.startsWith('--'))) {
+  const given = argumentsOf(argv);
+  if (!given) {
     process.stderr.write(`${USAGE}\n`);
     return UNREADABLE;
   }
+  const { asJson, files, activityFile } = given;
   try {
-    const report = reportOf(readJson(files[0], 'content'), readRecords(files[1]));
+    const { records, activity } = readRecords(files[1]);
+    const report = reportOf(readJson(files[0], 'content'), records, activityFile ? readActivity(activityFile) : activity);
     process.stdout.write(asJson ? `${JSON.stringify(report, null, 2)}\n` : markdownOf(report));
     return 0;
   } catch (error) {
