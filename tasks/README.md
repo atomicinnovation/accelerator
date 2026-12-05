@@ -192,7 +192,9 @@ No source may match a file its task writes, or the task invalidates itself
 on every run. `tests/unit/tasks/test_task_freshness.py` enforces this for
 the frontend tasks, and checks that every `sources` pattern matches a file.
 
-`mise run --force <task>` forces a rerun.
+`mise run --force <task>` forces a rerun. `deps:install:node` does not see
+the Node pin in `mise.toml`, so after a Node bump run
+`mise run --force deps:install:node`.
 
 These rules were checked against mise 2026.10.8. After a mise bump,
 re-check that a second `mise run` skips `deps:install:node` and
