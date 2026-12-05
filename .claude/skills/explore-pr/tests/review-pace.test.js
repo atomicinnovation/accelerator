@@ -8,7 +8,7 @@ const START = Date.parse('2026-11-26T10:00:00.000Z');
 const MINUTE = 60 * 1000;
 const at = minutes => new Date(START + minutes * MINUTE).toISOString();
 
-const record = (target, minutes, fields = {}) => ({ target, kind: target.split(':')[0], updatedAt: at(minutes), ...fields });
+const record = (target, minutes, fields = {}) => ({ target, kind: target.split(':')[0], status: 'ok', updatedAt: at(minutes), ...fields });
 const span = (first, last) => `new:${first}-${last}`;
 
 const layerOf = filePath => (filePath.startsWith('tests/') ? 'tests' : 'prod');
@@ -61,6 +61,16 @@ test('a line mark’s lines are placed in the file it marks', () => {
   const [marks] = readingOf([record('lines:tests/a.rs', 0, { lines: ['new:4-6', 'old:2'] })]);
 
   assert.deepEqual(marks.byLayer, { tests: 4 });
+});
+
+test('a record with no verdict reads nothing: a note alone, or a verdict taken back', () => {
+  const found = readingOf([
+    record('stop:a', 0, { status: '', note: 'look again', where: 'src/a.rs:1-10', claimed: [span(1, 10)] }),
+    record('file:src/b.rs', 5, { status: '', claimed: [span(1, 20)] }),
+    record('lines:src/c.rs', 9, { status: '', lines: [] }),
+  ]);
+
+  assert.deepEqual(found, []);
 });
 
 test('the time a verdict took runs from the previous verdict that read lines in the same sitting', () => {
