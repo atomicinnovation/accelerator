@@ -570,6 +570,9 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
         "commitRenames": commit_renames(workspace, pr.get("head", ""), commits),
         "readiness": held(content, "readiness", "readiness", faults),
         "rechecks": rechecks_in(content, faults),
+        "decisionLog": read_content(
+            workspace / "data/decision-log.json", dict, faults
+        ),
     }
     if not (content / "readiness.json").exists():
         faults.append("no readiness assessment; write content/readiness.json")
@@ -1846,6 +1849,9 @@ TEXT_FIELDS = (
     "changelog",
     "kind",
     "extends",
+    "logged",
+    "logCheck",
+    "logNote",
 )
 WHOLE_NUMBER_FIELDS = ("line", "start", "end", "anchorLine")
 TEXT_LIST_FIELDS = (
@@ -1922,6 +1928,12 @@ VOCABULARY = {
     ("abstractions", "status"): ("new", "changed", "removed", "existing"),
     ("collaborators", "relation"): tuple(DRAWN_AS),
     ("decisions", "assessment"): ("sound", "questionable", "unsound"),
+    ("decisions", "logCheck"): (
+        "holds",
+        "drifted",
+        "not-enforced",
+        "not-found",
+    ),
     ("invariants", "holds"): ("yes", "partly", "unsure"),
     ("risks", "level"): ("high", "medium", "low"),
     ("findingChecks", "verdict"): (
