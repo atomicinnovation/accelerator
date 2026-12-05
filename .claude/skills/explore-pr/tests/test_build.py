@@ -103,9 +103,23 @@ def test_manifest_layers_replace_the_defaults(tmp_path, script):
         "rest"
     )
     assert content["layers"] == [
-        {"id": "core", "label": "Core"},
-        {"id": "rest", "label": "Rest"},
+        {"id": "core", "label": "Core", "match": ["^src/"]},
+        {"id": "rest", "label": "Rest", "fallback": True},
     ]
+
+
+def test_layers_reach_the_page_with_the_rules_that_place_a_path(
+    tmp_path, script
+):
+    build = script("build")
+
+    content, _ = build.assemble(workspace(tmp_path))
+
+    ruled = [layer for layer in content["layers"] if not layer.get("fallback")]
+    fallback = [layer for layer in content["layers"] if layer.get("fallback")]
+    assert ruled
+    assert all(layer["match"] for layer in ruled)
+    assert [layer["id"] for layer in fallback] == ["prod"]
 
 
 def test_a_file_without_a_summary_is_skimmed_and_reported(tmp_path, script):
@@ -246,6 +260,8 @@ PAGE_MODEL_SUITES = (
     "peek-placement",
     "saving",
     "rechecks",
+    "review-pace",
+    "profile-review",
 )
 TESTS = Path(__file__).resolve().parent
 

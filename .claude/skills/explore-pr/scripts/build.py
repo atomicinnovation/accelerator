@@ -549,7 +549,14 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
         ),
         "acs": listed(content, "criteria", "", faults),
         "moduleMap": read_content(content / "modmap.json", dict, faults),
-        "layers": [{"id": x["id"], "label": x["label"]} for x in layers],
+        "layers": [
+            {
+                key: layer[key]
+                for key in ("id", "label", "match", "fallback")
+                if key in layer
+            }
+            for layer in layers
+        ],
         "pathAliases": manifest.get("pathAliases", []),
         "commits": commit_summaries(commits),
         "lineage": lineage_from_earlier_heads(
