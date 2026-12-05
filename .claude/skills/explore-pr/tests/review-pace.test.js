@@ -202,3 +202,58 @@ test('a path’s minutes are its words at 200 a minute, 45 seconds a figure, its
   assert.equal(ReviewPace.pathMinutes(size, { prod: 300 }), 2 + 1.5 + 3 + 20 + 30 + 6);
   assert.equal(ReviewPace.pathMinutes({}, {}), 0);
 });
+
+const layers = [{ id: 'prod', label: 'Production code' }, { id: 'tests', label: 'Tests' }];
+
+test('the reviewer’s progress is put in words a person reads at a glance', () => {
+  const profiled = ReviewPace.profile([
+    record('design:a', 0),
+    record('stop:a', 30, { where: 'src/a.rs:1', claimed: [span(1, 190)] }),
+    record('file:src/b.rs', 40, { claimed: [span(1, 1000)] }),
+    record('file:src/c.rs', 40, { claimed: [span(1, 1000)] }),
+    record('stop:b', 200, { where: 'tests/a.rs:1', claimed: [span(1, 5)] }),
+  ], reading);
+
+  const said = ReviewPace.describe(profiled, ReviewPace.paceByLayer(profiled), layers);
+
+  assert.deepEqual(said, {
+    activeText: '40 min over 2 sittings',
+    paceRows: [
+      { layer: 'prod', label: 'Production code', text: '380 lines an hour' },
+      { layer: 'tests', label: 'Tests', text: 'not enough yet' },
+    ],
+    confirmedText: '2,000 lines confirmed in bulk, not counted in your pace',
+    pacedLayers: 'Production code',
+    plannedLayers: 'Tests',
+  });
+});
+
+test('a pace reads to the nearest ten lines an hour', () => {
+  const { paceRows } = ReviewPace.describe(ReviewPace.profile([], reading), { prod: 1634 }, layers);
+
+  assert.equal(paceRows[0].text, '1,630 lines an hour');
+});
+
+test('a review with nothing recorded says so and names no bulk confirmations', () => {
+  const said = ReviewPace.describe(ReviewPace.profile([], reading), {}, layers);
+
+  assert.equal(said.activeText, 'nothing recorded yet');
+  assert.equal(said.confirmedText, null);
+  assert.equal(said.pacedLayers, null);
+  assert.equal(said.plannedLayers, 'Production code and Tests');
+});
+
+test('the layers still at planning rates are listed as a person would say them', () => {
+  const three = [...layers, { id: 'records', label: 'Records' }];
+
+  const said = ReviewPace.describe(ReviewPace.profile([record('design:a', 0)], reading), {}, three);
+
+  assert.equal(said.plannedLayers, 'Production code, Tests and Records');
+  assert.equal(said.activeText, '0 min over 1 sitting');
+});
+
+test('a duration reads in hours and minutes, and under an hour in minutes alone', () => {
+  assert.equal(ReviewPace.duration(324 * MINUTE), '5 h 24 min');
+  assert.equal(ReviewPace.duration(120 * MINUTE), '2 h');
+  assert.equal(ReviewPace.duration(45 * MINUTE), '45 min');
+});

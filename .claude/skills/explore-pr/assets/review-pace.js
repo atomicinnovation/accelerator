@@ -204,8 +204,43 @@
       + lines.reduce((sum, { layer, risk, n }) => sum + 60 * n / (pace[layer] || planningRate(risk)), 0);
   }
 
+  const counted = n => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const plural = (n, noun) => `${counted(n)} ${noun}${n === 1 ? '' : 's'}`;
+  const PACE_SHOWN_TO = 10;
+
+  function duration(ms) {
+    const minutes = Math.round(ms / MINUTE_MS);
+    const hours = Math.floor(minutes / 60);
+    if (!hours) return `${minutes} min`;
+    return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
+  }
+
+  function spoken(labels) {
+    if (!labels.length) return null;
+    return labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+  }
+
+  const paceText = linesPerHour => (linesPerHour
+    ? `${counted(Math.round(linesPerHour / PACE_SHOWN_TO) * PACE_SHOWN_TO)} lines an hour`
+    : 'not enough yet');
+
+  function describe(profiled, pace, layers) {
+    const { confirmed } = profiled.totals;
+    return {
+      activeText: profiled.sittings.length
+        ? `${duration(profiled.activeMs)} over ${plural(profiled.sittings.length, 'sitting')}`
+        : 'nothing recorded yet',
+      paceRows: layers.map(({ id, label }) => ({ layer: id, label, text: paceText(pace[id]) })),
+      confirmedText: confirmed
+        ? `${plural(confirmed, 'line')} confirmed in bulk, not counted in your pace`
+        : null,
+      pacedLayers: spoken(layers.filter(layer => pace[layer.id]).map(layer => layer.label)),
+      plannedLayers: spoken(layers.filter(layer => !pace[layer.id]).map(layer => layer.label)),
+    };
+  }
+
   const ReviewPace = {
-    recordsOf, sittings, gestures, profile, paceByLayer, hoursLeft, pathMinutes,
+    recordsOf, sittings, gestures, profile, paceByLayer, hoursLeft, pathMinutes, describe, duration,
     SITTING_GAP_MS, BULK_LINES_PER_HOUR, MIN_PACED_LINES, MIN_PACED_MINUTES,
     PROSE_WORDS_PER_MINUTE, SECONDS_PER_FIGURE, PLANNING_RATES, SENSITIVITY_CUTOFFS,
   };

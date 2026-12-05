@@ -60,11 +60,7 @@ function reportOf(content, records) {
 const counted = n => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 const two = n => String(n).padStart(2, '0');
 
-function duration(ms) {
-  const minutes = Math.round(ms / 60000);
-  const hours = Math.floor(minutes / 60);
-  return hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
-}
+const { duration } = ReviewPace;
 
 function day(iso) {
   const at = new Date(iso);
