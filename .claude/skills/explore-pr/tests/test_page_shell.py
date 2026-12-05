@@ -151,9 +151,32 @@ def test_a_frame_heads_its_file_then_draws_its_segments():
 
     assert 'class="frame"' in frame
     assert 'data-frame-file="${esc(frame.file)}"' in frame
-    assert "data-coverage-of=" in frame
+    assert "data-coverage-of=" in renderer("tourFrameHeadHtml")
     assert "frameExtrasHtml(frame)" in frame
     assert "data-pending-frame" in frame
+
+
+def test_all_files_draws_a_file_as_one_frame_of_every_passage_in_it():
+    pane = renderer("filePane")
+
+    assert "ReadingFrames.fileFrame(path, PASSAGES" in pane
+    assert "FILES_VIEW)" in pane
+    assert 'id="file-code"' in pane
+
+
+def test_all_files_notes_only_ledger_rows_and_findings_in_the_code():
+    notes = renderer("annotationsFor")
+
+    assert "C.ledger" in notes
+    assert "C.findings" in notes
+    assert "passage" not in notes
+
+
+def test_a_passage_number_in_all_files_links_to_the_tour():
+    number = SHELL.read_text().split("const passageNumberHtml = ")[1][:400]
+
+    assert "FILES_VIEW" in number
+    assert "addressOf('tour-' + PASSAGE_CHAPTER[p.id]" in number
 
 
 def test_a_segment_draws_its_rows_so_line_marks_work_unchanged():
@@ -203,7 +226,9 @@ def test_a_decision_and_an_abstraction_list_the_passages_that_show_them():
 def test_a_passage_is_marked_as_one_for_what_observes_the_tour():
     segment = renderer("segmentHtml")
 
-    assert '<div class="segment" id="passage-${esc(p.id)}"' in segment
+    assert (
+        '<div class="segment"${inTour ? ` id="passage-${esc(p.id)}"`' in segment
+    )
     assert 'data-passage="${esc(p.id)}"' in segment
     assert '<div class="margin-note">' in renderer("marginNoteHtml")
     assert "ctl('passage:' + p.id, 'passage'" in renderer("passageControl")

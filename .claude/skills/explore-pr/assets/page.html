@@ -279,6 +279,7 @@ kbd { border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4p
 .segment > .stop-head { padding-top: 14px; }
 .frame .code td.ln { width: 5ch; min-width: 5ch; }
 .segment[data-weight="supporting"] > .margin-note, .segment[data-weight="routine"] > .margin-note { gap: 6px; padding-block: 8px; }
+.frame[data-view="files"] .segment, .frame[data-view="files"] .interlude { grid-template-columns: minmax(13rem, 1fr) minmax(0, 3fr); column-gap: 14px; }
 .segment.current > .margin-note { box-shadow: -10px 0 0 -7px var(--accent); }
 .routine-run { display: grid; border-top: 1px solid var(--rule); }
 .routine-run > .segment { border-top: 0; }
@@ -331,7 +332,7 @@ kbd { border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4p
 .stop-risk .eyebrow { color: var(--bad); }
 .anno-item.k-focus { border-color: var(--accent); }
 .code { container-type: inline-size; }
-.code tr.point .anno-list { position: sticky; left: 60px; max-width: min(90ch, calc(100cqw - 76px)); }
+.code tr.point .anno-list, .frame .code tr.anno .anno-list { position: sticky; left: 60px; max-width: min(90ch, calc(100cqw - 76px)); }
 .ba { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; background: var(--panel); }
 .ba > div { padding: 12px 14px; border-bottom: 1px solid var(--rule); min-width: 0; }
 .ba > div:nth-child(odd) { border-right: 1px solid var(--rule); }
@@ -546,7 +547,7 @@ details[open] > summary { margin-bottom: 8px; }
 .fside { display: grid; gap: 8px; min-width: 0; align-content: start; border: 1px dashed var(--rule); border-radius: 8px; padding: 10px; }
 
 @media (max-width: 980px) {
-  .segment, .interlude, .sim-layout, .files-layout { grid-template-columns: minmax(0, 1fr); }
+  .segment, .interlude, .frame[data-view="files"] .segment, .frame[data-view="files"] .interlude, .sim-layout, .files-layout { grid-template-columns: minmax(0, 1fr); }
   .margin-note, .file-list, .nav-drawer { position: static; max-height: none; }
   .segment > .code, .interlude > .code { grid-column: 1; }
   .file-list { max-height: 420px; }
@@ -1362,7 +1363,7 @@ function refreshLineMarks(recorded) {
   });
   $$('tr.blk').forEach(link => link.remove());
   if (!Store.canWrite) return;
-  $$('tr.unread[data-lk]').filter(tr => !tr.closest('.segment')).filter(startsUnreadRun).forEach(first => first.insertAdjacentHTML('beforebegin', unreadRunLink(unreadRunFrom(first).length)));
+  $$('tr.unread[data-lk]').filter(tr => !tr.closest('.reading .segment')).filter(startsUnreadRun).forEach(first => first.insertAdjacentHTML('beforebegin', unreadRunLink(unreadRunFrom(first).length)));
 }
 function markRows(rows, marked) {
   const byPath = claimsByPath(recordedClaims());
@@ -2225,10 +2226,14 @@ function wideFigureHtml(p) {
   if (!p.figure || !spansTheRow(p.figure)) return '';
   return `<div class="row stop-head"><span class="stop-num">${p.number}</span><h3 style="flex:1">${esc(p.title)}</h3></div><div class="stop-figure">${figureHtml(p.figure)}</div>`;
 }
+const TOUR_VIEW = 'tour', FILES_VIEW = 'files';
+const passageNumberHtml = (p, view) => (view === FILES_VIEW
+  ? `<a class="stop-num" href="${addressOf('tour-' + PASSAGE_CHAPTER[p.id], 'passage-' + p.id)}" title="Read it in the tour">${p.number}</a>`
+  : `<span class="stop-num">${p.number}</span>`);
 function essentialNoteHtml(p) {
   const wide = p.figure && spansTheRow(p.figure);
   return `
-        ${wide ? '' : `<div class="row"><span class="stop-num">${p.number}</span><h3 style="flex:1">${esc(p.title)}</h3></div>`}
+        ${wide ? '' : `<div class="row">${passageNumberHtml(p, TOUR_VIEW)}<h3 style="flex:1">${esc(p.title)}</h3></div>`}
         ${p.figure && !wide ? figureHtml(p.figure, { compact: true }) : ''}
         ${passageStrip(p)}
         ${p.fit ? `<div class="fit"><div class="eyebrow">Role in the design</div><div class="md">${md(p.fit)}</div></div>` : ''}
@@ -2238,11 +2243,14 @@ function essentialNoteHtml(p) {
         ${(p.findings || []).length ? `<div class="row small">${p.findings.map(id => F[id] ? `${findingLink(id, id, ` title="${esc(F[id].summary)}"`)} ${sevChip(F[id].severity)}` : '').join(' ')}</div>` : ''}
         ${passageControl(p)}`;
 }
-function supportingNoteHtml(p) {
-  return `<div class="row"><span class="stop-num">${p.number}</span><span class="passage-line">${md(p.note, true)}</span></div>${passageStrip(p)}${passageControl(p, { compact: true })}`;
+function essentialFileNoteHtml(p) {
+  return `<div class="row">${passageNumberHtml(p, FILES_VIEW)}<h3 style="flex:1">${esc(p.title)}</h3></div>${p.fit ? `<div class="md small">${md(p.fit)}</div>` : ''}<div class="small">${passageLink(p.id, 'Read it in the tour')}</div>${passageControl(p, { compact: true })}`;
 }
-function routineNoteHtml(p) {
-  return `<div class="routine-line"><span class="stop-num">${p.number}</span><span class="eyebrow">Routine</span>${passageControl(p, { compact: true })}</div>`;
+function supportingNoteHtml(p, view) {
+  return `<div class="row">${passageNumberHtml(p, view)}<span class="passage-line">${md(p.note, true)}</span></div>${passageStrip(p)}${passageControl(p, { compact: true })}`;
+}
+function routineNoteHtml(p, view) {
+  return `<div class="routine-line">${passageNumberHtml(p, view)}<span class="eyebrow">Routine</span>${passageControl(p, { compact: true })}</div>`;
 }
 function routineRunHtml(run) {
   const passages = run.map(id => PASSAGE[id]);
@@ -2271,12 +2279,20 @@ function mountPassageExtras(scope = document) {
     if (extra && extra.mount && passage) extra.mount(element, passage, api());
   });
 }
-function marginNoteHtml(p, run) {
-  const note = p.weight === 'routine' ? routineNoteHtml(p) : p.weight === 'supporting' ? supportingNoteHtml(p) : essentialNoteHtml(p);
+function marginNoteHtml(p, run, view = TOUR_VIEW) {
+  const note = p.weight === 'routine' ? routineNoteHtml(p, view) : p.weight === 'supporting' ? supportingNoteHtml(p, view)
+    : view === FILES_VIEW ? essentialFileNoteHtml(p) : essentialNoteHtml(p);
   return `<div class="margin-note">${run ? routineRunHtml(run) : ''}${note}${passageExtrasHtml(p)}</div>`;
 }
-function segmentRowsHtml(path, rows, points = new Map(), key = 'n') {
-  return rows.map(r => rowHtml(r, points.has(r[key]), r.t ? lineAttrs(path, r) : '') + focusRow(points.get(r[key]))).join('');
+const NO_NOTES = { badges: {}, after: {} };
+const GUTTER = { ledger: 'L', finding: 'F' };
+function withNotes(html, r, notes) {
+  const kinds = r.n && notes.badges[r.n], after = r.n && notes.after[r.n];
+  const badged = kinds ? html.replace('</td><td class="mk">', `${[...kinds].map(k => `<span class="gut k-${k}">${GUTTER[k]}</span>`).join('')}</td><td class="mk">`) : html;
+  return badged + (after ? `<tr class="anno"><td colspan="4"><div class="anno-list">${after.map(it => `<div class="anno-item k-${it.k}"><div>${it.html}</div></div>`).join('')}</div></td></tr>` : '');
+}
+function segmentRowsHtml(path, rows, points = new Map(), key = 'n', notes = NO_NOTES) {
+  return rows.map(r => withNotes(rowHtml(r, points.has(r[key]), r.t ? lineAttrs(path, r) : ''), r, notes) + focusRow(points.get(r[key]))).join('');
 }
 const changedRowsIn = rows => rows.filter(r => r.t).length;
 function gapRowHtml(segment, rows) {
@@ -2289,46 +2305,59 @@ function gapRowHtml(segment, rows) {
   return `<tr class="gap"><td colspan="4"><button type="button" data-unfold="${unfold}">Show ${plural(span.length, changed ? 'line' : 'unchanged line')}${changed ? `, ${fmt(changed)} changed in no passage` : ''}</button></td></tr>`;
 }
 const interludeHtml = rowsHtml => `<div class="interlude"><div class="code"><table>${rowsHtml}</table></div></div>`;
-function segmentHtml(p, rows, run) {
-  const points = pointsByLine(p.focus), key = p.side === 'old' ? 'o' : 'n';
+function segmentHtml(p, rows, run, view = TOUR_VIEW, notes = NO_NOTES) {
+  const points = pointsByLine(p.focus), key = p.side === 'old' ? 'o' : 'n', inTour = view === TOUR_VIEW;
   const code = !rows ? `<div class="loading" style="padding:14px">Loading code…</div>`
-    : rows.length ? `<table>${segmentRowsHtml(p.file, rows, points, key)}</table>`
+    : rows.length ? `<table>${segmentRowsHtml(p.file, rows, points, key, notes)}</table>`
     : `<div style="padding:12px 14px" class="muted small">Lines ${p.start}–${p.end} are not in this file's diff.</div>`;
   return `
-    <div class="segment" id="passage-${esc(p.id)}" data-passage="${esc(p.id)}" data-weight="${esc(p.weight || 'essential')}">
-      ${wideFigureHtml(p)}
-      ${marginNoteHtml(p, run)}
+    <div class="segment"${inTour ? ` id="passage-${esc(p.id)}"` : ''} data-passage="${esc(p.id)}" data-weight="${esc(p.weight || 'essential')}">
+      ${inTour ? wideFigureHtml(p) : ''}
+      ${marginNoteHtml(p, run, view)}
       <div class="code">${code}</div>
     </div>`;
 }
 function routineRunsLed(passages) {
   return new Map(ReadingFrames.routineRuns(passages).filter(run => run.length > 1).map(run => [run[0], run]));
 }
-function frameSegmentsHtml(frame) {
+const OPENED_LINE_REACH = 12;
+function shownInFile(path, notes) {
+  const opened = pendingOpen && pendingOpen.path === path && pendingOpen.line ? pendingOpen : null, key = opened && opened.side === 'old' ? 'o' : 'n';
+  const nearOpened = r => !!opened && !!r[key] && Math.abs(r[key] - opened.line) <= OPENED_LINE_REACH;
+  return r => r.t === 1 || r.t === -1 || !!(r.n && (notes.badges[r.n] || notes.after[r.n])) || nearOpened(r);
+}
+function frameSegmentsHtml(frame, view = TOUR_VIEW) {
   const passages = frame.passages.map(id => PASSAGE[id]), rows = D ? rowsOf(frame.file) : null;
+  const inFiles = view === FILES_VIEW, notes = inFiles ? annotationsFor(frame.file) : NO_NOTES;
   const led = routineRunsLed(passages), runs = [...led.values()];
   const opensRun = id => led.get(id), closesRun = id => runs.some(run => run.length && run[run.length - 1] === id);
   const wrapped = (id, html) => `${opensRun(id) ? '<div class="routine-run">' : ''}${html}${closesRun(id) ? '</div>' : ''}`;
+  if (!rows && inFiles) return D ? `<div style="padding:12px 14px" class="muted small">The diff holds no lines of this file.</div>` : `<div class="loading" style="padding:14px">Loading code…</div>`;
   if (!rows) return passages.map(p => wrapped(p.id, segmentHtml(p, D ? [] : null, opensRun(p.id)))).join('');
   const ownerOf = key => ReadingFrames.passageAt(OWNERS, frame.file, key);
+  const options = inFiles ? { shown: shownInFile(frame.file, notes) } : {};
   let out = '', between = '';
-  ReadingFrames.segmentsOf(rows, passages, ownerOf).forEach(segment => {
+  ReadingFrames.segmentsOf(rows, passages, ownerOf, options).forEach(segment => {
     const span = rows.slice(segment.first, segment.last + 1);
     if (segment.kind !== 'passage') {
-      between += segment.kind === 'context' ? segmentRowsHtml(frame.file, span) : gapRowHtml(segment, rows);
+      between += segment.kind === 'context' ? segmentRowsHtml(frame.file, span, undefined, undefined, notes) : gapRowHtml(segment, rows);
       return;
     }
     if (between) out += interludeHtml(between);
     between = '';
-    out += wrapped(segment.id, segmentHtml(PASSAGE[segment.id], span, opensRun(segment.id)));
+    out += wrapped(segment.id, segmentHtml(PASSAGE[segment.id], span, opensRun(segment.id), view, notes));
   });
   return out + (between ? interludeHtml(between) : '');
 }
-function frameHtml(frame) {
+function tourFrameHeadHtml(frame) {
   const f = FILE[frame.file] || { add: 0, del: 0 }, first = PASSAGE[frame.passages[0]];
-  return `<section class="frame" data-frame-file="${esc(frame.file)}" data-part="${esc(frame.part)}"${D ? '' : ` data-pending-frame="${esc(JSON.stringify(frame))}"`}>
-    <div class="frame-head"><span class="path">${esc(frame.file)}</span><span class="chip c-${riskOf(f) === 'skim' ? 'suggestion' : riskOf(f)}">${riskOf(f)}</span><span class="tnum">+${fmt(f.add)} −${fmt(f.del)}</span><span class="cov" data-coverage-of="${esc(frame.file)}" title="Lines of this file read"><i></i></span><button class="loc" data-open="${esc(frame.file)}" data-line="${first.start}" data-side="${first.side || 'new'}">in All files</button>${frameExtrasHtml(frame)}</div>
-    ${frameSegmentsHtml(frame)}
+  return `<span class="path">${esc(frame.file)}</span><span class="chip c-${riskOf(f) === 'skim' ? 'suggestion' : riskOf(f)}">${riskOf(f)}</span><span class="tnum">+${fmt(f.add)} −${fmt(f.del)}</span><span class="cov" data-coverage-of="${esc(frame.file)}" title="Lines of this file read"><i></i></span><button class="loc" data-open="${esc(frame.file)}" data-line="${first.start}" data-side="${first.side || 'new'}">in All files</button>`;
+}
+function frameHtml(frame, view = TOUR_VIEW) {
+  const inTour = view === TOUR_VIEW, pending = inTour && !D ? ` data-pending-frame="${esc(JSON.stringify(frame))}"` : '';
+  return `<section class="frame" data-frame-file="${esc(frame.file)}" data-part="${esc(frame.part || '')}" data-view="${view}"${pending}>
+    <div class="frame-head">${inTour ? tourFrameHeadHtml(frame) : `<span class="path">${esc(frame.file)}</span>`}${frameExtrasHtml(frame)}</div>
+    ${frameSegmentsHtml(frame, view)}
   </section>`;
 }
 function readingHtml(ch) {
@@ -2634,6 +2663,7 @@ const facetUi = route => [
   ['risk', 'Risk', () => RISKS.map(([risk]) => [risk, risk])],
   ['change', 'Change', () => [['added', 'added'], ['modified', 'modified'], ['deleted', 'deleted'], ...(route === 'commits' ? [['renamed', 'renamed']] : []), ['binary', 'binary']]],
   ['chapter', 'Chapter', () => C.chapters.map(c => [c.id, c.title])],
+  ['weight', 'Weight', () => [...WEIGHT_ORDER, 'none'].map(weight => [weight, weight === 'none' ? 'in no passage' : weight])],
   ['mentions', 'Mentioned in', () => [['passage', 'a passage'], ['ledger', 'a ledger row'], ['finding', 'a finding']]],
   ...(route === 'files' ? [['commit', 'Commit', () => C.commits.filter(c => !c.merge).map(c => [c.sha, `${shortSha(c.sha)} ${c.subject}`])]] : []),
 ];
@@ -2642,12 +2672,20 @@ const STILL_TO_READ = ['unread', 'partial'];
 let factsMemo = { at: -1, facts: null };
 function pathFacts() {
   if (factsMemo.at === COMMITS.length) return factsMemo.facts;
-  const mentions = {}, readingOrder = {}, commits = {}, firstCommit = {};
+  const mentions = {}, readingOrder = {}, commits = {}, firstCommit = {}, weights = {}, chapters = {}, chapterEnds = {};
   const mention = (path, kind) => { if (path) (mentions[path] = mentions[path] || new Set()).add(kind); };
-  C.chapters.forEach((ch, i) => (ch.passages || []).forEach((p, j) => {
-    mention(p.file, 'passage');
-    if (readingOrder[p.file] == null) readingOrder[p.file] = i * 10000 + j;
-  }));
+  const gather = (byPath, path, value) => (byPath[path] = byPath[path] || new Set()).add(value);
+  let ordinal = 0;
+  C.chapters.forEach(ch => {
+    (ch.passages || []).forEach(p => {
+      mention(p.file, 'passage');
+      gather(weights, p.file, p.weight || 'essential');
+      gather(chapters, p.file, ch.id);
+      if (readingOrder[p.file] == null) readingOrder[p.file] = ordinal;
+      ordinal++;
+    });
+    chapterEnds[ch.id] = ordinal - 0.5;
+  });
   C.ledger.forEach(l => mention(l.file, 'ledger'));
   C.findings.forEach(f => mention(f.file, 'finding'));
   COMMITS.forEach(c => (c.files || []).forEach(f => {
@@ -2655,9 +2693,11 @@ function pathFacts() {
     (commits[f.headPath] = commits[f.headPath] || []).push(c.sha);
     if (firstCommit[f.headPath] == null) firstCommit[f.headPath] = commitIndex(c.sha);
   }));
-  const chapterAt = Object.fromEntries(C.chapters.map((c, i) => [c.id, i]));
-  C.files.forEach(f => { if (readingOrder[f.path] == null && f.chapter in chapterAt) readingOrder[f.path] = chapterAt[f.chapter] * 10000 + 9999; });
-  factsMemo = { at: COMMITS.length, facts: { mentions, readingOrder, commits, firstCommit } };
+  C.files.forEach(f => {
+    if (readingOrder[f.path] == null && f.chapter in chapterEnds) readingOrder[f.path] = chapterEnds[f.chapter];
+    if (!chapters[f.path] && CH[f.chapter]) gather(chapters, f.path, f.chapter);
+  });
+  factsMemo = { at: COMMITS.length, facts: { mentions, readingOrder, commits, firstCommit, weights, chapters } };
   return factsMemo.facts;
 }
 const coverageFacts = cov => (cov ? { changed: cov.changed, read: cov.read, state: cov.state } : { changed: 0, read: 0, state: 'unread' });
@@ -2669,11 +2709,11 @@ function memoised(route, build) {
   return entriesMemo[route].entries;
 }
 const fileEntries = () => memoised('files', recorded => {
-  const { mentions, readingOrder, commits, firstCommit } = pathFacts();
+  const { mentions, readingOrder, commits, firstCommit, weights, chapters } = pathFacts();
   return C.files.map(f => {
     const d = D && D[f.path];
     return {
-      key: f.path, path: f.path, layer: f.layer, risk: f.risk, chapter: f.chapter || '',
+      key: f.path, path: f.path, layer: f.layer, risk: f.risk, chapters: [...(chapters[f.path] || [])], weights: [...(weights[f.path] || [])],
       readingOrder: readingOrder[f.path] ?? null, firstCommit: firstCommit[f.path] ?? null,
       changes: [f.status || (d && d.status) || 'modified', ...(d && d.binary ? ['binary'] : [])],
       add: f.add, del: f.del, coverage: coverageFacts(coverageOf(f.path, recorded)),
@@ -2685,11 +2725,11 @@ const fileEntries = () => memoised('files', recorded => {
 const COMMIT_CHANGE = { removed: 'deleted' };
 const commitFilePath = file => file.headPath || file.path;
 const commitEntries = () => memoised('commits', recorded => {
-  const { mentions, readingOrder } = pathFacts();
+  const { mentions, readingOrder, weights, chapters } = pathFacts();
   return COMMITS.filter(c => !c.merge).flatMap(c => (c.files || []).map(file => {
     const path = commitFilePath(file), f = FILE[path] || {};
     return {
-      key: `${c.sha}:${path}`, sha: c.sha, path, layer: f.layer || '', risk: f.risk, chapter: f.chapter || '',
+      key: `${c.sha}:${path}`, sha: c.sha, path, layer: f.layer || '', risk: f.risk, chapters: [...(chapters[path] || [])], weights: [...(weights[path] || [])],
       readingOrder: readingOrder[path] ?? null, firstCommit: commitIndex(c.sha),
       changes: [COMMIT_CHANGE[file.status] || file.status || 'modified', ...(file.binary ? ['binary'] : [])],
       add: file.add, del: file.del, coverage: coverageFacts(ReviewCoverage.commitProgress({ ...c, files: [file] }, recorded)),
@@ -2988,55 +3028,31 @@ function vFiles() {
   if (!selectedFile || !FILE[selectedFile]) selectedFile = (C.files.find(f => f.risk === 'high') || C.files[0]).path;
   revealInNavigator(selectedFile, 'files');
   return `<div class="view-head"><div class="eyebrow">All files</div><h1>Every file, with the review overlaid</h1>
-    <p class="lede">The files sit in a tree by directory: group them another way, sort them, or narrow them by progress, verdict, role, risk, chapter or commit. The bar beside each file or folder is how much of its change you have read: a passage, ledger row or file you give a verdict counts its lines as read, and in the code an amber edge marks each changed line still to read, and a green edge, a tick and faded text each line already read. Click a line number to mark that line read, shift-click to mark a range, or mark a run of unread lines from the link above it. Press <kbd>?</kbd> for keyboard shortcuts. Badges mark passages (<span class="gut">P</span>), ledger rows (<span class="gut k-ledger">L</span>) and prior findings (<span class="gut k-finding">F</span>). Long unchanged runs are folded.</p></div>
+    <p class="lede">The files sit in a tree by directory: group them another way, sort them, or narrow them by progress, verdict, role, risk, chapter, passage weight or commit; sort them by reading order to follow the tour. The bar beside each file or folder is how much of its change you have read: a passage, ledger row or file you give a verdict counts its lines as read, and in the code an amber edge marks each changed line still to read, and a green edge, a tick and faded text each line already read. Click a line number to mark that line read, shift-click to mark a range, or mark a run of unread lines from the link above it. Press <kbd>?</kbd> for keyboard shortcuts. Each passage of the file sits beside its lines, with its reading number, which opens it in the tour, and its control: a verdict given here is the one the tour shows. Badges mark ledger rows (<span class="gut k-ledger">L</span>) and prior findings (<span class="gut k-finding">F</span>). Long unchanged runs are folded.</p></div>
     <div class="files-layout"${navWidthStyle()}>${navigatorHtml('files')}
     <div class="stack" id="file-pane">${filePane(selectedFile)}</div></div>`;
 }
 function annotationsFor(path) {
-  const a = {};
-  const add = (line, item) => { if (!line) return; (a[line] = a[line] || []).push(item); };
-  C.chapters.forEach((ch, i) => (ch.passages || []).forEach((p, j) => { if (p.file === path && (p.side || 'new') === 'new') add(p.end, { k: 'passage', html: `<b>${i + 1}.${j + 1} ${esc(p.title)}</b> ${passageLink(p.id, 'in tour')}<div class="md">${md(p.why)}</div>`, at: p.start }); }));
-  C.ledger.forEach(l => { if (l.file === path) add(l.line, { k: 'ledger', html: `<b>${esc(l.id)} · ${esc(l.op)}</b> ${md(l.subject, true)} ${ledgerLink(l.id, 'in ledger')}`, at: l.line }); });
-  C.findings.forEach(f => { if (f.file === path && f.start) add(f.end || f.start, { k: 'finding', html: `<b>${f.id}</b> ${sevChip(f.severity)} ${md(f.summary, true)} ${findingLink(f.id, 'in findings')}`, at: f.start }); });
-  return a;
+  const notes = { badges: {}, after: {} };
+  const add = (line, at, item) => {
+    if (!line) return;
+    (notes.after[line] = notes.after[line] || []).push(item);
+    (notes.badges[at] = notes.badges[at] || new Set()).add(item.k);
+  };
+  C.ledger.forEach(l => { if (l.file === path) add(l.line, l.line, { k: 'ledger', html: `<b>${esc(l.id)} · ${esc(l.op)}</b> ${md(l.subject, true)} ${ledgerLink(l.id, 'in ledger')}` }); });
+  C.findings.forEach(f => { if (f.file === path && f.start) add(f.end || f.start, f.start, { k: 'finding', html: `<b>${f.id}</b> ${sevChip(f.severity)} ${md(f.summary, true)} ${findingLink(f.id, 'in findings')}` }); });
+  return notes;
 }
 function filePane(path) {
   const f = FILE[path];
   if (!f) return '';
-  const rows = rowsOf(path);
-  const ann = annotationsFor(path);
-  const marks = {};
-  Object.values(ann).flat().forEach(it => { (marks[it.at] = marks[it.at] || new Set()).add(it.k); });
-  let body = '';
-  if (!rows) body = `<div class="loading" style="padding:14px">Loading code…</div>`;
-  else {
-    const keep = new Set();
-    const CTX = 4;
-    rows.forEach((r, i) => { if (r.gap || r.t !== 0 || (r.n && (ann[r.n] || marks[r.n]))) for (let k = i - CTX; k <= i + CTX; k++) keep.add(k); });
-    if (pendingOpen && pendingOpen.line) { const key = pendingOpen.side === 'old' ? 'o' : 'n'; rows.forEach((r, i) => { if (r[key] && Math.abs(r[key] - pendingOpen.line) <= 12) keep.add(i); }); }
-    let out = '', i = 0;
-    const allNew = f.status === 'added';
-    while (i < rows.length) {
-      if (!allNew && !keep.has(i) && !rows[i].gap) {
-        let j = i; while (j < rows.length && !keep.has(j) && !rows[j].gap) j++;
-        if (j - i > 3) { out += `<tr class="gap"><td colspan="4"><button type="button" data-unfold="${i}-${j}">Show ${j - i} unchanged lines</button></td></tr>`; i = j; continue; }
-      }
-      const r = rows[i];
-      let h = rowHtml(r, false, r.t ? lineAttrs(path, r) : '');
-      if (r.n && marks[r.n]) h = h.replace('</td><td class="mk">', `${[...marks[r.n]].map(k => `<span class="gut k-${k}">${k === 'passage' ? 'P' : k === 'ledger' ? 'L' : 'F'}</span>`).join('')}</td><td class="mk">`);
-      out += h;
-      if (r.n && ann[r.n]) out += `<tr class="anno"><td colspan="4"><div class="anno-list">${ann[r.n].map(it => `<div class="anno-item k-${it.k}">${it.html}</div>`).join('')}</div></td></tr>`;
-      i++;
-    }
-    body = `<table>${out}</table>`;
-  }
   return `<div class="panel stack"><div class="row"><span class="mono" style="font-weight:600;overflow-wrap:anywhere;min-width:0">${esc(path)}</span><span class="chip c-${riskOf(f) === 'skim' ? 'suggestion' : riskOf(f)}">${riskOf(f)}</span><span class="tnum small">+${fmt(f.add)} −${fmt(f.del)}</span>${f.status === 'added' ? '<span class="chip plain c-info">new file</span>' : ''}</div>
     <div class="md">${md(f.summary)}</div>
     <div class="row small">${CH[f.chapter] ? `<span class="muted">Chapter</span> <a href="#tour-${f.chapter}">${esc(CH[f.chapter].title)}</a>` : ''}${ghAnchor(path)}</div>
     ${commitsTouching(path)}
     <div class="row small"><span data-coverage-summary="${esc(path)}"></span><button type="button" class="loc act" data-next-unread title="Jump to the next line still to read (n)">Next unread</button><kbd>n</kbd><span class="read-key"><span><i class="k-unread"></i>still to read</span><span><i class="k-read"></i>read</span></span></div>
     ${ctl('file:' + path, 'file', { label: `File ${path}`, where: path })}</div>
-    <div class="code tall" id="file-code" data-path="${esc(path)}"><div class="code-head"><span class="path">${esc(path)}</span></div>${body}</div>`;
+    <div id="file-code" data-path="${esc(path)}">${frameHtml(ReadingFrames.fileFrame(path, PASSAGES, rowsOf(path) || []), FILES_VIEW)}</div>`;
 }
 function afterNavigator() {
   const fq = $('#fq');
@@ -3047,6 +3063,7 @@ function afterNavigator() {
 }
 after.files = () => {
   afterNavigator();
+  mountPassageExtras($('#file-pane'));
   if (pendingOpen && pendingOpen.line) {
     const key = pendingOpen.side === 'old' ? 'o' : 'n';
     const tr = $(`#file-code tr[data-${key}="${pendingOpen.line}"]`);
@@ -3076,6 +3093,7 @@ function showFile(path) {
   markCurrentRows();
   placeChunkCursor(null);
   $('#file-pane').innerHTML = filePane(path);
+  mountPassageExtras($('#file-pane'));
   refreshControls();
   closeDrawerWhenNarrow();
   bringBelowTopBar($('#file-pane'));

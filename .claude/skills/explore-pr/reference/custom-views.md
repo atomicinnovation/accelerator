@@ -70,7 +70,7 @@ view looks and behaves like the rest of the page:
 `ExplorePR.registerKind(name, { label, opts: [[value, label, tone]] })` adds a
 review-control vocabulary (tones: `ok`, `warn`, `bad`, `info`, `none`).
 
-`ExplorePR.registerPassageExtra({ id, render(passage, api), mount?(element, passage, api) })` draws below the control in every passage's margin note, and `ExplorePR.registerFrameExtra({ id, render(frame, api) })` in the head of every frame. `render` returns HTML, or nothing to draw nothing; `mount` binds events once the note is in the page. In the tour a frame is `<section class="frame" data-frame-file>`, a passage's segment `<div class="segment" data-passage>` holding `.margin-note` and `.code`, a fold `tr.gap button[data-unfold]`, and lines read in another frame `tr.gap[data-elsewhere]`.
+`ExplorePR.registerPassageExtra({ id, render(passage, api), mount?(element, passage, api) })` draws below the control in every passage's margin note, and `ExplorePR.registerFrameExtra({ id, render(frame, api) })` in the head of every frame, in the tour and in All files alike. A frame of All files is the whole file: its `passages` are every passage of the file in file order, its `part` is `null`, and its `data-view` is `files`. `render` returns HTML, or nothing to draw nothing; `mount` binds events once the note is in the page. In the tour a frame is `<section class="frame" data-frame-file>`, a passage's segment `<div class="segment" data-passage>` holding `.margin-note` and `.code`, a fold `tr.gap button[data-unfold]`, and lines read in another frame `tr.gap[data-elsewhere]`.
 
 Use the page's CSS classes: `view-head`, `eyebrow`, `lede`, `panel`,
 `section`, `stack`, `row`, `grid-2`, `chip c-ok|c-warn|c-bad|c-info`, `btn`,

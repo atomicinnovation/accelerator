@@ -277,11 +277,13 @@ const COMMITS_PROBE = `(async () => {
   const marked = [...document.querySelectorAll('#file-code tr[data-lk]')];
   const middle = marked.find((tr, i) => tr.classList.contains('unread') && marked[i - 1]?.classList.contains('unread') && marked[i + 1]?.classList.contains('unread') && tr.previousElementSibling === marked[i - 1] && tr.nextElementSibling === marked[i + 1]);
   if (middle) { middle.querySelector('td.ln').click(); await settle(); }
-  const rows = [...document.querySelectorAll('#file-code tr')];
-  const unreadRun = i => rows[i].matches('tr.unread[data-lk]');
-  const runStarts = rows.map((_, i) => i).filter(i => unreadRun(i) && !(i > 0 && (unreadRun(i - 1) || rows[i - 1].matches('tr.anno') && i > 1 && unreadRun(i - 2))));
-  const linkAboveEachUnreadRun = !runnable ? null : !!middle && runStarts.every(i => rows[i - 1] && rows[i - 1].matches('tr.blk'))
-    && document.querySelectorAll('#file-code tr.blk').length === runStarts.length;
+  const runStartsIn = table => {
+    const rows = [...table.rows], unreadRun = i => rows[i].matches('tr.unread[data-lk]');
+    return rows.map((_, i) => i).filter(i => unreadRun(i) && !(i > 0 && (unreadRun(i - 1) || rows[i - 1].matches('tr.anno') && i > 1 && unreadRun(i - 2)))).map(i => rows[i - 1]);
+  };
+  const above = [...document.querySelectorAll('#file-code table')].flatMap(runStartsIn);
+  const linkAboveEachUnreadRun = !runnable ? null : !!middle && above.every(row => row && row.matches('tr.blk'))
+    && document.querySelectorAll('#file-code tr.blk').length === above.length;
   document.querySelectorAll('tr.flash').forEach(tr => tr.classList.remove('flash'));
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true }));
   await new Promise(r => setTimeout(r, 50));
@@ -474,6 +476,56 @@ const FRAMES_PROBE = `(async () => {
     result.unfoldsOpening = !!frame.querySelector('tr[data-n="1"]');
     break;
   }
+  return result;
+})()`;
+
+const FILES_PLAN_PROBE = `(async () => {
+  const api = window.ExplorePR.api;
+  const settle = (ms = 400) => new Promise(resolve => setTimeout(resolve, ms));
+  const passages = api.passages();
+  if (!passages.some(p => p.owns)) return { skipped: 'no passage owns its lines' };
+  const choose = (pref, value) => { const select = document.querySelector('[data-nav-pref="' + pref + '"]'); select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); };
+  const chapterOf = id => api.content.chapters.find(c => (c.passages || []).some(p => p.id === id));
+  const misdrawn = [], misnumbered = [], mislinked = [], drawnTwice = [];
+  location.hash = 'files'; await settle();
+  for (const file of api.content.files) {
+    const expected = passages.filter(p => p.file === file.path).map(p => p.id).sort();
+    api.openFile(file.path, null, 'new'); await settle();
+    const segments = [...document.querySelectorAll('#file-code .segment[data-passage]')];
+    const drawn = segments.map(segment => segment.dataset.passage).sort();
+    if (JSON.stringify(drawn) !== JSON.stringify(expected)) misdrawn.push(file.path + ': ' + drawn.join(' ') + ' for ' + expected.join(' '));
+    segments.forEach(segment => {
+      const p = passages.find(each => each.id === segment.dataset.passage), number = segment.querySelector('.margin-note .stop-num');
+      if (!number || number.textContent.trim() !== String(p.number)) misnumbered.push(p.id);
+      const tour = '#tour-' + chapterOf(p.id).id + '/passage-' + p.id;
+      if (!number || number.getAttribute('href') !== tour) mislinked.push(p.id + ' ' + (number && number.getAttribute('href')));
+    });
+    const keys = [...document.querySelectorAll('#file-code tr[data-lk]')].map(row => row.dataset.lk);
+    keys.filter((key, i) => keys.indexOf(key) !== i).forEach(key => drawnTwice.push(file.path + ' ' + key));
+  }
+  const result = { misdrawn, misnumbered, mislinked, drawnTwice };
+  const read = passages.find(p => p.owns && p.owns.length);
+  const target = 'passage:' + read.id;
+  api.openFile(read.file, null, 'new'); await settle();
+  const button = document.querySelector('#file-code .ctl[data-ctl="' + CSS.escape(target) + '"] button[data-v="ok"]');
+  if (button) { button.click(); await settle(); }
+  location.hash = 'tour-' + chapterOf(read.id).id; await settle();
+  const inTour = document.querySelector('#main .segment[data-passage="' + CSS.escape(read.id) + '"] .ctl[data-ctl="' + CSS.escape(target) + '"] button[data-v="ok"]');
+  result.readShowsInTour = !!button && api.store.get(target).status === 'ok' && !!inTour && inTour.getAttribute('aria-pressed') === 'true';
+  api.store.put(target, 'passage', { status: '' }, {});
+  location.hash = 'files'; await settle();
+  choose('groupBy', 'none'); choose('sortBy', 'reading'); await settle();
+  const firstShown = document.querySelector('#nav-tree .nav-file');
+  result.readingOrderFirst = !!firstShown && firstShown.dataset.file === passages[0].file;
+  const weight = passages.find(p => p.weight === 'routine') ? 'routine' : passages[0].weight || 'essential';
+  const facet = document.querySelector('#nav-facets [data-facet="weight"]');
+  const box = facet && facet.querySelector('[data-facet-value="' + weight + '"]');
+  if (box) { box.checked = true; box.dispatchEvent(new Event('change', { bubbles: true })); await settle(); }
+  const holding = new Set(passages.filter(p => (p.weight || 'essential') === weight).map(p => p.file));
+  const shown = [...document.querySelectorAll('#nav-tree .nav-file')].map(row => row.dataset.file);
+  result.weightNarrows = !!box && shown.length === holding.size && shown.every(path => holding.has(path));
+  document.querySelector('[data-clear-facets]').click();
+  choose('groupBy', 'tree'); choose('sortBy', 'path'); await settle();
   return result;
 })()`;
 
@@ -1727,6 +1779,7 @@ async function main() {
     report.coverage = await cdp.evaluate(COVERAGE_PROBE);
     report.placement = await cdp.evaluate(PLACEMENT_PROBE);
     report.frames = await cdp.evaluate(FRAMES_PROBE);
+    report.filesPlan = await cdp.evaluate(FILES_PLAN_PROBE);
     report.commits = await cdp.evaluate(COMMITS_PROBE);
     report.unfold = await cdp.evaluate(UNFOLD_PROBE);
     report.navigator = await cdp.evaluate(NAVIGATOR_PROBE);
@@ -1794,6 +1847,9 @@ async function main() {
   const frames = report.frames || {};
   const framesHold = ['unplaced', 'drawnTwice', 'elsewhereWrong', 'noteless', 'frameless'].every(list => (frames[list] || ['not checked']).length === 0)
     && ['jMoves', 'kReturns', 'rReads', 'readInFiles', 'runIsOneBlock', 'runReadInOneGesture', 'unfoldsOpening'].every(check => frames[check] !== false);
+  const filesPlan = report.filesPlan || {};
+  const filesPlanHolds = !!filesPlan.skipped || (['misdrawn', 'misnumbered', 'mislinked', 'drawnTwice'].every(list => (filesPlan[list] || ['not checked']).length === 0)
+    && ['readShowsInTour', 'readingOrderFirst', 'weightNarrows'].every(check => filesPlan[check] === true));
   const phoneFrames = report.phoneFrames || {};
   const phoneFramesHold = ['notesBelowCode', 'sideways'].every(list => (phoneFrames[list] || ['not checked']).length === 0);
   const commits = report.commits || {};
@@ -1863,7 +1919,7 @@ async function main() {
   const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode', 'needlessScrolls'].every(list => (layout[list] || ['not checked']).length === 0);
   const phone = report.phone || {};
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
-  report.ok = framesHold && phoneFramesHold && placementHolds && passagesHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = framesHold && filesPlanHolds && phoneFramesHold && placementHolds && passagesHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;
