@@ -31,10 +31,17 @@
     return [...byKey.values()];
   }
 
+  function logStanding(decision, log) {
+    if (!log) return null;
+    if (!decision.logged) return 'unlogged';
+    return decision.logCheck || 'unchecked';
+  }
+
   function of(content) {
     const design = content.design || {};
+    const declared = [...(design.decisions || []).map(item => ({ item, chapter: null })), ...fromChapters(content, 'decisions')];
     return {
-      decisions: [...(design.decisions || []).map(item => ({ item, chapter: null })), ...fromChapters(content, 'decisions')],
+      decisions: declared.map(entry => ({ ...entry, log: logStanding(entry.item, content.decisionLog) })),
       abstractions: content.keyAbstractions || [],
       invariants: fromChapters(content, 'invariants'),
       risks: fromChapters(content, 'risks'),
