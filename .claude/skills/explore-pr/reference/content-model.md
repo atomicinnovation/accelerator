@@ -797,6 +797,20 @@ permission makes the page read-only.
 Opened as a file, they live in the browser's local storage under
 `explore-pr:<repo>#<number>`.
 
+**Activity.** Hosted, the page records for its owner alone what is opened
+and for how long, in the `activity` collection: one document per visit
+(`<visit>`, then `<visit>-2` … as one fills), holding
+`{ visit, head, spans: [{ route, item, from, activeMs }] }`. Opened as a
+file, it keeps the same under `explore-pr:<repo>#<number>:activity`.
+
+- Only time while the page is visible and in use counts, and glances under
+  five seconds are dropped.
+- The page writes when a span ends, at most every thirty seconds, and when
+  it is hidden.
+- It stops at a thousand documents, or when the store refuses for any
+  reason but a busy moment.
+- It shows none of this. `scripts/profile_review.js` reports it.
+
 ### Lines read
 
 Which changed lines the reviewer has read is derived from those records, never
