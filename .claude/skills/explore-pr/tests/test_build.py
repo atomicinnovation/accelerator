@@ -245,6 +245,16 @@ def test_both_layouts_carry_the_stop_evidence_model(tmp_path, script):
         assert html.index("StopEvidence") < html.index("window.APP")
 
 
+def test_both_layouts_carry_the_review_pace_model(tmp_path, script):
+    build = script("build")
+
+    page = build.standalone(PAGE, {}, {}, [], {}, "t")
+    build.hosted(PAGE, tmp_path, {}, {}, [], "t")
+
+    for html in (page, (tmp_path / "index.html").read_text()):
+        assert html.index("ReviewPace") < html.index("window.APP")
+
+
 PAGE_MODEL_SUITES = (
     "review-sections",
     "catalogue",
