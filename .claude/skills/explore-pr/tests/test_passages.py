@@ -100,7 +100,16 @@ def test_a_chapter_of_stops_is_read_as_essential_passages_with_the_same_ids(
     model, _ = assemble(tmp_path, script, [chapter(stops=[STOP])])
 
     [read] = model["chapters"]
-    assert read["passages"] == [dict(STOP, weight="essential")]
+    assert read["passages"] == [
+        dict(
+            STOP,
+            weight="essential",
+            number="1.1",
+            chapter="c",
+            part="production",
+            owns=["new:1-5"],
+        )
+    ]
     assert "stops" not in read
 
 
