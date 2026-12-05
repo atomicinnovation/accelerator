@@ -773,18 +773,52 @@ Finally it restores the snapshot.
 
 #### Automated Verification
 
-- [ ] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests` passes, including `test_both_layouts_carry_the_review_pace_model`
-- [ ] `node --test .claude/skills/explore-pr/tests/*.test.js` passes
-- [ ] `uvx ruff format --check` and `uvx ruff check` on `.claude/skills/explore-pr` report nothing new
-- [ ] `python3 .claude/skills/explore-pr/scripts/build.py .accelerator/tmp/explore-pr-258` exits 0
-- [ ] `node .claude/skills/explore-pr/scripts/smoke.js .accelerator/tmp/explore-pr-258/explore-pr-258.html` reports `"ok": true` with `report.pace` passing
-- [ ] `mise run` exits 0
+- [x] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests` passes, including `test_both_layouts_carry_the_review_pace_model`
+- [x] `node --test .claude/skills/explore-pr/tests/*.test.js` passes
+- [x] `uvx ruff format --check` and `uvx ruff check` on `.claude/skills/explore-pr` report nothing new
+- [x] `python3 .claude/skills/explore-pr/scripts/build.py .accelerator/tmp/explore-pr-258` exits 0
+- [x] `node .claude/skills/explore-pr/scripts/smoke.js .accelerator/tmp/explore-pr-258/explore-pr-258.html` reports `"ok": true` with `report.pace` passing
+- [ ] `mise run` exits 0 — not run in this phase; the coordinator runs the
+  full default task once per plan (`mise run check` exits 0)
 
 #### Manual Verification
 
-- [ ] With #258's real records pasted into local storage (or via the hosted deck), **Where you are** shows a believable pace for Production Rust and "not enough yet" for the layers barely touched
-- [ ] The attention map's sentence names which layers use your pace, and its hours left fall as lines are marked
-- [ ] "Copy records as JSON" on a standalone deck produces a file the profiler reads
+- [x] With #258's real records pasted into local storage (or via the hosted deck), **Where you are** shows a believable pace for Production Rust and "not enough yet" for the layers barely touched
+  — checked with #250's records in #250's deck, as #258's live only in its
+  hosted store: 5 h 24 min over 8 sittings, Production code and prompts at
+  360 lines an hour, "not enough yet" for the other three layers, 8,827
+  lines confirmed in bulk
+- [x] The attention map's sentence names which layers use your pace, and its hours left fall as lines are marked
+  — 8.42 h fell to 8.40 h on marking 20 lines
+- [x] "Copy records as JSON" on a standalone deck produces a file the profiler reads
+  — 264 records, the baseline's figures plus the one mark made in the check
+
+### Implementation notes
+
+- `ReviewPace.describe(profiled, pace, layers)` also returns `pacedLayers`
+  and `plannedLayers`, the labels with and without a pace, or `null`. Both
+  **Where you are** and the attention map's sentence use them. Labels are
+  joined by commas alone, because labels such as "Docs and records" hold an
+  "and". A pace shows to the nearest ten lines an hour; with nothing
+  recorded, the time so far reads "nothing recorded yet".
+- `ReviewPace.duration(ms)` is shared with the profiler, and drops "0 min"
+  from whole hours ("2 h"). The #250 golden files are unchanged.
+- **Deviation:** a record with no `status` now reads nothing. Notes alone
+  and verdicts taken back carry `claimed` lines, and the page's coverage
+  already ignores them. No #250 record is affected.
+- The page memoises the pace on `Store.version` and the commit count, as
+  `recordedClaims` is, since coverage, and so hours left, moves with both.
+  The page's layer lookup is `layerOfPath`.
+- The time left names "at the planning rates" while no layer has a pace,
+  and "at your pace" once one has. The attention map keeps its full pass at
+  the planning rates, then gives the time left in
+  `[data-time-left-on-map]`, which `refreshMap` redraws.
+- `render` now redraws the meters, so `api.rerender()` refreshes the Files
+  meter's time left.
+- `PACE_PROBE` swaps `store.docs` for its records, choosing the largest
+  three non-overlapping stops in one layer and two files apart from them,
+  then restores the snapshot.
+- The bare `mise run` was not run, by the coordinator's instruction.
 
 ---
 
