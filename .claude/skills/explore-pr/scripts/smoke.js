@@ -1208,6 +1208,47 @@ const PACE_PROBE = `(async () => {
   }
 })()`;
 
+const PATH_TIMES_PROBE = `(async () => {
+  const api = window.ExplorePR.api, store = api.store, pace = window.ReviewPace;
+  const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
+  const paths = api.content.overview.paths || [];
+  if (!paths.length) return { skipped: 'no ways through' };
+  const chips = () => [...document.querySelectorAll('[data-path-time]')].map(chip => chip.textContent);
+  const LINES_PER_HOUR = 2400, LINES_A_MARK = 200;
+  const saving = (size, layer) => (size.lines || []).filter(each => each.layer === layer)
+    .reduce((minutes, each) => minutes + 60 * each.n * (1 / (pace.PLANNING_RATES[each.risk] || pace.PLANNING_RATES.skim) - 1 / LINES_PER_HOUR), 0);
+  const candidates = paths.flatMap((p, i) => (p.size ? (p.size.lines || []).map(each => ({ i, layer: each.layer, saves: saving(p.size, each.layer) })) : []))
+    .filter(each => api.content.files.some(f => f.layer === each.layer))
+    .sort((a, b) => b.saves - a.saves);
+  const chosen = candidates[0];
+  location.hash = 'overview'; await settle(700);
+  const before = chips();
+  const everyPathTimed = before.length === paths.length && before.every(text => /^about \\d/.test(text));
+  if (!chosen || chosen.saves < 2) return { everyPathTimed, skipped: 'no path whose code a faster pace would shorten' };
+  const file = api.content.files.find(f => f.layer === chosen.layer);
+  const minutesAgo = minutes => new Date(Date.now() - minutes * 60000).toISOString();
+  const minutesAMark = 60 * LINES_A_MARK / LINES_PER_HOUR;
+  const marks = [0, 1, 2, 3].map(n => ({ target: 'lines:' + file.path, kind: 'lines', status: 'ok', note: '',
+    lines: ['new:' + (n * LINES_A_MARK + 1) + '-' + ((n + 1) * LINES_A_MARK)], updatedAt: minutesAgo((3 - n) * minutesAMark) }));
+  const snapshot = new Map(store.docs);
+  try {
+    store.docs = new Map(marks.map((record, n) => [record.target + '#' + n, record]));
+    store.version++;
+    api.rerender(); await settle();
+    const after = chips();
+    const measured = api.pace().pace[chosen.layer];
+    const expected = pace.pathTimeText(pace.pathMinutes(paths[chosen.i].size, api.pace().pace));
+    return {
+      everyPathTimed: everyPathTimed && after.every(text => /^about \\d/.test(text)),
+      layer: chosen.layer, measured, before: before[chosen.i], after: after[chosen.i],
+      shortened: after[chosen.i] === expected && after[chosen.i] !== before[chosen.i]
+        && pace.pathMinutes(paths[chosen.i].size, api.pace().pace) < pace.pathMinutes(paths[chosen.i].size, {}),
+    };
+  } finally {
+    store.docs = snapshot; store.version++; api.rerender(); await settle();
+  }
+})()`;
+
 const COMMIT_PROGRESS_PROBE = `(async () => {
   const api = window.ExplorePR.api;
   const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
@@ -1362,6 +1403,7 @@ async function main() {
     report.commitProgress = await cdp.evaluate(COMMIT_PROGRESS_PROBE);
     report.map = await cdp.evaluate(MAP_PROBE);
     report.pace = await cdp.evaluate(PACE_PROBE);
+    report.pathTimes = await cdp.evaluate(PATH_TIMES_PROBE);
     report.saving = await cdp.evaluate(SAVING_PROBE);
     report.regiven = await cdp.evaluate(REGIVEN_PROBE);
     report.vanishedCommit = await cdp.evaluate(VANISHED_COMMIT_PROBE);
@@ -1440,6 +1482,8 @@ async function main() {
   const mapHolds = !!map.skipped || !!(map.readTileShown && map.readRowShown && map.hoursFall && map.partTileShown);
   const pace = report.pace || {};
   const paceHolds = !!pace.skipped || !!(pace.paceShown && pace.bulkNamed && pace.timeLeftIsANumber && pace.mapAgrees !== false && pace.meterNamesTimeLeft && pace.recordsCopied);
+  const pathTimes = report.pathTimes || {};
+  const pathTimesHold = pathTimes.everyPathTimed !== false && (!!pathTimes.skipped || !!pathTimes.shortened);
   const commitNavigator = report.commitNavigator || {};
   const commitNavigatorHolds = !!commitNavigator.skipped || !!(commitNavigator.onlySelectedOpen && commitNavigator.crossesCommits && commitNavigator.verdictScoped !== false && commitNavigator.chevronOpensWithoutSelecting && commitNavigator.wholeShowsAll && commitNavigator.oneShowsOne && commitNavigator.longLinesCut !== false);
   const touch = report.touch || {};
@@ -1461,7 +1505,7 @@ async function main() {
   const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode', 'needlessScrolls'].every(list => (layout[list] || ['not checked']).length === 0);
   const phone = report.phone || {};
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
-  report.ok = rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && mapHolds && paceHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && mapHolds && paceHolds && pathTimesHold && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;
