@@ -710,24 +710,91 @@ def stop_renames(chapters: list[dict]) -> dict[str, str]:
 
 #### Automated verification
 
-- [ ] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests`
+- [x] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests`
   passes, including `test_passages.py`.
-- [ ] `node --test .claude/skills/explore-pr/tests/*.test.js` passes.
-- [ ] `uvx ruff format --check .claude/skills/explore-pr` passes.
-- [ ] `uvx ruff check .claude/skills/explore-pr` reports nothing in lines
+- [x] `node --test .claude/skills/explore-pr/tests/*.test.js` passes.
+- [x] `uvx ruff format --check .claude/skills/explore-pr` passes.
+- [x] `uvx ruff check .claude/skills/explore-pr` reports nothing in lines
   this phase touches.
-- [ ] `python3 .claude/skills/explore-pr/scripts/build.py <copy of .accelerator/tmp/explore-pr-258>`
+- [x] `python3 .claude/skills/explore-pr/scripts/build.py <copy of .accelerator/tmp/explore-pr-258>`
   exits 0, and its warnings and notes equal those of the same build before
   the phase, with `stop` changed to `passage`.
-- [ ] `node .claude/skills/explore-pr/scripts/smoke.js <copy>/explore-pr-258.html --shots <dir>`
+- [x] `node .claude/skills/explore-pr/scripts/smoke.js <copy>/explore-pr-258.html --shots <dir>`
   reports `"ok": true` with `passages` holding.
-- [ ] `mise run check` passes.
+- [x] `mise run check` passes.
 
 #### Manual verification
 
-- [ ] The #258 tour looks as it did before the phase.
+- [x] The #258 tour looks as it did before the phase.
 - [ ] A deck hosted before the phase, republished after it, shows every
   stop verdict on its passage. Its head-move banner counts are unchanged.
+  Verified in local storage by `PASSAGES_PROBE` (reload, copy, landing and
+  banner count); not exercised on a hosted claude.ai artifact.
+
+### Implementation notes
+
+- **Build.** `REQUIRED["passage"]` is `{id}`; a read passage's `file`,
+  `start` and `end` are checked as `REQUIRED["read passage"]` by
+  `names_its_lines`, so a fault still reads `passage <id> has no start`.
+  `ESSENTIAL` is the default weight; `essential_passages` feeds
+  `passage_evidence_problems` and the `no fit` warning. `written_passages`
+  lets `reanchor` rewrite `stops` or `passages`. Rechecks are renamed by
+  `naming_its_passage`; `stop_renames` merges into `targetRenames`.
+- **Content model unchanged otherwise.** #258's and #250's `content.json`
+  equal the pre-phase ones once `stops` is read as `passages` with
+  `weight: "essential"` and the stop renames are added. #215 still exits 1
+  with the same three warnings.
+- **Markup kept.** The `.stop`, `.stop-note`, `.stop-num`, `.stop-figure`
+  and `.stop-risk` classes stay; the element is
+  `<div class="stop" id="passage-<id>" data-passage="<id>">`, and the
+  scroll-margin selector is `[id^="passage-"]`.
+- **Wording.** Visible text now says passage: the tour lede and counts, the
+  chapter eyebrow and intro sentence, the coverage label (`Passage 1.1`), Your
+  notes ("Passages"), the All files lede and gutter badge (`P`, mark kind
+  `passage`) and the mentions facet. Against a pre-phase build, the tour's
+  chapter shots are pixel-identical apart from the eyebrow and the intro
+  sentence. One tile (`tour-contact-2`) is captured 30 px lower after the last
+  commit, but matches once shifted, so the capture offset moved, not the
+  layout. The source workspace's `shots/` came from an older page (1440 px
+  wide, no scrollbar), so they were compared by eye, not by pixel: the
+  passages look the same.
+- **Deviation: `vOverview` and `totals`.** `totals()` now keys `passages`,
+  so two `vOverview` tokens changed: the chapters table header
+  ("Passages") and its count, and "Passages read". Plan 1a edits
+  `vOverview`; expect a one-line conflict.
+- **Deviation: renamed records count once.** The head-move banner counted
+  an old `stop:` record and its `passage:` copy, so it doubled. New
+  `TargetRenames.current(records, renames)` and the page's
+  `currentRecords()` drop records whose target was renamed; `renderBanner`
+  and `sinceLastPass` use it. This also stops the same doubling for
+  observation and commit renames. The probe fails on the pre-fix page
+  (banner said 2, not 1).
+- **Smoke.** `PASSAGES_PROBE` seeds a `stop:` record for the last passage of
+  the first chapter (so landing is not at the top by chance), reloads at
+  `#tour-<chapter>/stop-<id>`, and checks the copy, the landing and the
+  banner count. `HEADS_PROBE` and `REGIVEN_PROBE` read no stops, so they
+  are unchanged. #258 and #250 both report `"ok": true`.
+- **Models.** `PassageTerms` indexes essential passages only.
+  `ProseReferences` names a passage `<number> <title>`, else
+  `<number> <note>`, else `<number>` (it used the id).
+  `ItemAddresses.current` maps `stop-<id>` to `passage-<id>`.
+  `VerdictMarks.kindRecordedUnder` is exported; `target-renames.js` now
+  requires `verdict-marks.js`.
+- **Not done here.** `pins` is not yet in `TEXT_LIST_FIELDS`: nothing in
+  phase 1 tests it, so phase 2 adds it with its tests. `re-running.md`,
+  `evals/evals.json` and `examples/chapter-version-claims.json` still say
+  stops; the table assigns them to phase 6. `tests/fixtures/plan-deck/` is
+  not created yet.
+- **For phase 2.** `test_page_shell.py` asserts `md(p.note)` is not in the
+  page (an essential passage does not narrate). The compact supporting
+  branch must relax it.
+- **For plan 1a.** `.stop` elements carry `data-passage`; `after.tour` is
+  unchanged except `measureStopNotes` → `measurePassageNotes`.
+- **Ruff.** The remaining findings are on lines this phase did not touch:
+  `CPY001` on every test file (new `test_passages.py` included, matching
+  the rest), `ISC004` in `LIBRARIES` and `test_diagrams.py`, and `PLR0917`
+  on `standalone`/`hosted`. Four touched concatenations in
+  `test_anchors.py` were parenthesised.
 
 ---
 
