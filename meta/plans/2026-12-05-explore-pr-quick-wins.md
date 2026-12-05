@@ -1151,19 +1151,59 @@ ledger's labels and facets.
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes, with `SKILL.md`
-  still 360 lines.
-- [ ] Plan 3's fixture deck, with `"depth": "standard"`, builds with exit 0.
-- [ ] The #258 copy (stops only) builds with its former exit status, and
+- [x] Every command under "Verification commands" passes, with `SKILL.md`
+  still 360 lines (the bare `mise run` is left to the coordinator;
+  `mise run check` passed).
+- [x] Plan 3's fixture deck, with `"depth": "standard"`, builds with exit 0.
+- [x] The #258 copy (stops only) builds with its former exit status, and
   with notes for its 55 stops over 120 words and its deck of about 40,700
   words.
-- [ ] `build.py <#258 copy> --check --about engine` prints only `engine`
+- [x] `build.py <#258 copy> --check --about engine` prints only `engine`
   remarks and the word report, and writes no page.
 
 #### Manual verification
 
 - [ ] The restatement notes on the #258 copy name sentences a reviewer
-  agrees are restatements, in at least four of the first five.
+  agrees are restatements, in at least four of the first five. Left to the
+  user: the first five are put to them with their decisions.
+
+### Implementation notes
+
+- **Reconciled with plan 3's phases 2 and 3.** The rebase onto the reading
+  plan conflicted only where both sides add a probe, a page-model suite or
+  a doc clause; every resolution keeps both. The tour's frames draw rows
+  through `rowsOf`/`rowHtml`, so moved rows show there too. Suites, `mise
+  run check` and the #258 smoke (`mergedFindings`, `moves`, `frames`,
+  `placement`) held with no further change, so there is no reconciling
+  commit.
+- **`words_in` and `NOT_PROSE`** are added with plan 1a's signature.
+  Deviations from plan 1a's list: `figure` and `figures` are left out (a
+  figure's labels and SVG are not prose, and plan 1a times figures
+  separately), and `risk` and `focus` are counted, since a passage's `risk`
+  and a focus line's `why` are prose; a risk level is one word. With them
+  #258's deck is 41,165 words (chapters 31,797, design 3,485, ledger
+  3,562, files 1,168, overview 826, readiness 327), matching the research.
+  Plan 1a should reuse these rather than add its own.
+- **Deck words.** `deck_words` gives `byPart` keys `overview`, `design`,
+  `chapter <id>`, `ledger`, `files` (summaries only) and `readiness`;
+  `model["words"]` is `{total, cap, byPart}`, and `model["depth"]` is set.
+  The cap remark lists every part, largest first.
+- **Remarks.** `budget_warnings` holds every budget, cap and restatement
+  remark; `over_budget` skips routine passages, which plan 3 already
+  warns about. A no-depth note appears on every deck without a `depth`,
+  so four test workspace helpers and the plan-3 fixture gained
+  `"depth": "standard"`.
+- **Restatement** compares each sentence of `fit`, `why` and `risk` with
+  `decision`, `rationale` and `consequences`, by `wording.overlap`; the
+  note quotes the whole sentence. #258 gets 16.
+- **`--check`.** `checked` prints the filtered remarks and one line,
+  `words: chapter engine 6,130; passages essential 12 (avg 243); deck
+  41,165 of 20,000 (standard)`, plus `ledger <prefix> N` for a prefix
+  ending in `-`. Without `--about` it reports everything. `--about`
+  without `--check` is an error. An id matches as a whole token not inside
+  a path; the deck-cap remark names every chapter, so every pass sees it.
+- **Brief.** "Before you finish" names `{your ledger rows' id prefix, e.g.
+  L-tree-}`, since ledger ids are not keyed by pass.
 
 ---
 
