@@ -822,6 +822,15 @@ Finally it restores the snapshot.
 - `PACE_PROBE` swaps `store.docs` for its records, choosing the largest
   three non-overlapping stops in one layer and two files apart from them,
   then restores the snapshot.
+- **Post-review fix:** a state change on the Overview redrew only the pace
+  and the path times, never **Where you are**, the chapters' sign-off or
+  the readiness counts. The page draws its first view before `Store.init`
+  loads the records, so a deck opened or reloaded on the Overview, local or
+  hosted, counted nothing until the reviewer left it and came back, while
+  the meters were right. This was pre-existing, since the skill's first
+  page. `refreshOverview` now redraws all four, and `OVERVIEW_PROBE` gives
+  a verdict with the Overview shown and reads them. The page never reloads
+  itself; each activity visit is a fresh load of it.
 - The bare `mise run` was not run, by the coordinator's instruction.
 
 ---
