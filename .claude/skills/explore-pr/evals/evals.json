@@ -206,6 +206,43 @@
           "text": "rebuilds and confirms the build exits 0 with no stop warnings"
         }
       ]
+    },
+    {
+      "id": 11,
+      "prompt": "/explore-pr 431 — standard depth, standalone file. The PR's plan was implemented with implement-plan and ends with a Decision Log.",
+      "expected_output": "Finds the plan's `## Decision Log` during reconnaissance and runs scripts/decision_log.py, which writes data/decision-log.json with each entry, its status and its anchors. Briefs each reading pass with the decision log and the active entries whose Enforced at names one of its files, rather than the whole plan, and the design pass with the log. Every active entry is adopted by one decision carrying logged and logCheck, its reasons taken from the entry, and no question is raised about a reason the log gives.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "runs scripts/decision_log.py on the plan and the workspace"
+        },
+        {
+          "text": "briefs each pass with the decision log and its entries in that pass's area, not the whole plan"
+        },
+        {
+          "text": "each active entry is adopted by a decision with logged and logCheck"
+        },
+        {
+          "text": "raises no question observation about a reason a log entry gives"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "prompt": "/explore-pr 432 — standard depth, standalone file. A teammate wrote this PR by hand from a plan with no Decision Log.",
+      "expected_output": "Runs scripts/decision_log.py, which reports that the plan keeps no decision log and writes no data/decision-log.json. Briefs the passes with the plan as context, as for any PR, so they reconstruct the reasons and ask a question where no source gives one. The report treats the missing log as normal: it does not call it a problem, a gap or something to fix.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "writes no data/decision-log.json"
+        },
+        {
+          "text": "briefs the passes with the plan as context and reconstructs the reasons as usual"
+        },
+        {
+          "text": "the report does not call the absence of a decision log a problem"
+        }
+      ]
     }
   ]
 }
