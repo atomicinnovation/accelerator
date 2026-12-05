@@ -11,7 +11,7 @@ relates_to: ["plan:2026-12-05-explore-pr-review-pace"]
 tags: ["explore-pr", "skills", "review", "reading-plan", "bulk-regions"]
 revision: "b7de4d7412e44ab8a4d42f5ea0ff0ce24665e491"
 repository: "accelerator"
-last_updated: "2026-12-05T17:00:00+00:00"
+last_updated: "2026-12-05T19:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1375,15 +1375,70 @@ The probe runs against the fixture deck:
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes.
-- [ ] The smoke check against the fixture deck reports `"ok": true` with
+- [x] Every command under "Verification commands" passes (with
+  `uv run ruff` in place of `uvx ruff`).
+- [x] The smoke check against the fixture deck reports `"ok": true` with
   `filesPlan` and `navigator` holding.
-- [ ] The smoke check against the #258 copy reports `"ok": true`.
+- [x] The smoke check against the #258 copy reports `"ok": true`.
 
 #### Manual verification
 
-- [ ] On the fixture deck, reading a file in All files shows the same notes
+- [x] On the fixture deck, reading a file in All files shows the same notes
   and verdicts as the tour, and no line has two notes.
+
+### Implementation notes
+
+- **Model.** `ReadingFrames.fileFrame(path, passages, rows = [])` returns
+  `{ file, part: null, passages, first, last }`: `passages` are the file's
+  passages in file order (by the first row each ranges over when `rows`
+  are given, else by `start`, so an old-side passage sits where its base
+  lines are drawn), and `first`/`last` are the reading positions of the
+  file's first and last passage in the list given (`-1` when none).
+  `segmentsOf` takes a `shown(row, i)` option: rows it names are kept
+  visible, with `context` lines around them, outside passages. All files
+  passes every changed row, every row a ledger row or finding notes, and
+  the rows near a line opened by link, so unowned lines (decks of stops
+  alone) render as plain rows, as before.
+- **Page.** `frameHtml(frame, view = 'tour')`, `frameSegmentsHtml`,
+  `segmentHtml` and `marginNoteHtml` take a view (`TOUR_VIEW`,
+  `FILES_VIEW`). In All files the frame is
+  `<section class="frame" data-view="files">` inside `#file-code`
+  (kept, so the keys, chunks, `n` and probes still find it); its head is
+  the path and the frame extras; segments carry `data-passage` but no
+  `id`, so tour addresses stay unique; numbers are links
+  (`passageNumberHtml`). An essential note there gives its title, `fit`,
+  a "Read it in the tour" link and a compact control. The tour's head is
+  now `tourFrameHeadHtml`. `filePane`'s head panel is unchanged; only its
+  body changed.
+- **Notes.** `annotationsFor` now returns `{ badges, after }` for ledger
+  rows and findings only (no `P` badge); `segmentRowsHtml` takes it as a
+  fifth argument and draws `tr.anno` rows in whichever segment or
+  interlude holds the line. Each annotation's content is wrapped in one
+  element and its list is sticky within the code column, so a note no
+  longer breaks at each inline code span or runs off under the scroll.
+- **Navigator.** Entries carry `chapters` (every chapter that reads the
+  file, in reading order, falling back to the `files*.json` chapter) and
+  `weights` (or none) instead of `chapter`; `readingOrder` is the ordinal
+  of the file's first passage, and a file in no passage sorts after its
+  `files*.json` chapter's passages. The Weight facet lists the four
+  weights and "in no passage". Commit entries carry the same facts.
+- **Deviation: unread-run links.** "Mark N lines below read" is left out
+  only inside the tour's segments (`.reading .segment`); All files keeps
+  it in every table, as before. `COMMITS_PROBE` now counts unread runs per
+  table.
+- **Layout.** In All files a segment's columns are
+  `minmax(13rem, 1fr) minmax(0, 3fr)` (the tour's 5:7 squeezed the code
+  beside the navigator); one column below 980 px.
+- **Smoke.** `FILES_PLAN_PROBE` (`filesPlan`) opens every file and checks
+  each draws exactly its passages, numbered and linked to
+  `#tour-<chapter>/passage-<id>`, with no changed row drawn twice; that
+  Read given in All files shows pressed on the tour's control; that the
+  reading-order sort puts the first passage's file first; and that the
+  Weight facet narrows to the files holding that weight. #258 takes about
+  three minutes more for it.
+- **For plan 1b.** `filePane`'s head is untouched; the body is one
+  `frameHtml(…, FILES_VIEW)` call. **For plan 1a.** `showFile` gained one
+  `mountPassageExtras` call; nothing else in it moved.
 
 ---
 
