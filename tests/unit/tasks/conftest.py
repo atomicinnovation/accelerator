@@ -3,6 +3,12 @@ from pathlib import Path
 import pytest
 
 from tasks.test import cli as test_cli
+from tests.support.mise import load_mise_config
+
+
+@pytest.fixture
+def mise() -> dict:
+    return load_mise_config()
 
 
 @pytest.fixture

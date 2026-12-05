@@ -1,27 +1,18 @@
-import tomllib
 from pathlib import Path, PurePosixPath
 
 import pytest
 
 from tasks.shared.paths import FRONTEND_BUILD_STAMP
+from tests.support.mise import load_mise_config
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FRONTEND = "cli/visualiser/frontend"
 
 
-def _load_mise() -> dict:
-    return tomllib.loads((REPO_ROOT / "mise.toml").read_text())
-
-
-@pytest.fixture
-def mise() -> dict:
-    return _load_mise()
-
-
 def _declared_sources() -> list[tuple[str, str]]:
     return [
         (name, pattern)
-        for name, task in _load_mise()["tasks"].items()
+        for name, task in load_mise_config()["tasks"].items()
         for pattern in task.get("sources", [])
     ]
 

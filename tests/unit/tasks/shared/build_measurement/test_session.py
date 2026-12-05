@@ -23,6 +23,7 @@ from tasks.shared.build_measurement.reports import (
 from tasks.shared.build_measurement.session import (
     IDLE_SAMPLE_SECONDS,
     OrphanedBuild,
+    _listed,
     measure_build,
 )
 from tasks.shared.build_measurement.session_notices import (
@@ -955,3 +956,19 @@ class TestProgress:
         self, session
     ):
         assert session.settings().tracked == DEFAULT_TRACKED_PROCESSES
+
+
+@pytest.mark.parametrize(
+    ("paths", "listed"),
+    [
+        ((Path("cli/target"),), "cli/target"),
+        ((Path("cli/target"), Path("dist")), "cli/target and dist"),
+        (
+            (Path("cli/target"), Path("node_modules"), Path("dist")),
+            "cli/target, node_modules and dist",
+        ),
+    ],
+    ids=["one", "two", "three"],
+)
+def test_paths_are_listed_as_prose(paths, listed):
+    assert _listed(paths) == listed

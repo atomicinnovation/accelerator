@@ -7,7 +7,6 @@ cannot be silently unwired from the read-only CI-mirror.
 
 import re
 import subprocess
-import tomllib
 from pathlib import Path
 
 import pytest
@@ -20,7 +19,6 @@ from tasks.test import integration as test_integration
 from tasks.test import unit as test_unit
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-MISE_TOML = REPO_ROOT / "mise.toml"
 
 # Gates that MUST be reachable from the aggregate `check` task.
 _CHECK_GATES = [
@@ -153,11 +151,6 @@ def _task_depends(mise: dict, task: str) -> list[str]:
 
 def _integration_tasks(mise: dict) -> set[str]:
     return {t for t in mise["tasks"] if t.startswith(_INTEGRATION_PREFIX)}
-
-
-@pytest.fixture
-def mise() -> dict:
-    return tomllib.loads(MISE_TOML.read_text())
 
 
 @pytest.mark.parametrize("gate", _CHECK_GATES)
@@ -468,7 +461,7 @@ def test_the_vitest_suite_waits_out_the_rust_compiling_unit_lanes(mise):
 @pytest.mark.parametrize(
     "task", ["build:frontend:stub", "types:frontend:check"]
 )
-def test_a_task_sharing_the_frontend_builds_files_waits_for_it(mise, task):
+def test_a_task_sharing_files_with_build_frontend_waits_for_it(mise, task):
     assert "build:frontend" in mise["tasks"][task].get("wait_for", []), (
         f"{task} reads or writes files build:frontend writes; alongside "
         f"it, a stub can replace the real index.html and stay fresh, or a "
