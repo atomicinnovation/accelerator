@@ -1440,6 +1440,56 @@ The probe runs against the fixture deck:
   `frameHtml(…, FILES_VIEW)` call. **For plan 1a.** `showFile` gained one
   `mountPassageExtras` call; nothing else in it moved.
 
+### Integration onto plans 1a and 4
+
+Phases 1–4 were rebased onto `explore-pr-decision-log` (plan 4's PR #283,
+on plan 1a's #281) and resolved commit by commit, oldest first.
+
+- **What conflicted.**
+  - `build.py`: `check()` keeps `decision_log_warnings` beside the passage
+    ids; the imports merge.
+  - `page.html`: the Overview's chapter row keeps plan 1a's sign-off cell
+    over a passage count, and **Where you are** says "Passages read";
+    `renamesOf` and `currentRecords` sit after the `Activity` block;
+    `after.tour` fills frames, outlines the current passage and starts
+    `PassageWatch`; `api()` keeps `pace`.
+  - `smoke.js`: `report.ok` holds every probe of both sides; `mapHolds`
+    takes this plan's `hoursFall !== false`.
+  - `test_build.py`: plan 1a's model tests stay, and `reading-frames`
+    follows plan 1a's suites in `PAGE_MODEL_SUITES`.
+  - `SKILL.md` (still 360 lines), `content-model.md` and `page.md` keep
+    both sides' sentences; plan 4's `carriedBy` names passages.
+- **The rename reaches plans 1a and 4.** `code_read_in` reads passages,
+  and `NOT_PROSE` leaves out `weight`, `number`, `part`, `owns` and
+  `pins`, which would otherwise count as words. `PACE_PROBE` picks
+  `passage:` claims. The tour hook and `ACTIVITY_PROBE` observe
+  `[data-passage]` alone: the `.stop[id^="stop-"]` fallback matched
+  nothing after phase 1. The profiler names a `passage:` item by its
+  title, test-first.
+- **Registrations.** `PATH_READS["passage"]` (`passage_read`: the
+  passage's prose and owned lines) and `CHAPTER_PARTS["tests"]`
+  (`chapter_tests`). `code_read_in` now reads `owns` through
+  `CodeSpan.owned`, so a whole chapter is sized by its owned lines and
+  `layer:<id>` counts what no passage owns, removals included. Tests:
+  "a path may read one passage", "… a chapter's tests part" and "reading
+  a layer leaves out the removed lines a passage owns".
+- **Reconciled.** `ACTIVITY_PROBE` scrolled the first segment to the top
+  and expected it to lead, but a short routine segment is outsized by the
+  one below it, so it now holds the chapter's tallest segment.
+  `PACE_PROBE` sized claims by `start`/`end`, which keyed claims lack, so
+  on #258 it skipped; it now counts and compares claimed lines.
+- **Checks.** The skill's suites (517 pytest, 404 node) and both ruff
+  checks pass. The fixture deck, a copy of it with a decision log, and a
+  #258 copy given path `reads` build with 0 warnings, and smoke reports
+  `"ok": true` on all three, with `frames`, `filesPlan`, `placement`,
+  `pathTimes`, `activity`, `overview` and the readiness gates holding;
+  on #258, `pace` holds too. `mise run check` fails only `deny:check`, on
+  the yanked `pin-project-lite` 0.2.17 in `cli/Cargo.lock`, which this
+  lane does not touch; every other task it depends on passes.
+- **Left open.** The pace reads every record, so after a rebuild a
+  `stop:` verdict and its `passage:` copy both count, and the copy is
+  timed when it was copied.
+
 ---
 
 ## Phase 5: Verified bulk regions
