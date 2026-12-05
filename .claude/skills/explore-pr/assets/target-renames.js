@@ -43,8 +43,11 @@
   const givenBefore = (record, other) => Date.parse(record.updatedAt) < Date.parse(other.updatedAt);
 
   function asGiven(records, renames) {
-    const renamedTo = new Map((records || []).filter(record => record.target in (renames || {}))
-      .map(record => [renames[record.target], record]));
+    const renamedTo = new Map();
+    (records || []).filter(record => record.target in (renames || {})).forEach(record => {
+      const to = renames[record.target], held = renamedTo.get(to);
+      renamedTo.set(to, held ? later(held, record) : record);
+    });
     const standing = current(records, renames);
     const copied = new Set(standing.map(record => record.target));
     const timed = standing.map(record => {

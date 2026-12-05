@@ -4478,10 +4478,33 @@ def names_any(remark: str, about: list[str]) -> bool:
     )
 
 
-def remarks_about(remarks: list, about: list[str]) -> list:
+def names_a_path(remark: str, paths: set[str]) -> bool:
+    return any(
+        re.search(rf"(?<![\w./-]){re.escape(path)}(?![\w/-]|\.\w)", remark)
+        for path in paths
+    )
+
+
+def files_read_in(model: dict, about: list[str]) -> set[str]:
+    return {
+        path
+        for chapter in model["chapters"]
+        if chapter["id"] in about
+        for passage in chapter["passages"]
+        for path in files_of(passage)
+    } | {
+        file["path"] for file in model["files"] if file.get("chapter") in about
+    }
+
+
+def remarks_about(remarks: list, about: list[str], paths: set[str]) -> list:
     if not about:
         return remarks
-    return [remark for remark in remarks if names_any(remark, about)]
+    return [
+        remark
+        for remark in remarks
+        if names_any(remark, about) or names_a_path(remark, paths)
+    ]
 
 
 def weight_tally(passages: list[dict]) -> str:
@@ -4532,7 +4555,7 @@ def word_report(model: dict, about: list[str]) -> list[str]:
 
 def checked(workspace: Path, about: list[str]) -> int:
     model, remarks = assemble(workspace)
-    remarks = remarks_about(remarks, about)
+    remarks = remarks_about(remarks, about, files_read_in(model, about))
     warnings = [remark for remark in remarks if not isinstance(remark, Note)]
     for warning in warnings:
         print(f"warning: {warning}", file=sys.stderr)

@@ -113,7 +113,13 @@ def test_a_supporting_note_over_20_words_is_a_warning(tmp_path, script):
 
 def test_a_bulk_passages_note_over_20_words_is_a_warning(tmp_path, script):
     build = script("build")
-    passage = light("engine-b1", "bulk", 1, 5, note=words(25))
+    passage = {
+        "id": "engine-b1",
+        "weight": "bulk",
+        "claim": {"kind": "generated", "checkedBy": {"ci": "api"}},
+        "spans": [{"file": "src/a.rs"}],
+        "note": words(25),
+    }
 
     _, found = remarks(tmp_path, build, [chapter(passages=[passage])])
 

@@ -148,3 +148,19 @@ test('a renamed record with neither a verdict nor a note is no conflict', () => 
 
   assert.deepEqual(TargetRenames.conflicts(records, MERGED), []);
 });
+
+test('a merged finding\'s verdicts are copied once, read once as given and kept in sight where they disagree', () => {
+  const kept = triaged('finding:R1-26', 'fix-now', '2026-12-05T11:00:00Z');
+  const disagreeing = triaged('finding:R1-20', 'reject', '2026-12-05T10:00:00Z', 'Not ours.');
+  const before = [kept, disagreeing];
+  const [copy] = TargetRenames.pending(before, MERGED);
+  const after = [...before, { ...copy, updatedAt: '2026-12-06T09:00:00Z' }];
+
+  assert.deepEqual(TargetRenames.asGiven(before, MERGED).map(each => [each.target, each.status, each.updatedAt]), [
+    ['finding:R1-07', 'fix-now', kept.updatedAt],
+  ]);
+  assert.deepEqual(TargetRenames.asGiven(after, MERGED).map(each => [each.target, each.status, each.updatedAt]), [
+    ['finding:R1-07', 'fix-now', kept.updatedAt],
+  ]);
+  assert.deepEqual(TargetRenames.conflicts(after, MERGED).map(conflict => [conflict.from, conflict.status]), [['finding:R1-20', 'reject']]);
+});

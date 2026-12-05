@@ -162,3 +162,17 @@ def test_about_may_name_a_ledger_prefix(tmp_path, script, capsys):
 
     assert "L-a-01" in printed.err
     assert "L-b-01" not in printed.err
+
+
+def test_a_check_prints_the_placement_warnings_of_the_files_its_chapters_read(
+    tmp_path, script, capsys
+):
+    chapters = [
+        chapter("engine", [passage("engine-p1", 1, 5)]),
+        chapter("doi", [passage("doi-p1", 11, 20)]),
+    ]
+
+    status, printed = checked(tmp_path, script, capsys, chapters, "engine")
+
+    assert "placement: src/a.rs: new:6-10 in no passage" in printed.err
+    assert status == 1
