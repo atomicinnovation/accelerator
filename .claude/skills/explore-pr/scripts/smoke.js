@@ -75,10 +75,11 @@
 // Given a short review of three stops and two files confirmed together, Where
 // you are shows a pace for the stops' layer and names the lines confirmed in
 // bulk, the time left agrees with the attention map and the Files meter, and
-// Your notes copies the records as JSON. What is opened is recorded, kept in
-// local storage when the page is opened as a file and written to the store's
-// activity collection only for its owner, and a refused activity write stops
-// recording without touching the banner or review saving.
+// Your notes copies the records as JSON. What is opened, a file, a peek or a
+// stop held in view, is recorded, kept in local storage when the page is
+// opened as a file and written to the store's activity collection only for its
+// owner, and a refused activity write stops recording without touching the
+// banner or review saving.
 // A view with figures is captured at full height, in tiles 5,000 px tall when it
 // is taller (`design-1.png`, `design-2.png`, …). A DevTools call that gets no
 // reply within two minutes fails the check instead of hanging it.
@@ -1178,11 +1179,23 @@ const ACTIVITY_PROBE = `(async () => {
       await pastTheMinimum();
       break;
     }
+    const chapter = explorer.api.content.chapters[0];
+    let passage = null;
+    if (chapter) {
+      await go('tour-' + chapter.id);
+      const shown = document.querySelector('#main [data-passage]') || document.querySelector('#main .stop[id^="stop-"]');
+      if (shown) {
+        shown.scrollIntoView({ block: 'start' });
+        passage = shown.dataset.passage ? 'passage:' + shown.dataset.passage : 'stop:' + shown.id.slice('stop-'.length);
+        await pastTheMinimum();
+      }
+    }
     await leave();
     const ownerWritten = itemsWritten(owned).length > 0;
     const onlyActivity = !owned.writes.reviews;
     const fileNoted = !!row && itemsWritten(owned).includes('file:' + row.dataset.file);
     const peekNoted = peeked === null ? null : itemsWritten(owned).includes(peeked);
+    const passageNoted = passage === null ? null : itemsWritten(owned).includes(passage);
 
     const viewed = fakeDb();
     await activity.start(viewed, person(false));
@@ -1209,7 +1222,7 @@ const ACTIVITY_PROBE = `(async () => {
     const reviewsStillSave = (refusing.writes.reviews || []).some(write => write.body.target === 'notes:probe-activity');
     Object.assign(store, before);
     store.docs.delete('notes:probe-activity'); store.pending.delete('notes:probe-activity');
-    return { standalone, keptLocally, ownerWritten, onlyActivity, fileNoted, peekNoted, viewerWritesNothing, refusalStops, bannerUnchanged, reviewsStillSave };
+    return { standalone, keptLocally, ownerWritten, onlyActivity, fileNoted, peekNoted, passageNoted, viewerWritesNothing, refusalStops, bannerUnchanged, reviewsStillSave };
   } finally {
     await activity.start(null, null);
     await go('overview');
@@ -1571,7 +1584,7 @@ async function main() {
   const saving = report.saving || {};
   const savingHolds = ['stillWritable', 'refusalAnnounced', 'laterWritesSaved', 'waitingAnnounced', 'retriedUntilSaved', 'waitingCleared', 'longIdFits'].every(check => saving[check] === true);
   const activity = report.activity || {};
-  const activityHolds = ['standalone', 'keptLocally', 'ownerWritten', 'onlyActivity', 'fileNoted', 'viewerWritesNothing', 'refusalStops', 'bannerUnchanged', 'reviewsStillSave'].every(check => activity[check] === true) && activity.peekNoted !== false;
+  const activityHolds = ['standalone', 'keptLocally', 'ownerWritten', 'onlyActivity', 'fileNoted', 'viewerWritesNothing', 'refusalStops', 'bannerUnchanged', 'reviewsStillSave'].every(check => activity[check] === true) && activity.peekNoted !== false && activity.passageNoted !== false;
   const map = report.map || {};
   const mapHolds = !!map.skipped || !!(map.readTileShown && map.readRowShown && map.hoursFall && map.partTileShown);
   const pace = report.pace || {};

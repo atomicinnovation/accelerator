@@ -122,6 +122,7 @@ test('with activity, the profile adds dwell by view and the items opened but not
   assert.equal(markdown.status, 0, markdown.stderr);
   assert.match(markdown.stdout, /## Active time from activity/);
   assert.match(markdown.stdout, /## Dwell by view\n[\s\S]*\| map \| 10 min \|/);
+  assert.match(markdown.stdout, /\| files \| 30 s \|/);
   assert.match(markdown.stdout, /## Opened but not marked\n[\s\S]*\| stop:s9 \| 2 min \|/);
   assert.equal(report.activity.activeMs, 1105 * SECOND);
   assert.deepEqual(report.activity.byRoute, { files: 30000, 'tour-c1': 420000, decisions: 55000, map: 600000 });
