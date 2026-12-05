@@ -1,12 +1,13 @@
 (function (root) {
   'use strict';
 
-  const BLANK = { progress: [], verdict: [], layer: [], risk: [], change: [], chapter: [], mentions: [], commit: [] };
+  const BLANK = { progress: [], verdict: [], layer: [], risk: [], change: [], chapter: [], weight: [], mentions: [], commit: [] };
   const FACETS = Object.keys(BLANK);
   const RISKS = ['high', 'medium', 'low', 'skim'];
   const CHANGES = ['added', 'modified', 'deleted', 'renamed'];
   const OUTSIDE_THE_TOUR = 'Not in the tour';
   const NOTHING_TO_REVIEW = 'nothing';
+  const IN_NO_PASSAGE = 'none';
 
   const riskOf = entry => entry.risk || 'skim';
   function progressOf(entry) {
@@ -21,7 +22,8 @@
     layer: entry => [entry.layer],
     risk: entry => [riskOf(entry)],
     change: entry => entry.changes || [],
-    chapter: entry => (entry.chapter ? [entry.chapter] : []),
+    chapter: entry => entry.chapters || [],
+    weight: entry => (entry.weights && entry.weights.length ? entry.weights : [IN_NO_PASSAGE]),
     mentions: entry => entry.mentions || [],
     commit: entry => entry.commits || [],
   };
@@ -120,7 +122,7 @@
 
   const GROUP_KEY = {
     layer: entry => entry.layer,
-    chapter: entry => entry.chapter || '',
+    chapter: entry => (entry.chapters || [])[0] || '',
     risk: riskOf,
     change: entry => (entry.changes || [])[0] || 'modified',
   };
