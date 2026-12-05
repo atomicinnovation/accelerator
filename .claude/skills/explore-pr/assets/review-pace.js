@@ -216,10 +216,7 @@
     return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
   }
 
-  function spoken(labels) {
-    if (!labels.length) return null;
-    return labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
-  }
+  const listed = labels => (labels.length ? labels.join(', ') : null);
 
   const paceText = linesPerHour => (linesPerHour
     ? `${counted(Math.round(linesPerHour / PACE_SHOWN_TO) * PACE_SHOWN_TO)} lines an hour`
@@ -235,8 +232,8 @@
       confirmedText: confirmed
         ? `${plural(confirmed, 'line')} confirmed in bulk, not counted in your pace`
         : null,
-      pacedLayers: spoken(layers.filter(layer => pace[layer.id]).map(layer => layer.label)),
-      plannedLayers: spoken(layers.filter(layer => !pace[layer.id]).map(layer => layer.label)),
+      pacedLayers: listed(layers.filter(layer => pace[layer.id]).map(layer => layer.label)),
+      plannedLayers: listed(layers.filter(layer => !pace[layer.id]).map(layer => layer.label)),
     };
   }
 
