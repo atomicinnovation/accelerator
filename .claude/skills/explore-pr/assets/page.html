@@ -332,7 +332,7 @@ details[open] > summary { margin-bottom: 8px; }
 .count-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .pinned-by { display: grid; gap: 2px; justify-items: start; min-width: 0; flex-basis: 100%; }
 .filters-toggle { display: none; }
-.view :is([id^="stop-"], [id^="dec-"], [id^="abs-"], [id^="inv-"], [id^="risk-"], [id^="f-"], [id^="l-"]) { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--top-h) + var(--filters-h) + 16px); }
+.view :is([id^="passage-"], [id^="dec-"], [id^="abs-"], [id^="inv-"], [id^="risk-"], [id^="f-"], [id^="l-"]) { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--top-h) + var(--filters-h) + 16px); }
 
 /* Verdict marks */
 .mark { display: inline-block; position: relative; flex: none; box-sizing: border-box; width: 1em; height: 1em; margin-right: .35em; border-radius: 50%; border: 1.5px solid var(--ink-3); background: transparent; vertical-align: calc(var(--cap-centre) - .5em); }
@@ -1138,7 +1138,7 @@ function fillPendingSlices() {
 }
 
 /* ---------- Lookups ---------- */
-let F = {}, CH = {}, FILE = {}, LEDGER = {}, EVIDENCE = null, CATALOGUE = null, DECLARED = [], DECISION = {}, ABSTRACTION = {}, STOP_CHAPTER = {}, RISK_KEY = new Map(), TERMS = null;
+let F = {}, CH = {}, FILE = {}, LEDGER = {}, EVIDENCE = null, CATALOGUE = null, DECLARED = [], DECISION = {}, ABSTRACTION = {}, PASSAGE_CHAPTER = {}, RISK_KEY = new Map(), TERMS = null;
 function index() {
   for (const [k, v] of Object.entries({ commits: [], chapters: [], ledger: [], findings: [], files: [], acs: [], acceptedRisks: [], breaking: [], layers: [], pathAliases: [], ledgerMeta: {}, findingsMeta: {}, tourMeta: {}, design: {}, overview: {} })) if (C[k] == null) C[k] = v;
   F = Object.fromEntries(C.findings.map(f => [f.id, f]));
@@ -1146,7 +1146,7 @@ function index() {
   CH = Object.fromEntries(C.chapters.map(c => [c.id, c]));
   FILE = Object.fromEntries(C.files.map(f => [f.path, f]));
   LEDGER = Object.fromEntries(C.ledger.map(l => [l.id, l]));
-  EVIDENCE = StopEvidence.index(C);
+  EVIDENCE = PassageEvidence.index(C);
   CATALOGUE = Catalogue.of(C);
   RISK_KEY = new Map(CATALOGUE.risks.map(({ item, chapter }, i) => [item, item.id || `${chapter}-risk-${i + 1}`]));
   DECISION = Object.fromEntries(CATALOGUE.decisions.filter(({ item }) => item.id).map(entry => [entry.item.id, entry]));
@@ -1156,7 +1156,7 @@ function index() {
     ...Object.values(ABSTRACTION).map(({ item }) => ({ id: item.id, kind: 'abstraction', label: item.name })),
     ...CATALOGUE.invariants.filter(({ item }) => item.id).map(({ item }) => ({ id: item.id, kind: 'invariant', label: item.text })),
   ];
-  STOP_CHAPTER = Object.fromEntries(C.chapters.flatMap(ch => (ch.stops || []).map(stop => [stop.id, ch.id])));
+  PASSAGE_CHAPTER = Object.fromEntries(C.chapters.flatMap(ch => (ch.passages || []).map(passage => [passage.id, ch.id])));
   C.findingCheck = {};
   C.findingChapter = {};
   C.chapters.forEach(ch => (ch.findingChecks || []).forEach(fc => { C.findingCheck[fc.id] = fc; C.findingChapter[fc.id] = ch.id; }));
@@ -1422,7 +1422,7 @@ function findFnLine(path, name) {
 
 /* ---------- Progress ---------- */
 function totals() {
-  const stops = C.chapters.flatMap(c => (c.stops || []).map(s => 'stop:' + s.id));
+  const passages = C.chapters.flatMap(c => (c.passages || []).map(p => 'passage:' + p.id));
   const inv = C.chapters.flatMap(c => (c.invariants || []).map(i => 'inv:' + i.id));
   const t = {
     chapters: C.chapters.map(c => 'chapter:' + c.id),
@@ -1430,10 +1430,10 @@ function totals() {
     findings: C.findings.map(f => 'finding:' + f.id),
     ledger: C.ledger.map(l => 'ledger:' + l.id),
     files: C.files.map(f => 'file:' + f.path),
-    stops, inv,
+    passages, inv,
   };
   const recorded = recordedClaims();
-  const done = ks => ks.filter(k => Store.get(k).status || (k.startsWith('stop:') && readVia(k, recorded).length)).length;
+  const done = ks => ks.filter(k => Store.get(k).status || (k.startsWith('passage:') && readVia(k, recorded).length)).length;
   const out = Object.fromEntries(Object.entries(t).map(([k, ks]) => [k, { n: ks.length, done: done(ks) }]));
   const real = (C.commits || []).filter(c => !c.merge);
   out.commits = { n: real.length, done: real.filter(c => Store.get('commit:' + c.sha).status || (COMMIT[c.sha] && ['read', 'nothing'].includes(ReviewCoverage.commitProgress(COMMIT[c.sha], recorded).state))).length };
@@ -1547,7 +1547,7 @@ function holdScroll(apply) {
   READER_INPUTS.forEach(type => window.addEventListener(type, release, { passive: true }));
 }
 function landOnItem(id) {
-  const item = id && document.getElementById(id);
+  const item = id && (document.getElementById(id) || document.getElementById(ItemAddresses.current(id)));
   if (!item) return false;
   holdScroll(() => item.scrollIntoView({ block: 'start' }));
   item.classList.add('arrived');
@@ -1684,7 +1684,7 @@ function figureViews() {
   if (((C.overview || {}).figures || []).length) drawn.push('overview');
   if (hasDesign()) drawn.push('design');
   if ((C.design || {}).relations) drawn.push('abstractions');
-  C.chapters.forEach(ch => { if ((ch.figures || []).length || (ch.stops || []).some(s => s.figure)) drawn.push('tour-' + ch.id); });
+  C.chapters.forEach(ch => { if ((ch.figures || []).length || (ch.passages || []).some(p => p.figure)) drawn.push('tour-' + ch.id); });
   return drawn;
 }
 
@@ -1708,7 +1708,7 @@ const ITEM_HOMES = {
   risk: { label: 'Risk', route: 'invariants', anchor: id => 'risk-' + id, home: 'Invariants & risks' },
   finding: { label: 'Finding', route: 'findings', anchor: id => 'f-' + id, home: 'Findings' },
   test: { label: 'Test', route: 'tests', anchor: testAnchor, home: 'Tests' },
-  term: { label: 'Term', route: 'terms', anchor: term => StopTerms.anchorOf({ term }), home: 'Domain terms' },
+  term: { label: 'Term', route: 'terms', anchor: term => PassageTerms.anchorOf({ term }), home: 'Domain terms' },
 };
 const itemAddress = (kind, id) => addressOf(ITEM_HOMES[kind].route, ITEM_HOMES[kind].anchor(id));
 const markOfItem = (kind, id) => markSlot(VerdictMarks.targetOf(kind, id));
@@ -1722,14 +1722,14 @@ const abstractionNames = carried => carried.filter(item => item.kind === 'abstra
 function stripLink(carried) {
   const first = EVIDENCE.shownAt(carried.id)[0];
   if (!first) return carriedLink(carried);
-  return `<a class="carried k-${carried.kind}" href="${addressOf('tour-' + STOP_CHAPTER[first], 'stop-' + first)}" title="${esc(plain(carried.label))}"><span class="eyebrow">${ITEM_HOMES[carried.kind].label}</span><span class="carried-label">${markOfItem(carried.kind, carried.id)}${esc(plain(carried.label))}</span></a>`;
+  return `<a class="carried k-${carried.kind}" href="${addressOf('tour-' + PASSAGE_CHAPTER[first], 'passage-' + first)}" title="${esc(plain(carried.label))}"><span class="eyebrow">${ITEM_HOMES[carried.kind].label}</span><span class="carried-label">${markOfItem(carried.kind, carried.id)}${esc(plain(carried.label))}</span></a>`;
 }
 function designStrip(ch) {
-  const introduced = (ch.stops || []).flatMap(stop => EVIDENCE.introducedAt(stop));
+  const introduced = (ch.passages || []).flatMap(passage => EVIDENCE.introducedAt(passage));
   const declared = [...(ch.decisions || []), ...(ch.abstractions || [])].map(item => item.id && EVIDENCE.declared(item.id)).filter(Boolean);
   const named = [...new Map([...introduced, ...declared].map(carried => [carried.id, carried])).values()];
   const defined = [...new Map((ch.domain || []).map(term => [term.term.toLowerCase(), term])).values()];
-  const terms = StopTerms.withoutNamed(defined, abstractionNames(named));
+  const terms = PassageTerms.withoutNamed(defined, abstractionNames(named));
   const links = [...named.map(stripLink), ...terms.map(term => carriedLink(termCarried(term)))];
   return links.length ? `<section class="stack"><div class="eyebrow">What this chapter introduces and decides</div><div class="design-strip">${links.join('')}</div></section>` : '';
 }
@@ -1748,27 +1748,27 @@ function codeLines(path, start, end, side = 'new') {
   });
   return lines.join('\n');
 }
-const stopTerms = () => TERMS || (TERMS = StopTerms.index(C, stop => codeLines(stop.file, stop.start, stop.end, stop.side || 'new')));
-function stopStrip(stop) {
-  const carried = EVIDENCE.carriedBy(stop);
-  const evidence = carried.map(item => carriedLink(item, { firstHere: EVIDENCE.shownAt(item.id)[0] === stop.id }));
-  const terms = StopTerms.withoutNamed(stopTerms().at(stop), abstractionNames(carried))
-    .map(term => carriedLink(termCarried(term), { firstHere: stopTerms().firstAt(term) === stop.id, labelled: false }));
+const passageTerms = () => TERMS || (TERMS = PassageTerms.index(C, passage => codeLines(passage.file, passage.start, passage.end, passage.side || 'new')));
+function passageStrip(passage) {
+  const carried = EVIDENCE.carriedBy(passage);
+  const evidence = carried.map(item => carriedLink(item, { firstHere: EVIDENCE.shownAt(item.id)[0] === passage.id }));
+  const terms = PassageTerms.withoutNamed(passageTerms().at(passage), abstractionNames(carried))
+    .map(term => carriedLink(termCarried(term), { firstHere: passageTerms().firstAt(term) === passage.id, labelled: false }));
   const termRow = terms.length ? `<div class="carried-terms"><span class="eyebrow">Terms</span>${terms.join('')}</div>` : '';
-  return `<div class="carries" data-strip-of="${esc(stop.id)}"${evidence.length || terms.length ? '' : ' hidden'}><div class="eyebrow">What it shows</div>${evidence.join('')}${termRow}</div>`;
+  return `<div class="carries" data-strip-of="${esc(passage.id)}"${evidence.length || terms.length ? '' : ' hidden'}><div class="eyebrow">What it shows</div>${evidence.join('')}${termRow}</div>`;
 }
-function repaintStopStrips() {
+function repaintPassageStrips() {
   TERMS = null;
-  const stops = new Map(C.chapters.flatMap(chapter => chapter.stops || []).map(stop => [stop.id, stop]));
+  const passages = new Map(C.chapters.flatMap(chapter => chapter.passages || []).map(passage => [passage.id, passage]));
   $$('[data-strip-of]').forEach(strip => {
-    const stop = stops.get(strip.dataset.stripOf);
-    if (stop) strip.outerHTML = stopStrip(stop);
+    const passage = passages.get(strip.dataset.stripOf);
+    if (passage) strip.outerHTML = passageStrip(passage);
   });
   refreshMarks();
 }
 function shownAt(item) {
-  const stops = item.id ? EVIDENCE.shownAt(item.id) : [];
-  return stops.length ? `<div class="row small"><span class="muted">Shown at</span> <span>${md(stops.map(id => '`' + id + '`').join(', '), true)}</span></div>` : '';
+  const passages = item.id ? EVIDENCE.shownAt(item.id) : [];
+  return passages.length ? `<div class="row small"><span class="muted">Shown at</span> <span>${md(passages.map(id => '`' + id + '`').join(', '), true)}</span></div>` : '';
 }
 function abstractionCard({ item: a, chapters }, opts = {}) {
   return `<article class="abs t-${esc(a.status || 'existing')}" id="abs-${esc(a.id || '')}">
@@ -1837,7 +1837,7 @@ after.design = () => { if (D) fillPendingSlices(); };
 function whereYouAreRows(t = totals()) {
   return `${t.design.n ? `<tr><td>Design decisions assessed</td><td class="tnum">${t.design.done} / ${t.design.n}</td></tr>` : ''}
         <tr><td>Chapters signed off</td><td class="tnum">${t.chapters.done} / ${t.chapters.n}</td></tr>
-        <tr><td>Tour stops read</td><td class="tnum">${t.stops.done} / ${t.stops.n}</td></tr>
+        <tr><td>Passages read</td><td class="tnum">${t.passages.done} / ${t.passages.n}</td></tr>
         <tr><td>Invariants checked</td><td class="tnum">${t.inv.done} / ${t.inv.n}</td></tr>
         <tr><td>Findings triaged</td><td class="tnum">${t.findings.done} / ${t.findings.n}</td></tr>
         ${t.ledger.n ? `<tr><td>${esc((C.ledgerMeta || {}).title || 'Ledger')} rows checked</td><td class="tnum">${t.ledger.done} / ${t.ledger.n}</td></tr>` : ''}
@@ -1865,7 +1865,7 @@ function vOverview() {
   const chRows = C.chapters.map((c, i) => {
     const fc = (c.findingChecks || []);
     const own = C.findings.filter(f => f.chapter === c.id && ['critical', 'major'].includes(f.severity)).length;
-    return `<tr><td class="tnum">${i + 1}</td><td><a href="#tour-${c.id}">${esc(c.title)}</a><div class="small muted">${md(c.oneLiner, true)}</div></td><td class="tnum">${(c.stops || []).length}</td><td class="tnum">${fc.length}</td><td class="tnum">${own || ''}</td><td data-sign-off-of="${esc(c.id)}">${signOffChip(c.id)}</td></tr>`;
+    return `<tr><td class="tnum">${i + 1}</td><td><a href="#tour-${c.id}">${esc(c.title)}</a><div class="small muted">${md(c.oneLiner, true)}</div></td><td class="tnum">${(c.passages || []).length}</td><td class="tnum">${fc.length}</td><td class="tnum">${own || ''}</td><td data-sign-off-of="${esc(c.id)}">${signOffChip(c.id)}</td></tr>`;
   }).join('');
   const ar = (C.acceptedRisks || []);
   const arOverlap = ar.filter(a => a.findings.length);
@@ -1899,7 +1899,7 @@ function vOverview() {
 
   ${(C.breaking || []).length ? `<section class="section"><h2>Breaking changes <span class="muted small" style="font-family:var(--f-body);font-weight:400">${C.breaking.length}</span></h2><div class="ba">${breaking}</div></section>` : ''}
 
-  ${C.chapters.length ? `<section class="section"><h2>Chapters</h2><div class="table-wrap"><table class="data"><thead><tr><th>#</th><th>Chapter</th><th>Stops</th><th>Findings checked</th><th>New major</th><th>Your sign-off</th></tr></thead><tbody>${chRows}</tbody></table></div></section>` : ''}
+  ${C.chapters.length ? `<section class="section"><h2>Chapters</h2><div class="table-wrap"><table class="data"><thead><tr><th>#</th><th>Chapter</th><th>Passages</th><th>Findings checked</th><th>New major</th><th>Your sign-off</th></tr></thead><tbody>${chRows}</tbody></table></div></section>` : ''}
 
   ${ar.length ? `<section class="section"><h2>Accepted risks</h2>
     <p class="lede small">The plan accepts ${ar.length} risks by name. ${arOverlap.reduce((s, a) => s + a.findings.length, 0)} ${esc(source())} findings re-raise ${arOverlap.length} of them; triaging those is a question of whether the acceptance still holds, not whether the code matches the plan.</p>
@@ -1920,7 +1920,7 @@ const BLANK_FILTERS = {
 const filters = Object.fromEntries(Object.entries(BLANK_FILTERS).map(([route, blank]) => [route, { ...blank }]));
 const jumpLink = (route, filter, label, attrs = '', item = null) => `<a href="${addressOf(route, item)}" data-jump="${route}" data-filter="${esc(JSON.stringify(filter))}"${attrs}>${label}</a>`;
 const findingLink = (id, label = id, attrs = '') => peekLink('finding', id, esc(label), attrs);
-const stopLink = (id, label) => `<a href="${addressOf('tour-' + STOP_CHAPTER[id], 'stop-' + id)}">${markSlot('stop:' + id)}${label}</a>`;
+const passageLink = (id, label) => `<a href="${addressOf('tour-' + PASSAGE_CHAPTER[id], 'passage-' + id)}">${markSlot('passage:' + id)}${label}</a>`;
 const ledgerLink = (id, label) => `<a href="${addressOf('ledger', 'l-' + id)}">${markSlot('ledger:' + id)}${label}</a>`;
 function linkToTarget(target, label) {
   const at = target.indexOf(':'), kind = target.slice(0, at), id = target.slice(at + 1);
@@ -1955,7 +1955,7 @@ function refLink(id) {
   if (F[id]) return findingLink(id);
   const declared = EVIDENCE.declared(id);
   if (declared) return peekLink(declared.kind, id, esc(id), ` title="${esc(plain(declared.label))}"`);
-  if (STOP_CHAPTER[id]) return stopLink(id, esc(id));
+  if (PASSAGE_CHAPTER[id]) return passageLink(id, esc(id));
   return chapterLink(id) || `<code>${esc(id)}</code>`;
 }
 function readinessAssessment() {
@@ -2148,40 +2148,40 @@ document.addEventListener('pointermove', e => {
 });
 
 /* Tour */
-const linesOf = ch => (ch.stops || []).reduce((s, st) => s + (st.end - st.start + 1), 0);
+const linesOf = ch => (ch.passages || []).reduce((n, p) => n + (p.end - p.start + 1), 0);
 function vTour() {
   if (currentSub && CH[currentSub]) return vChapter(CH[currentSub]);
   return `<div class="view-head"><div class="eyebrow">Guided tour</div><h1>The change in reading order</h1>
-    <p class="lede">${C.tourMeta && C.tourMeta.lede ? md(C.tourMeta.lede, true) + ' ' : ''}${C.chapters.length} chapters and ${C.chapters.reduce((n, c) => n + (c.stops || []).length, 0)} stops, ordered so each builds on the last. Every stop puts the explanation beside the code. Each chapter ends with the question you need to answer to sign it off.</p></div>
+    <p class="lede">${C.tourMeta && C.tourMeta.lede ? md(C.tourMeta.lede, true) + ' ' : ''}${C.chapters.length} chapters and ${C.chapters.reduce((n, c) => n + (c.passages || []).length, 0)} passages, ordered so each builds on the last. Every passage puts the explanation beside the code. Each chapter ends with the question you need to answer to sign it off.</p></div>
     <div class="chapter-list">${C.chapters.map((c, i) => {
       const s = Store.get('chapter:' + c.id).status;
       return `<a class="chapter-card" href="#tour-${c.id}"><span class="ch-num">${i + 1}</span><div class="stack" style="gap:4px"><h3>${esc(c.title)}</h3><div class="small muted">${md(c.oneLiner, true)}</div></div>
-      <div class="meta small"><span class="muted tnum">${(c.stops || []).length} stops · ${fmt(linesOf(c))} lines</span>${s ? `<span class="chip c-${s}">${KINDS.chapter.opts.find(x => x[0] === s)[1]}</span>` : ''}</div></a>`;
+      <div class="meta small"><span class="muted tnum">${(c.passages || []).length} passages · ${fmt(linesOf(c))} lines</span>${s ? `<span class="chip c-${s}">${KINDS.chapter.opts.find(x => x[0] === s)[1]}</span>` : ''}</div></a>`;
     }).join('')}</div>`;
 }
-function stopChecks(s) {
-  const checks = s.checks || [];
+function passageChecks(p) {
+  const checks = p.checks || [];
   if (!checks.length) return '';
   return `<div class="check"><div class="eyebrow">Check</div><ul class="checks">${checks.map(c => `<li><div class="md">${md(c.question)}</div>${c.where ? `<div class="small">${whereBtn(c.where)}</div>` : ''}<div class="small problem"><span class="eyebrow">A problem if</span>${md(c.problem, true)}</div></li>`).join('')}</ul></div>`;
 }
 function vChapter(ch) {
   const i = C.chapters.indexOf(ch);
   const prev = C.chapters[i - 1], next = C.chapters[i + 1];
-  const stops = (ch.stops || []).map((s, j) => `
-    <div class="stop" id="stop-${esc(s.id)}">
-      ${s.figure && spansTheRow(s.figure) ? `<div class="row stop-head"><span class="stop-num">${i + 1}.${j + 1}</span><h3 style="flex:1">${esc(s.title)}</h3></div><div class="stop-figure">${figureHtml(s.figure)}</div>` : ''}
+  const passages = (ch.passages || []).map((p, j) => `
+    <div class="stop" id="passage-${esc(p.id)}" data-passage="${esc(p.id)}">
+      ${p.figure && spansTheRow(p.figure) ? `<div class="row stop-head"><span class="stop-num">${i + 1}.${j + 1}</span><h3 style="flex:1">${esc(p.title)}</h3></div><div class="stop-figure">${figureHtml(p.figure)}</div>` : ''}
       <div class="stop-note">
-        ${s.figure && spansTheRow(s.figure) ? '' : `<div class="row"><span class="stop-num">${i + 1}.${j + 1}</span><h3 style="flex:1">${esc(s.title)}</h3></div>`}
-        ${s.figure && !spansTheRow(s.figure) ? figureHtml(s.figure, { compact: true }) : ''}
-        ${stopStrip(s)}
-        ${s.fit ? `<div class="fit"><div class="eyebrow">Role in the design</div><div class="md">${md(s.fit)}</div></div>` : ''}
-        ${s.why ? `<div class="why"><div class="eyebrow">Why it is this way</div><div class="md">${md(s.why)}</div></div>` : ''}
-        ${s.risk ? `<div class="stop-risk"><div class="eyebrow">If this is wrong</div><div class="md">${md(s.risk)}</div></div>` : ''}
-        ${stopChecks(s)}
-        ${(s.findings || []).length ? `<div class="row small">${s.findings.map(id => F[id] ? `${findingLink(id, id, ` title="${esc(F[id].summary)}"`)} ${sevChip(F[id].severity)}` : '').join(' ')}</div>` : ''}
-        ${ctl('stop:' + s.id, 'stop', { label: `${ch.title} ${i + 1}.${j + 1}: ${s.title}`, where: `${s.file}:${s.start}-${s.end}` })}
+        ${p.figure && spansTheRow(p.figure) ? '' : `<div class="row"><span class="stop-num">${i + 1}.${j + 1}</span><h3 style="flex:1">${esc(p.title)}</h3></div>`}
+        ${p.figure && !spansTheRow(p.figure) ? figureHtml(p.figure, { compact: true }) : ''}
+        ${passageStrip(p)}
+        ${p.fit ? `<div class="fit"><div class="eyebrow">Role in the design</div><div class="md">${md(p.fit)}</div></div>` : ''}
+        ${p.why ? `<div class="why"><div class="eyebrow">Why it is this way</div><div class="md">${md(p.why)}</div></div>` : ''}
+        ${p.risk ? `<div class="stop-risk"><div class="eyebrow">If this is wrong</div><div class="md">${md(p.risk)}</div></div>` : ''}
+        ${passageChecks(p)}
+        ${(p.findings || []).length ? `<div class="row small">${p.findings.map(id => F[id] ? `${findingLink(id, id, ` title="${esc(F[id].summary)}"`)} ${sevChip(F[id].severity)}` : '').join(' ')}</div>` : ''}
+        ${ctl('passage:' + p.id, 'passage', { label: `${ch.title} ${i + 1}.${j + 1}: ${p.title}`, where: `${p.file}:${p.start}-${p.end}` })}
       </div>
-      ${codeSlice(s.file, s.start, s.end, s.side || 'new', { pad: 0, focus: s.focus })}
+      ${codeSlice(p.file, p.start, p.end, p.side || 'new', { pad: 0, focus: p.focus })}
     </div>`).join('');
   const ba = (ch.beforeAfter || []).length ? `<section class="section"><h2>Before and after</h2><div class="ba">${ch.beforeAfter.map(b => `<div class="ba-aspect">${md(b.aspect, true)}</div><div><div class="eyebrow">Before</div><div class="md small">${md(b.before)}</div></div><div><div class="eyebrow">After</div><div class="md small">${md(b.after)}</div></div>`).join('')}</div></section>` : '';
   const listed = (lead, link, trail = '') => `<li class="row small">${lead}${link}${trail}</li>`;
@@ -2189,13 +2189,13 @@ function vChapter(ch) {
   const risks = (ch.risks || []).map(r => listed(sevChip(r.level), peekLink('risk', RISK_KEY.get(r), esc(plain(r.text)), ' class="item-title"'))).join('');
   const here = findingsHere(ch);
   const tests = (ch.tests || []).map(t => listed('', peekLink('test', `${t.file}::${t.name}`, esc(t.name), ' class="mono"'), t.proves ? `<span class="finding-title muted">${md(t.proves, true)}</span>` : '')).join('');
-  return `<div class="view-head"><div class="eyebrow">Chapter ${i + 1} of ${C.chapters.length} · ${(ch.stops || []).length} stops · ${fmt(linesOf(ch))} lines of code</div><h1>${esc(ch.title)}</h1><p class="lede">${md(ch.oneLiner, true)}</p></div>
+  return `<div class="view-head"><div class="eyebrow">Chapter ${i + 1} of ${C.chapters.length} · ${(ch.passages || []).length} passages · ${fmt(linesOf(ch))} lines of code</div><h1>${esc(ch.title)}</h1><p class="lede">${md(ch.oneLiner, true)}</p></div>
     ${(ch.figures || []).length ? `<div class="figs">${ch.figures.map(f => figureHtml(f)).join('')}</div>` : ''}
     ${designStrip(ch)}
     <div class="grid-2"><section class="stack"><div class="eyebrow">Why it exists</div><div class="md prose">${md(ch.purpose)}</div></section>
     <section class="stack"><div class="eyebrow">How it works</div><div class="md prose">${md(ch.mechanism)}</div></section></div>
     ${ba}
-    <section class="section"><h2>Where it lives in the code</h2><p class="small muted">The stops below are the evidence for the design. Above each, open what it shows in place; <span class="new-here">new here</span> marks where the tour shows it first.</p><div>${stops}</div></section>
+    <section class="section"><h2>Where it lives in the code</h2><p class="small muted">The passages below are the evidence for the design. Above each, open what it shows in place; <span class="new-here">new here</span> marks where the tour shows it first.</p><div>${passages}</div></section>
     ${inv ? `<section class="section"><h2>Invariants</h2><p class="small muted">What must always hold. Open each to see the reading pass's view and record your own.</p><ul class="item-list">${inv}</ul></section>` : ''}
     ${risks ? `<section class="section"><h2>Risks</h2><ul class="item-list">${risks}</ul></section>` : ''}
     ${here ? `<section class="section"><h2>Findings here</h2><ul class="item-list">${here}</ul></section>` : ''}
@@ -2203,21 +2203,19 @@ function vChapter(ch) {
     <section class="panel stack"><div class="eyebrow">Sign off this chapter</div><div class="md" style="font-size:16px">${md(ch.signOff)}</div>${ctl('chapter:' + ch.id, 'chapter', { label: `Chapter: ${ch.title}` }, { noteOpen: true })}</section>
     <div class="pager">${prev ? `<a href="#tour-${prev.id}"><span class="eyebrow">← Chapter ${i}</span><span>${markSlot('chapter:' + prev.id)}${esc(prev.title)}</span></a>` : '<span></span>'}${next ? `<a href="#tour-${next.id}" style="text-align:right"><span class="eyebrow">Chapter ${i + 2} →</span><span>${markSlot('chapter:' + next.id)}${esc(next.title)}</span></a>` : '<span></span>'}</div>`;
 }
-const stopNotes = new ResizeObserver(entries => entries.forEach(({ target, borderBoxSize }) => target.parentElement.style.setProperty('--note-h', borderBoxSize[0].blockSize + 'px')));
-function measureStopNotes() {
-  stopNotes.disconnect();
-  $$('.stop > .stop-note').forEach(note => stopNotes.observe(note));
+const passageNotes = new ResizeObserver(entries => entries.forEach(({ target, borderBoxSize }) => target.parentElement.style.setProperty('--note-h', borderBoxSize[0].blockSize + 'px')));
+function measurePassageNotes() {
+  passageNotes.disconnect();
+  $$('.stop > .stop-note').forEach(note => passageNotes.observe(note));
 }
-const passageTarget = element => (element.dataset.passage ? 'passage:' + element.dataset.passage : 'stop:' + element.id.slice('stop-'.length));
 const PassageWatch = {
   observer: null, shown: new Map(), leader: null,
   watch() {
     this.stop();
     const passages = $$('#main [data-passage]');
-    const watched = passages.length ? passages : $$('#main .stop[id^="stop-"]');
-    if (!watched.length || !window.IntersectionObserver) return;
+    if (!passages.length || !window.IntersectionObserver) return;
     this.observer = new IntersectionObserver(entries => this.seen(entries), { threshold: [0, 0.1, 0.25, 0.5, 0.75, 1] });
-    watched.forEach(element => this.observer.observe(element));
+    passages.forEach(element => this.observer.observe(element));
   },
   stop() {
     if (this.observer) this.observer.disconnect();
@@ -2228,10 +2226,10 @@ const PassageWatch = {
     const [leader] = [...this.shown].filter(([, height]) => height > 0).sort((a, b) => b[1] - a[1])[0] || [null];
     if (leader === this.leader) return;
     this.leader = leader;
-    Activity.opened({ route: 'tour-' + currentSub, item: leader ? passageTarget(leader) : 'chapter:' + currentSub });
+    Activity.opened({ route: 'tour-' + currentSub, item: leader ? 'passage:' + leader.dataset.passage : 'chapter:' + currentSub });
   },
 };
-after.tour = () => { if (D) fillPendingSlices(); measureStopNotes(); if (currentSub) PassageWatch.watch(); };
+after.tour = () => { if (D) fillPendingSlices(); measurePassageNotes(); if (currentSub) PassageWatch.watch(); };
 function findingsHere(ch) {
   const here = C.findings.filter(f => C.findingChapter[f.id] === ch.id || f.chapter === ch.id || (f.alsoRaisedIn || []).includes(ch.id));
   return here.map(f => {
@@ -2478,7 +2476,7 @@ const facetUi = route => [
   ['risk', 'Risk', () => RISKS.map(([risk]) => [risk, risk])],
   ['change', 'Change', () => [['added', 'added'], ['modified', 'modified'], ['deleted', 'deleted'], ...(route === 'commits' ? [['renamed', 'renamed']] : []), ['binary', 'binary']]],
   ['chapter', 'Chapter', () => C.chapters.map(c => [c.id, c.title])],
-  ['mentions', 'Mentioned in', () => [['stop', 'a tour stop'], ['ledger', 'a ledger row'], ['finding', 'a finding']]],
+  ['mentions', 'Mentioned in', () => [['passage', 'a passage'], ['ledger', 'a ledger row'], ['finding', 'a finding']]],
   ...(route === 'files' ? [['commit', 'Commit', () => C.commits.filter(c => !c.merge).map(c => [c.sha, `${shortSha(c.sha)} ${c.subject}`])]] : []),
 ];
 const STILL_TO_READ = ['unread', 'partial'];
@@ -2488,9 +2486,9 @@ function pathFacts() {
   if (factsMemo.at === COMMITS.length) return factsMemo.facts;
   const mentions = {}, readingOrder = {}, commits = {}, firstCommit = {};
   const mention = (path, kind) => { if (path) (mentions[path] = mentions[path] || new Set()).add(kind); };
-  C.chapters.forEach((ch, i) => (ch.stops || []).forEach((s, j) => {
-    mention(s.file, 'stop');
-    if (readingOrder[s.file] == null) readingOrder[s.file] = i * 10000 + j;
+  C.chapters.forEach((ch, i) => (ch.passages || []).forEach((p, j) => {
+    mention(p.file, 'passage');
+    if (readingOrder[p.file] == null) readingOrder[p.file] = i * 10000 + j;
   }));
   C.ledger.forEach(l => mention(l.file, 'ledger'));
   C.findings.forEach(f => mention(f.file, 'finding'));
@@ -2832,14 +2830,14 @@ function vFiles() {
   if (!selectedFile || !FILE[selectedFile]) selectedFile = (C.files.find(f => f.risk === 'high') || C.files[0]).path;
   revealInNavigator(selectedFile, 'files');
   return `<div class="view-head"><div class="eyebrow">All files</div><h1>Every file, with the review overlaid</h1>
-    <p class="lede">The files sit in a tree by directory: group them another way, sort them, or narrow them by progress, verdict, role, risk, chapter or commit. The bar beside each file or folder is how much of its change you have read: a tour stop, ledger row or file you give a verdict counts its lines as read, and in the code an amber edge marks each changed line still to read, and a green edge, a tick and faded text each line already read. Click a line number to mark that line read, shift-click to mark a range, or mark a run of unread lines from the link above it. Press <kbd>?</kbd> for keyboard shortcuts. Badges mark tour stops (<span class="gut">S</span>), ledger rows (<span class="gut k-ledger">L</span>) and prior findings (<span class="gut k-finding">F</span>). Long unchanged runs are folded.</p></div>
+    <p class="lede">The files sit in a tree by directory: group them another way, sort them, or narrow them by progress, verdict, role, risk, chapter or commit. The bar beside each file or folder is how much of its change you have read: a passage, ledger row or file you give a verdict counts its lines as read, and in the code an amber edge marks each changed line still to read, and a green edge, a tick and faded text each line already read. Click a line number to mark that line read, shift-click to mark a range, or mark a run of unread lines from the link above it. Press <kbd>?</kbd> for keyboard shortcuts. Badges mark passages (<span class="gut">P</span>), ledger rows (<span class="gut k-ledger">L</span>) and prior findings (<span class="gut k-finding">F</span>). Long unchanged runs are folded.</p></div>
     <div class="files-layout"${navWidthStyle()}>${navigatorHtml('files')}
     <div class="stack" id="file-pane">${filePane(selectedFile)}</div></div>`;
 }
 function annotationsFor(path) {
   const a = {};
   const add = (line, item) => { if (!line) return; (a[line] = a[line] || []).push(item); };
-  C.chapters.forEach((ch, i) => (ch.stops || []).forEach((s, j) => { if (s.file === path && (s.side || 'new') === 'new') add(s.end, { k: 'stop', html: `<b>${i + 1}.${j + 1} ${esc(s.title)}</b> ${stopLink(s.id, 'in tour')}<div class="md">${md(s.why)}</div>`, at: s.start }); }));
+  C.chapters.forEach((ch, i) => (ch.passages || []).forEach((p, j) => { if (p.file === path && (p.side || 'new') === 'new') add(p.end, { k: 'passage', html: `<b>${i + 1}.${j + 1} ${esc(p.title)}</b> ${passageLink(p.id, 'in tour')}<div class="md">${md(p.why)}</div>`, at: p.start }); }));
   C.ledger.forEach(l => { if (l.file === path) add(l.line, { k: 'ledger', html: `<b>${esc(l.id)} · ${esc(l.op)}</b> ${md(l.subject, true)} ${ledgerLink(l.id, 'in ledger')}`, at: l.line }); });
   C.findings.forEach(f => { if (f.file === path && f.start) add(f.end || f.start, { k: 'finding', html: `<b>${f.id}</b> ${sevChip(f.severity)} ${md(f.summary, true)} ${findingLink(f.id, 'in findings')}`, at: f.start }); });
   return a;
@@ -2867,7 +2865,7 @@ function filePane(path) {
       }
       const r = rows[i];
       let h = rowHtml(r, false, r.t ? lineAttrs(path, r) : '');
-      if (r.n && marks[r.n]) h = h.replace('</td><td class="mk">', `${[...marks[r.n]].map(k => `<span class="gut k-${k}">${k === 'stop' ? 'S' : k === 'ledger' ? 'L' : 'F'}</span>`).join('')}</td><td class="mk">`);
+      if (r.n && marks[r.n]) h = h.replace('</td><td class="mk">', `${[...marks[r.n]].map(k => `<span class="gut k-${k}">${k === 'passage' ? 'P' : k === 'ledger' ? 'L' : 'F'}</span>`).join('')}</td><td class="mk">`);
       out += h;
       if (r.n && ann[r.n]) out += `<tr class="anno"><td colspan="4"><div class="anno-list">${ann[r.n].map(it => `<div class="anno-item k-${it.k}">${it.html}</div>`).join('')}</div></td></tr>`;
       i++;
@@ -3042,7 +3040,7 @@ const PEEK_CARDS = {
   risk: key => { const entry = CATALOGUE.risks.find(({ item }) => RISK_KEY.get(item) === key); return entry && riskCard(entry); },
   finding: id => F[id] && findingRow(F[id]),
   test: key => { const entry = CATALOGUE.tests.find(test => test.key === key); return entry && testCard(entry); },
-  term: name => { const term = StopTerms.defined(C).find(each => each.term.toLowerCase() === name.toLowerCase()); return term && termCard(term); },
+  term: name => { const term = PassageTerms.defined(C).find(each => each.term.toLowerCase() === name.toLowerCase()); return term && termCard(term); },
 };
 function peekContent(kind, id) {
   const card = PEEK_CARDS[kind] && PEEK_CARDS[kind](id);
@@ -3558,7 +3556,7 @@ function vTerms() {
   all.forEach(t => { const k = t.term.toLowerCase(); if (!seen.has(k)) seen.set(k, t); });
   const terms = [...seen.values()].sort((a, b) => a.term.localeCompare(b.term, 'en-GB'));
   return `<div class="view-head"><div class="eyebrow">Domain terms</div><h1>The language of the change</h1><p class="lede">${terms.length} terms the PR introduces or leans on, as the code names them. One term per concept; the tour uses them verbatim.</p></div>
-    <div class="glossary">${terms.map(t => `<div class="term" id="${esc(StopTerms.anchorOf(t))}"><b>${esc(t.term)}</b><div class="small">${md(t.meaning, true)}</div><div class="row small">${t.code ? `<code>${esc(t.code)}</code>` : ''}<span class="spacer"></span><a href="#tour-${t.ch.id}">${esc(t.ch.title)}</a></div></div>`).join('')}</div>`;
+    <div class="glossary">${terms.map(t => `<div class="term" id="${esc(PassageTerms.anchorOf(t))}"><b>${esc(t.term)}</b><div class="small">${md(t.meaning, true)}</div><div class="row small">${t.code ? `<code>${esc(t.code)}</code>` : ''}<span class="spacer"></span><a href="#tour-${t.ch.id}">${esc(t.ch.title)}</a></div></div>`).join('')}</div>`;
 }
 
 /* Notes */
@@ -3704,7 +3702,7 @@ async function boot() {
   try {
     D = window.__EXPLORE_DIFF || await (await fetch('diff.json')).json();
     if (currentRoute === 'files') render(); else fillPendingSlices();
-    repaintStopStrips();
+    repaintPassageStrips();
     onStateChange();
     if (C.commits.length) loadCommits();
   } catch (e) {

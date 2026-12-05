@@ -35,16 +35,16 @@
   }
 
   function targets(chapters) {
-    const chapterLinks = new Map(), stopLinks = new Map();
+    const chapterLinks = new Map(), passageLinks = new Map();
     chapters.forEach((chapter, i) => {
       const view = `tour-${chapter.id}`;
       chapterLinks.set(chapter.id, `<a class="ref" href="${hrefTo(view)}">${markSlot('chapter', chapter.id)}${escapeHtml(chapter.title || chapter.id)}</a>`);
-      (chapter.stops || []).forEach((stop, j) => {
-        const label = escapeHtml(`${i + 1}.${j + 1} ${stop.title || stop.id}`);
-        stopLinks.set(stop.id, `<a class="ref" href="${hrefTo(view, 'stop-' + stop.id)}">${markSlot('stop', stop.id)}${label}</a>`);
+      (chapter.passages || []).forEach((passage, j) => {
+        const label = escapeHtml([`${i + 1}.${j + 1}`, passage.title || passage.note].filter(Boolean).join(' '));
+        passageLinks.set(passage.id, `<a class="ref" href="${hrefTo(view, 'passage-' + passage.id)}">${markSlot('passage', passage.id)}${label}</a>`);
       });
     });
-    return { chapterLinks, stopLinks };
+    return { chapterLinks, passageLinks };
   }
 
   function bareLinker(links) {
@@ -56,9 +56,9 @@
 
   function link(html, chapters, declared, except) {
     if (!html || !((chapters || []).length || (declared || []).length)) return html;
-    const { chapterLinks, stopLinks } = targets(chapters || []);
+    const { chapterLinks, passageLinks } = targets(chapters || []);
     const itemLinks = entryLinks(declared, except);
-    const linkBare = bareLinker(new Map([...stopLinks, ...itemLinks]));
+    const linkBare = bareLinker(new Map([...passageLinks, ...itemLinks]));
     const tokens = String(html).match(TOKEN) || [];
     const out = [];
     let shielded = 0, inCode = 0, inChapterRun = false;
@@ -77,7 +77,7 @@
       const wholeCode = token === '<code>' && tokens[i + 2] === '</code>';
       if (shielded || !wholeCode) { inCode += isClosing(token) ? -1 : 1; out.push(token); continue; }
       const namesChapter = chapterLinks.has(id) && (inChapterRun || NAMES_A_CHAPTER.test(tokens[i + 3] || ''));
-      if (stopLinks.has(id)) out.push(stopLinks.get(id));
+      if (passageLinks.has(id)) out.push(passageLinks.get(id));
       else if (itemLinks.has(id)) out.push(itemLinks.get(id));
       else if (namesChapter) out.push(chapterLinks.get(id));
       else out.push(token, id, tokens[i + 2]);

@@ -333,7 +333,7 @@ def test_a_stop_that_does_not_place_itself_in_the_change_is_reported(
         [chapter("c", abstractions=[ABSTRACTION], stops=[STOP])],
     )
 
-    assert any("stop c-s1" in w and "role it plays" in w for w in warnings)
+    assert any("passage c-s1" in w and "role it plays" in w for w in warnings)
 
 
 def test_a_stop_that_places_itself_in_the_change_raises_nothing(
@@ -439,7 +439,7 @@ def test_a_long_excerpt_is_reported_and_pointed_at_a_stop(tmp_path, script):
     warnings = article_warnings(tmp_path, script, section(code))
 
     assert any(
-        "excerpt of 16 lines; keep it to 15 and show more at a stop" in w
+        "excerpt of 16 lines; keep it to 15 and show more at a passage" in w
         for w in warnings
     )
 
@@ -476,4 +476,4 @@ def test_article_prose_is_checked_like_any_other(tmp_path, script):
 
     warnings = article_warnings(tmp_path, script, section(naming))
 
-    assert any("names unknown stop c-s9" in w for w in warnings)
+    assert any("names unknown passage c-s9" in w for w in warnings)

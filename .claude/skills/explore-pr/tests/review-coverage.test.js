@@ -11,8 +11,8 @@ const LIMITED_CONTEXT = { hunks: [{ o: 10, n: 10, l: [' k', '+l', ' m'] }, { o: 
 
 const CONTENT = {
   chapters: [
-    { id: 'one', stops: [{ id: 's1', file: 'src/a.rs', start: 2, end: 3 }, { id: 's2', file: 'src/a.rs', side: 'old', start: 2, end: 2 }] },
-    { id: 'two', stops: [{ id: 's3', file: 'src/b.rs', start: 1, end: 3 }] },
+    { id: 'one', passages: [{ id: 's1', file: 'src/a.rs', start: 2, end: 3 }, { id: 's2', file: 'src/a.rs', side: 'old', start: 2, end: 2 }] },
+    { id: 'two', passages: [{ id: 's3', file: 'src/b.rs', start: 1, end: 3 }] },
   ],
   ledger: [
     { id: 'L-1', file: 'src/b.rs', line: 2 },
@@ -23,6 +23,12 @@ const CONTENT = {
 const claims = ReviewCoverage.readingClaimsIn(CONTENT);
 const claimOf = target => claims.find(c => c.by.target === target);
 const recorded = (...targets) => claims.filter(c => targets.includes(c.by.target));
+
+test('content written as stops alone claims nothing, since the build reads them as passages', () => {
+  const legacy = { chapters: [{ id: 'one', stops: [{ id: 's1', file: 'src/a.rs', start: 2, end: 3 }] }] };
+
+  assert.deepEqual(ReviewCoverage.readingClaimsIn(legacy), []);
+});
 
 test('a changed line is every added head line and every removed base line', () => {
   assert.deepEqual(ReviewCoverage.changedLinesOf(MODIFIED), [
@@ -36,9 +42,9 @@ test('changed lines keep their numbers across hunks with limited context', () =>
   ]);
 });
 
-test('a stop claims its lines on its own side, head by default', () => {
-  assert.deepEqual(claimOf('stop:s1'), { path: 'src/a.rs', side: 'new', start: 2, end: 3, by: { target: 'stop:s1', label: 'Stop 1.1' } });
-  assert.deepEqual(claimOf('stop:s2'), { path: 'src/a.rs', side: 'old', start: 2, end: 2, by: { target: 'stop:s2', label: 'Stop 1.2' } });
+test('a passage claims its lines on its own side, head by default', () => {
+  assert.deepEqual(claimOf('passage:s1'), { path: 'src/a.rs', side: 'new', start: 2, end: 3, by: { target: 'passage:s1', label: 'Passage 1.1' } });
+  assert.deepEqual(claimOf('passage:s2'), { path: 'src/a.rs', side: 'old', start: 2, end: 2, by: { target: 'passage:s2', label: 'Passage 1.2' } });
 });
 
 test('a ledger row claims its range, or only its call line without one', () => {
@@ -61,31 +67,31 @@ test('a file nobody has read is unread, with every changed line outstanding', ()
   ]);
 });
 
-test('a head-side stop reads only the added lines it spans', () => {
-  const coverage = ReviewCoverage.fileCoverage('src/a.rs', MODIFIED, recorded('stop:s1'));
+test('a head-side passage reads only the added lines it spans', () => {
+  const coverage = ReviewCoverage.fileCoverage('src/a.rs', MODIFIED, recorded('passage:s1'));
 
   assert.equal(coverage.state, 'partial');
   assert.equal(coverage.read, 2);
   assert.deepEqual(coverage.unread, [{ side: 'old', start: 2, end: 2 }, { side: 'old', start: 4, end: 4 }]);
-  assert.deepEqual(coverage.readBy['new:2'], ['Stop 1.1']);
+  assert.deepEqual(coverage.readBy['new:2'], ['Passage 1.1']);
 });
 
-test('a base-side stop reads removed lines', () => {
-  const coverage = ReviewCoverage.fileCoverage('src/a.rs', MODIFIED, recorded('stop:s2'));
+test('a base-side passage reads removed lines', () => {
+  const coverage = ReviewCoverage.fileCoverage('src/a.rs', MODIFIED, recorded('passage:s2'));
 
   assert.equal(coverage.read, 1);
-  assert.deepEqual(coverage.readBy['old:2'], ['Stop 1.2']);
+  assert.deepEqual(coverage.readBy['old:2'], ['Passage 1.2']);
 });
 
 test('overlapping claims count each line once and name every reader', () => {
-  const coverage = ReviewCoverage.fileCoverage('src/a.rs', MODIFIED, recorded('stop:s1', 'ledger:L-2'));
+  const coverage = ReviewCoverage.fileCoverage('src/a.rs', MODIFIED, recorded('passage:s1', 'ledger:L-2'));
 
   assert.equal(coverage.read, 2);
-  assert.deepEqual(coverage.readBy['new:3'], ['Stop 1.1', 'L-2']);
+  assert.deepEqual(coverage.readBy['new:3'], ['Passage 1.1', 'L-2']);
 });
 
 test('claims on another file read nothing here', () => {
-  const coverage = ReviewCoverage.fileCoverage('src/a.rs', MODIFIED, recorded('stop:s3', 'ledger:L-1'));
+  const coverage = ReviewCoverage.fileCoverage('src/a.rs', MODIFIED, recorded('passage:s3', 'ledger:L-1'));
 
   assert.equal(coverage.read, 0);
 });
@@ -98,8 +104,8 @@ test('a file verdict reads the whole file', () => {
   assert.deepEqual(coverage.unread, []);
 });
 
-test('stops that between them span every changed line read the file in full', () => {
-  const coverage = ReviewCoverage.fileCoverage('src/b.rs', ADDED, recorded('stop:s3'));
+test('passages that between them span every changed line read the file in full', () => {
+  const coverage = ReviewCoverage.fileCoverage('src/b.rs', ADDED, recorded('passage:s3'));
 
   assert.equal(coverage.state, 'read');
 });
@@ -109,28 +115,28 @@ test('a file without changed lines is read only through its own verdict', () => 
   assert.equal(ReviewCoverage.fileCoverage('img.png', BINARY, [{ path: 'img.png', whole: true, by: { target: 'file:img.png', label: 'All files' } }]).state, 'read');
 });
 
-test('a stop inside a file read in full is covered elsewhere', () => {
-  assert.deepEqual(ReviewCoverage.coveredElsewhere(claimOf('stop:s1'), recorded('file:src/a.rs'), MODIFIED), ['All files']);
+test('a passage inside a file read in full is covered elsewhere', () => {
+  assert.deepEqual(ReviewCoverage.coveredElsewhere(claimOf('passage:s1'), recorded('file:src/a.rs'), MODIFIED), ['All files']);
 });
 
 test('a claim is not covered by its own verdict', () => {
-  assert.deepEqual(ReviewCoverage.coveredElsewhere(claimOf('stop:s1'), recorded('stop:s1'), MODIFIED), []);
+  assert.deepEqual(ReviewCoverage.coveredElsewhere(claimOf('passage:s1'), recorded('passage:s1'), MODIFIED), []);
 });
 
 test('a claim covered only in part is not covered elsewhere', () => {
-  assert.deepEqual(ReviewCoverage.coveredElsewhere(claimOf('ledger:L-2'), recorded('stop:s1'), MODIFIED), []);
+  assert.deepEqual(ReviewCoverage.coveredElsewhere(claimOf('ledger:L-2'), recorded('passage:s1'), MODIFIED), []);
 });
 
 test('a claim spanned by other claims names each of them', () => {
-  assert.deepEqual(ReviewCoverage.coveredElsewhere(claimOf('stop:s1'), recorded('ledger:L-2'), MODIFIED), ['L-2']);
+  assert.deepEqual(ReviewCoverage.coveredElsewhere(claimOf('passage:s1'), recorded('ledger:L-2'), MODIFIED), ['L-2']);
 });
 
 test('ranges on the other side do not cover a claim', () => {
-  assert.deepEqual(ReviewCoverage.coveredElsewhere(claimOf('stop:s2'), recorded('stop:s1'), MODIFIED), []);
+  assert.deepEqual(ReviewCoverage.coveredElsewhere(claimOf('passage:s2'), recorded('passage:s1'), MODIFIED), []);
 });
 
 test('a file whose changed lines the tour has read is covered elsewhere', () => {
-  assert.deepEqual(ReviewCoverage.coveredElsewhere(claimOf('file:src/b.rs'), recorded('stop:s3'), ADDED), ['Stop 2.1']);
+  assert.deepEqual(ReviewCoverage.coveredElsewhere(claimOf('file:src/b.rs'), recorded('passage:s3'), ADDED), ['Passage 2.1']);
 });
 
 test('a file with no changed lines is never covered elsewhere', () => {
@@ -261,9 +267,9 @@ test('a verdict claims the changed lines of a whole file as ranges', () => {
   assert.deepEqual(ReviewCoverage.claimedLines(claimOf('file:src/a.rs'), MODIFIED), ['new:2-3', 'old:2', 'old:4']);
 });
 
-test('a verdict on a stop claims its range on its side', () => {
-  assert.deepEqual(ReviewCoverage.claimedLines(claimOf('stop:s1'), MODIFIED), ['new:2-3']);
-  assert.deepEqual(ReviewCoverage.claimedLines(claimOf('stop:s2'), MODIFIED), ['old:2']);
+test('a verdict on a passage claims its range on its side', () => {
+  assert.deepEqual(ReviewCoverage.claimedLines(claimOf('passage:s1'), MODIFIED), ['new:2-3']);
+  assert.deepEqual(ReviewCoverage.claimedLines(claimOf('passage:s2'), MODIFIED), ['old:2']);
 });
 
 test('lines carried over a head that left the file alone are the same lines', () => {
@@ -283,12 +289,12 @@ test('nothing is carried over from a head the page has no lineage for', () => {
 });
 
 test('a verdict recorded at this head stands as the page describes it', () => {
-  const claim = claimOf('stop:s1');
+  const claim = claimOf('passage:s1');
   assert.equal(ReviewCoverage.standingClaim(claim, { head: HEAD, claimed: ['new:2-3'] }, HEAD, LINEAGE), claim);
 });
 
 test('a verdict recorded before heads were kept stands as the page describes it', () => {
-  const claim = claimOf('stop:s1');
+  const claim = claimOf('passage:s1');
   assert.equal(ReviewCoverage.standingClaim(claim, { status: 'ok' }, HEAD, LINEAGE), claim);
 });
 
@@ -322,8 +328,8 @@ test('a verdict from an earlier head counts the lines of its claim that changed 
   assert.equal(ReviewCoverage.changedSince(claimOf('file:src/a.rs'), record, HEAD, LINEAGE, NOW), 4);
 });
 
-test('a stop whose code only moved has had nothing change beneath it', () => {
-  const moved = { path: 'src/a.rs', side: 'new', start: 5, end: 6, by: { target: 'stop:s1' } };
+test('a passage whose code only moved has had nothing change beneath it', () => {
+  const moved = { path: 'src/a.rs', side: 'new', start: 5, end: 6, by: { target: 'passage:s1' } };
   assert.equal(ReviewCoverage.changedSince(moved, { head: EARLIER, claimed: ['new:2-3'] }, HEAD, LINEAGE, NOW), 0);
 });
 

@@ -40,13 +40,13 @@ def test_a_chapter_names_what_it_introduces_in_a_strip_not_a_wall_of_cards():
     assert layout.index('class="figs"') < strip
 
 
-def test_a_stop_badges_what_the_tour_shows_first_in_its_strip_not_cards():
-    stop = stop_layout()
-    strip = renderer("stopStrip")
+def test_a_passage_badges_what_the_tour_shows_first_in_its_strip_not_cards():
+    passage = passage_layout()
+    strip = renderer("passageStrip")
 
-    assert "introduced" not in stop
-    assert "firstHere: EVIDENCE.shownAt(item.id)[0] === stop.id" in strip
-    assert "stopTerms().firstAt(term) === stop.id" in strip
+    assert "introduced" not in passage
+    assert "firstHere: EVIDENCE.shownAt(item.id)[0] === passage.id" in strip
+    assert "passageTerms().firstAt(term) === passage.id" in strip
 
 
 def test_a_decision_met_in_the_tour_does_not_list_where_else_it_is_shown():
@@ -56,7 +56,7 @@ def test_a_decision_met_in_the_tour_does_not_list_where_else_it_is_shown():
     assert "compact ? '' : shownAt(d)" in card
 
 
-def test_what_a_stop_carries_peeks_at_its_entry_in_reference():
+def test_what_a_passage_carries_peeks_at_its_entry_in_reference():
     link = renderer("carriedLink")
 
     assert "#tour-" not in link
@@ -64,60 +64,77 @@ def test_what_a_stop_carries_peeks_at_its_entry_in_reference():
     assert "itemAddress(carried.kind, carried.id)" in link
 
 
-def stop_layout():
+def passage_layout():
     shell = SHELL.read_text()
-    start = shell.index("const stops = (ch.stops")
+    start = shell.index("const passages = (ch.passages")
     return shell[start : shell.index("const ba = ", start)]
 
 
-def test_a_stop_says_what_it_shows_before_anything_else():
-    stop = stop_layout()
-    strip = renderer("stopStrip")
+def test_a_passage_says_what_it_shows_before_anything_else():
+    passage = passage_layout()
+    strip = renderer("passageStrip")
 
-    assert stop.index("stopStrip(s)") < stop.index("s.fit")
-    assert "EVIDENCE.carriedBy(stop)" in strip
-    assert "stopTerms().at(stop)" in strip
+    assert passage.index("passageStrip(p)") < passage.index("p.fit")
+    assert "EVIDENCE.carriedBy(passage)" in strip
+    assert "passageTerms().at(passage)" in strip
 
 
-def test_a_stop_gives_its_role_then_why_then_the_risk_then_the_checks():
-    stop = stop_layout()
+def test_a_passage_gives_its_role_then_why_then_the_risk_then_the_checks():
+    passage = passage_layout()
 
     order = [
-        stop.index(part)
-        for part in ("md(s.fit)", "md(s.why)", "md(s.risk)", "stopChecks(s)")
+        passage.index(part)
+        for part in (
+            "md(p.fit)",
+            "md(p.why)",
+            "md(p.risk)",
+            "passageChecks(p)",
+        )
     ]
     assert order == sorted(order)
 
 
-def test_a_stop_no_longer_narrates_its_code():
+def test_an_essential_passage_no_longer_narrates_its_code():
     shell = SHELL.read_text()
 
-    assert "md(s.note)" not in shell
-    assert "s.check ?" not in shell
+    assert "md(p.note)" not in shell
+    assert "p.check ?" not in shell
 
 
 def test_a_check_asks_a_question_and_says_what_a_problem_looks_like():
-    checks = renderer("stopChecks")
+    checks = renderer("passageChecks")
 
     assert "md(c.question)" in checks
     assert "whereBtn(c.where)" in checks
     assert "md(c.problem, true)" in checks
 
 
-def test_a_stop_marks_the_lines_to_focus_on_in_its_code():
-    assert "focus: s.focus" in stop_layout()
+def test_a_passage_marks_the_lines_to_focus_on_in_its_code():
+    assert "focus: p.focus" in passage_layout()
     slice_of_code = renderer("codeSlice")
 
     assert "focusRow(" in slice_of_code
     assert "JSON.stringify([path, start, end, side, opts])" in slice_of_code
 
 
-def test_a_decision_and_an_abstraction_list_the_stops_that_show_them():
+def test_a_decision_and_an_abstraction_list_the_passages_that_show_them():
     assert "shownAt(d)" in renderer("decisionCard")
     assert "shownAt(a)" in renderer("abstractionCard")
 
 
-def test_what_a_stop_carries_can_be_reached_from_it():
+def test_a_passage_is_marked_as_one_for_what_observes_the_tour():
+    passage = passage_layout()
+
+    assert '<div class="stop" id="passage-${esc(p.id)}"' in passage
+    assert 'data-passage="${esc(p.id)}"' in passage
+    assert "ctl('passage:' + p.id, 'passage'" in passage
+
+
+def test_an_old_address_of_a_stop_lands_on_its_passage():
+    assert "ItemAddresses.current(id)" in renderer("landOnItem")
+
+
+def test_what_a_passage_carries_can_be_reached_from_it():
     shell = SHELL.read_text()
 
     for target in ('id="dec-', 'id="abs-', 'id="inv-', 'id="risk-'):
@@ -203,7 +220,7 @@ def test_the_page_starts_tracing_graphs_once_it_loads():
     assert "DiagramKit.attachTracing(document)" in SHELL.read_text()
 
 
-def test_rendered_markdown_links_its_chapter_and_stop_references():
+def test_rendered_markdown_links_its_chapter_and_passage_references():
     markdown = renderer("md")
 
     assert "ProseReferences.link(" in markdown
@@ -339,20 +356,14 @@ def test_views_use_the_width_of_the_screen_and_prose_keeps_a_readable_measure():
     )
 
 
-def test_a_stop_with_a_wide_figure_shows_it_across_the_row_above_its_code():
-    stop = chapter_layout_of_stops()
+def test_a_passage_with_a_wide_figure_shows_it_across_the_row_above_its_code():
+    passage = passage_layout()
 
-    assert "spansTheRow(s.figure)" in stop
-    assert '<div class="stop-figure">' in stop
-    assert stop.index('class="stop-figure"') < stop.index("codeSlice(")
+    assert "spansTheRow(p.figure)" in passage
+    assert '<div class="stop-figure">' in passage
+    assert passage.index('class="stop-figure"') < passage.index("codeSlice(")
     shell = SHELL.read_text()
     assert ".stop-figure, .stop-head { grid-column: 1 / -1; }" in shell
-
-
-def chapter_layout_of_stops():
-    shell = SHELL.read_text()
-    start = shell.index("const stops = (ch.stops")
-    return shell[start : shell.index("const ba = ", start)]
 
 
 def test_your_notes_open_with_a_freeform_box_then_the_cards_then_the_export():

@@ -46,13 +46,13 @@ CHAPTER_A = {
     "purpose": "Why it exists here.",
     "mechanism": "How it works now.",
     "figures": [dict(DRAWING, id="f-a")],
-    "stops": [
+    "passages": [
         {
-            "id": "a-s1",
+            "id": "a-p1",
             "file": "src/a.rs",
             "start": 1,
             "end": 4,
-            "title": "First stop",
+            "title": "First passage",
             "why": "Because of this.",
         }
     ],
@@ -63,7 +63,9 @@ CHAPTER_A_WORDS = CHAPTER_A_OPENING_WORDS + 2 + 3 + 3
 CHAPTER_B = {
     "id": "b",
     "title": "Beta",
-    "stops": [{"id": "b-s1", "file": "tests/a_test.rs", "start": 1, "end": 2}],
+    "passages": [
+        {"id": "b-p1", "file": "tests/a_test.rs", "start": 1, "end": 2}
+    ],
 }
 VIEW = """ExplorePR.registerView({
   id: 'sim-view',

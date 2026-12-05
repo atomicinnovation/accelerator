@@ -9,7 +9,7 @@
     ['Chapters', 'chapter', ['blocking', 'concerns', 'understood', '']],
     ['Invariants', 'invariant', ['issue', 'question', 'ok', '']],
     ['Removal sites', 'ledger', ['issue', 'question', 'ok', '']],
-    ['Tour stops', 'stop', ['issue', 'question', 'ok', '']],
+    ['Passages', 'passage', ['issue', 'question', 'ok', '']],
     ['Files', 'file', ['issue', 'ok', 'skip', '']],
     ['Commits', 'commit', ['issue', 'ok', 'skip', '']],
     ['Commit files', 'commitfile', ['issue', 'ok', 'skip', '']],

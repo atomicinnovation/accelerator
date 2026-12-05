@@ -129,6 +129,18 @@ test('with activity, the profile adds dwell by view and the items opened but not
   assert.deepEqual(report.activity.openedNotMarked.map(each => each.item), ['stop:s9', 'design:d2']);
 });
 
+test('a passage opened but not marked is named by its title in the deck', () => {
+  const chapters = [{ id: 'c1', title: 'The slot', passages: [{ id: 'c1-p1', title: 'Hold the slot' }] }];
+  const visit = { visit: 'v1', head: 'h'.repeat(40), spans: [span('tour-c1', 'passage:c1-p1', 5, 300)] };
+  const [content, records, activity] = written({
+    'content.json': { ...CONTENT, chapters }, 'records.json': RECORDS, 'activity.json': [visit],
+  });
+
+  const report = JSON.parse(profiled(content, records, '--activity', activity, '--json').stdout);
+
+  assert.deepEqual(report.activity.openedNotMarked.map(each => each.label), ['Hold the slot']);
+});
+
 test('activity in the db export shape and in the browser’s shape read the same', () => {
   const [content, records, exportedFile, keptFile] = written({
     'content.json': CONTENT, 'records.json': RECORDS, 'exported.json': ACTIVITY_EXPORTED, 'kept.json': [VISIT],
