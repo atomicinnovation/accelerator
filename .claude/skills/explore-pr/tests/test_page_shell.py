@@ -95,10 +95,41 @@ def test_a_passage_gives_its_role_then_why_then_the_risk_then_the_checks():
 
 
 def test_an_essential_passage_no_longer_narrates_its_code():
-    shell = SHELL.read_text()
+    passage = passage_layout()
 
-    assert "md(p.note)" not in shell
-    assert "p.check ?" not in shell
+    assert "p.note" not in passage
+    assert "p.check ?" not in SHELL.read_text()
+
+
+def test_a_lighter_passage_is_drawn_compactly_in_the_chapter():
+    passage = passage_layout()
+
+    assert "compactPassageHtml(" in passage
+    assert passage.index("compactPassageHtml(") < passage.index("p.fit")
+
+
+def test_a_supporting_passage_shows_its_note_what_it_carries_and_a_control():
+    compact = renderer("compactPassageHtml")
+
+    assert 'class="stop compact"' in compact
+    assert 'data-passage="${esc(p.id)}"' in compact
+    assert "md(p.note, true)" in compact
+    assert "passageStrip(p)" in compact
+    assert "ctl('passage:' + p.id, 'passage'" in compact
+    assert "{ compact: true }" in compact
+    assert "codeSlice(" in compact
+
+
+def test_a_routine_passage_shows_only_its_number_and_a_control():
+    compact = renderer("compactPassageHtml")
+
+    assert "Routine" in compact
+    assert "routine ? '' : passageStrip(p)" in compact
+
+
+def test_a_chapter_card_counts_its_passages_by_weight_and_the_lines_they_own():
+    assert "weightTally(c)" in renderer("vTour")
+    assert "p.owns" in SHELL.read_text().split("const linesOf = ")[1][:200]
 
 
 def test_a_check_asks_a_question_and_says_what_a_problem_looks_like():
