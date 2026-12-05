@@ -615,6 +615,7 @@ const Store = {
       if (user) {
         try { const w = await user.can('data.write'); if (w === false) this.canWrite = false; } catch (e) { /* keep inputs */ }
       }
+      Activity.start(db, user);
       const timer = setTimeout(() => { this.reachable = false; renderBanner(); }, 10000);
       db.collection('reviews').onSnapshot(snap => {
         if (!snap.metadata.fromCache) { clearTimeout(timer); this.reachable = true; }
@@ -630,6 +631,7 @@ const Store = {
       this.mode = 'local';
       try { const raw = localStorage.getItem(this.key); if (raw) this.docs = new Map(Object.entries(JSON.parse(raw))); } catch (e) { /* storage unavailable */ }
       carryOverRenames();
+      Activity.start(null, null);
     }
     this.version++;
     renderBanner();
@@ -687,6 +689,130 @@ const Store = {
     }
   },
 };
+
+/* ---------- Activity ---------- */
+const LOCAL_ACTIVITY_LIMIT_BYTES = 1024 * 1024;
+const SCROLL_INPUT_EVERY_MS = 1000;
+const Activity = {
+  mode: 'off', home: null, db: null, visit: null, state: null, held: 0, written: new Map(), lastWriteAt: 0, timer: null, writing: Promise.resolve(), underPeek: null,
+  key: () => `explore-pr:${C.pr.repo || ''}#${C.pr.number}:activity`,
+  async start(db, user) {
+    this.stop();
+    const home = await this.homeFor(db, user);
+    if (!home) return;
+    const now = Date.now();
+    Object.assign(this, { mode: home, home, db, visit: ReviewActivity.visitId(now, Math.random()), state: ReviewActivity.started(now), written: new Map(), lastWriteAt: 0 });
+    if (home === 'db' && !ReviewActivity.hasRoom(this.held)) { this.mode = 'off'; return; }
+    this.opened(openedHere());
+  },
+  stop() {
+    clearTimeout(this.timer);
+    Object.assign(this, { mode: 'off', home: null, db: null, state: null, timer: null, underPeek: null, held: 0 });
+  },
+  async homeFor(db, user) {
+    if (!db) return 'local';
+    try {
+      if ((await user?.isOwner()) !== true) return null;
+      const held = await db.collection('activity').limit(ReviewActivity.ACTIVITY_DOC_BUDGET).get();
+      this.held = (held.docs || []).length;
+      return 'db';
+    } catch (e) { return null; }
+  },
+  note(event) {
+    if (!this.state) return;
+    const closedBefore = this.state.spans.length;
+    this.state = ReviewActivity.next(this.state, { at: Date.now(), ...event });
+    if (this.state.spans.length > closedBefore) this.write('span');
+  },
+  opened({ route, item }) { this.note({ type: 'open', route, item }); },
+  peeked(item) {
+    if (!this.state) return;
+    const open = this.state.open;
+    this.underPeek = open && !this.underPeek ? { route: open.route, item: open.item } : this.underPeek;
+    this.opened({ route: open ? open.route : openedHere().route, item });
+  },
+  peekClosed() {
+    const under = this.underPeek;
+    this.underPeek = null;
+    if (under) this.opened(under);
+  },
+  async write(reason) {
+    if (this.mode === 'off' || !this.state) return;
+    const when = ReviewActivity.whenToWrite(this.lastWriteAt, Date.now(), reason);
+    if (!when.now) {
+      this.timer = this.timer || setTimeout(() => { this.timer = null; this.write('span'); }, when.inMs);
+      return;
+    }
+    clearTimeout(this.timer);
+    this.timer = null;
+    this.lastWriteAt = Date.now();
+    const spans = ReviewActivity.spansSoFar(this.state, this.lastWriteAt);
+    if (this.mode === 'local') { this.keepLocally(spans); return; }
+    const db = this.db;
+    this.writing = this.writing.then(() => this.writeToStore(db, spans));
+    await this.writing;
+  },
+  async writeToStore(db, spans) {
+    for (const { id, body } of ReviewActivity.documentsFor(this.visit, spans, C.pr.head || '')) {
+      if (this.mode !== 'db' || this.db !== db) return;
+      const serialized = JSON.stringify(body);
+      if (this.written.get(id) === serialized) continue;
+      const fresh = !this.written.has(id);
+      if (fresh && !ReviewActivity.hasRoom(this.held)) { this.mode = 'off'; return; }
+      try {
+        await db.collection('activity').doc(id).set(body);
+      } catch (e) {
+        if (ReviewActivity.afterRefusal(e && e.code) === 'stop') this.mode = 'off';
+        return;
+      }
+      if (fresh) this.held++;
+      this.written.set(id, serialized);
+    }
+  },
+  keptVisits() {
+    try {
+      const kept = JSON.parse(localStorage.getItem(this.key()) || '[]');
+      return Array.isArray(kept) ? kept : [];
+    } catch (e) { return []; }
+  },
+  keepLocally(spans) {
+    const visit = { visit: this.visit, head: C.pr.head || '', spans };
+    const serializedVisit = JSON.stringify(visit);
+    if (this.written.get(this.visit) === serializedVisit) return;
+    const serialized = JSON.stringify([...this.keptVisits().filter(each => each.visit !== this.visit), visit]);
+    if (new Blob([serialized]).size > LOCAL_ACTIVITY_LIMIT_BYTES) { this.mode = 'off'; return; }
+    try { localStorage.setItem(this.key(), serialized); } catch (e) { this.mode = 'off'; return; }
+    this.written.set(this.visit, serializedVisit);
+  },
+  async exported() {
+    if (this.home === 'local') return this.keptVisits();
+    if (this.home !== 'db') return [];
+    try {
+      const held = await this.db.collection('activity').get();
+      return (held.docs || []).map(doc => ({ id: doc.id, data: doc.data() }));
+    } catch (e) { return []; }
+  },
+};
+function openedHere() {
+  if (currentRoute === 'tour' && currentSub) return { route: 'tour-' + currentSub, item: 'chapter:' + currentSub };
+  if (currentRoute === 'files' && selectedFile) return { route: 'files', item: 'file:' + selectedFile };
+  if (currentRoute === 'commits' && currentKey('commits')) return { route: 'commits', item: 'commitfile:' + currentKey('commits') };
+  return { route: currentRoute, item: null };
+}
+['wheel', 'keydown', 'pointerdown', 'touchstart'].forEach(type => window.addEventListener(type, () => Activity.note({ type: 'input' }), { capture: true, passive: true }));
+let scrollNotedAt = 0;
+window.addEventListener('scroll', () => {
+  const now = Date.now();
+  if (now - scrollNotedAt < SCROLL_INPUT_EVERY_MS) return;
+  scrollNotedAt = now;
+  Activity.note({ type: 'input', at: now });
+}, { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { Activity.note({ type: 'hidden' }); Activity.write('hidden'); }
+  else Activity.note({ type: 'visible' });
+});
+window.addEventListener('pagehide', () => { Activity.note({ type: 'close' }); Activity.write('close'); });
+window.addEventListener('pageshow', e => { if (e.persisted) Activity.opened(openedHere()); });
 
 function carryOverRenames() {
   const records = [...Store.docs.values()];
@@ -1367,6 +1493,7 @@ let pendingOpen = null, currentItem = null;
 const LANDING = { arrive: 'arrive', item: 'item', top: 'top' };
 function render(landing = LANDING.top) {
   closePeek();
+  PassageWatch.stop();
   [currentRoute, currentSub, currentItem] = parseHash();
   renderRail();
   renderMeters();
@@ -1376,6 +1503,7 @@ function render(landing = LANDING.top) {
   main.innerHTML = `<div class="view"><div class="banner" id="store-banner" hidden></div>${views[currentRoute]()}</div>`;
   renderBanner();
   after[currentRoute] && after[currentRoute]();
+  Activity.opened(openedHere());
   foldFilters();
   refreshControls();
   land(landing);
@@ -2061,7 +2189,36 @@ function measureStopNotes() {
   stopNotes.disconnect();
   $$('.stop > .stop-note').forEach(note => stopNotes.observe(note));
 }
-after.tour = () => { if (D) fillPendingSlices(); measureStopNotes(); };
+const passageTarget = element => (element.dataset.passage ? 'passage:' + element.dataset.passage : 'stop:' + element.id.slice('stop-'.length));
+const PassageWatch = {
+  observer: null, shown: new Map(), leader: null, timer: null,
+  watch() {
+    this.stop();
+    const passages = $$('#main [data-passage]');
+    const watched = passages.length ? passages : $$('#main .stop[id^="stop-"]');
+    if (!watched.length || !window.IntersectionObserver) return;
+    this.observer = new IntersectionObserver(entries => this.seen(entries), { threshold: [0, 0.1, 0.25, 0.5, 0.75, 1] });
+    watched.forEach(element => this.observer.observe(element));
+  },
+  stop() {
+    if (this.observer) this.observer.disconnect();
+    clearTimeout(this.timer);
+    Object.assign(this, { observer: null, shown: new Map(), leader: null, timer: null });
+  },
+  seen(entries) {
+    entries.forEach(entry => this.shown.set(entry.target, entry.isIntersecting ? entry.intersectionRect.height : 0));
+    const [leader] = [...this.shown].filter(([, height]) => height > 0).sort((a, b) => b[1] - a[1])[0] || [null];
+    if (leader === this.leader) return;
+    this.leader = leader;
+    clearTimeout(this.timer);
+    if (!leader) return;
+    const route = 'tour-' + currentSub;
+    this.timer = setTimeout(() => {
+      if (leader.isConnected && leader === this.leader) Activity.opened({ route, item: passageTarget(leader) });
+    }, ReviewActivity.MIN_SPAN_MS);
+  },
+};
+after.tour = () => { if (D) fillPendingSlices(); measureStopNotes(); if (currentSub) PassageWatch.watch(); };
 function findingsHere(ch) {
   const here = C.findings.filter(f => C.findingChapter[f.id] === ch.id || f.chapter === ch.id || (f.alsoRaisedIn || []).includes(ch.id));
   return here.map(f => {
@@ -2743,6 +2900,7 @@ function closeDrawerWhenNarrow() {
 function showFile(path) {
   selectedFile = path;
   pendingOpen = null;
+  Activity.opened({ route: 'files', item: 'file:' + path });
   markCurrentRows();
   placeChunkCursor(null);
   $('#file-pane').innerHTML = filePane(path);
@@ -2883,6 +3041,7 @@ function closePeek({ refocus = false } = {}) {
   if (!openPeek) return;
   const { link, peek } = openPeek;
   openPeek = null;
+  Activity.peekClosed();
   peekGrowth.disconnect();
   peek.remove();
   link.setAttribute('aria-expanded', 'false');
@@ -2930,6 +3089,7 @@ function openPeekFrom(link) {
   $$('[id]', peek).forEach(el => el.removeAttribute('id'));
   if (widePeeks.matches) placePopover(peek, link); else placeInline(peek, link);
   openPeek = { link, peek };
+  Activity.peeked(VerdictMarks.targetOf(kind, id) || `peek:${kind}:${id}`);
   link.setAttribute('aria-expanded', 'true');
   refreshControls();
   if (widePeeks.matches) { followPeekGrowth(peek); peek.focus({ preventScroll: true }); }
@@ -3029,12 +3189,17 @@ function drawCommitPane() {
   $('#commit-pane').innerHTML = commitPane(selectedCommit);
   refreshControls();
 }
+function noteCommitFileOpened() {
+  const key = currentKey('commits');
+  if (key) Activity.opened({ route: 'commits', item: 'commitfile:' + key });
+}
 function selectCommit(sha, path = null) {
   const toggled = toggledOn('commits');
   if (toggled.delete('commit:' + sha)) keepToggled('commits', toggled);
   selectedCommit = sha;
   selectedCommitFile = path;
   chooseCommitFile();
+  noteCommitFileOpened();
   revealInNavigator(currentKey('commits'), 'commits');
   renderTree();
   drawCommitPane();
@@ -3047,6 +3212,7 @@ function selectCommit(sha, path = null) {
 function openCommitFile(sha, path) {
   if (sha !== selectedCommit) { selectCommit(sha, path); return; }
   selectedCommitFile = path;
+  noteCommitFileOpened();
   if (revealInNavigator(currentKey('commits'), 'commits')) renderTree();
   markCurrentRows();
   if (NavigatorPrefs.get().commitPane === 'one') drawCommitPane();
@@ -3436,7 +3602,11 @@ function vNotes() {
       <div class="row"><button class="btn" id="copy-records" type="button">Copy records as JSON</button><span class="small muted" id="copy-records-status" aria-live="polite"></span></div>
       <textarea class="copy-area" id="records-json" readonly aria-label="Records as JSON">${esc(recordsJson())}</textarea></section>`;
 }
-const recordsJson = () => JSON.stringify([...Store.docs.values()].map(data => ({ id: Saving.idFor(data.target), data })), null, 1);
+let exportedActivity = [];
+const recordsJson = () => JSON.stringify({
+  reviews: [...Store.docs.values()].map(data => ({ id: Saving.idFor(data.target), data })),
+  activity: exportedActivity,
+}, null, 1);
 function refreshNotes() {
   const entries = noteEntries();
   const typing = document.activeElement && document.activeElement.matches('#main textarea');
@@ -3477,6 +3647,11 @@ function copiesFrom(button, area, status) {
 after.notes = () => {
   copiesFrom('#copy-notes', '#notes-md', '#copy-status');
   copiesFrom('#copy-records', '#records-json', '#copy-records-status');
+  Activity.exported().then(activity => {
+    exportedActivity = activity;
+    const area = $('#records-json');
+    if (area) area.value = recordsJson();
+  });
 };
 
 /* ---------- Extension API ---------- */
@@ -3493,6 +3668,7 @@ window.ExplorePR = {
   customViews: () => customViews.map(view => view.id),
   figureViews: () => (C ? figureViews() : []),
   get api() { return api(); },
+  get activity() { return Activity; },
 };
 
 /* ---------- Boot ---------- */
