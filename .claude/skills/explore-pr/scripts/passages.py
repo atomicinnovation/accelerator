@@ -50,6 +50,7 @@ from build import (
 )
 
 DEFAULT_GAP = 8
+ANCHOR_WIDTH = 60
 CANDIDATES = "data/passage-candidates.json"
 UNASSIGNED = ""
 SOURCE_SUFFIXES = frozenset(
@@ -128,7 +129,15 @@ class Workspace:
 
 def unique_line(lines: dict[int, str], number: int) -> str | None:
     text = lines.get(number, "").strip()
-    return text if text and lines_holding(text, lines) == [number] else None
+    pieces = dict.fromkeys((text[:ANCHOR_WIDTH].rstrip(), text))
+    return next(
+        (
+            piece
+            for piece in pieces
+            if piece and lines_holding(piece, lines) == [number]
+        ),
+        None,
+    )
 
 
 def outward(start: int, end: int, floor: int, ceiling: int) -> Iterator[int]:
