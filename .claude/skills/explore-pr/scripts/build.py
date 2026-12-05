@@ -4,7 +4,8 @@ Usage: build.py WORKSPACE [--out FILE] [--hosted DIR] [--page FILE]
        [--reanchor] [--check [--about ID ...]]
 
 WORKSPACE holds `explore.json` (the manifest), `content/*.json`,
-`data/diff.json`, `data/commits.json` and `views/*.js`. By default the
+`data/diff.json`, `data/commits.json`, `data/outside-definitions.json` and
+`views/*.js`. By default the
 result is one self-contained HTML file, with the libraries, data and custom
 views inlined, that opens from `file://`. `--hosted DIR` writes the split
 layout a static host or a claude.ai artifact serves instead: `index.html`,
@@ -2563,34 +2564,82 @@ def compact(value: object) -> str:
     return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
 
 
-def within_budget(index: dict) -> dict:
-    if len(compact(index)) <= SYMBOLS_BUDGET:
-        return index
-    head = [row for row in index["declarations"] if row[1] == "new"]
-    dropped = len(index["declarations"]) - len(head)
+def without_outside_excerpts(index: dict) -> dict:
+    cut = [d for d in index["outside"] if d["text"]]
     return {
         **index,
-        "declarations": head,
-        "dropped": {**index["dropped"], "old": dropped},
+        "outside": [{**d, "text": ""} for d in index["outside"]],
+        "dropped": {**index["dropped"], "outside": len(cut)},
     }
 
 
-def symbol_index(diff: dict) -> dict:
-    """Return the changed files' declarations, kept within the budget."""
-    return within_budget(symbols.index(diff))
+def without_base_declarations(index: dict) -> dict:
+    head = [row for row in index["declarations"] if row[1] == "new"]
+    return {
+        **index,
+        "declarations": head,
+        "dropped": {
+            **index["dropped"],
+            "old": len(index["declarations"]) - len(head),
+        },
+    }
+
+
+def within_budget(index: dict) -> dict:
+    for cut in (without_outside_excerpts, without_base_declarations):
+        if len(compact(index)) <= SYMBOLS_BUDGET:
+            return index
+        index = cut(index)
+    return index
+
+
+def symbol_index(diff: dict, outside: Iterable[dict] = ()) -> dict:
+    """Return the changed files' declarations, kept within the budget.
+
+    Outside excerpts are cut before base declarations: an outside
+    definition still links and opens on GitHub without its excerpt.
+    """
+    return within_budget({**symbols.index(diff), "outside": list(outside)})
+
+
+OUTSIDE_DEFINITIONS = "data/outside-definitions.json"
+
+
+def outside_definitions(
+    workspace: Path, head: str
+) -> tuple[list[dict], list[Note]]:
+    exported = load_json(workspace / OUTSIDE_DEFINITIONS, None)
+    if not isinstance(exported, dict):
+        return [], []
+    if exported.get("head") != head:
+        return [], [
+            Note(
+                f"outside definitions are from {exported.get('head')}; "
+                "re-run export_definitions.py"
+            )
+        ]
+    return list(exported.get("definitions", [])), []
 
 
 def symbols_note(index: dict) -> list[Note]:
-    left_out = index["dropped"]["old"]
-    if not left_out:
-        return []
-    return [
-        Note(
-            f"the symbol index is over {SYMBOLS_BUDGET // 1000} KB, so it "
-            f"leaves out {counted(left_out, 'base-side declaration')}: "
-            "identifiers on removed lines peek to the head's definitions"
+    notes = []
+    over = f"the symbol index is over {SYMBOLS_BUDGET // 1000} KB, so it"
+    if cut := index["dropped"]["outside"]:
+        notes.append(
+            Note(
+                f"{over} leaves out {counted(cut, 'outside excerpt')}: "
+                "those definitions open on GitHub"
+            )
         )
-    ]
+    if left_out := index["dropped"]["old"]:
+        notes.append(
+            Note(
+                f"{over} leaves out "
+                f"{counted(left_out, 'base-side declaration')}: "
+                "identifiers on removed lines peek to the head's definitions"
+            )
+        )
+    return notes
 
 
 def changed_numbers(entry: dict, side: str) -> set[int]:
@@ -4693,8 +4742,9 @@ def main(argv: list[str] | None = None) -> int:
     kept_head_faults = remember_head(workspace)
     content, remarks = assemble(workspace)
     diff = load_json(workspace / "data/diff.json", {})
-    index = symbol_index(diff)
-    remarks = [*kept_head_faults, *remarks, *symbols_note(index)]
+    outside, stale = outside_definitions(workspace, content["pr"].get("head"))
+    index = symbol_index(diff, outside)
+    remarks = [*kept_head_faults, *remarks, *stale, *symbols_note(index)]
     notes = [remark for remark in remarks if isinstance(remark, Note)]
     warnings = [remark for remark in remarks if not isinstance(remark, Note)]
     for warning in warnings:

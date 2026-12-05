@@ -609,3 +609,68 @@ def test_an_index_within_the_budget_is_kept_whole_and_not_noted(script):
     assert index["dropped"] == {"outside": 0, "old": 0}
     assert len(index["declarations"]) == 41
     assert build.symbols_note(index) == []
+
+
+OUTSIDE = [
+    {
+        "path": "src/project.rs",
+        "line": 6,
+        "end": 8,
+        "kind": "function",
+        "name": "new",
+        "qualifier": "Project",
+        "text": "pub fn new() -> Self {\n    Project\n}",
+    }
+]
+
+
+def with_outside_definitions(ws, head):
+    (ws / "data/outside-definitions.json").write_text(
+        json.dumps({"head": head, "definitions": OUTSIDE, "ambiguous": []})
+    )
+    return ws
+
+
+def test_outside_definitions_join_the_index_with_their_excerpts(
+    tmp_path, script, capsys
+):
+    build = script("build")
+    ws = with_outside_definitions(workspace(tmp_path / "ws"), "h" * 40)
+
+    build.main([str(ws), "--hosted", str(tmp_path / "out")])
+
+    index = json.loads((tmp_path / "out/symbols.json").read_text())
+    assert index["outside"] == OUTSIDE
+    assert "outside definitions" not in capsys.readouterr().err
+
+
+def test_outside_definitions_from_an_earlier_head_are_not_used(
+    tmp_path, script, capsys
+):
+    build = script("build")
+    ws = with_outside_definitions(workspace(tmp_path / "ws"), "e" * 40)
+
+    build.main([str(ws), "--hosted", str(tmp_path / "out")])
+
+    index = json.loads((tmp_path / "out/symbols.json").read_text())
+    assert index["outside"] == []
+    said = capsys.readouterr().err
+    assert f"note: outside definitions are from {'e' * 40}" in said
+    assert "export_definitions.py" in said
+
+
+def test_outside_excerpts_are_dropped_first_when_the_index_is_over_budget(
+    script, monkeypatch
+):
+    build = script("build")
+    long = [{**OUTSIDE[0], "text": "x" * 2_000}]
+    cut = build.symbol_index(BASE_HEAVY_DIFF, [{**OUTSIDE[0], "text": ""}])
+    monkeypatch.setattr(build, "SYMBOLS_BUDGET", len(build.compact(cut)))
+
+    index = build.symbol_index(BASE_HEAVY_DIFF, long)
+
+    assert index["dropped"] == {"outside": 1, "old": 0}
+    assert [d["text"] for d in index["outside"]] == [""]
+    assert len(index["declarations"]) == 41
+    notes = build.symbols_note(index)
+    assert any("1 outside excerpt" in note for note in notes)
