@@ -1208,6 +1208,47 @@ ledger's labels and facets.
   restatement notes beside their decisions, judged at least four real, and
   kept `RESTATING_OVERLAP` at 0.6.
 
+### Integration onto plans 1a, 4 and 3
+
+Phases 1–3 followed plan 3's lane when it was rebased onto plans 1a
+(PR #281) and 4 (PR #283), and were resolved commit by commit, oldest
+first, keeping both sides.
+
+- **What conflicted.**
+  - `build.py`: `TEXT_FIELDS` keeps plan 4's `logged`, `logCheck` and
+    `logNote` beside `duplicateOf`; `assemble` sizes the overview's paths
+    (plan 1a) before setting `depth` and `words`.
+  - `reading-pass-brief.md`: the decision-log paragraph stays above the
+    prior-findings line, which lists each cluster once.
+  - `smoke.js`: `report.ok` holds every probe of both sides, and the
+    header keeps plan 1a's pace paragraph before the moves sentence.
+  - `page.md`: plan 1a's Attention map row and `build.py` row stay; the
+    tour, All files and `smoke.js` rows gain this plan's moved lines.
+  - `SKILL.md` (still 360 lines), `page.html`, `content-model.md` and
+    `test_build.py` merged without conflict.
+- **De-duplicated.** Plan 1a's `WORD`, `NOT_PROSE` and `words_in` are now
+  the only ones; this plan's copies are gone. `NOT_PROSE` keeps plan 1a's
+  fields and plan 3's `weight`, `number`, `part`, `owns` and `pins`,
+  leaves `figure` and `figures` out as both plans did, and takes this
+  plan's choices: `risk` and `focus` are counted, so a passage's risk and
+  its focus lines' `why` are words a path reads too, and `claim`,
+  `spans`, `covers` and `toRead` are not. It also leaves out `reads`,
+  which plan 1a added: a path's references are not prose.
+- **Broken, and mended.** Plan 4's decision-log check tests gained
+  `"depth": "standard"`, since a deck without one is noted.
+- **Checks.** The skill's suites (573 pytest, 408 node) and both ruff
+  checks pass. `mise run check` fails only `deny:check`, on the yanked
+  `pin-project-lite`; every other sub-check passes. Plan 3's fixture deck,
+  a copy of it with a two-entry decision log, and a #258 copy (path
+  `reads` given, its diff re-extracted for moves, R1-24 marked a
+  duplicate of R1-08) build with 0 warnings. Smoke reports `"ok": true`
+  on #258, with `mergedFindings`, `moves`, `frames`, `placement`,
+  `pathTimes`, `overview`, `activity` and the readiness gates holding. On
+  the fixture decks only `activity.passageNoted` fails, as it does at
+  `svqpqlkn`; with plan 3's later probe fix applied they report `"ok":
+  true`, and on #258 `pace` holds too. `--check --about engine` on #258
+  prints only `engine` remarks and the word report.
+
 ---
 
 ## Phase 4: Per-pass bundles
