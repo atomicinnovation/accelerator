@@ -27,6 +27,7 @@ build.
   data/renames.json       each renamed or copied file's old path (scripts/export_trees.py)
   data/commits.json       per-commit hunks, traced onto the diff (scripts/extract_commits.py)
   data/decision-log.json  the plan's decision log, when it keeps one (scripts/decision_log.py)
+  data/outside-definitions.json  definitions in unchanged files (scripts/export_definitions.py)
   views/*.js              PR-specific views (reference/custom-views.md)
   page.html               optional: a modified copy of assets/page.html
 ```
@@ -554,8 +555,8 @@ standalone page.
 - **Both sides.** Every head declaration is indexed. A base declaration is
   indexed where the head has no twin of it (same kind, name and qualifier in
   the same file) or where it holds a removed line.
-- **Budget.** Above 300 KB the base declarations are left out, and the build
-  notes it.
+- **Budget.** Above 300 KB the outside excerpts are left out first, then
+  the base declarations, and the build notes each.
 
 An identifier in a code row links to its definition only when it is used the
 way that definition is: called (`name(`, `.name(`, `name!(`), type-shaped (an
@@ -563,7 +564,29 @@ upper-case initial) or path-qualified (`Type::name`, `module::name`). A
 parameter or closure argument of the enclosing function never links, and
 another local binding (a `let`, a loop variable, a pattern) links only where
 it is called. The peek lists where the PR uses the name: code lines in its
-changed files of the definition's language, outside strings and comments.
+changed files of the definition's language, outside strings and comments,
+that can be that definition. A method counts `Type::name` (and `Self::name`
+inside its type) and a method call `.name(` in a file holding no other
+definition of the name; a free function or type counts its bare uses and
+paths through its module. When several definitions share the name, the peek
+says so.
+
+**Outside the changed files.** `scripts/export_definitions.py` reads the
+head commit from the local repository and writes
+`data/outside-definitions.json`: the definitions in files the PR leaves
+alone of the names its added lines call (`name(`, `Type::name(`,
+`module::name(`, `name!(`) or name as types (`CamelCase`), and no changed
+file declares. A method call through a value (`.name(`) and an attribute
+(`#[derive(…)]`) want nothing. Each definition carries an excerpt to its
+block's end or 40 lines; a name with more than three definitions is left
+out as ambiguous. It reads through jj whenever a jj workspace holds the
+directory it runs in, colocated or not, and through git otherwise, from the
+repository's root, so a jj workspace nested in a git checkout never reads
+the outer repository. It never reads `.git`, `.jj`, `node_modules`,
+`target`, `.venv`, `vendor` or the workspace's tmp directory. When the head
+is not local it names the head and how to fetch it, and writes nothing.
+The build uses the file only when its `head` is `pr.head`, and notes it
+otherwise; the peek marks these definitions "unchanged by the PR".
 
 ## `explore.json`
 

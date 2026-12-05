@@ -186,6 +186,7 @@ and the ledger's labels and facets. Then run these from the repository root:
 
 ```bash
 python3 {skill dir}/scripts/export_trees.py {owner/repo} {number} {workspace}
+python3 {skill dir}/scripts/export_definitions.py {workspace} {head sha}
 python3 {skill dir}/scripts/extract_diff.py {workspace}/base {workspace}/head {workspace}/data/changed-files.txt {workspace}/data/diff.json
 python3 {skill dir}/scripts/export_commits.py {owner/repo} {number} {workspace}
 python3 {skill dir}/scripts/extract_commits.py {workspace}

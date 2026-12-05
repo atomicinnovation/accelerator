@@ -14,7 +14,8 @@ survive a moved head (`reference/content-model.md`, "When the head moves").
    `python3 {skill dir}/scripts/recover_head.py {owner/repo} {workspace} {head} …`.
    A verdict from a head with no kept diff claims no lines, so skipping this
    loses the reviewer's reading.
-2. Export and extract again (step 4 of the skill), and set `pr.head` in
+2. Export and extract again (step 4 of the skill, with
+   `export_definitions.py` given the new head), and set `pr.head` in
    `explore.json` to the new head, and `pr.base` if the merge base moved,
    before building. Moved blocks and renames are found again with the diff.
    A build never overwrites a kept head: if `data/diff.json` is not the diff

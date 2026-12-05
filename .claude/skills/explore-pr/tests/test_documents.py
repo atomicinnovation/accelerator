@@ -248,3 +248,13 @@ def test_the_tests_pass_reads_its_bundle_of_tests_and_the_contract():
     assert "--part tests" in brief
     assert "reference/contract/chapter.schema.json" in brief
     assert "content model" not in brief.lower()
+
+
+def test_the_extract_step_exports_the_definitions_the_change_uses():
+    extract = step(4)
+
+    assert "scripts/export_definitions.py {workspace} {head sha}" in extract
+    assert extract.index("export_trees.py") < extract.index(
+        "export_definitions.py"
+    )
+    assert len((SKILL / "SKILL.md").read_text().splitlines()) <= 360
