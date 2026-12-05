@@ -1214,6 +1214,12 @@ function index() {
   C.findingCheck = {};
   C.findingChapter = {};
   C.chapters.forEach(ch => (ch.findingChecks || []).forEach(fc => { C.findingCheck[fc.id] = fc; C.findingChapter[fc.id] = ch.id; }));
+  Object.entries(C.findingAliases || {}).forEach(([alias, leader]) => {
+    const check = C.findingCheck[alias];
+    if (C.findingCheck[leader] || !check || !(check.verdict || check.triage)) return;
+    C.findingCheck[leader] = check;
+    C.findingChapter[leader] = C.findingChapter[alias];
+  });
   C.arByFinding = {};
   (C.acceptedRisks || []).forEach(a => (a.findings || []).forEach(id => { C.arByFinding[id] = a; }));
   READING_CLAIMS = window.ReviewCoverage ? ReviewCoverage.readingClaimsIn(C) : [];
@@ -2523,6 +2529,17 @@ function riskRow({ item: r, chapter }, opts = {}) {
 const FINDING_SOURCES = { 'reading-pass': 'reading pass', 'design-pass': 'design pass' };
 const sourceChip = f => `<span class="chip plain ${FINDING_SOURCES[f.source] ? 'c-info' : 'c-none'}">${esc(FINDING_SOURCES[f.source] || 'prior review')}</span>`;
 const raisedIn = id => (id === 'design' ? '<a href="#design">the design</a>' : chapterLink(id));
+const FINDING_TARGET = 'finding:';
+const findingOf = target => target.slice(FINDING_TARGET.length);
+const mergedFindingConflicts = () => TargetRenames.conflicts([...Store.docs.values()], C.targetRenames)
+  .filter(conflict => conflict.from.startsWith(FINDING_TARGET) && findingOf(conflict.from) in (C.findingAliases || {}));
+const alsoRaisedAs = d => `<span class="also-raised-as" data-also-raised-as="${esc(d.id)}"><b>${esc(d.id)}</b> <span class="lens">${esc((d.lenses || []).join(' · '))}</span> ${d.file ? locBtn(d.file, d.start) : '<span class="muted">general</span>'}</span>`;
+function mergedVerdict(conflict) {
+  const id = findingOf(conflict.from);
+  const triage = (KINDS.finding.opts.find(([value]) => value === conflict.status) || [])[1];
+  const said = triage ? `was triaged <i>${esc(triage)}</i>` : 'was noted';
+  return `<div class="small" data-merged-verdict="${esc(id)}"><code>${esc(id)}</code> ${said} before it was merged here${conflict.note ? `: ${esc(conflict.note)}` : '.'}</div>`;
+}
 function findingRow(f, fc) {
   if (!f) return '';
   fc = fc || C.findingCheck[f.id];
@@ -2535,6 +2552,8 @@ function findingRow(f, fc) {
     <div class="md">${md(titled ? `**${f.title}.** ${f.summary !== f.title ? f.summary : ''}` : f.summary)}</div>
     ${f.extends ? `<div class="small"><span class="muted">Builds on</span> ${findingLink(f.extends)}${F[f.extends] ? ` ${esc(plain(F[f.extends].title || F[f.extends].summary))}` : ''}</div>` : ''}
     ${(f.alsoRaisedIn || []).length ? `<div class="small muted">Also raised in ${f.alsoRaisedIn.map(raisedIn).join(', ')}</div>` : ''}
+    ${(f.duplicates || []).length ? `<div class="small"><span class="muted">Also raised as</span> ${f.duplicates.map(alsoRaisedAs).join('; ')}</div>` : ''}
+    ${(f.duplicates || []).length ? mergedFindingConflicts().filter(conflict => conflict.to === FINDING_TARGET + f.id).map(mergedVerdict).join('') : ''}
     ${ar ? `<div class="small"><span class="chip c-info">accepted risk</span> The plan accepts this by name: <b>${esc(ar.title)}</b>.</div>` : ''}
     ${fc ? `<div class="verdict-box"><div class="row"><span class="eyebrow">Code-reading pass</span><span class="chip c-${esc(fc.verdict)}">${esc(fc.verdict)}</span>${fc.triage ? `<span class="small muted">recommends</span><span class="chip c-${esc(fc.triage)}">${esc(KINDS.finding.opts.find(o => o[0] === fc.triage)?.[1] || fc.triage)}</span>` : ''}${ch && currentSub !== ch ? `<span class="spacer"></span><a class="small" href="#tour-${ch}">${esc(CH[ch].title)}</a>` : ''}</div><div class="md small">${md(fc.note)}</div></div>` : ''}
     ${f.body ? `<details><summary>The original comment</summary><div class="md small">${md(f.body)}</div></details>` : ''}
@@ -2598,7 +2617,7 @@ function vFindings() {
   const rows = C.findings.filter(f => {
     const fc = C.findingCheck[f.id] || {};
     const st = Store.get('finding:' + f.id).status || '';
-    if (ff.q && !(`${f.id} ${f.summary} ${f.file || ''}`.toLowerCase().includes(ff.q.toLowerCase()))) return false;
+    if (ff.q && !(`${f.id} ${(f.duplicates || []).map(d => d.id).join(' ')} ${f.summary} ${f.file || ''}`.toLowerCase().includes(ff.q.toLowerCase()))) return false;
     if (ff.source && (f.source || 'review') !== ff.source) return false;
     if (ff.sev && f.severity !== ff.sev) return false;
     if (ff.lens && !(f.lenses || []).includes(ff.lens)) return false;
@@ -3887,7 +3906,7 @@ function vTerms() {
 /* Notes */
 const GENERAL_NOTES = 'notes:general';
 function noteEntries() {
-  return ReviewNotes.entries([...Store.docs.values()], C.targetRenames);
+  return ReviewNotes.entries([...Store.docs.values()], C.targetRenames, new Set(mergedFindingConflicts().map(conflict => conflict.from)));
 }
 function notesMarkdown(entries = noteEntries()) {
   return ReviewNotes.markdown(entries, { number: C.pr.number, head: C.pr.head, kinds: KINDS, verdict: Store.get('decision'), linesRead: linesReadMarkdown(), rechecks: standingRechecks(), outcomes: Rechecks.OUTCOMES });

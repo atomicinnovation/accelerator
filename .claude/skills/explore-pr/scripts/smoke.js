@@ -665,6 +665,37 @@ const passagesProbe = seed => `(async () => {
   return { passage: seed.passage, verdictCarried, landsOnPassage, bannerCountsOnce, announced };
 })()`;
 
+const MERGED_FINDINGS_SEED = `(() => {
+  const api = window.ExplorePR.api, store = api.store;
+  const leader = (api.content.findings || []).find(finding => (finding.duplicates || []).length);
+  if (!leader) return { skipped: 'no finding with duplicates' };
+  const member = leader.duplicates[0];
+  const recorded = (id, status, updatedAt) => ({ target: 'finding:' + id, kind: 'finding', status, note: '', label: id, head: api.content.pr.head, updatedAt });
+  const seeded = [recorded(leader.id, 'fix-now', '2026-01-01T10:00:00Z'), recorded(member.id, 'reject', '2026-01-01T09:00:00Z')];
+  const kept = Object.fromEntries(store.docs);
+  localStorage.setItem(store.key, JSON.stringify({ ...kept, ...Object.fromEntries(seeded.map(record => [record.target, record])) }));
+  location.hash = 'findings';
+  return { leader: leader.id, members: leader.duplicates.map(duplicate => duplicate.id), member: member.id, kept };
+})()`;
+
+const mergedFindingsProbe = seed => `(async () => {
+  const settle = ms => new Promise(resolve => setTimeout(resolve, ms));
+  await settle(1000);
+  const seed = ${JSON.stringify(seed)}, store = window.ExplorePR.api.store;
+  location.hash = 'overview'; await settle(300);
+  location.hash = 'findings'; await settle(500);
+  const card = document.getElementById('f-' + seed.leader);
+  const namesEachMember = !!card && seed.members.every(id => card.querySelector('[data-also-raised-as="' + CSS.escape(id) + '"]'));
+  const noCardForAMember = seed.members.every(id => !document.getElementById('f-' + id));
+  const disagreement = card && card.querySelector('[data-merged-verdict="' + CSS.escape(seed.member) + '"]');
+  const showsDisagreement = !!disagreement && /Reject/.test(disagreement.textContent);
+  location.hash = 'notes'; await settle(500);
+  const listedInNotes = document.getElementById('notes-md').value.includes(seed.member + ' (merged into ' + seed.leader + ')');
+  localStorage.setItem(store.key, JSON.stringify(seed.kept));
+  [seed.leader, seed.member].map(id => 'finding:' + id).forEach(target => { if (seed.kept[target]) store.docs.set(target, seed.kept[target]); else store.docs.delete(target); });
+  return { leader: seed.leader, namesEachMember, noCardForAMember, showsDisagreement, listedInNotes };
+})()`;
+
 const LAYOUT_PROBE = `(async () => {
   const settle = (ms = 400) => new Promise(resolve => setTimeout(resolve, ms));
   location.hash = 'overview'; await settle();
@@ -1889,6 +1920,14 @@ async function main() {
       for (let i = 0; i < 50 && !(await cdp.evaluate('!!(window.ExplorePR && window.ExplorePR.routes().length)')); i++) await sleep(100);
       report.passages = await cdp.evaluate(passagesProbe(seed));
     }
+    const mergedSeed = await cdp.evaluate(MERGED_FINDINGS_SEED);
+    if (mergedSeed.skipped) report.mergedFindings = mergedSeed;
+    else {
+      await cdp.send('Page.reload');
+      await sleep(300);
+      for (let i = 0; i < 50 && !(await cdp.evaluate('!!(window.ExplorePR && window.ExplorePR.routes().length)')); i++) await sleep(100);
+      report.mergedFindings = await cdp.evaluate(mergedFindingsProbe(mergedSeed));
+    }
     await viewport(400);
     for (const route of routes) {
       await cdp.evaluate(`location.hash = ${JSON.stringify(route)}`);
@@ -1989,11 +2028,13 @@ async function main() {
   const marksHold = !!(marks.unfilled && !marks.unfilled.length && !marks.unmarked.length && !marks.offTheLine.length && marks.outstandingLinked && marks.railMarked);
   const passages = report.passages || {};
   const passagesHold = !!passages.skipped || !!(passages.verdictCarried && passages.landsOnPassage && passages.bannerCountsOnce !== false);
+  const mergedFindings = report.mergedFindings || {};
+  const mergedFindingsHold = !!mergedFindings.skipped || ['namesEachMember', 'noCardForAMember', 'showsDisagreement', 'listedInNotes'].every(check => mergedFindings[check] === true);
   const layout = report.layout || {};
   const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode', 'needlessScrolls'].every(list => (layout[list] || ['not checked']).length === 0);
   const phone = report.phone || {};
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
-  report.ok = framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;
