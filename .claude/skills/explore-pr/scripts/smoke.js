@@ -1853,7 +1853,7 @@ const SYMBOLS_PROBE = `(async () => {
   let link = null, chapter = null;
   for (const each of api.content.chapters || []) {
     location.hash = 'tour-' + each.id; await settle(700);
-    link = [...document.querySelectorAll('#main .stop .code td.src a.sym')].find(usesOf);
+    link = [...document.querySelectorAll('#main .segment .code td.src a.sym')].find(usesOf);
     if (link) { chapter = each.id; break; }
   }
   if (!link) return { linked: false };
@@ -1898,7 +1898,7 @@ const SYMBOLS_PROBE = `(async () => {
 const symbolsPhoneProbe = chapter => `(async () => {
   const settle = (ms = 400) => new Promise(resolve => setTimeout(resolve, ms));
   location.hash = 'tour-' + ${JSON.stringify(chapter)}; await settle(700);
-  const link = document.querySelector('#main .stop .code td.src a.sym');
+  const link = document.querySelector('#main .segment .code td.src a.sym');
   if (!link) return { inlineInRow: false };
   link.scrollIntoView({ block: 'center' }); await settle();
   link.click(); await settle();
