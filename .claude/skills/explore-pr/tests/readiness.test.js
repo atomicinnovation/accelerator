@@ -59,6 +59,10 @@ test('decision log: a drifted or unlogged decision needs you until it has your v
   assert.equal(stateOf('decision-log', LOGGED('holds', 'drifted', null), { 'design:d-1': { status: 'agree' }, 'design:d-2': { status: 'question' } }), 'met');
 });
 
+test('decision log: needing you opens the drifted, unchecked and unlogged decisions still without your verdict', () => {
+  assert.deepEqual(gateOf('decision-log', LOGGED('holds', 'drifted', null)).jump, { route: 'decisions', filter: { log: 'needs-you', verdict: 'none' } });
+});
+
 test('decision log: every logged decision holding is met', () => {
   assert.equal(stateOf('decision-log', LOGGED('holds', 'holds')), 'met');
 });

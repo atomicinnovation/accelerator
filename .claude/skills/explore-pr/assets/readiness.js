@@ -37,7 +37,7 @@
       d => LOG_STATE[standingOf(d)] || (statusOf(d.target) ? 'met' : 'needs-you'),
       { route: 'decisions',
         notMet: outcome(n => `${counted(n, 'logged decision')} not enforced in the code`, { log: 'broken' }),
-        needsYou: outcome(n => `${counted(n, 'decision')} drifted from the log or not in it, without your verdict`, { verdict: 'none' }),
+        needsYou: outcome(n => `${counted(n, 'decision')} drifted from the log or not in it, without your verdict`, { log: 'needs-you', verdict: 'none' }),
         met: outcome('Every logged decision holds, and you have judged the rest') });
   }
 
