@@ -24,15 +24,22 @@
     return known ? known[0] : OTHER;
   }
 
-  function entries(records, renames) {
+  const idOf = target => target.slice(target.indexOf(':') + 1);
+
+  function entries(records, renames, conflicting) {
     const renamed = renames || {};
+    const standsApart = record => !(record.target in renamed) || (conflicting || new Set()).has(record.target);
     return (records || [])
       .filter(record => (record.status || record.note) && record.target !== VERDICT
-        && !SUMMARISED_ELSEWHERE.has(record.kind) && !(record.target in renamed))
-      .map(record => ({
-        target: record.target, kind: record.kind, status: record.status || '', note: record.note || '',
-        label: record.label, where: record.where, head: record.head, section: sectionOf(record.kind),
-      }));
+        && !SUMMARISED_ELSEWHERE.has(record.kind) && standsApart(record))
+      .map(record => {
+        const mergedInto = renamed[record.target];
+        return {
+          target: record.target, kind: record.kind, status: record.status || '', note: record.note || '',
+          label: mergedInto ? `${idOf(record.target)} (merged into ${idOf(mergedInto)})` : record.label,
+          where: record.where, head: record.head, section: sectionOf(record.kind), ...(mergedInto ? { mergedInto } : {}),
+        };
+      });
   }
 
   function markdown(listed, context) {

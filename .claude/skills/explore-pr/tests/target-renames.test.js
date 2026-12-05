@@ -107,3 +107,44 @@ test('a stop verdict not yet copied is read under its passage', () => {
   ]);
   assert.deepEqual(TargetRenames.asGiven([file], undefined), [file]);
 });
+
+const MERGED = { 'finding:R1-20': 'finding:R1-07', 'finding:R1-26': 'finding:R1-07' };
+const triaged = (target, status, updatedAt, note = '') => ({ target, kind: 'finding', status, note, updatedAt });
+
+test('several old targets renamed to one new target copy one record, the latest', () => {
+  const records = [triaged('finding:R1-20', 'reject', '2026-12-05T10:00:00Z'), triaged('finding:R1-26', 'fix-now', '2026-12-05T11:00:00Z')];
+
+  assert.deepEqual(TargetRenames.pending(records, MERGED).map(copy => [copy.target, copy.status]), [['finding:R1-07', 'fix-now']]);
+});
+
+test('a renamed record that agrees with its new target is no conflict', () => {
+  const records = [triaged('finding:R1-07', 'fix-now', '2026-12-05T09:00:00Z'), triaged('finding:R1-20', 'fix-now', '2026-12-05T10:00:00Z')];
+
+  assert.deepEqual(TargetRenames.conflicts(records, MERGED), []);
+});
+
+test('a renamed record whose verdict differs from its new target\'s is a conflict', () => {
+  const records = [triaged('finding:R1-07', 'fix-now', '2026-12-05T09:00:00Z'), triaged('finding:R1-20', 'reject', '2026-12-05T10:00:00Z', 'Not ours.')];
+
+  assert.deepEqual(TargetRenames.conflicts(records, MERGED), [
+    { from: 'finding:R1-20', to: 'finding:R1-07', status: 'reject', note: 'Not ours.', updatedAt: '2026-12-05T10:00:00Z' },
+  ]);
+});
+
+test('a renamed record with a note its new target lacks is a conflict', () => {
+  const records = [triaged('finding:R1-07', 'fix-now', '2026-12-05T09:00:00Z'), triaged('finding:R1-20', 'fix-now', '2026-12-05T10:00:00Z', 'Ask why.')];
+
+  assert.deepEqual(TargetRenames.conflicts(records, MERGED).map(conflict => conflict.from), ['finding:R1-20']);
+});
+
+test('a renamed record not chosen for copying is a conflict when it differs', () => {
+  const records = [triaged('finding:R1-20', 'reject', '2026-12-05T10:00:00Z'), triaged('finding:R1-26', 'fix-now', '2026-12-05T11:00:00Z')];
+
+  assert.deepEqual(TargetRenames.conflicts(records, MERGED).map(conflict => [conflict.from, conflict.status]), [['finding:R1-20', 'reject']]);
+});
+
+test('a renamed record with neither a verdict nor a note is no conflict', () => {
+  const records = [triaged('finding:R1-07', 'fix-now', '2026-12-05T09:00:00Z'), triaged('finding:R1-20', '', '2026-12-05T10:00:00Z')];
+
+  assert.deepEqual(TargetRenames.conflicts(records, MERGED), []);
+});

@@ -6,16 +6,36 @@
   const BOOKKEEPING = new Set(['target', 'kind', 'status', 'note', 'head', 'claimed', 'updatedAt']);
   const metaOf = record => Object.fromEntries(Object.entries(record).filter(([key]) => !BOOKKEEPING.has(key)));
 
-  function pending(records, renames) {
+  const said = record => !!(record.status || record.note);
+  const later = (one, other) => String(other.updatedAt || '') > String(one.updatedAt || '') ? other : one;
+
+  function renamedByTarget(records, renames) {
     const byTarget = new Map((records || []).map(record => [record.target, record]));
-    return Object.entries(renames || {})
-      .filter(([from, to]) => byTarget.has(from) && !byTarget.has(to))
-      .map(([from, to]) => [byTarget.get(from), to])
-      .filter(([record]) => record.status || record.note)
-      .map(([record, to]) => ({
+    const renamed = new Map();
+    Object.entries(renames || {}).forEach(([from, to]) => {
+      const record = byTarget.get(from);
+      if (record && said(record)) renamed.set(to, [...(renamed.get(to) || []), record]);
+    });
+    return [...renamed].map(([to, olds]) => ({ to, olds, standing: byTarget.get(to), latest: olds.reduce(later) }));
+  }
+
+  function pending(records, renames) {
+    return renamedByTarget(records, renames)
+      .filter(({ standing }) => !standing)
+      .map(({ to, latest: record }) => ({
         target: to, kind: VerdictMarks.kindRecordedUnder(to) || record.kind || 'finding', status: record.status || '', note: record.note || '',
         head: record.head, claimed: record.claimed, meta: metaOf(record),
       }));
+  }
+
+  function conflicts(records, renames) {
+    return renamedByTarget(records, renames).flatMap(({ to, olds, standing, latest }) => {
+      const held = standing || latest;
+      return olds
+        .filter(old => old !== held)
+        .filter(old => (old.status || '') !== (held.status || '') || (old.note && old.note !== (held.note || '')))
+        .map(old => ({ from: old.target, to, status: old.status || '', note: old.note || '', updatedAt: old.updatedAt }));
+    });
   }
 
   const current = (records, renames) => (records || []).filter(record => !(record.target in (renames || {})));
@@ -51,7 +71,7 @@
     return renames;
   }
 
-  const TargetRenames = { pending, current, asGiven, ofCommits };
+  const TargetRenames = { pending, conflicts, current, asGiven, ofCommits };
   if (typeof module === 'object' && module.exports) module.exports = TargetRenames;
   else root.TargetRenames = TargetRenames;
 })(typeof window !== 'undefined' ? window : globalThis);

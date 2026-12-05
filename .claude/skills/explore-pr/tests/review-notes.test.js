@@ -121,3 +121,24 @@ test('an item re-checked at this head says what the re-check found, under it', (
 
   assert.match(notes, /- \[Fix in PR\] R1-01 — recorded at beef000, before the pull request moved\n {2}Re-checked at c0ffee0: Partly addressed — Bounded, but not logged\.\n/);
 });
+
+const MERGES = { 'finding:R1-34': 'finding:R1-12' };
+const LEADER = { target: 'finding:R1-12', kind: 'finding', status: 'fix-now', label: 'R1-12 (major) Serving slot held' };
+const MEMBER = { target: 'finding:R1-34', kind: 'finding', status: 'reject', note: 'Backoff is short.', label: 'R1-34 (minor) The serving slot is held' };
+
+test('a merged record that conflicts with its leader is still listed, marked as merged', () => {
+  const listed = ReviewNotes.entries([LEADER, MEMBER], MERGES, new Set(['finding:R1-34']));
+  const notes = ReviewNotes.markdown(listed, { number: 7, kinds: KINDS });
+
+  const member = listed.find(entry => entry.target === 'finding:R1-34');
+  assert.equal(member.mergedInto, 'finding:R1-12');
+  assert.match(notes, /- \[Reject\] R1-34 \(merged into R1-12\)\n {2}Backoff is short\.\n/);
+});
+
+test('a merged record that agrees is not listed twice', () => {
+  const agreeing = { ...MEMBER, status: 'fix-now', note: '' };
+
+  const listed = ReviewNotes.entries([LEADER, agreeing], MERGES, new Set());
+
+  assert.deepEqual(listed.map(entry => entry.target), ['finding:R1-12']);
+});
