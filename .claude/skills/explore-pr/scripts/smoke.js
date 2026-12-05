@@ -77,6 +77,11 @@
 // every kind of peek, and in the invariants catalogue, an item's text keeps
 // most of the width, with its review control flowed beneath it, and a comma in
 // a list of tests stays on the line of the test before it.
+// An identifier in a tour code row peeks to its definition without moving the
+// page, lists where the PR uses it, a use opens the file at that line, Esc
+// returns focus to it, and at phone width the card opens in a row of its own
+// with the code inside it drawn as code; a line number still marks its line
+// and selecting text opens nothing.
 // Each catalogue in Reference draws one card per item, and a verdict given to a
 // decision there marks it at the passage that first carries it. The design reads as
 // its article: every section drawn, every excerpt's code resolved, the sign-off
@@ -1837,6 +1842,77 @@ const TOUCH_PROBE = `(async () => {
   return { hoverNone: matchMedia('(hover: none)').matches, mobile: matchMedia('(pointer: coarse)').matches, picks: picks.length, picksShown: picks.length > 0 && picks.every(box => getComputedStyle(box).visibility === 'visible') };
 })()`;
 
+const SYMBOLS_PROBE = `(async () => {
+  const settle = (ms = 400) => new Promise(resolve => setTimeout(resolve, ms));
+  const api = window.ExplorePR.api;
+  if (!api.symbols) return { linked: false };
+  const symbols = api.symbols();
+  if (!symbols.files.length) return { skipped: 'no file the symbol index reads' };
+  const usesOf = link => window.SymbolIndex.usesOf(symbols, api.diff, link.dataset.peek.slice('symbol:'.length)).total;
+  let link = null, chapter = null;
+  for (const each of api.content.chapters || []) {
+    location.hash = 'tour-' + each.id; await settle(700);
+    link = [...document.querySelectorAll('#main .stop .code td.src a.sym')].find(usesOf);
+    if (link) { chapter = each.id; break; }
+  }
+  if (!link) return { linked: false };
+  const result = { linked: true, chapter, name: link.textContent };
+  const style = getComputedStyle(link), cell = getComputedStyle(link.parentElement);
+  result.looksLikeCode = style.textDecorationLine === 'none' && style.color === cell.color;
+  link.scrollIntoView({ block: 'center' }); await settle();
+  const scrolled = scrollY;
+  link.click(); await settle();
+  const peek = document.querySelector('.peek');
+  result.holdsDefinition = !!peek && peek.dataset.peekOf === link.dataset.peek && !!peek.querySelector('.code td.src') && !peek.querySelector('a.sym');
+  result.pageStill = Math.abs(scrollY - scrolled) < 2;
+  const use = peek && peek.querySelector('[data-uses] button.loc[data-open]');
+  result.usesListed = !!use;
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle();
+  result.escapeRefocuses = !document.querySelector('.peek') && document.activeElement === link;
+  if (use) {
+    link.click(); await settle();
+    const opened = document.querySelector('.peek [data-uses] button.loc[data-open]');
+    const target = { path: opened.dataset.open, line: opened.dataset.line };
+    opened.click(); await settle(900);
+    const pane = document.querySelector('#file-code');
+    result.useOpens = location.hash === '#files' && !!pane && pane.dataset.path === target.path && !!pane.querySelector('tr[data-n="' + target.line + '"]');
+  }
+  const row = [...document.querySelectorAll('#file-code tr.unread[data-lk]')].find(tr => tr.querySelector('a.sym'));
+  if (row && api.store.canWrite) {
+    const key = row.dataset.lk;
+    row.querySelector('td.ln').click(); await settle();
+    const marked = document.querySelector('#file-code tr[data-lk="' + key + '"]');
+    result.lineNumberMarks = !!marked && !marked.classList.contains('unread') && !document.querySelector('.peek');
+    marked.querySelector('td.ln').click(); await settle();
+    const symbol = document.querySelector('#file-code tr[data-lk="' + key + '"] a.sym');
+    const range = document.createRange(); range.selectNodeContents(symbol);
+    getSelection().removeAllRanges(); getSelection().addRange(range);
+    symbol.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); await settle();
+    result.selectingOpensNothing = !document.querySelector('.peek');
+    getSelection().removeAllRanges();
+  }
+  return result;
+})()`;
+
+const symbolsPhoneProbe = chapter => `(async () => {
+  const settle = (ms = 400) => new Promise(resolve => setTimeout(resolve, ms));
+  location.hash = 'tour-' + ${JSON.stringify(chapter)}; await settle(700);
+  const link = document.querySelector('#main .stop .code td.src a.sym');
+  if (!link) return { inlineInRow: false };
+  link.scrollIntoView({ block: 'center' }); await settle();
+  link.click(); await settle();
+  const peek = document.querySelector('.peek.peek-inline');
+  const host = peek && peek.closest('tr.peek-row');
+  const inlineInRow = !!host && host.previousElementSibling === link.closest('tr');
+  const asCode = cell => { const style = getComputedStyle(cell); return [style.fontFamily, style.whiteSpace, style.paddingLeft].join(' '); };
+  const peeked = peek && peek.querySelector('td.src');
+  const codeKeepsItsLook = !!peeked && asCode(peeked) === asCode(link.closest('td.src'));
+  const noSidewaysScroll = document.documentElement.scrollWidth <= innerWidth;
+  link.click(); await settle();
+  const closesWithItsRow = !document.querySelector('tr.peek-row');
+  return { inlineInRow, codeKeepsItsLook, noSidewaysScroll, widths: [document.documentElement.scrollWidth, innerWidth], closesWithItsRow };
+})()`;
+
 const UNFOLD_PROBE = `(async () => {
   const api = window.ExplorePR.api;
   const settle = () => new Promise(r => setTimeout(r, 500));
@@ -1934,6 +2010,7 @@ async function main() {
     report.restore = await cdp.evaluate(RESTORE_PROBE);
     report.marks = await cdp.evaluate(MARKS_PROBE);
     report.layout = await cdp.evaluate(LAYOUT_PROBE);
+    report.symbols = await cdp.evaluate(SYMBOLS_PROBE);
     const seed = await cdp.evaluate(STOP_RECORD_SEED);
     if (seed.skipped) report.passages = seed;
     else {
@@ -1959,6 +2036,7 @@ async function main() {
     }
     report.phone = await cdp.evaluate(PHONE_PROBE);
     report.phoneFrames = await cdp.evaluate(PHONE_FRAMES_PROBE);
+    if (report.symbols && report.symbols.chapter) report.symbols.phone = await cdp.evaluate(symbolsPhoneProbe(report.symbols.chapter));
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     report.touch = await cdp.evaluate(TOUCH_PROBE);
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
@@ -2058,7 +2136,12 @@ async function main() {
   const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode', 'needlessScrolls'].every(list => (layout[list] || ['not checked']).length === 0);
   const phone = report.phone || {};
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
-  report.ok = framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  const symbols = report.symbols || {};
+  const symbolsPhone = symbols.phone || {};
+  const symbolsHold = !!symbols.skipped || (['linked', 'looksLikeCode', 'holdsDefinition', 'pageStill', 'usesListed', 'escapeRefocuses', 'useOpens'].every(check => symbols[check] === true)
+    && ['lineNumberMarks', 'selectingOpensNothing'].every(check => symbols[check] !== false)
+    && ['inlineInRow', 'codeKeepsItsLook', 'noSidewaysScroll', 'closesWithItsRow'].every(check => symbolsPhone[check] === true));
+  report.ok = symbolsHold && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;

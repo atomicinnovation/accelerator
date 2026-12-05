@@ -252,7 +252,7 @@ table.data tr:last-child td { border-bottom: 0; }
 kbd { border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 11.5px; }
 .code tr.gap td { background: var(--panel-2); color: var(--ink-3); font-family: var(--f-body); font-size: 12px; padding: 3px 10px; }
 .code tr.gap button { background: none; border: 0; color: var(--accent); cursor: pointer; font-size: 12px; padding: 0; }
-.code tr.anno td { padding: 8px 12px 10px 60px; background: var(--panel); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); white-space: normal; font-family: var(--f-body); font-size: 13.5px; }
+.code tr.anno > td { padding: 8px 12px 10px 60px; background: var(--panel); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); white-space: normal; font-family: var(--f-body); font-size: 13.5px; }
 .anno-list { display: grid; gap: 8px; max-width: 90ch; }
 .anno-item { display: grid; gap: 4px; border-left: 3px solid var(--accent); padding-left: 10px; }
 .anno-item.k-ledger { border-color: var(--bad); }
@@ -344,6 +344,12 @@ kbd { border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4p
 .anno-item.k-focus { border-color: var(--accent); }
 .code { container-type: inline-size; }
 .code tr.point .anno-list, .frame .code tr.anno .anno-list { position: sticky; left: 60px; max-width: min(90ch, calc(100cqw - 76px)); }
+.code a.sym { color: inherit; text-decoration: none; cursor: pointer; }
+.code a.sym:hover, .code a.sym:focus-visible { text-decoration: underline dotted; text-underline-offset: 3px; outline: none; }
+.code tr.peek-row > td { padding: 0 8px; }
+.code tr.peek-row .peek { position: sticky; left: 8px; max-width: calc(100cqw - 16px); }
+.peek .sym-where { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+.peek .sym-list { display: flex; gap: 4px 10px; flex-wrap: wrap; }
 .ba { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; background: var(--panel); }
 .ba > div { padding: 12px 14px; border-bottom: 1px solid var(--rule); min-width: 0; }
 .ba > div:nth-child(odd) { border-right: 1px solid var(--rule); }
@@ -615,6 +621,7 @@ details[open] > summary { margin-bottom: 8px; }
 let GH = '';
 let C = null;
 let D = null;
+let S = null;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1127,7 +1134,7 @@ function rowsOf(path) {
       else if (t === '-') { hr.push({ t: -1, o: o++, n: 0, oi: ot.length }); ot.push(text); }
       else { hr.push({ t: 0, o: o++, n: n++, ni: nt.length, oi: ot.length }); nt.push(text); ot.push(text); }
     }
-    const nh = hlLines(nt, lang), oh = hlLines(ot, lang);
+    const nh = SymbolIndex.linkIdentifiers(S, hlLines(nt, lang), path, 'new'), oh = SymbolIndex.linkIdentifiers(S, hlLines(ot, lang), path, 'old');
     if (hi > 0) rows.push({ gap: true });
     hr.forEach(r => { r.html = r.t === -1 ? oh[r.oi] : nh[r.ni]; rows.push(r); });
   });
@@ -3330,6 +3337,27 @@ function testCard(entry) {
 function termCard(term) {
   return `<article class="stack"><b>${esc(term.term)}</b><div class="md">${md(term.meaning)}</div><div class="row small">${term.code ? `<code>${esc(term.code)}</code>` : ''}${chapterLink(term.chapter)}</div></article>`;
 }
+const MOST_DEFINITION_LINES = 12;
+const withoutSymbolLinks = html => html.replace(/<a class="sym"[^>]*>(\w+)<\/a>/g, '$1');
+const symbolDefinitions = (name, link) => SymbolIndex.definitionsOf(S, name, SymbolIndex.useSite(S, link && link.dataset.from));
+function definitionExcerpt(definition) {
+  const last = Math.min(definition.end, definition.line + MOST_DEFINITION_LINES - 1);
+  const more = definition.end - last;
+  return `${withoutSymbolLinks(codeSlice(definition.path, definition.line, last, definition.side))}${more ? `<div class="muted small">+${plural(more, 'more line')}</div>` : ''}`;
+}
+function symbolCard(name, link) {
+  const [shown, ...others] = symbolDefinitions(name, link);
+  if (!shown) return null;
+  const uses = SymbolIndex.usesOf(S, D, name);
+  const where = d => `<span class="sym-where"><code>${esc(d.kind)} ${esc(d.qualifier ? d.qualifier + '::' : '')}${esc(d.name)}</code>${locBtn(d.path, d.line, d.side)}</span>`;
+  const elsewhere = others.length ? `<div class="small"><span class="muted">Also defined at</span> <span class="sym-list">${others.map(where).join('')}</span></div>` : '';
+  const used = `<div class="small" data-uses><span class="muted">Used in this PR (${fmt(uses.total)})</span> <span class="sym-list">${uses.uses.map(use => locBtn(use.path, use.line, 'new')).join('')}${uses.total > uses.uses.length ? `<span class="muted">+${fmt(uses.total - uses.uses.length)} more</span>` : ''}</span></div>`;
+  return `<article class="stack">${where(shown)}${definitionExcerpt(shown)}${elsewhere}${used}</article>`;
+}
+function definitionFoot(name, link) {
+  const [shown] = symbolDefinitions(name, link);
+  return shown ? `<button type="button" class="loc" data-open="${esc(shown.path)}" data-line="${shown.line}" data-side="${shown.side}">Open at definition →</button>` : '';
+}
 const PEEK_CARDS = {
   decision: id => DECISION[id] && decisionCard(withItsChapter(DECISION[id]), { compact: true }),
   abstraction: id => ABSTRACTION[id] && abstractionCard({ item: ABSTRACTION[id].item, chapters: ABSTRACTION[id].chapters.map(c => CH[c]).filter(Boolean) }, { compact: true }),
@@ -3338,13 +3366,16 @@ const PEEK_CARDS = {
   finding: id => F[id] && findingRow(F[id]),
   test: key => { const entry = CATALOGUE.tests.find(test => test.key === key); return entry && testCard(entry); },
   term: name => { const term = PassageTerms.defined(C).find(each => each.term.toLowerCase() === name.toLowerCase()); return term && termCard(term); },
+  symbol: symbolCard,
 };
-function peekContent(kind, id) {
-  const card = PEEK_CARDS[kind] && PEEK_CARDS[kind](id);
+const peekFoot = onward => `<div class="peek-foot"><button type="button" class="peek-close" data-peek-close>Close</button>${onward}</div>`;
+function peekContent(kind, id, link) {
+  const card = PEEK_CARDS[kind] && PEEK_CARDS[kind](id, link);
   if (!card) return null;
+  if (kind === 'symbol') return card + peekFoot(definitionFoot(id, link));
   const { route, anchor, home } = ITEM_HOMES[kind];
   const filter = kind === 'finding' ? { q: id } : {};
-  return `${card}<div class="peek-foot"><button type="button" class="peek-close" data-peek-close>Close</button>${jumpLink(route, filter, `Open in ${esc(home)} →`, '', anchor(id))}</div>`;
+  return card + peekFoot(jumpLink(route, filter, `Open in ${esc(home)} →`, '', anchor(id)));
 }
 const widePeeks = window.matchMedia('(min-width: 761px)');
 let openPeek = null;
@@ -3354,13 +3385,19 @@ function closePeek({ refocus = false } = {}) {
   openPeek = null;
   Activity.peekClosed();
   peekGrowth.disconnect();
-  peek.remove();
+  (peek.closest('tr.peek-row') || peek).remove();
   link.setAttribute('aria-expanded', 'false');
   if (refocus && link.isConnected) link.focus();
 }
 const INLINE_HOSTS = 'li, td';
 const INLINE_BLOCKS = `${INLINE_HOSTS}, p, blockquote, .aside-ref, .carries, .design-strip, .row, .md, h1, h2, h3, h4, div`;
 function placeInline(peek, link) {
+  const row = link.closest('.code tr');
+  if (row) {
+    row.insertAdjacentHTML('afterend', '<tr class="anno peek-row"><td colspan="4"></td></tr>');
+    row.nextElementSibling.firstElementChild.append(peek);
+    return;
+  }
   const block = link.closest(INLINE_BLOCKS) || link;
   if (block.matches(INLINE_HOSTS)) block.append(peek);
   else block.insertAdjacentElement('afterend', peek);
@@ -3388,7 +3425,7 @@ function openPeekFrom(link) {
   const at = link.dataset.peek.indexOf(':');
   const kind = link.dataset.peek.slice(0, at), raw = link.dataset.peek.slice(at + 1);
   const id = kind === 'finding' ? (C.findingAliases || {})[raw] || raw : raw;
-  const content = peekContent(kind, id);
+  const content = peekContent(kind, id, link);
   if (!content) return false;
   const peek = document.createElement('div');
   peek.className = 'peek ' + (widePeeks.matches ? 'peek-pop' : 'peek-inline');
@@ -3408,7 +3445,7 @@ function openPeekFrom(link) {
 }
 document.addEventListener('click', e => {
   const link = e.target.closest('a[data-peek]');
-  if (link && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) {
+  if (link && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) && !(link.matches('.sym') && String(getSelection()))) {
     const alreadyOpen = !!openPeek && openPeek.link === link;
     closePeek();
     if (alreadyOpen || openPeekFrom(link)) e.preventDefault();
@@ -4033,7 +4070,7 @@ after.notes = () => {
 
 /* ---------- Extension API ---------- */
 const source = () => (C.findingsMeta || {}).source || 'the earlier review';
-const api = () => ({ content: C, diff: D, commits: COMMIT, coverageOf: path => coverageOf(path), pace: () => reviewPace(), md, esc, fmt, plural, figure: figureHtml, diagram: liveDiagram, drawInto, codeSlice, locBtn, whereBtn, testRef, sevChip, ctl, store: Store, kinds: KINDS, refreshMarks: (element = document) => refreshMarks(undefined, element), rerender: render, openFile, openCommit, navigator: { order: () => FileNavigator.fileOrder(navTree()), current: () => currentKey() },
+const api = () => ({ content: C, diff: D, symbols: () => S, commits: COMMIT, coverageOf: path => coverageOf(path), pace: () => reviewPace(), md, esc, fmt, plural, figure: figureHtml, diagram: liveDiagram, drawInto, codeSlice, locBtn, whereBtn, testRef, sevChip, ctl, store: Store, kinds: KINDS, refreshMarks: (element = document) => refreshMarks(undefined, element), rerender: render, openFile, openCommit, navigator: { order: () => FileNavigator.fileOrder(navTree()), current: () => currentKey() },
   passages: () => PASSAGES, passageAt: (path, side, line) => PASSAGE[ReadingFrames.passageAt(OWNERS, path, `${side}:${line}`)] || null, frameOf });
 function registerExtra(extras, extra, kind) {
   if (!/^[A-Za-z0-9-]+$/.test(extra.id || '')) throw new Error(`ExplorePR ${kind} extra id must be letters, digits and hyphens: ${extra.id}`);
@@ -4057,6 +4094,13 @@ window.ExplorePR = {
 };
 
 /* ---------- Boot ---------- */
+const NO_SYMBOLS = { files: [], declarations: [] };
+async function fetchJson(url, absent) {
+  try {
+    const response = await fetch(url);
+    return response.ok ? await response.json() : absent;
+  } catch (e) { return absent; }
+}
 async function boot() {
   try {
     C = window.__EXPLORE_CONTENT || await (await fetch('content.json')).json();
@@ -4072,6 +4116,7 @@ async function boot() {
   Store.init();
   try {
     D = window.__EXPLORE_DIFF || await (await fetch('diff.json')).json();
+    S = SymbolIndex.of(window.__EXPLORE_SYMBOLS || await fetchJson('symbols.json', NO_SYMBOLS));
     if (currentRoute === 'files') render(); else { fillPendingSlices(); fillPendingFrames(); }
     repaintPassageStrips();
     onStateChange();
