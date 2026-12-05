@@ -46,9 +46,9 @@
 // pretends it was given at an earlier head, and checks that rewritten lines are
 // unread again and announced, that untouched ones stay read, and that only a
 // new verdict, not a note, moves the record to this head. A verdict recorded
-// on a stop, before stops became passages, is on its passage after a reload,
-// its head and claimed lines kept and counted once in the banner, and a stop's
-// address lands on its passage. Every line a passage owns is drawn in its code
+// under a `stop:` target is on its passage after a reload, its head and
+// claimed lines kept and counted once in the banner, and a `stop-` address
+// lands on its passage. Every line a passage owns is drawn in its code
 // in the tour, and a passage that owns only removed lines takes a verdict
 // there, records the lines it owns, and reads its removed rows in All files.
 // Each chapter reads as frames of whole files: every changed row of a frame's
