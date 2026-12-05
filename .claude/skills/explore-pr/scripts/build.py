@@ -25,7 +25,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -598,6 +599,9 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
         "article"
     ):
         faults.append("design: no article; write the design as one")
+    faults += sized_paths(
+        model, diff, view_ids(view_files(workspace, manifest))
+    )
     summarised = {entry["path"] for entry in summaries}
     warnings = faults + check(model, diff) + commit_warnings(commits, diff)
     warnings += [
@@ -2298,6 +2302,418 @@ def check(model: dict, diff: dict) -> list[str]:
     return warnings
 
 
+WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9'\u2019-]*")
+FIGURE_FIELDS = frozenset(("figure", "figures"))
+NOT_PROSE = FIGURE_FIELDS | frozenset(
+    (
+        "id",
+        "file",
+        "side",
+        "start",
+        "end",
+        "anchor",
+        "where",
+        "kind",
+        "tone",
+        "status",
+        "risk",
+        "severity",
+        "level",
+        "chapter",
+        "carries",
+        "refs",
+        "findings",
+        "pinnedBy",
+        "lines",
+        "focus",
+        "source",
+    )
+)
+CHAPTER_OPENING = ("title", "oneLiner", "purpose", "mechanism")
+HEADLINE_FIELDS = ("decision", "name", "text")
+SIDES = ("new", "old")
+
+
+@dataclass(frozen=True)
+class PathSize:
+    words: int = 0
+    figures: int = 0
+    minutes: float = 0
+    lines: tuple[tuple[str, str, int], ...] = ()
+
+    def __add__(self, other: PathSize) -> PathSize:
+        return PathSize(
+            self.words + other.words,
+            self.figures + other.figures,
+            self.minutes + other.minutes,
+            self.lines + other.lines,
+        )
+
+    def as_json(self) -> dict:
+        counted: dict[tuple[str, str], int] = {}
+        for layer, risk, n in self.lines:
+            counted[layer, risk] = counted.get((layer, risk), 0) + n
+        return {
+            "words": self.words,
+            "figures": self.figures,
+            "minutes": self.minutes,
+            "lines": [
+                {"layer": layer, "risk": risk, "n": n}
+                for (layer, risk), n in counted.items()
+                if n
+            ],
+        }
+
+
+@dataclass(frozen=True)
+class CodeSpan:
+    path: str
+    side: str
+    start: int
+    end: int
+
+    @property
+    def numbers(self) -> range:
+        return range(self.start, self.end + 1)
+
+
+@dataclass(frozen=True)
+class PathReference:
+    text: str
+    minutes: float | None = None
+
+    @property
+    def kind(self) -> str:
+        return self.text.partition(":")[0]
+
+    @property
+    def ident(self) -> str:
+        return self.text.partition(":")[2]
+
+    def holds(self, other: PathReference) -> bool:
+        return bool(self.ident) and other.text.startswith(f"{self.text}:")
+
+
+def words_in(value: object) -> int:
+    if isinstance(value, str):
+        return len(WORD.findall(value))
+    if isinstance(value, dict):
+        return sum(
+            words_in(held)
+            for field, held in value.items()
+            if field not in NOT_PROSE
+        )
+    if isinstance(value, list):
+        return sum(words_in(item) for item in value)
+    return 0
+
+
+def figures_held(field: str, value: object) -> int:
+    if field == "figure":
+        return int(isinstance(value, dict))
+    if field == "figures":
+        listed = value if isinstance(value, list) else []
+        return sum(isinstance(figure, dict) for figure in listed)
+    return figures_in(value)
+
+
+def figures_in(value: object) -> int:
+    if isinstance(value, dict):
+        return sum(figures_held(field, held) for field, held in value.items())
+    if isinstance(value, list):
+        return sum(figures_in(item) for item in value)
+    return 0
+
+
+def code_read_in(chapter: dict) -> list[CodeSpan]:
+    return [
+        CodeSpan(
+            stop["file"], stop.get("side", "new"), stop["start"], stop["end"]
+        )
+        for stop in chapter.get("stops", [])
+    ]
+
+
+def declared_items(model: dict, key: str) -> list[dict]:
+    holders = [model["design"], *model["chapters"]]
+    return [item for holder in holders for item in holder.get(key, [])]
+
+
+class PathReading:
+    """What a path may read: the assembled page, its diff and its views."""
+
+    def __init__(self, model: dict, diff: dict, view_ids: set[str]) -> None:
+        self.model = model
+        self.diff = diff
+        self.view_ids = view_ids
+        self.files = {file["path"]: file for file in model["files"]}
+        self.chapters = {
+            chapter["id"]: chapter for chapter in model["chapters"]
+        }
+        self.layer_ids = [layer["id"] for layer in model["layers"]]
+        self.covered = self.lines_in_chapters()
+
+    def lines_in_chapters(self) -> dict[tuple[str, str], set[int]]:
+        covered: dict[tuple[str, str], set[int]] = {}
+        for chapter in self.model["chapters"]:
+            for span in code_read_in(chapter):
+                covered.setdefault((span.path, span.side), set()).update(
+                    span.numbers
+                )
+        return covered
+
+    def lines_of(self, spans: list[CodeSpan]) -> PathSize:
+        return PathSize(
+            lines=tuple(
+                (
+                    self.files[span.path]["layer"],
+                    self.files[span.path].get("risk", "skim"),
+                    len(span.numbers),
+                )
+                for span in spans
+                if span.path in self.files
+            )
+        )
+
+    def headline_of(self, ident: str) -> str:
+        for key in EVIDENCED_KEYS:
+            for item in declared_items(self.model, key):
+                if item.get("id") == ident:
+                    return next(
+                        (item[f] for f in HEADLINE_FIELDS if f in item), ""
+                    )
+        return ""
+
+
+PathReader = Callable[[PathReading, PathReference], PathSize | str]
+
+
+def whole_chapter(reading: PathReading, chapter: dict) -> PathSize:
+    prose = PathSize(words=words_in(chapter), figures=figures_in(chapter))
+    return prose + reading.lines_of(code_read_in(chapter))
+
+
+def chapter_figures(_: PathReading, chapter: dict) -> PathSize:
+    return PathSize(
+        words=sum(words_in(chapter.get(field)) for field in CHAPTER_OPENING),
+        figures=figures_held("figures", chapter.get("figures")),
+    )
+
+
+CHAPTER_PARTS: dict[str, Callable[[PathReading, dict], PathSize]] = {
+    "": whole_chapter,
+    "figures": chapter_figures,
+}
+
+
+def chapter_read(
+    reading: PathReading, reference: PathReference
+) -> PathSize | str:
+    ident, _, part = reference.ident.partition(":")
+    chapter = reading.chapters.get(ident)
+    if chapter is None:
+        return f"no chapter {ident or 'named'}; give one as chapter:<id>"
+    if part not in CHAPTER_PARTS:
+        parts = ", ".join(f"chapter:{ident}:{p}" for p in CHAPTER_PARTS if p)
+        return f"chapter {ident} has no part {part}; read {parts}"
+    return CHAPTER_PARTS[part](reading, chapter)
+
+
+def design_size(reading: PathReading) -> PathSize:
+    design = reading.model["design"]
+    article = design.get("article", [])
+    words = words_in(design.get("summary")) + words_in(design.get("signOff"))
+    words += sum(words_in(section.get("heading")) for section in article)
+    for _, block in article_blocks(design):
+        if block.get("kind") == "prose":
+            words += words_in(block.get("md"))
+        if block.get("kind") == "aside":
+            words += sum(
+                words_in(reading.headline_of(ref))
+                for ref in block.get("refs", [])
+            )
+    figures = (
+        figures_in(article)
+        if article
+        else figures_held("figures", design.get("figures"))
+    )
+    excerpted = [
+        CodeSpan(
+            block["file"],
+            block.get("side", "new"),
+            block["start"],
+            block["end"],
+        )
+        for _, block in excerpts(design)
+    ]
+    figures += int(bool(reading.model.get("moduleMap")))
+    return PathSize(words=words, figures=figures) + reading.lines_of(excerpted)
+
+
+def decisions_size(reading: PathReading) -> PathSize:
+    return PathSize(words=words_in(declared_items(reading.model, "decisions")))
+
+
+def invariants_size(reading: PathReading) -> PathSize:
+    return PathSize(words=words_in(declared_items(reading.model, "invariants")))
+
+
+def findings_size(reading: PathReading) -> PathSize:
+    return PathSize(words=words_in(reading.model["findings"]))
+
+
+def ledger_size(reading: PathReading) -> PathSize:
+    rows = reading.model["ledger"]
+    called = [
+        CodeSpan(
+            row["file"],
+            "new",
+            row.get("start", row["line"]),
+            row.get("end", row["line"]),
+        )
+        for row in rows
+    ]
+    return PathSize(words=words_in(rows)) + reading.lines_of(called)
+
+
+def readiness_size(reading: PathReading) -> PathSize:
+    return PathSize(words=words_in(reading.model["readiness"]))
+
+
+def layer_read(
+    reading: PathReading, reference: PathReference
+) -> PathSize | str:
+    layer = reference.ident
+    if layer not in reading.layer_ids:
+        known = ", ".join(reading.layer_ids)
+        return f"no layer {layer or 'named'}; the layers are {known}"
+    unread = tuple(
+        (
+            layer,
+            file.get("risk", "skim"),
+            uncovered_lines(reading, file["path"]),
+        )
+        for file in reading.model["files"]
+        if file["layer"] == layer and file["path"] in reading.diff
+    )
+    return PathSize(lines=unread)
+
+
+def uncovered_lines(reading: PathReading, path: str) -> int:
+    entry = reading.diff[path]
+    return sum(
+        len(
+            changed_numbers(entry, side)
+            - reading.covered.get((path, side), set())
+        )
+        for side in SIDES
+    )
+
+
+def view_read(reading: PathReading, reference: PathReference) -> PathSize | str:
+    if reference.ident not in reading.view_ids:
+        known = ", ".join(sorted(reading.view_ids)) or "none"
+        return f"no view {reference.ident or 'named'}; the views are {known}"
+    if reference.minutes is None:
+        return (
+            "give the minutes it takes, as "
+            f'{{"ref": "{reference.text}", "minutes": …}}'
+        )
+    return PathSize(minutes=reference.minutes)
+
+
+def whole_only(size_of: Callable[[PathReading], PathSize]) -> PathReader:
+    def read(reading: PathReading, reference: PathReference) -> PathSize | str:
+        if reference.ident:
+            whole = reference.kind
+            return f"{whole} is read whole; it has no part {reference.ident}"
+        return size_of(reading)
+
+    return read
+
+
+PATH_READS: dict[str, PathReader] = {
+    "design": whole_only(design_size),
+    "chapter": chapter_read,
+    "decisions": whole_only(decisions_size),
+    "invariants": whole_only(invariants_size),
+    "findings": whole_only(findings_size),
+    "ledger": whole_only(ledger_size),
+    "readiness": whole_only(readiness_size),
+    "layer": layer_read,
+    "view": view_read,
+}
+
+
+def path_reference(read: object) -> PathReference | None:
+    if isinstance(read, str):
+        return PathReference(read)
+    if isinstance(read, dict) and isinstance(read.get("ref"), str):
+        minutes = read.get("minutes")
+        timed = is_a(minutes, int) or isinstance(minutes, float)
+        return PathReference(read["ref"], minutes if timed else None)
+    return None
+
+
+def size_read(reading: PathReading, reference: PathReference) -> PathSize | str:
+    reader = PATH_READS.get(reference.kind)
+    if reader is None:
+        kinds = ", ".join(PATH_READS)
+        return f"nothing of that kind; a path reads {kinds}"
+    return reader(reading, reference)
+
+
+def path_size(
+    reading: PathReading, reads: list, named: str
+) -> tuple[PathSize, list[str]]:
+    warnings = []
+    distinct: dict[str, PathReference] = {}
+    for read in reads:
+        reference = path_reference(read)
+        if reference is None:
+            warnings.append(
+                f"{named} reads {json.dumps(read)}: give a reference, "
+                'or {"ref": …, "minutes": …}'
+            )
+        else:
+            distinct.setdefault(reference.text, reference)
+    sized = {}
+    for reference in distinct.values():
+        size = size_read(reading, reference)
+        if isinstance(size, str):
+            warnings.append(f"{named} reads {reference.text}: {size}")
+        else:
+            sized[reference] = size
+    total = PathSize()
+    for reference, size in sized.items():
+        if not any(whole.holds(reference) for whole in sized):
+            total += size
+    return total, warnings
+
+
+def sized_paths(model: dict, diff: dict, view_ids: set[str]) -> list[str]:
+    """Size each overview path from what it reads; return its warnings."""
+    reading = PathReading(model, diff, view_ids)
+    warnings = []
+    for position, path in enumerate(model["overview"].get("paths", []), 1):
+        named = f'overview: path "{path.get("title") or position}"'
+        if "time" in path:
+            del path["time"]
+            warnings.append(
+                f"{named} gives a time; the page works it out from reads"
+            )
+        reads = path.get("reads")
+        if not (isinstance(reads, list) and reads):
+            warnings.append(
+                f"{named} names no reads; list what it has the reviewer read"
+            )
+            continue
+        size, problems = path_size(reading, reads, named)
+        path["size"] = size.as_json()
+        warnings += problems
+    return warnings
+
+
 def inline_script(code: str) -> str:
     safe = re.sub(r"</(script)", r"<\\/\1", code, flags=re.IGNORECASE)
     return f"<script>\n{safe}\n</script>"
@@ -2435,12 +2851,30 @@ def hosted(
         )
 
 
-def view_sources(workspace: Path, manifest: dict) -> list[str]:
+REGISTERED_VIEW = re.compile(
+    r"registerView\(\s*\{\s*id:\s*['\"]([A-Za-z0-9-]+)['\"]"
+)
+
+
+def view_files(workspace: Path, manifest: dict) -> list[Path]:
     views = workspace / "views"
     named = manifest.get("views")
     paths = [views / name for name in named] if named else []
-    paths = paths or sorted(views.glob("*.js"))
-    return [path.read_text() for path in paths]
+    return paths or sorted(views.glob("*.js"))
+
+
+def view_sources(workspace: Path, manifest: dict) -> list[str]:
+    return [path.read_text() for path in view_files(workspace, manifest)]
+
+
+def view_ids(paths: list[Path]) -> set[str]:
+    present = [path for path in paths if path.exists()]
+    registered = {
+        ident
+        for path in present
+        for ident in REGISTERED_VIEW.findall(path.read_text())
+    }
+    return {path.stem for path in present} | registered
 
 
 def counted(count: int, noun: str) -> str:
