@@ -217,6 +217,7 @@ table.data tr:last-child td { border-bottom: 0; }
 .code tr.flash { background: var(--hl-row) !important; }
 .code tr.unread td.ln:first-child { box-shadow: inset 4px 0 0 var(--warn); }
 .code tr.to-read td.mk { box-shadow: inset -3px 0 0 var(--warn); }
+.code tr.covered td.src, .code tr.covered td.mk { opacity: .5; }
 .code tr.gap.covered td { color: var(--ok); }
 .claim-said { border-left: 3px solid var(--info); padding-left: 8px; }
 .bulk-spans { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
@@ -2366,7 +2367,7 @@ function gapRowHtml(segment, rows) {
 const interludeHtml = rowsHtml => `<div class="interlude"><div class="code"><table>${rowsHtml}</table></div></div>`;
 function bulkRowsHtml(leg, rows, from, notes) {
   const toRead = new Set(leg.toRead.flatMap(ReadingFrames.keysOf));
-  const marked = r => (toRead.has(ReadingFrames.keyOf(r)) ? ' to-read' : '');
+  const marked = r => (toRead.has(ReadingFrames.keyOf(r)) ? ' to-read' : r.t ? ' covered' : '');
   return ReadingFrames.bulkStretches(rows, 0, rows.length - 1, toRead).map(stretch => {
     const span = rows.slice(stretch.first, stretch.last + 1);
     if (stretch.kind === 'context') return span.map(r => withNotes(rowHtml(r, false, r.t ? lineAttrs(leg.file, r) : '', marked(r)), r, notes)).join('');
