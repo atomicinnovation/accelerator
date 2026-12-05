@@ -552,6 +552,11 @@ standalone page.
   brace, skipping strings and comments, or in Python the last line indented
   deeper than its `def` or `class`. A declaration with no body ends on its
   own line. A method is qualified by its `impl`, trait, class or Go receiver.
+  A Rust `impl` block is indexed as a block of kind `impl`, named for the
+  type it implements: it encloses its methods but is never a definition.
+- **Enclosing blocks.** A passage's enclosing block is the smallest
+  declaration on its side that holds all its lines. The tour offers to open
+  it in place when part of it is folded.
 - **Both sides.** Every head declaration is indexed. A base declaration is
   indexed where the head has no twin of it (same kind, name and qualifier in
   the same file) or where it holds a removed line.
