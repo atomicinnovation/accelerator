@@ -243,6 +243,7 @@ PAGE_MODEL_SUITES = (
     "item-addresses",
     "verdict-marks",
     "stop-terms",
+    "peek-placement",
 )
 TESTS = Path(__file__).resolve().parent
 
@@ -281,6 +282,7 @@ def test_both_layouts_carry_the_page_models_the_reviewer_works_through(
             "ItemAddresses",
             "VerdictMarks",
             "StopTerms",
+            "PeekPlacement",
         ):
             assert html.index(model) < html.index("window.APP"), model
 

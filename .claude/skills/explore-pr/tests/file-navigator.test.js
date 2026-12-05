@@ -60,6 +60,13 @@ test('progress comes from the coverage, and a file with no changed lines is read
   assert.deepEqual(shown(entries, { progress: ['read'] }), ['read', 'renamed-and-reviewed']);
 });
 
+test('a commit\'s file whose every line a later commit superseded leaves nothing to read', () => {
+  const entries = [entry('superseded', { coverage: { changed: 0, read: 0, state: 'nothing' } })];
+
+  assert.deepEqual(shown(entries, { progress: ['read'] }), ['superseded']);
+  assert.deepEqual(shown(entries, { progress: ['unread', 'partial'] }), []);
+});
+
 test('the verdict facet matches a file without a verdict as none', () => {
   const entries = [entry('a', { verdict: 'ok' }), entry('b'), entry('c', { verdict: 'issue' })];
 

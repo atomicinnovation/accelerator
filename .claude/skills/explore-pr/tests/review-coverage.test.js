@@ -210,6 +210,31 @@ test('a commit with lines left to read is read in part', () => {
   assert.equal(ReviewCoverage.commitCoverage(COMMIT, marks).state, 'partial');
 });
 
+const ALL_SUPERSEDED = {
+  sha: 'c3abcdef0000', merge: false,
+  files: [{ path: 'src/a.rs', headPath: 'src/a.rs', hunks: [{ o: 1, n: 1, l: ['-b', '+c'] }], fate: ['^c0', '~c4'] }],
+};
+
+test('a commit\'s progress is its coverage while it counts lines', () => {
+  const marks = ReviewCoverage.lineMarkClaims('src/a.rs', ['new:2'], MARKS);
+
+  assert.deepEqual(ReviewCoverage.commitProgress(COMMIT, marks), ReviewCoverage.commitCoverage(COMMIT, marks));
+});
+
+test('a commit whose every line a later commit superseded leaves nothing to review', () => {
+  const progress = ReviewCoverage.commitProgress(ALL_SUPERSEDED, []);
+
+  assert.equal(progress.state, 'nothing');
+  assert.equal(progress.changed, 0);
+  assert.equal(progress.superseded, 2);
+});
+
+test('a merge commit leaves nothing to review', () => {
+  const progress = ReviewCoverage.commitProgress({ sha: 'm1', merge: true, files: [] }, []);
+
+  assert.deepEqual(progress, { changed: 0, read: 0, superseded: 0, state: 'nothing' });
+});
+
 test('the readers of one line are named for it', () => {
   const marks = ReviewCoverage.lineMarkClaims('src/a.rs', ['new:2'], MARKS);
 
@@ -356,4 +381,35 @@ test('a verdict on one file in a commit leaves the commit’s other files unread
   assert.equal(coverage.state, 'partial');
   assert.equal(coverage.read, 2);
   assert.equal(coverage.changed, 3);
+});
+
+test('the chunk in hand is the one the cursor is on, read or not', () => {
+  assert.equal(ReviewCoverage.chunkInHand([0, 3, 2], 0), 0);
+  assert.equal(ReviewCoverage.chunkInHand([0, 3, 2], 2), 2);
+});
+
+test('with no cursor, the chunk in hand is the first with a line still to read', () => {
+  assert.equal(ReviewCoverage.chunkInHand([0, 0, 2, 4], -1), 2);
+});
+
+test('with no cursor and every line read, no chunk is in hand', () => {
+  assert.equal(ReviewCoverage.chunkInHand([0, 0], -1), -1);
+  assert.equal(ReviewCoverage.chunkInHand([], -1), -1);
+});
+
+test('the share of a file read is a whole percentage that says 100 only when every line is read', () => {
+  assert.equal(ReviewCoverage.percentRead({ changed: 1000, read: 997 }), 99);
+  assert.equal(ReviewCoverage.percentRead({ changed: 1000, read: 1000 }), 100);
+  assert.equal(ReviewCoverage.percentRead({ changed: 4, read: 1 }), 25);
+});
+
+test('the share of a file read says 0 only when no line is read', () => {
+  assert.equal(ReviewCoverage.percentRead({ changed: 1000, read: 1 }), 1);
+  assert.equal(ReviewCoverage.percentRead({ changed: 1000, read: 0 }), 0);
+});
+
+test('a file with no changed lines is all read once its state says so', () => {
+  assert.equal(ReviewCoverage.percentRead({ changed: 0, read: 0, state: 'read' }), 100);
+  assert.equal(ReviewCoverage.percentRead({ changed: 0, read: 0, state: 'nothing' }), 100);
+  assert.equal(ReviewCoverage.percentRead({ changed: 0, read: 0, state: 'unread' }), 0);
 });
