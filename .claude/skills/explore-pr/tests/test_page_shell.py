@@ -227,11 +227,12 @@ def test_a_passage_is_marked_as_one_for_what_observes_the_tour():
     segment = renderer("segmentHtml")
 
     assert (
-        '<div class="segment"${inTour ? ` id="passage-${esc(p.id)}"`' in segment
+        '<div class="segment"${inTour && firstLeg ? '
+        '` id="passage-${esc(p.id)}"`' in segment
     )
     assert 'data-passage="${esc(p.id)}"' in segment
     assert '<div class="margin-note">' in renderer("marginNoteHtml")
-    assert "ctl('passage:' + p.id, 'passage'" in renderer("passageControl")
+    assert "ctl('passage:' + p.id, passageKind(p)" in renderer("passageControl")
 
 
 def test_an_old_address_of_a_stop_lands_on_its_passage():
