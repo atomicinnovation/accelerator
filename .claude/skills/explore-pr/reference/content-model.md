@@ -402,9 +402,32 @@ finding, observation, declared item, stop or chapter.
   "figures": [ /* the change at a glance: one or two figures, see Figures */ ],
   "lede": "md, 2 short paragraphs: what the PR does and the headline assessment",
   "whatChanges": "md bullet list: one bullet per concept, bold label first",
-  "paths": [{ "title": "Merge decision", "time": "about 1 hour", "body": "md, numbered steps through the page" }]
+  "paths": [{
+    "title": "Merge decision",
+    "body": "md, numbered steps through the page",
+    "reads": ["design", "chapter:guard", "findings", "readiness",
+              { "ref": "view:guard-explorer", "minutes": 10 }]
+  }]
 }
 ```
+
+`reads` lists everything the path has the reviewer read, and the page times
+the path from it: prose at 200 words a minute, 45 seconds a figure, code at
+the reviewer's own pace or the planning rate until there is one. The kinds of
+reference are:
+
+- `design`: the article.
+- `chapter:<id>`: a chapter whole.
+- `chapter:<id>:figures`: its figures and opening prose alone.
+- `decisions`, `invariants`, `findings`, `ledger`, `readiness`: those
+  catalogues.
+- `layer:<id>`: the changed lines of a layer that no chapter covers.
+- `view:<id>`: a custom view, with the `minutes` it takes, since a view has
+  no words or lines to count.
+
+A reference read twice, or a chapter's part read with the whole chapter, is
+counted once. The build warns about a reference nothing declares and a path
+with no `reads`. Leave out `time`: the page works it out.
 
 ## `chapter-<id>.json`
 

@@ -861,7 +861,7 @@ function onStateChange() {
   renderRail();
   refreshControls();
   renderMeters();
-  if (currentRoute === 'overview') refreshYourPace();
+  if (currentRoute === 'overview') { refreshYourPace(); refreshPathTimes(); }
   if (currentRoute === 'notes') refreshNotes();
   if (currentRoute === 'readiness') refreshReadiness();
   if (currentRoute === 'map') refreshMap();
@@ -1114,6 +1114,11 @@ function yourPaceRows() {
 function refreshYourPace() {
   const rows = $('#your-pace');
   if (rows) rows.innerHTML = yourPaceRows();
+}
+const pathTime = p => ReviewPace.pathTimeText(ReviewPace.pathMinutes(p.size, reviewPace().pace));
+function refreshPathTimes() {
+  const paths = (C.overview || {}).paths || [];
+  document.querySelectorAll('[data-path-time]').forEach(chip => { chip.textContent = pathTime(paths[chip.dataset.pathTime]); });
 }
 const sideName = side => side === 'old' ? 'base' : 'head';
 const rangeText = r => `${sideName(r.side)} ${r.start}${r.end !== r.start ? '–' + r.end : ''}`;
@@ -1742,7 +1747,7 @@ function vOverview() {
     </section>
   </div>
 
-  ${(o.paths || []).length ? `<section class="section"><h2>Ways through it</h2><div class="grid-3">${o.paths.map(p => `<div class="panel stack"><div class="row"><h3>${esc(p.title)}</h3><span class="spacer"></span><span class="chip plain c-info">${esc(p.time)}</span></div><div class="md small">${md(p.body)}</div></div>`).join('')}</div></section>` : ''}
+  ${(o.paths || []).length ? `<section class="section"><h2>Ways through it</h2><div class="grid-3">${o.paths.map((p, i) => `<div class="panel stack"><div class="row"><h3>${esc(p.title)}</h3><span class="spacer"></span>${p.size ? `<span class="chip plain c-info" data-path-time="${i}">${esc(pathTime(p))}</span>` : ''}</div><div class="md small">${md(p.body)}</div></div>`).join('')}</div></section>` : ''}
 
   ${o.whatChanges ? `<section class="section"><h2>What changes</h2><div class="md prose">${md(o.whatChanges)}</div></section>` : ''}
 
