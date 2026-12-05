@@ -1,0 +1,519 @@
+import json
+
+SOURCE = [
+    "fn store(record: Record) {",
+    "    let path = claim_path(record);",
+    "    disk.write(path, record);",
+    "    journal.append(record);",
+    "}",
+]
+FIGURE = {
+    "id": "f-drawing",
+    "kind": "svg",
+    "title": "Shape",
+    "svg": "<svg viewBox='0 0 1 1'/>",
+}
+DESIGN = {
+    "summary": "One port, two adapters.",
+    "figures": [FIGURE],
+    "article": [
+        {
+            "id": "shape",
+            "heading": "One port, two adapters",
+            "blocks": [
+                {"kind": "figure", "figure": dict(FIGURE, id="f-article")}
+            ],
+        }
+    ],
+}
+READINESS = {"recommendation": "comment", "summary": "s", "conditions": []}
+DECISION = {
+    "id": "d-port",
+    "decision": "Reach the disk through a port",
+    "alternatives": ["call std::fs directly"],
+    "rationale": "Tests can record every call.",
+}
+ESSENTIAL = {
+    "id": "c-p1",
+    "file": "src/a.rs",
+    "start": 1,
+    "end": 5,
+    "anchor": "fn store(",
+    "title": "The store",
+    "carries": ["d-port"],
+    "fit": "Where the port decision is enforced for every writer.",
+    "why": "A recorded write is the only way a test can see the order.",
+}
+
+
+def added(*lines):
+    return {
+        "status": "added",
+        "add": len(lines),
+        "del": 0,
+        "hunks": [{"o": 0, "n": 1, "l": [f"+{line}" for line in lines]}],
+    }
+
+
+def modified(*rows):
+    return {
+        "status": "modified",
+        "add": sum(row[0] == "+" for row in rows),
+        "del": sum(row[0] == "-" for row in rows),
+        "hunks": [{"o": 1, "n": 1, "l": list(rows)}],
+    }
+
+
+SWAPPED_AT_SEVEN = modified(
+    " l1", " l2", " l3", " l4", " l5", " l6", "-gone", "+came", " l8"
+)
+
+
+def passage(passage_id, start, end, file="src/a.rs", **fields):
+    return {
+        "id": passage_id,
+        "file": file,
+        "start": start,
+        "end": end,
+        "weight": "routine",
+        **fields,
+    }
+
+
+def chapter(chapter_id="c", **fields):
+    return {
+        "id": chapter_id,
+        "title": chapter_id,
+        "figures": [dict(FIGURE, id=f"f-{chapter_id}")],
+        "decisions": [DECISION] if chapter_id == "c" else [],
+        "abstractions": []
+        if chapter_id == "c"
+        else [{"id": f"a-{chapter_id}", "name": chapter_id}],
+        **fields,
+    }
+
+
+def workspace(root, diff, chapters, manifest=None, files=None, criteria=None):
+    (root / "content").mkdir(parents=True)
+    (root / "data").mkdir()
+    (root / "data/diff.json").write_text(json.dumps(diff))
+    (root / "explore.json").write_text(
+        json.dumps({"pr": {"number": 1}, **(manifest or {})})
+    )
+    summaries = files or [
+        {"path": path, "summary": "s", "risk": "low"} for path in diff
+    ]
+    (root / "content/files.json").write_text(json.dumps(summaries))
+    (root / "content/overview.json").write_text(
+        json.dumps({"figures": [dict(FIGURE, id="f-over")]})
+    )
+    (root / "content/design.json").write_text(json.dumps(DESIGN))
+    (root / "content/readiness.json").write_text(json.dumps(READINESS))
+    if criteria is not None:
+        (root / "content/criteria.json").write_text(json.dumps(criteria))
+    for each in chapters:
+        (root / f"content/chapter-{each['id']}.json").write_text(
+            json.dumps(each)
+        )
+    return root
+
+
+def assemble(root, script, diff, chapters, **options):
+    return script("build").assemble(workspace(root, diff, chapters, **options))
+
+
+def placement(warnings):
+    return [w for w in warnings if w.startswith("placement")]
+
+
+def owned_by(model, passage_id):
+    return next(
+        p["owns"]
+        for c in model["chapters"]
+        for p in c["passages"]
+        if p["id"] == passage_id
+    )
+
+
+def test_a_passage_owns_the_added_lines_in_its_span(tmp_path, script):
+    diff = {"src/a.rs": added(*SOURCE)}
+    passages = [passage("c-p1", 1, 1), passage("c-p2", 2, 4)]
+
+    model, _ = assemble(tmp_path, script, diff, [chapter(passages=passages)])
+
+    assert owned_by(model, "c-p2") == ["new:2-4"]
+
+
+def test_a_passage_owns_the_removed_lines_that_sit_before_its_head_lines(
+    tmp_path, script
+):
+    diff = {"src/a.rs": SWAPPED_AT_SEVEN}
+
+    model, _ = assemble(
+        tmp_path, script, diff, [chapter(passages=[passage("c-p1", 7, 7)])]
+    )
+
+    assert owned_by(model, "c-p1") == ["new:7", "old:7"]
+
+
+def test_removed_lines_after_the_last_head_line_belong_to_the_passage_holding_that_line(  # noqa: E501
+    tmp_path, script
+):
+    diff = {"src/a.rs": modified(" a", " b", "-c", "-d")}
+    passages = [passage("c-p1", 1, 1), passage("c-p2", 2, 2)]
+
+    model, _ = assemble(tmp_path, script, diff, [chapter(passages=passages)])
+
+    assert owned_by(model, "c-p1") == []
+    assert owned_by(model, "c-p2") == ["old:3-4"]
+
+
+def test_an_old_side_passage_owns_its_base_lines_ahead_of_a_head_line_passage(
+    tmp_path, script
+):
+    diff = {"src/a.rs": SWAPPED_AT_SEVEN}
+    passages = [passage("c-p1", 7, 7), passage("c-p2", 7, 7, side="old")]
+
+    model, warnings = assemble(
+        tmp_path, script, diff, [chapter(passages=passages)]
+    )
+
+    assert owned_by(model, "c-p1") == ["new:7"]
+    assert owned_by(model, "c-p2") == ["old:7"]
+    assert placement(warnings) == []
+
+
+def test_a_line_in_no_passage_is_reported_grouped_into_ranges(tmp_path, script):
+    diff = {
+        "src/a.rs": modified(
+            " a", " b", " c", "-d", " e", "+f", "+g", "+h", "+i", "+j"
+        )
+    }
+
+    _, warnings = assemble(
+        tmp_path, script, diff, [chapter(passages=[passage("c-p1", 5, 5)])]
+    )
+
+    assert placement(warnings) == [
+        "placement: src/a.rs: new:6-9, old:4 in no passage"
+    ]
+
+
+def test_a_line_in_two_passages_is_reported(tmp_path, script):
+    diff = {"src/a.rs": added(*SOURCE)}
+    passages = [passage("c-p1", 1, 3), passage("c-p2", 3, 5)]
+
+    _, warnings = assemble(tmp_path, script, diff, [chapter(passages=passages)])
+
+    assert placement(warnings) == [
+        "placement: src/a.rs: new:3 owned by both c-p1 and c-p2"
+    ]
+
+
+def test_a_binary_file_no_passage_names_is_reported(tmp_path, script):
+    diff = {
+        "src/a.rs": added(*SOURCE),
+        "img/logo.png": {"status": "added", "binary": True, "hunks": []},
+    }
+
+    _, warnings = assemble(
+        tmp_path, script, diff, [chapter(passages=[passage("c-p1", 1, 5)])]
+    )
+
+    assert placement(warnings) == [
+        "placement: img/logo.png is named by no passage"
+    ]
+
+
+def test_a_deck_of_stops_alone_is_noted_not_warned(tmp_path, script):
+    build = script("build")
+    stop = dict(ESSENTIAL, end=3)
+    root = workspace(
+        tmp_path, {"src/a.rs": added(*SOURCE)}, [chapter(stops=[stop])]
+    )
+
+    _, remarks = build.assemble(root)
+    status = build.main([str(root), "--out", str(tmp_path / "page.html")])
+
+    unplaced = [r for r in remarks if "in no passage" in r]
+    assert unplaced == [
+        "2 changed lines in 1 file are in no passage; the tour leaves them "
+        "to All files"
+    ]
+    assert isinstance(unplaced[0], build.Note)
+    assert status == 0
+
+
+def test_a_deck_with_no_tour_has_no_passage_to_leave_lines_out_of(
+    tmp_path, script
+):
+    _, remarks = assemble(
+        tmp_path, script, {"src/a.rs": added(*SOURCE)}, [chapter(stops=[])]
+    )
+
+    assert [r for r in remarks if "in no passage" in r] == []
+
+
+def test_lines_of_a_file_assigned_to_a_pending_chapter_are_noted_not_warned(
+    tmp_path, script
+):
+    build = script("build")
+    diff = {"src/a.rs": added(*SOURCE), "src/b.rs": added("x")}
+    files = [
+        {"path": "src/a.rs", "summary": "s", "risk": "low", "chapter": "c"},
+        {"path": "src/b.rs", "summary": "s", "risk": "low", "chapter": "d"},
+    ]
+
+    root = workspace(
+        tmp_path,
+        diff,
+        [chapter(passages=[passage("c-p1", 1, 2)]), chapter("d")],
+        manifest={"pending": ["c"]},
+        files=files,
+    )
+
+    _, warnings = build.assemble(root)
+
+    remarks = placement(warnings)
+    assert remarks == [
+        "placement: src/a.rs: new:3-5 in no passage",
+        "placement: src/b.rs: new:1 in no passage",
+    ]
+    assert [isinstance(r, build.Note) for r in remarks] == [True, False]
+
+
+def test_unchanged_lines_inside_a_passage_are_owned_by_nothing(
+    tmp_path, script
+):
+    diff = {"src/a.rs": modified(" a", "+b", " c")}
+
+    model, warnings = assemble(
+        tmp_path, script, diff, [chapter(passages=[passage("c-p1", 1, 3)])]
+    )
+
+    assert owned_by(model, "c-p1") == ["new:2"]
+    assert placement(warnings) == []
+
+
+def test_each_passage_carries_its_number_chapter_part_and_owned_lines(
+    tmp_path, script
+):
+    diff = {"src/a.rs": added(*SOURCE), "src/b.rs": added("x", "y")}
+    chapters = [
+        chapter(passages=[passage("c-p1", 1, 2), passage("c-p2", 3, 5)]),
+        chapter("d", passages=[passage("d-p1", 1, 2, file="src/b.rs")]),
+    ]
+
+    model, _ = assemble(tmp_path, script, diff, chapters)
+
+    second, third = (
+        model["chapters"][0]["passages"][1],
+        model["chapters"][1]["passages"][0],
+    )
+    assert {k: second[k] for k in ("number", "chapter", "part", "owns")} == {
+        "number": "1.2",
+        "chapter": "c",
+        "part": "production",
+        "owns": ["new:3-5"],
+    }
+    assert (third["number"], third["chapter"]) == ("2.1", "d")
+
+
+def weighed(tmp_path, script, *passages, diff=None):
+    diff = diff or {"src/a.rs": added(*SOURCE)}
+    return assemble(tmp_path, script, diff, [chapter(passages=list(passages))])
+
+
+def test_a_weight_outside_the_vocabulary_is_reported(tmp_path, script):
+    _, warnings = weighed(tmp_path, script, passage("c-p1", 1, 5, weight="key"))
+
+    assert any(
+        'weight "key" is not one of essential, supporting, routine, bulk' in w
+        for w in warnings
+    )
+
+
+def test_a_supporting_passage_without_a_note_is_reported(tmp_path, script):
+    _, warnings = weighed(
+        tmp_path, script, passage("c-p1", 1, 5, weight="supporting")
+    )
+
+    assert (
+        "passage c-p1: a supporting passage needs a note; say in one line "
+        "what it shows" in warnings
+    )
+
+
+def test_a_supporting_passage_needs_no_why_and_carries_nothing(
+    tmp_path, script
+):
+    supporting = passage(
+        "c-p2", 2, 5, weight="supporting", anchor="let path", note="Writes."
+    )
+
+    _, warnings = weighed(tmp_path, script, dict(ESSENTIAL, end=1), supporting)
+
+    assert [w for w in warnings if "c-p2" in w] == []
+
+
+def test_a_routine_passage_with_a_note_is_reported(tmp_path, script):
+    _, warnings = weighed(
+        tmp_path, script, passage("c-p1", 1, 5, note="Imports.")
+    )
+
+    assert (
+        "passage c-p1: a routine passage says nothing; make it supporting"
+        in warnings
+    )
+
+
+def test_a_routine_passage_that_carries_something_is_reported(tmp_path, script):
+    _, warnings = weighed(
+        tmp_path, script, passage("c-p1", 1, 5, carries=["d-port"])
+    )
+
+    assert (
+        "passage c-p1: a routine passage says nothing; make it supporting"
+        in warnings
+    )
+
+
+def test_a_decision_carried_only_by_a_supporting_passage_counts_as_carried(
+    tmp_path, script
+):
+    supporting = passage(
+        "c-p1",
+        1,
+        5,
+        weight="supporting",
+        anchor="fn store(",
+        note="The store.",
+        carries=["d-port"],
+    )
+
+    _, warnings = weighed(tmp_path, script, supporting)
+
+    assert not [w for w in warnings if "no passage carries it" in w]
+
+
+TESTS = ["fn a_store_journals_once() {", "    store(r);", "}"]
+WITH_TESTS = {"src/a.rs": added(*SOURCE), "tests/store.rs": added(*TESTS)}
+
+
+def a_test_passage(passage_id="c-t1", **fields):
+    return passage(
+        passage_id,
+        1,
+        3,
+        file="tests/store.rs",
+        weight="supporting",
+        note="One case.",
+        **fields,
+    )
+
+
+def test_a_test_passage_without_pins_is_reported(tmp_path, script):
+    _, warnings = weighed(
+        tmp_path, script, ESSENTIAL, a_test_passage(), diff=WITH_TESTS
+    )
+
+    assert (
+        "passage c-t1: a test passage pins nothing; name in pins what it "
+        "holds in place" in warnings
+    )
+
+
+def test_a_routine_test_passage_needs_no_pins(tmp_path, script):
+    routine = passage("c-t1", 1, 3, file="tests/store.rs")
+
+    _, warnings = weighed(tmp_path, script, ESSENTIAL, routine, diff=WITH_TESTS)
+
+    assert [w for w in warnings if "c-t1" in w and "pins" in w] == []
+
+
+def test_a_deck_of_stops_alone_is_not_held_to_the_tests_part(tmp_path, script):
+    test_stop = dict(ESSENTIAL, id="c-s2", file="tests/store.rs", end=3)
+    stops = [test_stop, dict(ESSENTIAL, id="c-s1")]
+
+    _, warnings = assemble(tmp_path, script, WITH_TESTS, [chapter(stops=stops)])
+
+    assert [w for w in warnings if "test passage" in w] == []
+
+
+def test_pins_naming_nothing_declared_are_reported(tmp_path, script):
+    pinning = a_test_passage(pins=["d-port", "c-x9", "ac-1", "ac-9"])
+    criteria = [{"n": 1, "label": "Journals once", "tests": []}]
+
+    _, warnings = assemble(
+        tmp_path,
+        script,
+        WITH_TESTS,
+        [chapter(passages=[ESSENTIAL, pinning])],
+        criteria=criteria,
+    )
+
+    assert [w for w in warnings if "pins unknown" in w] == [
+        "passage c-t1: pins unknown c-x9",
+        "passage c-t1: pins unknown ac-9",
+    ]
+
+
+SPLIT = {
+    "src/a.rs": added(*SOURCE),
+    "src/b.rs": added("fn other() {}"),
+    "tests/store.rs": added(*TESTS),
+}
+LATER = passage(
+    "c-p2",
+    1,
+    1,
+    file="src/b.rs",
+    weight="supporting",
+    anchor="fn other",
+    note="Other.",
+)
+EARLY_TEST = (
+    "passage c-t1: a test passage before the chapter's last production "
+    "passage; move it to the tests part, or straight after the passage "
+    "that carries what it pins"
+)
+
+
+def test_a_test_passage_before_the_chapter_s_production_part_ends_is_reported(
+    tmp_path, script
+):
+    pinning = a_test_passage(pins=["d-port"])
+
+    _, warnings = weighed(
+        tmp_path, script, pinning, ESSENTIAL, LATER, diff=SPLIT
+    )
+
+    assert EARLY_TEST in warnings
+
+
+def test_a_test_passage_may_sit_straight_after_a_passage_carrying_what_it_pins(
+    tmp_path, script
+):
+    pinning = a_test_passage(pins=["d-port"])
+
+    model, warnings = weighed(
+        tmp_path, script, ESSENTIAL, pinning, LATER, diff=SPLIT
+    )
+
+    assert EARLY_TEST not in warnings
+    assert model["chapters"][0]["passages"][1]["part"] == "tests"
+
+
+def test_inline_tests_are_test_passages_when_they_carry_pins(tmp_path, script):
+    inline = passage(
+        "c-p2",
+        2,
+        5,
+        weight="supporting",
+        note="The inline test.",
+        pins=["d-port"],
+    )
+
+    model, _ = weighed(tmp_path, script, dict(ESSENTIAL, end=1), inline)
+
+    assert model["chapters"][0]["passages"][1]["part"] == "tests"

@@ -25,8 +25,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections import Counter
-from collections.abc import Callable, Iterator
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -426,14 +426,15 @@ def last_line(entry: dict, side: str) -> int:
 
 def ordered_chapters(
     manifest: dict, content: Path, faults: list[str]
-) -> list[dict]:
+) -> tuple[list[dict], bool]:
+    """Return the chapters in reading order, and whether any wrote passages."""
     available = {
         path.stem.removeprefix("chapter-"): path
         for path in sorted(content.glob("chapter-*.json"))
     }
     order = [name for name in manifest.get("chapters", []) if name in available]
     order += [name for name in available if name not in order]
-    chapters = []
+    chapters, reading_plan = [], False
     for name in order:
         chapter = read_content(available[name], dict, faults)
         if chapter is None:
@@ -443,8 +444,9 @@ def ordered_chapters(
                 f"{available[name].name}: chapter has no id; left out"
             )
             continue
+        reading_plan = reading_plan or "passages" in chapter
         chapters.append(well_formed_chapter(chapter, faults))
-    return chapters
+    return chapters, reading_plan
 
 
 def concatenated(
@@ -579,6 +581,7 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
     layers = list(manifest.get("layers") or DEFAULT_LAYERS)
     summaries = concatenated(content, "files*.json", "file summary", faults)
     pr = pr_details(manifest, diff)
+    chapters, reading_plan = ordered_chapters(manifest, content, faults)
     model = {
         "title": manifest.get("title") or f"PR {pr.get('number')} explorer",
         "pr": pr,
@@ -586,7 +589,8 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
         "design": well_formed_design(
             held(content, "design", "design", faults), faults
         ),
-        "chapters": ordered_chapters(manifest, content, faults),
+        "chapters": chapters,
+        "readingPlan": reading_plan,
         "ledger": concatenated(content, "ledger*.json", "ledger row", faults),
         "ledgerMeta": manifest.get("ledger", {}),
         "files": file_entries(diff, summaries, layers),
@@ -634,6 +638,8 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
         **stop_renames(model["chapters"]),
     }
     faults += registered["warnings"]
+    owned = owners(model["chapters"], diff)
+    numbered(model["chapters"], owned, layers_by_path(model["files"]))
     model["keyAbstractions"] = key_abstractions(
         model["design"], model["chapters"]
     )
@@ -659,6 +665,9 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
     )
     summarised = {entry["path"] for entry in summaries}
     warnings = faults + check(model, diff) + commit_warnings(commits, diff)
+    warnings += placement_warnings(
+        model, diff, owned, pending_chapters(manifest)
+    )
     warnings += [
         Note(f"{path}: no summary in files*.json; shown as skim")
         for path in diff
@@ -1266,6 +1275,275 @@ def rewritten(path: Path, content: object, moves: list) -> list[str]:
             json.dumps(content, indent=2, ensure_ascii=False) + "\n"
         )
     return made
+
+
+WEIGHTS = (ESSENTIAL, "supporting", "routine", "bulk")
+SUPPORTING, ROUTINE = "supporting", "routine"
+SAYS_NOTHING = ("note", "carries")
+SIDES = ("new", "old")
+TESTS_LAYER = "tests"
+PRODUCTION_PART, TESTS_PART = "production", "tests"
+
+
+@dataclass(frozen=True)
+class ChangedLine:
+    side: str
+    number: int
+    sits_before: int | None = None
+
+    @property
+    def key(self) -> str:
+        return f"{self.side}:{self.number}"
+
+    @property
+    def head_line(self) -> int | None:
+        return self.number if self.side == "new" else self.sits_before
+
+
+def changed_lines(entry: dict) -> list[ChangedLine]:
+    """Return a file's changed lines, each removal with the line after it."""
+    last_head = last_line(entry, "new")
+    lines = []
+    for hunk in entry.get("hunks", []):
+        old, new = hunk["o"], hunk["n"]
+        for row in hunk["l"]:
+            if row[0] == "+":
+                lines.append(ChangedLine("new", new))
+            elif row[0] == "-":
+                before = min(new, last_head) if last_head else None
+                lines.append(ChangedLine("old", old, before))
+            old += row[0] != "+"
+            new += row[0] != "-"
+    return lines
+
+
+def spans(passage: dict, side: str, number: int | None) -> bool:
+    if number is None or passage.get("side", "new") != side:
+        return False
+    return passage["start"] <= number <= passage["end"]
+
+
+def owned_explicitly(passage: dict, lines: list[ChangedLine]) -> list[str]:
+    return [
+        line.key
+        for line in lines
+        if line.side == "old" and spans(passage, "old", line.number)
+    ]
+
+
+def owned_by_range(passage: dict, lines: list[ChangedLine]) -> list[str]:
+    return [line.key for line in lines if spans(passage, "new", line.head_line)]
+
+
+OWNERSHIP_LEVELS = (owned_explicitly, owned_by_range)
+
+
+def owners(chapters: list[dict], diff: dict) -> dict[str, dict[str, list]]:
+    """Map each changed line of each file to the passages that own it."""
+    lines = {path: changed_lines(entry) for path, entry in diff.items()}
+    owned: dict[str, dict[str, list[str]]] = {path: {} for path in diff}
+    for level in OWNERSHIP_LEVELS:
+        found: dict[str, dict[str, list[str]]] = defaultdict(
+            lambda: defaultdict(list)
+        )
+        for chapter in chapters:
+            for passage in chapter["passages"]:
+                path = passage["file"]
+                for key in level(passage, lines.get(path, [])):
+                    found[path][key].append(passage["id"])
+        for path, keys in found.items():
+            for key, ids in keys.items():
+                owned[path].setdefault(key, ids)
+    return owned
+
+
+def runs_of(numbers: Iterable[int]) -> list[tuple[int, int]]:
+    runs: list[tuple[int, int]] = []
+    for number in sorted(set(numbers)):
+        if runs and runs[-1][1] == number - 1:
+            runs[-1] = (runs[-1][0], number)
+        else:
+            runs.append((number, number))
+    return runs
+
+
+def line_spans(keys: Iterable[str]) -> list[str]:
+    """Write line keys as `side:start-end` spans, head lines first."""
+    numbers: dict[str, list[int]] = {side: [] for side in SIDES}
+    for key in keys:
+        side, _, number = key.partition(":")
+        numbers[side].append(int(number))
+    return [
+        f"{side}:{start}" if start == end else f"{side}:{start}-{end}"
+        for side in SIDES
+        for start, end in runs_of(numbers[side])
+    ]
+
+
+def layers_by_path(files: list[dict]) -> dict[str, str]:
+    return {file["path"]: file["layer"] for file in files}
+
+
+def is_test_passage(passage: dict, layers: dict[str, str]) -> bool:
+    in_tests = layers.get(passage["file"]) == TESTS_LAYER
+    return in_tests or bool(passage.get("pins"))
+
+
+def numbered(chapters: list[dict], owned: dict, layers: dict[str, str]) -> None:
+    """Give each passage its place in the reading plan and the lines it owns."""
+    for position, chapter in enumerate(chapters, 1):
+        for place, passage in enumerate(chapter["passages"], 1):
+            held = owned.get(passage["file"], {})
+            passage["number"] = f"{position}.{place}"
+            passage["chapter"] = chapter["id"]
+            passage["part"] = (
+                TESTS_PART
+                if is_test_passage(passage, layers)
+                else PRODUCTION_PART
+            )
+            passage["owns"] = line_spans(
+                key for key, ids in held.items() if passage["id"] in ids
+            )
+
+
+def pending_chapters(manifest: dict) -> set[str]:
+    pending = manifest.get("pending")
+    return set(pending) if is_text_list(pending) else set()
+
+
+def owned_by_all(ids: tuple[str, ...]) -> str:
+    if len(ids) == 2:
+        return f"both {ids[0]} and {ids[1]}"
+    return f"each of {', '.join(ids[:-1])} and {ids[-1]}"
+
+
+def placement_problems(
+    path: str, lines: list[ChangedLine], held: dict, named: set[str]
+) -> list[str]:
+    if not lines:
+        return [] if path in named else [f"{path} is named by no passage"]
+    problems = []
+    unowned = [line.key for line in lines if line.key not in held]
+    if unowned:
+        problems.append(
+            f"{path}: {', '.join(line_spans(unowned))} in no passage"
+        )
+    shared: dict[tuple[str, ...], list[str]] = defaultdict(list)
+    for line in lines:
+        ids = tuple(held.get(line.key, ()))
+        if len(ids) > 1:
+            shared[ids].append(line.key)
+    problems += [
+        f"{path}: {', '.join(line_spans(keys))} owned by {owned_by_all(ids)}"
+        for ids, keys in shared.items()
+    ]
+    return problems
+
+
+def unplaced_note(diff: dict, owned: dict) -> list[str]:
+    unplaced = {
+        path: [
+            line for line in changed_lines(entry) if line.key not in owned[path]
+        ]
+        for path, entry in diff.items()
+    }
+    count = sum(len(lines) for lines in unplaced.values())
+    if not count:
+        return []
+    files = sum(1 for lines in unplaced.values() if lines)
+    verb = "is" if count == 1 else "are"
+    return [
+        Note(
+            f"{counted(count, 'changed line')} in {counted(files, 'file')} "
+            f"{verb} in no passage; the tour leaves them to All files"
+        )
+    ]
+
+
+def placement_warnings(
+    model: dict, diff: dict, owned: dict, pending: set[str]
+) -> list[str]:
+    """Return a warning for each changed line not owned by just one passage."""
+    named = {
+        passage["file"]
+        for chapter in model["chapters"]
+        for passage in chapter["passages"]
+    }
+    if not model["readingPlan"]:
+        return unplaced_note(diff, owned) if named else []
+    chapter_of = {file["path"]: file.get("chapter") for file in model["files"]}
+    warnings = []
+    for path, entry in diff.items():
+        remark = Note if chapter_of.get(path) in pending else str
+        warnings += [
+            remark(f"placement: {problem}")
+            for problem in placement_problems(
+                path, changed_lines(entry), owned[path], named
+            )
+        ]
+    return warnings
+
+
+def weight_warnings(passage: dict) -> list[str]:
+    name, weight = f"passage {passage['id']}", passage.get("weight")
+    if weight == SUPPORTING and not passage.get("note"):
+        return [
+            f"{name}: a supporting passage needs a note; say in one line "
+            "what it shows"
+        ]
+    if weight == ROUTINE and any(passage.get(f) for f in SAYS_NOTHING):
+        return [f"{name}: a routine passage says nothing; make it supporting"]
+    return []
+
+
+def pinnable_ids(model: dict) -> set[str]:
+    criteria = {
+        f"ac-{entry['n']}"
+        for entry in model["acs"]
+        if isinstance(entry, dict) and "n" in entry
+    }
+    return declared_ids(model, EVIDENCED_KEYS) | criteria
+
+
+def follows_what_it_pins(passages: list[dict], place: int) -> bool:
+    pins = set(passages[place].get("pins", []))
+    for earlier in reversed(passages[:place]):
+        if earlier["part"] == PRODUCTION_PART:
+            return bool(pins.intersection(earlier.get("carries", [])))
+    return False
+
+
+def test_part_warnings(chapter: dict, pinnable: set[str]) -> list[str]:
+    """Return a warning for a test passage that pins nothing or sits early."""
+    passages = chapter["passages"]
+    production = [
+        place
+        for place, passage in enumerate(passages)
+        if passage["part"] == PRODUCTION_PART
+    ]
+    last_production = production[-1] if production else -1
+    warnings = []
+    for place, passage in enumerate(passages):
+        if passage["part"] != TESTS_PART:
+            continue
+        name, pins = f"passage {passage['id']}", passage.get("pins", [])
+        if not pins and passage.get("weight") != ROUTINE:
+            warnings.append(
+                f"{name}: a test passage pins nothing; name in pins what it "
+                "holds in place"
+            )
+        warnings += [
+            f"{name}: pins unknown {pin}" for pin in pins if pin not in pinnable
+        ]
+        if place < last_production and not follows_what_it_pins(
+            passages, place
+        ):
+            warnings.append(
+                f"{name}: a test passage before the chapter's last "
+                "production passage; move it to the tests part, or straight "
+                "after the passage that carries what it pins"
+            )
+    return warnings
 
 
 def changed_numbers(entry: dict, side: str) -> set[int]:
@@ -1921,6 +2199,7 @@ TEXT_LIST_FIELDS = (
     "over",
     "carries",
     "carriedBy",
+    "pins",
     "sameAs",
     "distinctFrom",
 )
@@ -1984,7 +2263,8 @@ DRAWN_AS = {
 }
 LEVELS_OF_CONCERN = ("major", "minor", "question")
 VOCABULARY = {
-    ("passages", "side"): ("new", "old"),
+    ("passages", "side"): SIDES,
+    ("passages", "weight"): WEIGHTS,
     ("abstractions", "status"): ("new", "changed", "removed", "existing"),
     ("collaborators", "relation"): tuple(DRAWN_AS),
     ("decisions", "assessment"): ("sound", "questionable", "unsound"),
@@ -2516,8 +2796,13 @@ def decision_log_warnings(model: dict, diff: dict) -> list[str]:
 def check(model: dict, diff: dict) -> list[str]:
     """Return a warning for every reference the page could not honour."""
     warnings = []
+    pinnable = pinnable_ids(model)
     for chapter in model["chapters"]:
         warnings += passage_warnings(chapter, diff)
+        for passage in chapter["passages"]:
+            warnings += weight_warnings(passage)
+        if model["readingPlan"]:
+            warnings += test_part_warnings(chapter, pinnable)
     known = {finding["id"] for finding in model["findings"]}
     known |= set(model.get("findingAliases", {}))
     warnings += [
@@ -2575,6 +2860,10 @@ NOT_PROSE = FIGURE_FIELDS | frozenset(
         "focus",
         "source",
         "weight",
+        "number",
+        "part",
+        "owns",
+        "pins",
     )
 )
 CHAPTER_OPENING = ("title", "oneLiner", "purpose", "mechanism")
