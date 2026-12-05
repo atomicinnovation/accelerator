@@ -1084,6 +1084,48 @@ ExplorePR.registerFrameExtra({ id: 'definitions', render: definitionsList });
     holding on the fixture deck (7 changed lines unfolded in the tour, no
     mark link) and on the #258 copy (1,058 unfolded, no mark link).
 
+### Integration onto plans 1a, 4 and 3
+
+Plan 3's phase 3 (`svqpqlkn`) moved onto plans 1a (#281) and 4 (#283), and
+this lane followed it. It was resolved commit by commit, oldest first.
+
+- **What conflicted.**
+  - `page.html`: `api()` keeps plan 1a's `pace` beside `symbols`. The
+    `linkIdentifiers` call in `rowsOf`, the `boot` line that loads
+    `symbols.json` and the passage and frame extras merged cleanly.
+  - `smoke.js`: `report.ok` holds `symbolsHold` and `contextHolds`, with
+    `tourDrawsNoMarkRun` and `wholeFileDrawsNoMarkRun`, beside plan 1a's
+    activity, pace, path-time and overview probes.
+  - `SKILL.md`: Deliver names every `.json` file the build lists, under
+    plan 1a's `activity` rule. The extract step keeps plan 4's "review,
+    criteria and log commands".
+  - `content-model.md`: "Symbols and context" follows plan 4's "The
+    decision log". The layout lists `decision-log.json`, then
+    `outside-definitions.json`.
+  - `page.md`: plan 1a's Attention map row, and this plan's tour sentences.
+    `symbols.py` follows `decision_log.py`. The smoke row adds the peek
+    after plan 1a's checks.
+  - `test_documents.py`: plan 1a's activity-rule test and this plan's
+    extract-step test both stay.
+  - `build.py` and `test_build.py` merged cleanly once the earlier
+    commits were resolved.
+- **Reconciled.** The `export_definitions.py` line took `SKILL.md` to 361
+  lines, failing both length tests. Step 7's paragraph is rewrapped to
+  bring it back to 360.
+- **Checks.** The skill suites (565 pytest, 424 node) and both ruff checks
+  pass. `mise run check` fails only `deny:check`, on the yanked
+  `pin-project-lite`; every other sub-check passes. The fixture deck and a
+  #258 copy given path `reads` build with 0 warnings. On #258, smoke
+  reports `"ok": true` with `symbols`, `context`, `frames`, `placement`,
+  `activity`, `pathTimes`, `overview` and the readiness gates holding.
+- **Left open.** At `svqpqlkn`, the activity probe scrolls to the first
+  passage, which a taller segment below it can outsize. On the fixture
+  deck `passageNoted` fails, as it does at `svqpqlkn` without this lane.
+  Plan 3's "Reconcile the reading plan with the pace and decision-log
+  work" makes the probe hold the tallest segment. With that change
+  applied, the fixture deck reports `"ok": true`. The same commit lets
+  `pace` hold on #258, where it skips until then.
+
 ---
 
 ## Phase 4: Tests grouped by what they pin
