@@ -9,17 +9,41 @@
   const readsOnFrom = (before, passage) => sideOf(before) !== sideOf(passage) || passage.start > before.end;
   const continues = (frame, before, passage) => frame.file === passage.file && frame.part === partOf(passage) && readsOnFrom(before, passage);
 
+  const BULK = 'bulk';
+
+  function numbersOn(spans, side) {
+    return spans.filter(span => span.startsWith(side + ':')).flatMap(span => {
+      const [first, last = first] = span.split(':')[1].split('-').map(Number);
+      return [first, last];
+    });
+  }
+
+  function extentOf(owns) {
+    const side = numbersOn(owns, 'new').length ? 'new' : 'old', numbers = numbersOn(owns, side);
+    return numbers.length ? { side, start: Math.min(...numbers), end: Math.max(...numbers) } : { side, start: null, end: null };
+  }
+
+  function legsOf(passage) {
+    if (passage.weight !== BULK) return [passage];
+    return Object.entries(passage.owns || {}).map(([file, owns]) => ({
+      ...passage, file, ...extentOf(owns), owns,
+      covers: (passage.covers || {})[file] || [], toRead: (passage.toRead || {})[file] || [],
+    }));
+  }
+
   function framesOf(passages) {
     const frames = [];
-    passages.forEach((passage, at) => {
+    let before = null;
+    passages.forEach((passage, at) => legsOf(passage).forEach(leg => {
       const frame = frames[frames.length - 1];
-      if (frame && continues(frame, passages[at - 1], passage)) {
-        frame.passages.push(passage.id);
+      if (frame && continues(frame, before, leg)) {
+        if (!frame.passages.includes(leg.id)) frame.passages.push(leg.id);
         frame.last = at;
       } else {
-        frames.push({ file: passage.file, part: partOf(passage), passages: [passage.id], first: at, last: at });
+        frames.push({ file: leg.file, part: partOf(leg), passages: [leg.id], first: at, last: at });
       }
-    });
+      before = leg;
+    }));
     return frames;
   }
 
@@ -129,13 +153,15 @@
     return segments;
   }
 
+  const legOn = (passage, path) => legsOf(passage).find(leg => leg.file === path);
+
   function fileFrame(path, passages, rows = []) {
-    const reading = passages.map((passage, at) => at).filter(at => passages[at].file === path);
+    const reading = passages.map((passage, at) => at).filter(at => legOn(passages[at], path));
     const placeOf = passage => {
       const row = rows.findIndex(each => inRange(passage, each));
       return row < 0 ? rows.length + passage.start : row;
     };
-    const places = new Map(reading.map(at => [passages[at], placeOf(passages[at])]));
+    const places = new Map(reading.map(at => [passages[at], placeOf(legOn(passages[at], path))]));
     const inFileOrder = [...places.keys()].sort((a, b) => places.get(a) - places.get(b));
     return {
       file: path, part: null, passages: inFileOrder.map(passage => passage.id),
@@ -167,16 +193,21 @@
 
   function ownersOf(passages) {
     const owners = {};
-    passages.forEach(passage => (passage.owns || []).flatMap(keysOf).forEach(key => {
-      (owners[passage.file] = owners[passage.file] || {})[key] = passage.id;
+    passages.flatMap(legsOf).forEach(leg => (leg.owns || []).flatMap(keysOf).forEach(key => {
+      (owners[leg.file] = owners[leg.file] || {})[key] = leg.id;
     }));
     return owners;
+  }
+
+  function bulkStretches(rows, first, last, toRead, { context = 3 } = {}) {
+    return plainStretch(rows, first, last, { context, shown: row => toRead.has(keyOf(row)) })
+      .map(stretch => (stretch.kind === 'fold' ? { ...stretch, kind: 'covered' } : stretch));
   }
 
   const passageAt = (owners, path, key) => (owners[path] && owners[path][key]) || null;
 
   const ReadingFrames = {
-    framesOf, testsPartFrom, fileFrame, segmentsOf, routineRuns, stepFrom, ownersOf, passageAt, keyOf,
+    framesOf, legsOf, legOn, testsPartFrom, fileFrame, segmentsOf, bulkStretches, routineRuns, stepFrom, ownersOf, passageAt, keyOf, keysOf,
   };
   if (typeof module === 'object' && module.exports) module.exports = ReadingFrames;
   else root.ReadingFrames = ReadingFrames;
