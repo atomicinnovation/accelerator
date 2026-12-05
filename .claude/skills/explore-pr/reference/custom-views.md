@@ -63,9 +63,14 @@ view looks and behaves like the rest of the page:
 | `ctl(target, kind, meta)` | A review control whose verdict and note are saved and appear in Your notes |
 | `store` | The review store (`store.get(target)`) |
 | `rerender()`, `openFile(path, line)` | Navigation |
+| `passages()` | Every passage, in reading order |
+| `passageAt(path, side, line)` | The passage that owns a changed line (`side` is `new` or `old`), or `null` |
+| `frameOf(id)` | The tour's frame holding a passage: `{ file, part, passages, first, last }`, with `passages` its ids and `first`/`last` their positions in the chapter |
 
 `ExplorePR.registerKind(name, { label, opts: [[value, label, tone]] })` adds a
 review-control vocabulary (tones: `ok`, `warn`, `bad`, `info`, `none`).
+
+`ExplorePR.registerPassageExtra({ id, render(passage, api), mount?(element, passage, api) })` draws below the control in every passage's margin note, and `ExplorePR.registerFrameExtra({ id, render(frame, api) })` in the head of every frame. `render` returns HTML, or nothing to draw nothing; `mount` binds events once the note is in the page. In the tour a frame is `<section class="frame" data-frame-file>`, a passage's segment `<div class="segment" data-passage>` holding `.margin-note` and `.code`, a fold `tr.gap button[data-unfold]`, and lines read in another frame `tr.gap[data-elsewhere]`.
 
 Use the page's CSS classes: `view-head`, `eyebrow`, `lede`, `panel`,
 `section`, `stack`, `row`, `grid-2`, `chip c-ok|c-warn|c-bad|c-info`, `btn`,

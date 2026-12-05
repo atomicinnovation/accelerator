@@ -184,6 +184,8 @@ after the chapter's last production passage, except that one may sit
 straight after the passage that carries what it pins. A family of similar
 tests is one passage.
 
+**How the tour shows it.** The tour reads each chapter as frames: a file shown whole, folded to the passages read in it, each passage's note in the margin beside its lines. An essential passage gets its full note, a supporting passage its one line and what it carries, and a routine passage its number and a control; a run of adjacent routine passages shares one note and reads with one gesture. The tests part sits under "Tests that pin it". So write a passage over the lines it explains, and let lines it does not explain be a lighter passage of their own.
+
 **Streaming.** `explore.json`'s `pending` lists the chapters still being
 written. Placement warnings about the files `files*.json` assigns to a
 pending chapter are notes until it is written.
