@@ -317,8 +317,8 @@ node {skill dir}/scripts/smoke.js {workspace}/explore-pr-{number}.html --shots {
   its absolute path.
 - **Hosted**: run `python3 {skill dir}/scripts/build.py {workspace} --hosted
   {workspace}/hosted`, then publish `{workspace}/hosted/index.html` with the
-  Artifact tool, following its own rules, with `content.json`, `diff.json`
-  and, when written, `commits.json` as supporting files and the capabilities
+  Artifact tool, following its own rules, with every `.json` file the build
+  names in its summary line as supporting files and the capabilities
   `{"db": {"rules": [{"path": "", "read": "view", "write": "owner"},
   {"path": "activity", "read": "owner", "write": "owner"}]}, "user": {}}`.
   Prove the store with one probe record (write, list, delete); give the link.

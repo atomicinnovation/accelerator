@@ -531,6 +531,40 @@ not in the log, and an anchor in a file the PR does not change
 (*unverified*). A verdict on a logged decision also reads its entry's lines
 in the plan.
 
+## Symbols and context
+
+The build indexes the declarations in every changed file, so the page can
+peek an identifier in its code to where it is defined. The index is built
+from `data/diff.json` with every build, never authored, and written to
+`symbols.json` beside `diff.json` in the hosted layout, or inlined in the
+standalone page.
+
+- **Languages.** Rust, Python, JavaScript and TypeScript, Go and shell, told
+  apart by file suffix. Other files, binary files and bulk files kept only
+  in part are not read.
+- **Kinds.** `function`, `type` (a struct, enum, union, type alias,
+  TypeScript interface or Go type), `trait` (a Rust trait or Go interface),
+  `constant`, `module`, `macro`, `class` and `test` (a Rust `#[test]`, a
+  Python `test_` function, a JavaScript `test(` or `it(` call, a Go
+  `TestX(t *testing.T)`).
+- **Extents.** Each declaration runs to the end of its block: its matching
+  brace, skipping strings and comments, or in Python the last line indented
+  deeper than its `def` or `class`. A declaration with no body ends on its
+  own line. A method is qualified by its `impl`, trait, class or Go receiver.
+- **Both sides.** Every head declaration is indexed. A base declaration is
+  indexed where the head has no twin of it (same kind, name and qualifier in
+  the same file) or where it holds a removed line.
+- **Budget.** Above 300 KB the base declarations are left out, and the build
+  notes it.
+
+An identifier in a code row links to its definition only when it is used the
+way that definition is: called (`name(`, `.name(`, `name!(`), type-shaped (an
+upper-case initial) or path-qualified (`Type::name`, `module::name`). A
+parameter or closure argument of the enclosing function never links, and
+another local binding (a `let`, a loop variable, a pattern) links only where
+it is called. The peek lists where the PR uses the name: code lines in its
+changed files of the definition's language, outside strings and comments.
+
 ## `explore.json`
 
 ```jsonc
