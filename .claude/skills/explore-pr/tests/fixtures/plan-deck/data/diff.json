@@ -1,0 +1,102 @@
+{
+  "src/store.rs": {
+    "status": "modified",
+    "binary": false,
+    "full": true,
+    "add": 4,
+    "del": 3,
+    "hunks": [
+      {
+        "o": 1,
+        "n": 1,
+        "l": [
+          "-use std::fs;",
+          "+use crate::disk::Disk;",
+          " use crate::record::{path_of, Record};",
+          " ",
+          "-pub fn store(record: &Record) {",
+          "-    fs::write(path_of(record), record.bytes()).unwrap();",
+          "+pub fn store(disk: &dyn Disk, record: &Record) {",
+          "+    disk.write(&path_of(record), record.bytes());",
+          "+    disk.sync();",
+          " }"
+        ]
+      }
+    ]
+  },
+  "src/disk.rs": {
+    "status": "added",
+    "binary": false,
+    "full": true,
+    "add": 6,
+    "del": 0,
+    "hunks": [
+      {
+        "o": 0,
+        "n": 1,
+        "l": [
+          "+use std::path::Path;",
+          "+",
+          "+pub trait Disk {",
+          "+    fn write(&self, path: &Path, bytes: &[u8]);",
+          "+    fn sync(&self);",
+          "+}"
+        ]
+      }
+    ]
+  },
+  "tests/store.rs": {
+    "status": "added",
+    "binary": false,
+    "full": true,
+    "add": 13,
+    "del": 0,
+    "hunks": [
+      {
+        "o": 0,
+        "n": 1,
+        "l": [
+          "+#[test]",
+          "+fn a_store_syncs_after_it_writes() {",
+          "+    let disk = Recorder::default();",
+          "+    store(&disk, &record());",
+          "+    assert_eq!(disk.calls(), [\"write\", \"sync\"]);",
+          "+}",
+          "+",
+          "+#[test]",
+          "+fn a_store_writes_through_the_disk_it_is_given() {",
+          "+    let disk = Recorder::default();",
+          "+    store(&disk, &record());",
+          "+    assert_eq!(disk.paths(), [path_of(&record())]);",
+          "+}"
+        ]
+      }
+    ]
+  },
+  "src/legacy.rs": {
+    "status": "modified",
+    "binary": false,
+    "full": true,
+    "add": 0,
+    "del": 4,
+    "hunks": [
+      {
+        "o": 1,
+        "n": 1,
+        "l": [
+          " pub fn open(path: &Path) -> File {",
+          "     File::open(path).unwrap()",
+          " }",
+          "-",
+          "-pub fn open_legacy(path: &Path) -> File {",
+          "-    File::open(path).expect(\"legacy\")",
+          "-}",
+          " ",
+          " pub fn close(file: File) {",
+          "     drop(file)",
+          " }"
+        ]
+      }
+    ]
+  }
+}

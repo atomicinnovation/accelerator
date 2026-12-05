@@ -1,0 +1,15 @@
+{
+  "title": "Reading plan fixture",
+  "pr": {
+    "number": 1,
+    "title": "Write records through a disk port",
+    "author": "fixture",
+    "repo": "example/plan-deck",
+    "base": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "branch": "disk-port"
+  },
+  "chapters": [
+    "disk",
+    "retire"
+  ]
+}

@@ -1,0 +1,26 @@
+[
+  {
+    "path": "src/store.rs",
+    "chapter": "disk",
+    "risk": "medium",
+    "summary": "The store writes and syncs through a `Disk`."
+  },
+  {
+    "path": "src/disk.rs",
+    "chapter": "disk",
+    "risk": "low",
+    "summary": "The `Disk` port."
+  },
+  {
+    "path": "tests/store.rs",
+    "chapter": "disk",
+    "risk": "low",
+    "summary": "The store's order of calls, against a recorder."
+  },
+  {
+    "path": "src/legacy.rs",
+    "chapter": "retire",
+    "risk": "skim",
+    "summary": "Drops `open_legacy`."
+  }
+]

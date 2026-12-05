@@ -1,0 +1,95 @@
+{
+  "id": "disk",
+  "title": "Writes go through a disk port",
+  "oneLiner": "The store takes a `Disk` and syncs after every write.",
+  "purpose": "Tests could not see the order of disk calls.",
+  "mechanism": "The store is handed a `Disk`; production passes the real one.",
+  "signOff": "Does every write now go through the port?",
+  "figures": [
+    {
+      "id": "disk-f1",
+      "kind": "svg",
+      "title": "The store calls its port",
+      "svg": "<svg viewBox='0 0 120 40'><rect x='4' y='4' width='112' height='32' rx='6' fill='none' stroke='currentColor'/></svg>"
+    }
+  ],
+  "abstractions": [
+    {
+      "id": "a-disk",
+      "name": "Disk",
+      "kind": "trait",
+      "status": "new",
+      "responsibility": "Writes bytes and syncs them."
+    }
+  ],
+  "invariants": [
+    {
+      "id": "disk-i1",
+      "text": "A store syncs after it writes.",
+      "holds": "yes"
+    }
+  ],
+  "passages": [
+    {
+      "id": "disk-p1",
+      "file": "src/store.rs",
+      "start": 1,
+      "end": 2,
+      "anchor": "use crate::disk::Disk;",
+      "weight": "routine"
+    },
+    {
+      "id": "disk-p2",
+      "file": "src/store.rs",
+      "start": 4,
+      "end": 7,
+      "anchor": "pub fn store(disk: &dyn Disk",
+      "weight": "essential",
+      "title": "The store writes, then syncs, through its port",
+      "carries": [
+        "d-port",
+        "disk-i1"
+      ],
+      "fit": "The one writer, and so the one place the port is used.",
+      "why": "A sync after each write is what makes a crash lose at most one record."
+    },
+    {
+      "id": "disk-p3",
+      "file": "src/disk.rs",
+      "start": 1,
+      "end": 6,
+      "anchor": "use std::path::Path;",
+      "weight": "supporting",
+      "note": "The port: a write and a sync, nothing more.",
+      "carries": [
+        "a-disk"
+      ]
+    },
+    {
+      "id": "disk-t1",
+      "file": "tests/store.rs",
+      "start": 1,
+      "end": 7,
+      "anchor": "fn a_store_syncs_after_it_writes(",
+      "anchorLine": 2,
+      "weight": "supporting",
+      "note": "Pins the order: write, then sync.",
+      "pins": [
+        "disk-i1"
+      ]
+    },
+    {
+      "id": "disk-t2",
+      "file": "tests/store.rs",
+      "start": 8,
+      "end": 13,
+      "anchor": "fn a_store_writes_through_the_disk_it_is_given(",
+      "anchorLine": 9,
+      "weight": "supporting",
+      "note": "Pins that the given disk, not `std::fs`, is written.",
+      "pins": [
+        "d-port"
+      ]
+    }
+  ]
+}
