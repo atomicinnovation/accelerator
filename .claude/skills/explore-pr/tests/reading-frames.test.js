@@ -1,0 +1,183 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+
+const ReadingFrames = require(path.join(__dirname, '..', 'assets', 'reading-frames.js'));
+
+const passage = (id, over = {}) => ({
+  id, file: 'src/a.rs', start: 1, end: 1, weight: 'essential', part: 'production', ...over,
+});
+
+function rowsOf(lines) {
+  let o = 1, n = 1;
+  return lines.map(line => {
+    if (line[0] === '+') return { t: 1, o: 0, n: n++ };
+    if (line[0] === '-') return { t: -1, o: o++, n: 0 };
+    return { t: 0, o: o++, n: n++ };
+  });
+}
+const unchanged = count => Array.from({ length: count }, () => ' ');
+const keyOf = row => (row.t === 1 ? 'new:' + row.n : row.t === -1 ? 'old:' + row.o : null);
+const ownedBy = owners => key => owners[key] || null;
+const shapeOf = segments => segments.map(({ kind, id, first, last }) => (id ? `${kind} ${id} ${first}-${last}` : `${kind} ${first}-${last}`));
+
+test('consecutive passages on one file make one frame', () => {
+  const frames = ReadingFrames.framesOf([passage('a', { start: 1, end: 2 }), passage('b', { start: 5, end: 6 })]);
+
+  assert.deepEqual(frames, [{ file: 'src/a.rs', part: 'production', passages: ['a', 'b'], first: 0, last: 1 }]);
+});
+
+test('a passage on another file starts a new frame', () => {
+  const frames = ReadingFrames.framesOf([passage('a'), passage('b', { file: 'src/b.rs' }), passage('c', { start: 9, end: 9 })]);
+
+  assert.deepEqual(frames.map(frame => [frame.file, frame.passages]), [
+    ['src/a.rs', ['a']], ['src/b.rs', ['b']], ['src/a.rs', ['c']],
+  ]);
+  assert.deepEqual(frames.map(frame => [frame.first, frame.last]), [[0, 0], [1, 1], [2, 2]]);
+});
+
+test('the tests part starts a new frame even on the same file', () => {
+  const frames = ReadingFrames.framesOf([passage('a'), passage('t', { start: 9, end: 9, part: 'tests' })]);
+
+  assert.deepEqual(frames.map(frame => [frame.part, frame.passages]), [['production', ['a']], ['tests', ['t']]]);
+});
+
+test('a passage reading back up its file starts a new frame', () => {
+  const frames = ReadingFrames.framesOf([passage('a', { start: 20, end: 30 }), passage('b', { start: 2, end: 4 })]);
+
+  assert.deepEqual(frames.map(frame => frame.passages), [['a'], ['b']]);
+});
+
+test("the tests part is the frames after the chapter's last production frame", () => {
+  const frames = ReadingFrames.framesOf([
+    passage('a'), passage('t1', { file: 't.rs', part: 'tests' }), passage('b', { file: 'src/b.rs' }),
+    passage('t2', { file: 't.rs', part: 'tests' }), passage('t3', { file: 'u.rs', part: 'tests' }),
+  ]);
+
+  assert.equal(ReadingFrames.testsPartFrom(frames), 3);
+  assert.equal(ReadingFrames.testsPartFrom(ReadingFrames.framesOf([passage('a')])), -1);
+});
+
+test("a frame's segments are its passages in order, folded runs between", () => {
+  const rows = rowsOf(['+a', ...unchanged(10), '+b']);
+  const segments = ReadingFrames.segmentsOf(rows, [passage('a', { start: 1, end: 1 }), passage('b', { start: 12, end: 12 })],
+    ownedBy({ 'new:1': 'a', 'new:12': 'b' }));
+
+  assert.deepEqual(shapeOf(segments), ['passage a 0-0', 'context 1-3', 'fold 4-7', 'context 8-10', 'passage b 11-11']);
+});
+
+test('unchanged lines next to a passage are kept as context up to three lines', () => {
+  const rows = rowsOf([...unchanged(2), '+a', ' ', '+b']);
+  const segments = ReadingFrames.segmentsOf(rows, [passage('a', { start: 3, end: 3 }), passage('b', { start: 5, end: 5 })],
+    ownedBy({ 'new:3': 'a', 'new:5': 'b' }));
+
+  assert.deepEqual(shapeOf(segments), ['context 0-1', 'passage a 2-2', 'context 3-3', 'passage b 4-4']);
+});
+
+test('the rest of the file before and after is folded', () => {
+  const rows = rowsOf([...unchanged(8), '+a', ...unchanged(8)]);
+  const segments = ReadingFrames.segmentsOf(rows, [passage('a', { start: 9, end: 9 })], ownedBy({ 'new:9': 'a' }));
+
+  assert.deepEqual(shapeOf(segments), ['fold 0-4', 'context 5-7', 'passage a 8-8', 'context 9-11', 'fold 12-16']);
+});
+
+test('a single line left between context is shown rather than folded', () => {
+  const rows = rowsOf([...unchanged(4), '+a']);
+  const segments = ReadingFrames.segmentsOf(rows, [passage('a', { start: 5, end: 5 })], ownedBy({ 'new:5': 'a' }));
+
+  assert.deepEqual(shapeOf(segments), ['context 0-3', 'passage a 4-4']);
+});
+
+test('a passage takes the removed rows it owns and the unchanged rows in its range', () => {
+  const rows = rowsOf(['-x', '+a', ' ', '+b']);
+  const segments = ReadingFrames.segmentsOf(rows, [passage('a', { start: 1, end: 3 })],
+    ownedBy({ 'old:1': 'a', 'new:1': 'a', 'new:3': 'a' }));
+
+  assert.deepEqual(shapeOf(segments), ['passage a 0-3']);
+});
+
+test('a passage on unchanged lines only is drawn over its range', () => {
+  const rows = rowsOf([...unchanged(3), '+a']);
+  const segments = ReadingFrames.segmentsOf(rows, [passage('u', { start: 1, end: 2 }), passage('a', { start: 4, end: 4 })],
+    ownedBy({ 'new:4': 'a' }));
+
+  assert.deepEqual(shapeOf(segments), ['passage u 0-1', 'context 2-2', 'passage a 3-3']);
+});
+
+test('an old-side passage is drawn over its base lines', () => {
+  const rows = rowsOf([' ', '-x', '-y', ' ']);
+  const segments = ReadingFrames.segmentsOf(rows, [passage('r', { side: 'old', start: 2, end: 3 })],
+    ownedBy({ 'old:2': 'r', 'old:3': 'r' }));
+
+  assert.deepEqual(shapeOf(segments), ['context 0-0', 'passage r 1-2', 'context 3-3']);
+});
+
+test('lines owned by a passage of another frame fold as elsewhere, naming it', () => {
+  const rows = rowsOf(['+a', ...unchanged(5), '+x', ' ', '+x', ...unchanged(5), '+b']);
+  const owners = { 'new:1': 'a', 'new:7': 'x', 'new:9': 'x', 'new:15': 'b' };
+  const segments = ReadingFrames.segmentsOf(rows, [passage('a', { start: 1, end: 1 }), passage('b', { start: 15, end: 15 })], ownedBy(owners));
+
+  assert.deepEqual(shapeOf(segments), [
+    'passage a 0-0', 'context 1-3', 'fold 4-5', 'elsewhere x 6-8', 'fold 9-10', 'context 11-13', 'passage b 14-14',
+  ]);
+});
+
+test('changed lines no passage owns are folded, not shown as context', () => {
+  const rows = rowsOf(['+a', ' ', '+z', '+z', ' ']);
+  const segments = ReadingFrames.segmentsOf(rows, [passage('a', { start: 1, end: 1 })], ownedBy({ 'new:1': 'a' }));
+
+  assert.deepEqual(shapeOf(segments), ['passage a 0-0', 'context 1-1', 'fold 2-4']);
+});
+
+test('every row of the file sits in exactly one segment', () => {
+  const rows = rowsOf([...unchanged(7), '-o', '+a', ...unchanged(9), '+x', ...unchanged(6), '+b', ...unchanged(12)]);
+  const owners = { 'old:8': 'a', 'new:8': 'a', 'new:18': 'x', 'new:25': 'b' };
+  const segments = ReadingFrames.segmentsOf(rows, [passage('a', { start: 8, end: 8 }), passage('b', { start: 25, end: 25 })], ownedBy(owners));
+
+  const covered = segments.flatMap(({ first, last }) => Array.from({ length: last - first + 1 }, (_, k) => first + k));
+  assert.deepEqual(covered, rows.map((_, i) => i));
+});
+
+test('adjacent routine passages in a frame form one run', () => {
+  const runs = ReadingFrames.routineRuns([
+    passage('e'), passage('r1', { weight: 'routine' }), passage('r2', { weight: 'routine' }), passage('r3', { weight: 'routine' }),
+  ]);
+
+  assert.deepEqual(runs, [['r1', 'r2', 'r3']]);
+});
+
+test('a supporting passage between two routine ones breaks the run', () => {
+  const runs = ReadingFrames.routineRuns([
+    passage('r1', { weight: 'routine' }), passage('s', { weight: 'supporting' }), passage('r2', { weight: 'routine' }),
+  ]);
+
+  assert.deepEqual(runs, [['r1'], ['r2']]);
+});
+
+test('the next and previous passage follow reading order across frames and chapters', () => {
+  const order = ['one-p1', 'one-p2', 'two-p1'];
+
+  assert.equal(ReadingFrames.stepFrom(order, 'one-p2', 1), 'two-p1');
+  assert.equal(ReadingFrames.stepFrom(order, 'two-p1', -1), 'one-p2');
+  assert.equal(ReadingFrames.stepFrom(order, 'two-p1', 1), null);
+  assert.equal(ReadingFrames.stepFrom(order, 'one-p1', -1), null);
+  assert.equal(ReadingFrames.stepFrom(order, null, 1), 'one-p1');
+});
+
+test('passageAt finds the owner of a line key', () => {
+  const owners = ReadingFrames.ownersOf([
+    passage('a', { owns: ['new:3-5', 'old:4'] }), passage('b', { file: 'src/b.rs', owns: ['new:1'] }),
+  ]);
+
+  assert.equal(ReadingFrames.passageAt(owners, 'src/a.rs', 'new:4'), 'a');
+  assert.equal(ReadingFrames.passageAt(owners, 'src/a.rs', 'old:4'), 'a');
+  assert.equal(ReadingFrames.passageAt(owners, 'src/b.rs', 'new:1'), 'b');
+  assert.equal(ReadingFrames.passageAt(owners, 'src/a.rs', 'new:6'), null);
+  assert.equal(ReadingFrames.passageAt(owners, 'src/c.rs', 'new:1'), null);
+});
+
+test('every row is keyed as a line of its side, and an unchanged row by none', () => {
+  const rows = rowsOf(['-x', '+a', ' ']);
+
+  assert.deepEqual(rows.map(ReadingFrames.keyOf), rows.map(keyOf));
+});
