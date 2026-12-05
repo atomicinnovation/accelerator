@@ -216,6 +216,10 @@ table.data tr:last-child td { border-bottom: 0; }
 .code tr.focus td.ln { color: var(--ink); font-weight: 600; }
 .code tr.flash { background: var(--hl-row) !important; }
 .code tr.unread td.ln:first-child { box-shadow: inset 4px 0 0 var(--warn); }
+.code tr.to-read td.mk { box-shadow: inset -3px 0 0 var(--warn); }
+.code tr.gap.covered td { color: var(--ok); }
+.claim-said { border-left: 3px solid var(--info); padding-left: 8px; }
+.bulk-spans { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
 .code tr.read td.ln:first-child { box-shadow: inset 4px 0 0 var(--ok); }
 .code tr.read td.ln:first-child::before { content: "✓"; float: left; padding-left: 6px; color: var(--ok); font-weight: 700; }
 .code tr.add.read { background: color-mix(in srgb, var(--add-bg) 40%, var(--panel)); }
@@ -873,16 +877,17 @@ function linesReadBy(target) {
     const file = commit && named.path && commit.files.find(f => commitFilePath(f) === named.path);
     return commit && (file || !named.path) ? ReviewCoverage.commitReadLines(commit, file || null) : [];
   }
-  const claim = READING_CLAIM[target];
-  return claim && D && D[claim.path] ? ReviewCoverage.claimedLines(claim, D[claim.path]) : [];
+  const claims = (READING_CLAIMS_OF[target] || []).filter(claim => D && D[claim.path]);
+  if (claims.length > 1) return claims.map(claim => ({ path: claim.path, lines: ReviewCoverage.claimedLines(claim, D[claim.path]) }));
+  return claims.length ? ReviewCoverage.claimedLines(claims[0], D[claims[0].path]) : [];
 }
 const recordedEarlier = doc => !!(doc.head && C.pr.head && doc.head !== C.pr.head);
 function sinceText(target, cur = Store.get(target)) {
   if (!cur.status || !recordedEarlier(cur) || !window.ReviewCoverage) return '';
   const at = `Recorded at ${shortSha(cur.head)}`;
-  const claim = READING_CLAIM[target];
-  if (claim) {
-    const lines = D && D[claim.path] ? ReviewCoverage.changedSince(claim, cur, C.pr.head, C.lineage, D[claim.path]) : 0;
+  const claims = READING_CLAIMS_OF[target] || [];
+  if (claims.length) {
+    const lines = claims.reduce((n, claim) => n + (D && D[claim.path] ? ReviewCoverage.changedSince(claim, cur, C.pr.head, C.lineage, D[claim.path]) : 0), 0);
     return lines ? `${at}; ${plural(lines, 'line')} of it changed since and ${lines === 1 ? 'is' : 'are'} unread again` : '';
   }
   const chapter = target.startsWith('chapter:') ? target.slice('chapter:'.length) : null;
@@ -1211,11 +1216,13 @@ function index() {
   C.arByFinding = {};
   (C.acceptedRisks || []).forEach(a => (a.findings || []).forEach(id => { C.arByFinding[id] = a; }));
   READING_CLAIMS = window.ReviewCoverage ? ReviewCoverage.readingClaimsIn(C) : [];
-  READING_CLAIM = Object.fromEntries(READING_CLAIMS.map(c => [c.by.target, c]));
+  READING_CLAIMS_OF = {};
+  READING_CLAIMS.forEach(c => (READING_CLAIMS_OF[c.by.target] = READING_CLAIMS_OF[c.by.target] || []).push(c));
+  READING_CLAIM = Object.fromEntries(Object.entries(READING_CLAIMS_OF).map(([target, [first]]) => [target, first]));
 }
 
 /* ---------- Review coverage ---------- */
-let READING_CLAIMS = [], READING_CLAIM = {};
+let READING_CLAIMS = [], READING_CLAIMS_OF = {}, READING_CLAIM = {};
 const MARKED = 'your line marks';
 let COMMITS = [], COMMIT = {}, ORIGINS = {};
 let claimsMemo = { at: null, claims: [] };
@@ -1244,8 +1251,8 @@ function coverageOf(path, recorded = recordedClaims()) {
   return window.ReviewCoverage && D && D[path] ? ReviewCoverage.fileCoverage(path, D[path], recorded) : null;
 }
 function readVia(target, recorded = recordedClaims()) {
-  const claim = READING_CLAIM[target];
-  if (!claim || Store.get(target).status || !D || !D[claim.path]) return [];
+  const claims = READING_CLAIMS_OF[target] || [], [claim] = claims;
+  if (claims.length !== 1 || Store.get(target).status || !D || !D[claim.path]) return [];
   return ReviewCoverage.coveredElsewhere(claim, recorded, D[claim.path]);
 }
 const shareRead = cov => cov.changed ? cov.read / cov.changed : (['read', 'nothing'].includes(cov.state) ? 1 : 0);
@@ -2220,11 +2227,19 @@ function passageChecks(p) {
   if (!checks.length) return '';
   return `<div class="check"><div class="eyebrow">Check</div><ul class="checks">${checks.map(c => `<li><div class="md">${md(c.question)}</div>${c.where ? `<div class="small">${whereBtn(c.where)}</div>` : ''}<div class="small problem"><span class="eyebrow">A problem if</span>${md(c.problem, true)}</div></li>`).join('')}</ul></div>`;
 }
-const ownedLines = p => (p.owns ? p.owns.reduce((m, span) => m + spanLength(span), 0) : p.end - p.start + 1);
+const isBulk = p => p.weight === 'bulk';
+const spansOwned = (p, field = 'owns') => (isBulk(p) ? Object.values(p[field] || {}).flat() : p[field]);
+const spansLength = spans => spans.reduce((m, span) => m + spanLength(span), 0);
+const ownedLines = p => (p.owns ? spansLength(spansOwned(p)) : p.end - p.start + 1);
 const passageSays = p => (p.weight === 'routine' ? 'Routine' : p.weight === 'supporting' ? plain(p.note) : p.title);
-const passageMeta = p => ({ label: `${(CH[PASSAGE_CHAPTER[p.id]] || {}).title || ''} ${p.number}: ${passageSays(p)}`, where: `${p.file}:${p.start}-${p.end}` });
+function passageWhere(p) {
+  const [leg] = ReadingFrames.legsOf(p);
+  return !leg ? '' : leg.start ? `${leg.file}:${leg.start}-${leg.end}` : leg.file;
+}
+const passageMeta = p => ({ label: `${(CH[PASSAGE_CHAPTER[p.id]] || {}).title || ''} ${p.number}: ${passageSays(p)}`, where: passageWhere(p) });
+const passageKind = p => (isBulk(p) ? 'bulk' : 'passage');
 function passageControl(p, opts = {}) {
-  return ctl('passage:' + p.id, 'passage', passageMeta(p), opts);
+  return ctl('passage:' + p.id, passageKind(p), passageMeta(p), opts);
 }
 function wideFigureHtml(p) {
   if (!p.figure || !spansTheRow(p.figure)) return '';
@@ -2252,6 +2267,45 @@ function essentialFileNoteHtml(p) {
 }
 function supportingNoteHtml(p, view) {
   return `<div class="row">${passageNumberHtml(p, view)}<span class="passage-line">${md(p.note, true)}</span></div>${passageStrip(p)}${passageControl(p, { compact: true })}`;
+}
+const fileName = path => short(path).split('/').pop();
+const adoptingDecisions = () => CATALOGUE.decisions.filter(({ item }) => (item.logLines || []).length).length;
+const linesLeft = toRead => (toRead ? `; ${plural(toRead, 'line')} left to read` : '');
+const CLAIM_SAID = {
+  'reviewed-record': (claim, covered, toRead) => `Approved in <code>${esc(fileName(claim.review))}</code>: ${plural(covered, 'line')} as reviewed${toRead ? `, ${plural(toRead, 'line')} changed since the review left to read` : ''}`,
+  moved: (claim, covered, toRead, p) => `Moved ${toRead ? '' : 'unchanged '}from <code>${esc(short(claim.from))}</code>: ${plural(spansLength(spansOwned(p, 'covers').filter(span => span.startsWith('new:'))), 'line')} match${linesLeft(toRead)}`,
+  generated: (claim, covered, toRead) => `Generated by <code>${esc(claim.generator || 'a generator')}</code>, ${(claim.checkedBy || {}).ci ? `checked by CI <code>${esc(claim.checkedBy.ci)}</code>, passed` : 'checked by a test that names it'}${linesLeft(toRead)}`,
+  fixture: (claim, covered, toRead) => `Loaded by ${plural([].concat(claim.loadedBy || []).length, 'test')} that name it${linesLeft(toRead)}`,
+  'decision-log': (claim, covered, toRead) => `Decision-log entries adopted by ${plural(adoptingDecisions(), 'decision')}: ${plural(covered, 'line')} confirmed with them${linesLeft(toRead)}`,
+};
+function claimSaid(p) {
+  const covered = spansLength(spansOwned(p, 'covers') || []), toRead = spansLength(spansOwned(p, 'toRead') || []);
+  if (!covered) return `The build could not confirm this claim: read its ${plural(toRead, 'line')}`;
+  return (CLAIM_SAID[(p.claim || {}).kind] || (() => `${plural(covered, 'line')} confirmed${linesLeft(toRead)}`))(p.claim || {}, covered, toRead, p);
+}
+function claimEvidenceHtml(claim) {
+  const from = parseWhere(claim.from);
+  const links = {
+    'reviewed-record': () => locBtn(claim.review, 1),
+    moved: () => (from ? locBtn(from.path, from.line, 'old') : ''),
+    generated: () => ((claim.checkedBy || {}).test ? testRef(claim.checkedBy.test) : ''),
+    fixture: () => [].concat(claim.loadedBy || []).map(testRef).join(''),
+  }[claim.kind];
+  const html = links ? links() : '';
+  return html ? `<div class="row small claim-evidence"><span class="muted">Evidence</span>${html}</div>` : '';
+}
+function bulkSpansHtml(p) {
+  return `<ul class="bulk-spans small">${ReadingFrames.legsOf(p).map(leg => {
+    const toRead = spansLength(leg.toRead);
+    return `<li>${locBtn(leg.file, leg.start, leg.side)} <span class="muted tnum">${plural(spansLength(leg.owns), 'line')}${toRead ? `, ${fmt(toRead)} to read` : ''}</span></li>`;
+  }).join('')}</ul>`;
+}
+function bulkNoteHtml(p, view, firstLeg) {
+  const head = `<div class="row">${passageNumberHtml(p, view)}<h3 style="flex:1">${esc(p.title || 'Bulk region')}</h3><span class="chip plain c-info">bulk</span></div>`;
+  if (!firstLeg) return `${head}<div class="small muted">Continues ${passageLink(p.id, `${esc(p.number)} ${esc(p.title || '')}`)}, confirmed with its claim.</div>`;
+  const said = `<div class="claim-said small" data-claim="${esc((p.claim || {}).kind || '')}">${claimSaid(p)}</div>`;
+  if (view === FILES_VIEW) return `${head}${said}${passageControl(p, { compact: true })}`;
+  return `${head}${p.note ? `<div class="small">${md(p.note, true)}</div>` : ''}${said}${claimEvidenceHtml(p.claim || {})}${bulkSpansHtml(p)}${passageControl(p)}`;
 }
 function routineNoteHtml(p, view) {
   return `<div class="routine-line">${passageNumberHtml(p, view)}<span class="eyebrow">Routine</span>${passageControl(p, { compact: true })}</div>`;
@@ -2283,8 +2337,9 @@ function mountPassageExtras(scope = document) {
     if (extra && extra.mount && passage) extra.mount(element, passage, api());
   });
 }
-function marginNoteHtml(p, run, view = TOUR_VIEW) {
-  const note = p.weight === 'routine' ? routineNoteHtml(p, view) : p.weight === 'supporting' ? supportingNoteHtml(p, view)
+function marginNoteHtml(p, run, view = TOUR_VIEW, firstLeg = true) {
+  const note = isBulk(p) ? bulkNoteHtml(PASSAGE[p.id] || p, view, firstLeg)
+    : p.weight === 'routine' ? routineNoteHtml(p, view) : p.weight === 'supporting' ? supportingNoteHtml(p, view)
     : view === FILES_VIEW ? essentialFileNoteHtml(p) : essentialNoteHtml(p);
   return `<div class="margin-note">${run ? routineRunHtml(run) : ''}${note}${passageExtrasHtml(p)}</div>`;
 }
@@ -2309,15 +2364,27 @@ function gapRowHtml(segment, rows) {
   return `<tr class="gap"><td colspan="4"><button type="button" data-unfold="${unfold}">Show ${plural(span.length, changed ? 'line' : 'unchanged line')}${changed ? `, ${fmt(changed)} changed in no passage` : ''}</button></td></tr>`;
 }
 const interludeHtml = rowsHtml => `<div class="interlude"><div class="code"><table>${rowsHtml}</table></div></div>`;
-function segmentHtml(p, rows, run, view = TOUR_VIEW, notes = NO_NOTES) {
+function bulkRowsHtml(leg, rows, from, notes) {
+  const toRead = new Set(leg.toRead.flatMap(ReadingFrames.keysOf));
+  const marked = r => (toRead.has(ReadingFrames.keyOf(r)) ? ' to-read' : '');
+  return ReadingFrames.bulkStretches(rows, 0, rows.length - 1, toRead).map(stretch => {
+    const span = rows.slice(stretch.first, stretch.last + 1);
+    if (stretch.kind === 'context') return span.map(r => withNotes(rowHtml(r, false, r.t ? lineAttrs(leg.file, r) : '', marked(r)), r, notes)).join('');
+    const changed = changedRowsIn(span), unfold = `${from + stretch.first}-${from + stretch.last + 1}`;
+    return `<tr class="gap covered" data-covered><td colspan="4"><button type="button" data-unfold="${unfold}">${changed ? `${plural(changed, 'line')} covered by the claim` : plural(span.length, 'unchanged line')} · show</button></td></tr>`;
+  }).join('');
+}
+function segmentHtml(p, rows, run, view = TOUR_VIEW, notes = NO_NOTES, from = 0) {
   const points = pointsByLine(p.focus), key = p.side === 'old' ? 'o' : 'n', inTour = view === TOUR_VIEW;
+  const firstLeg = !isBulk(p) || (ReadingFrames.legsOf(PASSAGE[p.id])[0] || {}).file === p.file;
+  const drawn = rows && rows.length && (isBulk(p) ? bulkRowsHtml(p, rows, from, notes) : segmentRowsHtml(p.file, rows, points, key, notes));
   const code = !rows ? `<div class="loading" style="padding:14px">Loading code…</div>`
-    : rows.length ? `<table>${segmentRowsHtml(p.file, rows, points, key, notes)}</table>`
-    : `<div style="padding:12px 14px" class="muted small">Lines ${p.start}–${p.end} are not in this file's diff.</div>`;
+    : rows.length ? `<table>${drawn}</table>`
+    : `<div style="padding:12px 14px" class="muted small">${isBulk(p) ? `No changed line of ${esc(short(p.file))} is in this passage.` : `Lines ${p.start}–${p.end} are not in this file's diff.`}</div>`;
   return `
-    <div class="segment"${inTour ? ` id="passage-${esc(p.id)}"` : ''} data-passage="${esc(p.id)}" data-weight="${esc(p.weight || 'essential')}">
+    <div class="segment"${inTour && firstLeg ? ` id="passage-${esc(p.id)}"` : ''} data-passage="${esc(p.id)}" data-weight="${esc(p.weight || 'essential')}">
       ${inTour ? wideFigureHtml(p) : ''}
-      ${marginNoteHtml(p, run, view)}
+      ${marginNoteHtml(p, run, view, firstLeg)}
       <div class="code">${code}</div>
     </div>`;
 }
@@ -2331,7 +2398,8 @@ function shownInFile(path, notes) {
   return r => r.t === 1 || r.t === -1 || !!(r.n && (notes.badges[r.n] || notes.after[r.n])) || nearOpened(r);
 }
 function frameSegmentsHtml(frame, view = TOUR_VIEW) {
-  const passages = frame.passages.map(id => PASSAGE[id]), rows = D ? rowsOf(frame.file) : null;
+  const legOf = id => ReadingFrames.legOn(PASSAGE[id], frame.file) || PASSAGE[id];
+  const passages = frame.passages.map(legOf), rows = D ? rowsOf(frame.file) : null;
   const inFiles = view === FILES_VIEW, notes = inFiles ? annotationsFor(frame.file) : NO_NOTES;
   const led = routineRunsLed(passages), runs = [...led.values()];
   const opensRun = id => led.get(id), closesRun = id => runs.some(run => run.length && run[run.length - 1] === id);
@@ -2349,13 +2417,13 @@ function frameSegmentsHtml(frame, view = TOUR_VIEW) {
     }
     if (between) out += interludeHtml(between);
     between = '';
-    out += wrapped(segment.id, segmentHtml(PASSAGE[segment.id], span, opensRun(segment.id), view, notes));
+    out += wrapped(segment.id, segmentHtml(legOf(segment.id), span, opensRun(segment.id), view, notes, segment.first));
   });
   return out + (between ? interludeHtml(between) : '');
 }
 function tourFrameHeadHtml(frame) {
-  const f = FILE[frame.file] || { add: 0, del: 0 }, first = PASSAGE[frame.passages[0]];
-  return `<span class="path">${esc(frame.file)}</span><span class="chip c-${riskOf(f) === 'skim' ? 'suggestion' : riskOf(f)}">${riskOf(f)}</span><span class="tnum">+${fmt(f.add)} −${fmt(f.del)}</span><span class="cov" data-coverage-of="${esc(frame.file)}" title="Lines of this file read"><i></i></span><button class="loc" data-open="${esc(frame.file)}" data-line="${first.start}" data-side="${first.side || 'new'}">in All files</button>`;
+  const f = FILE[frame.file] || { add: 0, del: 0 }, first = ReadingFrames.legOn(PASSAGE[frame.passages[0]], frame.file) || {};
+  return `<span class="path">${esc(frame.file)}</span><span class="chip c-${riskOf(f) === 'skim' ? 'suggestion' : riskOf(f)}">${riskOf(f)}</span><span class="tnum">+${fmt(f.add)} −${fmt(f.del)}</span><span class="cov" data-coverage-of="${esc(frame.file)}" title="Lines of this file read"><i></i></span><button class="loc" data-open="${esc(frame.file)}" data-line="${first.start || 1}" data-side="${first.side || 'new'}">in All files</button>`;
 }
 function frameHtml(frame, view = TOUR_VIEW) {
   const inTour = view === TOUR_VIEW, pending = inTour && !D ? ` data-pending-frame="${esc(JSON.stringify(frame))}"` : '';
@@ -2682,10 +2750,12 @@ function pathFacts() {
   let ordinal = 0;
   C.chapters.forEach(ch => {
     (ch.passages || []).forEach(p => {
-      mention(p.file, 'passage');
-      gather(weights, p.file, p.weight || 'essential');
-      gather(chapters, p.file, ch.id);
-      if (readingOrder[p.file] == null) readingOrder[p.file] = ordinal;
+      ReadingFrames.legsOf(p).forEach(({ file }) => {
+        mention(file, 'passage');
+        gather(weights, file, p.weight || 'essential');
+        gather(chapters, file, ch.id);
+        if (readingOrder[file] == null) readingOrder[file] = ordinal;
+      });
       ordinal++;
     });
     chapterEnds[ch.id] = ordinal - 0.5;
@@ -3716,7 +3786,7 @@ function stepPassage(by) {
   if (next) goToPassage(next);
   else showToast(by > 0 ? 'That was the last passage' : 'This is the first passage');
 }
-const readingOf = id => ({ target: 'passage:' + id, kind: 'passage', patch: { status: 'ok' }, meta: passageMeta(PASSAGE[id]) });
+const readingOf = id => ({ target: 'passage:' + id, kind: passageKind(PASSAGE[id]), patch: { status: 'ok' }, meta: passageMeta(PASSAGE[id]) });
 function readPassage() {
   const id = currentPassageShown() || passageInView();
   if (!id) return;

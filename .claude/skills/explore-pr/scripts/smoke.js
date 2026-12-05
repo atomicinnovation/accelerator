@@ -206,22 +206,26 @@ const COVERAGE_PROBE = `(async () => {
 const PLACEMENT_PROBE = `(async () => {
   const api = window.ExplorePR.api;
   const settle = () => new Promise(r => setTimeout(r, 500));
-  const ownsRemovalsAlone = p => (p.owns || []).length && p.owns.every(span => span.startsWith('old:'));
-  const keysOf = p => (p.owns || []).flatMap(span => {
+  const ownsRemovalsAlone = p => Array.isArray(p.owns) && p.owns.length && p.owns.every(span => span.startsWith('old:'));
+  const keysOf = spans => (spans || []).flatMap(span => {
     const [side, range] = span.split(':'), [first, last = first] = range.split('-').map(Number);
     return Array.from({ length: last - first + 1 }, (_, k) => side + ':' + (first + k));
   });
+  const rowOf = key => { const [side, number] = key.split(':'); return side === 'old' ? 'tr.del[data-o="' + number + '"]' : 'tr.add[data-n="' + number + '"]'; };
   const ownedRowsUnshown = [];
   for (const each of api.content.chapters) {
     location.hash = 'tour-' + each.id;
     await settle();
     for (const p of each.passages || []) {
-      const element = document.getElementById('passage-' + p.id);
-      keysOf(p).forEach(key => {
-        const [side, number] = key.split(':');
-        const row = side === 'old' ? 'tr.del[data-o="' + number + '"]' : 'tr.add[data-n="' + number + '"]';
-        if (!element || !element.querySelector(row)) ownedRowsUnshown.push(p.id + ' ' + key);
-      });
+      for (const leg of window.ReadingFrames.legsOf(p)) {
+        const frame = document.querySelector('#main .frame[data-frame-file="' + CSS.escape(leg.file) + '"] .segment[data-passage="' + CSS.escape(p.id) + '"]');
+        const element = p.weight === 'bulk' ? frame : document.getElementById('passage-' + p.id);
+        const toRead = new Set(keysOf(leg.toRead));
+        keysOf(leg.owns).forEach(key => {
+          const shown = element && (element.querySelector(rowOf(key)) || (!toRead.has(key) && element.querySelector('tr.gap.covered')));
+          if (!shown) ownedRowsUnshown.push(p.id + ' ' + leg.file + ' ' + key);
+        });
+      }
     }
   }
   const chapter = api.content.chapters.find(c => (c.passages || []).some(ownsRemovalsAlone));
@@ -238,10 +242,58 @@ const PLACEMENT_PROBE = `(async () => {
   const claimsWhatItOwns = JSON.stringify(record.claimed) === JSON.stringify(passage.owns);
   api.openFile(passage.file, null, 'new');
   await settle();
-  const rows = keysOf(passage).map(key => document.querySelector('#file-code tr[data-lk="' + key + '"]'));
+  const rows = keysOf(passage.owns).map(key => document.querySelector('#file-code tr[data-lk="' + key + '"]'));
   const removedRowsRead = rows.every(row => row && row.classList.contains('read'));
   api.store.put(target, 'passage', { status: '' }, {});
   return { passage: passage.id, ownedRowsUnshown, verdictGiven, claimsWhatItOwns, removedRowsRead };
+})()`;
+
+const REGIONS_PROBE = `(async () => {
+  const api = window.ExplorePR.api;
+  const settle = (ms = 500) => new Promise(resolve => setTimeout(resolve, ms));
+  const chapters = api.content.chapters.filter(c => (c.passages || []).some(p => p.weight === 'bulk'));
+  if (!chapters.length) return { skipped: 'no bulk passage' };
+  const keysOf = spans => (spans || []).flatMap(span => {
+    const [side, range] = span.split(':'), [first, last = first] = range.split('-').map(Number);
+    return Array.from({ length: last - first + 1 }, (_, k) => side + ':' + (first + k));
+  });
+  const EVIDENCED = ['reviewed-record', 'moved', 'fixture'];
+  const cardless = [], evidenceless = [];
+  for (const chapter of chapters) {
+    location.hash = 'tour-' + chapter.id; await settle();
+    chapter.passages.filter(p => p.weight === 'bulk').forEach(p => {
+      const card = document.querySelector('#passage-' + CSS.escape(p.id) + ' .margin-note');
+      if (!card || !card.querySelector('.claim-said') || !card.querySelector('.ctl[data-kind="bulk"]')) cardless.push(p.id);
+      if (card && EVIDENCED.includes(p.claim.kind) && !card.querySelector('.claim-evidence .loc, .claim-evidence a, .claim-evidence button')) evidenceless.push(p.id);
+    });
+  }
+  const passage = chapters.flatMap(c => c.passages).find(p => p.weight === 'bulk' && Object.values(p.toRead).some(s => s.length) && Object.values(p.covers).some(s => s.length));
+  if (!passage) return { cardless, evidenceless, skipped: 'no bulk passage both covers and leaves lines to read' };
+  const [path] = Object.keys(passage.toRead).filter(file => passage.toRead[file].length);
+  const target = 'passage:' + passage.id;
+  location.hash = 'tour-' + passage.chapter; await settle();
+  const button = document.querySelector('#passage-' + CSS.escape(passage.id) + ' .ctl button[data-v="ok"]');
+  if (button) { button.click(); await settle(); }
+  const record = api.store.get(target);
+  const paths = Object.keys(passage.covers).filter(file => passage.covers[file].length);
+  const claimed = paths.length === 1 ? passage.covers[paths[0]] : paths.map(file => ({ path: file, lines: passage.covers[file] }));
+  const recordedAsBulk = record.status === 'ok' && record.kind === 'bulk';
+  const claimsWhatItCovers = JSON.stringify(record.claimed) === JSON.stringify(claimed);
+  const said = (document.querySelector('#passage-' + CSS.escape(passage.id) + ' .ctl button[aria-pressed="true"]') || {}).textContent;
+  api.openFile(path, null, 'new'); await settle();
+  const row = key => document.querySelector('#file-code tr[data-lk="' + key + '"]');
+  const coveredFolded = !!document.querySelector('#file-code tr.gap.covered');
+  document.querySelectorAll('#file-code tr.gap.covered button[data-unfold]').forEach(unfold => unfold.click());
+  await settle();
+  const coveredRead = keysOf(passage.covers[path]).every(key => row(key) && row(key).classList.contains('read'));
+  const toReadUnread = keysOf(passage.toRead[path]).every(key => row(key) && row(key).classList.contains('unread'));
+  const first = keysOf(passage.toRead[path])[0];
+  const number = row(first) && row(first).querySelector('td.ln');
+  if (number) { number.click(); await settle(); }
+  const markReads = !!row(first) && row(first).classList.contains('read');
+  api.store.put('lines:' + path, 'lines', { status: '', lines: [] }, {});
+  api.store.put(target, 'bulk', { status: '' }, {});
+  return { passage: passage.id, cardless, evidenceless, recordedAsBulk, said, claimsWhatItCovers, coveredFolded, coveredRead, toReadUnread, markReads };
 })()`;
 
 const COMMITS_PROBE = `(async () => {
@@ -489,7 +541,7 @@ const FILES_PLAN_PROBE = `(async () => {
   const misdrawn = [], misnumbered = [], mislinked = [], drawnTwice = [];
   location.hash = 'files'; await settle();
   for (const file of api.content.files) {
-    const expected = passages.filter(p => p.file === file.path).map(p => p.id).sort();
+    const expected = passages.filter(p => window.ReadingFrames.legOn(p, file.path)).map(p => p.id).sort();
     api.openFile(file.path, null, 'new'); await settle();
     const segments = [...document.querySelectorAll('#file-code .segment[data-passage]')];
     const drawn = segments.map(segment => segment.dataset.passage).sort();
@@ -521,7 +573,7 @@ const FILES_PLAN_PROBE = `(async () => {
   const facet = document.querySelector('#nav-facets [data-facet="weight"]');
   const box = facet && facet.querySelector('[data-facet-value="' + weight + '"]');
   if (box) { box.checked = true; box.dispatchEvent(new Event('change', { bubbles: true })); await settle(); }
-  const holding = new Set(passages.filter(p => (p.weight || 'essential') === weight).map(p => p.file));
+  const holding = new Set(passages.filter(p => (p.weight || 'essential') === weight).flatMap(p => window.ReadingFrames.legsOf(p).map(leg => leg.file)));
   const shown = [...document.querySelectorAll('#nav-tree .nav-file')].map(row => row.dataset.file);
   result.weightNarrows = !!box && shown.length === holding.size && shown.every(path => holding.has(path));
   document.querySelector('[data-clear-facets]').click();
@@ -1787,6 +1839,7 @@ async function main() {
     report.placement = await cdp.evaluate(PLACEMENT_PROBE);
     report.frames = await cdp.evaluate(FRAMES_PROBE);
     report.filesPlan = await cdp.evaluate(FILES_PLAN_PROBE);
+    report.regions = await cdp.evaluate(REGIONS_PROBE);
     report.commits = await cdp.evaluate(COMMITS_PROBE);
     report.unfold = await cdp.evaluate(UNFOLD_PROBE);
     report.navigator = await cdp.evaluate(NAVIGATOR_PROBE);
@@ -1857,6 +1910,9 @@ async function main() {
   const filesPlan = report.filesPlan || {};
   const filesPlanHolds = !!filesPlan.skipped || (['misdrawn', 'misnumbered', 'mislinked', 'drawnTwice'].every(list => (filesPlan[list] || ['not checked']).length === 0)
     && ['readShowsInTour', 'readingOrderFirst', 'weightNarrows'].every(check => filesPlan[check] === true));
+  const regions = report.regions || {};
+  const regionsHold = regions.skipped === 'no bulk passage' || (['cardless', 'evidenceless'].every(list => (regions[list] || ['not checked']).length === 0)
+    && (!!regions.skipped || ['recordedAsBulk', 'claimsWhatItCovers', 'coveredFolded', 'coveredRead', 'toReadUnread', 'markReads'].every(check => regions[check] === true)));
   const phoneFrames = report.phoneFrames || {};
   const phoneFramesHold = ['notesBelowCode', 'sideways'].every(list => (phoneFrames[list] || ['not checked']).length === 0);
   const commits = report.commits || {};
@@ -1926,7 +1982,7 @@ async function main() {
   const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode', 'needlessScrolls'].every(list => (layout[list] || ['not checked']).length === 0);
   const phone = report.phone || {};
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
-  report.ok = framesHold && filesPlanHolds && phoneFramesHold && placementHolds && passagesHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;
