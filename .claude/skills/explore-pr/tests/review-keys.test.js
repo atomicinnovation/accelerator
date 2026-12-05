@@ -28,8 +28,41 @@ test('J and K step between commits, in By commit only', () => {
   assert.equal(commandFor('J', on('files')), null);
 });
 
-test('no shortcut works outside the two code-reading views', () => {
-  for (const key of Object.keys(ON_BOTH)) assert.equal(commandFor(key, on('tour')), null, key);
+const ON_THE_TOUR = { j: 'next-passage', k: 'previous-passage', r: 'read-passage', R: 'read-routine-run', '?': 'help' };
+
+test('no shortcut works outside the views that read code', () => {
+  for (const key of [...Object.keys(ON_BOTH), ...Object.keys(ON_THE_TOUR)]) assert.equal(commandFor(key, on('overview')), null, key);
+});
+
+test('on the tour j and k move between passages', () => {
+  assert.equal(commandFor('j', on('tour')), 'next-passage');
+  assert.equal(commandFor('k', on('tour')), 'previous-passage');
+});
+
+test('on the tour r reads the passage and R reads the routine run', () => {
+  assert.equal(commandFor('r', on('tour')), 'read-passage');
+  assert.equal(commandFor('R', on('tour')), 'read-routine-run');
+});
+
+test('on the tour only its own keys work', () => {
+  for (const key of Object.keys(ON_BOTH)) assert.equal(commandFor(key, on('tour')), ON_THE_TOUR[key] || null, key);
+});
+
+test("the tour's keys are listed under their own group in help", () => {
+  const onTheTour = ReviewKeys.BINDINGS.filter(binding => binding.routes.includes('tour'));
+
+  assert.deepEqual(Object.fromEntries(onTheTour.map(binding => [binding.keys[0], binding.command])), ON_THE_TOUR);
+  assert.ok(onTheTour.every(binding => binding.group === 'Reading the plan'));
+});
+
+test('j on All files still moves to the next file', () => {
+  assert.equal(commandFor('j', on('files')), 'next-file');
+  assert.equal(commandFor('R', on('files')), null);
+});
+
+test('typing in a note on the tour triggers nothing, and Esc leaves the note', () => {
+  assert.equal(commandFor('r', on('tour'), { inField: true }), null);
+  assert.equal(commandFor('Escape', on('tour'), { inField: true }), 'blur-field');
 });
 
 test('a press with Meta, Control or Alt is left to the browser', () => {
@@ -80,7 +113,7 @@ test('every binding is labelled and grouped, and no key is bound twice on a view
     assert.ok(binding.group, binding.command);
     assert.ok(binding.keys.length, binding.command);
   }
-  for (const route of ['files', 'commits']) {
+  for (const route of ['files', 'commits', 'tour']) {
     for (const tree of [false, true]) {
       const keys = ReviewKeys.BINDINGS
         .filter(binding => binding.routes.includes(route) && (!binding.inTree || tree))
