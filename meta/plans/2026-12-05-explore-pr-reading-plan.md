@@ -1933,13 +1933,14 @@ candidate is exactly what the build will accept.
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes.
-- [ ] `python3 .claude/skills/explore-pr/scripts/passages.py <copy of explore-pr-258>`
+- [x] Every command under "Verification commands" passes (with
+  `uv run ruff`; `mise run check` passes in full, `deny:check` included).
+- [x] `python3 .claude/skills/explore-pr/scripts/passages.py <copy of explore-pr-258>`
   writes candidates whose stub passages build with no placement warning.
 
 #### Manual verification
 
-- [ ] Rebuild #258 into a copy of its workspace from candidates, with one
+- [x] Rebuild #258 into a copy of its workspace from candidates, with one
   reading pass on the `engine` chapter and the records chapter written by
   the orchestrator. Then check that:
   - the build exits 0;
@@ -1949,7 +1950,94 @@ candidate is exactly what the build will accept.
   - the plan and work item show as `reviewed-record` regions with honest
     to-read lines.
 - [ ] Compare the reading pass's turns and tokens for `engine` with the
-  #258 build's pass. Record both in the PR description.
+  #258 build's pass. Record both in the PR description. Compared and
+  recorded below; the PR description is the coordinator's to update.
+
+### Implementation notes
+
+- **Phase 5 judgement recorded first.** The claim card is clear, as the
+  user judged from the #258 records screenshot, and the work-item criterion
+  now reads 589 of 819 covered and 230 to read, as the user approved.
+- **`scripts/passages.py`.** It imports the build's `changed_lines`,
+  `owners`, `side_lines`, `lines_holding`, `frontmatter_of`, `claim_of`,
+  `CLAIMS`' checks and `Evidence`; `tests/conftest.py`'s `script` fixture now
+  puts `scripts/` on `sys.path` so it can.
+  - Read candidates: changes at most `--gap` (8) unchanged lines apart, in
+    diff order. A run of removals alone is old-side, and so is a removal
+    that sits before another candidate's added line. The anchor is the
+    first line of the span no other line holds (its first 60 characters
+    when that piece alone is unique); with none, the span widens to the
+    nearest unique line short of its neighbours' lines.
+  - Each candidate carries `lines` (changed lines) and `test` (tests layer).
+    Chapters come from `files*.json`; before the passes write it, every
+    candidate is under `""`.
+  - Regions, as bulk passages with `spans`: `reviewed-record` (the latest
+    approving review of a changed record), `decision-log`, `generated`
+    (`explore.json` rules), `fixture` (a non-source file under tests whose
+    basename a changed test names; the test name is the nearest declaration
+    above the mention) and `moved` (`diff.json` `moves`, skipped when
+    absent). Each reports `covers`, `toRead` and the build's `problems`. A
+    region's lines are left out of the read candidates, so the two together
+    place every line once.
+  - `--unplaced` proposes read candidates for lines no passage owns, and no
+    region. It writes the same file, so two passes must not run it at once.
+- **Deviation: two placement rules the rebuild needed.**
+  - A pending chapter's own remarks are notes: lines its passages share with
+    another chapter's, and its tests part. Without this a deck rewritten one
+    chapter at a time cannot exit 0, because legacy stops overlap.
+  - A read passage whose lines, in diff order, have another passage's lines
+    among them is a warning ("reaches across"). The tour draws a passage as
+    one stretch, and the engine pass's wide old-side passages lost 75 rows.
+- **Deviation: records chapter.** A chapter of bulk passages and passages
+  over the `records` layer needs no figure or design items, so the closing
+  `records` chapter of regions and one-line notes builds clean.
+- **Fixes found by the rebuild.** `framesOf` starts a new frame where the
+  plan turns to the other side of a file, since base and head numbers do
+  not compare. All files unfolds covered rows near the line it was opened
+  at, so a By commit mark shows. `FRAMES_PROBE` probes the routine run it
+  found in one frame.
+- **Documents.** The reading-pass brief gains "Write the reading plan for
+  your chapters", a region-candidates placeholder, the candidates source,
+  the build's placement check before finishing, and passage counts in the
+  final message. Plan 4's decision-log paragraphs and Sources are kept.
+  The design-pass brief names passages in `carriedBy` by weight. SKILL.md
+  stays at 360 lines: step 4 writes `explore.json` first, with `generated`
+  rules, and ends with `passages.py`; step 5 sends every line to a passage
+  and the records to a closing chapter. The content model gains
+  "Candidates", `generated`, the crossing warning, pending notes, the
+  records exemption, `ReadingFrames.legsOf` for bulk `owns` and
+  `--unplaced` after a head move. re-running.md runs `--unplaced` in step 3
+  and places the new lines in step 4. Also updated: page.md (a
+  `passages.py` row), the example chapter (three essential, one supporting,
+  one routine and one test passage pinning `claims-i2`) and the evals.
+- **Rebuild of #258** (`.accelerator/tmp/explore-pr-258-plan`). The other
+  six chapters stayed as stops and are listed in `pending`. The overview
+  comes from the copy with path `reads`. A `generated` rule covers
+  `cli/research/tests/fixtures/public-api.txt` (Check architecture). One
+  reading pass rewrote `engine`: the twelve stops kept as essential
+  passages, plus 1 more essential, 45 supporting, 18 routine and the
+  accepted `generated` region. The orchestrator wrote `records`: plan and
+  work item as `reviewed-record` regions (2,019 of 2,458 and 589 of 819
+  covered) and eight records with one-line notes. The build exits 0 with
+  0 warnings. Every engine and records line is placed; 102 notes are the
+  pending chapters'. Smoke reports `"ok": true`: the stop verdict lands on
+  its passage, frames and regions hold, and engine reads as whole files.
+  The fixture deck still builds with 0 warnings, and its smoke is ok.
+- **Cost.** The #258 build's pass B (engine and DOI, from scratch, Fable):
+  55 turns, 11.8M cache read, 0.38M cache write, 123k output, mean context
+  222k, about $34. This engine pass (one chapter, from stops and candidates,
+  Opus): 62 turns, 10.0M cache read, 0.25M cache write, 67k output, mean
+  context 166k, about $25. With its follow-up split, 68 turns and about $32.
+  The two are not like for like: half the chapters, but every line placed.
+- **For plans 1b, 2 and 5.** `placement_problems` returns `(problem, ids)`,
+  and `placement_warnings` notes any problem that touches a pending
+  chapter. `tests_part_warnings` moved from `check` to `assemble`.
+  `bulkStretches` takes `shown`. `passages.py` reads plan 1b's `moves`
+  when present.
+- **Left open.** In the records chapter the tour still draws empty "Why it
+  exists" and "How it works" headings. The comment audit kept 21
+  docstrings, each stating a return shape or side effect the name does not,
+  and rewrote the one in smoke.js that narrated the rename.
 
 ---
 
