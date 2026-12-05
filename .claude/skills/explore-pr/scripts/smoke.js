@@ -47,7 +47,8 @@
 // unread again and announced, that untouched ones stay read, and that only a
 // new verdict, not a note, moves the record to this head. A verdict recorded
 // on a stop, before stops became passages, is on its passage after a reload,
-// its head and claimed lines kept, and a stop's address lands on its passage.
+// its head and claimed lines kept and counted once in the banner, and a stop's
+// address lands on its passage.
 // Every diagram the
 // kit drew is put through the kit's own checks: text inside its box, no box
 // across another or across an arrow, tracing, and a linked box opening its link.
@@ -373,9 +374,10 @@ const STOP_RECORD_SEED = `(() => {
   const seeded = { target: 'stop:' + passage.id, kind: 'stop', status: 'question', note: 'Smoke: kept since it was a stop', head: 'e'.repeat(40), claimed: ['new:' + passage.start], updatedAt: new Date().toISOString() };
   const kept = Object.fromEntries(store.docs);
   delete kept['passage:' + passage.id];
+  const earlierVerdicts = Object.values(kept).filter(record => record.status && record.head && record.head !== api.content.pr.head).length + 1;
   localStorage.setItem(store.key, JSON.stringify({ ...kept, [seeded.target]: seeded }));
   location.hash = 'tour-' + chapter.id + '/stop-' + encodeURIComponent(passage.id);
-  return { chapter: chapter.id, passage: passage.id, seeded };
+  return { chapter: chapter.id, passage: passage.id, seeded, earlierVerdicts };
 })()`;
 
 const passagesProbe = seed => `(async () => {
@@ -388,9 +390,11 @@ const passagesProbe = seed => `(async () => {
   const landing = document.getElementById('passage-' + seed.passage);
   const top = landing ? landing.getBoundingClientRect().top : null;
   const landsOnPassage = top !== null && top >= -2 && top < innerHeight;
+  const announced = (document.querySelector('#store-banner').textContent.match(/(\\d+) verdicts? (?:was|were) recorded/) || [])[1];
+  const bannerCountsOnce = Number(announced) === seed.earlierVerdicts;
   ['stop:', 'passage:'].forEach(prefix => store.docs.delete(prefix + seed.passage));
   localStorage.setItem(store.key, JSON.stringify(Object.fromEntries(store.docs)));
-  return { passage: seed.passage, verdictCarried, landsOnPassage };
+  return { passage: seed.passage, verdictCarried, landsOnPassage, bannerCountsOnce, announced };
 })()`;
 
 const LAYOUT_PROBE = `(async () => {
@@ -1688,7 +1692,7 @@ async function main() {
   const marks = report.marks || {};
   const marksHold = !!(marks.unfilled && !marks.unfilled.length && !marks.unmarked.length && !marks.offTheLine.length && marks.outstandingLinked && marks.railMarked);
   const passages = report.passages || {};
-  const passagesHold = !!passages.skipped || !!(passages.verdictCarried && passages.landsOnPassage);
+  const passagesHold = !!passages.skipped || !!(passages.verdictCarried && passages.landsOnPassage && passages.bannerCountsOnce);
   const layout = report.layout || {};
   const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode', 'needlessScrolls'].every(list => (layout[list] || ['not checked']).length === 0);
   const phone = report.phone || {};
