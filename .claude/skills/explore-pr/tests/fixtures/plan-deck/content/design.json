@@ -16,7 +16,9 @@
         "call std::fs directly"
       ],
       "rationale": "Tests can record every call, in order.",
-      "assessment": "sound"
+      "assessment": "sound",
+      "logged": "D1",
+      "logCheck": "holds"
     }
   ],
   "article": [

@@ -87,7 +87,7 @@
     "status": "added",
     "binary": false,
     "full": true,
-    "add": 13,
+    "add": 17,
     "del": 0,
     "hunks": [
       {
@@ -106,6 +106,10 @@
           "+    let disk = Recorder::default();",
           "+    store(&disk, &record());",
           "+    assert_eq!(disk.paths(), [path_of(&record())]);",
+          "+}",
+          "+fn a_record_loads_from_its_fixture() {",
+          "+    let record = load(\"fixtures/record.json\");",
+          "+    assert_eq!(record.id, 7);",
           "+}"
         ]
       }
@@ -133,6 +137,127 @@
           " pub fn close(file: File) {",
           "     drop(file)",
           " }"
+        ]
+      }
+    ]
+  },
+  "meta/plans/2026-12-01-disk-port.md": {
+    "status": "added",
+    "binary": false,
+    "add": 10,
+    "del": 0,
+    "full": true,
+    "hunks": [
+      {
+        "o": 0,
+        "n": 1,
+        "l": [
+          "+---",
+          "+type: \"plan\"",
+          "+id: \"2026-12-01-disk-port\"",
+          "+---",
+          "+# Disk port",
+          "+Route every write through one port, then sync.",
+          "+## Decision Log",
+          "+Not a phase: what implementation decided.",
+          "+### D1: Reach the disk through a port",
+          "+- **Status**: active"
+        ]
+      }
+    ]
+  },
+  "meta/reviews/plans/2026-12-01-disk-port-review-1.md": {
+    "status": "added",
+    "binary": false,
+    "add": 8,
+    "del": 0,
+    "full": true,
+    "hunks": [
+      {
+        "o": 0,
+        "n": 1,
+        "l": [
+          "+---",
+          "+type: \"plan-review\"",
+          "+id: \"2026-12-01-disk-port-review-1\"",
+          "+target: \"plan:2026-12-01-disk-port\"",
+          "+status: \"complete\"",
+          "+verdict: \"APPROVE\"",
+          "+---",
+          "+The port keeps tests honest. Approved."
+        ]
+      }
+    ]
+  },
+  "src/generated/api.txt": {
+    "status": "added",
+    "binary": false,
+    "add": 2,
+    "del": 0,
+    "full": true,
+    "hunks": [
+      {
+        "o": 0,
+        "n": 1,
+        "l": [
+          "+pub fn open(path: &Path) -> Store",
+          "+pub fn close(store: Store)"
+        ]
+      }
+    ]
+  },
+  "tests/fixtures/record.json": {
+    "status": "added",
+    "binary": false,
+    "add": 4,
+    "del": 0,
+    "full": true,
+    "hunks": [
+      {
+        "o": 0,
+        "n": 1,
+        "l": [
+          "+{",
+          "+  \"id\": 7,",
+          "+  \"body\": \"kept\"",
+          "+}"
+        ]
+      }
+    ]
+  },
+  "src/time.rs": {
+    "status": "added",
+    "binary": false,
+    "add": 3,
+    "del": 0,
+    "full": true,
+    "hunks": [
+      {
+        "o": 0,
+        "n": 1,
+        "l": [
+          "+fn now() -> u64 {",
+          "+    0",
+          "+}"
+        ]
+      }
+    ]
+  },
+  "src/clock.rs": {
+    "status": "modified",
+    "add": 0,
+    "del": 3,
+    "full": true,
+    "hunks": [
+      {
+        "o": 1,
+        "n": 1,
+        "l": [
+          " use std::time;",
+          "-fn now() -> u64 {",
+          "-    0",
+          "-}",
+          " pub use crate::time::now;"
         ]
       }
     ]

@@ -1,0 +1,27 @@
+{
+  "plan": "meta/plans/2026-12-01-disk-port.md",
+  "inPullRequest": true,
+  "entries": [
+    {
+      "id": "D1",
+      "decision": "Reach the disk through a port",
+      "decidedIn": "implementation",
+      "status": "active",
+      "supersededBy": null,
+      "supersedes": [],
+      "alternatives": [],
+      "why": "Tests can record every call.",
+      "cost": null,
+      "enforcedAt": [],
+      "pinnedBy": [],
+      "span": {
+        "file": "meta/plans/2026-12-01-disk-port.md",
+        "side": "new",
+        "start": 9,
+        "end": 10,
+        "anchor": "### D1: Reach the disk through a port"
+      }
+    }
+  ],
+  "problems": []
+}
