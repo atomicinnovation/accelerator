@@ -599,6 +599,20 @@ def rechecks_in(content: Path, faults: list[str]) -> list[dict]:
     return kept
 
 
+def renamed_rechecks(rechecks: list[dict], renames: dict[str, str]) -> list:
+    """Carry each re-check to its target's new name, unless one is there."""
+    named = {recheck["target"] for recheck in rechecks}
+    carried = []
+    for recheck in rechecks:
+        now = renames.get(recheck["target"])
+        if now and now not in named:
+            named.add(now)
+            carried.append({**recheck, "target": now})
+        else:
+            carried.append(recheck)
+    return carried
+
+
 def listed(content: Path, name: str, kind: str, faults: list[str]) -> list:
     path = content / f"{name}.json"
     rows = read_content(path, list, faults) or []
@@ -671,6 +685,9 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
         **registered["renames"],
         **stop_renames(model["chapters"]),
     }
+    model["rechecks"] = renamed_rechecks(
+        model["rechecks"], model["targetRenames"]
+    )
     faults += registered["warnings"]
     owned = owners(model["chapters"], diff)
     numbered(model["chapters"], owned, layers_by_path(model["files"]))
@@ -877,6 +894,120 @@ def stop_renames(chapters: list[dict]) -> dict[str, str]:
     }
 
 
+DUPLICATE_FIELDS = (
+    "id",
+    "lenses",
+    "file",
+    "start",
+    "end",
+    "severity",
+    "summary",
+)
+
+
+def duplicate_claims(
+    reviewed: list[dict], chapters: list[dict]
+) -> Iterator[tuple[str, str, str]]:
+    for finding in reviewed:
+        if finding.get("duplicateOf"):
+            name = f"finding {finding['id']}"
+            yield name, finding["id"], finding["duplicateOf"]
+    for chapter in chapters:
+        for check in chapter.get("findingChecks", []):
+            if check.get("duplicateOf"):
+                name = f"finding check {check['id']}"
+                yield name, check["id"], check["duplicateOf"]
+
+
+def clusters_of(
+    reviewed: list[dict], chapters: list[dict]
+) -> tuple[dict[str, str], list[str]]:
+    """Map each duplicate prior finding to the leader of its cluster."""
+    prior = {finding["id"] for finding in reviewed}
+    repeats, warnings = {}, []
+    for name, member, original in duplicate_claims(reviewed, chapters):
+        if original not in prior:
+            warnings.append(
+                f"{name}: duplicateOf names {original}, "
+                "which is not a prior finding"
+            )
+        elif member in prior:
+            repeats[member] = original
+    leader_of, cycles = {}, set()
+    for member in repeats:
+        chain = [member]
+        while chain[-1] in repeats and repeats[chain[-1]] not in chain:
+            chain.append(repeats[chain[-1]])
+        if chain[-1] in repeats:
+            cycles.add(tuple(sorted(chain[chain.index(repeats[chain[-1]]) :])))
+        else:
+            leader_of[member] = chain[-1]
+    warnings += [
+        f"findings {', '.join(cycle)}: duplicateOf makes a cycle; left apart"
+        for cycle in sorted(cycles)
+    ]
+    return leader_of, warnings
+
+
+def merged_duplicates(
+    reviewed: list[dict], leader_of: dict[str, str]
+) -> list[dict]:
+    """Show each cluster as its leader, carrying every member's place."""
+    members: dict[str, list[dict]] = {}
+    for finding in reviewed:
+        if finding["id"] in leader_of:
+            members.setdefault(leader_of[finding["id"]], []).append(finding)
+    return [
+        with_its_duplicates(finding, members.get(finding["id"], []))
+        for finding in reviewed
+        if finding["id"] not in leader_of
+    ]
+
+
+def with_its_duplicates(leader: dict, duplicates: list[dict]) -> dict:
+    if not duplicates:
+        return leader
+    cluster = [leader, *duplicates]
+    lenses = [lens for one in cluster for lens in one.get("lenses", [])]
+    return {
+        **leader,
+        "lenses": list(dict.fromkeys(lenses)),
+        "duplicates": [
+            {key: one.get(key) for key in DUPLICATE_FIELDS}
+            for one in duplicates
+        ],
+    }
+
+
+def cluster_problems(
+    chapters: list[dict], leader_of: dict[str, str]
+) -> list[str]:
+    """Note each cluster whose finding checks reach different conclusions."""
+    concluded: dict[str, dict[str, str]] = {}
+    for chapter in chapters:
+        for check in chapter.get("findingChecks", []):
+            leader = leader_of.get(check["id"], check["id"])
+            if leader not in leader_of.values():
+                continue
+            conclusion = "/".join(
+                check[key] for key in ("verdict", "triage") if check.get(key)
+            )
+            if conclusion:
+                concluded.setdefault(leader, {})[check["id"]] = conclusion
+    return [
+        Note(
+            f"finding checks on {', '.join(sorted(by_finding))} disagree: "
+            + ", ".join(
+                f"{finding} {conclusion}"
+                for finding, conclusion in sorted(by_finding.items())
+            )
+            + f"; the card shows {leader}'s"
+        )
+        for leader, by_finding in concluded.items()
+        if len(set(by_finding.values())) > 1
+    ]
+
+
 def findings_register(
     findings: list[dict], chapters: list[dict], design: dict, diff: dict
 ) -> dict:
@@ -885,9 +1016,19 @@ def findings_register(
     observations, renames, notes = observed(chapters, design, diff)
     reviewed_ids = {finding["id"] for finding in reviewed}
     known = reviewed_ids | {o["id"] for o in observations}
+    leader_of, cluster_warnings = clusters_of(reviewed, chapters)
     kept, aliases = merged_repeats(observations)
-    register = reviewed + kept
+    aliases = {**leader_of, **aliases}
+    register = merged_duplicates(reviewed, leader_of) + kept
+    renames = {
+        **renames,
+        **{
+            f"finding:{member}": f"finding:{leader}"
+            for member, leader in leader_of.items()
+        },
+    }
     warnings = notes + link_problems(observations, reviewed_ids, known)
+    warnings += cluster_warnings + cluster_problems(chapters, leader_of)
     return {
         "findings": register,
         "aliases": aliases,
@@ -2858,6 +2999,7 @@ TEXT_FIELDS = (
     "logged",
     "logCheck",
     "logNote",
+    "duplicateOf",
 )
 WHOLE_NUMBER_FIELDS = ("line", "start", "end", "anchorLine")
 TEXT_LIST_FIELDS = (
