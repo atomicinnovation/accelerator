@@ -65,6 +65,7 @@ VERDICT_MARKS_MODEL = ASSETS / "verdict-marks.js"
 STOP_TERMS_MODEL = ASSETS / "stop-terms.js"
 PEEK_PLACEMENT_MODEL = ASSETS / "peek-placement.js"
 SAVING_MODEL = ASSETS / "saving.js"
+REVIEW_PACE_MODEL = ASSETS / "review-pace.js"
 RECHECKS_MODEL = ASSETS / "rechecks.js"
 TITLE_PLACEHOLDER = "__EXPLORE_PR_TITLE__"
 LIBRARIES = {
@@ -2338,6 +2339,7 @@ def with_page_models(page: str, views: list[str]) -> str:
     models = (
         *(KIT / module for module in KIT_MODULES),
         COVERAGE_MODEL,
+        REVIEW_PACE_MODEL,
         ITEM_ADDRESSES_MODEL,
         VERDICT_MARKS_MODEL,
         PROSE_REFERENCES_MODEL,
