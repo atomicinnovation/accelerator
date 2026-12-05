@@ -577,17 +577,55 @@ expected numbers.
 
 #### Automated Verification
 
-- [ ] `node --test .claude/skills/explore-pr/tests/review-pace.test.js .claude/skills/explore-pr/tests/profile-review.test.js` passes
-- [ ] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests` passes, including the two new suites in `PAGE_MODEL_SUITES` and the layers test
-- [ ] `node --test .claude/skills/explore-pr/tests/*.test.js` passes
-- [ ] `uvx ruff format --check .claude/skills/explore-pr` and `uvx ruff check .claude/skills/explore-pr` report nothing new
-- [ ] `evals/baselines/pr-250/reviews.json` contains no non-empty `note`: `jq '[.[] | select(.data.note != "")] | length'` prints `0`
-- [ ] `mise run` exits 0
+- [x] `node --test .claude/skills/explore-pr/tests/review-pace.test.js .claude/skills/explore-pr/tests/profile-review.test.js` passes
+- [x] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests` passes, including the two new suites in `PAGE_MODEL_SUITES` and the layers test
+- [x] `node --test .claude/skills/explore-pr/tests/*.test.js` passes
+- [x] `uvx ruff format --check .claude/skills/explore-pr` and `uvx ruff check .claude/skills/explore-pr` report nothing new
+- [x] `evals/baselines/pr-250/reviews.json` contains no non-empty `note`: `jq '[.[] | select(.data.note != "")] | length'` prints `0`
+- [ ] `mise run` exits 0 — not run in this phase; the coordinator runs the
+  full default task once per plan (`mise run check` exits 0)
 
 #### Manual Verification
 
 - [ ] `profile.md` reads clearly to someone who has not seen the model, and its figures agree with the scratch analysis as listed above
-- [ ] The sensitivity table shows the pace across cutoffs, close to the research figures (≈310 / 380 / 435 lines/h, and ≈1,630 with no cutoff)
+  — figures agree (8 sittings, 5 h 24 min, the 00:43 nine-record gesture
+  confirmed, 98% of the 14:53–15:00 sweep confirmed, 382 lines/h); whether
+  it reads clearly is the user's judgement, still to give
+- [x] The sensitivity table shows the pace across cutoffs, close to the research figures (≈310 / 380 / 435 lines/h, and ≈1,630 with no cutoff)
+
+### Implementation notes
+
+- Measured on the #250 baseline: 10,073 lines first read, 1,216 paced at
+  382 lines/h, 8,827 confirmed, 30 untimed; sensitivity 310 / 382 / 435, and
+  1,633 with no cutoff. Of the 3,986 lines the 14:53–15:00 sweep first read,
+  3,918 were confirmed and 68 paced.
+- `profile` also returns `gestures` (each with `at`, `records`, `targets`,
+  `kinds`, `lines`, `byLayer`, `intervalMs`, `confirms` and `reading`), and
+  each sitting carries its own `activeMs`. The profiler lists confirmed
+  gestures from them. A gesture that read nothing new has `reading: null`.
+- The rate cutoff applies only to a gesture with a measurable interval, so a
+  sitting's first verdict is *untimed*, never *confirmed* by an infinite
+  rate.
+- Rates are computed as `lines * HOUR_MS / ms`, which keeps whole-number
+  paces exact in the tests.
+- `hoursLeft` returns the total hours over all files, and treats a file with
+  no `risk` as `skim`, as `riskOf` does today.
+- The profiler's JSON is the report the Markdown is rendered from:
+  `{pr, records, sittings, activeMs, byLayer, totals, bulkCutoff,
+  sensitivity, confirmedGestures}`. Each `byLayer` entry adds `label` and
+  `planningRate`, the blended lines an hour the planning rates give the
+  layer's listed files. The "no cutoff" row's `cutoff` is `null` in JSON.
+- The profiler takes no `--activity` yet; Phase 4 adds it with the activity
+  sections. It has no shebang, as the skill's other scripts are not
+  executable.
+- `content.json` is made exactly as the plan's `jq` says, so files with no
+  `testLines` carry `null`; the model reads that as 0.
+- `test_manifest_layers_replace_the_defaults` now expects `match` and
+  `fallback` too. Layers keep their rules in the hosted `content.json`; the
+  page reads only `id` and `label` until Phase 2.
+- Deck data for #250 and #258 copied into this workspace's
+  `.accelerator/tmp/`.
+- The bare `mise run` was not run, by the coordinator's instruction.
 
 ---
 
