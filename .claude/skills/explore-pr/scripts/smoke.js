@@ -75,11 +75,12 @@
 // Given a short review of three stops and two files confirmed together, Where
 // you are shows a pace for the stops' layer and names the lines confirmed in
 // bulk, the time left agrees with the attention map and the Files meter, and
-// Your notes copies the records as JSON. What is opened, a file, a peek or a
-// stop held in view, is recorded, kept in local storage when the page is
-// opened as a file and written to the store's activity collection only for its
-// owner, and a refused activity write stops recording without touching the
-// banner or review saving.
+// Your notes copies the records as JSON. A verdict given while the Overview
+// is shown recounts Where you are and the chapter's sign-off. What is opened,
+// a file, a peek or a stop held in view, is recorded, kept in local storage
+// when the page is opened as a file and written to the store's activity
+// collection only for its owner, and a refused activity write stops recording
+// without touching the banner or review saving.
 // A view with figures is captured at full height, in tiles 5,000 px tall when it
 // is taller (`design-1.png`, `design-2.png`, …). A DevTools call that gets no
 // reply within two minutes fails the check instead of hanging it.
@@ -1091,6 +1092,42 @@ const REGIVEN_PROBE = `(async () => {
   return { file: path, keyGivesAgain, buttonGivesAgain, buttonStillTakesBack, bulkGivesAgain };
 })()`;
 
+const OVERVIEW_PROBE = `(async () => {
+  const api = window.ExplorePR.api, store = api.store;
+  const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
+  const chapter = api.content.chapters[0], finding = api.content.findings[0];
+  if (!chapter || !finding) return { skipped: 'no chapter and finding to give verdicts' };
+  const counted = label => {
+    const where = [...document.querySelectorAll('#main .eyebrow')].find(e => e.textContent === 'Where you are');
+    const row = where && [...where.parentElement.querySelectorAll('tr')].find(tr => tr.cells[0].textContent === label);
+    return row ? row.cells[1].textContent.trim() : null;
+  };
+  const signOff = () => {
+    const link = [...document.querySelectorAll('#main tr a[href="#tour-' + CSS.escape(chapter.id) + '"]')].pop();
+    return link ? link.closest('tr').lastElementChild.textContent.trim() : null;
+  };
+  const shown = () => ({ chapters: counted('Chapters signed off'), findings: counted('Findings triaged'), signOff: signOff() });
+  const give = (target, kind, status) => store.put(target, kind, { status }, {});
+  location.hash = 'overview'; await settle(700);
+  const before = shown();
+  give('chapter:' + chapter.id, 'chapter', 'understood');
+  give('finding:' + finding.id, 'finding', 'fix-now');
+  await settle();
+  const given = shown();
+  give('chapter:' + chapter.id, 'chapter', '');
+  give('finding:' + finding.id, 'finding', '');
+  await settle();
+  const takenBack = shown();
+  const plusOne = text => text && text.replace(/^\\d+/, n => String(+n + 1));
+  return {
+    before, given, takenBack,
+    chaptersRecounted: given.chapters === plusOne(before.chapters),
+    findingsRecounted: given.findings === plusOne(before.findings),
+    signOffShown: given.signOff === 'Signed off',
+    takenBackRecounted: JSON.stringify(takenBack) === JSON.stringify(before),
+  };
+})()`;
+
 const SAVING_PROBE = `(async () => {
   const store = window.ExplorePR.api.store;
   const settle = (ms = 300) => new Promise(r => setTimeout(r, ms));
@@ -1508,6 +1545,7 @@ async function main() {
     report.map = await cdp.evaluate(MAP_PROBE);
     report.pace = await cdp.evaluate(PACE_PROBE);
     report.pathTimes = await cdp.evaluate(PATH_TIMES_PROBE);
+    report.overview = await cdp.evaluate(OVERVIEW_PROBE);
     report.saving = await cdp.evaluate(SAVING_PROBE);
     report.activity = await cdp.evaluate(ACTIVITY_PROBE);
     report.regiven = await cdp.evaluate(REGIVEN_PROBE);
@@ -1591,6 +1629,8 @@ async function main() {
   const paceHolds = !!pace.skipped || !!(pace.paceShown && pace.bulkNamed && pace.timeLeftIsANumber && pace.mapAgrees !== false && pace.meterNamesTimeLeft && pace.recordsCopied);
   const pathTimes = report.pathTimes || {};
   const pathTimesHold = pathTimes.everyPathTimed !== false && (!!pathTimes.skipped || !!pathTimes.shortened);
+  const overview = report.overview || {};
+  const overviewHolds = !!overview.skipped || ['chaptersRecounted', 'findingsRecounted', 'signOffShown', 'takenBackRecounted'].every(check => overview[check] === true);
   const commitNavigator = report.commitNavigator || {};
   const commitNavigatorHolds = !!commitNavigator.skipped || !!(commitNavigator.onlySelectedOpen && commitNavigator.crossesCommits && commitNavigator.verdictScoped !== false && commitNavigator.chevronOpensWithoutSelecting && commitNavigator.wholeShowsAll && commitNavigator.oneShowsOne && commitNavigator.longLinesCut !== false);
   const touch = report.touch || {};
@@ -1612,7 +1652,7 @@ async function main() {
   const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode', 'needlessScrolls'].every(list => (layout[list] || ['not checked']).length === 0);
   const phone = report.phone || {};
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
-  report.ok = rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;

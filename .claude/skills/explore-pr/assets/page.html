@@ -987,7 +987,7 @@ function onStateChange() {
   renderRail();
   refreshControls();
   renderMeters();
-  if (currentRoute === 'overview') { refreshYourPace(); refreshPathTimes(); }
+  if (currentRoute === 'overview') refreshOverview();
   if (currentRoute === 'notes') refreshNotes();
   if (currentRoute === 'readiness') refreshReadiness();
   if (currentRoute === 'map') refreshMap();
@@ -1830,18 +1830,38 @@ function vDesign() {
 after.design = () => { if (D) fillPendingSlices(); };
 
 /* ---------- Views ---------- */
+function whereYouAreRows(t = totals()) {
+  return `${t.design.n ? `<tr><td>Design decisions assessed</td><td class="tnum">${t.design.done} / ${t.design.n}</td></tr>` : ''}
+        <tr><td>Chapters signed off</td><td class="tnum">${t.chapters.done} / ${t.chapters.n}</td></tr>
+        <tr><td>Tour stops read</td><td class="tnum">${t.stops.done} / ${t.stops.n}</td></tr>
+        <tr><td>Invariants checked</td><td class="tnum">${t.inv.done} / ${t.inv.n}</td></tr>
+        <tr><td>Findings triaged</td><td class="tnum">${t.findings.done} / ${t.findings.n}</td></tr>
+        ${t.ledger.n ? `<tr><td>${esc((C.ledgerMeta || {}).title || 'Ledger')} rows checked</td><td class="tnum">${t.ledger.done} / ${t.ledger.n}</td></tr>` : ''}
+        <tr><td>Files reviewed</td><td class="tnum">${t.files.done} / ${t.files.n}</td></tr>`;
+}
+function signOffChip(chapterId) {
+  const s = Store.get('chapter:' + chapterId).status;
+  return s ? `<span class="chip c-${s}">${KINDS.chapter.opts.find(x => x[0] === s)[1]}</span>` : '<span class="muted small">not yet</span>';
+}
+function refreshOverview() {
+  const counts = $('#where-you-are');
+  if (counts) counts.innerHTML = whereYouAreRows();
+  $$('[data-sign-off-of]').forEach(cell => { cell.innerHTML = signOffChip(cell.dataset.signOffOf); });
+  const gates = $('#readiness-counts');
+  if (gates) gates.innerHTML = readinessCounts();
+  refreshYourPace();
+  refreshPathTimes();
+}
 function vOverview() {
   const pr = C.pr, o = C.overview || {};
-  const t = totals();
   const breaking = (C.breaking || []).map(b => `<div class="ba-aspect">${md(b.title, true)} <span class="muted small" style="font-weight:400">· ${esc(b.affects || '')}</span></div><div><div class="eyebrow">Before</div><div class="md small">${md(b.before)}</div></div><div><div class="eyebrow">After</div><div class="md small">${md(b.after)}</div><div class="small" style="margin-top:6px">${whereBtn(b.where)} ${b.changelog ? '· ' + whereBtn(b.changelog) : ''}</div></div>`).join('');
   const ci = ((C.ci || {}).checks || []);
   const ciRows = ci.filter(c => c.status !== 'skipped').map(c => `<tr><td><span class="chip c-${c.status === 'pass' ? 'pass' : c.status}">${c.status}</span></td><td>${esc(c.name)}</td><td class="small">${md(c.cause || '', true)}${c.fix ? `<div><b>Fix:</b> ${md(c.fix, true)}</div>` : ''}</td></tr>`).join('');
   const passN = ci.filter(c => c.status === 'pass').length;
   const chRows = C.chapters.map((c, i) => {
-    const s = Store.get('chapter:' + c.id).status;
     const fc = (c.findingChecks || []);
     const own = C.findings.filter(f => f.chapter === c.id && ['critical', 'major'].includes(f.severity)).length;
-    return `<tr><td class="tnum">${i + 1}</td><td><a href="#tour-${c.id}">${esc(c.title)}</a><div class="small muted">${md(c.oneLiner, true)}</div></td><td class="tnum">${(c.stops || []).length}</td><td class="tnum">${fc.length}</td><td class="tnum">${own || ''}</td><td>${s ? `<span class="chip c-${s}">${KINDS.chapter.opts.find(x => x[0] === s)[1]}</span>` : '<span class="muted small">not yet</span>'}</td></tr>`;
+    return `<tr><td class="tnum">${i + 1}</td><td><a href="#tour-${c.id}">${esc(c.title)}</a><div class="small muted">${md(c.oneLiner, true)}</div></td><td class="tnum">${(c.stops || []).length}</td><td class="tnum">${fc.length}</td><td class="tnum">${own || ''}</td><td data-sign-off-of="${esc(c.id)}">${signOffChip(c.id)}</td></tr>`;
   }).join('');
   const ar = (C.acceptedRisks || []);
   const arOverlap = ar.filter(a => a.findings.length);
@@ -1861,15 +1881,7 @@ function vOverview() {
     ${readinessStrip()}
     <section class="panel stack">
       <div class="eyebrow">Where you are</div>
-      <table class="data small"><tbody>
-        ${t.design.n ? `<tr><td>Design decisions assessed</td><td class="tnum">${t.design.done} / ${t.design.n}</td></tr>` : ''}
-        <tr><td>Chapters signed off</td><td class="tnum">${t.chapters.done} / ${t.chapters.n}</td></tr>
-        <tr><td>Tour stops read</td><td class="tnum">${t.stops.done} / ${t.stops.n}</td></tr>
-        <tr><td>Invariants checked</td><td class="tnum">${t.inv.done} / ${t.inv.n}</td></tr>
-        <tr><td>Findings triaged</td><td class="tnum">${t.findings.done} / ${t.findings.n}</td></tr>
-        ${t.ledger.n ? `<tr><td>${esc((C.ledgerMeta || {}).title || 'Ledger')} rows checked</td><td class="tnum">${t.ledger.done} / ${t.ledger.n}</td></tr>` : ''}
-        <tr><td>Files reviewed</td><td class="tnum">${t.files.done} / ${t.files.n}</td></tr>
-      </tbody></table>
+      <table class="data small"><tbody id="where-you-are">${whereYouAreRows()}</tbody></table>
       <div class="eyebrow">Your pace</div>
       <table class="data small"><tbody id="your-pace">${yourPaceRows()}</tbody></table>
     </section>
@@ -1981,13 +1993,16 @@ function refreshReadiness() {
   $('#in-the-way').innerHTML = standsInTheWay();
   refreshMarks(undefined, $('#in-the-way'));
 }
-function readinessStrip() {
+function readinessCounts() {
   const gates = readinessGates();
-  const counts = ['not-met', 'needs-you', 'met'].map(state => [state, gates.filter(gate => gate.state === state).length]).filter(([, n]) => n);
+  return ['not-met', 'needs-you', 'met'].map(state => [state, gates.filter(gate => gate.state === state).length]).filter(([, n]) => n)
+    .map(([state, n]) => `<span class="chip ${GATE_CHIP[state][0]}">${n} ${GATE_CHIP[state][1]}</span>`).join('');
+}
+function readinessStrip() {
   const [tone, said] = RECOMMENDATION[(C.readiness || {}).recommendation] || [];
   return `<section class="panel stack"><div class="eyebrow">Readiness</div>
     ${said ? `<div class="row"><span class="muted small">The skill recommends</span><span class="chip ${tone}">${esc(said)}</span></div>` : ''}
-    <div class="count-row">${counts.map(([state, n]) => `<span class="chip ${GATE_CHIP[state][0]}">${n} ${GATE_CHIP[state][1]}</span>`).join('')}</div>
+    <div class="count-row" id="readiness-counts">${readinessCounts()}</div>
     <div class="small"><a href="#readiness">Check readiness and give your verdict →</a></div></section>`;
 }
 document.addEventListener('click', e => {
