@@ -307,7 +307,7 @@ reasons:
   for any but `holds`;
 - a logged reason is sourced: never raise a `question` about it;
 - a decision the code embodies that no entry records is declared without
-  `logged`, and is *not in the log*.
+  `logged`, and the page marks it *not in the log*.
 
 A plan without the section is normal. No file is written, the reasons are
 reconstructed as before, the build says nothing about it, and the Readiness
