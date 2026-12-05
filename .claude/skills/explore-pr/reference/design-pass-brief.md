@@ -32,7 +32,14 @@ plan)}. Read unchanged files at head with {how to read an unchanged file}.
 one-line scopes}. Read every `{workspace}/content/chapter-*.json`, and each
 pass's final message: {each reading pass's final message}. Build on them:
 the article explains how their parts make one design, and links to them
-rather than repeating them.
+rather than repeating them. Each chapter's `passages` is a reading plan
+(contract, "The reading plan"), written from
+`{workspace}/data/passage-candidates.json`, that already places every
+changed line once: an `essential` passage is where the design shows, a
+`supporting` one says in a line what its code adds, a `routine` one says
+nothing, and a `bulk` one is confirmed on a claim rather than read. A
+chapter's tests part names in each test passage's `pins` what the tests
+hold in place: cite those when the article says what is pinned.
 
 **Work out, in this order**:
 
@@ -85,9 +92,10 @@ abstractions in bold.
 **Ids.** Reuse a decision or abstraction a chapter already declared, by its
 id, in prose and asides; never declare it again. Declare a new one only when
 it is cross-cutting, with an id that starts `a-design-` or `d-design-`, and
-name the existing passages that show it in its `carriedBy`: every decision
-and abstraction needs a passage that carries it, and you cannot add
-passages.
+name the existing passages that show it, by id (`<chapter id>-p<n>`), in its
+`carriedBy`: every decision and abstraction needs a passage that carries it,
+and you cannot add passages. Name essential or supporting passages there;
+a routine passage shows nothing, and a bulk one is not read.
 
 **Before you finish**, validate the JSON with `python3 -m json.tool`, and check
 every `where` against the `head/` copies.

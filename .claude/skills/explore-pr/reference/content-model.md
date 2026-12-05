@@ -186,6 +186,24 @@ tests is one passage.
 
 **How the tour shows it.** The tour reads each chapter as frames: a file shown whole, folded to the passages read in it, each passage's note in the margin beside its lines. An essential passage gets its full note, a supporting passage its one line and what it carries, and a routine passage its number and a control; a run of adjacent routine passages shares one note and reads with one gesture. The tests part sits under "Tests that pin it". So write a passage over the lines it explains, and let lines it does not explain be a lighter passage of their own.
 
+**Candidates.** `scripts/passages.py {workspace}` writes
+`data/passage-candidates.json`: for each chapter `files*.json` assigns files
+to (`""` for files it assigns to none), read candidates over its changed
+lines, each `{ file, side, start, end, anchor, anchorLine?, lines, test }`,
+and the `regions` the build could confirm, each `{ claim, spans, covers,
+toRead, problems }` with line counts. Changes at most eight unchanged lines
+apart are one candidate (`--gap N` changes it), an isolated removal is an
+old-side candidate, and an anchor is a line of the span no other line of the
+file holds. A region's lines are in no read candidate, so written as they
+stand the two place every line once; a pass orders, merges, splits, weights
+and annotates them, and a region whose `problems` it cannot answer is
+dropped and its lines read; a `reviewed-record` region whose `problems` ask
+for the PR's commits needs them exported. The records' regions and lines
+make a closing `records` chapter, written by the orchestrator: each region a
+bulk passage, each other candidate a supporting passage with a one-line
+note. `--unplaced` proposes read candidates for only the lines no passage
+owns.
+
 **Streaming.** `explore.json`'s `pending` lists the chapters still being
 written. Placement warnings about the files `files*.json` assigns to a
 pending chapter are notes until it is written.
@@ -210,7 +228,7 @@ claims over one file are two bulk passages.
 | `claim.kind` | Names | The build checks | It covers |
 |---|---|---|---|
 | `reviewed-record` | `review`: a changed file | the review's frontmatter `target` is `<type>:<id>` of each span file's frontmatter, its `status` is `complete` and its `verdict` `APPROVE`; `data/commits.json` is present | changed lines whose last commit comes no later, in the PR's commit order, than the last commit that changes the review. No date is compared |
-| `generated` | `generator`; `checkedBy`: `{ "ci": name }` or `{ "test": "path::name" }` | the CI check passed in `ci.json`, or the test is found and its file names the span file | every changed line |
+| `generated` | `generator`; `checkedBy`: `{ "ci": name }` or `{ "test": "path::name" }`, as `explore.json`'s `generated` rule says | the CI check passed in `ci.json`, or the test is found and its file names the span file | every changed line |
 | `fixture` | `loadedBy`: one or more `path::name` | each test is found, and some test's file names each span file | every changed line |
 | `moved` | `from`: `path:start-end` in base lines; one ranged span, where it went | the two compared line by line, ignoring spacing; fewer than half matching is a warning | the lines that match, on both sides |
 | `decision-log` | nothing beyond `data/decision-log.json`; one span, the plan | the plan holds one `## Decision Log` line, each entry starts at its `### <id>:` heading inside it, and no two entries overlap | the changed lines of entries a decision adopts |
@@ -226,7 +244,8 @@ read passage on the same file takes its lines from the whole-file span.
 
 **What is left to read.** The build emits `owns`, `covers` and `toRead` on a
 bulk passage, each keyed by path (`{ "meta/plans/….md": ["new:1-2019"] }`),
-and `toRead` is `owns` less `covers`. A claim the build cannot verify is a
+and `toRead` is `owns` less `covers`. A view that reads `owns` takes a bulk
+passage one file at a time through `ReadingFrames.legsOf`. A claim the build cannot verify is a
 warning and covers nothing, so every line it owns is left to read. A bulk
 verdict reads only what its claim covers; lines left to read are read with
 line marks or a file verdict. A chapter of bulk passages alone needs no
@@ -476,6 +495,10 @@ in the plan.
   "findings": { "source": "review-1", "title": "Review-1, re-checked against the code" },
   "tour": { "lede": "One sentence on the arc of the chapters." },
   "pending": ["engine"],                      // optional: chapters still being written; see The reading plan
+  "generated": [{                             // optional: files a tool writes; see Bulk regions
+    "match": "^api/.*\\.txt$", "generator": "cargo public-api",
+    "checkedBy": { "ci": "public-api" }       // or { "test": "path::name" }
+  }],
   "views": ["prune-simulator.js"]             // optional order for views/*.js
 }
 ```
@@ -615,7 +638,7 @@ with no `reads`. Leave out `time`: the page works it out.
                                               // abstraction. "relation" is implements|extends|
                                               // owns|holds|uses, and "uses" when left out
     "where": "path:line",
-    "carriedBy": ["claims-s3"]                // optional: passages that carry it without naming it
+    "carriedBy": ["claims-p5"]                // optional: passages that carry it without naming it
   }],
   "decisions": [{                             // design choices this chapter embodies
     "id": "d-claim-heartbeat", "decision": "≤ 15 words: what was chosen",
@@ -624,7 +647,7 @@ with no `reads`. Leave out `time`: the page works it out.
     "consequences": "md: what it costs, and what it makes easy or hard later",
     "where": "path:line", "adr": "path to an ADR, if one records it",
     "assessment": "sound|questionable|unsound", "note": "md: the reading pass's view, ≤ 2 sentences",
-    "carriedBy": ["claims-s1"],               // optional: passages that carry it without naming it
+    "carriedBy": ["claims-p1"],               // optional: passages that carry it without naming it
     "logged": "D3",                           // optional: the decision-log entry this verifies
     "logCheck": "holds|drifted|not-enforced|not-found",
                                               // with logged: what the code shows at the entry's anchors
@@ -700,11 +723,13 @@ with no `reads`. Leave out `time`: the page works it out.
 standard: three chapter figures (a timeline, a sequence diagram and a tree),
 three abstractions, two decisions with their alternatives and costs, a figure on
 a passage, an anchor on every passage, and a level on each finding check. Each
-of its passages says what it carries, why its code is shaped as it is, what is
-at risk and how to check it, with the lines that matter marked, and none says
-what the code does. Essential passages cover what a reviewer must read to own
-the chapter; ranges of 10–60 lines read best, and the rest of the chapter's
-lines go to supporting and routine passages. A passage may sit on unchanged
+of its essential passages says what it carries, why its code is shaped as it
+is, what is at risk and how to check it, with the lines that matter marked,
+and none says what the code does; a supporting passage, a routine one and a
+tests part that pins an invariant show the lighter weights. Essential
+passages cover what a reviewer must read to own the chapter; ranges of 10–60
+lines read best, and the rest of the chapter's lines go to supporting and
+routine passages. A passage may sit on unchanged
 lines of a changed file when the change cannot be understood without them.
 
 A chapter written before passages holds a `stops` list instead. The build
@@ -1046,6 +1071,10 @@ claims only the lines that survive, at their new places, so:
   button, its key or a bulk verdict: pressing the button of a verdict given
   at an earlier head gives it again rather than taking it back. Adding a
   note does not.
+
+A line the move adds is in no passage, so the build reports it until one
+takes it; `scripts/passages.py --unplaced` proposes candidates for those
+lines alone.
 
 A commit that is still in the pull request needs none of this: its lines are
 traced onto whatever the whole diff now is. A commit's or a commit file's
