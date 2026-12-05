@@ -342,6 +342,7 @@ PAGE_MODEL_SUITES = (
     "profile-review",
     "review-activity",
     "reading-frames",
+    "moved-lines",
 )
 TESTS = Path(__file__).resolve().parent
 
@@ -385,6 +386,7 @@ def test_both_layouts_carry_the_page_models_the_reviewer_works_through(
             "Saving",
             "Rechecks",
             "ReadingFrames",
+            "MovedLines",
         ):
             assert html.index(model) < html.index("window.APP"), model
 

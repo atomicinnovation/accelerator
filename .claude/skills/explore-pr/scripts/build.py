@@ -74,6 +74,7 @@ REVIEW_PACE_MODEL = ASSETS / "review-pace.js"
 REVIEW_ACTIVITY_MODEL = ASSETS / "review-activity.js"
 RECHECKS_MODEL = ASSETS / "rechecks.js"
 READING_FRAMES_MODEL = ASSETS / "reading-frames.js"
+MOVED_LINES_MODEL = ASSETS / "moved-lines.js"
 TITLE_PLACEHOLDER = "__EXPLORE_PR_TITLE__"
 LIBRARIES = {
     "marked": (
@@ -4186,6 +4187,7 @@ def with_page_models(page: str, views: list[str]) -> str:
         SAVING_MODEL,
         RECHECKS_MODEL,
         READING_FRAMES_MODEL,
+        MOVED_LINES_MODEL,
     )
     styles = f"<style>{(KIT / 'lib/diagram.css').read_text()}</style>"
     scripts = "".join(inline_script(model.read_text()) for model in models)
