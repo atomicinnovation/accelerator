@@ -1164,17 +1164,18 @@ const ghLink = (path, start, end, side) => side === 'old'
   : `${GH}/blob/${C.pr.head}/${path}${start ? `#L${start}${end && end !== start ? `-L${end}` : ''}` : ''}`;
 function movedMarks(r) {
   const moved = r.moved;
-  if (!moved) return { cls: '', title: '', marker: '' };
+  if (!moved) return { cls: '', attrs: '', marker: '' };
+  const said = text => ` title="${text}" data-moved="${text}"`;
   const where = at => `${esc(short(at.path))}:${at.line}`;
-  if (moved.to) return { cls: ' moved-away', title: ` title="moved to ${where(moved.to)}"`, marker: '' };
+  if (moved.to) return { cls: ' moved-away', attrs: said(`Moved to ${where(moved.to)}`), marker: '' };
   const source = `<button type="button" class="moved-from" data-open="${esc(moved.from.path)}" data-line="${moved.from.line}" data-side="old" aria-label="Open where this block moved from">↪</button>`;
-  return { cls: ' moved', title: ` title="moved from ${where(moved.from)}"`, marker: moved.first ? source : '' };
+  return { cls: ' moved', attrs: said(`Moved from ${where(moved.from)}`), marker: moved.first ? source : '' };
 }
 function rowHtml(r, focus, attrs = '', extra = '') {
   if (r.gap) return `<tr class="gap"><td colspan="4">⋯</td></tr>`;
   const cls = r.t === 1 ? 'add' : r.t === -1 ? 'del' : 'ctx';
   const moved = movedMarks(r);
-  return `<tr class="${cls}${moved.cls}${focus ? ' focus' : ''}${extra}" data-n="${r.n || ''}" data-o="${r.o || ''}"${attrs}${moved.title}><td class="ln">${r.o || ''}</td><td class="ln">${r.n || ''}</td><td class="mk">${moved.marker || (r.t === 1 ? '+' : r.t === -1 ? '−' : '')}</td><td class="src">${r.html || ''}</td></tr>`;
+  return `<tr class="${cls}${moved.cls}${focus ? ' focus' : ''}${extra}" data-n="${r.n || ''}" data-o="${r.o || ''}"${attrs}${moved.attrs}><td class="ln">${r.o || ''}</td><td class="ln">${r.n || ''}</td><td class="mk">${moved.marker || (r.t === 1 ? '+' : r.t === -1 ? '−' : '')}</td><td class="src">${r.html || ''}</td></tr>`;
 }
 function codeSlice(path, start, end, side = 'new', opts = {}) {
   const head = `<div class="code-head"><span class="path">${esc(short(path))}</span><span class="muted">${side === 'old' ? 'base ' : ''}${start}${end && end !== start ? '–' + end : ''}</span>
@@ -1395,7 +1396,7 @@ function refreshLineMarks(recorded) {
     const hint = !readers.length ? 'Still to read: click its line number to mark it read, or shift-click to mark a range'
       : readers.every(r => r === MARKED) ? 'Read: you marked it; click its line number to unmark it'
       : `Read via ${readers.join(', ')}`;
-    tr.title = [fateText(tr.dataset.fate), origin ? `${tr.dataset.lk.startsWith('new') ? 'Added' : 'Removed'} in ${shortSha(origin)}` : '', hint].filter(Boolean).join(' · ');
+    tr.title = [tr.dataset.moved, fateText(tr.dataset.fate), origin ? `${tr.dataset.lk.startsWith('new') ? 'Added' : 'Removed'} in ${shortSha(origin)}` : '', hint].filter(Boolean).join(' · ');
   });
   $$('tr.blk').forEach(link => link.remove());
   if (!Store.canWrite) return;
@@ -3147,7 +3148,7 @@ function vFiles() {
   if (!selectedFile || !FILE[selectedFile]) selectedFile = (C.files.find(f => f.risk === 'high') || C.files[0]).path;
   revealInNavigator(selectedFile, 'files');
   return `<div class="view-head"><div class="eyebrow">All files</div><h1>Every file, with the review overlaid</h1>
-    <p class="lede">The files sit in a tree by directory: group them another way, sort them, or narrow them by progress, verdict, role, risk, chapter, passage weight or commit; sort them by reading order to follow the tour. The bar beside each file or folder is how much of its change you have read: a passage, ledger row or file you give a verdict counts its lines as read, and in the code an amber edge marks each changed line still to read, and a green edge, a tick and faded text each line already read. Click a line number to mark that line read, shift-click to mark a range, or mark a run of unread lines from the link above it. Press <kbd>?</kbd> for keyboard shortcuts. Each passage of the file sits beside its lines, with its reading number, which opens it in the tour, and its control: a verdict given here is the one the tour shows. Badges mark ledger rows (<span class="gut k-ledger">L</span>) and prior findings (<span class="gut k-finding">F</span>). Long unchanged runs are folded.</p></div>
+    <p class="lede">The files sit in a tree by directory: group them another way, sort them, or narrow them by progress, verdict, role, risk, chapter, passage weight or commit; sort them by reading order to follow the tour. The bar beside each file or folder is how much of its change you have read: a passage, ledger row or file you give a verdict counts its lines as read, and in the code an amber edge marks each changed line still to read, and a green edge, a tick and faded text each line already read. Click a line number to mark that line read, shift-click to mark a range, or mark a run of unread lines from the link above it. Press <kbd>?</kbd> for keyboard shortcuts. Each passage of the file sits beside its lines, with its reading number, which opens it in the tour, and its control: a verdict given here is the one the tour shows. Badges mark ledger rows (<span class="gut k-ledger">L</span>) and prior findings (<span class="gut k-finding">F</span>). Lines moved from elsewhere are tinted, and ↪ opens where they came from. Long unchanged runs are folded.</p></div>
     <div class="files-layout"${navWidthStyle()}>${navigatorHtml('files')}
     <div class="stack" id="file-pane">${filePane(selectedFile)}</div></div>`;
 }
