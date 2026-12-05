@@ -42,7 +42,7 @@ test('changed lines keep their numbers across hunks with limited context', () =>
   ]);
 });
 
-test('a passage claims its lines on its own side, head by default', () => {
+test('a passage without owns claims its range, as content built before owns did', () => {
   assert.deepEqual(claimOf('passage:s1'), { path: 'src/a.rs', side: 'new', start: 2, end: 3, by: { target: 'passage:s1', label: 'Passage 1.1' } });
   assert.deepEqual(claimOf('passage:s2'), { path: 'src/a.rs', side: 'old', start: 2, end: 2, by: { target: 'passage:s2', label: 'Passage 1.2' } });
 });
@@ -452,4 +452,30 @@ test('a verdict on a vanished commit recorded at this head reads its lines as th
 test('a verdict on a vanished commit that recorded no lines reads nothing', () => {
   assert.deepEqual(ReviewCoverage.orphanedCommitClaims({ head: EARLIER }, HEAD, LINEAGE, GONE_BY), []);
   assert.deepEqual(ReviewCoverage.orphanedCommitClaims({ head: EARLIER, claimed: ['new:2-3'] }, HEAD, LINEAGE, GONE_BY), []);
+});
+
+const OWNING = { chapters: [{ id: 'one', passages: [{ id: 'k1', file: 'src/a.rs', start: 2, end: 3, number: '1.4', owns: ['new:2-3', 'old:2'] }] }] };
+const keyedClaim = ReviewCoverage.readingClaimsIn(OWNING)[0];
+
+test('a passage claims the lines it owns, removals included', () => {
+  assert.equal(keyedClaim.path, 'src/a.rs');
+  assert.deepEqual(keysOf(keyedClaim), ['new:2', 'new:3', 'old:2']);
+  assert.deepEqual(keyedClaim.by, { target: 'passage:k1', label: 'Passage 1.4' });
+  assert.deepEqual(ReviewCoverage.fileCoverage('src/a.rs', MODIFIED, [keyedClaim]).unread, [{ side: 'old', start: 4, end: 4 }]);
+});
+
+test('claimedLines of a keyed claim lists its ranges', () => {
+  assert.deepEqual(ReviewCoverage.claimedLines(keyedClaim, MODIFIED), ['new:2-3', 'old:2']);
+});
+
+test('changedSince of a keyed claim counts owned lines rewritten since', () => {
+  const now = { path: 'src/a.rs', keys: new Set(['new:2', 'new:3', 'new:4', 'new:5', 'new:6', 'old:2']), by: { target: 'passage:k1' } };
+  const record = { head: EARLIER, claimed: ['new:2-3', 'old:2'] };
+
+  assert.equal(ReviewCoverage.changedSince(now, record, HEAD, LINEAGE, NOW), 3);
+});
+
+test('coveredElsewhere works for a keyed claim', () => {
+  assert.deepEqual(ReviewCoverage.coveredElsewhere(keyedClaim, recorded('file:src/a.rs'), MODIFIED), ['All files']);
+  assert.deepEqual(ReviewCoverage.coveredElsewhere(keyedClaim, recorded('passage:s1'), MODIFIED), []);
 });

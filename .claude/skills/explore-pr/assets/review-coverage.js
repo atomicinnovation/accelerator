@@ -16,12 +16,16 @@
     return changed;
   }
 
+  function passageClaim(passage, by) {
+    if (!passage.owns) return { path: passage.file, side: passage.side || 'new', start: passage.start, end: passage.end, by };
+    return { path: passage.file, keys: keysOf(passage.owns), by };
+  }
+
   function readingClaimsIn(content) {
     const claims = [];
-    (content.chapters || []).forEach((chapter, i) => (chapter.passages || []).forEach((passage, j) => claims.push({
-      path: passage.file, side: passage.side || 'new', start: passage.start, end: passage.end,
-      by: { target: 'passage:' + passage.id, label: `Passage ${i + 1}.${j + 1}` },
-    })));
+    (content.chapters || []).forEach((chapter, i) => (chapter.passages || []).forEach((passage, j) => claims.push(passageClaim(passage, {
+      target: 'passage:' + passage.id, label: `Passage ${passage.number || `${i + 1}.${j + 1}`}`,
+    }))));
     (content.ledger || []).forEach(row => claims.push({
       path: row.file, side: 'new', start: row.start ?? row.line, end: row.end ?? row.line,
       by: { target: 'ledger:' + row.id, label: row.id },
@@ -65,8 +69,11 @@
     return { changed: changed.length, read, state, unread: unreadRanges(unread), readBy };
   }
 
+  const lineOfKey = key => { const [side, line] = key.split(':'); return { side, line: Number(line) }; };
+
   function linesClaimedBy(claim, fileDiff) {
     if (claim.whole) return changedLinesOf(fileDiff);
+    if (claim.keys) return [...claim.keys].map(lineOfKey);
     const lines = [];
     for (let line = claim.start; line <= claim.end; line++) lines.push({ side: claim.side, line });
     return lines;
@@ -106,6 +113,8 @@
     return numbers;
   }
 
+  const keysOf = lines => new Set(['new', 'old'].flatMap(side => numbersOf(lines, side).map(number => lineKey(side, number))));
+
   function withLinesMarked(lines, side, numbers, marked) {
     const out = [];
     for (const each of ['new', 'old']) {
@@ -124,9 +133,9 @@
   const asLines = (side, numbers) => rangesOf(numbers).map(([start, end]) => spanText(side, start, end));
 
   function claimedLines(claim, fileDiff) {
-    if (!claim.whole) return [spanText(claim.side, claim.start, claim.end)];
-    const changed = changedLinesOf(fileDiff);
-    return ['new', 'old'].flatMap(side => asLines(side, changed.filter(each => each.side === side).map(each => each.line)));
+    if (!claim.whole && !claim.keys) return [spanText(claim.side, claim.start, claim.end)];
+    const lines = linesClaimedBy(claim, fileDiff);
+    return ['new', 'old'].flatMap(side => asLines(side, lines.filter(each => each.side === side).map(each => each.line)));
   }
 
   function nowAt(runs, number) {
@@ -147,8 +156,7 @@
   function standingClaim(claim, record, head, lineage) {
     if (!recordedEarlier(record, head)) return claim;
     const carried = carriedOver(record.claimed, lineageOf(record, lineage, claim.path));
-    const keys = new Set(['new', 'old'].flatMap(side => numbersOf(carried, side).map(number => lineKey(side, number))));
-    return { path: claim.path, keys, by: claim.by };
+    return { path: claim.path, keys: keysOf(carried), by: claim.by };
   }
 
   function changedSince(claim, record, head, lineage, fileDiff) {
@@ -239,8 +247,7 @@
     if (!readLinesRecorded(record.claimed)) return [];
     return record.claimed.map(({ path, lines }) => {
       const standing = recordedEarlier(record, head) ? carriedOver(lines, lineageOf(record, lineage, path)) : lines || [];
-      const keys = new Set(['new', 'old'].flatMap(side => numbersOf(standing, side).map(number => lineKey(side, number))));
-      return { path, keys, by };
+      return { path, keys: keysOf(standing), by };
     }).filter(claim => claim.keys.size);
   }
 
