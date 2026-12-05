@@ -1058,6 +1058,31 @@ ExplorePR.registerFrameExtra({ id: 'definitions', render: definitionsList });
     draws plan 3's "Mark N lines below read" link there.
 - **Not run.** All files has no frames until plan 3's phase 4, so the
   extras could not be checked there.
+- **Post-phase fixes.** The three defects above, each test-first.
+  - **Ranking by the use's shape.** A link's `data-from` is now
+    `<file>:<side>:<qualifier>:<shape>`, and `useSite` returns `shape`
+    (`call`, `type`, `macro` or `""`). `definitionsOf` ranks the kinds a
+    shape asks for first (`function` and `test` for a call, `type`,
+    `trait` and `class` for a type-shaped use, `macro` for `name!(`), then
+    the existing tiers. An upper-case call such as `Clock(` is type-shaped.
+    The fixture's `store(` now peeks to `fn store`. "Names used here" links
+    carry no shape, so they rank by the old tiers alone.
+  - **A declaration's own name is text.** `linkableIn` skips the first
+    occurrence of each name the index declares on that line and side
+    (`impl` blocks aside, so `impl Store` still links `Store`). This holds
+    in code rows and in `usedIn`. Tests that placed a fictional
+    declaration on the line of its use now place it elsewhere.
+  - **No mark link in the tour.** `refreshLineMarks` leaves out rows in
+    `.reading` as well as `.segment`, so unfolding a fold, an elsewhere
+    run, the enclosing block or the whole file in the tour draws no "Mark
+    N lines below read". All files keeps it. The defect also hit elsewhere
+    runs, not only lines in no passage. `CONTEXT_PROBE` gains
+    `tourDrawsNoMarkRun` (it unfolds every tour fold holding changed
+    lines) and `wholeFileDrawsNoMarkRun`; both fold into `context`.
+  - **Checked.** The skill suites, ruff and `mise run check` pass. The
+    smoke reports `ok: true` with `symbols`, `context` and `frames`
+    holding on the fixture deck (7 changed lines unfolded in the tour, no
+    mark link) and on the #258 copy (1,058 unfolded, no mark link).
 
 ---
 
