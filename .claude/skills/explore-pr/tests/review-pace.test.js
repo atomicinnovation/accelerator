@@ -250,15 +250,15 @@ test('a review with nothing recorded says so and names no bulk confirmations', (
   assert.equal(said.activeText, 'nothing recorded yet');
   assert.equal(said.confirmedText, null);
   assert.equal(said.pacedLayers, null);
-  assert.equal(said.plannedLayers, 'Production code and Tests');
+  assert.equal(said.plannedLayers, 'Production code, Tests');
 });
 
-test('the layers still at planning rates are listed as a person would say them', () => {
-  const three = [...layers, { id: 'records', label: 'Records' }];
+test('layers are listed apart by commas alone, since a layer’s label may hold an “and”', () => {
+  const three = [...layers, { id: 'records', label: 'Docs and records' }];
 
   const said = ReviewPace.describe(ReviewPace.profile([record('design:a', 0)], reading), {}, three);
 
-  assert.equal(said.plannedLayers, 'Production code, Tests and Records');
+  assert.equal(said.plannedLayers, 'Production code, Tests, Docs and records');
   assert.equal(said.activeText, '0 min over 1 sitting');
 });
 
