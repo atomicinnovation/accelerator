@@ -2919,6 +2919,12 @@ class CodeSpan:
     def numbers(self) -> range:
         return range(self.start, self.end + 1)
 
+    @classmethod
+    def owned(cls, path: str, span: str) -> CodeSpan:
+        side, _, numbers = span.partition(":")
+        start, _, end = numbers.partition("-")
+        return cls(path, side, int(start), int(end or start))
+
 
 @dataclass(frozen=True)
 class PathReference:
@@ -2968,15 +2974,18 @@ def figures_in(value: object) -> int:
     return 0
 
 
+def code_owned_by(passage: dict) -> list[CodeSpan]:
+    return [
+        CodeSpan.owned(passage["file"], span)
+        for span in passage.get("owns", [])
+    ]
+
+
 def code_read_in(chapter: dict) -> list[CodeSpan]:
     return [
-        CodeSpan(
-            passage["file"],
-            passage.get("side", "new"),
-            passage["start"],
-            passage["end"],
-        )
+        span
         for passage in chapter.get("passages", [])
+        for span in code_owned_by(passage)
     ]
 
 
@@ -2993,6 +3002,11 @@ class PathReading:
         self.files = {file["path"]: file for file in model["files"]}
         self.chapters = {
             chapter["id"]: chapter for chapter in model["chapters"]
+        }
+        self.passages = {
+            passage["id"]: passage
+            for chapter in model["chapters"]
+            for passage in chapter.get("passages", [])
         }
         self.layer_ids = [layer["id"] for layer in model["layers"]]
         self.covered = self.lines_in_chapters()
@@ -3046,10 +3060,37 @@ def chapter_figures(_: PathReading, chapter: dict) -> PathSize:
     )
 
 
+def passage_size(reading: PathReading, passage: dict) -> PathSize:
+    prose = PathSize(words=words_in(passage), figures=figures_in(passage))
+    return prose + reading.lines_of(code_owned_by(passage))
+
+
+def chapter_tests(reading: PathReading, chapter: dict) -> PathSize:
+    return sum(
+        (
+            passage_size(reading, passage)
+            for passage in chapter.get("passages", [])
+            if passage.get("part") == TESTS_PART
+        ),
+        PathSize(),
+    )
+
+
 CHAPTER_PARTS: dict[str, Callable[[PathReading, dict], PathSize]] = {
     "": whole_chapter,
     "figures": chapter_figures,
+    "tests": chapter_tests,
 }
+
+
+def passage_read(
+    reading: PathReading, reference: PathReference
+) -> PathSize | str:
+    passage = reading.passages.get(reference.ident)
+    if passage is None:
+        named = reference.ident or "named"
+        return f"no passage {named}; give one as passage:<id>"
+    return passage_size(reading, passage)
 
 
 def chapter_read(
@@ -3173,6 +3214,7 @@ def whole_only(size_of: Callable[[PathReading], PathSize]) -> PathReader:
 PATH_READS: dict[str, PathReader] = {
     "design": whole_only(design_size),
     "chapter": chapter_read,
+    "passage": passage_read,
     "decisions": whole_only(decisions_size),
     "invariants": whole_only(invariants_size),
     "findings": whole_only(findings_size),
