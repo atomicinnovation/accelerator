@@ -144,6 +144,73 @@ def test_reading_a_layer_sizes_its_changed_lines_that_no_chapter_covers(
     assert size["lines"] == [{"layer": "tests", "risk": "low", "n": 3}]
 
 
+REWRITTEN_TEST = {
+    "status": "modified",
+    "add": 1,
+    "del": 2,
+    "hunks": [
+        {"o": 1, "n": 1, "l": [" keep", "-gone 1", "-gone 2", "+new", " keep"]}
+    ],
+}
+TESTS_PART = [
+    {"id": "b-p1", "file": "src/a.rs", "start": 5, "end": 6},
+    {
+        "id": "b-p2",
+        "file": "tests/b_test.rs",
+        "start": 1,
+        "end": 3,
+        "weight": "supporting",
+        "note": "Checks it twice.",
+        "pins": ["i-once"],
+    },
+]
+
+
+def with_tests_part(tmp_path, reads):
+    root = workspace(tmp_path, [{"title": "P", "body": "b", "reads": reads}])
+    diff = dict(DIFF, **{"tests/b_test.rs": REWRITTEN_TEST})
+    (root / "data/diff.json").write_text(json.dumps(diff))
+    chapter = dict(CHAPTER_B, passages=TESTS_PART)
+    (root / "content/chapter-b.json").write_text(json.dumps(chapter))
+    return root
+
+
+def test_a_path_may_read_one_passage(tmp_path, script):
+    size = size_of(tmp_path, script, ["passage:a-p1"])
+
+    assert size == {
+        "words": 2 + 3,
+        "figures": 0,
+        "minutes": 0,
+        "lines": [{"layer": "prod", "risk": "high", "n": 4}],
+    }
+
+
+def test_a_path_may_read_a_chapters_tests_part(tmp_path, script):
+    model, _ = script("build").assemble(
+        with_tests_part(tmp_path, ["chapter:b:tests"])
+    )
+
+    assert model["overview"]["paths"][0]["size"] == {
+        "words": 3,
+        "figures": 0,
+        "minutes": 0,
+        "lines": [{"layer": "tests", "risk": "skim", "n": 3}],
+    }
+
+
+def test_reading_a_layer_leaves_out_the_removed_lines_a_passage_owns(
+    tmp_path, script
+):
+    model, _ = script("build").assemble(
+        with_tests_part(tmp_path, ["layer:tests"])
+    )
+
+    assert model["overview"]["paths"][0]["size"]["lines"] == [
+        {"layer": "tests", "risk": "low", "n": 5}
+    ]
+
+
 def test_the_designs_code_excerpts_are_lines_it_reads(tmp_path, script):
     excerpt = {
         "kind": "code",
@@ -221,6 +288,7 @@ def test_a_path_that_reads_something_nothing_declares_is_a_warning(
         "chapter:missing",
         "chapter:a:missing",
         "layer:missing",
+        "passage:missing",
         {"ref": "view:missing", "minutes": 5},
         "mystery",
         "design:part",
@@ -230,7 +298,7 @@ def test_a_path_that_reads_something_nothing_declares_is_a_warning(
     )
 
     named = ["chapter:missing", "chapter:a:missing", "layer:missing"]
-    named += ["view:missing", "mystery", "design:part"]
+    named += ["passage:missing", "view:missing", "mystery", "design:part"]
     assert len(warnings) == len(named)
     for ref, warning in zip(named, warnings, strict=True):
         assert warning.startswith(f'overview: path "Odd" reads {ref}: ')

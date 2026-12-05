@@ -526,9 +526,12 @@ reference are:
 - `design`: the article.
 - `chapter:<id>`: a chapter whole.
 - `chapter:<id>:figures`: its figures and opening prose alone.
+- `chapter:<id>:tests`: its tests part, each passage's prose and the lines
+  it owns.
+- `passage:<id>`: one passage, its prose and the lines it owns.
 - `decisions`, `invariants`, `findings`, `ledger`, `readiness`: those
   catalogues.
-- `layer:<id>`: the changed lines of a layer that no chapter covers.
+- `layer:<id>`: the changed lines of a layer that no passage owns.
 - `view:<id>`: a custom view, with the `minutes` it takes, since a view has
   no words or lines to count.
 
