@@ -54,7 +54,9 @@
 // there, records the lines it owns, and reads its removed rows in All files.
 // Each chapter reads as frames of whole files: every changed row of a frame's
 // file is drawn once in a passage's segment beside its margin note, or folded,
-// and a fold of lines read elsewhere names the passage that owns them. j and k
+// and a fold of lines read elsewhere names the passage that owns them.
+// Unfolding changed lines in the tour, or the whole file, draws no "Mark N
+// lines below read" link there; All files keeps it. j and k
 // step between passages, bringing each below the top bar; r reads one and
 // moves on, and All files shows its lines read; R reads a run of routine
 // passages, drawn as one block with one "Read all", in one gesture; unfolding
@@ -1869,6 +1871,18 @@ const CONTEXT_PROBE = `(async () => {
       }
     }
   }
+  if (api.store.canWrite) {
+    for (const chapter of api.content.chapters) {
+      location.hash = 'tour-' + chapter.id; await settle(700);
+      const holdsChangedLines = button => button.closest('tr.gap').dataset.elsewhere || /changed in no passage/.test(button.textContent);
+      const folded = [...document.querySelectorAll('#main .reading .interlude [data-unfold]')].filter(holdsChangedLines);
+      if (!folded.length) continue;
+      folded.forEach(button => button.click()); await settle();
+      result.changedLinesUnfoldedInTour = document.querySelectorAll('#main .reading .interlude tr.unread[data-lk]').length;
+      result.tourDrawsNoMarkRun = !document.querySelector('#main .reading [data-mark-run]');
+      break;
+    }
+  }
   if (!offer) return result;
   const { passage, block } = offer, key = sideKey(passage);
   location.hash = 'tour-' + offer.chapter; await settle(700);
@@ -1899,6 +1913,7 @@ const CONTEXT_PROBE = `(async () => {
   if (whole) {
     whole.click(); await settle();
     result.wholeFileUnfolds = !frame.querySelector('tr.gap') && /Fold to passages/.test(whole.textContent);
+    result.wholeFileDrawsNoMarkRun = !frame.querySelector('[data-mark-run]');
     whole.click(); await settle();
     const refolded = frameOn(passage.file, passage.id);
     result.foldsBack = !!refolded && refolded.querySelectorAll('tr.gap').length === folds && /Whole file/.test(refolded.querySelector('[data-extra="whole-file"] button').textContent);
@@ -2229,7 +2244,7 @@ async function main() {
     && ['lineNumberMarks', 'selectingOpensNothing'].every(check => symbols[check] !== false)
     && ['inlineInRow', 'codeKeepsItsLook', 'noSidewaysScroll', 'closesWithItsRow'].every(check => symbolsPhone[check] === true));
   const context = report.context || {};
-  const contextHolds = !!context.skipped || (context.absentWhenShown !== false && ['offered', 'blockShown', 'nothingElseUnfolds', 'outlined', 'scrolledBelowBar', 'wholeFileUnfolds', 'foldsBack', 'namesListed', 'tabReachesNames', 'namePeeks'].every(check => context[check] === true) && context.claimsOnlyItsLines !== false);
+  const contextHolds = !!context.skipped || (context.absentWhenShown !== false && ['offered', 'blockShown', 'nothingElseUnfolds', 'outlined', 'scrolledBelowBar', 'wholeFileUnfolds', 'foldsBack', 'namesListed', 'tabReachesNames', 'namePeeks'].every(check => context[check] === true) && ['claimsOnlyItsLines', 'tourDrawsNoMarkRun', 'wholeFileDrawsNoMarkRun'].every(check => context[check] !== false));
   report.ok = contextHolds && symbolsHold && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));

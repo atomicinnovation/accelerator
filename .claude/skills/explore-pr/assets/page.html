@@ -1412,7 +1412,7 @@ function refreshLineMarks(recorded) {
   });
   $$('tr.blk').forEach(link => link.remove());
   if (!Store.canWrite) return;
-  $$('tr.unread[data-lk]').filter(tr => !tr.closest('.reading .segment')).filter(startsUnreadRun).forEach(first => first.insertAdjacentHTML('beforebegin', unreadRunLink(unreadRunFrom(first).length)));
+  $$('tr.unread[data-lk]').filter(tr => !tr.closest('.reading')).filter(startsUnreadRun).forEach(first => first.insertAdjacentHTML('beforebegin', unreadRunLink(unreadRunFrom(first).length)));
 }
 function markRows(rows, marked) {
   const byPath = claimsByPath(recordedClaims());
