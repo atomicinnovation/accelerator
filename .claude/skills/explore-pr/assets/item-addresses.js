@@ -16,7 +16,10 @@
 
   const to = (view, item) => (item ? view + ITEM_SEPARATOR + encodeURIComponent(item) : view);
 
-  const ItemAddresses = { parse, to };
+  const RETIRED_ITEM = /^stop-/;
+  const current = item => String(item).replace(RETIRED_ITEM, 'passage-');
+
+  const ItemAddresses = { parse, to, current };
   if (typeof module === 'object' && module.exports) module.exports = ItemAddresses;
   else root.ItemAddresses = ItemAddresses;
 })(typeof window !== 'undefined' ? window : globalThis);

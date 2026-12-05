@@ -1,6 +1,8 @@
 (function (root) {
   'use strict';
 
+  const VerdictMarks = typeof module === 'object' && module.exports ? require('./verdict-marks.js') : root.VerdictMarks;
+
   const BOOKKEEPING = new Set(['target', 'kind', 'status', 'note', 'head', 'claimed', 'updatedAt']);
   const metaOf = record => Object.fromEntries(Object.entries(record).filter(([key]) => !BOOKKEEPING.has(key)));
 
@@ -11,7 +13,7 @@
       .map(([from, to]) => [byTarget.get(from), to])
       .filter(([record]) => record.status || record.note)
       .map(([record, to]) => ({
-        target: to, kind: record.kind || 'finding', status: record.status || '', note: record.note || '',
+        target: to, kind: VerdictMarks.kindRecordedUnder(to) || record.kind || 'finding', status: record.status || '', note: record.note || '',
         head: record.head, claimed: record.claimed, meta: metaOf(record),
       }));
   }

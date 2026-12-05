@@ -36,10 +36,13 @@ function planningRateOf(files) {
 const byLongest = totals => Object.fromEntries(Object.entries(totals)
   .sort(([a, aMs], [b, bMs]) => bMs - aMs || (a < b ? -1 : 1)));
 
+const passagesIn = chapter => chapter.passages || chapter.stops || [];
+const namesPassage = (item, passage) => [`passage:${passage.id}`, `stop:${passage.id}`].includes(item);
+
 function labelIn(content, item) {
-  const stop = (content.chapters || []).flatMap(chapter => chapter.stops || []).find(each => `stop:${each.id}` === item);
+  const passage = (content.chapters || []).flatMap(passagesIn).find(each => namesPassage(item, each));
   const chapter = (content.chapters || []).find(each => `chapter:${each.id}` === item);
-  return (stop && stop.title) || (chapter && chapter.title) || null;
+  return (passage && passage.title) || (chapter && chapter.title) || null;
 }
 
 function activitySittings(sittings, spans) {

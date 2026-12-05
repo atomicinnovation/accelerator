@@ -8,7 +8,7 @@ const LONGEST_ID = 200;
 const deepPath = 'cli/research-cli/tests/fixtures/legacy-arxiv-queue/'.repeat(4) + 'README.md';
 
 test('a record is kept under its target, with every character the store would misread escaped', () => {
-  assert.equal(Saving.idFor('stop:pacing-s1'), 'stop:pacing-s1');
+  assert.equal(Saving.idFor('passage:pacing-s1'), 'passage:pacing-s1');
   assert.equal(Saving.idFor('file:cli/a b.rs'), 'file:cli~2fa~20b.rs');
 });
 

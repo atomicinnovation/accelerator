@@ -12,7 +12,7 @@ test('what the reviewer raised is every concern, question or issue, and every no
   assert.equal(Rechecks.raised(record('finding:R1-02', 'finding', 'block')), true);
   assert.equal(Rechecks.raised(record('design:d1', 'design', 'question')), true);
   assert.equal(Rechecks.raised(record('file:a.rs', 'file', 'issue')), true);
-  assert.equal(Rechecks.raised(record('stop:s1', 'stop', 'ok', { note: 'Check the bound.' })), true);
+  assert.equal(Rechecks.raised(record('passage:s1', 'passage', 'ok', { note: 'Check the bound.' })), true);
 });
 
 test('agreement, a follow-up, a rejection and the overall verdict raise nothing to re-check', () => {
@@ -28,7 +28,7 @@ const RECORDS = [
   record('finding:R1-02', 'finding', 'block'),
   record('design:d1', 'design', 'question'),
   record('file:a.rs', 'file', 'issue'),
-  record('stop:s9', 'stop', 'issue', { head: NOW }),
+  record('passage:s9', 'passage', 'issue', { head: NOW }),
   record('design:d2', 'design', 'agree'),
 ];
 const RECHECKS = [
@@ -52,7 +52,7 @@ test('what was raised before the pull request moved is sorted by what its re-che
 });
 
 test('what was raised since the pull request last moved is not yet due a re-check', () => {
-  assert.ok(!Object.values(Rechecks.summary(RECORDS, RECHECKS, NOW)).flat().includes('stop:s9'));
+  assert.ok(!Object.values(Rechecks.summary(RECORDS, RECHECKS, NOW)).flat().includes('passage:s9'));
 });
 
 test('with nothing raised there is nothing to summarise', () => {

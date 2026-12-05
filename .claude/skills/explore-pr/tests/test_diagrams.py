@@ -157,7 +157,7 @@ def test_a_diagram_inside_a_comparison_or_on_a_stop_is_laid_out(
 
     assert warnings == []
     assert first_figure(model)["after"]["scene"]["nodes"]
-    assert model["chapters"][0]["stops"][0]["figure"]["scene"]["nodes"]
+    assert model["chapters"][0]["passages"][0]["figure"]["scene"]["nodes"]
 
 
 def test_a_link_inside_a_diagram_is_checked_like_any_citation(tmp_path, script):

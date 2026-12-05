@@ -11,7 +11,7 @@ const FULL = {
     id: 'claims',
     domain: [{ term: 'claim', meaning: 'a hold' }],
     invariants: [{ id: 'claims-i1', text: 'Holds.' }],
-    stops: [],
+    passages: [],
   }],
   commits: [{ sha: 'abc' }],
   findings: [{ id: 'R1-01' }],

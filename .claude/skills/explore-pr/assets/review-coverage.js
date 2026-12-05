@@ -18,9 +18,9 @@
 
   function readingClaimsIn(content) {
     const claims = [];
-    (content.chapters || []).forEach((chapter, i) => (chapter.stops || []).forEach((stop, j) => claims.push({
-      path: stop.file, side: stop.side || 'new', start: stop.start, end: stop.end,
-      by: { target: 'stop:' + stop.id, label: `Stop ${i + 1}.${j + 1}` },
+    (content.chapters || []).forEach((chapter, i) => (chapter.passages || []).forEach((passage, j) => claims.push({
+      path: passage.file, side: passage.side || 'new', start: passage.start, end: passage.end,
+      by: { target: 'passage:' + passage.id, label: `Passage ${i + 1}.${j + 1}` },
     })));
     (content.ledger || []).forEach(row => claims.push({
       path: row.file, side: 'new', start: row.start ?? row.line, end: row.end ?? row.line,

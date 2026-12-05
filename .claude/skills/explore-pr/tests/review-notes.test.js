@@ -8,13 +8,13 @@ const KINDS = {
   decision: { opts: [['approve', 'Approve'], ['request-changes', 'Request changes']] },
   design: { opts: [['agree', 'Agree'], ['question', 'Question'], ['disagree', 'Disagree']] },
   finding: { opts: [['block', 'Block merge'], ['fix-now', 'Fix in PR'], ['reject', 'Reject']] },
-  stop: { opts: [['ok', 'Read'], ['issue', 'Issue']] },
+  passage: { opts: [['ok', 'Read'], ['issue', 'Issue']] },
 };
 const HEAD = 'c0ffee0000';
 const RECORDS = [
   { target: 'decision', kind: 'decision', status: 'approve', note: 'Ship it.', head: HEAD },
   { target: 'notes:general', kind: 'notes', note: 'Ask about the lock.\nAnd the clock.', label: 'General notes' },
-  { target: 'stop:claims-s1', kind: 'stop', status: 'ok', label: 'Claims 1.1', where: 'src/claims.rs:1-3', head: HEAD },
+  { target: 'passage:claims-s1', kind: 'passage', status: 'ok', label: 'Claims 1.1', where: 'src/claims.rs:1-3', head: HEAD },
   { target: 'design:d-root', kind: 'design', status: 'disagree', note: 'Two roots.', label: 'Design decision: One root', head: HEAD },
   { target: 'finding:R1-01', kind: 'finding', status: 'fix-now', label: 'R1-01', head: 'beef000000' },
   { target: 'sim:run-3', kind: 'sim', status: 'odd', label: 'Simulator run 3' },
@@ -54,7 +54,7 @@ test('every entry but the general notes is one item in the Markdown', () => {
 });
 
 test('sections keep their order, with Other after the known ones and the lines read last', () => {
-  assert.deepEqual(sections(), ['General notes', 'Design decisions', 'Findings', 'Tour stops', 'Other', 'Lines read']);
+  assert.deepEqual(sections(), ['General notes', 'Design decisions', 'Findings', 'Passages', 'Other', 'Lines read']);
 });
 
 test('an item says its verdict, its label, where it is and its note', () => {
@@ -80,11 +80,11 @@ test('the verdict, line marks and empty records are not entries', () => {
 });
 
 test('an entry keeps what its control needs to be drawn again', () => {
-  const stop = entries.find(entry => entry.target === 'stop:claims-s1');
+  const passage = entries.find(entry => entry.target === 'passage:claims-s1');
 
   assert.deepEqual(
-    { kind: stop.kind, label: stop.label, where: stop.where, section: stop.section },
-    { kind: 'stop', label: 'Claims 1.1', where: 'src/claims.rs:1-3', section: 'Tour stops' },
+    { kind: passage.kind, label: passage.label, where: passage.where, section: passage.section },
+    { kind: 'passage', label: 'Claims 1.1', where: 'src/claims.rs:1-3', section: 'Passages' },
   );
 });
 

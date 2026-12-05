@@ -11,8 +11,8 @@ layout a static host or a claude.ai artifact serves instead: `index.html`,
 `content.json`, `diff.json` and, when the workspace has them,
 `commits.json`, with the libraries loaded from their CDNs. `--page`
 replaces the bundled page shell with a workspace copy. `--reanchor` first
-moves every stop and ledger row whose anchor now sits on one other line of
-its file, rewriting the content files that hold them.
+moves every passage and ledger row whose anchor now sits on one other line
+of its file, rewriting the content files that hold them.
 """
 
 import argparse
@@ -54,7 +54,7 @@ KIT_FONT_FAMILIES = {
 }
 COVERAGE_MODEL = ASSETS / "review-coverage.js"
 PROSE_REFERENCES_MODEL = ASSETS / "prose-references.js"
-STOP_EVIDENCE_MODEL = ASSETS / "stop-evidence.js"
+PASSAGE_EVIDENCE_MODEL = ASSETS / "passage-evidence.js"
 REVIEW_SECTIONS_MODEL = ASSETS / "review-sections.js"
 CATALOGUE_MODEL = ASSETS / "catalogue.js"
 REVIEW_NOTES_MODEL = ASSETS / "review-notes.js"
@@ -65,7 +65,7 @@ BULK_VERDICTS_MODEL = ASSETS / "bulk-verdicts.js"
 REVIEW_KEYS_MODEL = ASSETS / "review-keys.js"
 ITEM_ADDRESSES_MODEL = ASSETS / "item-addresses.js"
 VERDICT_MARKS_MODEL = ASSETS / "verdict-marks.js"
-STOP_TERMS_MODEL = ASSETS / "stop-terms.js"
+PASSAGE_TERMS_MODEL = ASSETS / "passage-terms.js"
 PEEK_PLACEMENT_MODEL = ASSETS / "peek-placement.js"
 SAVING_MODEL = ASSETS / "saving.js"
 REVIEW_PACE_MODEL = ASSETS / "review-pace.js"
@@ -155,7 +155,8 @@ def read_content(path: Path, kind: type, faults: list[str]) -> object | None:
 
 
 REQUIRED = {
-    "stop": {"id": str, "file": str, "start": int, "end": int},
+    "passage": {"id": str},
+    "read passage": {"id": str, "file": str, "start": int, "end": int},
     "ledger row": {"id": str, "file": str, "line": int},
     "file summary": {"path": str},
     "finding": {"id": str},
@@ -171,9 +172,9 @@ REQUIRED = {
     "code block": {"file": str, "start": int, "end": int, "anchor": str},
     "aside block": {"refs": list},
 }
-STOP_PARTS = (("checks", "check"), ("focus", "focus"))
+PASSAGE_PARTS = (("checks", "check"), ("focus", "focus"))
 OPTIONAL = {
-    "stop": {"anchorLine": int, "figure": dict},
+    "passage": {"start": int, "end": int, "anchorLine": int, "figure": dict},
     "ledger row": {"start": int, "end": int},
     "code block": {"anchorLine": int},
 }
@@ -194,6 +195,7 @@ OBJECT_LISTS = {
         "invariants",
         "risks",
         "stops",
+        "passages",
         "tests",
         "findingChecks",
         "observations",
@@ -288,25 +290,61 @@ def well_formed_chapter(chapter: dict, faults: list[str]) -> dict:
     where = f"chapter {chapter['id']}"
     with_lists_of_objects(chapter, "chapter", where, faults)
     for field, kind in (
-        ("stops", "stop"),
         ("findingChecks", "finding check"),
         ("observations", "observation"),
     ):
         if field in chapter:
             chapter[field] = well_formed(kind, chapter[field], where, faults)
-    for stop in chapter.get("stops", []):
-        well_formed_stop_parts(stop, faults)
+    chapter["passages"] = passages_of(chapter, faults)
+    chapter.pop("stops", None)
+    for passage in chapter["passages"]:
+        well_formed_passage_parts(passage, faults)
     return chapter
 
 
-def well_formed_stop_parts(stop: dict, faults: list[str]) -> None:
-    where = f"stop {stop['id']}"
-    for field, kind in STOP_PARTS:
-        if field in stop:
+ESSENTIAL = "essential"
+
+
+def written_passages(chapter: dict) -> list:
+    return chapter.get("passages", chapter.get("stops", []))
+
+
+def passages_of(chapter: dict, faults: list[str]) -> list[dict]:
+    """Return a chapter's passages, reading a list of stops as essential."""
+    where = f"chapter {chapter['id']}"
+    if "stops" in chapter and "passages" in chapter:
+        faults.append(f"{where}: write its stops as passages; stops left out")
+    passages = well_formed("passage", written_passages(chapter), where, faults)
+    return [
+        {"weight": ESSENTIAL, **passage}
+        for passage in passages
+        if names_its_lines(passage, where, faults)
+    ]
+
+
+def names_its_lines(passage: dict, where: str, faults: list[str]) -> bool:
+    problem = shape_problem("read passage", passage)
+    if problem:
+        faults.append(f"{where}: passage {passage['id']} {problem}; left out")
+    return not problem
+
+
+def essential_passages(chapter: dict) -> list[dict]:
+    return [
+        passage
+        for passage in chapter.get("passages", [])
+        if passage.get("weight", ESSENTIAL) == ESSENTIAL
+    ]
+
+
+def well_formed_passage_parts(passage: dict, faults: list[str]) -> None:
+    where = f"passage {passage['id']}"
+    for field, kind in PASSAGE_PARTS:
+        if field in passage:
             entries = entries_with(
-                None, stop[field], f"{where}: {field}", faults
+                None, passage[field], f"{where}: {field}", faults
             )
-            stop[field] = well_formed(kind, entries, where, faults)
+            passage[field] = well_formed(kind, entries, where, faults)
 
 
 def usable_block(
@@ -500,6 +538,14 @@ def held(content: Path, name: str, kind: str, faults: list[str]) -> dict:
 
 
 RECHECK_OUTCOMES = ("addressed", "partly", "open")
+STOP_TARGET, PASSAGE_TARGET = "stop:", "passage:"
+
+
+def naming_its_passage(recheck: dict) -> dict:
+    target = recheck["target"]
+    if not target.startswith(STOP_TARGET):
+        return recheck
+    return {**recheck, "target": PASSAGE_TARGET + target[len(STOP_TARGET) :]}
 
 
 def rechecks_in(content: Path, faults: list[str]) -> list[dict]:
@@ -508,7 +554,7 @@ def rechecks_in(content: Path, faults: list[str]) -> list[dict]:
     outcomes = ", ".join(RECHECK_OUTCOMES)
     for recheck in listed(content, "rechecks", "re-check", faults):
         if recheck["outcome"] in RECHECK_OUTCOMES:
-            kept.append(recheck)
+            kept.append(naming_its_passage(recheck))
             continue
         faults.append(
             f"rechecks.json: re-check of {recheck['target']} has outcome "
@@ -583,7 +629,10 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
     )
     model["findings"] = registered["findings"]
     model["findingAliases"] = registered["aliases"]
-    model["targetRenames"] = registered["renames"]
+    model["targetRenames"] = {
+        **registered["renames"],
+        **stop_renames(model["chapters"]),
+    }
     faults += registered["warnings"]
     model["keyAbstractions"] = key_abstractions(
         model["design"], model["chapters"]
@@ -766,6 +815,14 @@ def overlap_warnings(findings: list[dict], aliases: dict[str, str]) -> list:
                     "extends or distinctFrom"
                 )
     return warnings
+
+
+def stop_renames(chapters: list[dict]) -> dict[str, str]:
+    return {
+        STOP_TARGET + passage["id"]: PASSAGE_TARGET + passage["id"]
+        for chapter in chapters
+        for passage in chapter["passages"]
+    }
 
 
 def findings_register(
@@ -981,18 +1038,18 @@ def kit_warnings(model: dict) -> list[str]:
     return warnings
 
 
-def stop_warnings(chapter: dict, diff: dict) -> list[str]:
+def passage_warnings(chapter: dict, diff: dict) -> list[str]:
     warnings = []
-    for stop in chapter.get("stops", []):
-        side = stop.get("side", "new")
-        if stop["file"] not in diff:
-            warnings.append(f"stop {stop['id']}: {stop['file']} not in diff")
+    for passage in chapter.get("passages", []):
+        name, path = f"passage {passage['id']}", passage["file"]
+        if path not in diff:
+            warnings.append(f"{name}: {path} not in diff")
             continue
-        last = last_line(diff[stop["file"]], side)
-        if not 1 <= stop["start"] <= stop["end"] <= last:
+        last = last_line(diff[path], passage.get("side", "new"))
+        if not 1 <= passage["start"] <= passage["end"] <= last:
             warnings.append(
-                f"stop {stop['id']}: lines {stop['start']}-{stop['end']} "
-                f"outside 1-{last} of {stop['file']}"
+                f"{name}: lines {passage['start']}-{passage['end']} "
+                f"outside 1-{last} of {path}"
             )
     return warnings
 
@@ -1040,11 +1097,11 @@ def lines_holding(anchor: str, lines: dict[int, str]) -> list[int]:
     ]
 
 
-def stop_anchorage(stop: dict) -> dict:
+def passage_anchorage(passage: dict) -> dict:
     return {
-        "name": f"stop {stop['id']}",
-        "side": stop.get("side", "new"),
-        "line": stop.get("anchorLine", stop["start"]),
+        "name": f"passage {passage['id']}",
+        "side": passage.get("side", "new"),
+        "line": passage.get("anchorLine", passage["start"]),
         "moves": ("start", "end", "anchorLine"),
         "span": ("start", "end"),
     }
@@ -1074,8 +1131,8 @@ def anchored_items(
     chapters: list[dict], ledger: list[dict], design: dict | None = None
 ) -> Iterator:
     for chapter in chapters:
-        for stop in chapter.get("stops", []):
-            yield stop, stop_anchorage(stop)
+        for passage in written_passages(chapter):
+            yield passage, passage_anchorage(passage)
     for row in ledger:
         yield row, ledger_anchorage(row)
     for name, block in excerpts(design or {}):
@@ -1133,7 +1190,7 @@ def anchor_problem(item: dict, anchorage: dict, diff: dict) -> str | None:
 
 
 def anchor_warnings(model: dict, diff: dict) -> list[str]:
-    """Return a warning for every stop, row and excerpt its code has left."""
+    """Return a warning for every passage, row and excerpt its code has left."""
     problems = [
         (anchorage["name"], anchor_problem(item, anchorage, diff))
         for item, anchorage in anchored_items(
@@ -1173,7 +1230,7 @@ def moved_with_its_anchor(
 
 
 def reanchor(workspace: Path) -> list[str]:
-    """Move every stop, ledger row and excerpt whose anchor has one new home."""
+    """Move each passage, row and excerpt whose anchor has one new home."""
     diff = load_json(workspace / "data/diff.json", {})
     content = workspace / "content"
     report = []
@@ -1381,7 +1438,7 @@ def finding_references(model: dict) -> list[tuple[str, str]]:
         references += [
             (where, c["id"]) for c in chapter.get("findingChecks", [])
         ]
-        for item in chapter.get("stops", []) + chapter.get("risks", []):
+        for item in chapter.get("passages", []) + chapter.get("risks", []):
             ids = item.get("findings", []) + item.get("refs", [])
             references += [(where, ref) for ref in ids]
     for row in model["ledger"]:
@@ -1414,9 +1471,9 @@ def placed_figures(model: dict) -> list[tuple[str, dict]]:
         where = f"chapter {chapter['id']}"
         placed += [(where, f) for f in chapter.get("figures", [])]
         placed += [
-            (f"stop {stop['id']}", stop["figure"])
-            for stop in chapter.get("stops", [])
-            if stop.get("figure")
+            (f"passage {passage['id']}", passage["figure"])
+            for passage in chapter.get("passages", [])
+            if passage.get("figure")
         ]
     return placed
 
@@ -1578,10 +1635,10 @@ def design_warnings(model: dict) -> list[str]:
         if not any(chapter.get(key) for key in DESIGN_KEYS)
     ]
     warnings += [
-        f"stop {stop['id']}: no fit; say what role it plays in the design"
+        f"passage {passage['id']}: no fit; say what role it plays in the design"
         for chapter in model["chapters"]
-        for stop in chapter.get("stops", [])
-        if not stop.get("fit")
+        for passage in essential_passages(chapter)
+        if not passage.get("fit")
     ]
     known = {
         abstraction_name(entry["item"]) for entry in model["keyAbstractions"]
@@ -1603,7 +1660,7 @@ def design_warnings(model: dict) -> list[str]:
 
 
 EVIDENCED_KEYS = (*DESIGN_KEYS, "invariants", "risks")
-RETIRED_STOP_FIELDS = {
+RETIRED_ESSENTIAL_FIELDS = {
     "note": "say why in why and what could go wrong in risk",
     "check": "ask each question in checks",
 }
@@ -1634,8 +1691,10 @@ MUST_BE_CARRIED = (
 )
 
 
-def stop_ids(chapters: list[dict]) -> set[str]:
-    return {stop["id"] for c in chapters for stop in c.get("stops", [])}
+def passage_ids(chapters: list[dict]) -> set[str]:
+    return {
+        p["id"] for chapter in chapters for p in chapter.get("passages", [])
+    }
 
 
 def evidenced_items(model: dict) -> Iterator[tuple[str, str, dict]]:
@@ -1650,68 +1709,69 @@ def evidenced_items(model: dict) -> Iterator[tuple[str, str, dict]]:
 
 
 def carried_ids(model: dict) -> set[str]:
-    """Return what a stop carries, or what names a stop that carries it."""
-    stops = stop_ids(model["chapters"])
+    """Return what a passage carries, or what names a passage carrying it."""
+    passages = passage_ids(model["chapters"])
     carried = {
         carried
         for chapter in model["chapters"]
-        for stop in chapter.get("stops", [])
-        for carried in stop.get("carries", [])
+        for passage in chapter.get("passages", [])
+        for carried in passage.get("carries", [])
     }
     return carried | {
         item["id"]
         for _, _, item in evidenced_items(model)
-        if item.get("id") and stops.intersection(item.get("carriedBy", []))
+        if item.get("id") and passages.intersection(item.get("carriedBy", []))
     }
 
 
 def unknown_carriers(model: dict) -> list[str]:
-    stops = stop_ids(model["chapters"])
+    passages = passage_ids(model["chapters"])
     return [
         f"{where}: {kind} {item.get('id', '?')}: carriedBy names unknown "
-        f"stop {named}"
+        f"passage {named}"
         for where, kind, item in evidenced_items(model)
         for named in item.get("carriedBy", [])
-        if named not in stops
+        if named not in passages
     ]
 
 
 def uncarried(holder: dict, carried: set[str]) -> list[str]:
     return [
-        f"{EVIDENCED_KINDS[key]} {item['id']}: no stop carries it; {instead}"
+        f"{EVIDENCED_KINDS[key]} {item['id']}: no passage carries it; {instead}"
         for key, instead in MUST_BE_CARRIED
         for item in holder.get(key, [])
         if item.get("id") and item["id"] not in carried
     ]
 
 
-def own_lines(stop: dict, diff: dict) -> str:
-    lines = side_lines(diff.get(stop["file"], {}), stop.get("side", "new"))
+def own_lines(passage: dict, diff: dict) -> str:
+    side = passage.get("side", "new")
+    lines = side_lines(diff.get(passage["file"], {}), side)
     return "\n".join(
         text
         for number, text in lines.items()
-        if stop["start"] <= number <= stop["end"]
+        if passage["start"] <= number <= passage["end"]
     )
 
 
-def restated(stop: dict, diff: dict) -> list[str]:
-    """Return what a stop's why names that its own lines already show."""
-    shown = own_lines(stop, diff)
-    named = dict.fromkeys(CODE_SPAN.findall(stop.get("why") or ""))
+def restated(passage: dict, diff: dict) -> list[str]:
+    """Return what a passage's why names that its own lines already show."""
+    shown = own_lines(passage, diff)
+    named = dict.fromkeys(CODE_SPAN.findall(passage.get("why") or ""))
     return [name for name in named if name in shown]
 
 
-def stop_evidence_problems(
-    stop: dict, declared: set[str], risks: set[str], diff: dict
+def passage_evidence_problems(
+    passage: dict, declared: set[str], risks: set[str], diff: dict
 ) -> list[str]:
-    carries = stop.get("carries", [])
+    carries = passage.get("carries", [])
     problems = []
-    if not stop.get("why"):
+    if not passage.get("why"):
         problems.append("no why; say why the code is shaped this way")
     problems += [
         f"{field} is no longer shown; {instead}"
-        for field, instead in RETIRED_STOP_FIELDS.items()
-        if stop.get(field)
+        for field, instead in RETIRED_ESSENTIAL_FIELDS.items()
+        if passage.get(field)
     ]
     if not carries:
         problems.append(
@@ -1723,16 +1783,16 @@ def stop_evidence_problems(
         for carried in carries
         if carried not in declared
     ]
-    at_risk = stop.get("risk") or risks.intersection(carries)
-    if at_risk and not stop.get("checks"):
+    at_risk = passage.get("risk") or risks.intersection(carries)
+    if at_risk and not passage.get("checks"):
         problems.append("no checks; say how to tell whether its risk is real")
     problems += [
         f"focus line {focus['line']} outside its lines "
-        f"{stop['start']}-{stop['end']}"
-        for focus in stop.get("focus", [])
-        if not stop["start"] <= focus["line"] <= stop["end"]
+        f"{passage['start']}-{passage['end']}"
+        for focus in passage.get("focus", [])
+        if not passage["start"] <= focus["line"] <= passage["end"]
     ]
-    named = restated(stop, diff)
+    named = restated(passage, diff)
     if len(named) > MOST_OF_ITS_OWN_LINES_NAMED:
         shown = ", ".join(f"`{name}`" for name in named)
         problems.append(
@@ -1745,8 +1805,8 @@ def stop_evidence_problems(
 
 
 def unevidenced(chapter: dict, carried: set[str]) -> list[str]:
-    """Return what a chapter declares that no stop was chosen to show."""
-    if not chapter.get("stops"):
+    """Return what a chapter declares that no passage was chosen to show."""
+    if not chapter.get("passages"):
         return []
     problems = uncarried(chapter, carried)
     for position, risk in enumerate(chapter.get("risks", []), 1):
@@ -1755,33 +1815,33 @@ def unevidenced(chapter: dict, carried: set[str]) -> list[str]:
         if not risk.get("id"):
             problems.append(
                 f"high risk {position} has no id; "
-                "give it one so a stop can carry it"
+                "give it one so a passage can carry it"
             )
         elif risk["id"] not in carried:
             problems.append(
-                f"risk {risk['id']} is high but no stop carries it; "
+                f"risk {risk['id']} is high but no passage carries it; "
                 "show where it could go wrong"
             )
     return problems
 
 
 def evidence_warnings(model: dict, diff: dict) -> list[str]:
-    """Return warnings for stops that narrate code instead of explaining it."""
+    """Return warnings for passages that narrate code, not explain it."""
     declared = declared_ids(model, EVIDENCED_KEYS)
     risks = declared_ids(model, ("risks",))
     carried = carried_ids(model)
     warnings: list[str] = unknown_carriers(model)
-    if stop_ids(model["chapters"]):
+    if passage_ids(model["chapters"]):
         warnings += [
             f"design: {problem}"
             for problem in uncarried(model["design"], carried)
         ]
     for chapter in model["chapters"]:
-        for stop in chapter.get("stops", []):
+        for passage in essential_passages(chapter):
             warnings += [
-                type(problem)(f"stop {stop['id']}: {problem}")
-                for problem in stop_evidence_problems(
-                    stop, declared, risks, diff
+                type(problem)(f"passage {passage['id']}: {problem}")
+                for problem in passage_evidence_problems(
+                    passage, declared, risks, diff
                 )
             ]
         warnings += [
@@ -1924,7 +1984,7 @@ DRAWN_AS = {
 }
 LEVELS_OF_CONCERN = ("major", "minor", "question")
 VOCABULARY = {
-    ("stops", "side"): ("new", "old"),
+    ("passages", "side"): ("new", "old"),
     ("abstractions", "status"): ("new", "changed", "removed", "existing"),
     ("collaborators", "relation"): tuple(DRAWN_AS),
     ("decisions", "assessment"): ("sound", "questionable", "unsound"),
@@ -2115,13 +2175,14 @@ def chapters_named_in(prose: str) -> list[str]:
     return [name for name in named if REFERENCE_ID.fullmatch(name)]
 
 
-def stops_named_in(prose: str, chapters: set[str]) -> list[str]:
+def passages_named_in(prose: str, chapters: set[str]) -> list[str]:
     if not chapters:
         return []
-    stop_shaped = re.compile(
-        rf"(?<![\w-])(?:{'|'.join(map(re.escape, chapters))})-s\d+(?![\w-])"
+    passage_shaped = re.compile(
+        rf"(?<![\w-])(?:{'|'.join(map(re.escape, chapters))})-[spb]\d+"
+        r"(?![\w-])"
     )
-    return stop_shaped.findall(prose)
+    return passage_shaped.findall(prose)
 
 
 DESIGN_ID = re.compile(r"`((d|a)-[a-z0-9]+(?:-[a-z0-9]+)*)`")
@@ -2137,12 +2198,12 @@ def unknown_design_ids(prose: str, declared: set[str]) -> list[str]:
 
 
 def prose_problems(
-    prose: str, chapters: set[str], stops: set[str], declared: set[str]
+    prose: str, chapters: set[str], passages: set[str], declared: set[str]
 ) -> list[str]:
-    unknown_stops = [
-        f"names unknown stop {stop}"
-        for stop in stops_named_in(prose, chapters)
-        if stop not in stops
+    unknown_passages = [
+        f"names unknown passage {passage}"
+        for passage in passages_named_in(prose, chapters)
+        if passage not in passages
     ]
     unknown_chapters = [
         f"names unknown chapter {name}"
@@ -2150,7 +2211,9 @@ def prose_problems(
         if name not in chapters
     ]
     unknown_ids = unknown_design_ids(prose, declared)
-    return list(dict.fromkeys(unknown_stops + unknown_chapters + unknown_ids))
+    return list(
+        dict.fromkeys(unknown_passages + unknown_chapters + unknown_ids)
+    )
 
 
 def item_problems(
@@ -2186,7 +2249,7 @@ def link_problem(link: object, diff: dict, chapters: set[str]) -> str | None:
 def reference_warnings(model: dict, diff: dict) -> list[str]:
     """Return a warning for every citation the page could not open."""
     chapters = {chapter["id"] for chapter in model["chapters"]}
-    stops = stop_ids(model["chapters"])
+    passages = passage_ids(model["chapters"])
     declared = declared_ids(model, DESIGN_KEYS)
     warnings = []
     for source, content in sources(model):
@@ -2197,7 +2260,7 @@ def reference_warnings(model: dict, diff: dict) -> list[str]:
                 problems = [
                     at(trail, problem)
                     for problem in prose_problems(
-                        value, chapters, stops, declared
+                        value, chapters, passages, declared
                     )
                 ]
             warnings += [at(source, problem) for problem in problems]
@@ -2235,7 +2298,8 @@ def article_block_problems(
     lines = block["end"] - block["start"] + 1
     if lines > MOST_EXCERPT_LINES:
         problems.append(
-            f"excerpt of {lines} lines; keep it to 15 and show more at a stop"
+            f"excerpt of {lines} lines; keep it to 15 and show more at a "
+            "passage"
         )
     if block["file"] not in diff:
         return [*problems, f"{block['file']} not in diff"]
@@ -2272,7 +2336,7 @@ def readiness_warnings(model: dict) -> list[str]:
     chapters = model["chapters"]
     citable = {finding["id"] for finding in model["findings"]}
     citable |= set(model.get("findingAliases", {}))
-    citable |= declared_ids(model, EVIDENCED_KEYS) | stop_ids(chapters)
+    citable |= declared_ids(model, EVIDENCED_KEYS) | passage_ids(chapters)
     citable |= {chapter["id"] for chapter in chapters}
     return [
         f"readiness conditions[{position}]: refs names unknown {ref}"
@@ -2453,7 +2517,7 @@ def check(model: dict, diff: dict) -> list[str]:
     """Return a warning for every reference the page could not honour."""
     warnings = []
     for chapter in model["chapters"]:
-        warnings += stop_warnings(chapter, diff)
+        warnings += passage_warnings(chapter, diff)
     known = {finding["id"] for finding in model["findings"]}
     known |= set(model.get("findingAliases", {}))
     warnings += [
@@ -2472,9 +2536,11 @@ def check(model: dict, diff: dict) -> list[str]:
     warnings += reference_warnings(model, diff)
     warnings += vocabulary_warnings(model)
     warnings += decision_log_warnings(model, diff)
-    stop_ids = [s["id"] for c in model["chapters"] for s in c.get("stops", [])]
+    passage_ids = [
+        p["id"] for chapter in model["chapters"] for p in chapter["passages"]
+    ]
     ledger_ids = [row["id"] for row in model["ledger"]]
-    for ids, kind in ((stop_ids, "stop"), (ledger_ids, "ledger row")):
+    for ids, kind in ((passage_ids, "passage"), (ledger_ids, "ledger row")):
         warnings += [
             f"duplicate {kind} id {i}"
             for i in sorted(set(ids))
@@ -2508,6 +2574,7 @@ NOT_PROSE = FIGURE_FIELDS | frozenset(
         "lines",
         "focus",
         "source",
+        "weight",
     )
 )
 CHAPTER_OPENING = ("title", "oneLiner", "purpose", "mechanism")
@@ -2614,9 +2681,12 @@ def figures_in(value: object) -> int:
 def code_read_in(chapter: dict) -> list[CodeSpan]:
     return [
         CodeSpan(
-            stop["file"], stop.get("side", "new"), stop["start"], stop["end"]
+            passage["file"],
+            passage.get("side", "new"),
+            passage["start"],
+            passage["end"],
         )
-        for stop in chapter.get("stops", [])
+        for passage in chapter.get("passages", [])
     ]
 
 
@@ -2939,8 +3009,8 @@ def with_page_models(page: str, views: list[str]) -> str:
         ITEM_ADDRESSES_MODEL,
         VERDICT_MARKS_MODEL,
         PROSE_REFERENCES_MODEL,
-        STOP_EVIDENCE_MODEL,
-        STOP_TERMS_MODEL,
+        PASSAGE_EVIDENCE_MODEL,
+        PASSAGE_TERMS_MODEL,
         REVIEW_SECTIONS_MODEL,
         CATALOGUE_MODEL,
         REVIEW_NOTES_MODEL,
@@ -3112,10 +3182,10 @@ def main(argv: list[str] | None = None) -> int:
     out.write_text(
         standalone(page, content, diff, views, vendor, title, commits=commits)
     )
-    stops = sum(len(c.get("stops", [])) for c in content["chapters"])
+    passages = sum(len(c["passages"]) for c in content["chapters"])
     print(
         f"wrote {out} ({out.stat().st_size / 1_048_576:.1f} MiB): "
-        f"{len(content['chapters'])} chapters, {stops} stops, "
+        f"{len(content['chapters'])} chapters, {passages} passages, "
         f"{len(content['ledger'])} ledger rows, "
         f"{len(content['findings'])} findings, {remaining}"
     )

@@ -34,12 +34,12 @@ def row(**fields):
     return {"id": "L1", "file": "src/core.rs", "line": 2, **fields}
 
 
-def workspace(root, stops=(), ledger=(), excerpts=()):
+def workspace(root, stops=(), ledger=(), excerpts=(), written_as="stops"):
     (root / "content").mkdir(parents=True)
     (root / "data").mkdir()
     (root / "data/diff.json").write_text(json.dumps(DIFF))
     (root / "explore.json").write_text(json.dumps({"pr": {"number": 1}}))
-    chapter = {"id": "first", "title": "First", "stops": list(stops)}
+    chapter = {"id": "first", "title": "First", written_as: list(stops)}
     (root / "content/chapter-first.json").write_text(json.dumps(chapter))
     (root / "content/ledger-a.json").write_text(json.dumps(list(ledger)))
     if excerpts:
@@ -65,9 +65,9 @@ def anchor_warnings(root, script, **content):
     return [w for w in warnings if "anchor" in w]
 
 
-def stops_of(root):
+def stops_of(root, written_as="stops"):
     return json.loads((root / "content/chapter-first.json").read_text())[
-        "stops"
+        written_as
     ]
 
 
@@ -88,13 +88,13 @@ def test_an_anchor_matches_whatever_the_spacing(tmp_path, script):
 def test_a_stop_without_an_anchor_is_reported(tmp_path, script):
     warnings = anchor_warnings(tmp_path, script, stops=[stop()])
 
-    assert warnings == ["stop s1: no anchor; quote the code on line 1"]
+    assert warnings == ["passage s1: no anchor; quote the code on line 1"]
 
 
 def test_a_blank_anchor_is_no_anchor(tmp_path, script):
     warnings = anchor_warnings(tmp_path, script, stops=[stop(anchor="  ")])
 
-    assert warnings == ["stop s1: no anchor; quote the code on line 1"]
+    assert warnings == ["passage s1: no anchor; quote the code on line 1"]
 
 
 def test_a_stop_may_anchor_on_a_later_line_of_its_range(tmp_path, script):
@@ -108,7 +108,7 @@ def test_an_anchor_line_outside_its_stop_is_reported(tmp_path, script):
 
     warnings = anchor_warnings(tmp_path, script, stops=stops)
 
-    assert warnings == ["stop s1: anchor line 5 is outside its lines 1-3"]
+    assert warnings == ["passage s1: anchor line 5 is outside its lines 1-3"]
 
 
 def test_an_anchor_found_once_elsewhere_has_moved(tmp_path, script):
@@ -117,7 +117,7 @@ def test_an_anchor_found_once_elsewhere_has_moved(tmp_path, script):
     warnings = anchor_warnings(tmp_path, script, stops=stops)
 
     assert warnings == [
-        "stop s1: anchor moved from line 2 to line 5 (+3); re-anchor it"
+        "passage s1: anchor moved from line 2 to line 5 (+3); re-anchor it"
     ]
 
 
@@ -127,8 +127,10 @@ def test_an_anchor_found_in_several_other_places_is_ambiguous(tmp_path, script):
     warnings = anchor_warnings(tmp_path, script, stops=stops)
 
     assert warnings == [
-        "stop s1: anchor is not on line 1 but on lines 2, 6; "
-        "choose a line only it has"
+        (
+            "passage s1: anchor is not on line 1 but on lines 2, 6; "
+            "choose a line only it has"
+        )
     ]
 
 
@@ -138,8 +140,10 @@ def test_an_anchor_the_file_no_longer_has_is_reported(tmp_path, script):
     warnings = anchor_warnings(tmp_path, script, stops=stops)
 
     assert warnings == [
-        "stop s1: anchor not found in src/core.rs; "
-        "the code changed, so re-read it"
+        (
+            "passage s1: anchor not found in src/core.rs; "
+            "the code changed, so re-read it"
+        )
     ]
 
 
@@ -150,8 +154,10 @@ def test_a_stop_on_removed_code_is_anchored_in_the_base(tmp_path, script):
     warnings = anchor_warnings(tmp_path, script, stops=[held, lost])
 
     assert warnings == [
-        "stop s2: anchor not found in src/gone.rs; "
-        "the code changed, so re-read it"
+        (
+            "passage s2: anchor not found in src/gone.rs; "
+            "the code changed, so re-read it"
+        )
     ]
 
 
@@ -176,8 +182,18 @@ def test_reanchoring_moves_a_stop_with_its_anchor(tmp_path, script):
 
     report = script("build").reanchor(root)
 
-    assert report == ["stop s1: moved +3 to lines 5-7"]
+    assert report == ["passage s1: moved +3 to lines 5-7"]
     assert stops_of(root) == [stop(start=5, end=7, anchor="fn b()")]
+
+
+def test_reanchoring_moves_a_passage_written_as_passages(tmp_path, script):
+    moved = stop(start=2, end=4, anchor="fn b()")
+    root = workspace(tmp_path, stops=[moved], written_as="passages")
+
+    report = script("build").reanchor(root)
+
+    assert report == ["passage s1: moved +3 to lines 5-7"]
+    assert stops_of(root, "passages") == [stop(start=5, end=7, anchor="fn b()")]
 
 
 def test_reanchoring_moves_the_lines_to_focus_on_with_their_stop(
@@ -245,7 +261,7 @@ def test_the_command_line_reanchors_before_it_builds(tmp_path, script, capsys):
     script("build").main([str(root), "--reanchor"])
 
     streams = capsys.readouterr()
-    assert "reanchored stop s1: moved +3 to lines 5-7" in streams.out
+    assert "reanchored passage s1: moved +3 to lines 5-7" in streams.out
     assert "anchor" not in streams.err
     assert stops_of(root)[0]["start"] == 5
 
@@ -278,9 +294,11 @@ def test_a_stop_on_lines_a_long_file_does_not_carry_says_they_cannot_be_shown(
     warnings = partly_carried(tmp_path, script, [far])
 
     assert warnings == [
-        "stop s1: lines 20-24 of tests/long.rs are not in the page: the file "
-        "is too long to carry whole and these are far from any change; "
-        "cite lines the diff holds"
+        (
+            "passage s1: lines 20-24 of tests/long.rs are not in the page: "
+            "the file is too long to carry whole and these are far from any "
+            "change; cite lines the diff holds"
+        )
     ]
 
 

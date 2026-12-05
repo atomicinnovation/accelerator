@@ -2,9 +2,9 @@
 //
 // Opens a built explore-pr page from file:// in headless Chrome, visits every
 // route the page registers, and fails on any uncaught error, unresolved code
-// slice, or sideways scroll at phone width. It then reads a tour stop and checks
+// slice, or sideways scroll at phone width. It then reads a passage and checks
 // that All files counts and marks its lines as read and the rest as unread, and
-// marks that stop's file reviewed and checks the stop shows as already read.
+// marks that passage's file reviewed and checks it shows as already read.
 // With commits, it marks a line in By commit and finds it read in All files,
 // gives a file a verdict and finds its lines read in By commit, and marks one
 // line at a time in All files, checking a mark link sits above each run of
@@ -32,20 +32,23 @@
 // selection checkbox shows without a hover, that a
 // !term search excludes
 // paths, and that a verdict updates a folder's totals in place. Last, it renders prose
-// naming a stop and its chapter, and checks both become links and that the
-// stop's link opens its chapter at that stop. It checks that a stop names
-// everything it carries, that each name opens what it names, and that every
-// line a stop says to focus on is marked in its code. A stop's notes share
-// one panel style, and its terms wrap side by side. A stop's strip names
+// naming a passage and its chapter, and checks both become links and that the
+// passage's link opens its chapter at that passage. It checks that a passage
+// names everything it carries, that each name opens what it names, and that
+// every line a passage says to focus on is marked in its code. A passage's
+// notes share one panel style, and its terms wrap side by side. Its strip names
 // everything it shows, domain terms its text uses included unless an
 // abstraction there already names them, badging what the
-// tour shows there first, and the stop holds no cards or controls but its own;
+// tour shows there first, and the passage holds no cards or controls but its own;
 // each chapter names what it introduces, its terms included, in one strip, and
 // lists its invariants, risks, findings and tests one line each, each opening
 // in place. It also records a file verdict,
 // pretends it was given at an earlier head, and checks that rewritten lines are
 // unread again and announced, that untouched ones stay read, and that only a
-// new verdict, not a note, moves the record to this head. Every diagram the
+// new verdict, not a note, moves the record to this head. A verdict recorded
+// on a stop, before stops became passages, is on its passage after a reload,
+// its head and claimed lines kept, and a stop's address lands on its passage.
+// Every diagram the
 // kit drew is put through the kit's own checks: text inside its box, no box
 // across another or across an arrow, tracing, and a linked box opening its link.
 // A decision named in the design opens in a popover without leaving the page,
@@ -63,7 +66,7 @@
 // most of the width, with its review control flowed beneath it, and a comma in
 // a list of tests stays on the line of the test before it.
 // Each catalogue in Reference draws one card per item, and a verdict given to a
-// decision there marks it at the stop that first carries it. The design reads as
+// decision there marks it at the passage that first carries it. The design reads as
 // its article: every section drawn, every excerpt's code resolved, the sign-off
 // at the end and no catalogue of cards. Findings lists every observation, its
 // source filter narrows the list, and a chapter's finding opens in Findings.
@@ -72,15 +75,15 @@
 // the high-risk files still to read, and its verdict control drives the top bar. Your
 // notes saves what is typed in its freeform box and in a card's note, puts the
 // freeform notes first in the export, and keeps the focus while it saves.
-// Given a short review of three stops and two files confirmed together, Where
-// you are shows a pace for the stops' layer and names the lines confirmed in
-// bulk, the time left agrees with the attention map and the Files meter, and
-// Your notes copies the records as JSON. A verdict given while the Overview
-// is shown recounts Where you are and the chapter's sign-off. What is opened,
-// a file, a peek or a stop held in view, is recorded, kept in local storage
-// when the page is opened as a file and written to the store's activity
-// collection only for its owner, and a refused activity write stops recording
-// without touching the banner or review saving.
+// Given a short review of three passages and two files confirmed together,
+// Where you are shows a pace for the passages' layer and names the lines
+// confirmed in bulk, the time left agrees with the attention map and the Files
+// meter, and Your notes copies the records as JSON. A verdict given while the
+// Overview is shown recounts Where you are and the chapter's sign-off. What is
+// opened, a file, a peek or a passage held in view, is recorded, kept in local
+// storage when the page is opened as a file and written to the store's
+// activity collection only for its owner, and a refused activity write stops
+// recording without touching the banner or review saving.
 // A view with figures is captured at full height, in tiles 5,000 px tall when it
 // is taller (`design-1.png`, `design-2.png`, …). A DevTools call that gets no
 // reply within two minutes fails the check instead of hanging it.
@@ -162,31 +165,31 @@ async function devtools(chrome) {
 const COVERAGE_PROBE = `(async () => {
   const api = window.ExplorePR.api;
   const settle = () => new Promise(r => setTimeout(r, 500));
-  const changed = (file, stop) => (api.diff[file]?.hunks || []).some(h => {
+  const changed = (file, passage) => (api.diff[file]?.hunks || []).some(h => {
     let o = h.o, n = h.n;
-    return h.l.some(l => { const hit = l[0] === '+' ? stop.side !== 'old' && n >= stop.start && n <= stop.end : l[0] === '-' ? stop.side === 'old' && o >= stop.start && o <= stop.end : false; if (l[0] !== '+') o++; if (l[0] !== '-') n++; return hit; });
+    return h.l.some(l => { const hit = l[0] === '+' ? passage.side !== 'old' && n >= passage.start && n <= passage.end : l[0] === '-' ? passage.side === 'old' && o >= passage.start && o <= passage.end : false; if (l[0] !== '+') o++; if (l[0] !== '-') n++; return hit; });
   });
-  const chapter = api.content.chapters.find(c => (c.stops || []).some(s => changed(s.file, s)));
-  if (!chapter) return { skipped: 'no stop spans a changed line' };
-  const stop = chapter.stops.find(s => changed(s.file, s));
+  const chapter = api.content.chapters.find(c => (c.passages || []).some(p => changed(p.file, p)));
+  if (!chapter) return { skipped: 'no passage spans a changed line' };
+  const passage = chapter.passages.find(p => changed(p.file, p));
   const forget = target => api.store.put(target, target.split(':')[0], { status: '' }, {});
-  api.store.put('stop:' + stop.id, 'stop', { status: 'ok' }, {});
-  api.openFile(stop.file, stop.start, stop.side || 'new');
+  api.store.put('passage:' + passage.id, 'passage', { status: 'ok' }, {});
+  api.openFile(passage.file, passage.start, passage.side || 'new');
   await settle();
-  const bar = document.querySelector('[data-coverage-of="' + CSS.escape(stop.file) + '"]');
-  const stopReachesFiles = !!bar && +bar.dataset.read > 0;
+  const bar = document.querySelector('[data-coverage-of="' + CSS.escape(passage.file) + '"]');
+  const passageReachesFiles = !!bar && +bar.dataset.read > 0;
   const changedRows = document.querySelectorAll('#file-code tr.add, #file-code tr.del').length;
   const readRows = document.querySelectorAll('#file-code tr.add.read, #file-code tr.del.read').length;
   const unreadRows = document.querySelectorAll('#file-code tr.add.unread, #file-code tr.del.unread').length;
   const linesMarked = readRows > 0 && readRows + unreadRows === changedRows;
-  forget('stop:' + stop.id);
-  api.store.put('file:' + stop.file, 'file', { status: 'ok' }, {});
+  forget('passage:' + passage.id);
+  api.store.put('file:' + passage.file, 'file', { status: 'ok' }, {});
   location.hash = 'tour-' + chapter.id;
   await settle();
-  const control = document.querySelector('.ctl[data-ctl="' + CSS.escape('stop:' + stop.id) + '"]');
-  const fileReachesStops = !!control && control.classList.contains('via');
-  forget('file:' + stop.file);
-  return { stop: stop.id, stopReachesFiles, linesMarked, fileReachesStops };
+  const control = document.querySelector('.ctl[data-ctl="' + CSS.escape('passage:' + passage.id) + '"]');
+  const fileReachesPassages = !!control && control.classList.contains('via');
+  forget('file:' + passage.file);
+  return { passage: passage.id, passageReachesFiles, linesMarked, fileReachesPassages };
 })()`;
 
 const COMMITS_PROBE = `(async () => {
@@ -239,54 +242,54 @@ const REFERENCES_PROBE = `(async () => {
   const settle = () => new Promise(resolve => setTimeout(resolve, 300));
   const api = window.ExplorePR.api;
   const chapters = api.content.chapters || [];
-  const last = [...chapters].reverse().find(chapter => (chapter.stops || []).length);
-  if (!last) return { skipped: 'no chapter with a stop' };
-  const stop = last.stops[last.stops.length - 1];
+  const last = [...chapters].reverse().find(chapter => (chapter.passages || []).length);
+  if (!last) return { skipped: 'no chapter with a passage' };
+  const passage = last.passages[last.passages.length - 1];
   location.hash = 'overview'; await settle();
   const holder = document.createElement('p');
-  holder.innerHTML = api.md('See \`' + stop.id + '\` in chapter \`' + last.id + '\`.', true);
+  holder.innerHTML = api.md('See \`' + passage.id + '\` in chapter \`' + last.id + '\`.', true);
   document.querySelector('#main .view').prepend(holder);
-  const [toStop, toChapter] = holder.querySelectorAll('a.ref');
-  const named = !!toStop && !!toChapter && !holder.querySelector('code') && toStop.textContent.includes(stop.title || stop.id) && toChapter.textContent === (last.title || last.id);
+  const [toPassage, toChapter] = holder.querySelectorAll('a.ref');
+  const named = !!toPassage && !!toChapter && !holder.querySelector('code') && toPassage.textContent.includes(passage.title || passage.id) && toChapter.textContent === (last.title || last.id);
   if (!named) return { named, html: holder.innerHTML };
-  toStop.click(); await settle();
-  const target = document.getElementById('stop-' + stop.id);
+  toPassage.click(); await settle();
+  const target = document.getElementById('passage-' + passage.id);
   const top = target ? target.getBoundingClientRect().top : null;
-  return { named, opensChapter: location.hash === '#tour-' + last.id + '/stop-' + encodeURIComponent(stop.id), reachesStop: top !== null && top >= -2 && top < innerHeight };
+  return { named, opensChapter: location.hash === '#tour-' + last.id + '/passage-' + encodeURIComponent(passage.id), reachesPassage: top !== null && top >= -2 && top < innerHeight };
 })()`;
 
 const EVIDENCE_PROBE = `(async () => {
   const settle = () => new Promise(resolve => setTimeout(resolve, 300));
   const api = window.ExplorePR.api;
   const chapters = api.content.chapters || [];
-  const evidence = window.StopEvidence.index(api.content);
-  const termsInText = window.StopTerms.index(api.content, () => '');
-  const chapter = chapters.find(each => (each.stops || []).some(stop => evidence.carriedBy(stop).length));
-  if (!chapter) return { skipped: 'no stop carries anything the page declares' };
-  const stop = chapter.stops.find(each => evidence.carriedBy(each).length);
+  const evidence = window.PassageEvidence.index(api.content);
+  const termsInText = window.PassageTerms.index(api.content, () => '');
+  const chapter = chapters.find(each => (each.passages || []).some(passage => evidence.carriedBy(passage).length));
+  if (!chapter) return { skipped: 'no passage carries anything the page declares' };
+  const passage = chapter.passages.find(each => evidence.carriedBy(each).length);
   location.hash = 'tour-' + chapter.id; await settle();
-  const shown = document.getElementById('stop-' + stop.id);
+  const shown = document.getElementById('passage-' + passage.id);
   const links = shown ? [...shown.querySelectorAll('.carries a.carried:not(.k-term)')] : [];
-  const named = links.length === evidence.carriedBy(stop).length;
-  const pointed = chapters.flatMap(each => each.stops || []).filter(each => (each.focus || []).some(focus => focus.why));
+  const named = links.length === evidence.carriedBy(passage).length;
+  const pointed = chapters.flatMap(each => each.passages || []).filter(each => (each.focus || []).some(focus => focus.why));
   const focusMarked = pointed.every(each => {
-    const there = document.getElementById('stop-' + each.id);
+    const there = document.getElementById('passage-' + each.id);
     return !there || !there.querySelector('.code table') || !!there.querySelector('tr.focus + tr.point');
   });
   const LISTED = ['Invariants', 'Risks', 'Findings here', 'Tests that pin it'];
   const NOTES = ['.fit', '.why', '.stop-risk', '.check'];
   const panelOf = note => { const style = getComputedStyle(note); return [style.backgroundColor, style.borderLeftWidth, style.paddingLeft, style.borderTopRightRadius].join(' '); };
   const notesUnpanelled = [], termsFullWidth = [];
-  const stripMissing = [], gridKept = [], stopsHoldCards = [], badgesWrong = [], termsMissing = [], sectionsNotListed = [], glossaryKept = [], termsNotInStrip = [], twinTerms = [];
-  const definedTerms = new Map(window.StopTerms.defined(api.content).map(term => [term.term.toLowerCase(), term]));
+  const stripMissing = [], gridKept = [], passagesHoldCards = [], badgesWrong = [], termsMissing = [], sectionsNotListed = [], glossaryKept = [], termsNotInStrip = [], twinTerms = [];
+  const definedTerms = new Map(window.PassageTerms.defined(api.content).map(term => [term.term.toLowerCase(), term]));
   for (const each of chapters) {
     location.hash = 'tour-' + each.id; await settle();
-    const introduces = (each.stops || []).some(one => evidence.introducedAt(one).length) || (each.decisions || []).length || (each.abstractions || []).length || (each.domain || []).length;
+    const introduces = (each.passages || []).some(one => evidence.introducedAt(one).length) || (each.decisions || []).length || (each.abstractions || []).length || (each.domain || []).length;
     if (introduces && !document.querySelector('#main .design-strip')) stripMissing.push(each.id);
     if (document.querySelector('#main .abs-grid')) gridKept.push(each.id);
-    document.querySelectorAll('#main .stop .ctl:not([data-ctl^="stop:"]), #main .stop .introduced').forEach(held => stopsHoldCards.push((held.closest('.stop') || {}).id));
-    (each.stops || []).forEach(one => {
-      const there = document.getElementById('stop-' + one.id);
+    document.querySelectorAll('#main [data-passage] .ctl:not([data-ctl^="passage:"]), #main [data-passage] .introduced').forEach(held => passagesHoldCards.push((held.closest('[data-passage]') || {}).id));
+    (each.passages || []).forEach(one => {
+      const there = document.getElementById('passage-' + one.id);
       if (!there) return;
       there.querySelectorAll('.carries a.carried:not(.k-term)').forEach(link => {
         const id = link.dataset.peek.slice(link.dataset.peek.indexOf(':') + 1);
@@ -300,7 +303,7 @@ const EVIDENCE_PROBE = `(async () => {
       const termLinks = [...there.querySelectorAll('.carries a.k-term')];
       if (strip && termLinks.length > 1 && termLinks.every(link => link.getBoundingClientRect().width > strip.clientWidth * 0.9)) termsFullWidth.push(one.id);
       const shownAbstractions = [...there.querySelectorAll('.carries a.k-abstraction')].map(link => link.title);
-      window.StopTerms.withoutNamed(termsInText.at(one), shownAbstractions).forEach(term => {
+      window.PassageTerms.withoutNamed(termsInText.at(one), shownAbstractions).forEach(term => {
         if (!there.querySelector('.carries a.carried.k-term[data-peek="' + CSS.escape('term:' + term.term) + '"]')) termsMissing.push(one.id + ' ' + term.term);
       });
     });
@@ -315,22 +318,22 @@ const EVIDENCE_PROBE = `(async () => {
       const abstractions = [...strip.querySelectorAll('a.k-abstraction')].map(link => link.title);
       strip.querySelectorAll('a.k-term').forEach(link => {
         const term = definedTerms.get(link.dataset.peek.slice('term:'.length).toLowerCase());
-        if (term && !window.StopTerms.withoutNamed([term], abstractions).length) twinTerms.push(each.id + ' ' + term.term);
+        if (term && !window.PassageTerms.withoutNamed([term], abstractions).length) twinTerms.push(each.id + ' ' + term.term);
       });
     });
     const definedHere = new Set((each.domain || []).map(term => term.term.toLowerCase())).size;
     const stripped = document.querySelectorAll('#main .design-strip a.carried.k-term').length;
-    const twinned = window.StopTerms.withoutNamed([...definedTerms.values()].filter(term => (each.domain || []).some(own => own.term.toLowerCase() === term.term.toLowerCase())), [...document.querySelectorAll('#main .design-strip a.k-abstraction')].map(link => link.title));
+    const twinned = window.PassageTerms.withoutNamed([...definedTerms.values()].filter(term => (each.domain || []).some(own => own.term.toLowerCase() === term.term.toLowerCase())), [...document.querySelectorAll('#main .design-strip a.k-abstraction')].map(link => link.title));
     if (stripped !== twinned.length) termsNotInStrip.push(each.id + ' ' + stripped + '/' + twinned.length);
   }
   location.hash = 'tour-' + chapter.id; await settle();
-  const again = [...document.getElementById('stop-' + stop.id).querySelectorAll('.carries a.carried')];
-  if (!named) return { named, focusMarked, notesUnpanelled, termsFullWidth, stopsHoldCards, badgesWrong, termsMissing, sectionsNotListed, glossaryKept, termsNotInStrip, twinTerms, stripMissing, gridKept };
+  const again = [...document.getElementById('passage-' + passage.id).querySelectorAll('.carries a.carried')];
+  if (!named) return { named, focusMarked, notesUnpanelled, termsFullWidth, passagesHoldCards, badgesWrong, termsMissing, sectionsNotListed, glossaryKept, termsNotInStrip, twinTerms, stripMissing, gridKept };
   again[0].click(); await settle();
   const peek = document.querySelector('.peek:not([hidden])[data-peek-of="' + CSS.escape(again[0].dataset.peek) + '"]');
   const reachesWhatItCarries = !!peek && !!peek.querySelector('article, .inv') && location.hash === '#tour-' + chapter.id;
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle();
-  return { stop: stop.id, named, focusMarked, reachesWhatItCarries, notesUnpanelled, termsFullWidth, stopsHoldCards, badgesWrong, termsMissing, sectionsNotListed, glossaryKept, termsNotInStrip, twinTerms, stripMissing, gridKept };
+  return { passage: passage.id, named, focusMarked, reachesWhatItCarries, notesUnpanelled, termsFullWidth, passagesHoldCards, badgesWrong, termsMissing, sectionsNotListed, glossaryKept, termsNotInStrip, twinTerms, stripMissing, gridKept };
 })()`;
 
 const PEEK_PROBE = `(async () => {
@@ -362,6 +365,34 @@ const PEEK_PROBE = `(async () => {
   return { opensInPlace, popoverInView, markFollows, escapeCloses, outsideCloses };
 })()`;
 
+const STOP_RECORD_SEED = `(() => {
+  const api = window.ExplorePR.api, store = api.store;
+  const chapter = (api.content.chapters || []).find(each => (each.passages || []).length);
+  if (!chapter) return { skipped: 'no chapter with a passage' };
+  const passage = chapter.passages[chapter.passages.length - 1];
+  const seeded = { target: 'stop:' + passage.id, kind: 'stop', status: 'question', note: 'Smoke: kept since it was a stop', head: 'e'.repeat(40), claimed: ['new:' + passage.start], updatedAt: new Date().toISOString() };
+  const kept = Object.fromEntries(store.docs);
+  delete kept['passage:' + passage.id];
+  localStorage.setItem(store.key, JSON.stringify({ ...kept, [seeded.target]: seeded }));
+  location.hash = 'tour-' + chapter.id + '/stop-' + encodeURIComponent(passage.id);
+  return { chapter: chapter.id, passage: passage.id, seeded };
+})()`;
+
+const passagesProbe = seed => `(async () => {
+  const settle = ms => new Promise(resolve => setTimeout(resolve, ms));
+  await settle(1000);
+  const seed = ${JSON.stringify(seed)}, store = window.ExplorePR.api.store;
+  const copied = store.get('passage:' + seed.passage);
+  const verdictCarried = copied.kind === 'passage' && copied.status === seed.seeded.status && copied.note === seed.seeded.note
+    && copied.head === seed.seeded.head && JSON.stringify(copied.claimed) === JSON.stringify(seed.seeded.claimed);
+  const landing = document.getElementById('passage-' + seed.passage);
+  const top = landing ? landing.getBoundingClientRect().top : null;
+  const landsOnPassage = top !== null && top >= -2 && top < innerHeight;
+  ['stop:', 'passage:'].forEach(prefix => store.docs.delete(prefix + seed.passage));
+  localStorage.setItem(store.key, JSON.stringify(Object.fromEntries(store.docs)));
+  return { passage: seed.passage, verdictCarried, landsOnPassage };
+})()`;
+
 const LAYOUT_PROBE = `(async () => {
   const settle = (ms = 400) => new Promise(resolve => setTimeout(resolve, ms));
   location.hash = 'overview'; await settle();
@@ -370,13 +401,13 @@ const LAYOUT_PROBE = `(async () => {
   const crampedCode = [], overgrownCode = [];
   for (const chapter of window.ExplorePR.api.content.chapters || []) {
     location.hash = 'tour-' + chapter.id; await settle(700);
-    for (const stop of document.querySelectorAll('.stop')) {
-      const note = stop.querySelector(':scope > .stop-note'), code = stop.querySelector(':scope > .code');
+    for (const passage of document.querySelectorAll('[data-passage]')) {
+      const note = passage.querySelector(':scope > .stop-note'), code = passage.querySelector(':scope > .code');
       if (!note || !code) continue;
       const room = Math.max(CODE_FLOOR, note.getBoundingClientRect().height);
       const height = code.getBoundingClientRect().height;
-      if (code.scrollHeight > code.clientHeight + 1 && height < room - 2) crampedCode.push(stop.id);
-      if (height > room + 2) overgrownCode.push(stop.id);
+      if (code.scrollHeight > code.clientHeight + 1 && height < room - 2) crampedCode.push(passage.id);
+      if (height > room + 2) overgrownCode.push(passage.id);
     }
   }
   const needlessScrolls = [];
@@ -428,10 +459,10 @@ const MARKS_PROBE = `(async () => {
   const routes = window.ExplorePR.routes();
   const views = ['design', 'tour-' + ((api.content.chapters || [])[0] || {}).id, 'readiness', 'findings', 'decisions'].filter(view => routes.includes(view) || view.startsWith('tour-'));
   const unfilled = [], unmarked = [];
-  const ACTIONABLE = '#main a[data-peek^="decision:"], #main a[data-peek^="invariant:"], #main a[data-peek^="finding:"], #main a[href*="/stop-"]:not(.k-abstraction), #main a.ref[href^="#tour-"]';
+  const ACTIONABLE = '#main a[data-peek^="decision:"], #main a[data-peek^="invariant:"], #main a[data-peek^="finding:"], #main a[href*="/passage-"]:not(.k-abstraction), #main a.ref[href^="#tour-"]';
   const offTheLine = [];
   const BASELINE_TOLERANCE = 1.5, SIZE_TOLERANCE = 1.5;
-  const KIND_OF_TARGET = { design: 'design', inv: 'invariant', stop: 'stop', chapter: 'chapter', finding: 'finding', ledger: 'ledger' };
+  const KIND_OF_TARGET = { design: 'design', inv: 'invariant', passage: 'passage', chapter: 'chapter', finding: 'finding', ledger: 'ledger' };
   const baselineBeside = element => {
     const box = element.getBoundingClientRect();
     const probe = document.createElement('span');
@@ -646,8 +677,8 @@ const DESIGN_PROBE = `(async () => {
 const NOTES_PROBE = `(async () => {
   const settle = ms => new Promise(resolve => setTimeout(resolve, ms));
   const api = window.ExplorePR.api, store = api.store;
-  const stop = (api.content.chapters || []).flatMap(chapter => chapter.stops || [])[0];
-  const kept = { general: store.get('notes:general'), stop: stop && store.get('stop:' + stop.id) };
+  const passage = (api.content.chapters || []).flatMap(chapter => chapter.passages || [])[0];
+  const kept = { general: store.get('notes:general'), passage: passage && store.get('passage:' + passage.id) };
   const type = (box, text) => { box.focus(); box.value = text; box.dispatchEvent(new Event('input', { bubbles: true })); };
   location.hash = 'notes'; await settle(300);
   const general = document.getElementById('general-notes');
@@ -659,18 +690,18 @@ const NOTES_PROBE = `(async () => {
   const generalKeepsFocus = document.activeElement === general;
   general.blur();
   let cardSaved = null, cardKeepsFocus = null;
-  if (stop) {
-    store.put('stop:' + stop.id, 'stop', { status: 'question' }, { label: 'Smoke stop' }); await settle(300);
-    const note = document.querySelector('.ctl[data-ctl="' + CSS.escape('stop:' + stop.id) + '"] textarea[data-note]');
+  if (passage) {
+    store.put('passage:' + passage.id, 'passage', { status: 'question' }, { label: 'Smoke passage' }); await settle(300);
+    const note = document.querySelector('.ctl[data-ctl="' + CSS.escape('passage:' + passage.id) + '"] textarea[data-note]');
     type(note, 'Smoke: why here?');
     await settle(900);
-    cardSaved = store.get('stop:' + stop.id).note === 'Smoke: why here?';
+    cardSaved = store.get('passage:' + passage.id).note === 'Smoke: why here?';
     cardKeepsFocus = document.activeElement === note;
     note.blur();
   }
   const restore = (target, kind, record) => store.put(target, kind, { status: record.status || '', note: record.note || '' }, {});
   restore('notes:general', 'notes', kept.general);
-  if (stop) restore('stop:' + stop.id, 'stop', kept.stop);
+  if (passage) restore('passage:' + passage.id, 'passage', kept.passage);
   return { generalSaved, generalExported, generalKeepsFocus, cardSaved, cardKeepsFocus };
 })()`;
 
@@ -692,17 +723,17 @@ const CATALOGUE_PROBE = `(async () => {
     const drawn = document.querySelectorAll('#main ' + cards.split(', ').join(', #main ')).length;
     counted[route] = drawn === count || { drawn, count };
   }
-  const evidence = window.StopEvidence.index(api.content);
+  const evidence = window.PassageEvidence.index(api.content);
   const decision = catalogue.decisions.find(each => each.item.id && evidence.shownAt(each.item.id).length);
-  if (!decision) return { counted, skipped: 'no decision a stop carries' };
+  if (!decision) return { counted, skipped: 'no decision a passage carries' };
   const target = 'design:' + decision.item.id;
-  const firstStop = evidence.shownAt(decision.item.id)[0];
-  const chapter = api.content.chapters.find(each => (each.stops || []).some(stop => stop.id === firstStop));
+  const firstPassage = evidence.shownAt(decision.item.id)[0];
+  const chapter = api.content.chapters.find(each => (each.passages || []).some(passage => passage.id === firstPassage));
   const control = () => document.querySelector('.ctl[data-ctl="' + CSS.escape(target) + '"]');
   location.hash = 'decisions'; await settle();
   control().querySelector('button[data-v="question"]').click(); await settle();
   location.hash = 'tour-' + chapter.id; await settle();
-  const mark = document.querySelector('#stop-' + CSS.escape(firstStop) + ' .carries .mark[data-mark-of="' + CSS.escape(target) + '"]');
+  const mark = document.querySelector('#passage-' + CSS.escape(firstPassage) + ' .carries .mark[data-mark-of="' + CSS.escape(target) + '"]');
   const verdictTravels = !!mark && mark.dataset.tone === 'warn';
   api.store.put(target, 'design', { status: '' }, {});
   return { counted, verdictTravels };
@@ -1220,10 +1251,10 @@ const ACTIVITY_PROBE = `(async () => {
     let passage = null;
     if (chapter) {
       await go('tour-' + chapter.id);
-      const shown = document.querySelector('#main [data-passage]') || document.querySelector('#main .stop[id^="stop-"]');
+      const shown = document.querySelector('#main [data-passage]');
       if (shown) {
         shown.scrollIntoView({ block: 'start' });
-        passage = shown.dataset.passage ? 'passage:' + shown.dataset.passage : 'stop:' + shown.id.slice('stop-'.length);
+        passage = 'passage:' + shown.dataset.passage;
         await pastTheMinimum();
       }
     }
@@ -1298,24 +1329,24 @@ const PACE_PROBE = `(async () => {
   const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
   if (typeof api.pace !== 'function') return { paceMissing: true };
   const fileOf = Object.fromEntries(api.content.files.map(f => [f.path, f]));
-  const stopClaims = coverage.readingClaimsIn(api.content)
-    .filter(c => c.by.target.startsWith('stop:') && fileOf[c.path] && api.diff[c.path] && c.end >= c.start && c.end - c.start < 400);
+  const passageClaims = coverage.readingClaimsIn(api.content)
+    .filter(c => c.by.target.startsWith('passage:') && fileOf[c.path] && api.diff[c.path] && c.end >= c.start && c.end - c.start < 400);
   const overlaps = (a, b) => a.path === b.path && a.side === b.side && a.start <= b.end && b.start <= a.end;
-  const threeIn = layer => stopClaims.filter(c => fileOf[c.path].layer === layer)
+  const threeIn = layer => passageClaims.filter(c => fileOf[c.path].layer === layer)
     .sort((a, b) => (b.end - b.start) - (a.end - a.start))
     .reduce((chosen, c) => (chosen.length < 3 && !chosen.some(other => overlaps(other, c)) ? [...chosen, c] : chosen), []);
   const lineCount = claims => claims.reduce((n, c) => n + c.end - c.start + 1, 0);
-  const layer = [...new Set(stopClaims.map(c => fileOf[c.path].layer))]
+  const layer = [...new Set(passageClaims.map(c => fileOf[c.path].layer))]
     .find(id => threeIn(id).length === 3 && lineCount(threeIn(id)) >= 120);
-  if (!layer) return { skipped: 'no layer with three stops of at least 120 lines between them' };
-  const stops = threeIn(layer), stopPaths = new Set(stops.map(c => c.path));
-  const bulkFiles = api.content.files.filter(f => !stopPaths.has(f.path) && api.diff[f.path] && f.add + f.del > 0).slice(0, 2);
-  if (bulkFiles.length < 2) return { skipped: 'no two files apart from the stops' };
+  if (!layer) return { skipped: 'no layer with three passages of at least 120 lines between them' };
+  const passages = threeIn(layer), passagePaths = new Set(passages.map(c => c.path));
+  const bulkFiles = api.content.files.filter(f => !passagePaths.has(f.path) && api.diff[f.path] && f.add + f.del > 0).slice(0, 2);
+  if (bulkFiles.length < 2) return { skipped: 'no two files apart from the passages' };
   const minutesAgo = minutes => new Date(Date.now() - minutes * 60000).toISOString();
   const injected = [
     ...bulkFiles.map(f => ({ target: 'file:' + f.path, kind: 'file', status: 'ok', note: '',
       claimed: coverage.claimedLines({ path: f.path, whole: true }, api.diff[f.path]), updatedAt: minutesAgo(50) })),
-    ...stops.map((c, i) => ({ target: c.by.target, kind: 'stop', status: 'ok', note: '', where: c.path + ':' + c.start + '-' + c.end,
+    ...passages.map((c, i) => ({ target: c.by.target, kind: 'passage', status: 'ok', note: '', where: c.path + ':' + c.start + '-' + c.end,
       claimed: coverage.claimedLines(c, api.diff[c.path]), updatedAt: minutesAgo(40 - 20 * i) })),
   ];
   const snapshot = new Map(store.docs);
@@ -1565,6 +1596,14 @@ async function main() {
     report.restore = await cdp.evaluate(RESTORE_PROBE);
     report.marks = await cdp.evaluate(MARKS_PROBE);
     report.layout = await cdp.evaluate(LAYOUT_PROBE);
+    const seed = await cdp.evaluate(STOP_RECORD_SEED);
+    if (seed.skipped) report.passages = seed;
+    else {
+      await cdp.send('Page.reload');
+      await sleep(300);
+      for (let i = 0; i < 50 && !(await cdp.evaluate('!!(window.ExplorePR && window.ExplorePR.routes().length)')); i++) await sleep(100);
+      report.passages = await cdp.evaluate(passagesProbe(seed));
+    }
     await viewport(400);
     for (const route of routes) {
       await cdp.evaluate(`location.hash = ${JSON.stringify(route)}`);
@@ -1586,15 +1625,15 @@ async function main() {
   }
   const missing = Object.entries(report.routes).filter(([, r]) => !r.heading || r.unresolvedSlices).map(([route]) => route);
   const coverage = report.coverage || {};
-  const coverageHolds = !!coverage.skipped || (coverage.stopReachesFiles && coverage.linesMarked && coverage.fileReachesStops);
+  const coverageHolds = !!coverage.skipped || (coverage.passageReachesFiles && coverage.linesMarked && coverage.fileReachesPassages);
   const commits = report.commits || {};
   const commitsHold = !!commits.skipped || !!(commits.commitReachesFiles && commits.filesReachCommits && commits.linesMarkOneByOne && commits.linkAboveEachUnreadRun !== false && commits.nextUnreadKey);
   const unfold = report.unfold || {};
   const unfoldHolds = !!unfold.skipped || (unfold.afterOpening !== false && unfold.afterPicking !== false && (unfold.afterOpening || unfold.afterPicking) !== null);
   const references = report.references || {};
-  const referencesHold = !!references.skipped || !!(references.named && references.opensChapter && references.reachesStop);
+  const referencesHold = !!references.skipped || !!(references.named && references.opensChapter && references.reachesPassage);
   const evidence = report.evidence || {};
-  const evidenceHolds = !!evidence.skipped || !!(evidence.named && evidence.focusMarked && evidence.reachesWhatItCarries && ['notesUnpanelled', 'termsFullWidth', 'stopsHoldCards', 'badgesWrong', 'termsMissing', 'sectionsNotListed', 'glossaryKept', 'termsNotInStrip', 'twinTerms', 'stripMissing', 'gridKept'].every(list => (evidence[list] || ['not checked']).length === 0));
+  const evidenceHolds = !!evidence.skipped || !!(evidence.named && evidence.focusMarked && evidence.reachesWhatItCarries && ['notesUnpanelled', 'termsFullWidth', 'passagesHoldCards', 'badgesWrong', 'termsMissing', 'sectionsNotListed', 'glossaryKept', 'termsNotInStrip', 'twinTerms', 'stripMissing', 'gridKept'].every(list => (evidence[list] || ['not checked']).length === 0));
   const heads = report.heads || {};
   const headsHold = !!heads.skipped || !!(heads.stamped && heads.rewrittenUnread && heads.marked && heads.announced && heads.untouchedCarried && heads.noteKeepsHead && heads.verdictRestamps);
   const catalogue = report.catalogue || {};
@@ -1648,11 +1687,13 @@ async function main() {
   const restoreHolds = !!restore.skipped || !!(restore.left && restore.landsWhereItLeads && restore.restores && restore.newViewAtTop);
   const marks = report.marks || {};
   const marksHold = !!(marks.unfilled && !marks.unfilled.length && !marks.unmarked.length && !marks.offTheLine.length && marks.outstandingLinked && marks.railMarked);
+  const passages = report.passages || {};
+  const passagesHold = !!passages.skipped || !!(passages.verdictCarried && passages.landsOnPassage);
   const layout = report.layout || {};
   const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode', 'needlessScrolls'].every(list => (layout[list] || ['not checked']).length === 0);
   const phone = report.phone || {};
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
-  report.ok = rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = passagesHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;

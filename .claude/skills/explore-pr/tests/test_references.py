@@ -287,8 +287,8 @@ def test_prose_naming_a_stop_its_chapter_does_not_have_is_reported(
 
     warnings = warnings_for(tmp_path, script, [chapter(stops=[stop])])
 
-    assert len(about(warnings, "unknown stop claims-s7")) == 1
-    assert about(warnings, "chapter claims", "stops[claims-s1].note")
+    assert len(about(warnings, "unknown passage claims-s7")) == 1
+    assert about(warnings, "chapter claims", "passages[claims-s1].note")
 
 
 def test_prose_naming_a_chapter_that_does_not_exist_is_reported(

@@ -79,7 +79,7 @@ test('a file with no risk counts as skim', () => {
 
 test('change, mentions and commit match any of the file’s values', () => {
   const entries = [
-    entry('a', { changes: ['modified', 'binary'], mentions: ['stop', 'finding'], commits: ['c1', 'c2'] }),
+    entry('a', { changes: ['modified', 'binary'], mentions: ['passage', 'finding'], commits: ['c1', 'c2'] }),
     entry('b', { changes: ['added'], mentions: ['ledger'], commits: ['c2'] }),
   ];
 

@@ -64,3 +64,11 @@ test('a renamed record keeps its own kind, and a line mark its lines', () => {
   assert.deepEqual(copies[2].meta.lines, ['new:3']);
   assert.equal(copies[2].status, 'marked');
 });
+
+test('a stop verdict copied to its passage takes the kind passages are recorded under, head and claim kept', () => {
+  const stop = { target: 'stop:claims-s1', kind: 'stop', status: 'ok', head: 'abc', claimed: ['new:2-3'] };
+
+  assert.deepEqual(TargetRenames.pending([stop], { 'stop:claims-s1': 'passage:claims-s1' }), [{
+    target: 'passage:claims-s1', kind: 'passage', status: 'ok', note: '', head: 'abc', claimed: ['new:2-3'], meta: {},
+  }]);
+});

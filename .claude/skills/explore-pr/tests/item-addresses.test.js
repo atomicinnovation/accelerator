@@ -12,8 +12,18 @@ test('a hash naming a view and an item opens the view at that item', () => {
   assert.deepEqual(ItemAddresses.parse('#decisions/dec-cap-depth'), { view: 'decisions', item: 'dec-cap-depth' });
 });
 
-test('a chapter of the tour keeps its own view, with the stop as its item', () => {
-  assert.deepEqual(ItemAddresses.parse('#tour-claims/stop-claims-s1'), { view: 'tour-claims', item: 'stop-claims-s1' });
+test('a chapter of the tour keeps its own view, with the passage as its item', () => {
+  assert.deepEqual(ItemAddresses.parse('#tour-claims/passage-claims-s1'), { view: 'tour-claims', item: 'passage-claims-s1' });
+});
+
+test('an item addressed as a stop is now its passage', () => {
+  assert.equal(ItemAddresses.current('stop-claims-s1'), 'passage-claims-s1');
+});
+
+test('every other item keeps its address', () => {
+  for (const item of ['passage-claims-s1', 'dec-cap-depth', 'inv-stop-i1', 'stops']) {
+    assert.equal(ItemAddresses.current(item), item);
+  }
 });
 
 test('an empty hash opens no view in particular', () => {
