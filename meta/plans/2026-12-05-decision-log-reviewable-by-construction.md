@@ -1513,33 +1513,91 @@ In `gates()`:
 
 #### Automated Verification
 
-- [ ] The new tests fail first, then pass:
+- [x] The new tests fail first, then pass:
   `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests/test_decision_log_checks.py`,
   `node --test .claude/skills/explore-pr/tests/readiness.test.js .claude/skills/explore-pr/tests/catalogue.test.js`
-- [ ] The whole skill suite, ruff format and ruff check pass (the commands
-  under "Verification commands")
-- [ ] Rebuilding `.accelerator/tmp/explore-pr-258` exits with the same
+- [x] The whole skill suite, ruff format and ruff check pass (the commands
+  under "Verification commands", ruff run as `uv run ruff`)
+- [x] Rebuilding `.accelerator/tmp/explore-pr-258` exits with the same
   result as before, and prints no line mentioning the decision log
-- [ ] `node .claude/skills/explore-pr/scripts/smoke.js <258 page> --shots <dir>`
+- [x] `node .claude/skills/explore-pr/scripts/smoke.js <258 page> --shots <dir>`
   reports `"ok": true`, including its readiness-gates-match-the-model check
   with the `absent` gate
-- [ ] `mise run` exits 0
+- [ ] `mise run` exits 0 — not run here: the coordinator runs the full
+  default task once per plan. `mise run check` exits 0.
 
 #### Manual Verification
 
-- [ ] On the hand-made logged copy of the #258 workspace from phase 2:
+- [x] On the hand-made logged copy of the #258 workspace from phase 2:
   - mark one decision `logged: "D1"` with `logCheck: "holds"`, leave one
     unlogged, and point one entry's anchor at a missing line;
   - the build gives the expected warnings and the one note;
   - once they are fixed, the Decisions screenshot shows the chips, the
     filter narrows them, and Readiness shows the gate's states.
-- [ ] On the untouched #258 workspace, the Readiness screenshot shows
+- [x] On the untouched #258 workspace, the Readiness screenshot shows
   "Decision log — no decision log" in a neutral tone, and the overall
   readiness counts are unchanged.
+
+### Implementation notes
+
+- **Deviation: `not-found` is right when any anchor is gone.** The plan
+  had any anchor found forbid `not-found`, but the contract defines it as
+  "an anchor is not in its file at head", so an entry with one of two
+  anchors gone could be marked neither truthfully. The build now rejects
+  `not-found` only when every anchor is in its file, and anything else
+  when one is not; an unchanged file's anchor is noted *unverified* and
+  never contradicts. Pinned by
+  `test_not_found_when_one_of_its_anchors_is_gone_is_accepted`; the
+  contract paragraph says so.
+- **Warning and note wording:** every remark about an entry starts
+  `decision log D<n>:`, so the log's own problems relay as
+  `decision log D4: no Enforced at`; a decision's starts
+  `<design|chapter c>: decision <id>:`. The unlogged note reads
+  "N decisions are not in the decision log: …" (one decision: "is").
+- **Helpers:** `decisions_declared`, `anchor_found` (singular: one
+  location), `logged_without_a_log`, `adopters_of`, `adoption_problem(s)`,
+  `contradicted_log_check`, `log_check_problems`, `unlogged_note`,
+  `stale_spans` and `decision_log_warnings`, all above `check()`, whose
+  only change is one call after `vocabulary_warnings`. `stale_spans`
+  reads the plan from `diff[decisionLog.plan]`.
+- **The gate** is `decisionLogGate` beside `gates()`, inserted after the
+  `design` gate; the decision items gained `logged` and `logCheck`. With
+  a log and no decisions it is left out, like any gate with no items.
+  The invariants gate is untouched, for plan 2.
+- **The page:** `withItsChapter` now passes `log` through, so a decision
+  peeked at keeps its chip. The log chip sits after the assessment chip;
+  a `logNote` shows only on a logged decision. `absent` is in
+  `GATE_CHIP`; `readinessStrip` counts only the other three states, so
+  #258's strip still reads "2 not met, 8 needs you".
+- **Deviation: the page-shell checks live in `tests/test_page_shell.py`**,
+  beside the other string checks on `assets/page.html`, not in
+  `test_build.py`; there are three, for the absent gate, the chip and
+  the filter.
+- **Contract text held back by phase 2 is in:** the build paragraph of
+  "The decision log", "the Readiness gate reads *no decision log*" and
+  "the page marks it *not in the log*". `page.md`'s Decisions and
+  Readiness rows say the same.
+- **Manual runs.** #258 rebuilt to 0 warnings and the same 2 notes, with
+  no line about the log; smoke `ok`, gates matching with `absent`, and
+  the gate drawn as "Decision log — no decision log" in grey. On the
+  logged copy (its `diff.json` and kept head regenerated so the plan
+  carries the log): adopting superseded D1 and a stale D3 anchor gave the
+  two expected warnings and one note; fixed, it built at 0 warnings. The
+  screenshots show the chips (holds, drifted, not found, not in the log),
+  the filter narrowing to 1, 37, 1 and 1, the gate not met and then
+  needing you, and "Open the outstanding items" opening Decisions
+  filtered to `broken`. Smoke on it was `ok`.
+- **Not run:** `test:unit:tasks`, since nothing under `skills/` or
+  `tests/unit/tasks/` changed; the bare `mise run`, left to the
+  coordinator.
 
 ---
 
 ## Phase 4: The pilot
+
+**Status: not started: runs on the first agent-implemented PR after
+release.** It needs a real PR implemented with phase 1's skill, so it
+stays open after this plan's PR merges.
 
 ### Overview
 
