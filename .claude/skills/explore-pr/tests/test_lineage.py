@@ -142,3 +142,15 @@ def test_rebuilding_at_the_same_head_with_the_same_diff_keeps_it_quietly(
     build.main([str(tmp_path)])
 
     assert build.remember_head(tmp_path) == []
+
+
+def test_a_diff_extracted_again_with_moves_and_renames_is_the_kept_one(
+    tmp_path, script
+):
+    build = script("build")
+    build.main([str(workspace(tmp_path, "sha-one", {"a.rs": added("x")}))])
+    move = {"start": 1, "end": 1, "from": {"path": "b.rs"}, "runs": []}
+    annotated = {**added("x"), "moves": [move], "renamedFrom": "old.rs"}
+    workspace(tmp_path, "sha-one", {"a.rs": annotated})
+
+    assert build.remember_head(tmp_path) == []

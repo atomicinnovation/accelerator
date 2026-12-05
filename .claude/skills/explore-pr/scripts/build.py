@@ -2459,6 +2459,20 @@ def commit_patches_dir(workspace: Path) -> Path:
     return heads_dir(workspace) / "commits"
 
 
+DIFF_ANNOTATIONS = ("moves", "renamedFrom")
+
+
+def changes_in(diff: dict) -> dict:
+    return {
+        path: {
+            key: value
+            for key, value in entry.items()
+            if key not in DIFF_ANNOTATIONS
+        }
+        for path, entry in diff.items()
+    }
+
+
 def remember_head(workspace: Path) -> list[str]:
     """Keep this head's diff, so a later head can carry verdicts over.
 
@@ -2475,7 +2489,8 @@ def remember_head(workspace: Path) -> list[str]:
         return []
     kept = heads_dir(workspace) / f"{head}.json"
     if kept.exists():
-        if json.loads(kept.read_text()) != json.loads(diff.read_text()):
+        kept_changes = changes_in(json.loads(kept.read_text()))
+        if kept_changes != changes_in(json.loads(diff.read_text())):
             fault = (
                 f"data/diff.json is not the diff kept for {head}; set "
                 "pr.head in explore.json to the head it was exported at"
