@@ -36,6 +36,14 @@ test('a passage on another file starts a new frame', () => {
   assert.deepEqual(frames.map(frame => [frame.first, frame.last]), [[0, 0], [1, 1], [2, 2]]);
 });
 
+test('a passage on the other side of its file starts a new frame', () => {
+  const frames = ReadingFrames.framesOf([
+    passage('a', { start: 291, end: 345 }), passage('r', { side: 'old', start: 350, end: 360 }), passage('s', { side: 'old', start: 366, end: 419 }),
+  ]);
+
+  assert.deepEqual(frames.map(frame => frame.passages), [['a'], ['r', 's']]);
+});
+
 test('the tests part starts a new frame even on the same file', () => {
   const frames = ReadingFrames.framesOf([passage('a'), passage('t', { start: 9, end: 9, part: 'tests' })]);
 
