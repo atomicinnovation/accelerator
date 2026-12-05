@@ -240,3 +240,52 @@ test('an unchanged row the view must show is kept with its context', () => {
 
   assert.deepEqual(shapeOf(segments), ['passage a 0-0', 'context 1-3', 'fold 4-5', 'context 6-12']);
 });
+
+const BULK = {
+  id: 'r-b1', weight: 'bulk', part: 'production',
+  owns: { 'meta/plan.md': ['new:2-7', 'old:3'], 'meta/work.md': ['new:4'] },
+  covers: { 'meta/plan.md': ['new:2-5', 'old:3'], 'meta/work.md': [] },
+  toRead: { 'meta/plan.md': ['new:6-7'], 'meta/work.md': ['new:4'] },
+};
+
+test('a bulk passage reads one leg in each file it owns lines of', () => {
+  assert.deepEqual(ReadingFrames.legsOf(BULK).map(({ file, side, start, end, owns, covers, toRead }) => ({ file, side, start, end, owns, covers, toRead })), [
+    { file: 'meta/plan.md', side: 'new', start: 2, end: 7, owns: ['new:2-7', 'old:3'], covers: ['new:2-5', 'old:3'], toRead: ['new:6-7'] },
+    { file: 'meta/work.md', side: 'new', start: 4, end: 4, owns: ['new:4'], covers: [], toRead: ['new:4'] },
+  ]);
+  assert.deepEqual(ReadingFrames.legsOf(passage('a')), [passage('a')]);
+});
+
+test('a leg owning only removed lines reads them on the base side', () => {
+  const [leg] = ReadingFrames.legsOf({ ...BULK, owns: { 'src/fetch.rs': ['old:210-262'] }, covers: {}, toRead: {} });
+
+  assert.deepEqual([leg.side, leg.start, leg.end, leg.covers], ['old', 210, 262, []]);
+});
+
+test('a bulk passage over two files makes a frame on each', () => {
+  const frames = ReadingFrames.framesOf([passage('a', { file: 'meta/plan.md' }), BULK]);
+
+  assert.deepEqual(frames.map(frame => [frame.file, frame.passages]), [
+    ['meta/plan.md', ['a', 'r-b1']], ['meta/work.md', ['r-b1']],
+  ]);
+});
+
+test('the owner index holds a bulk passage in each file it owns', () => {
+  const owners = ReadingFrames.ownersOf([BULK]);
+
+  assert.equal(ReadingFrames.passageAt(owners, 'meta/plan.md', 'old:3'), 'r-b1');
+  assert.equal(ReadingFrames.passageAt(owners, 'meta/work.md', 'new:4'), 'r-b1');
+});
+
+test('a file\'s frame holds the leg of a bulk passage there', () => {
+  assert.deepEqual(ReadingFrames.fileFrame('meta/work.md', [passage('a'), BULK]).passages, ['r-b1']);
+});
+
+test('covered rows of a bulk leg fold, and the rows it leaves to read show with their context', () => {
+  const rows = rowsOf(['+', '+', '+', '+', '+', '+', ' ', '+', '+', '+']);
+  const toRead = new Set(['new:9']);
+
+  assert.deepEqual(shapeOf(ReadingFrames.bulkStretches(rows, 0, 9, toRead, { context: 1 })), [
+    'covered 0-6', 'context 7-9',
+  ]);
+});
