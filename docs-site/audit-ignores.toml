@@ -1,6 +1,4 @@
 # Advisories `mise run docs:audit:check` tolerates. Each reason carries a
 # `review-by: YYYY-MM-DD`; past that date the ignore stops suppressing and the
 # check fails until the entry is re-checked upstream, then removed or re-dated.
-ignore = [
-    { id = "GHSA-fc5q-39xc-vjpf", reason = "picomatch <=4.0.7 ReDoS on crafted single-branch repeated extglob patterns such as +(*); 4.0.7 is the latest release and no patched version exists. It is reached only through astro, vite, tinyglobby, unstorage and starlight-links-validator, which match globs the site's own build config and tooling author, never untrusted patterns, at build time for a static site. review-by: 2026-12-01" },
-]
+ignore = []
