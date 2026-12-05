@@ -278,6 +278,40 @@ spans with their line counts and a Confirmed / Question / Issue control. In
 the code, covered lines fold to "N lines covered by the claim · show", and
 lines left to read are drawn with an amber edge.
 
+### Word budgets
+
+Every sentence that remains must make the code faster to read, and a
+passage never restates what it carries: the strip beside it already links
+the decision. The build counts each passage's words against its weight's
+budget, leaving out `title`:
+
+| Weight | Prose counted | Budget |
+|---|---|---|
+| `essential` | `fit`, `why`, `risk`, `checks`, `focus` | 120 words |
+| `supporting` | `note` | 20 |
+| `routine` | `note` | 0 |
+| `bulk` | `note` | 20 |
+
+and the whole deck's prose (overview, design, chapters, ledger, file
+summaries and readiness; figures are not counted) against the cap its
+`depth` sets:
+
+| `depth` | Deck cap |
+|---|---|
+| `quick` | 8,000 words |
+| `standard` | 20,000 |
+| `deep` | 30,000 |
+
+In a deck that uses passages, a passage over its budget, a deck over its
+cap and an unknown `depth` are warnings, and a sentence restating a carried
+decision is a `note:`. In a deck of stops alone, each stop is held to the
+essential budget and all of these are notes. Without a `depth`, one note
+says the cap is not checked.
+
+A pass checks its own work with `build.py {workspace} --check --about
+<chapter id>,<ledger prefix>`: it prints only the remarks naming those ids,
+and their words against the budgets, and writes no page.
+
 ## Pictures first
 
 A figure is worth more than any amount of prose about the same thing. A
@@ -363,7 +397,9 @@ the content, and leaves out what it cannot:
   one passage and every changed file is named by one; a supporting passage
   has a `note`, a routine one neither a `note` nor `carries`, and a test
   passage that is not routine has `pins` naming what is declared, and sits
-  in its chapter's tests part. "The reading plan" sets these out.
+  in its chapter's tests part. "The reading plan" sets these out;
+- each passage keeps to its weight's word budget and the deck to its
+  depth's cap, as "Word budgets" sets out.
 
 ## References the build checks
 
@@ -499,6 +535,7 @@ in the plan.
     "repo": "owner/name",                     // gives the GitHub links
     "head": "<sha>", "base": "<merge-base sha>", "branch": "…", "commits": 81
   },
+  "depth": "quick|standard|deep",             // the depth agreed with the user; it sets the deck's word cap
   "chapters": ["identity", "claims", "…"],    // reading order; others follow by name
   "layers": [                                 // optional; default: prod, tests, build, records
     { "id": "prod", "label": "Production code", "match": ["^src/"] },

@@ -3,7 +3,8 @@
 Fill this in once per pass, resolving every `{…}` before sending it: the
 subagent cannot see the orchestrator's context or resolve placeholders. Keep
 the scope explicit and narrow, and give each pass whole concepts, not slices
-of files.
+of files. Work out `{allowance}` as 70% of the depth's word cap, shared
+across the chapters in proportion to their changed production lines.
 
 ---
 
@@ -97,6 +98,9 @@ decision log"). Take every other why from a source (the PR description,
 commit messages, ADRs, the plan, prior findings, the base copy), and where
 none gives one, ask it as a `question` in `observations` rather than
 inferring a reason.
+
+Your chapters may hold {allowance} words in all (`--check --about` counts
+them). Essential passages keep to 120 words, supporting notes to 20.
 
 **Draw first, write second** (contract, "Pictures first"). For each chapter,
 decide the figures before you write any prose, choosing from the contract's
@@ -217,20 +221,19 @@ build reports any that do not resolve. Passages other passes write are
 named `<chapter id>-p<n>` (or `<chapter id>-s<n>`, as stops were); name one
 only if you were told it exists, and otherwise name its chapter.
 
-**Before you finish**, run `python3 -m json.tool <file> > /dev/null` on every
-JSON file you wrote. Then run `python3 {skill dir}/scripts/build.py {workspace}
---out {workspace}/check-{pass id}.html` and read each `placement:` warning that
-names one of your files: every changed line of them must be in exactly one
-passage. Warnings about other passes' files are theirs. Use only the values the
-contract lists for a field that has a list (`risk`, `level`, `verdict`,
-`triage`, `tone` and the rest): the build rejects any other. Check at least five
-`start`/`end` and ledger `line`, `start` and `end` values, and three figure
-`where` values, against the `head/` copies. Confirm that every passage and
-ledger row has an anchor that appears on its line, that every test passage that
-is not routine has `pins`, that every chapter you wrote has a figure and at
-least one abstraction or decision, and that every `focus` line is the line you
-meant in the `head/` copy. Read each passage's text once more against its lines
-and delete whatever only repeats them.
+**Before you finish**, run `python3 {skill dir}/scripts/build.py {workspace}
+--check --about {your chapter ids},{your ledger rows' id prefix, e.g.
+L-tree-}` and fix every warning it prints: every changed line of your files
+must be in exactly one passage. Use only the values the contract lists for a
+field that has a list (`risk`, `level`, `verdict`, `triage`, `tone` and the
+rest): the build rejects any other. Check at least five `start`/`end` and
+ledger `line`, `start` and `end` values, and three figure `where` values,
+against the `head/` copies. Confirm that every passage and ledger row has an
+anchor that appears on its line, that every test passage that is not routine
+has `pins`, that every chapter you wrote has a figure and at least one
+abstraction or decision, and that every `focus` line is the line you meant in
+the `head/` copy. Read each passage's text once more against its lines and
+delete whatever only repeats them.
 
 **Your final message** (at most 150 words): the files you wrote, the
 design each chapter describes in one sentence, the figures in each, its

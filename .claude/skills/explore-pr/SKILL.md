@@ -179,10 +179,10 @@ naming the PR.
 
 ### 4. Extract the data
 
-Write `{workspace}/explore.json` first, following the content model: the PR, a
-page title (a name of two to four words), layers if the defaults do not fit the
-repository, path aliases for long shared prefixes, `generated` rules and the
-ledger's labels and facets. Then run these from the repository root:
+Write `{workspace}/explore.json` first, following the content model: the PR,
+the agreed depth, a page title (a name of two to four words), layers if the
+defaults do not fit, path aliases for long shared prefixes, `generated` rules
+and the ledger's labels and facets. Then run these from the repository root:
 
 ```bash
 python3 {skill dir}/scripts/export_trees.py {owner/repo} {number} {workspace}
