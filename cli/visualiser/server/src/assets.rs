@@ -230,7 +230,7 @@ mod embed_tests {
 }
 
 #[cfg(all(test, not(feature = "dev-frontend")))]
-mod frontend_embed_tests {
+mod shipped_frontend_tests {
     use super::{default_dist_path, Frontend};
 
     #[test]
