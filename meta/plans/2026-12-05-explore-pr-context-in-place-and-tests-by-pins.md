@@ -996,17 +996,68 @@ ExplorePR.registerFrameExtra({ id: 'definitions', render: definitionsList });
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes.
+- [x] Every command under "Verification commands" passes. (With `uv run
+  ruff`; `mise run check` and `test:unit:tasks` passed; the bare `mise run`
+  is the coordinator's.)
 - [ ] The smoke check against the fixture deck reports `"ok": true` with
   `context` holding, both in the tour and, once plan 3's phase 4 has
-  landed, in All files.
+  landed, in All files. (The tour holds on the fixture deck and the #258
+  copy. All files: verify after plan 3 phase 4.)
 
 #### Manual verification
 
-- [ ] On a rebuilt #258 copy, a passage in the middle of `serve` opens the
-  whole of `serve` in one action, and nothing outside it unfolds.
-- [ ] The definitions list in a 1,275-line test file's frame opens and
-  closes without lag.
+- [x] On a rebuilt #258 copy, a passage in the middle of `serve` opens the
+  whole of `serve` in one action, and nothing outside it unfolds. (No #258
+  passage sits in `serve`. `doi-s8`, lines 406–439 inside `fn
+  source_call` at 343–441, opens the whole function in one click, in
+  14 ms, and nothing outside it unfolds.)
+- [x] The definitions list in a 1,275-line test file's frame opens and
+  closes without lag. (Checked on #258's largest test frame,
+  `test_research_structure.py` at 3,991 lines: it opens in under 1 ms and
+  closes in 17 ms.)
+
+### Implementation notes
+
+- **Rebased onto plan 3's phase 3.** The conflicts kept both sides:
+  `rowsOf` links identifiers, and frames draw from `rowsOf`, so frame rows
+  link too. `boot` sets `S` before `fillPendingFrames`. The symbol probes
+  looked for links in `.stop` code, so they now look in `.segment` code.
+  `symbols` holds on the fixture deck and the #258 copy.
+- **Deviation: `impl` blocks are indexed.** A Rust `impl` was never a
+  declaration, so nothing could enclose two of its methods. The index now
+  holds each `impl` as `[file, side, line, end, "impl", "<Type>", ""]`.
+  `SymbolIndex.of` keeps it out of `definitions`, so it never links or
+  peeks. `symbols.declarations` is unchanged, so the export is unaffected;
+  only `symbols.index` adds the blocks (`impl_blocks`,
+  `blocks_and_declarations`).
+- **Deviation: only the block unfolds.** Replaying whole folds would
+  unfold lines outside the block. `unfoldGap(button, from, to)` unfolds
+  only the rows in `[from, to)`, and leaves a fold or an elsewhere run on
+  each side. The plain unfold handler calls it with the whole range.
+- **Page.** The offer reads "Open enclosing `<kind> <name>`", using the
+  index's kind (`function bytes`, `impl Service`) rather than a language
+  keyword. It is drawn when a fold or elsewhere segment of
+  `frameSegments(frame)` crosses the block's rows. Opening releases the
+  landing's held scroll before it scrolls, or the hold scrolls the block
+  away again. "Whole file" is drawn only on a frame with a fold. "Fold to
+  passages" redraws the frame through `frameHtml`, then remounts the
+  extras. "Names used here" reads the changed rows that the frame's
+  passages own (from `OWNERS`). Its links carry `data-from="<file>:new:"`.
+- **Fixture.** `src/record.rs` gains a checksum inside `fn bytes`, read
+  by `disk-p7`, so the deck holds a mid-function passage with folds inside
+  its block. It still builds with no warning and no note.
+- **For later phases.** `frameSegments(frame)`, `unfoldGap`,
+  `enclosingBlock(passage)` (with `span` in row indices) and
+  `blockRowSpan(rows, block)` are in `page.html`.
+- **Seen, not changed.**
+  - `definitionsOf` does not rank by the use's shape. On the fixture, the
+    call `store(` in `tests/store.rs` ranks `module store` before `fn
+    store`.
+  - A declaration's own name links to itself.
+  - Unfolding changed lines that no passage owns into a tour interlude
+    draws plan 3's "Mark N lines below read" link there.
+- **Not run.** All files has no frames until plan 3's phase 4, so the
+  extras could not be checked there.
 
 ---
 
