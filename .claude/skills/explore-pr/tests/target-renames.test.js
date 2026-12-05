@@ -81,3 +81,29 @@ test('a record whose target was renamed no longer stands, so it is counted once,
   assert.deepEqual(TargetRenames.current([stop, passage, file], { 'stop:claims-s1': 'passage:claims-s1' }), [passage, file]);
   assert.deepEqual(TargetRenames.current([file], undefined), [file]);
 });
+
+const STOP_RENAMES = { 'stop:claims-s1': 'passage:claims-s1' };
+
+test('a stop verdict and its passage copy are read once, as given when the stop verdict was', () => {
+  const stop = { target: 'stop:claims-s1', kind: 'stop', status: 'ok', claimed: ['new:2-3'], updatedAt: '2026-11-26T10:00:00.000Z' };
+  const copy = { target: 'passage:claims-s1', kind: 'passage', status: 'ok', claimed: ['new:2-3'], updatedAt: '2026-11-28T09:00:00.000Z' };
+
+  assert.deepEqual(TargetRenames.asGiven([stop, copy], STOP_RENAMES), [{ ...copy, updatedAt: stop.updatedAt }]);
+});
+
+test('a passage verdict given before any stop verdict keeps its own time', () => {
+  const stop = { target: 'stop:claims-s1', kind: 'stop', status: 'ok', updatedAt: '2026-11-28T09:00:00.000Z' };
+  const passage = { target: 'passage:claims-s1', kind: 'passage', status: 'issue', updatedAt: '2026-11-26T10:00:00.000Z' };
+
+  assert.deepEqual(TargetRenames.asGiven([stop, passage], STOP_RENAMES), [passage]);
+});
+
+test('a stop verdict not yet copied is read under its passage', () => {
+  const stop = { target: 'stop:claims-s1', kind: 'stop', status: 'ok', claimed: ['new:2-3'], updatedAt: '2026-11-26T10:00:00.000Z' };
+  const file = { target: 'file:src/a.rs', kind: 'file', status: 'ok', updatedAt: '2026-11-26T10:05:00.000Z' };
+
+  assert.deepEqual(TargetRenames.asGiven([stop, file], STOP_RENAMES), [
+    file, { ...stop, target: 'passage:claims-s1', kind: 'passage' },
+  ]);
+  assert.deepEqual(TargetRenames.asGiven([file], undefined), [file]);
+});

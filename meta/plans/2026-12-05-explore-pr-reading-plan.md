@@ -1486,9 +1486,16 @@ on plan 1a's #281) and resolved commit by commit, oldest first.
   on #258, `pace` holds too. `mise run check` fails only `deny:check`, on
   the yanked `pin-project-lite` 0.2.17 in `cli/Cargo.lock`, which this
   lane does not touch; every other task it depends on passes.
-- **Left open.** The pace reads every record, so after a rebuild a
-  `stop:` verdict and its `passage:` copy both count, and the copy is
-  timed when it was copied.
+- **A renamed verdict counts once.** The pace read every record, so after
+  a rebuild a `stop:` verdict and its `passage:` copy were two saves, and
+  the copy, timed when it was copied, could stretch a sitting. New
+  `TargetRenames.asGiven(records, renames)` reads each verdict once, under
+  its current target, at the time it was first given: a copy takes its
+  original's earlier `updatedAt`, and a renamed record with no copy yet
+  (an old export) is read under its new target. The page's pace reads
+  `recordsAsGiven()`; the banner and rechecks keep `currentRecords()`.
+  `profile_review.js` applies it with `content.targetRenames`, so an old
+  export of `stop:` records is sized through the passages' claims.
 
 ---
 

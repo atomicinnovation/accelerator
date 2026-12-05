@@ -20,6 +20,22 @@
 
   const current = (records, renames) => (records || []).filter(record => !(record.target in (renames || {})));
 
+  const givenBefore = (record, other) => Date.parse(record.updatedAt) < Date.parse(other.updatedAt);
+
+  function asGiven(records, renames) {
+    const renamedTo = new Map((records || []).filter(record => record.target in (renames || {}))
+      .map(record => [renames[record.target], record]));
+    const standing = current(records, renames);
+    const copied = new Set(standing.map(record => record.target));
+    const timed = standing.map(record => {
+      const original = renamedTo.get(record.target);
+      return original && givenBefore(original, record) ? { ...record, updatedAt: original.updatedAt } : record;
+    });
+    const uncopied = [...renamedTo].filter(([to]) => !copied.has(to))
+      .map(([to, record]) => ({ ...record, target: to, kind: VerdictMarks.kindRecordedUnder(to) || record.kind }));
+    return [...timed, ...uncopied];
+  }
+
   const COMMIT_TARGETS = ['commit:', 'commitfile:', 'lines:commit:'];
 
   function ofCommits(records, commitRenames) {
@@ -35,7 +51,7 @@
     return renames;
   }
 
-  const TargetRenames = { pending, current, ofCommits };
+  const TargetRenames = { pending, current, asGiven, ofCommits };
   if (typeof module === 'object' && module.exports) module.exports = TargetRenames;
   else root.TargetRenames = TargetRenames;
 })(typeof window !== 'undefined' ? window : globalThis);

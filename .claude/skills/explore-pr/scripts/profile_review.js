@@ -5,6 +5,7 @@ const path = require('node:path');
 const ReviewPace = require(path.join(__dirname, '..', 'assets', 'review-pace.js'));
 const ReviewCoverage = require(path.join(__dirname, '..', 'assets', 'review-coverage.js'));
 const ReviewActivity = require(path.join(__dirname, '..', 'assets', 'review-activity.js'));
+const TargetRenames = require(path.join(__dirname, '..', 'assets', 'target-renames.js'));
 
 const USAGE = 'usage: profile_review.js <content.json> <records.json> [--activity <activity.json>] [--json]';
 const UNREADABLE = 2;
@@ -72,7 +73,8 @@ function activityOf(content, records, sittings, documents) {
   };
 }
 
-function reportOf(content, records, activity = []) {
+function reportOf(content, exportedRecords, activity = []) {
+  const records = TargetRenames.asGiven(exportedRecords, content.targetRenames);
   const profiled = ReviewPace.profile(records, { claimOf: claimLookup(content), layerOf: layerPlacer(content) });
   const layers = content.layers || [];
   const rank = id => { const at = layers.findIndex(layer => layer.id === id); return at < 0 ? layers.length : at; };
