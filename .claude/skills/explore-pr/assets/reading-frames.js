@@ -6,7 +6,7 @@
 
   const sideOf = passage => passage.side || 'new';
   const partOf = passage => passage.part || PRODUCTION;
-  const readsOnFrom = (before, passage) => sideOf(before) !== sideOf(passage) || passage.start > before.end;
+  const readsOnFrom = (before, passage) => sideOf(before) === sideOf(passage) && passage.start > before.end;
   const continues = (frame, before, passage) => frame.file === passage.file && frame.part === partOf(passage) && readsOnFrom(before, passage);
 
   const BULK = 'bulk';
