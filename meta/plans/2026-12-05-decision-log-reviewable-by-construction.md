@@ -739,27 +739,65 @@ missing):
 
 #### Automated Verification
 
-- [ ] The new tests fail before the skill changes and pass after:
+- [x] The new tests fail before the skill changes and pass after:
   `mise run test:unit:tasks --filter implement_plan`
-- [ ] The whole build-system lane passes: `mise run test:unit:tasks`. This
+- [x] The whole build-system lane passes: `mise run test:unit:tasks`. This
   includes `test_skill_frontmatter_validation.py`, which still finds
   implement-plan's frontmatter-validation step, and `test_skill_cli_refs.py`.
-- [ ] `mise run check` exits 0
-- [ ] `mise run` exits 0
+- [x] `mise run check` exits 0
+- [ ] `mise run` exits 0 — not run here: the coordinator runs the full
+  default task once per plan.
 
 #### Manual Verification
 
-- [ ] Run `implement-plan` from a session with the workspace as its plugin
+- [x] Run `implement-plan` from a session with the workspace as its plugin
   directory on a two-phase scratch plan:
   - it asks once about committing;
   - it appends the log before the first change;
   - it commits each concept at green with a trailer;
   - at the end of each phase it checks every anchor with a one-line search.
-- [ ] Reverse a decision in phase 2 of that scratch plan. The old entry
+- [x] Reverse a decision in phase 2 of that scratch plan. The old entry
   changes only its status; the new entry carries `Supersedes`; no commit is
   amended.
-- [ ] `accelerator corpus frontmatter validate --file <scratch plan>` still
+- [x] `accelerator corpus frontmatter validate --file <scratch plan>` still
   passes with the log appended.
+
+### Implementation notes
+
+- **The skill text is the plan's, verbatim.** The "Decision Log" and
+  "Committing by Concept" sections sit between "Verification Approach" and
+  "If You Get Stuck".
+- **Deviation: the tests read prose with whitespace collapsed.** As written,
+  the plan's own prose failed two of its tests: "before the first change"
+  and "no entries" wrap across lines, and the bold label is
+  "Append-only". `_section` now collapses whitespace (`_unwrapped`), and
+  the append-only check ignores case. Rewrapping the prose instead would
+  break again on the next rewrap.
+- **The CHANGELOG entry** goes at the end of `## [Unreleased]` → `### Added`,
+  after the research-topic `report` entry. Sibling plans that append there
+  will conflict only textually.
+- **Manual run.** The run was headless (`claude -p --plugin-dir
+  <workspace>`) on a two-phase slug plan whose phase 2 reverses phase 1's
+  separator. It used scoped `--allowedTools`; the auto-mode classifier
+  refused `bypassPermissions`.
+  - AskUserQuestion cannot be answered headless, so the prompt had the
+    agent write each question to `QUESTIONS.md` and assume "commit each
+    concept". It asked about committing once, before the first change.
+  - It appended the log before the first test edit.
+  - It made five green concept commits, each with a `Decisions:` trailer.
+  - It ended each phase with `grep -cF` over every active anchor.
+  - D4 and D5 changed only their `Status` when D6 and D7 superseded them.
+  - The op log shows only `commit` and snapshot operations.
+  - Frontmatter validation passed.
+  - Two runs cost $2.70 in all. The first could not commit, because the
+    rtk hook prefixes commands with `rtk` and the allow rules missed them.
+- **For phase 2:** in the run, a log entry's anchor was a comment line
+  (`# Marks tests as a package…` in an `__init__.py`). The anchor rule
+  allows that, so `decision_log.py` must not assume an anchor is code.
+- **Lint version gap:** `uvx ruff check .claude/skills/explore-pr` uses
+  ruff 0.17.6 and reports 44 pre-existing findings (CPY001, ISC004,
+  PLR0917) in files this phase does not touch. The repository's pinned
+  ruff 0.15.16 (`uv run ruff check`) reports none.
 
 ---
 
