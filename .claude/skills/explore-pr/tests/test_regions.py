@@ -414,6 +414,54 @@ def test_a_chapter_of_bulk_passages_alone_needs_no_figure_and_no_decision(
     assert [w for w in warnings if w.startswith("chapter r")] == []
 
 
+def test_a_chapter_of_bulk_passages_and_records_needs_no_figure_or_decision(
+    tmp_path, script
+):
+    review = {
+        "id": "r-p1",
+        "file": REVIEW,
+        "start": 1,
+        "end": 8,
+        "anchor": "---",
+        "anchorLine": 1,
+        "weight": "supporting",
+        "note": "The review that approves the plan.",
+    }
+
+    _, warnings = assemble(
+        tmp_path,
+        script,
+        RECORD_DIFF,
+        [records(reviewed(), review)],
+        commits=REVIEWED_THEN_CHANGED,
+    )
+
+    assert [w for w in warnings if w.startswith("chapter r")] == []
+
+
+def test_a_chapter_reading_code_still_needs_a_figure(tmp_path, script):
+    diff = {**RECORD_DIFF, "src/a.rs": added("fn a() {}")}
+    code = {
+        "id": "r-p1",
+        "file": "src/a.rs",
+        "start": 1,
+        "end": 1,
+        "anchor": "fn a() {}",
+        "weight": "supporting",
+        "note": "A stub.",
+    }
+
+    _, warnings = assemble(
+        tmp_path,
+        script,
+        diff,
+        [records(reviewed(), code)],
+        commits=REVIEWED_THEN_CHANGED,
+    )
+
+    assert "chapter r: no figure; lead every chapter with one" in warnings
+
+
 SNAPSHOT = "cli/tests/snapshots/api.txt"
 SNAPSHOT_TEST = "cli/tests/api.rs"
 FIXTURE = "cli/tests/fixtures/crossref.json"

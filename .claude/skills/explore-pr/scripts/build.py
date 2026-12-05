@@ -337,6 +337,18 @@ def confirmed_in_bulk(chapter: dict) -> bool:
     return bool(passages) and all(map(is_bulk, passages))
 
 
+RECORDS_LAYER = "records"
+
+
+def needs_no_design(chapter: dict, layers: dict[str, str]) -> bool:
+    passages = chapter.get("passages", [])
+    return bool(passages) and all(
+        is_bulk(passage)
+        or all(layers.get(path) == RECORDS_LAYER for path in files_of(passage))
+        for passage in passages
+    )
+
+
 def names_its_lines(passage: dict, where: str, faults: list[str]) -> bool:
     kind = "bulk passage" if is_bulk(passage) else "read passage"
     problem = shape_problem(kind, passage)
@@ -2396,10 +2408,11 @@ def figure_warnings(model: dict) -> list[str]:
         for name in sorted(set(ids))
         if ids.count(name) > 1
     ]
+    layers = layers_by_path(model["files"])
     warnings += [
         f"chapter {chapter['id']}: no figure; lead every chapter with one"
         for chapter in model["chapters"]
-        if not chapter.get("figures") and not confirmed_in_bulk(chapter)
+        if not chapter.get("figures") and not needs_no_design(chapter, layers)
     ]
     if not model["overview"].get("figures"):
         warnings.append("overview: no figure; open with the change at a glance")
@@ -2518,12 +2531,13 @@ def design_warnings(model: dict) -> list[str]:
     warnings = []
     if not model["design"].get("summary"):
         warnings.append("design: no summary; explain the design first")
+    layers = layers_by_path(model["files"])
     warnings += [
         f"chapter {chapter['id']}: no abstractions or decisions; "
         "say what it adds to the design"
         for chapter in model["chapters"]
         if not any(chapter.get(key) for key in DESIGN_KEYS)
-        and not confirmed_in_bulk(chapter)
+        and not needs_no_design(chapter, layers)
     ]
     warnings += [
         f"passage {passage['id']}: no fit; say what role it plays in the design"
