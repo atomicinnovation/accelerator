@@ -2403,7 +2403,6 @@ NOT_PROSE = frozenset(
 
 
 def words_in(value: object) -> int:
-    """Return the words a reader reads in a value, leaving out non-prose."""
     if isinstance(value, str):
         return len(WORD.findall(value))
     if isinstance(value, dict):
@@ -2442,13 +2441,11 @@ def weight_of(passage: dict) -> str:
 
 
 def passage_words(passage: dict) -> int:
-    """Return the words of the prose a passage's weight has it say."""
     fields = PROSE_OF_WEIGHT.get(weight_of(passage), ())
     return sum(words_in(passage.get(field)) for field in fields)
 
 
 def deck_words(model: dict) -> dict[str, int]:
-    """Return the deck's words in each part the reviewer reads."""
     return {
         "overview": words_in(model.get("overview")),
         "design": words_in(model.get("design")),
@@ -2494,7 +2491,6 @@ def decision_text(decision: dict) -> str:
 
 
 def restated_decisions(passage: dict, decisions: dict[str, dict]) -> list:
-    """Return a note for each sentence restating a decision it carries."""
     carried = [
         ident for ident in passage.get("carries", []) if ident in decisions
     ]
@@ -2546,10 +2542,6 @@ def deck_cap_remarks(words: dict, depth: str | None) -> list[str]:
 
 
 def budget_warnings(model: dict, depth: str | None) -> list:
-    """Return the remarks on prose over its budget or restating a decision.
-
-    In a deck of stops alone they are all notes.
-    """
     remark = str if model["readingPlan"] else Note
     decisions = decisions_by_id(model)
     remarks = []
@@ -4538,7 +4530,6 @@ def names_any(remark: str, about: list[str]) -> bool:
 
 
 def remarks_about(remarks: list, about: list[str]) -> list:
-    """Return the remarks that name one of the ids, or a passage within it."""
     if not about:
         return remarks
     return [remark for remark in remarks if names_any(remark, about)]
@@ -4572,7 +4563,6 @@ def ledger_words(model: dict, prefix: str) -> int:
 
 
 def word_report(model: dict, about: list[str]) -> list[str]:
-    """Return the words of the chapters and ledger rows named, and the deck."""
     words = model["words"]
     chapters = [c for c in model["chapters"] if c["id"] in about or not about]
     named_parts = [chapter_part(chapter) for chapter in chapters]
@@ -4592,7 +4582,6 @@ def word_report(model: dict, about: list[str]) -> list[str]:
 
 
 def checked(workspace: Path, about: list[str]) -> int:
-    """Print the remarks and words about the ids; 1 while a warning remains."""
     model, remarks = assemble(workspace)
     remarks = remarks_about(remarks, about)
     warnings = [remark for remark in remarks if not isinstance(remark, Note)]

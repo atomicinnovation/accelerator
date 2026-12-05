@@ -1163,9 +1163,9 @@ ledger's labels and facets.
 
 #### Manual verification
 
-- [ ] The restatement notes on the #258 copy name sentences a reviewer
-  agrees are restatements, in at least four of the first five. Left to the
-  user: the first five are put to them with their decisions.
+- [x] The restatement notes on the #258 copy name sentences a reviewer
+  agrees are restatements, in at least four of the first five. Judged by
+  the user: at least 4 of the first 5 are real restatements.
 
 ### Implementation notes
 
@@ -1204,6 +1204,9 @@ ledger's labels and facets.
   a path; the deck-cap remark names every chapter, so every pass sees it.
 - **Brief.** "Before you finish" names `{your ledger rows' id prefix, e.g.
   L-tree-}`, since ledger ids are not keyed by pass.
+- **Restatement threshold kept.** The user read the first five #258
+  restatement notes beside their decisions, judged at least four real, and
+  kept `RESTATING_OVERLAP` at 0.6.
 
 ---
 
