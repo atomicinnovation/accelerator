@@ -904,21 +904,67 @@ it.
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes.
-- [ ] Re-extracting a copy of #258 gives `serving.rs` a move from
+- [x] Every command under "Verification commands" passes, except the bare
+  `mise run`, which the coordinator runs once per plan (`mise run check`
+  passed instead).
+- [x] Re-extracting a copy of #258 gives `serving.rs` a move from
   `fetch.rs` covering head lines 193-292, and `ports.rs` one from
   `fetch.rs:92-189`. It gives between 300 and 450 moved lines in all.
-- [ ] Re-extracting a copy of #250 gives `cli/config/src/template.rs` a
+- [x] Re-extracting a copy of #250 gives `cli/config/src/template.rs` a
   move covering head lines 82-202.
-- [ ] The smoke check against the rebuilt #258 copy reports `"ok": true`
+- [x] The smoke check against the rebuilt #258 copy reports `"ok": true`
   with `moves` holding.
 
 #### Manual verification
 
-- [ ] In the #258 copy's All files, `serving.rs` 193-292 reads as moved,
+- [x] In the #258 copy's All files, `serving.rs` 193-292 reads as moved,
   with any edits standing out. Its link opens `fetch.rs` at 575, where the
   rows read "moved to".
-- [ ] The muted colour is legible in both themes.
+- [x] The muted colour is legible in both themes.
+
+### Implementation notes
+
+- **Measured.** #258: 303 lines moved (`108 files, +17533 -1470, 303 lines
+  moved`), `serving.rs:193-292` from `fetch.rs:575-674` in three runs and
+  `ports.rs:33-130` from `fetch.rs:92-189` in four. The research's 371 was
+  a looser count; 303 is in range. #250's copy is at head `9716de63` (the
+  rebuilt workspace's head, matching its kept diff): 343 lines moved,
+  `template.rs:82-202` from the launcher's `template.rs:214-336`, 121
+  lines in two runs. Neither PR has a renamed or copied file on GitHub, so
+  neither copy has `data/renames.json`; the chip was checked by setting
+  `renamedFrom` in the page.
+- **The plan's summary line was off.** #258 removes 1,470 lines, not
+  5,939.
+- **Algorithm.** Two runs join only if the source moves forward too (both
+  gaps 0–8). "Half unchanged" is over the destination span. A run must
+  *start* at a removed line with a letter or digit, but blank lines and
+  braces extend it. `with_moves` returns a copy. `RemovedLines` holds the
+  index and the used lines; `MovedBlock.joins`/`followed_by` do the
+  joining. The summary counts lines in runs.
+- **Deviation: the kept head ignores `moves` and `renamedFrom`.**
+  Re-extracting an existing workspace at the same head made the build warn
+  "data/diff.json is not the diff kept for …", since the new keys changed
+  the JSON. `remember_head` now compares `changes_in(diff)`, the diff
+  without `DIFF_ANNOTATIONS`. Kept heads written before this phase stay
+  valid.
+- **Deviation: the moved title survives the read marks.**
+  `refreshLineMarks` rewrites a marked row's `title`, so `rowHtml` also
+  writes `data-moved`, and the read-state title begins with it ("Moved
+  from sources/fetch.rs:582 · Added in 3ea700d · Still to read …").
+- **Page, for rebases.** `rowsOf` gains one line before `f._rows = rows`
+  (`rows.forEach(r => { if (r.t) r.moved = movedLines().row(path, r); })`)
+  and `movedLines` is declared just above `rowsOf`. `rowHtml` calls a new
+  `movedMarks(r)` and adds its class, attributes and marker. The ↪ button
+  replaces the `+` on a block's first row. Rows drawn without `r.moved`
+  (By commit) are unaffected. All files' lede gains one sentence on the
+  tint. The renamed chip is `chip plain c-info`.
+- **For plan 3.** The content model describes `moves` but does not mention
+  a `moved` bulk passage, which does not exist yet; plan 3's phase 5 should
+  add that sentence when it cites `moves`.
+- **Smoke.** `MOVES_PROBE` takes the first file with `moves`, counts the
+  `tr.add.moved` rows within its first move, clicks the ↪ link and checks
+  the source opens with `tr.del.moved-away` rows. It failed on the
+  pre-change page and holds on the new one, on #258 and #250.
 
 ---
 
