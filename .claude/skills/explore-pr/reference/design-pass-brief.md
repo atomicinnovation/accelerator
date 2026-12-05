@@ -78,15 +78,16 @@ the next change goes), each of prose of at most 150 words a block, figures,
 and asides naming the decisions and abstractions the section rests on. Put
 your figures in its figure blocks. Use a code excerpt only where a few lines
 show the shape better than a figure, at most 15 lines, quoted with an
-`anchor` like a stop. `{skill dir}/examples/design-article.json` shows the
+`anchor` like a passage. `{skill dir}/examples/design-article.json` shows the
 standard. Write the `summary` last, in 3–5 sentences, naming the key
 abstractions in bold.
 
 **Ids.** Reuse a decision or abstraction a chapter already declared, by its
 id, in prose and asides; never declare it again. Declare a new one only when
 it is cross-cutting, with an id that starts `a-design-` or `d-design-`, and
-name the existing stops that show it in its `carriedBy`: every decision and
-abstraction needs a stop that carries it, and you cannot add stops.
+name the existing passages that show it in its `carriedBy`: every decision
+and abstraction needs a passage that carries it, and you cannot add
+passages.
 
 **Before you finish**, validate the JSON with `python3 -m json.tool`, and check
 every `where` against the `head/` copies.
