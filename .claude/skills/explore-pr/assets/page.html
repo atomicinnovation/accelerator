@@ -1107,7 +1107,15 @@ function sliceRows(path, start, end, side) {
     if (v > end) break;
   }
   if (first < 0 || last < first) return [];
+  if (side === 'new') [first, last] = withRemovalsItOwns(rows, first, last);
   return rows.slice(first, last + 1);
+}
+function withRemovalsItOwns(rows, first, last) {
+  const removed = i => rows[i] && rows[i].t === -1;
+  while (removed(first - 1)) first--;
+  let after = last;
+  while (removed(after + 1)) after++;
+  return [first, after === rows.length - 1 ? after : last];
 }
 const ghAnchor = (path, start, end, side) => GH ? `<a href="${ghLink(path, start, end, side)}" target="_blank" rel="noopener">on GitHub ↗</a>` : '';
 const ghLink = (path, start, end, side) => side === 'old'

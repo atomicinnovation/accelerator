@@ -48,9 +48,9 @@
 // new verdict, not a note, moves the record to this head. A verdict recorded
 // on a stop, before stops became passages, is on its passage after a reload,
 // its head and claimed lines kept and counted once in the banner, and a stop's
-// address lands on its passage. A passage that owns only removed lines takes a
-// verdict in the tour, records the lines it owns, and reads its removed rows in
-// All files.
+// address lands on its passage. Every line a passage owns is drawn in its code
+// in the tour, and a passage that owns only removed lines takes a verdict
+// there, records the lines it owns, and reads its removed rows in All files.
 // Every diagram the
 // kit drew is put through the kit's own checks: text inside its box, no box
 // across another or across an arrow, tracing, and a linked box opening its link.
@@ -199,13 +199,30 @@ const PLACEMENT_PROBE = `(async () => {
   const api = window.ExplorePR.api;
   const settle = () => new Promise(r => setTimeout(r, 500));
   const ownsRemovalsAlone = p => (p.owns || []).length && p.owns.every(span => span.startsWith('old:'));
+  const keysOf = p => (p.owns || []).flatMap(span => {
+    const [side, range] = span.split(':'), [first, last = first] = range.split('-').map(Number);
+    return Array.from({ length: last - first + 1 }, (_, k) => side + ':' + (first + k));
+  });
+  const ownedRowsUnshown = [];
+  for (const each of api.content.chapters) {
+    location.hash = 'tour-' + each.id;
+    await settle();
+    for (const p of each.passages || []) {
+      const element = document.getElementById('passage-' + p.id);
+      keysOf(p).forEach(key => {
+        const [side, number] = key.split(':');
+        const row = side === 'old' ? 'tr.del[data-o="' + number + '"]' : 'tr.add[data-n="' + number + '"]';
+        if (!element || !element.querySelector(row)) ownedRowsUnshown.push(p.id + ' ' + key);
+      });
+    }
+  }
   const chapter = api.content.chapters.find(c => (c.passages || []).some(ownsRemovalsAlone));
-  if (!chapter) return { skipped: 'no passage owns removed lines alone' };
+  if (!chapter) return { ownedRowsUnshown };
   const passage = chapter.passages.find(ownsRemovalsAlone), target = 'passage:' + passage.id;
   location.hash = 'tour-' + chapter.id;
   await settle();
   const button = document.querySelector('.ctl[data-ctl="' + CSS.escape(target) + '"] button[data-v="ok"]');
-  if (!button) return { passage: passage.id, verdictGiven: false };
+  if (!button) return { passage: passage.id, ownedRowsUnshown, verdictGiven: false };
   button.click();
   await settle();
   const record = api.store.get(target);
@@ -213,14 +230,10 @@ const PLACEMENT_PROBE = `(async () => {
   const claimsWhatItOwns = JSON.stringify(record.claimed) === JSON.stringify(passage.owns);
   api.openFile(passage.file, null, 'new');
   await settle();
-  const keys = passage.owns.flatMap(span => {
-    const [side, range] = span.split(':'), [first, last = first] = range.split('-').map(Number);
-    return Array.from({ length: last - first + 1 }, (_, k) => side + ':' + (first + k));
-  });
-  const rows = keys.map(key => document.querySelector('#file-code tr[data-lk="' + key + '"]'));
+  const rows = keysOf(passage).map(key => document.querySelector('#file-code tr[data-lk="' + key + '"]'));
   const removedRowsRead = rows.every(row => row && row.classList.contains('read'));
   api.store.put(target, 'passage', { status: '' }, {});
-  return { passage: passage.id, verdictGiven, claimsWhatItOwns, removedRowsRead };
+  return { passage: passage.id, ownedRowsUnshown, verdictGiven, claimsWhatItOwns, removedRowsRead };
 })()`;
 
 const COMMITS_PROBE = `(async () => {
@@ -1665,7 +1678,8 @@ async function main() {
   const coverage = report.coverage || {};
   const coverageHolds = !!coverage.skipped || (coverage.passageReachesFiles && coverage.linesMarked && coverage.fileReachesPassages);
   const placement = report.placement || {};
-  const placementHolds = !!placement.skipped || !!(placement.verdictGiven && placement.claimsWhatItOwns && placement.removedRowsRead);
+  const removalPassageHolds = !placement.passage || !!(placement.verdictGiven && placement.claimsWhatItOwns && placement.removedRowsRead);
+  const placementHolds = removalPassageHolds && (placement.ownedRowsUnshown || ['not checked']).length === 0;
   const commits = report.commits || {};
   const commitsHold = !!commits.skipped || !!(commits.commitReachesFiles && commits.filesReachCommits && commits.linesMarkOneByOne && commits.linkAboveEachUnreadRun !== false && commits.nextUnreadKey);
   const unfold = report.unfold || {};
