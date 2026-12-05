@@ -507,9 +507,10 @@ const FRAMES_PROBE = `(async () => {
   });
   result.readInFiles = ownedRows.length > 0 && ownedRows.every(row => row && row.classList.contains('read'));
   forget(read.id);
-  const runChapter = api.content.chapters.find(each => (each.passages || []).some((p, i, all) => p.weight === 'routine' && (all[i + 1] || {}).weight === 'routine' && api.frameOf(p.id).passages.includes(all[i + 1].id)));
+  const startsARun = (p, i, all) => p.weight === 'routine' && (all[i + 1] || {}).weight === 'routine' && api.frameOf(p.id).passages.includes(all[i + 1].id);
+  const runChapter = api.content.chapters.find(each => (each.passages || []).some(startsARun));
   if (runChapter) {
-    const first = runChapter.passages.find((p, i, all) => p.weight === 'routine' && (all[i + 1] || {}).weight === 'routine');
+    const first = runChapter.passages.find(startsARun);
     location.hash = 'tour-' + runChapter.id + '/passage-' + first.id; await settle(700);
     const block = document.getElementById('passage-' + first.id).closest('.routine-run');
     const run = block ? [...block.querySelectorAll('.segment[data-passage]')].map(segment => segment.dataset.passage) : [];
