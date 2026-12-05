@@ -479,3 +479,55 @@ test('coveredElsewhere works for a keyed claim', () => {
   assert.deepEqual(ReviewCoverage.coveredElsewhere(keyedClaim, recorded('file:src/a.rs'), MODIFIED), ['All files']);
   assert.deepEqual(ReviewCoverage.coveredElsewhere(keyedClaim, recorded('passage:s1'), MODIFIED), []);
 });
+
+const BULK = {
+  id: 'r-b1', weight: 'bulk', number: '3.1',
+  owns: { 'meta/plan.md': ['new:1-6'], 'meta/work.md': ['new:2', 'old:4'] },
+  covers: { 'meta/plan.md': ['new:1-4'], 'meta/work.md': ['new:2', 'old:4'] },
+  toRead: { 'meta/plan.md': ['new:5-6'], 'meta/work.md': [] },
+};
+const WITH_BULK = { chapters: [{ id: 'r', passages: [BULK] }] };
+const PLAN_ADDED = { hunks: [{ o: 0, n: 1, l: ['+1', '+2', '+3', '+4', '+5', '+6'] }] };
+
+test('a bulk passage claims its covered lines, one claim per path, with confirms', () => {
+  const bulkClaims = ReviewCoverage.readingClaimsIn(WITH_BULK);
+
+  assert.deepEqual(bulkClaims.map(claim => [claim.path, [...claim.keys], claim.by]), [
+    ['meta/plan.md', ['new:1', 'new:2', 'new:3', 'new:4'], { target: 'passage:r-b1', label: 'Passage 3.1', confirms: true }],
+    ['meta/work.md', ['new:2', 'old:4'], { target: 'passage:r-b1', label: 'Passage 3.1', confirms: true }],
+  ]);
+});
+
+test('lines a bulk passage leaves to read are claimed by nothing', () => {
+  const bulkClaims = ReviewCoverage.readingClaimsIn(WITH_BULK);
+
+  const coverage = ReviewCoverage.fileCoverage('meta/plan.md', PLAN_ADDED, bulkClaims);
+
+  assert.equal(coverage.read, 4);
+  assert.deepEqual(coverage.unread, [{ side: 'new', start: 5, end: 6 }]);
+});
+
+test('a decision that logs an entry claims its lines with confirms', () => {
+  const logged = {
+    decisionLog: { plan: 'meta/plan.md' },
+    design: { decisions: [{ id: 'd-cache', logged: 'D1', logLines: ['new:5-6'] }, { id: 'd-other' }] },
+    chapters: [{ id: 'c', passages: [], decisions: [{ id: 'd-chapter', logged: 'D2', logLines: ['new:1'] }] }],
+  };
+
+  assert.deepEqual(ReviewCoverage.readingClaimsIn(logged).map(claim => [claim.path, [...claim.keys], claim.by]), [
+    ['meta/plan.md', ['new:5', 'new:6'], { target: 'design:d-cache', label: 'Decision d-cache', confirms: true }],
+    ['meta/plan.md', ['new:1'], { target: 'design:d-chapter', label: 'Decision d-chapter', confirms: true }],
+  ]);
+});
+
+test('a verdict recorded on lines of several files stands on each file\'s own lines', () => {
+  const [plan] = ReviewCoverage.readingClaimsIn(WITH_BULK);
+  const record = {
+    status: 'ok', head: 'old',
+    claimed: [{ path: 'meta/plan.md', lines: ['new:1-2'] }, { path: 'meta/work.md', lines: ['new:2'] }],
+  };
+
+  const standing = ReviewCoverage.standingClaim(plan, record, 'now', { old: { 'meta/plan.md': 'same' } });
+
+  assert.deepEqual([...standing.keys], ['new:1', 'new:2']);
+});

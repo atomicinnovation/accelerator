@@ -100,3 +100,19 @@ test('a verdict recorded before heads were kept counts as given at this head', (
   assert.equal(VerdictMarks.needsRecording({ status: 'ok' }, 'ok', 'h2'), false);
   assert.equal(VerdictMarks.afterPress({ status: 'ok' }, 'ok', 'h2'), '');
 });
+
+test('a bulk passage is confirmed under its passage target', () => {
+  const confirmed = VerdictMarks.of('passage:r-b1', { kind: 'bulk', status: 'ok' });
+
+  assert.equal(VerdictMarks.targetOf('passage', 'r-b1'), 'passage:r-b1');
+  assert.deepEqual([confirmed.tone, confirmed.said], ['ok', 'Confirmed']);
+});
+
+test('a bulk passage not yet confirmed says so', () => {
+  assert.equal(VerdictMarks.of('passage:r-b1', { kind: 'bulk' }).said, 'Not confirmed');
+  assert.deepEqual(VerdictMarks.KINDS.bulk.opts.map(([value, label]) => [value, label]), [['ok', 'Confirmed'], ['question', 'Question'], ['issue', 'Issue']]);
+});
+
+test('a record on a target no item is recorded under has no mark, whatever its kind', () => {
+  assert.equal(VerdictMarks.of('file:src/a.rs', { kind: 'file', status: 'ok' }), null);
+});
