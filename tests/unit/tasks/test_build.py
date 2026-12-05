@@ -1,5 +1,6 @@
 import shutil
 import tarfile
+import time
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -78,6 +79,49 @@ class TestAssertStaticElf:
         target.write_bytes(b"\x7fELF")
         with pytest.raises(RuntimeError, match="not on PATH"):
             _assert_static_elf(target)
+
+
+# ── frontend() ───────────────────────────────────────────────────────
+
+
+class TestFrontendBuild:
+    @pytest.fixture
+    def stamp(self, mocker, tmp_path):
+        stamp = tmp_path / "dist" / ".build-complete"
+        mocker.patch.object(tb, "FRONTEND_BUILD_STAMP", stamp)
+        return stamp
+
+    def test_a_successful_build_leaves_the_stamp(self, ctx, stamp):
+        tb.frontend(ctx)
+
+        assert stamp.is_file()
+
+    def test_a_failed_build_leaves_no_stamp_even_from_an_earlier_build(
+        self, ctx, stamp
+    ):
+        stamp.parent.mkdir()
+        stamp.touch()
+        ctx.run.side_effect = RuntimeError("vite failed")
+
+        with pytest.raises(RuntimeError, match="vite failed"):
+            tb.frontend(ctx)
+
+        assert not stamp.exists()
+
+    def test_a_source_saved_during_the_build_is_newer_than_the_stamp(
+        self, ctx, stamp, tmp_path
+    ):
+        source = tmp_path / "App.tsx"
+
+        def build_while_a_source_is_saved(*_args, **_kwargs):
+            time.sleep(0.01)
+            source.write_text("edited mid-build")
+
+        ctx.run.side_effect = build_while_a_source_is_saved
+
+        tb.frontend(ctx)
+
+        assert source.stat().st_mtime_ns > stamp.stat().st_mtime_ns
 
 
 # ── assert_staged_launchers_built_from() ─────────────────────────────
