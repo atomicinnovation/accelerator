@@ -582,8 +582,10 @@ expected numbers.
 - [x] `node --test .claude/skills/explore-pr/tests/*.test.js` passes
 - [x] `uvx ruff format --check .claude/skills/explore-pr` and `uvx ruff check .claude/skills/explore-pr` report nothing new
 - [x] `evals/baselines/pr-250/reviews.json` contains no non-empty `note`: `jq '[.[] | select(.data.note != "")] | length'` prints `0`
-- [ ] `mise run` exits 0 — not run in this phase; the coordinator runs the
-  full default task once per plan (`mise run check` exits 0)
+- [ ] `mise run` exits 0 — it exits 1 on `docs:audit:check` alone, as
+  `main` does: the ignore of GHSA-fc5q-39xc-vjpf in
+  `docs-site/audit-ignores.toml` passed its review-by date of 2026-12-01.
+  Every other task passes, `mise run check` among them
 
 #### Manual Verification
 
@@ -778,8 +780,10 @@ Finally it restores the snapshot.
 - [x] `uvx ruff format --check` and `uvx ruff check` on `.claude/skills/explore-pr` report nothing new
 - [x] `python3 .claude/skills/explore-pr/scripts/build.py .accelerator/tmp/explore-pr-258` exits 0
 - [x] `node .claude/skills/explore-pr/scripts/smoke.js .accelerator/tmp/explore-pr-258/explore-pr-258.html` reports `"ok": true` with `report.pace` passing
-- [ ] `mise run` exits 0 — not run in this phase; the coordinator runs the
-  full default task once per plan (`mise run check` exits 0)
+- [ ] `mise run` exits 0 — it exits 1 on `docs:audit:check` alone, as
+  `main` does: the ignore of GHSA-fc5q-39xc-vjpf in
+  `docs-site/audit-ignores.toml` passed its review-by date of 2026-12-01.
+  Every other task passes, `mise run check` among them
 
 #### Manual Verification
 
@@ -1035,8 +1039,10 @@ keeping its four lines:
   — run as `uv run ruff`
 - [x] `python3 .claude/skills/explore-pr/scripts/build.py .accelerator/tmp/explore-pr-258` warns about every path's missing `reads` and leftover `time`. With `reads` added to a scratch copy of its `overview.json`, it exits 0.
 - [x] The smoke check on that copy reports `"ok": true` with `report.pathTimes` passing
-- [ ] `mise run` exits 0 — not run in this phase; the coordinator runs the
-  full default task once per plan (`mise run check` exits 0)
+- [ ] `mise run` exits 0 — it exits 1 on `docs:audit:check` alone, as
+  `main` does: the ignore of GHSA-fc5q-39xc-vjpf in
+  `docs-site/audit-ignores.toml` passed its review-by date of 2026-12-01.
+  Every other task passes, `mise run check` among them
 
 #### Manual Verification
 
@@ -1354,8 +1360,10 @@ from review saving".
 - [x] The smoke check against a rebuilt #258 deck reports `"ok": true` with `report.activity` passing
   — against `.accelerator/tmp/explore-pr-258-reads`, the #258 copy with `reads`
 - [x] The #250 golden test still passes: no activity means an unchanged profile
-- [ ] `mise run` exits 0 — not run in this phase; the coordinator runs the
-  full default task once per plan (`mise run check` exits 0)
+- [ ] `mise run` exits 0 — it exits 1 on `docs:audit:check` alone, as
+  `main` does: the ignore of GHSA-fc5q-39xc-vjpf in
+  `docs-site/audit-ignores.toml` passed its review-by date of 2026-12-01.
+  Every other task passes, `mise run check` among them
 
 #### Manual Verification
 
@@ -1550,9 +1558,8 @@ to how decks are built".
 #### Automated Verification
 
 - [x] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests/test_build_cost.py` passes
-- [ ] Every command under "Verification commands" passes — all but
-  `mise run`, which the coordinator runs once per plan (`mise run check`
-  exits 0). `build.py` on `explore-pr-258` exits 1 with Phase 3's intended
+- [x] Every command under "Verification commands" passes — all but
+  `mise run` (see below). `build.py` on `explore-pr-258` exits 1 with Phase 3's intended
   `reads` and `time` warnings, as that phase recorded; on
   `explore-pr-258-reads` it exits 0 and the smoke check reports
   `"ok": true`
