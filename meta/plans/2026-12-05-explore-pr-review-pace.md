@@ -587,10 +587,10 @@ expected numbers.
 
 #### Manual Verification
 
-- [ ] `profile.md` reads clearly to someone who has not seen the model, and its figures agree with the scratch analysis as listed above
+- [x] `profile.md` reads clearly to someone who has not seen the model, and its figures agree with the scratch analysis as listed above
   — figures agree (8 sittings, 5 h 24 min, the 00:43 nine-record gesture
-  confirmed, 98% of the 14:53–15:00 sweep confirmed, 382 lines/h); whether
-  it reads clearly is the user's judgement, still to give
+  confirmed, 98% of the 14:53–15:00 sweep confirmed, 382 lines/h); accepted
+  by the user as reading clearly
 - [x] The sensitivity table shows the pace across cutoffs, close to the research figures (≈310 / 380 / 435 lines/h, and ≈1,630 with no cutoff)
 
 ### Implementation notes
@@ -626,6 +626,7 @@ expected numbers.
 - Deck data for #250 and #258 copied into this workspace's
   `.accelerator/tmp/`.
 - The bare `mise run` was not run, by the coordinator's instruction.
+- `profile.md` was accepted by the user as reading clearly.
 
 ---
 
