@@ -281,3 +281,10 @@ def test_words_are_counted_in_prose_and_not_in_ids_places_or_figures(script):
     }
 
     assert build.words_in(value) == 6 + 3
+
+
+def test_a_passages_risk_and_the_why_of_its_focus_lines_are_prose(script):
+    build = script("build")
+    value = {"risk": "It leaks.", "focus": [{"line": 3, "why": "The hold."}]}
+
+    assert build.words_in(value) == 4
