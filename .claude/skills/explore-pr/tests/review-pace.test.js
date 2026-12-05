@@ -267,3 +267,17 @@ test('a duration reads in hours and minutes, and under an hour in minutes alone'
   assert.equal(ReviewPace.duration(120 * MINUTE), '2 h');
   assert.equal(ReviewPace.duration(45 * MINUTE), '45 min');
 });
+
+test('a path’s time reads in whole minutes under an hour and in quarter hours above', () => {
+  assert.equal(ReviewPace.pathTimeText(24.6), 'about 25 minutes');
+  assert.equal(ReviewPace.pathTimeText(1.2), 'about 1 minute');
+  assert.equal(ReviewPace.pathTimeText(59.7), 'about 1 hour');
+  assert.equal(ReviewPace.pathTimeText(76), 'about 1¼ hours');
+  assert.equal(ReviewPace.pathTimeText(90), 'about 1½ hours');
+  assert.equal(ReviewPace.pathTimeText(165), 'about 2¾ hours');
+  assert.equal(ReviewPace.pathTimeText(239), 'about 4 hours');
+});
+
+test('a path with nothing to read takes about a minute, never none', () => {
+  assert.equal(ReviewPace.pathTimeText(0), 'about 1 minute');
+});
