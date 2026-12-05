@@ -1217,22 +1217,96 @@ plan".
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes, including
-  `reading-frames.test.js` through `PAGE_MODEL_SUITES`.
-- [ ] The smoke check against the fixture deck reports `"ok": true` with
+- [x] Every command under "Verification commands" passes, including
+  `reading-frames.test.js` through `PAGE_MODEL_SUITES` (with `uv run ruff`
+  in place of `uvx ruff`).
+- [x] The smoke check against the fixture deck reports `"ok": true` with
   `frames` holding.
-- [ ] The smoke check against the #258 copy (stops only) reports
+- [x] The smoke check against the #258 copy (stops only) reports
   `"ok": true`. Its essential passages render as frames of their own lines.
 
 #### Manual verification
 
-- [ ] In the fixture deck, reading a chapter from top to bottom never needs
+- [x] In the fixture deck, reading a chapter from top to bottom never needs
   a file opened elsewhere, and every line of each file is reachable by
   unfolding.
-- [ ] A run of three routine import passages reads as one quiet block, and
+- [x] A run of three routine import passages reads as one quiet block, and
   `R` reads it.
-- [ ] At phone width the notes sit above their lines, and nothing scrolls
+- [x] At phone width the notes sit above their lines, and nothing scrolls
   sideways.
+
+### Implementation notes
+
+- **Model.** `assets/reading-frames.js` exports `framesOf`,
+  `testsPartFrom`, `segmentsOf`, `routineRuns`, `stepFrom`, `ownersOf`,
+  `passageAt` and `keyOf`.
+  - A frame is `{ file, part, passages: [ids], first, last }`, where
+    `first` and `last` are the positions of its passages in the list
+    given (the chapter's). This is also what `api.frameOf(id)` and a
+    frame extra's `render(frame, api)` receive.
+  - A frame also breaks when a passage reads back up its file, so a
+    frame's segments are always in file order.
+  - Deviation: `segmentsOf(rows, framePassages, ownerOf, { context })`
+    and `routineRuns(framePassages)` take the frame's passage objects,
+    since ranges and weights are not on the frame. `ownerOf(key)` is
+    bound to the file.
+  - Context is unchanged lines only, three either side of a passage. A
+    stretch of one unchanged line is shown rather than folded; a lone
+    changed line in no passage is folded. Unchanged lines between two
+    rows read elsewhere join that elsewhere run.
+  - `testsPartFrom(frames)` is the first frame of the trailing run of
+    tests-part frames, so a test passage sitting straight after what it
+    pins is not put under the heading.
+- **Page.** `readingHtml`, `frameHtml`, `frameSegmentsHtml`,
+  `segmentHtml`, `segmentRowsHtml`, `gapRowHtml`, `marginNoteHtml`
+  (`essentialNoteHtml`, `supportingNoteHtml`, `routineNoteHtml`),
+  `routineRunHtml`, `passageControl` and `fillPendingFrames`.
+  `compactPassageHtml` and `withRemovalsItOwns`'s use by the tour are
+  gone; `codeSlice` stays for the design article and custom views.
+  - Markup is as the interface states. A segment also carries
+    `id="passage-<id>"` and `data-weight`; non-passage segments between
+    passages are drawn as one `.interlude` table.
+  - Decision: a routine run gives each passage its own segment and
+    `.margin-note` (number, "Routine", compact control, extras), the
+    first one led by the run's head ("3 routine passages · 6 lines",
+    "Read all"), all inside one `.routine-run`, so plan 1a's observer and
+    the extras see every passage.
+  - Decision: segment code is not height-capped and `measurePassageNotes`
+    is removed; the note is sticky beside the whole passage.
+  - The chapter's old "Tests that pin it" reference list is now "Tests
+    named here", so the heading names only the tests part.
+  - Tour rows carry `lineAttrs`, so they show read and unread edges and
+    take line marks; the "Mark N lines below read" link is left out
+    inside segments, whose control reads them.
+  - Keys: `r` sets Read (it does not toggle) and moves on; `R` reads the
+    current routine run through `changeUndoably`, with an Undo toast;
+    on a passage that is not routine it says so. With no current passage,
+    `j`/`k` take the next or previous segment from the top bar.
+  - Passage numbers fall back to `<chapter>.<position>` in `index()`.
+  - Extras: an extra that throws draws an error note in place; `mount`
+    runs once per drawn element. Registering re-renders an open tour.
+- **Smoke.** `FRAMES_PROBE` checks per frame that every changed row is in
+  exactly one segment, a fold, or an elsewhere fold owned by the passage
+  it names, every chapter with passages draws a frame, and the keys,
+  `R`, and unfolding the opening lines. `PHONE_FRAMES_PROBE` checks notes
+  above code and no sideways scroll in every chapter at 400 px.
+  `LAYOUT_PROBE` now checks a segment's code never scrolls inside and
+  never outgrows its note or rows. The probe fails on the pre-phase page.
+- **Fixture.** `src/lib.rs` gains three routine passages (a run, with
+  folds above and below), and `src/store.rs` is read in two frames (its
+  imports, then the port, then the store) so each frame folds the other's
+  lines as elsewhere. Still no warning and no note.
+- **Screenshots.** Fixture and #258 compared before and after. #258's
+  essential passages read as before, each beside its own lines, now with
+  the file's head, context and folds around it; unowned lines fold as
+  "N lines, M changed in no passage". The phone check was judged on the
+  smoke's emulated 400 px viewport; headless Chrome's `--screenshot`
+  clips at that width both before and after the phase.
+- **For plan 2.** `frameHtml(frame)` redraws a frame; the unfold handler
+  serves `.frame [data-unfold]` as well as `#file-code`. `frameExtrasHtml`
+  draws inside `.frame-head`.
+- **For phase 4.** `frameHtml` takes no view yet; All files still draws
+  `filePane`. `segmentRowsHtml` and `gapRowHtml` are ready to reuse.
 
 ---
 
