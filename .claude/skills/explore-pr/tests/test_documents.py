@@ -68,6 +68,14 @@ def test_the_steps_that_cost_most_follow_the_agreed_depth():
         assert "depth" in step(number).lower(), number
 
 
+def test_the_context_step_names_the_decision_log():
+    assert "Decision Log" in step(2)
+
+
+def test_the_extract_step_reads_the_decision_log():
+    assert "scripts/decision_log.py" in step(4)
+
+
 def test_the_evals_are_well_formed_and_cover_choosing_a_depth():
     evals = json.loads((SKILL / "evals/evals.json").read_text())["evals"]
 
