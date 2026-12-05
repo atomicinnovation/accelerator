@@ -861,6 +861,7 @@ function onStateChange() {
   renderRail();
   refreshControls();
   renderMeters();
+  if (currentRoute === 'overview') refreshYourPace();
   if (currentRoute === 'notes') refreshNotes();
   if (currentRoute === 'readiness') refreshReadiness();
   if (currentRoute === 'map') refreshMap();
@@ -1074,6 +1075,46 @@ function readVia(target, recorded = recordedClaims()) {
   return ReviewCoverage.coveredElsewhere(claim, recorded, D[claim.path]);
 }
 const shareRead = cov => cov.changed ? cov.read / cov.changed : (['read', 'nothing'].includes(cov.state) ? 1 : 0);
+
+/* ---------- Review pace ---------- */
+let paceMemo = { at: null, value: null }, layerRules = null;
+const claimOf = target => READING_CLAIM[target];
+function layerOfPath(path) {
+  if (FILE[path]) return FILE[path].layer;
+  layerRules = layerRules || C.layers.filter(layer => !layer.fallback)
+    .map(layer => ({ id: layer.id, rules: (layer.match || []).map(rule => new RegExp(rule)) }));
+  const ruled = layerRules.find(layer => layer.rules.some(rule => rule.test(path)));
+  return (ruled || C.layers.find(layer => layer.fallback) || {}).id;
+}
+const layersHoldingFiles = () => C.layers.filter(layer => C.files.some(f => f.layer === layer.id));
+function reviewPace() {
+  const at = `${Store.version}:${COMMITS.length}`;
+  if (paceMemo.at === at) return paceMemo.value;
+  const recorded = recordedClaims();
+  const shareReadOf = path => { const cov = coverageOf(path, recorded); return cov ? shareRead(cov) : 0; };
+  const profiled = ReviewPace.profile(ReviewPace.recordsOf([...Store.docs.values()]), { claimOf, layerOf: layerOfPath });
+  const pace = ReviewPace.paceByLayer(profiled);
+  paceMemo = { at, value: {
+    profiled, pace,
+    hoursLeft: ReviewPace.hoursLeft(C.files, shareReadOf, pace),
+    linesLeft: Math.round(C.files.reduce((n, f) => n + (f.add + f.del) * (1 - shareReadOf(f.path)), 0)),
+    said: ReviewPace.describe(profiled, pace, layersHoldingFiles()),
+  } };
+  return paceMemo.value;
+}
+const atWhatPace = said => (said.pacedLayers ? 'at your pace' : 'at the planning rates');
+function yourPaceRows() {
+  const { said, hoursLeft, linesLeft } = reviewPace();
+  const planned = said.pacedLayers && said.plannedLayers ? ` (planning rates for ${esc(said.plannedLayers)})` : '';
+  return `<tr><td>Time so far</td><td>${esc(said.activeText)}</td></tr>
+    ${said.paceRows.map(row => `<tr><td>${esc(row.label)}</td><td data-pace-of="${esc(row.layer)}">${esc(row.text)}</td></tr>`).join('')}
+    ${said.confirmedText ? `<tr><td>Confirmed in bulk</td><td data-confirmed>${esc(said.confirmedText)}</td></tr>` : ''}
+    <tr><td>Still to read</td><td><span class="tnum" data-lines-left>${fmt(linesLeft)}</span> lines, about <span class="tnum" data-time-left>${hoursLeft.toFixed(1)}</span> h ${atWhatPace(said)}${planned}</td></tr>`;
+}
+function refreshYourPace() {
+  const rows = $('#your-pace');
+  if (rows) rows.innerHTML = yourPaceRows();
+}
 const sideName = side => side === 'old' ? 'base' : 'head';
 const rangeText = r => `${sideName(r.side)} ${r.start}${r.end !== r.start ? '–' + r.end : ''}`;
 function coverageSummary(cov) {
@@ -1274,8 +1315,10 @@ function totals() {
 }
 function renderMeters() {
   const t = totals();
-  const items = [['Design', t.design], ['Chapters', t.chapters], ['Findings', t.findings], [(C.ledgerMeta || {}).short || 'Ledger', t.ledger], ['Commits', t.commits], ['Files', t.files]].filter(([, v]) => v.n);
-  $('#meters').innerHTML = items.map(([l, v]) => `<div class="meter" title="${l}: ${v.done} of ${v.n} ${v.lines ? `read in full; ${fmt(v.lines.read)} of ${fmt(v.lines.changed)} changed lines read` : 'reviewed'}"><div class="meter-label"><span>${l}</span><span>${v.done}/${v.n}</span></div><div class="meter-bar"><i style="width:${v.n ? (100 * v.done / v.n) : 0}%"></i></div></div>`).join('');
+  const { said, hoursLeft } = reviewPace();
+  const timeLeft = `; about ${hoursLeft.toFixed(1)} h left ${atWhatPace(said)}`;
+  const items = [['Design', t.design], ['Chapters', t.chapters], ['Findings', t.findings], [(C.ledgerMeta || {}).short || 'Ledger', t.ledger], ['Commits', t.commits], ['Files', t.files, timeLeft]].filter(([, v]) => v.n);
+  $('#meters').innerHTML = items.map(([l, v, more = '']) => `<div class="meter" title="${l}: ${v.done} of ${v.n} ${v.lines ? `read in full; ${fmt(v.lines.read)} of ${fmt(v.lines.changed)} changed lines read` : 'reviewed'}${more}"><div class="meter-label"><span>${l}</span><span>${v.done}/${v.n}</span></div><div class="meter-bar"><i style="width:${v.n ? (100 * v.done / v.n) : 0}%"></i></div></div>`).join('');
   const d = Store.get('decision').status;
   const chip = $('#decision-chip');
   const label = { approve: 'Approve', 'request-changes': 'Request changes', comment: 'Comment' }[d] || 'Undecided';
@@ -1321,6 +1364,7 @@ function render(landing = LANDING.top) {
   closePeek();
   [currentRoute, currentSub, currentItem] = parseHash();
   renderRail();
+  renderMeters();
   const main = $('#main');
   const views = { overview: vOverview, design: vDesign, map: vMap, tour: vTour, ledger: vLedger, commits: vCommits, findings: vFindings, readiness: vReadiness, decisions: vDecisions, abstractions: vAbstractions, invariants: vInvariants, tests: vTests, files: vFiles, terms: vTerms, notes: vNotes };
   customViews.forEach(v => { views[v.id] = () => v.render(api()); after[v.id] = () => v.mount && v.mount($('#main'), api()); });
@@ -1693,6 +1737,8 @@ function vOverview() {
         ${t.ledger.n ? `<tr><td>${esc((C.ledgerMeta || {}).title || 'Ledger')} rows checked</td><td class="tnum">${t.ledger.done} / ${t.ledger.n}</td></tr>` : ''}
         <tr><td>Files reviewed</td><td class="tnum">${t.files.done} / ${t.files.n}</td></tr>
       </tbody></table>
+      <div class="eyebrow">Your pace</div>
+      <table class="data small"><tbody id="your-pace">${yourPaceRows()}</tbody></table>
     </section>
   </div>
 
@@ -1840,12 +1886,13 @@ const chapterOptions = extra => [['', 'any'], ...extra, ...C.chapters.map(c => [
 /* Attention map */
 let mapSize = 'all';
 function riskOf(f) { return f.risk || 'skim'; }
-const REVIEW_RATE = { high: 200, medium: 400, low: 1000, skim: 5000 };
-function hoursFor(f) {
-  const total = f.add + f.del, inlineTests = f.layer === 'prod' ? Math.min(total, f.testLines || 0) : 0;
-  return (total - inlineTests) / REVIEW_RATE[riskOf(f)] + inlineTests / REVIEW_RATE.low;
+function timeLeftOnTheMap() {
+  const { said, hoursLeft } = reviewPace();
+  const hours = `<strong><span data-hours-left>${hoursLeft.toFixed(1)}</span> hours</strong>`;
+  if (!said.pacedLayers) return `; ${hours} of it are still to read. The rates are a planning device, not a measurement.`;
+  const atYourPace = said.plannedLayers ? `At your own pace for ${esc(said.pacedLayers)}, and the planning rates for the rest` : 'At your own pace';
+  return `. ${atYourPace}, ${hours} are still to read.`;
 }
-const hoursLeft = () => C.files.reduce((sum, f) => { const cov = coverageOf(f.path); return sum + hoursFor(f) * (1 - (cov ? shareRead(cov) : 0)); }, 0);
 const percentReadOf = path => { const cov = coverageOf(path); return cov ? ReviewCoverage.percentRead(cov) : 0; };
 function readText(path) {
   const cov = coverageOf(path);
@@ -1855,8 +1902,8 @@ function readText(path) {
 function refreshMap() {
   drawTreemap();
   $$('[data-read-of]').forEach(cell => { cell.textContent = readText(cell.dataset.readOf); });
-  const left = $('[data-hours-left]');
-  if (left) left.textContent = hoursLeft().toFixed(1);
+  const left = $('[data-time-left-on-map]');
+  if (left) left.innerHTML = timeLeftOnTheMap();
 }
 const RISKS = [['high', 'High: destroys or rewrites data, decides trust or access, or sits on a hot path'], ['medium', 'Medium: wiring or logic a bug could hide in'], ['low', 'Low: tests and support code'], ['skim', 'Skim: docs, lockfiles, records']];
 function vMap() {
@@ -1870,7 +1917,7 @@ function vMap() {
     tiers[r].files++;
   });
   const all = C.files.reduce((s, f) => s + f.add + f.del, 0);
-  const rate = REVIEW_RATE;
+  const rate = ReviewPace.PLANNING_RATES;
   const hours = Object.fromEntries(RISKS.map(([r]) => [r, tiers[r].lines / rate[r]]));
   const totalH = Object.values(hours).reduce((a, b) => a + b, 0);
   return `<div class="view-head"><div class="eyebrow">Attention map</div><h1>Where the review time should go</h1>
@@ -1878,7 +1925,7 @@ function vMap() {
     <section class="section">
       <div class="budget" role="img" aria-label="Changed lines by risk tier">${RISKS.map(([r]) => tiers[r].lines ? `<div class="r-${r}" style="flex:${tiers[r].lines}" title="${r}: ${fmt(tiers[r].lines)} lines">${r} ${fmt(tiers[r].lines)}</div>` : '').join('')}</div>
       <div class="legend">${RISKS.map(([r, l]) => `<span><span class="sw r-${r}"></span>${esc(l)}</span>`).join('')}</div>
-      <p class="small muted">At ${rate.high} lines an hour for high-risk code, ${rate.medium} for medium, ${rate.low} for low and ${fmt(rate.skim)} for skimming, a full pass is about ${totalH.toFixed(1)} hours, ${(100 * (hours.high + hours.medium) / totalH).toFixed(0)}% of it on high and medium files; <strong><span data-hours-left>${hoursLeft().toFixed(1)}</span> hours</strong> of it are still to read. The rates are a planning device, not a measurement.</p>
+      <p class="small muted">At ${rate.high} lines an hour for high-risk code, ${rate.medium} for medium, ${rate.low} for low and ${fmt(rate.skim)} for skimming, a full pass is about ${totalH.toFixed(1)} hours, ${(100 * (hours.high + hours.medium) / totalH).toFixed(0)}% of it on high and medium files<span data-time-left-on-map>${timeLeftOnTheMap()}</span></p>
     </section>
     <section class="section">
       <div class="row"><div class="seg" role="group" aria-label="Tile size"><button type="button" class="t-info" data-size="all" aria-pressed="${mapSize === 'all'}">All changed lines</button><button type="button" class="t-info" data-size="prod" aria-pressed="${mapSize === 'prod'}">Production lines only</button></div><span class="small muted">Select a tile to open the file.</span></div>
@@ -3379,8 +3426,12 @@ function vNotes() {
     ${cards}
     <section class="section"><h2>As Markdown</h2>
       <div class="row"><button class="btn primary" id="copy-notes" type="button">Copy as Markdown</button><span class="small muted" id="copy-status" aria-live="polite"></span></div>
-      <textarea class="copy-area" id="notes-md" readonly aria-label="Notes as Markdown">${esc(notesMarkdown(entries))}</textarea></section>`;
+      <textarea class="copy-area" id="notes-md" readonly aria-label="Notes as Markdown">${esc(notesMarkdown(entries))}</textarea></section>
+    <section class="section"><h2>As records</h2>
+      <div class="row"><button class="btn" id="copy-records" type="button">Copy records as JSON</button><span class="small muted" id="copy-records-status" aria-live="polite"></span></div>
+      <textarea class="copy-area" id="records-json" readonly aria-label="Records as JSON">${esc(recordsJson())}</textarea></section>`;
 }
+const recordsJson = () => JSON.stringify([...Store.docs.values()].map(data => ({ id: Saving.idFor(data.target), data })), null, 1);
 function refreshNotes() {
   const entries = noteEntries();
   const typing = document.activeElement && document.activeElement.matches('#main textarea');
@@ -3391,6 +3442,7 @@ function refreshNotes() {
     return;
   }
   $('#notes-md').value = notesMarkdown(entries);
+  $('#records-json').value = recordsJson();
   $('#notes-count').textContent = itemCount(entries);
   $('#since-last-pass').innerHTML = sinceLastPassHtml();
   const general = $('#general-notes'), saved = Store.get(GENERAL_NOTES).note || '';
@@ -3410,17 +3462,21 @@ document.addEventListener('focusout', e => {
   generalNotesTimer = null;
   if ((Store.get(GENERAL_NOTES).note || '') !== e.target.value) saveGeneralNotes(e.target.value);
 });
-after.notes = () => {
-  $('#copy-notes').addEventListener('click', async () => {
-    const ta = $('#notes-md');
-    try { await navigator.clipboard.writeText(ta.value); $('#copy-status').textContent = 'Copied.'; }
-    catch (e) { ta.focus(); ta.select(); $('#copy-status').textContent = 'Selected. Press Ctrl+C or ⌘C to copy.'; }
+function copiesFrom(button, area, status) {
+  $(button).addEventListener('click', async () => {
+    const ta = $(area);
+    try { await navigator.clipboard.writeText(ta.value); $(status).textContent = 'Copied.'; }
+    catch (e) { ta.focus(); ta.select(); $(status).textContent = 'Selected. Press Ctrl+C or ⌘C to copy.'; }
   });
+}
+after.notes = () => {
+  copiesFrom('#copy-notes', '#notes-md', '#copy-status');
+  copiesFrom('#copy-records', '#records-json', '#copy-records-status');
 };
 
 /* ---------- Extension API ---------- */
 const source = () => (C.findingsMeta || {}).source || 'the earlier review';
-const api = () => ({ content: C, diff: D, commits: COMMIT, coverageOf: path => coverageOf(path), md, esc, fmt, plural, figure: figureHtml, diagram: liveDiagram, drawInto, codeSlice, locBtn, whereBtn, testRef, sevChip, ctl, store: Store, kinds: KINDS, refreshMarks: (element = document) => refreshMarks(undefined, element), rerender: render, openFile, openCommit, navigator: { order: () => FileNavigator.fileOrder(navTree()), current: () => currentKey() } });
+const api = () => ({ content: C, diff: D, commits: COMMIT, coverageOf: path => coverageOf(path), pace: () => reviewPace(), md, esc, fmt, plural, figure: figureHtml, diagram: liveDiagram, drawInto, codeSlice, locBtn, whereBtn, testRef, sevChip, ctl, store: Store, kinds: KINDS, refreshMarks: (element = document) => refreshMarks(undefined, element), rerender: render, openFile, openCommit, navigator: { order: () => FileNavigator.fileOrder(navTree()), current: () => currentKey() } });
 window.ExplorePR = {
   registerView(view) {
     if (!/^[A-Za-z0-9-]+$/.test(view.id || '')) throw new Error(`ExplorePR view id must be letters, digits and hyphens: ${view.id}`);
