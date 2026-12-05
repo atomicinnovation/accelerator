@@ -151,3 +151,46 @@ def test_the_hosted_deck_keeps_activity_to_its_owner():
         '{"path": "activity", "read": "owner", "write": "owner"}'
         in " ".join(step(10).split())
     )
+
+
+READING_PLAN_HEADINGS = ("## The reading plan", "## Bulk regions")
+
+
+def test_the_content_model_sets_out_the_reading_plan_once():
+    for heading in READING_PLAN_HEADINGS:
+        setting_out = [
+            each.name
+            for each in DOCUMENTS
+            if heading in each.read_text().splitlines()
+        ]
+        assert setting_out == ["content-model.md"], heading
+
+
+def test_the_example_chapter_builds(script):
+    chapter = json.loads(document("examples/chapter-version-claims.json"))
+    faults = []
+
+    built = script("build").well_formed_chapter(chapter, faults)
+
+    assert faults == []
+    assert "stops" not in chapter
+    weights = {passage["weight"] for passage in built["passages"]}
+    assert len(weights) >= 3
+    assert any(passage.get("pins") for passage in built["passages"])
+
+
+def test_the_extract_step_proposes_the_reading_plan():
+    assert "scripts/passages.py" in step(4)
+
+
+def test_each_reading_pass_starts_from_its_chapters_candidates():
+    brief = document("reference/reading-pass-brief.md")
+
+    assert "passage-candidates.json" in brief
+    assert "pins" in brief
+
+
+def test_a_moved_head_proposes_the_lines_it_added():
+    assert "passages.py {workspace} --unplaced" in document(
+        "reference/re-running.md"
+    )

@@ -179,7 +179,10 @@ naming the PR.
 
 ### 4. Extract the data
 
-Run these from the repository root:
+Write `{workspace}/explore.json` first, following the content model: the PR, a
+page title (a name of two to four words), layers if the defaults do not fit the
+repository, path aliases for long shared prefixes, `generated` rules and the
+ledger's labels and facets. Then run these from the repository root:
 
 ```bash
 python3 {skill dir}/scripts/export_trees.py {owner/repo} {number} {workspace}
@@ -189,6 +192,7 @@ python3 {skill dir}/scripts/extract_commits.py {workspace}
 python3 {skill dir}/scripts/parse_review.py {review file} {workspace}/data/changed-files.txt {workspace}/content/findings.json --prefix R{review number}
 python3 {skill dir}/scripts/criteria_map.py {plan file} {workspace}/head {workspace}/content/criteria.json
 python3 {skill dir}/scripts/decision_log.py {plan file} {workspace}
+python3 {skill dir}/scripts/passages.py {workspace}
 ```
 
 The trees come from the merge base and head, so the diff matches GitHub's.
@@ -197,11 +201,6 @@ commands at quick depth, and at standard depth for a pull request of more
 than about 50 commits. Skip the review, criteria and log commands when there
 is no review, criterion map or plan; the criteria map resolves tests in the
 head tree, so a test the PR does not touch stays unresolved.
-
-Write `{workspace}/explore.json` now, following the content model: the PR, a
-page title (a name of two to four words), layers if the defaults do not fit
-the repository, path aliases for long shared prefixes, and the ledger's
-labels and facets.
 
 ### 5. Plan the chapters and the reading passes
 
@@ -212,8 +211,9 @@ what triggers it last. A good chapter is about one abstraction or one
 decision, answers one question a reviewer would ask, and has a picture that
 answers most of it. For each chapter, name now the abstractions and decisions
 it should explain and the figures it should open with, from step 2, so the
-briefs ask for them by name. Assign every changed file to exactly one pass,
-and every prior finding to the chapter it concerns.
+briefs ask for them by name. Every changed line goes to a passage: give each
+pass its files' candidates and regions, every prior finding to its chapter,
+and the records' lines to a closing `records` chapter you write.
 
 Group chapters into the number of reading passes the agreed depth allows,
 each of roughly 2,000–3,000 lines of production code. At quick depth there
