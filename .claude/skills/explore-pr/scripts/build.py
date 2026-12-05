@@ -2296,7 +2296,6 @@ def decisions_declared(model: dict) -> list[tuple[str, dict]]:
 
 
 def anchor_found(location: dict, diff: dict) -> bool | None:
-    """Return whether an anchor is in its file at head; None if unchanged."""
     entry = diff.get(location["file"])
     if entry is None:
         return None
@@ -2434,7 +2433,6 @@ def stale_spans(decision_log: dict, diff: dict) -> list[str]:
 
 
 def decision_log_warnings(model: dict, diff: dict) -> list[str]:
-    """Return where the deck and the plan's decision log disagree."""
     decision_log = model.get("decisionLog")
     if decision_log is None:
         return logged_without_a_log(model)
