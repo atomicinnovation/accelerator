@@ -161,13 +161,17 @@ owns as `owns` (`["new:40-118", "old:52-60"]`), with its `number`
 (`<chapter>.<passage>`, in reading order), its `chapter`, and its `part`.
 
 **Placement.** Once any chapter declares `passages`, the build warns about
-every changed line in no passage, every line in two, and every changed file
-no passage names (a binary file, or one with no changed lines):
+every changed line in no passage, every line in two, every changed file no
+passage names (a binary file, or one with no changed lines), and every read
+passage whose lines, in the diff's order, have another passage's lines among
+them: the tour draws a passage as one unbroken stretch of rows, so a wide
+`side: "old"` range across head-side passages is split around them:
 
 ```text
 placement: src/a.rs: new:12-30, old:4 in no passage
 placement: src/a.rs: new:40-44 owned by both engine-p3 and engine-p4
 placement: img/logo.png is named by no passage
+placement: src/a.rs: engine-p6 reaches across the lines of engine-p7; split it there, so each passage's lines run unbroken
 ```
 
 A deck whose chapters hold only `stops` is not held to this. It gets one

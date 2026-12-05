@@ -1557,7 +1557,11 @@ Misplacement = tuple[str, tuple[str, ...]]
 
 
 def placement_problems(
-    path: str, lines: list[ChangedLine], held: dict, named: set[str]
+    path: str,
+    lines: list[ChangedLine],
+    held: dict,
+    named: set[str],
+    reads: set[str],
 ) -> list[Misplacement]:
     if not lines:
         return [] if path in named else [(f"{path} is named by no passage", ())]
@@ -1580,7 +1584,38 @@ def placement_problems(
         )
         for ids, keys in shared.items()
     ]
+    problems += [
+        (
+            f"{path}: {crossing} reaches across the lines of "
+            f"{', '.join(crossed)}; split it there, so each passage's lines "
+            "run unbroken",
+            (crossing, *crossed),
+        )
+        for crossing, crossed in passages_crossed(lines, held, reads).items()
+    ]
     return problems
+
+
+def passages_crossed(
+    lines: list[ChangedLine], held: dict, reads: set[str]
+) -> dict[str, list[str]]:
+    """Map each read passage to the passages whose lines interrupt its own."""
+    sole_owners = [
+        ids[0] if len(ids := held.get(line.key, ())) == 1 else None
+        for line in lines
+    ]
+    reach: dict[str, tuple[int, int]] = {}
+    for at, owner in enumerate(sole_owners):
+        if owner in reads:
+            first, _ = reach.get(owner, (at, at))
+            reach[owner] = (first, at)
+    crossed = {
+        owner: sorted(
+            set(filter(None, sole_owners[first : last + 1])) - {owner}
+        )
+        for owner, (first, last) in reach.items()
+    }
+    return {owner: others for owner, others in crossed.items() if others}
 
 
 def unplaced_note(diff: dict, owned: dict) -> list[str]:
@@ -1615,6 +1650,12 @@ def placement_warnings(
     }
     if not model["readingPlan"]:
         return unplaced_note(diff, owned) if named else []
+    reads = {
+        passage["id"]
+        for chapter in model["chapters"]
+        for passage in chapter["passages"]
+        if not is_bulk(passage)
+    }
     chapter_of = {file["path"]: file.get("chapter") for file in model["files"]}
     chapter_of |= {
         passage["id"]: chapter["id"]
@@ -1624,7 +1665,7 @@ def placement_warnings(
     warnings = []
     for path, entry in diff.items():
         for problem, ids in placement_problems(
-            path, changed_lines(entry), owned[path], named
+            path, changed_lines(entry), owned[path], named, reads
         ):
             concerned = {chapter_of.get(each) for each in (path, *ids)}
             remark = Note if concerned & pending else str
