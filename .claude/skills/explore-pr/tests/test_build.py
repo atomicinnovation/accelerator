@@ -358,6 +358,7 @@ PAGE_MODEL_SUITES = (
     "review-activity",
     "reading-frames",
     "moved-lines",
+    "symbol-index",
 )
 TESTS = Path(__file__).resolve().parent
 
@@ -402,6 +403,7 @@ def test_both_layouts_carry_the_page_models_the_reviewer_works_through(
             "Rechecks",
             "ReadingFrames",
             "MovedLines",
+            "SymbolIndex",
         ):
             assert html.index(model) < html.index("window.APP"), model
 
@@ -539,3 +541,71 @@ def test_a_page_without_commits_has_no_commit_data(tmp_path, script):
 
     assert content["commits"] == []
     assert not (tmp_path / "out/commits.json").exists()
+
+
+SYMBOLS = {
+    "files": ["src/core.rs"],
+    "declarations": [[0, "new", 1, 1, "function", "core", ""]],
+}
+
+
+def test_the_build_writes_the_symbol_index_beside_the_diff(tmp_path, script):
+    build = script("build")
+
+    page = build.standalone(PAGE, {}, {}, [], {}, "t", symbols=SYMBOLS)
+    build.hosted(PAGE, tmp_path, {}, {}, [], "t", symbols=SYMBOLS)
+
+    assert "window.__EXPLORE_SYMBOLS=" in page
+    assert page.index("__EXPLORE_SYMBOLS") < page.index("window.APP")
+    assert json.loads((tmp_path / "symbols.json").read_text()) == SYMBOLS
+
+
+def test_the_command_line_indexes_the_changed_files(tmp_path, script, capsys):
+    build = script("build")
+    ws = workspace(tmp_path / "ws")
+
+    build.main([str(ws), "--hosted", str(tmp_path / "out")])
+
+    index = json.loads((tmp_path / "out/symbols.json").read_text())
+    assert index["files"] == ["src/core.rs", "tests/core_test.rs"]
+    assert "symbols.json" in capsys.readouterr().out
+
+
+BASE_HEAVY_DIFF = {
+    "src/serve.rs": {
+        "status": "modified",
+        "hunks": [
+            {
+                "o": 1,
+                "n": 1,
+                "l": [f"-fn retired_{n}() {{}}" for n in range(40)]
+                + ["+fn serve() {}"],
+            }
+        ],
+    }
+}
+
+
+def test_an_index_over_the_budget_drops_base_declarations_and_says_so(
+    script, monkeypatch
+):
+    build = script("build")
+    monkeypatch.setattr(build, "SYMBOLS_BUDGET", 1_000)
+
+    index = build.symbol_index(BASE_HEAVY_DIFF)
+
+    assert index["dropped"]["old"] == 40
+    assert [d[1] for d in index["declarations"]] == ["new"]
+    notes = build.symbols_note(index)
+    assert all(isinstance(note, build.Note) for note in notes)
+    assert any("40 base-side declarations" in note for note in notes)
+
+
+def test_an_index_within_the_budget_is_kept_whole_and_not_noted(script):
+    build = script("build")
+
+    index = build.symbol_index(BASE_HEAVY_DIFF)
+
+    assert index["dropped"] == {"outside": 0, "old": 0}
+    assert len(index["declarations"]) == 41
+    assert build.symbols_note(index) == []

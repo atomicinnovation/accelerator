@@ -8,8 +8,8 @@ WORKSPACE holds `explore.json` (the manifest), `content/*.json`,
 result is one self-contained HTML file, with the libraries, data and custom
 views inlined, that opens from `file://`. `--hosted DIR` writes the split
 layout a static host or a claude.ai artifact serves instead: `index.html`,
-`content.json`, `diff.json` and, when the workspace has them,
-`commits.json`, with the libraries loaded from their CDNs. `--page`
+`content.json`, `diff.json`, `symbols.json` and, when the workspace has
+them, `commits.json`, with the libraries loaded from their CDNs. `--page`
 replaces the bundled page shell with a workspace copy. `--reanchor` first
 moves every passage and ledger row whose anchor now sits on one other line
 of its file, rewriting the content files that hold them. `--check` writes
@@ -38,6 +38,7 @@ from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import symbols
 from wording import content_words, overlap
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
@@ -81,6 +82,7 @@ REVIEW_ACTIVITY_MODEL = ASSETS / "review-activity.js"
 RECHECKS_MODEL = ASSETS / "rechecks.js"
 READING_FRAMES_MODEL = ASSETS / "reading-frames.js"
 MOVED_LINES_MODEL = ASSETS / "moved-lines.js"
+SYMBOL_INDEX_MODEL = ASSETS / "symbol-index.js"
 TITLE_PLACEHOLDER = "__EXPLORE_PR_TITLE__"
 LIBRARIES = {
     "marked": (
@@ -2554,6 +2556,43 @@ def budget_warnings(model: dict, depth: str | None) -> list:
     return remarks
 
 
+SYMBOLS_BUDGET = 300_000
+
+
+def compact(value: object) -> str:
+    return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+
+
+def within_budget(index: dict) -> dict:
+    if len(compact(index)) <= SYMBOLS_BUDGET:
+        return index
+    head = [row for row in index["declarations"] if row[1] == "new"]
+    dropped = len(index["declarations"]) - len(head)
+    return {
+        **index,
+        "declarations": head,
+        "dropped": {**index["dropped"], "old": dropped},
+    }
+
+
+def symbol_index(diff: dict) -> dict:
+    """Return the changed files' declarations, kept within the budget."""
+    return within_budget(symbols.index(diff))
+
+
+def symbols_note(index: dict) -> list[Note]:
+    left_out = index["dropped"]["old"]
+    if not left_out:
+        return []
+    return [
+        Note(
+            f"the symbol index is over {SYMBOLS_BUDGET // 1000} KB, so it "
+            f"leaves out {counted(left_out, 'base-side declaration')}: "
+            "identifiers on removed lines peek to the head's definitions"
+        )
+    ]
+
+
 def changed_numbers(entry: dict, side: str) -> set[int]:
     return {
         int(key.partition(":")[2])
@@ -4404,6 +4443,7 @@ def with_page_models(page: str, views: list[str]) -> str:
         RECHECKS_MODEL,
         READING_FRAMES_MODEL,
         MOVED_LINES_MODEL,
+        SYMBOL_INDEX_MODEL,
     )
     styles = f"<style>{(KIT / 'lib/diagram.css').read_text()}</style>"
     scripts = "".join(inline_script(model.read_text()) for model in models)
@@ -4437,6 +4477,7 @@ def standalone(
     title: str,
     *,
     commits: dict | None = None,
+    symbols: dict | None = None,
 ) -> str:
     """Return one HTML document that needs no server and no network."""
     page = page.replace(TITLE_PLACEHOLDER, html.escape(title))
@@ -4447,6 +4488,8 @@ def standalone(
     data += inline_json("__EXPLORE_DIFF", diff)
     if commits:
         data += inline_json("__EXPLORE_COMMITS", commits)
+    if symbols:
+        data += inline_json("__EXPLORE_SYMBOLS", symbols)
     page = with_views(page.replace(DATA_MARKER, data), views)
     page = with_page_models(
         page.replace(MODELS_MARKER, embedded_fonts() + MODELS_MARKER), views
@@ -4466,21 +4509,26 @@ def hosted(
     title: str,
     *,
     commits: dict | None = None,
-) -> None:
-    """Write the page, its content, its diff and any commits as files."""
+    symbols: dict | None = None,
+) -> list[str]:
+    """Write the page and its data files; return the names it wrote."""
     out_dir.mkdir(parents=True, exist_ok=True)
     page = page.replace(TITLE_PLACEHOLDER, html.escape(title))
     page = with_views(page.replace(DATA_MARKER, ""), views)
     page = with_page_models(page, views)
     (out_dir / "index.html").write_text(page)
-    (out_dir / "content.json").write_text(
-        json.dumps(content, separators=(",", ":"))
-    )
-    (out_dir / "diff.json").write_text(json.dumps(diff, separators=(",", ":")))
-    if commits:
-        (out_dir / "commits.json").write_text(
-            json.dumps(commits, separators=(",", ":"))
-        )
+    data = {
+        "content.json": content,
+        "diff.json": diff,
+        "symbols.json": symbols,
+        "commits.json": commits,
+    }
+    written = ["index.html"]
+    for name, value in data.items():
+        if value or name in ("content.json", "diff.json"):
+            (out_dir / name).write_text(compact(value))
+            written.append(name)
+    return written
 
 
 REGISTERED_VIEW = re.compile(
@@ -4644,7 +4692,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"reanchored {move}")
     kept_head_faults = remember_head(workspace)
     content, remarks = assemble(workspace)
-    remarks = [*kept_head_faults, *remarks]
+    diff = load_json(workspace / "data/diff.json", {})
+    index = symbol_index(diff)
+    remarks = [*kept_head_faults, *remarks, *symbols_note(index)]
     notes = [remark for remark in remarks if isinstance(remark, Note)]
     warnings = [remark for remark in remarks if not isinstance(remark, Note)]
     for warning in warnings:
@@ -4660,16 +4710,20 @@ def main(argv: list[str] | None = None) -> int:
         page_path = ASSETS / "page.html"
     page = page_path.read_text()
     views = view_sources(workspace, manifest)
-    diff = load_json(workspace / "data/diff.json", {})
     commits = load_json(workspace / "data/commits.json", {})
     title = content["title"]
     if args.hosted:
-        hosted(page, args.hosted, content, diff, views, title, commits=commits)
-        extra = ", commits.json" if commits else ""
-        print(
-            f"wrote {args.hosted}/index.html, content.json, diff.json{extra}: "
-            f"{remaining}"
+        written = hosted(
+            page,
+            args.hosted,
+            content,
+            diff,
+            views,
+            title,
+            commits=commits,
+            symbols=index,
         )
+        print(f"wrote {args.hosted}/{', '.join(written)}: {remaining}")
         return status
     vendor = {
         name: (ASSETS / path).read_text()
@@ -4678,7 +4732,16 @@ def main(argv: list[str] | None = None) -> int:
     number = content["pr"].get("number")
     out = args.out or workspace / f"explore-pr-{number}.html"
     out.write_text(
-        standalone(page, content, diff, views, vendor, title, commits=commits)
+        standalone(
+            page,
+            content,
+            diff,
+            views,
+            vendor,
+            title,
+            commits=commits,
+            symbols=index,
+        )
     )
     passages = sum(len(c["passages"]) for c in content["chapters"])
     print(
