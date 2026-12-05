@@ -22,6 +22,7 @@ orchestrator, the reading passes and the page.
     readiness.json        the recommended verdict and what would change it, written last
   data/diff.json          per-file diff (scripts/extract_diff.py)
   data/commits.json       per-commit hunks, traced onto the diff (scripts/extract_commits.py)
+  data/decision-log.json  the plan's decision log, when it keeps one (scripts/decision_log.py)
   views/*.js              PR-specific views (reference/custom-views.md)
   page.html               optional: a modified copy of assets/page.html
 ```
@@ -113,7 +114,8 @@ is there for what they cannot get from those lines:
 shown. If so, delete it, or turn it into a `focus` on the line it is
 about.
 
-**Where the why comes from.** The PR description, commit messages, ADRs,
+**Where the why comes from.** The plan's decision log first, when it keeps
+one ("The decision log"); then the PR description, commit messages, ADRs,
 the plan or work item, prior review findings, and the base copy of the
 file. A why that none of them states and the code does not make evident
 is not known: raise it as a `question` in `observations`, never as a reason
@@ -284,6 +286,33 @@ Re-anchoring restores the position, not the prose. A stop that moved cleanly
 may still describe lines that were edited, so after a head move check each
 moved stop's range and `focus` lines against the new diff before trusting
 what it says.
+
+## The decision log
+
+A plan implemented by implement-plan ends with a `## Decision Log`: each
+choice the implementer could have made differently, the alternatives, why,
+what it costs, and anchors where the code enforces it.
+`scripts/decision_log.py` reads it into `data/decision-log.json`. When the
+PR's plan keeps one, the passes verify it rather than reconstruct the
+reasons:
+
+- every active entry is adopted by exactly one decision, which names it in
+  `logged` and takes its `alternatives`, `rationale` and `consequences` from
+  the entry, tightened but never contradicted. A superseded entry is
+  history, and is never adopted;
+- `logCheck` says what the code shows at the entry's anchors: `holds`;
+  `drifted`, when it does something else there; `not-enforced`, when the
+  anchor is there but nothing there enforces the choice; or `not-found`,
+  when an anchor is not in its file at head. `logNote` says what was seen,
+  for any but `holds`;
+- a logged reason is sourced: never raise a `question` about it;
+- a decision the code embodies that no entry records is declared without
+  `logged`, and is *not in the log*.
+
+A plan without the section is normal. No file is written, the reasons are
+reconstructed as before, and the build says nothing about it. A plan with
+the section and no entries is an empty log, so every decision found is
+*not in the log*.
 
 ## `explore.json`
 
@@ -457,7 +486,11 @@ with no `reads`. Leave out `time`: the page works it out.
     "consequences": "md: what it costs, and what it makes easy or hard later",
     "where": "path:line", "adr": "path to an ADR, if one records it",
     "assessment": "sound|questionable|unsound", "note": "md: the reading pass's view, ≤ 2 sentences",
-    "carriedBy": ["claims-s1"]                // optional: stops that carry it without naming it
+    "carriedBy": ["claims-s1"],               // optional: stops that carry it without naming it
+    "logged": "D3",                           // optional: the decision-log entry this verifies
+    "logCheck": "holds|drifted|not-enforced|not-found",
+                                              // with logged: what the code shows at the entry's anchors
+    "logNote": "md, ≤ 2 sentences: what the code shows, unless it holds"
   }],
   "purpose": "…",                             // md, 2–3 sentences: the problem it solves
   "mechanism": "…",                           // md, ≤ ~120 words: what the figures cannot show
