@@ -196,11 +196,11 @@ the frontend tasks, and checks that every `sources` pattern matches a file.
 the Node pin in `mise.toml`, so after a Node bump run
 `mise run --force deps:install:node`.
 
-These rules were checked against mise 2026.10.8. After a mise bump,
-re-check that a second `mise run` skips `deps:install:node` and
-`build:frontend`, that touching a source reruns its task, that a `dist/`
-holding only the stub's `index.html` reruns `build:frontend`, and that a
-source saved during `build:frontend` reruns it.
+`tests/integration/tasks/test_mise_freshness.py` runs the real mise over
+`stamped_build` (`tasks/shared/build_stamp.py`), the stamp writer behind
+`build.frontend`. It checks that an unchanged task is skipped, and that a
+saved source, a missing stamp, a failed build or a source saved mid-build
+reruns it, so a mise bump that changes any of this fails the lane.
 
 ### Surviving thin shell
 
