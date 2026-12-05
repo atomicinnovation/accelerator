@@ -90,6 +90,16 @@
       "why": "A sync after each write is what makes a crash lose at most one record."
     },
     {
+      "id": "disk-p7",
+      "file": "meta/reviews/plans/2026-12-01-disk-port-review-1.md",
+      "start": 1,
+      "end": 8,
+      "anchor": "---",
+      "anchorLine": 1,
+      "weight": "supporting",
+      "note": "The plan's approving review, read as written."
+    },
+    {
       "id": "disk-t1",
       "file": "tests/store.rs",
       "start": 1,
@@ -113,6 +123,19 @@
       "note": "Pins that the given disk, not `std::fs`, is written.",
       "pins": [
         "d-port"
+      ]
+    },
+    {
+      "id": "disk-t3",
+      "file": "tests/store.rs",
+      "start": 14,
+      "end": 17,
+      "anchor": "fn a_record_loads_from_its_fixture(",
+      "anchorLine": 14,
+      "weight": "supporting",
+      "note": "Loads the fixture record.",
+      "pins": [
+        "disk-i1"
       ]
     }
   ]

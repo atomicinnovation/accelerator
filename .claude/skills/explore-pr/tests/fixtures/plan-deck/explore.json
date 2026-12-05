@@ -10,6 +10,7 @@
   },
   "chapters": [
     "disk",
-    "retire"
+    "retire",
+    "bulk"
   ]
 }
