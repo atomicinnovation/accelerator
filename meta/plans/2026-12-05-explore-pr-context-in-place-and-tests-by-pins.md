@@ -288,11 +288,12 @@ deck and a copy of #258, and `mise run`.
 | `scripts/export_definitions.py` | 2 | new | none |
 | `scripts/test_families.py` | 6 | new | none |
 | `scripts/passages.py` | 6 | each test candidate gains `family` (`"detected"` when its tests form one) | plan 3 phase 6 owns the script |
-| `assets/symbol-index.js` | 1, 3 | new (1); `enclosing` (3) | none |
+| `assets/symbol-index.js` | 1, 2, 3 | new (1); `of` merges `outside`, `usesOf` takes a definition (2); `enclosing` (3) | none |
 | `assets/test-pins.js` | 4, 5 | new (4); `firstUses` (5) | none |
 | `assets/catalogue.js` | 4 | `tests()` names `passage:<id>` | plan 4 phase 3 `of()` (decisions gain `log`): different function |
 | `assets/readiness.js` | 4 | `invariants` gate: "pinned" reads `pinnedIn` too | plan 4 phase 3 adds `decisionLogGate` and a `gates()` entry; plan 5 phase 1 edits the `chapters` gate: different gates |
 | `assets/page.html` | 1 | `rowsOf` (one call, `SymbolIndex.linkIdentifiers`, beside plan 1b's moved-row mark); `PEEK_CARDS` (`symbol`); `peekContent` (takes the link; symbol foot); `openPeekFrom` (passes the link); `placeInline` (code-row case); `boot` (loads `symbols.json` beside `diff.json`); `api()` (`symbols`); CSS `.sym` | plan 1b `rowsOf`/`rowHtml`; plan 5 phase 2 `boot`; plan 1a phase 4 `openPeekFrom` (activity hook): one line each |
+| `assets/page.html` | 2 | the symbol card: `symbolCard`, `definitionExcerpt`, `definitionFoot`, new `outsideExcerpt` and `symbolPlace` | none |
 | `assets/page.html` | 3 | extras registered after `window.ExplorePR`: `enclosing`, `whole-file`, `definitions`; CSS `.enclosing-outline` | plan 5 phase 4 registers `ask` there: independent |
 | `assets/page.html` | 4 | `vChapter` tests part: `pinMapHtml` after the "Tests that pin it" heading; `frameHtml`: `pinHeadingHtml` before a tests-part segment whose first pin changes; `vTests` ("What the tests pin"); `vInvariants` `pinned`; `BLANK_FILTERS.tests` | plan 3 phase 3 owns `vChapter`/`frameHtml`; plan 5 phase 1 adds a pending branch at the top of `vChapter`: different places |
 | `assets/page.html` | 5 | `firstUses` passage extra registration | none |
@@ -300,11 +301,13 @@ deck and a copy of #258, and `mise run`.
 | `reference/content-model.md` | 1, 2 | new section "Symbols and context" (after "Anchors"); workspace tree (`data/outside-definitions.json`) | plan 4 adds "The decision log" after "Anchors": place this one after it |
 | `reference/content-model.md` | 4, 5, 6 | "The reading plan" (plan 3): new paragraphs "What the tests pin", "First used here", "Families"; the chapter schema's passage `family` | plan 3 phases 2 and 6 |
 | `reference/contract/chapter.schema.json` | 6 | `family` already described by plan 1b; add the emitted-field note if absent | plan 1b |
+| `reference/re-running.md` | 2 | "When the head has moved", step 2 | none |
 | `reference/tests-pass-brief.md` | 4, 6 | order by pins, helpers first (4); `family: true` and when to declare it (6) | plan 1b owns the brief |
 | `reference/reading-pass-brief.md` | 4 | one sentence: test passages are ordered by what they pin | plans 3 (6), 4 (2), 5 (3) |
 | `reference/page.md` | 1–6 | Guided tour, All files, Tests and Invariants rows; bundled-files rows | 1a, 3, 4, 5 add rows |
 | `SKILL.md` | 1 | step 10 Hosted: "with `content.json`, `diff.json` and, when it was written, `commits.json`" becomes "with every `.json` file the build names" (same lines) | plans 1a (phase 4) and 5 (phases 3, 5) edit the same bullet |
 | `SKILL.md` | 2 | step 4: one command line; the paragraph after the block reflowed to save one line (`:196-199`); net zero | plan 3 phase 6 and plan 4 phase 2 add step-4 lines and edit that paragraph |
+| `scripts/smoke.js` | 2 | `SYMBOLS_PROBE` passes `usesOf` the link's first definition | none |
 | `scripts/smoke.js` | 1, 3, 4, 5, 6 | `SYMBOLS_PROBE`, `CONTEXT_PROBE`, `PINS_PROBE`, `FIRST_USES_PROBE`, `FAMILIES_PROBE`, each folded into `report.ok` | 1a, 3, 5 add probes |
 | `tests/conftest.py` | 1 | `script` puts `scripts/` on `sys.path` so `build` can import its siblings | none |
 | `tests/test_build.py` | 1, 4 | `PAGE_MODEL_SUITES` (`symbol-index`, `test-pins`); both-layouts tests | 1a, 3, 4, 5 add suites |
@@ -349,7 +352,7 @@ deck and a copy of #258, and `mise run`.
 const SymbolIndex = {
   of(raw) { ... },
   definitionsOf(index, name, from) { ... },
-  usesOf(index, diff, name) { ... },
+  usesOf(index, diff, definition) { ... },
   enclosing(index, path, side, start, end) { ... },
   linkIdentifiers(index, html, path, side) { ... },
   usedIn(index, diff, path, keys) { ... },
@@ -363,13 +366,29 @@ const SymbolIndex = {
   2. the same file;
   3. the longest shared directory prefix;
   4. changed files before outside ones.
-- **`usesOf(index, diff, name)`.** It returns
-  `{ total, uses: [{ path, line }] }`, at most 50. It scans head lines of
-  changed files **in the declaration's language** (by the `Declarations`
-  reader's suffix families), at word boundaries, **outside strings and
-  comments** (the reader's lexer, already used for block ends), leaves out
-  the declaration lines, and is memoised per name. Prose files such as
-  `CHANGELOG.md` and the Markdown under `skills/` are never scanned.
+- **`usesOf(index, diff, definition)`.** It returns
+  `{ total, uses: [{ path, line }], sharedBy }`, at most 50 uses. It scans
+  head lines of changed files **in the definition's language** (by the
+  `Declarations` reader's suffix families), at word boundaries, **outside
+  strings and comments** (the reader's lexer, already used for block ends),
+  leaves out the declaration lines, and is memoised per definition. Prose
+  files such as `CHANGELOG.md` and the Markdown under `skills/` are never
+  scanned. A line counts only when a use on it **can be that definition**:
+  - a definition with a qualifier (a method in an `impl` or class) counts
+    path-qualified uses `Qualifier::name` or `Qualifier.name` (and
+    `Self::name` inside a declaration of that qualifier), plus method calls
+    `.name(` in a file that holds no other definition of the name, unless
+    it holds this one;
+  - a free function or a type counts bare uses in a file that holds no other
+    unqualified definition of the name, unless it holds this one, and paths
+    through its module (`module::name`, where `module` is a directory or the
+    stem of its file); a use through a value (`.name`) counts only when no
+    definition of the name has a qualifier;
+  - `sharedBy` is how many head-side or outside definitions share the name,
+    and the card says "name shared by k definitions" when it is above one.
+
+  *Deviation, approved by the coordinator during phase 2:* phase 1 counted
+  every use of the bare name, so `new` showed 702 uses on #258.
 - **`enclosing(index, path, side, start, end)`.** It returns the smallest
   declaration block with `line ≤ start` and `end ≥ end`, or `null`.
 - **`linkIdentifiers(index, html, path, side)`.** It rewrites highlighted
@@ -670,7 +689,7 @@ def symbols_note(index: dict) -> list[Note]: ...
   runs at phone width; both fold into `report.ok` as `symbols`.
 - **`usesOf` counts by name.** It follows the rule as written (word
   boundaries in code), so `new` counts 702 uses on #258 whatever its
-  qualifier.
+  qualifier. Phase 2 replaces this with uses that can be the definition.
 - **Not run.** The fixture deck (plan 3's) does not exist yet, so the
   smoke ran against the #258 copy only. A hosted check over a local HTTP
   server (with and without `symbols.json`) was refused by the permission
@@ -836,20 +855,66 @@ end)` in place of "Open at definition".
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes. The jj and git
+- [x] Every command under "Verification commands" passes. The jj and git
   cases run wherever jj and git are installed: both are pinned in
-  `mise.toml`, so CI runs them.
-- [ ] From this repository's workspace (jj, not colocated, nested inside a
+  `mise.toml`, so CI runs them. (All 18 export cases ran, none skipped;
+  `mise run check` and `test:unit:tasks` passed; the fixture deck does not
+  exist yet, and the bare `mise run` is left to the coordinator.)
+- [x] From this repository's workspace (jj, not colocated, nested inside a
   git checkout), `python3 .claude/skills/explore-pr/scripts/export_definitions.py
   <copy of explore-pr-258>` exports about 95 definitions for #258's head
-  in under 5 seconds.
+  in under 5 seconds. (44 definitions in 36 files in 2.9 s: fewer than
+  95 by design, see the notes. The index is 207 KB with nothing dropped.)
 
 #### Manual verification
 
 - [ ] In #258's `doi` tests, `Project::new` and `MockHTTPServer::start` peek
-  to excerpts marked "unchanged by the PR".
-- [ ] With the head commit not local, the script names it and suggests
+  to excerpts marked "unchanged by the PR". (Not meetable: #258 changes
+  both files that define them. `Lock` in the `services` chapter peeks
+  instead to `cli/design/src/executor/ports.rs:61`, marked, with its
+  excerpt and "on GitHub ↗".)
+- [x] With the head commit not local, the script names it and suggests
   `jj git fetch` or `git fetch`, and the build still exits 0.
+
+### Implementation notes
+
+- **The script takes the head.** `export_definitions.py WORKSPACE HEAD`:
+  step 4 runs before `explore.json` holds `pr.head`, so step 4 passes
+  `{head sha}`. It runs from the repository root and finds the checkout
+  from the current directory.
+- **What a use wants.** Measured on #258, name-only matching linked
+  `.len()` to `FileTable::len` and `#[derive(` to `fn derive`. So:
+  - a method call through a value (`.name(`) and a Rust attribute want
+    nothing, and a declaration's own name is not a use;
+  - a bare call wants a free function, class or type; `Type::name(` wants
+    that qualifier; `module::name(` wants a free function in a file under
+    that module; `name!(` wants a macro; a `CamelCase` name wants a type,
+    trait or class;
+  - a name counts as defined by a changed file only with the same
+    qualifier, so `Project::new` is still wanted when another `new` changed.
+
+  On #258 this gives 44 definitions in 36 files, not about 95, and 1
+  ambiguous name (`Deadline`).
+- **Checkouts.** `Checkout` has `root` and `fetch_command` for both
+  readers; the missing-head message suggests the reader's own fetch.
+  `Reading` holds the suffixes and the workspace's tmp directory (the
+  workspace's parent, when it is inside the checkout). `outside_definitions`
+  takes the workspace, not a `skipped` list, and returns
+  `OutsideDefinitions(definitions, ambiguous)`.
+- **Budget.** Over 300 KB the build empties the outside excerpts first
+  (`dropped.outside` counts them; the definitions still link and open on
+  GitHub), then drops base declarations. Each cut has its own note.
+- **Page.** `SymbolIndex.of` merges `outside` as definitions with
+  `changed: false` and `text`. `usesOf` takes a definition (see Interface
+  2). The card shows an outside definition's path with "unchanged by the
+  PR" in place of a file button, its first twelve lines highlighted, and
+  "on GitHub ↗" in the foot. A shared name adds "`new`: name shared by 34
+  definitions; counting only the uses that can be this one". On #258,
+  `Project::new` now counts 137 uses, not 702.
+- **Not meetable.** #258 changes the files that define `Project::new`
+  and `MockHTTPServer::start`; the manual check used `Lock` instead.
+- **Not run.** The fixture deck does not exist yet. Hosted check:
+  coordinator runs before PR. The bare `mise run` is the coordinator's.
 
 ---
 
