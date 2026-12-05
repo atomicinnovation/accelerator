@@ -47,7 +47,8 @@ def test_the_skill_stays_short_enough_to_load_whole():
 def step(number):
     skill = (SKILL / "SKILL.md").read_text()
     start = skill.index(f"\n### {number}. ")
-    return skill[start : skill.index("\n### ", start + 1)]
+    following = re.compile(r"\n##+ ").search(skill, start + 1)
+    return skill[start : following.start() if following else len(skill)]
 
 
 def test_the_shape_step_offers_three_depths_and_what_each_costs():
@@ -135,3 +136,10 @@ def test_the_evals_cover_choosing_a_figure_from_the_change():
     assert "data flow diagram" in expected
     assert "entity-relationship diagram" in expected
     assert "flow, sequence, tree, matrix" not in expected
+
+
+def test_the_hosted_deck_keeps_activity_to_its_owner():
+    assert (
+        '{"path": "activity", "read": "owner", "write": "owner"}'
+        in " ".join(step(10).split())
+    )
