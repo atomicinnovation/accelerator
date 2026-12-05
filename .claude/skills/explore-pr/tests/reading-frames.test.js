@@ -88,6 +88,20 @@ test('a single line left between context is shown rather than folded', () => {
   assert.deepEqual(shapeOf(segments), ['context 0-3', 'passage a 4-4']);
 });
 
+test('a single line after lines read elsewhere is shown rather than folded', () => {
+  const rows = rowsOf(['+a', ...unchanged(5), '+x', ' ']);
+  const segments = ReadingFrames.segmentsOf(rows, [passage('a', { start: 1, end: 1 })], ownedBy({ 'new:1': 'a', 'new:7': 'x' }));
+
+  assert.deepEqual(shapeOf(segments), ['passage a 0-0', 'context 1-3', 'fold 4-5', 'elsewhere x 6-6', 'context 7-7']);
+});
+
+test('a lone changed line no passage owns is folded, not shown as context', () => {
+  const rows = rowsOf(['+a', '+z', '+x']);
+  const segments = ReadingFrames.segmentsOf(rows, [passage('a', { start: 1, end: 1 })], ownedBy({ 'new:1': 'a', 'new:3': 'x' }));
+
+  assert.deepEqual(shapeOf(segments), ['passage a 0-0', 'fold 1-1', 'elsewhere x 2-2']);
+});
+
 test('a passage takes the removed rows it owns and the unchanged rows in its range', () => {
   const rows = rowsOf(['-x', '+a', ' ', '+b']);
   const segments = ReadingFrames.segmentsOf(rows, [passage('a', { start: 1, end: 3 })],
