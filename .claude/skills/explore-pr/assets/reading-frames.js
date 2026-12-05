@@ -52,19 +52,32 @@
     return count;
   }
 
-  function plainStretch(rows, first, last, { afterPassage, beforePassage, context }) {
+  function stretchesOf(first, last, visible) {
+    const stretches = [];
+    for (let i = first; i <= last; i++) {
+      const shown = visible.has(i), stretch = stretches[stretches.length - 1];
+      if (stretch && stretch.shown === shown) stretch.last = i;
+      else stretches.push({ shown, first: i, last: i });
+    }
+    return stretches;
+  }
+
+  function plainStretch(rows, first, last, { afterPassage, beforePassage, context, shown }) {
     if (first > last) return [];
-    const lead = afterPassage ? contextFrom(rows, first, last, 1, context) : 0;
-    const trail = beforePassage ? contextFrom(rows, last, first, -1, context) : 0;
-    const middle = { first: first + lead, last: last - trail };
-    const length = middle.last - middle.first + 1;
-    const tooShortToFold = length < SHORTEST_FOLD && rows.slice(middle.first, middle.last + 1).every(isUnchanged);
-    if (tooShortToFold) return [{ kind: 'context', first, last }];
-    return [
-      ...(lead ? [{ kind: 'context', first, last: first + lead - 1 }] : []),
-      { kind: 'fold', ...middle },
-      ...(trail ? [{ kind: 'context', first: last - trail + 1, last }] : []),
-    ];
+    const visible = new Set();
+    const reveal = (from, to) => { for (let i = Math.max(from, first); i <= Math.min(to, last); i++) visible.add(i); };
+    if (afterPassage) reveal(first, first + contextFrom(rows, first, last, 1, context) - 1);
+    if (beforePassage) reveal(last - contextFrom(rows, last, first, -1, context) + 1, last);
+    if (shown) for (let i = first; i <= last; i++) if (shown(rows[i], i)) reveal(i - context, i + context);
+    const tooShortToFold = ({ first: from, last: to }) => to - from + 1 < SHORTEST_FOLD && rows.slice(from, to + 1).every(isUnchanged);
+    const segments = [];
+    stretchesOf(first, last, visible).forEach(stretch => {
+      const kind = stretch.shown || tooShortToFold(stretch) ? 'context' : 'fold';
+      const before = segments[segments.length - 1];
+      if (before && before.kind === 'context' && kind === 'context') before.last = stretch.last;
+      else segments.push({ kind, first: stretch.first, last: stretch.last });
+    });
+    return segments;
   }
 
   function elsewhereRuns(rows, first, last, ownerOf, inFrame) {
@@ -96,7 +109,7 @@
     return segments;
   }
 
-  function segmentsOf(rows, passages, ownerOf, { context = 3 } = {}) {
+  function segmentsOf(rows, passages, ownerOf, { context = 3, shown = null } = {}) {
     const inFrame = new Set(passages.map(passage => passage.id));
     const segments = [];
     let cursor = 0, afterPassage = false;
@@ -107,13 +120,27 @@
         return;
       }
       const first = Math.max(held.first, cursor);
-      segments.push(...between(rows, cursor, first - 1, ownerOf, inFrame, { afterPassage, beforePassage: true, context }));
+      segments.push(...between(rows, cursor, first - 1, ownerOf, inFrame, { afterPassage, beforePassage: true, context, shown }));
       segments.push({ kind: 'passage', id: passage.id, first, last: held.last });
       cursor = held.last + 1;
       afterPassage = true;
     });
-    segments.push(...between(rows, cursor, rows.length - 1, ownerOf, inFrame, { afterPassage, beforePassage: false, context }));
+    segments.push(...between(rows, cursor, rows.length - 1, ownerOf, inFrame, { afterPassage, beforePassage: false, context, shown }));
     return segments;
+  }
+
+  function fileFrame(path, passages, rows = []) {
+    const reading = passages.map((passage, at) => at).filter(at => passages[at].file === path);
+    const placeOf = passage => {
+      const row = rows.findIndex(each => inRange(passage, each));
+      return row < 0 ? rows.length + passage.start : row;
+    };
+    const places = new Map(reading.map(at => [passages[at], placeOf(passages[at])]));
+    const inFileOrder = [...places.keys()].sort((a, b) => places.get(a) - places.get(b));
+    return {
+      file: path, part: null, passages: inFileOrder.map(passage => passage.id),
+      first: reading.length ? reading[0] : -1, last: reading.length ? reading[reading.length - 1] : -1,
+    };
   }
 
   function routineRuns(passages) {
@@ -149,7 +176,7 @@
   const passageAt = (owners, path, key) => (owners[path] && owners[path][key]) || null;
 
   const ReadingFrames = {
-    framesOf, testsPartFrom, segmentsOf, routineRuns, stepFrom, ownersOf, passageAt, keyOf,
+    framesOf, testsPartFrom, fileFrame, segmentsOf, routineRuns, stepFrom, ownersOf, passageAt, keyOf,
   };
   if (typeof module === 'object' && module.exports) module.exports = ReadingFrames;
   else root.ReadingFrames = ReadingFrames;
