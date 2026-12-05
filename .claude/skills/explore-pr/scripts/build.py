@@ -570,6 +570,9 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
         "commitRenames": commit_renames(workspace, pr.get("head", ""), commits),
         "readiness": held(content, "readiness", "readiness", faults),
         "rechecks": rechecks_in(content, faults),
+        "decisionLog": read_content(
+            workspace / "data/decision-log.json", dict, faults
+        ),
     }
     if not (content / "readiness.json").exists():
         faults.append("no readiness assessment; write content/readiness.json")
@@ -1846,6 +1849,9 @@ TEXT_FIELDS = (
     "changelog",
     "kind",
     "extends",
+    "logged",
+    "logCheck",
+    "logNote",
 )
 WHOLE_NUMBER_FIELDS = ("line", "start", "end", "anchorLine")
 TEXT_LIST_FIELDS = (
@@ -1922,6 +1928,12 @@ VOCABULARY = {
     ("abstractions", "status"): ("new", "changed", "removed", "existing"),
     ("collaborators", "relation"): tuple(DRAWN_AS),
     ("decisions", "assessment"): ("sound", "questionable", "unsound"),
+    ("decisions", "logCheck"): (
+        "holds",
+        "drifted",
+        "not-enforced",
+        "not-found",
+    ),
     ("invariants", "holds"): ("yes", "partly", "unsure"),
     ("risks", "level"): ("high", "medium", "low"),
     ("findingChecks", "verdict"): (
@@ -2272,6 +2284,171 @@ def readiness_warnings(model: dict) -> list[str]:
     ]
 
 
+NOTHING_FOUND = "not-found"
+
+
+def decisions_declared(model: dict) -> list[tuple[str, dict]]:
+    return [
+        (f"{where}: decision {item.get('id', '?')}", item)
+        for where, kind, item in evidenced_items(model)
+        if kind == "decision"
+    ]
+
+
+def anchor_found(location: dict, diff: dict) -> bool | None:
+    entry = diff.get(location["file"])
+    if entry is None:
+        return None
+    return bool(lines_holding(location["anchor"], side_lines(entry, "new")))
+
+
+def logged_without_a_log(model: dict) -> list[str]:
+    return [
+        f"{label}: logged names {item['logged']}, but the plan keeps no "
+        "decision log"
+        for label, item in decisions_declared(model)
+        if item.get("logged")
+    ]
+
+
+def adopters_of(model: dict, entries: dict[str, dict]) -> dict[str, list]:
+    adopters: dict[str, list[str]] = {name: [] for name in entries}
+    for _, item in decisions_declared(model):
+        if item.get("logged") in entries:
+            adopters[item["logged"]].append(item.get("id", "?"))
+    return adopters
+
+
+def adoption_problem(label: str, item: dict, entries: dict) -> str | None:
+    named = item["logged"]
+    if named not in entries:
+        return f"{label}: logged names unknown entry {named}"
+    successor = entries[named].get("supersededBy")
+    if successor:
+        return f"{label}: {named} is superseded; adopt {successor}"
+    if not item.get("logCheck"):
+        return (
+            f"{label}: logged without logCheck; say whether the code holds "
+            "to it"
+        )
+    return None
+
+
+def adoption_problems(model: dict, entries: dict[str, dict]) -> list[str]:
+    problems = [
+        adoption_problem(label, item, entries)
+        for label, item in decisions_declared(model)
+        if item.get("logged")
+    ]
+    adopters = adopters_of(model, entries)
+    problems += [
+        f"decision log {name}: no decision adopts it; verify it in the "
+        "chapter that enforces it"
+        for name, adopting in adopters.items()
+        if not adopting and entries[name].get("status") == "active"
+    ]
+    problems += [
+        f"decision log {name}: adopted by {', '.join(adopting)}; one "
+        "decision verifies each entry"
+        for name, adopting in adopters.items()
+        if len(adopting) > 1
+    ]
+    return [problem for problem in problems if problem]
+
+
+def contradicted_log_check(
+    label: str, check: str, entry: dict, found: list[tuple[dict, bool]]
+) -> str | None:
+    missing = [location for location, there in found if not there]
+    if check == NOTHING_FOUND and not missing:
+        return (
+            f"{label}: logCheck not-found, but every anchor of {entry['id']} "
+            "is in its file at head"
+        )
+    if check != NOTHING_FOUND and missing:
+        location = missing[0]
+        return (
+            f"{label}: logCheck {check}, but {entry['id']}'s anchor "
+            f'"{location["anchor"]}" is not in {location["file"]} at head; '
+            "say not-found"
+        )
+    return None
+
+
+def log_check_problems(
+    model: dict, entries: dict[str, dict], diff: dict
+) -> list[str]:
+    problems: list[str | None] = []
+    for label, item in decisions_declared(model):
+        entry = entries.get(item.get("logged"))
+        if entry is None or not item.get("logCheck"):
+            continue
+        found = [
+            (location, anchor_found(location, diff))
+            for location in entry.get("enforcedAt", [])
+        ]
+        problems += [
+            Note(
+                f"decision log {entry['id']}: {location['file']} is not a "
+                "changed file; its anchor is unverified"
+            )
+            for location, there in found
+            if there is None
+        ]
+        if found and all(there is not None for _, there in found):
+            problems.append(
+                contradicted_log_check(label, item["logCheck"], entry, found)
+            )
+    return [problem for problem in problems if problem]
+
+
+def unlogged_note(model: dict) -> list[str]:
+    unlogged = [
+        item.get("id", "?")
+        for _, item in decisions_declared(model)
+        if not item.get("logged")
+    ]
+    if not unlogged:
+        return []
+    are = "is" if len(unlogged) == 1 else "are"
+    return [
+        Note(
+            f"{counted(len(unlogged), 'decision')} {are} not in the decision "
+            f"log: {', '.join(unlogged)}"
+        )
+    ]
+
+
+def stale_spans(decision_log: dict, diff: dict) -> list[str]:
+    if not decision_log.get("inPullRequest"):
+        return []
+    lines = side_lines(diff.get(decision_log.get("plan"), {}), "new")
+    return [
+        f"decision log {entry['id']}: its lines in the plan moved; run "
+        "decision_log.py again"
+        for entry in decision_log.get("entries", [])
+        if spaced_evenly(lines.get(entry["span"]["start"], ""))
+        != spaced_evenly(entry["span"]["anchor"])
+    ]
+
+
+def decision_log_warnings(model: dict, diff: dict) -> list[str]:
+    decision_log = model.get("decisionLog")
+    if decision_log is None:
+        return logged_without_a_log(model)
+    entries = {entry["id"]: entry for entry in decision_log.get("entries", [])}
+    return [
+        *(
+            Note(f"decision log {problem}")
+            for problem in decision_log.get("problems", [])
+        ),
+        *adoption_problems(model, entries),
+        *log_check_problems(model, entries, diff),
+        *unlogged_note(model),
+        *stale_spans(decision_log, diff),
+    ]
+
+
 def check(model: dict, diff: dict) -> list[str]:
     """Return a warning for every reference the page could not honour."""
     warnings = []
@@ -2294,6 +2471,7 @@ def check(model: dict, diff: dict) -> list[str]:
     warnings += evidence_warnings(model, diff)
     warnings += reference_warnings(model, diff)
     warnings += vocabulary_warnings(model)
+    warnings += decision_log_warnings(model, diff)
     stop_ids = [s["id"] for c in model["chapters"] for s in c.get("stops", [])]
     ledger_ids = [row["id"] for row in model["ledger"]]
     for ids, kind in ((stop_ids, "stop"), (ledger_ids, "ledger row")):

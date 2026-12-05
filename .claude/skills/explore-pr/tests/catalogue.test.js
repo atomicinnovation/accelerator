@@ -79,3 +79,18 @@ test('principles and the next change come from the design', () => {
 test('empty content has empty catalogues', () => {
   assert.deepEqual(Catalogue.of({}), { decisions: [], abstractions: [], invariants: [], risks: [], tests: [], principles: [], extension: [] });
 });
+
+test('decisions carry their log standing: holds, drifted, not-enforced, not-found, unchecked or unlogged', () => {
+  const checks = ['holds', 'drifted', 'not-enforced', 'not-found'];
+  const logged = {
+    decisionLog: { entries: [] },
+    design: { decisions: checks.map((logCheck, n) => ({ id: `d-${n}`, logged: `D${n}`, logCheck })) },
+    chapters: [{ id: 'c', decisions: [{ id: 'd-unchecked', logged: 'D9' }, { id: 'd-unlogged' }] }],
+  };
+
+  assert.deepEqual(Catalogue.of(logged).decisions.map(({ log }) => log), [...checks, 'unchecked', 'unlogged']);
+});
+
+test('without a log, decisions carry no standing', () => {
+  assert.deepEqual(catalogue.decisions.map(({ log }) => log), [null, null]);
+});

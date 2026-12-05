@@ -739,27 +739,65 @@ missing):
 
 #### Automated Verification
 
-- [ ] The new tests fail before the skill changes and pass after:
+- [x] The new tests fail before the skill changes and pass after:
   `mise run test:unit:tasks --filter implement_plan`
-- [ ] The whole build-system lane passes: `mise run test:unit:tasks`. This
+- [x] The whole build-system lane passes: `mise run test:unit:tasks`. This
   includes `test_skill_frontmatter_validation.py`, which still finds
   implement-plan's frontmatter-validation step, and `test_skill_cli_refs.py`.
-- [ ] `mise run check` exits 0
-- [ ] `mise run` exits 0
+- [x] `mise run check` exits 0
+- [ ] `mise run` exits 0 — not run here: the coordinator runs the full
+  default task once per plan.
 
 #### Manual Verification
 
-- [ ] Run `implement-plan` from a session with the workspace as its plugin
+- [x] Run `implement-plan` from a session with the workspace as its plugin
   directory on a two-phase scratch plan:
   - it asks once about committing;
   - it appends the log before the first change;
   - it commits each concept at green with a trailer;
   - at the end of each phase it checks every anchor with a one-line search.
-- [ ] Reverse a decision in phase 2 of that scratch plan. The old entry
+- [x] Reverse a decision in phase 2 of that scratch plan. The old entry
   changes only its status; the new entry carries `Supersedes`; no commit is
   amended.
-- [ ] `accelerator corpus frontmatter validate --file <scratch plan>` still
+- [x] `accelerator corpus frontmatter validate --file <scratch plan>` still
   passes with the log appended.
+
+### Implementation notes
+
+- **The skill text is the plan's, verbatim.** The "Decision Log" and
+  "Committing by Concept" sections sit between "Verification Approach" and
+  "If You Get Stuck".
+- **Deviation: the tests read prose with whitespace collapsed.** As written,
+  the plan's own prose failed two of its tests: "before the first change"
+  and "no entries" wrap across lines, and the bold label is
+  "Append-only". `_section` now collapses whitespace (`_unwrapped`), and
+  the append-only check ignores case. Rewrapping the prose instead would
+  break again on the next rewrap.
+- **The CHANGELOG entry** goes at the end of `## [Unreleased]` → `### Added`,
+  after the research-topic `report` entry. Sibling plans that append there
+  will conflict only textually.
+- **Manual run.** The run was headless (`claude -p --plugin-dir
+  <workspace>`) on a two-phase slug plan whose phase 2 reverses phase 1's
+  separator. It used scoped `--allowedTools`; the auto-mode classifier
+  refused `bypassPermissions`.
+  - AskUserQuestion cannot be answered headless, so the prompt had the
+    agent write each question to `QUESTIONS.md` and assume "commit each
+    concept". It asked about committing once, before the first change.
+  - It appended the log before the first test edit.
+  - It made five green concept commits, each with a `Decisions:` trailer.
+  - It ended each phase with `grep -cF` over every active anchor.
+  - D4 and D5 changed only their `Status` when D6 and D7 superseded them.
+  - The op log shows only `commit` and snapshot operations.
+  - Frontmatter validation passed.
+  - Two runs cost $2.70 in all. The first could not commit, because the
+    rtk hook prefixes commands with `rtk` and the allow rules missed them.
+- **For phase 2:** in the run, a log entry's anchor was a comment line
+  (`# Marks tests as a package…` in an `__init__.py`). The anchor rule
+  allows that, so `decision_log.py` must not assume an anchor is code.
+- **Lint version gap:** `uvx ruff check .claude/skills/explore-pr` uses
+  ruff 0.17.6 and reports 44 pre-existing findings (CPY001, ISC004,
+  PLR0917) in files this phase does not touch. The repository's pinned
+  ruff 0.15.16 (`uv run ruff check`) reports none.
 
 ---
 
@@ -1150,25 +1188,72 @@ status, its anchors and its lines in the plan".
 
 #### Automated Verification
 
-- [ ] The new and changed tests fail first, then pass:
+- [x] The new and changed tests fail first, then pass:
   `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests/test_decision_log.py .claude/skills/explore-pr/tests/test_build.py .claude/skills/explore-pr/tests/test_documents.py`
-- [ ] The whole skill suite passes:
+- [x] The whole skill suite passes:
   `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests`
   and `node --test .claude/skills/explore-pr/tests/*.test.js`
-- [ ] Formatting and lint pass: `uvx ruff format --check .claude/skills/explore-pr`
-  and `uvx ruff check .claude/skills/explore-pr`
-- [ ] `SKILL.md` is still 360 lines or fewer
+- [x] Formatting and lint pass: `uvx ruff format --check .claude/skills/explore-pr`
+  and `uvx ruff check .claude/skills/explore-pr` — run as `uv run ruff`,
+  the repository's pinned ruff (see phase 1's lint version gap)
+- [x] `SKILL.md` is still 360 lines or fewer
   (`test_the_skill_stays_short_enough_to_load_whole`)
-- [ ] `mise run` exits 0
+- [ ] `mise run` exits 0 — not run here: the coordinator runs the full
+  default task once per plan. `mise run check` exits 0.
 
 #### Manual Verification
 
-- [ ] On `.accelerator/tmp/explore-pr-258` (its plan has no log), running
+- [x] On `.accelerator/tmp/explore-pr-258` (its plan has no log), running
   `decision_log.py` on the plan prints "no decision log" and writes nothing.
   Rebuilding gives the same warnings as before the change.
-- [ ] On a copy of that workspace whose head plan has a hand-written
+- [x] On a copy of that workspace whose head plan has a hand-written
   three-entry log appended, the script writes the expected
   `data/decision-log.json`, and each entry's `span` opens on its heading.
+
+### Implementation notes
+
+- **Deviation: fences are matched by length, as CommonMark does.** The
+  sketched `FENCE` toggled on any line starting ```` ``` ````, so a
+  four-backtick fence quoting a three-backtick one, as this plan does,
+  flipped out of the fence and read the quoted `## Decision Log` as the
+  log. A fence now closes only on a bare run of its own character at least
+  as long as its opening. Pinned by
+  `test_a_log_heading_inside_a_fenced_block_is_not_the_log`, whose example
+  nests fences; run on this plan, the script finds no log.
+- **An entry's block ends at the next heading of level 1–3**, not only the
+  next `### D<n>:`, so a stray `### Notes` inside the log does not stretch
+  the previous entry's span.
+- **Field values:** single-valued fields (Decided in, Status, Why, Cost)
+  join nested or wrapped values with a space; `Supersedes` takes every
+  `D<n>` it names. An invalid `Status` is kept as written and noted, so
+  only `"active"` counts as active. `main` returns its exit status (0, or 2
+  for usage and an unreadable plan), and the summary line says "1 entry"
+  for one.
+- **Problem wording** (phase 3 relays these as notes): `D4: no Enforced
+  at`; `D5: Decided in "meeting" is neither plan nor implementation`;
+  `D6: names D9, which is not in the log`; `D3: 2 entries share this id`;
+  `D2: Enforced at "…" names no anchor`.
+- **Comment anchors** are read verbatim (`test_an_anchor_on_a_comment_line_is_read_as_written`);
+  the parser never assumes an anchor is code.
+- **Contract: phase 3's sentences held back.** "The decision log" in
+  `content-model.md` ships without its last paragraph (the build's
+  warnings and notes, and the verdict reading the entry's lines), and
+  without "the Readiness gate reads *no decision log*" and "the page marks
+  it". Phase 3 adds them with the checks, gate and chip they describe.
+- **`build.py` edits are keyed on decisions only:** one `assemble()` entry
+  after `"rechecks"`, three `TEXT_FIELDS` and one `VOCABULARY` entry after
+  `("decisions", "assessment")`. `model["decisionLog"]` holds the file as
+  written, `entries[].span` included, for plan 3's claim.
+- **Evals** are ids 11 and 12.
+- **Manual runs.** On the #258 copy the script printed "no decision log",
+  wrote nothing, and the build's warnings matched the pre-change
+  `build.py` exactly (0 warnings, the same 2 notes). On a copy with a
+  three-entry log (one superseded, one with two anchors and ` -- `), the
+  JSON matched by hand, each span opened on its heading and ended on its
+  `Pinned by` line, and every anchor sat on one line of its head file.
+- **Not run:** `test:unit:tasks`, since nothing under `skills/` or
+  `tests/unit/tasks/` changed; the bare `mise run`, left to the
+  coordinator.
 
 ---
 
@@ -1428,33 +1513,96 @@ In `gates()`:
 
 #### Automated Verification
 
-- [ ] The new tests fail first, then pass:
+- [x] The new tests fail first, then pass:
   `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests/test_decision_log_checks.py`,
   `node --test .claude/skills/explore-pr/tests/readiness.test.js .claude/skills/explore-pr/tests/catalogue.test.js`
-- [ ] The whole skill suite, ruff format and ruff check pass (the commands
-  under "Verification commands")
-- [ ] Rebuilding `.accelerator/tmp/explore-pr-258` exits with the same
+- [x] The whole skill suite, ruff format and ruff check pass (the commands
+  under "Verification commands", ruff run as `uv run ruff`)
+- [x] Rebuilding `.accelerator/tmp/explore-pr-258` exits with the same
   result as before, and prints no line mentioning the decision log
-- [ ] `node .claude/skills/explore-pr/scripts/smoke.js <258 page> --shots <dir>`
+- [x] `node .claude/skills/explore-pr/scripts/smoke.js <258 page> --shots <dir>`
   reports `"ok": true`, including its readiness-gates-match-the-model check
   with the `absent` gate
-- [ ] `mise run` exits 0
+- [ ] `mise run` exits 0 — not run here: the coordinator runs the full
+  default task once per plan. `mise run check` exits 0.
 
 #### Manual Verification
 
-- [ ] On the hand-made logged copy of the #258 workspace from phase 2:
+- [x] On the hand-made logged copy of the #258 workspace from phase 2:
   - mark one decision `logged: "D1"` with `logCheck: "holds"`, leave one
     unlogged, and point one entry's anchor at a missing line;
   - the build gives the expected warnings and the one note;
   - once they are fixed, the Decisions screenshot shows the chips, the
     filter narrows them, and Readiness shows the gate's states.
-- [ ] On the untouched #258 workspace, the Readiness screenshot shows
+- [x] On the untouched #258 workspace, the Readiness screenshot shows
   "Decision log — no decision log" in a neutral tone, and the overall
   readiness counts are unchanged.
+
+### Implementation notes
+
+- **Deviation: `not-found` is right when any anchor is gone.** The plan
+  had any anchor found forbid `not-found`, but the contract defines it as
+  "an anchor is not in its file at head", so an entry with one of two
+  anchors gone could be marked neither truthfully. The build now rejects
+  `not-found` only when every anchor is in its file, and anything else
+  when one is not; an unchanged file's anchor is noted *unverified* and
+  never contradicts. Pinned by
+  `test_not_found_when_one_of_its_anchors_is_gone_is_accepted`; the
+  contract paragraph says so.
+- **Warning and note wording:** every remark about an entry starts
+  `decision log D<n>:`, so the log's own problems relay as
+  `decision log D4: no Enforced at`; a decision's starts
+  `<design|chapter c>: decision <id>:`. The unlogged note reads
+  "N decisions are not in the decision log: …" (one decision: "is").
+- **Helpers:** `decisions_declared`, `anchor_found` (singular: one
+  location), `logged_without_a_log`, `adopters_of`, `adoption_problem(s)`,
+  `contradicted_log_check`, `log_check_problems`, `unlogged_note`,
+  `stale_spans` and `decision_log_warnings`, all above `check()`, whose
+  only change is one call after `vocabulary_warnings`. `stale_spans`
+  reads the plan from `diff[decisionLog.plan]`.
+- **The gate** is `decisionLogGate` beside `gates()`, inserted after the
+  `design` gate; the decision items gained `logged` and `logCheck`. With
+  a log and no decisions it is left out, like any gate with no items.
+  The invariants gate is untouched, for plan 2.
+- **The page:** `withItsChapter` now passes `log` through, so a decision
+  peeked at keeps its chip. The log chip sits after the assessment chip;
+  a `logNote` shows only on a logged decision. `absent` is in
+  `GATE_CHIP`; `readinessStrip` counts only the other three states, so
+  #258's strip still reads "2 not met, 8 needs you".
+- **Deviation: the gate's "needs you" link filters by standing too.** It
+  opens Decisions at `{ log: 'needs-you', verdict: 'none' }`, and the
+  page's `needs-you` log filter matches `drifted`, `unchecked` and
+  `unlogged`: exactly what the gate counts, so a logged decision that
+  holds is no longer listed. On the logged copy it opens 38 of 39.
+- **Deviation: the page-shell checks live in `tests/test_page_shell.py`**,
+  beside the other string checks on `assets/page.html`, not in
+  `test_build.py`; there are three, for the absent gate, the chip and
+  the filter.
+- **Contract text held back by phase 2 is in:** the build paragraph of
+  "The decision log", "the Readiness gate reads *no decision log*" and
+  "the page marks it *not in the log*". `page.md`'s Decisions and
+  Readiness rows say the same.
+- **Manual runs.** #258 rebuilt to 0 warnings and the same 2 notes, with
+  no line about the log; smoke `ok`, gates matching with `absent`, and
+  the gate drawn as "Decision log — no decision log" in grey. On the
+  logged copy (its `diff.json` and kept head regenerated so the plan
+  carries the log): adopting superseded D1 and a stale D3 anchor gave the
+  two expected warnings and one note; fixed, it built at 0 warnings. The
+  screenshots show the chips (holds, drifted, not found, not in the log),
+  the filter narrowing to 1, 37, 1 and 1, the gate not met and then
+  needing you, and "Open the outstanding items" opening Decisions
+  filtered to `broken`. Smoke on it was `ok`.
+- **Not run:** `test:unit:tasks`, since nothing under `skills/` or
+  `tests/unit/tasks/` changed; the bare `mise run`, left to the
+  coordinator.
 
 ---
 
 ## Phase 4: The pilot
+
+**Status: not started: runs on the first agent-implemented PR after
+release.** It needs a real PR implemented with phase 1's skill, so it
+stays open after this plan's PR merges.
 
 ### Overview
 
@@ -1568,6 +1716,27 @@ measures that directly, and no figure is claimed before it.
 - [ ] The user has read the note and decided keep, adjust or drop
 
 ---
+
+## Integration
+
+Rebased onto plan 1a's `explore-pr-review-pace` (PR #281). The only
+conflicts were in `reference/page.md`:
+
+- the bundled-files table, where this plan's `scripts/decision_log.py` row
+  now sits above plan 1a's `scripts/build.py` and `scripts/smoke.js` rows;
+- the Readiness and Your notes rows, which keep this plan's decision-log
+  gate and plan 1a's "or as records to profile".
+
+`SKILL.md` stayed at 360 lines and the evals' ids did not clash. Plan 1a
+moved the Readiness counts out of `readinessStrip` into `readinessCounts`,
+so the test that absent gates are never counted now reads the latter.
+
+The #258 copies predate plan 1a's path `reads`, so their paths were given
+`reads` before the smoke check, which then reported `"ok": true` on both
+the plain copy and the three-entry decision-log copy. The skill's Python
+and Node suites, both ruff checks, `mise run check`,
+`mise run test:unit:tasks` and the bare `mise run`, `docs:audit:check`
+included, all pass.
 
 ## Testing Strategy
 

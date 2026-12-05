@@ -58,10 +58,12 @@ for each stop:
   wherever you were about to walk through the block.
 
 Apply the deletion test to every sentence: could the reviewer have written
-it from the lines shown? Then delete it. Take each why from a source (the PR
-description, commit messages, ADRs, the plan, prior findings, the base
-copy), and where none gives one, ask it as a `question` in `observations` rather
-than inferring a reason.
+it from the lines shown? Then delete it. When the PR has a decision log,
+verify its entries rather than reconstruct their reasons (contract, "The
+decision log"). Take every other why from a source (the PR description,
+commit messages, ADRs, the plan, prior findings, the base copy), and where
+none gives one, ask it as a `question` in `observations` rather than
+inferring a reason.
 
 **Draw first, write second** (contract, "Pictures first"). For each chapter,
 decide the figures before you write any prose, choosing from the contract's
@@ -81,7 +83,10 @@ wrong, and what to check.
 - Unchanged files at head: {how to read an unchanged file, e.g. the session
   VCS's file-at-revision command for {head sha}, or
   `gh api -H "Accept: application/vnd.github.raw" repos/{repo}/contents/<path>?ref={head sha}`}.
-- Context: {PR description path, work item, plan, ADRs: whatever exists}.
+- Context: {PR description path, work item, ADRs, and either the decision
+  log `{workspace}/data/decision-log.json` or, when the plan keeps none, the
+  plan}. With a log, read a section of the plan only when the log and the
+  description leave a question.
 
 **Write these chapters**, in this reading order:
 
@@ -116,6 +121,12 @@ recommend a triage. Set its `level`: `design` when it concerns shape,
 boundaries, responsibilities, dependencies or a decision, and `implementation`
 when a line is wrong. Matter most: {ids that bear on the merge decision, and
 the precise question for each}.
+
+**Decision-log entries in your area**: {the active entries whose `Enforced
+at` names a file of this pass, by id and decision; "none: the plan keeps no
+log" when there is none}. Adopt each as one of your chapter's decisions,
+with `logged` and `logCheck`, and name any decision you declare without
+`logged` in your final message.
 
 **Every prior finding**, in your area or not: {each id, title and location}.
 Raise what you find yourself in `observations` (contract, chapter schema),

@@ -124,8 +124,8 @@ Do this yourself; it is cheap and shapes everything after it.
   user prefers.
 - **Context**: the work item, plan, research and ADRs the description or
   branch name points to (`{work directory}`, `{plans directory}`). A plan's
-  accepted risks and acceptance-criterion map feed the overview and the
-  Tests view.
+  accepted risks, criterion map and `## Decision Log` feed the overview,
+  Tests and the passes; a plan without the log is the normal case.
 - **CI**: `gh pr checks {number}`; for each failure, find the cause in the
   failed job's log (`gh run view {run} --log-failed`) and name the fix.
 - **The architecture it lands in**: how the system is structured where the
@@ -188,15 +188,15 @@ python3 {skill dir}/scripts/export_commits.py {owner/repo} {number} {workspace}
 python3 {skill dir}/scripts/extract_commits.py {workspace}
 python3 {skill dir}/scripts/parse_review.py {review file} {workspace}/data/changed-files.txt {workspace}/content/findings.json --prefix R{review number}
 python3 {skill dir}/scripts/criteria_map.py {plan file} {workspace}/head {workspace}/content/criteria.json
+python3 {skill dir}/scripts/decision_log.py {plan file} {workspace}
 ```
 
 The trees come from the merge base and head, so the diff matches GitHub's.
 The commit export makes a few API calls per commit: skip both commit
 commands at quick depth, and at standard depth for a pull request of more
-than about 50 commits. Skip the last two commands when there is no review or
-no criterion map; the criteria map
-resolves tests in the head tree, so a test the PR does not touch stays
-unresolved.
+than about 50 commits. Skip the review, criteria and log commands when there
+is no review, criterion map or plan; the criteria map resolves tests in the
+head tree, so a test the PR does not touch stays unresolved.
 
 Write `{workspace}/explore.json` now, following the content model: the PR, a
 page title (a name of two to four words), layers if the defaults do not fit

@@ -23,13 +23,31 @@
     };
   }
 
+  const LOG_STATE = { holds: 'met', 'not-enforced': 'not-met', 'not-found': 'not-met' };
+  const ABSENT_LOG = {
+    id: 'decision-log', title: 'Decision log', state: 'absent',
+    detail: 'No decision log: the reasons were reconstructed from the code',
+    outstanding: [], jump: { route: 'decisions', filter: {} },
+  };
+  const standingOf = d => (!d.logged ? 'unlogged' : d.logCheck || 'unchecked');
+
+  function decisionLogGate(content, decisions, statusOf) {
+    if (!content.decisionLog) return ABSENT_LOG;
+    return gate('decision-log', 'Decision log', decisions,
+      d => LOG_STATE[standingOf(d)] || (statusOf(d.target) ? 'met' : 'needs-you'),
+      { route: 'decisions',
+        notMet: outcome(n => `${counted(n, 'logged decision')} not enforced in the code`, { log: 'broken' }),
+        needsYou: outcome(n => `${counted(n, 'decision')} drifted from the log or not in it, without your verdict`, { log: 'needs-you', verdict: 'none' }),
+        met: outcome('Every logged decision holds, and you have judged the rest') });
+  }
+
   function gates(content, recordOf, coverageOf) {
     const statusOf = target => (recordOf(target) || {}).status || '';
     const chapters = content.chapters || [];
     const design = content.design || {};
     const findings = content.findings || [];
     const decisions = [...(design.decisions || []), ...chapters.flatMap(chapter => chapter.decisions || [])]
-      .map(d => ({ target: 'design:' + (d.id || plain(d.decision)), label: plain(d.decision) }));
+      .map(d => ({ target: 'design:' + (d.id || plain(d.decision)), label: plain(d.decision), logged: d.logged, logCheck: d.logCheck }));
     const invariants = chapters.flatMap(chapter => (chapter.invariants || []).map(v => ({ ...v, target: 'inv:' + v.id, label: plain(v.text) })));
     const findingItems = findings.map(f => ({ ...f, target: 'finding:' + f.id, label: `${f.id} ${plain(f.summary || f.title || '')}`.trim() }));
     const reRaising = (content.acceptedRisks || []).flatMap(risk => (risk.findings || []).map(id => ({ target: 'finding:' + id, label: `${id} re-raises ${plain(risk.title)}` })));
@@ -45,6 +63,7 @@
       gate('design', 'Design decisions', decisions,
         d => (statusOf(d.target) === 'disagree' ? 'not-met' : statusOf(d.target) ? 'met' : 'needs-you'),
         { route: 'decisions', notMet: outcome(n => `You disagree with ${counted(n, 'decision')}`, { verdict: 'disagree' }), needsYou: outcome((n, all) => `${n} of ${counted(all, 'decision')} without your verdict`, { verdict: 'none' }), met: outcome('You have agreed with or questioned every decision') }),
+      decisionLogGate(content, decisions, statusOf),
       gate('architecture', 'Fit with the architecture', (design.principles || []).map(p => ({ ...p, target: 'principle:' + plain(p.principle), label: plain(p.principle) })),
         p => (p.verdict === 'broken' ? 'not-met' : p.verdict === 'strained' ? 'needs-you' : 'met'),
         { route: 'decisions', notMet: outcome(n => `The change breaks ${counted(n, 'principle')}`), needsYou: outcome(n => `The change strains ${counted(n, 'principle')}`), met: outcome('Every principle holds') }),

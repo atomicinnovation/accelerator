@@ -24,8 +24,9 @@ lines", "Pictures first", "Figures" and "`design.json`". Read them first.
 head and merge base), `{workspace}/data/diff.json`, the PR description at
 `{workspace}/data/pr-description.md`, and the architecture's own record of
 itself: {the repository's CLAUDE.md or contributing guide, the ADRs the PR
-touches or cites, the plan and work item}. Read unchanged files at head with
-{how to read an unchanged file}.
+touches or cites, the work item, and the decision log
+`{workspace}/data/decision-log.json` when the plan keeps one (otherwise the
+plan)}. Read unchanged files at head with {how to read an unchanged file}.
 
 **The chapters** the reading passes wrote: {chapter ids, titles and
 one-line scopes}. Read every `{workspace}/content/chapter-*.json`, and each
@@ -44,7 +45,9 @@ rather than repeating them.
 3. **The decisions that shaped it**: the choices a reasonable engineer could
    have made differently. For each, the alternatives, why this one, what it
    costs, and whether an ADR records it. Assess each as sound, questionable
-   or unsound, and say why in a sentence.
+   or unsound, and say why in a sentence. When the PR has a decision log,
+   adopt every active entry no chapter adopted, as the chapters did
+   (contract, "The decision log"), and never question a logged reason.
 4. **The fit with the existing architecture.** Take the principles from the
    repository's own guidance and its prevailing patterns, for example ports
    and adapters, domain-driven naming, one place per decision, or
