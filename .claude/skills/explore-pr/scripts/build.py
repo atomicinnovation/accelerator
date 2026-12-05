@@ -602,7 +602,7 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
         "article"
     ):
         faults.append("design: no article; write the design as one")
-    faults += sized_paths(
+    faults += size_overview_paths(
         model, diff, view_ids(view_files(workspace, manifest))
     )
     summarised = {entry["path"] for entry in summaries}
@@ -2448,8 +2448,6 @@ def declared_items(model: dict, key: str) -> list[dict]:
 
 
 class PathReading:
-    """What a path may read: the assembled page, its diff and its views."""
-
     def __init__(self, model: dict, diff: dict, view_ids: set[str]) -> None:
         self.model = model
         self.diff = diff
@@ -2693,8 +2691,9 @@ def path_size(
     return total, warnings
 
 
-def sized_paths(model: dict, diff: dict, view_ids: set[str]) -> list[str]:
-    """Size each overview path from what it reads; return its warnings."""
+def size_overview_paths(
+    model: dict, diff: dict, view_ids: set[str]
+) -> list[str]:
     reading = PathReading(model, diff, view_ids)
     warnings = []
     for position, path in enumerate(model["overview"].get("paths", []), 1):
