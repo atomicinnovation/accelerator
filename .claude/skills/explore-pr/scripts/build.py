@@ -1,7 +1,7 @@
 """Assemble an explore-pr page from a workspace.
 
 Usage: build.py WORKSPACE [--out FILE] [--hosted DIR] [--page FILE]
-       [--reanchor]
+       [--reanchor] [--check [--about ID ...]]
 
 WORKSPACE holds `explore.json` (the manifest), `content/*.json`,
 `data/diff.json`, `data/commits.json` and `views/*.js`. By default the
@@ -12,7 +12,9 @@ layout a static host or a claude.ai artifact serves instead: `index.html`,
 `commits.json`, with the libraries loaded from their CDNs. `--page`
 replaces the bundled page shell with a workspace copy. `--reanchor` first
 moves every passage and ledger row whose anchor now sits on one other line
-of its file, rewriting the content files that hold them.
+of its file, rewriting the content files that hold them. `--check` writes
+no page and keeps no head: it prints the remarks, with `--about` only those
+naming the chapters, passages or ledger prefixes given, and their words.
 """
 
 import argparse
@@ -2453,7 +2455,7 @@ def deck_words(model: dict) -> dict[str, int]:
         "overview": words_in(model.get("overview")),
         "design": words_in(model.get("design")),
         **{
-            f"chapter {chapter['id']}": words_in(chapter)
+            chapter_part(chapter): words_in(chapter)
             for chapter in model["chapters"]
         },
         "ledger": words_in(model["ledger"]),
@@ -4524,6 +4526,96 @@ def counted(count: int, noun: str) -> str:
     return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
 
 
+NAMED_ID = re.compile(r"(?<![\w./-])[\w-]+(?![\w/-]|\.\w)")
+
+
+def names_any(remark: str, about: list[str]) -> bool:
+    prefixes = tuple(
+        ident if ident.endswith("-") else f"{ident}-" for ident in about
+    )
+    return any(
+        token in about or token.startswith(prefixes)
+        for token in NAMED_ID.findall(remark)
+    )
+
+
+def remarks_about(remarks: list, about: list[str]) -> list:
+    """Return the remarks that name one of the ids, or a passage within it."""
+    if not about:
+        return remarks
+    return [remark for remark in remarks if names_any(remark, about)]
+
+
+def weight_tally(passages: list[dict]) -> str:
+    by_weight: dict[str, list[int]] = defaultdict(list)
+    for passage in passages:
+        by_weight[weight_of(passage)].append(passage_words(passage))
+    tallies = []
+    for weight in WEIGHTS:
+        counted_words = by_weight.get(weight)
+        if not counted_words:
+            continue
+        tally = f"{weight} {len(counted_words)}"
+        if WORD_BUDGETS.get(weight):
+            average = round(sum(counted_words) / len(counted_words))
+            tally += f" (avg {average})"
+        tallies.append(tally)
+    return ", ".join(tallies)
+
+
+def chapter_part(chapter: dict) -> str:
+    return f"chapter {chapter['id']}"
+
+
+def ledger_words(model: dict, prefix: str) -> int:
+    return words_in(
+        [row for row in model["ledger"] if row["id"].startswith(prefix)]
+    )
+
+
+def word_report(model: dict, about: list[str]) -> list[str]:
+    """Return the words of the chapters and ledger rows named, and the deck."""
+    words = model["words"]
+    chapters = [c for c in model["chapters"] if c["id"] in about or not about]
+    named_parts = [chapter_part(chapter) for chapter in chapters]
+    report = [f"{part} {words['byPart'][part]:,}" for part in named_parts]
+    report += [
+        f"ledger {prefix} {ledger_words(model, prefix):,}"
+        for prefix in about
+        if prefix.endswith("-")
+    ]
+    passages = [p for chapter in chapters for p in chapter["passages"]]
+    if passages:
+        report.append(f"passages {weight_tally(passages)}")
+    deck = f"deck {words['total']:,}"
+    if words["cap"]:
+        deck += f" of {words['cap']:,} ({model['depth']})"
+    return [*report, deck]
+
+
+def checked(workspace: Path, about: list[str]) -> int:
+    """Print the remarks and words about the ids; 1 while a warning remains."""
+    model, remarks = assemble(workspace)
+    remarks = remarks_about(remarks, about)
+    warnings = [remark for remark in remarks if not isinstance(remark, Note)]
+    for warning in warnings:
+        print(f"warning: {warning}", file=sys.stderr)
+    for remark in remarks:
+        if isinstance(remark, Note):
+            print(f"note: {remark}", file=sys.stderr)
+    print(f"words: {'; '.join(word_report(model, about))}")
+    return 1 if warnings else 0
+
+
+def ids_named(about: list[str] | None) -> list[str]:
+    return [
+        ident.strip()
+        for given in about or []
+        for ident in given.split(",")
+        if ident.strip()
+    ]
+
+
 def main(argv: list[str] | None = None) -> int:
     """Build the page; return 1 while a warning remains, and 0 otherwise."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -4532,8 +4624,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--hosted", type=Path)
     parser.add_argument("--page", type=Path)
     parser.add_argument("--reanchor", action="store_true")
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--about", action="append")
     args = parser.parse_args(argv)
     workspace = args.workspace
+    if args.about and not args.check:
+        parser.error("--about needs --check")
+    if args.check:
+        return checked(workspace, ids_named(args.about))
     if args.reanchor:
         for move in reanchor(workspace):
             print(f"reanchored {move}")
