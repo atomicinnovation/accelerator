@@ -1865,6 +1865,93 @@ def fixture_problems(passage: dict, evidence: Evidence) -> list[str]:
     ]
 
 
+BASE_LINES = re.compile(r"^(.+):(\d+)-(\d+)$")
+
+
+class Move(NamedTuple):
+    path: str
+    start: int
+    end: int
+
+
+def move_of(passage: dict) -> Move | None:
+    named = BASE_LINES.match(str(passage["claim"].get("from", "")))
+    return Move(named[1], int(named[2]), int(named[3])) if named else None
+
+
+def moved_from(passage: dict, changes: Changes) -> Regions:
+    move = move_of(passage)
+    if move is None:
+        return {}
+    return {
+        move.path: {
+            line.key
+            for line in changes.lines.get(move.path, [])
+            if line.side == "old" and move.start <= line.number <= move.end
+        }
+    }
+
+
+def text_between(entry: dict, side: str, start: int, end: int) -> list:
+    lines = side_lines(entry, side)
+    return [
+        (n, spaced_evenly(lines[n]))
+        for n in range(start, end + 1)
+        if n in lines
+    ]
+
+
+def matching_lines(passage: dict, diff: dict) -> tuple[list, list]:
+    move, (destination,) = move_of(passage), ranged_spans(passage)
+    source = text_between(diff[move.path], "old", move.start, move.end)
+    target = text_between(
+        diff[destination["file"]],
+        "new",
+        destination["start"],
+        destination["end"],
+    )
+    matcher = SequenceMatcher(
+        None, [t for _, t in source], [t for _, t in target], autojunk=False
+    )
+    blocks = matcher.get_matching_blocks()
+    return (
+        [source[b.a + k][0] for b in blocks for k in range(b.size)],
+        [target[b.b + k][0] for b in blocks for k in range(b.size)],
+    )
+
+
+def move_problems(passage: dict, evidence: Evidence) -> list[str]:
+    move, named = move_of(passage), passage["claim"].get("from")
+    destinations = ranged_spans(passage)
+    if move is None:
+        problems = [
+            f"from {named} names no base lines; write it as path:start-end"
+        ]
+    elif move.path not in evidence.diff:
+        problems = [f"from {move.path} is not a changed file"]
+    elif len(destinations) != 1 or len(passage["spans"]) != 1:
+        problems = ["a moved claim reads one ranged span, its destination"]
+    else:
+        _, matched = matching_lines(passage, evidence.diff)
+        (destination,) = destinations
+        size = destination["end"] - destination["start"] + 1
+        problems = (
+            [f"only {len(matched)} of {size} lines match {named}"]
+            if 2 * len(matched) < size
+            else []
+        )
+    return [f"{problem}; {READ_ITS_LINES}" for problem in problems]
+
+
+def moved_lines(passage: dict, owned: Regions, evidence: Evidence) -> Regions:
+    source, target = matching_lines(passage, evidence.diff)
+    move, (destination,) = move_of(passage), ranged_spans(passage)
+    matched: Regions = defaultdict(set)
+    matched[move.path] |= {f"old:{n}" for n in source}
+    matched[destination["file"]] |= {f"new:{n}" for n in target}
+    return {path: keys & matched[path] for path, keys in owned.items()}
+
+
 def claim_of(passage: dict) -> Claim:
     return CLAIMS.get(passage["claim"].get("kind"), UNCLAIMED)
 
@@ -1916,7 +2003,7 @@ CLAIMS: dict[str, Claim] = {
     "reviewed-record": Claim(reviewed_record_problems, reviewed_lines),
     "generated": Claim(generated_problems, every_line),
     "fixture": Claim(fixture_problems, every_line),
-    "moved": UNCLAIMED,
+    "moved": Claim(move_problems, moved_lines, moved_from),
     "decision-log": UNCLAIMED,
 }
 

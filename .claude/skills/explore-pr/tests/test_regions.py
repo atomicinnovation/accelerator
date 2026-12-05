@@ -528,3 +528,134 @@ def test_an_unknown_test_is_reported(tmp_path, script):
         f"passage g-b2: test no_such_test not found in {SNAPSHOT_TEST}; "
         "read its lines"
     ]
+
+
+FETCH = "cli/research/src/sources/fetch.rs"
+SERVING = "cli/research/src/sources/serving.rs"
+BLOCK = ["fn serve(slot: Slot) {", "    slot.hold();", "    respond();", "}"]
+
+
+def moved_out(*kept):
+    return modified(" use a;", *(f"-{line}" for line in BLOCK), *kept)
+
+
+def moved(destination_end=4, **span):
+    return bulk(
+        "m-b1",
+        {"kind": "moved", "from": f"{FETCH}:2-5"},
+        {
+            "file": SERVING,
+            "start": 1,
+            "end": destination_end,
+            "anchor": "fn serve(",
+            **span,
+        },
+    )
+
+
+def moved_regions(tmp_path, script, destination, *others):
+    diff = {FETCH: moved_out(), SERVING: added(*destination)}
+    return assemble(
+        tmp_path, script, diff, [records(moved(), *others, chapter_id="m")]
+    )
+
+
+def test_a_block_moved_unchanged_covers_both_sides(tmp_path, script):
+    model, warnings = moved_regions(tmp_path, script, BLOCK)
+
+    assert regions(model, "m-b1") == {
+        "owns": {SERVING: ["new:1-4"], FETCH: ["old:2-5"]},
+        "covers": {SERVING: ["new:1-4"], FETCH: ["old:2-5"]},
+        "toRead": {SERVING: [], FETCH: []},
+    }
+    assert about(warnings, "m-b1") == []
+    assert [w for w in warnings if w.startswith("placement")] == []
+
+
+def test_a_moved_block_with_edits_covers_the_matching_lines_and_leaves_the_edits_to_read(  # noqa: E501
+    tmp_path, script
+):
+    edited = [BLOCK[0], "    slot.hold_until(deadline);", BLOCK[2], BLOCK[3]]
+
+    model, warnings = moved_regions(tmp_path, script, edited)
+
+    assert regions(model, "m-b1")["toRead"] == {
+        SERVING: ["new:2"],
+        FETCH: ["old:3"],
+    }
+    assert about(warnings, "m-b1") == []
+
+
+def test_matching_ignores_spacing(tmp_path, script):
+    respaced = [BLOCK[0], "\tslot.hold();", *BLOCK[2:]]
+
+    model, _ = moved_regions(tmp_path, script, respaced)
+
+    assert regions(model, "m-b1")["toRead"] == {SERVING: [], FETCH: []}
+
+
+def test_a_block_that_mostly_does_not_match_is_reported(tmp_path, script):
+    rewritten = ["fn serve(slot: Slot) {", "    a();", "    b();", "    c();"]
+
+    model, warnings = moved_regions(tmp_path, script, rewritten)
+
+    assert about(warnings, "m-b1") == [
+        f"passage m-b1: only 1 of 4 lines match {FETCH}:2-5; read its lines"
+    ]
+    assert regions(model, "m-b1")["covers"] == {SERVING: [], FETCH: []}
+
+
+def test_a_moves_base_lines_are_owned_ahead_of_the_base_files_passages(
+    tmp_path, script
+):
+    base_file = {
+        "id": "m-p1",
+        "file": FETCH,
+        "start": 1,
+        "end": 1,
+        "anchor": "use a;",
+        "weight": "routine",
+    }
+
+    model, warnings = moved_regions(tmp_path, script, BLOCK, base_file)
+
+    assert the_passage(model, "m-p1")["owns"] == []
+    assert [w for w in warnings if w.startswith("placement")] == []
+
+
+def test_a_move_must_name_its_base_lines(tmp_path, script):
+    passage = moved()
+    passage["claim"]["from"] = FETCH
+    diff = {FETCH: moved_out(), SERVING: added(*BLOCK)}
+
+    _, warnings = assemble(
+        tmp_path, script, diff, [records(passage, chapter_id="m")]
+    )
+
+    assert about(warnings, "m-b1") == [
+        f"passage m-b1: from {FETCH} names no base lines; write it as "
+        "path:start-end; read its lines"
+    ]
+
+
+def test_a_block_moved_within_one_file_covers_both_of_its_places(
+    tmp_path, script
+):
+    within = modified(
+        " use a;",
+        *(f"-{line}" for line in BLOCK),
+        " fn b() {}",
+        *(f"+{line}" for line in BLOCK),
+    )
+    passage = bulk(
+        "m-b1",
+        {"kind": "moved", "from": f"{FETCH}:2-5"},
+        {"file": FETCH, "start": 3, "end": 6, "anchor": "fn serve("},
+    )
+
+    model, warnings = assemble(
+        tmp_path, script, {FETCH: within}, [records(passage, chapter_id="m")]
+    )
+
+    assert regions(model, "m-b1")["covers"] == {FETCH: ["new:3-6", "old:2-5"]}
+    assert about(warnings, "m-b1") == []
