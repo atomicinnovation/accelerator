@@ -273,9 +273,9 @@ where they disagree, reading the code; join one thing's observations with
   merge, what to fix in the PR, and what the reading passes disputed.
 - `whatChanges`: one bullet per concept.
 - `paths`: two or three ways through the page sized to the agreed goal,
-  each with an honest time and numbered steps that name the views, ending at
-  Readiness where it helps. The first is always **understand the design**:
-  Design, then each chapter's figures and its stops' decisions, half an hour.
+  each with numbered steps that name the views, ending at Readiness where it
+  helps, and `reads`, what each has read: the page times them. The first is
+  always **understand the design**: Design, then each chapter's figures.
 
 Write `content/readiness.json` last (content model): your recommendation and
 the conditions that would change it, from the reconciled findings and CI.
