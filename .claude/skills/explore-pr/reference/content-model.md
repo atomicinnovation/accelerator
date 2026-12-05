@@ -314,6 +314,16 @@ reconstructed as before, and the build says nothing about it. A plan with
 the section and no entries is an empty log, so every decision found is
 *not in the log*.
 
+The build warns about an active entry no decision adopts, or two adopt; a
+`logged` that names no entry or a superseded one; a logged decision without
+`logCheck`; a `logCheck` the anchors contradict (`not-found` while every
+anchor is in its file, or anything else while one is not); a `logged` in a
+PR with no log; and an entry whose lines in the plan moved since it was
+read (run the script again). It notes problems in the log itself, decisions
+not in the log, and an anchor in a file the PR does not change
+(*unverified*). A verdict on a logged decision also reads its entry's lines
+in the plan.
+
 ## `explore.json`
 
 ```jsonc
