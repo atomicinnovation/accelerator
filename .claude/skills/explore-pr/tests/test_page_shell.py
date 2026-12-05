@@ -485,7 +485,7 @@ def test_a_missing_decision_log_reads_so_and_never_counts_against_readiness():
     shell = SHELL.read_text()
 
     assert "absent: ['c-none', 'no decision log']" in shell
-    assert "['not-met', 'needs-you', 'met'].map(" in renderer("readinessStrip")
+    assert "['not-met', 'needs-you', 'met'].map(" in renderer("readinessCounts")
 
 
 def test_a_decision_shows_its_standing_against_the_decision_log():
