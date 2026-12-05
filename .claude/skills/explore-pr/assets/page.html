@@ -1929,7 +1929,7 @@ function linkToTarget(target, label) {
   return esc(label);
 }
 /* Readiness */
-const GATE_CHIP = { met: ['c-ok', 'met'], 'needs-you': ['c-warn', 'needs you'], 'not-met': ['c-bad', 'not met'] };
+const GATE_CHIP = { met: ['c-ok', 'met'], 'needs-you': ['c-warn', 'needs you'], 'not-met': ['c-bad', 'not met'], absent: ['c-none', 'no decision log'] };
 const RECOMMENDATION = { approve: ['c-ok', 'Approve'], 'request-changes': ['c-bad', 'Request changes'], comment: ['c-warn', 'Comment'] };
 const MOST_OUTSTANDING_LISTED = 5;
 function readinessGates() {

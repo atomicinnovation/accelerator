@@ -9,8 +9,8 @@ const gateOf = (id, content, records = {}, coverage = {}) => Readiness
   .find(gate => gate.id === id);
 const stateOf = (...args) => (gateOf(...args) || {}).state;
 
-test('a gate whose content is absent is left out', () => {
-  assert.deepEqual(Readiness.gates({}, () => ({}), () => null), []);
+test('a gate whose content is absent is left out, but a missing decision log is shown', () => {
+  assert.deepEqual(Readiness.gates({}, () => ({}), () => null).map(gate => [gate.id, gate.state]), [['decision-log', 'absent']]);
 });
 
 test('every gate says what it is, how it stands, what is outstanding and where to look', () => {
@@ -32,6 +32,42 @@ test('design decisions: a disagreement is not met, an unanswered one needs you, 
   assert.equal(stateOf('design', DECISIONS, { 'design:d-a': { status: 'disagree' } }), 'not-met');
   assert.equal(stateOf('design', DECISIONS, { 'design:d-a': { status: 'agree' } }), 'needs-you');
   assert.equal(stateOf('design', DECISIONS, { 'design:d-a': { status: 'agree' }, 'design:d-b': { status: 'question' } }), 'met');
+});
+
+const LOGGED = (...checks) => ({
+  decisionLog: { entries: [] },
+  design: { decisions: checks.map((logCheck, n) => ({ id: `d-${n}`, decision: `D${n}`, ...(logCheck && { logged: `D${n}`, logCheck }) })) },
+});
+test('decision log: without a log the gate reads no decision log and is never not met', () => {
+  const gate = gateOf('decision-log', DECISIONS, { 'design:d-a': { status: 'disagree' } });
+
+  assert.equal(gate.state, 'absent');
+  assert.match(gate.detail, /No decision log/);
+  assert.deepEqual(gate.outstanding, []);
+});
+
+test('decision log: a logged decision not enforced or not found is not met', () => {
+  assert.equal(stateOf('decision-log', LOGGED('holds', 'not-enforced')), 'not-met');
+  assert.equal(stateOf('decision-log', LOGGED('holds', 'not-found')), 'not-met');
+  assert.deepEqual(gateOf('decision-log', LOGGED('not-found')).jump, { route: 'decisions', filter: { log: 'broken' } });
+});
+
+test('decision log: a drifted or unlogged decision needs you until it has your verdict', () => {
+  assert.equal(stateOf('decision-log', LOGGED('holds', 'drifted')), 'needs-you');
+  assert.equal(stateOf('decision-log', LOGGED('holds', null)), 'needs-you');
+  assert.deepEqual(gateOf('decision-log', LOGGED('holds', 'drifted', null)).outstanding.map(item => item.target), ['design:d-1', 'design:d-2']);
+  assert.equal(stateOf('decision-log', LOGGED('holds', 'drifted', null), { 'design:d-1': { status: 'agree' }, 'design:d-2': { status: 'question' } }), 'met');
+});
+
+test('decision log: every logged decision holding is met', () => {
+  assert.equal(stateOf('decision-log', LOGGED('holds', 'holds')), 'met');
+});
+
+test('decision log: with an empty log every decision is unlogged', () => {
+  const gate = gateOf('decision-log', { ...DECISIONS, decisionLog: { entries: [] } });
+
+  assert.equal(gate.state, 'needs-you');
+  assert.deepEqual(gate.outstanding.map(item => item.target), ['design:d-a', 'design:d-b']);
 });
 
 const PRINCIPLES = verdicts => ({ design: { principles: verdicts.map((verdict, n) => ({ principle: `p${n}`, verdict })) } });
@@ -114,5 +150,5 @@ test('chapters: a blocking one is not met, one not signed off needs you, all sig
 test('the gates come in a fixed order', () => {
   const all = { ...DECISIONS, ...FINDINGS, ...FILES, ...LEDGER, ...CHAPTERS, ci: { checks: [{ name: 'a', status: 'pass' }] } };
 
-  assert.deepEqual(Readiness.gates(all, () => ({}), () => null).map(gate => gate.id), ['ci', 'design', 'findings', 'high-risk', 'ledger', 'chapters']);
+  assert.deepEqual(Readiness.gates(all, () => ({}), () => null).map(gate => gate.id), ['ci', 'design', 'decision-log', 'findings', 'high-risk', 'ledger', 'chapters']);
 });
