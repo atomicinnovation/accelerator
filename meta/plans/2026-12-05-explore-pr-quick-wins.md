@@ -612,21 +612,71 @@ is in `conflicting`, and marks it `mergedInto`. The Markdown item reads
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes.
-- [ ] Re-running `parse_review.py` on #258's review into a scratch file
+- [x] Every command under "Verification commands" passes (`uv run ruff`
+  for `uvx ruff`; the bare `mise run` is left to the coordinator, and
+  `mise run check` passes).
+- [x] Re-running `parse_review.py` on #258's review into a scratch file
   gives the same 58 ids and titles as the workspace's `findings.json`, with
   `duplicateOf` on R1-03, R1-04, R1-16, R1-20, R1-23, R1-24, R1-26, R1-31,
   R1-34, R1-37 and R1-41, and on nothing else.
-- [ ] A copy of #258 with that file builds with no new warning.
-- [ ] The smoke check against that copy reports `"ok": true` with
+- [x] A copy of #258 with that file builds with no new warning.
+- [x] The smoke check against that copy reports `"ok": true` with
   `mergedFindings` holding.
 
 #### Manual verification
 
-- [ ] In the #258 copy, Findings shows 47 prior-finding cards where it
+- [x] In the #258 copy, Findings shows 47 prior-finding cards where it
   showed 58. R1-12's card lists R1-34 and its lens.
 - [ ] R1-12 and R1-34 were both triaged in the reviewer's records. If they
-  differ, the card says so.
+  differ, the card says so. Not checkable here: the reviewer's records are
+  in their own browser. With conflicting verdicts seeded in local storage
+  (R1-12 Fix in PR, R1-34 Reject with a note), the card reads "R1-34 was
+  triaged Reject before it was merged here: …" and Your notes lists
+  "R1-34 (merged into R1-12)" with its note.
+
+### Implementation notes
+
+- **Deviation: "more than half", not "at least half".** With the plan's
+  stop words, R1-07/R1-44 overlap at exactly 0.5 (4 of 8 words), not 0.44,
+  so `≥ 0.5` merges them. `same_place` uses `> SAME_PLACE_OVERLAP`. Over
+  the 35 reviews in `meta/reviews/prs/` this merges 134 findings, all
+  checked by eye as true repeats; the 0.5 pairs it now leaves apart are a
+  mix of paraphrases and different findings (#175's R1-27/R1-28). Same
+  wording at likeness 0.8 merges only #258's R1-08/R1-24; the next highest
+  is #170's R1-06/R1-08 at 0.71, which are different findings.
+- **`wording.py`.** A plural `s` is dropped from words of four letters or
+  more, unless they end in `ss`. `STOP_WORDS` is a list literal (ruff
+  SIM905).
+- **Build.** `clusters_of` ignores a finding check's `duplicateOf` whose
+  own id is not a prior finding (the "unknown finding" warning covers it);
+  a finding check's `duplicateOf` overrides the review's for that finding.
+  Findings whose chain runs into a cycle are left apart too; the warning
+  names only the cycle. `cluster_problems` is a `Note` naming each member's
+  verdict/triage and that the card shows the leader's check. New
+  `renamed_rechecks` in `assemble` carries a re-check through
+  `targetRenames`; the first per new target wins, and a member's re-check
+  stays under its own target when the leader has one. Plan 3's
+  `naming_its_passage` is left as it is.
+- **Page.** Conflicts are taken only for finding merges
+  (`mergedFindingConflicts`: renames from a `finding:` alias), so a stop's
+  old record, an `own:` note or a renamed commit is never shown as merged
+  after the reviewer changes the new target's verdict. `ReviewNotes.entries`
+  gives a merged entry the label `<id> (merged into <leader>)`, so the Your
+  notes card and the Markdown both read so. A member's id is also matched by
+  the Findings search box. A leader without a check takes a member's check
+  only when it carries a verdict or triage, not a bare `duplicateOf`.
+- **`TargetRenames`.** `pending` and `conflicts` share `renamedByTarget`;
+  "latest" compares `updatedAt` as text (ISO stamps), keeping the first on
+  a tie or when missing.
+- **For later phases.** Phase 3 can import `content_words`, `overlap` and
+  `likeness` from `scripts/wording.py`; `parse_review.py` now puts its own
+  directory on `sys.path` as `extract_commits.py` does.
+- **Smoke.** `MERGED_FINDINGS_PROBE` is a seed (`MERGED_FINDINGS_SEED`)
+  plus a post-reload probe, like the passages probe. It failed on the
+  pre-change page (three of four checks) and holds on the new one. Two
+  runs with `--shots` timed out in `Runtime.evaluate` while the machine's
+  load average was above 40; with the load down, the same command passed,
+  as did the pre-phase page.
 
 ---
 
