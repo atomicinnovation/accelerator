@@ -50,6 +50,7 @@
   const readsByFile = claimed => claimed.length > 0 && typeof claimed[0] === 'object';
 
   function linesRead(record, claimOf) {
+    if (!record.status) return [];
     const claimed = record.claimed || [];
     if (readsByFile(claimed)) return claimed.flatMap(each => keyed(each.path, each.lines));
     const filePath = pathOf(record, claimOf(record.target));
