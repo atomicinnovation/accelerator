@@ -1549,14 +1549,54 @@ to how decks are built".
 
 #### Automated Verification
 
-- [ ] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests/test_build_cost.py` passes
-- [ ] Every command under "Verification commands" passes
-- [ ] `python3 .claude/skills/explore-pr/scripts/build_cost.py <258-1 session> --json` gives a total within 2% of the cost report's $151.7 for 258-1
+- [x] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests/test_build_cost.py` passes
+- [ ] Every command under "Verification commands" passes — all but
+  `mise run`, which the coordinator runs once per plan (`mise run check`
+  exits 0). `build.py` on `explore-pr-258` exits 1 with Phase 3's intended
+  `reads` and `time` warnings, as that phase recorded; on
+  `explore-pr-258-reads` it exits 0 and the smoke check reports
+  `"ok": true`
+- [x] `python3 .claude/skills/explore-pr/scripts/build_cost.py <258-1 session> --json` gives a total within 2% of the cost report's $151.7 for 258-1
+  — $151.73; 250-1, 250-2 and 264-2 also round to the report's $162.7,
+  $154.0 and $187.5
 
 #### Manual Verification
 
-- [ ] `baseline.json` holds no prompt text or file contents
-- [ ] The README's targets match the ones agreed for plan 1b
+- [x] `baseline.json` holds no prompt text or file contents
+  — its only strings are run labels, session ids, windows, workspace
+  names, models, roles, pass ids and the passes' short descriptions
+- [x] The README's targets match the ones agreed for plan 1b
+  — reading passes at most $2.79 per 1,000 changed lines against 258-1's
+  $5.58, and 25 turns or fewer a pass against 59.3
+
+### Implementation notes
+
+- **Deviation:** `PASS_ID` is `\bpass\s+([A-Za-z]|[A-Za-z]?\d+)\b`, so
+  "Design pass for PR 258" has no pass id, where the plan's pattern read
+  "for". Pass ids are lower-cased, to match `files-<pass>.json` and
+  `bundle-<pass>.json`.
+- A subagent belongs to the window when the tool call that spawned it
+  does, found in the main session or in another subagent's transcript, so
+  nested agents follow their parent. All of its turns count. The main
+  session's turns are windowed: `--since` inclusive, `--until` exclusive,
+  naive times read as UTC. A subagent whose spawn cannot be found counts
+  only with no window.
+- Each row also carries `name`, `pass` and `input`. Each role total adds
+  `agents` and `meanTurns`; its `changedLines` and
+  `dollarsPerThousandLines` cover only the passes whose lines are known.
+  The total's `changedLines` are the whole of `data/diff.json`. The JSON is
+  `{agents, roles, total}`, unrounded.
+- A transcript that is missing or has a line that is not JSON, and a model
+  with no price class (`UnpricedModelError`), are named on stderr with
+  exit 2.
+- `baseline.json` is `{builds: {<run>: {pr, kind, session, window,
+  workspace, agents, roles, total}}}`. Plan 1b's measured rebuild compares
+  with `builds["258-1"].roles.reading`: $5.58 per 1,000 changed lines and
+  59.3 turns a pass.
+- The #250 workspace is from a later build with passes `a`, `b` and
+  `records`, so 250-2's pass C has no lines and its reading figure covers A
+  and B. #258's is at the later head `ff818d3e`. The README says so.
+- The bare `mise run` was not run, by the coordinator's instruction.
 
 ---
 
