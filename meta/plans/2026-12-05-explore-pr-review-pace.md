@@ -1347,18 +1347,71 @@ from review saving".
 
 #### Automated Verification
 
-- [ ] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests` passes, including the new suite, both-layouts test and documents test, with `SKILL.md` still at most 360 lines
-- [ ] `node --test .claude/skills/explore-pr/tests/*.test.js` passes
-- [ ] `uvx ruff format --check` and `uvx ruff check` on `.claude/skills/explore-pr` report nothing new
-- [ ] The smoke check against a rebuilt #258 deck reports `"ok": true` with `report.activity` passing
-- [ ] The #250 golden test still passes: no activity means an unchanged profile
-- [ ] `mise run` exits 0
+- [x] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests` passes, including the new suite, both-layouts test and documents test, with `SKILL.md` still at most 360 lines
+- [x] `node --test .claude/skills/explore-pr/tests/*.test.js` passes
+- [x] `uvx ruff format --check` and `uvx ruff check` on `.claude/skills/explore-pr` report nothing new
+  — run as `uv run ruff`
+- [x] The smoke check against a rebuilt #258 deck reports `"ok": true` with `report.activity` passing
+  — against `.accelerator/tmp/explore-pr-258-reads`, the #258 copy with `reads`
+- [x] The #250 golden test still passes: no activity means an unchanged profile
+- [ ] `mise run` exits 0 — not run in this phase; the coordinator runs the
+  full default task once per plan (`mise run check` exits 0)
 
 #### Manual Verification
 
 - [ ] On a hosted scratch deck with the rule declared, ten minutes of use leaves one or two `activity` documents readable with the db tools, and none for a second account with view access
+  — hosted check: coordinator runs before PR. Locally, `ACTIVITY_PROBE`'s
+  fake store takes spans for its owner in `activity` alone and nothing for
+  a viewer, and a standalone deck keeps the visit in local storage
 - [ ] Review saving behaves as before when the `activity` path is refused (simulate this by declaring `write: "admin"` on it for a non-owner test)
+  — hosted check: coordinator runs before PR. Locally, a fake store
+  refusing `activity` with `quota_exceeded` stops recording after one
+  write, leaves `#store-banner` as it was, and still saves a review record
 - [ ] The profiler's "opened but not marked" for that session names the items opened and left without a verdict
+  — hosted check: coordinator runs before PR. Locally, a scripted session
+  on the standalone #258 deck (two files, one given a verdict, a stop held
+  in view, a decision peeked) copied from **Your notes** profiles as the
+  stop, the unmarked file and the decision, and not the file with a
+  verdict
+
+### Implementation notes
+
+- `ReviewActivity` adds three functions beside the plan's: `spansSoFar(state,
+  at)` (closed spans plus the open one once it is past the glance minimum,
+  so a hidden or closing page writes the span in hand), `visitId(now,
+  random)` and `hasRoom(documentsHeld)`. `documentsFor(visit, spans, head)`
+  takes the head, so each document is `{visit, head, spans}`.
+- An `open`, and the page becoming visible, count as input. A span's `from`
+  is ISO; `activeMs` is credited only while visible and within `IDLE_MS` of
+  the last input.
+- `openedNotMarked` counts a status on the item or either side of a rename
+  as a verdict, and a `lines:<path>` record with lines (or
+  `lines:commit:<sha>:<path>` for a commit's file) as a line read. `peek:`
+  items and views alone are never listed. It knows no other route to
+  reading, so a file read only through stops is still listed.
+- **Deviation:** the tour hook notes the passage or stop holding most of the
+  viewport as soon as it leads, and the chapter again when none does; the
+  glance minimum then drops a lead under five seconds. Noting only after
+  five seconds' lead, as planned, made a stop's own span start late, so a
+  stop held for seven seconds was dropped as a glance.
+- `Activity` is reachable as `window.ExplorePR.activity`, not through
+  `api()`, for the smoke probe. It keeps `home` (`local` or `db`) apart from
+  `mode`, so the owner can still export activity after recording stops.
+  Activity is started from `Store.init` once `db` and `user` are known; a
+  db write chain keeps writes one at a time. Peeks note their target and,
+  on closing, the item under them. `render` notes the route with the file,
+  commit file or chapter in hand.
+- **Your notes** copies `{reviews, activity}`; `PACE_PROBE` now reads
+  `reviews` from it. The profiler reads that object, a bare records file,
+  or `--activity <file>`, and adds `activity: {activeMs, bySitting,
+  outsideSittingsMs, byRoute, byItem, openedNotMarked}` only when there is
+  some activity. Activity tables give seconds under a minute.
+- `test_documents.py`'s `step()` now ends a step at any following heading,
+  since step 10 is the last numbered one.
+- The first full smoke run timed out once on a DevTools call while the
+  node suites ran beside it; every run since, alone, reports `"ok": true`.
+  `ACTIVITY_PROBE` adds about 45 seconds.
+- The bare `mise run` was not run, by the coordinator's instruction.
 
 ---
 
