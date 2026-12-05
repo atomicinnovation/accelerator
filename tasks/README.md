@@ -181,21 +181,24 @@ source. Outputs take three forms: a glob (`docs:build`, `docs:generate`),
 
 When something other than the task also writes its output directory, the
 task declares a marker file that only the real producer writes:
-`node_modules/.package-lock.json` for `npm ci`, `dist/.vite/manifest.json`
-for the Vite build. So a deleted `node_modules`, or a `dist/` holding only
-`build:frontend:stub`'s `index.html`, counts as stale.
+`node_modules/.package-lock.json` for `npm ci`, `dist/.build-complete` for
+the Vite build. So a deleted `node_modules`, or a `dist/` holding only
+`build:frontend:stub`'s `index.html`, counts as stale. Both markers are
+removed before their producer runs and written only once it succeeds.
+`build.frontend` dates its stamp to when the build started, so a source
+saved during the build is newer than the stamp and the next run rebuilds.
 
 No source may match a file its task writes, or the task invalidates itself
 on every run. `tests/unit/tasks/test_task_freshness.py` enforces this for
 the frontend tasks, and checks that every `sources` pattern matches a file.
 
-`mise run --force <task>` forces a rerun. It is also the recovery when a
-failed build leaves its marker behind.
+`mise run --force <task>` forces a rerun.
 
 These rules were checked against mise 2026.10.8. After a mise bump,
 re-check that a second `mise run` skips `deps:install:node` and
-`build:frontend`, that touching a source reruns its task, and that a `dist/`
-holding only the stub's `index.html` reruns `build:frontend`.
+`build:frontend`, that touching a source reruns its task, that a `dist/`
+holding only the stub's `index.html` reruns `build:frontend`, and that a
+source saved during `build:frontend` reruns it.
 
 ### Surviving thin shell
 

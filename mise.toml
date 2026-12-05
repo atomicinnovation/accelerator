@@ -222,7 +222,7 @@ sources = [
   "cli/visualiser/frontend/package.json",
   "cli/visualiser/frontend/package-lock.json",
 ]
-outputs = ["cli/visualiser/frontend/dist/.vite/manifest.json"]
+outputs = ["cli/visualiser/frontend/dist/.build-complete"]
 
 [tasks."build:server:dev"]
 description = "Build the visualiser server binary with the dev-frontend feature"

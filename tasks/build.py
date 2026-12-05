@@ -1,8 +1,10 @@
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import tarfile
+import time
 import tomllib
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -23,6 +25,7 @@ from tasks.shared.paths import (
     DEBUG_ARCHIVE_DIRS,
     DISPATCHED_SUBBINARIES,
     FRONTEND,
+    FRONTEND_BUILD_STAMP,
     PLUGIN_JSON,
     RELEASE_STAGING,
     REPO_ROOT,
@@ -272,8 +275,18 @@ def validate_version_coherence(
 
 @task
 def frontend(context: Context) -> None:
-    """Build the visualiser frontend (Vite production build into dist/)."""
+    """Build the visualiser frontend (Vite production build into dist/).
+
+    The stamp mise judges the build by is written only once the build has
+    succeeded, but dated to when it started, so a source saved mid-build is
+    newer than the stamp and the next run rebuilds.
+    """
+    started = time.time()
+    FRONTEND_BUILD_STAMP.unlink(missing_ok=True)
     context.run(f"npm --prefix {FRONTEND} run build")
+    FRONTEND_BUILD_STAMP.parent.mkdir(parents=True, exist_ok=True)
+    FRONTEND_BUILD_STAMP.touch()
+    os.utime(FRONTEND_BUILD_STAMP, (started, started))
 
 
 @task
