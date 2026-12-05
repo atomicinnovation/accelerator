@@ -250,7 +250,8 @@ and `toRead` is `owns` less `covers`. A view that reads `owns` takes a bulk
 passage one file at a time through `ReadingFrames.legsOf`. A claim the build cannot verify is a
 warning and covers nothing, so every line it owns is left to read. A bulk
 verdict reads only what its claim covers; lines left to read are read with
-line marks or a file verdict. A chapter of bulk passages alone needs no
+line marks or a file verdict. A chapter of bulk passages and passages over
+the `records` layer alone, such as the closing `records` chapter, needs no
 figure and no design items.
 
 **A logged decision's lines.** A decision whose `logged` names an entry gets
