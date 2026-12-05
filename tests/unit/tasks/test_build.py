@@ -124,7 +124,13 @@ class TestAssertStagedLaunchersBuiltFrom:
         (tmp_path / "accelerator-linux-x64").write_bytes(
             b"prefix 1.21.0-pre.4 suffix"
         )
-        with pytest.raises(RuntimeError, match="does not embed the commit"):
+        with pytest.raises(
+            RuntimeError,
+            match=(
+                r"does not embed the commit .*release-profile build without "
+                r"VERGEN_IDEMPOTENT"
+            ),
+        ):
             assert_staged_launchers_built_from(
                 "1.21.0-pre.4", commit=_HEAD_COMMIT
             )

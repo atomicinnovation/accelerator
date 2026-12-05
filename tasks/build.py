@@ -613,7 +613,8 @@ def assert_staged_launchers_built_from(version: str, *, commit: str) -> None:
         if commit.encode() not in contents:
             raise RuntimeError(
                 f"staged launcher {binary.name} does not embed the commit "
-                f"{commit}"
+                f"{commit}; the launcher's build script stamps it only in a "
+                "release-profile build without VERGEN_IDEMPOTENT"
             )
 
 
