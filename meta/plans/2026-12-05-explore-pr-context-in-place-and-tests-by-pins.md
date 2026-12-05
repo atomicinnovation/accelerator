@@ -1,0 +1,1443 @@
+---
+type: "plan"
+id: "2026-12-05-explore-pr-context-in-place-and-tests-by-pins"
+title: "explore-pr Context in Place and Tests Read by What They Pin Implementation Plan"
+date: "2026-12-05T12:40:10+00:00"
+author: "Toby Clemson"
+producer: "create-plan"
+status: "draft"
+derived_from: ["codebase-research:2026-12-04-explore-pr-review-deck-effectiveness"]
+relates_to: ["plan:2026-12-05-explore-pr-reading-plan", "plan:2026-12-05-explore-pr-review-pace", "plan:2026-12-05-decision-log-reviewable-by-construction", "plan:2026-12-05-explore-pr-streamed-deck-and-asking"]
+tags: ["explore-pr", "skills", "code-review", "symbol-index", "tests"]
+revision: "4cccc97fbd6be96af3dce13ce6a2e24af5777bc0"
+repository: "accelerator"
+last_updated: "2026-12-05T17:00:00+00:00"
+last_updated_by: "Toby Clemson"
+schema_version: 1
+---
+
+# explore-pr Context in Place and Tests Read by What They Pin Implementation Plan
+
+## Overview
+
+This plan covers proposals 2 and 8 of the research.
+
+The reviewer reads every changed line. They said a snippet fails them when
+they need two things: the surrounding file, and the definitions of what the
+snippet names. Sibling plan 3 already turns the tour into whole-file frames
+with folds. This plan adds everything around those frames:
+
+- **Context in place.**
+  - Open the enclosing function or block of a passage, or the whole file,
+    in one action, in place.
+  - Peek any identifier to its definition, whether in a changed file or an
+    unchanged one, and see where the PR uses it.
+- **Tests read by what they pin.** Tests are 46% of #258's lines.
+  - Each chapter's tests part opens with a pin map: what its tests pin, and
+    what nothing pins.
+  - Test passages are headed by what they pin.
+  - Helpers and fixtures are explained once, where they are first used.
+  - In a family of near-identical tests, every case after the first has
+    its differing tokens marked and its shared skeleton dimmed. The margin
+    note carries a table of the cases.
+
+No line is hidden, folded away or skipped by this plan.
+
+### Decisions agreed with the user
+
+| Decision | Agreed |
+|---|---|
+| Symbol index | A stdlib regex heuristic behind a small `Declarations` reader. It covers Rust, Python, JS/TS, Go and shell. Block extents come from braces (skipping strings and comments) or from Python indentation. No ctags and no tree-sitter |
+| Definitions in unchanged files | A local read of the head commit, capped. It must work in git, in jj colocated and in jj not colocated. It skips with a message when the head is not local |
+| Families | Both kinds. The build **detects** families at a token similarity of at least 0.7 against the first case. A pass may **declare** a looser family with `family: true`, which the build verifies at a call-sequence ratio of at least 0.6, warning and naming each case that fails |
+| Family display | In every case after the first, the differing tokens are marked and the shared skeleton is dimmed. Nothing is folded, and there is no table-only toggle |
+| Pin grouping | A pin map at the head of each tests part. The passes are guided to order tests by what they pin, and the page draws a pin heading where the first pin changes. The build does not reorder |
+| Helpers and fixtures | Found deterministically and shown once, at their first use in reading order. The explanation is the note of the passage that owns the helper |
+| Unpinned items | Page flags in the tests part, the Tests catalogue, the Invariants filter and the Readiness invariants gate. They are not build warnings |
+| "Used by" | Worked out lazily in the page from `diff.json`, as uses in the PR's changed files |
+| Verdicts for a family | One `passage:<id>` verdict, which claims every case's lines |
+| Phasing | Six phases in the order below, each mergeable on its own |
+
+## Current State Analysis
+
+All paths below are relative to `.claude/skills/explore-pr/`. `P` means
+`assets/page.html` and `B` means `scripts/build.py`.
+
+- **Code rows are built once per file.** `rowsOf(path)` (P:938-959)
+  highlights each hunk's head and base text with `hlLines` and caches rows
+  on `D[path]._rows`. Since `extract_diff.py` keeps every source file whole
+  (`scripts/extract_diff.py:19,93`), every source file has one hunk.
+  `codeSlice` (P:984-994), All files' `filePane` (P:2622-2659), design
+  excerpts and plan 3's frames all draw from these rows.
+- **A click in a code cell does nothing.**
+  - Clicking `td.ln` marks lines (P:1172-1186).
+  - `td.src` has no click handler, only text selection.
+- **Peeks are generic.**
+  - `PEEK_CARDS` (P:2812-2820) maps a kind to a card.
+  - `peekContent` (P:2821-2827) adds a foot whose "Open in …" link reads
+    `ITEM_HOMES[kind]` (P:1526-1534).
+  - `openPeekFrom` (P:2865-2885) opens any `a[data-peek="kind:id"]`, as a
+    popover on a wide screen and inline on a phone.
+  - `placeInline` (P:2841-2845) appends the card into the nearest `li` or
+    `td`. Inside a code table that would land in `td.src`, a `white-space:
+    pre` cell.
+- **The page loads two data files.** `boot` (P:3438-3460) loads
+  `content.json`, then `diff.json`. The standalone build inlines both as
+  `__EXPLORE_CONTENT` and `__EXPLORE_DIFF` (B:2374-2400). The hosted build
+  writes them beside `index.html` (B:2403-2426).
+- **Declarations are already found by a regex.** `criteria_map.py:45-48`
+  matches `fn`, `def`, `func` and `function`. No skill script reads a local
+  revision: `export_trees.py` fetches through `gh api`, and `head/` and
+  `base/` hold only changed files.
+- **Tests are named, not grouped.**
+  - A chapter's `tests` list and each invariant's `pinnedBy` name tests as
+    `path::name` (`reference/content-model.md:443-471`).
+  - `Catalogue.tests` (`assets/catalogue.js:13-32`) lists every test named,
+    with what names it.
+  - The Tests view (P:2216-2225) shows criteria and that list.
+  - The Invariants "Pinned" filter reads only `pinnedBy` (P:2190), and so
+    does the readiness invariants gate (`assets/readiness.js:57-59`).
+- **Plan 3 brings the structure this plan builds on**
+  (`meta/plans/2026-12-05-explore-pr-reading-plan.md`):
+  - phase 2 validates `pins` and emits `number`, `part` and `owns`;
+  - phase 3 adds frames (`frameHtml`, `segmentHtml`, `marginNoteHtml`),
+    the "Tests that pin it" heading, `tr.gap[data-unfold]` folds,
+    `tr.gap[data-elsewhere]`, `registerPassageExtra`, `registerFrameExtra`
+    and `api.passages`/`passageAt`/`frameOf`;
+  - phase 4 draws All files as frames;
+  - phase 5 adds `fixture` claims with `loadedBy`;
+  - phase 6 adds `scripts/passages.py` and `data/passage-candidates.json`.
+- **Plan 1b moves the tests part to its own pass.** A Sonnet
+  tests-and-records pass writes `content/tests-<chapter>.json` as
+  `{chapter, passages, tests}`, which the build appends as the chapter's
+  tests part. It has its own brief, `reference/tests-pass-brief.md`, and a
+  compact contract, `reference/contract/chapter.schema.json`. Plan 1b also
+  marks moved rows inside `rowsOf`.
+- **How the skill is tested.**
+  - pytest and `node --test` under `tests/`.
+  - `tests/test_build.py:234-249` lists each page model's node suite in
+    `PAGE_MODEL_SUITES`.
+  - `scripts/smoke.js` folds each probe into `report.ok` (smoke.js:1401).
+  - `SKILL.md` is at its 360-line cap (`tests/test_documents.py:44`).
+
+## Desired End State
+
+- **Symbols.**
+  - Every build writes a symbol index: the declarations in every changed
+    file on both sides, with their block extents, plus the definitions
+    outside the changed files that the PR's added lines call.
+  - The standalone page inlines it, and the hosted layout writes
+    `symbols.json`. The build notes it when it exceeds 300 KB.
+- **Peek to definition.**
+  - Every identifier with a known definition is a quiet link in every code
+    row the page draws: tour frames, All files and design excerpts. Only a
+    call-, type- or path-shaped use is linked, and never a name bound
+    locally in the enclosing block, so a local `step` does not link to
+    `fn step`.
+  - Activating one opens a peek holding:
+    - the definition's first lines;
+    - where it lives, marked "unchanged by the PR" when it is outside the
+      changed files;
+    - "Open at definition";
+    - "Used in this PR (n)" with links to each use: code uses in files of
+      the definition's language, never prose, strings or comments, so
+      `CHANGELOG.md` does not count as a use of `paced`.
+  - Each frame head lists the identifiers its changed lines use, as peek
+    links reachable from the keyboard.
+- **Enclosing block and whole file.**
+  - A passage whose enclosing function or block is partly folded offers
+    "Open enclosing `fn serve`". It unfolds that block in place and
+    outlines it.
+  - Every frame head offers "Whole file", which unfolds the whole frame.
+- **Tests by pins.**
+  - Each chapter's tests part opens with a pin map. Every invariant,
+    decision, abstraction, risk and criterion the chapter declares or pins
+    is listed with its verdict mark and the test passages that pin it.
+    Those nothing pins are flagged.
+  - A pin heading opens each run of test passages that share a first pin.
+  - The Tests catalogue gains "What the tests pin", with an "unpinned"
+    filter.
+  - The Invariants filter and the Readiness invariants gate count a
+    passage's `pins` as pinning.
+- **Helpers and fixtures once.** The first test passage in reading order
+  that uses a helper or loads a fixture carries a "First used here" strip:
+  a definition peek, plus the note of the passage that owns the helper.
+- **Families.**
+  - A test passage whose tests form a family carries emitted `cases` and
+    `familyTable`. The table has a column per place the cases differ from
+    the first, whether a token is replaced, added or dropped, and a case
+    with nothing at a place shows "—".
+  - In each case after the first, the page marks the differing tokens and
+    dims the shared skeleton. The margin note carries the cases table.
+  - A declared family that fails verification is a build warning naming
+    the case.
+
+Verify with "Verification commands": the smoke check against the fixture
+deck and a copy of #258, and `mise run`.
+
+### Key Discoveries
+
+- **Measured on #258.**
+  - Changed source files hold 34,490 head lines and about 2,800
+    declarations. Compact, these come to about 125 KB, plus perhaps 20% for
+    the base side.
+  - Some identifiers on added lines are called (`name(`, `name!(`) or are
+    type-shaped (`CamelCase`), and no changed file defines them. These
+    resolve to 95 definitions in 73 unchanged files, keeping at most three
+    definitions per name. Excerpts up to each block's end come to about
+    20 KB.
+  - Taking every identifier instead gives 4,453 definitions in 1,137
+    files. The call- and type-shaped restriction is what keeps the export
+    bounded.
+- **Measured families on #258.** Adjacent test bodies at a token similarity
+  of at least 0.7 form 39 families of three or more. They cover about 1,444
+  of 13,154 test-function lines. One example is `fetch_doi.rs:474-556`:
+  four ticket-mismatch cases that differ in the seeded binding and the
+  expected error. Families are one lever among three. Pin grouping and
+  helpers explained once carry most of proposal 8's gain.
+- **This repository's own workspace is the hard case.**
+  `cli/vcs/src/mode.rs:47-62` says jj wins when a jj workspace exists. A
+  checkout is `jj-colocated` only when git's root is the same directory.
+  - This workspace is a jj secondary workspace nested inside a git
+    checkout, so its mode is `Jj`.
+  - A bare `git` here talks to the *parent* repository.
+  - `git ls-tree <rev>` and `git grep <rev>` take paths relative to the
+    current directory, so from a nested directory they silently return
+    nothing.
+  - A git reader must use `git -C <toplevel>`, `--full-tree` and `:(top)`
+    pathspecs. A jj reader must run from `jj root` with `root-glob:`
+    filesets.
+- **jj reads a whole revision in one call.** jj 0.43's
+  `jj file show -r <rev> -T '<header template>' 'root-glob:**/*.rs' …`
+  prints every matching file, each preceded by a rendered header. At #258's
+  head, 1,724 `.rs` and `.py` files (16 MB) came back in about 0.2 s. No
+  process per file is needed.
+- **The `accelerator vcs` CLI cannot read a revision.** It has `detect`,
+  `status`, `log`, `root` and `guard`. The export script therefore detects
+  the mode itself, by the same rule as `mode.rs`.
+- **Inline peeks need a code case.** On a phone, `placeInline` appends the
+  card to the nearest `td`. From a code link, the card must go in a new
+  `tr` after the row instead.
+- **Scripts import their siblings.** `recover_head.py` imports `build`, and
+  `export_commits.py` imports `export_trees`. So `build.py` may import
+  `symbols` and `test_families` the same way.
+
+## What We're NOT Doing
+
+- No ctags, tree-sitter, language server or type inference. A name with
+  several definitions shows them all, ranked, up to five.
+- No identifier links in By commit's rows (`commitRowsHtml`). That view
+  keeps its own rows.
+- No folding of family cases and no table-only view. Every line stays
+  shown.
+- No reordering of passages by the build. Ordering by pin is guidance to
+  the passes.
+- No per-case verdicts. A family is one passage with one verdict.
+- No new readiness gate. The invariants gate's notion of "pinned" widens.
+- No build warning for an item nothing pins. That is a property of the PR,
+  shown in the page.
+- No `accelerator vcs` subcommand. The export script reads revisions
+  itself.
+- No change to how `export_trees.py` fetches, and no extra files in `head/`
+  or `base/`. Outside definitions travel as excerpts.
+- No rewrite of existing workspaces under `.accelerator/tmp/`.
+
+## Implementation Approach
+
+- **Test-first.** Each phase lists its failing tests first:
+  - pytest for the Python modules and the build;
+  - a `node:test` suite for each pure page model, in the UMD form of
+    `assets/saving.js`, registered in `PAGE_MODEL_SUITES` and
+    `with_page_models`;
+  - a smoke probe folded into `report.ok`.
+- **Pure logic in models.** The Python modules `scripts/symbols.py`,
+  `scripts/export_definitions.py` and `scripts/test_families.py` own the
+  language heuristics and the family alignment. The page models
+  `assets/symbol-index.js` and `assets/test-pins.js` own lookup, ranking,
+  uses, pin maps and first uses. `page.html` only draws.
+- **Fixture deck.** Plan 3's `tests/fixtures/plan-deck/` grows:
+  - a Rust file with an `impl` and a function a test calls;
+  - a test file with a helper and a four-case family;
+  - a fixture file;
+  - an invariant that nothing pins.
+- **Code style.** No comments in code. Names follow the domain: symbol,
+  declaration, definition, use, enclosing block, pin, pin map, first use,
+  helper, fixture, family, case, skeleton, difference. Lines stay within 80
+  columns.
+
+### Landing order
+
+| Phase | Lands after | Why |
+|---|---|---|
+| 1 Symbol index and peek to definition | nothing | touches `rowsOf` with one call, the peek machinery and `boot` |
+| 2 Definitions outside the changed files | phase 1 | merges into the index |
+| 3 Enclosing block and whole file | phase 1; plan 3 phase 3 (All files once plan 3 phase 4 lands) | `registerPassageExtra`, `registerFrameExtra`, frames and folds |
+| 4 Tests grouped by what they pin | plan 3 phases 2 and 3; plan 1b's tests pass phase, for its brief | `pins`, `part` and the tests part heading; `tests-pass-brief.md` |
+| 5 Helpers and fixtures explained once | phases 1 and 4; plan 3 phase 5 for `loadedBy` (optional) | uses the symbol index and pin order |
+| 6 Test families | phases 1 and 4; plan 3 phase 6 for candidates (optional); plan 1b's contract phase | test declarations; the tests part; `chapter.schema.json` |
+
+### Sections each phase changes (for ordering landings with sibling plans)
+
+| File | Phase | Sections | Shared with |
+|---|---|---|---|
+| `scripts/symbols.py` | 1 | new | none |
+| `scripts/build.py` | 1 | new section "Symbols": `SYMBOLS_BUDGET`, `symbol_index`, `symbols_note`; `standalone` and `hosted` gain `symbols=` (as `commits=`); `main` (index, note, hosted file list); `with_page_models` (`SYMBOL_INDEX_MODEL`) | 1a, 3, 4 and 5 add `with_page_models` constants: independent lines |
+| `scripts/build.py` | 2 | `symbol_index` reads `data/outside-definitions.json` | none |
+| `scripts/build.py` | 4 | new `pinned_in`, `tests_held`; `assemble` takes the symbol index and emits `pinnedIn` on declared items and criteria and `testsHeld` on test passages, after plan 3's `readingPlan`; `main` builds the index before `assemble` | plan 3 phase 2 `assemble`; plan 4 phase 2 `assemble`: adjacent insertions |
+| `scripts/build.py` | 6 | new section "Families": `family_of`, `family_warnings`; `assemble` emits `cases` and `familyTable` on test passages; `check` gains `family_warnings`; `TEXT_FIELDS`/`VOCABULARY` untouched (`family` is a boolean) | plan 3 `check`; plan 4 phase 3 `check`; plan 5 phase 4 `check`: one call each |
+| `scripts/export_definitions.py` | 2 | new | none |
+| `scripts/test_families.py` | 6 | new | none |
+| `scripts/passages.py` | 6 | each test candidate gains `family` (`"detected"` when its tests form one) | plan 3 phase 6 owns the script |
+| `assets/symbol-index.js` | 1, 3 | new (1); `enclosing` (3) | none |
+| `assets/test-pins.js` | 4, 5 | new (4); `firstUses` (5) | none |
+| `assets/catalogue.js` | 4 | `tests()` names `passage:<id>` | plan 4 phase 3 `of()` (decisions gain `log`): different function |
+| `assets/readiness.js` | 4 | `invariants` gate: "pinned" reads `pinnedIn` too | plan 4 phase 3 adds `decisionLogGate` and a `gates()` entry; plan 5 phase 1 edits the `chapters` gate: different gates |
+| `assets/page.html` | 1 | `rowsOf` (one call, `SymbolIndex.linkIdentifiers`, beside plan 1b's moved-row mark); `PEEK_CARDS` (`symbol`); `peekContent` (takes the link; symbol foot); `openPeekFrom` (passes the link); `placeInline` (code-row case); `boot` (loads `symbols.json` beside `diff.json`); `api()` (`symbols`); CSS `.sym` | plan 1b `rowsOf`/`rowHtml`; plan 5 phase 2 `boot`; plan 1a phase 4 `openPeekFrom` (activity hook): one line each |
+| `assets/page.html` | 3 | extras registered after `window.ExplorePR`: `enclosing`, `whole-file`, `definitions`; CSS `.enclosing-outline` | plan 5 phase 4 registers `ask` there: independent |
+| `assets/page.html` | 4 | `vChapter` tests part: `pinMapHtml` after the "Tests that pin it" heading; `frameHtml`: `pinHeadingHtml` before a tests-part segment whose first pin changes; `vTests` ("What the tests pin"); `vInvariants` `pinned`; `BLANK_FILTERS.tests` | plan 3 phase 3 owns `vChapter`/`frameHtml`; plan 5 phase 1 adds a pending branch at the top of `vChapter`: different places |
+| `assets/page.html` | 5 | `firstUses` passage extra registration | none |
+| `assets/page.html` | 6 | `cases` passage extra registration; `markFamilies` in `after.tour` and after `filePane`; CSS `.family-diff`, `.family-skeleton` | plan 1a phase 4 and plan 3 phase 3 edit `after.tour`: one call |
+| `reference/content-model.md` | 1, 2 | new section "Symbols and context" (after "Anchors"); workspace tree (`data/outside-definitions.json`) | plan 4 adds "The decision log" after "Anchors": place this one after it |
+| `reference/content-model.md` | 4, 5, 6 | "The reading plan" (plan 3): new paragraphs "What the tests pin", "First used here", "Families"; the chapter schema's passage `family` | plan 3 phases 2 and 6 |
+| `reference/contract/chapter.schema.json` | 6 | `family` already described by plan 1b; add the emitted-field note if absent | plan 1b |
+| `reference/tests-pass-brief.md` | 4, 6 | order by pins, helpers first (4); `family: true` and when to declare it (6) | plan 1b owns the brief |
+| `reference/reading-pass-brief.md` | 4 | one sentence: test passages are ordered by what they pin | plans 3 (6), 4 (2), 5 (3) |
+| `reference/page.md` | 1–6 | Guided tour, All files, Tests and Invariants rows; bundled-files rows | 1a, 3, 4, 5 add rows |
+| `SKILL.md` | 1 | step 10 Hosted: "with `content.json`, `diff.json` and, when it was written, `commits.json`" becomes "with every `.json` file the build names" (same lines) | plans 1a (phase 4) and 5 (phases 3, 5) edit the same bullet |
+| `SKILL.md` | 2 | step 4: one command line; the paragraph after the block reflowed to save one line (`:196-199`); net zero | plan 3 phase 6 and plan 4 phase 2 add step-4 lines and edit that paragraph |
+| `scripts/smoke.js` | 1, 3, 4, 5, 6 | `SYMBOLS_PROBE`, `CONTEXT_PROBE`, `PINS_PROBE`, `FIRST_USES_PROBE`, `FAMILIES_PROBE`, each folded into `report.ok` | 1a, 3, 5 add probes |
+| `tests/conftest.py` | 1 | `script` puts `scripts/` on `sys.path` so `build` can import its siblings | none |
+| `tests/test_build.py` | 1, 4 | `PAGE_MODEL_SUITES` (`symbol-index`, `test-pins`); both-layouts tests | 1a, 3, 4, 5 add suites |
+| `tests/fixtures/plan-deck/` | 1, 4, 5, 6 | grows as described above | plan 3 owns it |
+
+## Interfaces this plan defines
+
+### 1. The symbol index (`symbols.json`, `window.__EXPLORE_SYMBOLS`)
+
+```jsonc
+{
+  "files": ["cli/research/src/sources/serving.rs", "…"],
+  "declarations": [
+    [0, "new", 121, 160, "function", "serve", "Service"],
+    [3, "new", 836, 851, "test", "public_pool_calls_start_…", ""]
+  ],
+  "outside": [{
+    "path": "cli/research/src/project.rs", "line": 40, "end": 58,
+    "kind": "function", "name": "new", "qualifier": "Project",
+    "text": "pub fn new() -> Self {\n…"
+  }],
+  "dropped": { "outside": 0, "old": 0 }
+}
+```
+
+- **A declaration** is `[file index, side, line, end, kind, name,
+  qualifier]`.
+  - `end` is the last line of its block. A declaration with no body has
+    `end` equal to `line`.
+  - `kind` is one of `function`, `type`, `trait`, `constant`, `module`,
+    `macro`, `class` or `test`.
+  - `qualifier` is the enclosing `impl`/`trait` type or Python class, or
+    `""`.
+- **`outside`** is written in phase 2: definitions in files the PR does not
+  change, each with its excerpt `text`.
+- **`dropped`** says what the 300 KB budget left out. Outside excerpt
+  texts go first, then base-side declarations. The build notes it.
+
+### 2. `SymbolIndex` (`assets/symbol-index.js`)
+
+```js
+const SymbolIndex = {
+  of(raw) { ... },
+  definitionsOf(index, name, from) { ... },
+  usesOf(index, diff, name) { ... },
+  enclosing(index, path, side, start, end) { ... },
+  linkIdentifiers(index, html, path, side) { ... },
+  usedIn(index, diff, path, keys) { ... },
+};
+```
+
+- **`definitionsOf(index, name, from)`.** `from` is
+  `{ path, side, qualifier }`. It returns at most five definitions,
+  ranked:
+  1. a matching qualifier (`Type::new(` at the use);
+  2. the same file;
+  3. the longest shared directory prefix;
+  4. changed files before outside ones.
+- **`usesOf(index, diff, name)`.** It returns
+  `{ total, uses: [{ path, line }] }`, at most 50. It scans head lines of
+  changed files **in the declaration's language** (by the `Declarations`
+  reader's suffix families), at word boundaries, **outside strings and
+  comments** (the reader's lexer, already used for block ends), leaves out
+  the declaration lines, and is memoised per name. Prose files such as
+  `CHANGELOG.md` and the Markdown under `skills/` are never scanned.
+- **`enclosing(index, path, side, start, end)`.** It returns the smallest
+  declaration block with `line ≤ start` and `end ≥ end`, or `null`.
+- **`linkIdentifiers(index, html, path, side)`.** It rewrites highlighted
+  HTML. It wraps an identifier that has a definition in
+  `<a class="sym" data-peek="symbol:<name>" tabindex="-1">` only when the
+  use is **shaped like what it links to**:
+  - call-shaped (`name(`, `.name(`, `name!(`) for a function or method;
+  - type-shaped (an upper-case initial) for a type, trait or enum;
+  - path-qualified (`Type::name`, `module::name`) for either.
+
+  It never links a name bound in the enclosing block: a `let` binding, a
+  parameter, a closure argument or a pattern binding, read from the
+  `Declarations` reader's block extents. So `step` the local variable is
+  plain text, while `step(` still links to `fn step`. It never touches
+  text inside tags, or inside `hljs-string` or `hljs-comment` spans.
+- **`usedIn(index, diff, path, keys)`.** It returns the names with a
+  definition used on the given changed line keys, in first-use order.
+
+### 3. Fields this plan adds to passages and declared items
+
+| Field | On | Authored or emitted | Meaning |
+|---|---|---|---|
+| `family` | test passage | authored, `true` | The pass declares the passage's tests a family; the build verifies it |
+| `cases` | test passage | emitted | `[{ name, line, end, likeness, differs: [[line, from, to]] }]`, first case first; `differs` is in head lines and character columns |
+| `familyTable` | test passage | emitted | `{ columns: ["SeededTicket::absent(&…, 20, 10)"], rows: [{ name, values: ["doi_binding(PROCEEDINGS)"] }] }`; a column per place a case differs from the first (replaced, added or dropped tokens), `"—"` where a case has nothing there; absent only above six columns |
+| `familyKind` | test passage | emitted | `detected` or `declared` |
+| `pinnedIn` | invariant, decision, abstraction, risk, criterion | emitted | ids of the test passages whose `pins` name it |
+| `testsHeld` | test passage | emitted | `[{ name, line }]`: the test declarations inside its span, from the symbol index |
+
+### 4. Page extras this plan registers
+
+| Id | Through | Draws |
+|---|---|---|
+| `enclosing` | `registerPassageExtra` | "Open enclosing `<kind> <name>`" when that block is partly folded |
+| `whole-file` | `registerFrameExtra` | "Whole file" or "Fold to passages" |
+| `definitions` | `registerFrameExtra` | a disclosure listing the symbols the frame's changed lines use, as peek links |
+| `first-uses` | `registerPassageExtra` | "First used here": helpers and fixtures |
+| `cases` | `registerPassageExtra` | the cases table, or "N cases; differences from the first marked" |
+
+---
+
+## Phase 1: Symbol index and peek to definition
+
+### Overview
+
+The build indexes the declarations in every changed file, on both sides.
+The page turns every identifier with a known definition into a quiet peek
+link. The card shows the definition, where it lives, and where the PR uses
+it. This phase needs nothing from plan 3: it works on today's stops, All
+files and design excerpts, and it carries over to frames because they draw
+from `rowsOf`.
+
+### Failing tests first
+
+#### 1. `tests/test_symbols.py` (new)
+
+- **Declarations.**
+  - `a rust function, struct, enum, trait, type alias, const, static, mod and
+    macro_rules are declarations of their kinds`
+  - `a function inside an impl block is qualified by the implemented type`:
+    `impl Service { pub fn serve(` → `("serve", "Service")`, and
+    `impl Port for Service {` qualifies by `Service`.
+  - `a python def inside a class is qualified by the class, and a top-level
+    def is not`
+  - `javascript and typescript function, class, const arrow functions,
+    interface and type are declarations`
+  - `go func with a receiver is qualified by the receiver's type`
+  - `a shell function is a declaration`
+  - `a rust #[test] function, a python test_ def and a javascript test( or
+    it( call are tests`
+  - `a declaration inside a string or a comment is not one`
+- **Block extents.**
+  - `a brace block ends at its matching brace, skipping braces in strings,
+    raw strings, char literals and comments`
+  - `a lifetime such as 'a is not a char literal`
+  - `a python block ends before the first non-blank line indented no
+    deeper than its def`
+  - `a declaration with no body ends on its own line`: `type X = Y;`,
+    `const N: u32 = 3;`
+  - `an unbalanced file still yields every declaration, each ending on its
+    own line where no match is found`
+- **The index.**
+  - `the index lists each changed file once and each declaration by file
+    index`
+  - `declarations of the base side are indexed for files the PR changes or
+    deletes`
+  - `a binary file and a file kept in part are not indexed`: `full: false`
+    in `diff.json`.
+
+#### 2. `tests/test_build.py`
+
+- `test_the_build_writes_the_symbol_index_beside_the_diff`: `hosted` writes
+  `symbols.json`, and `standalone` inlines `window.__EXPLORE_SYMBOLS`.
+- `test_an_index_over_the_budget_drops_base_declarations_and_says_so`: with
+  `SYMBOLS_BUDGET` patched low, `dropped.old > 0` and a `Note` names it.
+- Add `"symbol-index"` to `PAGE_MODEL_SUITES`.
+- `test_both_layouts_carry_the_page_models_the_reviewer_works_through`
+  gains `SymbolIndex`.
+
+#### 3. `tests/symbol-index.test.js` (new)
+
+- `definitions are ranked by qualifier, then file, then directory`
+- `a name with more than five definitions shows the best five`
+- `uses of a name leave out its declaration lines and stop at fifty`
+- `uses in prose files, strings and comments are not counted`: a
+  `CHANGELOG.md` line and a Rust comment both naming `paced` add nothing
+  to `usesOf(…, "paced")`.
+- `identifiers are linked outside tags, strings and comments only`: input
+  is `hljs` output for a Rust line holding a string with the same name.
+- `an identifier with no definition is left as text`
+- `a local binding that shares a function's name is not linked`: in
+  `let step = 3; step(…)`, the first `step` is text and the second links.
+- `a lower-case name in value position is not linked to a type or
+  function`: only call-, type- and path-shaped uses link.
+- `the names a set of changed lines uses come in order of first use`
+
+#### 4. `scripts/smoke.js`, new `SYMBOLS_PROBE`
+
+Run against the fixture deck:
+- an identifier in a tour code row is an `a.sym`, and activating it opens a
+  `.peek` holding the definition's lines;
+- "Used in this PR" lists at least one use, and its link opens the file at
+  that line;
+- at phone width the card opens in a `tr` after the row, and nothing
+  scrolls sideways;
+- clicking a line number still marks the line, and selecting text in a row
+  opens no peek.
+
+### Changes required
+
+#### 1. Declarations
+
+**File**: `scripts/symbols.py` (new)
+
+```python
+@dataclass(frozen=True)
+class Declaration:
+    line: int
+    end: int
+    kind: str
+    name: str
+    qualifier: str
+
+
+@dataclass(frozen=True)
+class Language:
+    suffixes: tuple[str, ...]
+    declarations: tuple[tuple[re.Pattern, str], ...]
+    qualifiers: tuple[re.Pattern, ...]
+    tests: tuple[re.Pattern, ...]
+    blocks: Callable[[list[str], int], int]
+
+
+LANGUAGES = (RUST, PYTHON, SCRIPT, GO, SHELL)
+
+
+def language_of(path: str) -> Language | None: ...
+def declarations(path: str, lines: list[str]) -> list[Declaration]: ...
+def brace_block_end(lines: list[str], start: int) -> int: ...
+def indented_block_end(lines: list[str], start: int) -> int: ...
+def index(diff: dict) -> dict: ...
+```
+
+- `brace_block_end` scans characters with a small state machine: code,
+  line comment, block comment, string, raw string (`r#"…"#`) and char
+  literal, where `'a` followed by an identifier character and no closing
+  quote is a lifetime.
+- Qualification keeps a stack of open `impl`/`trait`/`class` blocks with
+  their extents.
+- `index(diff)` reads each entry's head and base text from its hunks, as
+  `head_text` does (B:2028). It returns the `files`/`declarations` shape
+  above. It skips entries with `binary` or `full: false`.
+
+#### 2. Build
+
+**File**: `scripts/build.py`, new section "Symbols" after "Anchors"
+
+```python
+SYMBOLS_BUDGET = 300_000
+
+
+def symbol_index(diff: dict, outside: list[dict]) -> dict: ...
+def within_budget(index: dict) -> dict: ...
+def symbols_note(index: dict) -> list[Note]: ...
+```
+
+- `main` builds the index after `assemble`, from `diff.json` (and, from
+  phase 2, `data/outside-definitions.json`). It adds `symbols_note` to the
+  notes.
+- `standalone` and `hosted` take `symbols=` as they take `commits=`.
+  `hosted` writes `symbols.json`, and its summary line names every file it
+  wrote.
+- `with_page_models` adds `SYMBOL_INDEX_MODEL`.
+
+**File**: `tests/conftest.py`: `script` inserts `SCRIPTS` at the front of
+`sys.path` before loading, so `build` can import `symbols`.
+
+#### 3. Page model
+
+**File**: `assets/symbol-index.js` (new), as in Interface 2, without
+`enclosing` until phase 3.
+
+#### 4. Page
+
+**File**: `assets/page.html`
+
+- **`boot`.** After `D` loads, `S = SymbolIndex.of(window.__EXPLORE_SYMBOLS
+  || await fetchJson('symbols.json', { files: [], declarations: [] }))`. A
+  missing file is an empty index, so older hosted decks still work.
+- **`rowsOf`.** It wraps each side's highlighted lines once:
+  `SymbolIndex.linkIdentifiers(S, html, path, side)`. This sits beside plan
+  1b's moved-row mark. It is the only line of `rowsOf` this plan changes.
+- **`PEEK_CARDS.symbol(name, link)`** draws `symbolCard`:
+  - the ranked definitions, each with its path and line;
+  - the first twelve lines, from `codeSlice` for a changed file, or
+    highlighted `text` for an outside one;
+  - a "+N more lines" note;
+  - "Used in this PR (n)", a list of `locBtn`s.
+- **`peekContent(kind, id, link)`** passes `link` to the card. For
+  `symbol`, the foot holds Close and "Open at definition"
+  (`data-open`/`data-line`). `openPeekFrom` passes its `link`.
+- **`placeInline`.** A link inside `.code` gets the card in a new
+  `<tr class="anno peek-row"><td colspan="4">` after its row.
+- **CSS `.sym`.** It inherits its colour, with a dotted underline on hover
+  and focus only.
+- **`api()`** gains `symbols: () => S`.
+
+#### 5. Documents
+
+- **`reference/content-model.md`**, new section "Symbols and context":
+  - what is indexed;
+  - which languages and kinds;
+  - that it is built, never authored;
+  - the budget.
+- **`reference/page.md`.** Guided tour and All files rows mention peeking
+  an identifier. Bundled-files rows cover `symbol-index.js` and
+  `scripts/symbols.py`.
+- **`SKILL.md` step 10 Hosted.** The supporting-file list becomes "every
+  `.json` file the build names" (same lines).
+
+### Success criteria
+
+#### Automated verification
+
+- [ ] Every command under "Verification commands" passes, including
+  `test_symbols.py` and `symbol-index.test.js` through
+  `PAGE_MODEL_SUITES`.
+- [ ] The smoke check against the fixture deck reports `"ok": true` with
+  `symbols` holding.
+- [ ] Building a copy of `.accelerator/tmp/explore-pr-258` writes a
+  `symbols.json` under 300 KB with no `dropped`. The standalone page grows
+  by less than 5%.
+
+#### Manual verification
+
+- [ ] In #258's `engine` chapter, `serve`, `Service` and `RequestKey` peek
+  to their definitions, and `Project::new` shows the qualified one first.
+- [ ] Peeking never moves the page, and Esc returns focus to the code.
+- [ ] Code rows look the same until hovered.
+
+---
+
+## Phase 2: Definitions outside the changed files
+
+### Overview
+
+A step-4 script reads the head commit from the local repository through jj
+or git. It writes the definitions of names that the PR's added lines call,
+or name as types, and that no changed file defines. The build merges them
+into the index, and the card marks them "unchanged by the PR". When the
+head is not local, the script says so and writes nothing.
+
+### Failing tests first
+
+#### 1. `tests/test_export_definitions.py` (new)
+
+Each test builds a small repository in `tmp_path` with a changed file that
+calls `Project::new()` and uses `Clock`, and an unchanged file declaring
+both. It is skipped when the tool it needs is missing.
+
+- **Finding the checkout.**
+  - `a git checkout is read through git`
+  - `a jj repository that is not colocated is read through jj`: `jj git init
+    --no-colocate`
+  - `a colocated jj repository is read through jj`: `jj git init
+    --colocate`
+  - `a jj workspace nested inside an unrelated git checkout is read through
+    jj, not the outer git`: the outer git repository holds a different
+    `project.rs`, and the export must not see it.
+  - `run from a subdirectory, the git reader still sees the whole tree`
+  - `with neither jj nor git the export says so and writes nothing`: exits
+    0.
+  - `a head the repository does not hold is named, with how to fetch it,
+    and nothing is written`
+- **What is exported.**
+  - `a called name and a type-shaped name no changed file defines are
+    exported with their excerpt`
+  - `a name a changed file defines is not exported`
+  - `a plain lowercase identifier that is never called is not exported`
+  - `a name with more than three definitions outside is left out and
+    counted as ambiguous`
+  - `a definition is only exported from a file of the same language as its
+    use`
+  - `an excerpt stops at its block's end or at forty lines`
+  - `files under the workspace's tmp directory, vendor and node_modules are
+    never read`
+
+#### 2. `tests/test_build.py`
+
+- `test_outside_definitions_join_the_index_with_their_excerpts`
+- `test_outside_excerpts_are_dropped_first_when_the_index_is_over_budget`
+
+#### 3. `tests/symbol-index.test.js`
+
+- `a changed definition ranks before an outside one`
+- `an outside definition carries its excerpt`
+
+#### 4. `tests/test_documents.py`
+
+- `test_the_extract_step_exports_the_definitions_the_change_uses`: step 4
+  names `export_definitions.py`, and `SKILL.md` stays within 360 lines.
+
+### Changes required
+
+#### 1. Reading a revision
+
+**File**: `scripts/export_definitions.py` (new)
+
+```text
+Usage: export_definitions.py WORKSPACE
+Writes WORKSPACE/data/outside-definitions.json.
+```
+
+```python
+class Checkout(Protocol):
+    def holds(self, revision: str) -> bool: ...
+    def sources(
+        self, revision: str, suffixes: Iterable[str]
+    ) -> Iterator[tuple[str, str]]: ...
+
+
+class JjCheckout:
+    root: Path
+
+
+class GitCheckout:
+    toplevel: Path
+
+
+def checkout_at(start: Path) -> Checkout | None: ...
+def wanted_names(diff: dict) -> dict[str, set[str]]: ...
+def outside_definitions(
+    checkout: Checkout, head: str, diff: dict, skipped: list[str]
+) -> list[dict]: ...
+```
+
+- **`checkout_at(start)`** follows `cli/vcs/src/mode.rs`. If `jj root`
+  succeeds, it returns a `JjCheckout` at that root, whether colocated or
+  not. Otherwise, if `git rev-parse --show-toplevel` succeeds, it returns a
+  `GitCheckout`. Otherwise it returns `None`.
+- **`JjCheckout`.**
+  - `holds` runs `jj log --ignore-working-copy -r <head> --no-graph -T
+    commit_id`.
+  - `sources` runs one `jj file show --ignore-working-copy -r <head> -T
+    '"\0\0explore-pr " ++ path ++ "\n"' 'root-glob:**/*.rs' …` from the
+    root, and splits on the header.
+- **`GitCheckout`.**
+  - `holds` runs `git -C <toplevel> cat-file -e <head>^{commit}`.
+  - `sources` runs `git -C <toplevel> ls-tree -r --full-tree --name-only
+    <head>`, then streams the matching paths through one
+    `git cat-file --batch`.
+- **Never read** paths matching `SKIPPED_DIRECTORIES` (`.git`, `.jj`,
+  `node_modules`, `target`, `.venv`, `vendor`) or the configured tmp
+  directory.
+- **`wanted_names`** gathers, per language, names on **added** lines that
+  are called (`name(`, `name!(`) or type-shaped (`CamelCase`), minus the
+  names a changed file declares.
+- **`outside_definitions`** uses `symbols.declarations` on each source
+  text:
+  - it keeps declarations of wanted names in files the PR does not change,
+    at most three per name;
+  - it records ambiguous names in `skipped`;
+  - it cuts each excerpt at its block's end or 40 lines.
+- **Output.** `{ "head": "<sha>", "definitions": [...], "ambiguous":
+  [...] }`. The script prints one line: counts, or the reason it skipped.
+
+#### 2. Build
+
+`symbol_index` reads `data/outside-definitions.json` when its `head` equals
+`pr.head`. When the head has moved since, it adds a `Note`: "outside
+definitions are from `<sha>`; re-run `export_definitions.py`". The stale
+file is not used.
+
+#### 3. Page
+
+`symbolCard` marks an outside definition "unchanged by the PR". It shows
+its excerpt highlighted, and links "on GitHub ↗" with `ghLink(path, line,
+end)` in place of "Open at definition".
+
+#### 4. Documents
+
+- **`SKILL.md` step 4.** After the `export_trees.py` line, add
+  `python3 {skill dir}/scripts/export_definitions.py {workspace}`. Reflow
+  "Skip the last two commands when there is no review or no criterion map;
+  the criteria map resolves tests in the head tree, so a test the PR does
+  not touch stays unresolved." into one fewer line, so the change is net
+  zero.
+- **`reference/content-model.md`.** The workspace tree gains
+  `data/outside-definitions.json`. "Symbols and context" gains a paragraph
+  on what reaches outside the changed files, how jj and git are read, and
+  what is skipped.
+- **`reference/page.md`.** A bundled-files row for
+  `scripts/export_definitions.py`.
+- **`reference/re-running.md`.** The step that re-exports trees after a
+  head move also re-runs `export_definitions.py`.
+
+### Success criteria
+
+#### Automated verification
+
+- [ ] Every command under "Verification commands" passes. The jj and git
+  cases run wherever jj and git are installed: both are pinned in
+  `mise.toml`, so CI runs them.
+- [ ] From this repository's workspace (jj, not colocated, nested inside a
+  git checkout), `python3 .claude/skills/explore-pr/scripts/export_definitions.py
+  <copy of explore-pr-258>` exports about 95 definitions for #258's head
+  in under 5 seconds.
+
+#### Manual verification
+
+- [ ] In #258's `doi` tests, `Project::new` and `MockHTTPServer::start` peek
+  to excerpts marked "unchanged by the PR".
+- [ ] With the head commit not local, the script names it and suggests
+  `jj git fetch` or `git fetch`, and the build still exits 0.
+
+---
+
+## Phase 3: Enclosing block and whole file, in place
+
+### Overview
+
+On plan 3's frames, a passage can open its enclosing function or block in
+place, and a frame can unfold to the whole file. Each frame head lists the
+symbols its changed lines use, which gives a keyboard path to every
+definition.
+
+### Failing tests first
+
+#### 1. `tests/symbol-index.test.js`
+
+- `the enclosing block of a passage is the smallest declaration that
+  contains it`
+- `a passage spanning two functions is enclosed by the impl that holds
+  both`
+- `a passage at the top level has no enclosing block`
+- `a passage on the base side looks in base declarations`
+
+#### 2. `scripts/smoke.js`, new `CONTEXT_PROBE`
+
+Run against the fixture deck, whose test passage covers the middle of a
+function:
+- the passage's margin note offers "Open enclosing", and activating it
+  leaves no `tr.gap` inside that block's lines and outlines them;
+- the offer is absent on a passage whose block is already shown whole;
+- "Whole file" leaves no fold in the frame, and "Fold to passages" restores
+  the folds;
+- the frame's definitions list holds a peek link for each linked symbol in
+  its changed rows, and Tab reaches it;
+- after unfolding, a verdict still claims only the passage's own lines.
+
+### Changes required
+
+#### 1. Page model
+
+`SymbolIndex.enclosing`, as in Interface 2.
+
+#### 2. Page
+
+**File**: `assets/page.html`, after `window.ExplorePR`
+
+```js
+ExplorePR.registerPassageExtra({
+  id: 'enclosing',
+  render: (passage, api) => enclosingOffer(passage, api),
+  mount: (element, passage, api) => onUnfoldEnclosing(element, passage, api),
+});
+ExplorePR.registerFrameExtra({ id: 'whole-file', render: wholeFileToggle });
+ExplorePR.registerFrameExtra({ id: 'definitions', render: definitionsList });
+```
+
+- **`enclosingOffer`** reads the enclosing block from `SymbolIndex` with the
+  passage's `file`, `side`, `start` and `end`. It returns nothing when there
+  is no block, or when no `tr.gap` in the frame falls inside it.
+- **`unfoldWithin(frame, first, last)`** replays each
+  `button[data-unfold]` whose range intersects the block. It goes through
+  the same handler the fold uses (P:2791-2799), so coverage is refreshed.
+  It adds `.enclosing-outline` to the block's rows for three seconds and
+  scrolls the block's first row below the top bar.
+- **`wholeFileToggle`** unfolds every fold in the frame. Pressed again, it
+  redraws the frame through plan 3's `frameHtml`.
+- **`definitionsList`** is a `<details>` headed "Names used here (n)". Its
+  items are `a[data-peek="symbol:…"]`, in first-use order, from
+  `SymbolIndex.usedIn` over the frame's changed keys.
+
+#### 3. Documents
+
+- **`reference/page.md`.** The Guided tour and All files rows gain "open
+  the enclosing block, the whole file, or any name's definition in place".
+- **`reference/content-model.md`, "Symbols and context".** One sentence on
+  enclosing blocks.
+
+### Success criteria
+
+#### Automated verification
+
+- [ ] Every command under "Verification commands" passes.
+- [ ] The smoke check against the fixture deck reports `"ok": true` with
+  `context` holding, both in the tour and, once plan 3's phase 4 has
+  landed, in All files.
+
+#### Manual verification
+
+- [ ] On a rebuilt #258 copy, a passage in the middle of `serve` opens the
+  whole of `serve` in one action, and nothing outside it unfolds.
+- [ ] The definitions list in a 1,275-line test file's frame opens and
+  closes without lag.
+
+---
+
+## Phase 4: Tests grouped by what they pin
+
+### Overview
+
+Each chapter's tests part opens with a pin map. It lists:
+- what the chapter's tests pin;
+- what the chapter declares that nothing pins;
+- each item's verdict mark;
+- the passages that pin each item.
+
+A pin heading opens each run of test passages that share a first pin.
+"Pinned" now means a `pinnedBy` test, a test passage's `pins`, or a
+resolved criterion test, everywhere the page asks.
+
+### Failing tests first
+
+#### 1. `tests/test_build.py` (or `tests/test_reading_plan.py`, if plan 3's phase 2 created it)
+
+- `test_each_item_a_test_passage_pins_lists_that_passage_in_pinned_in`
+- `test_a_criterion_pinned_as_ac_n_lists_its_passages`
+- `test_an_item_nothing_pins_has_an_empty_pinned_in`
+- `test_tests_part_passages_from_a_tests_file_pin_like_any_other`: a
+  `content/tests-<chapter>.json` from plan 1b's pass gives the same
+  `pinnedIn`.
+
+#### 2. `tests/test-pins.test.js` (new)
+
+- `the pin map lists the chapter's declared items and those its test
+  passages pin, in declaration order`
+- `an item is pinned by pinnedBy, by pinnedIn or by a resolved criterion
+  test`
+- `the pin map flags each item nothing pins`
+- `a pin heading starts where a test passage's first pin differs from the
+  previous one's`
+
+#### 3. `tests/readiness.test.js`
+
+- `an invariant a test passage pins is pinned for the invariants gate`
+
+#### 4. `tests/catalogue.test.js`
+
+- `a test held by a test passage is named by that passage`
+
+#### 5. `scripts/smoke.js`, new `PINS_PROBE`
+
+Run against the fixture deck:
+- the tests part opens with a `.pin-map`, each item a peek link with its
+  mark, and the unpinned invariant flagged;
+- a verdict given in the pin map shows on the invariant in Invariants;
+- a `.pin-heading` sits before the first passage of each pin run;
+- the Tests view's "What the tests pin" section lists the unpinned
+  invariant under "Unpinned".
+
+### Changes required
+
+#### 1. Build
+
+**File**: `scripts/build.py`
+
+```python
+def pinned_in(chapters: list[dict], design: dict, acs: list) -> dict: ...
+def tests_held(passage: dict, index: dict) -> list[dict]: ...
+```
+
+`assemble` runs these after plan 3's reading plan.
+- `pinned_in` writes `pinnedIn` on each declared invariant, decision,
+  abstraction and risk, and on each criterion, from every test passage's
+  `pins`.
+- `tests_held` writes `testsHeld` on each test passage, from the
+  `symbols.declarations` of kind `test` inside its span. `main` already
+  holds the index from phase 1, so `assemble` takes it as an argument.
+
+Add to the failing tests above:
+`test_a_test_passage_holds_the_tests_declared_in_its_span`.
+
+#### 2. Page model
+
+**File**: `assets/test-pins.js` (new)
+
+```js
+const TestPins = {
+  isPinned(item) { ... },
+  pinMap(chapter, content) { ... },
+  pinRuns(testPassages) { ... },
+};
+```
+
+- `pinMap` returns `[{ kind, id, label, pinned, passages, tests }]`.
+- `pinRuns` returns `[{ pin, passages }]` in reading order.
+
+**File**: `assets/readiness.js`. The invariants gate's "unpinned" test
+reads `pinnedIn` as well as `pinnedBy`. It counts a pin through either.
+
+**File**: `assets/catalogue.js`. `tests()` adds `passage:<id>` to the
+`namedBy` of each test in that passage's `testsHeld`.
+
+#### 3. Page
+
+**File**: `assets/page.html`
+
+- **`vChapter`.** After plan 3's "Tests that pin it" heading, `pinMapHtml`
+  draws a compact table with these columns:
+  - the item, a `peekLink` with its mark;
+  - its kind;
+  - the passages that pin it, as `passageLink`s with their read marks;
+  - the named tests.
+
+  The unpinned rows are flagged "nothing pins this".
+- **`frameHtml`.** In the tests part, `pinHeadingHtml(item)` goes before a
+  segment whose passage's first pin differs from the previous test
+  passage's. The heading is a `div.pin-heading` holding the item's
+  `peekLink`, and it spans the frame's width.
+- **`vTests`.** A first section, "What the tests pin", draws
+  `TestPins.pinMap` across all chapters. A filter `BLANK_FILTERS.tests =
+  { pinned: '' }` offers any, pinned and unpinned.
+- **`vInvariants`.** The `pinned` predicate (P:2190) is
+  `TestPins.isPinned`.
+- **`with_page_models`** adds `TEST_PINS_MODEL`.
+
+#### 4. Documents
+
+- **`reference/content-model.md`, "The reading plan".** A paragraph "What
+  the tests pin": `pinnedIn` is emitted; what counts as pinned; the pin map
+  and headings; that ordering is the pass's.
+- **`reference/tests-pass-brief.md` (plan 1b).** "Order the test passages
+  by the first item each pins, in the order the chapter declares them.
+  Put a passage that defines helpers before the first passage that uses
+  them."
+- **`reference/reading-pass-brief.md`.** One sentence pointing to the
+  same ordering, for decks built without the tests pass.
+- **`reference/page.md`.** The Guided tour, Tests and Invariants rows.
+
+### Success criteria
+
+#### Automated verification
+
+- [ ] Every command under "Verification commands" passes, including
+  `test-pins.test.js`, `readiness.test.js` and `catalogue.test.js`.
+- [ ] The smoke check against the fixture deck reports `"ok": true` with
+  `pins` holding.
+
+#### Manual verification
+
+- [ ] On the fixture deck, reading the tests part from its pin map lets a
+  reader say, before reading any test, which invariants the chapter's
+  tests are meant to prove and which they do not.
+- [ ] The Readiness invariants gate reads the same on #258's copy as
+  before, since its invariants all have `pinnedBy`. On the fixture deck it
+  moves to met when the unpinned invariant gains a pinning passage.
+
+---
+
+## Phase 5: Helpers and fixtures explained once
+
+### Overview
+
+The first test passage in reading order that uses a helper, or loads a
+fixture, carries a "First used here" strip. Each entry is a definition peek
+plus the note (or title) of the passage that owns the helper's lines. A
+fixture links to its passage or bulk region. Nothing is authored.
+
+### Failing tests first
+
+#### 1. `tests/test-pins.test.js`
+
+- `a helper is a non-test declaration in a test-layer file that a test
+  passage uses`
+- `a helper is first used by the earliest test passage in reading order
+  whose changed lines call it`
+- `a helper used only by its own passage is not listed`
+- `a fixture is a changed non-source file under a tests directory whose
+  basename a test passage names`
+- `a fixture claim's loadedBy marks the passage holding that test as its
+  first use when it comes earlier`
+- `the explanation of a helper is the note of the passage that owns its
+  declaration line, or that passage's title`
+- `a helper declared in a file no passage owns has no explanation but is
+  still listed`
+
+#### 2. `scripts/smoke.js`, new `FIRST_USES_PROBE`
+
+Run against the fixture deck:
+- the first test passage using the helper carries a `.first-uses` strip
+  naming it, and later passages do not;
+- the helper's entry opens a symbol peek, and its explanation is the owning
+  passage's note;
+- the fixture entry links to the fixture's passage.
+
+### Changes required
+
+#### 1. Page model
+
+**File**: `assets/test-pins.js`
+
+```js
+TestPins.firstUses(passages, symbols, diff, { layerOf, fixtureClaims })
+```
+
+It returns `Map<passageId, [{ kind: 'helper' | 'fixture', name, path,
+line, explainedBy }]>`.
+
+- `layerOf` uses the layers the page already has.
+- `fixtureClaims` reads plan 3's bulk passages with `claim.kind ===
+  'fixture'`, when present.
+
+#### 2. Page
+
+**File**: `assets/page.html`
+
+```js
+ExplorePR.registerPassageExtra({ id: 'first-uses', render: firstUsesStrip });
+```
+
+`firstUsesStrip` draws "First used here". Each helper is a symbol
+`peekLink` followed by its explanation (`md`, inline) and a link to the
+owning passage. Each fixture is a `passageLink`.
+
+#### 3. Documents
+
+- **`reference/content-model.md`.** A paragraph "First used here".
+- **`reference/tests-pass-brief.md`.** "A helper's note is shown where it
+  is first used, so write it for that reader: what the helper sets up or
+  asserts, not how."
+- **`reference/page.md`.** The Guided tour row.
+
+### Success criteria
+
+#### Automated verification
+
+- [ ] Every command under "Verification commands" passes.
+- [ ] The smoke check against the fixture deck reports `"ok": true` with
+  `firstUses` holding.
+
+#### Manual verification
+
+- [ ] On a rebuilt #258 copy, `assert_printed`, `doi_metadata` and
+  `proceedings_server` appear once each, at the first `fetch_doi.rs` test
+  passage that uses them.
+
+---
+
+## Phase 6: Test families
+
+### Overview
+
+The build finds the tests in each test passage. It aligns every case after
+the first against the first. It emits `cases`, with the tokens that differ,
+and `familyTable`, with a column per place the cases differ, whether a
+token is replaced, added or dropped. A family is
+**detected** when each case's token similarity to the first is at least
+0.7. A pass may **declare** a looser one with `family: true`. The build
+verifies it at a call-sequence ratio of at least 0.6, and warns, naming
+each case that fails. In each case after the first, the page marks the
+differing tokens and dims the skeleton, and the margin note carries the
+cases table.
+
+### Failing tests first
+
+#### 1. `tests/test_families.py` (new)
+
+- **Cases and alignment.**
+  - `the cases of a passage are the test declarations inside its span, in
+    order`
+  - `two tests that differ only in a string literal are a detected family
+    whose table has one column`
+  - `the column heading is the first case's line with each differing token
+    shown as an ellipsis`
+  - `the differences of a case are the character spans of its tokens that
+    differ from the first case, in head lines`
+  - `a case with a line added is still a family, and its table gives the
+    other cases "—" in that line's column`
+  - `a token dropped from a later case is a column in which that case shows
+    "—"`
+  - `a family needing more than six columns has no table, and its
+    differences are still marked`
+  - `tests whose likeness to the first case is below 0.7 are not a detected
+    family`
+- **Declared families.**
+  - `a declared family whose calls match the first case's at 0.6 or more is
+    verified`
+  - `a declared family with a case whose calls match below 0.6 is a warning
+    naming that case and its ratio`
+  - `a declared family with fewer than two tests is a warning`
+  - `family set on a passage that is not a test passage is a warning`
+- **Families on #258.** `the families found in fetch_doi.rs 474-556 have
+  four cases and a table`. This uses a trimmed copy of that span as a
+  fixture under `tests/fixtures/families/`.
+
+#### 2. `tests/test_build.py`
+
+- `test_a_test_passage_that_forms_a_family_carries_cases_and_its_kind`
+- `test_family_warnings_fail_the_build`
+
+#### 3. `tests/test_passages_script.py` (plan 3's phase 6, when landed)
+
+- `a test candidate whose tests form a family is marked as one`
+
+#### 4. `scripts/smoke.js`, new `FAMILIES_PROBE`
+
+Run against the fixture deck's four-case family:
+- the margin note holds a `.cases` table with four rows;
+- in cases two to four, the differing tokens are `.family-diff`, the other
+  tokens of those rows are `.family-skeleton`, and every row is still
+  shown;
+- case one has no marks;
+- one `Read` claims every case's lines in All files.
+
+### Changes required
+
+#### 1. Families
+
+**File**: `scripts/test_families.py` (new)
+
+```python
+DETECTED_LIKENESS = 0.7
+DECLARED_CALL_LIKENESS = 0.6
+
+
+@dataclass(frozen=True)
+class Case:
+    name: str
+    line: int
+    end: int
+    tokens: list[Token]
+
+
+@dataclass(frozen=True)
+class Family:
+    kind: str
+    cases: list[dict]
+    table: dict | None
+
+
+def cases_in(passage: dict, lines: list[str], index: dict) -> list[Case]: ...
+def likeness(first: Case, other: Case) -> float: ...
+def call_likeness(first: Case, other: Case) -> float: ...
+def differences(first: Case, other: Case) -> list[list[int]]: ...
+def table_of(cases: list[Case]) -> dict | None: ...
+def family_of(passage: dict, lines: list[str], index: dict) -> Family | None: ...
+def family_problems(passage: dict, lines: list[str], index: dict) -> list[str]: ...
+```
+
+- **Tokens** are strings, numbers, identifiers, `::`, `->`, `=>` and single
+  punctuation. Each carries its line and columns. The test's name and
+  signature line are excluded.
+- **`likeness`** is `SequenceMatcher(None, a, b, autojunk=False).ratio()`
+  over token texts.
+- **`call_likeness`** is the same ratio over the sequence of called names.
+- **`table_of`** aligns each case against the first by its opcodes:
+  `replace`, `insert` and `delete` all make holes. Holes are merged across
+  cases into columns, and adjacent holes on one line of the first case
+  make one column, headed by that line with `…` at each hole. An `insert`
+  with no line in the first case is headed by the first-case line it
+  follows, prefixed `+`. A case with nothing at a column shows "—". It
+  returns `None` only when the family needs more than
+  `MAX_TABLE_COLUMNS = 6` columns; the marked differences still show.
+- **`family_of`** returns:
+  - `declared` when `family` is `true` and verification holds;
+  - `detected` when the passage is not declared and every case reaches
+    `DETECTED_LIKENESS`;
+  - otherwise `None`.
+
+#### 2. Build
+
+**File**: `scripts/build.py`, new section "Families"
+
+- `assemble` emits `cases`, `familyTable` and `familyKind` on each test
+  passage `family_of` accepts, from the head text and the symbol index.
+- `check` gains `family_warnings(model, diff, index)`:
+  - `passage engine-p11: declared family: case a_slot_is_kept_on_error
+    shares 41% of the first case's calls; split it out or drop family`
+  - `passage engine-p11: declared family holds 1 test; drop family`
+  - `passage engine-p3: family is only for test passages`
+
+**File**: `scripts/passages.py` (plan 3). When it has landed, a test
+candidate whose span forms a detected family gains `"family":
+"detected"`.
+
+#### 3. Page
+
+**File**: `assets/page.html`
+
+```js
+ExplorePR.registerPassageExtra({ id: 'cases', render: casesNote });
+```
+
+- **`casesNote`** draws `familyTable` as a `table.data.cases`: the case
+  name as a line link, then one cell per column, "—" where the case has
+  nothing there. Without a table (more than six columns) it draws "`N`
+  cases; what differs from the first is marked".
+- **`markFamilies(scope)`** runs from `after.tour` and after `filePane`.
+  For each passage with `cases`, it walks each later case's rows by
+  `data-n`:
+  - it wraps the `differs` character spans in `span.family-diff`, on the
+    rows' text with the highlighting kept;
+  - it adds `family-skeleton` to the row, which dims everything but
+    `.family-diff`.
+- **CSS.**
+  - `.family-skeleton td.src` has opacity 0.55, back to 1 on hover.
+  - `.family-diff` has an accent background with the text at full
+    contrast.
+
+#### 4. Documents
+
+- **`reference/content-model.md`, "The reading plan".** A paragraph
+  "Families":
+  - detected and declared;
+  - the two thresholds;
+  - what is emitted;
+  - one verdict per family;
+  - that no line is hidden.
+- **`reference/contract/chapter.schema.json` (plan 1b).** `family` is a
+  boolean on a passage. `cases`, `familyTable` and `familyKind` are
+  emitted, never authored.
+- **`reference/tests-pass-brief.md` (plan 1b).** "Make a family of
+  near-identical tests one passage. Declare `family: true` when the cases
+  share their calls but differ in more than literals; the build checks it."
+- **`reference/page.md`.** The Guided tour row.
+
+### Success criteria
+
+#### Automated verification
+
+- [ ] Every command under "Verification commands" passes, including
+  `test_families.py`.
+- [ ] The smoke check against the fixture deck reports `"ok": true` with
+  `families` holding.
+- [ ] On a copy of #258 whose `fetch_doi.rs:474-556` is one test passage,
+  the build emits four cases with a table and exits 0.
+
+#### Manual verification
+
+- [ ] On that copy, reading the four mismatch cases takes one full read of
+  the first and a glance at the marked tokens of the rest. Every line is
+  still on the page.
+- [ ] A deliberately mixed declared family names the odd case in its
+  warning.
+
+---
+
+## Verification commands
+
+Run these from the repository root.
+
+```bash
+uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests
+node --test .claude/skills/explore-pr/tests/*.test.js
+uvx ruff format --check .claude/skills/explore-pr
+uvx ruff check .claude/skills/explore-pr
+python3 .claude/skills/explore-pr/scripts/build.py .claude/skills/explore-pr/tests/fixtures/plan-deck --out <dir>/plan-deck.html
+node .claude/skills/explore-pr/scripts/smoke.js <dir>/plan-deck.html --shots <dir>/shots
+mise run
+```
+
+The smoke check needs Chrome or Chromium and Node 22. Run it against the
+fixture deck and a copy of `.accelerator/tmp/explore-pr-258`, never the
+workspace itself.
+
+## Testing Strategy
+
+### Unit tests
+
+- **Python.** `test_symbols.py` covers each language's declarations,
+  qualification, tests and block ends. `test_export_definitions.py` covers
+  the three checkout modes, the nested workspace, the missing head and the
+  export bounds. `test_families.py` covers cases, likeness, differences,
+  tables, detection and verification.
+- **Page models.** `symbol-index` (ranking, uses, linking, enclosing) and
+  `test-pins` (pin map, pin runs, tests in a passage, first uses), plus the
+  additions to `readiness` and `catalogue`.
+- **Edge cases:**
+  - a Rust raw string holding `{`;
+  - a lifetime;
+  - a Python decorator above a `def`;
+  - a passage on the base side;
+  - a deleted file's declarations;
+  - a name defined in both a changed and an unchanged file;
+  - a family whose first case is the shortest;
+  - a declared family in a tests file written by plan 1b's pass;
+  - an outside-definitions file from an earlier head.
+
+### Integration tests
+
+- The fixture deck builds with exit 0 at every phase, and its probes hold.
+- The #258 copy builds with exit 0. Its index stays under budget, and its
+  outside export completes in this repository's nested jj workspace.
+
+### Manual testing steps
+
+1. Open the fixture deck's first chapter. Peek a name in a test to its
+   helper, open "Used in this PR", and follow one use.
+2. Open the enclosing function of a mid-function passage, then "Whole
+   file", then fold back.
+3. Read the tests part from its pin map. Give the unpinned invariant a
+   verdict from the map, and check Readiness.
+4. Read the four-case family, and check that one `Read` marks every case
+   read in All files.
+5. Delete `data/outside-definitions.json` and rebuild. Names from unchanged
+   files are now plain text, and nothing else changes.
+
+## Performance Considerations
+
+- **Build.** Indexing is linear in the changed lines: #258's 34,490 head
+  lines take well under a second. Family alignment runs only on test
+  passages, with `autojunk=False`, over test bodies of tens of lines.
+- **Export.** One `jj file show` or `git cat-file --batch` read over the
+  source suffixes in play: about 0.2 s and 16 MB at #258's head. Matching
+  in Python is linear in those bytes.
+- **Page size.** The index is capped at 300 KB. At about 150 KB, #258 adds
+  about 2% to a 6.8 MB page, and nothing to `content.json`'s first load.
+- **Page time.**
+  - Identifiers are linked once per file, as `rowsOf` caches its rows.
+  - `usesOf` scans on demand and is memoised per name.
+  - Family marks touch only the rows of later cases in the open chapter.
+
+## Migration Notes
+
+- **Existing decks** build unchanged. Without `symbols.json`, a hosted page
+  shows no links and nothing breaks.
+- **Hosted republish.** Upload `symbols.json` with the other `.json`
+  files, which the build's summary line names.
+- **Head moves.** The index is rebuilt with each build. A stale
+  `outside-definitions.json` is ignored with a note until
+  `export_definitions.py` is run again (re-running.md).
+- **Verdicts.** None change. A family's verdict is its passage's verdict.
+
+## References
+
+- Research: `meta/research/codebase/2026-12-04-explore-pr-review-deck-effectiveness.md`,
+  proposals 2 and 8.
+- Plan 3: `meta/plans/2026-12-05-explore-pr-reading-plan.md`. Interfaces
+  §4 Tests, §5 Page extension points; phases 2, 3, 4, 5 and 6.
+- Plan 1a: `meta/plans/2026-12-05-explore-pr-review-pace.md`.
+- Plan 4: `meta/plans/2026-12-05-decision-log-reviewable-by-construction.md`.
+  Its phase 3 changes `readiness.js` and `catalogue.js`.
+- Plan 5: `meta/plans/2026-12-05-explore-pr-streamed-deck-and-asking.md`.
+  Its phase 2 changes `boot`, and its phase 4 adds the `ask` extra.
+- VCS modes: `cli/vcs/src/mode.rs:47-62`.
+- Peeks: `assets/page.html:2804-2900`. Rows: `assets/page.html:938-994`.
+- Declaration regex precedent: `scripts/criteria_map.py:45-48`.
+- Measurement scripts (throwaway):
+  `/private/tmp/claude-501/s/585452356443/scratchpad/plan2/`.
