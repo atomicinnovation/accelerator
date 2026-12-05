@@ -2374,7 +2374,7 @@ after.findings = () => {
 };
 
 /* Catalogues */
-const LOG_FILTER = { broken: ['not-enforced', 'not-found'] };
+const LOG_FILTER = { broken: ['not-enforced', 'not-found'], 'needs-you': ['drifted', 'unchecked', 'unlogged'] };
 function vDecisions() {
   const f = filters.decisions;
   const shown = CATALOGUE.decisions.filter(({ item, chapter, log }) => (!f.assessment || (item.assessment || 'none') === f.assessment)
@@ -2387,7 +2387,7 @@ function vDecisions() {
       <label>Assessment ${filterSelect('decisions', 'assessment', [['', 'any'], ['sound', 'sound'], ['questionable', 'questionable'], ['unsound', 'unsound'], ['none', 'not assessed']])}</label>
       <label>Chapter ${filterSelect('decisions', 'chapter', chapterOptions([['design', 'the design as a whole']]))}</label>
       <label>Your verdict ${filterSelect('decisions', 'verdict', verdictOptions('design'))}</label>
-      ${C.decisionLog ? `<label>Decision log ${filterSelect('decisions', 'log', [['', 'any'], ['holds', 'holds'], ['drifted', 'drifted'], ['broken', 'not enforced or not found'], ['unlogged', 'not in the log']])}</label>` : ''}
+      ${C.decisionLog ? `<label>Decision log ${filterSelect('decisions', 'log', [['', 'any'], ['holds', 'holds'], ['drifted', 'drifted'], ['broken', 'not enforced or not found'], ['unlogged', 'not in the log'], ['needs-you', 'drifted, unchecked or not in the log']])}</label>` : ''}
       <span class="small muted">${shown.length} shown</span>
     </div>
     <div class="stack">${shown.map(decisionCard).join('') || '<div class="empty">No decisions match these filters.</div>'}</div>

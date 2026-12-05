@@ -516,3 +516,7 @@ def test_the_decisions_catalogue_filters_by_standing_against_the_log():
     assert "C.decisionLog" in catalogue
     assert "filterSelect('decisions', 'log'" in catalogue
     assert "['broken', 'not enforced or not found']" in catalogue
+    assert "'needs-you': ['drifted', 'unchecked', 'unlogged']" in shell
+    assert "['needs-you', 'drifted, unchecked or not in the log']" in (
+        catalogue
+    )

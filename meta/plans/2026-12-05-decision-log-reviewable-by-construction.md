@@ -1569,6 +1569,11 @@ In `gates()`:
   a `logNote` shows only on a logged decision. `absent` is in
   `GATE_CHIP`; `readinessStrip` counts only the other three states, so
   #258's strip still reads "2 not met, 8 needs you".
+- **Deviation: the gate's "needs you" link filters by standing too.** It
+  opens Decisions at `{ log: 'needs-you', verdict: 'none' }`, and the
+  page's `needs-you` log filter matches `drifted`, `unchecked` and
+  `unlogged`: exactly what the gate counts, so a logged decision that
+  holds is no longer listed. On the logged copy it opens 38 of 39.
 - **Deviation: the page-shell checks live in `tests/test_page_shell.py`**,
   beside the other string checks on `assets/page.html`, not in
   `test_build.py`; there are three, for the absent gate, the chip and
