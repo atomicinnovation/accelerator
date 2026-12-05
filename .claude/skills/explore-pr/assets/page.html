@@ -2368,7 +2368,7 @@ const interludeHtml = rowsHtml => `<div class="interlude"><div class="code"><tab
 function bulkRowsHtml(leg, rows, from, notes) {
   const toRead = new Set(leg.toRead.flatMap(ReadingFrames.keysOf));
   const marked = r => (toRead.has(ReadingFrames.keyOf(r)) ? ' to-read' : r.t ? ' covered' : '');
-  return ReadingFrames.bulkStretches(rows, 0, rows.length - 1, toRead).map(stretch => {
+  return ReadingFrames.bulkStretches(rows, 0, rows.length - 1, toRead, { shown: openedNear(leg.file) }).map(stretch => {
     const span = rows.slice(stretch.first, stretch.last + 1);
     if (stretch.kind === 'context') return span.map(r => withNotes(rowHtml(r, false, r.t ? lineAttrs(leg.file, r) : '', marked(r)), r, notes)).join('');
     const changed = changedRowsIn(span), unfold = `${from + stretch.first}-${from + stretch.last + 1}`;
@@ -2393,9 +2393,12 @@ function routineRunsLed(passages) {
   return new Map(ReadingFrames.routineRuns(passages).filter(run => run.length > 1).map(run => [run[0], run]));
 }
 const OPENED_LINE_REACH = 12;
-function shownInFile(path, notes) {
+function openedNear(path) {
   const opened = pendingOpen && pendingOpen.path === path && pendingOpen.line ? pendingOpen : null, key = opened && opened.side === 'old' ? 'o' : 'n';
-  const nearOpened = r => !!opened && !!r[key] && Math.abs(r[key] - opened.line) <= OPENED_LINE_REACH;
+  return r => !!opened && !!r[key] && Math.abs(r[key] - opened.line) <= OPENED_LINE_REACH;
+}
+function shownInFile(path, notes) {
+  const nearOpened = openedNear(path);
   return r => r.t === 1 || r.t === -1 || !!(r.n && (notes.badges[r.n] || notes.after[r.n])) || nearOpened(r);
 }
 function frameSegmentsHtml(frame, view = TOUR_VIEW) {

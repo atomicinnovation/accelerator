@@ -199,8 +199,8 @@
     return owners;
   }
 
-  function bulkStretches(rows, first, last, toRead, { context = 3 } = {}) {
-    return plainStretch(rows, first, last, { context, shown: row => toRead.has(keyOf(row)) })
+  function bulkStretches(rows, first, last, toRead, { context = 3, shown = () => false } = {}) {
+    return plainStretch(rows, first, last, { context, shown: row => toRead.has(keyOf(row)) || shown(row) })
       .map(stretch => (stretch.kind === 'fold' ? { ...stretch, kind: 'covered' } : stretch));
   }
 

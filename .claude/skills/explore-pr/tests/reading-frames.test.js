@@ -289,3 +289,12 @@ test('covered rows of a bulk leg fold, and the rows it leaves to read show with 
     'covered 0-6', 'context 7-9',
   ]);
 });
+
+test('covered rows the reader opened the file at show with their context', () => {
+  const rows = rowsOf(['+', '+', '+', '+', '+', '+', ' ', '+', '+', '+']);
+  const opened = row => row.n === 2;
+
+  assert.deepEqual(shapeOf(ReadingFrames.bulkStretches(rows, 0, 9, new Set(), { context: 1, shown: opened })), [
+    'context 0-2', 'covered 3-9',
+  ]);
+});
