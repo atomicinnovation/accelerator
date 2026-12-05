@@ -100,6 +100,7 @@ const counted = n => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '
 const two = n => String(n).padStart(2, '0');
 
 const { duration } = ReviewPace;
+const dwellTime = ms => (ms < 60000 ? `${Math.round(ms / 1000)} s` : duration(ms));
 
 function day(iso) {
   const at = new Date(iso);
@@ -205,10 +206,10 @@ function activityTimeTable({ sittings, activity }) {
     '',
     ...header('#', 'Start', 'From saves', 'From activity'),
     ...activity.bySitting.map((sitting, i) => row([
-      i + 1, `${day(sitting.from)} ${clock(sitting.from)}`, duration(sitting.savedMs), duration(sitting.activeMs),
+      i + 1, `${day(sitting.from)} ${clock(sitting.from)}`, duration(sitting.savedMs), dwellTime(sitting.activeMs),
     ])),
-    ...(activity.outsideSittingsMs ? [row(['—', 'Outside any sitting', '—', duration(activity.outsideSittingsMs)])] : []),
-    row(['', '**In all**', duration(sittings.reduce((ms, sitting) => ms + sitting.activeMs, 0)), duration(activity.activeMs)]),
+    ...(activity.outsideSittingsMs ? [row(['—', 'Outside any sitting', '—', dwellTime(activity.outsideSittingsMs)])] : []),
+    row(['', '**In all**', duration(sittings.reduce((ms, sitting) => ms + sitting.activeMs, 0)), dwellTime(activity.activeMs)]),
   ];
 }
 
@@ -217,7 +218,7 @@ function dwellTable({ activity }) {
     '## Dwell by view',
     '',
     ...header('View', 'Time'),
-    ...Object.entries(activity.byRoute).map(([route, ms]) => row([route, duration(ms)])),
+    ...Object.entries(activity.byRoute).map(([route, ms]) => row([route, dwellTime(ms)])),
   ];
 }
 
@@ -229,7 +230,7 @@ function unmarkedTable({ activity }) {
     `Items that take a verdict, opened and given neither a verdict nor a line read, longest first, up to ${LISTED_UNMARKED}.`,
     '',
     ...(listed.length
-      ? [...header('Item', 'Time', 'What it is'), ...listed.map(each => row([each.item, duration(each.activeMs), each.label || '—']))]
+      ? [...header('Item', 'Time', 'What it is'), ...listed.map(each => row([each.item, dwellTime(each.activeMs), each.label || '—']))]
       : ['None.']),
   ];
 }
