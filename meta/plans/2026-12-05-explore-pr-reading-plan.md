@@ -1698,9 +1698,12 @@ def logged_lines(decision: dict, log: dict, diff: dict) -> list[str]: ...
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes.
-- [ ] The fixture deck builds with exit 0, and `REGIONS_PROBE` holds.
-- [ ] With the #258 copy given a records chapter of a `reviewed-record`
+- [x] Every command under "Verification commands" passes (with
+  `uv run ruff` in place of `uvx ruff`; `mise run check` fails only
+  `deny:check`, on the yanked `pin-project-lite` in `cli/Cargo.lock`, which
+  this lane does not touch).
+- [x] The fixture deck builds with exit 0, and `REGIONS_PROBE` holds.
+- [x] With the #258 copy given a records chapter of a `reviewed-record`
   bulk passage over the plan, the build reports the plan's lines changed
   after the commit that carries its review in `toRead`: 2,019 of its
   2,458 changed lines covered and 439 to read. It reports the work item as needing its
@@ -1710,9 +1713,102 @@ def logged_lines(decision: dict, log: dict, diff: dict) -> list[str]: ...
 
 - [ ] On the #258 copy, the plan's claim card is honest about what the
   review did and did not see: a reader can tell in five seconds which lines
-  still need reading.
-- [ ] Confirming the plan region and then marking its to-read lines leaves
+  still need reading. Needs the user's judgement; screenshot taken.
+- [x] Confirming the plan region and then marking its to-read lines leaves
   the plan read in full in All files.
+
+### Implementation notes
+
+- **Build.** New section "Bulk regions" after "Reading plan": `Evidence`
+  (diff, commits, `ci.json`, the decision log, the declared decisions;
+  `line_commits` cached), `Claim(problems, covered, explicit,
+  takes_whole_files)` and the `CLAIMS` registry, `frontmatter_of`,
+  `line_commits`, `review_commit`, `move_of`/`moved_from`/`matching_lines`,
+  `log_section`/`log_lines_held`/`logged_lines`, `claimed_regions` and
+  `with_logged_lines`. Ownership levels take a `Changes` (diff and changed
+  lines) and yield `(path, key)`: `owned_explicitly` (old-side ranges and a
+  claim's explicit lines), `owned_by_range`, `owned_as_a_whole_file`. A
+  bulk passage is `weight: "bulk"` with `REQUIRED["bulk passage"]` (`id`,
+  `claim`, `spans`); a span is ranged only with both `start` and `end`.
+  Ranged spans are anchored and reanchored as `passage <id> span <n>`.
+- **Deviation: a bulk passage's `owns`, `covers` and `toRead` are keyed by
+  path** (`{"meta/plans/….md": ["new:1-2019"]}`), since it may span several
+  files. A read passage's `owns` is still a list. Plan 2, and anything
+  reading `p.owns`, must check the weight or use
+  `ReadingFrames.legsOf(passage)`, which gives a bulk passage one
+  read-passage-shaped leg per file it owns (`file`, `side`, `start`,
+  `end`, and that file's `owns`, `covers`, `toRead`).
+- **Commit order, not dates.** `reviewed-record` covers owned lines whose
+  last commit's position in `commits.json` is at most that of the last
+  commit changing the review. On #258 the plan gives 2,019 covered and 439
+  to read. The work item has its own approving review in the PR
+  (`meta/reviews/work/…-review-1.md`, carried by commit 3 of 83); under the
+  same rule it would cover 589 of its 819 changed lines and leave 230 to
+  read. The criterion's "needs its changed lines read" was written for the
+  date rule; in the scratch copy the work item has no bulk passage, so all
+  of it is reported unplaced, to read.
+- **Claims that fail** are warnings ending "read the record" or "read its
+  lines", and cover nothing. An unknown claim kind is reported only by
+  `VOCABULARY[("claim", "kind")]`, and still owns its spans. `fixture`
+  asks that some loading test's file names each span file. A `moved`
+  claim's half-match threshold is on the destination's range; a move
+  within one file covers both of its places.
+- **Exemptions.** A chapter of bulk passages alone skips "no figure",
+  "no abstractions or decisions" (`design_warnings`, beyond the plan's
+  list) and `unevidenced`. A bulk passage whose files are all in `tests`
+  sits in the tests part and needs no `pins`.
+- **Decision log.** The claim owns the section from the `## Decision Log`
+  line to the next `## ` line explicitly, and takes no whole-file lines.
+  Each decision whose `logged` names an entry gets `logLines` whenever the
+  plan is a changed file, with or without a `decision-log` passage;
+  `readingClaimsIn` claims them on `decisionLog.plan` as `design:<id>` with
+  `confirms: true`.
+- **Path sizing (plan 1a).** `code_read_in` and `passage_read` size a bulk
+  passage by `toRead`; `lines_in_chapters`, which `layer:<id>` leaves out,
+  uses all it owns. `NOT_PROSE` leaves out `claim`, `spans`, `covers` and
+  `toRead`.
+- **Page models.** `readingClaimsIn` gives a bulk passage one claim per path
+  of `covers`. `standingClaim` reads `claimed` per path when it is recorded
+  as `[{ path, lines }]`, which the page records for a bulk passage over
+  several files (one file keeps the plain list). `VerdictMarks.KINDS.bulk`;
+  `of` prefers the record's own kind, on linked targets only.
+  `ReadingFrames` gains `legsOf`, `legOn` and `bulkStretches`, and exports
+  `keysOf`.
+- **Page.** `READING_CLAIMS_OF[target]` holds every claim of a target
+  (`READING_CLAIM` keeps the first, for the pace and the via marks).
+  `bulkNoteHtml` draws the card in both views: number, title, a "bulk" chip,
+  the claim in words, evidence links, the spans with their line counts and a
+  `bulk` control. A later leg says which passage it continues, and only the
+  first leg carries `id="passage-<id>"`. `bulkRowsHtml` folds covered rows
+  to "N lines covered by the claim · show", dims covered rows kept as
+  context, and marks lines to read `to-read`. Every bulk verdict, `r`
+  included, is recorded as kind `bulk`.
+- **Fixture deck.** A third chapter, `bulk`, holds one passage of each
+  kind: a plan with a decision log (its review read as a supporting passage
+  in `disk`), an API snapshot checked by CI, a fixture loaded by a new test
+  at the end of `tests/store.rs`, and a block moved from `src/clock.rs` to
+  `src/time.rs`. The deck gains `commits.json`, `ci.json` and
+  `decision-log.json`, and `d-port` adopts `D1`. It builds with 0 warnings
+  and one note (`d-retire` is not in the log).
+- **Smoke.** `REGIONS_PROBE` (`regions`) checks every bulk passage draws a
+  card with a `bulk` control, and an evidence link for record, move and
+  fixture claims. It confirms a passage that both covers and leaves lines,
+  then checks the record is kind `bulk` with `claimed` equal to `covers`,
+  and that All files folds the covered rows. Unfolded, those rows must show
+  read and the rest unread, and marking a to-read row must read it.
+  `PLACEMENT_PROBE` and `FILES_PLAN_PROBE` read bulk passages leg by leg.
+  Smoke reports `"ok": true` on the fixture, the decision-log deck copy, a
+  #258 copy with path `reads` (`pace` holding) and the #258 records copy.
+- **Manual.** Confirming the #258 plan and marking its 439 lines takes the
+  file from 2,019 to 2,458 of 2,458 read; `ReviewCoverage` checked the
+  count, and the probe checked the page. The card reads "Approved in
+  `…-review-1.md`: 2,019 lines as reviewed, 439 lines changed since the
+  review left to read". Whether that card, with dimmed covered rows and
+  amber to-read edges, shows a reader in five seconds what to read is the
+  user's call. The screenshot is
+  `/private/tmp/claude-501/s/585452356443/scratchpad/p5run/tour-records2.png`.
+- **Not done.** The card gives no review date, since the build passes none
+  to the page. `passages.py` and its use of `moves` stay in phase 6.
 
 ---
 
