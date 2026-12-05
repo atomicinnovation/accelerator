@@ -101,6 +101,64 @@ test('the profiler says how to call it when it is not given both files', () => {
   assert.match(run.stderr, /usage: profile_review\.js/);
 });
 
+const SECOND = 1000;
+const span = (route, item, startMinutes, seconds) => ({ route, item, from: at(startMinutes), activeMs: seconds * SECOND });
+const VISIT = { visit: 'v1', head: 'h'.repeat(40), spans: [
+  span('files', 'file:src/b.rs', 40, 30),
+  span('tour-c1', 'stop:s1', 5, 300),
+  span('tour-c1', 'stop:s9', 15, 120),
+  span('decisions', 'design:d2', 20, 45),
+  span('map', null, 25, 600),
+  span('decisions', 'peek:term:Ledger', 21, 10),
+] };
+const ACTIVITY_EXPORTED = [{ id: 'v1', data: VISIT }];
+
+test('with activity, the profile adds dwell by view and the items opened but not marked', () => {
+  const [content, records, activity] = written({ 'content.json': CONTENT, 'records.json': RECORDS, 'activity.json': ACTIVITY_EXPORTED });
+
+  const markdown = profiled(content, records, '--activity', activity);
+  const report = JSON.parse(profiled(content, records, '--activity', activity, '--json').stdout);
+
+  assert.equal(markdown.status, 0, markdown.stderr);
+  assert.match(markdown.stdout, /## Active time from activity/);
+  assert.match(markdown.stdout, /## Dwell by view\n[\s\S]*\| map \| 10 min \|/);
+  assert.match(markdown.stdout, /## Opened but not marked\n[\s\S]*\| stop:s9 \| 2 min \|/);
+  assert.equal(report.activity.activeMs, 1105 * SECOND);
+  assert.deepEqual(report.activity.byRoute, { files: 30000, 'tour-c1': 420000, decisions: 55000, map: 600000 });
+  assert.deepEqual(report.activity.openedNotMarked.map(each => each.item), ['stop:s9', 'design:d2']);
+});
+
+test('activity in the db export shape and in the browser’s shape read the same', () => {
+  const [content, records, exportedFile, keptFile] = written({
+    'content.json': CONTENT, 'records.json': RECORDS, 'exported.json': ACTIVITY_EXPORTED, 'kept.json': [VISIT],
+  });
+
+  const fromStore = profiled(content, records, '--activity', exportedFile, '--json');
+  const fromBrowser = profiled(content, records, '--activity', keptFile, '--json');
+
+  assert.equal(fromStore.status, 0, fromStore.stderr);
+  assert.equal(fromBrowser.stdout, fromStore.stdout);
+});
+
+test('records copied from the page with their activity give the same profile as the two files apart', () => {
+  const [content, copied, records, activity] = written({
+    'content.json': CONTENT, 'copied.json': { reviews: RECORDS, activity: ACTIVITY_EXPORTED },
+    'records.json': RECORDS, 'activity.json': ACTIVITY_EXPORTED,
+  });
+
+  const together = profiled(content, copied, '--json');
+  const apart = profiled(content, records, '--activity', activity, '--json');
+
+  assert.equal(together.status, 0, together.stderr);
+  assert.equal(together.stdout, apart.stdout);
+});
+
+test('a profile without activity says nothing of it', () => {
+  const run = profiled(...written({ 'content.json': CONTENT, 'records.json': { reviews: RECORDS, activity: [] } }), '--json');
+
+  assert.equal(JSON.parse(run.stdout).activity, undefined);
+});
+
 test('the #250 baseline profile is what the profiler makes of the #250 records', () => {
   const inputs = [path.join(BASELINE, 'content.json'), path.join(BASELINE, 'reviews.json')];
 
