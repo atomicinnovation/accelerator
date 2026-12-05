@@ -163,7 +163,8 @@ log" when there is none}. Adopt each as one of your chapter's decisions,
 with `logged` and `logCheck`, and name any decision you declare without
 `logged` in your final message.
 
-**Every prior finding**, in your area or not: {each id, title and location}.
+**Every prior finding**, in your area or not: {each id, title and location;
+each cluster once, as "R1-07 (also R1-20)"}.
 Raise what you find yourself in `observations` (contract, chapter schema),
 ids `P-<chapter>-NN`, including any unknown why as a `question`. Before you
 raise one, check it against this list and against your finding checks: a
@@ -172,6 +173,9 @@ finding's `findingChecks` note; something that adds to a prior finding is
 an observation with `extends` naming it; and one at the same lines as a
 prior finding but about something else names it in `distinctFrom`. The
 build warns about two findings at overlapping lines that are not linked.
+When two prior findings in your area say the same thing and are not listed
+together, give the later one a finding check with only `id` and
+`duplicateOf`.
 
 **Figures**: follow the contract's Figures section, including what makes a
 figure worth its space. Choose each figure by the question it answers, from

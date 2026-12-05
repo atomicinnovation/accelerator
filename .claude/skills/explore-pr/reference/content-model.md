@@ -379,6 +379,8 @@ Every citation must open something. `scripts/build.py` warns about:
 - two findings, at least one of them an observation, that cite overlapping
   lines of one file without being linked by `sameAs`, `extends` or
   `distinctFrom`;
+- a `duplicateOf` that names anything but a prior finding, or a chain of
+  them that comes back on itself: those findings are left apart;
 - a bulk passage's claim that does not hold, as "Bulk regions" sets out: a
   review that is not a changed file, does not approve, is not complete or
   targets another record; a CI check that did not pass; a test not found,
@@ -388,7 +390,10 @@ Every citation must open something. `scripts/build.py` warns about:
 **One findings set.** The page shows the prior findings, the reading passes'
 observations and the design pass's as one set in **Findings**, each with its
 source. A `sameAs` group is shown once, as the first in tour order, with the
-chapters that also raised it, and the others' ids still lead to it. An
+chapters that also raised it, and the others' ids still lead to it. A
+cluster of prior findings is one card too, led by its first, with every
+member's lenses and place; a verdict on any member before the merge carries
+to it, and one that disagrees stays in sight. An
 observation id may be cited wherever a finding id may: a passage's `findings`,
 a risk's `refs`, a ledger row's `findings`. A chapter's old `ownNotes` are
 still read, each as a finding `N-<chapter>-<n>`, with a note that
@@ -709,7 +714,8 @@ with no `reads`. Leave out `time`: the page works it out.
     "id": "R1-06", "verdict": "confirmed|partly|disputed|unverified",
     "note": "md, ≤ 3 sentences: what the code shows",
     "triage": "block|fix-now|follow-up|drop", // a recommendation; the reviewer decides
-    "level": "design|implementation"          // design: shape, boundaries, dependencies, decisions
+    "level": "design|implementation",         // design: shape, boundaries, dependencies, decisions
+    "duplicateOf": "R1-07"                    // optional: this prior finding says what that one says; it then needs no verdict of its own
   }],
   "observations": [{                         // what this pass found that no prior finding says
     "id": "P-claims-01",                      // P-<chapter>-NN; the design pass writes D-NN
@@ -947,8 +953,13 @@ can be mapped to the same shape:
 ```jsonc
 { "id": "R1-06", "severity": "critical|major|minor|suggestion", "lenses": ["safety"],
   "file": "path or null", "start": 138, "end": 138,
-  "kind": "inline|comment|general", "title": "…", "summary": "md", "body": "md or absent" }
+  "kind": "inline|comment|general", "title": "…", "summary": "md", "body": "md or absent",
+  "duplicateOf": "R1-03 or absent" }
 ```
+
+`parse_review.py` marks a finding that repeats another at the same lines, or
+in the same words, as a duplicate of the first. The page shows the cluster
+once.
 
 ## Smaller files
 
