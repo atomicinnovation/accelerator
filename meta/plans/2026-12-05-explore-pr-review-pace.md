@@ -1029,16 +1029,65 @@ keeping its four lines:
 
 #### Automated Verification
 
-- [ ] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests` passes, including `tests/test_paths.py` and `test_the_skill_stays_short_enough_to_load_whole`
-- [ ] `node --test .claude/skills/explore-pr/tests/*.test.js` passes
-- [ ] `uvx ruff format --check` and `uvx ruff check` on `.claude/skills/explore-pr` report nothing new
-- [ ] `python3 .claude/skills/explore-pr/scripts/build.py .accelerator/tmp/explore-pr-258` warns about every path's missing `reads` and leftover `time`. With `reads` added to a scratch copy of its `overview.json`, it exits 0.
-- [ ] The smoke check on that copy reports `"ok": true` with `report.pathTimes` passing
-- [ ] `mise run` exits 0
+- [x] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests` passes, including `tests/test_paths.py` and `test_the_skill_stays_short_enough_to_load_whole`
+- [x] `node --test .claude/skills/explore-pr/tests/*.test.js` passes
+- [x] `uvx ruff format --check` and `uvx ruff check` on `.claude/skills/explore-pr` report nothing new
+  — run as `uv run ruff`
+- [x] `python3 .claude/skills/explore-pr/scripts/build.py .accelerator/tmp/explore-pr-258` warns about every path's missing `reads` and leftover `time`. With `reads` added to a scratch copy of its `overview.json`, it exits 0.
+- [x] The smoke check on that copy reports `"ok": true` with `report.pathTimes` passing
+- [ ] `mise run` exits 0 — not run in this phase; the coordinator runs the
+  full default task once per plan (`mise run check` exits 0)
 
 #### Manual Verification
 
-- [ ] For #258's four paths, given `reads` that match their bodies, the times shown at planning rates are of the order the research found (the design path well under an hour; the line-level audit several hours), and they fall as a pace is measured
+- [x] For #258's four paths, given `reads` that match their bodies, the times shown at planning rates are of the order the research found (the design path well under an hour; the line-level audit several hours), and they fall as a pace is measured
+  — design 33 minutes, merge decision 3¾ hours, own the code 14¼ hours,
+  line-level audit 32¾ hours, against the model's 30 minutes, 1, 2 and
+  4–5 hours. The audit agrees with the research's ≈3 h 20 min of prose
+  and the attention map's 25.7 h full pass at planning rates. With
+  Production Rust at 380 lines an hour, owning falls to 11¼ hours and the
+  audit to 27½; the smoke probe's 2,400 takes the audit to 17¼
+
+### Implementation notes
+
+- A reading kind is a function `(PathReading, PathReference) -> PathSize |
+  str` in `PATH_READS`; a chapter part is `(PathReading, chapter) ->
+  PathSize` in `CHAPTER_PARTS`. Each is a one-line registration, and a
+  string returned becomes the warning. Kinds read whole are registered
+  through `whole_only(size)`, which warns about an id given to them.
+- `code_read_in(chapter)` is the one place that turns a chapter's stops
+  into `CodeSpan`s. Whole-chapter sizing and `layer:<id>`'s "no chapter
+  covers" both use it, so plan 3 switches stops to passages there alone.
+- **Deviation:** `PathSize.lines` holds each line read
+  (`LineRead(layer, risk, path, side, number)`) and sums by union, so a
+  line that a stop, a ledger row and a design excerpt all show is counted
+  once. Without it, #258's ownership path counted 3,195 lines for 2,849.
+  `as_json` still gives `[{layer, risk, n}]`, sorted by layer and risk.
+- A part read beside its whole chapter (`chapter:a:figures` with
+  `chapter:a`) is counted as the whole; references are deduplicated by
+  their text first.
+- What each reference counts: the design is its summary, sign-off,
+  section headings, prose, the headlines its asides name, its figures,
+  the module map and its code excerpts' lines. A whole chapter is every
+  text field but ids, locations and vocabulary (`NOT_PROSE`, which also
+  leaves out figures, counted apart), its figures and its stops' lines.
+  `chapter:<id>:figures` is its title, one-liner, purpose and mechanism
+  and its own figures. `ledger` adds its rows' lines.
+- The build drops a leftover `time` from the page's content as it warns,
+  and gives no `size` to a path with no `reads`; the page then shows no
+  chip for it. A view is known by its file's stem or the id it registers.
+- `ReviewPace.pathTimeText` never says less than "about 1 minute", and
+  says "about 1 hour" from 59½ minutes.
+- The chips refresh through `refreshPathTimes`, called beside
+  `refreshYourPace` in `onStateChange`.
+- `PATH_TIMES_PROBE` marks 800 lines of one file in the layer where a
+  2,400-lines-an-hour pace saves the most, 200 every five minutes, and
+  checks the chip shows the new, shorter time.
+- The #258 scratch copy with `reads` is
+  `.accelerator/tmp/explore-pr-258-reads`. Its merge-decision path reads
+  all of `findings` (4,626 words), though its body triages a filtered
+  part.
+- The bare `mise run` was not run, by the coordinator's instruction.
 
 ---
 
