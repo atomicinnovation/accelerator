@@ -1461,7 +1461,8 @@ const ACTIVITY_PROBE = `(async () => {
     let passage = null;
     if (chapter) {
       await go('tour-' + chapter.id);
-      const shown = document.querySelector('#main [data-passage]');
+      const [shown] = [...document.querySelectorAll('#main [data-passage]')]
+        .sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height);
       if (shown) {
         shown.scrollIntoView({ block: 'start' });
         passage = 'passage:' + shown.dataset.passage;
@@ -1540,13 +1541,19 @@ const PACE_PROBE = `(async () => {
   const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
   if (typeof api.pace !== 'function') return { paceMissing: true };
   const fileOf = Object.fromEntries(api.content.files.map(f => [f.path, f]));
+  const linesOf = c => coverage.claimedLines(c, api.diff[c.path]).flatMap(span => {
+    const [side, range] = span.split(':'), [first, last = first] = range.split('-').map(Number);
+    return Array.from({ length: last - first + 1 }, (_, i) => side + ':' + (first + i));
+  });
   const passageClaims = coverage.readingClaimsIn(api.content)
-    .filter(c => c.by.target.startsWith('passage:') && fileOf[c.path] && api.diff[c.path] && c.end >= c.start && c.end - c.start < 400);
-  const overlaps = (a, b) => a.path === b.path && a.side === b.side && a.start <= b.end && b.start <= a.end;
+    .filter(c => c.by.target.startsWith('passage:') && fileOf[c.path] && api.diff[c.path])
+    .map(c => ({ ...c, lines: linesOf(c) }))
+    .filter(c => c.lines.length > 0 && c.lines.length < 400);
+  const overlaps = (a, b) => a.path === b.path && a.lines.some(line => b.lines.includes(line));
   const threeIn = layer => passageClaims.filter(c => fileOf[c.path].layer === layer)
-    .sort((a, b) => (b.end - b.start) - (a.end - a.start))
+    .sort((a, b) => b.lines.length - a.lines.length)
     .reduce((chosen, c) => (chosen.length < 3 && !chosen.some(other => overlaps(other, c)) ? [...chosen, c] : chosen), []);
-  const lineCount = claims => claims.reduce((n, c) => n + c.end - c.start + 1, 0);
+  const lineCount = claims => claims.reduce((n, c) => n + c.lines.length, 0);
   const layer = [...new Set(passageClaims.map(c => fileOf[c.path].layer))]
     .find(id => threeIn(id).length === 3 && lineCount(threeIn(id)) >= 120);
   if (!layer) return { skipped: 'no layer with three passages of at least 120 lines between them' };
@@ -1557,7 +1564,7 @@ const PACE_PROBE = `(async () => {
   const injected = [
     ...bulkFiles.map(f => ({ target: 'file:' + f.path, kind: 'file', status: 'ok', note: '',
       claimed: coverage.claimedLines({ path: f.path, whole: true }, api.diff[f.path]), updatedAt: minutesAgo(50) })),
-    ...passages.map((c, i) => ({ target: c.by.target, kind: 'passage', status: 'ok', note: '', where: c.path + ':' + c.start + '-' + c.end,
+    ...passages.map((c, i) => ({ target: c.by.target, kind: 'passage', status: 'ok', note: '', where: c.path + ':' + c.lines[0].split(':')[1],
       claimed: coverage.claimedLines(c, api.diff[c.path]), updatedAt: minutesAgo(40 - 20 * i) })),
   ];
   const snapshot = new Map(store.docs);
