@@ -150,6 +150,24 @@ def test_a_candidate_anchored_on_its_first_line_names_no_anchor_line(
     assert "anchorLine" not in candidate
 
 
+def test_a_long_line_is_anchored_on_the_start_of_it_alone(tmp_path, script):
+    record = '{"items": {"PP-100": "' + "0" * 200 + '"}}'
+    root = workspace(tmp_path, {"state.json": added(record)})
+
+    (candidate,) = read_candidates(candidates(script, root))
+
+    assert candidate["anchor"] == record[:60]
+
+
+def test_a_long_line_whose_start_is_shared_is_anchored_whole(tmp_path, script):
+    shared = "x" * 70
+    root = workspace(tmp_path, {"a.txt": added(shared + "one", shared + "two")})
+
+    first, _ = read_candidates(candidates(script, root, "--gap", "-1"))
+
+    assert first["anchor"] == shared + "one"
+
+
 def test_a_candidate_with_no_line_of_its_own_widens_to_the_nearest(
     tmp_path, script
 ):
