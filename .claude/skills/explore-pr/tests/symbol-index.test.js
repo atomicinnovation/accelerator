@@ -35,6 +35,15 @@ test('definitions are ranked by qualifier, then file, then directory', () => {
   assert.equal(unqualified[0].path, 'cli/a/src/use.rs');
 });
 
+test('a definition the use\'s side no longer holds ranks after one it does', () => {
+  const index = indexOf(
+    ['src/fetch.rs', 'src/ports.rs'],
+    [[0, 'old', 166, 171, 'function', 'new', 'Unavailable'], [1, 'new', 107, 110, 'function', 'new', 'Unavailable']],
+  );
+  const ranked = SymbolIndex.definitionsOf(index, 'new', { path: 'src/fetch.rs', side: 'new', qualifier: 'Unavailable' });
+  assert.deepEqual(ranked.map(d => [d.path, d.side]), [['src/ports.rs', 'new'], ['src/fetch.rs', 'old']]);
+});
+
 test('a name with more than five definitions shows the best five', () => {
   const files = Array.from({ length: 7 }, (_, n) => `src/m${n}.rs`);
   const index = indexOf(files, files.map((_, n) => [n, 'new', 1, 1, 'function', 'run', '']));
@@ -117,6 +126,25 @@ test('a parameter that shares a type\'s name is not linked inside its function',
   const out = SymbolIndex.linkIdentifiers(index, lines, 'src/show.js', 'new');
   assert.deepEqual(linked(out[2]), ['render']);
   assert.deepEqual(linked(out[0]), ['View']);
+});
+
+test('a parameter or closure called like a function is not linked to a function of its name', () => {
+  const index = indexOf(
+    ['src/a.rs'],
+    [[0, 'new', 1, 1, 'function', 'serve', ''], [0, 'new', 2, 6, 'function', 'served_when', ''], [0, 'new', 7, 7, 'function', 'f', '']],
+  );
+  const lines = [
+    'fn serve() {}',
+    'fn served_when(ready: &dyn Fn() -> bool, map: HashMap<K, V>,',
+    '    serve: &mut dyn FnMut(&Attempts) -> Served,',
+    ') -> Served {',
+    '    let f = move |x| x; f(serve(&attempts))',
+    '}',
+    'fn f() {}',
+  ];
+  const out = SymbolIndex.linkIdentifiers(index, lines, 'src/a.rs', 'new');
+  assert.deepEqual(linked(out[4]), []);
+  assert.deepEqual(linked(out[0]), ['serve']);
 });
 
 test('a lower-case name in value position is not linked to a type or function', () => {

@@ -124,8 +124,9 @@
     const pieces = [];
     let depth = 0, current = '';
     for (const char of text) {
+      const arrowHead = char === '>' && /[-=]$/.test(current);
       if ('([{<'.includes(char)) depth += 1;
-      if (')]}>'.includes(char)) depth -= 1;
+      if (')]}>'.includes(char) && !arrowHead) depth -= 1;
       if (char === ',' && depth === 0) { pieces.push(current); current = ''; } else current += char;
     }
     return [...pieces, current];
@@ -151,34 +152,42 @@
   const ALIAS = /\bas\s+([A-Za-z_]\w*)\s*:?\s*$/;
   const ASSIGNED = /^\s*([\w\s,*()[\]]+?)\s*(?::[^=]+)?(?::=|=(?![=>]))/;
   const ARROW_PARAMETERS = /=\s*(?:async\s+)?(\([^()]*\)|[A-Za-z_]\w*)\s*$/;
+  const CLOSURE_VALUE = /^\s*(?:move\s+)?\|/;
   function namesBoundIn(code, definition) {
     const block = code.slice(definition.line - 1, definition.end);
-    const names = new Set(parametersOf(block.join('\n'), definition.name));
-    const add = list => list.forEach(name => names.add(name));
+    const callables = new Set(parametersOf(block.join('\n'), definition.name)), values = new Set();
+    const add = (names, into) => names.forEach(name => into.add(name));
     for (const line of block) {
-      for (const found of line.matchAll(LET)) add(patternNames(cutAtType(found[1])));
-      for (const found of line.matchAll(CLOSURE)) splitTopLevel(found[1]).forEach(piece => add(patternNames(cutAtType(piece))));
-      for (const found of line.matchAll(LOOP)) add(patternNames(found[1]));
+      for (const found of line.matchAll(LET)) {
+        const initialiser = line.slice(found.index + found[0].length);
+        add(patternNames(cutAtType(found[1])), CLOSURE_VALUE.test(initialiser) ? callables : values);
+      }
+      for (const found of line.matchAll(CLOSURE)) splitTopLevel(found[1]).forEach(piece => add(patternNames(cutAtType(piece)), callables));
+      for (const found of line.matchAll(LOOP)) add(patternNames(found[1]), values);
       const alias = line.match(ALIAS);
-      if (alias) names.add(alias[1]);
+      if (alias) values.add(alias[1]);
       const assigned = line.match(ASSIGNED);
-      if (assigned) add(patternNames(assigned[1]));
+      if (assigned) add(patternNames(assigned[1]), values);
       const arrow = line.indexOf('=>');
       if (arrow < 0) continue;
       const before = line.slice(0, arrow), parameters = before.match(ARROW_PARAMETERS);
-      if (parameters) add(patternNames(parameters[1]));
-      else add(patternNames(before.split(/\sif\s/)[0], { lowerOnly: true }));
+      if (parameters) add(patternNames(parameters[1]), callables);
+      else add(patternNames(before.split(/\sif\s/)[0], { lowerOnly: true }), values);
     }
-    return names;
+    return { callables, values };
   }
   function bindingsOf(index, file, side, code) {
     const declared = (index.byFile.get(file) || {})[side] || [];
-    return declared.filter(d => BINDING_BLOCKS.has(d.kind)).map(d => ({ line: d.line, end: d.end, names: namesBoundIn(code, d) }));
+    return declared.filter(d => BINDING_BLOCKS.has(d.kind)).map(d => ({ line: d.line, end: d.end, ...namesBoundIn(code, d) }));
   }
   function boundAt(bindings, number) {
-    const names = new Set();
-    for (const binding of bindings) if (binding.line <= number && number <= binding.end) binding.names.forEach(name => names.add(name));
-    return names;
+    const bound = { callables: new Set(), values: new Set() };
+    for (const binding of bindings) {
+      if (binding.line > number || number > binding.end) continue;
+      binding.callables.forEach(name => bound.callables.add(name));
+      binding.values.forEach(name => bound.values.add(name));
+    }
+    return bound;
   }
 
   function shapeOf(name, before, after) {
@@ -206,7 +215,7 @@
       const start = found.index, end = start + name.length;
       const shape = shapeOf(name, code.slice(Math.max(0, start - 80), start), code.slice(end, end + 80));
       if (!definitions.some(definition => accepts(shape, definition.kind))) continue;
-      if (bound.has(name) && !shape.called && !shape.macro) continue;
+      if (bound.callables.has(name) || (bound.values.has(name) && !shape.called && !shape.macro)) continue;
       spans.push({ start, end, name, qualifier: shape.qualifier });
     }
     return spans;
@@ -266,6 +275,7 @@
     const shown = all.filter(d => d.side === side || !onTheUseSide.has(twinKey(d)));
     const rank = d => [
       from.qualifier && d.qualifier === from.qualifier ? 0 : 1,
+      d.side === side ? 0 : 1,
       d.path === from.path ? 0 : 1,
       -sharedDirectories(d.path, from.path || ''),
       d.changed ? 0 : 1,
