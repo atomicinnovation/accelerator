@@ -847,6 +847,10 @@ function currentRecords() {
   const records = [...Store.docs.values()];
   return TargetRenames.current(records, renamesOf(records));
 }
+function recordsAsGiven() {
+  const records = [...Store.docs.values()];
+  return TargetRenames.asGiven(records, renamesOf(records));
+}
 function carryOverRenames() {
   const records = [...Store.docs.values()];
   TargetRenames.pending(records, renamesOf(records)).forEach(copy => Store.put(copy.target, copy.kind,
@@ -1262,7 +1266,7 @@ function reviewPace() {
   if (paceMemo.at === at) return paceMemo.value;
   const recorded = recordedClaims();
   const shareReadOf = path => { const cov = coverageOf(path, recorded); return cov ? shareRead(cov) : 0; };
-  const profiled = ReviewPace.profile(ReviewPace.recordsOf([...Store.docs.values()]), { claimOf, layerOf: layerOfPath });
+  const profiled = ReviewPace.profile(ReviewPace.recordsOf(recordsAsGiven()), { claimOf, layerOf: layerOfPath });
   const pace = ReviewPace.paceByLayer(profiled);
   paceMemo = { at, value: {
     profiled, pace,

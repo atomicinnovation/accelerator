@@ -85,6 +85,33 @@ test('the profiler reads records kept in the browser as well as records exported
   assert.equal(fromBrowser.stdout, fromStore.stdout);
 });
 
+const RENAMED = { ...CONTENT, targetRenames: { 'stop:s1': 'passage:s1', 'stop:s2': 'passage:s2' } };
+
+test('the profiler reads a stop verdict and its passage copy as one verdict, given when the stop verdict was', () => {
+  const copied = exported([
+    ...RECORDS.map(entry => entry.data),
+    { target: 'passage:s1', kind: 'passage', status: 'ok', where: 'src/a.rs:1-100', claimed: ['new:1-100'], updatedAt: at(300) },
+  ]);
+
+  const before = JSON.parse(profiled(...written({ 'content.json': RENAMED, 'records.json': RECORDS }), '--json').stdout);
+  const after = JSON.parse(profiled(...written({ 'content.json': RENAMED, 'records.json': copied }), '--json').stdout);
+
+  assert.equal(after.records, 6);
+  assert.deepEqual(after.sittings, before.sittings);
+  assert.deepEqual(after.totals, before.totals);
+});
+
+test('the profiler reads an old export of stop verdicts through their passages', () => {
+  const claimless = exported(RECORDS.map(({ data: { where, ...data } }) => data));
+  const chapters = [{ id: 'c', passages: [
+    { id: 's1', file: 'src/a.rs', start: 1, end: 100 }, { id: 's2', file: 'src/a.rs', start: 101, end: 300 },
+  ] }];
+
+  const report = JSON.parse(profiled(...written({ 'content.json': { ...RENAMED, chapters }, 'records.json': claimless }), '--json').stdout);
+
+  assert.equal(report.byLayer.prod.read, 400);
+});
+
 test('the profiler refuses records it cannot read, naming the file', () => {
   const [content, records] = written({ 'content.json': CONTENT, 'records.json': 'not json' });
 
