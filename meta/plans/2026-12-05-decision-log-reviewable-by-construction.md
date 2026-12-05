@@ -1188,25 +1188,72 @@ status, its anchors and its lines in the plan".
 
 #### Automated Verification
 
-- [ ] The new and changed tests fail first, then pass:
+- [x] The new and changed tests fail first, then pass:
   `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests/test_decision_log.py .claude/skills/explore-pr/tests/test_build.py .claude/skills/explore-pr/tests/test_documents.py`
-- [ ] The whole skill suite passes:
+- [x] The whole skill suite passes:
   `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests`
   and `node --test .claude/skills/explore-pr/tests/*.test.js`
-- [ ] Formatting and lint pass: `uvx ruff format --check .claude/skills/explore-pr`
-  and `uvx ruff check .claude/skills/explore-pr`
-- [ ] `SKILL.md` is still 360 lines or fewer
+- [x] Formatting and lint pass: `uvx ruff format --check .claude/skills/explore-pr`
+  and `uvx ruff check .claude/skills/explore-pr` — run as `uv run ruff`,
+  the repository's pinned ruff (see phase 1's lint version gap)
+- [x] `SKILL.md` is still 360 lines or fewer
   (`test_the_skill_stays_short_enough_to_load_whole`)
-- [ ] `mise run` exits 0
+- [ ] `mise run` exits 0 — not run here: the coordinator runs the full
+  default task once per plan. `mise run check` exits 0.
 
 #### Manual Verification
 
-- [ ] On `.accelerator/tmp/explore-pr-258` (its plan has no log), running
+- [x] On `.accelerator/tmp/explore-pr-258` (its plan has no log), running
   `decision_log.py` on the plan prints "no decision log" and writes nothing.
   Rebuilding gives the same warnings as before the change.
-- [ ] On a copy of that workspace whose head plan has a hand-written
+- [x] On a copy of that workspace whose head plan has a hand-written
   three-entry log appended, the script writes the expected
   `data/decision-log.json`, and each entry's `span` opens on its heading.
+
+### Implementation notes
+
+- **Deviation: fences are matched by length, as CommonMark does.** The
+  sketched `FENCE` toggled on any line starting ```` ``` ````, so a
+  four-backtick fence quoting a three-backtick one, as this plan does,
+  flipped out of the fence and read the quoted `## Decision Log` as the
+  log. A fence now closes only on a bare run of its own character at least
+  as long as its opening. Pinned by
+  `test_a_log_heading_inside_a_fenced_block_is_not_the_log`, whose example
+  nests fences; run on this plan, the script finds no log.
+- **An entry's block ends at the next heading of level 1–3**, not only the
+  next `### D<n>:`, so a stray `### Notes` inside the log does not stretch
+  the previous entry's span.
+- **Field values:** single-valued fields (Decided in, Status, Why, Cost)
+  join nested or wrapped values with a space; `Supersedes` takes every
+  `D<n>` it names. An invalid `Status` is kept as written and noted, so
+  only `"active"` counts as active. `main` returns its exit status (0, or 2
+  for usage and an unreadable plan), and the summary line says "1 entry"
+  for one.
+- **Problem wording** (phase 3 relays these as notes): `D4: no Enforced
+  at`; `D5: Decided in "meeting" is neither plan nor implementation`;
+  `D6: names D9, which is not in the log`; `D3: 2 entries share this id`;
+  `D2: Enforced at "…" names no anchor`.
+- **Comment anchors** are read verbatim (`test_an_anchor_on_a_comment_line_is_read_as_written`);
+  the parser never assumes an anchor is code.
+- **Contract: phase 3's sentences held back.** "The decision log" in
+  `content-model.md` ships without its last paragraph (the build's
+  warnings and notes, and the verdict reading the entry's lines), and
+  without "the Readiness gate reads *no decision log*" and "the page marks
+  it". Phase 3 adds them with the checks, gate and chip they describe.
+- **`build.py` edits are keyed on decisions only:** one `assemble()` entry
+  after `"rechecks"`, three `TEXT_FIELDS` and one `VOCABULARY` entry after
+  `("decisions", "assessment")`. `model["decisionLog"]` holds the file as
+  written, `entries[].span` included, for plan 3's claim.
+- **Evals** are ids 11 and 12.
+- **Manual runs.** On the #258 copy the script printed "no decision log",
+  wrote nothing, and the build's warnings matched the pre-change
+  `build.py` exactly (0 warnings, the same 2 notes). On a copy with a
+  three-entry log (one superseded, one with two anchors and ` -- `), the
+  JSON matched by hand, each span opened on its heading and ended on its
+  `Pinned by` line, and every anchor sat on one line of its head file.
+- **Not run:** `test:unit:tasks`, since nothing under `skills/` or
+  `tests/unit/tasks/` changed; the bare `mise run`, left to the
+  coordinator.
 
 ---
 
