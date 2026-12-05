@@ -82,9 +82,10 @@ level:
 
 ## What a passage says
 
-Every passage is `essential` here, and these rules are for essential
-passages. The reviewer reads the code at a passage for themselves. The text
-beside it is there for what they cannot get from those lines:
+These rules are for `essential` passages; "The reading plan" below says
+what a lighter passage says. The reviewer reads the code at a passage for
+themselves. The text beside it is there for what they cannot get from those
+lines:
 
 - **`carries`**: the decisions, abstractions, invariants and risks this
   code is evidence for, by id. The page names each one above the passage and
@@ -128,6 +129,64 @@ no `checks`, a `focus` line outside the passage's range, and a passage that
 still has the `note` or `check` these fields replaced. It leaves a `note:`
 on a `why` that names four or more identifiers from its own lines: read
 that passage again with the deletion test.
+
+## The reading plan
+
+A chapter's `passages` are a reading plan: between them, the chapters'
+passages place every changed line of every changed file, each in exactly one
+passage, in the order the reviewer should read them. A passage has a
+**weight**, which says how much it needs to say:
+
+| Weight | Says | The build needs |
+|---|---|---|
+| `essential` | `title`, `carries`, `fit`, `why` and the rest of "What a passage says" | everything that section asks for |
+| `supporting` | a one-line `note`: what the lines show, by the deletion test; `carries` when it is evidence for something | the `note` |
+| `routine` | nothing: imports, `mod` lines, formatting | no `note` and no `carries`; one that has either should be `supporting` |
+| `bulk` | reserved for regions confirmed on a claim the build checks | for now, a `file` and lines, as any passage |
+
+A passage with no `weight` is `essential`. Give a passage the lightest weight
+that is honest: essential where a decision or invariant is enforced or a high
+risk lives, supporting by default.
+
+**Ownership.** A changed line is an added head line (`new:n`) or a removed
+base line (`old:o`). A removed line *sits before* the head line that follows
+it in the diff; one removed after the file's last head line sits before that
+last line. A passage on the head side owns the added lines in its
+`start`–`end` and every removed line that sits before one of those head
+lines, so a passage over a rewritten block owns both halves of it. A passage
+with `side: "old"` owns the removed lines in its base range, ahead of any
+head-side passage. Unchanged lines inside a passage are context: nothing
+owns them and nothing needs to read them. The build emits what each passage
+owns as `owns` (`["new:40-118", "old:52-60"]`), with its `number`
+(`<chapter>.<passage>`, in reading order), its `chapter`, and its `part`.
+
+**Placement.** Once any chapter declares `passages`, the build warns about
+every changed line in no passage, every line in two, and every changed file
+no passage names (a binary file, or one with no changed lines):
+
+```text
+placement: src/a.rs: new:12-30, old:4 in no passage
+placement: src/a.rs: new:40-44 owned by both engine-p3 and engine-p4
+placement: img/logo.png is named by no passage
+```
+
+A deck whose chapters hold only `stops` is not held to this. It gets one
+`note:` saying how many changed lines are in no passage; the tour leaves them
+to All files.
+
+**Order.** Chapters follow `explore.json`'s `chapters`, and passages their
+list order. A chapter reads in two parts: production, then the tests that pin
+it. A **test passage** is one whose file is in the `tests` layer, or one
+with `pins`. It names in `pins` what it holds in place: a declared
+invariant, decision, abstraction or risk, or `ac-<n>` for entry `n` of
+`criteria.json`. A routine test passage needs no `pins`. Test passages sit
+after the chapter's last production passage, except that one may sit
+straight after the passage that carries what it pins. A family of similar
+tests is one passage.
+
+**Streaming.** `explore.json`'s `pending` lists the chapters still being
+written. Placement warnings about the files `files*.json` assigns to a
+pending chapter are notes until it is written.
 
 ## Pictures first
 
@@ -197,8 +256,8 @@ the content, and leaves out what it cannot:
 - a collaborator given as an object has a `name`;
 - a field holds the kind of value shown here: text for an `id`, `file`,
   `where` or `anchor`, a whole number for a line, a list of ids for
-  `findings`, `refs`, `pinnedBy`, `carries` and `carriedBy`. A field of the wrong kind is reported
-  and ignored; `null` is read as absent;
+  `findings`, `refs`, `pinnedBy`, `carries`, `carriedBy` and `pins`. A
+  field of the wrong kind is reported and ignored; `null` is read as absent;
 - an article section has an `id`, a `heading` and a list of `blocks`; a
   block's `kind` is `prose`, `figure`, `code` or `aside`, and a code block
   has `file`, `start`, `end` and `anchor`. A malformed section or block is
@@ -207,9 +266,14 @@ the content, and leaves out what it cannot:
   outside its file, and an aside that names an id nothing declares; a prose
   block over 150 words is noted;
 - a field whose values this document lists with `|` between them holds one
-  of those values: `side`, `status`, `assessment`, `holds`, `level`,
-  `verdict`, `triage`, `risk`, `severity`, `state`, a check's `status`, and
-  every `tone`. An abstraction's `kind` is free text.
+  of those values: `side`, `weight`, `status`, `assessment`, `holds`,
+  `level`, `verdict`, `triage`, `risk`, `severity`, `state`, a check's
+  `status`, and every `tone`. An abstraction's `kind` is free text;
+- once any chapter declares `passages`, every changed line is in exactly
+  one passage and every changed file is named by one; a supporting passage
+  has a `note`, a routine one neither a `note` nor `carries`, and a test
+  passage that is not routine has `pins` naming what is declared, and sits
+  in its chapter's tests part. "The reading plan" sets these out.
 
 ## References the build checks
 
@@ -352,6 +416,7 @@ in the plan.
   },
   "findings": { "source": "review-1", "title": "Review-1, re-checked against the code" },
   "tour": { "lede": "One sentence on the arc of the chapters." },
+  "pending": ["engine"],                      // optional: chapters still being written; see The reading plan
   "views": ["prune-simulator.js"]             // optional order for views/*.js
 }
 ```
@@ -514,9 +579,9 @@ with no `reads`. Leave out `time`: the page works it out.
   }],
   "risks": [{ "id": "claims-r1",              // needed on a high risk, so a passage can carry it
     "level": "high|medium|low", "text": "md", "where": "path:line", "refs": ["R1-06"] }],
-  "passages": [{                              // the tour, in reading order; 6–12
+  "passages": [{                              // the reading plan, in order; see The reading plan
     "id": "claims-p1", "file": "path", "side": "new", "start": 120, "end": 160,
-    "weight": "essential",                    // optional; essential is the default
+    "weight": "essential",                    // essential|supporting|routine|bulk; essential is the default
     "anchor": "fn claim_version(",            // code copied from the anchor line; see Anchors
     "anchorLine": 124,                        // optional: the line it is on; defaults to start
     "title": "≤ 8 words",
@@ -535,6 +600,17 @@ with no `reads`. Leave out `time`: the page works it out.
                                               // optional: lines inside start–end, marked in the code
     "figure": { /* optional, one figure shown beside the code; see Figures */ },
     "findings": ["R1-06"]
+  }, {
+    "id": "claims-p2", "file": "path", "start": 3, "end": 9, "anchor": "pub mod claim;",
+    "weight": "supporting", "note": "md, one line: what these lines show"
+  }, {
+    "id": "claims-p3", "file": "path", "start": 1, "end": 6, "anchor": "use crate::claim::",
+    "weight": "routine"                       // no note, nothing carried
+  }, {
+    "id": "claims-p9", "file": "tests/claims.rs", "start": 40, "end": 118,
+    "anchor": "fn a_stale_claim_is_retaken(", "weight": "supporting",
+    "note": "Six cases; only the age differs.",
+    "pins": ["claims-i1", "ac-4"]             // what the test holds in place; needed on a test passage
   }],
   "tests": [{ "file": "path", "name": "test_fn", "line": 123, "proves": "≤ 20 words" }],
   "findingChecks": [{                         // every prior finding in this chapter's area
@@ -564,10 +640,10 @@ three abstractions, two decisions with their alternatives and costs, a figure on
 a passage, an anchor on every passage, and a level on each finding check. Each
 of its passages says what it carries, why its code is shaped as it is, what is
 at risk and how to check it, with the lines that matter marked, and none says
-what the code does. Passages should cover what a reviewer must read to own the
-chapter, not every hunk; ranges of 10–60 lines read best. A passage may sit on
-unchanged lines of a changed file when the change cannot be understood without
-them.
+what the code does. Essential passages cover what a reviewer must read to own
+the chapter; ranges of 10–60 lines read best, and the rest of the chapter's
+lines go to supporting and routine passages. A passage may sit on unchanged
+lines of a changed file when the change cannot be understood without them.
 
 A chapter written before passages holds a `stops` list instead. The build
 still reads it, as essential passages with the same ids (`<chapter>-s<n>`);
@@ -868,8 +944,9 @@ file, it keeps the same under `explore-pr:<repo>#<number>:activity`.
 ### Lines read
 
 Which changed lines the reviewer has read is derived from those records, never
-stored. A verdict of any kind on a passage claims its `start`–`end` on its
-`side`; on a ledger row, its `start`–`end`, or its `line` alone; on a file,
+stored. A verdict of any kind on a passage claims the lines it owns, removed
+lines included (content built before `owns` claims its `start`–`end` on its
+`side`); on a ledger row, its `start`–`end`, or its `line` alone; on a file,
 the whole file; on a commit, every line it changes; and a `lines` record, the
 lines it lists. A file's changed lines are its added head lines and removed
 base lines; context never needs reading. **All files** shows each file read in
