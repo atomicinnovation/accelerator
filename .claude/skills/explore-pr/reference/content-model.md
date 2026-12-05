@@ -142,7 +142,7 @@ passage, in the order the reviewer should read them. A passage has a
 | `essential` | `title`, `carries`, `fit`, `why` and the rest of "What a passage says" | everything that section asks for |
 | `supporting` | a one-line `note`: what the lines show, by the deletion test; `carries` when it is evidence for something | the `note` |
 | `routine` | nothing: imports, `mod` lines, formatting | no `note` and no `carries`; one that has either should be `supporting` |
-| `bulk` | reserved for regions confirmed on a claim the build checks | for now, a `file` and lines, as any passage |
+| `bulk` | a `title`, a one-line `note` and the `claim` it is confirmed on; see "Bulk regions" | a `claim` and `spans` in place of `file` and lines |
 
 A passage with no `weight` is `essential`. Give a passage the lightest weight
 that is honest: essential where a decision or invariant is enforced or a high
@@ -189,6 +189,58 @@ tests is one passage.
 **Streaming.** `explore.json`'s `pending` lists the chapters still being
 written. Placement warnings about the files `files*.json` assigns to a
 pending chapter are notes until it is written.
+
+## Bulk regions
+
+A **bulk passage** confirms lines on a claim the build checks, rather than
+asking for them to be read. It has one `claim` and a list of `spans`, each
+`{ "file", "side", "start", "end", "anchor" }`. A span with a range needs an
+`anchor`, as any passage; a span with only a `file` is the whole file. Two
+claims over one file are two bulk passages.
+
+```jsonc
+{ "id": "records-b1", "weight": "bulk",
+  "title": "The plan, as reviewed",
+  "note": "Approved in review 1; lines changed since are left to read.",
+  "claim": { "kind": "reviewed-record",
+             "review": "meta/reviews/plans/2026-11-21-…-review-1.md" },
+  "spans": [{ "file": "meta/plans/2026-11-21-….md" }] }
+```
+
+| `claim.kind` | Names | The build checks | It covers |
+|---|---|---|---|
+| `reviewed-record` | `review`: a changed file | the review's frontmatter `target` is `<type>:<id>` of each span file's frontmatter, its `status` is `complete` and its `verdict` `APPROVE`; `data/commits.json` is present | changed lines whose last commit comes no later, in the PR's commit order, than the last commit that changes the review. No date is compared |
+| `generated` | `generator`; `checkedBy`: `{ "ci": name }` or `{ "test": "path::name" }` | the CI check passed in `ci.json`, or the test is found and its file names the span file | every changed line |
+| `fixture` | `loadedBy`: one or more `path::name` | each test is found, and some test's file names each span file | every changed line |
+| `moved` | `from`: `path:start-end` in base lines; one ranged span, where it went | the two compared line by line, ignoring spacing; fewer than half matching is a warning | the lines that match, on both sides |
+| `decision-log` | nothing beyond `data/decision-log.json`; one span, the plan | the plan holds one `## Decision Log` line, each entry starts at its `### <id>:` heading inside it, and no two entries overlap | the changed lines of entries a decision adopts |
+
+**Ownership.** A line's owner is the highest of three levels that claims it.
+*Explicit*: a `side: "old"` passage's base lines, a `moved` claim's `from`
+lines and a `decision-log` claim's log section. *Ranged*: a head-side passage
+or ranged span. *Whole file*: a span without a range, over every changed
+line of its file nothing above owns. Two owners at one level are a
+placement warning. So on a plan file the `decision-log` passage owns the log
+section and the `reviewed-record` passage the rest, without overlap, and a
+read passage on the same file takes its lines from the whole-file span.
+
+**What is left to read.** The build emits `owns`, `covers` and `toRead` on a
+bulk passage, each keyed by path (`{ "meta/plans/….md": ["new:1-2019"] }`),
+and `toRead` is `owns` less `covers`. A claim the build cannot verify is a
+warning and covers nothing, so every line it owns is left to read. A bulk
+verdict reads only what its claim covers; lines left to read are read with
+line marks or a file verdict. A chapter of bulk passages alone needs no
+figure and no design items.
+
+**A logged decision's lines.** A decision whose `logged` names an entry gets
+`logLines`, the entry's changed lines in the plan; its verdict reads them as
+well.
+
+**How the tour shows it.** A bulk passage is drawn in each file it owns
+lines of. Its note gives its claim in words, links to the evidence, its
+spans with their line counts and a Confirmed / Question / Issue control. In
+the code, covered lines fold to "N lines covered by the claim · show", and
+lines left to read are drawn with an amber edge.
 
 ## Pictures first
 
@@ -300,7 +352,12 @@ Every citation must open something. `scripts/build.py` warns about:
   `observations`;
 - two findings, at least one of them an observation, that cite overlapping
   lines of one file without being linked by `sameAs`, `extends` or
-  `distinctFrom`.
+  `distinctFrom`;
+- a bulk passage's claim that does not hold, as "Bulk regions" sets out: a
+  review that is not a changed file, does not approve, is not complete or
+  targets another record; a CI check that did not pass; a test not found,
+  or whose file does not name what it vouches for; a move that mostly does
+  not match; a decision log whose entries moved or overlap.
 
 **One findings set.** The page shows the prior findings, the reading passes'
 observations and the design pass's as one set in **Findings**, each with its
@@ -951,7 +1008,8 @@ file, it keeps the same under `explore-pr:<repo>#<number>:activity`.
 Which changed lines the reviewer has read is derived from those records, never
 stored. A verdict of any kind on a passage claims the lines it owns, removed
 lines included (content built before `owns` claims its `start`–`end` on its
-`side`); on a ledger row, its `start`–`end`, or its `line` alone; on a file,
+`side`); on a bulk passage, the lines its claim covers, file by file; on a
+logged decision, its entry's lines in the plan; on a ledger row, its `start`–`end`, or its `line` alone; on a file,
 the whole file; on a commit, every line it changes; and a `lines` record, the
 lines it lists. A file's changed lines are its added head lines and removed
 base lines; context never needs reading. **All files** shows each file read in
