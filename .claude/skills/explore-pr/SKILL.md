@@ -248,15 +248,14 @@ While they run, keep working:
 
 ### 7. Build the custom views
 
-Build only the views the agreed depth and the user's answer call for: none
-at quick depth, at most one at standard. Follow
+Build only the views the agreed depth and the user's answer call for: none at
+quick depth, at most one at standard. Follow
 `{skill dir}/reference/custom-views.md`. Each view goes in
 `{workspace}/views/<name>.js` and registers itself with
 `ExplorePR.registerView`. For a model of the code's behaviour, keep the engine
 pure, test it in node against every scenario in its specification, and read
 the code before reconciling any disagreement: the specification can be wrong
-too. Use `{skill dir}/examples/prune-simulator.js` as a pattern, not a
-template.
+too. Use `{skill dir}/examples/prune-simulator.js` as a pattern, not a template.
 
 ### 8. Write the overview
 
