@@ -8,7 +8,7 @@ use frontend_dist::{
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let is_embed = std::env::var("CARGO_FEATURE_EMBED_DIST").is_ok();
     if is_embed {
-        let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap();
+        let manifest = std::env::var("CARGO_MANIFEST_DIR")?;
         let dist_dir = std::path::Path::new(&manifest).join(FRONTEND_DIST_REL);
         let dist_index = dist_dir.join("index.html");
         assert!(
