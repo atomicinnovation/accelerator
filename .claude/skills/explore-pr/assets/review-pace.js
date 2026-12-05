@@ -237,8 +237,18 @@
     };
   }
 
+  const QUARTERS = ['', '¼', '½', '¾'];
+
+  function pathTimeText(minutes) {
+    const whole = Math.max(1, Math.round(minutes));
+    if (whole < 60) return `about ${plural(whole, 'minute')}`;
+    const quarters = Math.round(minutes / 15);
+    const hours = Math.floor(quarters / 4);
+    return `about ${hours}${QUARTERS[quarters % 4]} ${quarters === 4 ? 'hour' : 'hours'}`;
+  }
+
   const ReviewPace = {
-    recordsOf, sittings, gestures, profile, paceByLayer, hoursLeft, pathMinutes, describe, duration,
+    recordsOf, sittings, gestures, profile, paceByLayer, hoursLeft, pathMinutes, pathTimeText, describe, duration,
     SITTING_GAP_MS, BULK_LINES_PER_HOUR, MIN_PACED_LINES, MIN_PACED_MINUTES,
     PROSE_WORDS_PER_MINUTE, SECONDS_PER_FIGURE, PLANNING_RATES, SENSITIVITY_CUTOFFS,
   };
