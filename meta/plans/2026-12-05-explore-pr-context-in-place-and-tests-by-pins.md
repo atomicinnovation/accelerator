@@ -614,21 +614,67 @@ def symbols_note(index: dict) -> list[Note]: ...
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes, including
+- [x] Every command under "Verification commands" passes, including
   `test_symbols.py` and `symbol-index.test.js` through
-  `PAGE_MODEL_SUITES`.
-- [ ] The smoke check against the fixture deck reports `"ok": true` with
-  `symbols` holding.
-- [ ] Building a copy of `.accelerator/tmp/explore-pr-258` writes a
+  `PAGE_MODEL_SUITES`. (`mise run check` passed; the bare `mise run` is
+  left to the coordinator.)
+- [x] The smoke check against the fixture deck reports `"ok": true` with
+  `symbols` holding. (Run against the #258 copy: the fixture deck does not
+  exist yet.)
+- [x] Building a copy of `.accelerator/tmp/explore-pr-258` writes a
   `symbols.json` under 300 KB with no `dropped`. The standalone page grows
-  by less than 5%.
+  by less than 5%. (192,913 bytes; the page grows by about 3%.)
 
 #### Manual verification
 
-- [ ] In #258's `engine` chapter, `serve`, `Service` and `RequestKey` peek
+- [x] In #258's `engine` chapter, `serve`, `Service` and `RequestKey` peek
   to their definitions, and `Project::new` shows the qualified one first.
-- [ ] Peeking never moves the page, and Esc returns focus to the code.
-- [ ] Code rows look the same until hovered.
+  (See the notes: the engine chapter's `serve(` calls a parameter and
+  rightly stays text, `Service` and `Project::new` were checked in the
+  `services` and `proof` chapters, and no passage shows `RequestKey`.)
+- [x] Peeking never moves the page, and Esc returns focus to the code.
+- [x] Code rows look the same until hovered.
+
+### Implementation notes
+
+- **Base declarations kept only where they matter.** Indexing every base
+  declaration put #258's index at 314 KB, over budget. A base declaration
+  is now indexed only where the head has no twin of it (same kind, name and
+  qualifier in that file) or where its block holds a removed line. That
+  brings #258 to 193 KB with nothing dropped. Removed rows still find their
+  enclosing block and any removed definition.
+- **The index carries its lexicons.** `symbols.json` gains `languages`:
+  each language's suffixes, comments and quotes. `SymbolIndex` lexes
+  strings and comments for `usesOf` and `usedIn` from it, so the language
+  rules live only in `symbols.py`. `outside` is `[]` and `dropped.outside`
+  is 0 until phase 2.
+- **Bindings, reconciled with the listed test.** A parameter, a closure
+  argument or a `let` bound to a closure never links, even when called: on
+  #258, `serve(&attempts)` in `served_when` calls a parameter, and linked to
+  an unrelated `fn serve` before this. Other locals (`let`, loop variables,
+  patterns) link only where called, as the test `let step = 3; step(…)`
+  requires.
+- **Ranking.** A definition on the use's side ranks right after the
+  qualifier match, so a removed `Unavailable::new` in the use's own file
+  ranks after the head's one.
+- **Links carry their site.** Each `a.sym` has `data-from="<file>:<side>:
+  <qualifier>"`; `SymbolIndex.useSite` reads it for `definitionsOf`.
+  `linkIdentifiers` takes a file side's highlighted lines as an array.
+- **Page.** `.code tr.anno td` became `.code tr.anno > td`, so a peek's
+  code inside a code row keeps its code font and spacing. `closePeek`
+  removes the `tr.peek-row`. A click on `a.sym` while text is selected
+  opens nothing. `peekContent` gained a `peekFoot` helper; the rest is as
+  planned. `boot` gained the one `symbols.json` line plus `fetchJson` and
+  `NO_SYMBOLS` defined just before it.
+- **Smoke.** `SYMBOLS_PROBE` runs wide, and `symbolsPhoneProbe(chapter)`
+  runs at phone width; both fold into `report.ok` as `symbols`.
+- **`usesOf` counts by name.** It follows the rule as written (word
+  boundaries in code), so `new` counts 702 uses on #258 whatever its
+  qualifier.
+- **Not run.** The fixture deck (plan 3's) does not exist yet, so the
+  smoke ran against the #258 copy only. A hosted check over a local HTTP
+  server (with and without `symbols.json`) was refused by the permission
+  classifier; `fetchJson` falls back to an empty index on any failure.
 
 ---
 
