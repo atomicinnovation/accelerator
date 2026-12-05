@@ -75,7 +75,10 @@
 // Given a short review of three stops and two files confirmed together, Where
 // you are shows a pace for the stops' layer and names the lines confirmed in
 // bulk, the time left agrees with the attention map and the Files meter, and
-// Your notes copies the records as JSON.
+// Your notes copies the records as JSON. What is opened is recorded, kept in
+// local storage when the page is opened as a file and written to the store's
+// activity collection only for its owner, and a refused activity write stops
+// recording without touching the banner or review saving.
 // A view with figures is captured at full height, in tiles 5,000 px tall when it
 // is taller (`design-1.png`, `design-2.png`, …). A DevTools call that gets no
 // reply within two minutes fails the check instead of hanging it.
@@ -1125,6 +1128,94 @@ const SAVING_PROBE = `(async () => {
   return { stillWritable, refusalAnnounced, laterWritesSaved, waitingAnnounced, retriedUntilSaved, waitingCleared, longIdFits };
 })()`;
 
+const ACTIVITY_PROBE = `(async () => {
+  const explorer = window.ExplorePR, activity = explorer.activity, store = explorer.api.store;
+  if (!activity || !window.ReviewActivity) return { activityMissing: true };
+  const settle = (ms = 400) => new Promise(r => setTimeout(r, ms));
+  const pastTheMinimum = () => settle(window.ReviewActivity.MIN_SPAN_MS + 700);
+  const refusal = code => Object.assign(new Error(code), { code });
+  const fakeDb = refused => {
+    const writes = {};
+    const collection = name => ({
+      doc: id => ({ set: async body => {
+        if (refused && name === 'activity') { (writes.refused = writes.refused || []).push(id); throw refusal(refused); }
+        (writes[name] = writes[name] || []).push({ id, body: JSON.parse(JSON.stringify(body)) });
+      } }),
+      limit: () => ({ get: async () => ({ docs: [] }) }),
+      get: async () => ({ docs: [] }),
+    });
+    return { writes, collection };
+  };
+  const person = owner => ({ isOwner: async () => owner });
+  const leave = async () => { window.dispatchEvent(new PageTransitionEvent('pagehide')); await settle(); };
+  const go = async route => { location.hash = route; await settle(700); };
+  const itemsWritten = db => (db.writes.activity || []).flatMap(write => write.body.spans.map(span => span.item));
+  const bannerNow = () => { const el = document.querySelector('#store-banner'); return el ? el.hidden + '|' + el.textContent : ''; };
+  const standalone = activity.mode === 'local';
+  try {
+    await go('map');
+    await pastTheMinimum();
+    await leave();
+    let kept = [];
+    try { kept = JSON.parse(localStorage.getItem(activity.key()) || '[]'); } catch (e) { kept = []; }
+    const keptLocally = standalone && kept.some(visit => (visit.spans || []).some(span => span.route === 'map'));
+
+    const owned = fakeDb();
+    await go('files');
+    await activity.start(owned, person(true));
+    const current = (document.querySelector('#nav-tree .nav-file[aria-current="true"]') || {}).dataset?.file;
+    const row = [...document.querySelectorAll('#nav-tree .nav-file[data-file]')].find(each => each.dataset.file !== current);
+    if (row) row.click();
+    await pastTheMinimum();
+    let peeked = null;
+    for (const route of ['design', ...explorer.api.content.chapters.map(c => 'tour-' + c.id)]) {
+      if (!explorer.routes().includes(route) && !route.startsWith('tour-')) continue;
+      await go(route);
+      const link = document.querySelector('#main a[data-peek^="decision:"]');
+      if (!link) continue;
+      link.click();
+      peeked = 'design:' + link.dataset.peek.slice('decision:'.length);
+      await pastTheMinimum();
+      break;
+    }
+    await leave();
+    const ownerWritten = itemsWritten(owned).length > 0;
+    const onlyActivity = !owned.writes.reviews;
+    const fileNoted = !!row && itemsWritten(owned).includes('file:' + row.dataset.file);
+    const peekNoted = peeked === null ? null : itemsWritten(owned).includes(peeked);
+
+    const viewed = fakeDb();
+    await activity.start(viewed, person(false));
+    await go('map');
+    await pastTheMinimum();
+    await leave();
+    const viewerWritesNothing = Object.keys(viewed.writes).length === 0;
+
+    const refusing = fakeDb('quota_exceeded');
+    await go('overview');
+    const bannerBefore = bannerNow();
+    await activity.start(refusing, person(true));
+    await pastTheMinimum();
+    await leave();
+    await go('map');
+    await pastTheMinimum();
+    await leave();
+    const refusalStops = (refusing.writes.refused || []).length === 1 && activity.mode === 'off';
+    await go('overview');
+    const bannerUnchanged = bannerNow() === bannerBefore;
+    const before = { mode: store.mode, db: store.db };
+    Object.assign(store, { mode: 'db', db: refusing });
+    store.put('notes:probe-activity', 'notes', { note: 'after a refused activity write' }, {}); await settle();
+    const reviewsStillSave = (refusing.writes.reviews || []).some(write => write.body.target === 'notes:probe-activity');
+    Object.assign(store, before);
+    store.docs.delete('notes:probe-activity'); store.pending.delete('notes:probe-activity');
+    return { standalone, keptLocally, ownerWritten, onlyActivity, fileNoted, peekNoted, viewerWritesNothing, refusalStops, bannerUnchanged, reviewsStillSave };
+  } finally {
+    await activity.start(null, null);
+    await go('overview');
+  }
+})()`;
+
 const MAP_PROBE = `(async () => {
   const api = window.ExplorePR.api;
   const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
@@ -1198,8 +1289,8 @@ const PACE_PROBE = `(async () => {
       mapAgrees = (document.querySelector('[data-hours-left]') || {}).textContent === hoursLeft.toFixed(1);
     }
     location.hash = 'notes'; await settle(700);
-    let copied = [];
-    try { copied = JSON.parse(document.getElementById('records-json').value); } catch (e) { copied = null; }
+    let copied = null;
+    try { copied = JSON.parse(document.getElementById('records-json').value).reviews; } catch (e) { copied = null; }
     const recordsCopied = Array.isArray(copied) && injected.every(record => copied.some(entry => entry.data && entry.data.target === record.target && entry.data.updatedAt === record.updatedAt));
     return { layer, paceShown, bulkNamed, timeLeftIsANumber, mapAgrees, meterNamesTimeLeft, recordsCopied };
   } finally {
@@ -1405,6 +1496,7 @@ async function main() {
     report.pace = await cdp.evaluate(PACE_PROBE);
     report.pathTimes = await cdp.evaluate(PATH_TIMES_PROBE);
     report.saving = await cdp.evaluate(SAVING_PROBE);
+    report.activity = await cdp.evaluate(ACTIVITY_PROBE);
     report.regiven = await cdp.evaluate(REGIVEN_PROBE);
     report.vanishedCommit = await cdp.evaluate(VANISHED_COMMIT_PROBE);
     report.rechecks = await cdp.evaluate(RECHECKS_PROBE);
@@ -1478,6 +1570,8 @@ async function main() {
   const regivenHolds = !!regiven.skipped || ['keyGivesAgain', 'buttonGivesAgain', 'buttonStillTakesBack', 'bulkGivesAgain'].every(check => regiven[check] === true);
   const saving = report.saving || {};
   const savingHolds = ['stillWritable', 'refusalAnnounced', 'laterWritesSaved', 'waitingAnnounced', 'retriedUntilSaved', 'waitingCleared', 'longIdFits'].every(check => saving[check] === true);
+  const activity = report.activity || {};
+  const activityHolds = ['standalone', 'keptLocally', 'ownerWritten', 'onlyActivity', 'fileNoted', 'viewerWritesNothing', 'refusalStops', 'bannerUnchanged', 'reviewsStillSave'].every(check => activity[check] === true) && activity.peekNoted !== false;
   const map = report.map || {};
   const mapHolds = !!map.skipped || !!(map.readTileShown && map.readRowShown && map.hoursFall && map.partTileShown);
   const pace = report.pace || {};
@@ -1505,7 +1599,7 @@ async function main() {
   const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode', 'needlessScrolls'].every(list => (layout[list] || ['not checked']).length === 0);
   const phone = report.phone || {};
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
-  report.ok = rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && mapHolds && paceHolds && pathTimesHold && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;
