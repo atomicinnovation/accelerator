@@ -65,9 +65,7 @@ def test_what_a_passage_carries_peeks_at_its_entry_in_reference():
 
 
 def passage_layout():
-    shell = SHELL.read_text()
-    start = shell.index("const passages = (ch.passages")
-    return shell[start : shell.index("const ba = ", start)]
+    return renderer("essentialNoteHtml")
 
 
 def test_a_passage_says_what_it_shows_before_anything_else():
@@ -101,35 +99,83 @@ def test_an_essential_passage_no_longer_narrates_its_code():
     assert "p.check ?" not in SHELL.read_text()
 
 
-def test_a_lighter_passage_is_drawn_compactly_in_the_chapter():
-    passage = passage_layout()
+def test_each_weight_has_its_own_margin_note():
+    note = renderer("marginNoteHtml")
 
-    assert "compactPassageHtml(" in passage
-    assert passage.index("compactPassageHtml(") < passage.index("p.fit")
+    for drawn in (
+        "essentialNoteHtml(",
+        "supportingNoteHtml(",
+        "routineNoteHtml(",
+    ):
+        assert drawn in note, drawn
+    assert "passageExtrasHtml(p)" in note
 
 
 def test_a_supporting_passage_shows_its_note_what_it_carries_and_a_control():
-    compact = renderer("compactPassageHtml")
+    note = renderer("supportingNoteHtml")
 
-    assert 'class="stop compact"' in compact
-    assert 'data-passage="${esc(p.id)}"' in compact
-    assert "md(p.note, true)" in compact
-    assert "passageStrip(p)" in compact
-    assert "ctl('passage:' + p.id, 'passage'" in compact
-    assert "{ compact: true }" in compact
-    assert "codeSlice(" in compact
+    assert "md(p.note, true)" in note
+    assert "passageStrip(p)" in note
+    assert "passageControl(p, { compact: true })" in note
 
 
 def test_a_routine_passage_shows_only_its_number_and_a_control():
-    compact = renderer("compactPassageHtml")
+    note = renderer("routineNoteHtml")
 
-    assert "Routine" in compact
-    assert "routine ? '' : passageStrip(p)" in compact
+    assert "passageStrip" not in note
+    assert "md(" not in note
+    assert "passageControl(p, { compact: true })" in note
+
+
+def test_a_run_of_routine_passages_shares_one_note_read_all_at_once():
+    run = renderer("routineRunHtml")
+
+    assert "routine passages" in run
+    assert "data-read-run=" in run
+    assert "Read all" in run
+
+
+def test_a_chapter_reads_its_passages_as_frames_tests_part_last():
+    layout = chapter_layout()
+    reading = renderer("readingHtml")
+
+    assert "readingHtml(ch)" in layout
+    assert "ReadingFrames.framesOf(" in reading
+    assert "ReadingFrames.testsPartFrom(" in reading
+    assert "Tests that pin it" in reading
+    assert "Tests that pin it" not in layout
+
+
+def test_a_frame_heads_its_file_then_draws_its_segments():
+    frame = renderer("frameHtml")
+
+    assert 'class="frame"' in frame
+    assert 'data-frame-file="${esc(frame.file)}"' in frame
+    assert "data-coverage-of=" in frame
+    assert "frameExtrasHtml(frame)" in frame
+    assert "data-pending-frame" in frame
+
+
+def test_a_segment_draws_its_rows_so_line_marks_work_unchanged():
+    segment = renderer("segmentRowsHtml")
+
+    assert "rowHtml(" in segment
+    assert "lineAttrs(path, r)" in segment
+
+
+def test_a_fold_unfolds_and_lines_read_elsewhere_name_their_passage():
+    gap = renderer("gapRowHtml")
+
+    assert "data-unfold=" in gap
+    assert "data-elsewhere=" in gap
+    assert "passageLink(" in gap
 
 
 def test_a_chapter_card_counts_its_passages_by_weight_and_the_lines_they_own():
     assert "weightTally(c)" in renderer("vTour")
-    assert "p.owns" in SHELL.read_text().split("const linesOf = ")[1][:200]
+    shell = SHELL.read_text()
+    assert "ownedLines(p)" in shell.split("const linesOf = ")[1][:200]
+    assert "p.owns" in shell.split("const ownedLines = ")[1][:200]
 
 
 def test_a_check_asks_a_question_and_says_what_a_problem_looks_like():
@@ -141,7 +187,8 @@ def test_a_check_asks_a_question_and_says_what_a_problem_looks_like():
 
 
 def test_a_passage_marks_the_lines_to_focus_on_in_its_code():
-    assert "focus: p.focus" in passage_layout()
+    assert "pointsByLine(p.focus)" in renderer("segmentHtml")
+    assert "focusRow(" in renderer("segmentRowsHtml")
     slice_of_code = renderer("codeSlice")
 
     assert "focusRow(" in slice_of_code
@@ -154,11 +201,12 @@ def test_a_decision_and_an_abstraction_list_the_passages_that_show_them():
 
 
 def test_a_passage_is_marked_as_one_for_what_observes_the_tour():
-    passage = passage_layout()
+    segment = renderer("segmentHtml")
 
-    assert '<div class="stop" id="passage-${esc(p.id)}"' in passage
-    assert 'data-passage="${esc(p.id)}"' in passage
-    assert "ctl('passage:' + p.id, 'passage'" in passage
+    assert '<div class="segment" id="passage-${esc(p.id)}"' in segment
+    assert 'data-passage="${esc(p.id)}"' in segment
+    assert '<div class="margin-note">' in renderer("marginNoteHtml")
+    assert "ctl('passage:' + p.id, 'passage'" in renderer("passageControl")
 
 
 def test_an_old_address_of_a_stop_lands_on_its_passage():
@@ -388,11 +436,11 @@ def test_views_use_the_width_of_the_screen_and_prose_keeps_a_readable_measure():
 
 
 def test_a_passage_with_a_wide_figure_shows_it_across_the_row_above_its_code():
-    passage = passage_layout()
+    segment = renderer("segmentHtml")
 
-    assert "spansTheRow(p.figure)" in passage
-    assert '<div class="stop-figure">' in passage
-    assert passage.index('class="stop-figure"') < passage.index("codeSlice(")
+    assert "spansTheRow(p.figure)" in renderer("wideFigureHtml")
+    assert '<div class="stop-figure">' in renderer("wideFigureHtml")
+    assert segment.index("wideFigureHtml(p)") < segment.index('class="code')
     shell = SHELL.read_text()
     assert ".stop-figure, .stop-head { grid-column: 1 / -1; }" in shell
 

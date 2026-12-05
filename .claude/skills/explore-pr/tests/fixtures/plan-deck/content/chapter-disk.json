@@ -31,12 +31,48 @@
   ],
   "passages": [
     {
+      "id": "disk-p4",
+      "file": "src/lib.rs",
+      "start": 7,
+      "end": 7,
+      "anchor": "mod disk;",
+      "weight": "routine"
+    },
+    {
+      "id": "disk-p5",
+      "file": "src/lib.rs",
+      "start": 9,
+      "end": 9,
+      "anchor": "mod recorder;",
+      "weight": "routine"
+    },
+    {
+      "id": "disk-p6",
+      "file": "src/lib.rs",
+      "start": 12,
+      "end": 13,
+      "anchor": "pub use disk::Disk;",
+      "weight": "routine"
+    },
+    {
       "id": "disk-p1",
       "file": "src/store.rs",
       "start": 1,
       "end": 2,
       "anchor": "use crate::disk::Disk;",
       "weight": "routine"
+    },
+    {
+      "id": "disk-p3",
+      "file": "src/disk.rs",
+      "start": 1,
+      "end": 6,
+      "anchor": "use std::path::Path;",
+      "weight": "supporting",
+      "note": "The port: a write and a sync, nothing more.",
+      "carries": [
+        "a-disk"
+      ]
     },
     {
       "id": "disk-p2",
@@ -52,18 +88,6 @@
       ],
       "fit": "The one writer, and so the one place the port is used.",
       "why": "A sync after each write is what makes a crash lose at most one record."
-    },
-    {
-      "id": "disk-p3",
-      "file": "src/disk.rs",
-      "start": 1,
-      "end": 6,
-      "anchor": "use std::path::Path;",
-      "weight": "supporting",
-      "note": "The port: a write and a sync, nothing more.",
-      "carries": [
-        "a-disk"
-      ]
     },
     {
       "id": "disk-t1",

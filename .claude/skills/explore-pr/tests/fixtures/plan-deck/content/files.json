@@ -1,5 +1,11 @@
 [
   {
+    "path": "src/lib.rs",
+    "chapter": "disk",
+    "risk": "skim",
+    "summary": "Declares the `disk` and `recorder` modules and re-exports the port."
+  },
+  {
     "path": "src/store.rs",
     "chapter": "disk",
     "risk": "medium",
