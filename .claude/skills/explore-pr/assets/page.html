@@ -2191,7 +2191,7 @@ function measureStopNotes() {
 }
 const passageTarget = element => (element.dataset.passage ? 'passage:' + element.dataset.passage : 'stop:' + element.id.slice('stop-'.length));
 const PassageWatch = {
-  observer: null, shown: new Map(), leader: null, timer: null,
+  observer: null, shown: new Map(), leader: null,
   watch() {
     this.stop();
     const passages = $$('#main [data-passage]');
@@ -2202,20 +2202,14 @@ const PassageWatch = {
   },
   stop() {
     if (this.observer) this.observer.disconnect();
-    clearTimeout(this.timer);
-    Object.assign(this, { observer: null, shown: new Map(), leader: null, timer: null });
+    Object.assign(this, { observer: null, shown: new Map(), leader: null });
   },
   seen(entries) {
     entries.forEach(entry => this.shown.set(entry.target, entry.isIntersecting ? entry.intersectionRect.height : 0));
     const [leader] = [...this.shown].filter(([, height]) => height > 0).sort((a, b) => b[1] - a[1])[0] || [null];
     if (leader === this.leader) return;
     this.leader = leader;
-    clearTimeout(this.timer);
-    if (!leader) return;
-    const route = 'tour-' + currentSub;
-    this.timer = setTimeout(() => {
-      if (leader.isConnected && leader === this.leader) Activity.opened({ route, item: passageTarget(leader) });
-    }, ReviewActivity.MIN_SPAN_MS);
+    Activity.opened({ route: 'tour-' + currentSub, item: leader ? passageTarget(leader) : 'chapter:' + currentSub });
   },
 };
 after.tour = () => { if (D) fillPendingSlices(); measureStopNotes(); if (currentSub) PassageWatch.watch(); };
