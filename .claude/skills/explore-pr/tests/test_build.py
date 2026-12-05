@@ -194,6 +194,73 @@ def test_an_unknown_finding_reference_is_reported(tmp_path, script):
     assert any("R1-07" in w for w in warnings)
 
 
+DECISION_LOG = {
+    "plan": "meta/plans/p.md",
+    "inPullRequest": False,
+    "entries": [{"id": "D1", "decision": "d", "status": "active"}],
+    "problems": [],
+}
+
+
+def chapter_deciding(**decision):
+    return {
+        "id": "first",
+        "title": "First",
+        "decisions": [{"id": "d-one", "decision": "d", **decision}],
+    }
+
+
+def test_the_decision_log_reaches_the_page_model_when_the_plan_keeps_one(
+    tmp_path, script
+):
+    build = script("build")
+    root = workspace(tmp_path)
+    (root / "data/decision-log.json").write_text(json.dumps(DECISION_LOG))
+
+    content, _ = build.assemble(root)
+
+    assert content["decisionLog"] == DECISION_LOG
+
+
+def test_a_workspace_without_a_decision_log_has_none_and_no_warning(
+    tmp_path, script
+):
+    build = script("build")
+
+    content, warnings = build.assemble(workspace(tmp_path))
+
+    assert content["decisionLog"] is None
+    assert not any("decision log" in w.lower() for w in warnings)
+
+
+def test_a_decisions_log_check_is_one_of_its_four_words(tmp_path, script):
+    build = script("build")
+    chapter = chapter_deciding(logged="D1", logCheck="maybe")
+
+    _, warnings = build.assemble(workspace(tmp_path, chapters=[chapter]))
+
+    assert any(
+        'decisions[d-one]: logCheck "maybe" is not one of holds, drifted, '
+        "not-enforced, not-found" in w
+        for w in warnings
+    )
+
+
+def test_logged_must_be_text(tmp_path, script):
+    build = script("build")
+    chapter = chapter_deciding(logged=3, logCheck="holds", logNote="n")
+
+    content, warnings = build.assemble(workspace(tmp_path, chapters=[chapter]))
+
+    (decision,) = content["chapters"][0]["decisions"]
+    assert "logged" not in decision
+    assert decision["logNote"] == "n"
+    assert (
+        "chapter first: decisions[d-one]: logged must be text; ignored"
+        in warnings
+    )
+
+
 def test_the_standalone_page_inlines_libraries_data_and_views(script):
     build = script("build")
 
