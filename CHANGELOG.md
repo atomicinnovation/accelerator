@@ -721,6 +721,14 @@
   `relates_to`. As with `ask`, the commands it runs after a reply ask for
   permission, and a headless session denies them; the same four allow rules
   avoid that.
+- **implement-plan keeps a decision log and commits by concept.** It appends
+  a `## Decision Log` to the plan it implements, with an entry for every
+  choice a reasonable engineer could have made differently: the
+  alternatives, why, what it costs and an anchor where the code enforces it.
+  Entries are append-only; a changed decision supersedes the old entry. With
+  your consent, asked once, it commits each concept as its tests go green,
+  naming the decisions in a `Decisions:` trailer, and otherwise once per
+  phase. It never amends, squashes or rebases.
 
 ### Changed
 
