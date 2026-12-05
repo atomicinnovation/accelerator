@@ -4,9 +4,13 @@ The unit tests in `tests/unit/tasks/test_build.py` prove the byte scan spots
 the marker in planted bytes; these prove a release build carrying the feature
 does not compile, and that one forced past that with debug assertions still
 contains those bytes after `strip` and thin LTO.
+
+The release launcher built here is also the only one a test runs, so it is
+where the launcher's release stamp is checked.
 """
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -101,6 +105,27 @@ def test_a_default_release_binary_passes_the_loopback_guard(
     release_builds, binary
 ):
     _assert_no_test_loopback(release_builds["default"] / binary)
+
+
+def test_a_release_launcher_reports_its_commit_and_build_time(
+    release_builds,
+):
+    result = subprocess.run(
+        [release_builds["default"] / LAUNCHER.name, "version"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    fields = {
+        name: value.strip()
+        for name, _, value in (
+            line.partition(":") for line in result.stdout.splitlines()
+        )
+    }
+
+    assert re.fullmatch(r"[0-9a-f]{40}", fields["commit"]), result.stdout
+    assert fields["built"] == "VERGEN_IDEMPOTENT_OUTPUT", result.stdout
 
 
 _COMPILE_GUARD = "test-loopback must never be enabled in a release build"
