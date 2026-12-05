@@ -318,11 +318,10 @@ node {skill dir}/scripts/smoke.js {workspace}/explore-pr-{number}.html --shots {
 - **Hosted**: run `python3 {skill dir}/scripts/build.py {workspace} --hosted
   {workspace}/hosted`, then publish `{workspace}/hosted/index.html` with the
   Artifact tool, following its own rules, with `content.json`, `diff.json`
-  and, when it was written, `commits.json` as supporting files and the
-  capabilities
-  `{"db": {"rules": [{"path": "", "read": "view", "write": "owner"}]}, "user": {}}`.
-  Prove the store with one probe record (write, list, delete), and give the
-  link.
+  and, when written, `commits.json` as supporting files and the capabilities
+  `{"db": {"rules": [{"path": "", "read": "view", "write": "owner"},
+  {"path": "activity", "read": "owner", "write": "owner"}]}, "user": {}}`.
+  Prove the store with one probe record (write, list, delete); give the link.
 
 ## Reading notes back
 
@@ -336,6 +335,7 @@ Typical follow-ups: draft PR comments for design decisions questioned and for
 findings triaged *fix in PR* or *block*, propose an ADR or an amendment where
 a questioned decision is not recorded, start a respond-to-pr pass, or write
 follow-up work items for findings triaged *follow-up*.
+To see how the review went, run `scripts/profile_review.js` on those records.
 
 ## Re-running
 
