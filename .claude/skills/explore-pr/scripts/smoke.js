@@ -48,7 +48,9 @@
 // new verdict, not a note, moves the record to this head. A verdict recorded
 // on a stop, before stops became passages, is on its passage after a reload,
 // its head and claimed lines kept and counted once in the banner, and a stop's
-// address lands on its passage.
+// address lands on its passage. A passage that owns only removed lines takes a
+// verdict in the tour, records the lines it owns, and reads its removed rows in
+// All files.
 // Every diagram the
 // kit drew is put through the kit's own checks: text inside its box, no box
 // across another or across an arrow, tracing, and a linked box opening its link.
@@ -193,6 +195,34 @@ const COVERAGE_PROBE = `(async () => {
   return { passage: passage.id, passageReachesFiles, linesMarked, fileReachesPassages };
 })()`;
 
+const PLACEMENT_PROBE = `(async () => {
+  const api = window.ExplorePR.api;
+  const settle = () => new Promise(r => setTimeout(r, 500));
+  const ownsRemovalsAlone = p => (p.owns || []).length && p.owns.every(span => span.startsWith('old:'));
+  const chapter = api.content.chapters.find(c => (c.passages || []).some(ownsRemovalsAlone));
+  if (!chapter) return { skipped: 'no passage owns removed lines alone' };
+  const passage = chapter.passages.find(ownsRemovalsAlone), target = 'passage:' + passage.id;
+  location.hash = 'tour-' + chapter.id;
+  await settle();
+  const button = document.querySelector('.ctl[data-ctl="' + CSS.escape(target) + '"] button[data-v="ok"]');
+  if (!button) return { passage: passage.id, verdictGiven: false };
+  button.click();
+  await settle();
+  const record = api.store.get(target);
+  const verdictGiven = record.status === 'ok';
+  const claimsWhatItOwns = JSON.stringify(record.claimed) === JSON.stringify(passage.owns);
+  api.openFile(passage.file, null, 'new');
+  await settle();
+  const keys = passage.owns.flatMap(span => {
+    const [side, range] = span.split(':'), [first, last = first] = range.split('-').map(Number);
+    return Array.from({ length: last - first + 1 }, (_, k) => side + ':' + (first + k));
+  });
+  const rows = keys.map(key => document.querySelector('#file-code tr[data-lk="' + key + '"]'));
+  const removedRowsRead = rows.every(row => row && row.classList.contains('read'));
+  api.store.put(target, 'passage', { status: '' }, {});
+  return { passage: passage.id, verdictGiven, claimsWhatItOwns, removedRowsRead };
+})()`;
+
 const COMMITS_PROBE = `(async () => {
   const api = window.ExplorePR.api;
   const settle = () => new Promise(r => setTimeout(r, 600));
@@ -251,7 +281,7 @@ const REFERENCES_PROBE = `(async () => {
   holder.innerHTML = api.md('See \`' + passage.id + '\` in chapter \`' + last.id + '\`.', true);
   document.querySelector('#main .view').prepend(holder);
   const [toPassage, toChapter] = holder.querySelectorAll('a.ref');
-  const named = !!toPassage && !!toChapter && !holder.querySelector('code') && toPassage.textContent.includes(passage.title || passage.id) && toChapter.textContent === (last.title || last.id);
+  const named = !!toPassage && !!toChapter && !holder.querySelector('code') && toPassage.textContent.includes(passage.title || passage.number || passage.id) && toChapter.textContent === (last.title || last.id);
   if (!named) return { named, html: holder.innerHTML };
   toPassage.click(); await settle();
   const target = document.getElementById('passage-' + passage.id);
@@ -391,7 +421,7 @@ const passagesProbe = seed => `(async () => {
   const top = landing ? landing.getBoundingClientRect().top : null;
   const landsOnPassage = top !== null && top >= -2 && top < innerHeight;
   const announced = (document.querySelector('#store-banner').textContent.match(/(\\d+) verdicts? (?:was|were) recorded/) || [])[1];
-  const bannerCountsOnce = Number(announced) === seed.earlierVerdicts;
+  const bannerCountsOnce = window.ExplorePR.api.content.pr.head ? Number(announced) === seed.earlierVerdicts : null;
   ['stop:', 'passage:'].forEach(prefix => store.docs.delete(prefix + seed.passage));
   localStorage.setItem(store.key, JSON.stringify(Object.fromEntries(store.docs)));
   return { passage: seed.passage, verdictCarried, landsOnPassage, bannerCountsOnce, announced };
@@ -855,8 +885,9 @@ const NAVIGATOR_PROBE = `(async () => {
   const flattened = !document.querySelector('#nav-tree .nav-folder, #nav-tree .nav-group') && sizes.length === api.content.files.length && sizes.every((n, i) => !i || sizes[i - 1] >= n);
   const nav = document.querySelector('#nav-tree');
   const searchTop = document.querySelector('#fq').getBoundingClientRect().top;
+  const listScrolls = nav.scrollHeight > nav.clientHeight;
   nav.scrollTop = nav.scrollHeight;
-  const filtersPinned = nav.scrollTop > 0 && document.querySelector('#fq').getBoundingClientRect().top === searchTop;
+  const filtersPinned = listScrolls ? nav.scrollTop > 0 && document.querySelector('#fq').getBoundingClientRect().top === searchTop : null;
   nav.scrollTop = Math.min(200, nav.scrollHeight - nav.clientHeight);
   const kept = nav.scrollTop, frame = nav.getBoundingClientRect();
   const inView = fileRows().filter(row => { const at = row.getBoundingClientRect(); return at.top >= frame.top && at.bottom <= frame.bottom; });
@@ -1100,6 +1131,7 @@ const REGIVEN_PROBE = `(async () => {
   const settle = (ms = 400) => new Promise(r => setTimeout(r, ms));
   const press = key => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
   const EARLIER = 'e'.repeat(40);
+  if (!head) return { skipped: 'no head to give a verdict again at' };
   location.hash = 'files'; await settle();
   const choose = (pref, value) => { const select = document.querySelector('[data-nav-pref="' + pref + '"]'); select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); };
   choose('groupBy', 'none'); await settle();
@@ -1317,7 +1349,8 @@ const MAP_PROBE = `(async () => {
   api.store.put('file:' + file.path, 'file', { status: 'ok' }, {}); await settle();
   const readTileShown = !!tile() && tile().classList.contains('read') && tile().dataset.readShare === '100';
   const readRowShown = !!readCell() && readCell().textContent.includes('100%');
-  const hoursFall = hoursLeft() < hoursBefore;
+  const hoursAfter = hoursLeft();
+  const hoursFall = hoursBefore > 0 ? hoursAfter < hoursBefore : null;
   api.store.put('file:' + file.path, 'file', { status: '' }, {}); await settle();
   const changed = window.ReviewCoverage.changedLinesOf(api.diff[file.path]);
   const half = changed.slice(0, Math.floor(changed.length / 2)).map(line => line.side + ':' + line.line);
@@ -1325,7 +1358,7 @@ const MAP_PROBE = `(async () => {
   const share = Number(tile() && tile().dataset.readShare);
   const partTileShown = share > 0 && share < 100 && !tile().classList.contains('read');
   api.store.put('lines:' + file.path, 'lines', { lines: [], status: '' }, {}); await settle();
-  return { file: file.path, readTileShown, readRowShown, hoursFall, partTileShown };
+  return { file: file.path, readTileShown, readRowShown, hoursBefore, hoursAfter, hoursFall, partTileShown };
 })()`;
 
 const PACE_PROBE = `(async () => {
@@ -1570,6 +1603,7 @@ async function main() {
       }
     }
     report.coverage = await cdp.evaluate(COVERAGE_PROBE);
+    report.placement = await cdp.evaluate(PLACEMENT_PROBE);
     report.commits = await cdp.evaluate(COMMITS_PROBE);
     report.unfold = await cdp.evaluate(UNFOLD_PROBE);
     report.navigator = await cdp.evaluate(NAVIGATOR_PROBE);
@@ -1630,6 +1664,8 @@ async function main() {
   const missing = Object.entries(report.routes).filter(([, r]) => !r.heading || r.unresolvedSlices).map(([route]) => route);
   const coverage = report.coverage || {};
   const coverageHolds = !!coverage.skipped || (coverage.passageReachesFiles && coverage.linesMarked && coverage.fileReachesPassages);
+  const placement = report.placement || {};
+  const placementHolds = !!placement.skipped || !!(placement.verdictGiven && placement.claimsWhatItOwns && placement.removedRowsRead);
   const commits = report.commits || {};
   const commitsHold = !!commits.skipped || !!(commits.commitReachesFiles && commits.filesReachCommits && commits.linesMarkOneByOne && commits.linkAboveEachUnreadRun !== false && commits.nextUnreadKey);
   const unfold = report.unfold || {};
@@ -1647,7 +1683,7 @@ async function main() {
   const design = report.design || {};
   const designHolds = !!design.skipped || !!(design.sections && design.excerptsResolved && design.signOff && design.noCatalogue);
   const navigator = report.navigator || {};
-  const navigatorHolds = !!navigator.skipped || !!(navigator.treeDrawn && navigator.collapseHides && navigator.openingReveals && navigator.roleNarrows && navigator.controlsStay && navigator.excludes && navigator.totalsInPlace && navigator.pillsStay && navigator.flattened && navigator.filtersPinned && navigator.navigatorStays && navigator.paneBelowTopBar && navigator.widens && navigator.resets && navigator.riskEdges && navigator.picksAligned);
+  const navigatorHolds = !!navigator.skipped || !!(navigator.treeDrawn && navigator.collapseHides && navigator.openingReveals && navigator.roleNarrows && navigator.controlsStay && navigator.excludes && navigator.totalsInPlace && navigator.pillsStay && navigator.flattened && navigator.filtersPinned !== false && navigator.navigatorStays && navigator.paneBelowTopBar && navigator.widens && navigator.resets && navigator.riskEdges && navigator.picksAligned);
   const bulk = report.bulk || {};
   const bulkHolds = !!bulk.skipped || !!(bulk.barShown && bulk.issueKept && bulk.othersReviewed && bulk.folderRead && bulk.toastSays && bulk.selectionCleared && bulk.undone);
   const keys = report.keys || {};
@@ -1667,7 +1703,7 @@ async function main() {
   const activity = report.activity || {};
   const activityHolds = ['standalone', 'keptLocally', 'ownerWritten', 'onlyActivity', 'fileNoted', 'viewerWritesNothing', 'refusalStops', 'bannerUnchanged', 'reviewsStillSave'].every(check => activity[check] === true) && activity.peekNoted !== false && activity.passageNoted !== false;
   const map = report.map || {};
-  const mapHolds = !!map.skipped || !!(map.readTileShown && map.readRowShown && map.hoursFall && map.partTileShown);
+  const mapHolds = !!map.skipped || !!(map.readTileShown && map.readRowShown && map.hoursFall !== false && map.partTileShown);
   const pace = report.pace || {};
   const paceHolds = !!pace.skipped || !!(pace.paceShown && pace.bulkNamed && pace.timeLeftIsANumber && pace.mapAgrees !== false && pace.meterNamesTimeLeft && pace.recordsCopied);
   const pathTimes = report.pathTimes || {};
@@ -1692,12 +1728,12 @@ async function main() {
   const marks = report.marks || {};
   const marksHold = !!(marks.unfilled && !marks.unfilled.length && !marks.unmarked.length && !marks.offTheLine.length && marks.outstandingLinked && marks.railMarked);
   const passages = report.passages || {};
-  const passagesHold = !!passages.skipped || !!(passages.verdictCarried && passages.landsOnPassage && passages.bannerCountsOnce);
+  const passagesHold = !!passages.skipped || !!(passages.verdictCarried && passages.landsOnPassage && passages.bannerCountsOnce !== false);
   const layout = report.layout || {};
   const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode', 'needlessScrolls'].every(list => (layout[list] || ['not checked']).length === 0);
   const phone = report.phone || {};
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
-  report.ok = passagesHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = placementHolds && passagesHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;

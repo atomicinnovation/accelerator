@@ -1,0 +1,5 @@
+{
+  "recommendation": "approve",
+  "summary": "The port is used by the only writer, and its tests pin the order.",
+  "conditions": []
+}
