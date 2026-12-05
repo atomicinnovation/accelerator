@@ -87,7 +87,7 @@ test('uses are worked out once per definition', () => {
 });
 
 test('identifiers are linked outside tags, strings and comments only', () => {
-  const index = indexOf(['src/a.rs'], [[0, 'new', 1, 1, 'function', 'serve', ''], [0, 'new', 2, 2, 'type', 'Service', '']]);
+  const index = indexOf(['src/a.rs'], [[0, 'new', 11, 11, 'function', 'serve', ''], [0, 'new', 12, 12, 'type', 'Service', '']]);
   const html = '<span class="hljs-keyword">let</span> <span class="hljs-variable">s</span> = <span class="hljs-title class_">Service</span>::<span class="hljs-title function_ invoke__">serve</span>(<span class="hljs-string">&quot;serve(Service)&quot;</span>); <span class="hljs-comment">// serve(Service)</span>';
   const [out] = SymbolIndex.linkIdentifiers(index, [html], 'src/a.rs', 'new');
   assert.deepEqual(linked(out), ['Service', 'serve']);
@@ -123,10 +123,10 @@ test('a parameter that shares a type\'s name is not linked inside its function',
     ['src/show.js'],
     [[0, 'new', 1, 1, 'class', 'View', ''], [0, 'new', 2, 4, 'function', 'show', ''], [0, 'new', 5, 5, 'function', 'render', '']],
   );
-  const lines = ['class View {}', 'function show(View, { Other }) {', '  return View.render() && Other;', '}', 'function render() {}'];
+  const lines = ['class View {}', 'function show(View, { Other }) {', '  return View.render() && Other;', '}', 'function render() {}', 'new View();'];
   const out = SymbolIndex.linkIdentifiers(index, lines, 'src/show.js', 'new');
   assert.deepEqual(linked(out[2]), ['render']);
-  assert.deepEqual(linked(out[0]), ['View']);
+  assert.deepEqual(linked(out[5]), ['View']);
 });
 
 test('a parameter or closure called like a function is not linked to a function of its name', () => {
@@ -142,21 +142,22 @@ test('a parameter or closure called like a function is not linked to a function 
     '    let f = move |x| x; f(serve(&attempts))',
     '}',
     'fn f() {}',
+    'serve();',
   ];
   const out = SymbolIndex.linkIdentifiers(index, lines, 'src/a.rs', 'new');
   assert.deepEqual(linked(out[4]), []);
-  assert.deepEqual(linked(out[0]), ['serve']);
+  assert.deepEqual(linked(out[7]), ['serve']);
 });
 
 test('a lower-case name in value position is not linked to a type or function', () => {
   const index = indexOf(
     ['src/a.rs'],
     [
-      [0, 'new', 1, 1, 'function', 'paced', ''],
-      [0, 'new', 2, 2, 'type', 'Service', ''],
-      [0, 'new', 3, 3, 'macro', 'ensure', ''],
-      [0, 'new', 4, 4, 'function', 'new', 'Project'],
-      [0, 'new', 5, 5, 'module', 'engine', ''],
+      [0, 'new', 11, 11, 'function', 'paced', ''],
+      [0, 'new', 12, 12, 'type', 'Service', ''],
+      [0, 'new', 13, 13, 'macro', 'ensure', ''],
+      [0, 'new', 14, 14, 'function', 'new', 'Project'],
+      [0, 'new', 15, 15, 'module', 'engine', ''],
     ],
   );
   const lines = [
@@ -187,8 +188,8 @@ test('a call ranks functions and methods before modules, types and constants, ev
   const index = indexOf(
     ['tests/store.rs', 'src/lib.rs', 'src/store.rs'],
     [
-      [0, 'new', 1, 1, 'module', 'store', ''],
-      [0, 'new', 2, 2, 'constant', 'store', ''],
+      [0, 'new', 10, 10, 'module', 'store', ''],
+      [0, 'new', 11, 11, 'constant', 'store', ''],
       [1, 'new', 3, 3, 'type', 'store', ''],
       [2, 'new', 5, 9, 'function', 'store', ''],
     ],
@@ -201,8 +202,8 @@ test('a type-shaped use ranks types before functions and modules', () => {
   const index = indexOf(
     ['src/clock.rs', 'src/time/clock.rs'],
     [
-      [0, 'new', 1, 3, 'function', 'Clock', ''],
-      [0, 'new', 4, 4, 'module', 'Clock', ''],
+      [0, 'new', 10, 12, 'function', 'Clock', ''],
+      [0, 'new', 13, 13, 'module', 'Clock', ''],
       [1, 'new', 2, 8, 'type', 'Clock', ''],
     ],
   );
@@ -215,7 +216,7 @@ test('within a shape, the qualifier, file and directory still decide', () => {
     [
       [2, 'new', 1, 1, 'function', 'store', ''],
       [1, 'new', 1, 1, 'function', 'store', ''],
-      [0, 'new', 1, 1, 'module', 'store', ''],
+      [0, 'new', 10, 10, 'module', 'store', ''],
     ],
   );
   assert.equal(firstDefinitionAt(index, 'store();', 'src/a/use.rs').path, 'src/a/near.rs');
@@ -232,6 +233,26 @@ test('the names a set of changed lines uses come in order of first use', () => {
   };
   assert.deepEqual(SymbolIndex.usedIn(index, diff, 'src/a.rs', ['new:5', 'new:4']), ['serve', 'paced', 'Service']);
   assert.deepEqual(SymbolIndex.usedIn(index, diff, 'NOTES.md', ['new:1']), []);
+});
+
+test('a declaration\'s own name stays text, while the names it uses link', () => {
+  const index = indexOf(
+    ['src/store.rs'],
+    [
+      [0, 'new', 1, 1, 'function', 'store', ''],
+      [0, 'new', 2, 2, 'type', 'Store', ''],
+      [0, 'new', 3, 5, 'impl', 'Store', ''],
+      [0, 'new', 4, 4, 'function', 'walk', 'Store'],
+      [0, 'old', 1, 1, 'function', 'store', ''],
+    ],
+  );
+  const lines = ['fn store(path: &Path) -> Store { todo!() }', 'struct Store;', 'impl Store {', '    fn walk(&self) { walk(); }', '}'];
+  const out = SymbolIndex.linkIdentifiers(index, lines, 'src/store.rs', 'new');
+  assert.deepEqual(out.map(linked), [['Store'], [], ['Store'], ['walk'], []]);
+  assert.ok(out[3].startsWith('    fn walk(&self)'), out[3]);
+  assert.deepEqual(linked(SymbolIndex.linkIdentifiers(index, [lines[0]], 'src/store.rs', 'old')[0]), ['Store']);
+  const diff = { 'src/store.rs': whole(lines) };
+  assert.deepEqual(SymbolIndex.usedIn(index, diff, 'src/store.rs', ['new:2', 'new:1']), ['Store']);
 });
 
 test('uses of a method count its qualified calls, and method calls only where no other definition is nearer', () => {

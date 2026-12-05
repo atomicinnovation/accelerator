@@ -216,10 +216,16 @@
       || (shape.typed && TYPE_LIKE.has(kind))
       || shape.pathed;
   }
-  function linkableIn(index, code, bound) {
-    const spans = [];
+  function namesDeclaredOn(index, file, side, number) {
+    const declared = (index.byFile.get(file) || {})[side] || [];
+    return declared.filter(d => d.line === number && !ENCLOSING_ONLY.has(d.kind)).map(d => d.name);
+  }
+  function linkableIn(index, code, bound, declaredHere) {
+    const spans = [], unnamedDeclarations = [...declaredHere];
     for (const found of code.matchAll(IDENTIFIER)) {
       const name = found[0], definitions = index.definitions.get(name);
+      const declaration = unnamedDeclarations.indexOf(name);
+      if (declaration >= 0) { unnamedDeclarations.splice(declaration, 1); continue; }
       if (!definitions) continue;
       const start = found.index, end = start + name.length;
       const shape = shapeOf(name, code.slice(Math.max(0, start - 80), start), code.slice(end, end + 80));
@@ -256,7 +262,7 @@
     const number = index.fileNumber.get(file);
     return lines.map((html, i) => {
       let out = html;
-      for (const span of linkableIn(index, read[i].plain, boundAt(bindings, i + 1)).reverse()) {
+      for (const span of linkableIn(index, read[i].plain, boundAt(bindings, i + 1), namesDeclaredOn(index, file, side, i + 1)).reverse()) {
         const start = read[i].starts[span.start], end = read[i].ends[span.end - 1];
         if (out.slice(start, end).includes('<')) continue;
         out = `${out.slice(0, start)}<a class="sym" data-peek="symbol:${span.name}" data-from="${number}:${side}:${span.qualifier}:${span.shape}" tabindex="-1">${out.slice(start, end)}</a>${out.slice(end)}`;
@@ -362,7 +368,7 @@
       const [side, line] = key.split(':'), number = Number(line);
       const code = codeLines(index, diff, file, side);
       bindings[side] = bindings[side] || bindingsOf(index, file, side, code);
-      for (const span of linkableIn(index, code[number - 1] || '', boundAt(bindings[side], number))) {
+      for (const span of linkableIn(index, code[number - 1] || '', boundAt(bindings[side], number), namesDeclaredOn(index, file, side, number))) {
         if (!names.includes(span.name)) names.push(span.name);
       }
     }
