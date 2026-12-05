@@ -173,8 +173,53 @@ test('a qualified use names its qualifier, so its definition ranks first', () =>
   const [out] = SymbolIndex.linkIdentifiers(index, ['Project::new();'], 'src/a.rs', 'new');
   const from = out.match(/data-from="([^"]*)"/)[1];
   const site = SymbolIndex.useSite(index, from);
-  assert.deepEqual(site, { path: 'src/a.rs', side: 'new', qualifier: 'Project' });
+  assert.deepEqual(site, { path: 'src/a.rs', side: 'new', qualifier: 'Project', shape: 'call' });
   assert.equal(SymbolIndex.definitionsOf(index, 'new', site)[0].qualifier, 'Project');
+});
+
+const firstDefinitionAt = (index, html, file) => {
+  const [out] = SymbolIndex.linkIdentifiers(index, [html], file, 'new');
+  const [, name, from] = out.match(/data-peek="symbol:(\w+)" data-from="([^"]*)"/);
+  return SymbolIndex.definitionsOf(index, name, SymbolIndex.useSite(index, from))[0];
+};
+
+test('a call ranks functions and methods before modules, types and constants, even in its own file', () => {
+  const index = indexOf(
+    ['tests/store.rs', 'src/lib.rs', 'src/store.rs'],
+    [
+      [0, 'new', 1, 1, 'module', 'store', ''],
+      [0, 'new', 2, 2, 'constant', 'store', ''],
+      [1, 'new', 3, 3, 'type', 'store', ''],
+      [2, 'new', 5, 9, 'function', 'store', ''],
+    ],
+  );
+  const first = firstDefinitionAt(index, 'let s = store(&path);', 'tests/store.rs');
+  assert.deepEqual([first.kind, first.path], ['function', 'src/store.rs']);
+});
+
+test('a type-shaped use ranks types before functions and modules', () => {
+  const index = indexOf(
+    ['src/clock.rs', 'src/time/clock.rs'],
+    [
+      [0, 'new', 1, 3, 'function', 'Clock', ''],
+      [0, 'new', 4, 4, 'module', 'Clock', ''],
+      [1, 'new', 2, 8, 'type', 'Clock', ''],
+    ],
+  );
+  assert.equal(firstDefinitionAt(index, 'let c: Clock = Clock(0);', 'src/clock.rs').kind, 'type');
+});
+
+test('within a shape, the qualifier, file and directory still decide', () => {
+  const index = indexOf(
+    ['src/a/use.rs', 'src/a/near.rs', 'src/far.rs'],
+    [
+      [2, 'new', 1, 1, 'function', 'store', ''],
+      [1, 'new', 1, 1, 'function', 'store', ''],
+      [0, 'new', 1, 1, 'module', 'store', ''],
+    ],
+  );
+  assert.equal(firstDefinitionAt(index, 'store();', 'src/a/use.rs').path, 'src/a/near.rs');
+  assert.equal(firstDefinitionAt(index, 'store::open();', 'src/a/use.rs').path, 'src/a/use.rs');
 });
 
 test('the names a set of changed lines uses come in order of first use', () => {

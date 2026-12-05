@@ -4,6 +4,7 @@
   const MOST_DEFINITIONS = 5, MOST_USES = 50;
   const CALLABLE = new Set(['function', 'class', 'test', 'type']);
   const TYPE_LIKE = new Set(['type', 'trait', 'class']);
+  const KINDS_A_SHAPE_WANTS = { call: new Set(['function', 'test']), type: TYPE_LIKE, macro: new Set(['macro']) };
   const BINDING_BLOCKS = new Set(['function', 'test']);
   const ENCLOSING_ONLY = new Set(['impl']);
   const IDENTIFIER = /(?<![\w$])[A-Za-z_]\w*/g;
@@ -208,6 +209,7 @@
       qualifier,
     };
   }
+  const useShapeOf = shape => (shape.macro ? 'macro' : shape.typed ? 'type' : shape.called ? 'call' : '');
   function accepts(shape, kind) {
     return (shape.macro && kind === 'macro')
       || (shape.called && CALLABLE.has(kind))
@@ -223,7 +225,7 @@
       const shape = shapeOf(name, code.slice(Math.max(0, start - 80), start), code.slice(end, end + 80));
       if (!definitions.some(definition => accepts(shape, definition.kind))) continue;
       if (bound.callables.has(name) || (bound.values.has(name) && !shape.called && !shape.macro)) continue;
-      spans.push({ start, end, name, qualifier: shape.qualifier });
+      spans.push({ start, end, name, qualifier: shape.qualifier, shape: useShapeOf(shape) });
     }
     return spans;
   }
@@ -257,15 +259,15 @@
       for (const span of linkableIn(index, read[i].plain, boundAt(bindings, i + 1)).reverse()) {
         const start = read[i].starts[span.start], end = read[i].ends[span.end - 1];
         if (out.slice(start, end).includes('<')) continue;
-        out = `${out.slice(0, start)}<a class="sym" data-peek="symbol:${span.name}" data-from="${number}:${side}:${span.qualifier}" tabindex="-1">${out.slice(start, end)}</a>${out.slice(end)}`;
+        out = `${out.slice(0, start)}<a class="sym" data-peek="symbol:${span.name}" data-from="${number}:${side}:${span.qualifier}:${span.shape}" tabindex="-1">${out.slice(start, end)}</a>${out.slice(end)}`;
       }
       return out;
     });
   }
 
   function useSite(index, from) {
-    const [file, side, qualifier] = String(from || '').split(':');
-    return { path: index.files[Number(file)] || '', side: side || 'new', qualifier: qualifier || '' };
+    const [file, side, qualifier, shape] = String(from || '').split(':');
+    return { path: index.files[Number(file)] || '', side: side || 'new', qualifier: qualifier || '', shape: shape || '' };
   }
 
   function sharedDirectories(one, other) {
@@ -280,7 +282,9 @@
     const twinKey = d => [d.path, d.kind, d.qualifier].join('\0');
     const onTheUseSide = new Set(all.filter(d => d.side === side).map(twinKey));
     const shown = all.filter(d => d.side === side || !onTheUseSide.has(twinKey(d)));
+    const wanted = KINDS_A_SHAPE_WANTS[from.shape];
     const rank = d => [
+      wanted && !wanted.has(d.kind) ? 1 : 0,
       from.qualifier && d.qualifier === from.qualifier ? 0 : 1,
       d.side === side ? 0 : 1,
       d.path === from.path ? 0 : 1,
