@@ -659,3 +659,179 @@ def test_a_block_moved_within_one_file_covers_both_of_its_places(
 
     assert regions(model, "m-b1")["covers"] == {FETCH: ["new:3-6", "old:2-5"]}
     assert about(warnings, "m-b1") == []
+
+
+LOGGED_PLAN = [
+    *PLAN_LINES,
+    "## Decision Log",
+    "Not a phase.",
+    "### D1: Cache tokens",
+    "- **Status**: active",
+    "### D2: Refresh early",
+    "- **Status**: active",
+]
+
+
+def log_entry(entry_id, start, end, heading):
+    return {
+        "id": entry_id,
+        "status": "active",
+        "span": {
+            "file": PLAN,
+            "side": "new",
+            "start": start,
+            "end": end,
+            "anchor": heading,
+        },
+    }
+
+
+DECISION_LOG = {
+    "plan": PLAN,
+    "inPullRequest": True,
+    "entries": [
+        log_entry("D1", 9, 10, "### D1: Cache tokens"),
+        log_entry("D2", 11, 12, "### D2: Refresh early"),
+    ],
+    "problems": [],
+}
+ADOPTING = {
+    **DESIGN,
+    "decisions": [
+        {
+            "id": "d-cache",
+            "decision": "Cache tokens",
+            "logged": "D1",
+            "logCheck": "holds",
+        }
+    ],
+}
+LOG_DIFF = {PLAN: added(*LOGGED_PLAN), REVIEW: added(*review_text())}
+LOGGED_TOGETHER = {
+    "commits": [
+        commit(
+            "a1",
+            "2026-11-22T01:26:03Z",
+            (PLAN, keys("new", 1, 12)),
+            (REVIEW, keys("new", 1, 8)),
+        )
+    ]
+}
+
+
+def logged(passage_id="r-b2"):
+    return bulk(passage_id, {"kind": "decision-log"}, {"file": PLAN})
+
+
+def logged_regions(tmp_path, script, *passages, decision_log=DECISION_LOG):
+    return assemble(
+        tmp_path,
+        script,
+        LOG_DIFF,
+        [records(*passages, reviewed("r-b3", REVIEW, {"file": REVIEW}))],
+        commits=LOGGED_TOGETHER,
+        decision_log=decision_log,
+        design=ADOPTING,
+    )
+
+
+def test_the_log_section_of_a_plan_is_owned_by_its_decision_log_passage(
+    tmp_path, script
+):
+    model, _ = logged_regions(tmp_path, script, logged())
+
+    assert regions(model, "r-b2")["owns"] == {PLAN: ["new:7-12"]}
+
+
+def test_entries_a_decision_adopts_are_covered_and_the_others_left_to_read(
+    tmp_path, script
+):
+    model, warnings = logged_regions(tmp_path, script, logged())
+
+    assert regions(model, "r-b2")["covers"] == {PLAN: ["new:9-10"]}
+    assert regions(model, "r-b2")["toRead"] == {PLAN: ["new:7-8", "new:11-12"]}
+    assert about(warnings, "r-b2") == []
+
+
+def test_a_reviewed_plan_and_its_decision_log_compose_without_double_ownership(
+    tmp_path, script
+):
+    model, warnings = logged_regions(tmp_path, script, reviewed(), logged())
+
+    assert regions(model, "r-b1")["owns"] == {PLAN: ["new:1-6"]}
+    assert regions(model, "r-b1")["covers"] == {PLAN: ["new:1-6"]}
+    assert regions(model, "r-b2")["owns"] == {PLAN: ["new:7-12"]}
+    assert [w for w in warnings if w.startswith("placement")] == []
+
+
+def test_an_entry_whose_start_line_is_not_its_heading_is_reported(
+    tmp_path, script
+):
+    shifted = {
+        **DECISION_LOG,
+        "entries": [
+            log_entry("D1", 8, 10, "### D1: Cache tokens"),
+            DECISION_LOG["entries"][1],
+        ],
+    }
+
+    model, warnings = logged_regions(
+        tmp_path, script, logged(), decision_log=shifted
+    )
+
+    assert about(warnings, "r-b2") == [
+        "passage r-b2: decision log D1 does not start at its heading on line "
+        "8; run scripts/decision_log.py again; read its lines"
+    ]
+    assert regions(model, "r-b2")["covers"] == {PLAN: []}
+
+
+def test_overlapping_entries_are_reported(tmp_path, script):
+    overlapping = {
+        **DECISION_LOG,
+        "entries": [
+            log_entry("D1", 9, 11, "### D1: Cache tokens"),
+            DECISION_LOG["entries"][1],
+        ],
+    }
+
+    _, warnings = logged_regions(
+        tmp_path, script, logged(), decision_log=overlapping
+    )
+
+    assert about(warnings, "r-b2") == [
+        "passage r-b2: decision log entries D1 and D2 overlap; run "
+        "scripts/decision_log.py again; read its lines"
+    ]
+
+
+def test_a_decision_log_claim_without_data_decision_log_json_is_reported(
+    tmp_path, script
+):
+    model, warnings = logged_regions(
+        tmp_path, script, logged(), decision_log=None
+    )
+
+    assert about(warnings, "r-b2") == [
+        "passage r-b2: a decision-log claim needs data/decision-log.json; "
+        "run scripts/decision_log.py; read its lines"
+    ]
+    assert regions(model, "r-b2")["owns"] == {PLAN: ["new:7-12"]}
+
+
+def test_a_decision_log_claim_on_another_file_is_reported(tmp_path, script):
+    elsewhere = bulk("r-b2", {"kind": "decision-log"}, {"file": REVIEW})
+
+    _, warnings = logged_regions(tmp_path, script, reviewed(), elsewhere)
+
+    assert about(warnings, "r-b2") == [
+        f"passage r-b2: the decision log is kept in {PLAN}, not {REVIEW}; "
+        "read its lines"
+    ]
+
+
+def test_a_decision_that_logs_an_entry_carries_its_lines(tmp_path, script):
+    model, _ = logged_regions(tmp_path, script, reviewed(), logged())
+
+    (decision,) = model["design"]["decisions"]
+    assert decision["logLines"] == ["new:9-10"]

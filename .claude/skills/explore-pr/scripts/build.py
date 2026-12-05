@@ -19,6 +19,7 @@ import argparse
 import base64
 import hashlib
 import html
+import itertools
 import json
 import re
 import shutil
@@ -669,6 +670,7 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
         [item for _, item in decisions_declared(model)],
     )
     faults += claimed_regions(model["chapters"], evidence)
+    with_logged_lines(model, diff)
     model["keyAbstractions"] = key_abstractions(
         model["design"], model["chapters"]
     )
@@ -1952,6 +1954,127 @@ def moved_lines(passage: dict, owned: Regions, evidence: Evidence) -> Regions:
     return {path: keys & matched[path] for path, keys in owned.items()}
 
 
+LOG_HEADING = "## Decision Log"
+NEXT_SECTION = "## "
+RUN_DECISION_LOG_AGAIN = "run scripts/decision_log.py again"
+
+
+def log_headings(entry: dict) -> list[int]:
+    lines = side_lines(entry, "new")
+    return [n for n, text in lines.items() if text.rstrip() == LOG_HEADING]
+
+
+def log_section(entry: dict) -> tuple[int, int] | None:
+    headings = log_headings(entry)
+    if len(headings) != 1:
+        return None
+    (start,) = headings
+    lines = side_lines(entry, "new")
+    after = [
+        n for n in lines if n > start and lines[n].startswith(NEXT_SECTION)
+    ]
+    return start, (min(after) - 1 if after else max(lines))
+
+
+def changed_between(entry: dict, start: int, end: int) -> set[str]:
+    return {
+        line.key
+        for line in changed_lines(entry)
+        if line.head_line is not None and start <= line.head_line <= end
+    }
+
+
+def log_file(passage: dict) -> str:
+    return passage["spans"][0]["file"]
+
+
+def log_lines_held(passage: dict, changes: Changes) -> Regions:
+    path = log_file(passage)
+    section = log_section(changes.diff.get(path, {}))
+    if section is None:
+        return {}
+    return {path: changed_between(changes.diff[path], *section)}
+
+
+def entry_problems(entries: list[dict], plan: dict) -> list[str]:
+    section = log_section(plan) or (0, 0)
+    lines = side_lines(plan, "new")
+    problems = [
+        f"decision log {entry['id']} does not start at its heading on line "
+        f"{entry['span']['start']}; {RUN_DECISION_LOG_AGAIN}"
+        for entry in entries
+        if not lines.get(entry["span"]["start"], "").startswith(
+            f"### {entry['id']}:"
+        )
+        or not section[0] < entry["span"]["start"] <= section[1]
+    ]
+    ordered = sorted(entries, key=lambda entry: entry["span"]["start"])
+    problems += [
+        f"decision log entries {one['id']} and {other['id']} overlap; "
+        f"{RUN_DECISION_LOG_AGAIN}"
+        for one, other in itertools.pairwise(ordered)
+        if other["span"]["start"] <= one["span"]["end"]
+    ]
+    return problems
+
+
+def decision_log_problems(passage: dict, evidence: Evidence) -> list[str]:
+    log, path = evidence.decision_log, log_file(passage)
+    if log is None:
+        problems = [
+            "a decision-log claim needs data/decision-log.json; run "
+            "scripts/decision_log.py"
+        ]
+    elif len(passage["spans"]) != 1 or log.get("plan") != path:
+        problems = [
+            f"the decision log is kept in {log.get('plan')}, not {path}"
+        ]
+    elif len(headings := log_headings(evidence.diff.get(path, {}))) != 1:
+        problems = [
+            f"{path} holds {len(headings)} {LOG_HEADING} lines, not one"
+        ]
+    else:
+        problems = entry_problems(log.get("entries", []), evidence.diff[path])
+    return [f"{problem}; {READ_ITS_LINES}" for problem in problems]
+
+
+def adopted_entries(evidence: Evidence) -> list[dict]:
+    adopted = {decision.get("logged") for decision in evidence.decisions}
+    return [
+        entry
+        for entry in (evidence.decision_log or {}).get("entries", [])
+        if entry["id"] in adopted
+    ]
+
+
+def logged_lines(passage: dict, owned: Regions, evidence: Evidence) -> Regions:
+    path = log_file(passage)
+    adopted = {
+        key
+        for entry in adopted_entries(evidence)
+        for key in changed_between(
+            evidence.diff[path], entry["span"]["start"], entry["span"]["end"]
+        )
+    }
+    return {path: owned.get(path, set()) & adopted}
+
+
+def with_logged_lines(model: dict, diff: dict) -> None:
+    """Give each decision that adopts a log entry the entry's changed lines."""
+    log = model["decisionLog"] or {}
+    plan = diff.get(log.get("plan"))
+    if plan is None:
+        return
+    entries = {entry["id"]: entry for entry in log.get("entries", [])}
+    for _, decision in decisions_declared(model):
+        entry = entries.get(decision.get("logged"))
+        if entry:
+            span = entry["span"]
+            decision["logLines"] = line_spans(
+                changed_between(plan, span["start"], span["end"])
+            )
+
+
 def claim_of(passage: dict) -> Claim:
     return CLAIMS.get(passage["claim"].get("kind"), UNCLAIMED)
 
@@ -2004,7 +2127,12 @@ CLAIMS: dict[str, Claim] = {
     "generated": Claim(generated_problems, every_line),
     "fixture": Claim(fixture_problems, every_line),
     "moved": Claim(move_problems, moved_lines, moved_from),
-    "decision-log": UNCLAIMED,
+    "decision-log": Claim(
+        decision_log_problems,
+        logged_lines,
+        log_lines_held,
+        takes_whole_files=False,
+    ),
 }
 
 
