@@ -58,7 +58,8 @@
     const trail = beforePassage ? contextFrom(rows, last, first, -1, context) : 0;
     const middle = { first: first + lead, last: last - trail };
     const length = middle.last - middle.first + 1;
-    if (length < SHORTEST_FOLD && (lead || trail || length <= 0)) return [{ kind: 'context', first, last }];
+    const tooShortToFold = length < SHORTEST_FOLD && rows.slice(middle.first, middle.last + 1).every(isUnchanged);
+    if (tooShortToFold) return [{ kind: 'context', first, last }];
     return [
       ...(lead ? [{ kind: 'context', first, last: first + lead - 1 }] : []),
       { kind: 'fold', ...middle },
