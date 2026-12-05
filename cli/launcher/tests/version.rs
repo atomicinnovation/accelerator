@@ -63,8 +63,8 @@ fn version_reports_build_baked_metadata() -> Result<(), Box<dyn Error>> {
     let (version, commit_sha, build_date, target_triple) =
         version_fields(&stdout)?;
 
-    // Each field equals the build-baked value, so plumbing to stdout is proven
-    // by construction in every build context, git present or not.
+    // In a development build the commit and build time are `unknown` on both
+    // sides; `tests/version_stamp.rs` proves what a release build stamps.
     assert_eq!(version, env!("CARGO_PKG_VERSION"));
     assert_eq!(commit_sha, option_env!("VERGEN_GIT_SHA").unwrap_or(UNKNOWN));
     assert_eq!(
