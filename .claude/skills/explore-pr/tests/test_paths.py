@@ -67,6 +67,7 @@ CHAPTER_B = {
         {"id": "b-p1", "file": "tests/a_test.rs", "start": 1, "end": 2}
     ],
 }
+BOTH_CHAPTERS = (CHAPTER_A, CHAPTER_B)
 VIEW = """ExplorePR.registerView({
   id: 'sim-view',
   title: 'Simulator',
@@ -75,7 +76,7 @@ VIEW = """ExplorePR.registerView({
 """
 
 
-def workspace(root, paths, design=None):
+def workspace(root, paths, design=None, chapters=BOTH_CHAPTERS):
     (root / "content").mkdir(parents=True)
     (root / "data").mkdir()
     (root / "views").mkdir()
@@ -84,7 +85,7 @@ def workspace(root, paths, design=None):
         json.dumps({"pr": {"number": 1}, "chapters": ["a", "b"]})
     )
     (root / "content/files.json").write_text(json.dumps(FILES))
-    for chapter in (CHAPTER_A, CHAPTER_B):
+    for chapter in chapters:
         (root / f"content/chapter-{chapter['id']}.json").write_text(
             json.dumps(chapter)
         )
@@ -96,16 +97,24 @@ def workspace(root, paths, design=None):
     return root
 
 
-def assembled(tmp_path, script, paths, build=None, design=None):
+def assembled(
+    tmp_path, script, paths, build=None, design=None, chapters=BOTH_CHAPTERS
+):
     build = build or script("build")
-    model, warnings = build.assemble(workspace(tmp_path, paths, design))
+    model, warnings = build.assemble(
+        workspace(tmp_path, paths, design, chapters)
+    )
     about_paths = [w for w in warnings if w.startswith("overview: path")]
     return model["overview"]["paths"], about_paths
 
 
-def size_of(tmp_path, script, reads, build=None):
+def size_of(tmp_path, script, reads, build=None, chapters=BOTH_CHAPTERS):
     paths, _ = assembled(
-        tmp_path, script, [{"title": "P", "body": "b", "reads": reads}], build
+        tmp_path,
+        script,
+        [{"title": "P", "body": "b", "reads": reads}],
+        build,
+        chapters=chapters,
     )
     return paths[0]["size"]
 
@@ -121,6 +130,21 @@ def test_a_path_is_sized_by_the_words_figures_and_lines_of_what_it_reads(
         "minutes": 0,
         "lines": [{"layer": "prod", "risk": "high", "n": 4}],
     }
+
+
+def test_a_passages_risk_and_the_why_of_its_focus_lines_are_words_read(
+    tmp_path, script
+):
+    passage = dict(
+        CHAPTER_A["passages"][0],
+        risk="It leaks.",
+        focus=[{"line": 2, "why": "The hold."}],
+    )
+    chapter = dict(CHAPTER_A, passages=[passage])
+
+    size = size_of(tmp_path, script, ["chapter:a"], chapters=(chapter,))
+
+    assert size["words"] == CHAPTER_A_WORDS + 2 + 2
 
 
 def test_reading_a_chapters_figures_sizes_its_figures_and_opening_prose_alone(

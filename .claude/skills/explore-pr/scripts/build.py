@@ -2366,56 +2366,6 @@ CLAIMS: dict[str, Claim] = {
 }
 
 
-WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9'\u2019-]*")
-NOT_PROSE = frozenset(
-    (
-        "id",
-        "file",
-        "side",
-        "start",
-        "end",
-        "anchor",
-        "where",
-        "kind",
-        "tone",
-        "status",
-        "severity",
-        "level",
-        "chapter",
-        "carries",
-        "refs",
-        "findings",
-        "pinnedBy",
-        "lines",
-        "weight",
-        "pins",
-        "claim",
-        "spans",
-        "owns",
-        "covers",
-        "toRead",
-        "number",
-        "part",
-        "figure",
-        "figures",
-    )
-)
-
-
-def words_in(value: object) -> int:
-    if isinstance(value, str):
-        return len(WORD.findall(value))
-    if isinstance(value, dict):
-        return sum(
-            words_in(held)
-            for key, held in value.items()
-            if key not in NOT_PROSE
-        )
-    if isinstance(value, list):
-        return sum(words_in(held) for held in value)
-    return 0
-
-
 WORD_BUDGETS = {ESSENTIAL: 120, SUPPORTING: 20, ROUTINE: 0, "bulk": 20}
 PROSE_OF_WEIGHT = {
     ESSENTIAL: ("fit", "why", "risk", "checks", "focus"),
@@ -3877,7 +3827,6 @@ NOT_PROSE = FIGURE_FIELDS | frozenset(
         "kind",
         "tone",
         "status",
-        "risk",
         "severity",
         "level",
         "chapter",
@@ -3886,7 +3835,6 @@ NOT_PROSE = FIGURE_FIELDS | frozenset(
         "findings",
         "pinnedBy",
         "lines",
-        "focus",
         "source",
         "weight",
         "number",
@@ -3897,6 +3845,7 @@ NOT_PROSE = FIGURE_FIELDS | frozenset(
         "spans",
         "covers",
         "toRead",
+        "reads",
     )
 )
 CHAPTER_OPENING = ("title", "oneLiner", "purpose", "mechanism")

@@ -288,3 +288,18 @@ def test_a_passages_risk_and_the_why_of_its_focus_lines_are_prose(script):
     value = {"risk": "It leaks.", "focus": [{"line": 3, "why": "The hold."}]}
 
     assert build.words_in(value) == 4
+
+
+def test_the_references_a_way_through_reads_are_not_counted(script):
+    build = script("build")
+    path = {
+        "title": "Merge decision",
+        "body": "Read the engine.",
+        "reads": [
+            "design",
+            "chapter:engine",
+            {"ref": "view:sim", "minutes": 5},
+        ],
+    }
+
+    assert build.words_in(path) == 2 + 3

@@ -121,7 +121,9 @@ def remarks(tmp_path, build, decisions, decision_log=None):
     (root / "content").mkdir(parents=True)
     (root / "data").mkdir()
     (root / "data/diff.json").write_text(json.dumps(DIFF))
-    (root / "explore.json").write_text(json.dumps({"pr": {"number": 1}}))
+    (root / "explore.json").write_text(
+        json.dumps({"pr": {"number": 1}, "depth": "standard"})
+    )
     (root / "content/files.json").write_text(
         json.dumps(
             [{"path": path, "summary": "s", "risk": "low"} for path in DIFF]
