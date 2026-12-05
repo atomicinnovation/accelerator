@@ -66,6 +66,20 @@ fn normalise_asset_path(uri_path: &str) -> &str {
 
 // ── embed-dist mode ────────────────────────────────────────────────────────
 
+#[cfg(all(
+    feature = "embed-dist",
+    not(feature = "dev-frontend"),
+    not(debug_assertions),
+    not(frontend_dist_watched)
+))]
+compile_error!(
+    "rust-embed embeds frontend/dist here, but build.rs did not set \
+     cfg(frontend_dist_watched), so this build would not rerun when dist/ \
+     changes and would serve a stale frontend. build.rs watches dist/ only \
+     in the release profile: build with --release, or keep debug-assertions \
+     on outside it."
+);
+
 #[cfg(not(feature = "dev-frontend"))]
 #[derive(rust_embed::Embed)]
 #[folder = "../frontend/dist"]

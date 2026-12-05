@@ -2,10 +2,12 @@
 mod frontend_dist;
 
 use frontend_dist::{
-    watch_the_built_frontend, FrontendEmbedding, FRONTEND_DIST_REL,
+    declare_the_frontend_watch_cfg, watch_the_built_frontend,
+    FrontendEmbedding, FRONTEND_DIST_REL,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    declare_the_frontend_watch_cfg(&mut std::io::stdout())?;
     let is_embed = std::env::var("CARGO_FEATURE_EMBED_DIST").is_ok();
     if is_embed {
         let manifest = std::env::var("CARGO_MANIFEST_DIR")?;
@@ -19,7 +21,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
              skip embedding and serve from disk instead)"
         );
         let embedding =
-            FrontendEmbedding::for_cargo_profile(&std::env::var("PROFILE")?);
+            FrontendEmbedding::from_cargo_profile(&std::env::var("PROFILE")?);
         watch_the_built_frontend(embedding, &mut std::io::stdout())?;
     }
     println!("cargo:rerun-if-changed=build.rs");
