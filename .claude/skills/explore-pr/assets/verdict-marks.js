@@ -6,6 +6,7 @@
     design: { label: 'Design decision', open: 'No verdict yet', opts: [['agree', 'Agree', 'ok'], ['question', 'Question', 'warn'], ['disagree', 'Disagree', 'bad']] },
     chapter: { label: 'Sign-off', open: 'Not signed off', opts: [['understood', 'Signed off', 'ok'], ['concerns', 'Concerns', 'warn'], ['blocking', 'Blocking', 'bad']] },
     passage: { label: 'Passage', open: 'Not read yet', opts: [['ok', 'Read', 'ok'], ['question', 'Question', 'warn'], ['issue', 'Issue', 'bad']] },
+    bulk: { label: 'Bulk region', open: 'Not confirmed', opts: [['ok', 'Confirmed', 'ok'], ['question', 'Question', 'warn'], ['issue', 'Issue', 'bad']] },
     invariant: { label: 'Invariant', open: 'No verdict yet', opts: [['ok', 'Holds', 'ok'], ['question', 'Unsure', 'warn'], ['issue', 'Broken', 'bad']] },
     ledger: { label: 'Removal site', open: 'Not checked', opts: [['ok', 'Safe', 'ok'], ['question', 'Unsure', 'warn'], ['issue', 'Unsafe', 'bad']] },
     finding: { label: 'Triage', open: 'Not triaged', opts: [['block', 'Block merge', 'bad'], ['fix-now', 'Fix in PR', 'warn'], ['follow-up', 'Follow-up', 'info'], ['reject', 'Reject', 'none']] },
@@ -37,8 +38,9 @@
   }
 
   function of(target, record, readElsewhere = []) {
-    const kind = KINDS[kindRecordedUnder(target)];
-    if (!kind) return null;
+    const recordedUnder = kindRecordedUnder(target);
+    if (!recordedUnder) return null;
+    const kind = KINDS[(record || {}).kind] || KINDS[recordedUnder];
     const chosen = kind.opts.find(([value]) => value === (record || {}).status);
     if (chosen) return { target, tone: chosen[2], said: chosen[1] };
     if (readElsewhere.length) return { target, tone: 'ok', said: `Read via ${readElsewhere.join(', ')}` };

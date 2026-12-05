@@ -21,11 +21,29 @@
     return { path: passage.file, keys: keysOf(passage.owns), by };
   }
 
+  const isBulk = passage => passage.weight === 'bulk';
+
+  function bulkClaims(passage, by) {
+    return Object.entries(passage.covers || {}).filter(([, lines]) => lines.length)
+      .map(([path, lines]) => ({ path, keys: keysOf(lines), by: { ...by, confirms: true } }));
+  }
+
+  const decisionsIn = content => [((content.design || {}).decisions || []), ...(content.chapters || []).map(chapter => chapter.decisions || [])].flat();
+
+  function loggedClaims(content) {
+    const plan = (content.decisionLog || {}).plan;
+    return plan ? decisionsIn(content).filter(decision => (decision.logLines || []).length).map(decision => ({
+      path: plan, keys: keysOf(decision.logLines), by: { target: 'design:' + decision.id, label: 'Decision ' + decision.id, confirms: true },
+    })) : [];
+  }
+
   function readingClaimsIn(content) {
     const claims = [];
-    (content.chapters || []).forEach((chapter, i) => (chapter.passages || []).forEach((passage, j) => claims.push(passageClaim(passage, {
-      target: 'passage:' + passage.id, label: `Passage ${passage.number || `${i + 1}.${j + 1}`}`,
-    }))));
+    (content.chapters || []).forEach((chapter, i) => (chapter.passages || []).forEach((passage, j) => {
+      const by = { target: 'passage:' + passage.id, label: `Passage ${passage.number || `${i + 1}.${j + 1}`}` };
+      claims.push(...(isBulk(passage) ? bulkClaims(passage, by) : [passageClaim(passage, by)]));
+    }));
+    claims.push(...loggedClaims(content));
     (content.ledger || []).forEach(row => claims.push({
       path: row.file, side: 'new', start: row.start ?? row.line, end: row.end ?? row.line,
       by: { target: 'ledger:' + row.id, label: row.id },
@@ -153,9 +171,13 @@
   const recordedEarlier = (record, head) => !!(record && record.head && head && record.head !== head);
   const lineageOf = (record, lineage, path) => ((lineage || {})[record.head] || {})[path];
 
+  const claimedOn = (record, path) => (readLinesRecorded(record.claimed)
+    ? (record.claimed.find(entry => entry.path === path) || {}).lines || []
+    : record.claimed);
+
   function standingClaim(claim, record, head, lineage) {
     if (!recordedEarlier(record, head)) return claim;
-    const carried = carriedOver(record.claimed, lineageOf(record, lineage, claim.path));
+    const carried = carriedOver(claimedOn(record, claim.path), lineageOf(record, lineage, claim.path));
     return { path: claim.path, keys: keysOf(carried), by: claim.by };
   }
 
