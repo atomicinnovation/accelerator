@@ -696,9 +696,9 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
     )
     summarised = {entry["path"] for entry in summaries}
     warnings = faults + check(model, diff) + commit_warnings(commits, diff)
-    warnings += placement_warnings(
-        model, diff, owned, pending_chapters(manifest)
-    )
+    pending = pending_chapters(manifest)
+    warnings += placement_warnings(model, diff, owned, pending)
+    warnings += tests_part_warnings(model, pending)
     warnings += [
         Note(f"{path}: no summary in files*.json; shown as skim")
         for path in diff
@@ -1541,16 +1541,19 @@ def owned_by_all(ids: tuple[str, ...]) -> str:
     return f"each of {', '.join(ids[:-1])} and {ids[-1]}"
 
 
+Misplacement = tuple[str, tuple[str, ...]]
+
+
 def placement_problems(
     path: str, lines: list[ChangedLine], held: dict, named: set[str]
-) -> list[str]:
+) -> list[Misplacement]:
     if not lines:
-        return [] if path in named else [f"{path} is named by no passage"]
+        return [] if path in named else [(f"{path} is named by no passage", ())]
     problems = []
     unowned = [line.key for line in lines if line.key not in held]
     if unowned:
         problems.append(
-            f"{path}: {', '.join(line_spans(unowned))} in no passage"
+            (f"{path}: {', '.join(line_spans(unowned))} in no passage", ())
         )
     shared: dict[tuple[str, ...], list[str]] = defaultdict(list)
     for line in lines:
@@ -1558,7 +1561,11 @@ def placement_problems(
         if len(ids) > 1:
             shared[ids].append(line.key)
     problems += [
-        f"{path}: {', '.join(line_spans(keys))} owned by {owned_by_all(ids)}"
+        (
+            f"{path}: {', '.join(line_spans(keys))} owned by "
+            f"{owned_by_all(ids)}",
+            ids,
+        )
         for ids, keys in shared.items()
     ]
     return problems
@@ -1597,16 +1604,31 @@ def placement_warnings(
     if not model["readingPlan"]:
         return unplaced_note(diff, owned) if named else []
     chapter_of = {file["path"]: file.get("chapter") for file in model["files"]}
+    chapter_of |= {
+        passage["id"]: chapter["id"]
+        for chapter in model["chapters"]
+        for passage in chapter["passages"]
+    }
     warnings = []
     for path, entry in diff.items():
-        remark = Note if chapter_of.get(path) in pending else str
-        warnings += [
-            remark(f"placement: {problem}")
-            for problem in placement_problems(
-                path, changed_lines(entry), owned[path], named
-            )
-        ]
+        for problem, ids in placement_problems(
+            path, changed_lines(entry), owned[path], named
+        ):
+            concerned = {chapter_of.get(each) for each in (path, *ids)}
+            remark = Note if concerned & pending else str
+            warnings.append(remark(f"placement: {problem}"))
     return warnings
+
+
+def tests_part_warnings(model: dict, pending: set[str]) -> list[str]:
+    if not model["readingPlan"]:
+        return []
+    pinnable = pinnable_ids(model)
+    return [
+        (Note if chapter["id"] in pending else str)(warning)
+        for chapter in model["chapters"]
+        for warning in test_part_warnings(chapter, pinnable)
+    ]
 
 
 def weight_warnings(passage: dict) -> list[str]:
@@ -3389,13 +3411,10 @@ def decision_log_warnings(model: dict, diff: dict) -> list[str]:
 def check(model: dict, diff: dict) -> list[str]:
     """Return a warning for every reference the page could not honour."""
     warnings = []
-    pinnable = pinnable_ids(model)
     for chapter in model["chapters"]:
         warnings += passage_warnings(chapter, diff)
         for passage in chapter["passages"]:
             warnings += weight_warnings(passage)
-        if model["readingPlan"]:
-            warnings += test_part_warnings(chapter, pinnable)
     known = {finding["id"] for finding in model["findings"]}
     known |= set(model.get("findingAliases", {}))
     warnings += [

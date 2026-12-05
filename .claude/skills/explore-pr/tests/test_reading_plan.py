@@ -282,6 +282,48 @@ def test_lines_of_a_file_assigned_to_a_pending_chapter_are_noted_not_warned(
     assert [isinstance(r, build.Note) for r in remarks] == [True, False]
 
 
+def test_lines_a_pending_chapter_shares_are_noted_not_warned(tmp_path, script):
+    build = script("build")
+    files = [
+        {"path": "src/a.rs", "summary": "s", "risk": "low", "chapter": "d"}
+    ]
+    chapters = [
+        chapter(passages=[passage("c-p1", 1, 5)]),
+        chapter("d", passages=[passage("d-p1", 1, 5)]),
+    ]
+
+    root = workspace(
+        tmp_path,
+        {"src/a.rs": added(*SOURCE)},
+        chapters,
+        manifest={"pending": ["c"]},
+        files=files,
+    )
+    _, warnings = build.assemble(root)
+
+    (shared,) = placement(warnings)
+    assert shared == "placement: src/a.rs: new:1-5 owned by both c-p1 and d-p1"
+    assert isinstance(shared, build.Note)
+
+
+def test_a_pending_chapters_tests_part_is_noted_not_warned(tmp_path, script):
+    build = script("build")
+    tests = passage(
+        "c-p1", 1, 1, file="tests/a.rs", weight="supporting", note="n"
+    )
+
+    root = workspace(
+        tmp_path,
+        {"tests/a.rs": added("fn t() {}")},
+        [chapter(passages=[tests])],
+        manifest={"pending": ["c"]},
+    )
+    _, warnings = build.assemble(root)
+
+    (pins,) = [w for w in warnings if "pins nothing" in w]
+    assert isinstance(pins, build.Note)
+
+
 def test_unchanged_lines_inside_a_passage_are_owned_by_nothing(
     tmp_path, script
 ):

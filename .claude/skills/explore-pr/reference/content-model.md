@@ -205,8 +205,10 @@ note. `--unplaced` proposes read candidates for only the lines no passage
 owns.
 
 **Streaming.** `explore.json`'s `pending` lists the chapters still being
-written. Placement warnings about the files `files*.json` assigns to a
-pending chapter are notes until it is written.
+written. Until it is, placement warnings about the files `files*.json`
+assigns to it or the lines its passages share, and warnings about its tests
+part, are notes. List a chapter still written as `stops` there until a
+pass rewrites it as passages.
 
 ## Bulk regions
 
