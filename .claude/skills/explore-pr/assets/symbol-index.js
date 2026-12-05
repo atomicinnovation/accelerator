@@ -5,6 +5,7 @@
   const CALLABLE = new Set(['function', 'class', 'test', 'type']);
   const TYPE_LIKE = new Set(['type', 'trait', 'class']);
   const BINDING_BLOCKS = new Set(['function', 'test']);
+  const ENCLOSING_ONLY = new Set(['impl']);
   const IDENTIFIER = /(?<![\w$])[A-Za-z_]\w*/g;
   const NOT_A_BINDING = new Set(['mut', 'ref', 'let', 'const', 'var', 'in', 'of', 'as', 'self', 'this', 'async', 'move', 'await', 'if', 'else', 'true', 'false', 'null', 'None', 'True', 'False', 'box', '_']);
   const ENTITIES = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&#x27;': "'" };
@@ -20,8 +21,10 @@
     const definitions = new Map(), byFile = new Map();
     for (const [file, side, line, end, kind, name, qualifier] of (raw && raw.declarations) || []) {
       const definition = { path: files[file], side, line, end, kind, name, qualifier, changed: true };
-      if (!definitions.has(name)) definitions.set(name, []);
-      definitions.get(name).push(definition);
+      if (!ENCLOSING_ONLY.has(kind)) {
+        if (!definitions.has(name)) definitions.set(name, []);
+        definitions.get(name).push(definition);
+      }
       if (!byFile.has(definition.path)) byFile.set(definition.path, { new: [], old: [] });
       byFile.get(definition.path)[side].push(definition);
     }
@@ -343,6 +346,11 @@
     return found;
   }
 
+  function enclosing(index, file, side, start, end) {
+    const around = ((index.byFile.get(file) || {})[side] || []).filter(block => block.line <= start && block.end >= end);
+    return around.reduce((smallest, block) => (!smallest || block.end - block.line < smallest.end - smallest.line ? block : smallest), null);
+  }
+
   function usedIn(index, diff, file, keys) {
     if (!index.fileNumber.has(file)) return [];
     const names = [], bindings = {};
@@ -357,7 +365,7 @@
     return names;
   }
 
-  const SymbolIndex = { of, definitionsOf, usesOf, linkIdentifiers, usedIn, useSite };
+  const SymbolIndex = { of, definitionsOf, usesOf, enclosing, linkIdentifiers, usedIn, useSite };
   if (typeof module === 'object' && module.exports) module.exports = SymbolIndex;
   else root.SymbolIndex = SymbolIndex;
 })(typeof window !== 'undefined' ? window : globalThis);

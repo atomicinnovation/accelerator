@@ -508,3 +508,44 @@ def test_a_binary_file_and_a_file_kept_in_part_are_not_indexed(symbols):
 
     assert "assets/logo.png" not in files
     assert "src/huge.rs" not in files
+
+
+IMPLEMENTED = {
+    "src/service.rs": {
+        "status": "added",
+        "binary": False,
+        "full": True,
+        "hunks": [
+            {
+                "o": 1,
+                "n": 1,
+                "l": [
+                    "+pub trait Port {}",
+                    "+impl Port for Service {",
+                    "+    fn serve() {}",
+                    "+    fn stop() {}",
+                    "+}",
+                ],
+            }
+        ],
+    },
+}
+
+
+def test_an_impl_block_is_indexed_as_the_block_enclosing_its_functions(
+    symbols,
+):
+    rows = symbols.index(IMPLEMENTED)["declarations"]
+
+    assert rows == [
+        [0, "new", 1, 1, "trait", "Port", ""],
+        [0, "new", 2, 5, "impl", "Service", ""],
+        [0, "new", 3, 3, "function", "serve", "Service"],
+        [0, "new", 4, 4, "function", "stop", "Service"],
+    ]
+
+
+def test_an_impl_block_declares_nothing(symbols):
+    source = "impl Port for Service {\n    fn serve() {}\n}"
+
+    assert kinds(symbols, "src/service.rs", source) == [("function", "serve")]

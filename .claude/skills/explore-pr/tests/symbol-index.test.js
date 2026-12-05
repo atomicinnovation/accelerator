@@ -257,3 +257,41 @@ test('an outside definition carries its excerpt, and links where the change uses
   assert.deepEqual(linked(SymbolIndex.linkIdentifiers(index, ['start();'], 'src/go.rs', 'new')[0]), ['start']);
   assert.equal(SymbolIndex.usesOf(index, { 'src/go.rs': added(['start();']) }, definition).total, 1);
 });
+
+const SERVING = indexOf(
+  ['src/serving.rs', 'src/gone.rs'],
+  [
+    [0, 'new', 3, 40, 'impl', 'Service', ''],
+    [0, 'new', 5, 20, 'function', 'serve', 'Service'],
+    [0, 'new', 22, 38, 'function', 'stop', 'Service'],
+    [0, 'new', 42, 42, 'constant', 'LIMIT', ''],
+    [0, 'old', 5, 12, 'function', 'serve', 'Service'],
+    [1, 'old', 1, 9, 'function', 'retired', ''],
+  ],
+);
+
+test('the enclosing block of a passage is the smallest declaration that contains it', () => {
+  const block = SymbolIndex.enclosing(SERVING, 'src/serving.rs', 'new', 9, 12);
+  assert.deepEqual([block.kind, block.name, block.line, block.end], ['function', 'serve', 5, 20]);
+});
+
+test('a passage spanning two functions is enclosed by the impl that holds both', () => {
+  const block = SymbolIndex.enclosing(SERVING, 'src/serving.rs', 'new', 18, 25);
+  assert.deepEqual([block.name, block.line, block.end], ['Service', 3, 40]);
+});
+
+test('a passage at the top level has no enclosing block', () => {
+  assert.equal(SymbolIndex.enclosing(SERVING, 'src/serving.rs', 'new', 1, 2), null);
+  assert.equal(SymbolIndex.enclosing(SERVING, 'src/unindexed.rs', 'new', 1, 2), null);
+});
+
+test('a passage on the base side looks in base declarations', () => {
+  const block = SymbolIndex.enclosing(SERVING, 'src/serving.rs', 'old', 6, 8);
+  assert.deepEqual([block.side, block.line, block.end], ['old', 5, 12]);
+  assert.equal(SymbolIndex.enclosing(SERVING, 'src/gone.rs', 'old', 2, 4).name, 'retired');
+});
+
+test('an impl block encloses what it holds but is never a definition', () => {
+  assert.equal(SymbolIndex.definitionsOf(SERVING, 'Service', { path: 'src/serving.rs', side: 'new' }).length, 0);
+  assert.deepEqual(linked(SymbolIndex.linkIdentifiers(SERVING, ['let s = Service::default();'], 'src/main.rs', 'new')[0]), []);
+});

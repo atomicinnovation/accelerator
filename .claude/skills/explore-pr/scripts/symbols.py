@@ -512,6 +512,24 @@ def declarations(path: str, lines: list[str]) -> list[Declaration]:
     return found
 
 
+def impl_blocks(path: str, lines: list[str]) -> list[Declaration]:
+    """Return the blocks that qualify what they hold but declare nothing."""
+    language = language_of(path)
+    if language is None:
+        return []
+    code = code_of(lines, language.lexicon)
+    return [
+        Declaration(start + 1, end + 1, "impl", name, "")
+        for start, end, name in qualifying_blocks(language, lines, code)
+        if declared_at(language, lines[start])[0] is None
+    ]
+
+
+def blocks_and_declarations(path: str, lines: list[str]) -> list[Declaration]:
+    found = declarations(path, lines) + impl_blocks(path, lines)
+    return sorted(found, key=lambda declaration: declaration.line)
+
+
 def side_lines(entry: dict, dropped: str) -> list[str]:
     return [
         line[1:]
@@ -559,10 +577,12 @@ def file_declarations(path: str, entry: dict) -> dict[str, list[Declaration]]:
     head = (
         []
         if status == "deleted"
-        else declarations(path, side_lines(entry, "-"))
+        else blocks_and_declarations(path, side_lines(entry, "-"))
     )
     base = (
-        [] if status == "added" else declarations(path, side_lines(entry, "+"))
+        []
+        if status == "added"
+        else blocks_and_declarations(path, side_lines(entry, "+"))
     )
     return {
         "new": head,
