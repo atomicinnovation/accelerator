@@ -997,18 +997,84 @@ function passageClaims(passage, by) {
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes.
-- [ ] `tests/test_plan_deck.py` builds the fixture deck with exit 0.
-- [ ] The #258 copy (stops only) builds with exit 0 and one placement note.
-- [ ] The smoke check against the fixture deck reports `"ok": true` with
+- [x] Every command under "Verification commands" passes (with
+  `uv run ruff` in place of `uvx ruff`).
+- [x] `tests/test_plan_deck.py` builds the fixture deck with exit 0.
+- [x] The #258 copy (stops only) builds with exit 0 and one placement note.
+- [x] The smoke check against the fixture deck reports `"ok": true` with
   `placement` holding. The probe:
   - gives a verdict on the removal-only passage;
   - finds its removed rows read in All files.
 
 #### Manual verification
 
-- [ ] In the fixture deck, a supporting passage reads as one line beside
+- [x] In the fixture deck, a supporting passage reads as one line beside
   its code, and a routine passage as a number and a control.
+
+### Implementation notes
+
+- **Build.** The "Reading plan" section sits before `changed_numbers`.
+  `ChangedLine` holds `side`, `number` and `sits_before`, with `key` and
+  `head_line` properties; a removal sits before the head line the diff's
+  counter has reached, or the file's last head line. `OWNERSHIP_LEVELS =
+  (owned_explicitly, owned_by_range)` is where phase 5 adds the whole-file
+  level. `line_spans` writes keys as `side:start-end`, head side first.
+- **Deviations in signatures.** `ordered_chapters` returns `(chapters,
+  reading_plan)`; `model["readingPlan"]` is emitted. `numbered` takes a
+  path-to-layer map (`layers_by_path(model["files"])`).
+  `test_part_warnings(chapter, pinnable)` reads the emitted `part`, so it
+  needs no layers. `placement_warnings` runs in `assemble`, not `check`,
+  because it needs `owned` and `explore.json`'s `pending`. `NEEDS` and
+  `CRITERION` were not needed: `weight_warnings` checks the supporting note
+  directly, and `pinnable_ids` reads `ac-<n>` from each criterion's `n`.
+- **Decks of stops alone.** They are exempt from the tests-part checks too:
+  #258's test stops would otherwise each warn "pins nothing". A deck with no
+  passage at all gets no placement note (no tour to leave lines out of);
+  this kept nineteen existing tests that expect no remarks unchanged.
+- **"Straight after".** A test passage may follow other test passages after
+  the production passage that carries one of its pins; the check walks back
+  to the nearest production passage.
+- **Messages.** `placement: …` as the plan words them; `owned by each of A,
+  B and C` for three or more. Weights: "a supporting passage needs a note;
+  say in one line what it shows" and "a routine passage says nothing; make
+  it supporting". Tests part: "a test passage pins nothing; name in pins
+  what it holds in place", "pins unknown <id>", and "a test passage before
+  the chapter's last production passage; …".
+- **Page.** `compactPassageHtml(p, number, chapterTitle)` draws supporting
+  and routine passages (`.stop.compact`, `data-weight`, `ctl(…, {
+  compact: true })`). Numbers come from `p.number`. The tour card shows
+  `weightTally(c)` ("5 passages: 1 essential, 3 supporting, 1 routine") and
+  `linesOf` counts owned lines, so #258's card and eyebrow line counts fall
+  (owned changed lines, not ranges).
+- **Deviation: removed rows are shown.** A head-side `codeSlice` now
+  includes the removed rows its passage owns (`withRemovalsItOwns`), so a
+  verdict never claims a line the reader was not shown. #258's tour now
+  shows removals above some passages.
+- **Coverage.** `passageClaim` gives a keyed claim from `owns`;
+  `linesClaimedBy` and `claimedLines` handle keys; `keysOf` replaces two
+  inline copies in `standingClaim` and `orphanedCommitClaims`.
+- **Smoke.** `PLACEMENT_PROBE` also checks that every owned row is drawn in
+  its passage in the tour (`ownedRowsUnshown`), on every deck. The fixture
+  has no `pr.head` (a head would make each build write `data/heads/` into
+  the repository), so head-only checks now say so instead of failing:
+  `REGIVEN_PROBE` skips, the passages probe's `bannerCountsOnce` is `null`,
+  and `filtersPinned` and `hoursFall` are `null` when the file list cannot
+  scroll or the hours shown are 0.0. `REFERENCES_PROBE` accepts a passage
+  link labelled by its number. #258 still reports `"ok": true` with each
+  of these checked.
+- **Fixture deck.** `tests/fixtures/plan-deck/`: chapter `disk` (routine
+  imports owning a rewritten `use`, an essential passage owning a rewritten
+  block, a supporting port, two supporting test passages pinning `disk-i1`
+  and `d-port`), chapter `retire` (a supporting passage owning
+  `old:4-7` positionally). It builds with no warning and no note.
+- **To register when rebased onto plan 1a.** `PATH_READS["passage"]` (one
+  passage, by its prose words and owned lines), `CHAPTER_PARTS["tests"]`,
+  and `layer_read` counting lines `owns` leaves unowned; with them, the two
+  tests "a path may read one passage" and "a path may read a chapter's
+  tests part". Not written here, since plan 1a's code is absent.
+- **For phase 3.** `p.number`, `p.part` and `p.owns` are on every passage;
+  build the owner index from `owns`. `compactPassageHtml` and
+  `withRemovalsItOwns` are what frames replace.
 
 ---
 
