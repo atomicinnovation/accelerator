@@ -20,6 +20,8 @@
   --add-mark: #17733a;
   --del-bg: #fbe8e7;
   --del-mark: #b42318;
+  --moved-bg: #f0edf8;
+  --moved-mark: #6646b8;
   --hl-row: #fff5d1;
   --ok: #17733a;
   --warn: #946200;
@@ -58,7 +60,7 @@
   :root:not([data-theme="light"]) {
     --bg: #0d1015; --panel: #151a22; --panel-2: #1b212b; --ink: #e4e8ef; --ink-2: #a8b2c2; --ink-3: #7d889b;
     --rule: #283041; --accent: #8ba5ff; --accent-ink: #0d1015; --accent-soft: #1d2747;
-    --add-bg: #0f2a19; --add-mark: #4cc27a; --del-bg: #351719; --del-mark: #ff7f76; --hl-row: #3a3215;
+    --add-bg: #0f2a19; --add-mark: #4cc27a; --del-bg: #351719; --del-mark: #ff7f76; --moved-bg: #221d33; --moved-mark: #c5a8ff; --hl-row: #3a3215;
     --ok: #4cc27a; --warn: #e2b23f; --bad: #ff7f76; --info: #8ba5ff; --none: #8a94a6;
     --sev-major: #ff8c6b; --sev-minor: #e2b23f; --sev-sugg: #9aa4b6;
     --risk-high: #b7d3f6; --risk-med: #6da7ec; --risk-low: #2a78d6; --risk-skim: #184f95;
@@ -71,7 +73,7 @@
 :root[data-theme="dark"] {
   --bg: #0d1015; --panel: #151a22; --panel-2: #1b212b; --ink: #e4e8ef; --ink-2: #a8b2c2; --ink-3: #7d889b;
   --rule: #283041; --accent: #8ba5ff; --accent-ink: #0d1015; --accent-soft: #1d2747;
-  --add-bg: #0f2a19; --add-mark: #4cc27a; --del-bg: #351719; --del-mark: #ff7f76; --hl-row: #3a3215;
+  --add-bg: #0f2a19; --add-mark: #4cc27a; --del-bg: #351719; --del-mark: #ff7f76; --moved-bg: #221d33; --moved-mark: #c5a8ff; --hl-row: #3a3215;
   --ok: #4cc27a; --warn: #e2b23f; --bad: #ff7f76; --info: #8ba5ff; --none: #8a94a6;
   --sev-major: #ff8c6b; --sev-minor: #e2b23f; --sev-sugg: #9aa4b6;
   --risk-high: #b7d3f6; --risk-med: #6da7ec; --risk-low: #2a78d6; --risk-skim: #184f95;
@@ -225,6 +227,10 @@ table.data tr:last-child td { border-bottom: 0; }
 .code tr.read td.ln:first-child::before { content: "✓"; float: left; padding-left: 6px; color: var(--ok); font-weight: 700; }
 .code tr.add.read { background: color-mix(in srgb, var(--add-bg) 40%, var(--panel)); }
 .code tr.del.read { background: color-mix(in srgb, var(--del-bg) 40%, var(--panel)); }
+.code tr.add.moved, .code tr.del.moved-away { background: var(--moved-bg); }
+.code tr.add.moved td.mk, .code tr.del.moved-away td.mk { color: var(--moved-mark); }
+.code tr.add.moved.read, .code tr.del.moved-away.read { background: color-mix(in srgb, var(--moved-bg) 40%, var(--panel)); }
+.code td.mk button.moved-from { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--moved-mark); cursor: pointer; }
 .code tr.read td.src, .code tr.read td.mk { opacity: .6; }
 .read-key { display: inline-flex; gap: 12px; align-items: center; color: var(--ink-3); }
 .read-key i { display: inline-block; width: 4px; height: 12px; border-radius: 1px; margin-right: 5px; vertical-align: -1px; }
@@ -1104,6 +1110,8 @@ function hlLines(lines, lang) {
   if (!long.some(Boolean)) return highlighted(lines, lang);
   return highlighted(lines.map((line, i) => (long[i] ? '' : line)), lang).map((html, i) => (long[i] ? longLineHtml(lines[i]) : html));
 }
+let movedInDiff = null;
+const movedLines = () => movedInDiff || (movedInDiff = MovedLines.of(D));
 function rowsOf(path) {
   if (!D || !D[path]) return null;
   const f = D[path];
@@ -1123,6 +1131,7 @@ function rowsOf(path) {
     if (hi > 0) rows.push({ gap: true });
     hr.forEach(r => { r.html = r.t === -1 ? oh[r.oi] : nh[r.ni]; rows.push(r); });
   });
+  rows.forEach(r => { if (r.t) r.moved = movedLines().row(path, r); });
   f._rows = rows;
   return rows;
 }
@@ -1153,10 +1162,19 @@ const ghAnchor = (path, start, end, side) => GH ? `<a href="${ghLink(path, start
 const ghLink = (path, start, end, side) => side === 'old'
   ? `${GH}/blob/${C.pr.base}/${path}${start ? `#L${start}${end && end !== start ? `-L${end}` : ''}` : ''}`
   : `${GH}/blob/${C.pr.head}/${path}${start ? `#L${start}${end && end !== start ? `-L${end}` : ''}` : ''}`;
+function movedMarks(r) {
+  const moved = r.moved;
+  if (!moved) return { cls: '', title: '', marker: '' };
+  const where = at => `${esc(short(at.path))}:${at.line}`;
+  if (moved.to) return { cls: ' moved-away', title: ` title="moved to ${where(moved.to)}"`, marker: '' };
+  const source = `<button type="button" class="moved-from" data-open="${esc(moved.from.path)}" data-line="${moved.from.line}" data-side="old" aria-label="Open where this block moved from">↪</button>`;
+  return { cls: ' moved', title: ` title="moved from ${where(moved.from)}"`, marker: moved.first ? source : '' };
+}
 function rowHtml(r, focus, attrs = '', extra = '') {
   if (r.gap) return `<tr class="gap"><td colspan="4">⋯</td></tr>`;
   const cls = r.t === 1 ? 'add' : r.t === -1 ? 'del' : 'ctx';
-  return `<tr class="${cls}${focus ? ' focus' : ''}${extra}" data-n="${r.n || ''}" data-o="${r.o || ''}"${attrs}><td class="ln">${r.o || ''}</td><td class="ln">${r.n || ''}</td><td class="mk">${r.t === 1 ? '+' : r.t === -1 ? '−' : ''}</td><td class="src">${r.html || ''}</td></tr>`;
+  const moved = movedMarks(r);
+  return `<tr class="${cls}${moved.cls}${focus ? ' focus' : ''}${extra}" data-n="${r.n || ''}" data-o="${r.o || ''}"${attrs}${moved.title}><td class="ln">${r.o || ''}</td><td class="ln">${r.n || ''}</td><td class="mk">${moved.marker || (r.t === 1 ? '+' : r.t === -1 ? '−' : '')}</td><td class="src">${r.html || ''}</td></tr>`;
 }
 function codeSlice(path, start, end, side = 'new', opts = {}) {
   const head = `<div class="code-head"><span class="path">${esc(short(path))}</span><span class="muted">${side === 'old' ? 'base ' : ''}${start}${end && end !== start ? '–' + end : ''}</span>
@@ -3147,7 +3165,7 @@ function annotationsFor(path) {
 function filePane(path) {
   const f = FILE[path];
   if (!f) return '';
-  return `<div class="panel stack"><div class="row"><span class="mono" style="font-weight:600;overflow-wrap:anywhere;min-width:0">${esc(path)}</span><span class="chip c-${riskOf(f) === 'skim' ? 'suggestion' : riskOf(f)}">${riskOf(f)}</span><span class="tnum small">+${fmt(f.add)} −${fmt(f.del)}</span>${f.status === 'added' ? '<span class="chip plain c-info">new file</span>' : ''}</div>
+  return `<div class="panel stack"><div class="row"><span class="mono" style="font-weight:600;overflow-wrap:anywhere;min-width:0">${esc(path)}</span><span class="chip c-${riskOf(f) === 'skim' ? 'suggestion' : riskOf(f)}">${riskOf(f)}</span><span class="tnum small">+${fmt(f.add)} −${fmt(f.del)}</span>${f.status === 'added' ? '<span class="chip plain c-info">new file</span>' : ''}${f.renamedFrom ? `<span class="chip plain c-info">renamed from <span class="mono">${esc(short(f.renamedFrom))}</span></span>` : ''}</div>
     <div class="md">${md(f.summary)}</div>
     <div class="row small">${CH[f.chapter] ? `<span class="muted">Chapter</span> <a href="#tour-${f.chapter}">${esc(CH[f.chapter].title)}</a>` : ''}${ghAnchor(path)}</div>
     ${commitsTouching(path)}

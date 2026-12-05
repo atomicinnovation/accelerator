@@ -86,6 +86,21 @@ def test_files_get_a_layer_from_the_default_rules(tmp_path, script):
     }
 
 
+def test_a_renamed_file_keeps_its_old_path(tmp_path, script):
+    build = script("build")
+    root = workspace(tmp_path)
+    renamed = {**DIFF["src/core.rs"], "renamedFrom": "src/old_core.rs"}
+    (root / "data/diff.json").write_text(
+        json.dumps({**DIFF, "src/core.rs": renamed})
+    )
+
+    content, _ = build.assemble(root)
+
+    renamed_from = {f["path"]: f.get("renamedFrom") for f in content["files"]}
+    assert renamed_from["src/core.rs"] == "src/old_core.rs"
+    assert renamed_from["tests/core_test.rs"] is None
+
+
 def test_manifest_layers_replace_the_defaults(tmp_path, script):
     build = script("build")
     manifest = {

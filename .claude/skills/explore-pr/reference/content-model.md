@@ -21,6 +21,7 @@ orchestrator, the reading passes and the page.
     modmap.json           module map: layers, nodes, edges
     readiness.json        the recommended verdict and what would change it, written last
   data/diff.json          per-file diff (scripts/extract_diff.py)
+  data/renames.json       each renamed or copied file's old path (scripts/export_trees.py)
   data/commits.json       per-commit hunks, traced onto the diff (scripts/extract_commits.py)
   data/decision-log.json  the plan's decision log, when it keeps one (scripts/decision_log.py)
   views/*.js              PR-specific views (reference/custom-views.md)
@@ -31,6 +32,15 @@ Every file except the manifest and the diff is optional: a view or section whose
 data is absent is not shown. Line numbers are **head** line numbers (`side:
 "new"`) unless a passage points at deleted code (`side: "old"`, base line
 numbers). Paths are repository paths.
+
+In `data/diff.json` a renamed file has `renamedFrom`, its old path. A file
+that received code moved within or between files has `moves`, one per moved
+block: its head lines `start`–`end`, `from` (`path`, and the base lines
+`start`–`end` it left), and `runs`, each `[head line, base line, length]` of
+lines that moved unchanged once spacing is ignored. Lines inside a block but
+outside its runs are edits made as it moved. The page draws a moved block's
+unchanged lines as moved, linked to where they came from, and its edits as
+additions. The build never needs `moves`.
 
 ## Design before lines
 

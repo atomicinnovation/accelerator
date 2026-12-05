@@ -96,6 +96,8 @@
 // storage when the page is opened as a file and written to the store's
 // activity collection only for its owner, and a refused activity write stops
 // recording without touching the banner or review saving.
+// In All files a moved block's unchanged rows are drawn as moved, its first
+// row links to where it came from, and the rows it left read as moved away.
 // A view with figures is captured at full height, in tiles 5,000 px tall when it
 // is taller (`design-1.png`, `design-2.png`, …). A DevTools call that gets no
 // reply within two minutes fails the check instead of hanging it.
@@ -663,6 +665,25 @@ const passagesProbe = seed => `(async () => {
   ['stop:', 'passage:'].forEach(prefix => store.docs.delete(prefix + seed.passage));
   localStorage.setItem(store.key, JSON.stringify(Object.fromEntries(store.docs)));
   return { passage: seed.passage, verdictCarried, landsOnPassage, bannerCountsOnce, announced };
+})()`;
+
+const MOVES_PROBE = `(async () => {
+  const api = window.ExplorePR.api;
+  const settle = () => new Promise(resolve => setTimeout(resolve, 600));
+  const moved = Object.entries(api.diff || {}).find(([, file]) => (file.moves || []).length);
+  if (!moved) return { skipped: 'no file has moves' };
+  const [destination, file] = moved, move = file.moves[0];
+  api.openFile(destination, move.start, 'new'); await settle();
+  const inMove = tr => +tr.dataset.n >= move.start && +tr.dataset.n <= move.end;
+  const movedRows = [...document.querySelectorAll('#file-code tr.add.moved')].filter(inMove);
+  const unchangedLines = move.runs.reduce((sum, [, , length]) => sum + length, 0);
+  const link = movedRows[0] && movedRows[0].querySelector('[data-open]');
+  const linksToSource = !!link && link.dataset.open === move.from.path && +link.dataset.line === move.from.start && link.dataset.side === 'old';
+  if (link) { link.click(); await settle(); }
+  const pane = document.getElementById('file-code');
+  const opensSource = !!pane && pane.dataset.path === move.from.path;
+  const movedAway = document.querySelectorAll('#file-code tr.del.moved-away').length;
+  return { destination, from: move.from.path, unchangedLines, movedRows: movedRows.length, everyUnchangedLineMoved: movedRows.length === unchangedLines, linksToSource, opensSource, sourceMovedAway: movedAway > 0 };
 })()`;
 
 const MERGED_FINDINGS_SEED = `(() => {
@@ -1884,6 +1905,7 @@ async function main() {
     report.regions = await cdp.evaluate(REGIONS_PROBE);
     report.commits = await cdp.evaluate(COMMITS_PROBE);
     report.unfold = await cdp.evaluate(UNFOLD_PROBE);
+    report.moves = await cdp.evaluate(MOVES_PROBE);
     report.navigator = await cdp.evaluate(NAVIGATOR_PROBE);
     report.bulk = await cdp.evaluate(BULK_PROBE);
     report.keys = await cdp.evaluate(KEYS_PROBE);
@@ -1969,6 +1991,8 @@ async function main() {
   const commitsHold = !!commits.skipped || !!(commits.commitReachesFiles && commits.filesReachCommits && commits.linesMarkOneByOne && commits.linkAboveEachUnreadRun !== false && commits.nextUnreadKey);
   const unfold = report.unfold || {};
   const unfoldHolds = !!unfold.skipped || (unfold.afterOpening !== false && unfold.afterPicking !== false && (unfold.afterOpening || unfold.afterPicking) !== null);
+  const moves = report.moves || {};
+  const movesHold = !!moves.skipped || ['everyUnchangedLineMoved', 'linksToSource', 'opensSource', 'sourceMovedAway'].every(check => moves[check] === true);
   const references = report.references || {};
   const referencesHold = !!references.skipped || !!(references.named && references.opensChapter && references.reachesPassage);
   const evidence = report.evidence || {};
@@ -2034,7 +2058,7 @@ async function main() {
   const layoutHolds = !!layout.pageScrollbarShown && ['crampedCode', 'overgrownCode', 'needlessScrolls'].every(list => (layout[list] || ['not checked']).length === 0);
   const phone = report.phone || {};
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
-  report.ok = framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;

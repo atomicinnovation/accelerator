@@ -16,8 +16,9 @@ survive a moved head (`reference/content-model.md`, "When the head moves").
    loses the reviewer's reading.
 2. Export and extract again (step 4 of the skill), and set `pr.head` in
    `explore.json` to the new head, and `pr.base` if the merge base moved,
-   before building. A build never overwrites a kept head: if `data/diff.json`
-   is not the diff kept for `pr.head`, it warns.
+   before building. Moved blocks and renames are found again with the diff.
+   A build never overwrites a kept head: if `data/diff.json` is not the diff
+   kept for `pr.head`, it warns.
 3. Run `python3 {skill dir}/scripts/build.py {workspace} --reanchor`. Every
    passage and ledger row quotes the code it stands on (content model,
    "Anchors"), so this moves each one whose code merely shifted and warns

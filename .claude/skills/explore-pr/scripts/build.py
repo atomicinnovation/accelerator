@@ -521,6 +521,11 @@ def file_entries(diff: dict, summaries: list[dict], layers: list) -> list:
                 "add": entry.get("add", 0),
                 "del": entry.get("del", 0),
             }
+            | (
+                {"renamedFrom": entry["renamedFrom"]}
+                if "renamedFrom" in entry
+                else {}
+            )
         )
     return files
 
