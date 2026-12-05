@@ -34,6 +34,7 @@ from tasks.shared.paths import (
 from tasks.shared.targets import TARGETS
 
 _ALIASES = tuple(alias for _triple, alias in TARGETS)
+_HEAD_COMMIT = "c33c2e1654faac2007faa0d2c430124c2de24c90"
 
 
 def _full_artifacts(platforms=_ALIASES):
@@ -103,7 +104,8 @@ class TestPrereleasePrepare:
         mocker.patch.object(tb, "frontend")
         mocker.patch.object(tb, "server_cross_compile")
         mocker.patch.object(tb, "cli_cross_compile")
-        mocker.patch.object(tb, "assert_staged_launcher_versions")
+        mocker.patch.object(tb, "assert_staged_launchers_built_from")
+        mocker.patch.object(tgit, "head_commit", return_value=_HEAD_COMMIT)
         mocker.patch.object(tb, "create_debug_archives")
         mocker.patch.object(tb, "stage_notices")
 
@@ -119,11 +121,13 @@ class TestPrereleasePrepare:
         tb.server_cross_compile.assert_called_once_with(ctx)
         tb.cli_cross_compile.assert_called_once_with(ctx)
 
-    def test_asserts_staged_launcher_versions(self, ctx, mocker):
+    def test_asserts_the_staged_launchers_were_built_from_head(
+        self, ctx, mocker
+    ):
         self._setup(mocker)
         prerelease_prepare(ctx)
-        tb.assert_staged_launcher_versions.assert_called_once_with(
-            "1.21.0-pre.1"
+        tb.assert_staged_launchers_built_from.assert_called_once_with(
+            "1.21.0-pre.1", commit=_HEAD_COMMIT
         )
 
     def test_cross_compile_happens_after_version_bump(self, ctx, mocker):
@@ -143,7 +147,8 @@ class TestPrereleasePrepare:
             "cli_cross_compile",
             side_effect=lambda *a, **kw: call_log.append("cli_cross_compile"),
         )
-        mocker.patch.object(tb, "assert_staged_launcher_versions")
+        mocker.patch.object(tb, "assert_staged_launchers_built_from")
+        mocker.patch.object(tgit, "head_commit", return_value=_HEAD_COMMIT)
         mocker.patch.object(tb, "create_debug_archives")
         mocker.patch.object(tb, "stage_notices")
 
@@ -176,7 +181,8 @@ class TestReleasePrepare:
         mocker.patch.object(tb, "frontend")
         mocker.patch.object(tb, "server_cross_compile")
         mocker.patch.object(tb, "cli_cross_compile")
-        mocker.patch.object(tb, "assert_staged_launcher_versions")
+        mocker.patch.object(tb, "assert_staged_launchers_built_from")
+        mocker.patch.object(tgit, "head_commit", return_value=_HEAD_COMMIT)
         mocker.patch.object(tb, "create_debug_archives")
         mocker.patch.object(tb, "stage_notices")
 
@@ -184,6 +190,15 @@ class TestReleasePrepare:
         self._setup(mocker)
         release_prepare(ctx)
         tb.stage_notices.assert_called_once_with(ctx)
+
+    def test_asserts_the_staged_launchers_were_built_from_head(
+        self, ctx, mocker
+    ):
+        self._setup(mocker)
+        release_prepare(ctx)
+        tb.assert_staged_launchers_built_from.assert_called_once_with(
+            "1.21.0", commit=_HEAD_COMMIT
+        )
 
 
 # ── prerelease_sign() ─────────────────────────────────────────────────

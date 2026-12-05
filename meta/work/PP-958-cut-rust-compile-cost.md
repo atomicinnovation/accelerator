@@ -10,6 +10,7 @@ kind: "task"
 priority: "medium"
 parent: "work-item:PP-953"
 blocked_by: ["work-item:PP-954"]
+relates_to: ["work-item:PP-959"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "performance", "rust"]
 last_updated: "2026-11-26T08:17:24+00:00"
@@ -121,6 +122,11 @@ dependencies could shorten links and hashing, but that has not been measured.
   on the same base as the after record, so such merges fall on both sides.
   If the branch is rebased between the two records, retake the before
   record on the new base.
+- Related: PP-959, which adds no-recompile criteria for
+  `accelerator-visualiser` and the launcher. This item changes the set of
+  Cargo build configurations those criteria run against. Whichever item
+  lands second re-checks PP-959's visualiser and launcher no-recompile
+  criteria against the configurations then in place.
 - Blocks: none
 
 ## Assumptions

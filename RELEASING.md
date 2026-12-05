@@ -48,7 +48,8 @@ the top of each wrapper in `tasks/release.py` raises `RuntimeError` if
 3. Writes the new version to `Cargo.toml` and `plugin.json`
 4. Updates `.claude-plugin/marketplace-prerelease.json` to the new version tag
 5. Cross-compiles the visualiser + cli launcher via `cargo zigbuild`, asserting
-   each staged launcher embeds the release version, then archives debug symbols
+   each staged launcher embeds the release version and the HEAD commit, then
+   archives debug symbols
 
 `prerelease_sign` (the only step holding the secret):
 6. Signs the launcher (and every dispatched sub-binary) into detached `.minisig`

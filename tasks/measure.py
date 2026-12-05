@@ -3730,8 +3730,9 @@ def measure_build_with(
         "cache_state": (
             "warm-no-op (default), incremental or cold. incremental "
             "touches cli/kernel/src/lib.rs before every timed run; cold "
-            "skips priming and deletes cli/target and "
-            "cli/visualiser/frontend/node_modules before every timed run."
+            "skips priming and deletes cli/target, "
+            "cli/visualiser/frontend/node_modules and "
+            "cli/visualiser/frontend/dist before every timed run."
         ),
     },
 )

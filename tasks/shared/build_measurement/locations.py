@@ -19,4 +19,5 @@ INCREMENTAL_TOUCH = (CLI_DIR / "kernel" / "src" / "lib.rs").relative_to(
 COLD_DELETIONS = (
     CLI_TARGET_DIR.relative_to(REPO_ROOT),
     (FRONTEND / "node_modules").relative_to(REPO_ROOT),
+    (FRONTEND / "dist").relative_to(REPO_ROOT),
 )

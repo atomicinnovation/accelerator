@@ -10,14 +10,18 @@ octocrab builds its own connector, which reads the host store unless its
 `rustls-webpki-tokio` feature selects the bundled webpki roots. Reading the
 macOS store goes through the trust-settings daemon, which times out under the
 test suite's process-per-test load and leaves the client unbuildable.
+
+reqwest's roots come from webpki-root-certs and octocrab's from webpki-roots.
+The two crates publish the same Mozilla bundle in lockstep, so differing
+versions mean one client was left trusting an older bundle.
 """
 
 import re
-import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 
-import pytest
+from tests.support.tools import require
 
 _CLI = Path(__file__).resolve().parents[3] / "cli"
 _BUILDER = re.compile(r"\bClient::builder\(\)")
@@ -71,17 +75,57 @@ def test_the_scan_catches_a_client_without_the_bundled_roots() -> None:
 
 
 def test_the_github_client_trusts_only_the_bundled_roots() -> None:
-    cargo = shutil.which("cargo")
-    if cargo is None:
-        pytest.skip("cargo not on PATH")
-    tree = subprocess.run(
-        [cargo, "tree", "-e", "features", "-p", "github", "-i", "octocrab"],
+    require("cargo")
+    result = subprocess.run(
+        ["cargo", "tree", "-e", "features", "-p", "github", "-i", "octocrab"],
         cwd=_CLI,
         capture_output=True,
         text=True,
-        check=True,
-    ).stdout
+        check=False,
+    )
 
-    assert _OCTOCRAB_BUNDLED_ROOTS in tree, (
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _OCTOCRAB_BUNDLED_ROOTS in result.stdout, (
         "octocrab builds its connector over the host certificate store"
     )
+
+
+_BUNDLED_ROOT_CRATES = ("webpki-root-certs", "webpki-roots")
+
+
+def _bundled_root_versions(lock_text: str) -> dict[str, set[str]]:
+    return {
+        crate: {
+            package["version"]
+            for package in tomllib.loads(lock_text)["package"]
+            if package["name"] == crate
+        }
+        for crate in _BUNDLED_ROOT_CRATES
+    }
+
+
+def _bundles_disagree(versions: dict[str, set[str]]) -> bool:
+    return len(set().union(*versions.values())) != 1
+
+
+def test_every_client_trusts_the_same_root_bundle() -> None:
+    versions = _bundled_root_versions((_CLI / "Cargo.lock").read_text())
+
+    assert all(versions.values()), f"a bundled root crate is gone: {versions}"
+    assert not _bundles_disagree(versions), (
+        f"bump webpki-root-certs and webpki-roots together: {versions}"
+    )
+
+
+def test_the_bundle_check_catches_crates_left_at_different_versions() -> None:
+    lock = """
+[[package]]
+name = "webpki-root-certs"
+version = "1.0.12"
+
+[[package]]
+name = "webpki-roots"
+version = "1.0.11"
+"""
+
+    assert _bundles_disagree(_bundled_root_versions(lock))

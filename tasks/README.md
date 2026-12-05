@@ -171,6 +171,37 @@ Running a test runner directly is a last resort, for diagnosis. For `cli/`,
 `cargo nextest run` directly still passes: with nothing handed over, each
 test builds its fixtures privately and logs nothing.
 
+### Task freshness
+
+A task that declares `sources` and `outputs` in `mise.toml` is skipped when
+no source changed since its last run and every output is newer than every
+source. Outputs take three forms: a glob (`docs:build`, `docs:generate`),
+`{ auto = true }` (`deps:install:docs-playwright`), or a single marker file
+(`deps:install:docs`, `deps:install:node`, `build:frontend`).
+
+When something other than the task also writes its output directory, the
+task declares a marker file that only the real producer writes:
+`node_modules/.package-lock.json` for `npm ci`, `dist/.build-complete` for
+the Vite build. So a deleted `node_modules`, or a `dist/` holding only
+`build:frontend:stub`'s `index.html`, counts as stale. Both markers are
+removed before their producer runs and written only once it succeeds.
+`build.frontend` dates its stamp to when the build started, so a source
+saved during the build is newer than the stamp and the next run rebuilds.
+
+No source may match a file its task writes, or the task invalidates itself
+on every run. `tests/unit/tasks/test_task_freshness.py` enforces this for
+the frontend tasks, and checks that every `sources` pattern matches a file.
+
+`mise run --force <task>` forces a rerun. `deps:install:node` does not see
+the Node pin in `mise.toml`, so after a Node bump run
+`mise run --force deps:install:node`.
+
+`tests/integration/tasks/test_mise_freshness.py` runs the real mise over
+`stamped_build` (`tasks/shared/build_stamp.py`), the stamp writer behind
+`build.frontend`. It checks that an unchanged task is skipped, and that a
+saved source, a missing stamp, a failed build or a source saved mid-build
+reruns it, so a mise bump that changes any of this fails the lane.
+
 ### Surviving thin shell
 
 The shell surface is two thin-wrapper files, enumerated in
@@ -496,7 +527,10 @@ which is the one way a release build slips past the feature's
 The builds go to `cli/target/release-guard`, so a binary that trusts a test
 seam never lands in `cli/target/release/`. The directory persists between
 runs, and CI caches it, so a warm run relinks only the binaries. A cold run
-costs one thin-LTO release build of the dependency graph.
+costs one thin-LTO release build of the dependency graph. The builds set
+`VERGEN_IDEMPOTENT=1`, so the launcher's build script neither watches the
+parent `.git/HEAD` nor stamps a build time, and a commit does not rebuild
+them.
 
 ### Debug builds for the test lanes
 
@@ -666,19 +700,20 @@ mise does not know is refused, with its closest match, before anything runs.
 defaults to `warm-no-op`. `--cache-state incremental` touches
 `cli/kernel/src/lib.rs` before each timed run, leaving its contents unchanged,
 and refuses to start when that file is missing or not a regular file.
-`--cache-state cold` skips priming and deletes `cli/target` and
-`cli/visualiser/frontend/node_modules` before each timed run. It takes about 25
-minutes at `--runs 3`, fetches npm packages every run, and is refused with
-`--isolate`. Every deleted directory passes through the run directory's
-`cold-trash-<n>/`, so the checkout only ever holds a directory whole or not at
-all. When that trash cannot be removed, the harness names it with its size and
-the cause; if timed runs remain it stops before the next one, and otherwise the
-summary reports it. Every preflight lists the trash earlier sessions left, by
-path and size, and all of it is safe to delete. With `.accelerator-dev-launcher`
-present, hooks using this checkout's dev launcher fail open while `cli/target`
-is gone, until the launcher is rebuilt with the `cargo build` in
-`CONTRIBUTING.md`'s "Local development"; a cold session warns of this in the
-preflight, and again however it ends once it has deleted anything.
+`--cache-state cold` skips priming and deletes `cli/target`,
+`cli/visualiser/frontend/node_modules` and `cli/visualiser/frontend/dist` before
+each timed run. It takes about 25 minutes at `--runs 3`, fetches npm packages
+every run, and is refused with `--isolate`. Every deleted directory passes
+through the run directory's `cold-trash-<n>/`, so the checkout only ever holds a
+directory whole or not at all. When that trash cannot be removed, the harness
+names it with its size and the cause; if timed runs remain it stops before the
+next one, and otherwise the summary reports it. Every preflight lists the trash
+earlier sessions left, by path and size, and all of it is safe to delete. With
+`.accelerator-dev-launcher` present, hooks using this checkout's dev launcher
+fail open while `cli/target` is gone, until the launcher is rebuilt with the
+`cargo build` in `CONTRIBUTING.md`'s "Local development"; a cold session warns
+of this in the preflight, and again however it ends once it has deleted
+anything.
 
 **Comparing build records.** `measure:compare-builds <previous> <current>` takes
 two record files, each a run directory's `record.json` or a kept
@@ -757,8 +792,6 @@ to compare with the baseline):
   steps for each setting are in
   [Faster local builds on macOS](../CONTRIBUTING.md#faster-local-builds-on-macos).
 - keep the IDE open on the project, so the IDE and `fsnotifier` are measured.
-- make no commit in any workspace while a run is going: the launcher's
-  `build.rs` watches the parent `.git/HEAD`.
 - record `none` first, since undoing the exemption can need a reboot.
 - run nothing heavy in any other workspace of the repository; the session lock
   covers only this one.

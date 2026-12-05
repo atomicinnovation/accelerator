@@ -4,9 +4,13 @@ The unit tests in `tests/unit/tasks/test_build.py` prove the byte scan spots
 the marker in planted bytes; these prove a release build carrying the feature
 does not compile, and that one forced past that with debug assertions still
 contains those bytes after `strip` and thin LTO.
+
+The release launcher built here is also the only one a test runs, so it is
+where the launcher's release stamp is checked.
 """
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -26,6 +30,8 @@ _LOOPBACK_SEAMED_NAMES = [binary.name for binary in _LOOPBACK_SEAMED]
 # Kept apart from cli/target/release so a binary built with a test seam never
 # lands where another task measures or runs release binaries.
 _RELEASE_GUARD_TARGET_DIR = CLI_DIR / "target" / "release-guard"
+
+_ENV_WITHOUT_GIT_HEAD_WATCH = {"VERGEN_IDEMPOTENT": "1"}
 
 
 def _build_release(*, with_test_loopback: bool, destination: Path) -> Path:
@@ -56,6 +62,7 @@ def _build_release(*, with_test_loopback: bool, destination: Path) -> Path:
         check=True,
         env={
             **os.environ,
+            **_ENV_WITHOUT_GIT_HEAD_WATCH,
             "CARGO_TARGET_DIR": str(_RELEASE_GUARD_TARGET_DIR),
             # A release build that turns debug assertions back on slips past
             # the feature's compile_error!, leaving the byte scan as the only
@@ -100,6 +107,27 @@ def test_a_default_release_binary_passes_the_loopback_guard(
     _assert_no_test_loopback(release_builds["default"] / binary)
 
 
+def test_a_release_launcher_reports_its_commit_and_build_time(
+    release_builds,
+):
+    result = subprocess.run(
+        [release_builds["default"] / LAUNCHER.name, "version"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    fields = {
+        name: value.strip()
+        for name, _, value in (
+            line.partition(":") for line in result.stdout.splitlines()
+        )
+    }
+
+    assert re.fullmatch(r"[0-9a-f]{40}", fields["commit"]), result.stdout
+    assert fields["built"] == "VERGEN_IDEMPOTENT_OUTPUT", result.stdout
+
+
 _COMPILE_GUARD = "test-loopback must never be enabled in a release build"
 
 
@@ -131,6 +159,7 @@ def guarded_release_check() -> subprocess.CompletedProcess[str]:
         check=False,
         env={
             **os.environ,
+            **_ENV_WITHOUT_GIT_HEAD_WATCH,
             "CARGO_TARGET_DIR": str(_RELEASE_GUARD_TARGET_DIR),
             "CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS": "false",
         },

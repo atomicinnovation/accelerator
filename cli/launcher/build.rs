@@ -1,28 +1,21 @@
 //! Emits the `version` build metadata via vergen and copies the committed
 //! release public key into `OUT_DIR` for the launcher to `include_str!`.
-//!
-//! vergen's `fail_on_error()` is intentionally not called: a git-less or shallow
-//! build degrades to a placeholder rather than failing to compile.
+
+#[path = "build/version_stamp.rs"]
+mod version_stamp;
 
 use std::error::Error;
 use std::path::Path;
 
-use vergen_gitcl::{BuildBuilder, CargoBuilder, Emitter, GitclBuilder};
-
-const SHORT_SHA: bool = false;
+use version_stamp::{version_stamp, BuildProfile};
 
 fn main() -> Result<(), Box<dyn Error>> {
     embed_release_public_key()?;
     embed_expected_tree_digests()?;
 
-    let build = BuildBuilder::default().build_timestamp(true).build()?;
-    let cargo = CargoBuilder::default().target_triple(true).build()?;
-    let gitcl = GitclBuilder::default().sha(SHORT_SHA).build()?;
-    Emitter::default()
-        .add_instructions(&build)?
-        .add_instructions(&cargo)?
-        .add_instructions(&gitcl)?
-        .emit()?;
+    let profile = BuildProfile::from_cargo_profile(&std::env::var("PROFILE")?);
+    let crate_directory = std::env::var("CARGO_MANIFEST_DIR")?;
+    version_stamp(profile, Path::new(&crate_directory))?.emit()?;
     Ok(())
 }
 

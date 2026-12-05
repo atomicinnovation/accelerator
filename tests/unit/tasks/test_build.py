@@ -1,5 +1,6 @@
 import shutil
 import tarfile
+import time
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -15,7 +16,7 @@ from tasks.build import (
     _debug_archive_targets,
     _is_statically_linked,
     _write_debug_archives,
-    assert_staged_launcher_versions,
+    assert_staged_launchers_built_from,
     validate_version_coherence,
     vendor_shim_marker_digest,
 )
@@ -80,39 +81,103 @@ class TestAssertStaticElf:
             _assert_static_elf(target)
 
 
-# ── assert_staged_launcher_versions() ─────────────────────────────────
+# ── frontend() ───────────────────────────────────────────────────────
 
 
-class TestAssertStagedLauncherVersions:
+class TestFrontendBuild:
+    @pytest.fixture
+    def stamp(self, mocker, tmp_path):
+        stamp = tmp_path / "dist" / ".build-complete"
+        mocker.patch.object(tb, "FRONTEND_BUILD_STAMP", stamp)
+        return stamp
+
+    def test_a_successful_build_leaves_the_stamp(self, ctx, stamp):
+        tb.frontend(ctx)
+
+        assert stamp.is_file()
+
+    def test_a_failed_build_leaves_no_stamp_even_from_an_earlier_build(
+        self, ctx, stamp
+    ):
+        stamp.parent.mkdir()
+        stamp.touch()
+        ctx.run.side_effect = RuntimeError("vite failed")
+
+        with pytest.raises(RuntimeError, match="vite failed"):
+            tb.frontend(ctx)
+
+        assert not stamp.exists()
+
+    def test_a_source_saved_during_the_build_is_newer_than_the_stamp(
+        self, ctx, stamp, tmp_path
+    ):
+        source = tmp_path / "App.tsx"
+
+        def build_while_a_source_is_saved(*_args, **_kwargs):
+            time.sleep(0.01)
+            source.write_text("edited mid-build")
+
+        ctx.run.side_effect = build_while_a_source_is_saved
+
+        tb.frontend(ctx)
+
+        assert source.stat().st_mtime_ns > stamp.stat().st_mtime_ns
+
+
+# ── assert_staged_launchers_built_from() ─────────────────────────────
+
+_HEAD_COMMIT = "c33c2e1654faac2007faa0d2c430124c2de24c90"
+
+
+class TestAssertStagedLaunchersBuiltFrom:
     def _stage(self, mocker, tmp_path):
         mocker.patch.object(
             tb,
             "cli_binary_path",
             side_effect=lambda n, p: tmp_path / f"{n}-{p}",
         )
+        for _, platform in TARGETS:
+            (tmp_path / f"accelerator-{platform}").write_bytes(
+                f"prefix 1.21.0-pre.4 {_HEAD_COMMIT} suffix".encode()
+            )
 
-    def test_passes_when_every_launcher_embeds_the_version(
+    def test_passes_when_every_launcher_embeds_the_version_and_commit(
         self, mocker, tmp_path
     ):
         self._stage(mocker, tmp_path)
-        for _, platform in TARGETS:
-            (tmp_path / f"accelerator-{platform}").write_bytes(
-                b"prefix 1.21.0-pre.4 suffix"
-            )
-        assert_staged_launcher_versions("1.21.0-pre.4")
+        assert_staged_launchers_built_from("1.21.0-pre.4", commit=_HEAD_COMMIT)
 
     def test_raises_when_a_launcher_embeds_the_wrong_version(
         self, mocker, tmp_path
     ):
         self._stage(mocker, tmp_path)
-        for _, platform in TARGETS:
-            (tmp_path / f"accelerator-{platform}").write_bytes(
-                b"prefix 1.21.0-pre.4 suffix"
+        (tmp_path / "accelerator-linux-x64").write_bytes(
+            f"1.21.0-pre.3 {_HEAD_COMMIT}".encode()
+        )
+        with pytest.raises(
+            RuntimeError, match="does not embed the release version"
+        ):
+            assert_staged_launchers_built_from(
+                "1.21.0-pre.4", commit=_HEAD_COMMIT
             )
-        # One stale binary embeds an older version.
-        (tmp_path / "accelerator-linux-x64").write_bytes(b"1.21.0-pre.3")
-        with pytest.raises(RuntimeError, match="does not embed"):
-            assert_staged_launcher_versions("1.21.0-pre.4")
+
+    def test_raises_when_a_launcher_lacks_the_head_commit(
+        self, mocker, tmp_path
+    ):
+        self._stage(mocker, tmp_path)
+        (tmp_path / "accelerator-linux-x64").write_bytes(
+            b"prefix 1.21.0-pre.4 suffix"
+        )
+        with pytest.raises(
+            RuntimeError,
+            match=(
+                r"does not embed the commit .*release-profile build without "
+                r"VERGEN_IDEMPOTENT"
+            ),
+        ):
+            assert_staged_launchers_built_from(
+                "1.21.0-pre.4", commit=_HEAD_COMMIT
+            )
 
 
 class TestAssertNoE2eInsecure:

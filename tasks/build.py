@@ -9,6 +9,7 @@ from pathlib import Path
 
 from invoke import Context, Exit, task
 
+from tasks.shared.build_stamp import stamped_build
 from tasks.shared.dev_builds import DEV_BUILDS, cargo_build_command
 from tasks.shared.errors import InvalidVersionError
 from tasks.shared.files import atomic_write_text
@@ -23,6 +24,7 @@ from tasks.shared.paths import (
     DEBUG_ARCHIVE_DIRS,
     DISPATCHED_SUBBINARIES,
     FRONTEND,
+    FRONTEND_BUILD_STAMP,
     PLUGIN_JSON,
     RELEASE_STAGING,
     REPO_ROOT,
@@ -273,7 +275,10 @@ def validate_version_coherence(
 @task
 def frontend(context: Context) -> None:
     """Build the visualiser frontend (Vite production build into dist/)."""
-    context.run(f"npm --prefix {FRONTEND} run build")
+    stamped_build(
+        FRONTEND_BUILD_STAMP,
+        lambda: context.run(f"npm --prefix {FRONTEND} run build"),
+    )
 
 
 @task
@@ -591,22 +596,30 @@ def vendor_shim_marker_digest(root: Path = REPO_ROOT) -> str:
     return hasher.hexdigest()
 
 
-def assert_staged_launcher_versions(version: str) -> None:
-    """Confirm each staged launcher embeds the release version.
+def assert_staged_launchers_built_from(version: str, *, commit: str) -> None:
+    """Confirm each staged launcher embeds the release version and commit.
 
     The launcher bakes `CARGO_PKG_VERSION` in as the manifest anti-rollback
     check, so a stale cross-compile would later reject its own manifest. The
-    three foreign-arch launchers cannot be executed on the host runner, so the
-    version string is grepped out of the binary bytes rather than read via
-    `--version`.
+    commit shows the launcher's build script last ran at the HEAD current at
+    this check, so a cross-compile left over from an earlier commit is
+    refused too. The three foreign-arch launchers cannot be executed on the
+    host runner, so both strings are grepped out of the binary bytes rather
+    than read via `version`.
     """
-    needle = version.encode()
     for _triple, platform in TARGETS:
         binary = cli_binary_path("accelerator", platform)
-        if needle not in binary.read_bytes():
+        contents = binary.read_bytes()
+        if version.encode() not in contents:
             raise RuntimeError(
                 f"staged launcher {binary.name} does not embed the release "
                 f"version {version}"
+            )
+        if commit.encode() not in contents:
+            raise RuntimeError(
+                f"staged launcher {binary.name} does not embed the commit "
+                f"{commit}; the launcher's build script stamps it only in a "
+                "release-profile build without VERGEN_IDEMPOTENT"
             )
 
 

@@ -18,7 +18,10 @@ impl BuildMetadata for VergenBuildMetadata {
     }
 
     fn commit_sha(&self) -> &'static str {
-        or_unknown(option_env!("VERGEN_GIT_SHA"))
+        // Opaque to the optimiser, which would otherwise build the SHA out of
+        // instruction immediates on some targets; the release check greps
+        // the binary for it as one run of bytes.
+        or_unknown(std::hint::black_box(option_env!("VERGEN_GIT_SHA")))
     }
 
     fn build_date(&self) -> &'static str {
