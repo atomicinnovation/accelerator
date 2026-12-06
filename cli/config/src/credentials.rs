@@ -29,6 +29,7 @@ use std::fmt;
 
 use crate::catalogue;
 use crate::catalogue::ExtraKey;
+use crate::catalogue::Trust;
 use crate::consent;
 use crate::consent::Aborted;
 use crate::consent::CommandExecution;
@@ -105,7 +106,7 @@ impl TokenKeys {
         command: &str,
     ) -> Result<Self, ConfigError> {
         let declared = catalogue::declared(plaintext)
-            .filter(|key| key.credential)
+            .filter(|key| key.trust == Trust::Credential)
             .ok_or_else(|| ConfigError::Invalid {
                 detail: format!("{plaintext} is not a declared credential"),
             })?;

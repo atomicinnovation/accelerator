@@ -7,8 +7,11 @@ pub enum config::catalogue::Trust
 pub config::catalogue::Trust::CommandConsent
 pub config::catalogue::Trust::CommandConsent::admitted_environment: &'static [&'static str]
 pub config::catalogue::Trust::Consent
+pub config::catalogue::Trust::Credential
 pub config::catalogue::Trust::Open
 pub config::catalogue::Trust::PathConsent
+impl config::catalogue::Trust
+pub const fn config::catalogue::Trust::needs_consent(self) -> bool
 impl core::clone::Clone for config::catalogue::Trust
 pub fn config::catalogue::Trust::clone(&self) -> config::catalogue::Trust
 impl core::cmp::Eq for config::catalogue::Trust
@@ -19,7 +22,6 @@ pub fn config::catalogue::Trust::fmt(&self, f: &mut core::fmt::Formatter<'_>) ->
 impl core::marker::Copy for config::catalogue::Trust
 impl core::marker::StructuralPartialEq for config::catalogue::Trust
 pub struct config::catalogue::ExtraKey
-pub config::catalogue::ExtraKey::credential: bool
 pub config::catalogue::ExtraKey::name: &'static str
 pub config::catalogue::ExtraKey::overrides: &'static [&'static str]
 pub config::catalogue::ExtraKey::recovery: core::option::Option<&'static str>

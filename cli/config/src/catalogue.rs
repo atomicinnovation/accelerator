@@ -141,6 +141,9 @@ pub fn is_valid_work_integration(value: &str) -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Trust {
     Open,
+    /// A plaintext secret: anyone may supply it, but only the credential
+    /// ladder resolves it.
+    Credential,
     Consent,
     PathConsent,
     CommandConsent {
@@ -148,21 +151,26 @@ pub enum Trust {
     },
 }
 
+impl Trust {
+    pub const fn needs_consent(self) -> bool {
+        matches!(
+            self,
+            Self::Consent | Self::PathConsent | Self::CommandConsent { .. }
+        )
+    }
+}
+
 /// An integration or tool key read ad-hoc by its own consumer.
 ///
 /// `overrides` are the environment variables that override the value, in
 /// precedence order. They are distinct from a command key's
 /// `admitted_environment`, which is what reaches the command's process.
-///
-/// A `credential` is a plaintext secret: only the credential ladder may
-/// resolve it.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ExtraKey {
     pub name: &'static str,
     pub trust: Trust,
     pub overrides: &'static [&'static str],
     pub recovery: Option<&'static str>,
-    pub credential: bool,
 }
 
 impl ExtraKey {
@@ -180,7 +188,6 @@ impl ExtraKey {
             trust,
             overrides,
             recovery: None,
-            credential: false,
         }
     }
 
@@ -188,10 +195,7 @@ impl ExtraKey {
         name: &'static str,
         overrides: &'static [&'static str],
     ) -> Self {
-        Self {
-            credential: true,
-            ..Self::overridden(name, Trust::Open, overrides)
-        }
+        Self::overridden(name, Trust::Credential, overrides)
     }
 
     /// The route out of a refusal: `recovery` when the key names one, else
@@ -259,7 +263,6 @@ pub const EXTRA_KEYS: &[ExtraKey] = &[
         },
         overrides: &[],
         recovery: Some("GH_TOKEN"),
-        credential: false,
     },
     ExtraKey::credential("openalex.api_key", &["ACCELERATOR_OPENALEX_API_KEY"]),
     ExtraKey::overridden(
@@ -290,7 +293,7 @@ pub fn declared(name: &str) -> Option<&'static ExtraKey> {
 
 /// Every key only the user may supply.
 pub fn consent_keys() -> impl Iterator<Item = &'static ExtraKey> {
-    EXTRA_KEYS.iter().filter(|key| key.trust != Trust::Open)
+    EXTRA_KEYS.iter().filter(|key| key.trust.needs_consent())
 }
 
 const MAX_ITEMS: Field = Field {
@@ -699,15 +702,28 @@ mod tests {
         for key in EXTRA_KEYS {
             let has_command_sibling =
                 declared(&format!("{}_cmd", key.name)).is_some();
-            assert_eq!(key.credential, has_command_sibling, "{}", key.name);
+            assert_eq!(
+                key.trust == Trust::Credential,
+                has_command_sibling,
+                "{}",
+                key.name
+            );
         }
+    }
+
+    #[test]
+    fn no_credential_needs_the_user_s_consent() {
+        assert!(consent_keys().all(|key| key.trust != Trust::Credential));
+        assert!(EXTRA_KEYS
+            .iter()
+            .filter(|key| key.trust == Trust::Credential)
+            .all(|key| !key.trust.needs_consent()));
     }
 
     #[test]
     fn crossref_mailto_is_an_open_setting_that_is_no_credential() {
         let key = declared("crossref.mailto");
         assert_eq!(key.map(|key| key.trust), Some(Trust::Open));
-        assert_eq!(key.map(|key| key.credential), Some(false));
     }
 
     #[test]

@@ -28,7 +28,7 @@ impl OpenKey {
     /// open key that is not a credential.
     pub fn declared(name: &str) -> Result<Self, ConfigError> {
         catalogue::declared(name)
-            .filter(|key| key.trust == Trust::Open && !key.credential)
+            .filter(|key| key.trust == Trust::Open)
             .map(Self)
             .ok_or_else(|| ConfigError::Invalid {
                 detail: format!("{name} is not a declared open setting"),
