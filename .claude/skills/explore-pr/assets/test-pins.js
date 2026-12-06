@@ -124,9 +124,11 @@
     const isHelper = definition => definition.side === 'new' && !NOT_HELPERS.has(definition.kind) && layerOf(definition.path) === TESTS_LAYER;
     passages.filter(isTestPassage).forEach(passage => {
       const keys = ownedHeadLines(passage).map(line => `new:${line}`);
-      index.usedIn(symbols, diff, passage.file, keys).forEach(name => {
-        const [definition] = index.definitionsOf(symbols, name, { path: passage.file, side: 'new' });
+      index.occurrencesIn(symbols, diff, passage.file, keys).forEach(occurrence => {
+        const { name, qualifier, shape } = occurrence;
+        const [definition] = index.definitionsOf(symbols, name, { path: passage.file, side: 'new', qualifier, shape });
         if (!definition || !isHelper(definition) || owns(passage, definition.path, definition.line)) return;
+        if (!index.callsAsItself(symbols, definition, occurrence)) return;
         const owner = passages.find(each => owns(each, definition.path, definition.line));
         record(passage, `${definition.path}:${definition.line}`, {
           kind: 'helper', name, path: definition.path, line: definition.line, qualifier: definition.qualifier || '',

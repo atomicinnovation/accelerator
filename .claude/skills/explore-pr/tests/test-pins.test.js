@@ -246,6 +246,47 @@ test('a helper declared in a file no passage owns has no explanation but is stil
   );
 });
 
+const OPENING_TESTS = [
+  'fn open() -> Store {',
+  '    Store::default()',
+  '}',
+  '#[test]',
+  'fn reads_a_file() {',
+  '    let file = File::open("a.json");',
+  '    file.open();',
+  '    reader().open();',
+  '    other::open();',
+  '}',
+  '#[test]',
+  'fn opens_the_store() {',
+  '    support::open();',
+  '    open();',
+  '}',
+];
+const openingSymbols = () => SymbolIndex.of({
+  languages: { rust: RUST },
+  files: ['tests/support.rs'],
+  declarations: [[0, 'new', 1, 3, 'function', 'open', ''], [0, 'new', 5, 10, 'test', 'reads_a_file', ''], [0, 'new', 12, 15, 'test', 'opens_the_store', '']],
+});
+const openingPassage = (id, owns) => testsPassage(id, owns, { file: 'tests/support.rs' });
+const openingFirstUses = (lines, passages) => TestPins.firstUses(passages, openingSymbols(), { 'tests/support.rs': added(lines) }, { layerOf });
+
+test('a free helper is used only where it is called as itself, not as a method or through another path', () => {
+  const uses = openingFirstUses(OPENING_TESTS, [openingPassage('o-t1', ['new:1-3']), openingPassage('o-t2', ['new:4-10']), openingPassage('o-t3', ['new:11-15'])]);
+
+  assert.deepEqual([...uses.keys()], ['o-t3']);
+  assert.deepEqual(entriesOf(uses, 'o-t3'), [['helper', 'open']]);
+});
+
+test('a free helper is used where it is called through its own module', () => {
+  const throughItsModule = OPENING_TESTS.filter(line => line !== '    open();');
+
+  const uses = openingFirstUses(throughItsModule, [openingPassage('o-t1', ['new:1-3']), openingPassage('o-t2', ['new:4-10']), openingPassage('o-t3', ['new:11-14'])]);
+
+  assert.deepEqual([...uses.keys()], ['o-t3']);
+  assert.deepEqual(entriesOf(uses, 'o-t3'), [['helper', 'open']]);
+});
+
 test('a Python helper\'s docstring is its doc comment', () => {
   const python = { suffixes: ['.py'], lineComments: ['#'], blockComments: [], quotes: [['"""', '"""', true, true], ['"', '"', false, true]] };
   const diff = { 'tests/test_store.py': added(['def stored():', '    """The record every test stores."""', '    return 7', 'def test_syncs():', '    stored()']) };

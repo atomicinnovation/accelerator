@@ -361,21 +361,35 @@
     return around.reduce((smallest, block) => (!smallest || block.end - block.line < smallest.end - smallest.line ? block : smallest), null);
   }
 
-  function usedIn(index, diff, file, keys) {
+  function occurrencesIn(index, diff, file, keys) {
     if (!index.fileNumber.has(file)) return [];
-    const names = [], bindings = {};
+    const found = [], bindings = {};
     for (const key of keys) {
       const [side, line] = key.split(':'), number = Number(line);
-      const code = codeLines(index, diff, file, side);
+      const code = codeLines(index, diff, file, side), text = code[number - 1] || '';
       bindings[side] = bindings[side] || bindingsOf(index, file, side, code);
-      for (const span of linkableIn(index, code[number - 1] || '', boundAt(bindings[side], number), namesDeclaredOn(index, file, side, number))) {
-        if (!names.includes(span.name)) names.push(span.name);
+      for (const span of linkableIn(index, text, boundAt(bindings[side], number), namesDeclaredOn(index, file, side, number))) {
+        found.push({ ...span, line: number, reached: occurrenceAt(index, file, number, text, span.start, span.name) });
       }
     }
-    return names;
+    return found;
   }
 
-  const SymbolIndex = { of, definitionsOf, usesOf, enclosing, linkIdentifiers, usedIn, useSite };
+  function usedIn(index, diff, file, keys) {
+    return [...new Set(occurrencesIn(index, diff, file, keys).map(occurrence => occurrence.name))];
+  }
+
+  function callsAsItself(index, definition, occurrence) {
+    const { reached } = occurrence;
+    if (definition.qualifier) {
+      const others = (index.definitions.get(definition.name) || []).filter(d => d.side === 'new' && d !== definition);
+      return canBe(definition, reached, others);
+    }
+    if (reached.through === 'module') return moduleNames(definition.path).has(reached.module);
+    return reached.through === 'bare' && occurrence.shape !== '';
+  }
+
+  const SymbolIndex = { of, definitionsOf, usesOf, enclosing, linkIdentifiers, usedIn, occurrencesIn, callsAsItself, useSite };
   if (typeof module === 'object' && module.exports) module.exports = SymbolIndex;
   else root.SymbolIndex = SymbolIndex;
 })(typeof window !== 'undefined' ? window : globalThis);
