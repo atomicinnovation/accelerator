@@ -1450,9 +1450,9 @@ Add a bundled-files row for `scripts/pass_bundle.py`.
 
 #### Manual verification
 
-- [ ] A part reads naturally: a reviewer can find a file, its candidates
-  and the lines around a change without the workspace. Awaits the user's
-  judgement.
+- [x] A part reads naturally: a reviewer can find a file, its candidates
+  and the lines around a change without the workspace. Judged by the user,
+  on #258's pass b, part 3.
 
 ### Implementation notes
 
