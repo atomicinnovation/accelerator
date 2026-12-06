@@ -729,7 +729,7 @@ allocate a finding or note path yourself.
    | "refused by the concurrent subagent limit — other subagents held the slots, or the harness cap is below the resolved concurrency" | re-run `conduct` once other subagents have finished; the new run offers the spawn again. If it recurs with no other subagents running, check in turn: (1) `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` is set where both Claude Code and its Bash tool see it; (2) any `ACCELERATOR_SUBAGENT_CAP` is no higher than Claude Code's cap; (3) failing both, lower the concurrency below the `concurrency` the summary reports, with a smaller `--concurrency` or `research.topic.concurrency` |
    | a run that did not end | re-run `conduct <slug>`, which offers what the earlier run left unfinished; when the earlier session showed an agent usage limit, first wait: re-run after the reset time in the message, or after raising the limit when it gives none |
    | a skipped pair | add the profile to the brief's `source_profiles`, or fix its name in the outline |
-   | a warning beginning `warning: crossref.mailto` | the warning verbatim; for an implausible address, correct or unset `crossref.mailto` in `/accelerator:configure`'s `crossref` section; for an unreadable file, fix or remove the file it names |
+   | a warning beginning `warning: crossref.mailto` | the warning verbatim; correct or unset `crossref.mailto` in `/accelerator:configure`'s `crossref` section |
    | a warning | the warning verbatim |
 
 #### Halting failures

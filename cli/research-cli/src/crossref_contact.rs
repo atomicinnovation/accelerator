@@ -1,4 +1,10 @@
 //! Which Crossref pool a DOI call uses, decided by `crossref.mailto`.
+//!
+//! An implausible value calls anonymously rather than trying a lower rung:
+//! the highest non-blank rung is the address the user chose, and falling
+//! through would send another one, such as the team's, in its place. A blank
+//! value is how a rung defers. A config file that cannot be read fails the
+//! call, as it fails every other setting.
 
 use std::fmt;
 
@@ -13,62 +19,63 @@ use research::sources::service::CrossrefPool;
 
 const KEY: &str = "crossref.mailto";
 
-/// How a DOI call identifies itself to Crossref. The setting never fails a
-/// call: anything short of a plausible address calls anonymously.
 #[derive(Debug)]
 pub enum CrossrefContact {
     Polite(ContactAddress),
     Anonymous,
-    AnonymousBecause(ContactWarning),
+    Implausible(ImplausibleContact),
 }
 
 #[derive(Debug)]
-pub enum ContactWarning {
-    Implausible {
-        value: String,
-        source: SettingSource,
-    },
-    Unreadable(UnreadableLevel),
+pub struct ImplausibleContact {
+    value: String,
+    source: SettingSource,
 }
 
+#[derive(Debug)]
+pub struct UnreadableContact(UnreadableLevel);
+
 impl CrossrefContact {
+    /// # Errors
+    ///
+    /// [`UnreadableContact`] when a config file the ladder reaches cannot be
+    /// read.
     pub fn resolved(
         environment: &dyn Environment,
         config: &dyn ConfigAccess,
-    ) -> Self {
-        match open_value(environment, config, &contact_key()) {
+    ) -> Result<Self, UnreadableContact> {
+        let Some(setting) = open_value(environment, config, &contact_key())
+            .map_err(UnreadableContact)?
+        else {
+            return Ok(Self::Anonymous);
+        };
+        Ok(match ContactAddress::parse(&setting.value) {
+            Ok(Some(address)) => Self::Polite(address),
             Ok(None) => Self::Anonymous,
-            Ok(Some(setting)) => match ContactAddress::parse(&setting.value) {
-                Ok(Some(address)) => Self::Polite(address),
-                Ok(None) => Self::Anonymous,
-                Err(_) => Self::AnonymousBecause(ContactWarning::Implausible {
-                    value: setting.value,
-                    source: setting.source,
-                }),
-            },
-            Err(unreadable) => {
-                Self::AnonymousBecause(ContactWarning::Unreadable(unreadable))
-            }
-        }
+            Err(_) => Self::Implausible(ImplausibleContact {
+                value: setting.value,
+                source: setting.source,
+            }),
+        })
     }
 
     pub const fn pool(&self) -> CrossrefPool {
         match self {
             Self::Polite(_) => CrossrefPool::Polite,
-            Self::Anonymous | Self::AnonymousBecause(_) => CrossrefPool::Public,
+            Self::Anonymous | Self::Implausible(_) => CrossrefPool::Public,
         }
     }
 
     pub const fn address(&self) -> Option<&ContactAddress> {
         match self {
             Self::Polite(address) => Some(address),
-            Self::Anonymous | Self::AnonymousBecause(_) => None,
+            Self::Anonymous | Self::Implausible(_) => None,
         }
     }
 
-    pub const fn warning(&self) -> Option<&ContactWarning> {
+    pub const fn warning(&self) -> Option<&ImplausibleContact> {
         match self {
-            Self::AnonymousBecause(warning) => Some(warning),
+            Self::Implausible(implausible) => Some(implausible),
             Self::Polite(_) | Self::Anonymous => None,
         }
     }
@@ -79,27 +86,29 @@ fn contact_key() -> OpenKey {
     OpenKey::declared(KEY).expect("crossref.mailto is a declared open setting")
 }
 
-impl fmt::Display for ContactWarning {
+impl fmt::Display for ImplausibleContact {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Implausible { value, source } => write!(
-                formatter,
-                "warning: {KEY} from {source} ({}) is not a plausible \
-                 address; calling Crossref anonymously without checking \
-                 lower-precedence settings; correct or unset it (a blank \
-                 value falls through to the next setting)",
-                quoted(value)
-            ),
-            Self::Unreadable(UnreadableLevel { level, reason }) => {
-                let file = SettingSource::Level(*level);
-                write!(
-                    formatter,
-                    "warning: {KEY} could not be read from {file} ({reason}); \
-                     calling Crossref anonymously; fix or remove {file} to \
-                     use its settings"
-                )
-            }
-        }
+        write!(
+            formatter,
+            "warning: {KEY} from {} ({}) is not a plausible address; calling \
+             Crossref anonymously without checking lower-precedence \
+             settings; correct or unset it (a blank value falls through to \
+             the next setting)",
+            self.source,
+            quoted(&self.value)
+        )
+    }
+}
+
+impl fmt::Display for UnreadableContact {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let UnreadableLevel { level, reason } = &self.0;
+        let file = SettingSource::Level(*level);
+        write!(
+            formatter,
+            "research fetch: {KEY} could not be read from {file} ({reason}); \
+             fix or remove {file}"
+        )
     }
 }
 
@@ -134,7 +143,6 @@ fn visible(character: char) -> String {
 #[allow(clippy::expect_used, clippy::panic)]
 mod tests {
     use config::credentials::Environment;
-    use config::open_setting::SettingSource;
     use config::ConfigAccess;
     use config::ConfigError;
     use config::Key;
@@ -145,7 +153,6 @@ mod tests {
     use config::Value;
     use research::sources::service::CrossrefPool;
 
-    use super::ContactWarning;
     use super::CrossrefContact;
 
     const VARIABLE: &str = "ACCELERATOR_CROSSREF_MAILTO";
@@ -204,7 +211,7 @@ mod tests {
     }
 
     fn resolved(project: &Project) -> CrossrefContact {
-        CrossrefContact::resolved(project, project)
+        CrossrefContact::resolved(project, project).expect("a readable ladder")
     }
 
     #[test]
@@ -242,28 +249,27 @@ mod tests {
 
         assert_eq!(contact.pool(), CrossrefPool::Public);
         assert!(contact.address().is_none());
-        assert!(matches!(
-            contact.warning(),
-            Some(ContactWarning::Implausible {
-                source: SettingSource::Environment(VARIABLE),
-                ..
-            })
-        ));
+        assert!(contact
+            .warning()
+            .is_some_and(|warning| warning.to_string().contains(VARIABLE)));
     }
 
     #[test]
-    fn an_unreadable_level_calls_anonymously() {
-        let contact = resolved(&Project {
-            personal_unreadable: true,
-            team: Some("research@example.org".to_owned()),
-            ..Project::default()
-        });
+    fn an_unreadable_level_is_an_error_even_with_a_lower_address() {
+        let unreadable = CrossrefContact::resolved(
+            &Project {
+                personal_unreadable: true,
+                team: Some("research@example.org".to_owned()),
+                ..Project::default()
+            },
+            &Project {
+                personal_unreadable: true,
+                team: Some("research@example.org".to_owned()),
+                ..Project::default()
+            },
+        );
 
-        assert_eq!(contact.pool(), CrossrefPool::Public);
-        assert!(matches!(
-            contact.warning(),
-            Some(ContactWarning::Unreadable(_))
-        ));
+        assert!(unreadable.is_err());
     }
 
     #[test]
@@ -367,21 +373,20 @@ mod tests {
     }
 
     #[test]
-    fn an_unreadable_warning_names_the_file_and_its_reason() {
-        let contact = resolved(&Project {
+    fn an_unreadable_level_names_the_file_and_its_reason() {
+        let project = Project {
             personal_unreadable: true,
             ..Project::default()
-        });
+        };
+
+        let unreadable = CrossrefContact::resolved(&project, &project)
+            .expect_err("an unreadable level");
 
         assert_eq!(
-            contact.warning().map(ToString::to_string),
-            Some(
-                "warning: crossref.mailto could not be read from \
-                 config.local.md (I/O error on '.accelerator/config.local.md': \
-                 permission denied); calling Crossref anonymously; fix or \
-                 remove config.local.md to use its settings"
-                    .to_owned()
-            )
+            unreadable.to_string(),
+            "research fetch: crossref.mailto could not be read from \
+             config.local.md (I/O error on '.accelerator/config.local.md': \
+             permission denied); fix or remove config.local.md"
         );
     }
 }

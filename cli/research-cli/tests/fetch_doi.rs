@@ -1086,6 +1086,29 @@ fn the_environment_then_the_personal_then_the_shared_config_supply_the_contact()
 }
 
 #[test]
+fn an_unreadable_or_malformed_config_file_fails_the_call_before_any_request() {
+    for (project, file) in [
+        (
+            Project::new().personal_config(&mailto("me@example.org"), 0o000),
+            "config.local.md",
+        ),
+        (
+            Project::new().shared_config("---\n- not: [a mapping\n---\n"),
+            "config.md",
+        ),
+    ] {
+        let server = proceedings_server();
+
+        let run = polite_with(&project, &server, &[]);
+
+        assert_eq!(run.code, Some(1), "{file}: {}", run.stderr);
+        assert_eq!(run.stdout, "", "{file}");
+        assert!(run.stderr.contains(file), "{file}: {}", run.stderr);
+        assert_eq!(server.hits(&works(PROCEEDINGS)), 0, "{file}");
+    }
+}
+
+#[test]
 fn an_implausible_environment_variable_never_falls_through_to_the_config() {
     let project = Project::new().shared_config(&mailto("research@example.org"));
     let server = proceedings_server();

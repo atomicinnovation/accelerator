@@ -410,7 +410,8 @@ fn source_call(
             let contact = CrossrefContact::resolved(
                 &SystemEnvironment,
                 project.config.as_ref(),
-            );
+            )
+            .map_err(|unreadable| failure(&unreadable.to_string()))?;
             if let Some(warning) = contact.warning() {
                 eprintln!("{warning}");
             }

@@ -1304,11 +1304,13 @@ def test_a_crossref_mailto_warning_has_its_own_row() -> None:
     )
     for step in (
         "the warning verbatim",
-        "for an implausible address, correct or unset `crossref.mailto` in "
+        "correct or unset `crossref.mailto` in "
         "`/accelerator:configure`'s `crossref` section",
-        "for an unreadable file, fix or remove the file it names",
     ):
         assert step in row, f"the crossref.mailto row must state {step!r}"
+    assert "unreadable" not in row, (
+        "an unreadable config file fails the call, so it is never a warning"
+    )
 
 
 def test_every_other_warning_keeps_the_generic_row() -> None:

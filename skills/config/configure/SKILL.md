@@ -1327,16 +1327,16 @@ A plausible address, once trimmed, has only visible ASCII with no `(`, `)` or
 `\`, exactly one `@`, a non-empty local part with no `:`, and a domain that
 contains a `.` and neither starts nor ends with one.
 
-The setting never makes a call fail. Without a plausible address, the call
-goes to the public pool anonymously. It prints a `warning:` in two cases:
+Without a plausible address, the call goes to the public pool anonymously.
+When the value used is not plausible, it prints a `warning:` naming where
+the value came from (`ACCELERATOR_CROSSREF_MAILTO`, `config.local.md` or
+`config.md`) and quoting it, with each character outside visible ASCII shown
+as its `\u{...}` escape and at most its first 80 characters. Lower rungs are
+not tried: the highest non-blank rung is the address you chose, so a blank
+value is how a rung defers to the next.
 
-- **Implausible**: the value used is not plausible. The warning names where it
-  came from (`ACCELERATOR_CROSSREF_MAILTO`, `config.local.md` or `config.md`)
-  and quotes the value, with each character outside visible ASCII shown as
-  its `\u{...}` escape and at most its first 80 characters.
-- **Unreadable**: a config file could not be read while resolving the setting.
-  The warning names the file and the reason. Lower rungs are not read, so
-  the call uses the public pool even if `config.md` holds an address.
+A config file that cannot be read fails the call, as it fails every other
+setting; fix or remove the file the error names.
 
 Changing the setting while a DOI call is `waiting` moves that call to the
 other pool: its re-presented ticket joins afresh, and a diagnostic names the
