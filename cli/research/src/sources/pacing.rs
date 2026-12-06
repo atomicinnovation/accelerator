@@ -78,7 +78,9 @@ impl Pacing {
 /// What every caller of one service reads and writes before it sends.
 ///
 /// `last_sent` is only ever an actual send; `next_free` is the reservation
-/// cursor, used only when spacing runs from the previous start.
+/// cursor, used only when spacing runs from the previous start across more
+/// than one slot. A lone slot's holder is the only caller reserving, so a
+/// cursor there could only hold the next holder back.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PacingState {
     pub last_sent: Option<SystemTime>,
@@ -118,6 +120,15 @@ impl PacingState {
             SpacedFrom::PreviousFinish => (
                 Reservation {
                     send_at: self.finish_spaced_send(pacing, now).max(now),
+                },
+                self,
+            ),
+            SpacedFrom::PreviousStart { slots } if slots.get() == 1 => (
+                Reservation {
+                    send_at: whole_millis(
+                        self.start_spaced_send(pacing)
+                            .map_or(now, |at| at.max(now)),
+                    ),
                 },
                 self,
             ),
@@ -217,11 +228,11 @@ impl PacingState {
         let clock_stepped_back =
             stamped_ahead(self.last_sent) || stamped_ahead(self.last_finish);
         let (last_sent, last_finish) = if clock_stepped_back {
-            let finish_preceded_send = self.last_finish < self.last_sent;
+            let unfinished = self.send_without_a_finish().is_some();
             (
                 self.last_sent.map(|sent| sent.min(now)),
                 self.last_finish
-                    .filter(|_| !finish_preceded_send)
+                    .filter(|_| !unfinished)
                     .map(|finish| finish.min(now)),
             )
         } else {
@@ -263,6 +274,14 @@ impl PacingState {
         spaced.max(self.not_before)
     }
 
+    /// The last send, when no finish has been recorded at or after it.
+    fn send_without_a_finish(&self) -> Option<SystemTime> {
+        let sent = self.last_sent?;
+        let finished_since =
+            self.last_finish.is_some_and(|finish| finish >= sent);
+        (!finished_since).then_some(sent)
+    }
+
     /// A send with no finish after it, from a call killed mid-request, is
     /// spaced from the send instead, with a margin for its unseen arrival.
     fn finish_spaced_send(
@@ -270,12 +289,10 @@ impl PacingState {
         pacing: &Pacing,
         now: SystemTime,
     ) -> SystemTime {
-        let spaced = match (self.last_sent, self.last_finish) {
-            (Some(sent), finish) if finish < Some(sent) => {
-                Some(sent + pacing.interval + SEND_MARGIN)
-            }
-            (_, finish) => finish.map(|finish| finish + pacing.interval),
-        };
+        let spaced = self.send_without_a_finish().map_or_else(
+            || self.last_finish.map(|finish| finish + pacing.interval),
+            |sent| Some(sent + pacing.interval + SEND_MARGIN),
+        );
         [spaced, self.not_before]
             .into_iter()
             .flatten()

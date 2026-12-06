@@ -210,7 +210,7 @@ fn a_lone_caller_reserves_wakes_at_its_send_time_and_sends() {
 
     let (reservation, state) = reserved(&PUBLIC, stored, now);
     assert_eq!(reservation.send_at(), now + ms(110));
-    assert_eq!(state.next_free, Some(now + ms(320)));
+    assert_eq!(state, stored);
 
     let state = sent(state.confirm(&PUBLIC, &reservation, now + ms(110)));
     assert_eq!(state.last_sent, Some(now + ms(110)));
@@ -250,11 +250,11 @@ fn a_late_earlier_sender_holds_the_next_send_back_by_as_much() {
 #[test]
 fn a_deferral_written_after_the_reservation_releases_it() {
     let now = epoch();
-    let (reservation, state) = reserved(&PUBLIC, PacingState::default(), now);
+    let (reservation, state) = reserved(&POLITE, PacingState::default(), now);
     let deferred = state.defer(now + secs(1), now);
 
     let Confirmation::Deferred(released) =
-        deferred.confirm(&PUBLIC, &reservation, now)
+        deferred.confirm(&POLITE, &reservation, now)
     else {
         panic!("expected the reservation to be deferred");
     };
@@ -310,23 +310,23 @@ fn spacing_and_a_deferral_both_forbidding_now_wait_for_the_later() {
 #[test]
 fn releasing_rolls_the_cursor_back_only_for_the_latest_reservation() {
     let now = epoch();
-    let (first, state) = reserved(&PUBLIC, PacingState::default(), now);
-    let (second, state) = reserved(&PUBLIC, state, now);
+    let (first, state) = reserved(&POLITE, PacingState::default(), now);
+    let (second, state) = reserved(&POLITE, state, now);
 
-    let after_first = state.release(&PUBLIC, &first);
-    let after_second = state.release(&PUBLIC, &second);
+    let after_first = state.release(&POLITE, &first);
+    let after_second = state.release(&POLITE, &second);
 
     assert_eq!(after_first, state);
-    assert_eq!(after_second.next_free, Some(now + ms(210)));
+    assert_eq!(after_second.next_free, Some(now + ms(102)));
 }
 
 #[test]
 fn releasing_a_reservation_made_at_a_sub_millisecond_instant_rolls_back() {
     let now = epoch() + Duration::from_micros(400);
-    let (reservation, state) = reserved(&PUBLIC, PacingState::default(), now);
+    let (reservation, state) = reserved(&POLITE, PacingState::default(), now);
     assert_eq!(reservation.send_at(), epoch());
 
-    let released = state.release(&PUBLIC, &reservation);
+    let released = state.release(&POLITE, &reservation);
 
     assert_eq!(released.next_free, Some(epoch()));
 }
@@ -365,6 +365,54 @@ fn a_future_finish_and_an_earlier_future_send_wait_one_spaced_send() {
     };
 
     assert_eq!(wait(&ARXIV, stored, now), ms(3100));
+}
+
+#[test]
+fn a_one_slot_pool_is_never_held_back_by_a_reservation_left_behind() {
+    let now = epoch();
+    let left_behind = PacingState {
+        last_sent: Some(now - secs(1)),
+        next_free: Some(now + ms(210)),
+        ..PacingState::default()
+    };
+
+    assert_eq!(wait(&PUBLIC, left_behind, now), Duration::ZERO);
+}
+
+#[test]
+fn a_one_slot_reservation_leaves_the_state_as_it_was() {
+    let now = epoch();
+    let stored = PacingState {
+        last_sent: Some(now - secs(1)),
+        ..PacingState::default()
+    };
+
+    assert_eq!(reserved(&PUBLIC, stored, now).1, stored);
+}
+
+#[test]
+fn a_caller_after_an_abandoned_reservation_waits_one_interval_more() {
+    let now = epoch();
+    let (abandoned, left_behind) =
+        reserved(&POLITE, PacingState::default(), now);
+    let later = now + ms(5);
+
+    let (next, state) = reserved(&POLITE, left_behind, later);
+
+    assert_eq!(next.send_at(), abandoned.send_at() + ms(102));
+    let state = sent(state.confirm(&POLITE, &next, next.send_at()));
+    assert_eq!(state.last_sent, Some(next.send_at()));
+}
+
+#[test]
+fn however_many_reservations_are_abandoned_the_next_waits_one_interval_a_slot()
+{
+    let now = epoch();
+    let left_behind = (0..20).fold(PacingState::default(), |state, _| {
+        reserved(&POLITE, state, now).1
+    });
+
+    assert!(wait(&POLITE, left_behind, now + ms(5)) <= ms(306));
 }
 
 #[test]
