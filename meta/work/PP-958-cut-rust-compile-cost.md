@@ -9,11 +9,10 @@ status: "draft"
 kind: "task"
 priority: "medium"
 parent: "work-item:PP-953"
-blocked_by: ["work-item:PP-954"]
-relates_to: ["work-item:PP-959"]
+relates_to: ["work-item:PP-954", "work-item:PP-959", "work-item:PP-960"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "performance", "rust"]
-last_updated: "2026-11-26T08:17:24+00:00"
+last_updated: "2026-12-06T07:35:55+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-958"
@@ -29,35 +28,59 @@ aliases: ["0366"]
 
 ## Summary
 
-A cold `mise run` saturates the CPU. It compiles 456 distinct crates 2,015
-times, across 15 compile configurations that cannot share artefacts. Merging
-configurations where nothing requires them to differ, and trialling lighter
-debug info, would reduce cold and incremental compile cost.
+A cold `mise run` saturates the CPU. Its Rust work runs in many compile
+configurations that share `cli/target/debug` and cannot share artefacts
+across configurations. Merging the debug builds into one `cargo build`
+cuts cargo invocations and waits on the target lock. Dropping a redundant
+clippy pass removes duplicate check units. Trialling lighter debug info may
+shorten links and hashing.
 
 ## Context
 
-The research found 15 compile configurations. A configuration is a
+The source research counted 15 compile configurations. A configuration is a
 combination of toolchain, target directory, profile, mode, wrapper, package
-selection and unified features. They include:
-- six stable debug builds, one per `--bin` root, plus a shim build inside
+or binary selection and features. Recounted at `26acd815`, there are 18:
+- six stable debug builds: one per `--bin` root reachable from `default`
+  (launcher, vcs, work, corpus, research), plus the shim built inside
   pytest;
-- two visualiser test configurations;
+- the visualiser dev build and two visualiser test configurations;
 - three clippy check configurations;
-- nightly rustdoc for 16 roots, and the nightly pup-driver check;
-- a thin-LTO release build;
+- nightly rustdoc for 17 roots, and the nightly pup-driver check;
+- a thin-LTO release build of the fixture-size bins;
+- the release-guard lane's release build and release check, in
+  `cli/target/release-guard`;
 - the instrumented coverage build.
 
-Resolver 3 unifies features only across the packages selected in a call, so
-each `--bin` root gets its own feature closure. In `cli/target/debug/deps`,
-`kernel` exists as 7 different artefacts and `syn` as 5.
+The research said each `--bin` root gets its own feature closure. Cargo's
+unit graph shows otherwise:
+- The dev builds pass `--bin` without `-p`, and `cli/Cargo.toml` sets no
+  `default-members`. Every call therefore selects all 48 members and
+  resolves features across all of them.
+- The six debug roots hold 1,948 units between them but only 502 distinct
+  ones. `kernel` is one unit across all of them.
+- The extra `kernel` and `syn` artefacts in `cli/target/debug/deps` come from
+  other configurations sharing that directory: clippy check units, the
+  visualiser's own resolve, test resolves and nightly checks.
 
-In the cold run:
-- Cargo did 1,164 `Compiling` units and 851 `Checking` or `Documenting`
-  units, for 456 distinct crates.
-- 33 cargo invocations shared `cli/target/debug/.cargo-lock`.
-- Tasks spent about 440 task-seconds waiting on that lock.
+Duplicate units come only from calls that narrow the selection with `-p` or
+a member's `--manifest-path`. Those are the visualiser's build, test and
+clippy passes, the shim's `-p accelerator-verify` and `public-api:check`'s
+per-crate calls.
 
-The CPU was saturated, so the lever is less duplicated work, not more
+The merge therefore leaves the compile units roughly where they are: one
+build of the binaries tasks consume gives 501 distinct units. What it
+removes is invocations. In the research's cold run, 33 cargo invocations
+shared `cli/target/debug/.cargo-lock` and tasks waited about 440
+task-seconds on it. On CI, the hooks smoke test waited 58.8 s while
+`build_shim()` queued on that lock. A merge that also built the five
+binaries no task consumes would add about 41 units.
+
+Among the clippy passes, the visualiser `--all-features` pass lints nothing
+the workspace `--all-features` pass does not. The visualiser keeps its own
+`[lints.clippy]` table in either invocation. Dropping that pass removes about
+31 distinct check units.
+
+The CPU was saturated, so the lever is less work and less queueing, not more
 parallelism. Separate target directories would remove the lock waits but
 compile the shared dependency graph yet again.
 
@@ -66,67 +89,98 @@ dependencies could shorten links and hashing, but that has not been measured.
 
 ## Requirements
 
-1. Collapse the debug builds into one `cargo build` with unified features,
-   where no lane needs a different feature set.
-2. Drop the cargo builds inside pytest that mise already covers.
-3. Align the clippy feature sets, so the visualiser and workspace clippy
-   passes share more artefacts.
-4. Trial `debug = "line-tables-only"` for dependencies in the dev profile.
-   Measure cold build time, link time and binary size, and adopt it only if
-   it measurably helps.
+1. Build the stable debug `cli/` binaries that tasks consume in one
+   `cargo build` with one feature set:
+   - the binaries: the launcher, `accelerator-vcs`, `accelerator-work`,
+     `accelerator-corpus`, `accelerator-research`, `accelerator-migrate` and
+     the `accelerator-verify` shim;
+   - every seamed binary keeps its `test-loopback` feature;
+   - the dev build leaves for binaries no task consumes are removed;
+   - the visualiser keeps its separate `dev-frontend` build.
+2. Make `build_launcher()` and `build_shim()` run that same cargo command,
+   so after the mise build they are a no-op freshness check, while a bare
+   `uv run pytest` still builds what it needs. The suites that build the
+   shim in pytest take the mise build instead, wherever they carry its edge.
+3. Drop the visualiser's `--all-features` clippy pass, which the workspace
+   clippy pass already covers. Keep the default-feature visualiser pass,
+   the only one that lints code compiled out under `dev-frontend`.
+4. Trial `debug = "line-tables-only"` for dependencies through
+   `[profile.dev.package."*"]`. Measure cold build time, link time and binary
+   size, and adopt it only if it measurably helps.
+5. Every test, lint and check that runs today still runs and passes.
 
 ## Acceptance Criteria
 
-- [ ] Given `measure:build` cold records at the commit below this item's
-      first commit and at its last, on the same base, then the total of `Compiling`, `Checking` and
-      `Documenting` units is lower after the change. The research counted
-      2,015 at its commit; `--runs 1` is enough, since unit counts do not
-      vary between runs.
+- [ ] Given cold `measure:build --runs 1` records taken before and after this
+      change on the same base commit, when they are compared with
+      `measure:compare-builds`, then the total of `Compiling`, `Checking` and
+      `Documenting` units is lower in the after record. `--runs 1` is enough,
+      since unit counts do not vary between runs.
 - [ ] Given the tasks reachable from `default`, when their cargo invocations
-      are grouped into compile configurations, then there are fewer than 15.
-- [ ] Given the debug-info trial, when it completes, then its measurements
-      are recorded as `measure:build` cold `--runs 3` records, and the
-      setting is adopted only if it reduces the median cold build
-      wall-clock.
-- [ ] Every feature combination a test, lint or check exercises today
-      (`test-loopback`, `dev-frontend`, `embed-dist`, `--all-features`) is
-      still exercised.
+      are grouped into compile configurations as defined in Context, then
+      there are fewer than at the before commit: 18 at `26acd815`, of which
+      Requirements 1 and 3 remove six.
+- [ ] Given the tasks reachable from `default`, then the stable debug
+      `cargo build`s of `cli/` binaries other than the visualiser, in-pytest
+      builds included, all run one command.
+- [ ] Given cold `measure:build --runs 3` records taken with and without the
+      debug-info setting on the same base and host, when they are compared,
+      then the setting is adopted only if it lowers the median cold
+      wall-clock, and both records are kept under `meta/measurements/`.
+- [ ] Given `mise run` at the before and after commits on the same base, then
+      both exit 0, and every test lane runs at least as many tests after as
+      before.
+- [ ] Given each feature set below, then its named test still runs and passes
+      after the change:
+  - `test-loopback` on `jira-cli`, `linear-cli` and `shortcut-cli`: the
+    `#![cfg(feature = "test-loopback")]` flow tests in each crate's `tests/`,
+    such as `tests/flow_seam.rs`.
+  - `test-loopback` on `research-cli`: `test:integration:research`, which runs
+    the `accelerator-research` binary built with
+    `accelerator-research/test-loopback`.
+  - `test-loopback` on the launcher: `mod test_release` in
+    `cli/launcher/src/main.rs`, in `test:unit:cli`, and
+    `test_a_relocated_root_keeps_only_the_current_versions_footprint` in
+    `tests/integration/entrypoint/test_accelerator_entrypoint.py`, which runs
+    a `build_launcher()` binary.
+  - `test-support` on `config` and `store`: the tests using their
+    `test-support` helpers, such as `cli/config/tests/consent.rs` and
+    `cli/migrate-cli/tests/migration_0012.rs`.
+  - `dev-frontend`: `visualiser/server/tests/spa_serving.rs`.
+  - `embed-dist` (default): `embed_tests` and `shipped_frontend_tests` in
+    `visualiser/server/src/assets.rs`.
+  - `--all-features`: the workspace clippy pass and `test:unit:cli`.
+- [ ] Given PP-959's visualiser and launcher no-recompile criteria, when they
+      are re-run against the compile configurations this change leaves, then
+      they still pass.
 
 ## Open Questions
 
-- Does any lane still need a separate per-binary debug build? `tasks/README.md`
-  notes that two builds of one `target/debug/<bin>` with different features
-  overwrite each other.
 - Is losing debugger detail in dependencies acceptable, if the debug-info
-  trial pays off?
+  trial pays off? Panics and backtraces keep file and line for dependency
+  frames, and workspace crates keep full debug info; what is lost is
+  inspecting locals and arguments in a debugger inside non-generic
+  dependency code.
 
 ## Dependencies
 
-- Blocked by: 0362, which lands first. Collapsing the debug builds must
-  keep `test:integration:hooks`'s launcher and `accelerator-vcs` builds
-  working, and the debug-info trial changes the launcher size that 0362's
-  speed ratios measure against. 0362 adds one in-pytest build, the debug
-  shim through `build_shim()`; no mise task builds the shim today. If
-  this item brings the debug shim under a mise task, the hooks,
-  entrypoint and skill-invocation suites take that edge in place of
-  `build_shim()`, and the shim keeps 0362's `minisign-verify` override.
-- Measured with: 0368's cold cache state. This item's unit-count criterion
-  and debug-info trial compare cold records taken before and after the
-  change: `mise run measure:build -- --cache-state cold --runs 1`. 0368's
-  warm no-op baseline, which 0361 measures its 200 s target against, is
-  recorded at
-  `meta/measurements/build_2026-11-01T143523Z_engywook_warm-no-op_devtools.json`.
-- Concurrent: other work merged to `main`, such as PP-943's fixture
-  builders and test binaries, changes the compile units this item counts.
-  The before record is taken at the commit below this item's first commit,
-  on the same base as the after record, so such merges fall on both sides.
-  If the branch is rebased between the two records, retake the before
-  record on the new base.
-- Related: PP-959, which adds no-recompile criteria for
-  `accelerator-visualiser` and the launcher. This item changes the set of
-  Cargo build configurations those criteria run against. Whichever item
-  lands second re-checks PP-959's visualiser and launcher no-recompile
-  criteria against the configurations then in place.
+- Builds on PP-954, which has landed:
+  - Merging the debug builds must keep `test:integration:hooks`'s launcher
+    and `accelerator-vcs` builds working.
+  - The shim keeps PP-954's `minisign-verify` override.
+  - The debug-info trial changes the launcher size that PP-954's speed ratios
+    measure against.
+- Measured with PP-960's cold cache state:
+  - The cold run is `mise run measure:build -- --cache-state cold`.
+  - No cold record has been kept, so the before record is taken here.
+  - Its warm no-op baseline is recorded at
+    `meta/measurements/build_2026-11-01T143523Z_engywook_warm-no-op_devtools.json`.
+- Concurrent: other work merged to `main` changes the compile units this
+  item counts. The before and after records are taken on the same base, so
+  such merges fall on both sides. If the branch is rebased between the two
+  records, retake the before record on the new base.
+- PP-959 has landed, so this item re-checks its no-recompile criteria; see
+  Acceptance Criteria.
 - Blocks: none
 
 ## Assumptions
@@ -137,13 +191,81 @@ dependencies could shorten links and hashing, but that has not been measured.
 
 ## Technical Notes
 
-- One cargo build per binary group: `tasks/shared/dev_builds.py:68-78`.
-- In-test builds: `tests/support/artefacts.py:56-93`.
-- The two clippy feature passes: `tasks/lint/server.py:15`.
-- The only profile override today is for release: `cli/Cargo.toml:260-262`.
+**The debug builds today**
+- One cargo build per binary group is defined at
+  `tasks/shared/dev_builds.py:55-78`.
+  - `cargo_build_command` already accepts many binaries.
+  - The registry is `DISPATCHED_SUBBINARIES` in `tasks/shared/paths.py:35-47`.
+- Only the launcher, vcs, work, corpus, research and migrate dev leaves have
+  consumers; migrate is consumed only by the `eval:*` tasks. The
+  collaboration, design, linear, jira and shortcut leaves exist only because
+  `test_every_dev_build_has_a_leaf_running_it` requires one leaf per group.
+- `_CLI_DEV_BUILDS` and `_EVAL_CLI_DEV_BUILDS` in
+  `tests/unit/tasks/test_mise.py` pin each lane to its minimal set of build
+  tasks. So do the leaf tests at `:226-242` and `test_dev_builds.py:35-39`.
+  Merging the builds replaces those sets with one shared edge. Sub-binary
+  checklist point 1 in `tasks/README.md` changes with them.
+- No lane needs a per-binary debug build. The overwrite hazard in
+  `tasks/README.md` applies only to one `target/debug/<bin>` built with
+  different features, and every binary already has one feature set in debug.
+  Only the visualiser needs a different set.
+
+**The in-pytest builds**
+- They are at `tests/support/artefacts.py:68-107`.
+- `build_launcher()` already runs the same arguments as `build:cli:dev`.
+- `build_shim()` runs `-p accelerator-verify`, which no mise task matches.
+  - Up to five pytest processes run it in a full run: unit tasks,
+    integration tasks, entrypoint, skill-invocation and hooks.
+  - `shim_bin` in `tests/integration/support/installation_fixtures.py` is
+    the single switch point.
+- The merged build's selection changes the launcher's build-script chain:
+  vergen, time and 9 other units. A narrower in-pytest selection would
+  rebuild them and relink the launcher, so both sides must run the same
+  selection.
+
+**What the measurement sees**
+- `measure:build` counts only cargo output that appears under a mise
+  `[task]` prefix.
+- It does not see:
+  - `build_launcher()` and `build_shim()`, which run with `--quiet` and
+    captured output;
+  - the release-guard lane's builds, about 1,038 units, which pytest
+    captures.
+- Moving the shim build into the mise build adds its units to the counted
+  total.
+
+**Clippy and features**
+- The two visualiser clippy passes are at `tasks/lint/server.py:15-18`, and
+  the workspace pass at `tasks/lint/cli.py:5-8`.
+- `test-loopback` is declared by five packages: the launcher, `jira-cli`,
+  `linear-cli`, `shortcut-cli` and `research-cli`. `tasks/README.md:550`
+  lists four, omitting `shortcut`.
+- `flow_seam.rs`'s
+  `a_loopback_override_is_refused_without_the_test_feature` in jira, linear
+  and shortcut is `cfg(not(feature = "test-loopback"))`. It compiles out
+  under `test:unit:cli`'s `--all-features` and runs in no lane today, so
+  Requirement 5 does not cover it.
+
+**Profiles and debug info**
+- Profile overrides are at `cli/Cargo.toml:298-305`: release, plus the dev
+  `minisign-verify` override.
+- A named package beats `"*"`, so the trial composes with that override.
+- No new line may start with `minisign-verify` (the shim drift marker), and
+  no `[profile.release]` comment may name both `panic` and `abort`.
+- Dev-profile pins go in `tests/unit/tasks/test_cargo_profiles.py`.
+- Do not override `debug-assertions`: PP-959's `development_build` gate in
+  `cli/launcher/tests/version.rs` assumes it.
+- On macOS the dev profile defaults to `split-debuginfo = "unpacked"`, so
+  the linker does not copy debug info; the debug-info trial's link-time gain
+  is likely larger on Linux.
+
+**Comparing records**
 - Comparing the before and after cold records:
   `mise run measure:compare-builds -- <before> <after>`. Its unit-totals lines
   carry the counts, and its wall-clock line carries the median change.
+- It does not check that both records share a base commit.
+- The unit graph method in the 2026-12-06 research counts distinct units
+  without compiling, so it can check a selection before a cold run.
 
 ## Drafting Notes
 
@@ -151,12 +273,49 @@ dependencies could shorten links and hashing, but that has not been measured.
   trial step within this task rather than a separate spike.
 - The research gives no numeric target for fewer configurations or units.
   "Fewer than the recorded baseline" is the measurable form available.
+- Requirement 2 changed from dropping the in-pytest builds to sharing the
+  mise build's command, because `build_launcher()` exists so suites run
+  standalone under bare pytest.
+- The feature list now includes `test-support`; `--all-features` is treated
+  as a combination rather than a feature. The vendored
+  `include-flate-compress` defaults are out of scope, since no lane toggles
+  them.
+- PP-954 moved from `blocked_by` to `relates_to` once it landed, and PP-960
+  was added to `relates_to` as the measurement dependency.
+- The debug-info trial compares records from one host; which host is not
+  fixed here.
 
-> Extracted from source documents without interactive enrichment.
-> Acceptance criteria, dependencies, and kind may need refinement before
-> promoting from `draft` to `ready`.
+Revised 2026-12-06 after codebase research
+(`meta/research/codebase/2026-12-06-PP-958-cut-rust-compile-cost.md`).
+
+**Decisions:**
+- The build merge is kept for fewer invocations and lock waits. Its scope is
+  narrowed to the binaries tasks consume, because building every binary adds
+  about 41 units.
+- The configuration definition stays the research's own, recounted at 18.
+  It counts invocation shapes, not duplicated work, which the units
+  criterion carries.
+- "Align the clippy feature sets" became dropping the visualiser
+  `--all-features` pass. That is the only alignment that loses no lint
+  coverage.
+- A criterion that every in-scope debug build runs one command was added,
+  since neither the units nor the configuration count shows contention.
+
+**Corrections and answers:**
+- The second open question is answered: no lane builds a cli binary on its
+  own. The shipped release is one `cargo zigbuild --release` over the whole
+  workspace, so a unified debug build matches how release builds them, and a
+  missing feature declaration surfaces in neither.
+- The feature-test list is corrected:
+  - `-p accelerator-research --features test-loopback` belongs to
+    `arxiv_queue_stress`, not `test:integration:research`.
+  - `path_normalisation_tests` runs in both feature modes.
+  - The `consent.rs` items are helpers.
+  - The launcher test is named.
 
 ## References
 
 - Source: `meta/research/codebase/2026-10-28-full-build-duration-contention-and-slowness.md`
-- Related: 0361
+- Research: `meta/research/codebase/2026-12-06-PP-958-cut-rust-compile-cost.md`
+- Parent: PP-953
+- Related: PP-954, PP-959, PP-960
