@@ -2448,6 +2448,10 @@ function fillPendingFrames() {
   });
   mountPassageExtras();
 }
+function chapterOpeningHtml(sections) {
+  const written = sections.filter(([, prose]) => prose);
+  return written.length ? `<div class="grid-2">${written.map(([heading, prose]) => `<section class="stack"><div class="eyebrow">${heading}</div><div class="md prose">${md(prose)}</div></section>`).join('')}</div>` : '';
+}
 function vChapter(ch) {
   const i = C.chapters.indexOf(ch);
   const prev = C.chapters[i - 1], next = C.chapters[i + 1];
@@ -2460,8 +2464,7 @@ function vChapter(ch) {
   return `<div class="view-head"><div class="eyebrow">Chapter ${i + 1} of ${C.chapters.length} · ${(ch.passages || []).length} passages · ${fmt(linesOf(ch))} lines of code</div><h1>${esc(ch.title)}</h1><p class="lede">${md(ch.oneLiner, true)}</p></div>
     ${(ch.figures || []).length ? `<div class="figs">${ch.figures.map(f => figureHtml(f)).join('')}</div>` : ''}
     ${designStrip(ch)}
-    <div class="grid-2"><section class="stack"><div class="eyebrow">Why it exists</div><div class="md prose">${md(ch.purpose)}</div></section>
-    <section class="stack"><div class="eyebrow">How it works</div><div class="md prose">${md(ch.mechanism)}</div></section></div>
+    ${chapterOpeningHtml([['Why it exists', ch.purpose], ['How it works', ch.mechanism]])}
     ${ba}
     <section class="section"><h2>Reading</h2><p class="small muted">Each file is shown whole, folded to the passages read in it, with each passage's note beside its lines. Open what a note shows in place; <span class="new-here">new here</span> marks where the tour shows it first. <kbd>j</kbd> and <kbd>k</kbd> move between passages, and <kbd>r</kbd> reads one and moves on.</p><div class="reading">${readingHtml(ch)}</div></section>
     ${inv ? `<section class="section"><h2>Invariants</h2><p class="small muted">What must always hold. Open each to see the reading pass's view and record your own.</p><ul class="item-list">${inv}</ul></section>` : ''}

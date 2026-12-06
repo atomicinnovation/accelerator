@@ -2034,10 +2034,14 @@ candidate is exactly what the build will accept.
   chapter. `tests_part_warnings` moved from `check` to `assemble`.
   `bulkStretches` takes `shown`. `passages.py` reads plan 1b's `moves`
   when present.
-- **Left open.** In the records chapter the tour still draws empty "Why it
-  exists" and "How it works" headings. The comment audit kept 21
-  docstrings, each stating a return shape or side effect the name does not,
-  and rewrote the one in smoke.js that narrated the rename.
+- **Comment audit.** It kept 21 docstrings, each stating a return shape or
+  side effect the name does not, and rewrote the one in smoke.js that
+  narrated the rename.
+- **No heading over nothing.** A chapter draws "Why it exists" and "How it
+  works" only for the prose it has, and neither when it has none, as in the
+  records chapter. The fixture deck's `bulk` chapter now has neither, and
+  smoke visits every chapter, not only those with figures, and fails a
+  route with a heading that has nothing under it.
 
 ---
 
