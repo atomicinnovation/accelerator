@@ -515,6 +515,20 @@ def test_the_tests_part_lists_only_tests_and_records(tmp_path, script):
     assert "d-engine-cap" in text
 
 
+def test_the_production_part_leaves_tests_and_records_to_the_tests_pass(
+    tmp_path, script
+):
+    manifest, parts = bundled(
+        tmp_path, script, "--chapters", "engine", "--part", "production"
+    )
+    text = "".join(parts)
+
+    assert "## `src/engine.rs`" in text
+    assert "## `tests/engine_test.rs`" not in text
+    assert "## `meta/plans/p.md`" not in text
+    assert "tests/engine_test.rs" not in [f["path"] for f in manifest["files"]]
+
+
 def test_the_manifest_names_the_parts_and_the_passs_changed_lines(
     tmp_path, script
 ):

@@ -1,7 +1,7 @@
 """Gather what one reading pass reads into a bundle it can read in a few calls.
 
 Usage: pass_bundle.py WORKSPACE --pass ID --chapters ID[,ID...]
-       [--files PATH ...] [--part tests]
+       [--files PATH ...] [--part production|tests]
 
 Writes WORKSPACE/briefs/bundle-ID-1.md ... and WORKSPACE/briefs/bundle-ID.json.
 The pass's files are those `data/passage-candidates.json` proposes for its
@@ -10,8 +10,8 @@ chapters, those `content/files*.json` assigns to them, and any named with
 entries that touch it, the prior findings, the commits and the description,
 then lists each file, production first, then tests, then records: its
 candidates and moves, and its changed lines with the block around each
-change, folding the rest. With --part tests, only tests and records are
-listed.
+change, folding the rest. With --part production, only production files
+are listed; with --part tests, only tests and records.
 """
 
 import argparse
@@ -43,7 +43,7 @@ CANDIDATES = "data/passage-candidates.json"
 CROSS_CUTTING = "d-design-"
 CLOSERS = (")", "]", "}", "end")
 LISTING_ORDER = {TESTS_LAYER: 1, RECORDS_LAYER: 2}
-TESTS_PART = "tests"
+PRODUCTION_PART, TESTS_PART = "production", "tests"
 MINUS = "\u2212"
 HEADING = re.compile(r"^#{1,4} ")
 OWN_HEADING_LEVELS = "##"
@@ -674,7 +674,10 @@ def files_of_the_pass(context: Context, named: list[str]) -> list[str]:
 
 
 def listed_in_part(path: str, context: Context, part: str | None) -> bool:
-    return part != TESTS_PART or listing_order(path, context) > 0
+    in_production = listing_order(path, context) == 0
+    if part == PRODUCTION_PART:
+        return in_production
+    return part != TESTS_PART or not in_production
 
 
 def context_at(root: Path, pass_id: str, chapters: list[str]) -> Context:
@@ -744,7 +747,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pass", dest="pass_id", required=True)
     parser.add_argument("--chapters", action="append", required=True)
     parser.add_argument("--files", nargs="*", action="extend", default=[])
-    parser.add_argument("--part", choices=[TESTS_PART])
+    parser.add_argument("--part", choices=[PRODUCTION_PART, TESTS_PART])
     args = parser.parse_args(argv)
     manifest = bundle(
         args.workspace,
