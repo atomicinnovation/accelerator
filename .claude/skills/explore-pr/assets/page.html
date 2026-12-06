@@ -196,6 +196,19 @@ table.data tr:last-child td { border-bottom: 0; }
 .recheck-note[data-tone="ok"] { border-left-color: var(--ok); }
 .recheck-note[data-tone="warn"] { border-left-color: var(--warn); }
 .recheck-note[data-tone="bad"] { border-left-color: var(--bad); }
+.ask-thread { display: grid; gap: 8px; font-size: 13.5px; }
+.ask-list { display: grid; gap: 8px; }
+.ask-list:empty { display: none; }
+.ask-item { display: grid; gap: 6px; border-left: 3px solid var(--info); padding-left: 10px; }
+.ask-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ask-answer { display: grid; gap: 4px; }
+.ask-compose { display: grid; gap: 6px; justify-items: start; }
+.ask-compose [data-ask-composer] { display: grid; gap: 6px; width: 100%; }
+.ask-compose [data-ask-composer][hidden] { display: none; }
+.ask-compose textarea { width: 100%; min-height: 64px; resize: vertical; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 6px; background: var(--panel); color: var(--ink); }
+.ask-action { border: 1px dashed var(--rule); background: var(--panel); border-radius: 6px; padding: 4px 10px; font-size: 12.5px; font-weight: 500; cursor: pointer; color: var(--ink-2); }
+.ask-refusal { color: var(--bad); }
+.ask-action[aria-pressed="true"] { border-style: solid; border-color: var(--ok); color: var(--ok); }
 
 /* Banners */
 .banner { border: 1px solid var(--rule); background: var(--panel); border-radius: 8px; padding: 10px 14px; font-size: 13.5px; color: var(--ink-2); }
@@ -725,6 +738,7 @@ const Store = {
         try { const w = await user.can('data.write'); if (w === false) this.canWrite = false; } catch (e) { /* keep inputs */ }
       }
       Activity.start(db, user);
+      Asks.start(db, user);
       const timer = setTimeout(() => { this.reachable = false; renderBanner(); }, 10000);
       let replayed = false;
       db.collection('reviews').onSnapshot(snap => {
@@ -743,6 +757,7 @@ const Store = {
       try { const raw = localStorage.getItem(this.key); if (raw) this.docs = new Map(Object.entries(JSON.parse(raw))); } catch (e) { /* storage unavailable */ }
       carryOverRenames();
       Activity.start(null, null);
+      Asks.start(null, null);
     }
     this.version++;
     renderBanner();
@@ -817,6 +832,209 @@ const Store = {
     });
   },
 };
+
+/* ---------- Questions for Claude ---------- */
+const Asks = {
+  mode: 'off', db: null, records: new Map(), pending: new Map(), inflight: new Set(), retries: new Map(), setAside: new Map(), unsubscribe: null,
+  localKey: () => deckKey() + ':asks',
+  unsentKey: () => deckKey() + ':unsent-asks',
+  get canAsk() { return this.mode !== 'off' && Store.canWrite; },
+  all() { return [...this.records.values()]; },
+  async start(db, user) {
+    this.stop();
+    if (!db) {
+      this.mode = 'local';
+      this.records = new Map(this.keptLocally().map(ask => [ask.id, ask]));
+      asksChanged();
+      return;
+    }
+    let owner = false;
+    try { owner = (await user?.isOwner()) === true; } catch (e) { owner = false; }
+    if (!owner) { asksChanged(); return; }
+    Object.assign(this, { mode: 'db', db });
+    let replayed = false;
+    this.unsubscribe = db.collection('asks').onSnapshot(snap => {
+      const next = new Map();
+      snap.docs.forEach(doc => { const ask = doc.data(); if (ask && ask.id) next.set(ask.id, ask); });
+      if (!replayed && !snap.metadata.fromCache) { replayed = true; this.replayUnsent(next); }
+      for (const [id, ask] of [...this.setAside, ...this.pending]) next.set(id, ask);
+      this.records = next;
+      asksChanged();
+    }, () => {});
+  },
+  stop() {
+    if (typeof this.unsubscribe === 'function') this.unsubscribe();
+    Object.assign(this, { mode: 'off', db: null, unsubscribe: null, records: new Map(), pending: new Map(), retries: new Map(), setAside: new Map() });
+  },
+  keptLocally() {
+    try {
+      const kept = JSON.parse(localStorage.getItem(this.localKey()) || '[]');
+      return Array.isArray(kept) ? kept.filter(ask => ask && ask.id) : [];
+    } catch (e) { return []; }
+  },
+  ask(target, label, where, text) {
+    const refused = Asking.refusal(text);
+    if (refused || !this.canAsk) return refused || 'Only the owner of this deck can ask.';
+    const now = Date.now();
+    this.save({
+      id: Asking.newId(now, Math.random(), new Set(this.records.keys())), target, label, where: where || null,
+      question: text, askedAt: new Date(now).toISOString(), head: C.pr.head || '', keep: false, withdrawn: false,
+    });
+    return null;
+  },
+  keep(id) { this.amend(id, ask => ({ keep: !ask.keep })); },
+  withdraw(id) { this.amend(id, () => ({ withdrawn: true })); },
+  amend(id, change) {
+    const ask = this.records.get(id);
+    if (ask && this.canAsk) this.save({ ...ask, ...change(ask) });
+  },
+  save(ask) {
+    const record = { ...ask, updatedAt: new Date().toISOString() };
+    this.records.set(record.id, record);
+    if (this.mode === 'local') {
+      try { localStorage.setItem(this.localKey(), JSON.stringify(this.all())); } catch (e) { /* storage unavailable */ }
+    } else {
+      this.pending.set(record.id, record);
+      this.journalUnsent();
+      this.flush(record.id);
+    }
+    asksChanged();
+  },
+  async flush(id) {
+    if (this.inflight.has(id)) return;
+    this.inflight.add(id);
+    try {
+      while (this.pending.has(id) && this.mode === 'db') {
+        const record = this.pending.get(id);
+        try {
+          await this.db.collection('asks').doc(Saving.idFor(id)).set(record);
+        } catch (e) {
+          this.refused(id, record, e && e.code);
+          break;
+        }
+        this.retries.delete(id);
+        this.setAside.delete(id);
+        if (this.pending.get(id) === record) this.pending.delete(id);
+      }
+    } finally {
+      this.inflight.delete(id);
+      this.journalUnsent();
+    }
+  },
+  refused(id, record, code) {
+    const attempts = this.retries.get(id) || 0;
+    const next = Saving.afterRefusal(code, attempts);
+    if (next.then === 'retry') {
+      this.retries.set(id, attempts + 1);
+      setTimeout(() => this.flush(id), next.inMs);
+      return;
+    }
+    this.retries.delete(id);
+    this.setAside.set(id, record);
+    if (this.pending.get(id) === record) this.pending.delete(id);
+    if (next.then === 'read-only') this.mode = 'off';
+    asksChanged();
+  },
+  journalUnsent() {
+    try { tabStorage().setItem(this.unsentKey(), JSON.stringify(Saving.journal(this.pending, this.setAside))); } catch (e) { /* storage unavailable */ }
+  },
+  replayUnsent(stored) {
+    let journalled = null;
+    try { journalled = JSON.parse(tabStorage().getItem(this.unsentKey())); } catch (e) { journalled = null; }
+    Saving.toReplay(journalled, stored).filter(ask => ask.id).forEach(ask => {
+      this.pending.set(ask.id, ask);
+      this.flush(ask.id);
+    });
+  },
+  openComposer(thread) {
+    $('[data-ask-composer]', thread).hidden = false;
+    $('[data-ask-open]', thread).hidden = true;
+    $('[data-ask-draft]', thread).focus();
+  },
+};
+const Drafts = {
+  key: () => deckKey() + ':drafts',
+  all() {
+    try {
+      const drafts = JSON.parse(tabStorage().getItem(this.key()));
+      return drafts && typeof drafts === 'object' ? drafts : {};
+    } catch (e) { return {}; }
+  },
+  of(target) { return this.all()[target] || ''; },
+  keep(target, text) {
+    const drafts = this.all();
+    if (text) drafts[target] = text; else delete drafts[target];
+    try { tabStorage().setItem(this.key(), JSON.stringify(drafts)); } catch (e) { /* storage unavailable */ }
+  },
+};
+const answersGiven = () => (C && C.answers) || [];
+function answerHtml(ask, answer) {
+  const stale = Asking.isStale(answer, { head: C.pr.head, lineage: C.lineage, diff: D || {} });
+  const keepable = ask.held && Asks.canAsk && !answer.folded;
+  return `<div class="ask-answer"><div class="row"><span class="eyebrow">Claude answered</span>${stale ? '<span class="chip c-warn">stale: the code it cites has changed</span>' : ''}${answer.outdated ? '<span class="chip c-warn">no longer holds</span>' : ''}${answer.folded ? '<span class="chip c-ok">folded into the deck</span>' : ''}</div>
+    <div class="md small">${md(answer.answer)}</div>
+    ${answer.outdated ? `<div class="md small">${md(answer.outdated)}</div>` : ''}
+    ${(answer.cites || []).length ? `<div class="row small">${answer.cites.map(cite => whereBtn(cite.where)).join('')}</div>` : ''}
+    ${keepable ? `<div class="row"><button type="button" class="ask-action" data-ask-keep aria-pressed="${!!ask.keep}">${ask.keep ? 'Kept: Claude folds it in on its next run' : 'Keep in the deck'}</button></div>` : ''}
+  </div>`;
+}
+function askListHtml(target) {
+  return Asking.threadOf(target, Asks.all(), answersGiven()).map(({ ask, answer }) => `<div class="ask-item" data-ask-id="${esc(ask.id)}">
+    <div><span class="eyebrow">Question for Claude</span><p class="ask-text" data-ask-question>${esc(ask.question)}</p></div>
+    ${answer ? answerHtml(ask, answer) : `<div class="row small muted">Waiting for an answer: ask Claude Code to answer your questions.${ask.held && Asks.canAsk ? ' <button type="button" class="ask-action" data-ask-withdraw>Withdraw</button>' : ''}</div>`}
+  </div>`).join('');
+}
+function askHtml(target, label, where) {
+  const draft = Drafts.of(target);
+  return `<div class="ask-thread" data-ask-thread="${esc(target)}" data-ask-label="${esc(label)}" data-ask-where="${esc(where || '')}">
+    <div class="ask-list" data-ask-list>${askListHtml(target)}</div>
+    <div class="ask-compose" data-ask-compose ${Asks.canAsk ? '' : 'hidden'}>
+      <button type="button" class="ask-action" data-ask-open ${draft ? 'hidden' : ''}>Ask</button>
+      <div data-ask-composer ${draft ? '' : 'hidden'}>
+        <textarea data-ask-draft aria-label="Your question for Claude" placeholder="What do you want to know about this? Claude answers from the code when you ask it to answer your questions.">${esc(draft)}</textarea>
+        <div class="row"><button type="button" class="btn primary" data-ask-send>Ask</button><button type="button" class="btn" data-ask-cancel>Cancel</button><span class="small ask-refusal" data-ask-refusal aria-live="polite"></span></div>
+      </div>
+    </div>
+  </div>`;
+}
+function repaintThreads() {
+  $$('[data-ask-thread]').forEach(thread => {
+    $('[data-ask-list]', thread).innerHTML = askListHtml(thread.dataset.askThread);
+    $('[data-ask-compose]', thread).hidden = !Asks.canAsk;
+  });
+}
+function asksChanged() {
+  if (!C) return;
+  repaintThreads();
+  if (currentRoute === 'notes') refreshNotes();
+}
+document.addEventListener('click', e => {
+  const thread = e.target.closest('[data-ask-thread]');
+  if (!thread) return;
+  const target = thread.dataset.askThread, asked = e.target.closest('[data-ask-id]');
+  if (e.target.closest('[data-ask-open]')) Asks.openComposer(thread);
+  else if (e.target.closest('[data-ask-cancel]')) {
+    Drafts.keep(target, '');
+    $('[data-ask-draft]', thread).value = '';
+    $('[data-ask-refusal]', thread).textContent = '';
+    $('[data-ask-composer]', thread).hidden = true;
+    $('[data-ask-open]', thread).hidden = false;
+  } else if (e.target.closest('[data-ask-send]')) {
+    const draft = $('[data-ask-draft]', thread);
+    const refused = Asks.ask(target, thread.dataset.askLabel, thread.dataset.askWhere, draft.value.trim());
+    $('[data-ask-refusal]', thread).textContent = refused || '';
+    if (refused) return;
+    Drafts.keep(target, '');
+    draft.value = '';
+    $('[data-ask-composer]', thread).hidden = true;
+    $('[data-ask-open]', thread).hidden = false;
+  } else if (asked && e.target.closest('[data-ask-keep]')) Asks.keep(asked.dataset.askId);
+  else if (asked && e.target.closest('[data-ask-withdraw]')) Asks.withdraw(asked.dataset.askId);
+});
+document.addEventListener('input', e => {
+  const draft = e.target.closest('[data-ask-draft]');
+  if (draft) Drafts.keep(draft.closest('[data-ask-thread]').dataset.askThread, draft.value);
+});
 
 /* ---------- Activity ---------- */
 const LOCAL_ACTIVITY_LIMIT_BYTES = 1024 * 1024;
@@ -1127,6 +1345,7 @@ function onStateChange() {
   renderBanner();
   renderRail();
   refreshControls();
+  repaintThreads();
   renderMeters();
   if (currentRoute === 'overview') refreshOverview();
   if (currentRoute === 'notes') refreshNotes();
@@ -2053,6 +2272,7 @@ function abstractionCard({ item: a, chapters }, opts = {}) {
   </article>`;
 }
 const collaboratorName = c => (typeof c === 'string' ? c : c.name || '');
+const decisionLabel = d => `Design decision: ${plain(d.decision)}`;
 function decisionCard({ item: d, chapter, log }, opts = {}) {
   const chip = d.assessment ? `<span class="chip ${ASSESS_CHIP[d.assessment] || 'c-none'}">${esc(d.assessment)}</span>` : '';
   const [logTone, logSaid] = LOG_CHIP[log] || [];
@@ -2068,7 +2288,8 @@ function decisionCard({ item: d, chapter, log }, opts = {}) {
     ${d.logged && d.logNote ? `<div class="verdict-box"><div class="row"><span class="eyebrow">Decision log <code>${esc(d.logged)}</code></span>${logChip}</div><div class="md small">${md(d.logNote, false, d.id)}</div></div>` : ''}
     <div class="row small">${whereBtn(d.where)}${d.adr ? `<span class="muted">Recorded in</span> <code>${esc(d.adr)}</code>` : ''}${chapter ? chapterLink(chapter.id) : ''}</div>
     ${opts.compact ? '' : shownAt(d)}
-    ${ctl(decisionTarget(d), 'design', { label: `Design decision: ${plain(d.decision)}`, where: d.where || null, seen: d.digest })}
+    ${ctl(decisionTarget(d), 'design', { label: decisionLabel(d), where: d.where || null, seen: d.digest })}
+    ${opts.compact ? '' : askHtml(decisionTarget(d), decisionLabel(d), d.where)}
   </article>`;
 }
 function principlesTable(rows) {
@@ -2809,6 +3030,7 @@ function mergedVerdict(conflict) {
   const said = triage ? `was triaged <i>${esc(triage)}</i>` : 'was noted';
   return `<div class="small" data-merged-verdict="${esc(id)}"><code>${esc(id)}</code> ${said} before it was merged here${conflict.note ? `: ${esc(conflict.note)}` : '.'}</div>`;
 }
+const findingMeta = f => ({ label: `${f.id} (${f.severity}) ${f.summary}`, where: f.file ? `${f.file}:${f.start}` : null });
 function findingRow(f, fc) {
   if (!f) return '';
   fc = fc || C.findingCheck[f.id];
@@ -2827,7 +3049,8 @@ function findingRow(f, fc) {
     ${fc ? `<div class="verdict-box"><div class="row"><span class="eyebrow">Code-reading pass</span><span class="chip c-${esc(fc.verdict)}">${esc(fc.verdict)}</span>${fc.triage ? `<span class="small muted">recommends</span><span class="chip c-${esc(fc.triage)}">${esc(KINDS.finding.opts.find(o => o[0] === fc.triage)?.[1] || fc.triage)}</span>` : ''}${ch && currentSub !== ch ? `<span class="spacer"></span><a class="small" href="#tour-${ch}">${esc(CH[ch].title)}</a>` : ''}</div><div class="md small">${md(fc.note)}</div></div>` : ''}
     ${f.body ? `<details><summary>The original comment</summary><div class="md small">${md(f.body)}</div></details>` : ''}
     ${f.file && f.start ? `<details><summary>Show the code</summary>${codeSlice(f.file, f.start, f.end || f.start, 'new', { pad: 6 })}</details>` : ''}
-    ${ctl('finding:' + f.id, 'finding', { label: `${f.id} (${f.severity}) ${f.summary}`, where: f.file ? `${f.file}:${f.start}` : null })}
+    ${ctl('finding:' + f.id, 'finding', findingMeta(f))}
+    ${askHtml('finding:' + f.id, findingMeta(f).label, findingMeta(f).where)}
   </article>`;
 }
 
@@ -4225,8 +4448,17 @@ const GENERAL_NOTES = 'notes:general';
 function noteEntries() {
   return ReviewNotes.entries([...Store.docs.values()], C.targetRenames, new Set(mergedFindingConflicts().map(conflict => conflict.from)));
 }
+const questionsMarkdown = () => Asking.openAsMarkdown(Asks.all(), answersGiven());
 function notesMarkdown(entries = noteEntries()) {
-  return ReviewNotes.markdown(entries, { number: C.pr.number, head: C.pr.head, kinds: KINDS, verdict: Store.get('decision'), linesRead: linesReadMarkdown(), rechecks: standingRechecks(), outcomes: Rechecks.OUTCOMES });
+  const notes = ReviewNotes.markdown(entries, { number: C.pr.number, head: C.pr.head, kinds: KINDS, verdict: Store.get('decision'), linesRead: linesReadMarkdown(), rechecks: standingRechecks(), outcomes: Rechecks.OUTCOMES });
+  const questions = questionsMarkdown();
+  return questions ? `${notes}\n${questions}` : notes;
+}
+function questionsForClaudeHtml() {
+  const open = Asking.openQuestions(Asks.all(), answersGiven()), kept = Asking.awaitingFold(Asks.all(), answersGiven());
+  const said = [open.length ? `${plural(open.length, 'question')} waiting for an answer` : '', kept.length ? `${plural(kept.length, 'answer')} to fold into the deck` : ''].filter(Boolean).join(', and ');
+  return `<p class="small">${esc(said)}. Ask Claude Code to answer your questions${Store.mode === 'db' ? '; it reads them from this artifact.' : ', and paste it these.'}</p>
+    <ul class="item-list">${[...open, ...kept].map(ask => `<li><b>${esc(ask.label || ask.target)}</b><p class="ask-text">${esc(ask.question)}</p></li>`).join('')}</ul>`;
 }
 const RECHECK_ORDER = [['addressed', 'addressed'], ['partly', 'partly addressed'], ['open', 'still open'], ['unchecked', 'not re-checked yet']];
 function sinceLastPass() {
@@ -4269,6 +4501,10 @@ function vNotes() {
     <section class="section"><label class="eyebrow" for="general-notes">General notes</label>
       <textarea class="copy-area general-notes" id="general-notes" placeholder="Anything to remember or raise: questions, what to check, what to say in the review" ${Store.canWrite ? '' : 'readonly'}>${esc(Store.get(GENERAL_NOTES).note || '')}</textarea></section>
     <div id="since-last-pass">${sinceLastPassHtml()}</div>
+    <section class="section" id="questions-for-claude" ${questionsMarkdown() ? '' : 'hidden'}><h2>Questions for Claude</h2>
+      <div id="questions-listed">${questionsForClaudeHtml()}</div>
+      <div class="row"><button class="btn" id="copy-questions" type="button">Copy questions as Markdown</button><span class="small muted" id="copy-questions-status" aria-live="polite"></span></div>
+      <textarea class="copy-area" id="questions-md" readonly aria-label="Questions as Markdown">${esc(questionsMarkdown())}</textarea></section>
     ${cards}
     <section class="section"><h2>As Markdown</h2>
       <div class="row"><button class="btn primary" id="copy-notes" type="button">Copy as Markdown</button><span class="small muted" id="copy-status" aria-live="polite"></span></div>
@@ -4295,6 +4531,9 @@ function refreshNotes() {
   $('#records-json').value = recordsJson();
   $('#notes-count').textContent = itemCount(entries);
   $('#since-last-pass').innerHTML = sinceLastPassHtml();
+  $('#questions-for-claude').hidden = !questionsMarkdown();
+  $('#questions-listed').innerHTML = questionsForClaudeHtml();
+  $('#questions-md').value = questionsMarkdown();
   const general = $('#general-notes'), saved = Store.get(GENERAL_NOTES).note || '';
   general.readOnly = !Store.canWrite;
   if (document.activeElement !== general && general.value !== saved) general.value = saved;
@@ -4322,6 +4561,7 @@ function copiesFrom(button, area, status) {
 after.notes = () => {
   copiesFrom('#copy-notes', '#notes-md', '#copy-status');
   copiesFrom('#copy-records', '#records-json', '#copy-records-status');
+  copiesFrom('#copy-questions', '#questions-md', '#copy-questions-status');
   Activity.exported().then(activity => {
     exportedActivity = activity;
     const area = $('#records-json');
@@ -4352,7 +4592,9 @@ window.ExplorePR = {
   figureViews: () => (C ? figureViews() : []),
   get api() { return api(); },
   get activity() { return Activity; },
+  get asks() { return Asks; },
 };
+ExplorePR.registerPassageExtra({ id: 'ask', render: passage => askHtml('passage:' + passage.id, passageMeta(passage).label, passageMeta(passage).where) });
 
 /* ---------- Context in place ---------- */
 const ENCLOSING_OUTLINE_MS = 3000;

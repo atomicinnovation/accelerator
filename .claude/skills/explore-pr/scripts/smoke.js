@@ -132,6 +132,10 @@
 // was given before the reload, and a decision revised since its verdict says
 // so until the verdict is given again. A change a stalled store never took is
 // sent once, after a reload, to a store that accepts it.
+// A question asked under a passage shows there at once and is written to the
+// owner's asks collection, never to reviews, or kept in local storage and
+// listed in Your notes; markup in it shows as text. Keep in the deck marks a
+// seeded answer's question kept, and every decision and finding card offers Ask.
 // A view with figures is captured at full height, in tiles 5,000 px tall when it
 // is taller (`design-1.png`, `design-2.png`, …). A DevTools call that gets no
 // reply within two minutes fails the check instead of hanging it.
@@ -1608,6 +1612,88 @@ const SAVING_PROBE = `(async () => {
   return { stillWritable, refusalAnnounced, laterWritesSaved, waitingAnnounced, retriedUntilSaved, waitingCleared, longIdFits };
 })()`;
 
+const ASK_PROBE = `(async () => {
+  const explorer = window.ExplorePR, api = explorer.api, asks = explorer.asks;
+  if (!asks || !window.Asking) return { askingMissing: true };
+  const chapter = (api.content.chapters || []).find(each => (each.passages || []).length);
+  if (!chapter) return { skipped: 'no chapter with a passage' };
+  const settle = (ms = 400) => new Promise(r => setTimeout(r, ms));
+  const go = async route => { location.hash = route; await settle(800); };
+  const threadOf = target => document.querySelector('#main [data-ask-thread="' + CSS.escape(target) + '"]');
+  const questionsUnder = target => [...((threadOf(target) || document.createElement('div')).querySelectorAll('[data-ask-question]'))].map(each => each.textContent);
+  const askAt = async (target, text) => {
+    const thread = threadOf(target);
+    if (!thread) return false;
+    thread.querySelector('[data-ask-open]').click();
+    thread.querySelector('[data-ask-draft]').value = text;
+    thread.querySelector('[data-ask-send]').click();
+    await settle();
+    return true;
+  };
+  const offersAsk = async (route, card) => {
+    if (!explorer.routes().includes(route)) return null;
+    await go(route);
+    const cards = [...document.querySelectorAll('#main ' + card)];
+    return cards.length ? cards.every(each => !!each.querySelector('[data-ask-thread] [data-ask-open]')) : null;
+  };
+  const cardsOfferAsk = async () => ({ decision: await offersAsk('decisions', 'article.decision'), finding: await offersAsk('findings', 'article.finding[id^="f-"]') });
+  const routeOf = target => {
+    const [kind, id] = [target.slice(0, target.indexOf(':')), target.slice(target.indexOf(':') + 1)];
+    if (kind === 'passage') { const owner = (api.content.chapters || []).find(each => (each.passages || []).some(one => one.id === id)); return owner && 'tour-' + owner.id; }
+    return { design: 'decisions', finding: 'findings', chapter: 'tour-' + id }[kind] || null;
+  };
+  const passage = 'passage:' + chapter.passages[0].id, question = 'Smoke: why does this passage exist?';
+  const writes = {};
+  const fakeDb = { collection: name => ({
+    onSnapshot(next) { setTimeout(() => next({ metadata: { fromCache: false }, docs: [] }), 50); return () => {}; },
+    doc: id => ({ set: async body => { (writes[name] = writes[name] || []).push({ id, body: JSON.parse(JSON.stringify(body)) }); } }),
+  }) };
+  const localKey = api.store.key + ':asks';
+  const keptLocally = localStorage.getItem(localKey);
+  try {
+    await asks.start(fakeDb, { isOwner: async () => true }); await settle(200);
+    await go('tour-' + chapter.id);
+    const asked = await askAt(passage, question);
+    const dbWritten = (writes.asks || []).some(write => write.body.target === passage && write.body.question === question);
+    const neverReviews = !writes.reviews;
+    const shownAtOnce = questionsUnder(passage).includes(question);
+    const answer = (api.content.answers || []).find(each => routeOf(each.target));
+    let keepSet = null;
+    if (answer) {
+      asks.save({ id: answer.ask, target: answer.target, label: 'Smoke', where: null, question: answer.question, askedAt: answer.answeredAt, head: '', keep: false, withdrawn: false });
+      await go(routeOf(answer.target));
+      const keep = document.querySelector('#main [data-ask-id="' + CSS.escape(answer.ask) + '"] [data-ask-keep]');
+      if (keep) { keep.click(); await settle(); }
+      const written = (writes.asks || []).filter(write => write.body.id === answer.ask).pop();
+      keepSet = !!keep && !!written && written.body.keep === true;
+    }
+    const inDb = await cardsOfferAsk();
+
+    localStorage.removeItem(localKey);
+    await asks.start(null, null);
+    const markup = '<img src=x onerror=alert(1)>';
+    await go('tour-' + chapter.id);
+    await askAt(passage, markup);
+    const storedLocally = (JSON.parse(localStorage.getItem(localKey) || '[]')).some(ask => ask.target === passage && ask.question === markup);
+    const thread = threadOf(passage);
+    const shownAsText = questionsUnder(passage).includes(markup) && !!thread && !thread.querySelector('[data-ask-list] img');
+    await go('notes');
+    const section = document.querySelector('#questions-for-claude');
+    const inNotes = !!section && !section.hidden && section.textContent.includes(markup) && !section.querySelector('img')
+      && document.querySelector('#notes-md').value.includes('## Questions for Claude');
+    const inLocal = await cardsOfferAsk();
+    return {
+      passage, asked, dbWritten, neverReviews, shownAtOnce, keepSet, storedLocally, shownAsText, inNotes,
+      decisionOffersAsk: [inDb.decision, inLocal.decision].includes(false) ? false : inDb.decision && inLocal.decision,
+      findingOffersAsk: [inDb.finding, inLocal.finding].includes(false) ? false : inDb.finding && inLocal.finding,
+    };
+  } finally {
+    if (keptLocally === null) localStorage.removeItem(localKey); else localStorage.setItem(localKey, keptLocally);
+    sessionStorage.removeItem(api.store.key + ':drafts');
+    await asks.start(null, null);
+  }
+})()`;
+
 const ACTIVITY_PROBE = `(async () => {
   const explorer = window.ExplorePR, activity = explorer.activity, store = explorer.api.store;
   if (!activity || !window.ReviewActivity) return { activityMissing: true };
@@ -2653,6 +2739,7 @@ async function main() {
     report.overview = await cdp.evaluate(OVERVIEW_PROBE);
     report.saving = await cdp.evaluate(SAVING_PROBE);
     report.activity = await cdp.evaluate(ACTIVITY_PROBE);
+    report.ask = await cdp.evaluate(ASK_PROBE);
     report.regiven = await cdp.evaluate(REGIVEN_PROBE);
     report.vanishedCommit = await cdp.evaluate(VANISHED_COMMIT_PROBE);
     report.rechecks = await cdp.evaluate(RECHECKS_PROBE);
@@ -2775,6 +2862,9 @@ async function main() {
   const pathTimes = report.pathTimes || {};
   const pathTimesHold = pathTimes.everyPathTimed !== false && (!!pathTimes.skipped || !!pathTimes.shortened);
   const pendingShown = report.pending || {};
+  const ask = report.ask || {};
+  const askHolds = !!ask.skipped || (['asked', 'dbWritten', 'neverReviews', 'shownAtOnce', 'storedLocally', 'shownAsText', 'inNotes'].every(check => ask[check] === true)
+    && ask.keepSet !== false && ask.decisionOffersAsk !== false && ask.findingOffersAsk !== false);
   const pendingHolds = !!pendingShown.skipped || ['unrailed', 'untoured', 'placeholderless', 'unnamedInOverview', 'unsaid'].every(list => (pendingShown[list] || ['not checked']).length === 0);
   const reload = report.reload || {};
   const placeHolds = !!(reload.place || {}).skipped || !!(reload.place && reload.place.returnsToPlace && reload.place.lostAddressRestored && reload.place.landsOnItem !== false);
@@ -2828,7 +2918,7 @@ async function main() {
     && ['explained', 'linksItsOwner', 'helperPeeks', 'routineShowsDeclaration', 'fixtureLinksItsPassage'].every(check => firstUses[check] !== false));
   const families = report.families || {};
   const familiesHold = !!families.skipped || ['fullWidth', 'summarised', 'everyCase', 'firstInFull', 'laterHeaded', 'differingShown', 'firstBeside', 'differencesMarked', 'valuesChecked', 'valueLights', 'valueDims', 'valueToggles', 'toggleOutlastsHover', 'toggleClears', 'goesToCase', 'foldExpands', 'wholeTest', 'foldedReadWithFirst', 'oneReadClaimsEveryCase', 'notedInFiles', 'markedInFiles'].every(check => families[check] === true) && families.oneValueAtATime !== false;
-  report.ok = familiesHold && firstUsesHold && pinsHold && contextHolds && symbolsHold && pendingHolds && reloadHolds && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = familiesHold && firstUsesHold && pinsHold && contextHolds && symbolsHold && askHolds && pendingHolds && reloadHolds && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;
