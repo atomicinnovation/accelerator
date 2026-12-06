@@ -12,7 +12,7 @@ fn work(kind: &str, titles: &[&str], publisher: Option<&str>) -> CrossrefWork {
         kind: Some(kind.to_owned()),
         container_titles: titles
             .iter()
-            .map(|title| (*title).to_owned())
+            .map(|title| Some((*title).to_owned()))
             .collect(),
         publisher: publisher.map(str::to_owned),
     }
@@ -47,6 +47,16 @@ fn a_proceedings_article_takes_its_container_title_as_its_venue() {
         venue(&normalised),
         Some("Proceedings of the 10th international conference on World Wide Web")
     );
+}
+
+#[test]
+fn a_first_container_title_that_is_not_text_is_no_venue() {
+    let normalised = normalise(&CrossrefWork {
+        container_titles: vec![None, Some("Second".to_owned())],
+        ..work("journal-article", &[], None)
+    });
+
+    assert_eq!(venue(&normalised), None);
 }
 
 #[test]

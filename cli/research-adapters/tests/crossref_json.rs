@@ -22,8 +22,11 @@ fn decoded(body: &[u8]) -> CrossrefWork {
         .unwrap_or_else(|failure| panic!("{failure:?}"))
 }
 
-fn titles(titles: &[&str]) -> Vec<String> {
-    titles.iter().map(|title| (*title).to_owned()).collect()
+fn titles(titles: &[&str]) -> Vec<Option<String>> {
+    titles
+        .iter()
+        .map(|title| Some((*title).to_owned()))
+        .collect()
 }
 
 #[test]
@@ -71,7 +74,7 @@ fn an_absent_or_empty_container_title_decodes_to_no_titles() {
         "publisher-empty-container-title.json",
     ] {
         let work = work(name);
-        assert_eq!(work.container_titles, Vec::<String>::new(), "{name}");
+        assert_eq!(work.container_titles, Vec::new(), "{name}");
         assert_eq!(work.publisher.as_deref(), Some("ACM"), "{name}");
     }
 }
@@ -101,7 +104,18 @@ fn null_or_unexpected_fields_decode_as_absent() {
     assert_eq!(
         decoded(br#"{"message":{"container-title":["Nature",3]}}"#)
             .container_titles,
-        titles(&["Nature"])
+        [Some("Nature".to_owned()), None]
+    );
+}
+
+#[test]
+fn a_container_title_that_is_not_text_keeps_its_place() {
+    assert_eq!(
+        work("journal-null-first-container-title.json").container_titles,
+        [
+            None,
+            Some("Teoreticheskaya i Matematicheskaya Fizika".to_owned()),
+        ]
     );
 }
 

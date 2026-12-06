@@ -14,7 +14,9 @@ const VENUE_TYPES: [&str; 2] = ["journal-article", "proceedings-article"];
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CrossrefWork {
     pub kind: Option<String>,
-    pub container_titles: Vec<String>,
+    /// In Crossref's order, `None` where an entry is not text, so the first
+    /// title stays first whatever it holds.
+    pub container_titles: Vec<Option<String>>,
     pub publisher: Option<String>,
 }
 
@@ -73,7 +75,7 @@ fn venue_of(work: &CrossrefWork) -> Option<Venue> {
     if !is_venue_type {
         return None;
     }
-    collapsed_whitespace(work.container_titles.first()?).map(Venue)
+    collapsed_whitespace(work.container_titles.first()?.as_deref()?).map(Venue)
 }
 
 /// An address Crossref can reach the caller at, sent so that it serves the

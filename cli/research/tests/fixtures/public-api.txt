@@ -818,7 +818,7 @@ impl core::fmt::Debug for research::sources::crossref::ContactAddress
 pub fn research::sources::crossref::ContactAddress::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::sources::crossref::ContactAddress
 pub struct research::sources::crossref::CrossrefWork
-pub research::sources::crossref::CrossrefWork::container_titles: alloc::vec::Vec<alloc::string::String>
+pub research::sources::crossref::CrossrefWork::container_titles: alloc::vec::Vec<core::option::Option<alloc::string::String>>
 pub research::sources::crossref::CrossrefWork::kind: core::option::Option<alloc::string::String>
 pub research::sources::crossref::CrossrefWork::publisher: core::option::Option<alloc::string::String>
 impl core::clone::Clone for research::sources::crossref::CrossrefWork

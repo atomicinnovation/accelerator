@@ -42,7 +42,7 @@ impl CrossrefDecoder for StubCrossrefDecoder {
         }
         Ok(CrossrefWork {
             kind: Some("proceedings-article".to_owned()),
-            container_titles: vec!["WWW".to_owned()],
+            container_titles: vec![Some("WWW".to_owned())],
             publisher: Some("ACM".to_owned()),
         })
     }

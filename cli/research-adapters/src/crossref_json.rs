@@ -2,7 +2,8 @@
 //!
 //! Only the type, container titles and publisher are read. Each is kept only
 //! in the shape Crossref documents, so a null or unexpected value reads as
-//! absent, but a body with no `message` object is undecodable.
+//! absent, a container title in its place, but a body with no `message`
+//! object is undecodable.
 
 use research::sources::crossref::CrossrefWork;
 use research::sources::crossref::UnreadableWork;
@@ -23,10 +24,7 @@ impl CrossrefDecoder for JsonCrossrefDecoder {
                 .get("container-title")
                 .and_then(Value::as_array)
                 .map(|titles| {
-                    titles
-                        .iter()
-                        .filter_map(|title| text(Some(title)))
-                        .collect()
+                    titles.iter().map(|title| text(Some(title))).collect()
                 })
                 .unwrap_or_default(),
             publisher: text(message.get("publisher")),
