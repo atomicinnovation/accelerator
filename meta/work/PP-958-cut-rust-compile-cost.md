@@ -12,7 +12,7 @@ parent: "work-item:PP-953"
 relates_to: ["work-item:PP-954", "work-item:PP-959", "work-item:PP-960"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "performance", "rust"]
-last_updated: "2026-12-06T22:03:40+00:00"
+last_updated: "2026-12-06T22:12:40+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-958"
@@ -225,6 +225,7 @@ dependencies could shorten links and hashing, but that has not been measured.
 - `build_shim()` runs `-p accelerator-verify`, which no mise task matches.
   - Suites behind the `build:cli:dev` edge find the shim fresh. The unit
     and integration tasks suites, which have no edge, still build it.
+  - The hooks lane claims the mise-built shim and builds nothing.
   - `shim_bin` in `tests/integration/support/installation_fixtures.py` is
     the single switch point.
 - The merged build's selection changes the launcher's build-script chain:

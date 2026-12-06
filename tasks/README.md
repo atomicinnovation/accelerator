@@ -564,6 +564,10 @@ The entrypoint and skill-invocation lanes carry the edge, so their
 stay so the suites run standalone, and so entrypoint can test `build_shim()`
 itself. The tasks suites have no edge and build the shim in full.
 
+The hooks lane claims the shim instead, overriding `shim_bin` with
+`claim_task_built("accelerator-verify")` in its `conftest.py`, and refuses any
+build there. A lane that need not run standalone can do the same.
+
 Five packages declare `test-loopback`: the launcher, `jira`, `linear`,
 `research` and `shortcut`. The dev build carries the launcher's and
 `research`'s. Release-guard builds every seamed binary to prove that the

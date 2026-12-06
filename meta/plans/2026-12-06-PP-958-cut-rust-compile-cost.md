@@ -1262,9 +1262,9 @@ name for every hooks module, so a future hooks module that uses
 
 #### Automated Verification:
 
-- [ ] `mise run test:integration:hooks` fails with "the hooks lane claims
+- [x] `mise run test:integration:hooks` fails with "the hooks lane claims
       what build:cli:dev built" before item 2, and passes after it.
-- [ ] `mise run` exits 0.
+- [x] `mise run` exits 0.
 
 ---
 
