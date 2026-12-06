@@ -707,13 +707,15 @@ function md(s, inline, self) {
 
 /* ---------- Review state ---------- */
 const KINDS = VerdictMarks.KINDS;
+const deckKey = () => `explore-pr:${C.pr.repo || ''}#${C.pr.number}`;
+const tabStorage = () => { try { return window.sessionStorage; } catch (e) { return null; } };
 const Store = {
   mode: 'none', canWrite: true, version: 0, docs: new Map(), db: null, pending: new Map(), inflight: new Set(), reachable: true,
   retries: new Map(), setAside: new Map(),
   key: 'explore-pr',
   get(t) { return this.docs.get(t) || {}; },
   async init() {
-    this.key = `explore-pr:${C.pr.repo || ''}#${C.pr.number}`;
+    this.key = deckKey();
     let db = null, user = null;
     try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (e) { db = null; }
     if (db) {
@@ -724,10 +726,12 @@ const Store = {
       }
       Activity.start(db, user);
       const timer = setTimeout(() => { this.reachable = false; renderBanner(); }, 10000);
+      let replayed = false;
       db.collection('reviews').onSnapshot(snap => {
         if (!snap.metadata.fromCache) { clearTimeout(timer); this.reachable = true; }
         const next = new Map();
         snap.docs.forEach(d => { const v = d.data(); if (v && v.target) next.set(v.target, v); });
+        if (!replayed && !snap.metadata.fromCache) { replayed = true; this.replayUnsent(next); }
         for (const [t, v] of [...this.setAside, ...this.pending]) next.set(t, { ...(next.get(t) || {}), ...v });
         this.docs = next;
         this.version++;
@@ -757,6 +761,7 @@ const Store = {
       if (this.mode === 'db') this.pending.set(target, doc);
     }
     this.version++;
+    this.journalUnsent();
     if (this.mode === 'db') entries.forEach(({ target }) => this.flush(target));
     else { try { localStorage.setItem(this.key, JSON.stringify(Object.fromEntries(this.docs))); } catch (e) { /* storage unavailable */ } }
     onStateChange();
@@ -779,6 +784,7 @@ const Store = {
       }
     } finally {
       this.inflight.delete(target);
+      this.journalUnsent();
       renderBanner();
     }
   },
@@ -790,10 +796,25 @@ const Store = {
       this.retries.delete(target);
       this.setAside.set(target, doc);
       if (this.pending.get(target) === doc) this.pending.delete(target);
+      this.journalUnsent();
     } else {
       this.retries.set(target, attempts + 1);
       setTimeout(() => this.flush(target), next.inMs);
     }
+  },
+  unsentKey() { return this.key + ':unsent'; },
+  journalUnsent() {
+    if (this.mode !== 'db') return;
+    try { tabStorage().setItem(this.unsentKey(), JSON.stringify(Saving.journal(this.pending, this.setAside))); } catch (e) { /* storage unavailable */ }
+  },
+  replayUnsent(stored) {
+    let journalled = null;
+    try { journalled = JSON.parse(tabStorage().getItem(this.unsentKey())); } catch (e) { journalled = null; }
+    if (!this.canWrite) return;
+    Saving.toReplay(journalled, stored).forEach(record => {
+      this.pending.set(record.target, record);
+      this.flush(record.target);
+    });
   },
 };
 
@@ -936,8 +957,9 @@ function carryOverRenames() {
     { status: copy.status, note: copy.note, head: copy.head, claimed: copy.claimed }, copy.meta, { preserveHead: true }));
 }
 function headOfVerdict(target, cur, patch) {
-  if (!('status' in patch) && !('lines' in patch) && cur.head) return { head: cur.head, claimed: cur.claimed || [] };
-  return { head: C.pr.head || '', claimed: window.ReviewCoverage ? linesReadBy(target) : [] };
+  const seen = !('status' in patch) && cur.seen ? { seen: cur.seen } : {};
+  if (!('status' in patch) && !('lines' in patch) && cur.head) return { head: cur.head, claimed: cur.claimed || [], ...seen };
+  return { head: C.pr.head || '', claimed: window.ReviewCoverage ? linesReadBy(target) : [], ...seen };
 }
 const COMMIT_TARGET = 'commit:', COMMIT_FILE_TARGET = 'commitfile:';
 function commitOfTarget(target) {
@@ -957,7 +979,10 @@ function linesReadBy(target) {
   return claims.length ? ReviewCoverage.claimedLines(claims[0], D[claims[0].path]) : [];
 }
 const recordedEarlier = doc => !!(doc.head && C.pr.head && doc.head !== C.pr.head);
+const REVISED_SINCE_VERDICT = 'Revised since your verdict';
 function sinceText(target, cur = Store.get(target)) {
+  const decision = target.startsWith('design:') && DECISION[target.slice('design:'.length)];
+  if (decision && DeckRelease.isRevised(cur, decision.item)) return REVISED_SINCE_VERDICT;
   if (!cur.status || !recordedEarlier(cur) || !window.ReviewCoverage) return '';
   const at = `Recorded at ${shortSha(cur.head)}`;
   const claims = READING_CLAIMS_OF[target] || [];
@@ -1006,7 +1031,7 @@ document.addEventListener('click', e => {
     if (!ta.hidden) ta.focus();
     return;
   }
-  const status = VerdictMarks.afterPress(Store.get(target), b.dataset.v, C.pr.head);
+  const status = VerdictMarks.afterPress(Store.get(target), b.dataset.v, C.pr.head, meta.seen);
   const change = { target, kind, patch: { status }, meta };
   if (UNDOABLE_KINDS.has(kind)) changeUndoably(`${meta.label || target}: ${status ? b.textContent : 'cleared'}`, [change]);
   else Store.put(target, kind, change.patch, meta);
@@ -1128,9 +1153,45 @@ function renderBanner() {
   }
   const since = sinceLastPass();
   if (since) html += `${html ? '<br>' : ''}<strong>Since your last pass</strong>, what you raised was re-checked at ${esc(shortSha(C.pr.head))}: ${esc(since.said)}. See <a href="#notes">Your notes</a>.`;
+  const arrived = Arrivals.html();
+  if (arrived) html += `${html ? '<br>' : ''}${arrived}`;
   el.innerHTML = html;
   el.hidden = !html;
 }
+
+const NOTHING_ARRIVED = { chapters: [], decisions: [], findings: [] };
+const ARRIVALS_NAMED = 8;
+const Arrivals = {
+  unacknowledged: NOTHING_ARRIVED,
+  seenKey: () => deckKey() + ':seen',
+  take() {
+    let seen = null;
+    try { seen = JSON.parse(localStorage.getItem(this.seenKey())); } catch (e) { seen = null; }
+    this.unacknowledged = DeckRelease.arrivals(seen && typeof seen === 'object' ? seen : null, C);
+    try { localStorage.setItem(this.seenKey(), JSON.stringify(DeckRelease.seenOf(C))); } catch (e) { /* storage unavailable */ }
+  },
+  acknowledge() {
+    this.unacknowledged = NOTHING_ARRIVED;
+    renderBanner();
+  },
+  links() {
+    const { chapters, decisions, findings } = this.unacknowledged;
+    return [
+      ...chapters.filter(id => CH[id]).map(id => `<a href="#tour-${esc(id)}">${esc(CH[id].title || id)}</a>`),
+      ...decisions.filter(id => DECISION[id]).map(id => peekLink('decision', id, esc(plain(DECISION[id].item.decision)))),
+      ...findings.filter(id => F[id]).map(id => findingLink(id, id)),
+    ];
+  },
+  html() {
+    const links = this.links();
+    if (!links.length) return '';
+    const more = links.length - ARRIVALS_NAMED;
+    return `<span data-arrived><strong>New since you last looked:</strong> ${links.slice(0, ARRIVALS_NAMED).join(', ')}${more > 0 ? ` and ${more} more` : ''}. <button type="button" class="loc act" data-acknowledge-arrivals>Dismiss</button></span>`;
+  },
+};
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-acknowledge-arrivals]')) Arrivals.acknowledge();
+});
 
 /* ---------- Diff rows & highlighting ---------- */
 const LANGUAGES = [
@@ -1674,22 +1735,48 @@ function render(landing = LANDING.top) {
 }
 const after = {};
 
+const PLACE_KEPT_EVERY_MS = 1000;
+const routableViews = () => [...routes().map(([id]) => id), ...[...C.chapters, ...PENDING].map(chapter => 'tour-' + chapter.id)];
 const ScrollMemory = {
   positions: new Map(),
   entry: null,
-  enter() {
+  placeTimer: null,
+  entryHere() {
     let entry = history.state && history.state.entry;
     if (!entry) {
       entry = Date.now().toString(36) + Math.random().toString(36).slice(2);
       try { history.replaceState({ ...(history.state || {}), entry }, ''); } catch (e) { /* without history state the page lands at the top */ }
     }
-    this.entry = entry;
-    return this.positions.get(entry);
+    return entry;
   },
-  remember() { if (this.entry) this.positions.set(this.entry, window.scrollY); },
+  enter() {
+    const entry = this.entryHere();
+    this.entry = entry;
+    if (this.positions.has(entry)) return this.positions.get(entry);
+    const place = PlaceMemory.recall(tabStorage(), deckKey(), { hash: location.hash, entry, routes: routableViews() });
+    return place && place.scrollY !== null ? place.scrollY : undefined;
+  },
+  returnToPlace() {
+    if (location.hash) return;
+    const place = PlaceMemory.recall(tabStorage(), deckKey(), { hash: '', entry: null, routes: routableViews() });
+    if (!place) return;
+    try { history.replaceState(history.state, '', place.hash); } catch (e) { return; }
+    if (place.scrollY !== null) this.positions.set(this.entryHere(), place.scrollY);
+  },
+  remember() {
+    if (!this.entry) return;
+    this.positions.set(this.entry, window.scrollY);
+    this.placeTimer = this.placeTimer || setTimeout(() => this.keepPlace(), PLACE_KEPT_EVERY_MS);
+  },
+  keepPlace() {
+    clearTimeout(this.placeTimer);
+    this.placeTimer = null;
+    if (this.entry && C) PlaceMemory.remember(tabStorage(), deckKey(), { hash: location.hash, entry: this.entry, scrollY: window.scrollY });
+  },
 };
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 window.addEventListener('scroll', () => ScrollMemory.remember(), { passive: true });
+window.addEventListener('pagehide', () => ScrollMemory.keepPlace());
 
 const SETTLING_MS = 1500;
 const READER_INPUTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
@@ -1720,7 +1807,7 @@ function showLanded(element, className = 'flash') {
   LANDING_LASTS_UNTIL.forEach(type => window.addEventListener(type, clear, true));
 }
 function landOnItem(id) {
-  const drawn = () => id && (document.getElementById(id) || document.getElementById(ItemAddresses.current(id)));
+  const drawn = () => id && (document.getElementById(id) || document.getElementById(ItemAddresses.current(id, C.targetRenames)));
   const item = drawn();
   if (!item) return false;
   holdScroll(() => drawn()?.scrollIntoView({ block: 'start' }));
@@ -1980,7 +2067,7 @@ function decisionCard({ item: d, chapter, log }, opts = {}) {
     ${d.logged && d.logNote ? `<div class="verdict-box"><div class="row"><span class="eyebrow">Decision log <code>${esc(d.logged)}</code></span>${logChip}</div><div class="md small">${md(d.logNote, false, d.id)}</div></div>` : ''}
     <div class="row small">${whereBtn(d.where)}${d.adr ? `<span class="muted">Recorded in</span> <code>${esc(d.adr)}</code>` : ''}${chapter ? chapterLink(chapter.id) : ''}</div>
     ${opts.compact ? '' : shownAt(d)}
-    ${ctl(decisionTarget(d), 'design', { label: `Design decision: ${plain(d.decision)}`, where: d.where || null })}
+    ${ctl(decisionTarget(d), 'design', { label: `Design decision: ${plain(d.decision)}`, where: d.where || null, seen: d.digest })}
   </article>`;
 }
 function principlesTable(rows) {
@@ -4623,9 +4710,11 @@ async function boot() {
     return;
   }
   index();
+  Arrivals.take();
   GH = C.pr.repoUrl || '';
   $('#pr-id').textContent = '#' + C.pr.number;
   $('#pr-title').textContent = C.pr.title || '';
+  ScrollMemory.returnToPlace();
   render(LANDING.arrive);
   Store.init();
   try {

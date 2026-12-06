@@ -126,6 +126,12 @@
 // On a partial deck the rail and the tour list each pending chapter as being
 // written, its address opens its placeholder, the Overview names it, and a
 // decision awaiting it says so on its card.
+// Reloading returns to the view and scroll left, the last view when the
+// address is lost, and the item an address names. A chapter missing from what
+// the last visit saw is announced once, with the Overview still counting what
+// was given before the reload, and a decision revised since its verdict says
+// so until the verdict is given again. A change a stalled store never took is
+// sent once, after a reload, to a store that accepts it.
 // A view with figures is captured at full height, in tiles 5,000 px tall when it
 // is taller (`design-1.png`, `design-2.png`, …). A DevTools call that gets no
 // reply within two minutes fails the check instead of hanging it.
@@ -2435,6 +2441,158 @@ const UNFOLD_PROBE = `(async () => {
   return { file: folded.path, afterOpening, afterPicking };
 })()`;
 
+const SMOKE_STORE = 'explore-pr-smoke:store';
+const SCRIPTED_STORE = `(() => {
+  const behaviour = sessionStorage.getItem('${SMOKE_STORE}');
+  if (!behaviour) return;
+  window.__smokeWrites = [];
+  const reviews = {
+    onSnapshot(next) {
+      const snapshot = fromCache => ({ metadata: { fromCache }, docs: [] });
+      [[true, 0], [false, 50], [false, 150]].forEach(([fromCache, ms]) => setTimeout(() => next(snapshot(fromCache)), ms));
+      return () => {};
+    },
+    doc: () => ({ set: doc => {
+      if (behaviour === 'stall') return new Promise(() => {});
+      window.__smokeWrites.push(doc.target);
+      return Promise.resolve();
+    } }),
+  };
+  window.claude = { use: async name => (name === 'db' ? { collection: () => reviews } : null) };
+})()`;
+
+const placeNow = `({ hash: location.hash, scrollY: Math.round(scrollY) })`;
+const bannerSays = `(document.querySelector('#store-banner') || {}).textContent || ''`;
+const signedOffCount = `(() => {
+  const where = [...document.querySelectorAll('#main .eyebrow')].find(e => e.textContent === 'Where you are');
+  const row = where && [...where.parentElement.querySelectorAll('tr')].find(tr => tr.cells[0].textContent === 'Chapters signed off');
+  return row ? row.cells[1].textContent.trim() : null;
+})()`;
+
+async function reloaded(cdp, settleMs = 1800) {
+  await cdp.send('Page.reload');
+  await sleep(300);
+  for (let i = 0; i < 50 && !(await cdp.evaluate('!!(window.ExplorePR && window.ExplorePR.routes().length)')); i++) await sleep(100);
+  await sleep(settleMs);
+}
+
+async function placeAcrossReloads(cdp) {
+  if (!(await cdp.evaluate("window.ExplorePR.routes().includes('design')"))) return { skipped: 'no design view' };
+  await cdp.evaluate("location.hash = 'design'"); await sleep(700);
+  await cdp.evaluate('window.scrollTo(0, 600)'); await sleep(1300);
+  const left = await cdp.evaluate(placeNow);
+  await reloaded(cdp);
+  const back = await cdp.evaluate(placeNow);
+  await cdp.evaluate("location.hash = ''"); await sleep(700);
+  await reloaded(cdp);
+  const unaddressed = await cdp.evaluate(placeNow);
+  const item = await cdp.evaluate(`(async () => {
+    location.hash = 'decisions'; await new Promise(r => setTimeout(r, 700));
+    const cards = [...document.querySelectorAll('#main article.decision[id^="dec-"]')];
+    return cards.length ? cards[cards.length - 1].id : null;
+  })()`);
+  let landsOnItem = null;
+  if (item) {
+    await cdp.evaluate(`location.hash = ${JSON.stringify('decisions/' + item)}`); await sleep(700);
+    await reloaded(cdp);
+    landsOnItem = await cdp.evaluate(`(() => { const top = document.getElementById(${JSON.stringify(item)}).getBoundingClientRect().top; return top >= -2 && top < innerHeight; })()`);
+  }
+  return {
+    left, back, unaddressed, item,
+    returnsToPlace: back.hash === '#design' && Math.abs(back.scrollY - left.scrollY) <= 2,
+    lostAddressRestored: unaddressed.hash === '#design' && Math.abs(unaddressed.scrollY - left.scrollY) <= 2,
+    landsOnItem,
+  };
+}
+
+async function arrivalsAcrossReloads(cdp) {
+  const seeded = await cdp.evaluate(`(() => {
+    const store = window.ExplorePR.api.store, key = store.key + ':seen';
+    const seen = JSON.parse(localStorage.getItem(key) || 'null');
+    const chapter = (window.ExplorePR.api.content.chapters || [])[0];
+    if (!chapter) return { skipped: 'no chapter' };
+    if (!seen) return { seenKept: false };
+    localStorage.setItem(key, JSON.stringify({ ...seen, chapters: seen.chapters.filter(id => id !== chapter.id) }));
+    store.put('chapter:' + chapter.id, 'chapter', { status: 'understood' }, {});
+    location.hash = 'overview';
+    return { chapter: chapter.id, title: chapter.title };
+  })()`);
+  if (seeded.skipped || seeded.seenKept === false) return seeded;
+  await reloaded(cdp);
+  const named = `!!document.querySelector('#store-banner [data-arrived] a[href="#tour-${seeded.chapter}"]')`;
+  const announced = await cdp.evaluate(named);
+  const announcement = await cdp.evaluate(bannerSays);
+  const counted = await cdp.evaluate(signedOffCount);
+  await reloaded(cdp);
+  const announcedAgain = await cdp.evaluate(named);
+  await cdp.evaluate(`window.ExplorePR.api.store.put('chapter:${seeded.chapter}', 'chapter', { status: '' }, {})`);
+  return {
+    chapter: seeded.chapter, announcement, counted,
+    announcedOnce: announced && !announcedAgain,
+    overviewCountsBeforeReload: !!counted && /^[1-9]/.test(counted),
+  };
+}
+
+async function revisionSaid(cdp) {
+  return cdp.evaluate(`(async () => {
+    const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
+    const content = window.ExplorePR.api.content, store = window.ExplorePR.api.store;
+    const decision = [content.design || {}, ...(content.chapters || [])].flatMap(holder => holder.decisions || []).find(d => d.id && d.digest);
+    if (!decision) return { skipped: 'no decision with a digest' };
+    const target = 'design:' + decision.id, kept = store.docs.get(target);
+    store.put(target, 'design', { status: 'agree', seen: 'an earlier digest' }, {});
+    location.hash = 'decisions/dec-' + encodeURIComponent(decision.id); await settle(900);
+    const control = () => document.querySelector('.ctl[data-ctl="' + CSS.escape(target) + '"]');
+    const said = () => { const note = control() && control().querySelector('[data-since-note]'); return note && !note.hidden ? note.textContent : ''; };
+    const revisedSaid = /Revised since your verdict/.test(said());
+    control().querySelector('button[data-v="agree"]').click(); await settle();
+    const regiven = store.get(target).status === 'agree' && store.get(target).seen === decision.digest && !/Revised/.test(said());
+    if (kept) store.put(target, kept.kind, { status: kept.status || '', note: kept.note || '', seen: kept.seen }, {}); else { store.docs.delete(target); store.put(target, 'design', { status: '' }, {}); }
+    return { decision: decision.id, revisedSaid, regiven };
+  })()`);
+}
+
+async function unsentAcrossReloads(cdp) {
+  const target = 'notes:smoke-unsent';
+  await cdp.evaluate(`(() => {
+    sessionStorage.removeItem(window.ExplorePR.api.store.key + ':unsent');
+    sessionStorage.setItem('${SMOKE_STORE}', 'stall');
+  })()`);
+  await cdp.send('Page.enable');
+  const { identifier } = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: SCRIPTED_STORE }).then(reply => reply.result);
+  try {
+    await reloaded(cdp, 600);
+    const stalled = await cdp.evaluate(`(async () => {
+      const store = window.ExplorePR.api.store;
+      store.put('${target}', 'notes', { note: 'Smoke: sent after a reload' }, {});
+      await new Promise(r => setTimeout(r, 300));
+      const journal = JSON.parse(sessionStorage.getItem(store.key + ':unsent') || '{}');
+      sessionStorage.setItem('${SMOKE_STORE}', 'accept');
+      return { mode: store.mode, journalled: '${target}' in journal };
+    })()`);
+    await reloaded(cdp, 800);
+    const sent = await cdp.evaluate(`(() => ({
+      writes: (window.__smokeWrites || []).filter(written => written === '${target}').length,
+      journalEmptied: !('${target}' in JSON.parse(sessionStorage.getItem(window.ExplorePR.api.store.key + ':unsent') || '{}')),
+    }))()`);
+    return { ...stalled, ...sent, sentOnce: stalled.mode === 'db' && stalled.journalled && sent.writes === 1 && sent.journalEmptied };
+  } finally {
+    await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+    await cdp.send('Page.disable');
+    await cdp.evaluate(`sessionStorage.removeItem('${SMOKE_STORE}')`);
+    await reloaded(cdp, 600);
+  }
+}
+
+async function reloadProbe(cdp) {
+  return {
+    place: await placeAcrossReloads(cdp),
+    arrivals: await arrivalsAcrossReloads(cdp),
+    revision: await revisionSaid(cdp),
+    unsent: await unsentAcrossReloads(cdp),
+  };
+}
+
 async function captureWholePage(cdp, file) {
   const { result: { cssContentSize: size } } = await cdp.send('Page.getLayoutMetrics');
   for (const tile of tilesOf(size)) {
@@ -2533,6 +2691,7 @@ async function main() {
       for (let i = 0; i < 50 && !(await cdp.evaluate('!!(window.ExplorePR && window.ExplorePR.routes().length)')); i++) await sleep(100);
       report.mergedFindings = await cdp.evaluate(mergedFindingsProbe(mergedSeed));
     }
+    report.reload = await reloadProbe(cdp);
     await viewport(400);
     for (const route of routes) {
       await cdp.evaluate(`location.hash = ${JSON.stringify(route)}`);
@@ -2617,6 +2776,11 @@ async function main() {
   const pathTimesHold = pathTimes.everyPathTimed !== false && (!!pathTimes.skipped || !!pathTimes.shortened);
   const pendingShown = report.pending || {};
   const pendingHolds = !!pendingShown.skipped || ['unrailed', 'untoured', 'placeholderless', 'unnamedInOverview', 'unsaid'].every(list => (pendingShown[list] || ['not checked']).length === 0);
+  const reload = report.reload || {};
+  const placeHolds = !!(reload.place || {}).skipped || !!(reload.place && reload.place.returnsToPlace && reload.place.lostAddressRestored && reload.place.landsOnItem !== false);
+  const arrivalsHold = !!(reload.arrivals || {}).skipped || !!(reload.arrivals && reload.arrivals.announcedOnce && reload.arrivals.overviewCountsBeforeReload);
+  const revisionHolds = !!(reload.revision || {}).skipped || !!(reload.revision && reload.revision.revisedSaid && reload.revision.regiven);
+  const reloadHolds = placeHolds && arrivalsHold && revisionHolds && !!(reload.unsent || {}).sentOnce;
   const overview = report.overview || {};
   const overviewHolds = !!overview.skipped || ['chaptersRecounted', 'findingsRecounted', 'signOffShown', 'takenBackRecounted'].every(check => overview[check] === true);
   const commitNavigator = report.commitNavigator || {};
@@ -2664,7 +2828,7 @@ async function main() {
     && ['explained', 'linksItsOwner', 'helperPeeks', 'routineShowsDeclaration', 'fixtureLinksItsPassage'].every(check => firstUses[check] !== false));
   const families = report.families || {};
   const familiesHold = !!families.skipped || ['fullWidth', 'summarised', 'everyCase', 'firstInFull', 'laterHeaded', 'differingShown', 'firstBeside', 'differencesMarked', 'valuesChecked', 'valueLights', 'valueDims', 'valueToggles', 'toggleOutlastsHover', 'toggleClears', 'goesToCase', 'foldExpands', 'wholeTest', 'foldedReadWithFirst', 'oneReadClaimsEveryCase', 'notedInFiles', 'markedInFiles'].every(check => families[check] === true) && families.oneValueAtATime !== false;
-  report.ok = familiesHold && firstUsesHold && pinsHold && contextHolds && symbolsHold && pendingHolds && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = familiesHold && firstUsesHold && pinsHold && contextHolds && symbolsHold && pendingHolds && reloadHolds && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;

@@ -239,8 +239,10 @@ def test_a_passage_is_marked_as_one_for_what_observes_the_tour():
     assert "ctl('passage:' + p.id, passageKind(p)" in renderer("passageControl")
 
 
-def test_an_old_address_of_a_stop_lands_on_its_passage():
-    assert "ItemAddresses.current(id)" in renderer("landOnItem")
+def test_an_old_address_of_a_stop_or_a_replaced_decision_lands_on_its_heir():
+    assert "ItemAddresses.current(id, C.targetRenames)" in renderer(
+        "landOnItem"
+    )
 
 
 def test_what_a_passage_carries_can_be_reached_from_it():
