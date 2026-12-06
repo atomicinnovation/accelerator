@@ -7,6 +7,7 @@ use std::time::Instant;
 use http_test_support::MockHTTPServer;
 use http_test_support::RequestKey;
 use http_test_support::Route;
+use research::sources::classify::OversizedBody;
 use research::sources::classify::Received;
 use research::sources::classify::Response;
 use research::sources::ports::Transport as _;
@@ -111,6 +112,7 @@ fn the_status_body_and_rate_limit_headers_are_reported() {
             rate_limit_remaining: Some(5),
             rate_limit_credits_required: Some(10),
             body: b"slow down".to_vec(),
+            oversized: None,
         }
     );
 }
@@ -245,6 +247,10 @@ fn a_body_over_eight_mebibytes_is_withheld() {
 
     assert_eq!(received.status, 200);
     assert!(received.body.is_empty());
+    assert_eq!(
+        received.oversized,
+        Some(OversizedBody::new(8 * 1024 * 1024))
+    );
 }
 
 #[test]
@@ -264,4 +270,5 @@ fn a_body_of_exactly_eight_mebibytes_is_delivered() {
     );
 
     assert_eq!(received.body.len(), 8 * 1024 * 1024);
+    assert_eq!(received.oversized, None);
 }

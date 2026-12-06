@@ -666,6 +666,32 @@ fn an_unreadable_record_is_unavailable_and_reported_once() {
 }
 
 #[test]
+fn a_record_past_the_body_cap_is_unavailable_and_reported_naming_the_cap() {
+    let project = Project::new();
+    let server = serving(
+        PROCEEDINGS,
+        Route::Bytes {
+            status: 200,
+            body: vec![b' '; 8 * 1024 * 1024 + 1],
+        },
+    );
+
+    let run = doi_metadata(&project, &server, PROCEEDINGS);
+
+    assert_unavailable(&run, "upstream_error");
+    assert_eq!(
+        run.stderr.lines().next(),
+        Some(
+            "research fetch: doi metadata 10.1145/371920.372066: Crossref \
+             returned a record that could not be read (it ran past the 8 MiB \
+             body cap)"
+        ),
+        "{}",
+        run.stderr
+    );
+}
+
+#[test]
 fn a_ticket_re_presented_in_another_letter_case_resumes() {
     let project = Project::new();
     let server = serving("10.48550/ARXIV.1706.03762", Route::Status(404));

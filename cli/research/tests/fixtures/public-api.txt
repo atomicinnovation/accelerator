@@ -775,6 +775,7 @@ pub research::sources::classify::Verdict::Retry
 pub research::sources::classify::Verdict::Retry::reason: research::sources::classify::Reason
 pub research::sources::classify::Verdict::Retry::retry_after: core::option::Option<core::time::Duration>
 pub research::sources::classify::Verdict::Unavailable(research::sources::classify::Reason)
+pub research::sources::classify::Verdict::Withheld(research::sources::classify::OversizedBody)
 impl<F: core::clone::Clone> core::clone::Clone for research::sources::classify::Verdict<F>
 pub fn research::sources::classify::Verdict<F>::clone(&self) -> research::sources::classify::Verdict<F>
 impl<F: core::cmp::Eq> core::cmp::Eq for research::sources::classify::Verdict<F>
@@ -783,8 +784,23 @@ pub fn research::sources::classify::Verdict<F>::eq(&self, other: &research::sour
 impl<F: core::fmt::Debug> core::fmt::Debug for research::sources::classify::Verdict<F>
 pub fn research::sources::classify::Verdict<F>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<F> core::marker::StructuralPartialEq for research::sources::classify::Verdict<F>
+pub struct research::sources::classify::OversizedBody
+impl research::sources::classify::OversizedBody
+pub const fn research::sources::classify::OversizedBody::new(cap_bytes: usize) -> Self
+impl core::clone::Clone for research::sources::classify::OversizedBody
+pub fn research::sources::classify::OversizedBody::clone(&self) -> research::sources::classify::OversizedBody
+impl core::cmp::Eq for research::sources::classify::OversizedBody
+impl core::cmp::PartialEq for research::sources::classify::OversizedBody
+pub fn research::sources::classify::OversizedBody::eq(&self, other: &research::sources::classify::OversizedBody) -> bool
+impl core::fmt::Debug for research::sources::classify::OversizedBody
+pub fn research::sources::classify::OversizedBody::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for research::sources::classify::OversizedBody
+pub fn research::sources::classify::OversizedBody::fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for research::sources::classify::OversizedBody
+impl core::marker::StructuralPartialEq for research::sources::classify::OversizedBody
 pub struct research::sources::classify::Received
 pub research::sources::classify::Received::body: alloc::vec::Vec<u8>
+pub research::sources::classify::Received::oversized: core::option::Option<research::sources::classify::OversizedBody>
 pub research::sources::classify::Received::rate_limit_credits_required: core::option::Option<u64>
 pub research::sources::classify::Received::rate_limit_remaining: core::option::Option<u64>
 pub research::sources::classify::Received::retry_after: core::option::Option<core::time::Duration>

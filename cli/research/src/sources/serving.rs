@@ -7,6 +7,7 @@ use std::time::SystemTime;
 
 use crate::sources::admission::admitted;
 use crate::sources::classify::FetchError;
+use crate::sources::classify::OversizedBody;
 use crate::sources::classify::Reason;
 use crate::sources::classify::Response;
 use crate::sources::classify::Verdict;
@@ -204,7 +205,7 @@ impl<'a> Attempts<'a> {
         &self,
         request: &UpstreamRequest,
         classify: &dyn Fn(Response) -> Verdict<F>,
-        accept: &mut dyn FnMut(Vec<u8>) -> Result<T, F>,
+        accept: &mut dyn FnMut(Result<Vec<u8>, OversizedBody>) -> Result<T, F>,
     ) -> Result<Settled<T, F>, OutOfBudget> {
         let mut next_retry = RetryNumber::first();
         let mut wait = Duration::ZERO;
@@ -273,12 +274,13 @@ impl<'a> Attempts<'a> {
 
     fn step<T, F>(
         verdict: Verdict<F>,
-        accept: &mut dyn FnMut(Vec<u8>) -> Result<T, F>,
+        accept: &mut dyn FnMut(Result<Vec<u8>, OversizedBody>) -> Result<T, F>,
     ) -> Step<T, F> {
         Step::Settled(match verdict {
-            Verdict::Deliver(body) => {
-                accept(body).map_or_else(Settled::Failed, Settled::Delivered)
-            }
+            Verdict::Deliver(body) => accept(Ok(body))
+                .map_or_else(Settled::Failed, Settled::Delivered),
+            Verdict::Withheld(oversized) => accept(Err(oversized))
+                .map_or_else(Settled::Failed, Settled::Delivered),
             Verdict::Empty => Settled::Empty,
             Verdict::Unavailable(reason) => {
                 Settled::Unavailable(Unavailable::new(reason))

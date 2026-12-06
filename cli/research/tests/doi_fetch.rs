@@ -4,7 +4,10 @@ mod support;
 
 use std::cell::RefCell;
 
+use research::sources::classify::OversizedBody;
 use research::sources::classify::Reason;
+use research::sources::classify::Received;
+use research::sources::classify::Response;
 use research::sources::crossref::CrossrefWork;
 use research::sources::crossref::DoiMetadata;
 use research::sources::crossref::UnreadableWork;
@@ -147,6 +150,30 @@ fn a_rejected_request_is_unavailable_after_one_attempt() {
         Queued::Unavailable(Unavailable::new(Reason::UpstreamError))
     );
     assert_eq!(transport.hits(), 1);
+}
+
+#[test]
+fn a_withheld_record_is_unavailable_and_reported_naming_the_cap() {
+    let harness = Harness::new();
+    let withheld = Response::Received(Received {
+        oversized: Some(OversizedBody::new(8 * 1024 * 1024)),
+        ..Received::status(200)
+    });
+    let transport =
+        ScriptedTransport::immediate(&harness.clock, vec![withheld]);
+
+    assert_eq!(
+        harness.fetch(&transport),
+        Queued::Unavailable(Unavailable::new(Reason::UpstreamError))
+    );
+    assert_eq!(
+        *harness.diagnostics.0.borrow(),
+        [
+            "research fetch: doi metadata 10.1145/371920.372066: Crossref \
+          returned a record that could not be read (it ran past the 8 MiB \
+          body cap)"
+        ]
+    );
 }
 
 #[test]

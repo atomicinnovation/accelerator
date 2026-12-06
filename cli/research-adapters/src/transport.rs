@@ -13,6 +13,7 @@ use reqwest::header::HeaderMap;
 use reqwest::redirect;
 use reqwest::Client;
 use reqwest::Url;
+use research::sources::classify::OversizedBody;
 use research::sources::classify::Received;
 use research::sources::classify::Response;
 use research::sources::ports::Transport;
@@ -145,6 +146,9 @@ async fn receive(response: reqwest::Response) -> Response {
             "x-ratelimit-credits-required",
         ),
         body,
+        oversized: capped
+            .overflowed
+            .then_some(OversizedBody::new(MAX_BODY_BYTES)),
     })
 }
 

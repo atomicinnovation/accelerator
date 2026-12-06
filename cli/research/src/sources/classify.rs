@@ -25,6 +25,9 @@ pub struct Received {
     pub rate_limit_remaining: Option<u64>,
     pub rate_limit_credits_required: Option<u64>,
     pub body: Vec<u8>,
+    /// Set, with `body` left empty, when the transport would not read a body
+    /// past its cap.
+    pub oversized: Option<OversizedBody>,
 }
 
 impl Received {
@@ -33,6 +36,38 @@ impl Received {
         Self {
             status,
             ..Self::default()
+        }
+    }
+}
+
+/// A body the transport would not read: it ran past the cap, and a document
+/// cut there would not parse.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OversizedBody {
+    cap_bytes: usize,
+}
+
+impl OversizedBody {
+    pub const fn new(cap_bytes: usize) -> Self {
+        Self { cap_bytes }
+    }
+}
+
+impl fmt::Display for OversizedBody {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        const MIB: usize = 1024 * 1024;
+        if self.cap_bytes.is_multiple_of(MIB) {
+            write!(
+                formatter,
+                "it ran past the {} MiB body cap",
+                self.cap_bytes / MIB
+            )
+        } else {
+            write!(
+                formatter,
+                "it ran past the {}-byte body cap",
+                self.cap_bytes
+            )
         }
     }
 }
@@ -137,6 +172,7 @@ impl std::error::Error for FetchError {}
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict<F = FetchError> {
     Deliver(Vec<u8>),
+    Withheld(OversizedBody),
     Empty,
     Retry {
         reason: Reason,
@@ -171,7 +207,7 @@ pub fn openalex(
         }
     };
     match received.status {
-        200..=299 => Verdict::Deliver(received.body),
+        200..=299 => delivered(received),
         404 if verb == Verb::Lookup => Verdict::Empty,
         409 => Verdict::Unavailable(Reason::BudgetExhausted),
         429 if is_budget_exhausted(&received) => {
@@ -198,7 +234,7 @@ pub fn arxiv(response: Response) -> Verdict {
         }
     };
     match received.status {
-        200..=299 => Verdict::Deliver(received.body),
+        200..=299 => delivered(received),
         403 | 406 | 429 => Verdict::Retry {
             reason: Reason::RateLimited,
             retry_after: received.retry_after,
@@ -218,7 +254,7 @@ pub fn crossref(response: Response) -> Verdict<Infallible> {
         }
     };
     match received.status {
-        200..=299 => Verdict::Deliver(received.body),
+        200..=299 => delivered(received),
         404 => Verdict::Empty,
         429 => Verdict::Retry {
             reason: Reason::RateLimited,
@@ -249,6 +285,13 @@ fn is_budget_exhausted(received: &Received) -> bool {
             .rate_limit_credits_required
             .map_or(remaining == 0, |required| remaining < required)
     })
+}
+
+fn delivered<F>(received: Received) -> Verdict<F> {
+    match received.oversized {
+        Some(oversized) => Verdict::Withheld(oversized),
+        None => Verdict::Deliver(received.body),
+    }
 }
 
 const fn upstream_error<F>(retry_after: Option<Duration>) -> Verdict<F> {

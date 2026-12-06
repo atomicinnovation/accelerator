@@ -165,7 +165,11 @@ request) is not retried.
 An academic call follows redirects at most three times, and only within the
 original `https` origin; any other redirect is a client error, so the key
 never reaches a second host. A DOI call's unfollowed redirect is `unavailable`
-with `upstream_error` instead. Its bodies over 8 MiB are refused.
+with `upstream_error` instead.
+
+No call reads a response body over 8 MiB. An OpenAlex or arXiv call then
+fails as undecodable; a DOI call is `unavailable` with `upstream_error`, and
+writes one diagnostic naming the DOI and the 8 MiB cap.
 
 ### `web metadata`
 

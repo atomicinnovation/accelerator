@@ -5,6 +5,7 @@ use research::sources::classify::crossref;
 use research::sources::classify::openalex;
 use research::sources::classify::ClientRejection;
 use research::sources::classify::FetchError;
+use research::sources::classify::OversizedBody;
 use research::sources::classify::Reason;
 use research::sources::classify::Received;
 use research::sources::classify::Response;
@@ -319,4 +320,34 @@ fn any_other_crossref_answer_makes_the_source_unavailable() {
             "{code}"
         );
     }
+}
+
+#[test]
+fn a_success_whose_body_was_withheld_is_withheld_for_every_source() {
+    let withheld = || {
+        Response::Received(Received {
+            oversized: Some(OversizedBody::new(8 * 1024 * 1024)),
+            ..Received::status(200)
+        })
+    };
+    let cap = OversizedBody::new(8 * 1024 * 1024);
+
+    assert_eq!(
+        openalex(withheld(), Verb::Search, None),
+        Verdict::Withheld(cap)
+    );
+    assert_eq!(arxiv(withheld()), Verdict::Withheld(cap));
+    assert_eq!(crossref(withheld()), Verdict::Withheld(cap));
+}
+
+#[test]
+fn a_withheld_body_names_its_cap() {
+    assert_eq!(
+        OversizedBody::new(8 * 1024 * 1024).to_string(),
+        "it ran past the 8 MiB body cap"
+    );
+    assert_eq!(
+        OversizedBody::new(1000).to_string(),
+        "it ran past the 1000-byte body cap"
+    );
 }

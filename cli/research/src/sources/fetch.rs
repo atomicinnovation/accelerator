@@ -21,10 +21,12 @@ use crate::sources::arxiv::Entry;
 use crate::sources::classify;
 use crate::sources::classify::ClientRejection;
 use crate::sources::classify::FetchError;
+use crate::sources::classify::OversizedBody;
 use crate::sources::classify::Reason;
 use crate::sources::crossref;
 use crate::sources::crossref::ContactAddress;
 use crate::sources::crossref::DoiMetadata;
+use crate::sources::crossref::UnreadableWork;
 use crate::sources::metadata::date::PartialDate;
 use crate::sources::openalex;
 use crate::sources::queue::ServiceQueue;
@@ -130,6 +132,7 @@ pub fn fetch_openalex(
         &fetch.request.upstream(fetch.api, fetch.key),
         &|response| classify::openalex(response, verb, key),
         &mut |body| {
+            let body = readable(Family::OpenAlex, body)?;
             match fetch.request {
                 OpenAlexRequest::Search { .. } => ports.decoder.works(&body),
                 OpenAlexRequest::Lookup(_) => {
@@ -218,7 +221,13 @@ pub fn fetch_doi(
                     fetch.contact,
                 ),
                 &classify::crossref,
-                &mut |body| Ok(ports.decoder.work(&body)),
+                &mut |body| {
+                    Ok(body
+                        .map_err(|oversized| {
+                            UnreadableWork::new(oversized.to_string())
+                        })
+                        .and_then(|body| ports.decoder.work(&body)))
+                },
             )?;
             Ok(match settled {
                 Settled::Delivered(Ok(work)) => {
@@ -256,7 +265,7 @@ fn served(
         &mut |body| {
             ports
                 .decoder
-                .entries(&body)
+                .entries(&readable(Family::Arxiv, body)?)
                 .map_err(|failure| decode_error(Family::Arxiv, failure))
         },
     )?;
@@ -338,7 +347,7 @@ fn confirm_withdrawal(
         &mut |body| {
             let versions = ports
                 .decoder
-                .raw_versions(&body)
+                .raw_versions(&readable(Family::Arxiv, body)?)
                 .map_err(|failure| decode_error(Family::Arxiv, failure))?;
             let withdrawn = arxiv::latest_version_withdrawn(&versions);
             ports.confirmations.record(id, withdrawn);
@@ -365,6 +374,13 @@ impl Withdrawals {
             .find(|(known, _)| known == id)
             .is_some_and(|(_, withdrawn)| *withdrawn)
     }
+}
+
+fn readable(
+    family: Family,
+    body: Result<Vec<u8>, OversizedBody>,
+) -> Result<Vec<u8>, FetchError> {
+    body.map_err(|_| FetchError::UndecodableResponse(family))
 }
 
 fn decode_error(family: Family, failure: DecodeFailure) -> FetchError {
