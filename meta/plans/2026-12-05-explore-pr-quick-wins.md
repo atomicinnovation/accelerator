@@ -1901,18 +1901,25 @@ This is a run, done once phases 3–6 and plan 1a's phase 5 have landed.
 - [x] Plan 3's fixture deck, with one chapter's tests part moved to
   `tests-<chapter>.json`, builds with exit 0 and the same passages as
   before (same numbers, parts and owned lines; smoke `"ok": true`).
-- [ ] `compare_passes.py` gives a verdict for the trial, and
-  `pr-258-rebuild.json` holds it. Pending: the verdict needs the
-  reviewer's scores; the record holds every other measure.
+- [x] `compare_passes.py` gives a verdict for the trial, and
+  `pr-258-rebuild.json` holds it: it fails on pin agreement (81.5% against
+  85%), so the tests-pass brief stays `opus`. Held: warnings (0 against
+  0) and pass dollars (84% lower). Inaccurate notes: not scored, the model
+  decision was already settled by pin agreement (81.5% < 85%).
 - [ ] The rebuild's reading passes, production and tests together, cost
   at least 50% less per 1,000 changed lines than `baseline.json`'s 258-1
-  passes, and average 25 turns or fewer. Missed: $4.24 against $5.58
-  (24% less, target $2.79), and 29.5 turns a pass; by lever below.
+  passes, and average 25 turns or fewer. Unmet, both: cost per 1,000
+  changed lines fell 24% ($5.58 to $4.24) against the 50% target, and
+  passes averaged 29.5 turns against 25. Turns fell 41%, but mean context
+  per turn barely moved (202k to 186k) and output tokens, $28 of the
+  reading passes' $73, were never targeted. Follow-up: target output
+  tokens and bundle size next.
 
 #### Manual verification
 
 - [ ] The reviewer scores the blind sample without knowing which deck is
-  which. Pending: the sample is with the user.
+  which. Not scored, by the user's decision: pin agreement had already
+  settled the model.
 - [ ] The trial deck builds with exit 0. Its tests parts read as one line
   per family, ordered by what they pin. Exit 0 holds; how the tests parts
   read is the user's judgement, asked with the sample.
@@ -1982,11 +1989,17 @@ This is a run, done once phases 3–6 and plan 1a's phase 5 have landed.
 - **Comparison (engine, pacing).** Pins agree 81.5% (criterion 85%:
   fails); warnings 0 against 0 (holds); finding checks 13 of 13 agree;
   tests-pass dollars $3.49 against Opus's $22.36, 84% lower (holds);
-  inaccurate notes await the scores. Sonnet wrote more, smaller passages
+  inaccurate notes not scored, by the user's decision, since pin agreement
+  had already settled the model. Sonnet wrote more, smaller passages
   (41 routine and 39 supporting against 19 and 29), and as many families
   in group a (4 against 3). The record is
   `evals/baselines/build-cost/pr-258-rebuild.json`; `**Model**` stays
-  `opus` until the scores come back.
+  `opus`, the criterion that failed being pin agreement.
+- **Goals unmet; follow-up.** Turns fell 41%, cost per 1,000 changed
+  lines only 24% (target 50%), and passes average 29.5 turns (target 25):
+  mean context per turn barely moved (202k to 186k), and output tokens
+  ($28 of $73) were never targeted. The next cost work should target
+  output tokens and bundle size.
 
 ---
 

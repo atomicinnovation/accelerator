@@ -62,7 +62,8 @@
    "testsPassesAlone": 24.0,
    "target": 25,
    "met": false
-  }
+  },
+  "followUp": "Both goals unmet. Turns fell 41%, but mean context per turn barely moved (202k to 186k) and output tokens ($28 of the reading passes' $73) were never targeted: target output tokens and bundle size next."
  },
  "readingPassesAgainstBaseline": [
   {
@@ -214,10 +215,10 @@
     },
     {
      "name": "more inaccurate notes in ten",
-     "value": null,
+     "value": "not scored: the model decision was already settled by pin agreement (81.5% < 85%)",
      "atLeast": null,
      "atMost": 1,
-     "holds": false
+     "holds": null
     },
     {
      "name": "pass dollars below the control",
@@ -229,7 +230,20 @@
    ],
    "holds": false
   },
-  "status": "awaiting the reviewer's scores of the blind sample"
+  "status": "decided",
+  "criteria": {
+   "held": [
+    "warnings above the control (0 against 0)",
+    "pass dollars below the control (84% lower)"
+   ],
+   "failed": [
+    "pins agree (81.5% against at least 85%)"
+   ],
+   "notScored": [
+    "more inaccurate notes in ten: not scored: the model decision was already settled by pin agreement (81.5% < 85%)"
+   ]
+  },
+  "decision": "The tests-pass brief stays `**Model**: opus`: pin agreement fails."
  },
  "buildTotal": {
   "dollars": 106.01,
