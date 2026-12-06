@@ -41,6 +41,7 @@ TITLE_LINES = 2
 TITLE_BYTES = 120
 CANDIDATES = "data/passage-candidates.json"
 UNASSIGNED = ""
+LINE_CHARS = 400
 CROSS_CUTTING = "d-design-"
 CLOSERS = (")", "]", "}", "end")
 LISTING_ORDER = {TESTS_LAYER: 1, RECORDS_LAYER: 2}
@@ -63,7 +64,14 @@ class Row:
 
     def line(self) -> str:
         number = self.base if self.mark == "-" else self.head
-        return f"{number:>5}{self.mark} {self.text}"
+        return f"{number:>5}{self.mark} {readable(self.text)}"
+
+
+def readable(text: str) -> str:
+    left_out = len(text) - LINE_CHARS
+    if left_out <= 0:
+        return text
+    return f"{text[:LINE_CHARS]} ⋯ {left_out:,} more characters"
 
 
 @dataclass(frozen=True)

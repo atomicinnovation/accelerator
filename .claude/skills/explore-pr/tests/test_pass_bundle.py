@@ -573,3 +573,13 @@ def test_the_manifest_names_the_parts_and_the_passs_changed_lines(
         file["changed"] == diff[file["path"]]["add"] + diff[file["path"]]["del"]
         for file in manifest["files"]
     )
+
+
+def test_a_line_too_long_to_read_is_cut_saying_how_much_is_left_out(script):
+    module = script("pass_bundle")
+    long = "x" * (module.LINE_CHARS + 4_600)
+
+    shown = module.Row("+", None, 7, long).line()
+
+    assert shown.startswith(f"    7+ {'x' * module.LINE_CHARS}")
+    assert shown.endswith(" ⋯ 4,600 more characters")
