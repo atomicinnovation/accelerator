@@ -1853,6 +1853,64 @@ const CONTEXT_PROBE = `(async () => {
   const blockOf = passage => window.SymbolIndex.enclosing(api.symbols(), passage.file, passage.side || 'new', passage.start, passage.end);
   const lines = block => Array.from({ length: block.end - block.line + 1 }, (_, k) => block.line + k);
   const frameOn = (file, id) => [...document.querySelectorAll('#main .frame')].find(frame => frame.dataset.frameFile === file && frame.querySelector('[data-passage="' + id + '"]'));
+  const namedIn = each => new Set([...each.querySelectorAll('.segment tr.add a.sym, .segment tr.del a.sym')].map(link => link.dataset.peek));
+  const peeksTo = async link => {
+    link.click(); await settle();
+    const peek = document.querySelector('.peek'), peeked = !!peek && peek.dataset.peekOf === link.dataset.peek;
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle();
+    return peeked;
+  };
+  const inAllFiles = async () => {
+    const files = { offered: false, wholeFileOffered: false };
+    const fileFrame = () => document.querySelector('#file-code .frame[data-view="files"]');
+    const openIt = async path => { api.openFile(path, null, 'new'); await settle(); return fileFrame(); };
+    const passagesDrawn = frame => [...frame.querySelectorAll('.segment[data-passage]')].map(each => each.dataset.passage).join(' ');
+    let offerHere = null, wholeFileIn = null, namedFileIn = null;
+    location.hash = 'files'; await settle();
+    for (const file of api.content.files) {
+      const drawn = await openIt(file.path);
+      if (!drawn) continue;
+      if (!wholeFileIn && drawn.querySelector('[data-extra="whole-file"] button')) wholeFileIn = file.path;
+      if (!namedFileIn && namedIn(drawn).size) namedFileIn = file.path;
+      for (const segment of drawn.querySelectorAll('.segment[data-passage]')) {
+        const each = api.passages().find(p => p.id === segment.dataset.passage), leg = window.ReadingFrames.legOn(each, file.path) || each, around = blockOf(leg);
+        if (!around || !segment.querySelector('[data-extra="enclosing"] button')) continue;
+        if (lines(around).every(line => shownLines(drawn, sideKey(leg)).has(line))) files.absentWhenShown = false;
+        offerHere = offerHere || { passage: leg, block: around };
+      }
+    }
+    if (offerHere) {
+      const { passage, block } = offerHere, key = sideKey(passage), frame = await openIt(passage.file);
+      const button = frame.querySelector('[data-passage="' + passage.id + '"] [data-extra="enclosing"] button');
+      Object.assign(files, { offered: true, passage: passage.id, label: button.textContent });
+      const before = shownLines(frame, key);
+      button.click(); await settle();
+      const after = shownLines(frame, key);
+      files.blockShown = lines(block).every(line => after.has(line));
+      files.nothingElseUnfolds = [...after].every(line => before.has(line) || (line >= block.line && line <= block.end));
+      const blockRows = [...frame.querySelectorAll('tr[data-' + key + ']')].filter(row => Number(row.dataset[key]) >= block.line && Number(row.dataset[key]) <= block.end);
+      files.outlined = blockRows.length > 0 && blockRows.every(row => row.classList.contains('enclosing-outline'));
+    }
+    if (wholeFileIn) {
+      const frame = await openIt(wholeFileIn), folds = frame.querySelectorAll('tr.gap').length, drawn = passagesDrawn(frame);
+      const whole = frame.querySelector('[data-extra="whole-file"] button');
+      files.wholeFileOffered = true;
+      whole.click(); await settle();
+      files.wholeFileUnfolds = !frame.querySelector('tr.gap') && /Fold to passages/.test(whole.textContent);
+      files.keepsMarkRuns = !api.store.canWrite || !frame.querySelector('tr.unread[data-lk]') || !!frame.querySelector('[data-mark-run]');
+      whole.click(); await settle();
+      const refolded = fileFrame();
+      files.foldsBack = !!refolded && refolded.querySelectorAll('tr.gap').length === folds && passagesDrawn(refolded) === drawn
+        && /Whole file/.test(refolded.querySelector('[data-extra="whole-file"] button').textContent);
+    }
+    if (!namedFileIn) return files;
+    const frame = await openIt(namedFileIn), named = namedIn(frame), list = frame.querySelector('[data-extra="definitions"] details');
+    const listed = list ? [...list.querySelectorAll('a[data-peek^="symbol:"]')] : [];
+    files.namesListed = listed.length === named.size && listed.every(link => named.has(link.dataset.peek));
+    if (list) { list.open = true; await settle(100); files.namePeeks = await peeksTo(listed[0]); }
+    files.identifierPeeks = await peeksTo(frame.querySelector('.segment td.src a.sym'));
+    return files;
+  };
   const result = { offered: false, absentWhenShown: null };
   let offer = null;
   for (const chapter of api.content.chapters) {
@@ -1883,6 +1941,7 @@ const CONTEXT_PROBE = `(async () => {
       break;
     }
   }
+  result.files = await inAllFiles();
   if (!offer) return result;
   const { passage, block } = offer, key = sideKey(passage);
   location.hash = 'tour-' + offer.chapter; await settle(700);
@@ -1918,7 +1977,6 @@ const CONTEXT_PROBE = `(async () => {
     const refolded = frameOn(passage.file, passage.id);
     result.foldsBack = !!refolded && refolded.querySelectorAll('tr.gap').length === folds && /Whole file/.test(refolded.querySelector('[data-extra="whole-file"] button').textContent);
   } else result.wholeFileUnfolds = false;
-  const namedIn = each => new Set([...each.querySelectorAll('.segment tr.add a.sym, .segment tr.del a.sym')].map(link => link.dataset.peek));
   for (const chapter of api.content.chapters) {
     location.hash = 'tour-' + chapter.id; await settle(700);
     frame = [...document.querySelectorAll('#main .frame')].find(each => namedIn(each).size);
@@ -2244,7 +2302,12 @@ async function main() {
     && ['lineNumberMarks', 'selectingOpensNothing'].every(check => symbols[check] !== false)
     && ['inlineInRow', 'codeKeepsItsLook', 'noSidewaysScroll', 'closesWithItsRow'].every(check => symbolsPhone[check] === true));
   const context = report.context || {};
-  const contextHolds = !!context.skipped || (context.absentWhenShown !== false && ['offered', 'blockShown', 'nothingElseUnfolds', 'outlined', 'scrolledBelowBar', 'wholeFileUnfolds', 'foldsBack', 'namesListed', 'tabReachesNames', 'namePeeks'].every(check => context[check] === true) && ['claimsOnlyItsLines', 'tourDrawsNoMarkRun', 'wholeFileDrawsNoMarkRun'].every(check => context[check] !== false));
+  const contextInFiles = context.files || {};
+  const contextHoldsInFiles = !context.files || ((!contextInFiles.offered || ['blockShown', 'nothingElseUnfolds', 'outlined'].every(check => contextInFiles[check] === true))
+    && (!contextInFiles.wholeFileOffered || ['wholeFileUnfolds', 'foldsBack'].every(check => contextInFiles[check] === true))
+    && ['namesListed', 'namePeeks', 'identifierPeeks'].every(check => contextInFiles[check] === true)
+    && ['keepsMarkRuns', 'absentWhenShown'].every(check => contextInFiles[check] !== false));
+  const contextHolds = !!context.skipped || (contextHoldsInFiles && context.absentWhenShown !== false && ['offered', 'blockShown', 'nothingElseUnfolds', 'outlined', 'scrolledBelowBar', 'wholeFileUnfolds', 'foldsBack', 'namesListed', 'tabReachesNames', 'namePeeks'].every(check => context[check] === true) && ['claimsOnlyItsLines', 'tourDrawsNoMarkRun', 'wholeFileDrawsNoMarkRun'].every(check => context[check] !== false));
   report.ok = contextHolds && symbolsHold && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));

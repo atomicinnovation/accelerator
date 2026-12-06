@@ -108,7 +108,7 @@ def test_each_weight_has_its_own_margin_note():
         "routineNoteHtml(",
     ):
         assert drawn in note, drawn
-    assert "passageExtrasHtml(p)" in note
+    assert "passageExtrasHtml(p, view)" in note
 
 
 def test_a_supporting_passage_shows_its_note_what_it_carries_and_a_control():
@@ -152,14 +152,18 @@ def test_a_frame_heads_its_file_then_draws_its_segments():
     assert 'class="frame"' in frame
     assert 'data-frame-file="${esc(frame.file)}"' in frame
     assert "data-coverage-of=" in renderer("tourFrameHeadHtml")
-    assert "frameExtrasHtml(frame)" in frame
+    assert "frameExtrasHtml(frame, view)" in frame
     assert "data-pending-frame" in frame
 
 
 def test_all_files_draws_a_file_as_one_frame_of_every_passage_in_it():
     pane = renderer("filePane")
 
-    assert "ReadingFrames.fileFrame(path, PASSAGES" in pane
+    assert "fileFrameOf(path)" in pane
+    assert (
+        "fileFrameOf = path => ReadingFrames.fileFrame(path, PASSAGES"
+        in SHELL.read_text()
+    )
     assert "FILES_VIEW)" in pane
     assert 'id="file-code"' in pane
 

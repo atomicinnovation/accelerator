@@ -2363,11 +2363,11 @@ function extraHtml(extra, kind, of, drawn) {
   }
 }
 const passageExtras = [], frameExtras = [];
-function passageExtrasHtml(p) {
-  return passageExtras.map(extra => extraHtml(extra, 'passage', p.id, () => extra.render(p, api()))).join('');
+function passageExtrasHtml(p, view) {
+  return passageExtras.map(extra => extraHtml(extra, 'passage', p.id, () => extra.render(p, api(), view))).join('');
 }
-function frameExtrasHtml(frame) {
-  return frameExtras.map(extra => extraHtml(extra, 'frame', frame.file, () => extra.render(frame, api()))).join('');
+function frameExtrasHtml(frame, view) {
+  return frameExtras.map(extra => extraHtml(extra, 'frame', frame.file, () => extra.render(frame, api(), view))).join('');
 }
 function mountPassageExtras(scope = document) {
   $$('.passage-extra[data-extra-of]:not([data-mounted])', scope).forEach(element => {
@@ -2380,7 +2380,7 @@ function marginNoteHtml(p, run, view = TOUR_VIEW, firstLeg = true) {
   const note = isBulk(p) ? bulkNoteHtml(PASSAGE[p.id] || p, view, firstLeg)
     : p.weight === 'routine' ? routineNoteHtml(p, view) : p.weight === 'supporting' ? supportingNoteHtml(p, view)
     : view === FILES_VIEW ? essentialFileNoteHtml(p) : essentialNoteHtml(p);
-  return `<div class="margin-note">${run ? routineRunHtml(run) : ''}${note}${passageExtrasHtml(p)}</div>`;
+  return `<div class="margin-note">${run ? routineRunHtml(run) : ''}${note}${passageExtrasHtml(p, view)}</div>`;
 }
 const NO_NOTES = { badges: {}, after: {} };
 const GUTTER = { ledger: 'L', finding: 'F' };
@@ -2474,7 +2474,7 @@ function tourFrameHeadHtml(frame) {
 function frameHtml(frame, view = TOUR_VIEW) {
   const inTour = view === TOUR_VIEW, pending = inTour && !D ? ` data-pending-frame="${esc(JSON.stringify(frame))}"` : '';
   return `<section class="frame" data-frame-file="${esc(frame.file)}" data-part="${esc(frame.part || '')}" data-view="${view}"${pending}>
-    <div class="frame-head">${inTour ? tourFrameHeadHtml(frame) : `<span class="path">${esc(frame.file)}</span>`}${frameExtrasHtml(frame)}</div>
+    <div class="frame-head">${inTour ? tourFrameHeadHtml(frame) : `<span class="path">${esc(frame.file)}</span>`}${frameExtrasHtml(frame, view)}</div>
     ${frameSegmentsHtml(frame, view)}
   </section>`;
 }
@@ -3188,7 +3188,7 @@ function filePane(path) {
     ${commitsTouching(path)}
     <div class="row small"><span data-coverage-summary="${esc(path)}"></span><button type="button" class="loc act" data-next-unread title="Jump to the next line still to read (n)">Next unread</button><kbd>n</kbd><span class="read-key"><span><i class="k-unread"></i>still to read</span><span><i class="k-read"></i>read</span></span></div>
     ${ctl('file:' + path, 'file', { label: `File ${path}`, where: path })}</div>
-    <div id="file-code" data-path="${esc(path)}">${frameHtml(ReadingFrames.fileFrame(path, PASSAGES, rowsOf(path) || []), FILES_VIEW)}</div>`;
+    <div id="file-code" data-path="${esc(path)}">${frameHtml(fileFrameOf(path), FILES_VIEW)}</div>`;
 }
 function afterNavigator() {
   const fq = $('#fq');
@@ -3902,6 +3902,7 @@ function readPassage() {
   Store.putMany([readingOf(id)]);
   stepPassage(1);
 }
+const fileFrameOf = path => ReadingFrames.fileFrame(path, PASSAGES, rowsOf(path) || []);
 function frameOf(id) {
   const chapter = CH[PASSAGE_CHAPTER[id]];
   return chapter ? ReadingFrames.framesOf(chapter.passages).find(frame => frame.passages.includes(id)) || null : null;
@@ -4133,9 +4134,10 @@ function enclosingBlock(passage) {
   const span = block && rows && blockRowSpan(rows, block);
   return span ? { ...block, span } : null;
 }
-function enclosingOffer(passage) {
-  const block = enclosingBlock(passage), frame = block && frameOf(passage.id);
-  if (!frame || !foldsIn(frameSegments(frame)).some(crosses(block.span))) return '';
+const frameIn = (view, passage) => (view === FILES_VIEW ? fileFrameOf(passage.file) : frameOf(passage.id));
+function enclosingOffer(passage, view) {
+  const block = enclosingBlock(passage), frame = block && frameIn(view, passage);
+  if (!frame || !foldsIn(frameSegments(frame, view)).some(crosses(block.span))) return '';
   return `<button type="button" class="loc" data-open-enclosing>Open enclosing <code>${esc(block.kind)} ${esc(block.name)}</code></button>`;
 }
 function outlineRows(frame, rows) {
@@ -4156,13 +4158,14 @@ function openEnclosing(passage, frame) {
   releaseScroll();
   if (first) bringBelowTopBar(first);
 }
-function wholeFileToggle(frame) {
-  if (!D || !foldsIn(frameSegments(frame)).length) return '';
+function wholeFileToggle(frame, view) {
+  if (!D || !foldsIn(frameSegments(frame, view)).length) return '';
   return '<button type="button" class="loc" data-whole-file>Whole file</button>';
 }
 function foldToPassages(element) {
   const holder = document.createElement('div');
-  holder.innerHTML = frameHtml(frameOf($('[data-passage]', element).dataset.passage));
+  holder.innerHTML = element.dataset.view === FILES_VIEW ? frameHtml(fileFrameOf(element.dataset.frameFile), FILES_VIEW)
+    : frameHtml(frameOf($('[data-passage]', element).dataset.passage));
   const drawn = holder.firstElementChild;
   element.replaceWith(drawn);
   mountPassageExtras(drawn);
@@ -4192,10 +4195,10 @@ function definitionsList(frame) {
 }
 ExplorePR.registerPassageExtra({
   id: 'enclosing',
-  render: passage => enclosingOffer(passage),
+  render: (passage, api, view) => enclosingOffer(passage, view),
   mount: (element, passage) => $('[data-open-enclosing]', element).addEventListener('click', () => openEnclosing(passage, element.closest('.frame'))),
 });
-ExplorePR.registerFrameExtra({ id: 'whole-file', render: wholeFileToggle });
+ExplorePR.registerFrameExtra({ id: 'whole-file', render: (frame, api, view) => wholeFileToggle(frame, view) });
 ExplorePR.registerFrameExtra({ id: 'definitions', render: definitionsList });
 
 /* ---------- Boot ---------- */
