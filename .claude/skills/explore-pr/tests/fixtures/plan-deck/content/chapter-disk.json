@@ -134,6 +134,25 @@
       "note": "Records now live under `records/`."
     },
     {
+      "id": "disk-h1",
+      "file": "tests/support.rs",
+      "start": 1,
+      "end": 4,
+      "anchor": "pub fn load(path: &str)",
+      "anchorLine": 2,
+      "weight": "routine"
+    },
+    {
+      "id": "disk-h2",
+      "file": "tests/support.rs",
+      "start": 5,
+      "end": 8,
+      "anchor": "pub fn record() -> Record {",
+      "anchorLine": 6,
+      "weight": "supporting",
+      "note": "The record every store test writes: id 7, body `kept`."
+    },
+    {
       "id": "disk-t1",
       "file": "tests/store.rs",
       "start": 1,

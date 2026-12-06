@@ -310,6 +310,11 @@ kbd { border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4p
 .frame-extra:has(> .frame-names[open]) { flex-basis: 100%; }
 .frame-names summary { cursor: pointer; font-family: var(--f-body); color: var(--ink-2); }
 .frame-names .sym-list { display: flex; gap: 4px 12px; flex-wrap: wrap; padding-top: 6px; }
+.first-uses { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 8px; }
+.first-uses ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.first-uses li { overflow-wrap: anywhere; }
+.first-uses .first-use-says { color: var(--ink-2); }
+.first-uses code.declaration { white-space: pre-wrap; }
 .fit, .why, .stop-risk, .check { display: grid; gap: 4px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--panel-2); border-radius: 0 8px 8px 0; }
 .why { border-left-color: var(--none); }
 .stop-figure, .stop-head { grid-column: 1 / -1; }
@@ -4134,7 +4139,7 @@ after.notes = () => {
 /* ---------- Extension API ---------- */
 const source = () => (C.findingsMeta || {}).source || 'the earlier review';
 const api = () => ({ content: C, diff: D, symbols: () => S, commits: COMMIT, coverageOf: path => coverageOf(path), pace: () => reviewPace(), md, esc, fmt, plural, figure: figureHtml, diagram: liveDiagram, drawInto, codeSlice, locBtn, whereBtn, testRef, sevChip, ctl, store: Store, kinds: KINDS, refreshMarks: (element = document) => refreshMarks(undefined, element), rerender: render, openFile, openCommit, navigator: { order: () => FileNavigator.fileOrder(navTree()), current: () => currentKey() },
-  passages: () => PASSAGES, passageAt: (path, side, line) => PASSAGE[ReadingFrames.passageAt(OWNERS, path, `${side}:${line}`)] || null, frameOf });
+  passages: () => PASSAGES, passageAt: (path, side, line) => PASSAGE[ReadingFrames.passageAt(OWNERS, path, `${side}:${line}`)] || null, frameOf, firstUses });
 function registerExtra(extras, extra, kind) {
   if (!/^[A-Za-z0-9-]+$/.test(extra.id || '')) throw new Error(`ExplorePR ${kind} extra id must be letters, digits and hyphens: ${extra.id}`);
   extras.push(extra);
@@ -4240,6 +4245,30 @@ ExplorePR.registerPassageExtra({
 });
 ExplorePR.registerFrameExtra({ id: 'whole-file', render: (frame, api, view) => wholeFileToggle(frame, view) });
 ExplorePR.registerFrameExtra({ id: 'definitions', render: definitionsList });
+
+/* ---------- First used here ---------- */
+let firstUsesFound = null;
+function firstUses() {
+  if (!D || !S) return new Map();
+  firstUsesFound = firstUsesFound || TestPins.firstUses(PASSAGES, S, D, { layerOf: layerOfPath });
+  return firstUsesFound;
+}
+const ownerLink = use => (use.explainedBy && PASSAGE[use.explainedBy] ? ` ${passageLink(use.explainedBy, esc(PASSAGE[use.explainedBy].number || use.explainedBy))}` : '');
+function helperUseHtml(use) {
+  const from = `${S.fileNumber.has(use.path) ? S.fileNumber.get(use.path) : ''}:new:${use.qualifier}:`;
+  const link = `<a href="#" class="sym-name" data-peek="symbol:${esc(use.name)}" data-from="${esc(from)}">${esc(use.name)}</a>`;
+  const explained = use.explanation ? md(use.explanation, true)
+    : `<code class="declaration">${esc(use.declaration)}</code>${use.doc ? ` ${md(use.doc, true)}` : ''}`;
+  return `${link} <span class="first-use-says">${explained}</span>${ownerLink(use)}`;
+}
+const fixtureUseHtml = use => `<code>${esc(use.name)}</code>${use.explanation ? ` <span class="first-use-says">${md(use.explanation, true)}</span>` : ''}${ownerLink(use)}`;
+function firstUsesStrip(passage, view) {
+  const uses = view === TOUR_VIEW ? firstUses().get(passage.id) : null;
+  if (!uses) return '';
+  const entries = uses.map(use => `<li data-first-use="${esc(`${use.kind}:${use.path}:${use.line}`)}">${use.kind === 'helper' ? helperUseHtml(use) : fixtureUseHtml(use)}</li>`).join('');
+  return `<div class="first-uses"><span class="eyebrow">First used here</span><ul>${entries}</ul></div>`;
+}
+ExplorePR.registerPassageExtra({ id: 'first-uses', render: (passage, api, view) => firstUsesStrip(passage, view) });
 
 /* ---------- Boot ---------- */
 const NO_SYMBOLS = { files: [], declarations: [] };

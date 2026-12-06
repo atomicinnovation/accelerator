@@ -83,6 +83,29 @@
       }
     ]
   },
+  "tests/support.rs": {
+    "status": "added",
+    "binary": false,
+    "full": true,
+    "add": 8,
+    "del": 0,
+    "hunks": [
+      {
+        "o": 0,
+        "n": 1,
+        "l": [
+          "+/// Reads a record from a fixture file under `tests/`.",
+          "+pub fn load(path: &str) -> Record {",
+          "+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()",
+          "+}",
+          "+",
+          "+pub fn record() -> Record {",
+          "+    Record::new(7, b\"kept\".to_vec())",
+          "+}"
+        ]
+      }
+    ]
+  },
   "tests/store.rs": {
     "status": "added",
     "binary": false,

@@ -24,6 +24,12 @@
     "summary": "Each record ends in a checksum of its body."
   },
   {
+    "path": "tests/support.rs",
+    "chapter": "disk",
+    "risk": "low",
+    "summary": "The helpers the store's tests share."
+  },
+  {
     "path": "tests/store.rs",
     "chapter": "disk",
     "risk": "low",

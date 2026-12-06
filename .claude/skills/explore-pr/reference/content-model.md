@@ -220,6 +220,22 @@ passages pins first, where that first pin changes. The build never reorders
 passages: order them by the first item each pins, in the order the chapter
 declares them, helpers and fixtures first.
 
+**First used here.** A helper is a declaration other than a test in a
+tests-layer file; a fixture is a changed tests-layer file in no language the
+symbol index reads. The first test passage in reading order whose changed
+lines call a helper, or name a fixture's file (or that holds a test a
+`fixture` claim's `loadedBy` names), carries a "First used here" strip, and
+no later one does; a passage that owns the helper's declaration does not
+count as its use. A helper's entry peeks to its definition, beside the note
+or title of the passage that owns its declaration line. A routine owner has
+neither, so the entry shows the helper's declaration line and its doc
+comment from the code instead. A fixture's entry links to its passage. The
+build emits `helpersHeld`, `[{ name, line }]`, on a test passage that holds
+no test but declares helpers, in a language whose tests the index finds;
+such a passage needs no `pins`. Give a block of shared helpers a supporting
+note, written for the reader at the helper's first use: what it sets up or
+asserts, not how.
+
 **Candidates.** `scripts/passages.py {workspace}` writes
 `data/passage-candidates.json`: for each chapter `files*.json` assigns files
 to (`""` for files it assigns to none), read candidates over its changed

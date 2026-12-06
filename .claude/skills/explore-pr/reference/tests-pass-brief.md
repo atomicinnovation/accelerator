@@ -68,6 +68,10 @@ files and their candidates}.
   what the tests prove that their names do not; imports and plumbing are
   `routine`; `essential` only where a test is the sole evidence for a high
   risk.
+- A block of helpers the tests share, however long, is `supporting`, not
+  `routine`, and needs no `pins`: its note is shown where each helper is
+  first used, so write it for that reader, saying what the helpers set up
+  or assert, not how.
 - Accept or reject each region candidate in your files against the code:
   is the fixture really loaded by those tests, is the file really what its
   generator writes? Accept one as a bulk passage, `<chapter id>-b<n>`, with

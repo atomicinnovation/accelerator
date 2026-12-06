@@ -89,6 +89,11 @@
 // each run of test passages sharing a first pin is headed by that item; a
 // verdict given from the map shows in Invariants; and Tests, filtered to the
 // unpinned, lists what nothing pins.
+// The first test passage in reading order that uses a helper or names a
+// fixture carries a "First used here" strip, and no later passage does: a
+// helper peeks to its definition beside the note of the passage that owns
+// it, or its declaration and doc comment when that passage is routine; a
+// fixture links to its passage.
 // Each catalogue in Reference draws one card per item, and a verdict given to a
 // decision there marks it at the passage that first carries it. The design reads as
 // its article: every section drawn, every excerpt's code resolved, the sign-off
@@ -2057,6 +2062,64 @@ const PINS_PROBE = `(async () => {
   return { opensTestsPart, listed, marked, unpinnedFlagged, headed, headings, runs: runs.length, invariant: invariant.id, verdictTravels, testsViewListsUnpinned };
 })()`;
 
+const FIRST_USES_PROBE = `(async () => {
+  const settle = (ms = 400) => new Promise(resolve => setTimeout(resolve, ms));
+  const api = window.ExplorePR.api;
+  if (!api.firstUses) return { listed: false };
+  const uses = api.firstUses();
+  if (!uses.size) return { skipped: 'no helper or fixture a test passage uses' };
+  const chapterOf = id => api.content.chapters.find(chapter => (chapter.passages || []).some(passage => passage.id === id));
+  const stripOf = id => document.querySelector('#main .segment[data-passage="' + CSS.escape(id) + '"] [data-extra="first-uses"]');
+  const entriesIn = strip => [...strip.querySelectorAll('[data-first-use]')].map(entry => entry.dataset.firstUse);
+  const keyOf = use => use.kind + ':' + use.path + ':' + use.line;
+  const result = { strips: 0, listed: true, onlyAtFirstUse: true };
+  let helper = null, routine = null, fixture = null;
+  for (const chapter of api.content.chapters) {
+    const firsts = (chapter.passages || []).filter(passage => uses.has(passage.id));
+    if (!firsts.length) continue;
+    location.hash = 'tour-' + chapter.id; await settle(700);
+    result.onlyAtFirstUse = result.onlyAtFirstUse && document.querySelectorAll('#main [data-extra="first-uses"]').length === firsts.length;
+    for (const passage of firsts) {
+      const strip = stripOf(passage.id), expected = uses.get(passage.id);
+      result.strips += strip ? 1 : 0;
+      result.listed = result.listed && !!strip && JSON.stringify(entriesIn(strip)) === JSON.stringify(expected.map(keyOf));
+      for (const use of expected) {
+        if (use.kind === 'helper' && use.explanation && !helper) helper = { chapter: chapter.id, passage: passage.id, use };
+        if (use.kind === 'helper' && !use.explanation && use.declaration && !routine) routine = { chapter: chapter.id, passage: passage.id, use };
+        if (use.kind === 'fixture' && use.explainedBy && !fixture) fixture = { chapter: chapter.id, passage: passage.id, use };
+      }
+    }
+  }
+  const entryOf = async found => {
+    location.hash = 'tour-' + found.chapter; await settle(700);
+    return stripOf(found.passage).querySelector('[data-first-use="' + CSS.escape(keyOf(found.use)) + '"]');
+  };
+  if (helper) {
+    const entry = await entryOf(helper), link = entry.querySelector('a[data-peek="symbol:' + CSS.escape(helper.use.name) + '"]');
+    result.helper = helper.use.name;
+    result.explained = entry.textContent.includes(helper.use.explanation.replace(/[\`*_]/g, ''));
+    result.linksItsOwner = !!entry.querySelector('a[href*="passage-' + CSS.escape(helper.use.explainedBy) + '"]');
+    if (link) {
+      link.scrollIntoView({ block: 'center' }); await settle();
+      link.click(); await settle();
+      const peek = document.querySelector('.peek');
+      result.helperPeeks = !!peek && peek.dataset.peekOf === link.dataset.peek && peek.textContent.includes(helper.use.path.split('/').pop() + ':' + helper.use.line);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle();
+    } else result.helperPeeks = false;
+  }
+  if (routine) {
+    const entry = await entryOf(routine), declaration = entry.querySelector('code.declaration');
+    result.routineHelper = routine.use.name;
+    result.routineShowsDeclaration = !!declaration && declaration.textContent === routine.use.declaration && (!routine.use.doc || entry.textContent.includes(routine.use.doc.replace(/[\`*_]/g, '')));
+  }
+  if (fixture) {
+    const entry = await entryOf(fixture);
+    result.fixture = fixture.use.name;
+    result.fixtureLinksItsPassage = !!entry.querySelector('a[href*="passage-' + CSS.escape(fixture.use.explainedBy) + '"]');
+  }
+  return result;
+})()`;
+
 const SYMBOLS_PROBE = `(async () => {
   const settle = (ms = 400) => new Promise(resolve => setTimeout(resolve, ms));
   const api = window.ExplorePR.api;
@@ -2229,6 +2292,7 @@ async function main() {
     report.symbols = await cdp.evaluate(SYMBOLS_PROBE);
     report.context = await cdp.evaluate(CONTEXT_PROBE);
     report.pins = await cdp.evaluate(PINS_PROBE);
+    report.firstUses = await cdp.evaluate(FIRST_USES_PROBE);
     const seed = await cdp.evaluate(STOP_RECORD_SEED);
     if (seed.skipped) report.passages = seed;
     else {
@@ -2369,7 +2433,10 @@ async function main() {
   const pins = report.pins || {};
   const pinsHold = !!pins.skipped || (['opensTestsPart', 'listed', 'marked', 'unpinnedFlagged', 'headed'].every(check => pins[check] === true)
     && ['verdictTravels', 'testsViewListsUnpinned'].every(check => pins[check] !== false));
-  report.ok = pinsHold && contextHolds && symbolsHold && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  const firstUses = report.firstUses || {};
+  const firstUsesHold = !!firstUses.skipped || (['listed', 'onlyAtFirstUse'].every(check => firstUses[check] === true) && firstUses.strips > 0
+    && ['explained', 'linksItsOwner', 'helperPeeks', 'routineShowsDeclaration', 'fixtureLinksItsPassage'].every(check => firstUses[check] !== false));
+  report.ok = firstUsesHold && pinsHold && contextHolds && symbolsHold && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;

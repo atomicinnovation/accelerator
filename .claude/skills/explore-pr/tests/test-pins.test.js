@@ -172,7 +172,7 @@ const SYNCS = testsPassage('s-t3', ['new:9-12']);
 const WRITES = testsPassage('s-t4', ['new:13-16']);
 const LOADS = testsPassage('s-t5', ['new:17-20'], { testsHeld: [{ name: 'loads', line: 18 }] });
 const FIXTURE = {
-  id: 's-b1', weight: 'bulk', note: 'Read by the load test.',
+  id: 's-b1', weight: 'bulk', part: 'tests', owns: { 'tests/fixtures/record.json': ['new:1'] }, note: 'Read by the load test.',
   claim: { kind: 'fixture', loadedBy: ['tests/store.rs::loads'] }, spans: [{ file: 'tests/fixtures/record.json' }],
 };
 const PRODUCTION = { id: 's-p1', part: 'production', file: 'src/store.rs', weight: 'supporting', owns: ['new:1-2'], note: 'Stores.' };

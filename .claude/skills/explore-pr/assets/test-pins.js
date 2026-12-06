@@ -63,7 +63,9 @@
   const NOT_HELPERS = new Set(['test', 'impl', 'module']);
   const symbolIndex = () => root.SymbolIndex || require('./symbol-index.js');
 
+  const isBulk = passage => passage.weight === 'bulk';
   function ownedHeadLines(passage) {
+    if (isBulk(passage)) return [];
     return (passage.owns || []).filter(span => span.startsWith('new:')).flatMap(span => {
       const [first, last = first] = span.slice(4).split('-').map(Number);
       return Array.from({ length: last - first + 1 }, (_, k) => first + k);
