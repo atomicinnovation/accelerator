@@ -1330,7 +1330,10 @@ storage, so it survives a reload, and a write the store has not taken is
 journalled in `…:unsent-asks` and sent again after one. An answer whose
 cited lines changed since the head it was given at reads as stale. **Your
 notes** lists the open questions, and the answers kept but not yet folded,
-under *Questions for Claude*, and its Markdown carries them.
+under *Questions for Claude*, and its Markdown carries them. Its records copy
+is `{ reviews, activity, asks }`, each question as `{ id, data }`. Opening
+the composer is activity on item `ask:<target>`, never listed as opened but
+not marked.
 
 **Activity.** Hosted, the page records for its owner alone what is opened
 and for how long, in the `activity` collection: one document per visit

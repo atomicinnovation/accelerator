@@ -96,6 +96,28 @@ about:
 A folded answer already lives in its target's prose, and is re-checked with
 it.
 
+## How we judge asking
+
+A note is written for later, and nothing answers it until the review ends:
+on #250, before asking, only 2 of 263 records held note text, over 10,073
+lines read. A question is answered while the reviewer still holds the code
+in mind, so asking may be used where notes are not.
+
+The measure: across the next three hosted decks, at least one question per
+1,000 lines read, set beside the notes with text in the same decks and
+#250's. Record each deck's figures; judge after the third.
+
+To take them, ask the reviewer to copy **As records** from **Your notes**
+once the review is done. It holds `{reviews, activity, asks}`. Then run
+`node {skill dir}/scripts/profile_review.js {workspace}/hosted/content.json
+<records>`. Its *Asking* section gives the questions and notes with text
+per 1,000 lines read, the share answered and the median time to an answer,
+the share kept and folded, the verdict given on each target after its
+answer, and, with activity, the composers opened without a question. For
+records copied before asking, or questions listed apart, pass `--asks
+<file>` (a `db_list` of `asks`, or the browser's list) and, for answers
+newer than the build, `--answers {workspace}/content/answers.json`.
+
 ## What it costs
 
 About $1–3 a question, mostly reading code, and about $2 for the build and

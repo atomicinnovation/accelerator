@@ -231,6 +231,18 @@ def test_asking_md_folds_kept_answers_and_rechecks_stale_ones():
     assert "--reanchor" in asking()
 
 
+def test_asking_md_says_how_asking_is_judged_and_how_to_measure_it():
+    judging = " ".join(
+        section("reference/asking.md", "## How we judge asking").split()
+    )
+
+    assert "one question per 1,000 lines read" in judging
+    assert "three" in judging
+    assert "#250" in judging
+    assert "scripts/profile_review.js" in judging
+    assert "--asks" in judging
+
+
 def test_the_evals_cover_answering_the_reviewers_questions():
     evals = json.loads(document("evals/evals.json"))["evals"]
 
