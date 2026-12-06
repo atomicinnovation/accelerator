@@ -424,3 +424,30 @@ def test_the_command_takes_scores_and_costs_for_the_verdict(
     report = json.loads(capsys.readouterr().out)
     assert status == 0
     assert report["verdict"]["holds"] is True
+
+
+def test_the_sample_shows_what_a_passages_lines_removed_beside_what_they_added(
+    tmp_path, compare
+):
+    (tmp_path / "head").mkdir()
+    (tmp_path / "head/a.rs").write_text("one\nTWO\nthree\nfour\nfive\n")
+    diff = {
+        "a.rs": {
+            "status": "modified",
+            "add": 1,
+            "del": 1,
+            "hunks": [
+                {"o": 1, "n": 1, "l": [" one", "-two", "+TWO", " three"]}
+            ],
+        }
+    }
+    deck = compare.Deck(tmp_path, {}, diff)
+    passage = {"file": "a.rs", "start": 2, "end": 5}
+
+    assert compare.code_of(deck, passage) == (
+        "    2- two",
+        "    2+ TWO",
+        "    3  three",
+        "    4  four",
+        "    5  five",
+    )

@@ -31,6 +31,7 @@ from build import (
     remarks_about,
     weight_of,
 )
+from pass_bundle import Gap, Row, rows_of
 
 
 @dataclass(frozen=True)
@@ -63,16 +64,22 @@ SHOWN_LINES = 80
 SAID_BY = ("statement", "decision", "name", "risk", "title", "summary")
 TESTS_ROLE = "tests"
 INACCURATE = "no"
+DIFF = "data/diff.json"
 
 
 @dataclass(frozen=True)
 class Deck:
     root: Path
     model: dict
+    diff: dict
 
     @classmethod
     def of(cls, root: Path) -> Deck:
-        return cls(root, assemble(root)[0])
+        return cls(root, assemble(root)[0], read_json(root / DIFF))
+
+    def lines_of(self, tree: str, path: str) -> list[str]:
+        held = self.root / tree / path
+        return held.read_text().splitlines() if held.exists() else []
 
     def chapters(self, chapters: list[str]) -> list[dict]:
         return [c for c in self.model["chapters"] if c["id"] in chapters]
@@ -204,18 +211,57 @@ def said_in(value: object) -> str:
     return str(value)
 
 
-def code_of(deck: Deck, passage: dict) -> tuple[str, ...]:
-    tree = "base" if passage.get("side") == "old" else "head"
-    path = deck.root / tree / passage["file"]
-    lines = path.read_text().splitlines() if path.exists() else []
-    first, last = passage["start"], passage["end"]
-    shown = [
+def unchanged(lines: list[str], first: int, last: int) -> list[str]:
+    return [
         f"{number:>5}  {lines[number - 1]}"
-        for number in range(first, min(last, first + SHOWN_LINES - 1) + 1)
+        for number in range(first, last + 1)
         if number <= len(lines)
     ]
-    hidden = last - first + 1 - len(shown)
-    return (*shown, *([f"  ⋯ {hidden} more lines"] if hidden > 0 else []))
+
+
+def old_side_rows(rows: list, first: int, last: int) -> list[str]:
+    return [
+        row.line()
+        for row in rows
+        if isinstance(row, Row)
+        and row.mark != "+"
+        and first <= row.base <= last
+    ]
+
+
+def head_side_rows(
+    rows: list, lines: list[str], first: int, last: int
+) -> list[str]:
+    shown, removed, reached = [], [], first - 1
+    for row in rows:
+        if isinstance(row, Gap):
+            shown += unchanged(
+                lines, max(row.first, first), min(row.last, last)
+            )
+            reached = max(reached, min(row.last, last))
+            removed = []
+        elif row.mark == "-":
+            removed.append(row.line())
+        else:
+            if first <= row.head <= last:
+                shown += [*removed, row.line()]
+                reached = row.head
+            removed = []
+    return shown + unchanged(lines, reached + 1, last)
+
+
+def code_of(deck: Deck, passage: dict) -> tuple[str, ...]:
+    first, last = passage["start"], passage["end"]
+    rows = rows_of(deck.diff.get(passage["file"], {}))
+    if passage.get("side") == "old":
+        shown = old_side_rows(rows, first, last)
+    else:
+        lines = deck.lines_of("head", passage["file"])
+        shown = head_side_rows(rows, lines, first, last)
+    hidden = len(shown) - SHOWN_LINES
+    if hidden <= 0:
+        return tuple(shown)
+    return (*shown[:SHOWN_LINES], f"  ⋯ {hidden} more lines")
 
 
 def sampled_item(label: str, deck: Deck, passage: dict) -> SampleItem:
