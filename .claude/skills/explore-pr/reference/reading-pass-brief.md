@@ -16,28 +16,30 @@ yourself; do not delegate.
 **Workspace**: `{workspace}`. Write only under `{workspace}/content/`. Never
 edit the repository and never run a command that changes it.
 
-**Contract**: `{skill dir}/reference/content-model.md`. Read it first; every
-file you write must follow it exactly. `{skill dir}/examples/chapter-version-claims.json`
-shows the standard expected of a chapter.
+**Contract**: `{skill dir}/reference/contract/chapter.schema.json`, with
+`files.schema.json` and `ledger.schema.json` beside it, and
+`chapter.example.json` for the standard expected. Read them first; every
+file you write must follow them. Read a section of
+`{skill dir}/reference/content-model.md` only when a description names it.
 
-**Read for the design first** (contract, "Design before lines"). Before you
+**Read for the design first** (content model, "Design before lines"). Before you
 read line by line, work out each chapter's design: which abstractions it
-introduces or reshapes, what each is responsible for, what it depends on,
-which way the dependencies run, and which decisions it embodies, each with
-the alternative it was chosen over, why, and what it costs. Compare it with
-how the rest of the codebase does the same kind of thing. Record these as
-the chapter's `abstractions` and `decisions`, and say how each abstraction
-is related to each collaborator (`implements`, `extends`, `owns`, `holds`
-or `uses`): the page draws them as a class diagram. The reading plan then
-lays the chapter's lines out as evidence for that design.
+introduces or reshapes, what each is responsible for, what it depends on, which
+way the dependencies run, and which decisions it embodies, each with the
+alternative it was chosen over, why, and what it costs. Compare it with how the
+rest of the codebase does the same kind of thing. Record these as the chapter's
+`abstractions` and `decisions`, and say how each abstraction is related to each
+collaborator (`implements`, `extends`, `owns`, `holds` or `uses`): the page
+draws them as a class diagram. The reading plan then lays the chapter's lines
+out as evidence for that design.
 
-**Write the reading plan for your chapters** (contract, "The reading
+**Write the reading plan for your chapters** (content model, "The reading
 plan"). Every changed line of your files goes in exactly one passage of the
-chapter's `passages` list, in the order the reviewer should read them.
-Start from the read candidates over your files in
+chapter's `passages` list, in the order the reviewer should read them. Start
+from the read candidates over your files in
 `{workspace}/data/passage-candidates.json`, listed under `""` until a
-`files*.json` assigns their file to a chapter: each is a span of changed
-lines already anchored on a line only it has. Then:
+`files*.json` assigns their file to a chapter: each is a span of changed lines
+already anchored on a line only it has. Then:
 
 - order them so the reader's mental model builds: what a chapter introduces
   before what uses it;
@@ -62,10 +64,10 @@ lines already anchored on a line only it has. Then:
 in this pass's files, with its claim, spans and problems; "none" when there
 is none}.
 
-**Write what the code cannot say** (contract, "What a passage says"). The
-reviewer sees a passage's lines beside your text, so never tell them what
-those lines do. Write the chapter's decisions, invariants and risks first,
-then for each essential passage, with the id `<chapter id>-p<n>`:
+**Write what the code cannot say** (content model, "What a passage says"). The
+reviewer sees a passage's lines beside your text, so never tell them what those
+lines do. Write the chapter's decisions, invariants and risks first, then for
+each essential passage, with the id `<chapter id>-p<n>`:
 
 - `carries`: the ids of the decisions, abstractions, invariants and risks it
   is evidence for. Every decision, every abstraction and every high risk
@@ -93,8 +95,8 @@ A supporting passage says one line, its `note`, and names in `carries` what
 it is evidence for, if anything; a routine passage says nothing. Apply the
 deletion test to every sentence, a `note` included: could the reviewer have
 written it from the lines shown? Then delete it. When the PR has a decision log,
-verify its entries rather than reconstruct their reasons (contract, "The
-decision log"). Take every other why from a source (the PR description,
+verify its entries rather than reconstruct their reasons (content model,
+"The decision log"). Take every other why from a source (the PR description,
 commit messages, ADRs, the plan, prior findings, the base copy), and where
 none gives one, ask it as a `question` in `observations` rather than
 inferring a reason.
@@ -102,12 +104,12 @@ inferring a reason.
 Your chapters may hold {allowance} words in all (`--check --about` counts
 them). Essential passages keep to 120 words, supporting notes to 20.
 
-**Draw first, write second** (contract, "Pictures first"). For each chapter,
-decide the figures before you write any prose, choosing from the contract's
-kinds. Open every chapter with at least one figure, and usually two or
-three. Give a passage a figure whenever its point is structural. Then write
-only what the figures cannot say: why the design is this way, what could go
-wrong, and what to check.
+**Draw first, write second** (content model, "Pictures first"). For each
+chapter, decide the figures before you write any prose, choosing from the kinds
+the chapter schema lists. Open every chapter with at least one figure, and
+usually two or three. Give a passage a figure whenever its point is structural.
+Then write only what the figures cannot say: why the design is this way, what
+could go wrong, and what to check.
 
 **Sources** (read-only):
 
@@ -179,7 +181,7 @@ with `logged` and `logCheck`, and name any decision you declare without
 
 **Every prior finding**, in your area or not: {each id, title and location;
 each cluster once, as "R1-07 (also R1-20)"}.
-Raise what you find yourself in `observations` (contract, chapter schema),
+Raise what you find yourself in `observations` (the chapter schema),
 ids `P-<chapter>-NN`, including any unknown why as a `question`. Before you
 raise one, check it against this list and against your finding checks: a
 repeat of a prior finding is never an observation, it goes in that
@@ -191,13 +193,13 @@ When two prior findings in your area say the same thing and are not listed
 together, give the later one a finding check with only `id` and
 `duplicateOf`.
 
-**Figures**: follow the contract's Figures section, including what makes a
-figure worth its space. Choose each figure by the question it answers, from
-the guide at `{skill dir}/../draw-diagram/reference/choosing.md`: it sets
-each kind against its neighbours and says which views go together. The
-contract's "Choosing a figure" adds the two kinds only this page draws.
+**Figures**: follow the content model's Figures section, including what makes a
+figure worth its space. Choose each figure by the question it answers, from the
+guide at `{skill dir}/../draw-diagram/reference/choosing.md`: it sets each kind
+against its neighbours and says which views go together. The content model's
+"Choosing a figure" adds the two kinds only this page draws.
 
-Each is described in the contract's "Diagrams the kit draws" and in its
+Each is described in the content model's "Diagrams the kit draws" and in its
 notation's reference at `{skill dir}/../draw-<kind>/reference/notation.md`
 (for a `class-diagram`, `draw-class-diagram`, and so on). Put a `link` on
 every element and relationship that has a home in the code. Write a
@@ -209,19 +211,19 @@ id (`a-claims-fresh-versions`, `d-claims-heartbeat`): ids are unique
 across the page, and the design pass and other chapters name some of the
 same things.
 
-**Writing**: follow the contract's writing rules. One term per concept,
+**Writing**: follow the content model's writing rules. One term per concept,
 reusing the code's own names: {domain terms already established}. Record
 anything you could not verify as unverified rather than guessing.
 
 **Anchors**: give every passage, every ranged span of a bulk passage and every
-ledger row an `anchor`, following the contract's Anchors section: a piece of one
-line copied exactly from the `head/` copy (the `base/` copy for a passage with
-`side: "old"`) that no other line of that file contains. A candidate's anchor
-already is one; when you merge or split, keep one that stays inside the new
-range. A passage's anchor is on its `start` line; when that line is a comment,
-an attribute or not distinctive, anchor on a later line of the range and name it
-in `anchorLine`. A ledger row's anchor is on its `line`. Copy, never retype: the
-build compares the text.
+ledger row an `anchor`, following the content model's Anchors section: a piece
+of one line copied exactly from the `head/` copy (the `base/` copy for a passage
+with `side: "old"`) that no other line of that file contains. A candidate's
+anchor already is one; when you merge or split, keep one that stays inside the
+new range. A passage's anchor is on its `start` line; when that line is a
+comment, an attribute or not distinctive, anchor on a later line of the range
+and name it in `anchorLine`. A ledger row's anchor is on its `line`. Copy, never
+retype: the build compares the text.
 
 **Citations**: every `where`, `pinnedBy` and `tests` entry must name a
 changed file by its full repository path, and a test by the name it is
@@ -234,7 +236,7 @@ only if you were told it exists, and otherwise name its chapter.
 **Before you finish**, run `python3 {skill dir}/scripts/build.py {workspace}
 --check --about {your chapter ids},{your ledger rows' id prefix, e.g.
 L-tree-}` and fix every warning it prints: every changed line of your files
-must be in exactly one passage. Use only the values the contract lists for a
+must be in exactly one passage. Use only the values the schemas list for a
 field that has a list (`risk`, `level`, `verdict`, `triage`, `tone` and the
 rest): the build rejects any other. Check at least five `start`/`end` and
 ledger `line`, `start` and `end` values, and three figure `where` values,

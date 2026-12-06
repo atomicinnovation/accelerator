@@ -2,7 +2,9 @@
 
 The page renders a **workspace**. `scripts/build.py` merges it, checks every
 reference, and emits the page. Everything below is the contract between the
-orchestrator, the reading passes and the page.
+orchestrator, the reading passes and the page. Reading passes read
+`reference/contract/`, schemas the tests keep equal to this document and the
+build.
 
 ```text
 <workspace>/

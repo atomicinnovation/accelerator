@@ -194,3 +194,16 @@ def test_a_moved_head_proposes_the_lines_it_added():
     assert "passages.py {workspace} --unplaced" in document(
         "reference/re-running.md"
     )
+
+
+def test_the_reading_pass_brief_points_at_the_contract_not_the_content_model():
+    brief = document("reference/reading-pass-brief.md")
+    contract = next(
+        paragraph
+        for paragraph in brief.split("\n\n")
+        if paragraph.startswith("**Contract**")
+    )
+
+    assert "reference/contract/chapter.schema.json" in contract
+    assert "chapter.example.json" in contract
+    assert "examples/chapter-version-claims.json" not in contract
