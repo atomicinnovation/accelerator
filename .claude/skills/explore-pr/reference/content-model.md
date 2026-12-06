@@ -568,11 +568,11 @@ it by hand.
 
 Line numbers alone go stale without anyone noticing: a range a few lines off
 still falls inside its file, and when the PR's head moves every passage below
-the edit points at other code. So each passage, ledger row and article excerpt
-quotes the code it stands on. The `anchor` is a piece of one line, copied from
+the edit points at other code. So each passage, ledger row, article excerpt and
+answer cite quotes the code it stands on. The `anchor` is a piece of one line, copied from
 the code and never retyped or paraphrased, that no other line of the file
 contains: a signature, a constant's declaration, the call a ledger row is about.
-Spacing is ignored. A passage's or excerpt's anchor sits on its `start` line, or
+Spacing is ignored. A passage's, excerpt's or cite's anchor sits on its `start` line, or
 on `anchorLine` when the range opens on a comment, an attribute or a line that
 is not distinctive; a ledger row's sits on its `line`.
 
@@ -582,7 +582,8 @@ The build compares each anchor with the code and warns when:
 - it is on one other line of the file: the code moved, and the warning gives
   the shift. `build.py --reanchor` applies every such move, shifting
   `start`, `end`, `anchorLine`, `line` and a passage's or excerpt's `focus`
-  lines together and rewriting the content files, `design.json` included;
+  lines together and rewriting the content files, `design.json` and a cite's
+  `where` in `answers.json` included;
 - it is on several lines: choose a line only that code has;
 - it is nowhere in the file: the code changed, so read it again and rewrite
   the passage or row.
@@ -1216,6 +1217,17 @@ once.
    "chapter": "engine",                     // optional: the chapter it is also listed in; pending allowed
    "decisions": ["d-engine-slot"] }]        // the declared decisions it bears on
 
+// answers.json — Claude's answers to the reviewer's questions
+[{ "ask": "q-mbx3k9-4f2a",                   // the question's id
+   "target": "passage:engine-p3",            // passage:, design:, finding: or chapter:
+   "question": "the question as asked",
+   "answer": "md, ≤ 150 words",
+   "cites": [{ "where": "path:start-end", "anchor": "copied from the start line",
+               "anchorLine": 133 }],          // optional, as a passage's
+   "head": "<sha answered at>", "answeredAt": "ISO",
+   "folded": "passage:engine-p3#why",        // optional: where a kept answer went
+   "outdated": "md" }]                       // optional: why it no longer holds
+
 // rechecks.json — written when the deck is updated after a fix pass (re-running.md)
 [{ "target": "finding:R1-12", "outcome": "addressed|partly|open",
    "said": "md, one or two sentences: what changed, naming the line", "head": "the head re-checked at" }]
@@ -1233,6 +1245,14 @@ its `chapter`'s findings when it names one. The build holds it to the
 `findingChecks` values, warns about a `decisions` id nothing declares, a
 `chapter` that names no chapter (a pending one is a note) and a finding
 re-checked both here and in a chapter.
+
+An answer is shown under its question wherever its `target` is shown. The
+build warns about a `target` that names nothing (a pending one is a note), a
+cite outside a changed file or whose anchor has moved or gone (a gone anchor
+is a note once `outdated` says why), and a `folded` that is not
+`<target>#<field>` naming a field the item has; it notes an answer over 150
+words. A cite names a changed file's lines; code outside the change is named
+in prose.
 
 ## Review state
 
@@ -1291,6 +1311,26 @@ unsent changes, in the tab's session storage:
 `…:seen`, in local storage, holds the chapters, decisions and findings of
 the last load. A banner names whatever arrived since, until it is dismissed;
 a first visit names nothing.
+
+**Questions.** Every passage, decision and finding offers **Ask**. A question
+is one record, written as soon as it is asked:
+
+```jsonc
+{ "id": "q-mbx3k9-4f2a", "target": "passage:engine-p3", "label": "…", "where": "path:120-160",
+  "question": "plain text, ≤ 2,000 characters", "askedAt": "ISO", "head": "<sha>",
+  "keep": false,          // the reviewer pressed Keep in the deck on its answer
+  "withdrawn": false, "updatedAt": "ISO" }
+```
+
+Hosted, questions live in the `asks` collection, read and written only for
+the artifact's owner, under `Saving`'s id of the question's `id`; opened as a
+file, under `explore-pr:<repo>#<number>:asks`. A question is shown as text,
+never markup. A question being typed is kept in `…:drafts` in session
+storage, so it survives a reload, and a write the store has not taken is
+journalled in `…:unsent-asks` and sent again after one. An answer whose
+cited lines changed since the head it was given at reads as stale. **Your
+notes** lists the open questions, and the answers kept but not yet folded,
+under *Questions for Claude*, and its Markdown carries them.
 
 **Activity.** Hosted, the page records for its owner alone what is opened
 and for how long, in the `activity` collection: one document per visit
