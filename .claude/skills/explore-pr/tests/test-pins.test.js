@@ -115,3 +115,150 @@ test('the deck\'s pin map lists each item once, the design\'s and every criterio
   ]);
   assert.deepEqual(map.filter(row => !row.pinned).map(row => row.id), ['d-sync', 'disk-i2', 'disk-r1', 'other-i1', 'ac-3']);
 });
+
+const SymbolIndex = require(path.join(__dirname, '..', 'assets', 'symbol-index.js'));
+const RUST = {
+  suffixes: ['.rs'], lineComments: ['//'], blockComments: [['/*', '*/']], quotes: [['"', '"', true, true]],
+  rawStrings: true, charLiterals: true, commentsStartWords: false,
+};
+const added = lines => ({ status: 'added', binary: false, full: true, hunks: [{ o: 0, n: 1, l: lines.map(line => '+' + line) }] });
+const STORE_TESTS = [
+  '/// Reads a record from a fixture file.',
+  'fn load(path: &str) -> Record {',
+  '    todo!()',
+  '}',
+  'fn record() -> Record {',
+  '    Record::new(7)',
+  '}',
+  '',
+  '#[test]',
+  'fn syncs() {',
+  '    store(&record());',
+  '}',
+  '#[test]',
+  'fn writes() {',
+  '    store(&record());',
+  '}',
+  '#[test]',
+  'fn loads() {',
+  '    let r = load("fixtures/record.json");',
+  '}',
+];
+const DIFF = {
+  'src/store.rs': added(['pub fn store(record: &Record) {', '}']),
+  'tests/store.rs': added(STORE_TESTS),
+  'tests/fixtures/record.json': added(['{ "id": 7 }']),
+  'tests/paths.rs': added(['#[test]', 'fn finds() {', '    fixture_dir();', '}']),
+};
+const symbols = () => SymbolIndex.of({
+  languages: { rust: RUST },
+  files: ['src/store.rs', 'tests/store.rs', 'tests/paths.rs'],
+  declarations: [
+    [0, 'new', 1, 2, 'function', 'store', ''],
+    [1, 'new', 2, 4, 'function', 'load', ''],
+    [1, 'new', 5, 7, 'function', 'record', ''],
+    [1, 'new', 10, 12, 'test', 'syncs', ''],
+    [1, 'new', 14, 16, 'test', 'writes', ''],
+    [1, 'new', 18, 20, 'test', 'loads', ''],
+    [2, 'new', 2, 4, 'test', 'finds', ''],
+  ],
+  outside: [{ path: 'tests/common/mod.rs', line: 3, end: 5, kind: 'function', name: 'fixture_dir', qualifier: '', text: 'pub fn fixture_dir() -> PathBuf {\n    todo!()\n}' }],
+});
+const layerOf = file => (file.startsWith('tests/') ? 'tests' : 'prod');
+const testsPassage = (id, owns, fields = {}) => ({ id, part: 'tests', file: 'tests/store.rs', weight: 'supporting', owns, ...fields });
+const LOADER = testsPassage('s-t1', ['new:1-4'], { weight: 'routine' });
+const MAKER = testsPassage('s-t2', ['new:5-8'], { note: 'The record every store test writes.' });
+const SYNCS = testsPassage('s-t3', ['new:9-12']);
+const WRITES = testsPassage('s-t4', ['new:13-16']);
+const LOADS = testsPassage('s-t5', ['new:17-20'], { testsHeld: [{ name: 'loads', line: 18 }] });
+const FIXTURE = {
+  id: 's-b1', weight: 'bulk', note: 'Read by the load test.',
+  claim: { kind: 'fixture', loadedBy: ['tests/store.rs::loads'] }, spans: [{ file: 'tests/fixtures/record.json' }],
+};
+const PRODUCTION = { id: 's-p1', part: 'production', file: 'src/store.rs', weight: 'supporting', owns: ['new:1-2'], note: 'Stores.' };
+const firstUsesOf = (passages, diff = DIFF) => TestPins.firstUses(passages, symbols(), diff, { layerOf });
+const entriesOf = (uses, id) => (uses.get(id) || []).map(each => [each.kind, each.name]);
+
+test('a helper is a non-test declaration in a test-layer file that a test passage uses', () => {
+  const uses = firstUsesOf([PRODUCTION, LOADER, MAKER, SYNCS]);
+
+  assert.deepEqual(entriesOf(uses, 's-t3'), [['helper', 'record']]);
+  assert.deepEqual([...uses.keys()], ['s-t3']);
+});
+
+test('a helper is first used by the earliest test passage in reading order whose changed lines call it', () => {
+  const uses = firstUsesOf([LOADER, MAKER, WRITES, SYNCS]);
+
+  assert.deepEqual(entriesOf(uses, 's-t4'), [['helper', 'record']]);
+  assert.equal(uses.has('s-t3'), false);
+});
+
+test('a helper used only by its own passage is not listed', () => {
+  const owner = testsPassage('s-t2', ['new:5-12'], { note: 'The record, and a test that stores it.' });
+
+  assert.equal(firstUsesOf([LOADER, owner]).size, 0);
+});
+
+test('a fixture is a changed non-source file under a tests directory whose basename a test passage names', () => {
+  const uses = firstUsesOf([LOADER, MAKER, SYNCS, LOADS, FIXTURE]);
+
+  assert.deepEqual(entriesOf(uses, 's-t5'), [['helper', 'load'], ['fixture', 'record.json']]);
+  const fixture = uses.get('s-t5')[1];
+  assert.deepEqual([fixture.path, fixture.explainedBy, fixture.explanation], ['tests/fixtures/record.json', 's-b1', 'Read by the load test.']);
+});
+
+test('a fixture claim\'s loadedBy marks the passage holding that test as its first use when it comes earlier', () => {
+  const rewritten = { 11: '    load("record.json");', 19: '    let r = load(FIXTURE);' };
+  const lines = STORE_TESTS.map((line, k) => rewritten[k + 1] || line);
+  const naming = testsPassage('s-t3', ['new:9-12']);
+
+  const uses = firstUsesOf([LOADS, naming, FIXTURE], { ...DIFF, 'tests/store.rs': added(lines) });
+
+  assert.deepEqual(entriesOf(uses, 's-t5'), [['helper', 'load'], ['fixture', 'record.json']]);
+  assert.deepEqual(entriesOf(uses, 's-t3'), []);
+});
+
+test('the explanation of a helper is the note of the passage that owns its declaration line, or that passage\'s title', () => {
+  const titled = testsPassage('s-t2', ['new:5-8'], { weight: 'essential', title: 'One record for every test' });
+
+  const [helper] = firstUsesOf([LOADER, MAKER, SYNCS]).get('s-t3');
+  const [titledHelper] = firstUsesOf([LOADER, titled, SYNCS]).get('s-t3');
+
+  assert.deepEqual([helper.path, helper.line, helper.explainedBy, helper.explanation], ['tests/store.rs', 5, 's-t2', 'The record every store test writes.']);
+  assert.equal(titledHelper.explanation, 'One record for every test');
+});
+
+test('a helper whose owning passage is routine is explained by its declaration line and doc comment', () => {
+  const [helper] = firstUsesOf([LOADER, MAKER, LOADS]).get('s-t5');
+
+  assert.deepEqual(
+    [helper.name, helper.explainedBy, helper.explanation, helper.declaration, helper.doc],
+    ['load', 's-t1', '', 'fn load(path: &str) -> Record {', 'Reads a record from a fixture file.'],
+  );
+});
+
+test('a helper declared in a file no passage owns has no explanation but is still listed', () => {
+  const [helper] = firstUsesOf([testsPassage('s-t8', ['new:1-4'], { file: 'tests/paths.rs' })]).get('s-t8');
+
+  assert.deepEqual(
+    [helper.name, helper.path, helper.explainedBy, helper.explanation, helper.declaration],
+    ['fixture_dir', 'tests/common/mod.rs', null, '', 'pub fn fixture_dir() -> PathBuf {'],
+  );
+});
+
+test('a Python helper\'s docstring is its doc comment', () => {
+  const python = { suffixes: ['.py'], lineComments: ['#'], blockComments: [], quotes: [['"""', '"""', true, true], ['"', '"', false, true]] };
+  const diff = { 'tests/test_store.py': added(['def stored():', '    """The record every test stores."""', '    return 7', 'def test_syncs():', '    stored()']) };
+  const index = SymbolIndex.of({
+    languages: { python }, files: ['tests/test_store.py'],
+    declarations: [[0, 'new', 1, 3, 'function', 'stored', ''], [0, 'new', 4, 5, 'test', 'test_syncs', '']],
+  });
+  const passages = [
+    testsPassage('p-t1', ['new:1-3'], { file: 'tests/test_store.py', weight: 'routine' }),
+    testsPassage('p-t2', ['new:4-5'], { file: 'tests/test_store.py' }),
+  ];
+
+  const [helper] = TestPins.firstUses(passages, index, diff, { layerOf }).get('p-t2');
+
+  assert.deepEqual([helper.declaration, helper.doc], ['def stored():', 'The record every test stores.']);
+});
