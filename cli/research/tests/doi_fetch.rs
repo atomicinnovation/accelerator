@@ -2,8 +2,11 @@
 
 mod support;
 
+use std::time::Duration;
+
 use std::cell::RefCell;
 
+use research::sources::classify::AdvertisedLimit;
 use research::sources::classify::OversizedBody;
 use research::sources::classify::Reason;
 use research::sources::classify::Received;
@@ -15,11 +18,14 @@ use research::sources::crossref::Venue;
 use research::sources::fetch::fetch_doi;
 use research::sources::fetch::DoiFetch;
 use research::sources::fetch::DoiPorts;
+use research::sources::pacing::Pacing;
 use research::sources::ports::CrossrefDecoder;
 use research::sources::ports::Diagnostics;
 use research::sources::ports::Unavailable;
 use research::sources::request::Doi;
 use research::sources::request::Endpoint;
+use research::sources::service::CrossrefPool;
+use research::sources::service::Service;
 use research::sources::serving::Queued;
 
 use support::body;
@@ -70,10 +76,14 @@ struct Harness {
 
 impl Harness {
     fn new() -> Self {
+        Self::paced_as(Service::Crossref(CrossrefPool::Public).pacing())
+    }
+
+    fn paced_as(pacing: Pacing) -> Self {
         let timeline = Timeline::default();
         Self {
             clock: RecordingClock::on(timeline.clone()),
-            gate: RecordingGate::on(timeline.clone()),
+            gate: RecordingGate::on(timeline.clone()).pacing(pacing),
             queue: ScriptedQueue::on(timeline),
             contention: RecordingContention::default(),
             diagnostics: RecordingDiagnostics::default(),
@@ -174,6 +184,49 @@ fn a_withheld_record_is_unavailable_and_reported_naming_the_cap() {
           body cap)"
         ]
     );
+}
+
+fn advertising(code: u16, limit: AdvertisedLimit) -> Response {
+    Response::Received(Received {
+        body: RECORD.to_vec(),
+        advertised_limit: Some(limit),
+        ..Received::status(code)
+    })
+}
+
+#[test]
+fn a_stricter_advertised_limit_than_the_pool_is_paced_to_is_reported_once() {
+    let harness = Harness::new();
+    let stricter = AdvertisedLimit::new(4, Duration::from_secs(1), Some(1));
+    let transport = ScriptedTransport::immediate(
+        &harness.clock,
+        vec![advertising(503, stricter), advertising(200, stricter)],
+    );
+
+    assert!(matches!(harness.fetch(&transport), Queued::Served(_)));
+    assert_eq!(
+        *harness.diagnostics.0.borrow(),
+        [
+            "research fetch: doi metadata: Crossref advertises 4 requests per \
+          1s with 1 in flight, more than this pool is paced to allow; expect \
+          rate limiting until the plugin's Crossref pacing is updated"
+        ]
+    );
+}
+
+#[test]
+fn an_advertised_limit_the_pool_keeps_within_is_not_reported() {
+    let harness = Harness::new();
+    let transport = ScriptedTransport::immediate(
+        &harness.clock,
+        vec![advertising(
+            200,
+            AdvertisedLimit::new(5, Duration::from_secs(1), Some(1)),
+        )],
+    );
+
+    assert!(matches!(harness.fetch(&transport), Queued::Served(_)));
+    assert!(harness.diagnostics.0.borrow().is_empty());
 }
 
 #[test]

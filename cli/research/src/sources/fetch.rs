@@ -2,6 +2,8 @@
 //! retried on the schedule within the call's deadline, then decoded and
 //! normalised into records.
 
+use std::cell::Cell;
+
 use crate::sources::ports::ArxivDecoder;
 use crate::sources::ports::Clock;
 use crate::sources::ports::ConfirmationCache;
@@ -23,6 +25,7 @@ use crate::sources::classify::ClientRejection;
 use crate::sources::classify::FetchError;
 use crate::sources::classify::OversizedBody;
 use crate::sources::classify::Reason;
+use crate::sources::classify::Response;
 use crate::sources::crossref;
 use crate::sources::crossref::ContactAddress;
 use crate::sources::crossref::DoiMetadata;
@@ -214,13 +217,17 @@ pub fn fetch_doi(
         },
         deadline,
         &mut |attempts| {
+            let warned = Cell::new(false);
             let settled = attempts.until_settled(
                 &UpstreamRequest::crossref_work(
                     fetch.api,
                     fetch.doi,
                     fetch.contact,
                 ),
-                &classify::crossref,
+                &|response| {
+                    report_a_stricter_limit(&response, ports, &warned);
+                    classify::crossref(response)
+                },
                 &mut |body| {
                     Ok(body
                         .map_err(|oversized| {
@@ -251,6 +258,33 @@ pub fn fetch_doi(
             })
         },
     )
+}
+
+/// Says once per call when Crossref advertises a limit tighter than the pool
+/// is paced to, so a change to Crossref's policy is noticed before its
+/// `429`s are.
+fn report_a_stricter_limit(
+    response: &Response,
+    ports: &DoiPorts<'_>,
+    warned: &Cell<bool>,
+) {
+    let Response::Received(received) = response else {
+        return;
+    };
+    let pacing = ports.gate.pacing();
+    let Some(limit) = received
+        .advertised_limit
+        .filter(|limit| pacing.could_exceed(limit))
+    else {
+        return;
+    };
+    if !warned.replace(true) {
+        ports.diagnostics.report(&format!(
+            "research fetch: doi metadata: Crossref advertises {limit}, more \
+             than this pool is paced to allow; expect rate limiting until the \
+             plugin's Crossref pacing is updated"
+        ));
+    }
 }
 
 /// Runs the query and every confirmation it needs within one turn.

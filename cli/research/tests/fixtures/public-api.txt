@@ -784,6 +784,23 @@ pub fn research::sources::classify::Verdict<F>::eq(&self, other: &research::sour
 impl<F: core::fmt::Debug> core::fmt::Debug for research::sources::classify::Verdict<F>
 pub fn research::sources::classify::Verdict<F>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<F> core::marker::StructuralPartialEq for research::sources::classify::Verdict<F>
+pub struct research::sources::classify::AdvertisedLimit
+impl research::sources::classify::AdvertisedLimit
+pub const fn research::sources::classify::AdvertisedLimit::concurrency(&self) -> core::option::Option<u32>
+pub const fn research::sources::classify::AdvertisedLimit::new(requests: u32, per: core::time::Duration, concurrency: core::option::Option<u32>) -> Self
+pub const fn research::sources::classify::AdvertisedLimit::per(&self) -> core::time::Duration
+pub const fn research::sources::classify::AdvertisedLimit::requests(&self) -> u32
+impl core::clone::Clone for research::sources::classify::AdvertisedLimit
+pub fn research::sources::classify::AdvertisedLimit::clone(&self) -> research::sources::classify::AdvertisedLimit
+impl core::cmp::Eq for research::sources::classify::AdvertisedLimit
+impl core::cmp::PartialEq for research::sources::classify::AdvertisedLimit
+pub fn research::sources::classify::AdvertisedLimit::eq(&self, other: &research::sources::classify::AdvertisedLimit) -> bool
+impl core::fmt::Debug for research::sources::classify::AdvertisedLimit
+pub fn research::sources::classify::AdvertisedLimit::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for research::sources::classify::AdvertisedLimit
+pub fn research::sources::classify::AdvertisedLimit::fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for research::sources::classify::AdvertisedLimit
+impl core::marker::StructuralPartialEq for research::sources::classify::AdvertisedLimit
 pub struct research::sources::classify::OversizedBody
 impl research::sources::classify::OversizedBody
 pub const fn research::sources::classify::OversizedBody::new(cap_bytes: usize) -> Self
@@ -799,6 +816,7 @@ pub fn research::sources::classify::OversizedBody::fmt(&self, formatter: &mut co
 impl core::marker::Copy for research::sources::classify::OversizedBody
 impl core::marker::StructuralPartialEq for research::sources::classify::OversizedBody
 pub struct research::sources::classify::Received
+pub research::sources::classify::Received::advertised_limit: core::option::Option<research::sources::classify::AdvertisedLimit>
 pub research::sources::classify::Received::body: alloc::vec::Vec<u8>
 pub research::sources::classify::Received::oversized: core::option::Option<research::sources::classify::OversizedBody>
 pub research::sources::classify::Received::rate_limit_credits_required: core::option::Option<u64>
@@ -1112,6 +1130,8 @@ pub const fn research::sources::pacing::Pacing::previous_finish(interval: core::
 pub const fn research::sources::pacing::Pacing::previous_start(interval: core::time::Duration, slots: core::num::nonzero::NonZeroU8) -> Self
 pub const fn research::sources::pacing::Pacing::slots(&self) -> core::num::nonzero::NonZeroU8
 pub const fn research::sources::pacing::Pacing::spaced_from(&self) -> research::sources::pacing::SpacedFrom
+impl research::sources::pacing::Pacing
+pub fn research::sources::pacing::Pacing::could_exceed(&self, limit: &research::sources::classify::AdvertisedLimit) -> bool
 impl core::clone::Clone for research::sources::pacing::Pacing
 pub fn research::sources::pacing::Pacing::clone(&self) -> research::sources::pacing::Pacing
 impl core::cmp::Eq for research::sources::pacing::Pacing

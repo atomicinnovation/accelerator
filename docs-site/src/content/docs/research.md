@@ -391,7 +391,10 @@ and state directory:
 A call uses the polite pool when `crossref.mailto`, or its override
 `ACCELERATOR_CROSSREF_MAILTO`, holds a plausible contact address, which it
 sends in the `User-Agent`. Otherwise it uses the public pool anonymously. The
-two pools never wait on each other. The `crossref` section of
+two pools never wait on each other. Crossref advertises its limits on each
+response; when they are tighter than a pool is paced to, the call writes one
+diagnostic saying so, and its pacing stays as the table gives it. The
+`crossref` section of
 [`/accelerator:configure`](reference/skills/config/configure.md) gives how
 the address is resolved and checked.
 

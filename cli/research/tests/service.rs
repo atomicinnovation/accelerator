@@ -3,11 +3,16 @@
 use std::num::NonZeroU8;
 use std::time::Duration;
 
+use research::sources::classify::AdvertisedLimit;
 use research::sources::pacing::Pacing;
 use research::sources::pacing::SpacedFrom;
 use research::sources::request::Family;
 use research::sources::service::CrossrefPool;
 use research::sources::service::Service;
+
+const fn secs(value: u64) -> Duration {
+    Duration::from_secs(value)
+}
 
 const fn millis(value: u64) -> Duration {
     Duration::from_millis(value)
@@ -116,4 +121,25 @@ fn admission_is_polled_every_quarter_interval_within_ten_to_a_hundred_ms() {
     assert_eq!(poll(Service::Arxiv), millis(100));
     assert_eq!(poll(Service::Crossref(CrossrefPool::Public)), millis(52));
     assert_eq!(poll(Service::Crossref(CrossrefPool::Polite)), millis(27));
+}
+
+#[test]
+fn each_crossref_pool_keeps_within_the_limits_crossref_advertises_for_it() {
+    let public = Service::Crossref(CrossrefPool::Public).pacing();
+    let polite = Service::Crossref(CrossrefPool::Polite).pacing();
+
+    assert!(!public.could_exceed(&AdvertisedLimit::new(5, secs(1), Some(1))));
+    assert!(!polite.could_exceed(&AdvertisedLimit::new(10, secs(1), Some(3))));
+    assert!(!polite.could_exceed(&AdvertisedLimit::new(10, secs(1), None)));
+}
+
+#[test]
+fn a_pool_could_exceed_a_stricter_rate_or_concurrency_than_it_is_paced_to() {
+    let public = Service::Crossref(CrossrefPool::Public).pacing();
+    let polite = Service::Crossref(CrossrefPool::Polite).pacing();
+
+    assert!(public.could_exceed(&AdvertisedLimit::new(4, secs(1), Some(1))));
+    assert!(public.could_exceed(&AdvertisedLimit::new(9, secs(2), Some(1))));
+    assert!(polite.could_exceed(&AdvertisedLimit::new(9, secs(1), Some(3))));
+    assert!(polite.could_exceed(&AdvertisedLimit::new(10, secs(1), Some(2))));
 }

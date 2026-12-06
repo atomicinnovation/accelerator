@@ -7,6 +7,7 @@ use std::time::Instant;
 use http_test_support::MockHTTPServer;
 use http_test_support::RequestKey;
 use http_test_support::Route;
+use research::sources::classify::AdvertisedLimit;
 use research::sources::classify::OversizedBody;
 use research::sources::classify::Received;
 use research::sources::classify::Response;
@@ -113,8 +114,61 @@ fn the_status_body_and_rate_limit_headers_are_reported() {
             rate_limit_credits_required: Some(10),
             body: b"slow down".to_vec(),
             oversized: None,
+            advertised_limit: None,
         }
     );
+}
+
+#[test]
+fn an_advertised_rate_and_concurrency_limit_is_read_from_its_headers() {
+    let server = MockHTTPServer::start();
+    server.route(
+        RequestKey::get(WORK),
+        Route::Headers {
+            status: 200,
+            headers: vec![
+                ("X-Rate-Limit-Limit".to_owned(), "5".to_owned()),
+                ("X-Rate-Limit-Interval".to_owned(), "1s".to_owned()),
+                ("X-Concurrency-Limit".to_owned(), "1".to_owned()),
+            ],
+            body: String::new(),
+        },
+    );
+
+    let received = received(
+        transport(Duration::from_secs(5))
+            .send(&lookup(&server.base_url(), None)),
+    );
+
+    assert_eq!(
+        received.advertised_limit,
+        Some(AdvertisedLimit::new(5, Duration::from_secs(1), Some(1)))
+    );
+}
+
+#[test]
+fn a_rate_limit_without_a_readable_interval_is_not_advertised() {
+    for interval in ["", "soon", "1 hour"] {
+        let server = MockHTTPServer::start();
+        server.route(
+            RequestKey::get(WORK),
+            Route::Headers {
+                status: 200,
+                headers: vec![
+                    ("X-Rate-Limit-Limit".to_owned(), "5".to_owned()),
+                    ("X-Rate-Limit-Interval".to_owned(), interval.to_owned()),
+                ],
+                body: String::new(),
+            },
+        );
+
+        let received = received(
+            transport(Duration::from_secs(5))
+                .send(&lookup(&server.base_url(), None)),
+        );
+
+        assert_eq!(received.advertised_limit, None, "{interval:?}");
+    }
 }
 
 #[test]

@@ -6,6 +6,8 @@ use std::num::NonZeroU8;
 use std::time::Duration;
 use std::time::SystemTime;
 
+use crate::sources::classify::AdvertisedLimit;
+
 const ONE_SLOT: NonZeroU8 = NonZeroU8::MIN;
 const FASTEST_ADMISSION_POLL: Duration = Duration::from_millis(10);
 const SLOWEST_ADMISSION_POLL: Duration = Duration::from_millis(100);
@@ -72,6 +74,23 @@ impl Pacing {
             u64::try_from(quarter.as_millis()).unwrap_or(u64::MAX),
         );
         whole_millis.clamp(FASTEST_ADMISSION_POLL, SLOWEST_ADMISSION_POLL)
+    }
+}
+
+impl Pacing {
+    /// Whether calls paced by this could break `limit`: more of their starts
+    /// fit in its window, or more of its slots run at once, than it allows.
+    pub fn could_exceed(&self, limit: &AdvertisedLimit) -> bool {
+        let starts_in_a_window = if self.interval.is_zero() {
+            u128::MAX
+        } else {
+            limit.per().as_nanos().div_ceil(self.interval.as_nanos())
+        };
+        let too_fast = starts_in_a_window > u128::from(limit.requests());
+        let too_many_at_once = limit
+            .concurrency()
+            .is_some_and(|allowed| u32::from(self.slots().get()) > allowed);
+        too_fast || too_many_at_once
     }
 }
 

@@ -28,6 +28,56 @@ pub struct Received {
     /// Set, with `body` left empty, when the transport would not read a body
     /// past its cap.
     pub oversized: Option<OversizedBody>,
+    pub advertised_limit: Option<AdvertisedLimit>,
+}
+
+/// The rate a service says it allows, `requests` in every `per`, and how many
+/// calls it allows in flight when it says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AdvertisedLimit {
+    requests: u32,
+    per: Duration,
+    concurrency: Option<u32>,
+}
+
+impl AdvertisedLimit {
+    pub const fn new(
+        requests: u32,
+        per: Duration,
+        concurrency: Option<u32>,
+    ) -> Self {
+        Self {
+            requests,
+            per,
+            concurrency,
+        }
+    }
+
+    pub const fn requests(&self) -> u32 {
+        self.requests
+    }
+
+    pub const fn per(&self) -> Duration {
+        self.per
+    }
+
+    pub const fn concurrency(&self) -> Option<u32> {
+        self.concurrency
+    }
+}
+
+impl fmt::Display for AdvertisedLimit {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{} requests per ", self.requests)?;
+        if self.per.subsec_millis() == 0 {
+            write!(formatter, "{}s", self.per.as_secs())?;
+        } else {
+            write!(formatter, "{}ms", self.per.as_millis())?;
+        }
+        self.concurrency.map_or(Ok(()), |concurrency| {
+            write!(formatter, " with {concurrency} in flight")
+        })
+    }
 }
 
 impl Received {
