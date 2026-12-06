@@ -811,7 +811,11 @@ def assemble(
     faults += mistyped_fields(model)
     faults += malformed_parts(model)
     registered = findings_register(
-        model["findings"], model["chapters"], model["design"], diff
+        model["findings"],
+        model["chapters"],
+        model["design"],
+        diff,
+        pending_ids(model),
     )
     model["findings"] = registered["findings"]
     model["findingAliases"] = registered["aliases"]
@@ -976,7 +980,10 @@ def merged_repeats(
 
 
 def link_problems(
-    observations: list[dict], reviewed: set[str], known: set[str]
+    observations: list[dict],
+    reviewed: set[str],
+    known: set[str],
+    pending: set[str],
 ) -> list[str]:
     problems = []
     for item in observations:
@@ -990,7 +997,11 @@ def link_problems(
                     )
                 elif ref not in known:
                     problems.append(
-                        f"{name}: {key} names unknown finding {ref}"
+                        unknown_unless_pending(
+                            f"{name}: {key} names unknown finding {ref}",
+                            ref,
+                            pending,
+                        )
                     )
     return problems
 
@@ -1148,7 +1159,11 @@ def cluster_problems(
 
 
 def findings_register(
-    findings: list[dict], chapters: list[dict], design: dict, diff: dict
+    findings: list[dict],
+    chapters: list[dict],
+    design: dict,
+    diff: dict,
+    pending: set[str] = frozenset(),
 ) -> dict:
     """Return one findings set from the review and every reading pass."""
     reviewed = [{**finding, "source": "review"} for finding in findings]
@@ -1166,7 +1181,7 @@ def findings_register(
             for member, leader in leader_of.items()
         },
     }
-    warnings = notes + link_problems(observations, reviewed_ids, known)
+    warnings = notes + link_problems(observations, reviewed_ids, known, pending)
     warnings += cluster_warnings + cluster_problems(chapters, leader_of)
     return {
         "findings": register,
@@ -1959,19 +1974,27 @@ def pending_ids(model: dict) -> set[str]:
     return {chapter["id"] for chapter in model.get("pending", [])}
 
 
-PASSAGE_NUMBER = re.compile(r"[psb]\d+")
+KIND_PREFIXES = ("d-", "a-", "P-")
 
 
-def pending_chapter_of(passage_id: str, pending: set[str]) -> str | None:
+def pending_chapter_of(ident: str, pending: set[str]) -> str | None:
+    """Return the pending chapter whose ids an id is named like, if any."""
+    named = ident[2:] if ident[:2] in KIND_PREFIXES else ident
     return next(
         (
             chapter
-            for chapter in sorted(pending)
-            if passage_id.startswith(f"{chapter}-")
-            and PASSAGE_NUMBER.fullmatch(passage_id[len(chapter) + 1 :])
+            for chapter in sorted(pending, key=len, reverse=True)
+            if named == chapter or named.startswith(f"{chapter}-")
         ),
         None,
     )
+
+
+def unknown_unless_pending(remark: str, ident: str, pending: set[str]) -> str:
+    chapter = pending_chapter_of(ident, pending)
+    if chapter is None:
+        return remark
+    return Note(f"{remark}: chapter {chapter} is still being written")
 
 
 def partial_deck_note(model: dict) -> list[str]:
@@ -2115,7 +2138,7 @@ def tests_part_warnings(model: dict) -> list[str]:
     return [
         warning
         for chapter in model["chapters"]
-        for warning in test_part_warnings(chapter, pinnable)
+        for warning in test_part_warnings(chapter, pinnable, pending_ids(model))
     ]
 
 
@@ -2148,7 +2171,9 @@ def follows_what_it_pins(passages: list[dict], place: int) -> bool:
     return False
 
 
-def test_part_warnings(chapter: dict, pinnable: set[str]) -> list[str]:
+def test_part_warnings(
+    chapter: dict, pinnable: set[str], pending: set[str]
+) -> list[str]:
     """Return a warning for a test passage that pins nothing or sits early."""
     passages = chapter["passages"]
     production = [
@@ -2169,7 +2194,9 @@ def test_part_warnings(chapter: dict, pinnable: set[str]) -> list[str]:
                 "holds in place"
             )
         warnings += [
-            f"{name}: pins unknown {pin}" for pin in pins if pin not in pinnable
+            unknown_unless_pending(f"{name}: pins unknown {pin}", pin, pending)
+            for pin in pins
+            if pin not in pinnable
         ]
         if place < last_production and not follows_what_it_pins(
             passages, place
@@ -3269,9 +3296,12 @@ def design_warnings(model: dict) -> list[str]:
     known = {
         abstraction_name(entry["item"]) for entry in model["keyAbstractions"]
     } | set(model["collaboratorKinds"])
+    kindless = Note if model.get("pending") else str
     warnings += [
-        f"abstraction {abstraction_name(entry['item'])}: collaborator "
-        f'{name} has no kind; give it as {{"name", "kind"}}'
+        kindless(
+            f"abstraction {abstraction_name(entry['item'])}: collaborator "
+            f'{name} has no kind; give it as {{"name", "kind"}}'
+        )
         for entry in model["keyAbstractions"]
         for name in entry["item"]["collaborators"]
         if name.replace("`", "").strip() not in known
@@ -3350,22 +3380,15 @@ def carried_ids(model: dict) -> set[str]:
     }
 
 
-def unknown_carrier(named: str, pending: set[str]) -> str:
-    chapter = pending_chapter_of(named, pending)
-    if chapter:
-        return Note(
-            f"carriedBy names {named}, of chapter {chapter} still being written"
-        )
-    return f"carriedBy names unknown passage {named}"
-
-
 def unknown_carriers(model: dict) -> list[str]:
     passages = passage_ids(model["chapters"])
     pending = pending_ids(model)
     return [
         at(
             f"{where}: {kind} {item.get('id', '?')}",
-            unknown_carrier(named, pending),
+            unknown_unless_pending(
+                f"carriedBy names unknown passage {named}", named, pending
+            ),
         )
         for where, kind, item in evidenced_items(model)
         for named in item.get("carriedBy", [])
@@ -3412,7 +3435,11 @@ def restated(passage: dict, diff: dict) -> list[str]:
 
 
 def passage_evidence_problems(
-    passage: dict, declared: set[str], risks: set[str], diff: dict
+    passage: dict,
+    declared: set[str],
+    risks: set[str],
+    diff: dict,
+    pending: set[str],
 ) -> list[str]:
     carries = passage.get("carries", [])
     problems = []
@@ -3429,7 +3456,7 @@ def passage_evidence_problems(
             "or risk it is evidence for"
         )
     problems += [
-        f"carries unknown {carried}"
+        unknown_unless_pending(f"carries unknown {carried}", carried, pending)
         for carried in carries
         if carried not in declared
     ]
@@ -3494,7 +3521,7 @@ def evidence_warnings(model: dict, diff: dict) -> list[str]:
             warnings += [
                 type(problem)(f"passage {passage['id']}: {problem}")
                 for problem in passage_evidence_problems(
-                    passage, declared, risks, diff
+                    passage, declared, risks, diff, pending
                 )
             ]
         warnings += [
@@ -3847,21 +3874,16 @@ DESIGN_ID = re.compile(r"`((d|a)-[a-z0-9]+(?:-[a-z0-9]+)*)`")
 DESIGN_ID_KINDS = {"d": "decision", "a": "abstraction"}
 
 
-def unknown_design_ids(prose: str, declared: set[str]) -> list[str]:
+def unknown_design_ids(
+    prose: str, declared: set[str], pending: set[str]
+) -> list[str]:
     return [
-        f"names unknown {DESIGN_ID_KINDS[prefix]} {name}"
+        unknown_unless_pending(
+            f"names unknown {DESIGN_ID_KINDS[prefix]} {name}", name, pending
+        )
         for name, prefix in DESIGN_ID.findall(prose)
         if name not in declared
     ]
-
-
-def unknown_passage(passage: str, pending: set[str]) -> str:
-    chapter = pending_chapter_of(passage, pending)
-    if chapter:
-        return Note(
-            f"names {passage}, of chapter {chapter} still being written"
-        )
-    return f"names unknown passage {passage}"
 
 
 def unknown_chapter(name: str, pending: set[str]) -> str:
@@ -3878,7 +3900,9 @@ def prose_problems(
     pending: set[str] = frozenset(),
 ) -> list[str]:
     unknown_passages = [
-        unknown_passage(passage, pending)
+        unknown_unless_pending(
+            f"names unknown passage {passage}", passage, pending
+        )
         for passage in passages_named_in(prose, chapters | pending)
         if passage not in passages
     ]
@@ -3887,7 +3911,7 @@ def prose_problems(
         for name in chapters_named_in(prose)
         if name not in chapters
     ]
-    unknown_ids = unknown_design_ids(prose, declared)
+    unknown_ids = unknown_design_ids(prose, declared, pending)
     return list(
         dict.fromkeys(unknown_passages + unknown_chapters + unknown_ids)
     )
@@ -3961,7 +3985,7 @@ MOST_PROSE_WORDS = 150
 
 
 def article_block_problems(
-    block: dict, declared: set[str], diff: dict
+    block: dict, declared: set[str], diff: dict, pending: set[str]
 ) -> list[str]:
     if block["kind"] == "prose":
         words = len(block["md"].split())
@@ -3972,7 +3996,7 @@ def article_block_problems(
         )
     if block["kind"] == "aside":
         return [
-            f"aside names unknown {ref}"
+            unknown_unless_pending(f"aside names unknown {ref}", ref, pending)
             for ref in block["refs"]
             if ref not in declared
         ]
@@ -4006,7 +4030,9 @@ def article_warnings(model: dict, diff: dict) -> list[str]:
     warnings = [
         at(f"design {name}", problem)
         for name, block in blocks
-        for problem in article_block_problems(block, declared, diff)
+        for problem in article_block_problems(
+            block, declared, diff, pending_ids(model)
+        )
     ]
     if not any(block["kind"] == "figure" for _, block in blocks):
         warnings.append(
@@ -4024,22 +4050,16 @@ def readiness_warnings(model: dict) -> list[str]:
     citable |= {chapter["id"] for chapter in chapters}
     pending = pending_ids(model)
     return [
-        at(f"readiness conditions[{position}]", uncitable(ref, pending))
+        at(
+            f"readiness conditions[{position}]",
+            unknown_unless_pending(f"refs names unknown {ref}", ref, pending),
+        )
         for position, condition in enumerate(
             model.get("readiness", {}).get("conditions", [])
         )
         for ref in condition.get("refs", [])
         if ref not in citable
     ]
-
-
-def uncitable(ref: str, pending: set[str]) -> str:
-    chapter = ref if ref in pending else pending_chapter_of(ref, pending)
-    if chapter:
-        return Note(
-            f"refs names {ref}, of chapter {chapter} still being written"
-        )
-    return f"refs names unknown {ref}"
 
 
 def rechecked_in_chapters(model: dict) -> dict[str, str]:
@@ -4264,7 +4284,9 @@ def check(model: dict, diff: dict) -> list[str]:
     known = {finding["id"] for finding in model["findings"]}
     known |= set(model.get("findingAliases", {}))
     warnings += [
-        f"{where}: unknown finding {ref}"
+        unknown_unless_pending(
+            f"{where}: unknown finding {ref}", ref, pending_ids(model)
+        )
         for where, ref in finding_references(model)
         if ref not in known
     ]
@@ -4591,7 +4613,11 @@ def passage_read(
     passage = reading.passages.get(reference.ident)
     if passage is None:
         named = reference.ident or "named"
-        return f"no passage {named}; give one as passage:<id>"
+        return unknown_unless_pending(
+            f"no passage {named}; give one as passage:<id>",
+            named,
+            pending_ids(reading.model),
+        )
     return passage_size(reading, passage)
 
 
@@ -4601,7 +4627,11 @@ def chapter_read(
     ident, _, part = reference.ident.partition(":")
     chapter = reading.chapters.get(ident)
     if chapter is None:
-        return f"no chapter {ident or 'named'}; give one as chapter:<id>"
+        return unknown_unless_pending(
+            f"no chapter {ident or 'named'}; give one as chapter:<id>",
+            ident,
+            pending_ids(reading.model),
+        )
     if part not in CHAPTER_PARTS:
         parts = ", ".join(f"chapter:{ident}:{p}" for p in CHAPTER_PARTS if p)
         return f"chapter {ident} has no part {part}; read {parts}"
@@ -4763,7 +4793,7 @@ def path_size(
     for reference in distinct.values():
         size = size_read(reading, reference)
         if isinstance(size, str):
-            warnings.append(f"{named} reads {reference.text}: {size}")
+            warnings.append(at(f"{named} reads {reference.text}", size))
         else:
             sized[reference] = size
     total = PathSize()

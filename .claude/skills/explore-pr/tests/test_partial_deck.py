@@ -172,7 +172,7 @@ def test_a_readiness_condition_citing_a_pending_chapter_is_noted(
 
     _, remarks = build.assemble(root)
 
-    noted = naming(remarks, "refs names retire-p1")
+    noted = naming(remarks, "refs names unknown retire-p1")
     assert noted
     assert warnings_in(build, naming(remarks, "retire-p1")) == []
 
@@ -229,3 +229,91 @@ def test_checking_a_pending_chapter_checks_it_in_full(tmp_path, script, capsys):
     assert status == 1
     assert "warning: chapter retire: no figure" in said.err
     assert "chapter retire" in said.out
+
+
+def test_ids_a_pending_chapter_declares_are_noted_where_they_are_named(
+    tmp_path, script
+):
+    build = script("build")
+    root = partial_deck(tmp_path / "deck")
+    edited(
+        root,
+        "design",
+        lambda design: design["article"][0]["blocks"].extend(
+            [
+                {"kind": "prose", "md": "As `d-retire` says, it goes."},
+                {"kind": "aside", "refs": ["d-retire", "a-retire-opener"]},
+            ]
+        ),
+    )
+    condition = {"text": "Settle it", "refs": ["P-retire-01", "d-retire"]}
+    edited(
+        root,
+        "readiness",
+        lambda readiness: readiness.update(conditions=[condition]),
+    )
+    risk = {"id": "AR1", "title": "t", "gist": "g", "findings": ["P-retire-01"]}
+    (root / "content/accepted-risks.json").write_text(json.dumps([risk]))
+
+    _, remarks = build.assemble(root)
+
+    named = [r for r in remarks if "retire" in r and "placement" not in r]
+    assert len(named) >= 6
+    assert warnings_in(build, named) == []
+
+
+def test_carrying_or_pinning_what_a_pending_chapter_declares_is_noted(
+    tmp_path, script
+):
+    build = script("build")
+    root = partial_deck(tmp_path / "deck")
+
+    def carrying_the_retirement(chapter):
+        for passage in chapter["passages"]:
+            if passage["id"] in ("disk-p2", "disk-t1"):
+                field = "carries" if passage["id"] == "disk-p2" else "pins"
+                passage[field] = [*passage[field], "d-retire"]
+
+    edited(root, "chapter-disk", carrying_the_retirement)
+
+    _, remarks = build.assemble(root)
+
+    named = naming(remarks, "d-retire")
+    assert len(named) == 2
+    assert warnings_in(build, named) == []
+
+
+def test_a_path_that_reads_a_pending_chapter_is_noted_and_sized_without_it(
+    tmp_path, script
+):
+    build = script("build")
+    root = partial_deck(tmp_path / "deck")
+    path = {
+        "title": "Retire",
+        "body": "b",
+        "reads": ["design", "chapter:retire"],
+    }
+    edited(root, "overview", lambda overview: overview.update(paths=[path]))
+
+    model, remarks = build.assemble(root)
+
+    (noted,) = naming(remarks, "chapter:retire")
+    assert isinstance(noted, build.Note)
+    assert model["overview"]["paths"][0]["size"]
+
+
+def test_a_collaborator_with_no_kind_is_noted_while_chapters_are_pending(
+    tmp_path, script
+):
+    build = script("build")
+    root = partial_deck(tmp_path / "deck")
+
+    def collaborating(chapter):
+        chapter["abstractions"][0]["collaborators"] = ["Opener"]
+
+    edited(root, "chapter-disk", collaborating)
+
+    _, remarks = build.assemble(root)
+
+    (noted,) = naming(remarks, "Opener")
+    assert isinstance(noted, build.Note)
