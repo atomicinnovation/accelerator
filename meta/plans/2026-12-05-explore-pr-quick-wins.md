@@ -1622,11 +1622,11 @@ equal to this document and the build."
 
 #### Manual verification
 
-- [ ] One reading pass, run on the #258 copy's `engine` chapter with the new
+- [x] One reading pass, run on the #258 copy's `engine` chapter with the new
   brief, writes a chapter that builds after at most one `--check` round,
-  without reading `content-model.md` whole. It built after one round and did
-  not read the content model whole, but read 757 of its 1,155 lines, which
-  the brief's section pointers sent it to; awaits the user's decision.
+  without reading `content-model.md` whole. The second trial read the
+  schemas, not the content model: one `grep` for `compare`'s shape, now in
+  the schema.
 
 ### Implementation notes
 
@@ -1678,6 +1678,24 @@ equal to this document and the build."
   section the brief names ("Design before lines" to "The decision log",
   the chapter schema and Figures). It read the filled brief from a file,
   and wrote only the chapter, since the copy's files and ledger exist.
+- **The brief no longer sends a pass to the content model** (the user's
+  choice after the first trial). Its section pointers are gone, and so are
+  the schemas' "See …" pointers; tests hold both. What a pass needed from
+  the content model alone moved: ownership, splitting old-side ranges and
+  10–60-line essential passages, and a short Figures paragraph (the page's
+  own kinds, links, what makes a figure worth its space, kit remarks) and
+  unverifiable citations, into the brief; the prose rules, `logCheck`'s
+  values, the relations, anchors, `compare` and `svg` into the schema.
+  SKILL.md's "which every pass reads first" now says reading passes take
+  the principles from `reference/contract/` (still 360 lines). The
+  contract is 27.6 KB.
+- **The second trial**, on the same copy with the revised brief: 43 tool
+  calls and 324k tokens (first trial: 55 and 351k). It read the schemas,
+  example and bundle, and of `content-model.md` only one `grep -A25` for
+  `compare` (at most 80 lines; first trial: 757 lines). Its first check
+  gave 4 warnings and its second only the deck cap. Chapter: 87 passages
+  (12 essential, 36 supporting, 37 routine, 2 bulk), 8 decisions, four
+  figures. Both trials' chapters validate against the schema.
 
 ---
 
