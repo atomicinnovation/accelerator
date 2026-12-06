@@ -87,6 +87,7 @@ MOVED_LINES_MODEL = ASSETS / "moved-lines.js"
 SYMBOL_INDEX_MODEL = ASSETS / "symbol-index.js"
 TEST_PINS_MODEL = ASSETS / "test-pins.js"
 TEST_FAMILIES_MODEL = ASSETS / "test-families.js"
+DECK_RELEASE_MODEL = ASSETS / "deck-release.js"
 TITLE_PLACEHOLDER = "__EXPLORE_PR_TITLE__"
 LIBRARIES = {
     "marked": (
@@ -4860,6 +4861,7 @@ def with_page_models(page: str, views: list[str]) -> str:
         SYMBOL_INDEX_MODEL,
         TEST_PINS_MODEL,
         TEST_FAMILIES_MODEL,
+        DECK_RELEASE_MODEL,
     )
     styles = f"<style>{(KIT / 'lib/diagram.css').read_text()}</style>"
     scripts = "".join(inline_script(model.read_text()) for model in models)

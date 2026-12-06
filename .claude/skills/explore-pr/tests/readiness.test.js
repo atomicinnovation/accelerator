@@ -157,6 +157,19 @@ test('chapters: a blocking one is not met, one not signed off needs you, all sig
   assert.equal(stateOf('chapters', CHAPTERS, { 'chapter:a': { status: 'understood' }, 'chapter:b': { status: 'understood' } }), 'met');
 });
 
+test('chapters: a pending chapter is not met, as being written', () => {
+  const partial = { ...CHAPTERS, pending: [{ id: 'c', title: 'C' }] };
+  const allSignedOff = { 'chapter:a': { status: 'understood' }, 'chapter:b': { status: 'understood' } };
+
+  const gate = gateOf('chapters', partial, allSignedOff);
+
+  assert.equal(gate.state, 'not-met');
+  assert.equal(gate.detail, '1 chapter being written');
+  assert.deepEqual(gate.outstanding, [{ target: 'chapter:c', label: 'C' }]);
+  assert.equal(gateOf('chapters', partial, { 'chapter:a': { status: 'blocking' } }).detail, '1 chapter blocking, 1 chapter being written');
+  assert.equal(stateOf('chapters', { pending: [{ id: 'c', title: 'C' }] }), 'not-met');
+});
+
 test('the gates come in a fixed order', () => {
   const all = { ...DECISIONS, ...FINDINGS, ...FILES, ...LEDGER, ...CHAPTERS, ci: { checks: [{ name: 'a', status: 'pass' }] } };
 

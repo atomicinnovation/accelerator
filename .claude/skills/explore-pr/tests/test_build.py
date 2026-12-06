@@ -361,6 +361,7 @@ PAGE_MODEL_SUITES = (
     "symbol-index",
     "test-pins",
     "test-families",
+    "deck-release",
 )
 TESTS = Path(__file__).resolve().parent
 
@@ -407,6 +408,7 @@ def test_both_layouts_carry_the_page_models_the_reviewer_works_through(
             "MovedLines",
             "SymbolIndex",
             "TestPins",
+            "DeckRelease",
         ):
             assert html.index(model) < html.index("window.APP"), model
 

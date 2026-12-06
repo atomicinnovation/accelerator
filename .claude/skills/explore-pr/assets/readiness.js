@@ -42,9 +42,16 @@
         met: outcome('Every logged decision holds, and you have judged the rest') });
   }
 
+  const chaptersNotMet = (blocking, beingWritten) => [
+    blocking && `${counted(blocking, 'chapter')} blocking`,
+    beingWritten && `${counted(beingWritten, 'chapter')} being written`,
+  ].filter(Boolean).join(', ');
+
   function gates(content, recordOf, coverageOf) {
     const statusOf = target => (recordOf(target) || {}).status || '';
     const chapters = content.chapters || [];
+    const beingWritten = content.pending || [];
+    const stillBeingWritten = new Set(beingWritten.map(c => 'chapter:' + c.id));
     const design = content.design || {};
     const findings = content.findings || [];
     const decisions = [...(design.decisions || []), ...chapters.flatMap(chapter => chapter.decisions || [])]
@@ -90,9 +97,9 @@
       gate('ledger', (content.ledgerMeta || {}).title || 'Risk ledger', (content.ledger || []).map(l => ({ ...l, target: 'ledger:' + l.id, label: `${l.id} ${plain(l.subject)}` })),
         l => (statusOf(l.target) === 'issue' ? 'not-met' : statusOf(l.target) === 'ok' ? 'met' : 'needs-you'),
         { route: 'ledger', notMet: outcome(n => `You marked ${counted(n, 'row')} unsafe`, { status: 'issue' }), needsYou: outcome(n => `${counted(n, 'row')} not yet checked safe`, { status: 'none' }), met: outcome('Every row is checked safe') }),
-      gate('chapters', 'Chapters', chapters.map(c => ({ ...c, target: 'chapter:' + c.id, label: c.title || c.id })),
-        c => (statusOf(c.target) === 'blocking' ? 'not-met' : statusOf(c.target) === 'understood' ? 'met' : 'needs-you'),
-        { route: 'tour', notMet: outcome(n => `${counted(n, 'chapter')} blocking`), needsYou: outcome(n => `${counted(n, 'chapter')} not signed off`), met: outcome('Every chapter is signed off') }),
+      gate('chapters', 'Chapters', [...chapters, ...beingWritten].map(c => ({ ...c, target: 'chapter:' + c.id, label: c.title || c.id })),
+        c => (stillBeingWritten.has(c.target) || statusOf(c.target) === 'blocking' ? 'not-met' : statusOf(c.target) === 'understood' ? 'met' : 'needs-you'),
+        { route: 'tour', notMet: outcome(n => chaptersNotMet(n - beingWritten.length, beingWritten.length)), needsYou: outcome(n => `${counted(n, 'chapter')} not signed off`), met: outcome('Every chapter is signed off') }),
     ].filter(Boolean);
   }
 
