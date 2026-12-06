@@ -484,6 +484,25 @@ def test_a_file_longer_than_a_part_is_split_with_a_continued_header(
     assert all(len(part.splitlines()) <= 60 for part in parts)
 
 
+def test_candidates_no_chapter_holds_yet_are_listed_under_a_file_named(
+    tmp_path, script
+):
+    root = workspace(tmp_path, script)
+    unassigned = {
+        "chapters": {"": CANDIDATES["chapters"]["other"]},
+        "regions": [],
+    }
+    (root / "data/passage-candidates.json").write_text(json.dumps(unassigned))
+
+    arguments = ["--pass", "a", "--chapters", "engine"]
+    script("pass_bundle").main(
+        [str(root), *arguments, "--files", "src/other.rs"]
+    )
+
+    text = (root / "briefs/bundle-a-1.md").read_text()
+    assert "`new:1-1` at `fn other() { work(); }`, 1 line" in text
+
+
 def test_without_candidates_the_bundle_is_built_from_the_files_named(
     tmp_path, script
 ):

@@ -40,6 +40,7 @@ WHOLE_BLOCK_LINES = 120
 TITLE_LINES = 2
 TITLE_BYTES = 120
 CANDIDATES = "data/passage-candidates.json"
+UNASSIGNED = ""
 CROSS_CUTTING = "d-design-"
 CLOSERS = (")", "]", "}", "end")
 LISTING_ORDER = {TESTS_LAYER: 1, RECORDS_LAYER: 2}
@@ -193,7 +194,7 @@ class Context:
         chapters = (self.candidates or {}).get("chapters", {})
         return [
             candidate
-            for chapter in self.chapters
+            for chapter in [*self.chapters, UNASSIGNED]
             for candidate in chapters.get(chapter, [])
             if candidate.get("file") == path
         ]
