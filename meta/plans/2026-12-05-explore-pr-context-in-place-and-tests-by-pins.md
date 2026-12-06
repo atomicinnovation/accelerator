@@ -1165,6 +1165,45 @@ first.
   enclosing" offer, but its mount reads the whole passage, which has no
   `file`, so the click would open nothing. No deck has such a leg.
 
+### Integration onto plan 1b's quick wins
+
+This lane moved from plan 3's reading plan onto `explore-pr-quick-wins`
+(plan 1b's PR #286). Twenty-five commits conflicted and were resolved
+oldest first, keeping both sides; no commit was reordered or abandoned.
+
+- **What conflicted.**
+  - `build.py`: `import symbols` joins plan 1b's `sys.path` line and
+    `wording` import; `MOVED_LINES_MODEL` and `SYMBOL_INDEX_MODEL` stand
+    side by side, in the constants and in `with_page_models`; the symbol
+    index's budget follows plan 1b's word budgets.
+  - `test_build.py`: `moved-lines` and `symbol-index` in
+    `PAGE_MODEL_SUITES`, `MovedLines` and `SymbolIndex` in the layouts test.
+  - `page.html` merged cleanly: `rowsOf` calls
+    `SymbolIndex.linkIdentifiers` and then marks moved rows before caching.
+  - `smoke.js`: `report.ok` holds `mergedFindingsHold` and `movesHold`
+    beside `symbolsHold`, `contextHolds` and `contextHoldsInFiles`.
+  - `page.md`: the tour and All files rows say both that moved lines are
+    drawn as moved and that identifiers peek; the bundled-files table lists
+    `moved-lines.js` and `symbol-index.js`, `pass_bundle.py` and
+    `symbols.py`, and `export_definitions.py` between the two export rows;
+    the smoke row names both plans' checks.
+  - `test_documents.py`: plan 1b's brief and contract tests and this
+    plan's extract-step test all stay.
+- **Reconciled, test-first** ("Reconcile identifier peeks with the quick
+  wins"). Plan 1b's `test_the_example_builds` failed: its example replaces
+  the fixture's `disk` chapter, which dropped this plan's `disk-p8` and
+  left `src/record.rs:19-20` in no passage. The test's deck now keeps the
+  replaced chapter's passages on files the example does not name, ahead
+  of the example's own.
+- **Checks.** The skill suites (785 pytest, 469 node) and both ruff checks
+  pass. The fixture deck and a #258 copy (path `reads`, depth `standard`,
+  diff re-extracted for moves, R1-24 a duplicate of R1-08) build with 0
+  warnings, and smoke reports `"ok": true` on both: `symbols`, `context`
+  (tour and All files), `frames` and `filesPlan` on both; `regions` on the
+  fixture (#258 has no bulk passage); `moves` (303 lines moved) and
+  `mergedFindings` (R1-08 leads) on #258, where `pace`, `pathTimes`,
+  `overview`, `activity` and the readiness gates hold too.
+
 ---
 
 ## Phase 4: Tests grouped by what they pin
