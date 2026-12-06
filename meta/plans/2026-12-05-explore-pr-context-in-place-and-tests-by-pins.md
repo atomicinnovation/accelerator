@@ -1343,18 +1343,80 @@ reads `pinnedIn` as well as `pinnedBy`. It counts a pin through either.
 #### Automated verification
 
 - [ ] Every command under "Verification commands" passes, including
-  `test-pins.test.js`, `readiness.test.js` and `catalogue.test.js`.
-- [ ] The smoke check against the fixture deck reports `"ok": true` with
+  `test-pins.test.js`, `readiness.test.js` and `catalogue.test.js`. All
+  but the bare `mise run`, which the coordinator runs once per plan.
+- [x] The smoke check against the fixture deck reports `"ok": true` with
   `pins` holding.
 
 #### Manual verification
 
-- [ ] On the fixture deck, reading the tests part from its pin map lets a
+- [x] On the fixture deck, reading the tests part from its pin map lets a
   reader say, before reading any test, which invariants the chapter's
   tests are meant to prove and which they do not.
-- [ ] The Readiness invariants gate reads the same on #258's copy as
+- [x] The Readiness invariants gate reads the same on #258's copy as
   before, since its invariants all have `pinnedBy`. On the fixture deck it
   moves to met when the unpinned invariant gains a pinning passage.
+
+### Implementation notes
+
+- **Build.** `with_pinned_in` (the plan's `pinned_in`, named like
+  `with_tests_held` and `with_logged_lines`, since it writes in place)
+  emits `pinnedIn` on every declared item with an id and on every
+  criterion, `[]` when nothing pins it. `with_tests_held` emits
+  `testsHeld` only on tests-part passages that hold a test declaration;
+  bulk passages are skipped. Both run right after `numbered`, which sets
+  `part`.
+- **Interface change.** `assemble(workspace, index=None)`: `main` now reads
+  the manifest and diff, builds the symbol index (with the outside
+  definitions, from the manifest's head) and passes it in. Without an
+  index, as in `--check`, `compare_passes.py` and the tests, `assemble`
+  indexes the diff itself, so plan 1b's drift test sees `testsHeld`.
+- **Contract.** `chapter.schema.json` marks `testsHeld` on a passage and
+  `pinnedIn` on an abstraction, decision, invariant and risk `readOnly`.
+  A new drift test checks the declared items the example's chapter emits,
+  as plan 1b's checks its passages.
+- **Page model.** `TestPins` adds `deckPinMap(content)`, the whole deck's
+  map for the Tests view: every chapter's items once, then the design's
+  and every criterion. `pinMap` lists the chapter's decisions,
+  abstractions, invariants and risks (with ids) in that order, then what
+  its test passages pin from elsewhere; `passages` is the item's
+  `pinnedIn`, and `tests` its `pinnedBy` and resolved criterion hits. In
+  `pinRuns` a passage with no pins joins the run before it, so a routine
+  passage never breaks a run. `readiness.js` keeps its own one-line
+  `isPinned` (`pinnedBy` or `pinnedIn`) rather than depend on `TestPins`.
+- **Page.** The pin map is a `.pin-map` table after "Tests that pin it":
+  item (a peek link with its mark, where the kind takes a verdict),
+  kind, the passages that pin it and the named tests, with "nothing pins
+  this" on unpinned rows. A criterion links to Tests. A `.pin-heading`
+  (`data-pin`) goes before the first segment of each pin run, in the tour
+  only. An invariant's row in Invariants names the passages that pin it
+  beside its `pinnedBy`, and "nothing pins this" otherwise.
+  `Catalogue.tests` names `passage:<id>`, drawn as a passage link.
+- **Also changed.** `ReviewSections` offers Tests when any passage has
+  `pins`, since the fixture deck names no test otherwise.
+- **Fixture.** `disk` declares `disk-i2`, carried by `disk-p8` and pinned
+  by nothing. Plan 1b's contract test keeps the replaced chapter's
+  passages on files the example does not name, so this needed no change
+  there.
+- **Checked.** The skill suites (792 pytest, 480 node), both ruff checks
+  and `mise run check` pass. The fixture deck builds with 0 warnings and
+  smoke reports `"ok": true`, with `pins` holding: the map, the flag on
+  `disk-i2`, three pin headings, a verdict given in the map showing in
+  Invariants, and Tests filtered to "unpinned". The invariants gate on the
+  #258 copy reads "11 doubtful or unpinned" before and after (its
+  chapters are stops); on the fixture it goes from 2 to 1, and to met
+  when a copy's `disk-t3` also pins `disk-i2`.
+- **The trial deck.** A read-only copy of plan 1b's
+  `explore-pr-258-trial` (tests parts from real passes) builds with only
+  its known deck-cap warning. 250 test passages; 133 hold 290 tests
+  between them. 87 of 130 declared items are pinned, all 22 invariants
+  included; 28 abstractions are not. The passes already group tests by
+  first pin (`engine` 43 passages in 9 runs, `proof` 81 in 32). Smoke
+  holds `pins` (8 headings in `services`) and fails only
+  `context.absentWhenShown`, on `services-p5` in `impl ScratchDir`
+  (`scratch.rs:28-195`). The same failure occurs with the page at the
+  integration commit, so phase 3's offer, or its probe, misreads that
+  frame; it is not changed here.
 
 ---
 
