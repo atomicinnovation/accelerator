@@ -52,8 +52,8 @@ already anchored on a line only it has. Then:
   in your production files are yours: put them after the chapter's last
   production passage, or straight after the passage that carries what
   they pin, each naming in `pins` what it holds in place (a declared
-  invariant, decision, abstraction or risk, or `ac-<n>`); a family of
-  similar tests is one passage;
+  invariant, decision, abstraction or risk, or `ac-<n>`), ordered by the
+  first item each pins; a family of similar tests is one passage;
 - accept or reject each region candidate in your files against the code:
   is the fixture really loaded by those tests, is the file really what its
   generator writes? Accept one as a bulk passage, `<chapter id>-b<n>`,

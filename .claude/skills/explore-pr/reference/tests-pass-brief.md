@@ -52,8 +52,11 @@ files and their candidates}.
 - Every changed line of those files goes in exactly one passage, with the
   id `<chapter id>-t<n>`, counting from 1.
 - Order the passages by what they pin: the helpers and fixtures the tests
-  share first, then the tests in the order of the production passages
-  that carry what they pin.
+  share first, each before the first passage that uses it, then the tests
+  by the first item each pins, in the order the chapter declares those
+  items. List first in `pins` the item a passage most holds in place: the
+  page opens each run of passages that share a first pin with a heading
+  naming it, and maps what nothing pins.
 - Every test passage that is not routine names in `pins` what it holds in
   place: a decision, abstraction, invariant or risk the chapter or the
   design declares, by its id, or `ac-<n>` for entry `n` of

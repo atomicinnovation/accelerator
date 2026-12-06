@@ -207,6 +207,19 @@ as `tests-<chapter>.json`, `{ chapter, passages, tests }`, with passage ids
 
 **How the tour shows it.** The tour reads each chapter as frames: a file shown whole, folded to the passages read in it, each passage's note in the margin beside its lines. An essential passage gets its full note, a supporting passage its one line and what it carries, and a routine passage its number and a control; a run of adjacent routine passages shares one note and reads with one gesture. The tests part sits under "Tests that pin it". So write a passage over the lines it explains, and let lines it does not explain be a lighter passage of their own.
 
+**What the tests pin.** The build emits `pinnedIn` on every declared
+invariant, decision, abstraction and risk and on every criterion: the ids of
+the test passages whose `pins` name it. It emits `testsHeld`, `[{ name,
+line }]`, on each test passage: the tests the symbol index declares inside
+its span. An item is pinned when a test passage pins it, an invariant's
+`pinnedBy` names a test, or a criterion's test resolves. The tests part
+opens with a pin map: every item the chapter declares or its tests pin, with
+its verdict mark, the passages that pin it and the tests named beside it,
+and those nothing pins flagged. A heading names the item a run of test
+passages pins first, where that first pin changes. The build never reorders
+passages: order them by the first item each pins, in the order the chapter
+declares them, helpers and fixtures first.
+
 **Candidates.** `scripts/passages.py {workspace}` writes
 `data/passage-candidates.json`: for each chapter `files*.json` assigns files
 to (`""` for files it assigns to none), read candidates over its changed
