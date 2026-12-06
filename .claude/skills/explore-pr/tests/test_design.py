@@ -479,3 +479,120 @@ def test_article_prose_is_checked_like_any_other(tmp_path, script):
     warnings = article_warnings(tmp_path, script, section(naming))
 
     assert any("names unknown passage c-s9" in w for w in warnings)
+
+
+def decisions_sent(content):
+    return {
+        decision["id"]: decision
+        for holder in (content["design"], *content["chapters"])
+        for decision in holder.get("decisions", [])
+    }
+
+
+def test_every_decision_is_sent_with_a_digest_of_what_the_reviewer_judges(
+    tmp_path, script
+):
+    design = dict(DESIGN, decisions=[dict(DECISION, id="d-top")])
+
+    content, _ = assemble(
+        tmp_path, script, [chapter("c", decisions=[DECISION])], design
+    )
+
+    sent = decisions_sent(content)
+    assert {sent["d-top"]["digest"], sent["d-port"]["digest"]} == {
+        script("build").decision_digest(DECISION)
+    }
+    assert len(sent["d-port"]["digest"]) == 16
+
+
+def test_the_digest_changes_with_each_field_the_reviewer_judges(script):
+    build = script("build")
+    judged = dict(
+        DECISION,
+        consequences="c",
+        assessment="sound",
+        logCheck="holds",
+    )
+
+    digests = {
+        build.decision_digest(dict(judged, **{field: "revised"}))
+        for field in build.DIGESTED
+    }
+
+    assert build.decision_digest(judged) not in digests
+    assert len(digests) == len(build.DIGESTED)
+
+
+def test_the_digest_ignores_carried_by_where_and_note(script):
+    build = script("build")
+    elsewhere = dict(
+        DECISION,
+        carriedBy=["c-p1"],
+        where="src/a.rs:1",
+        note="Reads well.",
+    )
+
+    assert build.decision_digest(elsewhere) == build.decision_digest(DECISION)
+
+
+def test_a_decision_that_replaces_another_carries_its_verdict_over(
+    tmp_path, script
+):
+    merged = dict(DECISION, id="d-merged", replaces=["d-old", "d-older"])
+    design = dict(DESIGN, decisions=[merged])
+
+    content, warnings = assemble(
+        tmp_path, script, [chapter("c", decisions=[DECISION])], design
+    )
+
+    assert content["targetRenames"]["design:d-old"] == "design:d-merged"
+    assert content["targetRenames"]["design:d-older"] == "design:d-merged"
+    assert not any("d-old" in w for w in warnings)
+
+
+def test_a_replaced_decision_that_is_still_declared_is_warned_about(
+    tmp_path, script
+):
+    merged = dict(DECISION, id="d-merged", replaces=["d-port"])
+    design = dict(DESIGN, decisions=[merged])
+
+    _, warnings = assemble(
+        tmp_path, script, [chapter("c", decisions=[DECISION])], design
+    )
+
+    assert (
+        "decision d-merged replaces d-port, which chapter c still declares; "
+        "declare only d-merged"
+    ) in warnings
+
+
+def test_a_replaces_that_is_not_a_list_of_ids_is_warned_about(tmp_path, script):
+    merged = dict(DECISION, id="d-merged", replaces="d-old")
+    design = dict(DESIGN, decisions=[merged])
+
+    content, warnings = assemble(
+        tmp_path, script, [chapter("c", decisions=[DECISION])], design
+    )
+
+    assert (
+        "decision d-merged: replaces must be a list of decision ids; ignored"
+    ) in warnings
+    assert not any(
+        target.startswith("design:") for target in content["targetRenames"]
+    )
+
+
+def test_a_decision_declared_in_design_json_and_a_chapter_is_named_in_both(
+    tmp_path, script
+):
+    design = dict(DESIGN, decisions=[DECISION])
+
+    _, warnings = assemble(
+        tmp_path, script, [chapter("c", decisions=[DECISION])], design
+    )
+
+    assert (
+        "decision d-port is declared in design.json and chapter c; "
+        "declare it once and carry it from the chapter"
+    ) in warnings
+    assert not any("duplicate design id d-port" in w for w in warnings)

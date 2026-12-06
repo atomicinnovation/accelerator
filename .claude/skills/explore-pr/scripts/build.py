@@ -819,13 +819,9 @@ def assemble(
     )
     model["findings"] = registered["findings"]
     model["findingAliases"] = registered["aliases"]
-    model["targetRenames"] = {
-        **registered["renames"],
-        **stop_renames(model["chapters"]),
-    }
-    model["rechecks"] = renamed_rechecks(
-        model["rechecks"], model["targetRenames"]
-    )
+    faults += with_target_renames(model, registered["renames"])
+    for _, decision in decisions_declared(model):
+        decision["digest"] = decision_digest(decision)
     faults += registered["warnings"]
     owned = owners(model["chapters"], diff)
     numbered(model["chapters"], owned, layers_by_path(model["files"]))
@@ -3274,6 +3270,15 @@ def design_items(model: dict) -> list[tuple[str, dict]]:
     return items
 
 
+def declared_in_design_and_chapters(model: dict) -> dict[str, list[str]]:
+    return {
+        name: [where for where in declarers if where != "design"]
+        for name, declarers in sorted(declarers_of_decisions(model).items())
+        if "design" in declarers
+        and any(where != "design" for where in declarers)
+    }
+
+
 def design_warnings(model: dict) -> list[str]:
     """Return warnings for a page that explains lines but not design."""
     warnings = []
@@ -3306,11 +3311,18 @@ def design_warnings(model: dict) -> list[str]:
         for name in entry["item"]["collaborators"]
         if name.replace("`", "").strip() not in known
     ]
+    in_both = declared_in_design_and_chapters(model)
+    warnings += [
+        f"decision {name} is declared in design.json and {where}; "
+        "declare it once and carry it from the chapter"
+        for name, chapters in in_both.items()
+        for where in chapters
+    ]
     ids = [item["id"] for _, item in design_items(model) if item.get("id")]
     warnings += [
         f"duplicate design id {name}"
         for name in sorted(set(ids))
-        if ids.count(name) > 1
+        if ids.count(name) > 1 and name not in in_both
     ]
     return warnings
 
@@ -4120,6 +4132,72 @@ def decisions_declared(model: dict) -> list[tuple[str, dict]]:
     ]
 
 
+DIGESTED = (
+    "decision",
+    "alternatives",
+    "rationale",
+    "consequences",
+    "assessment",
+    "logCheck",
+)
+DIGEST_LENGTH = 16
+
+
+def decision_digest(decision: dict) -> str:
+    judged = json.dumps(
+        [decision.get(field) for field in DIGESTED],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(judged.encode()).hexdigest()[:DIGEST_LENGTH]
+
+
+def declarers_of_decisions(model: dict) -> dict[str, list[str]]:
+    declarers = defaultdict(list)
+    for where, kind, item in evidenced_items(model):
+        if kind == "decision" and item.get("id"):
+            declarers[item["id"]].append(where)
+    return declarers
+
+
+def replaced_decisions(model: dict) -> tuple[dict[str, str], list[str]]:
+    """Rename each replaced decision's verdict to the one that replaces it."""
+    declarers = declarers_of_decisions(model)
+    renames, warnings = {}, []
+    for _, decision in decisions_declared(model):
+        replaces = decision.get("replaces")
+        if replaces is None:
+            continue
+        if not is_text_list(replaces):
+            del decision["replaces"]
+            warnings.append(
+                f"decision {decision['id']}: replaces must be a list of "
+                "decision ids; ignored"
+            )
+            continue
+        for old in replaces:
+            renames[f"design:{old}"] = f"design:{decision['id']}"
+            warnings += [
+                f"decision {decision['id']} replaces {old}, which {where} "
+                f"still declares; declare only {decision['id']}"
+                for where in declarers.get(old, [])
+            ]
+    return renames, warnings
+
+
+def with_target_renames(model: dict, renames: dict[str, str]) -> list[str]:
+    replaced, warnings = replaced_decisions(model)
+    model["targetRenames"] = {
+        **renames,
+        **stop_renames(model["chapters"]),
+        **replaced,
+    }
+    model["rechecks"] = renamed_rechecks(
+        model["rechecks"], model["targetRenames"]
+    )
+    return warnings
+
+
 def anchor_found(location: dict, diff: dict) -> bool | None:
     entry = diff.get(location["file"])
     if entry is None:
@@ -4356,6 +4434,8 @@ NOT_PROSE = FIGURE_FIELDS | frozenset(
         "testsHeld",
         "helpersHeld",
         "pinnedIn",
+        "digest",
+        "replaces",
     )
 )
 CHAPTER_OPENING = ("title", "oneLiner", "purpose", "mechanism")
