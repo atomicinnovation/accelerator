@@ -434,9 +434,9 @@ const EVIDENCE_PROBE = `(async () => {
         if (term && !window.PassageTerms.withoutNamed([term], abstractions).length) twinTerms.push(each.id + ' ' + term.term);
       });
     });
-    const definedHere = new Set((each.domain || []).map(term => term.term.toLowerCase())).size;
+    const definedHere = [...new Map((each.domain || []).map(term => [term.term.toLowerCase(), term])).values()];
     const stripped = document.querySelectorAll('#main .design-strip a.carried.k-term').length;
-    const twinned = window.PassageTerms.withoutNamed([...definedTerms.values()].filter(term => (each.domain || []).some(own => own.term.toLowerCase() === term.term.toLowerCase())), [...document.querySelectorAll('#main .design-strip a.k-abstraction')].map(link => link.title));
+    const twinned = window.PassageTerms.withoutNamed(definedHere, [...document.querySelectorAll('#main .design-strip a.k-abstraction')].map(link => link.title));
     if (stripped !== twinned.length) termsNotInStrip.push(each.id + ' ' + stripped + '/' + twinned.length);
   }
   location.hash = 'tour-' + chapter.id; await settle();

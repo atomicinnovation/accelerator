@@ -138,5 +138,12 @@
         "disk-i1"
       ]
     }
+  ],
+  "domain": [
+    {
+      "term": "opener",
+      "meaning": "What opens the file a store writes to.",
+      "code": "open"
+    }
   ]
 }
