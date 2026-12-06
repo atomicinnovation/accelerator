@@ -280,6 +280,24 @@ def test_a_chapter_may_carry_decisions_it_does_not_declare():
     assert "design.json" in chapter["properties"]["decisions"]["description"]
 
 
+def test_a_pending_chapter_may_be_a_stub_of_what_the_build_keeps_of_it(
+    script,
+):
+    chapter = schema("chapter")
+    stub = defined(chapter, "pending")
+
+    assert "passages" not in chapter["required"]
+    assert chapter["anyOf"] == [
+        {"required": ["passages"]},
+        {"$ref": "#/$defs/pending"},
+    ]
+    assert stub["propertyNames"]["enum"] == list(
+        script("build").PLACEHOLDER_FIELDS
+    )
+    assert set(chapter["required"]) <= set(stub["propertyNames"]["enum"])
+    assert "pending" in stub["description"]
+
+
 def test_a_test_passage_may_declare_a_family():
     family = defined(schema("chapter"), "passage")["properties"]["family"]
 

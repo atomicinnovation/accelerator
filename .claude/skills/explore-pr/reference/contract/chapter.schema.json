@@ -4,7 +4,8 @@
   "title": "content/chapter-<id>.json",
   "description": "One guided-tour chapter. Hold to six rules. Design before lines: name the abstractions and decisions the chapter adds first, and choose passages as evidence for them, not to walk every hunk. Say what the code cannot: the reviewer sees each passage's lines, so delete any sentence they could have written from those lines (the deletion test). Every why comes from a source (the decision log, the description, commits, ADRs, the plan, prior findings, the base copy); one none gives is a question in observations, never a reason you inferred. Draw first: open with a figure, give a structural passage one, and write only what the figures cannot say. One term per concept, the code's own name, defined in domain. Anchors are copied from the code, never retyped. Prose is inline Markdown in British English, for a senior engineer deciding whether to merge: no headings, no emoji, backticks on every identifier, path and literal and around anything in angle brackets, which otherwise vanishes. Lead with the point, quantify, and name specifics (`store.rs:212`, not the relevant code). Name a passage by its id and a chapter as chapter `<id>`, never by number or title. State only what you verified; mark the rest unverified. Run build.py --check --about after writing.",
   "type": "object",
-  "required": ["id", "title", "oneLiner", "passages"],
+  "required": ["id", "title", "oneLiner"],
+  "anyOf": [{"required": ["passages"]}, {"$ref": "#/$defs/pending"}],
   "properties": {
     "id": {"type": "string"},
     "title": {"type": "string", "description": "At most 5 words, a label not a teaser."},
@@ -25,6 +26,7 @@
     "signOff": {"type": "string", "description": "1-2 sentences: the question to answer before signing the chapter off."}
   },
   "$defs": {
+    "pending": {"description": "While explore.json's pending lists the chapter, its file may be a stub of its id, title and one-liner alone: the page shows only these, as a chapter being written, and the build checks nothing else in it. Write the chapter in full before it leaves pending.", "propertyNames": {"enum": ["id", "title", "oneLiner"]}},
     "ids": {"type": "array", "items": {"type": "string"}},
     "where": {"type": "string", "description": "path:line or path:start-end in a changed file, by its full path."},
     "figure": {
