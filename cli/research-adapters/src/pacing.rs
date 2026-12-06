@@ -60,6 +60,9 @@ impl ServingTurn for Unpaced {
 }
 
 const PACING_LOCK: &str = "pacing.lock";
+/// `pacing.lock` is held only for a read-compute-write, so a caller polls
+/// for it this often rather than blocking past its deadline.
+const PACING_LOCK_RETRY: Duration = Duration::from_millis(1);
 const STATE: &str = "pacing";
 const REQUEST_LOG: &str = "requests.log";
 const SCHEMA_VERSION: u32 = 1;
@@ -249,7 +252,7 @@ impl PacedCall<'_> {
     }
 
     fn reserve_send(&self) -> Result<Reservation, WaitTooLong> {
-        let held = self.locked();
+        let held = self.locked_for_a_send()?;
         let now = self.gate.clock.wall_now();
         let stored = self.stored();
         let (reservation, reserved) =
@@ -273,7 +276,7 @@ impl PacedCall<'_> {
         reservation: &Reservation,
     ) -> Result<Option<SystemTime>, WaitTooLong> {
         loop {
-            let held = self.locked();
+            let held = self.locked_for_a_send()?;
             let now = self.gate.clock.wall_now();
             let state = self.stored().trust(&self.pacing, now);
             match state.confirm(&self.pacing, reservation, now) {
@@ -298,8 +301,20 @@ impl PacedCall<'_> {
         }
     }
 
+    /// A finish that cannot take the lock before the deadline is left
+    /// unrecorded, which spaces the next call from this send as one that
+    /// never finished.
     fn finished(&self, defer_until: Option<SystemTime>) {
-        let _held = self.locked();
+        let Ok(_held) = self.locked(&|| {
+            self.deadline.remaining(self.gate.clock.now()) > PACING_LOCK_RETRY
+        }) else {
+            self.gate.report(&format!(
+                "{} stayed held past the deadline; this request's finish is \
+                 not recorded",
+                self.gate.scratch.path(PACING_LOCK).display()
+            ));
+            return;
+        };
         let now = self.gate.clock.wall_now();
         let finished = self.stored().trust(&self.pacing, now).finish(now);
         self.store(
@@ -318,27 +333,44 @@ impl PacedCall<'_> {
         }
     }
 
-    /// `pacing.lock`, held exclusively until dropped. A filesystem that
-    /// cannot lock still paces this call, reported once per call.
-    fn locked(&self) -> Option<File> {
-        let locked = self.gate.scratch.open(PACING_LOCK).and_then(|lock| {
-            flock(&lock, FlockOperation::LockExclusive)
-                .map(|()| lock)
-                .map_err(|errno| {
-                    format!(
+    fn locked_for_a_send(&self) -> Result<Option<File>, WaitTooLong> {
+        self.locked(&|| self.admits(PACING_LOCK_RETRY))
+    }
+
+    /// `pacing.lock`, held exclusively until dropped, polled for while
+    /// `may_wait` allows. A filesystem that cannot lock still paces this
+    /// call, reported once per call.
+    fn locked(
+        &self,
+        may_wait: &dyn Fn() -> bool,
+    ) -> Result<Option<File>, WaitTooLong> {
+        let path = self.gate.scratch.path(PACING_LOCK);
+        let lock = match self.gate.scratch.open(PACING_LOCK) {
+            Ok(lock) => lock,
+            Err(error) => return Ok(self.unlocked(&error)),
+        };
+        loop {
+            match flock(&lock, FlockOperation::NonBlockingLockExclusive) {
+                Ok(()) => return Ok(Some(lock)),
+                Err(Errno::INTR) => {}
+                Err(Errno::WOULDBLOCK) if may_wait() => {
+                    self.gate.clock.sleep(PACING_LOCK_RETRY);
+                }
+                Err(Errno::WOULDBLOCK) => return Err(WaitTooLong),
+                Err(errno) => {
+                    return Ok(self.unlocked(&format!(
                         "could not lock {}: {errno}",
-                        self.gate.scratch.path(PACING_LOCK).display()
-                    )
-                })
-        });
-        locked
-            .map_err(|error| {
-                self.unlocked.once(
-                    self.gate,
-                    &format!("{error}; pacing without the lock"),
-                );
-            })
-            .ok()
+                        path.display()
+                    )))
+                }
+            }
+        }
+    }
+
+    fn unlocked(&self, error: &str) -> Option<File> {
+        self.unlocked
+            .once(self.gate, &format!("{error}; pacing without the lock"));
+        None
     }
 
     /// A file that cannot be read at all counts as no previous request, as

@@ -357,7 +357,9 @@ service serves as many calls at once as it has serving slots, each an
 exclusive file lock, `serving-<i>.lock`; arXiv has one, `serving-0.lock`. A
 call's turn holds its slot from its first request to its last. Its pacing
 state, in `pacing`, is read and written only under the short-lived
-`pacing.lock`, which no call holds while it waits.
+`pacing.lock`, which no call holds while it waits. A call that cannot take
+`pacing.lock` before its budget runs out stops with `waiting`, so a stuck
+holder delays callers but never blocks them past their deadline.
 
 Before each request a call reserves a send time, waits for it outside
 `pacing.lock`, then confirms it against the last request actually sent and

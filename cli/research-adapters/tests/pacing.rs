@@ -6,6 +6,9 @@ use std::cell::Cell;
 use std::cell::RefCell;
 use std::fs::File;
 use std::rc::Rc;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use std::time::Duration;
 use std::time::SystemTime;
 
@@ -113,6 +116,13 @@ impl Harness {
         let lock = self.scratch.open(self.state(StateFile::ServingLock));
         flock(&lock, FlockOperation::NonBlockingLockExclusive)
             .expect("the test holds the lock");
+        lock
+    }
+
+    fn hold_pacing_lock(&self) -> File {
+        let lock = self.scratch.open(self.state(StateFile::PacingLock));
+        flock(&lock, FlockOperation::NonBlockingLockExclusive)
+            .expect("the test holds pacing.lock");
         lock
     }
 
@@ -277,6 +287,52 @@ fn a_wait_the_deadline_cannot_admit_refuses_without_running() {
     assert!(!harness.lock_is_free());
     drop(turn);
     assert!(harness.lock_is_free());
+}
+
+#[test]
+fn a_pacing_lock_held_past_the_deadline_refuses_without_running() {
+    let harness = Harness::new();
+    let _stuck = harness.hold_pacing_lock();
+    let ran = Cell::new(false);
+    let deadline = harness.deadline(secs(31));
+
+    let refused = harness.paced(
+        &mut || {
+            ran.set(true);
+            Attempted { defer_until: None }
+        },
+        &deadline,
+    );
+
+    assert_eq!(refused, Err(WaitTooLong));
+    assert!(!ran.get());
+    assert!(
+        harness.clock.slept().iter().sum::<Duration>() <= secs(1),
+        "waited for the lock past the deadline"
+    );
+}
+
+#[test]
+fn a_finish_the_pacing_lock_withholds_past_the_deadline_is_left_unrecorded() {
+    let harness = Harness::new();
+    let held = RefCell::new(None);
+
+    harness
+        .paced(
+            &mut || {
+                *held.borrow_mut() = Some(harness.hold_pacing_lock());
+                Attempted { defer_until: None }
+            },
+            &harness.deadline(secs(31)),
+        )
+        .expect("the request was sent");
+
+    drop(held);
+    assert!(harness.stored_last_sent_ms().is_some());
+    assert_eq!(
+        harness.scratch.stored_pacing()["last_finish_ms"],
+        serde_json::Value::Null
+    );
 }
 
 #[test]
@@ -767,31 +823,37 @@ fn now_is_read_only_once_the_pacing_lock_is_held() {
     let pool = Pool::of(PUBLIC);
     let elsewhere = pool.elsewhere();
     let pacing_lock = pool.hold(StateFile::PacingLock);
-    let (read_wall, wall_was_read) = std::sync::mpsc::channel();
-    pool.clock.on_next_wall_read(move || {
-        let _ = read_wall.send(());
-    });
-    let caller = {
+    let wall_read = Arc::new(AtomicBool::new(false));
+    let read_while_blocked = Arc::new(AtomicBool::new(false));
+    let other_send = pool.clock.current_wall() + secs(1);
+    {
+        let wall_read = wall_read.clone();
+        pool.clock
+            .on_next_wall_read(move || wall_read.store(true, Ordering::SeqCst));
+    }
+    {
+        let clock = pool.clock.clone();
         let elsewhere = elsewhere.clone();
-        std::thread::spawn(move || {
-            elsewhere.send_once();
-            elsewhere.clock.slept()
-        })
-    };
+        let read_while_blocked = read_while_blocked.clone();
+        pool.clock.on_next_sleep(move || {
+            read_while_blocked
+                .store(wall_read.load(Ordering::SeqCst), Ordering::SeqCst);
+            clock.advance(secs(1));
+            elsewhere.store(&PacingRecord {
+                last_sent: Some(clock.current_wall()),
+                ..PacingRecord::default()
+            });
+            drop(pacing_lock);
+        });
+    }
 
-    let read_while_blocked =
-        wall_was_read.recv_timeout(std::time::Duration::from_millis(200));
-    pool.clock.advance(secs(1));
-    let other_send = pool.clock.current_wall();
-    elsewhere.store(&PacingRecord {
-        last_sent: Some(other_send),
-        ..PacingRecord::default()
-    });
-    drop(pacing_lock);
-    let slept = caller.join().expect("the caller finishes");
+    elsewhere.send_once();
 
-    assert!(read_while_blocked.is_err(), "now was read before the lock");
-    assert_eq!(slept, [ms(210)]);
+    assert!(
+        !read_while_blocked.load(Ordering::SeqCst),
+        "now was read before the lock"
+    );
+    assert_eq!(pool.clock.slept(), [ms(1), ms(209)]);
     assert_eq!(pool.sends(), [ms_since_epoch(other_send + ms(210))]);
 }
 
