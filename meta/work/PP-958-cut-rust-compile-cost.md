@@ -12,7 +12,7 @@ parent: "work-item:PP-953"
 relates_to: ["work-item:PP-954", "work-item:PP-959", "work-item:PP-960"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "performance", "rust"]
-last_updated: "2026-12-06T07:35:55+00:00"
+last_updated: "2026-12-06T22:03:40+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-958"
@@ -97,10 +97,11 @@ dependencies could shorten links and hashing, but that has not been measured.
    - every seamed binary keeps its `test-loopback` feature;
    - the dev build leaves for binaries no task consumes are removed;
    - the visualiser keeps its separate `dev-frontend` build.
-2. Make `build_launcher()` and `build_shim()` run that same cargo command,
-   so after the mise build they are a no-op freshness check, while a bare
-   `uv run pytest` still builds what it needs. The suites that build the
-   shim in pytest take the mise build instead, wherever they carry its edge.
+2. Make `build_launcher()` run that same cargo command, so after the mise
+   build it is a no-op freshness check, while a bare `uv run pytest` still
+   builds what it needs. `build_shim()` keeps its `-p accelerator-verify`
+   selection, whose units the merged build already holds; behind the
+   `build:cli:dev` edge it is a freshness check too.
 3. Drop the visualiser's `--all-features` clippy pass, which the workspace
    clippy pass already covers. Keep the default-feature visualiser pass,
    the only one that lints code compiled out under `dev-frontend`.
@@ -115,18 +116,26 @@ dependencies could shorten links and hashing, but that has not been measured.
       change on the same base commit, when they are compared with
       `measure:compare-builds`, then the total of `Compiling`, `Checking` and
       `Documenting` units is lower in the after record. `--runs 1` is enough,
-      since unit counts do not vary between runs.
+      since unit counts vary between runs only through the tasks suites'
+      in-pytest shim build, by at most the shim's 2 units.
 - [ ] Given the tasks reachable from `default`, when their cargo invocations
       are grouped into compile configurations as defined in Context, then
       there are fewer than at the before commit: 18 at `26acd815`, of which
-      Requirements 1 and 3 remove six.
+      Requirements 1 and 3 remove five, leaving 13. The shim's `-p`
+      selection stays a configuration of its own.
 - [ ] Given the tasks reachable from `default`, then the stable debug
-      `cargo build`s of `cli/` binaries other than the visualiser, in-pytest
-      builds included, all run one command.
-- [ ] Given cold `measure:build --runs 3` records taken with and without the
-      debug-info setting on the same base and host, when they are compared,
-      then the setting is adopted only if it lowers the median cold
-      wall-clock, and both records are kept under `meta/measurements/`.
+      `cargo build`s of `cli/` binaries other than the visualiser and the
+      in-pytest shim, in-pytest launcher builds included, all run one
+      command; the in-pytest shim's selection holds no unit outside that
+      command's.
+- [ ] Given six interleaved cold `cargo build`s of the dev build, three with
+      the debug-info setting and three without, and cold
+      `measure:build --runs 3` records with and without it on the same base
+      and host, when they are compared, then the setting is adopted only if
+      every targeted build with it uses fewer CPU seconds than every
+      targeted build without, and the with record's median wall-clock is no
+      more than 2% above the without record's slowest run. Both records are
+      kept under `meta/measurements/`.
 - [ ] Given `mise run` at the before and after commits on the same base, then
       both exit 0, and every test lane runs at least as many tests after as
       before.
@@ -156,11 +165,11 @@ dependencies could shorten links and hashing, but that has not been measured.
 
 ## Open Questions
 
-- Is losing debugger detail in dependencies acceptable, if the debug-info
-  trial pays off? Panics and backtraces keep file and line for dependency
-  frames, and workspace crates keep full debug info; what is lost is
-  inspecting locals and arguments in a debugger inside non-generic
-  dependency code.
+- Answered: losing debugger detail in dependencies is acceptable if the
+  debug-info trial pays off. Panics and backtraces keep file and line for
+  dependency frames, and workspace crates keep full debug info; what is lost
+  is inspecting locals and arguments in a debugger inside non-generic
+  dependency code. The trial's decision rule decides adoption.
 
 ## Dependencies
 
@@ -214,8 +223,8 @@ dependencies could shorten links and hashing, but that has not been measured.
 - They are at `tests/support/artefacts.py:68-107`.
 - `build_launcher()` already runs the same arguments as `build:cli:dev`.
 - `build_shim()` runs `-p accelerator-verify`, which no mise task matches.
-  - Up to five pytest processes run it in a full run: unit tasks,
-    integration tasks, entrypoint, skill-invocation and hooks.
+  - Suites behind the `build:cli:dev` edge find the shim fresh. The unit
+    and integration tasks suites, which have no edge, still build it.
   - `shim_bin` in `tests/integration/support/installation_fixtures.py` is
     the single switch point.
 - The merged build's selection changes the launcher's build-script chain:
@@ -300,6 +309,10 @@ Revised 2026-12-06 after codebase research
   coverage.
 - A criterion that every in-scope debug build runs one command was added,
   since neither the units nor the configuration count shows contention.
+
+- The shim keeps its `-p accelerator-verify` selection. Its two units are
+  already in the merged build, and the full command would make
+  `test:unit:tasks` compile the whole dev build for a 2-unit binary.
 
 **Corrections and answers:**
 - The second open question is answered: no lane builds a cli binary on its
