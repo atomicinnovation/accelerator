@@ -315,6 +315,15 @@ kbd { border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4p
 .first-uses li { overflow-wrap: anywhere; }
 .first-uses .first-use-says { color: var(--ink-2); }
 .first-uses code.declaration { white-space: pre-wrap; }
+.cases-note { display: grid; gap: 4px; min-width: 0; }
+table.data.cases { font-size: 12px; table-layout: fixed; }
+table.data.cases th, table.data.cases td { padding: 4px 6px; }
+table.data.cases th { text-transform: none; letter-spacing: 0; white-space: normal; }
+table.data.cases .loc { white-space: normal; text-align: left; }
+table.data.cases code, table.data.cases .loc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.code tr.family-skeleton .family-dim { opacity: .55; }
+.code tr.family-skeleton:hover .family-dim { opacity: 1; }
+.code .family-diff { background: var(--accent-soft); border-radius: 2px; }
 .fit, .why, .stop-risk, .check { display: grid; gap: 4px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--panel-2); border-radius: 0 8px 8px 0; }
 .why { border-left-color: var(--none); }
 .stop-figure, .stop-head { grid-column: 1 / -1; }
@@ -3375,6 +3384,7 @@ function unfoldGap(button, from = 0, to = Infinity) {
   const unfolded = document.createElement('tbody');
   unfolded.innerHTML = stillFolded(i, shownFrom) + rows.slice(shownFrom, shownTo).map(r => rowHtml(r, false, r.t ? lineAttrs(path, r) : '')).join('') + stillFolded(shownTo, j);
   gap.replaceWith(...unfolded.children);
+  markFamilies(holder);
 }
 document.addEventListener('click', e => {
   const button = e.target.closest('#file-code [data-unfold], .frame [data-unfold]');
@@ -4269,6 +4279,55 @@ function firstUsesStrip(passage, view) {
   return `<div class="first-uses"><span class="eyebrow">First used here</span><ul>${entries}</ul></div>`;
 }
 ExplorePR.registerPassageExtra({ id: 'first-uses', render: (passage, api, view) => firstUsesStrip(passage, view) });
+
+/* ---------- Families ---------- */
+const breakableName = name => esc(name).replace(/_/g, '_<wbr>');
+const caseLink = (passage, c) => `<button type="button" class="loc" data-open="${esc(passage.file)}" data-line="${c.line}" data-side="new" title="${esc(c.name)}">${breakableName(c.name)}</button>`;
+const caseValueHtml = value => `<td title="${esc(value)}"><code>${esc(value)}</code></td>`;
+function casesNote(passage, view) {
+  if (!passage.cases) return '';
+  const table = view === TOUR_VIEW && passage.familyTable;
+  if (!table) return `<div class="cases-note small">${fmt(passage.cases.length)} cases; what differs from the first is marked</div>`;
+  const head = `<tr><th>Case</th>${table.columns.map(column => `<th title="${esc(column)}"><code>${esc(column)}</code></th>`).join('')}</tr>`;
+  const casesNamed = new Map(passage.cases.map(c => [c.name, c]));
+  const rows = table.rows.map(row => `<tr><td>${caseLink(passage, casesNamed.get(row.name) || passage.cases[0])}</td>${row.values.map(caseValueHtml).join('')}</tr>`).join('');
+  return `<div class="cases-note"><span class="eyebrow">${fmt(passage.cases.length)} cases</span><table class="data cases">${head}${rows}</table></div>`;
+}
+function marked(textNode, from, to, className) {
+  const middle = textNode.splitText(from);
+  middle.splitText(to - from);
+  const mark = document.createElement('span');
+  mark.className = className;
+  middle.replaceWith(mark);
+  mark.appendChild(middle);
+}
+function markCaseLine(cell, differs) {
+  const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT), pieces = [];
+  for (let node = walker.nextNode(), at = 0; node; at += node.data.length, node = walker.nextNode()) pieces.push([node, at]);
+  pieces.forEach(([node, start]) => {
+    const end = start + node.data.length, cuts = [];
+    let at = 0;
+    differs.filter(([, from, to]) => from < end && to > start).map(([, from, to]) => [Math.max(from, start) - start, Math.min(to, end) - start])
+      .forEach(([from, to]) => { if (from > at) cuts.push([at, from, 'family-dim']); cuts.push([from, to, 'family-diff']); at = to; });
+    if (at < node.data.length) cuts.push([at, node.data.length, 'family-dim']);
+    cuts.reverse().forEach(([from, to, className]) => marked(node, from, to, className));
+  });
+}
+function markFamilies(scope) {
+  $$('.segment[data-passage]', scope).forEach(segment => {
+    const passage = PASSAGE[segment.dataset.passage], frame = segment.closest('[data-frame-file]');
+    if (!passage || !passage.cases || !frame) return;
+    passage.cases.slice(1).forEach(c => {
+      for (let n = c.line + 1; n <= c.end; n++) {
+        const tr = $(`tr[data-n="${n}"]`, frame);
+        if (!tr || tr.classList.contains('family-skeleton')) continue;
+        tr.classList.add('family-skeleton');
+        markCaseLine($('td.src', tr), c.differs.filter(([line]) => line === n));
+      }
+    });
+  });
+}
+ExplorePR.registerPassageExtra({ id: 'cases', render: (passage, api, view) => casesNote(passage, view), mount: element => markFamilies(element.closest('[data-frame-file]')) });
 
 /* ---------- Boot ---------- */
 const NO_SYMBOLS = { files: [], declarations: [] };

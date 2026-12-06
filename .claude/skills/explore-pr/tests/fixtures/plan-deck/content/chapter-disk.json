@@ -190,6 +190,19 @@
       "pins": [
         "disk-i1"
       ]
+    },
+    {
+      "id": "disk-t4",
+      "file": "tests/ids.rs",
+      "start": 1,
+      "end": 16,
+      "anchor": "fn record_one_is_synced_once_written(",
+      "anchorLine": 2,
+      "weight": "supporting",
+      "note": "Four records, one sync each: only the record differs.",
+      "pins": [
+        "disk-i1"
+      ]
     }
   ],
   "domain": [

@@ -61,9 +61,10 @@ files and their candidates}.
   place: a decision, abstraction, invariant or risk the chapter or the
   design declares, by its id, or `ac-<n>` for entry `n` of
   `content/criteria.json`. Pin only ids that exist, and never declare one.
-- A family of similar tests, the same check over different cases, is one
-  passage with `family: true`, which the build verifies; its note says
-  what varies across the family.
+- A family of near-identical tests, the same check over different cases, is
+  one passage; its note says what varies across the family. The build finds
+  a close family itself. Declare `family: true` when the cases share their
+  calls but differ in more than literals; the build checks it.
 - Most test passages are `supporting`, a note of at most 20 words saying
   what the tests prove that their names do not; imports and plumbing are
   `routine`; `essential` only where a test is the sole evidence for a high

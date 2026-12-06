@@ -36,6 +36,12 @@
     "summary": "The store's order of calls, against a recorder."
   },
   {
+    "path": "tests/ids.rs",
+    "chapter": "disk",
+    "risk": "low",
+    "summary": "Every record syncs once written, whatever its id."
+  },
+  {
     "path": "src/legacy.rs",
     "chapter": "retire",
     "risk": "skim",

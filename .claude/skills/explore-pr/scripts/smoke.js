@@ -94,6 +94,10 @@
 // helper peeks to its definition beside the note of the passage that owns
 // it, or its declaration and doc comment when that passage is routine; a
 // fixture links to its passage.
+// A family of near-identical tests tables its cases in its margin note; in
+// every case after the first the tokens that differ are marked and the rest
+// dimmed, every row still drawn, and in All files one read of the passage
+// reads every case.
 // Each catalogue in Reference draws one card per item, and a verdict given to a
 // decision there marks it at the passage that first carries it. The design reads as
 // its article: every section drawn, every excerpt's code resolved, the sign-off
@@ -2062,6 +2066,48 @@ const PINS_PROBE = `(async () => {
   return { opensTestsPart, listed, marked, unpinnedFlagged, headed, headings, runs: runs.length, invariant: invariant.id, verdictTravels, testsViewListsUnpinned };
 })()`;
 
+const FAMILIES_PROBE = `(async () => {
+  const settle = (ms = 500) => new Promise(resolve => setTimeout(resolve, ms));
+  const api = window.ExplorePR.api;
+  const families = api.content.chapters.flatMap(chapter => (chapter.passages || []).filter(passage => passage.cases).map(passage => ({ chapter, passage })));
+  if (!families.length) return { skipped: 'no test passage forms a family' };
+  const { chapter, passage } = families.find(each => each.passage.familyTable) || families[0];
+  const lines = c => Array.from({ length: c.end - c.line + 1 }, (_, k) => c.line + k);
+  const [first, ...later] = passage.cases;
+  const result = { passage: passage.id, cases: passage.cases.length };
+  location.hash = 'tour-' + chapter.id; await settle(700);
+  const segment = document.querySelector('#main .segment[data-passage="' + CSS.escape(passage.id) + '"]');
+  const frame = segment && segment.closest('[data-frame-file]');
+  if (!frame) return { ...result, drawn: false };
+  const note = segment.querySelector('[data-extra="cases"]');
+  const table = note && note.querySelector('table.cases');
+  result.tableRows = table ? table.querySelectorAll('tr').length - 1 : 0;
+  result.noted = passage.familyTable ? result.tableRows === passage.cases.length : !!note;
+  const rowAt = n => frame.querySelector('tr[data-n="' + n + '"]');
+  result.everyRowShown = passage.cases.every(c => lines(c).every(rowAt));
+  result.firstUnmarked = lines(first).every(n => rowAt(n) && !rowAt(n).classList.contains('family-skeleton') && !rowAt(n).querySelector('.family-diff'));
+  const textsOf = cell => { const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT), found = []; for (let node = walker.nextNode(); node; node = walker.nextNode()) found.push(node); return found; };
+  result.differencesMarked = later.every(c => c.differs.every(([line]) => {
+    const row = rowAt(line), source = row && row.querySelector('td.src').textContent;
+    const expected = c.differs.filter(([at]) => at === line).map(([, from, to]) => source.slice(from, to)).join('');
+    return !!row && [...row.querySelectorAll('.family-diff')].map(mark => mark.textContent).join('') === expected;
+  }));
+  result.skeletonDimmed = later.every(c => lines(c).slice(1).every(n => {
+    const row = rowAt(n);
+    return !!row && row.classList.contains('family-skeleton') && textsOf(row.querySelector('td.src')).every(node => !node.data.trim() || node.parentElement.closest('.family-diff, .family-dim'));
+  }));
+  const target = 'passage:' + passage.id;
+  api.openFile(passage.file, first.line, 'new'); await settle(700);
+  const read = document.querySelector('#file-code .ctl[data-ctl="' + CSS.escape(target) + '"] button[data-v="ok"]');
+  if (read) { read.click(); await settle(); }
+  const changedRow = n => document.querySelector('#file-code tr[data-n="' + n + '"][data-lk]');
+  result.oneReadClaimsEveryCase = !!read && passage.cases.every(c => lines(c).every(n => !changedRow(n) || changedRow(n).classList.contains('read')));
+  result.notedInFiles = !!document.querySelector('#file-code .segment[data-passage="' + CSS.escape(passage.id) + '"] [data-extra="cases"] .cases-note');
+  result.markedInFiles = later.every(c => c.differs.every(([line]) => !!document.querySelector('#file-code tr[data-n="' + line + '"] .family-diff')));
+  api.store.put(target, 'passage', { status: '' }, {});
+  return result;
+})()`;
+
 const FIRST_USES_PROBE = `(async () => {
   const settle = (ms = 400) => new Promise(resolve => setTimeout(resolve, ms));
   const api = window.ExplorePR.api;
@@ -2293,6 +2339,7 @@ async function main() {
     report.context = await cdp.evaluate(CONTEXT_PROBE);
     report.pins = await cdp.evaluate(PINS_PROBE);
     report.firstUses = await cdp.evaluate(FIRST_USES_PROBE);
+    report.families = await cdp.evaluate(FAMILIES_PROBE);
     const seed = await cdp.evaluate(STOP_RECORD_SEED);
     if (seed.skipped) report.passages = seed;
     else {
@@ -2436,7 +2483,9 @@ async function main() {
   const firstUses = report.firstUses || {};
   const firstUsesHold = !!firstUses.skipped || (['listed', 'onlyAtFirstUse'].every(check => firstUses[check] === true) && firstUses.strips > 0
     && ['explained', 'linksItsOwner', 'helperPeeks', 'routineShowsDeclaration', 'fixtureLinksItsPassage'].every(check => firstUses[check] !== false));
-  report.ok = firstUsesHold && pinsHold && contextHolds && symbolsHold && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  const families = report.families || {};
+  const familiesHold = !!families.skipped || ['noted', 'everyRowShown', 'firstUnmarked', 'differencesMarked', 'skeletonDimmed', 'oneReadClaimsEveryCase', 'notedInFiles', 'markedInFiles'].every(check => families[check] === true);
+  report.ok = familiesHold && firstUsesHold && pinsHold && contextHolds && symbolsHold && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;

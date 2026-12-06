@@ -332,5 +332,36 @@
         ]
       }
     ]
+  },
+  "tests/ids.rs": {
+    "status": "added",
+    "add": 16,
+    "del": 0,
+    "binary": false,
+    "full": true,
+    "hunks": [
+      {
+        "o": 0,
+        "n": 1,
+        "l": [
+          "+#[test]",
+          "+fn record_one_is_synced_once_written() {",
+          "+    assert_eq!(synced(&Record::new(1, \"one\")), [\"write\", \"sync\"]);",
+          "+}",
+          "+#[test]",
+          "+fn record_seven_is_synced_once_written() {",
+          "+    assert_eq!(synced(&Record::new(7, \"seven\")), [\"write\", \"sync\"]);",
+          "+}",
+          "+#[test]",
+          "+fn record_forty_two_is_synced_once_written() {",
+          "+    assert_eq!(synced(&Record::new(42, \"answer\")), [\"write\", \"sync\"]);",
+          "+}",
+          "+#[test]",
+          "+fn record_nine_hundred_is_synced_once_written() {",
+          "+    assert_eq!(synced(&Record::new(900, \"many\")), [\"write\", \"sync\"]);",
+          "+}"
+        ]
+      }
+    ]
   }
 }

@@ -236,10 +236,30 @@ such a passage needs no `pins`. Give a block of shared helpers a supporting
 note, written for the reader at the helper's first use: what it sets up or
 asserts, not how.
 
+**Families.** A test passage whose tests are near-identical cases is one
+family, read as one passage under one `passage:<id>` verdict. The build
+aligns every case after the first against the first, token by token, and
+**detects** a family when each case is at least 0.7 alike to the first. A
+pass may **declare** a looser family with `family: true`; the build
+verifies it at a share of at least 0.6 of the first case's calls, and warns
+on a declared family with a case below that, with fewer than two tests or on
+a passage that is not a test passage. On a family it emits `familyKind`
+(`detected` or `declared`), `cases`, `[{ name, line, end, likeness,
+differs }]` with `differs` the `[line, from, to]` head-line spans where a
+case differs from the first, and `familyTable`, `{ columns, rows: [{ name,
+values }] }`: a column per place a case differs, whether a token is
+replaced, added or dropped, headed by the first case's line there with each
+difference elided, and "—" where a case has nothing there. Above six columns
+there is no table. In every case after the first the page marks the tokens
+that differ and dims the rest, and the margin note carries the table; no
+line is hidden.
+
 **Candidates.** `scripts/passages.py {workspace}` writes
 `data/passage-candidates.json`: for each chapter `files*.json` assigns files
 to (`""` for files it assigns to none), read candidates over its changed
-lines, each `{ file, side, start, end, anchor, anchorLine?, lines, test }`,
+lines, each `{ file, side, start, end, anchor, anchorLine?, lines, test,
+family? }`, with `family: "detected"` on a test candidate whose tests form
+one,
 and the `regions` the build could confirm, each `{ claim, spans, covers,
 toRead, problems }` with line counts. Changes at most eight unchanged lines
 apart are one candidate (`--gap N` changes it), an isolated removal is an
@@ -851,7 +871,8 @@ with no `reads`. Leave out `time`: the page works it out.
     "id": "claims-p9", "file": "tests/claims.rs", "start": 40, "end": 118,
     "anchor": "fn a_stale_claim_is_retaken(", "weight": "supporting",
     "note": "Six cases; only the age differs.",
-    "pins": ["claims-i1", "ac-4"]             // what the test holds in place; needed on a test passage
+    "pins": ["claims-i1", "ac-4"],            // what the test holds in place; needed on a test passage
+    "family": true                            // optional: declares a looser family of cases; the build verifies it
   }],
   "tests": [{ "file": "path", "name": "test_fn", "line": 123, "proves": "≤ 20 words" }],
   "findingChecks": [{                         // every prior finding in this chapter's area
