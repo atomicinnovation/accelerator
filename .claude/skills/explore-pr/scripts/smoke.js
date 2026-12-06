@@ -1608,7 +1608,7 @@ const PACE_PROBE = `(async () => {
     return Array.from({ length: last - first + 1 }, (_, i) => side + ':' + (first + i));
   });
   const passageClaims = coverage.readingClaimsIn(api.content)
-    .filter(c => c.by.target.startsWith('passage:') && fileOf[c.path] && api.diff[c.path])
+    .filter(c => c.by.target.startsWith('passage:') && !c.by.confirms && fileOf[c.path] && api.diff[c.path])
     .map(c => ({ ...c, lines: linesOf(c) }))
     .filter(c => c.lines.length > 0 && c.lines.length < 400);
   const overlaps = (a, b) => a.path === b.path && a.lines.some(line => b.lines.includes(line));
