@@ -117,10 +117,11 @@
 // confirmed in bulk, the time left agrees with the attention map and the Files
 // meter, and Your notes copies the records as JSON. A verdict given while the
 // Overview is shown recounts Where you are and the chapter's sign-off. What is
-// opened, a file, a peek or a passage held in view, is recorded, kept in local
-// storage when the page is opened as a file and written to the store's
-// activity collection only for its owner, and a refused activity write stops
-// recording without touching the banner or review saving.
+// opened, a file, a peek, a passage held in view or a question composer, is
+// recorded, kept in local storage when the page is opened as a file and
+// written to the store's activity collection only for its owner, and a
+// refused activity write stops recording without touching the banner or
+// review saving.
 // In All files a moved block's unchanged rows are drawn as moved, its first
 // row links to where it came from, and the rows it left read as moved away.
 // On a partial deck the rail and the tour list each pending chapter as being
@@ -134,8 +135,9 @@
 // sent once, after a reload, to a store that accepts it.
 // A question asked under a passage shows there at once and is written to the
 // owner's asks collection, never to reviews, or kept in local storage and
-// listed in Your notes; markup in it shows as text. Keep in the deck marks a
-// seeded answer's question kept, and every decision and finding card offers Ask.
+// listed in Your notes and in its records copy; markup in it shows as text.
+// Keep in the deck marks a seeded answer's question kept, and every decision
+// and finding card offers Ask.
 // A view with figures is captured at full height, in tiles 5,000 px tall when it
 // is taller (`design-1.png`, `design-2.png`, …). A DevTools call that gets no
 // reply within two minutes fails the check instead of hanging it.
@@ -1681,9 +1683,12 @@ const ASK_PROBE = `(async () => {
     const section = document.querySelector('#questions-for-claude');
     const inNotes = !!section && !section.hidden && section.textContent.includes(markup) && !section.querySelector('img')
       && document.querySelector('#notes-md').value.includes('## Questions for Claude');
+    let copiedAsks = [];
+    try { copiedAsks = JSON.parse(document.querySelector('#records-json').value).asks || []; } catch (e) { copiedAsks = []; }
+    const inRecords = copiedAsks.some(entry => entry.data && entry.data.target === passage && entry.data.question === markup);
     const inLocal = await cardsOfferAsk();
     return {
-      passage, asked, dbWritten, neverReviews, shownAtOnce, keepSet, storedLocally, shownAsText, inNotes,
+      passage, asked, dbWritten, neverReviews, shownAtOnce, keepSet, storedLocally, shownAsText, inNotes, inRecords,
       decisionOffersAsk: [inDb.decision, inLocal.decision].includes(false) ? false : inDb.decision && inLocal.decision,
       findingOffersAsk: [inDb.finding, inLocal.finding].includes(false) ? false : inDb.finding && inLocal.finding,
     };
@@ -1756,12 +1761,21 @@ const ACTIVITY_PROBE = `(async () => {
         await pastTheMinimum();
       }
     }
+    let composed = null;
+    const askOpen = passage && document.querySelector('#main [data-ask-thread="' + CSS.escape(passage) + '"] [data-ask-open]:not([hidden])');
+    if (askOpen && explorer.asks.canAsk) {
+      askOpen.click();
+      composed = 'ask:' + passage;
+      await pastTheMinimum();
+      askOpen.closest('[data-ask-thread]').querySelector('[data-ask-cancel]').click();
+    }
     await leave();
     const ownerWritten = itemsWritten(owned).length > 0;
     const onlyActivity = !owned.writes.reviews;
     const fileNoted = !!row && itemsWritten(owned).includes('file:' + row.dataset.file);
     const peekNoted = peeked === null ? null : itemsWritten(owned).includes(peeked);
     const passageNoted = passage === null ? null : itemsWritten(owned).includes(passage);
+    const askNoted = composed === null ? null : itemsWritten(owned).includes(composed);
 
     const viewed = fakeDb();
     await activity.start(viewed, person(false));
@@ -1788,7 +1802,7 @@ const ACTIVITY_PROBE = `(async () => {
     const reviewsStillSave = (refusing.writes.reviews || []).some(write => write.body.target === 'notes:probe-activity');
     Object.assign(store, before);
     store.docs.delete('notes:probe-activity'); store.pending.delete('notes:probe-activity');
-    return { standalone, keptLocally, ownerWritten, onlyActivity, fileNoted, peekNoted, passageNoted, viewerWritesNothing, refusalStops, bannerUnchanged, reviewsStillSave };
+    return { standalone, keptLocally, ownerWritten, onlyActivity, fileNoted, peekNoted, passageNoted, askNoted, viewerWritesNothing, refusalStops, bannerUnchanged, reviewsStillSave };
   } finally {
     await activity.start(null, null);
     await go('overview');
@@ -2854,7 +2868,7 @@ async function main() {
   const saving = report.saving || {};
   const savingHolds = ['stillWritable', 'refusalAnnounced', 'laterWritesSaved', 'waitingAnnounced', 'retriedUntilSaved', 'waitingCleared', 'longIdFits'].every(check => saving[check] === true);
   const activity = report.activity || {};
-  const activityHolds = ['standalone', 'keptLocally', 'ownerWritten', 'onlyActivity', 'fileNoted', 'viewerWritesNothing', 'refusalStops', 'bannerUnchanged', 'reviewsStillSave'].every(check => activity[check] === true) && activity.peekNoted !== false && activity.passageNoted !== false;
+  const activityHolds = ['standalone', 'keptLocally', 'ownerWritten', 'onlyActivity', 'fileNoted', 'viewerWritesNothing', 'refusalStops', 'bannerUnchanged', 'reviewsStillSave'].every(check => activity[check] === true) && activity.peekNoted !== false && activity.passageNoted !== false && activity.askNoted !== false;
   const map = report.map || {};
   const mapHolds = !!map.skipped || !!(map.readTileShown && map.readRowShown && map.hoursFall !== false && map.partTileShown);
   const pace = report.pace || {};
@@ -2863,7 +2877,7 @@ async function main() {
   const pathTimesHold = pathTimes.everyPathTimed !== false && (!!pathTimes.skipped || !!pathTimes.shortened);
   const pendingShown = report.pending || {};
   const ask = report.ask || {};
-  const askHolds = !!ask.skipped || (['asked', 'dbWritten', 'neverReviews', 'shownAtOnce', 'storedLocally', 'shownAsText', 'inNotes'].every(check => ask[check] === true)
+  const askHolds = !!ask.skipped || (['asked', 'dbWritten', 'neverReviews', 'shownAtOnce', 'storedLocally', 'shownAsText', 'inNotes', 'inRecords'].every(check => ask[check] === true)
     && ask.keepSet !== false && ask.decisionOffersAsk !== false && ask.findingOffersAsk !== false);
   const pendingHolds = !!pendingShown.skipped || ['unrailed', 'untoured', 'placeholderless', 'unnamedInOverview', 'unsaid'].every(list => (pendingShown[list] || ['not checked']).length === 0);
   const reload = report.reload || {};

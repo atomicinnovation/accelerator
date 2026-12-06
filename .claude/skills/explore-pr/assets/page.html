@@ -947,6 +947,8 @@ const Asks = {
     });
   },
   openComposer(thread) {
+    closePeek();
+    Activity.opened({ route: openedHere().route, item: 'ask:' + thread.dataset.askThread });
     $('[data-ask-composer]', thread).hidden = false;
     $('[data-ask-open]', thread).hidden = true;
     $('[data-ask-draft]', thread).focus();
@@ -4517,6 +4519,7 @@ let exportedActivity = [];
 const recordsJson = () => JSON.stringify({
   reviews: [...Store.docs.values()].map(data => ({ id: Saving.idFor(data.target), data })),
   activity: exportedActivity,
+  asks: Asks.all().map(ask => ({ id: Saving.idFor(ask.id), data: ask })),
 }, null, 1);
 function refreshNotes() {
   const entries = noteEntries();
