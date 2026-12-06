@@ -1774,33 +1774,50 @@ def with_pinned_in(chapters: list[dict], design: dict, acs: list) -> None:
             criterion["pinnedIn"] = pinning.get(f"ac-{criterion['n']}", [])
 
 
-def tests_declared(index: dict) -> dict[tuple[str, str], list[dict]]:
+TEST_KINDS = frozenset({"test"})
+NOT_HELPER_KINDS = frozenset({"test", "impl", "module"})
+
+
+def declared_of(
+    index: dict, kinds: Callable[[str], bool]
+) -> dict[tuple[str, str], list[dict]]:
     declared = defaultdict(list)
     for number, side, line, _, kind, name, _ in index["declarations"]:
-        if kind == "test":
+        if kinds(kind):
             declared[index["files"][number], side].append(
                 {"name": name, "line": line}
             )
     return declared
 
 
-def tests_held(passage: dict, declared: dict) -> list[dict]:
+def held_in(passage: dict, declared: dict) -> list[dict]:
     place = passage.get("file"), passage.get("side") or "new"
     return [
-        test
-        for test in declared.get(place, [])
-        if passage["start"] <= test["line"] <= passage["end"]
+        each
+        for each in declared.get(place, [])
+        if passage["start"] <= each["line"] <= passage["end"]
     ]
 
 
+def language_name(path: str) -> str | None:
+    language = symbols.language_of(path)
+    return language.name if language else None
+
+
 def with_tests_held(chapters: list[dict], index: dict) -> None:
-    declared = tests_declared(index)
+    tests = declared_of(index, lambda kind: kind in TEST_KINDS)
+    helpers = declared_of(index, lambda kind: kind not in NOT_HELPER_KINDS)
+    testing_languages = {language_name(path) for path, _ in tests}
     for chapter in chapters:
         for passage in chapter["passages"]:
             if passage["part"] != TESTS_PART or is_bulk(passage):
                 continue
-            if held := tests_held(passage, declared):
+            if held := held_in(passage, tests):
                 passage["testsHeld"] = held
+            elif language_name(passage["file"]) not in testing_languages:
+                continue
+            elif held := held_in(passage, helpers):
+                passage["helpersHeld"] = held
 
 
 def pending_chapters(manifest: dict) -> set[str]:
@@ -1988,7 +2005,8 @@ def test_part_warnings(chapter: dict, pinnable: set[str]) -> list[str]:
         if passage["part"] != TESTS_PART:
             continue
         name, pins = f"passage {passage['id']}", passage.get("pins", [])
-        if not pins and passage.get("weight") not in (ROUTINE, BULK):
+        needs_pins = passage.get("weight") not in (ROUTINE, BULK)
+        if not pins and needs_pins and not passage.get("helpersHeld"):
             warnings.append(
                 f"{name}: a test passage pins nothing; name in pins what it "
                 "holds in place"

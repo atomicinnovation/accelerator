@@ -305,6 +305,10 @@ def example():
     return json.loads(EXAMPLE.read_text())
 
 
+def is_in_tests(passage):
+    return passage.get("file", "").startswith("tests/")
+
+
 def fixture_deck_with_the_example(root):
     shutil.copytree(PLAN_DECK, root)
     chapter = example()
@@ -324,7 +328,13 @@ def fixture_deck_with_the_example(root):
             )
         ]
         if path == replaced:
-            chapter["passages"][:0] = unnamed
+            first_test = next(
+                k for k, p in enumerate(chapter["passages"]) if is_in_tests(p)
+            )
+            chapter["passages"][first_test:first_test] = [
+                p for p in unnamed if is_in_tests(p)
+            ]
+            chapter["passages"][:0] = [p for p in unnamed if not is_in_tests(p)]
         else:
             other["passages"] = unnamed
             path.write_text(json.dumps(other))

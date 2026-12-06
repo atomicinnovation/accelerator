@@ -146,7 +146,8 @@
         "part": {"readOnly": true, "description": "Emitted: production or tests."},
         "covers": {"readOnly": true, "description": "Emitted on bulk: what the claim confirms."},
         "toRead": {"readOnly": true, "description": "Emitted on bulk: owns less covers."},
-        "testsHeld": {"readOnly": true, "description": "Emitted on a test passage: the tests declared in its span."}
+        "testsHeld": {"readOnly": true, "description": "Emitted on a test passage: the tests declared in its span."},
+        "helpersHeld": {"readOnly": true, "description": "Emitted on a test passage that holds no test: the helpers declared in its span. Such a passage needs no pins."}
       },
       "oneOf": [
         {"$ref": "#/$defs/essential"},

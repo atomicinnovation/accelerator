@@ -664,3 +664,34 @@ def test_a_test_passage_holds_the_tests_declared_in_its_span(tmp_path, script):
         [{"name": "a_store_journals_once", "line": 2}],
         [{"name": "a_store_never_journals_twice", "line": 6}],
     ]
+
+
+def test_a_test_passage_holds_the_helpers_declared_in_its_span(
+    tmp_path, script
+):
+    diff = {"src/a.rs": added(*SOURCE), "tests/store.rs": added(*MARKED_TESTS)}
+    tests = dict(a_test_passage(pins=["d-port"]), end=8)
+    helpers = dict(a_test_passage("c-t2"), start=9, end=9)
+
+    model, _ = assemble(
+        tmp_path, script, diff, [chapter(passages=[ESSENTIAL, tests, helpers])]
+    )
+
+    passages = model["chapters"][0]["passages"]
+    assert [p.get("helpersHeld") for p in passages] == [
+        None,
+        None,
+        [{"name": "a_helper", "line": 9}],
+    ]
+
+
+def test_a_passage_of_helpers_alone_needs_no_pins(tmp_path, script):
+    diff = {"src/a.rs": added(*SOURCE), "tests/store.rs": added(*MARKED_TESTS)}
+    tests = dict(a_test_passage(pins=["d-port"]), end=8)
+    helpers = dict(a_test_passage("c-t2"), start=9, end=9)
+
+    _, warnings = weighed(
+        tmp_path, script, ESSENTIAL, tests, helpers, diff=diff
+    )
+
+    assert [w for w in warnings if "pins nothing" in w] == []
