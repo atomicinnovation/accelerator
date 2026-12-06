@@ -999,10 +999,11 @@ ExplorePR.registerFrameExtra({ id: 'definitions', render: definitionsList });
 - [x] Every command under "Verification commands" passes. (With `uv run
   ruff`; `mise run check` and `test:unit:tasks` passed; the bare `mise run`
   is the coordinator's.)
-- [ ] The smoke check against the fixture deck reports `"ok": true` with
+- [x] The smoke check against the fixture deck reports `"ok": true` with
   `context` holding, both in the tour and, once plan 3's phase 4 has
   landed, in All files. (The tour holds on the fixture deck and the #258
-  copy. All files: verify after plan 3 phase 4.)
+  copy. All files holds on both since the integration onto plan 3's
+  PR #285: `context.files`.)
 
 #### Manual verification
 
@@ -1125,6 +1126,44 @@ this lane followed it. It was resolved commit by commit, oldest first.
   work" makes the probe hold the tallest segment. With that change
   applied, the fixture deck reports `"ok": true`. The same commit lets
   `pace` hold on #258, where it skips until then.
+
+### Integration onto plan 3's reading plan
+
+This lane moved from plan 3's phase 3 onto `explore-pr-reading-plan`
+(plan 3's PR #285, phases 4–6) and was resolved commit by commit, oldest
+first.
+
+- **What conflicted.**
+  - `build.py`: the symbol index's budget follows plan 3's "Bulk
+    regions" section.
+  - `page.html`: `frameSegments(frame, view)` takes plan 3's legs
+    (`legsIn(frame)`) and, in All files, its `shown` rows, and
+    `frameSegmentsHtml` draws from it. The mark-run rule leaves out rows
+    anywhere in `.reading`, so the tour draws no "Mark N lines below
+    read" in segments or interludes, and All files keeps it everywhere.
+  - Fixture deck: plan 3's `disk-p7` reads the plan's review, so this
+    plan's mid-function passage in `src/record.rs` is now `disk-p8`. The
+    deck builds with 0 warnings and plan 3's one note; every changed line
+    has one passage, and nothing reaches across.
+  - `smoke.js`: `report.ok` holds both sides' probes. `page.md` and
+    `test_documents.py` keep both sides' sentences and tests.
+- **Reconciled, test-first.** `CONTEXT_PROBE` gains `files`: in All
+  files it opens an enclosing block, unfolds and refolds the whole file,
+  peeks from "Names used here" and from the code, and checks no offer is
+  drawn over a block already shown. "Fold to passages" redrew an All
+  files frame as the tour's; it now redraws the file's frame. Passage
+  and frame extras get the view as a third `render` argument, so the
+  offer and "Whole file" read the folds of the view that draws them.
+- **Checks.** The skill suites (642 pytest, 454 node) and both ruff
+  checks pass, and so does `mise run check`, `deny:check` included. The
+  fixture deck and a #258 copy given path `reads` build with 0
+  warnings, and smoke reports `"ok": true` on both, with `symbols`,
+  `context` (tour and All files), `frames`, `filesPlan`, `regions`
+  (fixture), `placement`, `activity` and the readiness gates holding; on
+  #258, `pace`, `pathTimes` and `overview` hold too.
+- **Seen, not changed.** A bulk passage's leg can draw an "Open
+  enclosing" offer, but its mount reads the whole passage, which has no
+  `file`, so the click would open nothing. No deck has such a leg.
 
 ---
 
