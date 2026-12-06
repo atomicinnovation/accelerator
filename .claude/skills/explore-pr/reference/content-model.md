@@ -747,7 +747,8 @@ tried in order; the `fallback` layer takes what nothing else matches. The
   }],
   "figures": [ /* the architecture, chosen by the guide; a before/after compare */ ],
   "abstractions": [ /* system-level ones no single chapter owns; same shape as a chapter's, with "carriedBy" */ ],
-  "decisions": [ /* cross-cutting decisions; same shape as a chapter's, with "chapter" if one owns it and "carriedBy" */ ],
+  "decisions": [ /* cross-cutting decisions; same shape as a chapter's, with "chapter" if one owns it, "carriedBy",
+                    and "replaces": ["d-old"] for the decisions it merges */ ],
   "principles": [{                              // the existing architecture's rules, from CLAUDE.md, ADRs and the code
     "principle": "Ports and adapters: core logic reaches I/O only through ports",
     "verdict": "holds|strained|broken",
@@ -776,6 +777,13 @@ catalogue; say what matters about them in the article.
 `examples/design-article.json` is a real article at the standard expected,
 from the design pass for PR 250: eight sections in the recommended arc,
 four figures, two short excerpts and an aside in most sections.
+
+Declare each decision once, in `design.json` or in the chapter that owns
+it. One declared in both is a warning that names both places. When two
+decisions turn out to be one, keep one and list the others' ids in its
+`replaces`. A verdict given to a replaced decision then carries over once,
+with its note and head, and an address of the replaced decision opens the
+one that replaced it. A replaced id that is still declared is a warning.
 
 ## `readiness.json`
 
@@ -1256,6 +1264,28 @@ aside and named in a banner, and the others carry on saving. Only a refusal of
 permission makes the page read-only.
 Opened as a file, they live in the browser's local storage under
 `explore-pr:<repo>#<number>`.
+
+**Revised since your verdict.** The build gives every decision a `digest` of
+its `decision`, `alternatives`, `rationale`, `consequences`, `assessment` and
+`logCheck`, and a verdict on it records that digest as `seen`. When a later
+build changes any of those fields, the control reads *Revised since your
+verdict* until the verdict is given again. Pressing the same verdict then
+gives it again, rather than taking it back. A note alone keeps the `seen` of
+the verdict it sits beside.
+
+**Across a republish or a reload.** The reviewer keeps their place and their
+unsent changes, in the tab's session storage:
+
+- `…:place` holds the view and scroll they left. A reload returns to it, and
+  a page that arrives with no address returns to the last view they had.
+  One opened at an address lands there instead.
+- `…:unsent`, hosted only, holds each change the store has not taken yet,
+  set-aside ones included. After a reload each is sent again, once, unless
+  the store already holds that target as late or later.
+
+`…:seen`, in local storage, holds the chapters, decisions and findings of
+the last load. A banner names whatever arrived since, until it is dismissed;
+a first visit names nothing.
 
 **Activity.** Hosted, the page records for its owner alone what is opened
 and for how long, in the `activity` collection: one document per visit
