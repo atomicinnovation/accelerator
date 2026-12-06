@@ -767,22 +767,22 @@ pub fn research::sources::classify::Response::eq(&self, other: &research::source
 impl core::fmt::Debug for research::sources::classify::Response
 pub fn research::sources::classify::Response::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::sources::classify::Response
-pub enum research::sources::classify::Verdict
+pub enum research::sources::classify::Verdict<F>
 pub research::sources::classify::Verdict::Deliver(alloc::vec::Vec<u8>)
 pub research::sources::classify::Verdict::Empty
-pub research::sources::classify::Verdict::Fail(research::sources::classify::FetchError)
+pub research::sources::classify::Verdict::Fail(F)
 pub research::sources::classify::Verdict::Retry
 pub research::sources::classify::Verdict::Retry::reason: research::sources::classify::Reason
 pub research::sources::classify::Verdict::Retry::retry_after: core::option::Option<core::time::Duration>
 pub research::sources::classify::Verdict::Unavailable(research::sources::classify::Reason)
-impl core::clone::Clone for research::sources::classify::Verdict
-pub fn research::sources::classify::Verdict::clone(&self) -> research::sources::classify::Verdict
-impl core::cmp::Eq for research::sources::classify::Verdict
-impl core::cmp::PartialEq for research::sources::classify::Verdict
-pub fn research::sources::classify::Verdict::eq(&self, other: &research::sources::classify::Verdict) -> bool
-impl core::fmt::Debug for research::sources::classify::Verdict
-pub fn research::sources::classify::Verdict::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for research::sources::classify::Verdict
+impl<F: core::clone::Clone> core::clone::Clone for research::sources::classify::Verdict<F>
+pub fn research::sources::classify::Verdict<F>::clone(&self) -> research::sources::classify::Verdict<F>
+impl<F: core::cmp::Eq> core::cmp::Eq for research::sources::classify::Verdict<F>
+impl<F: core::cmp::PartialEq> core::cmp::PartialEq for research::sources::classify::Verdict<F>
+pub fn research::sources::classify::Verdict<F>::eq(&self, other: &research::sources::classify::Verdict<F>) -> bool
+impl<F: core::fmt::Debug> core::fmt::Debug for research::sources::classify::Verdict<F>
+pub fn research::sources::classify::Verdict<F>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<F> core::marker::StructuralPartialEq for research::sources::classify::Verdict<F>
 pub struct research::sources::classify::Received
 pub research::sources::classify::Received::body: alloc::vec::Vec<u8>
 pub research::sources::classify::Received::rate_limit_credits_required: core::option::Option<u64>
@@ -802,7 +802,7 @@ impl core::fmt::Debug for research::sources::classify::Received
 pub fn research::sources::classify::Received::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::sources::classify::Received
 pub fn research::sources::classify::arxiv(response: research::sources::classify::Response) -> research::sources::classify::Verdict
-pub fn research::sources::classify::crossref(response: research::sources::classify::Response) -> research::sources::classify::Verdict
+pub fn research::sources::classify::crossref(response: research::sources::classify::Response) -> research::sources::classify::Verdict<core::convert::Infallible>
 pub fn research::sources::classify::openalex(response: research::sources::classify::Response, verb: research::sources::request::Verb, key: core::option::Option<&research::sources::request::KeySource>) -> research::sources::classify::Verdict
 pub mod research::sources::crossref
 pub struct research::sources::crossref::ContactAddress(_)
@@ -1283,8 +1283,6 @@ impl core::cmp::PartialEq for research::sources::queue::Binding
 pub fn research::sources::queue::Binding::eq(&self, other: &research::sources::queue::Binding) -> bool
 impl core::fmt::Debug for research::sources::queue::Binding
 pub fn research::sources::queue::Binding::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::fmt::Display for research::sources::queue::Binding
-pub fn research::sources::queue::Binding::fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::sources::queue::Binding
 pub enum research::sources::queue::Joining<'q>
 pub research::sources::queue::Joining::OverCap
@@ -1337,8 +1335,6 @@ impl core::cmp::PartialEq for research::sources::queue::Provenance
 pub fn research::sources::queue::Provenance::eq(&self, other: &research::sources::queue::Provenance) -> bool
 impl core::fmt::Debug for research::sources::queue::Provenance
 pub fn research::sources::queue::Provenance::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::fmt::Display for research::sources::queue::Provenance
-pub fn research::sources::queue::Provenance::fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for research::sources::queue::Provenance
 impl core::marker::StructuralPartialEq for research::sources::queue::Provenance
 pub enum research::sources::queue::TicketRejection
@@ -1428,19 +1424,6 @@ pub fn research::sources::queue::Queue::eq(&self, other: &research::sources::que
 impl core::fmt::Debug for research::sources::queue::Queue
 pub fn research::sources::queue::Queue::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::sources::queue::Queue
-pub struct research::sources::queue::RejectedTicket
-pub research::sources::queue::RejectedTicket::presented_to: research::sources::request::Family
-pub research::sources::queue::RejectedTicket::rejection: research::sources::queue::TicketRejection
-impl core::clone::Clone for research::sources::queue::RejectedTicket
-pub fn research::sources::queue::RejectedTicket::clone(&self) -> research::sources::queue::RejectedTicket
-impl core::cmp::Eq for research::sources::queue::RejectedTicket
-impl core::cmp::PartialEq for research::sources::queue::RejectedTicket
-pub fn research::sources::queue::RejectedTicket::eq(&self, other: &research::sources::queue::RejectedTicket) -> bool
-impl core::fmt::Debug for research::sources::queue::RejectedTicket
-pub fn research::sources::queue::RejectedTicket::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::fmt::Display for research::sources::queue::RejectedTicket
-pub fn research::sources::queue::RejectedTicket::fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for research::sources::queue::RejectedTicket
 pub struct research::sources::queue::Standing
 pub research::sources::queue::Standing::binding: research::sources::queue::Binding
 pub research::sources::queue::Standing::issued_at: std::time::SystemTime

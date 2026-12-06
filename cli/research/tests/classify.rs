@@ -29,7 +29,7 @@ fn keyed() -> KeySource {
     KeySource::new("ACCELERATOR_OPENALEX_API_KEY")
 }
 
-const fn retry(reason: Reason) -> Verdict {
+const fn retry<F>(reason: Reason) -> Verdict<F> {
     Verdict::Retry {
         reason,
         retry_after: None,

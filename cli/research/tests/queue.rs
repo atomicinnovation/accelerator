@@ -19,7 +19,6 @@ use research::sources::queue::Presence;
 use research::sources::queue::Presentation;
 use research::sources::queue::Provenance;
 use research::sources::queue::Queue;
-use research::sources::queue::RejectedTicket;
 use research::sources::queue::Standing;
 use research::sources::queue::Ticket;
 use research::sources::queue::TicketRejection;
@@ -297,14 +296,6 @@ fn a_doi_binding_and_an_arxiv_binding_differ_only_by_verb() {
     assert_eq!(
         doi_metadata("10.1145/371920.372066").differing(&graphs()),
         [Argument::Verb]
-    );
-}
-
-#[test]
-fn a_doi_binding_names_its_call_by_its_canonical_doi() {
-    assert_eq!(
-        doi_metadata("10.48550/arXiv.1706.03762").to_string(),
-        "metadata 10.48550/arxiv.1706.03762"
     );
 }
 
@@ -858,95 +849,6 @@ fn a_ticket_known_to_no_queue_joins_beside_foreign_ones() {
         queue_with_foreign(Vec::new(), vec![issued_elsewhere("7-cccccc")]);
 
     assert_eq!(present(&queue, "8-dddddd", &graphs()), Presentation::Join);
-}
-
-fn line(presented_to: Family, rejection: TicketRejection) -> String {
-    RejectedTicket {
-        presented_to,
-        rejection,
-    }
-    .to_string()
-}
-
-#[test]
-fn a_mismatch_names_the_call_the_ticket_was_issued_for() {
-    assert_eq!(
-        line(
-            Family::Arxiv,
-            TicketRejection::Mismatch {
-                ticket: ticket("3-aaaaaa"),
-                issued: search("attention heads", "5"),
-                differing: vec![Argument::Query, Argument::Limit],
-            }
-        ),
-        "E_ARXIV_TICKET_MISMATCH: ticket 3-aaaaaa was issued for search \
-         'attention heads' --limit 5 (differing: query, --limit); re-present \
-         it with that call, or drop --ticket"
-    );
-    assert_eq!(
-        line(
-            Family::Arxiv,
-            TicketRejection::Mismatch {
-                ticket: ticket("3-aaaaaa"),
-                issued: lookup("2608.21129"),
-                differing: vec![Argument::Verb],
-            }
-        ),
-        "E_ARXIV_TICKET_MISMATCH: ticket 3-aaaaaa was issued for lookup \
-         2608.21129 (differing: verb); re-present it with that call, or drop \
-         --ticket"
-    );
-}
-
-#[test]
-fn a_foreign_ticket_is_a_mismatch_of_the_family_it_was_presented_to() {
-    assert_eq!(
-        line(
-            Family::Arxiv,
-            TicketRejection::Foreign {
-                ticket: ticket("7-cccccc"),
-                provenance: Provenance::IssuedElsewhere(Family::Doi),
-            }
-        ),
-        "E_ARXIV_TICKET_MISMATCH: ticket 7-cccccc was issued by fetch doi; \
-         drop --ticket and re-run the call"
-    );
-    assert_eq!(
-        line(
-            Family::Doi,
-            TicketRejection::Foreign {
-                ticket: ticket("7-cccccc"),
-                provenance: Provenance::IssuedElsewhere(Family::Arxiv),
-            }
-        ),
-        "E_DOI_TICKET_MISMATCH: ticket 7-cccccc was issued by fetch arxiv; \
-         drop --ticket and re-run the call"
-    );
-    assert_eq!(
-        line(
-            Family::Arxiv,
-            TicketRejection::Foreign {
-                ticket: ticket("1-e85851"),
-                provenance: Provenance::IssuedBeforeUpgrade,
-            }
-        ),
-        "E_ARXIV_TICKET_MISMATCH: ticket 1-e85851 was issued before this \
-         release; drop --ticket and re-run the call"
-    );
-}
-
-#[test]
-fn a_live_ticket_is_refused_under_the_family_it_was_presented_to() {
-    let live =
-        |family| line(family, TicketRejection::AlreadyLive(ticket("3-aaaaaa")));
-
-    assert_eq!(
-        live(Family::Arxiv),
-        "E_ARXIV_TICKET_LIVE: ticket 3-aaaaaa is already being presented by \
-         another call; use that call's output, or re-present it once that \
-         call has returned"
-    );
-    assert!(live(Family::Doi).starts_with("E_DOI_TICKET_LIVE: ticket 3-aaaaaa"));
 }
 
 #[test]

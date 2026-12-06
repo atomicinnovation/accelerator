@@ -41,10 +41,10 @@ use crate::sources::request::OpenAlexRequest;
 use crate::sources::request::UpstreamRequest;
 use crate::sources::schedule::Deadline;
 use crate::sources::serving::queued;
+use crate::sources::serving::Answered;
 use crate::sources::serving::Attempts;
 use crate::sources::serving::QueuePorts;
 use crate::sources::serving::Queued;
-use crate::sources::serving::Served;
 use crate::sources::serving::Settled;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -222,20 +222,24 @@ pub fn fetch_doi(
                 &mut |body| Ok(ports.decoder.work(&body)),
             )?;
             Ok(match settled {
-                Settled::Delivered(Ok(work)) => Ok(crossref::normalise(&work)),
+                Settled::Delivered(Ok(work)) => {
+                    Answered::Served(crossref::normalise(&work))
+                }
                 Settled::Delivered(Err(unreadable)) => {
                     ports.diagnostics.report(&format!(
                         "research fetch: doi metadata {}: Crossref returned a \
                          record that could not be read ({unreadable})",
                         fetch.doi.canonical()
                     ));
-                    Err(Unavailable::new(Reason::UpstreamError))
+                    Answered::Unavailable(Unavailable::new(
+                        Reason::UpstreamError,
+                    ))
                 }
-                Settled::Empty => Ok(DoiMetadata::default()),
-                Settled::Unavailable(unavailable) => Err(unavailable),
-                Settled::Failed(_) => {
-                    Err(Unavailable::new(Reason::UpstreamError))
+                Settled::Empty => Answered::Served(DoiMetadata::default()),
+                Settled::Unavailable(unavailable) => {
+                    Answered::Unavailable(unavailable)
                 }
+                Settled::Failed(never) => match never {},
             })
         },
     )
@@ -246,7 +250,7 @@ fn served(
     attempts: &Attempts<'_>,
     fetch: &ArxivFetch<'_>,
     ports: &ArxivPorts<'_>,
-) -> Served<ArxivAnswer> {
+) -> Result<Answered<ArxivAnswer>, OutOfBudget> {
     let settled = attempts.until_settled(
         &fetch.request.upstream(fetch.api),
         &classify::arxiv,
@@ -260,8 +264,12 @@ fn served(
     let entries = match settled {
         Settled::Delivered(entries) => entries,
         Settled::Empty => Vec::new(),
-        Settled::Unavailable(unavailable) => return Ok(Err(unavailable)),
-        Settled::Failed(error) => return Ok(Ok(ArxivAnswer::Failed(error))),
+        Settled::Unavailable(unavailable) => {
+            return Ok(Answered::Unavailable(unavailable))
+        }
+        Settled::Failed(error) => {
+            return Ok(Answered::Served(ArxivAnswer::Failed(error)))
+        }
     };
     let listed = listed_entries(fetch.request, entries);
 
@@ -276,10 +284,10 @@ fn served(
                 Settled::Delivered(withdrawn) => withdrawn,
                 Settled::Empty => false,
                 Settled::Unavailable(unavailable) => {
-                    return Ok(Err(unavailable))
+                    return Ok(Answered::Unavailable(unavailable))
                 }
                 Settled::Failed(error) => {
-                    return Ok(Ok(ArxivAnswer::Failed(error)))
+                    return Ok(Answered::Served(ArxivAnswer::Failed(error)))
                 }
             },
         };
@@ -287,7 +295,7 @@ fn served(
     }
 
     let accessed = PartialDate::utc_date_of(ports.clock.wall_now());
-    Ok(Ok(ArxivAnswer::Records(
+    Ok(Answered::Served(ArxivAnswer::Records(
         listed
             .iter()
             .filter_map(|(id, entry)| {

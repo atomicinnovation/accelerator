@@ -1,6 +1,7 @@
 //! What each source's response means: deliver it, retry it, give up on the
 //! source for now, or fail the call.
 
+use std::convert::Infallible;
 use std::fmt;
 use std::time::Duration;
 
@@ -131,8 +132,10 @@ impl fmt::Display for FetchError {
 
 impl std::error::Error for FetchError {}
 
+/// What one response means for its call; `F` is how the call can fail, which
+/// a source that never fails a call declares as [`Infallible`].
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Verdict {
+pub enum Verdict<F = FetchError> {
     Deliver(Vec<u8>),
     Empty,
     Retry {
@@ -140,10 +143,10 @@ pub enum Verdict {
         retry_after: Option<Duration>,
     },
     Unavailable(Reason),
-    Fail(FetchError),
+    Fail(F),
 }
 
-impl Verdict {
+impl<F> Verdict<F> {
     pub(crate) const fn is_throttling(&self) -> bool {
         matches!(
             self,
@@ -207,7 +210,7 @@ pub fn arxiv(response: Response) -> Verdict {
 /// Only a 404 or a 429 among Crossref's client errors has a meaning of its
 /// own; any other leaves its source unavailable rather than failing the call,
 /// as does an unfollowed redirect.
-pub fn crossref(response: Response) -> Verdict {
+pub fn crossref(response: Response) -> Verdict<Infallible> {
     let received = match response {
         Response::Received(received) => received,
         Response::ConnectionFailed | Response::TimedOut => {
@@ -248,7 +251,7 @@ fn is_budget_exhausted(received: &Received) -> bool {
     })
 }
 
-const fn upstream_error(retry_after: Option<Duration>) -> Verdict {
+const fn upstream_error<F>(retry_after: Option<Duration>) -> Verdict<F> {
     Verdict::Retry {
         reason: Reason::UpstreamError,
         retry_after,

@@ -53,9 +53,12 @@ pub(crate) struct QueuePorts<'a> {
     pub contention: &'a dyn ContentionLog,
 }
 
-/// What a family's turn produces: its answer, an `Unavailable` the engine
-/// reports as is, or a budget spent before it could finish.
-pub(crate) type Served<T> = Result<Result<T, Unavailable>, OutOfBudget>;
+/// How a family's turn answered when its budget lasted: what it served, or an
+/// `Unavailable` the engine reports as is.
+pub(crate) enum Answered<T> {
+    Served(T),
+    Unavailable(Unavailable),
+}
 
 /// Queues `binding`'s call and serves it with `serve` once its turn comes.
 ///
@@ -67,7 +70,7 @@ pub(crate) fn queued<T>(
     presented: Option<&Ticket>,
     ports: &QueuePorts<'_>,
     deadline: &Deadline,
-    serve: &mut dyn FnMut(&Attempts<'_>) -> Served<T>,
+    serve: &mut dyn FnMut(&Attempts<'_>) -> Result<Answered<T>, OutOfBudget>,
 ) -> Queued<T> {
     match ports.queue.join(binding, presented, deadline) {
         Joining::Rejected(rejection) => Queued::Rejected(rejection),
@@ -110,8 +113,11 @@ pub(crate) fn queued<T>(
     }
 }
 
-fn folded<T>(served: Result<T, Unavailable>) -> Queued<T> {
-    served.map_or_else(Queued::Unavailable, Queued::Served)
+fn folded<T>(answered: Answered<T>) -> Queued<T> {
+    match answered {
+        Answered::Served(answer) => Queued::Served(answer),
+        Answered::Unavailable(unavailable) => Queued::Unavailable(unavailable),
+    }
 }
 
 /// The only place the engine records contention: a call that ended with no
@@ -134,8 +140,8 @@ fn served_when<T>(
     ready: &dyn Fn() -> bool,
     ports: &QueuePorts<'_>,
     deadline: &Deadline,
-    serve: &mut dyn FnMut(&Attempts<'_>) -> Served<T>,
-) -> Result<Result<T, Unavailable>, OutOfBudget> {
+    serve: &mut dyn FnMut(&Attempts<'_>) -> Result<Answered<T>, OutOfBudget>,
+) -> Result<Answered<T>, OutOfBudget> {
     let turn = admitted(ports.gate, ports.clock, deadline, ready)?;
     let attempts = Attempts::within(
         turn.as_ref(),
@@ -149,15 +155,15 @@ fn served_when<T>(
     served
 }
 
-pub(crate) enum Settled<T> {
+pub(crate) enum Settled<T, F = FetchError> {
     Delivered(T),
     Empty,
     Unavailable(Unavailable),
-    Failed(FetchError),
+    Failed(F),
 }
 
-enum Step<T> {
-    Settled(Settled<T>),
+enum Step<T, F> {
+    Settled(Settled<T, F>),
     Retry {
         reason: Reason,
         retry_after: Option<Duration>,
@@ -194,12 +200,12 @@ impl<'a> Attempts<'a> {
     /// retryable attempt then deciding the reason. Each attempt must leave
     /// room for a serving window after its wait, or the call is out of
     /// budget. A delivered body is accepted inside the turn.
-    pub(crate) fn until_settled<T>(
+    pub(crate) fn until_settled<T, F>(
         &self,
         request: &UpstreamRequest,
-        classify: &dyn Fn(Response) -> Verdict,
-        accept: &mut dyn FnMut(Vec<u8>) -> Result<T, FetchError>,
-    ) -> Result<Settled<T>, OutOfBudget> {
+        classify: &dyn Fn(Response) -> Verdict<F>,
+        accept: &mut dyn FnMut(Vec<u8>) -> Result<T, F>,
+    ) -> Result<Settled<T, F>, OutOfBudget> {
         let mut next_retry = RetryNumber::first();
         let mut wait = Duration::ZERO;
         let mut last_retryable = None;
@@ -251,9 +257,9 @@ impl<'a> Attempts<'a> {
         }
     }
 
-    fn deferral(
+    fn deferral<F>(
         &self,
-        verdict: &Verdict,
+        verdict: &Verdict<F>,
         next_retry: RetryNumber,
     ) -> Option<SystemTime> {
         let Verdict::Retry { retry_after, .. } = verdict else {
@@ -265,10 +271,10 @@ impl<'a> Attempts<'a> {
         })
     }
 
-    fn step<T>(
-        verdict: Verdict,
-        accept: &mut dyn FnMut(Vec<u8>) -> Result<T, FetchError>,
-    ) -> Step<T> {
+    fn step<T, F>(
+        verdict: Verdict<F>,
+        accept: &mut dyn FnMut(Vec<u8>) -> Result<T, F>,
+    ) -> Step<T, F> {
         Step::Settled(match verdict {
             Verdict::Deliver(body) => {
                 accept(body).map_or_else(Settled::Failed, Settled::Delivered)

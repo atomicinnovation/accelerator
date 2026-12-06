@@ -192,24 +192,6 @@ impl Binding {
     }
 }
 
-/// The call as its caller typed it after the family.
-impl fmt::Display for Binding {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::ArxivSearch { query, limit } => write!(
-                formatter,
-                "search '{}' --limit {}",
-                query.spelled(),
-                limit.get()
-            ),
-            Self::ArxivLookup(id) => write!(formatter, "lookup {id}"),
-            Self::DoiMetadata(doi) => {
-                write!(formatter, "metadata {}", doi.canonical())
-            }
-        }
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Presence {
     Live,
@@ -261,22 +243,6 @@ pub enum Provenance {
     IssuedBeforeUpgrade,
 }
 
-impl fmt::Display for Provenance {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::IssuedElsewhere(issuer) => {
-                write!(formatter, "by fetch {}", issuer.code())
-            }
-            Self::IssuedInOtherPool(pool) => {
-                write!(formatter, "in Crossref's {} pool", pool.name())
-            }
-            Self::IssuedBeforeUpgrade => {
-                formatter.write_str("before this release")
-            }
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TicketRejection {
     Mismatch {
@@ -289,49 +255,6 @@ pub enum TicketRejection {
         provenance: Provenance,
     },
     AlreadyLive(Ticket),
-}
-
-/// A rejection as the caller of `presented_to` reads it: one usage line.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RejectedTicket {
-    pub presented_to: Family,
-    pub rejection: TicketRejection,
-}
-
-impl fmt::Display for RejectedTicket {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let family = self.presented_to.code().to_ascii_uppercase();
-        match &self.rejection {
-            TicketRejection::Mismatch {
-                ticket,
-                issued,
-                differing,
-            } => {
-                let differing = differing
-                    .iter()
-                    .map(|argument| argument.code())
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                write!(
-                    formatter,
-                    "E_{family}_TICKET_MISMATCH: ticket {ticket} was issued \
-                     for {issued} (differing: {differing}); re-present it \
-                     with that call, or drop --ticket"
-                )
-            }
-            TicketRejection::Foreign { ticket, provenance } => write!(
-                formatter,
-                "E_{family}_TICKET_MISMATCH: ticket {ticket} was issued \
-                 {provenance}; drop --ticket and re-run the call"
-            ),
-            TicketRejection::AlreadyLive(ticket) => write!(
-                formatter,
-                "E_{family}_TICKET_LIVE: ticket {ticket} is already being \
-                 presented by another call; use that call's output, or \
-                 re-present it once that call has returned"
-            ),
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
