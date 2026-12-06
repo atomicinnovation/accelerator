@@ -4158,12 +4158,14 @@ window.ExplorePR = {
 
 /* ---------- Context in place ---------- */
 const ENCLOSING_OUTLINE_MS = 3000;
+const lineKeyOf = block => (block.side === 'old' ? 'o' : 'n');
 function blockRowSpan(rows, block) {
-  const key = block.side === 'old' ? 'o' : 'n';
+  const key = lineKeyOf(block);
   const first = rows.findIndex(r => r[key] === block.line), last = rows.findLastIndex(r => r[key] === block.end);
   return first < 0 || last < 0 ? null : { first, last };
 }
-const crosses = span => ({ first, last }) => first <= span.last && last >= span.first;
+const foldsLinesOf = (block, rows) => ({ first, last }) => rows.slice(Math.max(first, block.span.first), Math.min(last, block.span.last) + 1)
+  .some(row => row[lineKeyOf(block)]);
 const foldsIn = segments => segments.filter(segment => segment.kind === 'fold' || segment.kind === 'elsewhere');
 function enclosingBlock(passage) {
   if (!D || !S) return null;
@@ -4174,7 +4176,7 @@ function enclosingBlock(passage) {
 const frameIn = (view, passage) => (view === FILES_VIEW ? fileFrameOf(passage.file) : frameOf(passage.id));
 function enclosingOffer(passage, view) {
   const block = enclosingBlock(passage), frame = block && frameIn(view, passage);
-  if (!frame || !foldsIn(frameSegments(frame, view)).some(crosses(block.span))) return '';
+  if (!frame || !foldsIn(frameSegments(frame, view)).some(foldsLinesOf(block, rowsOf(passage.file)))) return '';
   return `<button type="button" class="loc" data-open-enclosing>Open enclosing <code>${esc(block.kind)} ${esc(block.name)}</code></button>`;
 }
 function outlineRows(frame, rows) {
@@ -4187,7 +4189,8 @@ function outlineRows(frame, rows) {
 function openEnclosing(passage, frame) {
   const block = enclosingBlock(passage);
   if (!block || !frame) return;
-  $$('tr.gap [data-unfold]', frame).filter(button => { const [i, j] = unfoldRange(button); return crosses(block.span)({ first: i, last: j - 1 }); })
+  const foldsBlock = foldsLinesOf(block, rowsOf(passage.file));
+  $$('tr.gap [data-unfold]', frame).filter(button => { const [i, j] = unfoldRange(button); return foldsBlock({ first: i, last: j - 1 }); })
     .forEach(button => unfoldGap(button, block.span.first, block.span.last + 1));
   refreshCoverage(recordedClaims());
   refreshLineMarks(recordedClaims());

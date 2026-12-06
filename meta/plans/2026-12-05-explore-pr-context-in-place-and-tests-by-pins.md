@@ -1084,6 +1084,19 @@ ExplorePR.registerFrameExtra({ id: 'definitions', render: definitionsList });
     smoke reports `ok: true` with `symbols`, `context` and `frames`
     holding on the fixture deck (7 changed lines unfolded in the tour, no
     mark link) and on the #258 copy (1,058 unfolded, no mark link).
+  - **An offer over a block already shown whole.** Found on plan 1b's
+    trial deck, at `pacing-p19`–`p21` in `impl PacedCall`, not at
+    `services-p5` as phase 4 recorded (that block is folded, so its offer
+    is right). The offer counted any fold whose rows crossed the block's
+    row span, and a head-side block's span also holds the removed rows
+    interleaved with it. Those were folded as read in a base-side passage
+    elsewhere, so every head line was shown and the offer still drew.
+    `foldsLinesOf(block, rows)` now counts a fold only when it folds a row
+    with a line on the block's side, for the offer and for opening alike.
+    The fixture's `path_of` gains an assert (`disk-p9`) and a rewritten
+    last line (`disk-p10`), whose removed half `retire-p2` reads on the
+    base side; `context.absentWhenShown` failed there first. The trial
+    deck's `context` now holds.
 
 ### Integration onto plans 1a, 4 and 3
 

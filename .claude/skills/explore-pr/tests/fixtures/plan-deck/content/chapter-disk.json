@@ -117,6 +117,23 @@
       ]
     },
     {
+      "id": "disk-p9",
+      "file": "src/record.rs",
+      "start": 29,
+      "end": 29,
+      "anchor": "debug_assert!(record.id > 0",
+      "weight": "routine"
+    },
+    {
+      "id": "disk-p10",
+      "file": "src/record.rs",
+      "start": 31,
+      "end": 31,
+      "anchor": "PathBuf::from(\"records\")",
+      "weight": "supporting",
+      "note": "Records now live under `records/`."
+    },
+    {
       "id": "disk-t1",
       "file": "tests/store.rs",
       "start": 1,

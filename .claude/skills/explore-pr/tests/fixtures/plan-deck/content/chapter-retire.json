@@ -54,6 +54,16 @@
         "d-retire",
         "a-legacy-opener"
       ]
+    },
+    {
+      "id": "retire-p2",
+      "file": "src/record.rs",
+      "side": "old",
+      "start": 28,
+      "end": 28,
+      "anchor": "PathBuf::from(name)",
+      "weight": "supporting",
+      "note": "Base: a record was written to the working directory."
     }
   ]
 }

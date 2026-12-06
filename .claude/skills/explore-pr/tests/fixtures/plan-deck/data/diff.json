@@ -266,8 +266,8 @@
     "status": "modified",
     "binary": false,
     "full": true,
-    "add": 2,
-    "del": 0,
+    "add": 4,
+    "del": 1,
     "hunks": [
       {
         "o": 1,
@@ -301,7 +301,10 @@
           " }",
           " ",
           " pub fn path_of(record: &Record) -> PathBuf {",
-          "     PathBuf::from(format!(\"{}.rec\", record.id))",
+          "+    debug_assert!(record.id > 0, \"record ids start at 1\");",
+          "     let name = format!(\"{}.rec\", record.id);",
+          "-    PathBuf::from(name)",
+          "+    PathBuf::from(\"records\").join(name)",
           " }"
         ]
       }
