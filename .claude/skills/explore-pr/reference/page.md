@@ -102,7 +102,8 @@ rebuilding them. Paths are relative to the skill directory.
 | `scripts/capture.js` | The smoke check's limits on Chrome: the tiles a tall screenshot is taken in, and the deadline on every DevTools call |
 | `scripts/profile_review.js` | A review's profile from its exported records: sittings, pace per layer, what was confirmed in bulk and how the pace moves with the bulk cutoff, and, given the activity, the time on each view and item and what was opened but not marked |
 | `scripts/build_cost.py` | What a build cost, per pass, from the session's transcripts; used to judge changes to how decks are built |
-| `reference/` | The content model, the reading-pass and design-pass briefs, and the custom-view guide |
+| `scripts/compare_passes.py` | Two decks' tests parts set side by side, for choosing the tests-and-records pass's model: pins, finding checks, warnings and words, a blind sample of their notes for a reviewer to score, and the verdict on criteria fixed in advance |
+| `reference/` | The content model, the reading-pass, tests-pass and design-pass briefs, the contract reading passes write to, and the custom-view guide |
 | `examples/` | A real chapter at the expected standard, with its figures, abstractions and decisions; a real design article, written by the design pass for PR 250 (`examples/design-article.json`); and the PR 170 prune simulator with its specification |
 | `evals/baselines/` | Profiles of finished reviews, with the records and content they were made from, and what past builds cost: the figures later changes are judged against |
 
