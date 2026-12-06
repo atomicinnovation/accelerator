@@ -38,7 +38,10 @@
         },
         "title": {"type": "string", "description": "At most 8 words: the point, not the topic."},
         "caption": {"type": "string", "description": "1-2 sentences: what to notice."},
-        "wide": {"type": "boolean"}
+        "wide": {"type": "boolean"},
+        "before": {"$ref": "#/$defs/figure", "description": "On compare: the part as it was."},
+        "after": {"$ref": "#/$defs/figure", "description": "On compare: the part as it is."},
+        "svg": {"type": "string", "description": "On svg: the picture."}
       }
     },
     "abstraction": {
