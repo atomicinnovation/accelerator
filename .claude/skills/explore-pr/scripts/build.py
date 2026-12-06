@@ -563,7 +563,7 @@ def ordered_chapters(
     faults: list[str],
     pending: frozenset[str] = frozenset(),
 ) -> Chapters:
-    """Return the chapters in reading order, holding pending ones apart."""
+    """Return the chapters in reading order."""
     available = {
         path.stem.removeprefix("chapter-"): path
         for path in sorted(content.glob("chapter-*.json"))
