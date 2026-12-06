@@ -52,3 +52,49 @@ test('a decision whose chapter is pending and that no passage carries awaits tha
   assert.equal(DeckRelease.awaitingChapter(DECK, { id: 'd-port', chapter: 'disk' }, []), null);
   assert.equal(DeckRelease.awaitingChapter(DECK, { id: 'd-x', carriedBy: ['retirement-p1'] }, []), null);
 });
+
+const RELEASED = {
+  chapters: [{ id: 'disk', decisions: [{ id: 'd-disk-port', digest: 'aaaa' }] }],
+  pending: [{ id: 'retire' }],
+  design: { decisions: [{ id: 'd-design-one', digest: 'bbbb' }] },
+  findings: [{ id: 'R1-1' }, { id: 'R1-2' }],
+};
+
+test('what a visit has seen is the ready chapters, each decision as judged and the findings', () => {
+  assert.deepEqual(DeckRelease.seenOf(RELEASED), {
+    chapters: ['disk'],
+    decisions: { 'd-design-one': 'bbbb', 'd-disk-port': 'aaaa' },
+    findings: ['R1-1', 'R1-2'],
+  });
+});
+
+test('what arrived since the last visit: chapters, decisions and findings by id', () => {
+  const lastVisit = { chapters: [], decisions: { 'd-design-one': 'old' }, findings: ['R1-1'] };
+
+  assert.deepEqual(DeckRelease.arrivals(lastVisit, RELEASED), {
+    chapters: ['disk'],
+    decisions: ['d-disk-port'],
+    findings: ['R1-2'],
+  });
+  assert.deepEqual(DeckRelease.arrivals(DeckRelease.seenOf(RELEASED), RELEASED), { chapters: [], decisions: [], findings: [] });
+});
+
+test('a first visit announces nothing', () => {
+  assert.deepEqual(DeckRelease.arrivals(null, RELEASED), { chapters: [], decisions: [], findings: [] });
+  assert.deepEqual(DeckRelease.arrivals({}, RELEASED).chapters, ['disk']);
+});
+
+test('a decision whose digest changed since its verdict is revised', () => {
+  assert.equal(DeckRelease.isRevised({ status: 'agree', seen: 'old' }, { id: 'd-x', digest: 'new' }), true);
+});
+
+test('a verdict given again after a revision is current', () => {
+  assert.equal(DeckRelease.isRevised({ status: 'agree', seen: 'new' }, { id: 'd-x', digest: 'new' }), false);
+});
+
+test('a record without seen is never revised', () => {
+  assert.equal(DeckRelease.isRevised({ status: 'agree' }, { id: 'd-x', digest: 'new' }), false);
+  assert.equal(DeckRelease.isRevised({ note: 'a note alone', seen: 'old' }, { id: 'd-x', digest: 'new' }), false);
+  assert.equal(DeckRelease.isRevised({ status: 'agree', seen: 'old' }, { id: 'd-x' }), false);
+  assert.equal(DeckRelease.isRevised(undefined, { id: 'd-x', digest: 'new' }), false);
+});

@@ -51,7 +51,8 @@
 
   const givenEarlier = (record, head) => !!(record && record.head && head && record.head !== head);
   const needsRecording = (record, status, head) => ((record || {}).status || '') !== status || (!!status && givenEarlier(record, head));
-  const afterPress = (record, value, head) => ((record || {}).status === value && !givenEarlier(record, head) ? '' : value);
+  const judgedBeforeRevision = (record, seen) => !!(record && record.seen && seen && record.seen !== seen);
+  const afterPress = (record, value, head, seen) => ((record || {}).status === value && !givenEarlier(record, head) && !judgedBeforeRevision(record, seen) ? '' : value);
 
   const VerdictMarks = { KINDS, targetOf, kindRecordedUnder, of, glyphOf, needsRecording, afterPress };
   if (typeof module === 'object' && module.exports) module.exports = VerdictMarks;

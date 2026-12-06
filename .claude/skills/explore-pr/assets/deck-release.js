@@ -23,7 +23,29 @@
       || (decision.carriedBy || []).some(passageId => isPassageOf(passageId, chapter.id))) || null;
   }
 
-  const DeckRelease = { pendingChapters, isReady, findingChecks, awaitingChapter };
+  const decisionsOf = content => [content.design || {}, ...(content.chapters || [])]
+    .flatMap(holder => holder.decisions || []).filter(decision => decision.id);
+
+  const seenOf = content => ({
+    chapters: (content.chapters || []).map(chapter => chapter.id),
+    decisions: Object.fromEntries(decisionsOf(content).map(decision => [decision.id, decision.digest || ''])),
+    findings: (content.findings || []).map(finding => finding.id),
+  });
+
+  function arrivals(seen, content) {
+    if (!seen) return { chapters: [], decisions: [], findings: [] };
+    const now = seenOf(content), decisionsSeen = seen.decisions || {};
+    const unseen = (ids, before) => ids.filter(id => !(before || []).includes(id));
+    return {
+      chapters: unseen(now.chapters, seen.chapters),
+      decisions: Object.keys(now.decisions).filter(id => !(id in decisionsSeen)),
+      findings: unseen(now.findings, seen.findings),
+    };
+  }
+
+  const isRevised = (record, decision) => !!(record && record.status && record.seen && decision.digest && record.seen !== decision.digest);
+
+  const DeckRelease = { pendingChapters, isReady, findingChecks, awaitingChapter, seenOf, arrivals, isRevised };
   if (typeof module === 'object' && module.exports) module.exports = DeckRelease;
   else root.DeckRelease = DeckRelease;
 })(typeof window !== 'undefined' ? window : globalThis);

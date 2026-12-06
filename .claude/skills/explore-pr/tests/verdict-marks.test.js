@@ -90,6 +90,12 @@ test('pressing the verdict given at an earlier head gives it again at this one, 
   assert.equal(VerdictMarks.afterPress({ status: 'ok', head: 'h1' }, 'ok', 'h2'), 'ok');
 });
 
+test('pressing a verdict given before its decision was revised gives it again, rather than taking it back', () => {
+  assert.equal(VerdictMarks.afterPress({ status: 'agree', head: 'h2', seen: 'old' }, 'agree', 'h2', 'new'), 'agree');
+  assert.equal(VerdictMarks.afterPress({ status: 'agree', head: 'h2', seen: 'new' }, 'agree', 'h2', 'new'), '');
+  assert.equal(VerdictMarks.afterPress({ status: 'agree', head: 'h2' }, 'agree', 'h2', 'new'), '');
+});
+
 test('a verdict needs recording when it differs, or when the same one was given at an earlier head', () => {
   assert.equal(VerdictMarks.needsRecording({ status: 'ok', head: 'h2' }, 'skip', 'h2'), true);
   assert.equal(VerdictMarks.needsRecording({ status: 'ok', head: 'h1' }, 'ok', 'h2'), true);

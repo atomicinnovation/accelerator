@@ -48,3 +48,11 @@ test('an address with no item is the view alone', () => {
 test('an address with an item joins the two with a slash', () => {
   assert.equal(ItemAddresses.to('invariants', 'inv-claims-i1'), 'invariants/inv-claims-i1');
 });
+
+test('a decision addressed by an id another replaced is now its replacement', () => {
+  const renames = { 'design:d-old': 'design:d-merged', 'passage:a-p1': 'passage:b-p1' };
+
+  assert.equal(ItemAddresses.current('dec-d-old', renames), 'dec-d-merged');
+  assert.equal(ItemAddresses.current('dec-d-kept', renames), 'dec-d-kept');
+  assert.equal(ItemAddresses.current('passage-a-p1', renames), 'passage-a-p1');
+});
