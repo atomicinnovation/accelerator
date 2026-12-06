@@ -11,7 +11,7 @@ relates_to: ["plan:2026-12-05-explore-pr-review-pace"]
 tags: ["explore-pr", "skills", "review", "reading-plan", "bulk-regions"]
 revision: "b7de4d7412e44ab8a4d42f5ea0ff0ce24665e491"
 repository: "accelerator"
-last_updated: "2026-12-05T17:00:00+00:00"
+last_updated: "2026-12-05T19:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -710,24 +710,94 @@ def stop_renames(chapters: list[dict]) -> dict[str, str]:
 
 #### Automated verification
 
-- [ ] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests`
+- [x] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests`
   passes, including `test_passages.py`.
-- [ ] `node --test .claude/skills/explore-pr/tests/*.test.js` passes.
-- [ ] `uvx ruff format --check .claude/skills/explore-pr` passes.
-- [ ] `uvx ruff check .claude/skills/explore-pr` reports nothing in lines
+- [x] `node --test .claude/skills/explore-pr/tests/*.test.js` passes.
+- [x] `uvx ruff format --check .claude/skills/explore-pr` passes.
+- [x] `uvx ruff check .claude/skills/explore-pr` reports nothing in lines
   this phase touches.
-- [ ] `python3 .claude/skills/explore-pr/scripts/build.py <copy of .accelerator/tmp/explore-pr-258>`
+- [x] `python3 .claude/skills/explore-pr/scripts/build.py <copy of .accelerator/tmp/explore-pr-258>`
   exits 0, and its warnings and notes equal those of the same build before
   the phase, with `stop` changed to `passage`.
-- [ ] `node .claude/skills/explore-pr/scripts/smoke.js <copy>/explore-pr-258.html --shots <dir>`
+- [x] `node .claude/skills/explore-pr/scripts/smoke.js <copy>/explore-pr-258.html --shots <dir>`
   reports `"ok": true` with `passages` holding.
-- [ ] `mise run check` passes.
+- [x] `mise run check` passes.
 
 #### Manual verification
 
-- [ ] The #258 tour looks as it did before the phase.
-- [ ] A deck hosted before the phase, republished after it, shows every
+- [x] The #258 tour looks as it did before the phase.
+- [x] A deck hosted before the phase, republished after it, shows every
   stop verdict on its passage. Its head-move banner counts are unchanged.
+  Verified in local storage by `PASSAGES_PROBE` (reload, copy, landing and
+  banner count), and hosted on a private scratch artifact seeded with a
+  legacy `stop:engine-s4` record: the page created `passage:engine-s4` on
+  load, and passage 3.20 "Backoff is slept with the slot held" showed as
+  read, with filled marks.
+
+### Implementation notes
+
+- **Build.** `REQUIRED["passage"]` is `{id}`; a read passage's `file`,
+  `start` and `end` are checked as `REQUIRED["read passage"]` by
+  `names_its_lines`, so a fault still reads `passage <id> has no start`.
+  `ESSENTIAL` is the default weight; `essential_passages` feeds
+  `passage_evidence_problems` and the `no fit` warning. `written_passages`
+  lets `reanchor` rewrite `stops` or `passages`. Rechecks are renamed by
+  `naming_its_passage`; `stop_renames` merges into `targetRenames`.
+- **Content model unchanged otherwise.** #258's and #250's `content.json`
+  equal the pre-phase ones once `stops` is read as `passages` with
+  `weight: "essential"` and the stop renames are added. #215 still exits 1
+  with the same three warnings.
+- **Markup kept.** The `.stop`, `.stop-note`, `.stop-num`, `.stop-figure`
+  and `.stop-risk` classes stay; the element is
+  `<div class="stop" id="passage-<id>" data-passage="<id>">`, and the
+  scroll-margin selector is `[id^="passage-"]`.
+- **Wording.** Visible text now says passage: the tour lede and counts, the
+  chapter eyebrow and intro sentence, the coverage label (`Passage 1.1`), Your
+  notes ("Passages"), the All files lede and gutter badge (`P`, mark kind
+  `passage`) and the mentions facet. Against a pre-phase build, the tour's
+  chapter shots are pixel-identical apart from the eyebrow and the intro
+  sentence. One tile (`tour-contact-2`) is captured 30 px lower after the last
+  commit, but matches once shifted, so the capture offset moved, not the
+  layout. The source workspace's `shots/` came from an older page (1440 px
+  wide, no scrollbar), so they were compared by eye, not by pixel: the
+  passages look the same.
+- **Deviation: `vOverview` and `totals`.** `totals()` now keys `passages`,
+  so two `vOverview` tokens changed: the chapters table header
+  ("Passages") and its count, and "Passages read". Plan 1a edits
+  `vOverview`; expect a one-line conflict.
+- **Deviation: renamed records count once.** The head-move banner counted
+  an old `stop:` record and its `passage:` copy, so it doubled. New
+  `TargetRenames.current(records, renames)` and the page's
+  `currentRecords()` drop records whose target was renamed; `renderBanner`
+  and `sinceLastPass` use it. This also stops the same doubling for
+  observation and commit renames. The probe fails on the pre-fix page
+  (banner said 2, not 1).
+- **Smoke.** `PASSAGES_PROBE` seeds a `stop:` record for the last passage of
+  the first chapter (so landing is not at the top by chance), reloads at
+  `#tour-<chapter>/stop-<id>`, and checks the copy, the landing and the
+  banner count. `HEADS_PROBE` and `REGIVEN_PROBE` read no stops, so they
+  are unchanged. #258 and #250 both report `"ok": true`.
+- **Models.** `PassageTerms` indexes essential passages only.
+  `ProseReferences` names a passage `<number> <title>`, else
+  `<number> <note>`, else `<number>` (it used the id).
+  `ItemAddresses.current` maps `stop-<id>` to `passage-<id>`.
+  `VerdictMarks.kindRecordedUnder` is exported; `target-renames.js` now
+  requires `verdict-marks.js`.
+- **Not done here.** `pins` is not yet in `TEXT_LIST_FIELDS`: nothing in
+  phase 1 tests it, so phase 2 adds it with its tests. `re-running.md`,
+  `evals/evals.json` and `examples/chapter-version-claims.json` still say
+  stops; the table assigns them to phase 6. `tests/fixtures/plan-deck/` is
+  not created yet.
+- **For phase 2.** `test_page_shell.py` asserts `md(p.note)` is not in the
+  page (an essential passage does not narrate). The compact supporting
+  branch must relax it.
+- **For plan 1a.** `.stop` elements carry `data-passage`; `after.tour` is
+  unchanged except `measureStopNotes` → `measurePassageNotes`.
+- **Ruff.** The remaining findings are on lines this phase did not touch:
+  `CPY001` on every test file (new `test_passages.py` included, matching
+  the rest), `ISC004` in `LIBRARIES` and `test_diagrams.py`, and `PLR0917`
+  on `standalone`/`hosted`. Four touched concatenations in
+  `test_anchors.py` were parenthesised.
 
 ---
 
@@ -930,18 +1000,84 @@ function passageClaims(passage, by) {
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes.
-- [ ] `tests/test_plan_deck.py` builds the fixture deck with exit 0.
-- [ ] The #258 copy (stops only) builds with exit 0 and one placement note.
-- [ ] The smoke check against the fixture deck reports `"ok": true` with
+- [x] Every command under "Verification commands" passes (with
+  `uv run ruff` in place of `uvx ruff`).
+- [x] `tests/test_plan_deck.py` builds the fixture deck with exit 0.
+- [x] The #258 copy (stops only) builds with exit 0 and one placement note.
+- [x] The smoke check against the fixture deck reports `"ok": true` with
   `placement` holding. The probe:
   - gives a verdict on the removal-only passage;
   - finds its removed rows read in All files.
 
 #### Manual verification
 
-- [ ] In the fixture deck, a supporting passage reads as one line beside
+- [x] In the fixture deck, a supporting passage reads as one line beside
   its code, and a routine passage as a number and a control.
+
+### Implementation notes
+
+- **Build.** The "Reading plan" section sits before `changed_numbers`.
+  `ChangedLine` holds `side`, `number` and `sits_before`, with `key` and
+  `head_line` properties; a removal sits before the head line the diff's
+  counter has reached, or the file's last head line. `OWNERSHIP_LEVELS =
+  (owned_explicitly, owned_by_range)` is where phase 5 adds the whole-file
+  level. `line_spans` writes keys as `side:start-end`, head side first.
+- **Deviations in signatures.** `ordered_chapters` returns `(chapters,
+  reading_plan)`; `model["readingPlan"]` is emitted. `numbered` takes a
+  path-to-layer map (`layers_by_path(model["files"])`).
+  `test_part_warnings(chapter, pinnable)` reads the emitted `part`, so it
+  needs no layers. `placement_warnings` runs in `assemble`, not `check`,
+  because it needs `owned` and `explore.json`'s `pending`. `NEEDS` and
+  `CRITERION` were not needed: `weight_warnings` checks the supporting note
+  directly, and `pinnable_ids` reads `ac-<n>` from each criterion's `n`.
+- **Decks of stops alone.** They are exempt from the tests-part checks too:
+  #258's test stops would otherwise each warn "pins nothing". A deck with no
+  passage at all gets no placement note (no tour to leave lines out of);
+  this kept nineteen existing tests that expect no remarks unchanged.
+- **"Straight after".** A test passage may follow other test passages after
+  the production passage that carries one of its pins; the check walks back
+  to the nearest production passage.
+- **Messages.** `placement: …` as the plan words them; `owned by each of A,
+  B and C` for three or more. Weights: "a supporting passage needs a note;
+  say in one line what it shows" and "a routine passage says nothing; make
+  it supporting". Tests part: "a test passage pins nothing; name in pins
+  what it holds in place", "pins unknown <id>", and "a test passage before
+  the chapter's last production passage; …".
+- **Page.** `compactPassageHtml(p, number, chapterTitle)` draws supporting
+  and routine passages (`.stop.compact`, `data-weight`, `ctl(…, {
+  compact: true })`). Numbers come from `p.number`. The tour card shows
+  `weightTally(c)` ("5 passages: 1 essential, 3 supporting, 1 routine") and
+  `linesOf` counts owned lines, so #258's card and eyebrow line counts fall
+  (owned changed lines, not ranges).
+- **Deviation: removed rows are shown.** A head-side `codeSlice` now
+  includes the removed rows its passage owns (`withRemovalsItOwns`), so a
+  verdict never claims a line the reader was not shown. #258's tour now
+  shows removals above some passages.
+- **Coverage.** `passageClaim` gives a keyed claim from `owns`;
+  `linesClaimedBy` and `claimedLines` handle keys; `keysOf` replaces two
+  inline copies in `standingClaim` and `orphanedCommitClaims`.
+- **Smoke.** `PLACEMENT_PROBE` also checks that every owned row is drawn in
+  its passage in the tour (`ownedRowsUnshown`), on every deck. The fixture
+  has no `pr.head` (a head would make each build write `data/heads/` into
+  the repository), so head-only checks now say so instead of failing:
+  `REGIVEN_PROBE` skips, the passages probe's `bannerCountsOnce` is `null`,
+  and `filtersPinned` and `hoursFall` are `null` when the file list cannot
+  scroll or the hours shown are 0.0. `REFERENCES_PROBE` accepts a passage
+  link labelled by its number. #258 still reports `"ok": true` with each
+  of these checked.
+- **Fixture deck.** `tests/fixtures/plan-deck/`: chapter `disk` (routine
+  imports owning a rewritten `use`, an essential passage owning a rewritten
+  block, a supporting port, two supporting test passages pinning `disk-i1`
+  and `d-port`), chapter `retire` (a supporting passage owning
+  `old:4-7` positionally). It builds with no warning and no note.
+- **To register when rebased onto plan 1a.** `PATH_READS["passage"]` (one
+  passage, by its prose words and owned lines), `CHAPTER_PARTS["tests"]`,
+  and `layer_read` counting lines `owns` leaves unowned; with them, the two
+  tests "a path may read one passage" and "a path may read a chapter's
+  tests part". Not written here, since plan 1a's code is absent.
+- **For phase 3.** `p.number`, `p.part` and `p.owns` are on every passage;
+  build the owner index from `owns`. `compactPassageHtml` and
+  `withRemovalsItOwns` are what frames replace.
 
 ---
 
@@ -1084,22 +1220,96 @@ plan".
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes, including
-  `reading-frames.test.js` through `PAGE_MODEL_SUITES`.
-- [ ] The smoke check against the fixture deck reports `"ok": true` with
+- [x] Every command under "Verification commands" passes, including
+  `reading-frames.test.js` through `PAGE_MODEL_SUITES` (with `uv run ruff`
+  in place of `uvx ruff`).
+- [x] The smoke check against the fixture deck reports `"ok": true` with
   `frames` holding.
-- [ ] The smoke check against the #258 copy (stops only) reports
+- [x] The smoke check against the #258 copy (stops only) reports
   `"ok": true`. Its essential passages render as frames of their own lines.
 
 #### Manual verification
 
-- [ ] In the fixture deck, reading a chapter from top to bottom never needs
+- [x] In the fixture deck, reading a chapter from top to bottom never needs
   a file opened elsewhere, and every line of each file is reachable by
   unfolding.
-- [ ] A run of three routine import passages reads as one quiet block, and
+- [x] A run of three routine import passages reads as one quiet block, and
   `R` reads it.
-- [ ] At phone width the notes sit above their lines, and nothing scrolls
+- [x] At phone width the notes sit above their lines, and nothing scrolls
   sideways.
+
+### Implementation notes
+
+- **Model.** `assets/reading-frames.js` exports `framesOf`,
+  `testsPartFrom`, `segmentsOf`, `routineRuns`, `stepFrom`, `ownersOf`,
+  `passageAt` and `keyOf`.
+  - A frame is `{ file, part, passages: [ids], first, last }`, where
+    `first` and `last` are the positions of its passages in the list
+    given (the chapter's). This is also what `api.frameOf(id)` and a
+    frame extra's `render(frame, api)` receive.
+  - A frame also breaks when a passage reads back up its file, so a
+    frame's segments are always in file order.
+  - Deviation: `segmentsOf(rows, framePassages, ownerOf, { context })`
+    and `routineRuns(framePassages)` take the frame's passage objects,
+    since ranges and weights are not on the frame. `ownerOf(key)` is
+    bound to the file.
+  - Context is unchanged lines only, three either side of a passage. A
+    stretch of one unchanged line is shown rather than folded; a lone
+    changed line in no passage is folded. Unchanged lines between two
+    rows read elsewhere join that elsewhere run.
+  - `testsPartFrom(frames)` is the first frame of the trailing run of
+    tests-part frames, so a test passage sitting straight after what it
+    pins is not put under the heading.
+- **Page.** `readingHtml`, `frameHtml`, `frameSegmentsHtml`,
+  `segmentHtml`, `segmentRowsHtml`, `gapRowHtml`, `marginNoteHtml`
+  (`essentialNoteHtml`, `supportingNoteHtml`, `routineNoteHtml`),
+  `routineRunHtml`, `passageControl` and `fillPendingFrames`.
+  `compactPassageHtml` and `withRemovalsItOwns`'s use by the tour are
+  gone; `codeSlice` stays for the design article and custom views.
+  - Markup is as the interface states. A segment also carries
+    `id="passage-<id>"` and `data-weight`; non-passage segments between
+    passages are drawn as one `.interlude` table.
+  - Decision: a routine run gives each passage its own segment and
+    `.margin-note` (number, "Routine", compact control, extras), the
+    first one led by the run's head ("3 routine passages · 6 lines",
+    "Read all"), all inside one `.routine-run`, so plan 1a's observer and
+    the extras see every passage.
+  - Decision: segment code is not height-capped and `measurePassageNotes`
+    is removed; the note is sticky beside the whole passage.
+  - The chapter's old "Tests that pin it" reference list is now "Tests
+    named here", so the heading names only the tests part.
+  - Tour rows carry `lineAttrs`, so they show read and unread edges and
+    take line marks; the "Mark N lines below read" link is left out
+    inside segments, whose control reads them.
+  - Keys: `r` sets Read (it does not toggle) and moves on; `R` reads the
+    current routine run through `changeUndoably`, with an Undo toast;
+    on a passage that is not routine it says so. With no current passage,
+    `j`/`k` take the next or previous segment from the top bar.
+  - Passage numbers fall back to `<chapter>.<position>` in `index()`.
+  - Extras: an extra that throws draws an error note in place; `mount`
+    runs once per drawn element. Registering re-renders an open tour.
+- **Smoke.** `FRAMES_PROBE` checks per frame that every changed row is in
+  exactly one segment, a fold, or an elsewhere fold owned by the passage
+  it names, every chapter with passages draws a frame, and the keys,
+  `R`, and unfolding the opening lines. `PHONE_FRAMES_PROBE` checks notes
+  above code and no sideways scroll in every chapter at 400 px.
+  `LAYOUT_PROBE` now checks a segment's code never scrolls inside and
+  never outgrows its note or rows. The probe fails on the pre-phase page.
+- **Fixture.** `src/lib.rs` gains three routine passages (a run, with
+  folds above and below), and `src/store.rs` is read in two frames (its
+  imports, then the port, then the store) so each frame folds the other's
+  lines as elsewhere. Still no warning and no note.
+- **Screenshots.** Fixture and #258 compared before and after. #258's
+  essential passages read as before, each beside its own lines, now with
+  the file's head, context and folds around it; unowned lines fold as
+  "N lines, M changed in no passage". The phone check was judged on the
+  smoke's emulated 400 px viewport; headless Chrome's `--screenshot`
+  clips at that width both before and after the phase.
+- **For plan 2.** `frameHtml(frame)` redraws a frame; the unfold handler
+  serves `.frame [data-unfold]` as well as `#file-code`. `frameExtrasHtml`
+  draws inside `.frame-head`.
+- **For phase 4.** `frameHtml` takes no view yet; All files still draws
+  `filePane`. `segmentRowsHtml` and `gapRowHtml` are ready to reuse.
 
 ---
 
@@ -1168,15 +1378,127 @@ The probe runs against the fixture deck:
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes.
-- [ ] The smoke check against the fixture deck reports `"ok": true` with
+- [x] Every command under "Verification commands" passes (with
+  `uv run ruff` in place of `uvx ruff`).
+- [x] The smoke check against the fixture deck reports `"ok": true` with
   `filesPlan` and `navigator` holding.
-- [ ] The smoke check against the #258 copy reports `"ok": true`.
+- [x] The smoke check against the #258 copy reports `"ok": true`.
 
 #### Manual verification
 
-- [ ] On the fixture deck, reading a file in All files shows the same notes
+- [x] On the fixture deck, reading a file in All files shows the same notes
   and verdicts as the tour, and no line has two notes.
+
+### Implementation notes
+
+- **Model.** `ReadingFrames.fileFrame(path, passages, rows = [])` returns
+  `{ file, part: null, passages, first, last }`: `passages` are the file's
+  passages in file order (by the first row each ranges over when `rows`
+  are given, else by `start`, so an old-side passage sits where its base
+  lines are drawn), and `first`/`last` are the reading positions of the
+  file's first and last passage in the list given (`-1` when none).
+  `segmentsOf` takes a `shown(row, i)` option: rows it names are kept
+  visible, with `context` lines around them, outside passages. All files
+  passes every changed row, every row a ledger row or finding notes, and
+  the rows near a line opened by link, so unowned lines (decks of stops
+  alone) render as plain rows, as before.
+- **Page.** `frameHtml(frame, view = 'tour')`, `frameSegmentsHtml`,
+  `segmentHtml` and `marginNoteHtml` take a view (`TOUR_VIEW`,
+  `FILES_VIEW`). In All files the frame is
+  `<section class="frame" data-view="files">` inside `#file-code`
+  (kept, so the keys, chunks, `n` and probes still find it); its head is
+  the path and the frame extras; segments carry `data-passage` but no
+  `id`, so tour addresses stay unique; numbers are links
+  (`passageNumberHtml`). An essential note there gives its title, `fit`,
+  a "Read it in the tour" link and a compact control. The tour's head is
+  now `tourFrameHeadHtml`. `filePane`'s head panel is unchanged; only its
+  body changed.
+- **Notes.** `annotationsFor` now returns `{ badges, after }` for ledger
+  rows and findings only (no `P` badge); `segmentRowsHtml` takes it as a
+  fifth argument and draws `tr.anno` rows in whichever segment or
+  interlude holds the line. Each annotation's content is wrapped in one
+  element and its list is sticky within the code column, so a note no
+  longer breaks at each inline code span or runs off under the scroll.
+- **Navigator.** Entries carry `chapters` (every chapter that reads the
+  file, in reading order, falling back to the `files*.json` chapter) and
+  `weights` (or none) instead of `chapter`; `readingOrder` is the ordinal
+  of the file's first passage, and a file in no passage sorts after its
+  `files*.json` chapter's passages. The Weight facet lists the four
+  weights and "in no passage". Commit entries carry the same facts.
+- **Deviation: unread-run links.** "Mark N lines below read" is left out
+  only inside the tour's segments (`.reading .segment`); All files keeps
+  it in every table, as before. `COMMITS_PROBE` now counts unread runs per
+  table.
+- **Layout.** In All files a segment's columns are
+  `minmax(13rem, 1fr) minmax(0, 3fr)` (the tour's 5:7 squeezed the code
+  beside the navigator); one column below 980 px.
+- **Smoke.** `FILES_PLAN_PROBE` (`filesPlan`) opens every file and checks
+  each draws exactly its passages, numbered and linked to
+  `#tour-<chapter>/passage-<id>`, with no changed row drawn twice; that
+  Read given in All files shows pressed on the tour's control; that the
+  reading-order sort puts the first passage's file first; and that the
+  Weight facet narrows to the files holding that weight. #258 takes about
+  three minutes more for it.
+- **For plan 1b.** `filePane`'s head is untouched; the body is one
+  `frameHtml(…, FILES_VIEW)` call. **For plan 1a.** `showFile` gained one
+  `mountPassageExtras` call; nothing else in it moved.
+
+### Integration onto plans 1a and 4
+
+Phases 1–4 were rebased onto `explore-pr-decision-log` (plan 4's PR #283,
+on plan 1a's #281) and resolved commit by commit, oldest first.
+
+- **What conflicted.**
+  - `build.py`: `check()` keeps `decision_log_warnings` beside the passage
+    ids; the imports merge.
+  - `page.html`: the Overview's chapter row keeps plan 1a's sign-off cell
+    over a passage count, and **Where you are** says "Passages read";
+    `renamesOf` and `currentRecords` sit after the `Activity` block;
+    `after.tour` fills frames, outlines the current passage and starts
+    `PassageWatch`; `api()` keeps `pace`.
+  - `smoke.js`: `report.ok` holds every probe of both sides; `mapHolds`
+    takes this plan's `hoursFall !== false`.
+  - `test_build.py`: plan 1a's model tests stay, and `reading-frames`
+    follows plan 1a's suites in `PAGE_MODEL_SUITES`.
+  - `SKILL.md` (still 360 lines), `content-model.md` and `page.md` keep
+    both sides' sentences; plan 4's `carriedBy` names passages.
+- **The rename reaches plans 1a and 4.** `code_read_in` reads passages,
+  and `NOT_PROSE` leaves out `weight`, `number`, `part`, `owns` and
+  `pins`, which would otherwise count as words. `PACE_PROBE` picks
+  `passage:` claims. The tour hook and `ACTIVITY_PROBE` observe
+  `[data-passage]` alone: the `.stop[id^="stop-"]` fallback matched
+  nothing after phase 1. The profiler names a `passage:` item by its
+  title, test-first.
+- **Registrations.** `PATH_READS["passage"]` (`passage_read`: the
+  passage's prose and owned lines) and `CHAPTER_PARTS["tests"]`
+  (`chapter_tests`). `code_read_in` now reads `owns` through
+  `CodeSpan.owned`, so a whole chapter is sized by its owned lines and
+  `layer:<id>` counts what no passage owns, removals included. Tests:
+  "a path may read one passage", "… a chapter's tests part" and "reading
+  a layer leaves out the removed lines a passage owns".
+- **Reconciled.** `ACTIVITY_PROBE` scrolled the first segment to the top
+  and expected it to lead, but a short routine segment is outsized by the
+  one below it, so it now holds the chapter's tallest segment.
+  `PACE_PROBE` sized claims by `start`/`end`, which keyed claims lack, so
+  on #258 it skipped; it now counts and compares claimed lines.
+- **Checks.** The skill's suites (517 pytest, 404 node) and both ruff
+  checks pass. The fixture deck, a copy of it with a decision log, and a
+  #258 copy given path `reads` build with 0 warnings, and smoke reports
+  `"ok": true` on all three, with `frames`, `filesPlan`, `placement`,
+  `pathTimes`, `activity`, `overview` and the readiness gates holding;
+  on #258, `pace` holds too. `mise run check` fails only `deny:check`, on
+  the yanked `pin-project-lite` 0.2.17 in `cli/Cargo.lock`, which this
+  lane does not touch; every other task it depends on passes.
+- **A renamed verdict counts once.** The pace read every record, so after
+  a rebuild a `stop:` verdict and its `passage:` copy were two saves, and
+  the copy, timed when it was copied, could stretch a sitting. New
+  `TargetRenames.asGiven(records, renames)` reads each verdict once, under
+  its current target, at the time it was first given: a copy takes its
+  original's earlier `updatedAt`, and a renamed record with no copy yet
+  (an old export) is read under its new target. The page's pace reads
+  `recordsAsGiven()`; the banner and rechecks keep `currentRecords()`.
+  `profile_review.js` applies it with `content.targetRenames`, so an old
+  export of `stop:` records is sized through the passages' claims.
 
 ---
 
@@ -1379,21 +1701,120 @@ def logged_lines(decision: dict, log: dict, diff: dict) -> list[str]: ...
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes.
-- [ ] The fixture deck builds with exit 0, and `REGIONS_PROBE` holds.
-- [ ] With the #258 copy given a records chapter of a `reviewed-record`
+- [x] Every command under "Verification commands" passes (with
+  `uv run ruff` in place of `uvx ruff`; `mise run check` fails only
+  `deny:check`, on the yanked `pin-project-lite` in `cli/Cargo.lock`, which
+  this lane does not touch).
+- [x] The fixture deck builds with exit 0, and `REGIONS_PROBE` holds.
+- [x] With the #258 copy given a records chapter of a `reviewed-record`
   bulk passage over the plan, the build reports the plan's lines changed
   after the commit that carries its review in `toRead`: 2,019 of its
-  2,458 changed lines covered and 439 to read. It reports the work item as needing its
-  changed lines read, not as covered.
+  2,458 changed lines covered and 439 to read. The work item's approving
+  review covers 589 of its 819 changed lines, and 230 are left to read.
+  (Updated with the user's approval for the commit-order rule; it was
+  written for the old date rule.)
 
 #### Manual verification
 
-- [ ] On the #258 copy, the plan's claim card is honest about what the
+- [x] On the #258 copy, the plan's claim card is honest about what the
   review did and did not see: a reader can tell in five seconds which lines
-  still need reading.
-- [ ] Confirming the plan region and then marking its to-read lines leaves
+  still need reading. Judged clear by the user from the #258 records
+  screenshot.
+- [x] Confirming the plan region and then marking its to-read lines leaves
   the plan read in full in All files.
+
+### Implementation notes
+
+- **Build.** New section "Bulk regions" after "Reading plan": `Evidence`
+  (diff, commits, `ci.json`, the decision log, the declared decisions;
+  `line_commits` cached), `Claim(problems, covered, explicit,
+  takes_whole_files)` and the `CLAIMS` registry, `frontmatter_of`,
+  `line_commits`, `review_commit`, `move_of`/`moved_from`/`matching_lines`,
+  `log_section`/`log_lines_held`/`logged_lines`, `claimed_regions` and
+  `with_logged_lines`. Ownership levels take a `Changes` (diff and changed
+  lines) and yield `(path, key)`: `owned_explicitly` (old-side ranges and a
+  claim's explicit lines), `owned_by_range`, `owned_as_a_whole_file`. A
+  bulk passage is `weight: "bulk"` with `REQUIRED["bulk passage"]` (`id`,
+  `claim`, `spans`); a span is ranged only with both `start` and `end`.
+  Ranged spans are anchored and reanchored as `passage <id> span <n>`.
+- **Deviation: a bulk passage's `owns`, `covers` and `toRead` are keyed by
+  path** (`{"meta/plans/….md": ["new:1-2019"]}`), since it may span several
+  files. A read passage's `owns` is still a list. Plan 2, and anything
+  reading `p.owns`, must check the weight or use
+  `ReadingFrames.legsOf(passage)`, which gives a bulk passage one
+  read-passage-shaped leg per file it owns (`file`, `side`, `start`,
+  `end`, and that file's `owns`, `covers`, `toRead`).
+- **Commit order, not dates.** `reviewed-record` covers owned lines whose
+  last commit's position in `commits.json` is at most that of the last
+  commit changing the review. On #258 the plan gives 2,019 covered and 439
+  to read. The work item has its own approving review in the PR
+  (`meta/reviews/work/…-review-1.md`, carried by commit 3 of 83); under the
+  same rule it would cover 589 of its 819 changed lines and leave 230 to
+  read. The criterion's "needs its changed lines read" was written for the
+  date rule; in the scratch copy the work item has no bulk passage, so all
+  of it is reported unplaced, to read.
+- **Claims that fail** are warnings ending "read the record" or "read its
+  lines", and cover nothing. An unknown claim kind is reported only by
+  `VOCABULARY[("claim", "kind")]`, and still owns its spans. `fixture`
+  asks that some loading test's file names each span file. A `moved`
+  claim's half-match threshold is on the destination's range; a move
+  within one file covers both of its places.
+- **Exemptions.** A chapter of bulk passages alone skips "no figure",
+  "no abstractions or decisions" (`design_warnings`, beyond the plan's
+  list) and `unevidenced`. A bulk passage whose files are all in `tests`
+  sits in the tests part and needs no `pins`.
+- **Decision log.** The claim owns the section from the `## Decision Log`
+  line to the next `## ` line explicitly, and takes no whole-file lines.
+  Each decision whose `logged` names an entry gets `logLines` whenever the
+  plan is a changed file, with or without a `decision-log` passage;
+  `readingClaimsIn` claims them on `decisionLog.plan` as `design:<id>` with
+  `confirms: true`.
+- **Path sizing (plan 1a).** `code_read_in` and `passage_read` size a bulk
+  passage by `toRead`; `lines_in_chapters`, which `layer:<id>` leaves out,
+  uses all it owns. `NOT_PROSE` leaves out `claim`, `spans`, `covers` and
+  `toRead`.
+- **Page models.** `readingClaimsIn` gives a bulk passage one claim per path
+  of `covers`. `standingClaim` reads `claimed` per path when it is recorded
+  as `[{ path, lines }]`, which the page records for a bulk passage over
+  several files (one file keeps the plain list). `VerdictMarks.KINDS.bulk`;
+  `of` prefers the record's own kind, on linked targets only.
+  `ReadingFrames` gains `legsOf`, `legOn` and `bulkStretches`, and exports
+  `keysOf`.
+- **Page.** `READING_CLAIMS_OF[target]` holds every claim of a target
+  (`READING_CLAIM` keeps the first, for the pace and the via marks).
+  `bulkNoteHtml` draws the card in both views: number, title, a "bulk" chip,
+  the claim in words, evidence links, the spans with their line counts and a
+  `bulk` control. A later leg says which passage it continues, and only the
+  first leg carries `id="passage-<id>"`. `bulkRowsHtml` folds covered rows
+  to "N lines covered by the claim · show", dims covered rows kept as
+  context, and marks lines to read `to-read`. Every bulk verdict, `r`
+  included, is recorded as kind `bulk`.
+- **Fixture deck.** A third chapter, `bulk`, holds one passage of each
+  kind: a plan with a decision log (its review read as a supporting passage
+  in `disk`), an API snapshot checked by CI, a fixture loaded by a new test
+  at the end of `tests/store.rs`, and a block moved from `src/clock.rs` to
+  `src/time.rs`. The deck gains `commits.json`, `ci.json` and
+  `decision-log.json`, and `d-port` adopts `D1`. It builds with 0 warnings
+  and one note (`d-retire` is not in the log).
+- **Smoke.** `REGIONS_PROBE` (`regions`) checks every bulk passage draws a
+  card with a `bulk` control, and an evidence link for record, move and
+  fixture claims. It confirms a passage that both covers and leaves lines,
+  then checks the record is kind `bulk` with `claimed` equal to `covers`,
+  and that All files folds the covered rows. Unfolded, those rows must show
+  read and the rest unread, and marking a to-read row must read it.
+  `PLACEMENT_PROBE` and `FILES_PLAN_PROBE` read bulk passages leg by leg.
+  Smoke reports `"ok": true` on the fixture, the decision-log deck copy, a
+  #258 copy with path `reads` (`pace` holding) and the #258 records copy.
+- **Manual.** Confirming the #258 plan and marking its 439 lines takes the
+  file from 2,019 to 2,458 of 2,458 read; `ReviewCoverage` checked the
+  count, and the probe checked the page. The card reads "Approved in
+  `…-review-1.md`: 2,019 lines as reviewed, 439 lines changed since the
+  review left to read". Whether that card, with dimmed covered rows and
+  amber to-read edges, shows a reader in five seconds what to read is the
+  user's call. The screenshot is
+  `/private/tmp/claude-501/s/585452356443/scratchpad/p5run/tour-records2.png`.
+- **Not done.** The card gives no review date, since the build passes none
+  to the page. `passages.py` and its use of `moves` stay in phase 6.
 
 ---
 
@@ -1515,13 +1936,14 @@ candidate is exactly what the build will accept.
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes.
-- [ ] `python3 .claude/skills/explore-pr/scripts/passages.py <copy of explore-pr-258>`
+- [x] Every command under "Verification commands" passes (with
+  `uv run ruff`; `mise run check` passes in full, `deny:check` included).
+- [x] `python3 .claude/skills/explore-pr/scripts/passages.py <copy of explore-pr-258>`
   writes candidates whose stub passages build with no placement warning.
 
 #### Manual verification
 
-- [ ] Rebuild #258 into a copy of its workspace from candidates, with one
+- [x] Rebuild #258 into a copy of its workspace from candidates, with one
   reading pass on the `engine` chapter and the records chapter written by
   the orchestrator. Then check that:
   - the build exits 0;
@@ -1531,7 +1953,111 @@ candidate is exactly what the build will accept.
   - the plan and work item show as `reviewed-record` regions with honest
     to-read lines.
 - [ ] Compare the reading pass's turns and tokens for `engine` with the
-  #258 build's pass. Record both in the PR description.
+  #258 build's pass. Record both in the PR description. Compared and
+  recorded below; the PR description is the coordinator's to update.
+
+### Implementation notes
+
+- **Phase 5 judgement recorded first.** The claim card is clear, as the
+  user judged from the #258 records screenshot, and the work-item criterion
+  now reads 589 of 819 covered and 230 to read, as the user approved.
+- **`scripts/passages.py`.** It imports the build's `changed_lines`,
+  `owners`, `side_lines`, `lines_holding`, `frontmatter_of`, `claim_of`,
+  `CLAIMS`' checks and `Evidence`; `tests/conftest.py`'s `script` fixture now
+  puts `scripts/` on `sys.path` so it can.
+  - Read candidates: changes at most `--gap` (8) unchanged lines apart, in
+    diff order. A run of removals alone is old-side, and so is a removal
+    that sits before another candidate's added line. The anchor is the
+    first line of the span no other line holds (its first 60 characters
+    when that piece alone is unique); with none, the span widens to the
+    nearest unique line short of its neighbours' lines.
+  - Each candidate carries `lines` (changed lines) and `test` (tests layer).
+    Chapters come from `files*.json`; before the passes write it, every
+    candidate is under `""`.
+  - Regions, as bulk passages with `spans`: `reviewed-record` (the latest
+    approving review of a changed record), `decision-log`, `generated`
+    (`explore.json` rules), `fixture` (a non-source file under tests whose
+    basename a changed test names; the test name is the nearest declaration
+    above the mention) and `moved` (`diff.json` `moves`, skipped when
+    absent). Each reports `covers`, `toRead` and the build's `problems`. A
+    region's lines are left out of the read candidates, so the two together
+    place every line once.
+  - `--unplaced` proposes read candidates for lines no passage owns, and no
+    region. It writes the same file, so two passes must not run it at once.
+- **Deviation: two placement rules the rebuild needed.**
+  - A pending chapter's own remarks are notes: lines its passages share with
+    another chapter's, and its tests part. Without this a deck rewritten one
+    chapter at a time cannot exit 0, because legacy stops overlap.
+  - A read passage whose lines, in diff order, have another passage's lines
+    among them is a warning ("reaches across"). The tour draws a passage as
+    one stretch, and the engine pass's wide old-side passages lost 75 rows.
+- **Deviation: records chapter.** A chapter of bulk passages and passages
+  over the `records` layer needs no figure or design items, so the closing
+  `records` chapter of regions and one-line notes builds clean.
+- **Fixes found by the rebuild.** `framesOf` starts a new frame where the
+  plan turns to the other side of a file, since base and head numbers do
+  not compare. All files unfolds covered rows near the line it was opened
+  at, so a By commit mark shows. `FRAMES_PROBE` probes the routine run it
+  found in one frame.
+- **Documents.** The reading-pass brief gains "Write the reading plan for
+  your chapters", a region-candidates placeholder, the candidates source,
+  the build's placement check before finishing, and passage counts in the
+  final message. Plan 4's decision-log paragraphs and Sources are kept.
+  The design-pass brief names passages in `carriedBy` by weight. SKILL.md
+  stays at 360 lines: step 4 writes `explore.json` first, with `generated`
+  rules, and ends with `passages.py`; step 5 sends every line to a passage
+  and the records to a closing chapter. The content model gains
+  "Candidates", `generated`, the crossing warning, pending notes, the
+  records exemption, `ReadingFrames.legsOf` for bulk `owns` and
+  `--unplaced` after a head move. re-running.md runs `--unplaced` in step 3
+  and places the new lines in step 4. Also updated: page.md (a
+  `passages.py` row), the example chapter (three essential, one supporting,
+  one routine and one test passage pinning `claims-i2`) and the evals.
+- **Rebuild of #258** (`.accelerator/tmp/explore-pr-258-plan`). The other
+  six chapters stayed as stops and are listed in `pending`. The overview
+  comes from the copy with path `reads`. A `generated` rule covers
+  `cli/research/tests/fixtures/public-api.txt` (Check architecture). One
+  reading pass rewrote `engine`: the twelve stops kept as essential
+  passages, plus 1 more essential, 45 supporting, 18 routine and the
+  accepted `generated` region. The orchestrator wrote `records`: plan and
+  work item as `reviewed-record` regions (2,019 of 2,458 and 589 of 819
+  covered) and eight records with one-line notes. The build exits 0 with
+  0 warnings. Every engine and records line is placed; 102 notes are the
+  pending chapters'. Smoke reports `"ok": true`: the stop verdict lands on
+  its passage, frames and regions hold, and engine reads as whole files.
+  The fixture deck still builds with 0 warnings, and its smoke is ok.
+- **Cost.** The #258 build's pass B (engine and DOI, from scratch, Fable):
+  55 turns, 11.8M cache read, 0.38M cache write, 123k output, mean context
+  222k, about $34. This engine pass (one chapter, from stops and candidates,
+  Opus): 62 turns, 10.0M cache read, 0.25M cache write, 67k output, mean
+  context 166k, about $25. With its follow-up split, 68 turns and about $32.
+  The two are not like for like: half the chapters, but every line placed.
+- **For plans 1b, 2 and 5.** `placement_problems` returns `(problem, ids)`,
+  and `placement_warnings` notes any problem that touches a pending
+  chapter. `tests_part_warnings` moved from `check` to `assemble`.
+  `bulkStretches` takes `shown`. `passages.py` reads plan 1b's `moves`
+  when present.
+- **Comment audit.** It kept 21 docstrings, each stating a return shape or
+  side effect the name does not, and rewrote the one in smoke.js that
+  narrated the rename.
+- **No heading over nothing.** A chapter draws "Why it exists" and "How it
+  works" only for the prose it has, and neither when it has none, as in the
+  records chapter. The fixture deck's `bulk` chapter now has neither, and
+  smoke visits every chapter, not only those with figures, and fails a
+  route with a heading that has nothing under it.
+
+### Ready for PR
+
+- **`mise run`.** The bare default task exits 0 end to end (460 s) on top
+  of `explore-pr-decision-log`, and its formatters change nothing. The
+  skill suites pass after it: 588 pytest, 424 node, ruff clean. Smoke is
+  ok on the fixture deck and on the #258 rebuild.
+- **The hosted check passed.** Phase 1's criterion that a hosted deck
+  republished keeps its stop verdicts as passage verdicts held on a private
+  scratch artifact built from the #258 rebuild in the hosted layout. Seeded
+  with a legacy `stop:engine-s4` record, the page created
+  `passage:engine-s4` on load, and the user confirmed that passage 3.20
+  "Backoff is slept with the slot held" showed as read, with filled marks.
 
 ---
 

@@ -302,16 +302,6 @@ def test_both_layouts_carry_the_prose_references_model(tmp_path, script):
         assert html.index("ProseReferences") < html.index("window.APP")
 
 
-def test_both_layouts_carry_the_stop_evidence_model(tmp_path, script):
-    build = script("build")
-
-    page = build.standalone(PAGE, {}, {}, [], {}, "t")
-    build.hosted(PAGE, tmp_path, {}, {}, [], "t")
-
-    for html in (page, (tmp_path / "index.html").read_text()):
-        assert html.index("StopEvidence") < html.index("window.APP")
-
-
 def test_both_layouts_carry_the_review_pace_model(tmp_path, script):
     build = script("build")
 
@@ -343,13 +333,15 @@ PAGE_MODEL_SUITES = (
     "review-keys",
     "item-addresses",
     "verdict-marks",
-    "stop-terms",
+    "passage-evidence",
+    "passage-terms",
     "peek-placement",
     "saving",
     "rechecks",
     "review-pace",
     "profile-review",
     "review-activity",
+    "reading-frames",
 )
 TESTS = Path(__file__).resolve().parent
 
@@ -387,10 +379,12 @@ def test_both_layouts_carry_the_page_models_the_reviewer_works_through(
             "ReviewKeys",
             "ItemAddresses",
             "VerdictMarks",
-            "StopTerms",
+            "PassageEvidence",
+            "PassageTerms",
             "PeekPlacement",
             "Saving",
             "Rechecks",
+            "ReadingFrames",
         ):
             assert html.index(model) < html.index("window.APP"), model
 

@@ -27,9 +27,9 @@ orchestrator, the reading passes and the page.
   page.html               optional: a modified copy of assets/page.html
 ```
 
-Every file except the manifest and the diff is optional: a view or section
-whose data is absent is not shown. Line numbers are **head** line numbers
-(`side: "new"`) unless a stop points at deleted code (`side: "old"`, base line
+Every file except the manifest and the diff is optional: a view or section whose
+data is absent is not shown. Line numbers are **head** line numbers (`side:
+"new"`) unless a passage points at deleted code (`side: "old"`, base line
 numbers). Paths are repository paths.
 
 ## Design before lines
@@ -55,41 +55,43 @@ level:
   across `design.json` and every chapter: the first declaration describes
   it, its collaborators are all of theirs, and it links to every chapter
   that declares it.
-- **A stop names what it shows in one strip, and the tour badges where it
-  shows each first.** A chapter opens with a strip naming what it
-  introduces and decides, its domain terms included. Above each stop, a
-  strip names the decisions, abstractions, invariants and risks it carries
-  and the domain terms it uses; each opens in place, with its review control
-  where it takes one, and the stop in tour order that first shows it badges
-  it "new here". So order the stops that a decision's first carrying stop is
-  where it is best explained. The catalogues in Reference hold every one of
-  them again, and a decision's verdict is the same wherever it is given.
-- **Stops are evidence for the design**, chosen to show where a responsibility
-  lives or how a decision is enforced, not to walk every hunk. Every stop
-  names what it is evidence for (`carries`) and the role its code plays in
-  the design (`fit`): a reviewer who reads only the `fit` lines of a chapter
-  should be able to trace how the change hangs together. A decision or
-  abstraction may also name the stops that carry it, in `carriedBy`, which
-  counts as if each of those stops carried it. The build warns about a stop
-  without either, and about a decision, an abstraction or a high risk that
-  no stop carries, in a chapter or in `design.json`.
-- **A stop says what its code cannot.** The code is shown beside the text,
+- **A passage names what it shows in one strip, and the tour badges where it
+  shows each first.** A chapter opens with a strip naming what it introduces and
+  decides, its domain terms included. Above each passage, a strip names the
+  decisions, abstractions, invariants and risks it carries and the domain terms
+  it uses; each opens in place, with its review control where it takes one, and
+  the passage in tour order that first shows it badges it "new here". So order
+  the passages that a decision's first carrying passage is where it is best
+  explained. The catalogues in Reference hold every one of them again, and a
+  decision's verdict is the same wherever it is given.
+- **Passages are evidence for the design**, chosen to show where a
+  responsibility lives or how a decision is enforced, not to walk every hunk.
+  Every passage names what it is evidence for (`carries`) and the role its code
+  plays in the design (`fit`): a reviewer who reads only the `fit` lines of a
+  chapter should be able to trace how the change hangs together. A decision or
+  abstraction may also name the passages that carry it, in `carriedBy`, which
+  counts as if each of those passages carried it. The build warns about a
+  passage without either, and about a decision, an abstraction or a high risk
+  that no passage carries, in a chapter or in `design.json`.
+- **A passage says what its code cannot.** The code is shown beside the text,
   so a sentence that says what the lines do is wasted on a reader who can
-  see them. See "What a stop says".
+  see them. See "What a passage says".
 - **Findings carry a level**: `design` (shape, boundaries, responsibilities,
   dependencies, decisions) or `implementation` (a line that is wrong). Design
   findings are the expensive ones to change later, so they come first.
 
-## What a stop says
+## What a passage says
 
-The reviewer reads the code at a stop for themselves. The text beside it
-is there for what they cannot get from those lines:
+These rules are for `essential` passages; "The reading plan" below says
+what a lighter passage says. The reviewer reads the code at a passage for
+themselves. The text beside it is there for what they cannot get from those
+lines:
 
 - **`carries`**: the decisions, abstractions, invariants and risks this
-  code is evidence for, by id. The page names each one above the stop and
-  links to it, so the stop inherits a decision's alternatives and cost
+  code is evidence for, by id. The page names each one above the passage and
+  links to it, so the passage inherits a decision's alternatives and cost
   instead of repeating them, and each decision and abstraction lists the
-  stops that show it.
+  passages that show it.
 - **`fit`**: the role the code plays in the design: the responsibility
   that lives here or the decision enforced here, and what in the change
   depends on it. Not who calls it; the chapter's figures draw that.
@@ -121,12 +123,150 @@ file. A why that none of them states and the code does not make evident
 is not known: raise it as a `question` in `observations`, never as a reason
 you inferred.
 
-The build warns about a stop with no `why`, one that carries nothing or
+The build warns about a passage with no `why`, one that carries nothing or
 carries an id nothing declares, one that states or carries a risk but has
-no `checks`, a `focus` line outside the stop's range, and a stop that
+no `checks`, a `focus` line outside the passage's range, and a passage that
 still has the `note` or `check` these fields replaced. It leaves a `note:`
 on a `why` that names four or more identifiers from its own lines: read
-that stop again with the deletion test.
+that passage again with the deletion test.
+
+## The reading plan
+
+A chapter's `passages` are a reading plan: between them, the chapters'
+passages place every changed line of every changed file, each in exactly one
+passage, in the order the reviewer should read them. A passage has a
+**weight**, which says how much it needs to say:
+
+| Weight | Says | The build needs |
+|---|---|---|
+| `essential` | `title`, `carries`, `fit`, `why` and the rest of "What a passage says" | everything that section asks for |
+| `supporting` | a one-line `note`: what the lines show, by the deletion test; `carries` when it is evidence for something | the `note` |
+| `routine` | nothing: imports, `mod` lines, formatting | no `note` and no `carries`; one that has either should be `supporting` |
+| `bulk` | a `title`, a one-line `note` and the `claim` it is confirmed on; see "Bulk regions" | a `claim` and `spans` in place of `file` and lines |
+
+A passage with no `weight` is `essential`. Give a passage the lightest weight
+that is honest: essential where a decision or invariant is enforced or a high
+risk lives, supporting by default.
+
+**Ownership.** A changed line is an added head line (`new:n`) or a removed
+base line (`old:o`). A removed line *sits before* the head line that follows
+it in the diff; one removed after the file's last head line sits before that
+last line. A passage on the head side owns the added lines in its
+`start`–`end` and every removed line that sits before one of those head
+lines, so a passage over a rewritten block owns both halves of it. A passage
+with `side: "old"` owns the removed lines in its base range, ahead of any
+head-side passage. Unchanged lines inside a passage are context: nothing
+owns them and nothing needs to read them. The build emits what each passage
+owns as `owns` (`["new:40-118", "old:52-60"]`), with its `number`
+(`<chapter>.<passage>`, in reading order), its `chapter`, and its `part`.
+
+**Placement.** Once any chapter declares `passages`, the build warns about
+every changed line in no passage, every line in two, every changed file no
+passage names (a binary file, or one with no changed lines), and every read
+passage whose lines, in the diff's order, have another passage's lines among
+them: the tour draws a passage as one unbroken stretch of rows, so a wide
+`side: "old"` range across head-side passages is split around them:
+
+```text
+placement: src/a.rs: new:12-30, old:4 in no passage
+placement: src/a.rs: new:40-44 owned by both engine-p3 and engine-p4
+placement: img/logo.png is named by no passage
+placement: src/a.rs: engine-p6 reaches across the lines of engine-p7; split it there, so each passage's lines run unbroken
+```
+
+A deck whose chapters hold only `stops` is not held to this. It gets one
+`note:` saying how many changed lines are in no passage; the tour leaves them
+to All files.
+
+**Order.** Chapters follow `explore.json`'s `chapters`, and passages their
+list order. A chapter reads in two parts: production, then the tests that pin
+it. A **test passage** is one whose file is in the `tests` layer, or one
+with `pins`. It names in `pins` what it holds in place: a declared
+invariant, decision, abstraction or risk, or `ac-<n>` for entry `n` of
+`criteria.json`. A routine test passage needs no `pins`. Test passages sit
+after the chapter's last production passage, except that one may sit
+straight after the passage that carries what it pins. A family of similar
+tests is one passage.
+
+**How the tour shows it.** The tour reads each chapter as frames: a file shown whole, folded to the passages read in it, each passage's note in the margin beside its lines. An essential passage gets its full note, a supporting passage its one line and what it carries, and a routine passage its number and a control; a run of adjacent routine passages shares one note and reads with one gesture. The tests part sits under "Tests that pin it". So write a passage over the lines it explains, and let lines it does not explain be a lighter passage of their own.
+
+**Candidates.** `scripts/passages.py {workspace}` writes
+`data/passage-candidates.json`: for each chapter `files*.json` assigns files
+to (`""` for files it assigns to none), read candidates over its changed
+lines, each `{ file, side, start, end, anchor, anchorLine?, lines, test }`,
+and the `regions` the build could confirm, each `{ claim, spans, covers,
+toRead, problems }` with line counts. Changes at most eight unchanged lines
+apart are one candidate (`--gap N` changes it), an isolated removal is an
+old-side candidate, and an anchor is a line of the span no other line of the
+file holds. A region's lines are in no read candidate, so written as they
+stand the two place every line once; a pass orders, merges, splits, weights
+and annotates them, and a region whose `problems` it cannot answer is
+dropped and its lines read; a `reviewed-record` region whose `problems` ask
+for the PR's commits needs them exported. The records' regions and lines
+make a closing `records` chapter, written by the orchestrator: each region a
+bulk passage, each other candidate a supporting passage with a one-line
+note. `--unplaced` proposes read candidates for only the lines no passage
+owns.
+
+**Streaming.** `explore.json`'s `pending` lists the chapters still being
+written. Until it is, placement warnings about the files `files*.json`
+assigns to it or the lines its passages share, and warnings about its tests
+part, are notes. List a chapter still written as `stops` there until a
+pass rewrites it as passages.
+
+## Bulk regions
+
+A **bulk passage** confirms lines on a claim the build checks, rather than
+asking for them to be read. It has one `claim` and a list of `spans`, each
+`{ "file", "side", "start", "end", "anchor" }`. A span with a range needs an
+`anchor`, as any passage; a span with only a `file` is the whole file. Two
+claims over one file are two bulk passages.
+
+```jsonc
+{ "id": "records-b1", "weight": "bulk",
+  "title": "The plan, as reviewed",
+  "note": "Approved in review 1; lines changed since are left to read.",
+  "claim": { "kind": "reviewed-record",
+             "review": "meta/reviews/plans/2026-11-21-…-review-1.md" },
+  "spans": [{ "file": "meta/plans/2026-11-21-….md" }] }
+```
+
+| `claim.kind` | Names | The build checks | It covers |
+|---|---|---|---|
+| `reviewed-record` | `review`: a changed file | the review's frontmatter `target` is `<type>:<id>` of each span file's frontmatter, its `status` is `complete` and its `verdict` `APPROVE`; `data/commits.json` is present | changed lines whose last commit comes no later, in the PR's commit order, than the last commit that changes the review. No date is compared |
+| `generated` | `generator`; `checkedBy`: `{ "ci": name }` or `{ "test": "path::name" }`, as `explore.json`'s `generated` rule says | the CI check passed in `ci.json`, or the test is found and its file names the span file | every changed line |
+| `fixture` | `loadedBy`: one or more `path::name` | each test is found, and some test's file names each span file | every changed line |
+| `moved` | `from`: `path:start-end` in base lines; one ranged span, where it went | the two compared line by line, ignoring spacing; fewer than half matching is a warning | the lines that match, on both sides |
+| `decision-log` | nothing beyond `data/decision-log.json`; one span, the plan | the plan holds one `## Decision Log` line, each entry starts at its `### <id>:` heading inside it, and no two entries overlap | the changed lines of entries a decision adopts |
+
+**Ownership.** A line's owner is the highest of three levels that claims it.
+*Explicit*: a `side: "old"` passage's base lines, a `moved` claim's `from`
+lines and a `decision-log` claim's log section. *Ranged*: a head-side passage
+or ranged span. *Whole file*: a span without a range, over every changed
+line of its file nothing above owns. Two owners at one level are a
+placement warning. So on a plan file the `decision-log` passage owns the log
+section and the `reviewed-record` passage the rest, without overlap, and a
+read passage on the same file takes its lines from the whole-file span.
+
+**What is left to read.** The build emits `owns`, `covers` and `toRead` on a
+bulk passage, each keyed by path (`{ "meta/plans/….md": ["new:1-2019"] }`),
+and `toRead` is `owns` less `covers`. A view that reads `owns` takes a bulk
+passage one file at a time through `ReadingFrames.legsOf`. A claim the build cannot verify is a
+warning and covers nothing, so every line it owns is left to read. A bulk
+verdict reads only what its claim covers; lines left to read are read with
+line marks or a file verdict. A chapter of bulk passages and passages over
+the `records` layer alone, such as the closing `records` chapter, needs no
+figure and no design items.
+
+**A logged decision's lines.** A decision whose `logged` names an entry gets
+`logLines`, the entry's changed lines in the plan; its verdict reads them as
+well.
+
+**How the tour shows it.** A bulk passage is drawn in each file it owns
+lines of. Its note gives its claim in words, links to the evidence, its
+spans with their line counts and a Confirmed / Question / Issue control. In
+the code, covered lines fold to "N lines covered by the claim · show", and
+lines left to read are drawn with an amber edge.
 
 ## Pictures first
 
@@ -143,7 +283,7 @@ first and written second:
 - **The overview opens with the change at a glance**: usually a before/after
   comparison of the part of the system the PR changes. The build warns if it
   is missing.
-- **A stop whose point is structural carries a figure**: a call order, a
+- **A passage whose point is structural carries a figure**: a call order, a
   layout on disk, a branch in a decision. A drawing too wide for the
   column beside the code is shown across the row, above the code.
 - **Prose says what the figure cannot**: why the design is this way, what
@@ -163,19 +303,19 @@ first and written second:
   severity as chips). Diagrams go in figures, not in ASCII art.
 - Keep `purpose` to 2–3 sentences and `mechanism` to about 120 words when a
   figure carries the mechanism, which it should.
-- Lead with the point; 1–3 sentences per field of a stop. Quantify. Name
+- Lead with the point; 1–3 sentences per field of a passage. Quantify. Name
   specifics (`store.rs:212`, not "the relevant code").
 - Use the PR's own domain terms, one term per concept, exactly as the code
   names them. Define each in its chapter's `domain`. The page names the
-  chapter's terms in its opening strip, and shows a term at every stop whose
+  chapter's terms in its opening strip, and shows a term at every passage whose
   code names its `code` identifier or whose text uses the term, unless an
   abstraction there already names it. Each meaning opens on its own, so it
-  must stand on its own; a stop need not define a term it uses.
-- Refer to a stop by its id (`claims-s3`) and to a chapter as chapter
+  must stand on its own; a passage need not define a term it uses.
+- Refer to a passage by its id (`claims-p3`) and to a chapter as chapter
   `claims` or the `claims` chapter, in backticks. The page replaces each with
-  a link named by the stop's number and title or the chapter's title, so
-  never write a stop number or a chapter title out by hand. The build warns
-  about a stop or chapter named this way that does not exist.
+  a link named by the passage's number and title or the chapter's title, so
+  never write a passage number or a chapter title out by hand. The build warns
+  about a passage or chapter named this way that does not exist.
 - State only what was verified by reading the code. Mark the rest unverified,
   or make it a `question`.
 
@@ -189,15 +329,15 @@ the content, and leaves out what it cannot:
 - every content file is valid JSON of the kind shown here: an object, or an
   array for `ledger*`, `files*`, `findings`, `breaking`, `accepted-risks`
   and `criteria`;
-- a chapter has an `id`; a stop has `id`, `file`, `start` and `end`; a
+- a chapter has an `id`; a passage has `id`, `file`, `start` and `end`; a
   ledger row has `id`, `file` and `line`; a file summary has `path`; a
   finding, a finding check and an accepted risk have an `id`. Line numbers
   are whole numbers, not text;
 - a collaborator given as an object has a `name`;
 - a field holds the kind of value shown here: text for an `id`, `file`,
   `where` or `anchor`, a whole number for a line, a list of ids for
-  `findings`, `refs`, `pinnedBy`, `carries` and `carriedBy`. A field of the wrong kind is reported
-  and ignored; `null` is read as absent;
+  `findings`, `refs`, `pinnedBy`, `carries`, `carriedBy` and `pins`. A
+  field of the wrong kind is reported and ignored; `null` is read as absent;
 - an article section has an `id`, a `heading` and a list of `blocks`; a
   block's `kind` is `prose`, `figure`, `code` or `aside`, and a code block
   has `file`, `start`, `end` and `anchor`. A malformed section or block is
@@ -206,9 +346,14 @@ the content, and leaves out what it cannot:
   outside its file, and an aside that names an id nothing declares; a prose
   block over 150 words is noted;
 - a field whose values this document lists with `|` between them holds one
-  of those values: `side`, `status`, `assessment`, `holds`, `level`,
-  `verdict`, `triage`, `risk`, `severity`, `state`, a check's `status`, and
-  every `tone`. An abstraction's `kind` is free text.
+  of those values: `side`, `weight`, `status`, `assessment`, `holds`,
+  `level`, `verdict`, `triage`, `risk`, `severity`, `state`, a check's
+  `status`, and every `tone`. An abstraction's `kind` is free text;
+- once any chapter declares `passages`, every changed line is in exactly
+  one passage and every changed file is named by one; a supporting passage
+  has a `note`, a routine one neither a `note` nor `carries`, and a test
+  passage that is not routine has `pins` naming what is declared, and sits
+  in its chapter's tests part. "The reading plan" sets these out.
 
 ## References the build checks
 
@@ -224,22 +369,27 @@ Every citation must open something. `scripts/build.py` warns about:
   the last `::` segment is looked for;
 - a `chapter` on a file summary, a figure box, a module-map box, an
   abstraction or a decision that names no chapter;
-- prose that names a stop or chapter that does not exist, or a backticked
+- prose that names a passage or chapter that does not exist, or a backticked
   decision or abstraction id (`d-…`, `a-…`) that nothing declares;
-- a `carriedBy` that names a stop the tour does not have;
+- a `carriedBy` that names a passage the tour does not have;
 - an observation's `sameAs`, `extends` or `distinctFrom` that names no
   finding, or a `sameAs` that names a prior finding: a repeat of a prior
   finding goes in that finding's `findingChecks` note, never in
   `observations`;
 - two findings, at least one of them an observation, that cite overlapping
   lines of one file without being linked by `sameAs`, `extends` or
-  `distinctFrom`.
+  `distinctFrom`;
+- a bulk passage's claim that does not hold, as "Bulk regions" sets out: a
+  review that is not a changed file, does not approve, is not complete or
+  targets another record; a CI check that did not pass; a test not found,
+  or whose file does not name what it vouches for; a move that mostly does
+  not match; a decision log whose entries moved or overlap.
 
 **One findings set.** The page shows the prior findings, the reading passes'
 observations and the design pass's as one set in **Findings**, each with its
 source. A `sameAs` group is shown once, as the first in tour order, with the
 chapters that also raised it, and the others' ids still lead to it. An
-observation id may be cited wherever a finding id may: a stop's `findings`,
+observation id may be cited wherever a finding id may: a passage's `findings`,
 a risk's `refs`, a ledger row's `findings`. A chapter's old `ownNotes` are
 still read, each as a finding `N-<chapter>-<n>`, with a note that
 `observations` is the new name.
@@ -254,7 +404,7 @@ and the build reports it in a note as *not a changed file; unverified*.
 A changed file is carried whole, so any line of it can be cited and shown,
 with two exceptions: a lockfile or generated file, and a file of more than
 20,000 lines. Of those the page holds only the five lines either side of
-each change. A stop or ledger row on other lines is a warning, since the
+each change. A passage or ledger row on other lines is a warning, since the
 page cannot show them, and a test named there is noted as unverified.
 Keep one only when the point cannot be made from a changed file, and verify
 it by hand.
@@ -262,29 +412,29 @@ it by hand.
 ## Anchors
 
 Line numbers alone go stale without anyone noticing: a range a few lines off
-still falls inside its file, and when the PR's head moves every stop below the
-edit points at other code. So each stop, ledger row and article excerpt quotes
-the code it stands on. The `anchor` is a piece of one line, copied from the
-code and never retyped or paraphrased, that no other line of the file
-contains: a signature, a constant's declaration, the call a ledger row is
-about. Spacing is ignored. A stop's or excerpt's anchor sits on its `start`
-line, or on `anchorLine` when the range opens on a comment, an attribute or a
-line that is not distinctive; a ledger row's sits on its `line`.
+still falls inside its file, and when the PR's head moves every passage below
+the edit points at other code. So each passage, ledger row and article excerpt
+quotes the code it stands on. The `anchor` is a piece of one line, copied from
+the code and never retyped or paraphrased, that no other line of the file
+contains: a signature, a constant's declaration, the call a ledger row is about.
+Spacing is ignored. A passage's or excerpt's anchor sits on its `start` line, or
+on `anchorLine` when the range opens on a comment, an attribute or a line that
+is not distinctive; a ledger row's sits on its `line`.
 
 The build compares each anchor with the code and warns when:
 
-- there is none: every stop, ledger row and excerpt needs one;
+- there is none: every passage, ledger row and excerpt needs one;
 - it is on one other line of the file: the code moved, and the warning gives
   the shift. `build.py --reanchor` applies every such move, shifting
-  `start`, `end`, `anchorLine`, `line` and a stop's or excerpt's `focus`
+  `start`, `end`, `anchorLine`, `line` and a passage's or excerpt's `focus`
   lines together and rewriting the content files, `design.json` included;
 - it is on several lines: choose a line only that code has;
 - it is nowhere in the file: the code changed, so read it again and rewrite
-  the stop or row.
+  the passage or row.
 
-Re-anchoring restores the position, not the prose. A stop that moved cleanly
+Re-anchoring restores the position, not the prose. A passage that moved cleanly
 may still describe lines that were edited, so after a head move check each
-moved stop's range and `focus` lines against the new diff before trusting
+moved passage's range and `focus` lines against the new diff before trusting
 what it says.
 
 ## The decision log
@@ -351,6 +501,11 @@ in the plan.
   },
   "findings": { "source": "review-1", "title": "Review-1, re-checked against the code" },
   "tour": { "lede": "One sentence on the arc of the chapters." },
+  "pending": ["engine"],                      // optional: chapters still being written; see The reading plan
+  "generated": [{                             // optional: files a tool writes; see Bulk regions
+    "match": "^api/.*\\.txt$", "generator": "cargo public-api",
+    "checkedBy": { "ci": "public-api" }       // or { "test": "path::name" }
+  }],
   "views": ["prune-simulator.js"]             // optional order for views/*.js
 }
 ```
@@ -401,8 +556,8 @@ goes. The arc is recommended, not enforced: the problem and the system
 before; the shape after; one section per central idea; the fit with the
 existing architecture; where the next change goes. Lead with figures and use
 an excerpt only where a few lines show the shape better than a picture: an
-excerpt is quoted and anchored like a stop, but claims no lines as read, and
-one longer than 15 lines belongs at a stop. An aside names decisions,
+excerpt is quoted and anchored like a passage, but claims no lines as read, and
+one longer than 15 lines belongs at a passage. An aside names decisions,
 abstractions or invariants by id and links each to its entry in Reference.
 `principles` and `extension` are drawn as tables in the Decisions
 catalogue; say what matters about them in the article.
@@ -426,13 +581,13 @@ reviewer's own verdict.
   "conditions": [{
     "when": "before-merge|would-improve",
     "text": "md: what has to happen",
-    "refs": ["R1-06", "claims-i1", "d-claim-heartbeat"]   // findings, invariants, decisions, stops or chapters
+    "refs": ["R1-06", "claims-i1", "d-claim-heartbeat"]   // findings, invariants, decisions, passages or chapters
   }]
 }
 ```
 
 The build warns when the file is absent, and about a `ref` that names no
-finding, observation, declared item, stop or chapter.
+finding, observation, declared item, passage or chapter.
 
 ## `overview.json`
 
@@ -458,9 +613,12 @@ reference are:
 - `design`: the article.
 - `chapter:<id>`: a chapter whole.
 - `chapter:<id>:figures`: its figures and opening prose alone.
+- `chapter:<id>:tests`: its tests part, each passage's prose and the lines
+  it owns.
+- `passage:<id>`: one passage, its prose and the lines it owns.
 - `decisions`, `invariants`, `findings`, `ledger`, `readiness`: those
   catalogues.
-- `layer:<id>`: the changed lines of a layer that no chapter covers.
+- `layer:<id>`: the changed lines of a layer that no passage owns.
 - `view:<id>`: a custom view, with the `minutes` it takes, since a view has
   no words or lines to count.
 
@@ -487,7 +645,7 @@ with no `reads`. Leave out `time`: the page works it out.
                                               // abstraction. "relation" is implements|extends|
                                               // owns|holds|uses, and "uses" when left out
     "where": "path:line",
-    "carriedBy": ["claims-s3"]                // optional: stops that carry it without naming it
+    "carriedBy": ["claims-p5"]                // optional: passages that carry it without naming it
   }],
   "decisions": [{                             // design choices this chapter embodies
     "id": "d-claim-heartbeat", "decision": "≤ 15 words: what was chosen",
@@ -496,7 +654,7 @@ with no `reads`. Leave out `time`: the page works it out.
     "consequences": "md: what it costs, and what it makes easy or hard later",
     "where": "path:line", "adr": "path to an ADR, if one records it",
     "assessment": "sound|questionable|unsound", "note": "md: the reading pass's view, ≤ 2 sentences",
-    "carriedBy": ["claims-s1"],               // optional: stops that carry it without naming it
+    "carriedBy": ["claims-p1"],               // optional: passages that carry it without naming it
     "logged": "D3",                           // optional: the decision-log entry this verifies
     "logCheck": "holds|drifted|not-enforced|not-found",
                                               // with logged: what the code shows at the entry's anchors
@@ -511,10 +669,11 @@ with no `reads`. Leave out `time`: the page works it out.
     "pinnedBy": ["path/to/test.rs::test_name"],
     "holds": "yes|partly|unsure", "why": "md, only when partly or unsure"
   }],
-  "risks": [{ "id": "claims-r1",              // needed on a high risk, so a stop can carry it
+  "risks": [{ "id": "claims-r1",              // needed on a high risk, so a passage can carry it
     "level": "high|medium|low", "text": "md", "where": "path:line", "refs": ["R1-06"] }],
-  "stops": [{                                 // the tour, in reading order; 6–12
-    "id": "claims-s1", "file": "path", "side": "new", "start": 120, "end": 160,
+  "passages": [{                              // the reading plan, in order; see The reading plan
+    "id": "claims-p1", "file": "path", "side": "new", "start": 120, "end": 160,
+    "weight": "essential",                    // essential|supporting|routine|bulk; essential is the default
     "anchor": "fn claim_version(",            // code copied from the anchor line; see Anchors
     "anchorLine": 124,                        // optional: the line it is on; defaults to start
     "title": "≤ 8 words",
@@ -524,7 +683,7 @@ with no `reads`. Leave out `time`: the page works it out.
     "fit": "md, 1–2 sentences: the role this code plays in the design: the responsibility that lives here or the decision enforced here, and what depends on it. Not who calls it",
     "why": "md, 1–3 sentences: why it is shaped this way: the constraint, the alternative rejected here, what these lines cannot show",
     "risk": "md, optional, 1–2 sentences: what breaks if this is wrong, how far it spreads, loudly or silently",
-    "checks": [{                              // needed when the stop states or carries a risk
+    "checks": [{                              // needed when the passage states or carries a risk
       "question": "md: something with a falsifiable answer",
       "where": "path:line, optional: where to look",
       "problem": "md: the answer that would be a problem"
@@ -533,6 +692,17 @@ with no `reads`. Leave out `time`: the page works it out.
                                               // optional: lines inside start–end, marked in the code
     "figure": { /* optional, one figure shown beside the code; see Figures */ },
     "findings": ["R1-06"]
+  }, {
+    "id": "claims-p2", "file": "path", "start": 3, "end": 9, "anchor": "pub mod claim;",
+    "weight": "supporting", "note": "md, one line: what these lines show"
+  }, {
+    "id": "claims-p3", "file": "path", "start": 1, "end": 6, "anchor": "use crate::claim::",
+    "weight": "routine"                       // no note, nothing carried
+  }, {
+    "id": "claims-p9", "file": "tests/claims.rs", "start": 40, "end": 118,
+    "anchor": "fn a_stale_claim_is_retaken(", "weight": "supporting",
+    "note": "Six cases; only the age differs.",
+    "pins": ["claims-i1", "ac-4"]             // what the test holds in place; needed on a test passage
   }],
   "tests": [{ "file": "path", "name": "test_fn", "line": 123, "proves": "≤ 20 words" }],
   "findingChecks": [{                         // every prior finding in this chapter's area
@@ -557,20 +727,27 @@ with no `reads`. Leave out `time`: the page works it out.
 ```
 
 `examples/chapter-version-claims.json` is a real chapter at the expected
-standard: three chapter figures (a timeline, a sequence diagram and a tree), three
-abstractions, two decisions with their alternatives and costs, a figure on a
-stop, an anchor on every stop, and a level on each finding check. Each of
-its stops says what it carries, why its code is shaped as it is, what is at
-risk and how to check it, with the lines that matter marked, and none says
-what the code does. Stops should cover what a reviewer must read to own the chapter, not
-every hunk; ranges of 10–60 lines read best. A stop may sit on unchanged lines
-of a changed file when the change cannot be understood without them.
+standard: three chapter figures (a timeline, a sequence diagram and a tree),
+three abstractions, two decisions with their alternatives and costs, a figure on
+a passage, an anchor on every passage, and a level on each finding check. Each
+of its essential passages says what it carries, why its code is shaped as it
+is, what is at risk and how to check it, with the lines that matter marked,
+and none says what the code does; a supporting passage, a routine one and a
+tests part that pins an invariant show the lighter weights. Essential
+passages cover what a reviewer must read to own the chapter; ranges of 10–60
+lines read best, and the rest of the chapter's lines go to supporting and
+routine passages. A passage may sit on unchanged
+lines of a changed file when the change cannot be understood without them.
+
+A chapter written before passages holds a `stops` list instead. The build
+still reads it, as essential passages with the same ids (`<chapter>-s<n>`);
+a chapter that holds both is reported, and its `stops` are left out.
 
 ## Figures
 
 The page draws every figure from data, laid out and coloured for light and
 dark themes, each shown where it explains something: in the overview, the
-Design view, its chapter or its stop.
+Design view, its chapter or its passage.
 
 ### Choosing a figure
 
@@ -812,7 +989,7 @@ and not re-checked yet (`assets/rechecks.js`).
 
 Every review control writes one record keyed by its target: `decision` (the
 overall verdict), `design-overall`, `design:<decision id>`, `chapter:<id>`,
-`stop:<id>`, `inv:<id>`, `finding:<id>` (an observation's id included),
+`passage:<id>`, `inv:<id>`, `finding:<id>` (an observation's id included),
 `ledger:<id>`, `file:<path>`, `commit:<sha>`, `commitfile:<sha>:<path>` (a
 file's verdict within one commit, which reads only that commit's lines of
 it), and `lines:<path>` for the
@@ -820,7 +997,11 @@ lines marked one at a time (its `lines` field lists them as `new:12-15` or
 `old:4`; `<path>` is `commit:<sha>:<path>` for a superseded line). The
 page renames an old `own:<chapter>-<n>` record to `finding:N-<chapter>-<n>`
 when it loads, copying its verdict, note and head once and leaving the old
-record in place, ignored. It does the same for a commit a rewrite gave a new
+record in place, ignored. A `stop:<id>` record, from before stops became
+passages, is copied the same way to `passage:<id>`, taking the kind
+`passage` and keeping its `head` and `claimed`; a re-check in
+`rechecks.json` that names `stop:<id>` is read as naming `passage:<id>`. It
+does the same for a commit a rewrite gave a new
 SHA without changing its patch: each build keeps a digest of every commit's
 added and removed lines in `data/heads/commits/<head>.json`, and a commit no
 longer in the pull request whose digest exactly one commit now has passes its
@@ -828,7 +1009,7 @@ longer in the pull request whose digest exactly one commit now has passes its
 writes `notes:general`, of kind
 `notes`, with only a `note`; the Markdown export opens with it. Each
 record carries `target`, `kind`, `status`, `note`, `label`, `where`,
-`updatedAt`, the `head` its verdict was given at and, for a stop, ledger row
+`updatedAt`, the `head` its verdict was given at and, for a passage, ledger row
 or file, the lines it `claimed` there. Hosted on claude.ai, records live in
 the artifact's `reviews` collection, with `/` in a target written as `~2f`.
 The store refuses an id longer than 200 bytes, so a longer target is kept
@@ -857,14 +1038,16 @@ file, it keeps the same under `explore-pr:<repo>#<number>:activity`.
 ### Lines read
 
 Which changed lines the reviewer has read is derived from those records, never
-stored. A verdict of any kind on a stop claims its `start`–`end` on its
-`side`; on a ledger row, its `start`–`end`, or its `line` alone; on a file,
+stored. A verdict of any kind on a passage claims the lines it owns, removed
+lines included (content built before `owns` claims its `start`–`end` on its
+`side`); on a bulk passage, the lines its claim covers, file by file; on a
+logged decision, its entry's lines in the plan; on a ledger row, its `start`–`end`, or its `line` alone; on a file,
 the whole file; on a commit, every line it changes; and a `lines` record, the
 lines it lists. A file's changed lines are its added head lines and removed
 base lines; context never needs reading. **All files** shows each file read in
 full, in part or not at all, marks each changed line in the code as read (a
 green edge, a tick, faded text, and what read it) or still to read (an amber
-edge), and the Files meter counts files read in full. In the other direction, a stop, ledger row or
+edge), and the Files meter counts files read in full. In the other direction, a passage, ledger row or
 file whose lines other verdicts have already read shows as *read via* them,
 without a verdict of its own. In **By commit**, each line a commit changes is traced onto the whole diff, so
 it is the same line there as in All files and the tour. A line a later commit
@@ -885,7 +1068,7 @@ unchanged and where they are now. A verdict recorded at an earlier head then
 claims only the lines that survive, at their new places, so:
 
 - a line added or rewritten since is unread again, in every view;
-- a stop, ledger row or file whose lines changed since its verdict says so
+- a passage, ledger row or file whose lines changed since its verdict says so
   under its control, as does a chapter any of whose files changed, and the
   overall and design verdicts when any file changed;
 - a banner counts the verdicts recorded before the head moved, and **Your
@@ -895,6 +1078,10 @@ claims only the lines that survive, at their new places, so:
   button, its key or a bulk verdict: pressing the button of a verdict given
   at an earlier head gives it again rather than taking it back. Adding a
   note does not.
+
+A line the move adds is in no passage, so the build reports it until one
+takes it; `scripts/passages.py --unplaced` proposes candidates for those
+lines alone.
 
 A commit that is still in the pull request needs none of this: its lines are
 traced onto whatever the whole diff now is. A commit's or a commit file's

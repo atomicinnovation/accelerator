@@ -3,6 +3,8 @@
 
   const BOTH = ['files', 'commits'];
   const COMMITS = ['commits'];
+  const TOUR = ['tour'];
+  const READING_THE_PLAN = 'Reading the plan';
   const binding = (keys, command, group, label, extra = {}) => ({ keys, command, group, label, routes: BOTH, ...extra });
 
   const BINDINGS = [
@@ -34,6 +36,11 @@
     binding(['ArrowUp'], 'tree-previous', 'In the file list', 'Previous row', { inTree: true }),
     binding(['ArrowLeft'], 'tree-collapse', 'In the file list', 'Collapse the folder, or go to its parent', { inTree: true }),
     binding(['ArrowRight'], 'tree-expand', 'In the file list', 'Expand the folder', { inTree: true }),
+    binding(['j'], 'next-passage', READING_THE_PLAN, 'Next passage', { routes: TOUR }),
+    binding(['k'], 'previous-passage', READING_THE_PLAN, 'Previous passage', { routes: TOUR }),
+    binding(['r'], 'read-passage', READING_THE_PLAN, 'Read this passage and move on', { routes: TOUR }),
+    binding(['R'], 'read-routine-run', READING_THE_PLAN, 'Read this run of routine passages and move on', { routes: TOUR }),
+    binding(['?'], 'help', READING_THE_PLAN, 'Show these shortcuts', { routes: TOUR }),
   ];
 
   const ESCAPE = 'Escape';

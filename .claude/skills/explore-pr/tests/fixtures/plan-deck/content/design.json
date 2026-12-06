@@ -1,0 +1,45 @@
+{
+  "summary": "Every write reaches the disk through one `Disk` port.",
+  "figures": [
+    {
+      "id": "design-f1",
+      "kind": "svg",
+      "title": "One port between the store and the disk",
+      "svg": "<svg viewBox='0 0 120 40'><rect x='4' y='4' width='112' height='32' rx='6' fill='none' stroke='currentColor'/></svg>"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "d-port",
+      "decision": "Reach the disk through a port",
+      "alternatives": [
+        "call std::fs directly"
+      ],
+      "rationale": "Tests can record every call, in order.",
+      "assessment": "sound",
+      "logged": "D1",
+      "logCheck": "holds"
+    }
+  ],
+  "article": [
+    {
+      "id": "shape",
+      "heading": "One port between the store and the disk",
+      "blocks": [
+        {
+          "kind": "prose",
+          "md": "The store no longer names `std::fs`."
+        },
+        {
+          "kind": "figure",
+          "figure": {
+            "id": "article-f1",
+            "kind": "svg",
+            "title": "The store and its port",
+            "svg": "<svg viewBox='0 0 120 40'><rect x='4' y='4' width='112' height='32' rx='6' fill='none' stroke='currentColor'/></svg>"
+          }
+        }
+      ]
+    }
+  ]
+}

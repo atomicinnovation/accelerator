@@ -19,18 +19,25 @@ survive a moved head (`reference/content-model.md`, "When the head moves").
    before building. A build never overwrites a kept head: if `data/diff.json`
    is not the diff kept for `pr.head`, it warns.
 3. Run `python3 {skill dir}/scripts/build.py {workspace} --reanchor`. Every
-   stop and ledger row quotes the code it stands on (content model,
+   passage and ledger row quotes the code it stands on (content model,
    "Anchors"), so this moves each one whose code merely shifted and warns
-   about each whose code is gone or ambiguous.
+   about each whose code is gone or ambiguous. Then run
+   `python3 {skill dir}/scripts/passages.py {workspace} --unplaced`, which
+   proposes candidates for the changed lines no passage owns.
 4. Decide what to re-read from what it reports and from the files that
    changed (`files*.json` maps each file to its chapter):
 
    - a chapter none of whose files changed needs nothing;
-   - a chapter whose stops and rows all held or moved, and whose changed
-     hunks fall outside every stop and row, needs only its new hunks
-     checked for something a stop should now cover;
+   - a chapter whose passages and rows all held or moved, and whose changed
+     hunks fall outside every passage and row, needs only its new lines
+     placed: the lines the head move added are in no passage, so the build
+     reports them, and each candidate becomes a passage of its own or joins
+     the one beside it;
    - a chapter with an anchor that was not found, or a changed hunk inside
-     a stop or row, needs its pass re-run.
+     a passage or row, needs its pass re-run, given its unplaced candidates;
+   - a bulk passage's claim is checked again by the build: lines its review
+     no longer covers are left to read, and a claim that no longer holds
+     is a warning to answer or a region to read.
 5. Refresh the design and the overview if the shape of the change moved. A
    workspace built before the Design view became an article has no
    `article` in `design.json`: the page falls back to the summary and

@@ -7,7 +7,9 @@ SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 
 
 @pytest.fixture
-def script():
+def script(monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+
     def load(name):
         spec = importlib.util.spec_from_file_location(
             name, SCRIPTS / f"{name}.py"

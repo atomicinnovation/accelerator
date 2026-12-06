@@ -216,6 +216,11 @@ table.data tr:last-child td { border-bottom: 0; }
 .code tr.focus td.ln { color: var(--ink); font-weight: 600; }
 .code tr.flash { background: var(--hl-row) !important; }
 .code tr.unread td.ln:first-child { box-shadow: inset 4px 0 0 var(--warn); }
+.code tr.to-read td.mk { box-shadow: inset -3px 0 0 var(--warn); }
+.code tr.covered td.src, .code tr.covered td.mk { opacity: .5; }
+.code tr.gap.covered td { color: var(--ok); }
+.claim-said { border-left: 3px solid var(--info); padding-left: 8px; }
+.bulk-spans { margin: 0; padding-left: 18px; display: grid; gap: 2px; }
 .code tr.read td.ln:first-child { box-shadow: inset 4px 0 0 var(--ok); }
 .code tr.read td.ln:first-child::before { content: "✓"; float: left; padding-left: 6px; color: var(--ok); font-weight: 700; }
 .code tr.add.read { background: color-mix(in srgb, var(--add-bg) 40%, var(--panel)); }
@@ -264,13 +269,41 @@ kbd { border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4p
 .chapter-card:hover { border-color: var(--accent); }
 .ch-num { font-family: var(--f-display); font-weight: 700; font-size: 26px; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
 .chapter-card .meta { display: grid; gap: 4px; justify-items: end; text-align: right; }
-.stop { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 18px; align-items: start; padding-block: 18px; border-top: 1px solid var(--rule); }
-.stop-note { display: grid; gap: 10px; position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--top-h) + 12px); min-width: 0; }
-.stop > .code { max-height: max(560px, var(--note-h, 0px)); }
+.reading { display: grid; gap: 32px; }
+.part-head { margin: 8px 0 -16px; }
+.frame { display: grid; min-width: 0; }
+.frame-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--panel-2); font-family: var(--f-mono); font-size: 12px; margin-bottom: 4px; }
+.frame-head .path { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.frame-head .cov { width: 48px; }
+.frame-head .loc { font-family: var(--f-body); }
+.segment, .interlude { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: 18px; align-items: start; }
+.segment { border-top: 1px solid var(--rule); }
+.margin-note { display: grid; gap: 10px; align-content: start; padding-block: 14px; position: sticky; top: calc(env(safe-area-inset-top, 0px) + var(--top-h) + 12px); min-width: 0; }
+.segment > .code, .interlude > .code { grid-column: 2; max-height: none; border-radius: 0; border-block: 0; align-self: stretch; }
+.frame > :last-child { border-bottom: 1px solid var(--rule); }
+.segment > .stop-head { padding-top: 14px; }
+.frame .code td.ln { width: 5ch; min-width: 5ch; }
+.segment[data-weight="supporting"] > .margin-note, .segment[data-weight="routine"] > .margin-note { gap: 6px; padding-block: 8px; }
+.frame[data-view="files"] .segment, .frame[data-view="files"] .interlude { grid-template-columns: minmax(13rem, 1fr) minmax(0, 3fr); column-gap: 14px; }
+.segment.current > .margin-note { box-shadow: -10px 0 0 -7px var(--accent); }
+.routine-run { display: grid; border-top: 1px solid var(--rule); }
+.routine-run > .segment { border-top: 0; }
+.routine-run > .segment > .margin-note { padding-block: 1px; }
+.routine-run > .segment:last-child > .margin-note { padding-bottom: 8px; }
+.routine-run > .segment:first-child > .margin-note { padding-top: 8px; }
+.run-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.routine-line { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.routine-line .ctl { flex: 1; min-width: 0; }
+.passage-extra, .frame-extra { min-width: 0; }
+.code tr.gap[data-elsewhere] td { font-style: italic; }
 .fit, .why, .stop-risk, .check { display: grid; gap: 4px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--panel-2); border-radius: 0 8px 8px 0; }
 .why { border-left-color: var(--none); }
 .stop-figure, .stop-head { grid-column: 1 / -1; }
 .stop-num { font-family: var(--f-mono); font-size: 12px; color: var(--accent); font-weight: 600; }
+.segment[data-weight="supporting"] .row { align-items: baseline; }
+.passage-line { flex: 1; min-width: 0; font-size: 14px; color: var(--ink-2); }
+.ctl.compact { gap: 4px; }
+.ctl.compact .seg button { padding: 2px 8px; font-size: 12px; }
 .check { border-left-color: var(--warn); font-size: 14px; gap: 6px; }
 .check .eyebrow { color: var(--warn); }
 .checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
@@ -304,7 +337,7 @@ kbd { border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4p
 .stop-risk .eyebrow { color: var(--bad); }
 .anno-item.k-focus { border-color: var(--accent); }
 .code { container-type: inline-size; }
-.code tr.point .anno-list { position: sticky; left: 60px; max-width: min(90ch, calc(100cqw - 76px)); }
+.code tr.point .anno-list, .frame .code tr.anno .anno-list { position: sticky; left: 60px; max-width: min(90ch, calc(100cqw - 76px)); }
 .ba { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; background: var(--panel); }
 .ba > div { padding: 12px 14px; border-bottom: 1px solid var(--rule); min-width: 0; }
 .ba > div:nth-child(odd) { border-right: 1px solid var(--rule); }
@@ -332,7 +365,7 @@ details[open] > summary { margin-bottom: 8px; }
 .count-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .pinned-by { display: grid; gap: 2px; justify-items: start; min-width: 0; flex-basis: 100%; }
 .filters-toggle { display: none; }
-.view :is([id^="stop-"], [id^="dec-"], [id^="abs-"], [id^="inv-"], [id^="risk-"], [id^="f-"], [id^="l-"]) { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--top-h) + var(--filters-h) + 16px); }
+.view :is([id^="passage-"], [id^="dec-"], [id^="abs-"], [id^="inv-"], [id^="risk-"], [id^="f-"], [id^="l-"]) { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + var(--top-h) + var(--filters-h) + 16px); }
 
 /* Verdict marks */
 .mark { display: inline-block; position: relative; flex: none; box-sizing: border-box; width: 1em; height: 1em; margin-right: .35em; border-radius: 50%; border: 1.5px solid var(--ink-3); background: transparent; vertical-align: calc(var(--cap-centre) - .5em); }
@@ -519,9 +552,9 @@ details[open] > summary { margin-bottom: 8px; }
 .fside { display: grid; gap: 8px; min-width: 0; align-content: start; border: 1px dashed var(--rule); border-radius: 8px; padding: 10px; }
 
 @media (max-width: 980px) {
-  .stop, .sim-layout, .files-layout { grid-template-columns: minmax(0, 1fr); }
-  .stop-note, .file-list, .nav-drawer { position: static; max-height: none; }
-  .stop > .code { max-height: 560px; }
+  .segment, .interlude, .frame[data-view="files"] .segment, .frame[data-view="files"] .interlude, .sim-layout, .files-layout { grid-template-columns: minmax(0, 1fr); }
+  .margin-note, .file-list, .nav-drawer { position: static; max-height: none; }
+  .segment > .code, .interlude > .code { grid-column: 1; }
   .file-list { max-height: 420px; }
   .nav-resizer { display: none; }
   .nav-drawer > summary { display: block; cursor: pointer; font-weight: 600; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 10px; background: var(--panel); margin-bottom: 6px; }
@@ -814,10 +847,18 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => { Activity.note({ type: 'close' }); Activity.write('close'); });
 window.addEventListener('pageshow', e => { if (e.persisted) Activity.opened(openedHere()); });
 
+const renamesOf = records => ({ ...C.targetRenames, ...TargetRenames.ofCommits(records, C.commitRenames) });
+function currentRecords() {
+  const records = [...Store.docs.values()];
+  return TargetRenames.current(records, renamesOf(records));
+}
+function recordsAsGiven() {
+  const records = [...Store.docs.values()];
+  return TargetRenames.asGiven(records, renamesOf(records));
+}
 function carryOverRenames() {
   const records = [...Store.docs.values()];
-  const renames = { ...C.targetRenames, ...TargetRenames.ofCommits(records, C.commitRenames) };
-  TargetRenames.pending(records, renames).forEach(copy => Store.put(copy.target, copy.kind,
+  TargetRenames.pending(records, renamesOf(records)).forEach(copy => Store.put(copy.target, copy.kind,
     { status: copy.status, note: copy.note, head: copy.head, claimed: copy.claimed }, copy.meta, { preserveHead: true }));
 }
 function headOfVerdict(target, cur, patch) {
@@ -837,16 +878,17 @@ function linesReadBy(target) {
     const file = commit && named.path && commit.files.find(f => commitFilePath(f) === named.path);
     return commit && (file || !named.path) ? ReviewCoverage.commitReadLines(commit, file || null) : [];
   }
-  const claim = READING_CLAIM[target];
-  return claim && D && D[claim.path] ? ReviewCoverage.claimedLines(claim, D[claim.path]) : [];
+  const claims = (READING_CLAIMS_OF[target] || []).filter(claim => D && D[claim.path]);
+  if (claims.length > 1) return claims.map(claim => ({ path: claim.path, lines: ReviewCoverage.claimedLines(claim, D[claim.path]) }));
+  return claims.length ? ReviewCoverage.claimedLines(claims[0], D[claims[0].path]) : [];
 }
 const recordedEarlier = doc => !!(doc.head && C.pr.head && doc.head !== C.pr.head);
 function sinceText(target, cur = Store.get(target)) {
   if (!cur.status || !recordedEarlier(cur) || !window.ReviewCoverage) return '';
   const at = `Recorded at ${shortSha(cur.head)}`;
-  const claim = READING_CLAIM[target];
-  if (claim) {
-    const lines = D && D[claim.path] ? ReviewCoverage.changedSince(claim, cur, C.pr.head, C.lineage, D[claim.path]) : 0;
+  const claims = READING_CLAIMS_OF[target] || [];
+  if (claims.length) {
+    const lines = claims.reduce((n, claim) => n + (D && D[claim.path] ? ReviewCoverage.changedSince(claim, cur, C.pr.head, C.lineage, D[claim.path]) : 0), 0);
     return lines ? `${at}; ${plural(lines, 'line')} of it changed since and ${lines === 1 ? 'is' : 'are'} unread again` : '';
   }
   const chapter = target.startsWith('chapter:') ? target.slice('chapter:'.length) : null;
@@ -867,7 +909,7 @@ function ctl(target, kind, meta, opts = {}) {
   const cur = Store.get(target);
   const m = esc(JSON.stringify(meta || {}));
   const noteOpen = !!cur.note || opts.noteOpen;
-  return `<div class="ctl ${Store.canWrite ? '' : 'ro'}" data-ctl="${esc(target)}" data-kind="${kind}" data-meta="${m}">
+  return `<div class="ctl${opts.compact ? ' compact' : ''} ${Store.canWrite ? '' : 'ro'}" data-ctl="${esc(target)}" data-kind="${kind}" data-meta="${m}">
     <div class="seg" role="group" aria-label="${esc(k.label)}">
       ${k.opts.map(([v, l, tone]) => `<button type="button" class="t-${tone}" data-v="${v}" aria-pressed="${cur.status === v}">${esc(l)}</button>`).join('')}
       <button type="button" class="note-toggle" data-note-toggle aria-expanded="${noteOpen}">${noteOpen ? 'Note' : '+ Note'}</button>
@@ -1005,7 +1047,7 @@ function renderBanner() {
     const named = [...Store.setAside.values()].map(doc => doc.label || doc.target);
     html += `${html ? '<br>' : ''}<strong>${plural(named.length, 'change')} could not be saved.</strong> The store refused ${esc(named.slice(0, 3).join('; '))}${named.length > 3 ? ` and ${named.length - 3} more` : ''}. Copy them from <a href="#notes">Your notes</a> before you leave.`;
   }
-  const earlier = [...Store.docs.values()].filter(d => d.status && recordedEarlier(d));
+  const earlier = currentRecords().filter(d => d.status && recordedEarlier(d));
   if (earlier.length) {
     const heads = [...new Set(earlier.map(d => shortSha(d.head)))].join(', ');
     html += `${html ? '<br>' : ''}<strong>The pull request has moved since you reviewed it.</strong> ${plural(earlier.length, 'verdict')} ${earlier.length === 1 ? 'was' : 'were'} recorded at ${esc(heads)}, before ${esc(shortSha(C.pr.head))}. Lines changed since are unread again in <a href="#files">All files</a>, and each verdict whose code changed says so.`;
@@ -1097,7 +1139,15 @@ function sliceRows(path, start, end, side) {
     if (v > end) break;
   }
   if (first < 0 || last < first) return [];
+  if (side === 'new') [first, last] = withRemovalsItOwns(rows, first, last);
   return rows.slice(first, last + 1);
+}
+function withRemovalsItOwns(rows, first, last) {
+  const removed = i => rows[i] && rows[i].t === -1;
+  while (removed(first - 1)) first--;
+  let after = last;
+  while (removed(after + 1)) after++;
+  return [first, after === rows.length - 1 ? after : last];
 }
 const ghAnchor = (path, start, end, side) => GH ? `<a href="${ghLink(path, start, end, side)}" target="_blank" rel="noopener">on GitHub ↗</a>` : '';
 const ghLink = (path, start, end, side) => side === 'old'
@@ -1138,7 +1188,7 @@ function fillPendingSlices() {
 }
 
 /* ---------- Lookups ---------- */
-let F = {}, CH = {}, FILE = {}, LEDGER = {}, EVIDENCE = null, CATALOGUE = null, DECLARED = [], DECISION = {}, ABSTRACTION = {}, STOP_CHAPTER = {}, RISK_KEY = new Map(), TERMS = null;
+let F = {}, CH = {}, FILE = {}, LEDGER = {}, EVIDENCE = null, CATALOGUE = null, DECLARED = [], DECISION = {}, ABSTRACTION = {}, PASSAGE_CHAPTER = {}, PASSAGES = [], PASSAGE = {}, OWNERS = {}, RISK_KEY = new Map(), TERMS = null;
 function index() {
   for (const [k, v] of Object.entries({ commits: [], chapters: [], ledger: [], findings: [], files: [], acs: [], acceptedRisks: [], breaking: [], layers: [], pathAliases: [], ledgerMeta: {}, findingsMeta: {}, tourMeta: {}, design: {}, overview: {} })) if (C[k] == null) C[k] = v;
   F = Object.fromEntries(C.findings.map(f => [f.id, f]));
@@ -1146,7 +1196,7 @@ function index() {
   CH = Object.fromEntries(C.chapters.map(c => [c.id, c]));
   FILE = Object.fromEntries(C.files.map(f => [f.path, f]));
   LEDGER = Object.fromEntries(C.ledger.map(l => [l.id, l]));
-  EVIDENCE = StopEvidence.index(C);
+  EVIDENCE = PassageEvidence.index(C);
   CATALOGUE = Catalogue.of(C);
   RISK_KEY = new Map(CATALOGUE.risks.map(({ item, chapter }, i) => [item, item.id || `${chapter}-risk-${i + 1}`]));
   DECISION = Object.fromEntries(CATALOGUE.decisions.filter(({ item }) => item.id).map(entry => [entry.item.id, entry]));
@@ -1156,18 +1206,24 @@ function index() {
     ...Object.values(ABSTRACTION).map(({ item }) => ({ id: item.id, kind: 'abstraction', label: item.name })),
     ...CATALOGUE.invariants.filter(({ item }) => item.id).map(({ item }) => ({ id: item.id, kind: 'invariant', label: item.text })),
   ];
-  STOP_CHAPTER = Object.fromEntries(C.chapters.flatMap(ch => (ch.stops || []).map(stop => [stop.id, ch.id])));
+  PASSAGE_CHAPTER = Object.fromEntries(C.chapters.flatMap(ch => (ch.passages || []).map(passage => [passage.id, ch.id])));
+  C.chapters.forEach((ch, i) => (ch.passages || []).forEach((passage, j) => { passage.number = passage.number || `${i + 1}.${j + 1}`; }));
+  PASSAGES = C.chapters.flatMap(ch => ch.passages || []);
+  PASSAGE = Object.fromEntries(PASSAGES.map(passage => [passage.id, passage]));
+  OWNERS = ReadingFrames.ownersOf(PASSAGES);
   C.findingCheck = {};
   C.findingChapter = {};
   C.chapters.forEach(ch => (ch.findingChecks || []).forEach(fc => { C.findingCheck[fc.id] = fc; C.findingChapter[fc.id] = ch.id; }));
   C.arByFinding = {};
   (C.acceptedRisks || []).forEach(a => (a.findings || []).forEach(id => { C.arByFinding[id] = a; }));
   READING_CLAIMS = window.ReviewCoverage ? ReviewCoverage.readingClaimsIn(C) : [];
-  READING_CLAIM = Object.fromEntries(READING_CLAIMS.map(c => [c.by.target, c]));
+  READING_CLAIMS_OF = {};
+  READING_CLAIMS.forEach(c => (READING_CLAIMS_OF[c.by.target] = READING_CLAIMS_OF[c.by.target] || []).push(c));
+  READING_CLAIM = Object.fromEntries(Object.entries(READING_CLAIMS_OF).map(([target, [first]]) => [target, first]));
 }
 
 /* ---------- Review coverage ---------- */
-let READING_CLAIMS = [], READING_CLAIM = {};
+let READING_CLAIMS = [], READING_CLAIMS_OF = {}, READING_CLAIM = {};
 const MARKED = 'your line marks';
 let COMMITS = [], COMMIT = {}, ORIGINS = {};
 let claimsMemo = { at: null, claims: [] };
@@ -1196,8 +1252,8 @@ function coverageOf(path, recorded = recordedClaims()) {
   return window.ReviewCoverage && D && D[path] ? ReviewCoverage.fileCoverage(path, D[path], recorded) : null;
 }
 function readVia(target, recorded = recordedClaims()) {
-  const claim = READING_CLAIM[target];
-  if (!claim || Store.get(target).status || !D || !D[claim.path]) return [];
+  const claims = READING_CLAIMS_OF[target] || [], [claim] = claims;
+  if (claims.length !== 1 || Store.get(target).status || !D || !D[claim.path]) return [];
   return ReviewCoverage.coveredElsewhere(claim, recorded, D[claim.path]);
 }
 const shareRead = cov => cov.changed ? cov.read / cov.changed : (['read', 'nothing'].includes(cov.state) ? 1 : 0);
@@ -1218,7 +1274,7 @@ function reviewPace() {
   if (paceMemo.at === at) return paceMemo.value;
   const recorded = recordedClaims();
   const shareReadOf = path => { const cov = coverageOf(path, recorded); return cov ? shareRead(cov) : 0; };
-  const profiled = ReviewPace.profile(ReviewPace.recordsOf([...Store.docs.values()]), { claimOf, layerOf: layerOfPath });
+  const profiled = ReviewPace.profile(ReviewPace.recordsOf(recordsAsGiven()), { claimOf, layerOf: layerOfPath });
   const pace = ReviewPace.paceByLayer(profiled);
   paceMemo = { at, value: {
     profiled, pace,
@@ -1319,7 +1375,7 @@ function refreshLineMarks(recorded) {
   });
   $$('tr.blk').forEach(link => link.remove());
   if (!Store.canWrite) return;
-  $$('tr.unread[data-lk]').filter(startsUnreadRun).forEach(first => first.insertAdjacentHTML('beforebegin', unreadRunLink(unreadRunFrom(first).length)));
+  $$('tr.unread[data-lk]').filter(tr => !tr.closest('.reading .segment')).filter(startsUnreadRun).forEach(first => first.insertAdjacentHTML('beforebegin', unreadRunLink(unreadRunFrom(first).length)));
 }
 function markRows(rows, marked) {
   const byPath = claimsByPath(recordedClaims());
@@ -1422,7 +1478,7 @@ function findFnLine(path, name) {
 
 /* ---------- Progress ---------- */
 function totals() {
-  const stops = C.chapters.flatMap(c => (c.stops || []).map(s => 'stop:' + s.id));
+  const passages = C.chapters.flatMap(c => (c.passages || []).map(p => 'passage:' + p.id));
   const inv = C.chapters.flatMap(c => (c.invariants || []).map(i => 'inv:' + i.id));
   const t = {
     chapters: C.chapters.map(c => 'chapter:' + c.id),
@@ -1430,10 +1486,10 @@ function totals() {
     findings: C.findings.map(f => 'finding:' + f.id),
     ledger: C.ledger.map(l => 'ledger:' + l.id),
     files: C.files.map(f => 'file:' + f.path),
-    stops, inv,
+    passages, inv,
   };
   const recorded = recordedClaims();
-  const done = ks => ks.filter(k => Store.get(k).status || (k.startsWith('stop:') && readVia(k, recorded).length)).length;
+  const done = ks => ks.filter(k => Store.get(k).status || (k.startsWith('passage:') && readVia(k, recorded).length)).length;
   const out = Object.fromEntries(Object.entries(t).map(([k, ks]) => [k, { n: ks.length, done: done(ks) }]));
   const real = (C.commits || []).filter(c => !c.merge);
   out.commits = { n: real.length, done: real.filter(c => Store.get('commit:' + c.sha).status || (COMMIT[c.sha] && ['read', 'nothing'].includes(ReviewCoverage.commitProgress(COMMIT[c.sha], recorded).state))).length };
@@ -1547,7 +1603,7 @@ function holdScroll(apply) {
   READER_INPUTS.forEach(type => window.addEventListener(type, release, { passive: true }));
 }
 function landOnItem(id) {
-  const item = id && document.getElementById(id);
+  const item = id && (document.getElementById(id) || document.getElementById(ItemAddresses.current(id)));
   if (!item) return false;
   holdScroll(() => item.scrollIntoView({ block: 'start' }));
   item.classList.add('arrived');
@@ -1684,7 +1740,7 @@ function figureViews() {
   if (((C.overview || {}).figures || []).length) drawn.push('overview');
   if (hasDesign()) drawn.push('design');
   if ((C.design || {}).relations) drawn.push('abstractions');
-  C.chapters.forEach(ch => { if ((ch.figures || []).length || (ch.stops || []).some(s => s.figure)) drawn.push('tour-' + ch.id); });
+  C.chapters.forEach(ch => { if ((ch.figures || []).length || (ch.passages || []).some(p => p.figure)) drawn.push('tour-' + ch.id); });
   return drawn;
 }
 
@@ -1708,7 +1764,7 @@ const ITEM_HOMES = {
   risk: { label: 'Risk', route: 'invariants', anchor: id => 'risk-' + id, home: 'Invariants & risks' },
   finding: { label: 'Finding', route: 'findings', anchor: id => 'f-' + id, home: 'Findings' },
   test: { label: 'Test', route: 'tests', anchor: testAnchor, home: 'Tests' },
-  term: { label: 'Term', route: 'terms', anchor: term => StopTerms.anchorOf({ term }), home: 'Domain terms' },
+  term: { label: 'Term', route: 'terms', anchor: term => PassageTerms.anchorOf({ term }), home: 'Domain terms' },
 };
 const itemAddress = (kind, id) => addressOf(ITEM_HOMES[kind].route, ITEM_HOMES[kind].anchor(id));
 const markOfItem = (kind, id) => markSlot(VerdictMarks.targetOf(kind, id));
@@ -1722,14 +1778,14 @@ const abstractionNames = carried => carried.filter(item => item.kind === 'abstra
 function stripLink(carried) {
   const first = EVIDENCE.shownAt(carried.id)[0];
   if (!first) return carriedLink(carried);
-  return `<a class="carried k-${carried.kind}" href="${addressOf('tour-' + STOP_CHAPTER[first], 'stop-' + first)}" title="${esc(plain(carried.label))}"><span class="eyebrow">${ITEM_HOMES[carried.kind].label}</span><span class="carried-label">${markOfItem(carried.kind, carried.id)}${esc(plain(carried.label))}</span></a>`;
+  return `<a class="carried k-${carried.kind}" href="${addressOf('tour-' + PASSAGE_CHAPTER[first], 'passage-' + first)}" title="${esc(plain(carried.label))}"><span class="eyebrow">${ITEM_HOMES[carried.kind].label}</span><span class="carried-label">${markOfItem(carried.kind, carried.id)}${esc(plain(carried.label))}</span></a>`;
 }
 function designStrip(ch) {
-  const introduced = (ch.stops || []).flatMap(stop => EVIDENCE.introducedAt(stop));
+  const introduced = (ch.passages || []).flatMap(passage => EVIDENCE.introducedAt(passage));
   const declared = [...(ch.decisions || []), ...(ch.abstractions || [])].map(item => item.id && EVIDENCE.declared(item.id)).filter(Boolean);
   const named = [...new Map([...introduced, ...declared].map(carried => [carried.id, carried])).values()];
   const defined = [...new Map((ch.domain || []).map(term => [term.term.toLowerCase(), term])).values()];
-  const terms = StopTerms.withoutNamed(defined, abstractionNames(named));
+  const terms = PassageTerms.withoutNamed(defined, abstractionNames(named));
   const links = [...named.map(stripLink), ...terms.map(term => carriedLink(termCarried(term)))];
   return links.length ? `<section class="stack"><div class="eyebrow">What this chapter introduces and decides</div><div class="design-strip">${links.join('')}</div></section>` : '';
 }
@@ -1748,27 +1804,27 @@ function codeLines(path, start, end, side = 'new') {
   });
   return lines.join('\n');
 }
-const stopTerms = () => TERMS || (TERMS = StopTerms.index(C, stop => codeLines(stop.file, stop.start, stop.end, stop.side || 'new')));
-function stopStrip(stop) {
-  const carried = EVIDENCE.carriedBy(stop);
-  const evidence = carried.map(item => carriedLink(item, { firstHere: EVIDENCE.shownAt(item.id)[0] === stop.id }));
-  const terms = StopTerms.withoutNamed(stopTerms().at(stop), abstractionNames(carried))
-    .map(term => carriedLink(termCarried(term), { firstHere: stopTerms().firstAt(term) === stop.id, labelled: false }));
+const passageTerms = () => TERMS || (TERMS = PassageTerms.index(C, passage => codeLines(passage.file, passage.start, passage.end, passage.side || 'new')));
+function passageStrip(passage) {
+  const carried = EVIDENCE.carriedBy(passage);
+  const evidence = carried.map(item => carriedLink(item, { firstHere: EVIDENCE.shownAt(item.id)[0] === passage.id }));
+  const terms = PassageTerms.withoutNamed(passageTerms().at(passage), abstractionNames(carried))
+    .map(term => carriedLink(termCarried(term), { firstHere: passageTerms().firstAt(term) === passage.id, labelled: false }));
   const termRow = terms.length ? `<div class="carried-terms"><span class="eyebrow">Terms</span>${terms.join('')}</div>` : '';
-  return `<div class="carries" data-strip-of="${esc(stop.id)}"${evidence.length || terms.length ? '' : ' hidden'}><div class="eyebrow">What it shows</div>${evidence.join('')}${termRow}</div>`;
+  return `<div class="carries" data-strip-of="${esc(passage.id)}"${evidence.length || terms.length ? '' : ' hidden'}><div class="eyebrow">What it shows</div>${evidence.join('')}${termRow}</div>`;
 }
-function repaintStopStrips() {
+function repaintPassageStrips() {
   TERMS = null;
-  const stops = new Map(C.chapters.flatMap(chapter => chapter.stops || []).map(stop => [stop.id, stop]));
+  const passages = new Map(C.chapters.flatMap(chapter => chapter.passages || []).map(passage => [passage.id, passage]));
   $$('[data-strip-of]').forEach(strip => {
-    const stop = stops.get(strip.dataset.stripOf);
-    if (stop) strip.outerHTML = stopStrip(stop);
+    const passage = passages.get(strip.dataset.stripOf);
+    if (passage) strip.outerHTML = passageStrip(passage);
   });
   refreshMarks();
 }
 function shownAt(item) {
-  const stops = item.id ? EVIDENCE.shownAt(item.id) : [];
-  return stops.length ? `<div class="row small"><span class="muted">Shown at</span> <span>${md(stops.map(id => '`' + id + '`').join(', '), true)}</span></div>` : '';
+  const passages = item.id ? EVIDENCE.shownAt(item.id) : [];
+  return passages.length ? `<div class="row small"><span class="muted">Shown at</span> <span>${md(passages.map(id => '`' + id + '`').join(', '), true)}</span></div>` : '';
 }
 function abstractionCard({ item: a, chapters }, opts = {}) {
   return `<article class="abs t-${esc(a.status || 'existing')}" id="abs-${esc(a.id || '')}">
@@ -1837,7 +1893,7 @@ after.design = () => { if (D) fillPendingSlices(); };
 function whereYouAreRows(t = totals()) {
   return `${t.design.n ? `<tr><td>Design decisions assessed</td><td class="tnum">${t.design.done} / ${t.design.n}</td></tr>` : ''}
         <tr><td>Chapters signed off</td><td class="tnum">${t.chapters.done} / ${t.chapters.n}</td></tr>
-        <tr><td>Tour stops read</td><td class="tnum">${t.stops.done} / ${t.stops.n}</td></tr>
+        <tr><td>Passages read</td><td class="tnum">${t.passages.done} / ${t.passages.n}</td></tr>
         <tr><td>Invariants checked</td><td class="tnum">${t.inv.done} / ${t.inv.n}</td></tr>
         <tr><td>Findings triaged</td><td class="tnum">${t.findings.done} / ${t.findings.n}</td></tr>
         ${t.ledger.n ? `<tr><td>${esc((C.ledgerMeta || {}).title || 'Ledger')} rows checked</td><td class="tnum">${t.ledger.done} / ${t.ledger.n}</td></tr>` : ''}
@@ -1865,7 +1921,7 @@ function vOverview() {
   const chRows = C.chapters.map((c, i) => {
     const fc = (c.findingChecks || []);
     const own = C.findings.filter(f => f.chapter === c.id && ['critical', 'major'].includes(f.severity)).length;
-    return `<tr><td class="tnum">${i + 1}</td><td><a href="#tour-${c.id}">${esc(c.title)}</a><div class="small muted">${md(c.oneLiner, true)}</div></td><td class="tnum">${(c.stops || []).length}</td><td class="tnum">${fc.length}</td><td class="tnum">${own || ''}</td><td data-sign-off-of="${esc(c.id)}">${signOffChip(c.id)}</td></tr>`;
+    return `<tr><td class="tnum">${i + 1}</td><td><a href="#tour-${c.id}">${esc(c.title)}</a><div class="small muted">${md(c.oneLiner, true)}</div></td><td class="tnum">${(c.passages || []).length}</td><td class="tnum">${fc.length}</td><td class="tnum">${own || ''}</td><td data-sign-off-of="${esc(c.id)}">${signOffChip(c.id)}</td></tr>`;
   }).join('');
   const ar = (C.acceptedRisks || []);
   const arOverlap = ar.filter(a => a.findings.length);
@@ -1899,7 +1955,7 @@ function vOverview() {
 
   ${(C.breaking || []).length ? `<section class="section"><h2>Breaking changes <span class="muted small" style="font-family:var(--f-body);font-weight:400">${C.breaking.length}</span></h2><div class="ba">${breaking}</div></section>` : ''}
 
-  ${C.chapters.length ? `<section class="section"><h2>Chapters</h2><div class="table-wrap"><table class="data"><thead><tr><th>#</th><th>Chapter</th><th>Stops</th><th>Findings checked</th><th>New major</th><th>Your sign-off</th></tr></thead><tbody>${chRows}</tbody></table></div></section>` : ''}
+  ${C.chapters.length ? `<section class="section"><h2>Chapters</h2><div class="table-wrap"><table class="data"><thead><tr><th>#</th><th>Chapter</th><th>Passages</th><th>Findings checked</th><th>New major</th><th>Your sign-off</th></tr></thead><tbody>${chRows}</tbody></table></div></section>` : ''}
 
   ${ar.length ? `<section class="section"><h2>Accepted risks</h2>
     <p class="lede small">The plan accepts ${ar.length} risks by name. ${arOverlap.reduce((s, a) => s + a.findings.length, 0)} ${esc(source())} findings re-raise ${arOverlap.length} of them; triaging those is a question of whether the acceptance still holds, not whether the code matches the plan.</p>
@@ -1920,7 +1976,7 @@ const BLANK_FILTERS = {
 const filters = Object.fromEntries(Object.entries(BLANK_FILTERS).map(([route, blank]) => [route, { ...blank }]));
 const jumpLink = (route, filter, label, attrs = '', item = null) => `<a href="${addressOf(route, item)}" data-jump="${route}" data-filter="${esc(JSON.stringify(filter))}"${attrs}>${label}</a>`;
 const findingLink = (id, label = id, attrs = '') => peekLink('finding', id, esc(label), attrs);
-const stopLink = (id, label) => `<a href="${addressOf('tour-' + STOP_CHAPTER[id], 'stop-' + id)}">${markSlot('stop:' + id)}${label}</a>`;
+const passageLink = (id, label) => `<a href="${addressOf('tour-' + PASSAGE_CHAPTER[id], 'passage-' + id)}">${markSlot('passage:' + id)}${label}</a>`;
 const ledgerLink = (id, label) => `<a href="${addressOf('ledger', 'l-' + id)}">${markSlot('ledger:' + id)}${label}</a>`;
 function linkToTarget(target, label) {
   const at = target.indexOf(':'), kind = target.slice(0, at), id = target.slice(at + 1);
@@ -1955,7 +2011,7 @@ function refLink(id) {
   if (F[id]) return findingLink(id);
   const declared = EVIDENCE.declared(id);
   if (declared) return peekLink(declared.kind, id, esc(id), ` title="${esc(plain(declared.label))}"`);
-  if (STOP_CHAPTER[id]) return stopLink(id, esc(id));
+  if (PASSAGE_CHAPTER[id]) return passageLink(id, esc(id));
   return chapterLink(id) || `<code>${esc(id)}</code>`;
 }
 function readinessAssessment() {
@@ -2148,76 +2204,284 @@ document.addEventListener('pointermove', e => {
 });
 
 /* Tour */
-const linesOf = ch => (ch.stops || []).reduce((s, st) => s + (st.end - st.start + 1), 0);
+const spanLength = span => { const [start, end = start] = span.split(':')[1].split('-').map(Number); return end - start + 1; };
+const linesOf = ch => (ch.passages || []).reduce((n, p) => n + ownedLines(p), 0);
+const WEIGHT_ORDER = ['essential', 'supporting', 'routine', 'bulk'];
+function weightTally(ch) {
+  const passages = ch.passages || [];
+  const counts = WEIGHT_ORDER.map(weight => [weight, passages.filter(p => (p.weight || 'essential') === weight).length]).filter(([, n]) => n);
+  const total = plural(passages.length, 'passage');
+  return counts.length > 1 ? `${total}: ${counts.map(([weight, n]) => `${n} ${weight}`).join(', ')}` : total;
+}
 function vTour() {
   if (currentSub && CH[currentSub]) return vChapter(CH[currentSub]);
   return `<div class="view-head"><div class="eyebrow">Guided tour</div><h1>The change in reading order</h1>
-    <p class="lede">${C.tourMeta && C.tourMeta.lede ? md(C.tourMeta.lede, true) + ' ' : ''}${C.chapters.length} chapters and ${C.chapters.reduce((n, c) => n + (c.stops || []).length, 0)} stops, ordered so each builds on the last. Every stop puts the explanation beside the code. Each chapter ends with the question you need to answer to sign it off.</p></div>
+    <p class="lede">${C.tourMeta && C.tourMeta.lede ? md(C.tourMeta.lede, true) + ' ' : ''}${C.chapters.length} chapters and ${C.chapters.reduce((n, c) => n + (c.passages || []).length, 0)} passages, ordered so each builds on the last. Every passage puts the explanation beside the code. Each chapter ends with the question you need to answer to sign it off.</p></div>
     <div class="chapter-list">${C.chapters.map((c, i) => {
       const s = Store.get('chapter:' + c.id).status;
       return `<a class="chapter-card" href="#tour-${c.id}"><span class="ch-num">${i + 1}</span><div class="stack" style="gap:4px"><h3>${esc(c.title)}</h3><div class="small muted">${md(c.oneLiner, true)}</div></div>
-      <div class="meta small"><span class="muted tnum">${(c.stops || []).length} stops · ${fmt(linesOf(c))} lines</span>${s ? `<span class="chip c-${s}">${KINDS.chapter.opts.find(x => x[0] === s)[1]}</span>` : ''}</div></a>`;
+      <div class="meta small"><span class="muted tnum">${weightTally(c)} · ${fmt(linesOf(c))} lines</span>${s ? `<span class="chip c-${s}">${KINDS.chapter.opts.find(x => x[0] === s)[1]}</span>` : ''}</div></a>`;
     }).join('')}</div>`;
 }
-function stopChecks(s) {
-  const checks = s.checks || [];
+function passageChecks(p) {
+  const checks = p.checks || [];
   if (!checks.length) return '';
   return `<div class="check"><div class="eyebrow">Check</div><ul class="checks">${checks.map(c => `<li><div class="md">${md(c.question)}</div>${c.where ? `<div class="small">${whereBtn(c.where)}</div>` : ''}<div class="small problem"><span class="eyebrow">A problem if</span>${md(c.problem, true)}</div></li>`).join('')}</ul></div>`;
+}
+const isBulk = p => p.weight === 'bulk';
+const spansOwned = (p, field = 'owns') => (isBulk(p) ? Object.values(p[field] || {}).flat() : p[field]);
+const spansLength = spans => spans.reduce((m, span) => m + spanLength(span), 0);
+const ownedLines = p => (p.owns ? spansLength(spansOwned(p)) : p.end - p.start + 1);
+const passageSays = p => (p.weight === 'routine' ? 'Routine' : p.weight === 'supporting' ? plain(p.note) : p.title);
+function passageWhere(p) {
+  const [leg] = ReadingFrames.legsOf(p);
+  return !leg ? '' : leg.start ? `${leg.file}:${leg.start}-${leg.end}` : leg.file;
+}
+const passageMeta = p => ({ label: `${(CH[PASSAGE_CHAPTER[p.id]] || {}).title || ''} ${p.number}: ${passageSays(p)}`, where: passageWhere(p) });
+const passageKind = p => (isBulk(p) ? 'bulk' : 'passage');
+function passageControl(p, opts = {}) {
+  return ctl('passage:' + p.id, passageKind(p), passageMeta(p), opts);
+}
+function wideFigureHtml(p) {
+  if (!p.figure || !spansTheRow(p.figure)) return '';
+  return `<div class="row stop-head"><span class="stop-num">${p.number}</span><h3 style="flex:1">${esc(p.title)}</h3></div><div class="stop-figure">${figureHtml(p.figure)}</div>`;
+}
+const TOUR_VIEW = 'tour', FILES_VIEW = 'files';
+const passageNumberHtml = (p, view) => (view === FILES_VIEW
+  ? `<a class="stop-num" href="${addressOf('tour-' + PASSAGE_CHAPTER[p.id], 'passage-' + p.id)}" title="Read it in the tour">${p.number}</a>`
+  : `<span class="stop-num">${p.number}</span>`);
+function essentialNoteHtml(p) {
+  const wide = p.figure && spansTheRow(p.figure);
+  return `
+        ${wide ? '' : `<div class="row">${passageNumberHtml(p, TOUR_VIEW)}<h3 style="flex:1">${esc(p.title)}</h3></div>`}
+        ${p.figure && !wide ? figureHtml(p.figure, { compact: true }) : ''}
+        ${passageStrip(p)}
+        ${p.fit ? `<div class="fit"><div class="eyebrow">Role in the design</div><div class="md">${md(p.fit)}</div></div>` : ''}
+        ${p.why ? `<div class="why"><div class="eyebrow">Why it is this way</div><div class="md">${md(p.why)}</div></div>` : ''}
+        ${p.risk ? `<div class="stop-risk"><div class="eyebrow">If this is wrong</div><div class="md">${md(p.risk)}</div></div>` : ''}
+        ${passageChecks(p)}
+        ${(p.findings || []).length ? `<div class="row small">${p.findings.map(id => F[id] ? `${findingLink(id, id, ` title="${esc(F[id].summary)}"`)} ${sevChip(F[id].severity)}` : '').join(' ')}</div>` : ''}
+        ${passageControl(p)}`;
+}
+function essentialFileNoteHtml(p) {
+  return `<div class="row">${passageNumberHtml(p, FILES_VIEW)}<h3 style="flex:1">${esc(p.title)}</h3></div>${p.fit ? `<div class="md small">${md(p.fit)}</div>` : ''}<div class="small">${passageLink(p.id, 'Read it in the tour')}</div>${passageControl(p, { compact: true })}`;
+}
+function supportingNoteHtml(p, view) {
+  return `<div class="row">${passageNumberHtml(p, view)}<span class="passage-line">${md(p.note, true)}</span></div>${passageStrip(p)}${passageControl(p, { compact: true })}`;
+}
+const fileName = path => short(path).split('/').pop();
+const adoptingDecisions = () => CATALOGUE.decisions.filter(({ item }) => (item.logLines || []).length).length;
+const linesLeft = toRead => (toRead ? `; ${plural(toRead, 'line')} left to read` : '');
+const CLAIM_SAID = {
+  'reviewed-record': (claim, covered, toRead) => `Approved in <code>${esc(fileName(claim.review))}</code>: ${plural(covered, 'line')} as reviewed${toRead ? `, ${plural(toRead, 'line')} changed since the review left to read` : ''}`,
+  moved: (claim, covered, toRead, p) => `Moved ${toRead ? '' : 'unchanged '}from <code>${esc(short(claim.from))}</code>: ${plural(spansLength(spansOwned(p, 'covers').filter(span => span.startsWith('new:'))), 'line')} match${linesLeft(toRead)}`,
+  generated: (claim, covered, toRead) => `Generated by <code>${esc(claim.generator || 'a generator')}</code>, ${(claim.checkedBy || {}).ci ? `checked by CI <code>${esc(claim.checkedBy.ci)}</code>, passed` : 'checked by a test that names it'}${linesLeft(toRead)}`,
+  fixture: (claim, covered, toRead) => `Loaded by ${plural([].concat(claim.loadedBy || []).length, 'test')} that name it${linesLeft(toRead)}`,
+  'decision-log': (claim, covered, toRead) => `Decision-log entries adopted by ${plural(adoptingDecisions(), 'decision')}: ${plural(covered, 'line')} confirmed with them${linesLeft(toRead)}`,
+};
+function claimSaid(p) {
+  const covered = spansLength(spansOwned(p, 'covers') || []), toRead = spansLength(spansOwned(p, 'toRead') || []);
+  if (!covered) return `The build could not confirm this claim: read its ${plural(toRead, 'line')}`;
+  return (CLAIM_SAID[(p.claim || {}).kind] || (() => `${plural(covered, 'line')} confirmed${linesLeft(toRead)}`))(p.claim || {}, covered, toRead, p);
+}
+function claimEvidenceHtml(claim) {
+  const from = parseWhere(claim.from);
+  const links = {
+    'reviewed-record': () => locBtn(claim.review, 1),
+    moved: () => (from ? locBtn(from.path, from.line, 'old') : ''),
+    generated: () => ((claim.checkedBy || {}).test ? testRef(claim.checkedBy.test) : ''),
+    fixture: () => [].concat(claim.loadedBy || []).map(testRef).join(''),
+  }[claim.kind];
+  const html = links ? links() : '';
+  return html ? `<div class="row small claim-evidence"><span class="muted">Evidence</span>${html}</div>` : '';
+}
+function bulkSpansHtml(p) {
+  return `<ul class="bulk-spans small">${ReadingFrames.legsOf(p).map(leg => {
+    const toRead = spansLength(leg.toRead);
+    return `<li>${locBtn(leg.file, leg.start, leg.side)} <span class="muted tnum">${plural(spansLength(leg.owns), 'line')}${toRead ? `, ${fmt(toRead)} to read` : ''}</span></li>`;
+  }).join('')}</ul>`;
+}
+function bulkNoteHtml(p, view, firstLeg) {
+  const head = `<div class="row">${passageNumberHtml(p, view)}<h3 style="flex:1">${esc(p.title || 'Bulk region')}</h3><span class="chip plain c-info">bulk</span></div>`;
+  if (!firstLeg) return `${head}<div class="small muted">Continues ${passageLink(p.id, `${esc(p.number)} ${esc(p.title || '')}`)}, confirmed with its claim.</div>`;
+  const said = `<div class="claim-said small" data-claim="${esc((p.claim || {}).kind || '')}">${claimSaid(p)}</div>`;
+  if (view === FILES_VIEW) return `${head}${said}${passageControl(p, { compact: true })}`;
+  return `${head}${p.note ? `<div class="small">${md(p.note, true)}</div>` : ''}${said}${claimEvidenceHtml(p.claim || {})}${bulkSpansHtml(p)}${passageControl(p)}`;
+}
+function routineNoteHtml(p, view) {
+  return `<div class="routine-line">${passageNumberHtml(p, view)}<span class="eyebrow">Routine</span>${passageControl(p, { compact: true })}</div>`;
+}
+function routineRunHtml(run) {
+  const passages = run.map(id => PASSAGE[id]);
+  const lines = passages.reduce((n, p) => n + ownedLines(p), 0);
+  return `<div class="run-head"><span class="eyebrow">${run.length} routine passages · ${plural(lines, 'line')}</span><button type="button" class="loc act" data-read-run="${esc(run.join(' '))}">Read all</button></div>`;
+}
+function extraHtml(extra, kind, of, drawn) {
+  try {
+    const html = drawn();
+    return html ? `<div class="${kind}-extra" data-extra="${esc(extra.id)}" data-extra-of="${esc(of)}">${html}</div>` : '';
+  } catch (e) {
+    return `<div class="${kind}-extra fig-error" data-extra="${esc(extra.id)}">The ${esc(extra.id)} extra could not be drawn: ${esc(e.message)}</div>`;
+  }
+}
+const passageExtras = [], frameExtras = [];
+function passageExtrasHtml(p) {
+  return passageExtras.map(extra => extraHtml(extra, 'passage', p.id, () => extra.render(p, api()))).join('');
+}
+function frameExtrasHtml(frame) {
+  return frameExtras.map(extra => extraHtml(extra, 'frame', frame.file, () => extra.render(frame, api()))).join('');
+}
+function mountPassageExtras(scope = document) {
+  $$('.passage-extra[data-extra-of]:not([data-mounted])', scope).forEach(element => {
+    const extra = passageExtras.find(each => each.id === element.dataset.extra), passage = PASSAGE[element.dataset.extraOf];
+    element.dataset.mounted = '';
+    if (extra && extra.mount && passage) extra.mount(element, passage, api());
+  });
+}
+function marginNoteHtml(p, run, view = TOUR_VIEW, firstLeg = true) {
+  const note = isBulk(p) ? bulkNoteHtml(PASSAGE[p.id] || p, view, firstLeg)
+    : p.weight === 'routine' ? routineNoteHtml(p, view) : p.weight === 'supporting' ? supportingNoteHtml(p, view)
+    : view === FILES_VIEW ? essentialFileNoteHtml(p) : essentialNoteHtml(p);
+  return `<div class="margin-note">${run ? routineRunHtml(run) : ''}${note}${passageExtrasHtml(p)}</div>`;
+}
+const NO_NOTES = { badges: {}, after: {} };
+const GUTTER = { ledger: 'L', finding: 'F' };
+function withNotes(html, r, notes) {
+  const kinds = r.n && notes.badges[r.n], after = r.n && notes.after[r.n];
+  const badged = kinds ? html.replace('</td><td class="mk">', `${[...kinds].map(k => `<span class="gut k-${k}">${GUTTER[k]}</span>`).join('')}</td><td class="mk">`) : html;
+  return badged + (after ? `<tr class="anno"><td colspan="4"><div class="anno-list">${after.map(it => `<div class="anno-item k-${it.k}"><div>${it.html}</div></div>`).join('')}</div></td></tr>` : '');
+}
+function segmentRowsHtml(path, rows, points = new Map(), key = 'n', notes = NO_NOTES) {
+  return rows.map(r => withNotes(rowHtml(r, points.has(r[key]), r.t ? lineAttrs(path, r) : ''), r, notes) + focusRow(points.get(r[key]))).join('');
+}
+const changedRowsIn = rows => rows.filter(r => r.t).length;
+function gapRowHtml(segment, rows) {
+  const span = rows.slice(segment.first, segment.last + 1), unfold = `${segment.first}-${segment.last + 1}`;
+  if (segment.kind === 'elsewhere') {
+    const p = PASSAGE[segment.id];
+    return `<tr class="gap" data-elsewhere="${esc(segment.id)}"><td colspan="4">${plural(changedRowsIn(span), 'changed line')} read in ${passageLink(segment.id, `${esc(p.number)} ${esc(passageSays(p))}`)} · <button type="button" data-unfold="${unfold}">show here</button></td></tr>`;
+  }
+  const changed = changedRowsIn(span);
+  return `<tr class="gap"><td colspan="4"><button type="button" data-unfold="${unfold}">Show ${plural(span.length, changed ? 'line' : 'unchanged line')}${changed ? `, ${fmt(changed)} changed in no passage` : ''}</button></td></tr>`;
+}
+const interludeHtml = rowsHtml => `<div class="interlude"><div class="code"><table>${rowsHtml}</table></div></div>`;
+function bulkRowsHtml(leg, rows, from, notes) {
+  const toRead = new Set(leg.toRead.flatMap(ReadingFrames.keysOf));
+  const marked = r => (toRead.has(ReadingFrames.keyOf(r)) ? ' to-read' : r.t ? ' covered' : '');
+  return ReadingFrames.bulkStretches(rows, 0, rows.length - 1, toRead, { shown: openedNear(leg.file) }).map(stretch => {
+    const span = rows.slice(stretch.first, stretch.last + 1);
+    if (stretch.kind === 'context') return span.map(r => withNotes(rowHtml(r, false, r.t ? lineAttrs(leg.file, r) : '', marked(r)), r, notes)).join('');
+    const changed = changedRowsIn(span), unfold = `${from + stretch.first}-${from + stretch.last + 1}`;
+    return `<tr class="gap covered" data-covered><td colspan="4"><button type="button" data-unfold="${unfold}">${changed ? `${plural(changed, 'line')} covered by the claim` : plural(span.length, 'unchanged line')} · show</button></td></tr>`;
+  }).join('');
+}
+function segmentHtml(p, rows, run, view = TOUR_VIEW, notes = NO_NOTES, from = 0) {
+  const points = pointsByLine(p.focus), key = p.side === 'old' ? 'o' : 'n', inTour = view === TOUR_VIEW;
+  const firstLeg = !isBulk(p) || (ReadingFrames.legsOf(PASSAGE[p.id])[0] || {}).file === p.file;
+  const drawn = rows && rows.length && (isBulk(p) ? bulkRowsHtml(p, rows, from, notes) : segmentRowsHtml(p.file, rows, points, key, notes));
+  const code = !rows ? `<div class="loading" style="padding:14px">Loading code…</div>`
+    : rows.length ? `<table>${drawn}</table>`
+    : `<div style="padding:12px 14px" class="muted small">${isBulk(p) ? `No changed line of ${esc(short(p.file))} is in this passage.` : `Lines ${p.start}–${p.end} are not in this file's diff.`}</div>`;
+  return `
+    <div class="segment"${inTour && firstLeg ? ` id="passage-${esc(p.id)}"` : ''} data-passage="${esc(p.id)}" data-weight="${esc(p.weight || 'essential')}">
+      ${inTour ? wideFigureHtml(p) : ''}
+      ${marginNoteHtml(p, run, view, firstLeg)}
+      <div class="code">${code}</div>
+    </div>`;
+}
+function routineRunsLed(passages) {
+  return new Map(ReadingFrames.routineRuns(passages).filter(run => run.length > 1).map(run => [run[0], run]));
+}
+const OPENED_LINE_REACH = 12;
+function openedNear(path) {
+  const opened = pendingOpen && pendingOpen.path === path && pendingOpen.line ? pendingOpen : null, key = opened && opened.side === 'old' ? 'o' : 'n';
+  return r => !!opened && !!r[key] && Math.abs(r[key] - opened.line) <= OPENED_LINE_REACH;
+}
+function shownInFile(path, notes) {
+  const nearOpened = openedNear(path);
+  return r => r.t === 1 || r.t === -1 || !!(r.n && (notes.badges[r.n] || notes.after[r.n])) || nearOpened(r);
+}
+function frameSegmentsHtml(frame, view = TOUR_VIEW) {
+  const legOf = id => ReadingFrames.legOn(PASSAGE[id], frame.file) || PASSAGE[id];
+  const passages = frame.passages.map(legOf), rows = D ? rowsOf(frame.file) : null;
+  const inFiles = view === FILES_VIEW, notes = inFiles ? annotationsFor(frame.file) : NO_NOTES;
+  const led = routineRunsLed(passages), runs = [...led.values()];
+  const opensRun = id => led.get(id), closesRun = id => runs.some(run => run.length && run[run.length - 1] === id);
+  const wrapped = (id, html) => `${opensRun(id) ? '<div class="routine-run">' : ''}${html}${closesRun(id) ? '</div>' : ''}`;
+  if (!rows && inFiles) return D ? `<div style="padding:12px 14px" class="muted small">The diff holds no lines of this file.</div>` : `<div class="loading" style="padding:14px">Loading code…</div>`;
+  if (!rows) return passages.map(p => wrapped(p.id, segmentHtml(p, D ? [] : null, opensRun(p.id)))).join('');
+  const ownerOf = key => ReadingFrames.passageAt(OWNERS, frame.file, key);
+  const options = inFiles ? { shown: shownInFile(frame.file, notes) } : {};
+  let out = '', between = '';
+  ReadingFrames.segmentsOf(rows, passages, ownerOf, options).forEach(segment => {
+    const span = rows.slice(segment.first, segment.last + 1);
+    if (segment.kind !== 'passage') {
+      between += segment.kind === 'context' ? segmentRowsHtml(frame.file, span, undefined, undefined, notes) : gapRowHtml(segment, rows);
+      return;
+    }
+    if (between) out += interludeHtml(between);
+    between = '';
+    out += wrapped(segment.id, segmentHtml(legOf(segment.id), span, opensRun(segment.id), view, notes, segment.first));
+  });
+  return out + (between ? interludeHtml(between) : '');
+}
+function tourFrameHeadHtml(frame) {
+  const f = FILE[frame.file] || { add: 0, del: 0 }, first = ReadingFrames.legOn(PASSAGE[frame.passages[0]], frame.file) || {};
+  return `<span class="path">${esc(frame.file)}</span><span class="chip c-${riskOf(f) === 'skim' ? 'suggestion' : riskOf(f)}">${riskOf(f)}</span><span class="tnum">+${fmt(f.add)} −${fmt(f.del)}</span><span class="cov" data-coverage-of="${esc(frame.file)}" title="Lines of this file read"><i></i></span><button class="loc" data-open="${esc(frame.file)}" data-line="${first.start || 1}" data-side="${first.side || 'new'}">in All files</button>`;
+}
+function frameHtml(frame, view = TOUR_VIEW) {
+  const inTour = view === TOUR_VIEW, pending = inTour && !D ? ` data-pending-frame="${esc(JSON.stringify(frame))}"` : '';
+  return `<section class="frame" data-frame-file="${esc(frame.file)}" data-part="${esc(frame.part || '')}" data-view="${view}"${pending}>
+    <div class="frame-head">${inTour ? tourFrameHeadHtml(frame) : `<span class="path">${esc(frame.file)}</span>`}${frameExtrasHtml(frame)}</div>
+    ${frameSegmentsHtml(frame, view)}
+  </section>`;
+}
+function readingHtml(ch) {
+  const frames = ReadingFrames.framesOf(ch.passages || []), testsFrom = ReadingFrames.testsPartFrom(frames);
+  return frames.map((frame, k) => `${k === testsFrom ? '<h3 class="part-head">Tests that pin it</h3>' : ''}${frameHtml(frame)}`).join('');
+}
+function fillPendingFrames() {
+  $$('[data-pending-frame]').forEach(element => {
+    const holder = document.createElement('div');
+    holder.innerHTML = frameHtml(JSON.parse(element.dataset.pendingFrame));
+    element.replaceWith(holder.firstElementChild);
+  });
+  mountPassageExtras();
+}
+function chapterOpeningHtml(sections) {
+  const written = sections.filter(([, prose]) => prose);
+  return written.length ? `<div class="grid-2">${written.map(([heading, prose]) => `<section class="stack"><div class="eyebrow">${heading}</div><div class="md prose">${md(prose)}</div></section>`).join('')}</div>` : '';
 }
 function vChapter(ch) {
   const i = C.chapters.indexOf(ch);
   const prev = C.chapters[i - 1], next = C.chapters[i + 1];
-  const stops = (ch.stops || []).map((s, j) => `
-    <div class="stop" id="stop-${esc(s.id)}">
-      ${s.figure && spansTheRow(s.figure) ? `<div class="row stop-head"><span class="stop-num">${i + 1}.${j + 1}</span><h3 style="flex:1">${esc(s.title)}</h3></div><div class="stop-figure">${figureHtml(s.figure)}</div>` : ''}
-      <div class="stop-note">
-        ${s.figure && spansTheRow(s.figure) ? '' : `<div class="row"><span class="stop-num">${i + 1}.${j + 1}</span><h3 style="flex:1">${esc(s.title)}</h3></div>`}
-        ${s.figure && !spansTheRow(s.figure) ? figureHtml(s.figure, { compact: true }) : ''}
-        ${stopStrip(s)}
-        ${s.fit ? `<div class="fit"><div class="eyebrow">Role in the design</div><div class="md">${md(s.fit)}</div></div>` : ''}
-        ${s.why ? `<div class="why"><div class="eyebrow">Why it is this way</div><div class="md">${md(s.why)}</div></div>` : ''}
-        ${s.risk ? `<div class="stop-risk"><div class="eyebrow">If this is wrong</div><div class="md">${md(s.risk)}</div></div>` : ''}
-        ${stopChecks(s)}
-        ${(s.findings || []).length ? `<div class="row small">${s.findings.map(id => F[id] ? `${findingLink(id, id, ` title="${esc(F[id].summary)}"`)} ${sevChip(F[id].severity)}` : '').join(' ')}</div>` : ''}
-        ${ctl('stop:' + s.id, 'stop', { label: `${ch.title} ${i + 1}.${j + 1}: ${s.title}`, where: `${s.file}:${s.start}-${s.end}` })}
-      </div>
-      ${codeSlice(s.file, s.start, s.end, s.side || 'new', { pad: 0, focus: s.focus })}
-    </div>`).join('');
   const ba = (ch.beforeAfter || []).length ? `<section class="section"><h2>Before and after</h2><div class="ba">${ch.beforeAfter.map(b => `<div class="ba-aspect">${md(b.aspect, true)}</div><div><div class="eyebrow">Before</div><div class="md small">${md(b.before)}</div></div><div><div class="eyebrow">After</div><div class="md small">${md(b.after)}</div></div>`).join('')}</div></section>` : '';
   const listed = (lead, link, trail = '') => `<li class="row small">${lead}${link}${trail}</li>`;
   const inv = (ch.invariants || []).map(v => listed('', peekLink('invariant', v.id, esc(plain(v.text)), ' class="item-title"'), holdsChip(v))).join('');
   const risks = (ch.risks || []).map(r => listed(sevChip(r.level), peekLink('risk', RISK_KEY.get(r), esc(plain(r.text)), ' class="item-title"'))).join('');
   const here = findingsHere(ch);
   const tests = (ch.tests || []).map(t => listed('', peekLink('test', `${t.file}::${t.name}`, esc(t.name), ' class="mono"'), t.proves ? `<span class="finding-title muted">${md(t.proves, true)}</span>` : '')).join('');
-  return `<div class="view-head"><div class="eyebrow">Chapter ${i + 1} of ${C.chapters.length} · ${(ch.stops || []).length} stops · ${fmt(linesOf(ch))} lines of code</div><h1>${esc(ch.title)}</h1><p class="lede">${md(ch.oneLiner, true)}</p></div>
+  return `<div class="view-head"><div class="eyebrow">Chapter ${i + 1} of ${C.chapters.length} · ${(ch.passages || []).length} passages · ${fmt(linesOf(ch))} lines of code</div><h1>${esc(ch.title)}</h1><p class="lede">${md(ch.oneLiner, true)}</p></div>
     ${(ch.figures || []).length ? `<div class="figs">${ch.figures.map(f => figureHtml(f)).join('')}</div>` : ''}
     ${designStrip(ch)}
-    <div class="grid-2"><section class="stack"><div class="eyebrow">Why it exists</div><div class="md prose">${md(ch.purpose)}</div></section>
-    <section class="stack"><div class="eyebrow">How it works</div><div class="md prose">${md(ch.mechanism)}</div></section></div>
+    ${chapterOpeningHtml([['Why it exists', ch.purpose], ['How it works', ch.mechanism]])}
     ${ba}
-    <section class="section"><h2>Where it lives in the code</h2><p class="small muted">The stops below are the evidence for the design. Above each, open what it shows in place; <span class="new-here">new here</span> marks where the tour shows it first.</p><div>${stops}</div></section>
+    <section class="section"><h2>Reading</h2><p class="small muted">Each file is shown whole, folded to the passages read in it, with each passage's note beside its lines. Open what a note shows in place; <span class="new-here">new here</span> marks where the tour shows it first. <kbd>j</kbd> and <kbd>k</kbd> move between passages, and <kbd>r</kbd> reads one and moves on.</p><div class="reading">${readingHtml(ch)}</div></section>
     ${inv ? `<section class="section"><h2>Invariants</h2><p class="small muted">What must always hold. Open each to see the reading pass's view and record your own.</p><ul class="item-list">${inv}</ul></section>` : ''}
     ${risks ? `<section class="section"><h2>Risks</h2><ul class="item-list">${risks}</ul></section>` : ''}
     ${here ? `<section class="section"><h2>Findings here</h2><ul class="item-list">${here}</ul></section>` : ''}
-    ${tests ? `<section class="section"><h2>Tests that pin it</h2><ul class="item-list">${tests}</ul></section>` : ''}
+    ${tests ? `<section class="section"><h2>Tests named here</h2><ul class="item-list">${tests}</ul></section>` : ''}
     <section class="panel stack"><div class="eyebrow">Sign off this chapter</div><div class="md" style="font-size:16px">${md(ch.signOff)}</div>${ctl('chapter:' + ch.id, 'chapter', { label: `Chapter: ${ch.title}` }, { noteOpen: true })}</section>
     <div class="pager">${prev ? `<a href="#tour-${prev.id}"><span class="eyebrow">← Chapter ${i}</span><span>${markSlot('chapter:' + prev.id)}${esc(prev.title)}</span></a>` : '<span></span>'}${next ? `<a href="#tour-${next.id}" style="text-align:right"><span class="eyebrow">Chapter ${i + 2} →</span><span>${markSlot('chapter:' + next.id)}${esc(next.title)}</span></a>` : '<span></span>'}</div>`;
 }
-const stopNotes = new ResizeObserver(entries => entries.forEach(({ target, borderBoxSize }) => target.parentElement.style.setProperty('--note-h', borderBoxSize[0].blockSize + 'px')));
-function measureStopNotes() {
-  stopNotes.disconnect();
-  $$('.stop > .stop-note').forEach(note => stopNotes.observe(note));
-}
-const passageTarget = element => (element.dataset.passage ? 'passage:' + element.dataset.passage : 'stop:' + element.id.slice('stop-'.length));
 const PassageWatch = {
   observer: null, shown: new Map(), leader: null,
   watch() {
     this.stop();
     const passages = $$('#main [data-passage]');
-    const watched = passages.length ? passages : $$('#main .stop[id^="stop-"]');
-    if (!watched.length || !window.IntersectionObserver) return;
+    if (!passages.length || !window.IntersectionObserver) return;
     this.observer = new IntersectionObserver(entries => this.seen(entries), { threshold: [0, 0.1, 0.25, 0.5, 0.75, 1] });
-    watched.forEach(element => this.observer.observe(element));
+    passages.forEach(element => this.observer.observe(element));
   },
   stop() {
     if (this.observer) this.observer.disconnect();
@@ -2228,10 +2492,10 @@ const PassageWatch = {
     const [leader] = [...this.shown].filter(([, height]) => height > 0).sort((a, b) => b[1] - a[1])[0] || [null];
     if (leader === this.leader) return;
     this.leader = leader;
-    Activity.opened({ route: 'tour-' + currentSub, item: leader ? passageTarget(leader) : 'chapter:' + currentSub });
+    Activity.opened({ route: 'tour-' + currentSub, item: leader ? 'passage:' + leader.dataset.passage : 'chapter:' + currentSub });
   },
 };
-after.tour = () => { if (D) fillPendingSlices(); measureStopNotes(); if (currentSub) PassageWatch.watch(); };
+after.tour = () => { fillPendingFrames(); outlineCurrentPassage(); if (currentSub) PassageWatch.watch(); };
 function findingsHere(ch) {
   const here = C.findings.filter(f => C.findingChapter[f.id] === ch.id || f.chapter === ch.id || (f.alsoRaisedIn || []).includes(ch.id));
   return here.map(f => {
@@ -2478,7 +2742,8 @@ const facetUi = route => [
   ['risk', 'Risk', () => RISKS.map(([risk]) => [risk, risk])],
   ['change', 'Change', () => [['added', 'added'], ['modified', 'modified'], ['deleted', 'deleted'], ...(route === 'commits' ? [['renamed', 'renamed']] : []), ['binary', 'binary']]],
   ['chapter', 'Chapter', () => C.chapters.map(c => [c.id, c.title])],
-  ['mentions', 'Mentioned in', () => [['stop', 'a tour stop'], ['ledger', 'a ledger row'], ['finding', 'a finding']]],
+  ['weight', 'Weight', () => [...WEIGHT_ORDER, 'none'].map(weight => [weight, weight === 'none' ? 'in no passage' : weight])],
+  ['mentions', 'Mentioned in', () => [['passage', 'a passage'], ['ledger', 'a ledger row'], ['finding', 'a finding']]],
   ...(route === 'files' ? [['commit', 'Commit', () => C.commits.filter(c => !c.merge).map(c => [c.sha, `${shortSha(c.sha)} ${c.subject}`])]] : []),
 ];
 const STILL_TO_READ = ['unread', 'partial'];
@@ -2486,12 +2751,22 @@ const STILL_TO_READ = ['unread', 'partial'];
 let factsMemo = { at: -1, facts: null };
 function pathFacts() {
   if (factsMemo.at === COMMITS.length) return factsMemo.facts;
-  const mentions = {}, readingOrder = {}, commits = {}, firstCommit = {};
+  const mentions = {}, readingOrder = {}, commits = {}, firstCommit = {}, weights = {}, chapters = {}, chapterEnds = {};
   const mention = (path, kind) => { if (path) (mentions[path] = mentions[path] || new Set()).add(kind); };
-  C.chapters.forEach((ch, i) => (ch.stops || []).forEach((s, j) => {
-    mention(s.file, 'stop');
-    if (readingOrder[s.file] == null) readingOrder[s.file] = i * 10000 + j;
-  }));
+  const gather = (byPath, path, value) => (byPath[path] = byPath[path] || new Set()).add(value);
+  let ordinal = 0;
+  C.chapters.forEach(ch => {
+    (ch.passages || []).forEach(p => {
+      ReadingFrames.legsOf(p).forEach(({ file }) => {
+        mention(file, 'passage');
+        gather(weights, file, p.weight || 'essential');
+        gather(chapters, file, ch.id);
+        if (readingOrder[file] == null) readingOrder[file] = ordinal;
+      });
+      ordinal++;
+    });
+    chapterEnds[ch.id] = ordinal - 0.5;
+  });
   C.ledger.forEach(l => mention(l.file, 'ledger'));
   C.findings.forEach(f => mention(f.file, 'finding'));
   COMMITS.forEach(c => (c.files || []).forEach(f => {
@@ -2499,9 +2774,11 @@ function pathFacts() {
     (commits[f.headPath] = commits[f.headPath] || []).push(c.sha);
     if (firstCommit[f.headPath] == null) firstCommit[f.headPath] = commitIndex(c.sha);
   }));
-  const chapterAt = Object.fromEntries(C.chapters.map((c, i) => [c.id, i]));
-  C.files.forEach(f => { if (readingOrder[f.path] == null && f.chapter in chapterAt) readingOrder[f.path] = chapterAt[f.chapter] * 10000 + 9999; });
-  factsMemo = { at: COMMITS.length, facts: { mentions, readingOrder, commits, firstCommit } };
+  C.files.forEach(f => {
+    if (readingOrder[f.path] == null && f.chapter in chapterEnds) readingOrder[f.path] = chapterEnds[f.chapter];
+    if (!chapters[f.path] && CH[f.chapter]) gather(chapters, f.path, f.chapter);
+  });
+  factsMemo = { at: COMMITS.length, facts: { mentions, readingOrder, commits, firstCommit, weights, chapters } };
   return factsMemo.facts;
 }
 const coverageFacts = cov => (cov ? { changed: cov.changed, read: cov.read, state: cov.state } : { changed: 0, read: 0, state: 'unread' });
@@ -2513,11 +2790,11 @@ function memoised(route, build) {
   return entriesMemo[route].entries;
 }
 const fileEntries = () => memoised('files', recorded => {
-  const { mentions, readingOrder, commits, firstCommit } = pathFacts();
+  const { mentions, readingOrder, commits, firstCommit, weights, chapters } = pathFacts();
   return C.files.map(f => {
     const d = D && D[f.path];
     return {
-      key: f.path, path: f.path, layer: f.layer, risk: f.risk, chapter: f.chapter || '',
+      key: f.path, path: f.path, layer: f.layer, risk: f.risk, chapters: [...(chapters[f.path] || [])], weights: [...(weights[f.path] || [])],
       readingOrder: readingOrder[f.path] ?? null, firstCommit: firstCommit[f.path] ?? null,
       changes: [f.status || (d && d.status) || 'modified', ...(d && d.binary ? ['binary'] : [])],
       add: f.add, del: f.del, coverage: coverageFacts(coverageOf(f.path, recorded)),
@@ -2529,11 +2806,11 @@ const fileEntries = () => memoised('files', recorded => {
 const COMMIT_CHANGE = { removed: 'deleted' };
 const commitFilePath = file => file.headPath || file.path;
 const commitEntries = () => memoised('commits', recorded => {
-  const { mentions, readingOrder } = pathFacts();
+  const { mentions, readingOrder, weights, chapters } = pathFacts();
   return COMMITS.filter(c => !c.merge).flatMap(c => (c.files || []).map(file => {
     const path = commitFilePath(file), f = FILE[path] || {};
     return {
-      key: `${c.sha}:${path}`, sha: c.sha, path, layer: f.layer || '', risk: f.risk, chapter: f.chapter || '',
+      key: `${c.sha}:${path}`, sha: c.sha, path, layer: f.layer || '', risk: f.risk, chapters: [...(chapters[path] || [])], weights: [...(weights[path] || [])],
       readingOrder: readingOrder[path] ?? null, firstCommit: commitIndex(c.sha),
       changes: [COMMIT_CHANGE[file.status] || file.status || 'modified', ...(file.binary ? ['binary'] : [])],
       add: file.add, del: file.del, coverage: coverageFacts(ReviewCoverage.commitProgress({ ...c, files: [file] }, recorded)),
@@ -2832,55 +3109,31 @@ function vFiles() {
   if (!selectedFile || !FILE[selectedFile]) selectedFile = (C.files.find(f => f.risk === 'high') || C.files[0]).path;
   revealInNavigator(selectedFile, 'files');
   return `<div class="view-head"><div class="eyebrow">All files</div><h1>Every file, with the review overlaid</h1>
-    <p class="lede">The files sit in a tree by directory: group them another way, sort them, or narrow them by progress, verdict, role, risk, chapter or commit. The bar beside each file or folder is how much of its change you have read: a tour stop, ledger row or file you give a verdict counts its lines as read, and in the code an amber edge marks each changed line still to read, and a green edge, a tick and faded text each line already read. Click a line number to mark that line read, shift-click to mark a range, or mark a run of unread lines from the link above it. Press <kbd>?</kbd> for keyboard shortcuts. Badges mark tour stops (<span class="gut">S</span>), ledger rows (<span class="gut k-ledger">L</span>) and prior findings (<span class="gut k-finding">F</span>). Long unchanged runs are folded.</p></div>
+    <p class="lede">The files sit in a tree by directory: group them another way, sort them, or narrow them by progress, verdict, role, risk, chapter, passage weight or commit; sort them by reading order to follow the tour. The bar beside each file or folder is how much of its change you have read: a passage, ledger row or file you give a verdict counts its lines as read, and in the code an amber edge marks each changed line still to read, and a green edge, a tick and faded text each line already read. Click a line number to mark that line read, shift-click to mark a range, or mark a run of unread lines from the link above it. Press <kbd>?</kbd> for keyboard shortcuts. Each passage of the file sits beside its lines, with its reading number, which opens it in the tour, and its control: a verdict given here is the one the tour shows. Badges mark ledger rows (<span class="gut k-ledger">L</span>) and prior findings (<span class="gut k-finding">F</span>). Long unchanged runs are folded.</p></div>
     <div class="files-layout"${navWidthStyle()}>${navigatorHtml('files')}
     <div class="stack" id="file-pane">${filePane(selectedFile)}</div></div>`;
 }
 function annotationsFor(path) {
-  const a = {};
-  const add = (line, item) => { if (!line) return; (a[line] = a[line] || []).push(item); };
-  C.chapters.forEach((ch, i) => (ch.stops || []).forEach((s, j) => { if (s.file === path && (s.side || 'new') === 'new') add(s.end, { k: 'stop', html: `<b>${i + 1}.${j + 1} ${esc(s.title)}</b> ${stopLink(s.id, 'in tour')}<div class="md">${md(s.why)}</div>`, at: s.start }); }));
-  C.ledger.forEach(l => { if (l.file === path) add(l.line, { k: 'ledger', html: `<b>${esc(l.id)} · ${esc(l.op)}</b> ${md(l.subject, true)} ${ledgerLink(l.id, 'in ledger')}`, at: l.line }); });
-  C.findings.forEach(f => { if (f.file === path && f.start) add(f.end || f.start, { k: 'finding', html: `<b>${f.id}</b> ${sevChip(f.severity)} ${md(f.summary, true)} ${findingLink(f.id, 'in findings')}`, at: f.start }); });
-  return a;
+  const notes = { badges: {}, after: {} };
+  const add = (line, at, item) => {
+    if (!line) return;
+    (notes.after[line] = notes.after[line] || []).push(item);
+    (notes.badges[at] = notes.badges[at] || new Set()).add(item.k);
+  };
+  C.ledger.forEach(l => { if (l.file === path) add(l.line, l.line, { k: 'ledger', html: `<b>${esc(l.id)} · ${esc(l.op)}</b> ${md(l.subject, true)} ${ledgerLink(l.id, 'in ledger')}` }); });
+  C.findings.forEach(f => { if (f.file === path && f.start) add(f.end || f.start, f.start, { k: 'finding', html: `<b>${f.id}</b> ${sevChip(f.severity)} ${md(f.summary, true)} ${findingLink(f.id, 'in findings')}` }); });
+  return notes;
 }
 function filePane(path) {
   const f = FILE[path];
   if (!f) return '';
-  const rows = rowsOf(path);
-  const ann = annotationsFor(path);
-  const marks = {};
-  Object.values(ann).flat().forEach(it => { (marks[it.at] = marks[it.at] || new Set()).add(it.k); });
-  let body = '';
-  if (!rows) body = `<div class="loading" style="padding:14px">Loading code…</div>`;
-  else {
-    const keep = new Set();
-    const CTX = 4;
-    rows.forEach((r, i) => { if (r.gap || r.t !== 0 || (r.n && (ann[r.n] || marks[r.n]))) for (let k = i - CTX; k <= i + CTX; k++) keep.add(k); });
-    if (pendingOpen && pendingOpen.line) { const key = pendingOpen.side === 'old' ? 'o' : 'n'; rows.forEach((r, i) => { if (r[key] && Math.abs(r[key] - pendingOpen.line) <= 12) keep.add(i); }); }
-    let out = '', i = 0;
-    const allNew = f.status === 'added';
-    while (i < rows.length) {
-      if (!allNew && !keep.has(i) && !rows[i].gap) {
-        let j = i; while (j < rows.length && !keep.has(j) && !rows[j].gap) j++;
-        if (j - i > 3) { out += `<tr class="gap"><td colspan="4"><button type="button" data-unfold="${i}-${j}">Show ${j - i} unchanged lines</button></td></tr>`; i = j; continue; }
-      }
-      const r = rows[i];
-      let h = rowHtml(r, false, r.t ? lineAttrs(path, r) : '');
-      if (r.n && marks[r.n]) h = h.replace('</td><td class="mk">', `${[...marks[r.n]].map(k => `<span class="gut k-${k}">${k === 'stop' ? 'S' : k === 'ledger' ? 'L' : 'F'}</span>`).join('')}</td><td class="mk">`);
-      out += h;
-      if (r.n && ann[r.n]) out += `<tr class="anno"><td colspan="4"><div class="anno-list">${ann[r.n].map(it => `<div class="anno-item k-${it.k}">${it.html}</div>`).join('')}</div></td></tr>`;
-      i++;
-    }
-    body = `<table>${out}</table>`;
-  }
   return `<div class="panel stack"><div class="row"><span class="mono" style="font-weight:600;overflow-wrap:anywhere;min-width:0">${esc(path)}</span><span class="chip c-${riskOf(f) === 'skim' ? 'suggestion' : riskOf(f)}">${riskOf(f)}</span><span class="tnum small">+${fmt(f.add)} −${fmt(f.del)}</span>${f.status === 'added' ? '<span class="chip plain c-info">new file</span>' : ''}</div>
     <div class="md">${md(f.summary)}</div>
     <div class="row small">${CH[f.chapter] ? `<span class="muted">Chapter</span> <a href="#tour-${f.chapter}">${esc(CH[f.chapter].title)}</a>` : ''}${ghAnchor(path)}</div>
     ${commitsTouching(path)}
     <div class="row small"><span data-coverage-summary="${esc(path)}"></span><button type="button" class="loc act" data-next-unread title="Jump to the next line still to read (n)">Next unread</button><kbd>n</kbd><span class="read-key"><span><i class="k-unread"></i>still to read</span><span><i class="k-read"></i>read</span></span></div>
     ${ctl('file:' + path, 'file', { label: `File ${path}`, where: path })}</div>
-    <div class="code tall" id="file-code" data-path="${esc(path)}"><div class="code-head"><span class="path">${esc(path)}</span></div>${body}</div>`;
+    <div id="file-code" data-path="${esc(path)}">${frameHtml(ReadingFrames.fileFrame(path, PASSAGES, rowsOf(path) || []), FILES_VIEW)}</div>`;
 }
 function afterNavigator() {
   const fq = $('#fq');
@@ -2891,6 +3144,7 @@ function afterNavigator() {
 }
 after.files = () => {
   afterNavigator();
+  mountPassageExtras($('#file-pane'));
   if (pendingOpen && pendingOpen.line) {
     const key = pendingOpen.side === 'old' ? 'o' : 'n';
     const tr = $(`#file-code tr[data-${key}="${pendingOpen.line}"]`);
@@ -2920,6 +3174,7 @@ function showFile(path) {
   markCurrentRows();
   placeChunkCursor(null);
   $('#file-pane').innerHTML = filePane(path);
+  mountPassageExtras($('#file-pane'));
   refreshControls();
   closeDrawerWhenNarrow();
   bringBelowTopBar($('#file-pane'));
@@ -3015,12 +3270,13 @@ const placeOpenFacetMenus = () => openFacetMenus().forEach(placeFacetMenu);
 window.addEventListener('resize', placeOpenFacetMenus);
 document.addEventListener('scroll', placeOpenFacetMenus, true);
 document.addEventListener('click', e => {
-  const button = e.target.closest('#file-code [data-unfold]');
+  const button = e.target.closest('#file-code [data-unfold], .frame [data-unfold]');
   if (!button) return;
   const [i, j] = button.dataset.unfold.split('-').map(Number);
-  const unchanged = document.createElement('tbody');
-  unchanged.innerHTML = rowsOf(button.closest('#file-code').dataset.path).slice(i, j).map(r => rowHtml(r)).join('');
-  button.closest('tr').replaceWith(...unchanged.children);
+  const holder = button.closest('#file-code, [data-frame-file]'), path = holder.dataset.path || holder.dataset.frameFile;
+  const unfolded = document.createElement('tbody');
+  unfolded.innerHTML = rowsOf(path).slice(i, j).map(r => rowHtml(r, false, r.t ? lineAttrs(path, r) : '')).join('');
+  button.closest('tr').replaceWith(...unfolded.children);
   refreshCoverage(recordedClaims());
 });
 document.addEventListener('click', e => {
@@ -3042,7 +3298,7 @@ const PEEK_CARDS = {
   risk: key => { const entry = CATALOGUE.risks.find(({ item }) => RISK_KEY.get(item) === key); return entry && riskCard(entry); },
   finding: id => F[id] && findingRow(F[id]),
   test: key => { const entry = CATALOGUE.tests.find(test => test.key === key); return entry && testCard(entry); },
-  term: name => { const term = StopTerms.defined(C).find(each => each.term.toLowerCase() === name.toLowerCase()); return term && termCard(term); },
+  term: name => { const term = PassageTerms.defined(C).find(each => each.term.toLowerCase() === name.toLowerCase()); return term && termCard(term); },
 };
 function peekContent(kind, id) {
   const card = PEEK_CARDS[kind] && PEEK_CARDS[kind](id);
@@ -3484,7 +3740,7 @@ function helpHtml() {
   });
   return `<div class="keys-head"><h2 id="keys-help-title">Keyboard shortcuts</h2><button type="button" class="loc act" data-close-help>Close</button></div>
     <div class="keys-groups">${groups.map(group => `<section><h3>${esc(group.name)}</h3><dl>${group.bindings.map(b => `<dt>${b.keys.map(key => `<kbd>${esc(KEY_NAMES[key] || key)}</kbd>`).join(' ')}</dt><dd>${esc(b.label)}</dd>`).join('')}</dl></section>`).join('')}</div>
-    <label class="small keys-advance"><input type="checkbox" data-advance ${NavigatorPrefs.get().advance ? 'checked' : ''}> After <kbd>r</kbd> or <kbd>s</kbd>, move on to the next file still to read</label>`;
+    ${currentRoute === 'tour' ? '' : `<label class="small keys-advance"><input type="checkbox" data-advance ${NavigatorPrefs.get().advance ? 'checked' : ''}> After <kbd>r</kbd> or <kbd>s</kbd>, move on to the next file still to read</label>`}`;
 }
 function openHelp() {
   const panel = $('#keys-help');
@@ -3507,7 +3763,73 @@ document.addEventListener('change', e => {
   if (advance) NavigatorPrefs.set({ advance: advance.checked });
 });
 
+let currentPassage = null;
+const readingLine = () => topBarBottom() + TOP_BAR_CLEARANCE + 2;
+const segmentsShown = () => $$('#main .segment[data-passage]');
+function passageAhead(by) {
+  const line = readingLine(), segments = segmentsShown();
+  const ahead = by > 0 ? segments.find(s => s.getBoundingClientRect().top > line) : segments.reverse().find(s => s.getBoundingClientRect().top < line - 2);
+  return ahead ? ahead.dataset.passage : null;
+}
+function passageInView() {
+  const line = readingLine(), segment = segmentsShown().find(s => s.getBoundingClientRect().bottom > line);
+  return segment ? segment.dataset.passage : null;
+}
+const currentPassageShown = () => (currentPassage && document.getElementById('passage-' + currentPassage) ? currentPassage : null);
+function outlineCurrentPassage() {
+  if (currentItem && currentItem.startsWith('passage-')) currentPassage = currentItem.slice('passage-'.length);
+  segmentsShown().forEach(segment => segment.classList.toggle('current', segment.dataset.passage === currentPassage));
+}
+function goToPassage(id) {
+  currentPassage = id;
+  const segment = document.getElementById('passage-' + id);
+  if (!segment) { location.hash = ItemAddresses.to('tour-' + PASSAGE_CHAPTER[id], 'passage-' + id); return; }
+  segmentsShown().forEach(each => each.classList.toggle('current', each === segment));
+  bringBelowTopBar(segment);
+}
+function stepPassage(by) {
+  const at = currentPassageShown();
+  const next = at ? ReadingFrames.stepFrom(PASSAGES.map(p => p.id), at, by) : passageAhead(by);
+  if (next) goToPassage(next);
+  else showToast(by > 0 ? 'That was the last passage' : 'This is the first passage');
+}
+const readingOf = id => ({ target: 'passage:' + id, kind: passageKind(PASSAGE[id]), patch: { status: 'ok' }, meta: passageMeta(PASSAGE[id]) });
+function readPassage() {
+  const id = currentPassageShown() || passageInView();
+  if (!id) return;
+  currentPassage = id;
+  Store.putMany([readingOf(id)]);
+  stepPassage(1);
+}
+function frameOf(id) {
+  const chapter = CH[PASSAGE_CHAPTER[id]];
+  return chapter ? ReadingFrames.framesOf(chapter.passages).find(frame => frame.passages.includes(id)) || null : null;
+}
+const routineRunOf = id => ReadingFrames.routineRuns(frameOf(id).passages.map(each => PASSAGE[each])).find(run => run.includes(id));
+function readRoutineRun(run) {
+  changeUndoably(`Read ${plural(run.length, 'routine passage')}`, run.map(readingOf));
+  showToast(`Read ${plural(run.length, 'routine passage')}`, { undo: true });
+}
+function readCurrentRoutineRun() {
+  const id = currentPassageShown() || passageInView();
+  if (!id) return;
+  const passage = PASSAGE[id];
+  if (passage.weight !== 'routine') { showToast(`Passage ${passage.number} is ${passage.weight || 'essential'}; R reads a run of routine passages`); return; }
+  const run = routineRunOf(id);
+  readRoutineRun(run);
+  currentPassage = run[run.length - 1];
+  stepPassage(1);
+}
+document.addEventListener('click', e => {
+  const button = e.target.closest('[data-read-run]');
+  if (button && Store.canWrite) readRoutineRun(button.dataset.readRun.split(' '));
+});
+
 const COMMANDS = {
+  'next-passage': () => stepPassage(1),
+  'previous-passage': () => stepPassage(-1),
+  'read-passage': readPassage,
+  'read-routine-run': readCurrentRoutineRun,
   'next-file': () => stepFile(1),
   'previous-file': () => stepFile(-1),
   'next-commit': () => stepCommit(1),
@@ -3558,7 +3880,7 @@ function vTerms() {
   all.forEach(t => { const k = t.term.toLowerCase(); if (!seen.has(k)) seen.set(k, t); });
   const terms = [...seen.values()].sort((a, b) => a.term.localeCompare(b.term, 'en-GB'));
   return `<div class="view-head"><div class="eyebrow">Domain terms</div><h1>The language of the change</h1><p class="lede">${terms.length} terms the PR introduces or leans on, as the code names them. One term per concept; the tour uses them verbatim.</p></div>
-    <div class="glossary">${terms.map(t => `<div class="term" id="${esc(StopTerms.anchorOf(t))}"><b>${esc(t.term)}</b><div class="small">${md(t.meaning, true)}</div><div class="row small">${t.code ? `<code>${esc(t.code)}</code>` : ''}<span class="spacer"></span><a href="#tour-${t.ch.id}">${esc(t.ch.title)}</a></div></div>`).join('')}</div>`;
+    <div class="glossary">${terms.map(t => `<div class="term" id="${esc(PassageTerms.anchorOf(t))}"><b>${esc(t.term)}</b><div class="small">${md(t.meaning, true)}</div><div class="row small">${t.code ? `<code>${esc(t.code)}</code>` : ''}<span class="spacer"></span><a href="#tour-${t.ch.id}">${esc(t.ch.title)}</a></div></div>`).join('')}</div>`;
 }
 
 /* Notes */
@@ -3571,7 +3893,7 @@ function notesMarkdown(entries = noteEntries()) {
 }
 const RECHECK_ORDER = [['addressed', 'addressed'], ['partly', 'partly addressed'], ['open', 'still open'], ['unchecked', 'not re-checked yet']];
 function sinceLastPass() {
-  const sorted = Rechecks.summary([...Store.docs.values()], C.rechecks, C.pr.head);
+  const sorted = Rechecks.summary(currentRecords(), C.rechecks, C.pr.head);
   const counted = RECHECK_ORDER.filter(([outcome]) => sorted[outcome].length);
   return counted.length ? { sorted, said: counted.map(([outcome, words]) => `${fmt(sorted[outcome].length)} ${words}`).join(', ') } : null;
 }
@@ -3672,7 +3994,13 @@ after.notes = () => {
 
 /* ---------- Extension API ---------- */
 const source = () => (C.findingsMeta || {}).source || 'the earlier review';
-const api = () => ({ content: C, diff: D, commits: COMMIT, coverageOf: path => coverageOf(path), pace: () => reviewPace(), md, esc, fmt, plural, figure: figureHtml, diagram: liveDiagram, drawInto, codeSlice, locBtn, whereBtn, testRef, sevChip, ctl, store: Store, kinds: KINDS, refreshMarks: (element = document) => refreshMarks(undefined, element), rerender: render, openFile, openCommit, navigator: { order: () => FileNavigator.fileOrder(navTree()), current: () => currentKey() } });
+const api = () => ({ content: C, diff: D, commits: COMMIT, coverageOf: path => coverageOf(path), pace: () => reviewPace(), md, esc, fmt, plural, figure: figureHtml, diagram: liveDiagram, drawInto, codeSlice, locBtn, whereBtn, testRef, sevChip, ctl, store: Store, kinds: KINDS, refreshMarks: (element = document) => refreshMarks(undefined, element), rerender: render, openFile, openCommit, navigator: { order: () => FileNavigator.fileOrder(navTree()), current: () => currentKey() },
+  passages: () => PASSAGES, passageAt: (path, side, line) => PASSAGE[ReadingFrames.passageAt(OWNERS, path, `${side}:${line}`)] || null, frameOf });
+function registerExtra(extras, extra, kind) {
+  if (!/^[A-Za-z0-9-]+$/.test(extra.id || '')) throw new Error(`ExplorePR ${kind} extra id must be letters, digits and hyphens: ${extra.id}`);
+  extras.push(extra);
+  if (C && currentRoute === 'tour') render();
+}
 window.ExplorePR = {
   registerView(view) {
     if (!/^[A-Za-z0-9-]+$/.test(view.id || '')) throw new Error(`ExplorePR view id must be letters, digits and hyphens: ${view.id}`);
@@ -3680,6 +4008,8 @@ window.ExplorePR = {
     if (C) { renderRail(); if (location.hash === '#' + view.id) render(); }
   },
   registerKind(name, spec) { KINDS[name] = spec; },
+  registerPassageExtra(extra) { registerExtra(passageExtras, extra, 'passage'); },
+  registerFrameExtra(extra) { registerExtra(frameExtras, extra, 'frame'); },
   routes: () => (C ? routes().map(r => r[0]) : []),
   customViews: () => customViews.map(view => view.id),
   figureViews: () => (C ? figureViews() : []),
@@ -3703,8 +4033,8 @@ async function boot() {
   Store.init();
   try {
     D = window.__EXPLORE_DIFF || await (await fetch('diff.json')).json();
-    if (currentRoute === 'files') render(); else fillPendingSlices();
-    repaintStopStrips();
+    if (currentRoute === 'files') render(); else { fillPendingSlices(); fillPendingFrames(); }
+    repaintPassageStrips();
     onStateChange();
     if (C.commits.length) loadCommits();
   } catch (e) {

@@ -85,6 +85,33 @@ test('the profiler reads records kept in the browser as well as records exported
   assert.equal(fromBrowser.stdout, fromStore.stdout);
 });
 
+const RENAMED = { ...CONTENT, targetRenames: { 'stop:s1': 'passage:s1', 'stop:s2': 'passage:s2' } };
+
+test('the profiler reads a stop verdict and its passage copy as one verdict, given when the stop verdict was', () => {
+  const copied = exported([
+    ...RECORDS.map(entry => entry.data),
+    { target: 'passage:s1', kind: 'passage', status: 'ok', where: 'src/a.rs:1-100', claimed: ['new:1-100'], updatedAt: at(300) },
+  ]);
+
+  const before = JSON.parse(profiled(...written({ 'content.json': RENAMED, 'records.json': RECORDS }), '--json').stdout);
+  const after = JSON.parse(profiled(...written({ 'content.json': RENAMED, 'records.json': copied }), '--json').stdout);
+
+  assert.equal(after.records, 6);
+  assert.deepEqual(after.sittings, before.sittings);
+  assert.deepEqual(after.totals, before.totals);
+});
+
+test('the profiler reads an old export of stop verdicts through their passages', () => {
+  const claimless = exported(RECORDS.map(({ data: { where, ...data } }) => data));
+  const chapters = [{ id: 'c', passages: [
+    { id: 's1', file: 'src/a.rs', start: 1, end: 100 }, { id: 's2', file: 'src/a.rs', start: 101, end: 300 },
+  ] }];
+
+  const report = JSON.parse(profiled(...written({ 'content.json': { ...RENAMED, chapters }, 'records.json': claimless }), '--json').stdout);
+
+  assert.equal(report.byLayer.prod.read, 400);
+});
+
 test('the profiler refuses records it cannot read, naming the file', () => {
   const [content, records] = written({ 'content.json': CONTENT, 'records.json': 'not json' });
 
@@ -127,6 +154,18 @@ test('with activity, the profile adds dwell by view and the items opened but not
   assert.equal(report.activity.activeMs, 1105 * SECOND);
   assert.deepEqual(report.activity.byRoute, { files: 30000, 'tour-c1': 420000, decisions: 55000, map: 600000 });
   assert.deepEqual(report.activity.openedNotMarked.map(each => each.item), ['stop:s9', 'design:d2']);
+});
+
+test('a passage opened but not marked is named by its title in the deck', () => {
+  const chapters = [{ id: 'c1', title: 'The slot', passages: [{ id: 'c1-p1', title: 'Hold the slot' }] }];
+  const visit = { visit: 'v1', head: 'h'.repeat(40), spans: [span('tour-c1', 'passage:c1-p1', 5, 300)] };
+  const [content, records, activity] = written({
+    'content.json': { ...CONTENT, chapters }, 'records.json': RECORDS, 'activity.json': [visit],
+  });
+
+  const report = JSON.parse(profiled(content, records, '--activity', activity, '--json').stdout);
+
+  assert.deepEqual(report.activity.openedNotMarked.map(each => each.label), ['Hold the slot']);
 });
 
 test('activity in the db export shape and in the browser’s shape read the same', () => {

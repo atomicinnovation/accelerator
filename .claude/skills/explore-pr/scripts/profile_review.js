@@ -5,6 +5,7 @@ const path = require('node:path');
 const ReviewPace = require(path.join(__dirname, '..', 'assets', 'review-pace.js'));
 const ReviewCoverage = require(path.join(__dirname, '..', 'assets', 'review-coverage.js'));
 const ReviewActivity = require(path.join(__dirname, '..', 'assets', 'review-activity.js'));
+const TargetRenames = require(path.join(__dirname, '..', 'assets', 'target-renames.js'));
 
 const USAGE = 'usage: profile_review.js <content.json> <records.json> [--activity <activity.json>] [--json]';
 const UNREADABLE = 2;
@@ -36,10 +37,13 @@ function planningRateOf(files) {
 const byLongest = totals => Object.fromEntries(Object.entries(totals)
   .sort(([a, aMs], [b, bMs]) => bMs - aMs || (a < b ? -1 : 1)));
 
+const passagesIn = chapter => chapter.passages || chapter.stops || [];
+const namesPassage = (item, passage) => [`passage:${passage.id}`, `stop:${passage.id}`].includes(item);
+
 function labelIn(content, item) {
-  const stop = (content.chapters || []).flatMap(chapter => chapter.stops || []).find(each => `stop:${each.id}` === item);
+  const passage = (content.chapters || []).flatMap(passagesIn).find(each => namesPassage(item, each));
   const chapter = (content.chapters || []).find(each => `chapter:${each.id}` === item);
-  return (stop && stop.title) || (chapter && chapter.title) || null;
+  return (passage && passage.title) || (chapter && chapter.title) || null;
 }
 
 function activitySittings(sittings, spans) {
@@ -69,7 +73,8 @@ function activityOf(content, records, sittings, documents) {
   };
 }
 
-function reportOf(content, records, activity = []) {
+function reportOf(content, exportedRecords, activity = []) {
+  const records = TargetRenames.asGiven(exportedRecords, content.targetRenames);
   const profiled = ReviewPace.profile(records, { claimOf: claimLookup(content), layerOf: layerPlacer(content) });
   const layers = content.layers || [];
   const rank = id => { const at = layers.findIndex(layer => layer.id === id); return at < 0 ? layers.length : at; };

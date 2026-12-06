@@ -11,24 +11,26 @@ layout a static host or a claude.ai artifact serves instead: `index.html`,
 `content.json`, `diff.json` and, when the workspace has them,
 `commits.json`, with the libraries loaded from their CDNs. `--page`
 replaces the bundled page shell with a workspace copy. `--reanchor` first
-moves every stop and ledger row whose anchor now sits on one other line of
-its file, rewriting the content files that hold them.
+moves every passage and ledger row whose anchor now sits on one other line
+of its file, rewriting the content files that hold them.
 """
 
 import argparse
 import base64
 import hashlib
 import html
+import itertools
 import json
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
-from collections import Counter
-from collections.abc import Callable, Iterator
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from difflib import SequenceMatcher
+from functools import cached_property
 from pathlib import Path
 from typing import NamedTuple
 
@@ -54,7 +56,7 @@ KIT_FONT_FAMILIES = {
 }
 COVERAGE_MODEL = ASSETS / "review-coverage.js"
 PROSE_REFERENCES_MODEL = ASSETS / "prose-references.js"
-STOP_EVIDENCE_MODEL = ASSETS / "stop-evidence.js"
+PASSAGE_EVIDENCE_MODEL = ASSETS / "passage-evidence.js"
 REVIEW_SECTIONS_MODEL = ASSETS / "review-sections.js"
 CATALOGUE_MODEL = ASSETS / "catalogue.js"
 REVIEW_NOTES_MODEL = ASSETS / "review-notes.js"
@@ -65,12 +67,13 @@ BULK_VERDICTS_MODEL = ASSETS / "bulk-verdicts.js"
 REVIEW_KEYS_MODEL = ASSETS / "review-keys.js"
 ITEM_ADDRESSES_MODEL = ASSETS / "item-addresses.js"
 VERDICT_MARKS_MODEL = ASSETS / "verdict-marks.js"
-STOP_TERMS_MODEL = ASSETS / "stop-terms.js"
+PASSAGE_TERMS_MODEL = ASSETS / "passage-terms.js"
 PEEK_PLACEMENT_MODEL = ASSETS / "peek-placement.js"
 SAVING_MODEL = ASSETS / "saving.js"
 REVIEW_PACE_MODEL = ASSETS / "review-pace.js"
 REVIEW_ACTIVITY_MODEL = ASSETS / "review-activity.js"
 RECHECKS_MODEL = ASSETS / "rechecks.js"
+READING_FRAMES_MODEL = ASSETS / "reading-frames.js"
 TITLE_PLACEHOLDER = "__EXPLORE_PR_TITLE__"
 LIBRARIES = {
     "marked": (
@@ -155,7 +158,10 @@ def read_content(path: Path, kind: type, faults: list[str]) -> object | None:
 
 
 REQUIRED = {
-    "stop": {"id": str, "file": str, "start": int, "end": int},
+    "passage": {"id": str},
+    "read passage": {"id": str, "file": str, "start": int, "end": int},
+    "bulk passage": {"id": str, "claim": dict, "spans": list},
+    "span": {"file": str},
     "ledger row": {"id": str, "file": str, "line": int},
     "file summary": {"path": str},
     "finding": {"id": str},
@@ -171,9 +177,10 @@ REQUIRED = {
     "code block": {"file": str, "start": int, "end": int, "anchor": str},
     "aside block": {"refs": list},
 }
-STOP_PARTS = (("checks", "check"), ("focus", "focus"))
+PASSAGE_PARTS = (("checks", "check"), ("focus", "focus"))
 OPTIONAL = {
-    "stop": {"anchorLine": int, "figure": dict},
+    "passage": {"start": int, "end": int, "anchorLine": int, "figure": dict},
+    "span": {"start": int, "end": int, "anchorLine": int},
     "ledger row": {"start": int, "end": int},
     "code block": {"anchorLine": int},
 }
@@ -194,6 +201,7 @@ OBJECT_LISTS = {
         "invariants",
         "risks",
         "stops",
+        "passages",
         "tests",
         "findingChecks",
         "observations",
@@ -288,25 +296,89 @@ def well_formed_chapter(chapter: dict, faults: list[str]) -> dict:
     where = f"chapter {chapter['id']}"
     with_lists_of_objects(chapter, "chapter", where, faults)
     for field, kind in (
-        ("stops", "stop"),
         ("findingChecks", "finding check"),
         ("observations", "observation"),
     ):
         if field in chapter:
             chapter[field] = well_formed(kind, chapter[field], where, faults)
-    for stop in chapter.get("stops", []):
-        well_formed_stop_parts(stop, faults)
+    chapter["passages"] = passages_of(chapter, faults)
+    chapter.pop("stops", None)
+    for passage in chapter["passages"]:
+        well_formed_passage_parts(passage, faults)
     return chapter
 
 
-def well_formed_stop_parts(stop: dict, faults: list[str]) -> None:
-    where = f"stop {stop['id']}"
-    for field, kind in STOP_PARTS:
-        if field in stop:
+ESSENTIAL, BULK = "essential", "bulk"
+
+
+def written_passages(chapter: dict) -> list:
+    return chapter.get("passages", chapter.get("stops", []))
+
+
+def passages_of(chapter: dict, faults: list[str]) -> list[dict]:
+    """Return a chapter's passages, reading a list of stops as essential."""
+    where = f"chapter {chapter['id']}"
+    if "stops" in chapter and "passages" in chapter:
+        faults.append(f"{where}: write its stops as passages; stops left out")
+    passages = well_formed("passage", written_passages(chapter), where, faults)
+    return [
+        {"weight": ESSENTIAL, **passage}
+        for passage in passages
+        if names_its_lines(passage, where, faults)
+    ]
+
+
+def is_bulk(passage: dict) -> bool:
+    return passage.get("weight") == BULK
+
+
+def confirmed_in_bulk(chapter: dict) -> bool:
+    passages = chapter.get("passages", [])
+    return bool(passages) and all(map(is_bulk, passages))
+
+
+RECORDS_LAYER = "records"
+
+
+def needs_no_design(chapter: dict, layers: dict[str, str]) -> bool:
+    passages = chapter.get("passages", [])
+    return bool(passages) and all(
+        is_bulk(passage)
+        or all(layers.get(path) == RECORDS_LAYER for path in files_of(passage))
+        for passage in passages
+    )
+
+
+def names_its_lines(passage: dict, where: str, faults: list[str]) -> bool:
+    kind = "bulk passage" if is_bulk(passage) else "read passage"
+    problem = shape_problem(kind, passage)
+    if problem:
+        name = "bulk passage" if is_bulk(passage) else "passage"
+        faults.append(f"{where}: {name} {passage['id']} {problem}; left out")
+        return False
+    if is_bulk(passage):
+        passage["spans"] = well_formed(
+            "span", passage["spans"], f"passage {passage['id']}", faults
+        )
+    return True
+
+
+def essential_passages(chapter: dict) -> list[dict]:
+    return [
+        passage
+        for passage in chapter.get("passages", [])
+        if passage.get("weight", ESSENTIAL) == ESSENTIAL
+    ]
+
+
+def well_formed_passage_parts(passage: dict, faults: list[str]) -> None:
+    where = f"passage {passage['id']}"
+    for field, kind in PASSAGE_PARTS:
+        if field in passage:
             entries = entries_with(
-                None, stop[field], f"{where}: {field}", faults
+                None, passage[field], f"{where}: {field}", faults
             )
-            stop[field] = well_formed(kind, entries, where, faults)
+            passage[field] = well_formed(kind, entries, where, faults)
 
 
 def usable_block(
@@ -388,14 +460,15 @@ def last_line(entry: dict, side: str) -> int:
 
 def ordered_chapters(
     manifest: dict, content: Path, faults: list[str]
-) -> list[dict]:
+) -> tuple[list[dict], bool]:
+    """Return the chapters in reading order, and whether any wrote passages."""
     available = {
         path.stem.removeprefix("chapter-"): path
         for path in sorted(content.glob("chapter-*.json"))
     }
     order = [name for name in manifest.get("chapters", []) if name in available]
     order += [name for name in available if name not in order]
-    chapters = []
+    chapters, reading_plan = [], False
     for name in order:
         chapter = read_content(available[name], dict, faults)
         if chapter is None:
@@ -405,8 +478,9 @@ def ordered_chapters(
                 f"{available[name].name}: chapter has no id; left out"
             )
             continue
+        reading_plan = reading_plan or "passages" in chapter
         chapters.append(well_formed_chapter(chapter, faults))
-    return chapters
+    return chapters, reading_plan
 
 
 def concatenated(
@@ -500,6 +574,14 @@ def held(content: Path, name: str, kind: str, faults: list[str]) -> dict:
 
 
 RECHECK_OUTCOMES = ("addressed", "partly", "open")
+STOP_TARGET, PASSAGE_TARGET = "stop:", "passage:"
+
+
+def naming_its_passage(recheck: dict) -> dict:
+    target = recheck["target"]
+    if not target.startswith(STOP_TARGET):
+        return recheck
+    return {**recheck, "target": PASSAGE_TARGET + target[len(STOP_TARGET) :]}
 
 
 def rechecks_in(content: Path, faults: list[str]) -> list[dict]:
@@ -508,7 +590,7 @@ def rechecks_in(content: Path, faults: list[str]) -> list[dict]:
     outcomes = ", ".join(RECHECK_OUTCOMES)
     for recheck in listed(content, "rechecks", "re-check", faults):
         if recheck["outcome"] in RECHECK_OUTCOMES:
-            kept.append(recheck)
+            kept.append(naming_its_passage(recheck))
             continue
         faults.append(
             f"rechecks.json: re-check of {recheck['target']} has outcome "
@@ -533,6 +615,7 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
     layers = list(manifest.get("layers") or DEFAULT_LAYERS)
     summaries = concatenated(content, "files*.json", "file summary", faults)
     pr = pr_details(manifest, diff)
+    chapters, reading_plan = ordered_chapters(manifest, content, faults)
     model = {
         "title": manifest.get("title") or f"PR {pr.get('number')} explorer",
         "pr": pr,
@@ -540,7 +623,8 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
         "design": well_formed_design(
             held(content, "design", "design", faults), faults
         ),
-        "chapters": ordered_chapters(manifest, content, faults),
+        "chapters": chapters,
+        "readingPlan": reading_plan,
         "ledger": concatenated(content, "ledger*.json", "ledger row", faults),
         "ledgerMeta": manifest.get("ledger", {}),
         "files": file_entries(diff, summaries, layers),
@@ -583,8 +667,22 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
     )
     model["findings"] = registered["findings"]
     model["findingAliases"] = registered["aliases"]
-    model["targetRenames"] = registered["renames"]
+    model["targetRenames"] = {
+        **registered["renames"],
+        **stop_renames(model["chapters"]),
+    }
     faults += registered["warnings"]
+    owned = owners(model["chapters"], diff)
+    numbered(model["chapters"], owned, layers_by_path(model["files"]))
+    evidence = Evidence(
+        diff,
+        commits.get("commits", []),
+        model["ci"],
+        model["decisionLog"],
+        [item for _, item in decisions_declared(model)],
+    )
+    faults += claimed_regions(model["chapters"], evidence)
+    with_logged_lines(model, diff)
     model["keyAbstractions"] = key_abstractions(
         model["design"], model["chapters"]
     )
@@ -610,6 +708,9 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
     )
     summarised = {entry["path"] for entry in summaries}
     warnings = faults + check(model, diff) + commit_warnings(commits, diff)
+    pending = pending_chapters(manifest)
+    warnings += placement_warnings(model, diff, owned, pending)
+    warnings += tests_part_warnings(model, pending)
     warnings += [
         Note(f"{path}: no summary in files*.json; shown as skim")
         for path in diff
@@ -766,6 +867,14 @@ def overlap_warnings(findings: list[dict], aliases: dict[str, str]) -> list:
                     "extends or distinctFrom"
                 )
     return warnings
+
+
+def stop_renames(chapters: list[dict]) -> dict[str, str]:
+    return {
+        STOP_TARGET + passage["id"]: PASSAGE_TARGET + passage["id"]
+        for chapter in chapters
+        for passage in chapter["passages"]
+    }
 
 
 def findings_register(
@@ -981,20 +1090,35 @@ def kit_warnings(model: dict) -> list[str]:
     return warnings
 
 
-def stop_warnings(chapter: dict, diff: dict) -> list[str]:
-    warnings = []
-    for stop in chapter.get("stops", []):
-        side = stop.get("side", "new")
-        if stop["file"] not in diff:
-            warnings.append(f"stop {stop['id']}: {stop['file']} not in diff")
-            continue
-        last = last_line(diff[stop["file"]], side)
-        if not 1 <= stop["start"] <= stop["end"] <= last:
-            warnings.append(
-                f"stop {stop['id']}: lines {stop['start']}-{stop['end']} "
-                f"outside 1-{last} of {stop['file']}"
-            )
-    return warnings
+def spans_read(passage: dict) -> Iterator[tuple[str, dict]]:
+    """Yield the name and the lines of each span a passage reads."""
+    name = f"passage {passage['id']}"
+    if not is_bulk(passage):
+        yield name, passage
+        return
+    for position, span in enumerate(passage["spans"], 1):
+        yield f"{name} span {position}", span
+
+
+def span_problem(span: dict, diff: dict) -> str | None:
+    path = span["file"]
+    if path not in diff:
+        return f"{path} not in diff"
+    if not is_ranged(span):
+        return None
+    last = last_line(diff[path], span.get("side", "new"))
+    if not 1 <= span["start"] <= span["end"] <= last:
+        return f"lines {span['start']}-{span['end']} outside 1-{last} of {path}"
+    return None
+
+
+def passage_warnings(chapter: dict, diff: dict) -> list[str]:
+    return [
+        f"{name}: {problem}"
+        for passage in chapter.get("passages", [])
+        for name, span in spans_read(passage)
+        if (problem := span_problem(span, diff))
+    ]
 
 
 def ledger_warnings(row: dict, diff: dict) -> list[str]:
@@ -1040,11 +1164,11 @@ def lines_holding(anchor: str, lines: dict[int, str]) -> list[int]:
     ]
 
 
-def stop_anchorage(stop: dict) -> dict:
+def passage_anchorage(passage: dict, name: str | None = None) -> dict:
     return {
-        "name": f"stop {stop['id']}",
-        "side": stop.get("side", "new"),
-        "line": stop.get("anchorLine", stop["start"]),
+        "name": name or f"passage {passage['id']}",
+        "side": passage.get("side", "new"),
+        "line": passage.get("anchorLine", passage["start"]),
         "moves": ("start", "end", "anchorLine"),
         "span": ("start", "end"),
     }
@@ -1074,12 +1198,21 @@ def anchored_items(
     chapters: list[dict], ledger: list[dict], design: dict | None = None
 ) -> Iterator:
     for chapter in chapters:
-        for stop in chapter.get("stops", []):
-            yield stop, stop_anchorage(stop)
+        for passage in written_passages(chapter):
+            yield from anchored_spans(passage)
     for row in ledger:
         yield row, ledger_anchorage(row)
     for name, block in excerpts(design or {}):
         yield block, excerpt_anchorage(name, block)
+
+
+def anchored_spans(passage: dict) -> Iterator[tuple[dict, dict]]:
+    if not is_bulk(passage):
+        yield passage, passage_anchorage(passage)
+        return
+    for name, span in spans_read(passage):
+        if isinstance(span, dict) and is_ranged(span) and "file" in span:
+            yield span, passage_anchorage(span, name)
 
 
 def new_home(item: dict, anchorage: dict, diff: dict) -> int | None:
@@ -1133,7 +1266,7 @@ def anchor_problem(item: dict, anchorage: dict, diff: dict) -> str | None:
 
 
 def anchor_warnings(model: dict, diff: dict) -> list[str]:
-    """Return a warning for every stop, row and excerpt its code has left."""
+    """Return a warning for every passage, row and excerpt its code has left."""
     problems = [
         (anchorage["name"], anchor_problem(item, anchorage, diff))
         for item, anchorage in anchored_items(
@@ -1173,7 +1306,7 @@ def moved_with_its_anchor(
 
 
 def reanchor(workspace: Path) -> list[str]:
-    """Move every stop, ledger row and excerpt whose anchor has one new home."""
+    """Move each passage, row and excerpt whose anchor has one new home."""
     diff = load_json(workspace / "data/diff.json", {})
     content = workspace / "content"
     report = []
@@ -1209,6 +1342,873 @@ def rewritten(path: Path, content: object, moves: list) -> list[str]:
             json.dumps(content, indent=2, ensure_ascii=False) + "\n"
         )
     return made
+
+
+WEIGHTS = (ESSENTIAL, "supporting", "routine", "bulk")
+SUPPORTING, ROUTINE = "supporting", "routine"
+SAYS_NOTHING = ("note", "carries")
+SIDES = ("new", "old")
+TESTS_LAYER = "tests"
+PRODUCTION_PART, TESTS_PART = "production", "tests"
+
+
+@dataclass(frozen=True)
+class ChangedLine:
+    side: str
+    number: int
+    sits_before: int | None = None
+
+    @property
+    def key(self) -> str:
+        return f"{self.side}:{self.number}"
+
+    @property
+    def head_line(self) -> int | None:
+        return self.number if self.side == "new" else self.sits_before
+
+
+def changed_lines(entry: dict) -> list[ChangedLine]:
+    """Return a file's changed lines, each removal with the line after it."""
+    last_head = last_line(entry, "new")
+    lines = []
+    for hunk in entry.get("hunks", []):
+        old, new = hunk["o"], hunk["n"]
+        for row in hunk["l"]:
+            if row[0] == "+":
+                lines.append(ChangedLine("new", new))
+            elif row[0] == "-":
+                before = min(new, last_head) if last_head else None
+                lines.append(ChangedLine("old", old, before))
+            old += row[0] != "+"
+            new += row[0] != "-"
+    return lines
+
+
+def spans(passage: dict, side: str, number: int | None) -> bool:
+    if number is None or passage.get("side", "new") != side:
+        return False
+    return passage["start"] <= number <= passage["end"]
+
+
+def is_ranged(span: dict) -> bool:
+    return "start" in span and "end" in span
+
+
+def ranged_spans(passage: dict) -> list[dict]:
+    if not is_bulk(passage):
+        return [passage]
+    return [span for span in passage["spans"] if is_ranged(span)]
+
+
+def whole_files(passage: dict) -> list[str]:
+    if not is_bulk(passage) or not claim_of(passage).takes_whole_files:
+        return []
+    return [span["file"] for span in passage["spans"] if not is_ranged(span)]
+
+
+LinesByPath = dict[str, list[ChangedLine]]
+OwnedLines = Iterator[tuple[str, str]]
+
+
+@dataclass(frozen=True)
+class Changes:
+    diff: dict
+    lines: LinesByPath
+
+    @classmethod
+    def of(cls, diff: dict) -> Changes:
+        return cls(diff, {path: changed_lines(e) for path, e in diff.items()})
+
+
+def owned_explicitly(passage: dict, changes: Changes) -> OwnedLines:
+    lines = changes.lines
+    for span in ranged_spans(passage):
+        for line in lines.get(span["file"], []):
+            if line.side == "old" and spans(span, "old", line.number):
+                yield span["file"], line.key
+    if is_bulk(passage):
+        explicit = claim_of(passage).explicit(passage, changes)
+        for path, keys in explicit.items():
+            yield from ((path, key) for key in sorted(keys))
+
+
+def owned_by_range(passage: dict, changes: Changes) -> OwnedLines:
+    for span in ranged_spans(passage):
+        for line in changes.lines.get(span["file"], []):
+            if spans(span, "new", line.head_line):
+                yield span["file"], line.key
+
+
+def owned_as_a_whole_file(passage: dict, changes: Changes) -> OwnedLines:
+    for path in whole_files(passage):
+        yield from ((path, line.key) for line in changes.lines.get(path, []))
+
+
+OWNERSHIP_LEVELS = (owned_explicitly, owned_by_range, owned_as_a_whole_file)
+
+
+def owners(chapters: list[dict], diff: dict) -> dict[str, dict[str, list]]:
+    """Map each changed line of each file to the passages that own it."""
+    changes = Changes.of(diff)
+    owned: dict[str, dict[str, list[str]]] = {path: {} for path in diff}
+    for level in OWNERSHIP_LEVELS:
+        found: dict[str, dict[str, list[str]]] = defaultdict(
+            lambda: defaultdict(list)
+        )
+        for chapter in chapters:
+            for passage in chapter["passages"]:
+                for path, key in level(passage, changes):
+                    ids = found[path][key]
+                    if passage["id"] not in ids:
+                        ids.append(passage["id"])
+        for path, keys in found.items():
+            for key, ids in keys.items():
+                if path in owned:
+                    owned[path].setdefault(key, ids)
+    return owned
+
+
+def lines_owned_by(owned: dict) -> dict[str, dict[str, list[str]]]:
+    by_passage: dict[str, dict[str, list[str]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
+    for path, keys in owned.items():
+        for key, ids in keys.items():
+            for passage_id in ids:
+                by_passage[passage_id][path].append(key)
+    return by_passage
+
+
+def files_of(passage: dict) -> list[str]:
+    if not is_bulk(passage):
+        return [passage["file"]]
+    return list(dict.fromkeys(span["file"] for span in passage["spans"]))
+
+
+def runs_of(numbers: Iterable[int]) -> list[tuple[int, int]]:
+    runs: list[tuple[int, int]] = []
+    for number in sorted(set(numbers)):
+        if runs and runs[-1][1] == number - 1:
+            runs[-1] = (runs[-1][0], number)
+        else:
+            runs.append((number, number))
+    return runs
+
+
+def line_spans(keys: Iterable[str]) -> list[str]:
+    """Write line keys as `side:start-end` spans, head lines first."""
+    numbers: dict[str, list[int]] = {side: [] for side in SIDES}
+    for key in keys:
+        side, _, number = key.partition(":")
+        numbers[side].append(int(number))
+    return [
+        f"{side}:{start}" if start == end else f"{side}:{start}-{end}"
+        for side in SIDES
+        for start, end in runs_of(numbers[side])
+    ]
+
+
+def layers_by_path(files: list[dict]) -> dict[str, str]:
+    return {file["path"]: file["layer"] for file in files}
+
+
+def is_test_passage(passage: dict, layers: dict[str, str]) -> bool:
+    files = files_of(passage)
+    in_tests = bool(files) and all(
+        layers.get(path) == TESTS_LAYER for path in files
+    )
+    return in_tests or bool(passage.get("pins"))
+
+
+def numbered(chapters: list[dict], owned: dict, layers: dict[str, str]) -> None:
+    """Give each passage its place in the reading plan and the lines it owns."""
+    held = lines_owned_by(owned)
+    for position, chapter in enumerate(chapters, 1):
+        for place, passage in enumerate(chapter["passages"], 1):
+            passage["number"] = f"{position}.{place}"
+            passage["chapter"] = chapter["id"]
+            passage["part"] = (
+                TESTS_PART
+                if is_test_passage(passage, layers)
+                else PRODUCTION_PART
+            )
+            mine = held.get(passage["id"], {})
+            if not is_bulk(passage):
+                passage["owns"] = line_spans(mine.get(passage["file"], []))
+                continue
+            paths = dict.fromkeys([*files_of(passage), *mine])
+            passage["owns"] = {
+                path: line_spans(mine.get(path, [])) for path in paths
+            }
+
+
+def pending_chapters(manifest: dict) -> set[str]:
+    pending = manifest.get("pending")
+    return set(pending) if is_text_list(pending) else set()
+
+
+def owned_by_all(ids: tuple[str, ...]) -> str:
+    if len(ids) == 2:
+        return f"both {ids[0]} and {ids[1]}"
+    return f"each of {', '.join(ids[:-1])} and {ids[-1]}"
+
+
+Misplacement = tuple[str, tuple[str, ...]]
+
+
+def placement_problems(
+    path: str,
+    lines: list[ChangedLine],
+    held: dict,
+    named: set[str],
+    reads: set[str],
+) -> list[Misplacement]:
+    if not lines:
+        return [] if path in named else [(f"{path} is named by no passage", ())]
+    problems = []
+    unowned = [line.key for line in lines if line.key not in held]
+    if unowned:
+        problems.append(
+            (f"{path}: {', '.join(line_spans(unowned))} in no passage", ())
+        )
+    shared: dict[tuple[str, ...], list[str]] = defaultdict(list)
+    for line in lines:
+        ids = tuple(held.get(line.key, ()))
+        if len(ids) > 1:
+            shared[ids].append(line.key)
+    problems += [
+        (
+            f"{path}: {', '.join(line_spans(keys))} owned by "
+            f"{owned_by_all(ids)}",
+            ids,
+        )
+        for ids, keys in shared.items()
+    ]
+    problems += [
+        (
+            f"{path}: {crossing} reaches across the lines of "
+            f"{', '.join(crossed)}; split it there, so each passage's lines "
+            "run unbroken",
+            (crossing, *crossed),
+        )
+        for crossing, crossed in passages_crossed(lines, held, reads).items()
+    ]
+    return problems
+
+
+def passages_crossed(
+    lines: list[ChangedLine], held: dict, reads: set[str]
+) -> dict[str, list[str]]:
+    """Map each read passage to the passages whose lines interrupt its own."""
+    sole_owners = [
+        ids[0] if len(ids := held.get(line.key, ())) == 1 else None
+        for line in lines
+    ]
+    reach: dict[str, tuple[int, int]] = {}
+    for at, owner in enumerate(sole_owners):
+        if owner in reads:
+            first, _ = reach.get(owner, (at, at))
+            reach[owner] = (first, at)
+    crossed = {
+        owner: sorted(
+            set(filter(None, sole_owners[first : last + 1])) - {owner}
+        )
+        for owner, (first, last) in reach.items()
+    }
+    return {owner: others for owner, others in crossed.items() if others}
+
+
+def unplaced_note(diff: dict, owned: dict) -> list[str]:
+    unplaced = {
+        path: [
+            line for line in changed_lines(entry) if line.key not in owned[path]
+        ]
+        for path, entry in diff.items()
+    }
+    count = sum(len(lines) for lines in unplaced.values())
+    if not count:
+        return []
+    files = sum(1 for lines in unplaced.values() if lines)
+    verb = "is" if count == 1 else "are"
+    return [
+        Note(
+            f"{counted(count, 'changed line')} in {counted(files, 'file')} "
+            f"{verb} in no passage; the tour leaves them to All files"
+        )
+    ]
+
+
+def placement_warnings(
+    model: dict, diff: dict, owned: dict, pending: set[str]
+) -> list[str]:
+    """Return a warning for each changed line not owned by just one passage."""
+    named = {
+        path
+        for chapter in model["chapters"]
+        for passage in chapter["passages"]
+        for path in files_of(passage)
+    }
+    if not model["readingPlan"]:
+        return unplaced_note(diff, owned) if named else []
+    reads = {
+        passage["id"]
+        for chapter in model["chapters"]
+        for passage in chapter["passages"]
+        if not is_bulk(passage)
+    }
+    chapter_of = {file["path"]: file.get("chapter") for file in model["files"]}
+    chapter_of |= {
+        passage["id"]: chapter["id"]
+        for chapter in model["chapters"]
+        for passage in chapter["passages"]
+    }
+    warnings = []
+    for path, entry in diff.items():
+        for problem, ids in placement_problems(
+            path, changed_lines(entry), owned[path], named, reads
+        ):
+            concerned = {chapter_of.get(each) for each in (path, *ids)}
+            remark = Note if concerned & pending else str
+            warnings.append(remark(f"placement: {problem}"))
+    return warnings
+
+
+def tests_part_warnings(model: dict, pending: set[str]) -> list[str]:
+    if not model["readingPlan"]:
+        return []
+    pinnable = pinnable_ids(model)
+    return [
+        (Note if chapter["id"] in pending else str)(warning)
+        for chapter in model["chapters"]
+        for warning in test_part_warnings(chapter, pinnable)
+    ]
+
+
+def weight_warnings(passage: dict) -> list[str]:
+    name, weight = f"passage {passage['id']}", passage.get("weight")
+    if weight == SUPPORTING and not passage.get("note"):
+        return [
+            f"{name}: a supporting passage needs a note; say in one line "
+            "what it shows"
+        ]
+    if weight == ROUTINE and any(passage.get(f) for f in SAYS_NOTHING):
+        return [f"{name}: a routine passage says nothing; make it supporting"]
+    return []
+
+
+def pinnable_ids(model: dict) -> set[str]:
+    criteria = {
+        f"ac-{entry['n']}"
+        for entry in model["acs"]
+        if isinstance(entry, dict) and "n" in entry
+    }
+    return declared_ids(model, EVIDENCED_KEYS) | criteria
+
+
+def follows_what_it_pins(passages: list[dict], place: int) -> bool:
+    pins = set(passages[place].get("pins", []))
+    for earlier in reversed(passages[:place]):
+        if earlier["part"] == PRODUCTION_PART:
+            return bool(pins.intersection(earlier.get("carries", [])))
+    return False
+
+
+def test_part_warnings(chapter: dict, pinnable: set[str]) -> list[str]:
+    """Return a warning for a test passage that pins nothing or sits early."""
+    passages = chapter["passages"]
+    production = [
+        place
+        for place, passage in enumerate(passages)
+        if passage["part"] == PRODUCTION_PART
+    ]
+    last_production = production[-1] if production else -1
+    warnings = []
+    for place, passage in enumerate(passages):
+        if passage["part"] != TESTS_PART:
+            continue
+        name, pins = f"passage {passage['id']}", passage.get("pins", [])
+        if not pins and passage.get("weight") not in (ROUTINE, BULK):
+            warnings.append(
+                f"{name}: a test passage pins nothing; name in pins what it "
+                "holds in place"
+            )
+        warnings += [
+            f"{name}: pins unknown {pin}" for pin in pins if pin not in pinnable
+        ]
+        if place < last_production and not follows_what_it_pins(
+            passages, place
+        ):
+            warnings.append(
+                f"{name}: a test passage before the chapter's last "
+                "production passage; move it to the tests part, or straight "
+                "after the passage that carries what it pins"
+            )
+    return warnings
+
+
+@dataclass(frozen=True)
+class Evidence:
+    diff: dict
+    commits: list[dict]
+    ci: dict
+    decision_log: dict | None
+    decisions: list[dict]
+
+    @cached_property
+    def line_commits(self) -> dict[str, dict[str, int]]:
+        return line_commits(self.commits)
+
+
+Regions = dict[str, set[str]]
+
+
+@dataclass(frozen=True)
+class Claim:
+    problems: Callable[[dict, Evidence], list[str]]
+    covered: Callable[[dict, Regions, Evidence], Regions]
+    explicit: Callable[[dict, Changes], Regions] = lambda *_: {}
+    takes_whole_files: bool = True
+
+
+UNCLAIMED = Claim(problems=lambda *_: [], covered=lambda *_: {})
+FRONTMATTER_FIELD = re.compile(r"^([A-Za-z_][\w-]*):\s*(.*?)\s*$")
+READ_THE_RECORD = "read the record"
+COMPLETE, APPROVED = "complete", "APPROVE"
+
+
+def frontmatter_of(text: str) -> dict[str, str]:
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return {}
+    fields = {}
+    for line in lines[1:]:
+        if line.strip() == "---":
+            break
+        field = FRONTMATTER_FIELD.match(line)
+        if field:
+            fields[field[1]] = field[2].strip('"')
+    return fields
+
+
+def line_commits(commits: list[dict]) -> dict[str, dict[str, int]]:
+    """Map each changed line to the place of the last commit that changed it."""
+    found: dict[str, dict[str, int]] = defaultdict(dict)
+    for place, commit in enumerate(commits):
+        for file in commit.get("files", []):
+            for fate in file.get("fate", []):
+                if fate.startswith(SIDES):
+                    found[file["headPath"]][fate] = place
+    return found
+
+
+def review_commit(review: str, commits: list[dict]) -> int | None:
+    changing = [
+        place
+        for place, commit in enumerate(commits)
+        if any(
+            review in (file.get("headPath"), file.get("path"))
+            for file in commit.get("files", [])
+        )
+    ]
+    return changing[-1] if changing else None
+
+
+def record_named(path: str, diff: dict) -> str:
+    front = frontmatter_of(head_text(diff.get(path, {})))
+    return f"{front.get('type', '?')}:{front.get('id', '?')}"
+
+
+def review_problems(review: str, passage: dict, evidence: Evidence) -> list:
+    front = frontmatter_of(head_text(evidence.diff[review]))
+    status, verdict = front.get("status"), front.get("verdict")
+    problems = []
+    if status != COMPLETE:
+        problems.append(f"review {review} is not complete (status {status})")
+    if verdict != APPROVED:
+        problems.append(f"review {review} does not approve (verdict {verdict})")
+    for path in files_of(passage):
+        named = record_named(path, evidence.diff)
+        if front.get("target") != named:
+            problems.append(
+                f"review {review} targets {front.get('target')}, not "
+                f"{named} of {path}"
+            )
+    if evidence.commits and review_commit(review, evidence.commits) is None:
+        problems.append(f"review {review} is changed by no commit")
+    return [f"{problem}; {READ_THE_RECORD}" for problem in problems]
+
+
+def reviewed_record_problems(passage: dict, evidence: Evidence) -> list[str]:
+    review = passage["claim"].get("review")
+    if not isinstance(review, str):
+        return [f"a reviewed-record claim names no review; {READ_THE_RECORD}"]
+    if review not in evidence.diff:
+        return [f"review {review} is not a changed file; {READ_THE_RECORD}"]
+    problems = review_problems(review, passage, evidence)
+    if not evidence.commits:
+        problems.append(
+            "a reviewed-record claim needs the PR's commits; run "
+            "scripts/export_commits.py and scripts/extract_commits.py"
+        )
+    return problems
+
+
+def reviewed_lines(
+    passage: dict, owned: Regions, evidence: Evidence
+) -> Regions:
+    reviewed_at = review_commit(passage["claim"]["review"], evidence.commits)
+    return {
+        path: {
+            key
+            for key in keys
+            if evidence.line_commits[path].get(key, reviewed_at + 1)
+            <= reviewed_at
+        }
+        for path, keys in owned.items()
+    }
+
+
+READ_ITS_LINES = "read its lines"
+PASSED = "pass"
+
+
+def every_line(_: dict, owned: Regions, __: Evidence) -> Regions:
+    return owned
+
+
+def ci_problems(name: object, evidence: Evidence) -> list[str]:
+    checks = [c for c in evidence.ci.get("checks", []) if c.get("name") == name]
+    if not checks:
+        return [f"CI check {name} is not in ci.json"]
+    status = checks[0].get("status")
+    if status != PASSED:
+        return [f"CI check {name} did not pass (status {status})"]
+    return []
+
+
+def test_file_of(test: str) -> str:
+    return test.partition("::")[0]
+
+
+def names_a_file(test: str, path: str, evidence: Evidence) -> bool:
+    (changed,) = changed_files_named(test_file_of(test), evidence.diff)
+    return Path(path).name in head_text(evidence.diff[changed])
+
+
+def test_evidence_problems(
+    tests: list, passage: dict, evidence: Evidence
+) -> list[str]:
+    problems = [
+        test_problem(test, evidence.diff)
+        if isinstance(test, str)
+        else f"names a test as {test!r}, not path::name"
+        for test in tests
+    ]
+    resolved = [
+        test
+        for test, problem in zip(tests, problems, strict=True)
+        if not problem
+    ]
+    problems += [
+        f"no test in {', '.join(map(str, tests))} names {Path(path).name}"
+        for path in files_of(passage)
+        if resolved
+        and not any(names_a_file(test, path, evidence) for test in resolved)
+    ]
+    return [problem for problem in problems if problem]
+
+
+def generated_problems(passage: dict, evidence: Evidence) -> list[str]:
+    checked_by = passage["claim"].get("checkedBy")
+    if isinstance(checked_by, dict) and "ci" in checked_by:
+        problems = ci_problems(checked_by["ci"], evidence)
+    elif isinstance(checked_by, dict) and "test" in checked_by:
+        problems = test_evidence_problems(
+            [checked_by["test"]], passage, evidence
+        )
+    else:
+        problems = ["a generated claim names no ci check or test in checkedBy"]
+    return [f"{problem}; {READ_ITS_LINES}" for problem in problems]
+
+
+def fixture_problems(passage: dict, evidence: Evidence) -> list[str]:
+    loaded_by = passage["claim"].get("loadedBy")
+    tests = [loaded_by] if isinstance(loaded_by, str) else loaded_by
+    if not isinstance(tests, list) or not tests:
+        return [f"a fixture claim names no test in loadedBy; {READ_ITS_LINES}"]
+    return [
+        f"{problem}; {READ_ITS_LINES}"
+        for problem in test_evidence_problems(tests, passage, evidence)
+    ]
+
+
+BASE_LINES = re.compile(r"^(.+):(\d+)-(\d+)$")
+
+
+class Move(NamedTuple):
+    path: str
+    start: int
+    end: int
+
+
+def move_of(passage: dict) -> Move | None:
+    named = BASE_LINES.match(str(passage["claim"].get("from", "")))
+    return Move(named[1], int(named[2]), int(named[3])) if named else None
+
+
+def moved_from(passage: dict, changes: Changes) -> Regions:
+    move = move_of(passage)
+    if move is None:
+        return {}
+    return {
+        move.path: {
+            line.key
+            for line in changes.lines.get(move.path, [])
+            if line.side == "old" and move.start <= line.number <= move.end
+        }
+    }
+
+
+def text_between(entry: dict, side: str, start: int, end: int) -> list:
+    lines = side_lines(entry, side)
+    return [
+        (n, spaced_evenly(lines[n]))
+        for n in range(start, end + 1)
+        if n in lines
+    ]
+
+
+def matching_lines(passage: dict, diff: dict) -> tuple[list, list]:
+    move, (destination,) = move_of(passage), ranged_spans(passage)
+    source = text_between(diff[move.path], "old", move.start, move.end)
+    target = text_between(
+        diff[destination["file"]],
+        "new",
+        destination["start"],
+        destination["end"],
+    )
+    matcher = SequenceMatcher(
+        None, [t for _, t in source], [t for _, t in target], autojunk=False
+    )
+    blocks = matcher.get_matching_blocks()
+    return (
+        [source[b.a + k][0] for b in blocks for k in range(b.size)],
+        [target[b.b + k][0] for b in blocks for k in range(b.size)],
+    )
+
+
+def move_problems(passage: dict, evidence: Evidence) -> list[str]:
+    move, named = move_of(passage), passage["claim"].get("from")
+    destinations = ranged_spans(passage)
+    if move is None:
+        problems = [
+            f"from {named} names no base lines; write it as path:start-end"
+        ]
+    elif move.path not in evidence.diff:
+        problems = [f"from {move.path} is not a changed file"]
+    elif len(destinations) != 1 or len(passage["spans"]) != 1:
+        problems = ["a moved claim reads one ranged span, its destination"]
+    else:
+        _, matched = matching_lines(passage, evidence.diff)
+        (destination,) = destinations
+        size = destination["end"] - destination["start"] + 1
+        problems = (
+            [f"only {len(matched)} of {size} lines match {named}"]
+            if 2 * len(matched) < size
+            else []
+        )
+    return [f"{problem}; {READ_ITS_LINES}" for problem in problems]
+
+
+def moved_lines(passage: dict, owned: Regions, evidence: Evidence) -> Regions:
+    source, target = matching_lines(passage, evidence.diff)
+    move, (destination,) = move_of(passage), ranged_spans(passage)
+    matched: Regions = defaultdict(set)
+    matched[move.path] |= {f"old:{n}" for n in source}
+    matched[destination["file"]] |= {f"new:{n}" for n in target}
+    return {path: keys & matched[path] for path, keys in owned.items()}
+
+
+LOG_HEADING = "## Decision Log"
+NEXT_SECTION = "## "
+RUN_DECISION_LOG_AGAIN = "run scripts/decision_log.py again"
+
+
+def log_headings(entry: dict) -> list[int]:
+    lines = side_lines(entry, "new")
+    return [n for n, text in lines.items() if text.rstrip() == LOG_HEADING]
+
+
+def log_section(entry: dict) -> tuple[int, int] | None:
+    headings = log_headings(entry)
+    if len(headings) != 1:
+        return None
+    (start,) = headings
+    lines = side_lines(entry, "new")
+    after = [
+        n for n in lines if n > start and lines[n].startswith(NEXT_SECTION)
+    ]
+    return start, (min(after) - 1 if after else max(lines))
+
+
+def changed_between(entry: dict, start: int, end: int) -> set[str]:
+    return {
+        line.key
+        for line in changed_lines(entry)
+        if line.head_line is not None and start <= line.head_line <= end
+    }
+
+
+def log_file(passage: dict) -> str:
+    return passage["spans"][0]["file"]
+
+
+def log_lines_held(passage: dict, changes: Changes) -> Regions:
+    path = log_file(passage)
+    section = log_section(changes.diff.get(path, {}))
+    if section is None:
+        return {}
+    return {path: changed_between(changes.diff[path], *section)}
+
+
+def entry_problems(entries: list[dict], plan: dict) -> list[str]:
+    section = log_section(plan) or (0, 0)
+    lines = side_lines(plan, "new")
+    problems = [
+        f"decision log {entry['id']} does not start at its heading on line "
+        f"{entry['span']['start']}; {RUN_DECISION_LOG_AGAIN}"
+        for entry in entries
+        if not lines.get(entry["span"]["start"], "").startswith(
+            f"### {entry['id']}:"
+        )
+        or not section[0] < entry["span"]["start"] <= section[1]
+    ]
+    ordered = sorted(entries, key=lambda entry: entry["span"]["start"])
+    problems += [
+        f"decision log entries {one['id']} and {other['id']} overlap; "
+        f"{RUN_DECISION_LOG_AGAIN}"
+        for one, other in itertools.pairwise(ordered)
+        if other["span"]["start"] <= one["span"]["end"]
+    ]
+    return problems
+
+
+def decision_log_problems(passage: dict, evidence: Evidence) -> list[str]:
+    log, path = evidence.decision_log, log_file(passage)
+    if log is None:
+        problems = [
+            "a decision-log claim needs data/decision-log.json; run "
+            "scripts/decision_log.py"
+        ]
+    elif len(passage["spans"]) != 1 or log.get("plan") != path:
+        problems = [
+            f"the decision log is kept in {log.get('plan')}, not {path}"
+        ]
+    elif len(headings := log_headings(evidence.diff.get(path, {}))) != 1:
+        problems = [
+            f"{path} holds {len(headings)} {LOG_HEADING} lines, not one"
+        ]
+    else:
+        problems = entry_problems(log.get("entries", []), evidence.diff[path])
+    return [f"{problem}; {READ_ITS_LINES}" for problem in problems]
+
+
+def adopted_entries(evidence: Evidence) -> list[dict]:
+    adopted = {decision.get("logged") for decision in evidence.decisions}
+    return [
+        entry
+        for entry in (evidence.decision_log or {}).get("entries", [])
+        if entry["id"] in adopted
+    ]
+
+
+def logged_lines(passage: dict, owned: Regions, evidence: Evidence) -> Regions:
+    path = log_file(passage)
+    adopted = {
+        key
+        for entry in adopted_entries(evidence)
+        for key in changed_between(
+            evidence.diff[path], entry["span"]["start"], entry["span"]["end"]
+        )
+    }
+    return {path: owned.get(path, set()) & adopted}
+
+
+def with_logged_lines(model: dict, diff: dict) -> None:
+    """Give each decision that adopts a log entry the entry's changed lines."""
+    log = model["decisionLog"] or {}
+    plan = diff.get(log.get("plan"))
+    if plan is None:
+        return
+    entries = {entry["id"]: entry for entry in log.get("entries", [])}
+    for _, decision in decisions_declared(model):
+        entry = entries.get(decision.get("logged"))
+        if entry:
+            span = entry["span"]
+            decision["logLines"] = line_spans(
+                changed_between(plan, span["start"], span["end"])
+            )
+
+
+def claim_of(passage: dict) -> Claim:
+    return CLAIMS.get(passage["claim"].get("kind"), UNCLAIMED)
+
+
+def claim_problems(passage: dict, evidence: Evidence) -> list[str]:
+    if passage["claim"].get("kind") not in CLAIMS:
+        return []
+    return claim_of(passage).problems(passage, evidence)
+
+
+def as_regions(spans_by_path: dict[str, list[str]]) -> Regions:
+    return {
+        path: {key for span in spans for key in keys_in(span)}
+        for path, spans in spans_by_path.items()
+    }
+
+
+def keys_in(span: str) -> list[str]:
+    side, _, numbers = span.partition(":")
+    start, _, end = numbers.partition("-")
+    return [f"{side}:{n}" for n in range(int(start), int(end or start) + 1)]
+
+
+def claimed_regions(chapters: list[dict], evidence: Evidence) -> list[str]:
+    """Set what each bulk passage's claim covers, and what it leaves to read."""
+    warnings = []
+    for chapter in chapters:
+        for passage in filter(is_bulk, chapter["passages"]):
+            problems = claim_problems(passage, evidence)
+            warnings += [f"passage {passage['id']}: {p}" for p in problems]
+            owned = as_regions(passage["owns"])
+            covered = (
+                {}
+                if problems or passage["claim"].get("kind") not in CLAIMS
+                else claim_of(passage).covered(passage, owned, evidence)
+            )
+            passage["covers"] = {
+                path: line_spans(covered.get(path, set()) & keys)
+                for path, keys in owned.items()
+            }
+            passage["toRead"] = {
+                path: line_spans(keys - covered.get(path, set()))
+                for path, keys in owned.items()
+            }
+    return warnings
+
+
+CLAIMS: dict[str, Claim] = {
+    "reviewed-record": Claim(reviewed_record_problems, reviewed_lines),
+    "generated": Claim(generated_problems, every_line),
+    "fixture": Claim(fixture_problems, every_line),
+    "moved": Claim(move_problems, moved_lines, moved_from),
+    "decision-log": Claim(
+        decision_log_problems,
+        logged_lines,
+        log_lines_held,
+        takes_whole_files=False,
+    ),
+}
 
 
 def changed_numbers(entry: dict, side: str) -> set[int]:
@@ -1381,7 +2381,7 @@ def finding_references(model: dict) -> list[tuple[str, str]]:
         references += [
             (where, c["id"]) for c in chapter.get("findingChecks", [])
         ]
-        for item in chapter.get("stops", []) + chapter.get("risks", []):
+        for item in chapter.get("passages", []) + chapter.get("risks", []):
             ids = item.get("findings", []) + item.get("refs", [])
             references += [(where, ref) for ref in ids]
     for row in model["ledger"]:
@@ -1414,9 +2414,9 @@ def placed_figures(model: dict) -> list[tuple[str, dict]]:
         where = f"chapter {chapter['id']}"
         placed += [(where, f) for f in chapter.get("figures", [])]
         placed += [
-            (f"stop {stop['id']}", stop["figure"])
-            for stop in chapter.get("stops", [])
-            if stop.get("figure")
+            (f"passage {passage['id']}", passage["figure"])
+            for passage in chapter.get("passages", [])
+            if passage.get("figure")
         ]
     return placed
 
@@ -1449,10 +2449,11 @@ def figure_warnings(model: dict) -> list[str]:
         for name in sorted(set(ids))
         if ids.count(name) > 1
     ]
+    layers = layers_by_path(model["files"])
     warnings += [
         f"chapter {chapter['id']}: no figure; lead every chapter with one"
         for chapter in model["chapters"]
-        if not chapter.get("figures")
+        if not chapter.get("figures") and not needs_no_design(chapter, layers)
     ]
     if not model["overview"].get("figures"):
         warnings.append("overview: no figure; open with the change at a glance")
@@ -1571,17 +2572,19 @@ def design_warnings(model: dict) -> list[str]:
     warnings = []
     if not model["design"].get("summary"):
         warnings.append("design: no summary; explain the design first")
+    layers = layers_by_path(model["files"])
     warnings += [
         f"chapter {chapter['id']}: no abstractions or decisions; "
         "say what it adds to the design"
         for chapter in model["chapters"]
         if not any(chapter.get(key) for key in DESIGN_KEYS)
+        and not needs_no_design(chapter, layers)
     ]
     warnings += [
-        f"stop {stop['id']}: no fit; say what role it plays in the design"
+        f"passage {passage['id']}: no fit; say what role it plays in the design"
         for chapter in model["chapters"]
-        for stop in chapter.get("stops", [])
-        if not stop.get("fit")
+        for passage in essential_passages(chapter)
+        if not passage.get("fit")
     ]
     known = {
         abstraction_name(entry["item"]) for entry in model["keyAbstractions"]
@@ -1603,7 +2606,7 @@ def design_warnings(model: dict) -> list[str]:
 
 
 EVIDENCED_KEYS = (*DESIGN_KEYS, "invariants", "risks")
-RETIRED_STOP_FIELDS = {
+RETIRED_ESSENTIAL_FIELDS = {
     "note": "say why in why and what could go wrong in risk",
     "check": "ask each question in checks",
 }
@@ -1634,8 +2637,10 @@ MUST_BE_CARRIED = (
 )
 
 
-def stop_ids(chapters: list[dict]) -> set[str]:
-    return {stop["id"] for c in chapters for stop in c.get("stops", [])}
+def passage_ids(chapters: list[dict]) -> set[str]:
+    return {
+        p["id"] for chapter in chapters for p in chapter.get("passages", [])
+    }
 
 
 def evidenced_items(model: dict) -> Iterator[tuple[str, str, dict]]:
@@ -1650,68 +2655,69 @@ def evidenced_items(model: dict) -> Iterator[tuple[str, str, dict]]:
 
 
 def carried_ids(model: dict) -> set[str]:
-    """Return what a stop carries, or what names a stop that carries it."""
-    stops = stop_ids(model["chapters"])
+    """Return what a passage carries, or what names a passage carrying it."""
+    passages = passage_ids(model["chapters"])
     carried = {
         carried
         for chapter in model["chapters"]
-        for stop in chapter.get("stops", [])
-        for carried in stop.get("carries", [])
+        for passage in chapter.get("passages", [])
+        for carried in passage.get("carries", [])
     }
     return carried | {
         item["id"]
         for _, _, item in evidenced_items(model)
-        if item.get("id") and stops.intersection(item.get("carriedBy", []))
+        if item.get("id") and passages.intersection(item.get("carriedBy", []))
     }
 
 
 def unknown_carriers(model: dict) -> list[str]:
-    stops = stop_ids(model["chapters"])
+    passages = passage_ids(model["chapters"])
     return [
         f"{where}: {kind} {item.get('id', '?')}: carriedBy names unknown "
-        f"stop {named}"
+        f"passage {named}"
         for where, kind, item in evidenced_items(model)
         for named in item.get("carriedBy", [])
-        if named not in stops
+        if named not in passages
     ]
 
 
 def uncarried(holder: dict, carried: set[str]) -> list[str]:
     return [
-        f"{EVIDENCED_KINDS[key]} {item['id']}: no stop carries it; {instead}"
+        f"{EVIDENCED_KINDS[key]} {item['id']}: no passage carries it; {instead}"
         for key, instead in MUST_BE_CARRIED
         for item in holder.get(key, [])
         if item.get("id") and item["id"] not in carried
     ]
 
 
-def own_lines(stop: dict, diff: dict) -> str:
-    lines = side_lines(diff.get(stop["file"], {}), stop.get("side", "new"))
+def own_lines(passage: dict, diff: dict) -> str:
+    side = passage.get("side", "new")
+    lines = side_lines(diff.get(passage["file"], {}), side)
     return "\n".join(
         text
         for number, text in lines.items()
-        if stop["start"] <= number <= stop["end"]
+        if passage["start"] <= number <= passage["end"]
     )
 
 
-def restated(stop: dict, diff: dict) -> list[str]:
-    """Return what a stop's why names that its own lines already show."""
-    shown = own_lines(stop, diff)
-    named = dict.fromkeys(CODE_SPAN.findall(stop.get("why") or ""))
+def restated(passage: dict, diff: dict) -> list[str]:
+    """Return what a passage's why names that its own lines already show."""
+    shown = own_lines(passage, diff)
+    named = dict.fromkeys(CODE_SPAN.findall(passage.get("why") or ""))
     return [name for name in named if name in shown]
 
 
-def stop_evidence_problems(
-    stop: dict, declared: set[str], risks: set[str], diff: dict
+def passage_evidence_problems(
+    passage: dict, declared: set[str], risks: set[str], diff: dict
 ) -> list[str]:
-    carries = stop.get("carries", [])
+    carries = passage.get("carries", [])
     problems = []
-    if not stop.get("why"):
+    if not passage.get("why"):
         problems.append("no why; say why the code is shaped this way")
     problems += [
         f"{field} is no longer shown; {instead}"
-        for field, instead in RETIRED_STOP_FIELDS.items()
-        if stop.get(field)
+        for field, instead in RETIRED_ESSENTIAL_FIELDS.items()
+        if passage.get(field)
     ]
     if not carries:
         problems.append(
@@ -1723,16 +2729,16 @@ def stop_evidence_problems(
         for carried in carries
         if carried not in declared
     ]
-    at_risk = stop.get("risk") or risks.intersection(carries)
-    if at_risk and not stop.get("checks"):
+    at_risk = passage.get("risk") or risks.intersection(carries)
+    if at_risk and not passage.get("checks"):
         problems.append("no checks; say how to tell whether its risk is real")
     problems += [
         f"focus line {focus['line']} outside its lines "
-        f"{stop['start']}-{stop['end']}"
-        for focus in stop.get("focus", [])
-        if not stop["start"] <= focus["line"] <= stop["end"]
+        f"{passage['start']}-{passage['end']}"
+        for focus in passage.get("focus", [])
+        if not passage["start"] <= focus["line"] <= passage["end"]
     ]
-    named = restated(stop, diff)
+    named = restated(passage, diff)
     if len(named) > MOST_OF_ITS_OWN_LINES_NAMED:
         shown = ", ".join(f"`{name}`" for name in named)
         problems.append(
@@ -1745,8 +2751,8 @@ def stop_evidence_problems(
 
 
 def unevidenced(chapter: dict, carried: set[str]) -> list[str]:
-    """Return what a chapter declares that no stop was chosen to show."""
-    if not chapter.get("stops"):
+    """Return what a chapter declares that no passage was chosen to show."""
+    if not chapter.get("passages") or confirmed_in_bulk(chapter):
         return []
     problems = uncarried(chapter, carried)
     for position, risk in enumerate(chapter.get("risks", []), 1):
@@ -1755,33 +2761,33 @@ def unevidenced(chapter: dict, carried: set[str]) -> list[str]:
         if not risk.get("id"):
             problems.append(
                 f"high risk {position} has no id; "
-                "give it one so a stop can carry it"
+                "give it one so a passage can carry it"
             )
         elif risk["id"] not in carried:
             problems.append(
-                f"risk {risk['id']} is high but no stop carries it; "
+                f"risk {risk['id']} is high but no passage carries it; "
                 "show where it could go wrong"
             )
     return problems
 
 
 def evidence_warnings(model: dict, diff: dict) -> list[str]:
-    """Return warnings for stops that narrate code instead of explaining it."""
+    """Return warnings for passages that narrate code, not explain it."""
     declared = declared_ids(model, EVIDENCED_KEYS)
     risks = declared_ids(model, ("risks",))
     carried = carried_ids(model)
     warnings: list[str] = unknown_carriers(model)
-    if stop_ids(model["chapters"]):
+    if passage_ids(model["chapters"]):
         warnings += [
             f"design: {problem}"
             for problem in uncarried(model["design"], carried)
         ]
     for chapter in model["chapters"]:
-        for stop in chapter.get("stops", []):
+        for passage in essential_passages(chapter):
             warnings += [
-                type(problem)(f"stop {stop['id']}: {problem}")
-                for problem in stop_evidence_problems(
-                    stop, declared, risks, diff
+                type(problem)(f"passage {passage['id']}: {problem}")
+                for problem in passage_evidence_problems(
+                    passage, declared, risks, diff
                 )
             ]
         warnings += [
@@ -1861,6 +2867,7 @@ TEXT_LIST_FIELDS = (
     "over",
     "carries",
     "carriedBy",
+    "pins",
     "sameAs",
     "distinctFrom",
 )
@@ -1924,7 +2931,10 @@ DRAWN_AS = {
 }
 LEVELS_OF_CONCERN = ("major", "minor", "question")
 VOCABULARY = {
-    ("stops", "side"): ("new", "old"),
+    ("passages", "side"): SIDES,
+    ("passages", "weight"): WEIGHTS,
+    ("spans", "side"): SIDES,
+    ("claim", "kind"): tuple(CLAIMS),
     ("abstractions", "status"): ("new", "changed", "removed", "existing"),
     ("collaborators", "relation"): tuple(DRAWN_AS),
     ("decisions", "assessment"): ("sound", "questionable", "unsound"),
@@ -2115,13 +3125,14 @@ def chapters_named_in(prose: str) -> list[str]:
     return [name for name in named if REFERENCE_ID.fullmatch(name)]
 
 
-def stops_named_in(prose: str, chapters: set[str]) -> list[str]:
+def passages_named_in(prose: str, chapters: set[str]) -> list[str]:
     if not chapters:
         return []
-    stop_shaped = re.compile(
-        rf"(?<![\w-])(?:{'|'.join(map(re.escape, chapters))})-s\d+(?![\w-])"
+    passage_shaped = re.compile(
+        rf"(?<![\w-])(?:{'|'.join(map(re.escape, chapters))})-[spb]\d+"
+        r"(?![\w-])"
     )
-    return stop_shaped.findall(prose)
+    return passage_shaped.findall(prose)
 
 
 DESIGN_ID = re.compile(r"`((d|a)-[a-z0-9]+(?:-[a-z0-9]+)*)`")
@@ -2137,12 +3148,12 @@ def unknown_design_ids(prose: str, declared: set[str]) -> list[str]:
 
 
 def prose_problems(
-    prose: str, chapters: set[str], stops: set[str], declared: set[str]
+    prose: str, chapters: set[str], passages: set[str], declared: set[str]
 ) -> list[str]:
-    unknown_stops = [
-        f"names unknown stop {stop}"
-        for stop in stops_named_in(prose, chapters)
-        if stop not in stops
+    unknown_passages = [
+        f"names unknown passage {passage}"
+        for passage in passages_named_in(prose, chapters)
+        if passage not in passages
     ]
     unknown_chapters = [
         f"names unknown chapter {name}"
@@ -2150,7 +3161,9 @@ def prose_problems(
         if name not in chapters
     ]
     unknown_ids = unknown_design_ids(prose, declared)
-    return list(dict.fromkeys(unknown_stops + unknown_chapters + unknown_ids))
+    return list(
+        dict.fromkeys(unknown_passages + unknown_chapters + unknown_ids)
+    )
 
 
 def item_problems(
@@ -2186,7 +3199,7 @@ def link_problem(link: object, diff: dict, chapters: set[str]) -> str | None:
 def reference_warnings(model: dict, diff: dict) -> list[str]:
     """Return a warning for every citation the page could not open."""
     chapters = {chapter["id"] for chapter in model["chapters"]}
-    stops = stop_ids(model["chapters"])
+    passages = passage_ids(model["chapters"])
     declared = declared_ids(model, DESIGN_KEYS)
     warnings = []
     for source, content in sources(model):
@@ -2197,7 +3210,7 @@ def reference_warnings(model: dict, diff: dict) -> list[str]:
                 problems = [
                     at(trail, problem)
                     for problem in prose_problems(
-                        value, chapters, stops, declared
+                        value, chapters, passages, declared
                     )
                 ]
             warnings += [at(source, problem) for problem in problems]
@@ -2235,7 +3248,8 @@ def article_block_problems(
     lines = block["end"] - block["start"] + 1
     if lines > MOST_EXCERPT_LINES:
         problems.append(
-            f"excerpt of {lines} lines; keep it to 15 and show more at a stop"
+            f"excerpt of {lines} lines; keep it to 15 and show more at a "
+            "passage"
         )
     if block["file"] not in diff:
         return [*problems, f"{block['file']} not in diff"]
@@ -2272,7 +3286,7 @@ def readiness_warnings(model: dict) -> list[str]:
     chapters = model["chapters"]
     citable = {finding["id"] for finding in model["findings"]}
     citable |= set(model.get("findingAliases", {}))
-    citable |= declared_ids(model, EVIDENCED_KEYS) | stop_ids(chapters)
+    citable |= declared_ids(model, EVIDENCED_KEYS) | passage_ids(chapters)
     citable |= {chapter["id"] for chapter in chapters}
     return [
         f"readiness conditions[{position}]: refs names unknown {ref}"
@@ -2453,7 +3467,9 @@ def check(model: dict, diff: dict) -> list[str]:
     """Return a warning for every reference the page could not honour."""
     warnings = []
     for chapter in model["chapters"]:
-        warnings += stop_warnings(chapter, diff)
+        warnings += passage_warnings(chapter, diff)
+        for passage in chapter["passages"]:
+            warnings += weight_warnings(passage)
     known = {finding["id"] for finding in model["findings"]}
     known |= set(model.get("findingAliases", {}))
     warnings += [
@@ -2472,9 +3488,11 @@ def check(model: dict, diff: dict) -> list[str]:
     warnings += reference_warnings(model, diff)
     warnings += vocabulary_warnings(model)
     warnings += decision_log_warnings(model, diff)
-    stop_ids = [s["id"] for c in model["chapters"] for s in c.get("stops", [])]
+    passage_ids = [
+        p["id"] for chapter in model["chapters"] for p in chapter["passages"]
+    ]
     ledger_ids = [row["id"] for row in model["ledger"]]
-    for ids, kind in ((stop_ids, "stop"), (ledger_ids, "ledger row")):
+    for ids, kind in ((passage_ids, "passage"), (ledger_ids, "ledger row")):
         warnings += [
             f"duplicate {kind} id {i}"
             for i in sorted(set(ids))
@@ -2508,6 +3526,15 @@ NOT_PROSE = FIGURE_FIELDS | frozenset(
         "lines",
         "focus",
         "source",
+        "weight",
+        "number",
+        "part",
+        "owns",
+        "pins",
+        "claim",
+        "spans",
+        "covers",
+        "toRead",
     )
 )
 CHAPTER_OPENING = ("title", "oneLiner", "purpose", "mechanism")
@@ -2562,6 +3589,12 @@ class CodeSpan:
     def numbers(self) -> range:
         return range(self.start, self.end + 1)
 
+    @classmethod
+    def owned(cls, path: str, span: str) -> CodeSpan:
+        side, _, numbers = span.partition(":")
+        start, _, end = numbers.partition("-")
+        return cls(path, side, int(start), int(end or start))
+
 
 @dataclass(frozen=True)
 class PathReference:
@@ -2611,12 +3644,37 @@ def figures_in(value: object) -> int:
     return 0
 
 
+def code_spans(passage: dict, field: str) -> list[CodeSpan]:
+    held = passage.get(field, [])
+    by_path = held if is_bulk(passage) else {passage["file"]: held}
+    return [
+        CodeSpan.owned(path, span)
+        for path, spans in by_path.items()
+        for span in spans
+    ]
+
+
+def code_owned_by(passage: dict) -> list[CodeSpan]:
+    return code_spans(passage, "owns")
+
+
+def code_read_by(passage: dict) -> list[CodeSpan]:
+    return code_spans(passage, "toRead" if is_bulk(passage) else "owns")
+
+
 def code_read_in(chapter: dict) -> list[CodeSpan]:
     return [
-        CodeSpan(
-            stop["file"], stop.get("side", "new"), stop["start"], stop["end"]
-        )
-        for stop in chapter.get("stops", [])
+        span
+        for passage in chapter.get("passages", [])
+        for span in code_read_by(passage)
+    ]
+
+
+def code_owned_in(chapter: dict) -> list[CodeSpan]:
+    return [
+        span
+        for passage in chapter.get("passages", [])
+        for span in code_owned_by(passage)
     ]
 
 
@@ -2634,13 +3692,18 @@ class PathReading:
         self.chapters = {
             chapter["id"]: chapter for chapter in model["chapters"]
         }
+        self.passages = {
+            passage["id"]: passage
+            for chapter in model["chapters"]
+            for passage in chapter.get("passages", [])
+        }
         self.layer_ids = [layer["id"] for layer in model["layers"]]
         self.covered = self.lines_in_chapters()
 
     def lines_in_chapters(self) -> dict[tuple[str, str], set[int]]:
         covered: dict[tuple[str, str], set[int]] = {}
         for chapter in self.model["chapters"]:
-            for span in code_read_in(chapter):
+            for span in code_owned_in(chapter):
                 covered.setdefault((span.path, span.side), set()).update(
                     span.numbers
                 )
@@ -2686,10 +3749,37 @@ def chapter_figures(_: PathReading, chapter: dict) -> PathSize:
     )
 
 
+def passage_size(reading: PathReading, passage: dict) -> PathSize:
+    prose = PathSize(words=words_in(passage), figures=figures_in(passage))
+    return prose + reading.lines_of(code_read_by(passage))
+
+
+def chapter_tests(reading: PathReading, chapter: dict) -> PathSize:
+    return sum(
+        (
+            passage_size(reading, passage)
+            for passage in chapter.get("passages", [])
+            if passage.get("part") == TESTS_PART
+        ),
+        PathSize(),
+    )
+
+
 CHAPTER_PARTS: dict[str, Callable[[PathReading, dict], PathSize]] = {
     "": whole_chapter,
     "figures": chapter_figures,
+    "tests": chapter_tests,
 }
+
+
+def passage_read(
+    reading: PathReading, reference: PathReference
+) -> PathSize | str:
+    passage = reading.passages.get(reference.ident)
+    if passage is None:
+        named = reference.ident or "named"
+        return f"no passage {named}; give one as passage:<id>"
+    return passage_size(reading, passage)
 
 
 def chapter_read(
@@ -2813,6 +3903,7 @@ def whole_only(size_of: Callable[[PathReading], PathSize]) -> PathReader:
 PATH_READS: dict[str, PathReader] = {
     "design": whole_only(design_size),
     "chapter": chapter_read,
+    "passage": passage_read,
     "decisions": whole_only(decisions_size),
     "invariants": whole_only(invariants_size),
     "findings": whole_only(findings_size),
@@ -2939,8 +4030,8 @@ def with_page_models(page: str, views: list[str]) -> str:
         ITEM_ADDRESSES_MODEL,
         VERDICT_MARKS_MODEL,
         PROSE_REFERENCES_MODEL,
-        STOP_EVIDENCE_MODEL,
-        STOP_TERMS_MODEL,
+        PASSAGE_EVIDENCE_MODEL,
+        PASSAGE_TERMS_MODEL,
         REVIEW_SECTIONS_MODEL,
         CATALOGUE_MODEL,
         REVIEW_NOTES_MODEL,
@@ -2952,6 +4043,7 @@ def with_page_models(page: str, views: list[str]) -> str:
         PEEK_PLACEMENT_MODEL,
         SAVING_MODEL,
         RECHECKS_MODEL,
+        READING_FRAMES_MODEL,
     )
     styles = f"<style>{(KIT / 'lib/diagram.css').read_text()}</style>"
     scripts = "".join(inline_script(model.read_text()) for model in models)
@@ -3112,10 +4204,10 @@ def main(argv: list[str] | None = None) -> int:
     out.write_text(
         standalone(page, content, diff, views, vendor, title, commits=commits)
     )
-    stops = sum(len(c.get("stops", [])) for c in content["chapters"])
+    passages = sum(len(c["passages"]) for c in content["chapters"])
     print(
         f"wrote {out} ({out.stat().st_size / 1_048_576:.1f} MiB): "
-        f"{len(content['chapters'])} chapters, {stops} stops, "
+        f"{len(content['chapters'])} chapters, {passages} passages, "
         f"{len(content['ledger'])} ledger rows, "
         f"{len(content['findings'])} findings, {remaining}"
     )

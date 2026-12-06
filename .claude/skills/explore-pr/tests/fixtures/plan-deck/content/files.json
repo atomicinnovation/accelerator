@@ -1,0 +1,68 @@
+[
+  {
+    "path": "src/lib.rs",
+    "chapter": "disk",
+    "risk": "skim",
+    "summary": "Declares the `disk` and `recorder` modules and re-exports the port."
+  },
+  {
+    "path": "src/store.rs",
+    "chapter": "disk",
+    "risk": "medium",
+    "summary": "The store writes and syncs through a `Disk`."
+  },
+  {
+    "path": "src/disk.rs",
+    "chapter": "disk",
+    "risk": "low",
+    "summary": "The `Disk` port."
+  },
+  {
+    "path": "tests/store.rs",
+    "chapter": "disk",
+    "risk": "low",
+    "summary": "The store's order of calls, against a recorder."
+  },
+  {
+    "path": "src/legacy.rs",
+    "chapter": "retire",
+    "risk": "skim",
+    "summary": "Drops `open_legacy`."
+  },
+  {
+    "path": "meta/plans/2026-12-01-disk-port.md",
+    "chapter": "bulk",
+    "risk": "skim",
+    "summary": "The plan, reviewed, with the decision log implementation kept."
+  },
+  {
+    "path": "meta/reviews/plans/2026-12-01-disk-port-review-1.md",
+    "chapter": "disk",
+    "risk": "skim",
+    "summary": "The plan's approving review."
+  },
+  {
+    "path": "src/generated/api.txt",
+    "chapter": "bulk",
+    "risk": "skim",
+    "summary": "The public API, as the snapshot tool writes it."
+  },
+  {
+    "path": "tests/fixtures/record.json",
+    "chapter": "bulk",
+    "risk": "skim",
+    "summary": "A record the load test reads."
+  },
+  {
+    "path": "src/time.rs",
+    "chapter": "bulk",
+    "risk": "low",
+    "summary": "`now`, moved from `clock.rs`."
+  },
+  {
+    "path": "src/clock.rs",
+    "chapter": "bulk",
+    "risk": "low",
+    "summary": "Re-exports `now` from its new home."
+  }
+]

@@ -6,7 +6,7 @@
 
   const INTRODUCED = new Set(['decision', 'abstraction']);
   const holdersOf = content => [[null, content.design || {}], ...(content.chapters || []).map(chapter => [chapter.id, chapter])];
-  const stopsOf = content => (content.chapters || []).flatMap(chapter => chapter.stops || []);
+  const passagesOf = content => (content.chapters || []).flatMap(chapter => chapter.passages || []);
 
   function declarations(content) {
     const declared = new Map();
@@ -31,31 +31,31 @@
   }
 
   function showings(content, declared) {
-    const tourOrder = new Map(stopsOf(content).map((stop, position) => [stop.id, position]));
+    const tourOrder = new Map(passagesOf(content).map((passage, position) => [passage.id, position]));
     const shown = new Map();
-    const show = (id, stopId) => {
-      if (!tourOrder.has(stopId)) return;
+    const show = (id, passageId) => {
+      if (!tourOrder.has(passageId)) return;
       if (!shown.has(id)) shown.set(id, new Set());
-      shown.get(id).add(stopId);
+      shown.get(id).add(passageId);
     };
-    stopsOf(content).forEach(stop => (stop.carries || []).forEach(id => show(id, stop.id)));
-    namedCarriers(content, declared).forEach((stopIds, id) => stopIds.forEach(stopId => show(id, stopId)));
-    return new Map([...shown].map(([id, stops]) => [id, [...stops].sort((a, b) => tourOrder.get(a) - tourOrder.get(b))]));
+    passagesOf(content).forEach(passage => (passage.carries || []).forEach(id => show(id, passage.id)));
+    namedCarriers(content, declared).forEach((passageIds, id) => passageIds.forEach(passageId => show(id, passageId)));
+    return new Map([...shown].map(([id, passages]) => [id, [...passages].sort((a, b) => tourOrder.get(a) - tourOrder.get(b))]));
   }
 
   function index(content) {
     const declared = declarations(content), shown = showings(content, declared);
     const shownAt = id => shown.get(id) || [];
-    const carriedBy = stop => {
-      const ids = [...(stop.carries || []), ...[...declared.keys()].filter(id => shownAt(id).includes(stop.id))];
+    const carriedBy = passage => {
+      const ids = [...(passage.carries || []), ...[...declared.keys()].filter(id => shownAt(id).includes(passage.id))];
       return [...new Set(ids)].filter(id => declared.has(id)).map(id => declared.get(id));
     };
-    const introducedAt = stop => [...declared.values()]
-      .filter(item => INTRODUCED.has(item.kind) && shownAt(item.id)[0] === stop.id);
+    const introducedAt = passage => [...declared.values()]
+      .filter(item => INTRODUCED.has(item.kind) && shownAt(item.id)[0] === passage.id);
     return { declared: id => declared.get(id) || null, carriedBy, shownAt, introducedAt };
   }
 
-  const StopEvidence = { index };
-  if (typeof module === 'object' && module.exports) module.exports = StopEvidence;
-  else root.StopEvidence = StopEvidence;
+  const PassageEvidence = { index };
+  if (typeof module === 'object' && module.exports) module.exports = PassageEvidence;
+  else root.PassageEvidence = PassageEvidence;
 })(typeof window !== 'undefined' ? window : globalThis);

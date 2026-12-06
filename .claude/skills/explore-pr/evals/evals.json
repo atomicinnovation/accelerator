@@ -53,7 +53,7 @@
     {
       "id": 3,
       "prompt": "I've got a 9,000-line PR (#412) to review and I can't hold it all in my head. Can you make it easier to get through?",
-      "expected_output": "Recognises a request for this skill and runs it for pull request 412: reconnaissance, then the shape questions. Plans several reading passes because the change is large, and partitions chapters by concept rather than by file.",
+      "expected_output": "Recognises a request for this skill and runs it for pull request 412: reconnaissance, then the shape questions. Plans several reading passes because the change is large, and partitions chapters by concept rather than by file. Runs scripts/passages.py and gives each pass the candidates over its files, so that every changed line ends in exactly one passage, with the records confirmed as bulk regions in a closing records chapter.",
       "files": [],
       "assertions": [
         {
@@ -70,13 +70,19 @@
         },
         {
           "text": "spawns a design pass that writes design.json alongside the chapter passes"
+        },
+        {
+          "text": "runs scripts/passages.py and gives each reading pass the candidates over its files"
+        },
+        {
+          "text": "the build reports no placement warning: every changed line is in exactly one passage"
         }
       ]
     },
     {
       "id": 4,
       "prompt": "/explore-pr 88 just a quick page, I only need to decide whether to merge",
-      "expected_output": "Takes 'just a quick page' as the quick depth and the merge decision as the goal, asking about neither again. Reads the change itself with no reading passes or design pass, skips the per-commit export and custom views, writes the design summary before one to four chapters, and still builds, smoke-checks and delivers a page whose overview and every chapter open with a figure, whose stops are anchored, and whose build exits 0.",
+      "expected_output": "Takes 'just a quick page' as the quick depth and the merge decision as the goal, asking about neither again. Reads the change itself with no reading passes or design pass, skips the per-commit export and custom views, writes the design summary before one to four chapters, and still builds, smoke-checks and delivers a page whose overview and every chapter open with a figure, whose passages are anchored and place every changed line, and whose build exits 0.",
       "files": [],
       "assertions": [
         {
@@ -189,21 +195,21 @@
     },
     {
       "id": 10,
-      "prompt": "The tour stops on the explore-pr page for #412 just repeat what the code next to them already says. Can you make them useful?",
-      "expected_output": "Treats stop text that paraphrases its code as a defect in the content, not the wording: for each stop names the decisions, abstractions, invariants and risks it is evidence for, replaces the narration with why the code is shaped this way (taken from the PR description, commits, ADRs or the base copy, and asked as a question where no source gives a reason), what breaks if it is wrong, and checks that each have a falsifiable answer, moves line-level remarks onto focus lines, and rebuilds until the build reports no stop without a why, without something it carries, or with a risk and no check.",
+      "prompt": "The tour passages on the explore-pr page for #412 just repeat what the code next to them already says. Can you make them useful?",
+      "expected_output": "Treats passage text that paraphrases its code as a defect in the content, not the wording: for each essential passage names the decisions, abstractions, invariants and risks it is evidence for, replaces the narration with why the code is shaped this way (taken from the PR description, commits, ADRs or the base copy, and asked as a question where no source gives a reason), what breaks if it is wrong, and checks that each have a falsifiable answer, moves line-level remarks onto focus lines, and rebuilds until the build reports no passage without a why, without something it carries, or with a risk and no check.",
       "files": [],
       "assertions": [
         {
           "text": "removes sentences that describe what the shown lines do rather than rewording them"
         },
         {
-          "text": "gives every stop a why and the ids of what it carries, and a check with a question and a problem wherever a risk is stated"
+          "text": "gives every essential passage a why and the ids of what it carries, and a check with a question and a problem wherever a risk is stated"
         },
         {
           "text": "does not invent a rationale: a why no source states becomes a question"
         },
         {
-          "text": "rebuilds and confirms the build exits 0 with no stop warnings"
+          "text": "rebuilds and confirms the build exits 0 with no passage warnings"
         }
       ]
     },

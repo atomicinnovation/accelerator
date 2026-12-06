@@ -1,0 +1,42 @@
+{
+  "id": "retire",
+  "title": "The legacy opener goes",
+  "oneLiner": "Nothing called `open_legacy`, so it is removed.",
+  "purpose": "Dead code that still named `std::fs`.",
+  "mechanism": "The function is deleted; `open` and `close` are unchanged.",
+  "signOff": "Is `open_legacy` really unused?",
+  "figures": [
+    {
+      "id": "retire-f1",
+      "kind": "svg",
+      "title": "What is left of the legacy module",
+      "svg": "<svg viewBox='0 0 120 40'><rect x='4' y='4' width='112' height='32' rx='6' fill='none' stroke='currentColor'/></svg>"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "d-retire",
+      "decision": "Remove the legacy opener",
+      "alternatives": [
+        "keep it, deprecated"
+      ],
+      "rationale": "Nothing calls it.",
+      "assessment": "sound"
+    }
+  ],
+  "passages": [
+    {
+      "id": "retire-p1",
+      "file": "src/legacy.rs",
+      "start": 4,
+      "end": 5,
+      "anchor": "pub fn close(",
+      "anchorLine": 5,
+      "weight": "supporting",
+      "note": "Removes `open_legacy`; nothing called it.",
+      "carries": [
+        "d-retire"
+      ]
+    }
+  ]
+}

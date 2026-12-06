@@ -1,0 +1,10 @@
+{
+  "figures": [
+    {
+      "id": "overview-f1",
+      "kind": "svg",
+      "title": "The store writes through a port",
+      "svg": "<svg viewBox='0 0 120 40'><rect x='4' y='4' width='112' height='32' rx='6' fill='none' stroke='currentColor'/></svg>"
+    }
+  ]
+}

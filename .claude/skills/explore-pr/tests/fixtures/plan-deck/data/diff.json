@@ -1,0 +1,265 @@
+{
+  "src/lib.rs": {
+    "status": "modified",
+    "binary": false,
+    "full": true,
+    "add": 4,
+    "del": 2,
+    "hunks": [
+      {
+        "o": 1,
+        "n": 1,
+        "l": [
+          " //! Records, kept on disk.",
+          " //!",
+          " //! Every record is written whole and synced before the",
+          " //! store returns, so a crash loses at most the record",
+          " //! being written.",
+          " ",
+          "-mod fs_store;",
+          "+mod disk;",
+          " mod record;",
+          "+mod recorder;",
+          " mod store;",
+          " ",
+          "-pub use fs_store::store;",
+          "+pub use disk::Disk;",
+          "+pub use store::store;",
+          " ",
+          " pub fn version() -> u32 {",
+          "     1",
+          " }",
+          " ",
+          " pub fn kept_records() -> usize {",
+          "     0",
+          " }"
+        ]
+      }
+    ]
+  },
+  "src/store.rs": {
+    "status": "modified",
+    "binary": false,
+    "full": true,
+    "add": 4,
+    "del": 3,
+    "hunks": [
+      {
+        "o": 1,
+        "n": 1,
+        "l": [
+          "-use std::fs;",
+          "+use crate::disk::Disk;",
+          " use crate::record::{path_of, Record};",
+          " ",
+          "-pub fn store(record: &Record) {",
+          "-    fs::write(path_of(record), record.bytes()).unwrap();",
+          "+pub fn store(disk: &dyn Disk, record: &Record) {",
+          "+    disk.write(&path_of(record), record.bytes());",
+          "+    disk.sync();",
+          " }"
+        ]
+      }
+    ]
+  },
+  "src/disk.rs": {
+    "status": "added",
+    "binary": false,
+    "full": true,
+    "add": 6,
+    "del": 0,
+    "hunks": [
+      {
+        "o": 0,
+        "n": 1,
+        "l": [
+          "+use std::path::Path;",
+          "+",
+          "+pub trait Disk {",
+          "+    fn write(&self, path: &Path, bytes: &[u8]);",
+          "+    fn sync(&self);",
+          "+}"
+        ]
+      }
+    ]
+  },
+  "tests/store.rs": {
+    "status": "added",
+    "binary": false,
+    "full": true,
+    "add": 17,
+    "del": 0,
+    "hunks": [
+      {
+        "o": 0,
+        "n": 1,
+        "l": [
+          "+#[test]",
+          "+fn a_store_syncs_after_it_writes() {",
+          "+    let disk = Recorder::default();",
+          "+    store(&disk, &record());",
+          "+    assert_eq!(disk.calls(), [\"write\", \"sync\"]);",
+          "+}",
+          "+",
+          "+#[test]",
+          "+fn a_store_writes_through_the_disk_it_is_given() {",
+          "+    let disk = Recorder::default();",
+          "+    store(&disk, &record());",
+          "+    assert_eq!(disk.paths(), [path_of(&record())]);",
+          "+}",
+          "+fn a_record_loads_from_its_fixture() {",
+          "+    let record = load(\"fixtures/record.json\");",
+          "+    assert_eq!(record.id, 7);",
+          "+}"
+        ]
+      }
+    ]
+  },
+  "src/legacy.rs": {
+    "status": "modified",
+    "binary": false,
+    "full": true,
+    "add": 0,
+    "del": 4,
+    "hunks": [
+      {
+        "o": 1,
+        "n": 1,
+        "l": [
+          " pub fn open(path: &Path) -> File {",
+          "     File::open(path).unwrap()",
+          " }",
+          "-",
+          "-pub fn open_legacy(path: &Path) -> File {",
+          "-    File::open(path).expect(\"legacy\")",
+          "-}",
+          " ",
+          " pub fn close(file: File) {",
+          "     drop(file)",
+          " }"
+        ]
+      }
+    ]
+  },
+  "meta/plans/2026-12-01-disk-port.md": {
+    "status": "added",
+    "binary": false,
+    "add": 10,
+    "del": 0,
+    "full": true,
+    "hunks": [
+      {
+        "o": 0,
+        "n": 1,
+        "l": [
+          "+---",
+          "+type: \"plan\"",
+          "+id: \"2026-12-01-disk-port\"",
+          "+---",
+          "+# Disk port",
+          "+Route every write through one port, then sync.",
+          "+## Decision Log",
+          "+Not a phase: what implementation decided.",
+          "+### D1: Reach the disk through a port",
+          "+- **Status**: active"
+        ]
+      }
+    ]
+  },
+  "meta/reviews/plans/2026-12-01-disk-port-review-1.md": {
+    "status": "added",
+    "binary": false,
+    "add": 8,
+    "del": 0,
+    "full": true,
+    "hunks": [
+      {
+        "o": 0,
+        "n": 1,
+        "l": [
+          "+---",
+          "+type: \"plan-review\"",
+          "+id: \"2026-12-01-disk-port-review-1\"",
+          "+target: \"plan:2026-12-01-disk-port\"",
+          "+status: \"complete\"",
+          "+verdict: \"APPROVE\"",
+          "+---",
+          "+The port keeps tests honest. Approved."
+        ]
+      }
+    ]
+  },
+  "src/generated/api.txt": {
+    "status": "added",
+    "binary": false,
+    "add": 2,
+    "del": 0,
+    "full": true,
+    "hunks": [
+      {
+        "o": 0,
+        "n": 1,
+        "l": [
+          "+pub fn open(path: &Path) -> Store",
+          "+pub fn close(store: Store)"
+        ]
+      }
+    ]
+  },
+  "tests/fixtures/record.json": {
+    "status": "added",
+    "binary": false,
+    "add": 4,
+    "del": 0,
+    "full": true,
+    "hunks": [
+      {
+        "o": 0,
+        "n": 1,
+        "l": [
+          "+{",
+          "+  \"id\": 7,",
+          "+  \"body\": \"kept\"",
+          "+}"
+        ]
+      }
+    ]
+  },
+  "src/time.rs": {
+    "status": "added",
+    "binary": false,
+    "add": 3,
+    "del": 0,
+    "full": true,
+    "hunks": [
+      {
+        "o": 0,
+        "n": 1,
+        "l": [
+          "+fn now() -> u64 {",
+          "+    0",
+          "+}"
+        ]
+      }
+    ]
+  },
+  "src/clock.rs": {
+    "status": "modified",
+    "add": 0,
+    "del": 3,
+    "full": true,
+    "hunks": [
+      {
+        "o": 1,
+        "n": 1,
+        "l": [
+          " use std::time;",
+          "-fn now() -> u64 {",
+          "-    0",
+          "-}",
+          " pub use crate::time::now;"
+        ]
+      }
+    ]
+  }
+}

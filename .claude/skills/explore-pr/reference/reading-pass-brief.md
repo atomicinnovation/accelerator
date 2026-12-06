@@ -27,21 +27,52 @@ the alternative it was chosen over, why, and what it costs. Compare it with
 how the rest of the codebase does the same kind of thing. Record these as
 the chapter's `abstractions` and `decisions`, and say how each abstraction
 is related to each collaborator (`implements`, `extends`, `owns`, `holds`
-or `uses`): the page draws them as a class diagram. Then choose stops as evidence
-for that design: where a responsibility lives, where a decision is enforced,
-where a boundary is crossed. Do not walk every hunk.
+or `uses`): the page draws them as a class diagram. The reading plan then
+lays the chapter's lines out as evidence for that design.
 
-**Write what the code cannot say** (contract, "What a stop says"). The
-reviewer sees a stop's lines beside your text, so never tell them what those
-lines do. Write the chapter's decisions, invariants and risks first, then
-for each stop:
+**Write the reading plan for your chapters** (contract, "The reading
+plan"). Every changed line of your files goes in exactly one passage of the
+chapter's `passages` list, in the order the reviewer should read them.
+Start from the read candidates over your files in
+`{workspace}/data/passage-candidates.json`, listed under `""` until a
+`files*.json` assigns their file to a chapter: each is a span of changed
+lines already anchored on a line only it has. Then:
+
+- order them so the reader's mental model builds: what a chapter introduces
+  before what uses it;
+- merge and split them at the code's own boundaries (a function, a type, a
+  match arm), not at the candidates' gaps;
+- weigh each: `essential` where a responsibility lives, a decision or
+  invariant is enforced, a boundary is crossed or a high risk lives;
+  `supporting` by default; `routine` for imports, `mod` lines and
+  formatting;
+- put the tests that pin the chapter in its tests part, after its last
+  production passage, or straight after the passage that carries what
+  they pin. Every test passage names in `pins` what it holds in place
+  (a declared invariant, decision, abstraction or risk, or `ac-<n>`); a
+  family of similar tests is one passage;
+- accept or reject each region candidate in your files against the code:
+  is the fixture really loaded by those tests, is the file really what its
+  generator writes? Accept one as a bulk passage, `<chapter id>-b<n>`,
+  with its `claim` and its `spans`, never a `file`; reject one by placing
+  its lines in read passages.
+
+**Region candidates in your files**: {each region candidate whose spans are
+in this pass's files, with its claim, spans and problems; "none" when there
+is none}.
+
+**Write what the code cannot say** (contract, "What a passage says"). The
+reviewer sees a passage's lines beside your text, so never tell them what
+those lines do. Write the chapter's decisions, invariants and risks first,
+then for each essential passage, with the id `<chapter id>-p<n>`:
 
 - `carries`: the ids of the decisions, abstractions, invariants and risks it
   is evidence for. Every decision, every abstraction and every high risk
-  needs a stop that carries it; give a high risk an `id` so one can. The
-  page names each above the stop, opening in place, and badges it at the
-  first stop that carries it, so order the stops that this first stop is
-  where it is best explained. A stop's text need not restate what it
+  needs a passage that carries it; give a high risk an `id` so one can.
+  The page names each above the passage, opening in place, and badges it
+  at the first passage that carries it, so order the passages that this
+  first one is where it is best explained. A passage's text need not
+  restate what it
   carries, nor define a domain term it uses: the page shows both.
 - `fit`: the role the code plays in the design, not who calls it. Write the
   `fit` lines of a chapter together, in order, and read them back: they
@@ -57,8 +88,10 @@ for each stop:
 - `focus`: the one or two lines that matter, each with a few words. Use it
   wherever you were about to walk through the block.
 
-Apply the deletion test to every sentence: could the reviewer have written
-it from the lines shown? Then delete it. When the PR has a decision log,
+A supporting passage says one line, its `note`, and names in `carries` what
+it is evidence for, if anything; a routine passage says nothing. Apply the
+deletion test to every sentence, a `note` included: could the reviewer have
+written it from the lines shown? Then delete it. When the PR has a decision log,
 verify its entries rather than reconstruct their reasons (contract, "The
 decision log"). Take every other why from a source (the PR description,
 commit messages, ADRs, the plan, prior findings, the base copy), and where
@@ -68,7 +101,7 @@ inferring a reason.
 **Draw first, write second** (contract, "Pictures first"). For each chapter,
 decide the figures before you write any prose, choosing from the contract's
 kinds. Open every chapter with at least one figure, and usually two or
-three. Give a stop a figure whenever its point is structural. Then write
+three. Give a passage a figure whenever its point is structural. Then write
 only what the figures cannot say: why the design is this way, what could go
 wrong, and what to check.
 
@@ -78,6 +111,8 @@ wrong, and what to check.
   at the PR head and at the merge base. A file added by the PR has no base
   copy.
 - `{workspace}/data/diff.json`: the per-file diff.
+- `{workspace}/data/passage-candidates.json`: the candidates your reading
+  plan starts from.
 - `{workspace}/content/findings.json`: prior review findings, ids
   `{finding prefix}-NN`.
 - Unchanged files at head: {how to read an unchanged file, e.g. the session
@@ -160,34 +195,41 @@ same things.
 reusing the code's own names: {domain terms already established}. Record
 anything you could not verify as unverified rather than guessing.
 
-**Anchors**: give every stop and every ledger row an `anchor`, following the
-contract's Anchors section: a piece of one line copied exactly from the
-`head/` copy (the `base/` copy for a stop with `side: "old"`) that no other
-line of that file contains. A stop's anchor is on its `start` line; when
-that line is a comment, an attribute or not distinctive, anchor on a later
-line of the range and name it in `anchorLine`. A ledger row's anchor is on
-its `line`. Copy, never retype: the build compares the text.
+**Anchors**: give every passage, every ranged span of a bulk passage and every
+ledger row an `anchor`, following the contract's Anchors section: a piece of one
+line copied exactly from the `head/` copy (the `base/` copy for a passage with
+`side: "old"`) that no other line of that file contains. A candidate's anchor
+already is one; when you merge or split, keep one that stays inside the new
+range. A passage's anchor is on its `start` line; when that line is a comment,
+an attribute or not distinctive, anchor on a later line of the range and name it
+in `anchorLine`. A ledger row's anchor is on its `line`. Copy, never retype: the
+build compares the text.
 
 **Citations**: every `where`, `pinnedBy` and `tests` entry must name a
 changed file by its full repository path, and a test by the name it is
-declared with. Refer to another stop by its id in backticks and to another
-chapter as chapter `<id>`: the page turns both into links, and the build
-reports any that do not resolve. Stops other passes write are named
-`<chapter id>-s<n>`; name one only if you were told it exists, and otherwise
-name its chapter.
+declared with. Refer to another passage by its id in backticks and to
+another chapter as chapter `<id>`: the page turns both into links, and the
+build reports any that do not resolve. Passages other passes write are
+named `<chapter id>-p<n>` (or `<chapter id>-s<n>`, as stops were); name one
+only if you were told it exists, and otherwise name its chapter.
 
 **Before you finish**, run `python3 -m json.tool <file> > /dev/null` on every
-JSON file you wrote. Use only the values the contract lists for a field
-that has a list (`risk`, `level`, `verdict`, `triage`, `tone` and the
-rest): the build rejects any other. Check at least five `start`/`end` and ledger `line`,
-`start` and `end` values, and three figure `where` values, against the
-`head/` copies. Confirm that every stop and ledger row has an anchor that
-appears on its line, that every chapter you wrote has a figure and at
-least one abstraction or decision, and that every `focus` line is the line
-you meant in the `head/` copy. Read each stop's text once more against its
-lines and delete whatever only repeats them.
+JSON file you wrote. Then run `python3 {skill dir}/scripts/build.py {workspace}
+--out {workspace}/check-{pass id}.html` and read each `placement:` warning that
+names one of your files: every changed line of them must be in exactly one
+passage. Warnings about other passes' files are theirs. Use only the values the
+contract lists for a field that has a list (`risk`, `level`, `verdict`,
+`triage`, `tone` and the rest): the build rejects any other. Check at least five
+`start`/`end` and ledger `line`, `start` and `end` values, and three figure
+`where` values, against the `head/` copies. Confirm that every passage and
+ledger row has an anchor that appears on its line, that every test passage that
+is not routine has `pins`, that every chapter you wrote has a figure and at
+least one abstraction or decision, and that every `focus` line is the line you
+meant in the `head/` copy. Read each passage's text once more against its lines
+and delete whatever only repeats them.
 
 **Your final message** (at most 150 words): the files you wrote, the
-design each chapter describes in one sentence, the figures in each, anything
-you think blocks the merge, and anything you could not verify. Do not repeat
-the file contents.
+design each chapter describes in one sentence, the figures in each, its
+passages counted by weight, the region candidates you accepted and
+rejected, anything you think blocks the merge, and anything you could not
+verify. Do not repeat the file contents.
