@@ -24,6 +24,22 @@
       "assessment": "sound"
     }
   ],
+  "abstractions": [
+    {
+      "id": "a-legacy-opener",
+      "name": "open_legacy",
+      "kind": "function",
+      "status": "removed",
+      "responsibility": "Opened a file the way the store did before its port."
+    }
+  ],
+  "domain": [
+    {
+      "term": "opener",
+      "meaning": "The legacy function that opened a file without the port.",
+      "code": "open_legacy"
+    }
+  ],
   "passages": [
     {
       "id": "retire-p1",
@@ -35,7 +51,8 @@
       "weight": "supporting",
       "note": "Removes `open_legacy`; nothing called it.",
       "carries": [
-        "d-retire"
+        "d-retire",
+        "a-legacy-opener"
       ]
     }
   ]
