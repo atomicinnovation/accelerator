@@ -394,22 +394,22 @@ Keep the file until Phase 6.
 
 #### Automated Verification:
 
-- [ ] The record exists and parses:
+- [x] The record exists and parses:
       `mise run measure:compare-builds -- <record> <record>` exits 0 and
       prints unit-totals lines.
 
 #### Manual Verification:
 
-- [ ] The record's `cache_state` is `cold`, and its run recorded no failed
+- [x] The record's `cache_state` is `cold`, and its run recorded no failed
       task. If a task failed, fix the cause or note it, and retake the
       record.
-- [ ] The run did not lose the launcher race: `build:cli:dev` compiled at
+- [x] The run did not lose the launcher race: `build:cli:dev` compiled at
       least one unit (see "Detecting the launcher race" in Implementation
       Approach). If it compiled none, the entrypoint or skill-invocation
       lane's `build_launcher()` compiled launcher units silently, and the
       total is understated. Retake the record.
-- [ ] Note `dev_leaves`, for Phase 6.
-- [ ] Record the per-lane test counts from `run-1.log`, for Phase 6. Read
+- [x] Note `dev_leaves`, for Phase 6.
+- [x] Record the per-lane test counts from `run-1.log`, for Phase 6. Read
       each lane's summary line under its `[task]` prefix: pytest's
       `N passed`, nextest's `N tests run`, libtest's `test result: ok. N
       passed`, and the node and vitest totals.
