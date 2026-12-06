@@ -154,3 +154,11 @@ test('an item opened but given no verdict and no lines read is listed', () => {
     { item: 'finding:f1', activeMs: 10 },
   ]);
 });
+
+test('an ask span is never listed as opened but not marked', () => {
+  const dwell = { 'ask:passage:c1-p1': 120, 'ask:design:d1': 30, 'passage:c1-p1': 60 };
+
+  const listed = ReviewActivity.openedNotMarked(dwell, [], {});
+
+  assert.deepEqual(listed, [{ item: 'passage:c1-p1', activeMs: 60 }]);
+});

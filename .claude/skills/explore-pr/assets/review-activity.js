@@ -8,7 +8,7 @@
   const ACTIVITY_DOC_BUDGET = 1000;
   const TRY_LATER = new Set(['unavailable', 'resource_exhausted']);
   const WRITE_AT_ONCE = new Set(['hidden', 'close']);
-  const UNMARKABLE = 'peek:';
+  const UNMARKABLE = ['peek:', 'ask:'];
 
   const started = at => ({ open: null, countedTo: at, lastInputAt: at, visible: true, spans: [] });
 
@@ -115,7 +115,7 @@
     const given = target => alsoKnownAs(target).some(each => (byTarget.get(each) || {}).status);
     const linesRead = item => pathsReadAs(item).some(each => ((byTarget.get(`lines:${each}`) || {}).lines || []).length);
     return Object.entries(itemDwell || {})
-      .filter(([item]) => !item.startsWith(UNMARKABLE) && !given(item) && !linesRead(item))
+      .filter(([item]) => !UNMARKABLE.some(prefix => item.startsWith(prefix)) && !given(item) && !linesRead(item))
       .map(([item, activeMs]) => ({ item, activeMs }))
       .sort((a, b) => b.activeMs - a.activeMs || (a.item < b.item ? -1 : 1));
   }
