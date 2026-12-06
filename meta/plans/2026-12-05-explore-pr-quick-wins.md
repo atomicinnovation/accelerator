@@ -1615,15 +1615,69 @@ equal to this document and the build."
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes.
-- [ ] `tests/test_contract.py` fails when one value is removed from
+- [x] Every command under "Verification commands" passes, but the bare
+  `mise run`, which the coordinator runs once per plan.
+- [x] `tests/test_contract.py` fails when one value is removed from
   `VOCABULARY` (tried once by hand, then restored).
 
 #### Manual verification
 
 - [ ] One reading pass, run on the #258 copy's `engine` chapter with the new
   brief, writes a chapter that builds after at most one `--check` round,
-  without reading `content-model.md` whole.
+  without reading `content-model.md` whole. It built after one round and did
+  not read the content model whole, but read 757 of its 1,155 lines, which
+  the brief's section pointers sent it to; awaits the user's decision.
+
+### Implementation notes
+
+- **Schemas.** `reference/contract/` holds `chapter.schema.json` (18.8 KB),
+  `files.schema.json`, `ledger.schema.json` and `chapter.example.json`:
+  26.5 KB in all, 29% of the content model and old example (92.7 KB). A
+  file summary and a ledger row are `$defs.file` and `$defs.row`. A
+  passage is a `oneOf` of `$defs` `essential`, `supporting`, `routine` and
+  `bulk`, each with `x-maxWords`; a passage with no `weight` matches
+  `essential` alone. The claim is a `oneOf` by kind, its evidence fields
+  carrying `examples`. Emitted fields (`owns`, `number`, `chapter`, `part`,
+  `covers`, `toRead`) are `readOnly`. `family` is described as plan 2 will
+  make it ("the build verifies it"); today the build ignores it.
+- **Required beyond the build.** The schema requires what a pass should
+  write (`title`, `oneLiner`, an essential passage's `fit`, an anchor on
+  every read passage, an observation's `severity`), not only what the build
+  drops content for. `figures` and a file's `chapter` are optional, since a
+  chapter of bulk and records passages needs no figure and records files
+  have no chapter. Checked out of tree with `jsonschema`: the example, the
+  old example, the fixture deck's chapters and files, and #258's and #250's
+  chapters (stops read as passages), files and ledgers all validate.
+- **Drift tests** (`tests/test_contract.py`, 16 tests). Enums are walked
+  with the collection that holds them and compared with the build's
+  `vocabulary_of`, so `TONES` and `SEVERITIES` are compared only where the
+  schemas enumerate them: neither is a field a pass writes (tones belong
+  to the kit's notations, severities to `findings.json`). Figure kinds are
+  `FIGURE_KINDS` plus the kit's `prepare` answer. Every `REQUIRED` shape is
+  either mapped to a schema definition or named as outside the contract,
+  so a new shape fails the test. Claim evidence is checked against the
+  build's own problems for a bare claim. Emitted fields are found by
+  building the example and comparing with what it wrote: when plan 2 emits
+  `cases`, `familyTable`, `familyKind` and `testsHeld`, this test asks for
+  them to be marked `readOnly`.
+- **The example** is the fixture deck's `disk` chapter rewritten: it
+  replaces `chapter-disk.json` in a copy, takes the fixture region from
+  `bulk`, and a `findings.json` is written for its finding check. It
+  carries `d-port` from `design.json` without declaring decisions, and its
+  family passage covers two tests alike enough for plan 2's check.
+- **Brief.** "Contract" is as the plan gives it. The brief's other pointers
+  said "contract, <section>" and meant the content model's sections, so
+  they now say "content model"; "the values the contract lists" is now
+  "the values the schemas list". The edited paragraphs were reflowed.
+- **The trial pass.** On a copy of #258 with `engine`'s old chapter removed
+  and the other chapters `pending`, one pass (Opus, 55 tool calls, 351k
+  tokens) wrote an `engine` chapter of 88 passages (11 essential, 35
+  supporting, 35 routine, 7 bulk). Its first check gave 9 warnings and its
+  second only the deck cap, which other chapters cause. It read the schemas
+  and example, then `content-model.md` lines 47-529 and 683-957: every
+  section the brief names ("Design before lines" to "The decision log",
+  the chapter schema and Figures). It read the filled brief from a file,
+  and wrote only the chapter, since the copy's files and ledger exist.
 
 ---
 
