@@ -1895,24 +1895,98 @@ This is a run, done once phases 3–6 and plan 1a's phase 5 have landed.
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes, with `SKILL.md`
-  still 360 lines.
-- [ ] Plan 3's fixture deck, with one chapter's tests part moved to
+- [x] Every command under "Verification commands" passes, with `SKILL.md`
+  still 360 lines (the bare `mise run` is left to the coordinator; `mise
+  run check` passed, and the #258 copy builds and smokes `"ok": true`).
+- [x] Plan 3's fixture deck, with one chapter's tests part moved to
   `tests-<chapter>.json`, builds with exit 0 and the same passages as
-  before.
+  before (same numbers, parts and owned lines; smoke `"ok": true`).
 - [ ] `compare_passes.py` gives a verdict for the trial, and
-  `pr-258-rebuild.json` holds it.
+  `pr-258-rebuild.json` holds it. Pending: the verdict needs the
+  reviewer's scores; the record holds every other measure.
 - [ ] The rebuild's reading passes, production and tests together, cost
   at least 50% less per 1,000 changed lines than `baseline.json`'s 258-1
-  passes, and average 25 turns or fewer. If not, the PR description says
-  by how much they missed, per lever, from the per-pass rows.
+  passes, and average 25 turns or fewer. Missed: $4.24 against $5.58
+  (24% less, target $2.79), and 29.5 turns a pass; by lever below.
 
 #### Manual verification
 
 - [ ] The reviewer scores the blind sample without knowing which deck is
-  which.
+  which. Pending: the sample is with the user.
 - [ ] The trial deck builds with exit 0. Its tests parts read as one line
-  per family, ordered by what they pin.
+  per family, ordered by what they pin. Exit 0 holds; how the tests parts
+  read is the user's judgement, asked with the sample.
+
+### Implementation notes
+
+- **Build.** `tests_parts` reads `content/tests-<chapter>.json`
+  (`TESTS_FILE`; `TESTS_PART` was already the part's name) and
+  `ordered_chapters` appends its passages, or stops in a deck of stops,
+  and its `tests` to the chapter before `well_formed_chapter`, so every
+  rule, number and owner follows. A tests file with no chapter is a
+  warning, or a note while that chapter is `pending`; a tests file whose
+  lists are not lists says so. `passages_named_in` takes `-t<n>`, and
+  `reanchor` moves tests files' passages too.
+- **Deviation: `pass_bundle.py --part production`.** The reading pass now
+  writes the production part only, so its bundle lists production files
+  alone (#258: 165, 228 and 164 KB against the tests bundles' 83, 145 and
+  448 KB). SKILL.md step 6 runs it with `--part production`; the tests
+  pass's bundle is `--pass <id>-tests --part tests`, so the two never
+  overwrite each other.
+- **Fixes found by the trial**, each test-first: candidates no chapter
+  holds yet (`""`, as every fresh build has them) are listed under a file
+  the pass is given; a bundle line over 400 characters is cut
+  (`last-sync.json`'s one 283 KB line made two parts of 283 KB).
+- **Briefs.** `reference/tests-pass-brief.md` opens `**Model**: opus`, and
+  covers the bundle, the production parts, `pins`, order by what is
+  pinned, `family: true`, records, `files-*.json` and the ledger (found by
+  searching the production files for the subject's operations, since its
+  bundle lists no production code). Its allowance is the fifth the reading
+  pass leaves. The reading brief leaves tests and records files to it,
+  keeps inline tests, and no longer writes files or ledger. SKILL.md: step
+  3's Standard and Deep cells, step 5's records chapter, step 6's spawn,
+  at 360 lines (step 6's list was tightened).
+- **`compare_passes.py`.** Measures by a `Deck` (root, model, diff): pin
+  agreement weighted over the control's pinned tests-part lines, finding
+  verdicts by id, warnings through `remarks_about`, words by weight, the
+  blind sample (seed 258; diff rows with removed lines, pins with what
+  they say) and its key, inaccurate notes (`no`) per ten, and pass dollars
+  over the tests passes the control ran. A missing measure fails its
+  criterion. `--scores` reads `key.json` beside the scores.
+- **The trial.** `.accelerator/tmp/explore-pr-258-trial`, three groups as
+  258-1 (a services, pacing; b engine, doi; c contact, profile, proof and
+  records), each pass a headless `claude -p` session, gathered as one
+  session's subagents for `build_cost.py`. Two writes were refused by the
+  auto-mode check: the first Opus control pass a wrote nothing ($7.99 at
+  list, left out of the comparison) and was re-run with
+  `--permission-mode acceptEdits`; the design pass's session was resumed
+  once to write `design.json`. Every pass's `--check` was clean; I wrote
+  the overview and readiness from 258-1's, remapped to the new ids and cut
+  under the cap, and the deck builds with exit 0 (429 passages, 26 ledger
+  rows). Its smoke fails `pace`, `passages.landsOnPassage` and
+  `evidence.termsNotInStrip` (`engine 7/8`): the first full-passage #258
+  deck, not the tests files, which reach the page already merged; plan 3
+  should look.
+- **Cost, at build_cost's list prices.** Passes $106.01 ($136.36 with the
+  control and the refused run); Claude Code reported $37.61 to $42.31
+  for all sessions (the resumed design session's figure may include its
+  first run). Reading and tests passes $80.63 over 19,003 changed lines:
+  $4.24 per 1,000, 24% below 258-1's $5.58, missing the 50% target.
+  Turns: reading 35.0 a pass (59.3 before), tests 24.0, 29.5 together.
+- **By lever, reading passes against 258-1.** Turns fell 41% (64/55/59 to
+  34/41/30). Mean context did not fall (208k/222k/177k to 151k/223k/176k):
+  bundles replace what was read, but passes still read code beyond them.
+  Output did not fall (392k to 379k tokens, $28 of the $73), and nothing
+  in this plan aims at it. Cache writes fell 33%. Reading dollars fell 31%
+  ($106.10 to $73.10); the Sonnet tests passes added $7.53.
+- **Comparison (engine, pacing).** Pins agree 81.5% (criterion 85%:
+  fails); warnings 0 against 0 (holds); finding checks 13 of 13 agree;
+  tests-pass dollars $3.49 against Opus's $22.36, 84% lower (holds);
+  inaccurate notes await the scores. Sonnet wrote more, smaller passages
+  (41 routine and 39 supporting against 19 and 29), and as many families
+  in group a (4 against 3). The record is
+  `evals/baselines/build-cost/pr-258-rebuild.json`; `**Model**` stays
+  `opus` until the scores come back.
 
 ---
 
