@@ -1654,7 +1654,7 @@ const MAP_PROBE = `(async () => {
   if (!file) return { skipped: 'no unread file drawn on the map' };
   const tile = () => document.querySelector('.tm-tile[data-open="' + CSS.escape(file.path) + '"]');
   const readCell = () => document.querySelector('[data-read-of="' + CSS.escape(file.path) + '"]');
-  const hoursLeft = () => parseFloat((document.querySelector('[data-hours-left]') || {}).textContent);
+  const hoursLeft = () => api.pace().hoursLeft;
   const hoursBefore = hoursLeft();
   api.store.put('file:' + file.path, 'file', { status: 'ok' }, {}); await settle();
   const readTileShown = !!tile() && tile().classList.contains('read') && tile().dataset.readShare === '100';
