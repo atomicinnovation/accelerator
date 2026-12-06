@@ -363,6 +363,7 @@ PAGE_MODEL_SUITES = (
     "test-families",
     "deck-release",
     "place-memory",
+    "asking",
 )
 TESTS = Path(__file__).resolve().parent
 
