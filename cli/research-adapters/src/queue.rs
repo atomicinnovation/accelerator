@@ -415,7 +415,7 @@ impl FileServiceQueue {
     fn report(&self, detail: &str) {
         self.diagnostics.report(&format!(
             "research fetch: {} queue {detail}",
-            self.service.code()
+            self.service.label()
         ));
     }
 }

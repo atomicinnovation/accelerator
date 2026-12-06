@@ -52,14 +52,27 @@ fn crossref_s_polite_pool_is_spaced_from_the_previous_start_three_at_a_time() {
 
 #[test]
 fn each_service_names_its_state_directory() {
-    assert_eq!(Service::Arxiv.code(), "arxiv");
+    assert_eq!(Service::Arxiv.state_directory(), "arxiv");
     assert_eq!(
-        Service::Crossref(CrossrefPool::Public).code(),
+        Service::Crossref(CrossrefPool::Public).state_directory(),
         "crossref-public"
     );
     assert_eq!(
-        Service::Crossref(CrossrefPool::Polite).code(),
+        Service::Crossref(CrossrefPool::Polite).state_directory(),
         "crossref-polite"
+    );
+}
+
+#[test]
+fn each_service_labels_its_diagnostics_as_its_calls_name_themselves() {
+    assert_eq!(Service::Arxiv.label(), "arxiv");
+    assert_eq!(
+        Service::Crossref(CrossrefPool::Public).label(),
+        "doi metadata (Crossref's public pool)"
+    );
+    assert_eq!(
+        Service::Crossref(CrossrefPool::Polite).label(),
+        "doi metadata (Crossref's polite pool)"
     );
 }
 
@@ -73,16 +86,21 @@ fn both_crossref_pools_report_one_source_and_issue_doi_tickets() {
     }
 }
 
+/// Exhaustive, so a new service cannot compile until it takes a place here
+/// and, through the test below, in [`Service::ALL`].
+const fn listed_at(service: Service) -> usize {
+    match service {
+        Service::Arxiv => 0,
+        Service::Crossref(CrossrefPool::Public) => 1,
+        Service::Crossref(CrossrefPool::Polite) => 2,
+    }
+}
+
 #[test]
 fn every_service_is_listed_once() {
-    assert_eq!(
-        Service::ALL,
-        [
-            Service::Arxiv,
-            Service::Crossref(CrossrefPool::Public),
-            Service::Crossref(CrossrefPool::Polite),
-        ]
-    );
+    let places = Service::ALL.map(listed_at);
+
+    assert_eq!(places, std::array::from_fn(|place| place));
 }
 
 #[test]

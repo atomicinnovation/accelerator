@@ -192,10 +192,12 @@ fn a_ticket_from_the_other_crossref_pool_joins_afresh_with_one_diagnostic() {
     assert_ne!(place.ticket(), &ticket("5-bbbbbb"));
     assert_eq!(
         harness.diagnostics.lines(),
-        vec!["research fetch: crossref-public queue ticket 5-bbbbbb was \
-             issued in Crossref's polite pool, which crossref.mailto no \
-             longer selects; joining afresh"
-            .to_owned()]
+        vec![
+            "research fetch: doi metadata (Crossref's public pool) queue \
+             ticket 5-bbbbbb was issued in Crossref's polite pool, which \
+             crossref.mailto no longer selects; joining afresh"
+                .to_owned()
+        ]
     );
 }
 

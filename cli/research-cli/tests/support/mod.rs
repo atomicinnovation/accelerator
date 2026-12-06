@@ -245,7 +245,7 @@ impl Project {
     pub fn service_state(&self, service: Service, file: StateFile) -> PathBuf {
         self.research_scratch()
             .join("services")
-            .join(service.code())
+            .join(service.state_directory())
             .join(file.name())
     }
 

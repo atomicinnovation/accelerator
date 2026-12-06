@@ -41,7 +41,7 @@ impl FileContentionLog {
     fn report(&self, detail: &str) {
         self.diagnostics.report(&format!(
             "research fetch: {} {detail}",
-            self.service.code()
+            self.service.label()
         ));
     }
 }

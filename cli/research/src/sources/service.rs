@@ -70,12 +70,24 @@ impl Service {
         }
     }
 
-    /// The name of the service's state directory.
-    pub const fn code(self) -> &'static str {
+    pub const fn state_directory(self) -> &'static str {
         match self {
             Self::Arxiv => "arxiv",
             Self::Crossref(CrossrefPool::Public) => "crossref-public",
             Self::Crossref(CrossrefPool::Polite) => "crossref-polite",
+        }
+    }
+
+    /// Opens the service's diagnostic lines, as its calls' own lines begin.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Arxiv => "arxiv",
+            Self::Crossref(CrossrefPool::Public) => {
+                "doi metadata (Crossref's public pool)"
+            }
+            Self::Crossref(CrossrefPool::Polite) => {
+                "doi metadata (Crossref's polite pool)"
+            }
         }
     }
 }

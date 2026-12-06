@@ -48,7 +48,7 @@ impl ScratchDir {
     /// research directory.
     #[must_use]
     pub fn service_state(&self, service: Service) -> Self {
-        self.nested("services").nested(service.code())
+        self.nested("services").nested(service.state_directory())
     }
 
     pub fn path(&self, name: &str) -> PathBuf {

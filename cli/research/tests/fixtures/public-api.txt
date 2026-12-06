@@ -1901,9 +1901,10 @@ pub research::sources::service::Service::Arxiv
 pub research::sources::service::Service::Crossref(research::sources::service::CrossrefPool)
 impl research::sources::service::Service
 pub const research::sources::service::Service::ALL: [Self; 3]
-pub const fn research::sources::service::Service::code(self) -> &'static str
+pub const fn research::sources::service::Service::label(self) -> &'static str
 pub const fn research::sources::service::Service::pacing(self) -> research::sources::pacing::Pacing
 pub const fn research::sources::service::Service::source(self) -> &'static str
+pub const fn research::sources::service::Service::state_directory(self) -> &'static str
 pub const fn research::sources::service::Service::ticket_family(self) -> research::sources::request::Family
 impl core::clone::Clone for research::sources::service::Service
 pub fn research::sources::service::Service::clone(&self) -> research::sources::service::Service

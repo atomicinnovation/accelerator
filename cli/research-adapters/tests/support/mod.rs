@@ -347,7 +347,7 @@ impl Scratch {
     pub fn service_state(&self, service: Service, file: StateFile) -> PathBuf {
         self.directory()
             .join("services")
-            .join(service.code())
+            .join(service.state_directory())
             .join(file.name())
     }
 
