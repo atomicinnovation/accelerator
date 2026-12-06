@@ -2002,6 +2002,24 @@ This is a run, done once phases 3–6 and plan 1a's phase 5 have landed.
   ($28 of $73) were never targeted. The next cost work should target
   output tokens and bundle size.
 
+### Ready for PR
+
+- **`mise run`.** The bare default task exits 0 end to end on top of
+  `explore-pr-reading-plan`, and its formatters change nothing. An earlier
+  run failed only in `test:integration:design-automation`, whose
+  Playwright driver download timed out during a network outage; it passed
+  once the network was back. The skill suites pass after it: 731 pytest,
+  439 node, ruff clean. Smoke is ok on plan 3's fixture deck and on the
+  #258 copy, with `mergedFindings` holding.
+- **The hosted check is open.** Phase 1's criterion on the reviewer's real
+  R1-12 and R1-34 verdicts needs a hosted deck. The #258 copy, with
+  `findings.json` re-parsed so that R1-34 is a duplicate of R1-12, is built
+  in the hosted layout with seed records for both findings at `fix-now`,
+  as the user's real deck holds them. Since the verdicts agree, R1-12's
+  card should list R1-34 under "Also raised as", show one triage, Fix in
+  PR, and no "was triaged … before it was merged here" line; Your notes
+  should list R1-12 once, with no "R1-34 (merged into R1-12)" entry.
+
 ---
 
 ## Verification commands
