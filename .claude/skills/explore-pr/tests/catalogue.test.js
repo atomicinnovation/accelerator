@@ -94,3 +94,20 @@ test('decisions carry their log standing: holds, drifted, not-enforced, not-foun
 test('without a log, decisions carry no standing', () => {
   assert.deepEqual(catalogue.decisions.map(({ log }) => log), [null, null]);
 });
+
+test('a test held by a test passage is named by that passage', () => {
+  const held = {
+    chapters: [{
+      id: 'disk',
+      tests: [{ file: 'tests/store.rs', name: 'syncs' }],
+      passages: [
+        { id: 'disk-t1', file: 'tests/store.rs', testsHeld: [{ name: 'syncs', line: 2 }, { name: 'loads', line: 9 }] },
+      ],
+    }],
+  };
+
+  assert.deepEqual(Catalogue.of(held).tests.map(({ key, line, namedBy }) => [key, line, namedBy]), [
+    ['tests/store.rs::syncs', 2, ['chapter:disk', 'passage:disk-t1']],
+    ['tests/store.rs::loads', 9, ['passage:disk-t1']],
+  ]);
+});

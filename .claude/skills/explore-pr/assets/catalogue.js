@@ -24,6 +24,8 @@
     (content.chapters || []).forEach(chapter => {
       (chapter.tests || []).forEach(test => name(test, 'chapter:' + chapter.id));
       (chapter.invariants || []).forEach(invariant => (invariant.pinnedBy || []).forEach(test => name(test, 'inv:' + invariant.id)));
+      (chapter.passages || []).forEach(passage => (passage.testsHeld || [])
+        .forEach(test => name({ file: passage.file, ...test }, 'passage:' + passage.id)));
     });
     (content.ledger || []).forEach(row => (row.tests || []).forEach(test => name(test, 'ledger:' + row.id)));
     (content.acs || []).forEach(criterion => (criterion.tests || [])

@@ -118,6 +118,12 @@ test('invariants: one you marked broken is not met, a doubtful or unpinned one y
   assert.equal(stateOf('invariants', INVARIANTS('yes')), 'met');
 });
 
+test('invariants: an invariant a test passage pins is pinned for the invariants gate', () => {
+  const pinnedInAPassage = { chapters: [{ id: 'c', invariants: [{ id: 'c-i4', text: 'pinned in a passage', holds: 'yes', pinnedIn: ['c-t1'] }] }] };
+
+  assert.equal(stateOf('invariants', pinnedInAPassage), 'met');
+});
+
 test('criteria: a test the build could not resolve needs you, all resolved is met', () => {
   const criteria = hits => ({ acs: [{ n: 1, label: 'x', tests: [{ ref: 'a', hits }] }] });
 

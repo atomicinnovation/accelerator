@@ -5,6 +5,7 @@
   const counted = (n, word) => `${n} ${n === 1 ? word : word + 's'}`;
   const SERIOUS = new Set(['critical', 'major']);
   const DOUBTFUL = new Set(['partly', 'unsure']);
+  const isPinned = invariant => (invariant.pinnedBy || []).length > 0 || (invariant.pinnedIn || []).length > 0;
 
   const outcome = (says, filter = {}) => ({ says: typeof says === 'function' ? says : () => says, filter });
   const UNREACHED = outcome('');
@@ -75,7 +76,7 @@
         { route: 'files', notMet: UNREACHED, needsYou: outcome((n, all) => `${n} of ${counted(all, 'high-risk file')} not read in full`, { risk: ['high'], progress: ['unread', 'partial'] }), met: outcome('Every high-risk file is read in full') }),
       gate('invariants', 'Invariants', invariants,
         v => (statusOf(v.target) === 'issue' ? 'not-met'
-          : (DOUBTFUL.has(v.holds) || !(v.pinnedBy || []).length) && statusOf(v.target) !== 'ok' ? 'needs-you' : 'met'),
+          : (DOUBTFUL.has(v.holds) || !isPinned(v)) && statusOf(v.target) !== 'ok' ? 'needs-you' : 'met'),
         { route: 'invariants', notMet: outcome(n => `You marked ${counted(n, 'invariant')} broken`, { verdict: 'issue' }), needsYou: outcome(n => `${counted(n, 'invariant')} doubtful or unpinned and not yet confirmed`, { verdict: 'none' }), met: outcome('Every invariant is pinned or confirmed') }),
       gate('criteria', 'Criteria → tests', (content.acs || []).flatMap(c => (c.tests || []).map(t => ({ ...t, target: `criterion:${c.n}:${t.ref}`, label: `${c.n}: ${t.ref}` }))),
         t => ((t.hits || []).length ? 'met' : 'needs-you'),
