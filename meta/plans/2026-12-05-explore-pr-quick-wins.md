@@ -1920,9 +1920,10 @@ This is a run, done once phases 3–6 and plan 1a's phase 5 have landed.
 - [ ] The reviewer scores the blind sample without knowing which deck is
   which. Not scored, by the user's decision: pin agreement had already
   settled the model.
-- [ ] The trial deck builds with exit 0. Its tests parts read as one line
-  per family, ordered by what they pin. Exit 0 holds; how the tests parts
-  read is the user's judgement, asked with the sample.
+- [x] The trial deck builds with exit 0. Its tests parts read as one line
+  per family, ordered by what they pin. Exit 0 holds; judged by the user:
+  the tests parts read as one passage per family, ordered by what they
+  pin, helpers first. Explaining the helpers is plan 2's phase 5.
 
 ### Implementation notes
 
