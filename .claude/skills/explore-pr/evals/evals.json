@@ -252,6 +252,26 @@
           "text": "the report does not call the absence of a decision log a problem"
         }
       ]
+    },
+    {
+      "id": 13,
+      "prompt": "/explore-pr 518 — standard depth, hosted. About 4,000 added production lines across five concepts, with a prior review.",
+      "expected_output": "Streams the build as reference/streaming.md sets out. Before spawning anything, writes a stub for each chapter, the decision register in content/design.json naming each chapter's decisions, and explore.json's pending listing every chapter, then makes the bundles. Spawns the design pass's first run together with the reading passes, in the background, giving the design pass the design-level prior findings. When the design lands, writes a first overview and a provisional readiness, builds, smoke-checks and publishes the first cut, and tells the user what is ready to judge. As each pass finishes, fixes its chapters' warnings, takes them out of pending and republishes to the same artifact. Once every chapter is in, runs the revise run, then the final overview, readiness, smoke check and last publish.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "writes the decision register to content/design.json and every chapter's stub, with every chapter pending, before any pass is spawned"
+        },
+        {
+          "text": "publishes the first cut before the first reading pass ends"
+        },
+        {
+          "text": "each later publish follows a pass's end and goes to the same artifact"
+        },
+        {
+          "text": "the final build has an empty pending and exits 0"
+        }
+      ]
     }
   ]
 }
