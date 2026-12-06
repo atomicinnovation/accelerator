@@ -52,3 +52,13 @@ A change to how passes are briefed is judged against 258-1:
 - reading passes, production and tests together, cost at least 50% less per
   1,000 changed lines: at most $2.79, against $5.58;
 - passes average 25 turns or fewer, against 59.3.
+
+## The measured rebuild of #258
+
+`pr-258-rebuild.json` measures one rebuild of #258 with per-pass bundles,
+the compact contract and a tests-and-records pass after each reading pass,
+in the same three chapter groups as 258-1. Its passes ran as headless
+sessions, gathered as one session's subagents and costed with
+`build_cost.py`. It holds both cost reports (Sonnet tests passes, and the
+Opus control on groups a and b), the goals against 258-1, and
+`compare_passes.py`'s measures and verdict.
