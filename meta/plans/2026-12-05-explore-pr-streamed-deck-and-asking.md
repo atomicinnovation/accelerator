@@ -1384,15 +1384,84 @@ def answer_warnings(model: dict, diff: dict, pending: set[str]) -> list[str]: ..
 
 #### Automated Verification
 
-- [ ] The skill's pytest and node suites, ruff format and check
-- [ ] Smoke on the fixture, with a seeded `answers.json`: `"ok": true`,
+- [x] The skill's pytest and node suites, ruff format and check
+- [x] Smoke on the fixture, with a seeded `answers.json`: `"ok": true`,
       with `ask` passing
-- [ ] `mise run check`
+- [x] `mise run check`
 
 #### Manual Verification
 
 - [ ] Hosted, as owner: ask at a passage, reload, and find the question
-      still there. As a viewer: no Ask button, and answers shown.
+      still there. As a viewer: no Ask button, and answers shown. Not run
+      on claude.ai: it needs a signed-in browser. Scripted instead in
+      headless Chrome with a fake hosted runtime that keeps `asks` across
+      reloads: as owner the question was written to `asks` (nothing to
+      `reviews`) and was still under its passage after a reload, with a
+      half-typed draft still open in its composer; as a viewer
+      (`isOwner` and `data.write` false) no Ask button showed, the seeded
+      answer did, and the owner's question did not.
+
+### Implementation notes
+
+- **Reconciling with plan 3's fixes.** The eight conflicts were one hunk:
+  `landOnItem` now re-finds its item (plan 3) and maps a replaced decision
+  through `ItemAddresses.current(id, C.targetRenames)` (phase 2). Plan 3's
+  tightened passage probe then failed on every deck: a reload straight
+  after arriving at an address restored a scroll remembered before the
+  frame was redrawn. `ScrollMemory` now remembers nothing while a landing
+  is still held (`stillLanding()`), so such a reload lands on the item;
+  a place the reviewer scrolled to after settling is still kept.
+- **Cites follow the "Anchors" rules exactly.** A cite's `anchor` sits on
+  its first line, or on an optional `anchorLine`, as a passage's does,
+  rather than anywhere in its lines. That is what lets `--reanchor` move a
+  cite by the anchor's exact shift; a cite must name a range
+  (`path:start-end`). The build warns: a target naming nothing (a pending
+  one is a note), a cite outside a changed file, outside the file or
+  whose anchor moved or left (a left anchor is a note once `outdated` is
+  set), and a `folded` that is not `<target>#<field>` of a field the item
+  has; it notes `outdated` and answers over 150 words. Remarks read
+  `answers.json: <ask>: …`. Cites stay out of `anchored_items`
+  (`reanchored_cites` writes `where` back), so `anchor_warnings` does not
+  double-report them. `answer` and `cite` are shapes outside the reading
+  passes' contract.
+- **`Asking`** is `QUESTION_LIMIT`, `newId(now, random, taken)`,
+  `threadOf`, `openQuestions`, `awaitingFold`, `isStale(answer, { head,
+  lineage, diff })`, `openAsMarkdown` and `refusal`. `threadOf` also lists
+  an answer whose question this reader cannot see (a viewer reads no
+  `asks`) with the question `answers.json` quotes, marked `held: false`.
+  `isStale` uses `ReviewCoverage.changedLinesOf` and the lineage's carried
+  runs: a cited line changed now and not carried from the answer's head
+  is stale; a file with no lineage is stale, `same` is not.
+- **The page.** `Asks` (after `Store`) is local or, for the owner only,
+  one `onSnapshot` on `asks`; `ask`, `keep`, `withdraw`, one write at a
+  time per question, journalled in `…:unsent-asks` and replayed after the
+  first server snapshot. `Saving.toReplay` now matches a journalled record
+  by the key it was journalled under, so questions (keyed by id) and
+  verdicts (by target) share it. Drafts are `Drafts` in `…:drafts`. The
+  thread is `askHtml(target, label, where)`; Ask is hidden unless
+  `Asks.canAsk` (owner and `Store.canWrite`). It is not drawn in compact
+  decision cards (peeks). `onStateChange` calls `repaintThreads`; a change
+  to the asks also refreshes Your notes. `ExplorePR.asks` exposes `Asks`.
+  `Asks.openComposer(thread)` is the hook phase 6 notes `ask:<target>`
+  from.
+- **For plan 2.** The `ask` passage extra renders `(passage)` only, so the
+  `view` third argument changes nothing. It is registered right after
+  `window.ExplorePR`. `decisionCard` and `findingRow` gained
+  `decisionLabel` and `findingMeta`.
+- **Not done here:** the `asks` rule in the step-10 declaration (phase 5).
+  Until it lands, a hosted deck's questions are readable by its viewers.
+- **Smoke.** `ASK_PROBE` (`report.ask`) swaps a fake db in through
+  `Asks.start`, as the activity probe does, then local mode. It skips the
+  keep check without an answer whose target a view shows, and the finding
+  check without findings. Two runs hung for two minutes in
+  `Runtime.evaluate` while other workspaces' smokes shared the machine;
+  each passed when re-run alone, and a traced re-run of #258 showed the
+  ask probe taking six seconds. The #258 copy has no `answers.json`, so
+  its keep check is skipped; its finding check holds.
+- **Checks.** 740 pytest and 472 node tests, both ruff checks and `mise
+  run check` pass. Smoke with a seeded `answers.json`: the fixture full
+  and partial and the #258 `reads` copy are `"ok": true`, with `ask`,
+  `reload` and `pending` holding (`pending` skipped where nothing is).
 
 ---
 
