@@ -1195,9 +1195,9 @@ The eval described under "Failing tests first", with the next free id.
 
 #### Automated Verification
 
-- [ ] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests`
+- [x] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests`
       (documents tests; the evals are well-formed)
-- [ ] `mise run check`
+- [x] `mise run check`
 
 #### Manual Verification
 
@@ -1207,7 +1207,53 @@ The eval described under "Failing tests first", with the next free id.
   - the cost from the transcripts, by the method in `explore-pr-costs.md`;
   - the decisions changed by the revise run.
 
-  Then compare cost and decision quality with the #258 build.
+  Then compare cost and decision quality with the #258 build. Not run: it
+  needs the next real PR, built hosted in a signed-in session, and the
+  user's judgement of decision quality against #258.
+
+### Implementation notes
+
+- **Deviation: one build change.** A chapter that carries the register's
+  decisions and declares no abstraction was warned "no abstractions or
+  decisions". `design_warnings` now counts a decision in `design.json`
+  whose `chapter` names the chapter as that chapter's design
+  (`test_a_decision_the_register_gives_a_chapter_is_its_design_content`).
+  The contract already allowed such a chapter.
+- **Every register decision has a `chapter`,** a cross-cutting one the
+  chapter whose passages should show it first. Otherwise a `d-design-…`
+  decision no arrived passage carries is a warning as soon as one chapter
+  is in, and a partial build cannot exit 0; with it, the build notes it
+  and the card says its evidence is on its way. A decision the first run
+  adds is not in the running passes' bundles: the orchestrator or the
+  revise run gives it a `carriedBy`.
+- **The revise run may edit chapters,** only to delete a decision it moves
+  into `design.json` and to rename a merged one in `carries`. Today's "never
+  edit a chapter file" could not hold with `replaces`.
+- **The design pass gets no bundle** (`pass_bundle.py` makes reading-pass
+  bundles only); it keeps its content-model pointer. The bundles are made
+  after the register, since each lists the register's decisions for its
+  chapters. The reading-pass brief gains no content-model pointer.
+- **`finding-checks.json`'s shape is spelt out in the design brief,** not
+  pointed at. Design-level findings are left out of a reading pass's "in
+  your area" ids and named as the design pass's.
+- **Tests-and-records passes** (plan 1b, phase 6) are in the schedule:
+  `streaming.md` spawns a group's after its reading pass, by the bare name
+  `tests-pass-brief.md` (a `reference/…` path would fail the
+  bundled-file test until that brief lands), and a chapter arrives when
+  both parts are written.
+- **`build_cost.py`.** `streaming.md` asks for spawn descriptions "Design
+  pass, first run", "Reading pass a", "Tests pass a", which `ROLE_OF` and
+  `PASS_ID` attribute.
+- **SKILL.md stays at 360 lines.** Step 6 lost "When they finish …";
+  step 8 gained a line, step 6 lost one; step 10's "Prove the store with
+  one probe record (write, list, delete); give the link" is now "Probe the
+  store, give the link, and republish later builds to this artifact", the
+  shortening phase 5 planned.
+- **Checked by hand:** a fixture copy built as a first cut (register only,
+  all pending), then with `retire` arrived (its decision moved into the
+  register) and finally full: exit 0 and 0 warnings each time.
+- **Eval** id 13. 729 pytest and 463 node tests, both ruff checks and
+  `mise run check` pass.
 
 ---
 
