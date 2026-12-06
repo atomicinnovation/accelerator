@@ -1332,7 +1332,8 @@ goes to the public pool anonymously. It prints a `warning:` in two cases:
 
 - **Implausible**: the value used is not plausible. The warning names where it
   came from (`ACCELERATOR_CROSSREF_MAILTO`, `config.local.md` or `config.md`)
-  and the value.
+  and quotes the value, with each character outside visible ASCII shown as
+  its `\u{...}` escape and at most its first 80 characters.
 - **Unreadable**: a config file could not be read while resolving the setting.
   The warning names the file and the reason. Lower rungs are not read, so
   the call uses the public pool even if `config.md` holds an address.

@@ -84,11 +84,11 @@ impl fmt::Display for ContactWarning {
         match self {
             Self::Implausible { value, source } => write!(
                 formatter,
-                "warning: {KEY} from {source} ('{}') is not a plausible \
+                "warning: {KEY} from {source} ({}) is not a plausible \
                  address; calling Crossref anonymously without checking \
                  lower-precedence settings; correct or unset it (a blank \
                  value falls through to the next setting)",
-                control_characters_escaped(value)
+                quoted(value)
             ),
             Self::Unreadable(UnreadableLevel { level, reason }) => {
                 let file = SettingSource::Level(*level);
@@ -103,19 +103,31 @@ impl fmt::Display for ContactWarning {
     }
 }
 
-/// The value as configured, with any character that could steer a terminal
-/// shown as its escape instead.
-fn control_characters_escaped(value: &str) -> String {
-    value
+const QUOTED_CHARACTERS: usize = 80;
+
+/// The value as configured, in visible ASCII alone so it can neither steer a
+/// terminal nor hide or reorder text, and cut short so a long one cannot
+/// flood the summary it is repeated into. A plausible address loses nothing.
+fn quoted(value: &str) -> String {
+    let shown = value
         .chars()
-        .map(|character| {
-            if character.is_control() {
-                character.escape_default().to_string()
-            } else {
-                character.to_string()
-            }
-        })
-        .collect()
+        .take(QUOTED_CHARACTERS)
+        .map(visible)
+        .collect::<String>();
+    let length = value.chars().count();
+    if length > QUOTED_CHARACTERS {
+        format!("'{shown}...', {length} characters")
+    } else {
+        format!("'{shown}'")
+    }
+}
+
+fn visible(character: char) -> String {
+    if character.is_ascii_graphic() || character == ' ' {
+        character.to_string()
+    } else {
+        character.escape_unicode().to_string()
+    }
 }
 
 #[cfg(test)]
@@ -307,6 +319,51 @@ mod tests {
             warning.contains(r"('a\u{1b}[2Jb@example.org')"),
             "{warning:?}"
         );
+    }
+
+    #[test]
+    fn an_implausible_warning_shows_every_character_beyond_visible_ascii_escaped(
+    ) {
+        let contact = resolved(&Project {
+            environment: Some(
+                "a\u{202e}gro.elpmaxe\u{200b}@b\u{e9}".to_owned(),
+            ),
+            ..Project::default()
+        });
+
+        let warning = contact.warning().expect("a warning").to_string();
+
+        assert!(
+            warning
+                .chars()
+                .all(|character| character.is_ascii_graphic()
+                    || character == ' '),
+            "{warning:?}"
+        );
+        assert!(
+            warning.contains(r"('a\u{202e}gro.elpmaxe\u{200b}@b\u{e9}')"),
+            "{warning:?}"
+        );
+    }
+
+    #[test]
+    fn an_implausible_warning_quotes_at_most_eighty_characters_and_the_length()
+    {
+        let contact = resolved(&Project {
+            environment: Some("x".repeat(500)),
+            ..Project::default()
+        });
+
+        let warning = contact.warning().expect("a warning").to_string();
+
+        assert!(
+            warning.contains(&format!(
+                "('{}...', 500 characters)",
+                "x".repeat(80)
+            )),
+            "{warning:?}"
+        );
+        assert!(!warning.contains(&"x".repeat(81)), "{warning:?}");
     }
 
     #[test]
