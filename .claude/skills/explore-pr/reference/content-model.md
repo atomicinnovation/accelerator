@@ -58,13 +58,18 @@ level:
   link the decisions and abstractions, covering its shape, the principles
   of the existing architecture it follows or strains, and where the next
   change would go. It is the page's second view, before any chapter. The
-  design pass writes it after the chapter passes, from their output.
+  design pass writes it in two runs: a first beside the reading passes,
+  from the change itself, and a revise run once the chapters are in
+  (`reference/streaming.md`). In a streamed build `design.json` declares
+  every decision, starting from the register the orchestrator writes before
+  any pass, and the chapters carry them.
 - **Every chapter names what it adds to the design**: the `abstractions` it
   introduces or reshapes (types, traits, modules, ports, file formats,
   protocols), with their responsibilities and collaborators, and the
   `decisions` it embodies, each with the alternatives it was chosen over, why,
   and at what cost. The page draws how the abstractions relate as a class
-  diagram automatically. The build warns about a chapter with neither.
+  diagram automatically. The build warns about a chapter with neither,
+  unless a decision in `design.json` names it as its `chapter`.
   The Abstractions catalogue lists each abstraction once, merged by name
   across `design.json` and every chapter: the first declaration describes
   it, its collaborators are all of theirs, and it links to every chapter
@@ -747,8 +752,8 @@ tried in order; the `fallback` layer takes what nothing else matches. The
   }],
   "figures": [ /* the architecture, chosen by the guide; a before/after compare */ ],
   "abstractions": [ /* system-level ones no single chapter owns; same shape as a chapter's, with "carriedBy" */ ],
-  "decisions": [ /* cross-cutting decisions; same shape as a chapter's, with "chapter" if one owns it, "carriedBy",
-                    and "replaces": ["d-old"] for the decisions it merges */ ],
+  "decisions": [ /* every decision in a streamed build, cross-cutting ones otherwise; same shape as a chapter's, with
+                    "chapter" if one owns it or shows it first, "carriedBy", and "replaces": ["d-old"] for the decisions it merges */ ],
   "principles": [{                              // the existing architecture's rules, from CLAUDE.md, ADRs and the code
     "principle": "Ports and adapters: core logic reaches I/O only through ports",
     "verdict": "holds|strained|broken",

@@ -206,14 +206,14 @@ head tree, so a test the PR does not touch stays unresolved.
 ### 5. Plan the chapters and the reading passes
 
 Partition the change by **design concept**, not by file, into chapters in
-dependency order (one to four at quick depth, four to seven at standard,
-five to nine at deep): what the change introduces first, what uses it next,
-what triggers it last. A good chapter is about one abstraction or one
-decision, answers one question a reviewer would ask, and has a picture that
-answers most of it. For each chapter, name now the abstractions and decisions
-it should explain and the figures it should open with, from step 2, so the
-briefs ask for them by name. Every changed line goes to a passage: give each
-pass its files' candidates and regions, every prior finding to its chapter,
+dependency order (one to four at quick depth, four to seven at standard, five to
+nine at deep): what the change introduces first, what uses it next, what
+triggers it last. A good chapter is about one abstraction or one decision,
+answers one question a reviewer would ask, and has a picture that answers most
+of it. Write each chapter's stub and its decisions into the register now
+(`{skill dir}/reference/streaming.md`), and name its abstractions and figures,
+so the briefs ask for them by name. Every changed line goes to a passage: give
+each pass its files' candidates and regions, every prior finding to its chapter,
 and the records' lines to a closing `records` chapter a tests pass writes.
 
 Group chapters into the number of reading passes the agreed depth allows,
@@ -225,17 +225,16 @@ to whichever pass is best placed to verify them.
 ### 6. Run the reading passes
 
 Run `{skill dir}/scripts/pass_bundle.py {workspace} --pass <id> --chapters
-<ids> --part production` for each pass, fill
-`{skill dir}/reference/reading-pass-brief.md` once per pass and spawn them as
-general-purpose agents (they write files), in the background, and tell the
-user what is running. When a reading pass finishes, spawn its group's
-tests-and-records pass from `{skill dir}/reference/tests-pass-brief.md`, on
-the model that brief names. When the reading passes finish, fill
-`{skill dir}/reference/design-pass-brief.md` with their chapters and final
-messages and spawn the design pass, which writes `content/design.json`, its
-article. At quick depth, write `design.json` yourself after your chapters:
-the principles and the build hold at every depth. Brief every pass fully
-once rather than correcting it afterwards.
+<ids> --part production` for each pass. At standard and deep depth, spawn the
+design and reading passes together as general-purpose agents (they write
+files), in the background, from `{skill dir}/reference/design-pass-brief.md`
+and `{skill dir}/reference/reading-pass-brief.md`, and as each reading pass
+finishes, its group's tests-and-records pass from
+`{skill dir}/reference/tests-pass-brief.md`, on the model that brief names.
+Tell the user what is running; publish as each lands, as
+`{skill dir}/reference/streaming.md` says. At quick depth, write `design.json`
+yourself after your chapters, to the same contract: the principles and the
+build hold at every depth. Brief every pass fully once, not correcting later.
 
 While they run, keep working:
 
@@ -259,10 +258,11 @@ too. Use `{skill dir}/examples/prune-simulator.js` as a pattern, not a template.
 
 ### 8. Write the overview
 
-When the passes are done, read their summaries, `design.json`, and the
-chapters' decisions, `findingChecks` and `observations`. Reconcile the passes
-where they disagree, reading the code; join one thing's observations with
-`sameAs` (the build flags overlaps). Then write `content/overview.json`:
+Write a first cut when the design lands and the final one when the revise run is
+done (`streaming.md`): read the summaries, `design.json`, and the chapters'
+decisions, `findingChecks` and `observations`. Reconcile the passes where they
+disagree, reading the code; join one thing's observations with `sameAs` (the
+build flags overlaps). Then write `content/overview.json`:
 
 - `figures`: the change at a glance, first and foremost. Usually a `compare`
   of the part of the system the PR reshapes, before and after, with the new
@@ -321,7 +321,7 @@ node {skill dir}/scripts/smoke.js {workspace}/explore-pr-{number}.html --shots {
   names in its summary line as supporting files and the capabilities
   `{"db": {"rules": [{"path": "", "read": "view", "write": "owner"},
   {"path": "activity", "read": "owner", "write": "owner"}]}, "user": {}}`.
-  Prove the store with one probe record (write, list, delete); give the link.
+  Probe the store, give the link, and republish later builds to this artifact.
 
 ## Reading notes back
 

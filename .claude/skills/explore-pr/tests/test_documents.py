@@ -258,3 +258,44 @@ def test_the_extract_step_exports_the_definitions_the_change_uses():
         "export_definitions.py"
     )
     assert len((SKILL / "SKILL.md").read_text().splitlines()) <= 360
+
+
+STREAMING_HEADINGS = (
+    "## First cut",
+    "## As each pass finishes",
+    "## Revise and finish",
+)
+
+
+def test_the_streamed_build_is_set_out_in_streaming_md_alone():
+    for heading in STREAMING_HEADINGS:
+        setting_out = [
+            each.name
+            for each in DOCUMENTS
+            if heading in each.read_text().splitlines()
+        ]
+        assert setting_out == ["streaming.md"], heading
+
+
+def test_step_6_spawns_the_design_pass_with_the_reading_passes():
+    spawning = " ".join(step(6).split())
+
+    assert "reference/streaming.md" in spawning
+    assert "When they finish" not in spawning
+
+
+def test_the_design_pass_brief_has_a_first_run_and_a_revise_run():
+    brief = document("reference/design-pass-brief.md")
+
+    assert "first run" in brief
+    assert "revise run" in brief
+    assert "finding-checks.json" in brief
+
+
+def test_the_reading_pass_brief_carries_the_registers_decisions():
+    brief = " ".join(document("reference/reading-pass-brief.md").split())
+
+    assert "register" in brief
+    assert "content/design.json" in brief
+    assert "carry" in brief
+    assert "as the chapter's `abstractions` and `decisions`" not in brief

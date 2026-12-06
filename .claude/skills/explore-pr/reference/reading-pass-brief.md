@@ -27,9 +27,12 @@ chapter's design: which abstractions it introduces or reshapes, what each is
 responsible for, what it depends on, which way the dependencies run, and which
 decisions it embodies, each with the alternative it was chosen over, why, and
 what it costs. Compare it with how the rest of the codebase does the same kind
-of thing. Record these as the chapter's `abstractions` and `decisions`, and say
-how each abstraction is related to each collaborator (`implements`, `extends`,
-`owns`, `holds` or `uses`): the page draws them as a class diagram. The reading
+of thing. Record the abstractions as the chapter's `abstractions`, and say how
+each is related to each collaborator (`implements`, `extends`, `owns`, `holds`
+or `uses`): the page draws them as a class diagram. The decisions are already
+in the register, `{workspace}/content/design.json`, which your bundle lists
+and the design pass completes as you work: carry them by id. Declare one in
+the chapter's `decisions` only for a choice the register lacks. The reading
 plan then lays the chapter's lines out as evidence for that design.
 
 **Write the reading plan for your chapters**. Every changed line of your files
@@ -76,12 +79,13 @@ is none}.
 
 **Write what the code cannot say**. The reviewer sees a passage's lines beside
 your text, so never tell them what those lines do. Write the chapter's
-decisions, invariants and risks first, then for each essential passage, with the
-id `<chapter id>-p<n>`:
+invariants and risks, and any decision you declare, first, then for each
+essential passage, with the id `<chapter id>-p<n>`:
 
 - `carries`: the ids of the decisions, abstractions, invariants and risks it
-  is evidence for. Every decision, every abstraction and every high risk
-  needs a passage that carries it; give a high risk an `id` so one can.
+  is evidence for. Every decision the register gives your chapters, every
+  one you declare, every abstraction and every high risk needs a passage
+  that carries it; give a high risk an `id` so one can.
   The page names each above the passage, opening in place, and badges it
   at the first passage that carries it, so order the passages that this
   first one is where it is best explained. A passage's text need not
@@ -166,19 +170,23 @@ the order of effects, what is reported, and 4–7 named scenarios with
 expected outcomes. A view is built from it, so it must be exact.}
 {optional: `content/breaking.json`, `content/ci.json`: name who verifies what}
 
-**Prior findings in your area**: {ids}. Give each a `findingChecks` entry in
-the chapter it belongs to. Be adversarial: try to refute each finding against
-the code before you agree with it, say exactly what the code shows, and
-recommend a triage. Set its `level`: `design` when it concerns shape,
-boundaries, responsibilities, dependencies or a decision, and `implementation`
-when a line is wrong. Matter most: {ids that bear on the merge decision, and
-the precise question for each}.
+**Prior findings in your area**: {ids, leaving out the design-level ones}.
+Give each a `findingChecks` entry in the chapter it belongs to. Be
+adversarial: try to refute each finding against the code before you agree
+with it, say exactly what the code shows, and recommend a triage. Set its
+`level`: `design` when it concerns shape, boundaries, responsibilities,
+dependencies or a decision, and `implementation` when a line is wrong.
+Matter most: {ids that bear on the merge decision, and the precise question
+for each}. The design pass re-checks the design-level prior findings,
+{their ids}, into `content/finding-checks.json`: never give one a
+`findingChecks` entry, though an observation may name one in `extends` or
+`distinctFrom`.
 
 **Decision-log entries in your area**: {the active entries whose `Enforced
 at` names a file of this pass, by id and decision; "none: the plan keeps no
-log" when there is none}. Adopt each as one of your chapter's decisions,
-with `logged` and `logCheck`, and name any decision you declare without
-`logged` in your final message.
+log" when there is none}. The register already adopts each as a decision
+with `logged`, which the design pass verifies: carry it at the passage that
+enforces it. Name any decision you declare in your final message.
 
 **Every prior finding**, in your area or not: {each id, title and location;
 each cluster once, as "R1-07 (also R1-20)"}.
@@ -212,10 +220,11 @@ Anything the kit remarks on under a figure is either a mistake in it or a
 finding about the code: settle which, and raise it in `observations` if it
 is true.
 
-Give every abstraction and decision an id that starts with your chapter's
-id (`a-claims-fresh-versions`, `d-claims-heartbeat`): ids are unique
-across the page, and the design pass and other chapters name some of the
-same things.
+Give every abstraction and decision you declare an id that starts with your
+chapter's id (`a-claims-fresh-versions`, `d-claims-heartbeat`): ids are
+unique across the page. The register in `design.json` declares every
+decision the design pass and the other chapters name: never declare one of
+its ids again.
 
 **Writing**: follow the chapter schema's rules for prose. One term per concept,
 reusing the code's own names: {domain terms already established}. Record
@@ -250,10 +259,10 @@ only the values the schemas list for a field that has a list (`risk`,
 other. Check at least five `start`/`end` values, and three figure `where`
 values, against the `head/` copies. Confirm that every passage has an
 anchor that appears on its line, that every test passage that is not routine
-has `pins`, that every chapter you wrote has a figure and at least one
-abstraction or decision, and that every `focus` line is the line you meant in
-the `head/` copy. Read each passage's text once more against its lines and
-delete whatever only repeats them.
+has `pins`, that every chapter you wrote has a figure and declares an
+abstraction or carries a decision, and that every `focus` line is the line
+you meant in the `head/` copy. Read each passage's text once more against
+its lines and delete whatever only repeats them.
 
 **Your final message** (at most 150 words): the files you wrote, the
 design each chapter describes in one sentence, the figures in each, its
