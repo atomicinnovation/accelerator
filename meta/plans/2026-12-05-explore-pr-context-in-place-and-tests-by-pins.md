@@ -1766,20 +1766,100 @@ ExplorePR.registerPassageExtra({ id: 'cases', render: casesNote });
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes, including
-  `test_families.py`.
-- [ ] The smoke check against the fixture deck reports `"ok": true` with
+- [x] Every command under "Verification commands" passes, including
+  `test_families.py`. (With `uv run ruff`, plus `mise run check`; the bare
+  `mise run` is the coordinator's.)
+- [x] The smoke check against the fixture deck reports `"ok": true` with
   `families` holding.
-- [ ] On a copy of #258 whose `fetch_doi.rs:474-556` is one test passage,
+- [x] On a copy of #258 whose `fetch_doi.rs:474-556` is one test passage,
   the build emits four cases with a table and exits 0.
 
 #### Manual verification
 
 - [ ] On that copy, reading the four mismatch cases takes one full read of
   the first and a glance at the marked tokens of the rest. Every line is
-  still on the page.
-- [ ] A deliberately mixed declared family names the odd case in its
-  warning.
+  still on the page. (Every line is drawn and the smoke holds; how it reads
+  is the user's judgement, left open.)
+- [x] A deliberately mixed declared family names the odd case in its
+  warning. (The trial deck's `proof-t62`, whose first test is not a
+  mismatch case: each of the other cases is named with its share.)
+
+### Implementation notes
+
+- **First, helper matching (phase 5's risk).** `SymbolIndex` gains
+  `occurrencesIn` (each linkable use with its `qualifier`, `shape` and how
+  it is reached, from `occurrenceAt`) and `callsAsItself`. `usedIn` is now
+  the names of `occurrencesIn`. `TestPins.firstUses` ranks by the use's
+  `qualifier` and `shape`, and counts a free helper only where it is
+  called bare (`open(`) or through its own module (`support::open(`), never
+  `.open(`, `x.open(` or `File::open(`. A helper with a qualifier keeps the
+  `usesOf` rule (`canBe`). On plan 1b's trial deck `services-t2` drops from
+  14 helpers to 12: `queue`, `request`, `of` and `join` go; `Scratch::new`
+  and `RecordingClock::new` now resolve to their own types. The remaining
+  `open` and `now` there are methods of test types (`Scratch::open`,
+  `RecordingClock::now`) reached by `.open(`/`.now(`; at
+  `services.rs:90` the `.open(` is `Deadline::open`, which the index does
+  not hold, so a method helper still takes a same-named method call. The
+  full smoke on the trial deck then reported `"ok": true` (101 strips).
+- **Families.** `scripts/test_families.py` as planned, with these
+  decisions:
+  - **Alignment is two-level.** Whole lines are aligned first (a line is
+    its tuple of tokens), then the tokens of replaced lines. Token-only
+    alignment slid an added line across a line boundary
+    (`); store.put(record(7`).
+  - **Tokens** are the plan's, with strings split per line and comments
+    dropped, from the `symbols` lexers. Keywords before `(` (`assert`,
+    `in`, `if`, …) are not calls.
+  - **The table.** A hole is a non-equal opcode in first-case tokens. Holes
+    sharing a first-case line merge into one column; an added line is its
+    own column (`+ <line it follows>`) unless it falls inside another
+    column's span. A column over several lines is headed by its first line
+    and `…`; a line left with nothing but holes is headed by the line
+    before it (`run.stderr, …`). A row's value is the case's source over
+    the column's span, "—" when empty. The first case is a row too.
+  - **Deviation: a declared family is verified by likeness too.** A case
+    holds if it shares 0.6 of the first case's calls *or* is 0.7 alike to
+    it, so declaring a family the build would detect never warns.
+  - `family_of`/`family_problems` take `(passage, lines, index)`;
+    `cases_in`, `likeness`, `call_likeness`, `differences` and `table_of`
+    are as planned.
+- **Build.** `with_tests_described` (`with_tests_held`, `with_families`,
+  then `family_warnings`) runs in `assemble`, not `check`, since only
+  `assemble` holds the index. `cases`, `familyTable` and `familyKind` are
+  `readOnly` in `chapter.schema.json` and left out of word counts
+  (`NOT_PROSE`). `passages.py` marks a test candidate `family: "detected"`.
+  The build tests live in `test_reading_plan.py`, beside its helpers.
+- **Page.** A `cases` passage extra: in the tour, the table (`table.data
+  .cases`, cells clamped to three lines, the case name a line link); in All
+  files, whose margin is too narrow for it, "N cases; what differs from the
+  first is marked". Its `mount` runs `markFamilies` on the frame, and
+  `unfoldGap` runs it again on new rows. In each later case, from the line
+  after its declaration, every text piece is wrapped `.family-diff` or
+  `.family-dim` (opacity 0.55, back on hover), and the row is
+  `.family-skeleton`; the name line stays undimmed.
+- **Fixture.** `tests/ids.rs`, four cases in 16 lines, as `disk-t4`
+  (pins `disk-i1`). `MAP_PROBE` now reads the hours left from
+  `api.pace()` rather than the one-decimal text: with the new file the
+  rounded figure stayed at 0.1 after reading `tests/store.rs`.
+- **#258.** A copy of plan 1b's trial deck (`explore-pr-258-family`) with
+  `proof-t62` split at 474, depth `deep` and the `family` flags the build
+  rejects dropped builds with 0 warnings; `proof-t62b` is a family of four
+  cases with a four-column table. 14 families in all, 8 detected.
+- **For the coordinator.** On the trial deck as the passes wrote it, the
+  build now gives 26 declared-family warnings in 15 passages: five declare
+  a single parametrised test, the rest join cases that share under 60% of
+  their calls. The tests-pass brief now says to declare `family: true` only
+  when cases share their calls; decks written under the old brief need
+  their flags dropped. `testsHeld`, `helpersHeld` and `pinnedIn` are still
+  counted as words (seen, not changed).
+- **Checked.** The skill suites (814 pytest, 491 node), both ruff checks
+  and `mise run check` pass. Smoke reports `"ok": true` on the fixture deck
+  (`families` on `disk-t4`, `firstUses`, `pins`, `map`) and on the #258
+  family copy (every probe; `families` on its first tabled family).
+- **Comment audit.** Over `explore-pr-quick-wins..@`: two docstrings
+  trimmed (`symbol_index`, `tokens_of`); no comment named a plan, phase or
+  work item. The page's section banners follow the file's convention and
+  were kept.
 
 ---
 
