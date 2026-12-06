@@ -71,6 +71,17 @@ def moved_in_at():
     return start, start + len(MOVED) - 1
 
 
+def moved():
+    start, end = moved_in_at()
+    return {
+        "claim": {"kind": "moved", "from": "src/old.rs:5-14"},
+        "spans": [{"file": "src/engine.rs", "start": start, "end": end}],
+        "covers": 20,
+        "toRead": 0,
+        "problems": [],
+    }
+
+
 def diff_of(script):
     engine = entry(
         script, engine_lines(changed=False), engine_lines(changed=True)
@@ -89,6 +100,9 @@ def diff_of(script):
         "src/old.rs": entry(script, OLD_FILE_BASE, OLD_FILE_HEAD),
         "Cargo.lock": entry(script, LOCK_BASE, LOCK_HEAD, full=False),
         "tests/engine_test.rs": entry(script, [], TEST_FILE, status="added"),
+        "tests/fixtures/crates.json": entry(
+            script, [], FIXTURE, status="added"
+        ),
         "meta/plans/p.md": entry(script, [], PLAN, status="added"),
         "src/other.rs": entry(
             script, ["fn other() {}"], ["fn other() { work(); }"]
@@ -125,7 +139,7 @@ CANDIDATES = {
                 "start": 1,
                 "end": 1,
                 "anchor": "fn other() { work(); }",
-                "lines": 2,
+                "lines": 1,
                 "test": False,
             }
         ],
@@ -143,11 +157,23 @@ CANDIDATES = {
         }
     ],
 }
+FIXTURE = [f'{{"crate": "crate-{n}"}}' for n in range(1, 30)]
+FIXTURE_REGION = {
+    "claim": {
+        "kind": "fixture",
+        "loadedBy": ["tests/engine_test.rs::slowest_value_is_kept"],
+    },
+    "spans": [{"file": "tests/fixtures/crates.json"}],
+    "covers": len(FIXTURE),
+    "toRead": 0,
+    "problems": [],
+}
 FILES = [
     {"path": "src/engine.rs", "chapter": "engine"},
     {"path": "src/old.rs", "chapter": "engine"},
     {"path": "Cargo.lock", "chapter": "engine"},
     {"path": "tests/engine_test.rs", "chapter": "engine"},
+    {"path": "tests/fixtures/crates.json", "chapter": "engine"},
     {"path": "meta/plans/p.md", "chapter": "engine"},
     {"path": "src/other.rs", "chapter": "other"},
 ]
@@ -234,14 +260,20 @@ def workspace(tmp_path, script, *, candidates=True):
     write = lambda path, value: (root / path).write_text(json.dumps(value))  # noqa: E731
     write("data/diff.json", diff_of(script))
     if candidates:
-        write("data/passage-candidates.json", CANDIDATES)
+        write(
+            "data/passage-candidates.json",
+            CANDIDATES
+            | {"regions": [*CANDIDATES["regions"], FIXTURE_REGION, moved()]},
+        )
     write("content/files.json", FILES)
     write("content/findings.json", FINDINGS)
     write("content/design.json", DESIGN)
     write("data/commits.json", COMMITS)
     write("data/decision-log.json", DECISION_LOG)
     write("explore.json", {"pr": {"number": 1}, "chapters": ["engine"]})
-    (root / "data/pr-description.md").write_text("Bounds the slowest value.")
+    (root / "data/pr-description.md").write_text(
+        "## Summary\n\nBounds the slowest value.\n"
+    )
     return root
 
 
@@ -294,15 +326,15 @@ def test_a_change_keeps_its_enclosing_block_whole_when_it_is_short(
     assert "    let c = a * b;" in listing
 
 
-def test_a_change_in_a_long_block_keeps_forty_lines_either_side_under_its_enclosing_line(  # noqa: E501
+def test_a_change_in_a_long_block_keeps_thirty_lines_either_side_under_its_enclosing_line(  # noqa: E501
     engine_bundle,
 ):
     listing = listed(engine_bundle, "src/engine.rs")
 
-    assert "    let value_110 = 110;" in listing
-    assert "    let value_190 = 190;" in listing
-    assert "    let value_109 = 109;" not in listing
-    assert "    let value_191 = 191;" not in listing
+    assert "    let value_120 = 120;" in listing
+    assert "    let value_180 = 180;" in listing
+    assert "    let value_119 = 119;" not in listing
+    assert "    let value_181 = 181;" not in listing
     assert re.search(r"in `fn long\(\) \{` \(head 26\)", listing)
 
 
@@ -341,6 +373,24 @@ def test_a_record_a_region_candidate_covers_shows_its_claim_not_its_lines(
     assert "reviewed-record" in listing
     assert "meta/reviews/p-review-1.md" in listing
     assert "Reach the disk through a port." not in listing
+
+
+def test_a_file_a_holding_region_covers_whole_shows_its_claim_not_its_lines(
+    engine_bundle,
+):
+    listing = listed(engine_bundle, "tests/fixtures/crates.json")
+
+    assert "fixture" in listing
+    assert "tests/engine_test.rs::slowest_value_is_kept" in listing
+    assert '{"crate": "crate-7"}' not in listing
+
+
+def test_a_moved_regions_destination_still_shows_its_lines(engine_bundle):
+    start, _ = moved_in_at()
+
+    assert f"{start:>5}+     fetch_with_retry(host_1, budget);" in listed(
+        engine_bundle, "src/engine.rs"
+    )
 
 
 def test_the_passs_candidates_are_listed_under_each_file(engine_bundle):
@@ -391,6 +441,17 @@ def test_the_commits_touching_the_passs_files_and_the_description_are_listed(
     assert "`a1b2c3d` Bound the slowest value" in engine_bundle
     assert "Make other do work" not in engine_bundle
     assert "Bounds the slowest value." in engine_bundle
+
+
+def test_the_descriptions_headings_sit_below_the_bundles_own(engine_bundle):
+    assert "#### Summary" in engine_bundle
+    assert "\n## Summary" not in engine_bundle
+
+
+def test_a_candidate_of_one_line_says_so(tmp_path, script):
+    _, parts = bundled(tmp_path, script, "--chapters", "other")
+
+    assert "`new:1-1` at `fn other() { work(); }`, 1 line\n" in "".join(parts)
 
 
 def test_parts_stay_under_the_line_and_byte_limits_and_split_at_file_boundaries(
@@ -464,6 +525,7 @@ def test_the_manifest_names_the_parts_and_the_passs_changed_lines(
         "src/old.rs",
         "Cargo.lock",
         "tests/engine_test.rs",
+        "tests/fixtures/crates.json",
         "meta/plans/p.md",
     ]
 

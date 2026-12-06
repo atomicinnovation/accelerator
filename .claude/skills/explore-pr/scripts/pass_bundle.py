@@ -27,6 +27,7 @@ from build import (
     TESTS_LAYER,
     clusters_of,
     concatenated,
+    counted,
     layer_of,
     load_json,
     read_content,
@@ -34,7 +35,7 @@ from build import (
 
 PART_LINES = 1_800
 PART_BYTES = 80_000
-CONTEXT_LINES = 40
+CONTEXT_LINES = 30
 WHOLE_BLOCK_LINES = 120
 TITLE_LINES = 2
 TITLE_BYTES = 120
@@ -44,6 +45,8 @@ CLOSERS = (")", "]", "}", "end")
 LISTING_ORDER = {TESTS_LAYER: 1, RECORDS_LAYER: 2}
 TESTS_PART = "tests"
 MINUS = "\u2212"
+HEADING = re.compile(r"^#{1,4} ")
+OWN_HEADING_LEVELS = "##"
 
 
 @dataclass(frozen=True)
@@ -59,7 +62,7 @@ class Row:
 
     def line(self) -> str:
         number = self.base if self.mark == "-" else self.head
-        return f"{number:>6} {self.mark} {self.text}"
+        return f"{number:>5}{self.mark} {self.text}"
 
 
 @dataclass(frozen=True)
@@ -97,11 +100,11 @@ class Fold:
         if self.moved_to:
             move = self.moved_to
             return (
-                f"       ⋯ {count} removed lines moved to "
+                f"      ⋯ {count} removed lines moved to "
                 f"{move.destination}:{move.start}-{move.end}"
             )
         return (
-            f"       ⋯ {count} unchanged lines "
+            f"      ⋯ {count} unchanged lines "
             f"({self.side} {self.first}-{self.last})"
         )
 
@@ -268,8 +271,8 @@ def kept_rows(rows: list[Row], moved_away: dict[int, Move]) -> Kept:
     for at, row in enumerate(rows):
         if not row.changed or at in moved_away:
             continue
-        block = enclosing_block(texts, at) or (0, len(rows) - 1)
-        first, last = block
+        enclosing = enclosing_block(texts, at)
+        first, last = enclosing or (0, len(rows) - 1)
         if last - first + 1 <= WHOLE_BLOCK_LINES:
             kept.update(range(first, last + 1))
             continue
@@ -277,7 +280,7 @@ def kept_rows(rows: list[Row], moved_away: dict[int, Move]) -> Kept:
             max(first, at - CONTEXT_LINES), min(last, at + CONTEXT_LINES) + 1
         )
         kept.update(near)
-        if enclosing_block(texts, at) and near.start > first:
+        if enclosing and near.start > first:
             breadcrumbs.setdefault(near.start, first)
     kept -= moved_away.keys()
     for start in list(breadcrumbs):
@@ -288,7 +291,7 @@ def kept_rows(rows: list[Row], moved_away: dict[int, Move]) -> Kept:
 
 def breadcrumb(row: Row) -> str:
     where = f"base {row.base}" if row.mark == "-" else f"head {row.head}"
-    return f"       ⋮ in `{row.text.strip()}` ({where})"
+    return f"      ⋮ in `{row.text.strip()}` ({where})"
 
 
 def folded(rows: list[Row], moved_away: dict[int, Move]) -> list[str]:
@@ -360,15 +363,23 @@ def candidate_line(candidate: dict) -> str:
     span = f"`{candidate['side']}:{candidate['start']}-{candidate['end']}`"
     if candidate.get("anchor"):
         span += f" at `{candidate['anchor']}`"
-    span += f", {candidate.get('lines', 0)} lines"
+    span += f", {counted(candidate.get('lines', 0), 'line')}"
     return f"- {span}, test" if candidate.get("test") else f"- {span}"
 
 
+def evidence_words(value: object) -> str:
+    if isinstance(value, list):
+        return ", ".join(map(evidence_words, value))
+    if isinstance(value, dict):
+        return ", ".join(f"{k} {evidence_words(v)}" for k, v in value.items())
+    return f"`{value}`"
+
+
 def claim_words(claim: dict) -> str:
-    evidence = ", ".join(
-        f"{name} `{value}`"
+    evidence = "; ".join(
+        f"{name} {evidence_words(value)}"
         for name, value in claim.items()
-        if name != "kind" and isinstance(value, str)
+        if name != "kind"
     )
     return f"{claim.get('kind')} ({evidence})" if evidence else claim["kind"]
 
@@ -401,9 +412,19 @@ def move_lines(path: str, context: Context) -> list[str]:
     ]
 
 
-def covered_record(path: str, context: Context) -> bool:
-    return context.layer(path) == RECORDS_LAYER and any(
-        not region.get("problems") for region in context.regions(path)
+def spans_whole(region: dict, path: str) -> bool:
+    return any(
+        span.get("file") == path and "start" not in span
+        for span in region["spans"]
+    )
+
+
+def confirmed_whole(path: str, context: Context) -> bool:
+    return any(
+        not region.get("problems")
+        and spans_whole(region, path)
+        and (context.layer(path) == RECORDS_LAYER or not region.get("toRead"))
+        for region in context.regions(path)
     )
 
 
@@ -421,7 +442,7 @@ def file_listing(path: str, context: Context) -> Section:
     planned = planned_lines(path, context)
     if planned:
         lead += ["", *planned]
-    if covered_record(path, context):
+    if confirmed_whole(path, context):
         lead += ["", f"Its lines are the claim's to confirm: `head/{path}`."]
         return Section(f"## `{path}`", tuple(lead))
     rows = tuple(file_rows(path, context))
@@ -517,13 +538,21 @@ def finding_title(finding: dict) -> str:
 def finding_in_full(finding: dict, role: str) -> list[str]:
     lenses = ", ".join(finding.get("lenses", []))
     return [
-        f"### {role} {finding['id']}: {finding_title(finding)}",
+        f"### {role}{finding['id']}: {finding_title(finding)}",
         "",
         f"{place_of(finding)} · {lenses}",
         "",
-        *str(finding.get("body", "")).splitlines(),
+        *beneath_the_bundles_headings(
+            str(finding.get("body", "")).splitlines()
+        ),
         "",
     ]
+
+
+def role_in(finding: dict, leader: str, cluster: list[dict]) -> str:
+    if len(cluster) == 1:
+        return ""
+    return "Leader " if finding["id"] == leader else "Member "
 
 
 def findings_section(context: Context) -> Section | None:
@@ -541,8 +570,9 @@ def findings_section(context: Context) -> Section | None:
     for leader, members in clusters.items():
         if any(member.get("file") in context.files for member in members):
             for member in members:
-                role = "Leader" if member["id"] == leader else "Member"
-                rows += finding_in_full(member, role)
+                rows += finding_in_full(
+                    member, role_in(member, leader, members)
+                )
         else:
             others += [
                 f"- {member['id']} {finding_title(member)} ({place_of(member)})"
@@ -576,7 +606,15 @@ def description_section(context: Context) -> Section | None:
     if not described.exists():
         return None
     return Section(
-        "## The description", rows=tuple(described.read_text().splitlines())
+        "## The description",
+        rows=beneath_the_bundles_headings(described.read_text().splitlines()),
+    )
+
+
+def beneath_the_bundles_headings(lines: list[str]) -> tuple[str, ...]:
+    return tuple(
+        OWN_HEADING_LEVELS + line if HEADING.match(line) else line
+        for line in lines
     )
 
 
