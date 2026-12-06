@@ -7,11 +7,15 @@ const ReviewCoverage = require(path.join(__dirname, '..', 'assets', 'review-cove
 const ReviewActivity = require(path.join(__dirname, '..', 'assets', 'review-activity.js'));
 const TargetRenames = require(path.join(__dirname, '..', 'assets', 'target-renames.js'));
 
-const USAGE = 'usage: profile_review.js <content.json> <records.json> [--activity <activity.json>] [--json]';
+const USAGE = 'usage: profile_review.js <content.json> <records.json> [--activity <activity.json>] [--asks <asks.json>] [--answers <answers.json>] [--json]';
+const OPTIONS = ['--activity', '--asks', '--answers'];
 const UNREADABLE = 2;
 const LISTED_GESTURE_LINES = 500;
 const MAIN_KINDS = 3;
 const LISTED_UNMARKED = 50;
+const QUESTIONS_PER_LINES = 1000;
+const COMPOSER = 'ask:';
+const NO_VERDICT_YET = 'none yet';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 function layerPlacer(content) {
@@ -73,7 +77,59 @@ function activityOf(content, records, sittings, documents) {
   };
 }
 
-function reportOf(content, exportedRecords, activity = []) {
+const noteText = record => String(record.note || '').trim();
+
+function median(values) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b), middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function composersOf(spans, asks) {
+  const openings = spans.filter(span => String(span.item || '').startsWith(COMPOSER))
+    .sort((a, b) => Date.parse(a.from) - Date.parse(b.from));
+  const askedIn = (opening, at) => {
+    const next = openings.slice(at + 1).find(later => later.item === opening.item);
+    const from = Date.parse(opening.from), until = next ? Date.parse(next.from) : Infinity;
+    return asks.some(ask => COMPOSER + ask.target === opening.item
+      && Date.parse(ask.askedAt) >= from && Date.parse(ask.askedAt) < until);
+  };
+  return { opened: openings.length, withoutQuestion: openings.filter((opening, at) => !askedIn(opening, at)).length };
+}
+
+function verdictsAfter(answeredAsks, answerOf, records, renames) {
+  const recordOf = target => records.find(record => record.target === target || record.target === renames[target]);
+  const verdictAfter = ask => {
+    const record = recordOf(ask.target);
+    const given = record && record.status && Date.parse(record.updatedAt) > Date.parse(answerOf(ask).answeredAt);
+    return given ? record.status : NO_VERDICT_YET;
+  };
+  const tally = answeredAsks.map(verdictAfter).reduce((counts, verdict) => ({ ...counts, [verdict]: (counts[verdict] || 0) + 1 }), {});
+  return Object.fromEntries(Object.entries(tally)
+    .sort(([a, aCount], [b, bCount]) => (a === NO_VERDICT_YET) - (b === NO_VERDICT_YET) || bCount - aCount));
+}
+
+function askingOf(content, records, linesRead, { asks, answers, activity }) {
+  const perLinesRead = count => (linesRead ? (count / linesRead) * QUESTIONS_PER_LINES : null);
+  const answerOf = ask => answers.find(answer => answer.ask === ask.id);
+  const answeredAsks = asks.filter(answerOf);
+  const keptAsks = answeredAsks.filter(ask => ask.keep || answerOf(ask).folded);
+  const notesWithText = records.filter(noteText).length;
+  return {
+    questions: asks.length,
+    questionsPerThousandLinesRead: perLinesRead(asks.length),
+    notesWithText,
+    notesPerThousandLinesRead: perLinesRead(notesWithText),
+    answered: answeredAsks.length,
+    medianAnswerMs: median(answeredAsks.map(ask => Date.parse(answerOf(ask).answeredAt) - Date.parse(ask.askedAt))),
+    kept: keptAsks.length,
+    folded: keptAsks.filter(ask => answerOf(ask).folded).length,
+    verdictsAfterAnswer: verdictsAfter(answeredAsks, answerOf, records, content.targetRenames || {}),
+    ...(activity.length ? { composers: composersOf(ReviewActivity.dwell(activity).spans, asks) } : {}),
+  };
+}
+
+function reportOf(content, exportedRecords, activity = [], asking = null) {
   const records = TargetRenames.asGiven(exportedRecords, content.targetRenames);
   const profiled = ReviewPace.profile(records, { claimOf: claimLookup(content), layerOf: layerPlacer(content) });
   const layers = content.layers || [];
@@ -98,6 +154,7 @@ function reportOf(content, exportedRecords, activity = []) {
       .filter(gesture => gesture.reading === 'confirmed' && (gesture.records > 1 || gesture.lines > LISTED_GESTURE_LINES))
       .map(({ at, records: saved, lines, kinds }) => ({ at, records: saved, lines, kinds })),
     ...(activity.length ? { activity: activityOf(content, records, profiled.sittings, activity) } : {}),
+    ...(asking ? { asking: askingOf(content, records, profiled.totals.read, { ...asking, activity }) } : {}),
   };
 }
 
@@ -240,11 +297,40 @@ function unmarkedTable({ activity }) {
   ];
 }
 
+const perThousand = rate => (rate === null ? 'no lines read' : rate.toFixed(1));
+const shareOf = (count, total, whole, none) => (total
+  ? `${count} of ${total}${whole ? ` ${whole}` : ''} (${Math.round((count / total) * 100)}%)`
+  : none);
+
+function askingTable({ asking }) {
+  const verdicts = Object.entries(asking.verdictsAfterAnswer).map(([verdict, n]) => `${verdict} ${n}`).join(', ');
+  return [
+    '## Asking',
+    '',
+    'Questions asked from the page and the answers Claude gave them, beside the notes with text, which nothing answers until the review ends. A verdict counts as given after an answer when the target\'s latest verdict was saved after the answer was written.',
+    '',
+    ...header('Measure', 'Value'),
+    row(['Questions asked', counted(asking.questions)]),
+    row(['Questions per 1,000 lines read', perThousand(asking.questionsPerThousandLinesRead)]),
+    row(['Notes with text', counted(asking.notesWithText)]),
+    row(['Notes with text per 1,000 lines read', perThousand(asking.notesPerThousandLinesRead)]),
+    row(['Answered', shareOf(asking.answered, asking.questions, '', 'none asked')]),
+    row(['Median time to an answer', asking.medianAnswerMs === null ? '—' : dwellTime(asking.medianAnswerMs)]),
+    row(['Kept in the deck', shareOf(asking.kept, asking.answered, 'answered', 'none answered')]),
+    row(['Folded into the deck', shareOf(asking.folded, asking.kept, 'kept', 'none kept')]),
+    row(['Verdict given after the answer', verdicts || '—']),
+    ...(asking.composers
+      ? [row(['Composers opened without a question', `${asking.composers.withoutQuestion} of ${asking.composers.opened}`])]
+      : []),
+  ];
+}
+
 function markdownOf(report) {
   const { number, head } = report.pr;
   const title = `# Review profile${number ? `: PR ${number}` : ''}${head ? ` at ${head.slice(0, 7)}` : ''}`;
   const sections = [summary, sittingsTable, paceTable, sensitivityTable, confirmedTable,
-    ...(report.activity ? [activityTimeTable, dwellTable, unmarkedTable] : [])];
+    ...(report.activity ? [activityTimeTable, dwellTable, unmarkedTable] : []),
+    ...(report.asking ? [askingTable] : [])];
   return [title, '', ...sections.flatMap(section => [...section(report), ''])].join('\n');
 }
 
@@ -260,28 +346,41 @@ function readJson(file, what) {
 
 const copiedFromThePage = exported => !Array.isArray(exported) && Array.isArray(exported.reviews);
 
+const asksOf = exported => exported.map(entry => (entry && entry.data) || entry).filter(ask => ask && ask.id);
+
 function readRecords(file) {
   const exported = readJson(file, 'records');
   if (!exported || typeof exported !== 'object') throw new Unreadable(`cannot read records from ${file}: neither a list nor a map of records`);
   return copiedFromThePage(exported)
-    ? { records: ReviewPace.recordsOf(exported.reviews), activity: exported.activity || [] }
-    : { records: ReviewPace.recordsOf(exported), activity: [] };
+    ? {
+      records: ReviewPace.recordsOf(exported.reviews),
+      activity: exported.activity || [],
+      asks: Array.isArray(exported.asks) ? asksOf(exported.asks) : null,
+    }
+    : { records: ReviewPace.recordsOf(exported), activity: [], asks: null };
 }
 
-function readActivity(file) {
-  const documents = readJson(file, 'activity');
-  if (!Array.isArray(documents)) throw new Unreadable(`cannot read activity from ${file}: not a list of activity documents`);
-  return documents;
+function readList(file, what) {
+  const listed = readJson(file, what);
+  if (!Array.isArray(listed)) throw new Unreadable(`cannot read ${what} from ${file}: not a list of ${what}`);
+  return listed;
 }
 
 function argumentsOf(argv) {
   const asJson = argv.includes('--json');
   const rest = argv.filter(arg => arg !== '--json');
-  const at = rest.indexOf('--activity');
-  const activityFile = at < 0 ? null : rest[at + 1];
-  const files = at < 0 ? rest : rest.filter((_, i) => i !== at && i !== at + 1);
-  const understood = files.length === 2 && !files.some(arg => arg.startsWith('--')) && (at < 0 || !!activityFile);
-  return understood ? { asJson, files, activityFile } : null;
+  const files = [], options = {};
+  for (let at = 0; at < rest.length; at++) {
+    if (!OPTIONS.includes(rest[at])) { files.push(rest[at]); continue; }
+    const value = rest[at + 1];
+    if (!value || value.startsWith('--')) return null;
+    options[rest[at]] = value;
+    at++;
+  }
+  const understood = files.length === 2 && !files.some(arg => arg.startsWith('--'));
+  return understood
+    ? { asJson, files, activityFile: options['--activity'], asksFile: options['--asks'], answersFile: options['--answers'] }
+    : null;
 }
 
 function main(argv) {
@@ -290,10 +389,14 @@ function main(argv) {
     process.stderr.write(`${USAGE}\n`);
     return UNREADABLE;
   }
-  const { asJson, files, activityFile } = given;
+  const { asJson, files, activityFile, asksFile, answersFile } = given;
   try {
-    const { records, activity } = readRecords(files[1]);
-    const report = reportOf(readJson(files[0], 'content'), records, activityFile ? readActivity(activityFile) : activity);
+    const content = readJson(files[0], 'content');
+    const copied = readRecords(files[1]);
+    const asks = asksFile ? asksOf(readList(asksFile, 'questions')) : copied.asks;
+    const answers = answersFile ? readList(answersFile, 'answers') : content.answers || [];
+    const activity = activityFile ? readList(activityFile, 'activity documents') : copied.activity;
+    const report = reportOf(content, copied.records, activity, asks ? { asks, answers } : null);
     process.stdout.write(asJson ? `${JSON.stringify(report, null, 2)}\n` : markdownOf(report));
     return 0;
   } catch (error) {

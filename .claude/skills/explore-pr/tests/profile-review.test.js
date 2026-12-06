@@ -205,3 +205,165 @@ test('the #250 baseline profile is what the profiler makes of the #250 records',
   assert.equal(profiled(...inputs).stdout, fs.readFileSync(path.join(BASELINE, 'profile.md'), 'utf8'));
   assert.equal(profiled(...inputs, '--json').stdout, fs.readFileSync(path.join(BASELINE, 'profile.json'), 'utf8'));
 });
+
+const asked = (id, target, minutes, more = {}) => ({
+  id, target, label: target, where: null, question: `Why ${target}?`, askedAt: at(minutes), head: 'h'.repeat(40),
+  keep: false, withdrawn: false, ...more,
+});
+const answered = (ask, minutes, more = {}) => ({
+  ask, target: '', question: '', answer: 'Because.', cites: [], head: 'h'.repeat(40), answeredAt: at(minutes), ...more,
+});
+const ASKS = [
+  asked('q-1', 'design:d1', 1, { keep: true }),
+  asked('q-2', 'stop:s2', 20),
+  asked('q-3', 'chapter:c1', 30),
+  asked('q-4', 'finding:f1', 32, { keep: true }),
+];
+const ASKS_EXPORTED = ASKS.map(data => ({ id: data.id, data }));
+const ANSWERS = [
+  answered('q-1', 5, { folded: 'design:d1#rationale' }),
+  answered('q-2', 35),
+  answered('q-4', 60),
+];
+const ASKED_RECORDS = exported([
+  ...RECORDS.map(entry => entry.data).filter(record => record.target !== 'design:d1'),
+  { target: 'design:d1', kind: 'design', status: 'agree', updatedAt: at(6) },
+]);
+
+const askingOf = (...args) => {
+  const run = profiled(...args, '--json');
+  assert.equal(run.status, 0, run.stderr);
+  return JSON.parse(run.stdout).asking;
+};
+
+test('with asks and answers, the profile reports questions per 1,000 lines read, the share answered and the median time to an answer', () => {
+  const [content, records, asks, answers] = written({
+    'content.json': CONTENT, 'records.json': ASKED_RECORDS, 'asks.json': ASKS_EXPORTED, 'answers.json': ANSWERS,
+  });
+
+  const markdown = profiled(content, records, '--asks', asks, '--answers', answers);
+  const asking = askingOf(content, records, '--asks', asks, '--answers', answers);
+
+  assert.equal(markdown.status, 0, markdown.stderr);
+  assert.match(markdown.stdout, /## Asking\n/);
+  assert.match(markdown.stdout, /\| Questions asked \| 4 \|/);
+  assert.match(markdown.stdout, /\| Questions per 1,000 lines read \| 8\.7 \|/);
+  assert.match(markdown.stdout, /\| Answered \| 3 of 4 \(75%\) \|/);
+  assert.match(markdown.stdout, /\| Median time to an answer \| 15 min \|/);
+  assert.equal(asking.questions, 4);
+  assert.equal(asking.questionsPerThousandLinesRead.toFixed(2), '8.70');
+  assert.equal(asking.answered, 3);
+  assert.equal(asking.medianAnswerMs, 15 * 60 * SECOND);
+});
+
+test('it reports the share of answers kept and folded, and the verdict given on the target after its answer', () => {
+  const [content, records, asks, answers] = written({
+    'content.json': CONTENT, 'records.json': ASKED_RECORDS, 'asks.json': ASKS_EXPORTED, 'answers.json': ANSWERS,
+  });
+
+  const markdown = profiled(content, records, '--asks', asks, '--answers', answers);
+  const asking = askingOf(content, records, '--asks', asks, '--answers', answers);
+
+  assert.match(markdown.stdout, /\| Kept in the deck \| 2 of 3 answered \(67%\) \|/);
+  assert.match(markdown.stdout, /\| Folded into the deck \| 1 of 2 kept \(50%\) \|/);
+  assert.match(markdown.stdout, /\| Verdict given after the answer \| agree 1, ok 1, none yet 1 \|/);
+  assert.deepEqual([asking.kept, asking.folded], [2, 1]);
+  assert.deepEqual(asking.verdictsAfterAnswer, { agree: 1, ok: 1, 'none yet': 1 });
+});
+
+test('notes with text are counted beside questions', () => {
+  const noted = exported([
+    ...ASKED_RECORDS.map(entry => entry.data),
+    { target: 'notes:general', kind: 'notes', status: '', note: 'Is the slot ever released early?', updatedAt: at(43) },
+    { target: 'stop:s9', kind: 'stop', status: '', note: '  ', updatedAt: at(44) },
+  ]);
+  const [content, records, asks, answers] = written({
+    'content.json': CONTENT, 'records.json': noted, 'asks.json': ASKS_EXPORTED, 'answers.json': ANSWERS,
+  });
+
+  const markdown = profiled(content, records, '--asks', asks, '--answers', answers);
+  const asking = askingOf(content, records, '--asks', asks, '--answers', answers);
+
+  assert.match(markdown.stdout, /\| Notes with text \| 1 \|/);
+  assert.match(markdown.stdout, /\| Notes with text per 1,000 lines read \| 2\.2 \|/);
+  assert.equal(asking.notesWithText, 1);
+});
+
+test('with activity, it counts composers opened without a question', () => {
+  const visit = { visit: 'v1', head: 'h'.repeat(40), spans: [
+    span('decisions', 'ask:design:d1', 0.5, 20),
+    span('tour-c1', 'ask:chapter:c1', 25, 60),
+    span('tour-c1', 'ask:stop:s1', 33, 30),
+    span('decisions', 'ask:design:d1', 45, 10),
+  ] };
+  const [content, records, asks, answers, activity] = written({
+    'content.json': CONTENT, 'records.json': ASKED_RECORDS, 'asks.json': ASKS_EXPORTED, 'answers.json': ANSWERS,
+    'activity.json': [visit],
+  });
+
+  const markdown = profiled(content, records, '--asks', asks, '--answers', answers, '--activity', activity);
+  const asking = askingOf(content, records, '--asks', asks, '--answers', answers, '--activity', activity);
+
+  assert.match(markdown.stdout, /\| Composers opened without a question \| 2 of 4 \|/);
+  assert.deepEqual(asking.composers, { opened: 4, withoutQuestion: 2 });
+  assert.doesNotMatch(markdown.stdout, /## Opened but not marked\n[\s\S]*\| ask:/);
+});
+
+test('without activity, the composers opened are not known', () => {
+  const [content, records, asks] = written({ 'content.json': CONTENT, 'records.json': ASKED_RECORDS, 'asks.json': ASKS_EXPORTED });
+
+  const markdown = profiled(content, records, '--asks', asks);
+
+  assert.equal(askingOf(content, records, '--asks', asks).composers, undefined);
+  assert.doesNotMatch(markdown.stdout, /Composers opened/);
+});
+
+test('answers in the content are read when no answers file is given', () => {
+  const [content, records, asks, answers] = written({
+    'content.json': { ...CONTENT, answers: ANSWERS }, 'records.json': ASKED_RECORDS, 'asks.json': ASKS_EXPORTED,
+    'answers.json': [],
+  });
+
+  assert.equal(askingOf(content, records, '--asks', asks).answered, 3);
+  assert.equal(askingOf(content, records, '--asks', asks, '--answers', answers).answered, 0);
+});
+
+test('questions copied from the page, or kept in the browser, give the same profile as the store’s export', () => {
+  const [content, copied, kept, records, asks, answers] = written({
+    'content.json': { ...CONTENT, answers: ANSWERS },
+    'copied.json': { reviews: ASKED_RECORDS, activity: [], asks: ASKS_EXPORTED },
+    'kept.json': ASKS,
+    'records.json': ASKED_RECORDS, 'asks.json': ASKS_EXPORTED, 'answers.json': ANSWERS,
+  });
+
+  const together = profiled(content, copied, '--json');
+  const fromBrowser = profiled(content, records, '--asks', kept, '--json');
+  const apart = profiled(content, records, '--asks', asks, '--answers', answers, '--json');
+
+  assert.equal(together.status, 0, together.stderr);
+  assert.equal(together.stdout, apart.stdout);
+  assert.equal(fromBrowser.stdout, apart.stdout);
+});
+
+test('a deck that offered asking and was asked nothing reports no questions', () => {
+  const run = profiled(...written({ 'content.json': CONTENT, 'records.json': { reviews: RECORDS, activity: [], asks: [] } }));
+
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /\| Questions asked \| 0 \|/);
+  assert.match(run.stdout, /\| Answered \| none asked \|/);
+});
+
+test('a profile from records that predate asking says nothing of it', () => {
+  const run = profiled(...written({ 'content.json': { ...CONTENT, answers: ANSWERS }, 'records.json': { reviews: RECORDS, activity: [] } }), '--json');
+
+  assert.equal(JSON.parse(run.stdout).asking, undefined);
+});
+
+test('the profiler refuses questions it cannot read, naming the file', () => {
+  const [content, records, asks] = written({ 'content.json': CONTENT, 'records.json': RECORDS, 'asks.json': { not: 'a list' } });
+
+  const run = profiled(content, records, '--asks', asks);
+
+  assert.equal(run.status, 2);
+  assert.ok(run.stderr.includes(asks), run.stderr);
+});
