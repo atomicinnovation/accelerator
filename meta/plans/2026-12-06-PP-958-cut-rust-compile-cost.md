@@ -514,17 +514,17 @@ In `fix`'s docstring, replace "surface via `server:check`" with "surface via
 
 #### Automated Verification:
 
-- [ ] `TestServerClippyTask.test_lints_the_default_feature_configuration_alone`
+- [x] `TestServerClippyTask.test_lints_the_default_feature_configuration_alone`
       fails before the change and passes after it. The other two pass
       throughout:
       `mise run test:unit:tasks --filter "ServerClippy or WorkspaceClippy"`
-- [ ] `mise run server:check` and `mise run cli:check` pass.
-- [ ] `mise run build-system:check` passes.
-- [ ] `mise run` exits 0.
+- [x] `mise run server:check` and `mise run cli:check` pass.
+- [x] `mise run build-system:check` passes.
+- [x] `mise run` exits 0.
 
 #### Manual Verification:
 
-- [ ] Put a deliberate clippy finding inside a
+- [x] Put a deliberate clippy finding inside a
       `#[cfg(feature = "dev-frontend")]` item in the visualiser. Check that
       `mise run cli:check` reports it and `mise run server:check` does not.
       Then revert the finding. This confirms where the coverage now lives.

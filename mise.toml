@@ -772,12 +772,12 @@ run = "invoke build.frontend-stub"
 wait_for = ["build:frontend"]
 
 [tasks."lint:server:check"]
-description = "Lint Rust with clippy, two feature passes, -D warnings (gated on a dist stub, not a full SPA build; still two cold compiles — slow on a cold cache)"
+description = "Lint the visualiser with clippy under its default features, -D warnings (gated on a dist stub, not a full SPA build; lint:cli:check lints its dev-frontend arms)"
 depends = ["build:frontend:stub"]
 run = "invoke lint.server.check"
 
 [tasks."lint:server:fix"]
-description = "Apply clippy's machine-applicable fixes (cargo clippy --fix, default features only — all-features/dev-frontend arms surface via server:check and may need manual fixes)"
+description = "Apply clippy's machine-applicable fixes (cargo clippy --fix, default features only — all-features/dev-frontend arms surface via cli:check and may need manual fixes)"
 depends = ["build:frontend:stub"]
 run = "invoke lint.server.fix"
 
