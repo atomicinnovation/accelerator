@@ -313,19 +313,22 @@ def fixture_deck_with_the_example(root):
         for passage in chapter["passages"]
         for span in passage.get("spans", [passage])
     }
+    replaced = root / f"content/chapter-{chapter['id']}.json"
     for path in (root / "content").glob("chapter-*.json"):
         other = json.loads(path.read_text())
-        other["passages"] = [
+        unnamed = [
             passage
             for passage in other.get("passages", [])
             if not named.intersection(
                 span["file"] for span in passage.get("spans", [passage])
             )
         ]
-        path.write_text(json.dumps(other))
-    (root / f"content/chapter-{chapter['id']}.json").write_text(
-        json.dumps(chapter)
-    )
+        if path == replaced:
+            chapter["passages"][:0] = unnamed
+        else:
+            other["passages"] = unnamed
+            path.write_text(json.dumps(other))
+    replaced.write_text(json.dumps(chapter))
     findings = [
         {
             "id": check["id"],
