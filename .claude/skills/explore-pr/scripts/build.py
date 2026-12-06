@@ -465,6 +465,47 @@ def last_line(entry: dict, side: str) -> int:
     return last
 
 
+TESTS_FILE = re.compile(r"tests-(?P<chapter>[a-z0-9-]+)\.json")
+TESTS_FILE_LISTS = ("passages", "tests")
+
+
+def tests_parts(content: Path, faults: list[str]) -> dict[str, dict]:
+    """Return each tests file a tests pass wrote, by the chapter it ends."""
+    parts = {}
+    for path in sorted(content.glob("tests-*.json")):
+        named = TESTS_FILE.fullmatch(path.name)
+        part = read_content(path, dict, faults) if named else None
+        if part is None:
+            continue
+        for field in TESTS_FILE_LISTS:
+            if not isinstance(part.get(field, []), list):
+                faults.append(f"{path.name}: {field} must be a list; left out")
+                part[field] = []
+        parts[named["chapter"]] = part
+    return parts
+
+
+def with_tests_part(chapter: dict, part: dict) -> dict:
+    holds_stops = "stops" in chapter and "passages" not in chapter
+    written = "stops" if holds_stops else "passages"
+    for field, extra in ((written, "passages"), ("tests", "tests")):
+        held = chapter.get(field, [])
+        if isinstance(held, list):
+            chapter[field] = [*held, *part.get(extra, [])]
+    return chapter
+
+
+def unclaimed_tests_parts(
+    parts: dict[str, dict], pending: set[str]
+) -> list[str]:
+    return [
+        (Note if name in pending else str)(
+            f"tests-{name}.json: no chapter {name}"
+        )
+        for name in parts
+    ]
+
+
 def ordered_chapters(
     manifest: dict, content: Path, faults: list[str]
 ) -> tuple[list[dict], bool]:
@@ -475,6 +516,7 @@ def ordered_chapters(
     }
     order = [name for name in manifest.get("chapters", []) if name in available]
     order += [name for name in available if name not in order]
+    parts = tests_parts(content, faults)
     chapters, reading_plan = [], False
     for name in order:
         chapter = read_content(available[name], dict, faults)
@@ -485,8 +527,11 @@ def ordered_chapters(
                 f"{available[name].name}: chapter has no id; left out"
             )
             continue
+        if chapter["id"] in parts:
+            with_tests_part(chapter, parts.pop(chapter["id"]))
         reading_plan = reading_plan or "passages" in chapter
         chapters.append(well_formed_chapter(chapter, faults))
+    faults += unclaimed_tests_parts(parts, pending_chapters(manifest))
     return chapters, reading_plan
 
 
@@ -1465,7 +1510,10 @@ def reanchor(workspace: Path) -> list[str]:
     diff = load_json(workspace / "data/diff.json", {})
     content = workspace / "content"
     report = []
-    for path in sorted(content.glob("chapter-*.json")):
+    for path in [
+        *sorted(content.glob("chapter-*.json")),
+        *sorted(content.glob("tests-*.json")),
+    ]:
         chapter = json.loads(path.read_text())
         moves = [
             moved_with_its_anchor(item, anchorage, diff)
@@ -3440,7 +3488,7 @@ def passages_named_in(prose: str, chapters: set[str]) -> list[str]:
     if not chapters:
         return []
     passage_shaped = re.compile(
-        rf"(?<![\w-])(?:{'|'.join(map(re.escape, chapters))})-[spb]\d+"
+        rf"(?<![\w-])(?:{'|'.join(map(re.escape, chapters))})-[spbt]\d+"
         r"(?![\w-])"
     )
     return passage_shaped.findall(prose)
