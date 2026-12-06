@@ -2043,6 +2043,19 @@ candidate is exactly what the build will accept.
   smoke visits every chapter, not only those with figures, and fails a
   route with a heading that has nothing under it.
 
+### Ready for PR
+
+- **`mise run`.** The bare default task exits 0 end to end (460 s) on top
+  of `explore-pr-decision-log`, and its formatters change nothing. The
+  skill suites pass after it: 588 pytest, 424 node, ruff clean. Smoke is
+  ok on the fixture deck and on the #258 rebuild.
+- **Open: the hosted check.** Phase 1's criterion that a hosted deck
+  republished keeps its stop verdicts as passage verdicts is still to be
+  checked hosted. The #258 rebuild is built in the hosted layout, with
+  legacy `stop:`, `design:` and `finding:` records to seed its `reviews`
+  collection, for the coordinator to publish and confirm that
+  `stop:engine-s4` shows as `passage:engine-s4`'s verdict.
+
 ---
 
 ## Verification commands
