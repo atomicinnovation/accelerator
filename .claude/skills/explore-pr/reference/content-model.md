@@ -302,10 +302,10 @@ note. `--unplaced` proposes read candidates for only the lines no passage
 owns.
 
 **Streaming.** `explore.json`'s `pending` lists the chapters still being
-written. Until it is, placement warnings about the files `files*.json`
-assigns to it or the lines its passages share, and warnings about its tests
-part, are notes. List a chapter still written as `stops` there until a
-pass rewrites it as passages.
+written. A pending chapter owns no lines, and placement warnings about the
+files `files*.json` assigns to it are notes. List a chapter still written
+as `stops` there until a pass rewrites it as passages; "What the build
+requires" says what the page shows of it meanwhile.
 
 ## Bulk regions
 
@@ -483,6 +483,22 @@ the content, and leaves out what it cannot:
   in its chapter's tests part. "The reading plan" sets these out;
 - each passage keeps to its weight's word budget and the deck to its
   depth's cap, as "Word budgets" sets out.
+
+**A partial deck.** A chapter `explore.json`'s `pending` lists is a
+placeholder: whatever its file holds, a stub of `{ "id", "title",
+"oneLiner" }` or a pass's output half written, the page gets only those
+three fields, in `content.json`'s `pending`, and the build checks nothing
+else in it. A pending chapter with no file, or none it can read yet, is
+listed under its id, with a note. It and every id named as its own
+(`<chapter>-…`, or that after `d-`, `a-` or `P-`) count as known: a
+reference to one, in prose, a `carriedBy`, `carries`, `pins`, `link`,
+aside, path `reads`, finding link or readiness `ref`, is a note. So is a
+decision or abstraction that nothing carries yet whose `chapter` is pending
+or whose `carriedBy` names one of its passages, a collaborator with no kind,
+and a missing `readiness.json`; and the build notes how many chapters are
+pending. `--check --about <ids>` builds the chapters it names in full,
+pending or not, so a pass checks its own chapter before it leaves
+`pending`.
 
 ## References the build checks
 
@@ -907,7 +923,7 @@ with no `reads`. Leave out `time`: the page works it out.
     }
   }],
   "tests": [{ "file": "path", "name": "test_fn", "line": 123, "proves": "≤ 20 words" }],
-  "findingChecks": [{                         // every prior finding in this chapter's area
+  "findingChecks": [{                         // every prior finding in this chapter's area not re-checked in finding-checks.json
     "id": "R1-06", "verdict": "confirmed|partly|disputed|unverified",
     "note": "md, ≤ 3 sentences: what the code shows",
     "triage": "block|fix-now|follow-up|drop", // a recommendation; the reviewer decides
@@ -1181,6 +1197,12 @@ once.
   "nodes": [{ "id": "start_up", "layer": "entry", "label": "start_up", "sub": "…", "isNew": true, "chapter": "identity" }],
   "edges": [["start_up", "root_retention"]] }
 
+// finding-checks.json — design-level prior findings, re-checked before the chapters are written
+[{ "id": "R1-12", "verdict": "confirmed|partly|disputed|unverified", "note": "md, ≤ 3 sentences",
+   "triage": "block|fix-now|follow-up|drop", "level": "design",
+   "chapter": "engine",                     // optional: the chapter it is also listed in; pending allowed
+   "decisions": ["d-engine-slot"] }]        // the declared decisions it bears on
+
 // rechecks.json — written when the deck is updated after a fix pass (re-running.md)
 [{ "target": "finding:R1-12", "outcome": "addressed|partly|open",
    "said": "md, one or two sentences: what changed, naming the line", "head": "the head re-checked at" }]
@@ -1192,6 +1214,12 @@ and **Your notes** and the banner sort what the reviewer raised before the
 pull request moved (a concern, question or issue, or a note; not *follow-up*,
 *reject* or the overall verdict) into addressed, partly addressed, still open
 and not re-checked yet (`assets/rechecks.js`).
+
+A check in `finding-checks.json` is shown as a chapter's would be, and in
+its `chapter`'s findings when it names one. The build holds it to the
+`findingChecks` values, warns about a `decisions` id nothing declares, a
+`chapter` that names no chapter (a pending one is a note) and a finding
+re-checked both here and in a chapter.
 
 ## Review state
 
