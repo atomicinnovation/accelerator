@@ -314,3 +314,52 @@ def test_the_fetch_doi_mismatch_family_has_four_cases_and_a_table(
         len(row["values"]) == len(found.table["columns"])
         for row in found.table["rows"]
     )
+
+
+def test_a_keyword_before_a_parenthesis_is_not_a_call(families, symbols):
+    lines = [
+        "def test_first():",
+        "    assert (first(1) in (1, 2))",
+        "def test_second():",
+        "    assert (second(2) in (1, 2))",
+    ]
+    index = symbols.index({"tests/test_calls.py": added(lines)})
+    passage = passage_over(lines, "tests/test_calls.py")
+
+    first, second = families.cases_in(passage, lines, index)
+
+    assert families.call_likeness(first, second) == 0
+
+
+SPACED = [
+    "#[test]",
+    "fn a_first_request_waits_for_nothing() {",
+    "    let gate = Gate::default();",
+    "    assert_eq!(gate.wait(epoch()), Duration::ZERO);",
+    "}",
+    "#[test]",
+    "fn a_request_is_spaced_after_the_last_finish() {",
+    "    let gate = Gate::finished_at(later());",
+    "    assert_eq!(gate.wait(now()), Duration::from_secs(3));",
+    "}",
+]
+
+
+def test_a_declared_family_alike_enough_to_be_detected_is_verified(
+    families, symbols
+):
+    assert (
+        families.call_likeness(
+            *families.cases_in(
+                passage_over(SPACED),
+                SPACED,
+                symbols.index({"tests/greet.rs": added(SPACED)}),
+            )
+        )
+        < 0.6
+    )
+
+    found = family(families, symbols, SPACED, family=True)
+
+    assert found.kind == "declared"
+    assert problems(families, symbols, SPACED, family=True) == []

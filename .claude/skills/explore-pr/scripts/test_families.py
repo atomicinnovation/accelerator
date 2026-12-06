@@ -27,6 +27,29 @@ ADDED = "+ "
 TOKEN = re.compile(r"[A-Za-z_]\w*|\d\w*(?:\.\d\w*)?|::|->|=>|\S")
 IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
 MACRO_OPENERS = ("(", "[", "{")
+KEYWORDS = frozenset(
+    (
+        "and",
+        "assert",
+        "await",
+        "catch",
+        "elif",
+        "for",
+        "function",
+        "if",
+        "in",
+        "is",
+        "match",
+        "not",
+        "or",
+        "return",
+        "switch",
+        "typeof",
+        "while",
+        "with",
+        "yield",
+    )
+)
 
 
 @dataclass(frozen=True)
@@ -167,6 +190,7 @@ def calls_of(case: Case) -> list[str]:
         text
         for at, text in enumerate(case.texts)
         if IDENTIFIER.fullmatch(text)
+        and text not in KEYWORDS
         and (
             texts[at + 1] == "("
             or (texts[at + 1] == "!" and texts[at + 2] in MACRO_OPENERS)
@@ -477,6 +501,15 @@ def described(first: Case, case: Case) -> dict:
     }
 
 
+def is_alike(first: Case, other: Case) -> bool:
+    return likeness(first, other) >= DETECTED_LIKENESS
+
+
+def belongs(first: Case, other: Case) -> bool:
+    shares_calls = call_likeness(first, other) >= DECLARED_CALL_LIKENESS
+    return shares_calls or is_alike(first, other)
+
+
 def is_declared(passage: dict) -> bool:
     return passage.get("family") is True
 
@@ -487,12 +520,10 @@ def family_of(passage: dict, lines: list[str], index: dict) -> Family | None:
         return None
     first, *others = cases
     if is_declared(passage):
-        if any(
-            call_likeness(first, o) < DECLARED_CALL_LIKENESS for o in others
-        ):
+        if any(not belongs(first, other) for other in others):
             return None
         kind = DECLARED
-    elif all(likeness(first, other) >= DETECTED_LIKENESS for other in others):
+    elif all(is_alike(first, other) for other in others):
         kind = DETECTED
     else:
         return None
@@ -516,8 +547,8 @@ def family_problems(passage: dict, lines: list[str], index: dict) -> list[str]:
     first, *others = cases
     return [
         f"{name}: declared family: case {other.name} shares "
-        f"{round(shared * 100)}% of the first case's calls; split it out or "
-        "drop family"
+        f"{round(call_likeness(first, other) * 100)}% of the first case's "
+        "calls; split it out or drop family"
         for other in others
-        if (shared := call_likeness(first, other)) < DECLARED_CALL_LIKENESS
+        if not belongs(first, other)
     ]
