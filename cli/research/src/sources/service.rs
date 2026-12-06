@@ -10,10 +10,11 @@ use crate::sources::request::Family;
 const ARXIV: Pacing = Pacing::previous_finish(Duration::from_secs(3));
 const CROSSREF_PUBLIC: Pacing =
     Pacing::previous_start(Duration::from_millis(210), NonZeroU8::MIN);
-// Ten starts must fit inside one second (9 × 102 ms = 0.918 s) while staying
-// above Crossref's 100 ms polite-pool spacing.
+// At most ten starts fit in a second (an eleventh would come at 1.1 s),
+// leaving each gap 10 ms for the work between stamping a send and its
+// leaving, which varies from one process to the next.
 const CROSSREF_POLITE: Pacing = Pacing::previous_start(
-    Duration::from_millis(102),
+    Duration::from_millis(110),
     NonZeroU8::MIN.saturating_add(2),
 );
 

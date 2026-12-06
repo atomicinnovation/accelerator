@@ -3129,7 +3129,7 @@ def test_the_docs_give_each_crossref_pools_spacing_and_directory() -> None:
     pacing = _docs_pacing()
     for row in (
         "| public | 210 ms | 1 | `services/crossref-public/` |",
-        "| polite | 102 ms | up to 3 | `services/crossref-polite/` |",
+        "| polite | 110 ms | up to 3 | `services/crossref-polite/` |",
     ):
         assert row in pacing, f"the Crossref pools table lacks {row!r}"
     assert "`ACCELERATOR_CROSSREF_MAILTO`" in pacing

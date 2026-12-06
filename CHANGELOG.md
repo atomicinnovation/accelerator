@@ -479,7 +479,7 @@
   Crossref.** Resolved from `ACCELERATOR_CROSSREF_MAILTO`, then
   `config.local.md`, then `config.md`, a plausible address moves calls from
   the public pool (one in flight, 210 ms apart) to the polite pool (up to 3
-  in flight, 102 ms apart). An implausible value never fails a call: it goes
+  in flight, 110 ms apart). An implausible value never fails a call: it goes
   to the public pool with a `warning:`, which the web profile repeats in its
   summary. An unreadable config file fails the call, as it does for every
   other setting. See

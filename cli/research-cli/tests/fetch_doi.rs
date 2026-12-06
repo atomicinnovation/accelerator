@@ -870,7 +870,7 @@ fn public_pool_calls_start_no_more_than_five_a_second_without_needless_waits() {
 }
 
 const PUBLIC_INTERVAL: Duration = Duration::from_millis(210);
-const POLITE_INTERVAL: Duration = Duration::from_millis(102);
+const POLITE_INTERVAL: Duration = Duration::from_millis(110);
 
 /// The sends `service`'s gate recorded, in order. Pacing confirms each
 /// send against the last one recorded, so the pools' limits hold exactly

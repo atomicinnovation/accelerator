@@ -224,14 +224,14 @@ fn three_back_to_back_reservations_all_send_within_three_intervals() {
     let (third, state) = reserved(&POLITE, state, now);
     assert_eq!(
         [first.send_at(), second.send_at(), third.send_at()],
-        [now, now + ms(102), now + ms(204)]
+        [now, now + ms(110), now + ms(220)]
     );
 
     let state = sent(state.confirm(&POLITE, &first, first.send_at()));
     let state = sent(state.confirm(&POLITE, &second, second.send_at()));
     let state = sent(state.confirm(&POLITE, &third, third.send_at()));
 
-    assert!(state.last_sent <= Some(now + ms(306)));
+    assert!(state.last_sent <= Some(now + ms(330)));
 }
 
 #[test]
@@ -243,7 +243,7 @@ fn a_late_earlier_sender_holds_the_next_send_back_by_as_much() {
 
     assert_eq!(
         state.confirm(&POLITE, &second, second.send_at()),
-        Confirmation::WaitUntil(now + ms(122))
+        Confirmation::WaitUntil(now + ms(130))
     );
 }
 
@@ -317,7 +317,7 @@ fn releasing_rolls_the_cursor_back_only_for_the_latest_reservation() {
     let after_second = state.release(&POLITE, &second);
 
     assert_eq!(after_first, state);
-    assert_eq!(after_second.next_free, Some(now + ms(102)));
+    assert_eq!(after_second.next_free, Some(now + ms(110)));
 }
 
 #[test]
@@ -399,7 +399,7 @@ fn a_caller_after_an_abandoned_reservation_waits_one_interval_more() {
 
     let (next, state) = reserved(&POLITE, left_behind, later);
 
-    assert_eq!(next.send_at(), abandoned.send_at() + ms(102));
+    assert_eq!(next.send_at(), abandoned.send_at() + ms(110));
     let state = sent(state.confirm(&POLITE, &next, next.send_at()));
     assert_eq!(state.last_sent, Some(next.send_at()));
 }
@@ -412,7 +412,7 @@ fn however_many_reservations_are_abandoned_the_next_waits_one_interval_a_slot()
         reserved(&POLITE, state, now).1
     });
 
-    assert!(wait(&POLITE, left_behind, now + ms(5)) <= ms(306));
+    assert!(wait(&POLITE, left_behind, now + ms(5)) <= ms(330));
 }
 
 #[test]
@@ -420,17 +420,17 @@ fn a_cursor_up_to_every_slot_beyond_the_next_send_is_kept() {
     let now = epoch();
     let base = now + ms(50);
     let at_bound = PacingState {
-        last_sent: Some(base - ms(102)),
-        next_free: Some(base + ms(306)),
+        last_sent: Some(base - ms(110)),
+        next_free: Some(base + ms(330)),
         ..PacingState::default()
     };
     let beyond = PacingState {
-        next_free: Some(base + ms(307)),
+        next_free: Some(base + ms(331)),
         ..at_bound
     };
 
     assert_eq!(at_bound.trust(&POLITE, now), at_bound);
-    assert_eq!(beyond.trust(&POLITE, now).next_free, Some(base + ms(306)));
+    assert_eq!(beyond.trust(&POLITE, now).next_free, Some(base + ms(330)));
 }
 
 #[test]
@@ -441,6 +441,6 @@ fn reservations_chained_after_a_two_second_deferral_are_kept() {
     let (_, state) = reserved(&POLITE, state, now);
     let (_, state) = reserved(&POLITE, state, now);
 
-    assert_eq!(state.next_free, Some(now + secs(2) + ms(306)));
+    assert_eq!(state.next_free, Some(now + secs(2) + ms(330)));
     assert_eq!(state.trust(&POLITE, now), state);
 }

@@ -747,8 +747,8 @@ fn a_caller_reserving_inside_another_s_sleep_gets_the_next_interval() {
     let mut sends = pool.sends();
     sends.sort_unstable();
     assert_eq!(sends.len(), 2, "{sends:?}");
-    assert_eq!(sends[0], ms_since_epoch(now + ms(52 + 102)));
-    assert!(sends[1] - sends[0] >= 102, "{sends:?}");
+    assert_eq!(sends[0], ms_since_epoch(now + ms(60 + 110)));
+    assert!(sends[1] - sends[0] >= 110, "{sends:?}");
 }
 
 #[test]

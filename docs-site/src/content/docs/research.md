@@ -386,7 +386,7 @@ and state directory:
 | Pool   | Spacing between request starts | In flight | State directory              |
 |--------|--------------------------------|-----------|------------------------------|
 | public | 210 ms                         | 1         | `services/crossref-public/`  |
-| polite | 102 ms                         | up to 3   | `services/crossref-polite/`  |
+| polite | 110 ms                         | up to 3   | `services/crossref-polite/`  |
 
 A call uses the polite pool when `crossref.mailto`, or its override
 `ACCELERATOR_CROSSREF_MAILTO`, holds a plausible contact address, which it
@@ -404,7 +404,7 @@ first-out queue of tickets under `services/<service>/queue/`:
   it are still running than the service has slots, a slot is free, and its
   budget still covers its service's spacing and one 30 s request: for arXiv,
   at least 33 s of its 100 s, and for Crossref's public and polite pools
-  30.21 s and 30.102 s. It then holds its slot for every request, retry and
+  30.21 s and 30.11 s. It then holds its slot for every request, retry and
   backoff it makes, including arXiv's withdrawal confirmations, and checks
   the same serving window before each attempt.
 - **`waiting`.** A call that runs out of budget, before or after admission,

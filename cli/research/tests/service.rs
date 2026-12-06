@@ -42,7 +42,7 @@ fn crossref_s_public_pool_is_spaced_from_the_previous_start_one_at_a_time() {
 fn crossref_s_polite_pool_is_spaced_from_the_previous_start_three_at_a_time() {
     let pacing = Service::Crossref(CrossrefPool::Polite).pacing();
 
-    assert_eq!(pacing.interval(), millis(102));
+    assert_eq!(pacing.interval(), millis(110));
     assert_eq!(
         pacing.spaced_from(),
         SpacedFrom::PreviousStart { slots: slots(3) }
@@ -115,5 +115,5 @@ fn admission_is_polled_every_quarter_interval_within_ten_to_a_hundred_ms() {
 
     assert_eq!(poll(Service::Arxiv), millis(100));
     assert_eq!(poll(Service::Crossref(CrossrefPool::Public)), millis(52));
-    assert_eq!(poll(Service::Crossref(CrossrefPool::Polite)), millis(25));
+    assert_eq!(poll(Service::Crossref(CrossrefPool::Polite)), millis(27));
 }
