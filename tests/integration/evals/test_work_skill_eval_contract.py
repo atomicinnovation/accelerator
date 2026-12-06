@@ -277,7 +277,7 @@ def _verdict_field_counts(tmp_path: Path) -> dict[str, set[int]]:
 
 @pytest.fixture(scope="module")
 def cli(tmp_path_factory: pytest.TempPathFactory) -> dict:
-    assert WORK.exists(), f"build {WORK} first (mise run build:cli:work:dev)"
+    assert WORK.exists(), f"build {WORK} first (mise run build:cli:dev)"
     tmp_path = tmp_path_factory.mktemp("eval-contract")
     elicited = _elicited(tmp_path)
     lines: dict[tuple[str, str], set[str]] = {}

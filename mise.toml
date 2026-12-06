@@ -229,48 +229,8 @@ description = "Build the visualiser server binary with the dev-frontend feature"
 run = "invoke build.server-dev"
 
 [tasks."build:cli:dev"]
-description = "Build the debug cli launcher (cli/target/debug/accelerator) the test suites invoke through ACCELERATOR_BIN"
-run = "invoke build.cli-dev --group launcher"
-
-[tasks."build:cli:vcs:dev"]
-description = "Build the debug accelerator-vcs sub-binary (cli/target/debug/accelerator-vcs)"
-run = "invoke build.cli-dev --group vcs"
-
-[tasks."build:cli:work:dev"]
-description = "Build the debug accelerator-work sub-binary (cli/target/debug/accelerator-work)"
-run = "invoke build.cli-dev --group work"
-
-[tasks."build:cli:corpus:dev"]
-description = "Build the debug accelerator-corpus sub-binary (cli/target/debug/accelerator-corpus)"
-run = "invoke build.cli-dev --group corpus"
-
-[tasks."build:cli:collaboration:dev"]
-description = "Build the debug accelerator-collaboration sub-binary (cli/target/debug/accelerator-collaboration)"
-run = "invoke build.cli-dev --group collaboration"
-
-[tasks."build:cli:migrate:dev"]
-description = "Build the debug accelerator-migrate sub-binary (cli/target/debug/accelerator-migrate)"
-run = "invoke build.cli-dev --group migrate"
-
-[tasks."build:cli:design:dev"]
-description = "Build the debug accelerator-design sub-binary (cli/target/debug/accelerator-design)"
-run = "invoke build.cli-dev --group design"
-
-[tasks."build:cli:linear:dev"]
-description = "Build the debug accelerator-linear sub-binary (cli/target/debug/accelerator-linear)"
-run = "invoke build.cli-dev --group linear"
-
-[tasks."build:cli:jira:dev"]
-description = "Build the debug accelerator-jira sub-binary (cli/target/debug/accelerator-jira)"
-run = "invoke build.cli-dev --group jira"
-
-[tasks."build:cli:research:dev"]
-description = "Build the debug accelerator-research sub-binary (cli/target/debug/accelerator-research)"
-run = "invoke build.cli-dev --group research"
-
-[tasks."build:cli:shortcut:dev"]
-description = "Build the debug accelerator-shortcut sub-binary (cli/target/debug/accelerator-shortcut)"
-run = "invoke build.cli-dev --group shortcut"
+description = "Build the debug cli binaries the test lanes and evals run (DEV_BUILD in tasks/shared/dev_builds.py) into cli/target/debug/"
+run = "invoke build.cli-dev"
 
 [tasks."build:server:release"]
 description = "Build the frontend, then the visualiser server binary for release (embed-dist; the frontend build overwrites any lint-stub dist/index.html)"
@@ -433,7 +393,7 @@ run = "invoke test.integration.release-guard"
 
 [tasks."test:integration:entrypoint"]
 description = "Run bin/accelerator entry-point tests (stubbed fetch, real minisign + verify shim)"
-depends = ["deps:install:python"]
+depends = ["deps:install:python", "build:cli:dev"]
 usage = '''
 flag "--filter <expression>" help="pytest -k expression selecting the tests to run, e.g. 'launcher_removed'"
 '''
@@ -441,12 +401,12 @@ run = 'invoke test.integration.entrypoint ${usage_filter+--filter="$usage_filter
 
 [tasks."test:integration:skill-invocation"]
 description = "Extract every bin/accelerator config !-site command from skills/**/SKILL.md and run it through the real bootstrap with an empty environment"
-depends = ["deps:install:python"]
+depends = ["deps:install:python", "build:cli:dev"]
 run = "invoke test.integration.skill-invocation"
 
 [tasks."test:integration:evals"]
 description = "Hold the CLI output skill evals quote to the built accelerator-work"
-depends = ["build:cli:work:dev"]
+depends = ["build:cli:dev"]
 usage = '''
 flag "--filter <expression>" help="pytest -k expression selecting the tests to run, e.g. 'quoted_block'"
 '''
@@ -454,12 +414,12 @@ run = 'invoke test.integration.evals ${usage_filter+--filter="$usage_filter"}'
 
 [tasks."test:integration:conformance"]
 description = "Run the producer-conformance guard (drives the real corpus validator through the launcher)"
-depends = ["build:cli:dev", "build:cli:corpus:dev"]
+depends = ["build:cli:dev"]
 run = "invoke test.integration.conformance"
 
 [tasks."test:integration:eval-fixtures"]
 description = "Run the ask-and-report reference corpus pre-flight: every variant validates, and every scenario reaches its declared gate and setup (debug launcher, corpus and research builds; no model)"
-depends = ["build:cli:dev", "build:cli:corpus:dev", "build:cli:research:dev"]
+depends = ["build:cli:dev"]
 usage = '''
 flag "--filter <expression>" help="pytest -k expression selecting the tests to run, e.g. 'gate'"
 '''
@@ -521,27 +481,13 @@ run = "invoke measure.test-durations"
 # test roll-up, these evals: a run needs the claude CLI, network egress and
 # model usage. See tasks/README.md#the-eval-namespace.
 [tasks."eval:citing-once"]
-description = "Run the citing-once behavioural eval: headless claude sessions composing findings and dossiers, judged against a reading of the rule (needs claude, network, model usage and the dev CLI builds; ~10 min at the default 6 sessions at once)"
-depends = [
-  "deps:install:python",
-  "build:cli:dev",
-  "build:cli:corpus:dev",
-  "build:cli:research:dev",
-  "build:cli:vcs:dev",
-  "build:cli:migrate:dev",
-]
+description = "Run the citing-once behavioural eval: headless claude sessions composing findings and dossiers, judged against a reading of the rule (needs claude, network, model usage and the build:cli:dev binaries; ~10 min at the default 6 sessions at once)"
+depends = ["deps:install:python", "build:cli:dev"]
 run = "invoke eval.citing-once"
 
 [tasks."eval:ask-and-report"]
-description = "Run the ask-and-report behavioural eval: 119 multi-turn headless claude sessions consulting a reference corpus (needs claude, network and model usage, and the dev CLI builds; ~18 min at the default 6 sessions at once)"
-depends = [
-  "deps:install:python",
-  "build:cli:dev",
-  "build:cli:corpus:dev",
-  "build:cli:research:dev",
-  "build:cli:vcs:dev",
-  "build:cli:migrate:dev",
-]
+description = "Run the ask-and-report behavioural eval: 119 multi-turn headless claude sessions consulting a reference corpus (needs claude, network and model usage, and the build:cli:dev binaries; ~18 min at the default 6 sessions at once)"
+depends = ["deps:install:python", "build:cli:dev"]
 run = "invoke eval.ask-and-report"
 
 [tasks."test:integration:pup"]
@@ -562,7 +508,7 @@ run = 'invoke test.integration.tracker-contract ${usage_filter+--filter="$usage_
 
 [tasks."test:integration:hooks"]
 description = "Run hooks integration tests"
-depends = ["build:cli:dev", "build:cli:vcs:dev", "build:cli:research:dev"]
+depends = ["build:cli:dev"]
 usage = '''
 flag "--filter <expression>" help="pytest -k expression selecting the tests to run, e.g. 'refused'"
 '''
@@ -570,7 +516,7 @@ run = 'invoke test.integration.hooks ${usage_filter+--filter="$usage_filter"}'
 
 [tasks."test:integration:research"]
 description = "Run the research guard's lexer differential against real bash and zsh (fixed-seed mutant sample), and the academic profiles' invocations through the guard"
-depends = ["build:cli:research:dev"]
+depends = ["build:cli:dev"]
 usage = '''
 flag "--filter <expression>" help="pytest -k expression selecting the tests to run, e.g. 'profile_invocation'"
 '''
@@ -581,7 +527,7 @@ run = 'invoke test.integration.research ${usage_filter+--filter="$usage_filter"}
 # than the default lane's fixed sample.
 [tasks."test:integration:research-exhaustive"]
 description = "Run the research guard's lexer differential at every splice position (opt-in: minutes)"
-depends = ["build:cli:research:dev"]
+depends = ["build:cli:dev"]
 usage = '''
 flag "--filter <expression>" help="pytest -k expression selecting the tests to run, e.g. 'smuggles'"
 '''

@@ -1160,23 +1160,23 @@ dependencies":
 
 #### Automated Verification:
 
-- [ ] The red tests named in item 1 fail before items 2–7, and every test
+- [x] The red tests named in item 1 fail before items 2–7, and every test
       passes after:
       `mise run test:unit:tasks --filter "test_dev_builds or test_mise or test_artefacts or test_eval_toolchain or test_registration_docs"`
-- [ ] The rest of the build-system unit tests pass, the release-guard model
+- [x] The rest of the build-system unit tests pass, the release-guard model
       included: `mise run test:unit:tasks`
-- [ ] Each lane that changed edges passes:
+- [x] Each lane that changed edges passes:
       `mise run test:integration:hooks`, `test:integration:conformance`,
       `test:integration:eval-fixtures`, `test:integration:evals`,
       `test:integration:research`, `test:integration:research-exhaustive`,
       `test:integration:visualiser`, `test:integration:design-automation`,
       `test:integration:entrypoint`, `test:integration:skill-invocation`
-- [ ] `mise run check` passes.
-- [ ] `mise run` exits 0.
+- [x] `mise run check` passes.
+- [x] `mise run` exits 0.
 
 #### Manual Verification:
 
-- [ ] After `mise run build:cli:dev`, note
+- [x] After `mise run build:cli:dev`, note
       `stat -f %m cli/target/debug/accelerator cli/target/debug/accelerator-verify`
       (`stat -c %Y` on Linux). Run
       `uv run pytest tests/integration/entrypoint -k relocated_root_keeps_only`,
@@ -1186,10 +1186,10 @@ dependencies":
       relink, so unchanged mtimes show that neither in-pytest build rebuilt
       anything: the launcher's command matches, and the shim's `-p` resolve
       agrees with the merged one.
-- [ ] After `mise run build:cli:dev`, every binary the evals run exists:
+- [x] After `mise run build:cli:dev`, every binary the evals run exists:
       `uv run python -c "from pathlib import Path; from tasks.eval.toolchain import Toolchain; t = Toolchain.debug(Path.cwd()); print(all(p.exists() for p in (t.launcher, t.corpus, t.research, t.vcs, t.migrate)))"`
       prints `True`.
-- [ ] `mise tasks | grep 'build:cli:.*:dev'` lists only `build:cli:dev`.
+- [x] `mise tasks | grep 'build:cli:.*:dev'` lists only `build:cli:dev`.
 
 ---
 
