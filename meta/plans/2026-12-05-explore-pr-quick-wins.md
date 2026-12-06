@@ -1248,6 +1248,24 @@ first, keeping both sides.
   `svqpqlkn`; with plan 3's later probe fix applied they report `"ok":
   true`, and on #258 `pace` holds too. `--check --about engine` on #258
   prints only `engine` remarks and the word report.
+- **Onto plan 3's phases 4–6.** Twenty commits were resolved oldest first,
+  keeping both sides. `TargetRenames` exports `pending`, `conflicts`,
+  `current` and `asGiven`; `asGiven` now reads the latest of several
+  records renamed to one target, the one `pending` copies, so a merged
+  finding's verdict is read once, timed when that record was given, while
+  `conflicts` keeps the disagreeing one (test: "a merged finding's verdicts
+  are copied once, read once as given and kept in sight where they
+  disagree"). Step 4's opening sentence carries the depth (SKILL.md still
+  360 lines), and the brief's "Before you finish" runs `--check --about`
+  and keeps plan 3's placement and `pins` checks. Since a placement warning
+  names a path, not a chapter, `--about` now also prints the remarks naming
+  a file the chapters read (`files_read_in`, `names_a_path`). The bulk
+  budget test gives its bulk passage a claim and spans. Suites (651
+  pytest, 439 node), both ruff checks and `mise run check` (with
+  `deny:check`) pass; the fixture deck and a #258 copy with `reads` build
+  with 0 warnings, and smoke reports `"ok": true` on both, with
+  `mergedFindings`, `moves`, `frames`, `filesPlan`, `regions` (fixture),
+  `pace`, `pathTimes`, `overview` and the readiness gates holding.
 
 ---
 
@@ -1423,9 +1441,9 @@ Add a bundled-files row for `scripts/pass_bundle.py`.
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes, with `SKILL.md`
+- [x] Every command under "Verification commands" passes, with `SKILL.md`
   still 360 lines.
-- [ ] On a copy of #258 with plan 3's candidates, the bundles for three
+- [x] On a copy of #258 with plan 3's candidates, the bundles for three
   passes split as #258-1 did (services and pacing; engine and DOI; contact,
   profile and proof) hold every changed production and test line of their
   files. Each pass's parts total under 400 KB.
@@ -1433,7 +1451,47 @@ Add a bundled-files row for `scripts/pass_bundle.py`.
 #### Manual verification
 
 - [ ] A part reads naturally: a reviewer can find a file, its candidates
-  and the lines around a change without the workspace.
+  and the lines around a change without the workspace. Awaits the user's
+  judgement.
+
+### Implementation notes
+
+- **Script.** `scripts/pass_bundle.py` writes `briefs/bundle-<pass>-<n>.md`
+  and `briefs/bundle-<pass>.json` (`{pass, chapters, files: [{path,
+  changed}], parts, changedLines}`, `changedLines` an integer, as
+  `build_cost.py` reads it). The pass's files are the union of its
+  chapters' read candidates, the files `files*.json` gives its chapters,
+  and `--files`, in `diff.json` order within production (and build), tests,
+  then records. `--chapters` takes commas or repeats.
+- **Domain.** `Row` and `Gap` (from `rows_of`), `Move` (a `moves` hint, so
+  removed lines fold to where they went), `Fold`, `Section` (heading, lead,
+  rows, fenced; `chunks` splits a section that outgrows a part under a
+  "(continued)" heading), `Context`. `enclosing_block` finds a block by
+  indentation; a closing `)`, `]`, `}` or `end` is kept with it; a
+  top-level change's block is the whole file.
+- **Deviation: `CONTEXT_LINES` is 30, and the gutter five wide.** With 40
+  and a six-wide gutter, the contact, profile and proof pass came to
+  412 KB. Now the three #258 passes are 143, 345 and 376 KB in 3, 6 and 6
+  parts, at most 1,790 lines and 79.5 KB a part, and every changed
+  production and test line is listed, folded as moved away (25, 295 and 8),
+  or under a region that confirms its whole file (0, 547 and 1,763).
+- **Deviation: any file a holding region spans whole folds to its claim**,
+  not only a record: a fixture or generated file whose claim covers every
+  line (`toRead` 0), or a record whatever it leaves to read. A `moved`
+  region's ranged destination still lists its lines. The #258 copy needed
+  plan 3's `generated` rule for `public-api.txt` (129 KB unfolded).
+- **Quoted headings** in the description and finding bodies are pushed two
+  levels down, so `## ` starts only the bundle's own sections. A cluster
+  is "Leader"/"Member"; a lone finding has no role.
+- **Decisions.** The register is `design.json`'s decisions whose `chapter`
+  is the pass's, plus every `d-design-…`, until plan 5 builds it.
+- **Documents.** The brief's Sources open with the bundle, and a "Turns"
+  paragraph follows them. SKILL.md step 6 opens with `pass_bundle.py`; to
+  stay at 360 lines, "Tell the user what is running" joined that sentence.
+  page.md gains a `scripts/pass_bundle.py` row.
+- **For plans 5 and 6.** A streamed build calls `bundle(root, pass_id,
+  chapters, files, part)`; `--part tests` keeps the preamble and lists only
+  tests and records.
 
 ---
 
