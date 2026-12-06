@@ -298,8 +298,8 @@ review-summary comment maps findings to commits.
 - **Follow-ups not in this PR:**
   - A headless session can lose `research-topic`'s `allowed-tools` once the
     orchestrator's turn ends while background researchers still run.
-    `research.md` documents this, and `draft-01raev`
-    (`meta/work/drafts/draft-01raev-keep-conduct-s-grants-through-a-headless-session.md`)
+    `research.md` documents this, and `PP-1010`
+    (`meta/work/PP-1010-keep-conduct-s-grants-through-a-headless-session.md`)
     is the work item for it.
   - Before the rebase, `test:unit:cli`'s cleanup of old build artefacts
     refused once inside a full `mise run`. Listing the build units forced

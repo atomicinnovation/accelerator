@@ -162,7 +162,7 @@ None.
 - 🔵 **Correctness**: freshness makes the stub/Vite race sticky
   **Location**: Phase 3 §5 / Desired End State
   A stub `index.html` beside a real manifest is skipped for ever. Order the
-  stub after `build:frontend`, or make draft-4h880w a prerequisite.
+  stub after `build:frontend`, or make PP-1011 a prerequisite.
 - 🔵 **Correctness**: entry-point test's identity check loses its power
   once dev launchers print `unknown`
   **Location**: Phase 4 Overview

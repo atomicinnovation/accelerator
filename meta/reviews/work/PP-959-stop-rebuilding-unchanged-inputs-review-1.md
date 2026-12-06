@@ -606,4 +606,4 @@ without a further review pass. The fixes made the no-recompile criteria
 check cargo's dirty reason, added positive controls and a `package.json`-only
 check, added a build-system test for the B3/B4 freshness setup, and settled
 the remaining wording. The `emptyOutDir` follow-up is captured as
-draft-4h880w, and PP-943 and PP-958 now carry matching notes.
+PP-1011, and PP-943 and PP-958 now carry matching notes.
