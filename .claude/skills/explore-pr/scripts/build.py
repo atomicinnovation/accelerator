@@ -4097,6 +4097,9 @@ NOT_PROSE = FIGURE_FIELDS | frozenset(
         "covers",
         "toRead",
         "reads",
+        "familyKind",
+        "cases",
+        "familyTable",
     )
 )
 CHAPTER_OPENING = ("title", "oneLiner", "purpose", "mechanism")

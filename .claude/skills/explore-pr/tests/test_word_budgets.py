@@ -309,3 +309,18 @@ def test_the_references_a_way_through_reads_are_not_counted(script):
     }
 
     assert build.words_in(path) == 2 + 3
+
+
+def test_a_familys_cases_and_table_are_not_counted(script):
+    build = script("build")
+    passage = {
+        "note": "Only the age differs.",
+        "familyKind": "detected",
+        "cases": [{"name": "a_stale_claim_is_retaken", "differs": []}],
+        "familyTable": {
+            "columns": ["claim(…)"],
+            "rows": [{"name": "a_stale_claim_is_retaken", "values": ["old"]}],
+        },
+    }
+
+    assert build.words_in(passage) == 4
