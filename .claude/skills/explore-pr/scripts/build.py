@@ -40,6 +40,7 @@ from typing import NamedTuple
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import symbols
+import test_families
 from wording import content_words, overlap
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
@@ -755,7 +756,9 @@ def assemble(
     owned = owners(model["chapters"], diff)
     numbered(model["chapters"], owned, layers_by_path(model["files"]))
     with_pinned_in(model["chapters"], model["design"], model["acs"])
-    with_tests_held(model["chapters"], index or symbols.index(diff))
+    faults += with_tests_described(
+        model["chapters"], diff, index or symbols.index(diff)
+    )
     evidence = Evidence(
         diff,
         commits.get("commits", []),
@@ -1818,6 +1821,45 @@ def with_tests_held(chapters: list[dict], index: dict) -> None:
                 continue
             elif held := held_in(passage, helpers):
                 passage["helpersHeld"] = held
+
+
+def family_lines(passage: dict, diff: dict) -> list[str]:
+    entry = diff.get(passage.get("file") or "")
+    return symbols.side_lines(entry, "-") if entry else []
+
+
+def with_families(chapters: list[dict], diff: dict, index: dict) -> None:
+    for chapter in chapters:
+        for passage in chapter["passages"]:
+            if passage["part"] != TESTS_PART or is_bulk(passage):
+                continue
+            lines = family_lines(passage, diff)
+            if not (family := test_families.family_of(passage, lines, index)):
+                continue
+            passage["cases"] = family.cases
+            passage["familyKind"] = family.kind
+            if family.table:
+                passage["familyTable"] = family.table
+
+
+def family_warnings(chapters: list[dict], diff: dict, index: dict) -> list[str]:
+    return [
+        problem
+        for chapter in chapters
+        for passage in chapter["passages"]
+        if not is_bulk(passage)
+        for problem in test_families.family_problems(
+            passage, family_lines(passage, diff), index
+        )
+    ]
+
+
+def with_tests_described(
+    chapters: list[dict], diff: dict, index: dict
+) -> list[str]:
+    with_tests_held(chapters, index)
+    with_families(chapters, diff, index)
+    return family_warnings(chapters, diff, index)
 
 
 def pending_chapters(manifest: dict) -> set[str]:

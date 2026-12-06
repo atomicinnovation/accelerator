@@ -695,3 +695,75 @@ def test_a_passage_of_helpers_alone_needs_no_pins(tmp_path, script):
     )
 
     assert [w for w in warnings if "pins nothing" in w] == []
+
+
+FAMILY_TESTS = [
+    "#[test]",
+    "fn a_store_journals_ada() {",
+    '    store(record("Ada"));',
+    "}",
+    "#[test]",
+    "fn a_store_journals_bob() {",
+    '    store(record("Bob"));',
+    "}",
+]
+WITH_A_FAMILY = {
+    "src/a.rs": added(*SOURCE),
+    "tests/store.rs": added(*FAMILY_TESTS),
+}
+
+
+def test_a_test_passage_that_forms_a_family_carries_cases_and_its_kind(
+    tmp_path, script
+):
+    family = dict(a_test_passage(pins=["d-port"]), end=8)
+
+    model, _ = assemble(
+        tmp_path, script, WITH_A_FAMILY, [chapter(passages=[ESSENTIAL, family])]
+    )
+
+    production, tests = model["chapters"][0]["passages"]
+    assert "cases" not in production
+    assert tests["familyKind"] == "detected"
+    assert [(c["name"], c["line"], c["differs"]) for c in tests["cases"]] == [
+        ("a_store_journals_ada", 2, []),
+        ("a_store_journals_bob", 6, [[7, 17, 22]]),
+    ]
+    assert tests["familyTable"] == {
+        "columns": ["store(record(…));"],
+        "rows": [
+            {"name": "a_store_journals_ada", "values": ['"Ada"']},
+            {"name": "a_store_journals_bob", "values": ['"Bob"']},
+        ],
+    }
+
+
+def test_a_test_passage_of_one_test_is_no_family(tmp_path, script):
+    one = dict(a_test_passage(pins=["d-port"]), end=4)
+    rest = dict(a_test_passage("c-t2", pins=["d-port"]), start=5, end=8)
+
+    model, _ = assemble(
+        tmp_path,
+        script,
+        WITH_A_FAMILY,
+        [chapter(passages=[ESSENTIAL, one, rest])],
+    )
+
+    assert [
+        "cases" in passage for passage in model["chapters"][0]["passages"]
+    ] == [False, False, False]
+
+
+def test_family_warnings_fail_the_build(tmp_path, script):
+    one = dict(a_test_passage(pins=["d-port"], family=True), end=4)
+    rest = dict(a_test_passage("c-t2", pins=["d-port"]), start=5, end=8)
+    production = dict(ESSENTIAL, family=True)
+
+    _, warnings = weighed(
+        tmp_path, script, production, one, rest, diff=WITH_A_FAMILY
+    )
+
+    assert [w for w in warnings if "family" in w] == [
+        "passage c-p1: family is only for test passages",
+        "passage c-t1: declared family holds 1 test; drop family",
+    ]

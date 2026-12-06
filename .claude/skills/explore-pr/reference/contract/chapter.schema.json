@@ -147,7 +147,10 @@
         "covers": {"readOnly": true, "description": "Emitted on bulk: what the claim confirms."},
         "toRead": {"readOnly": true, "description": "Emitted on bulk: owns less covers."},
         "testsHeld": {"readOnly": true, "description": "Emitted on a test passage: the tests declared in its span."},
-        "helpersHeld": {"readOnly": true, "description": "Emitted on a test passage that holds no test: the helpers declared in its span. Such a passage needs no pins."}
+        "helpersHeld": {"readOnly": true, "description": "Emitted on a test passage that holds no test: the helpers declared in its span. Such a passage needs no pins."},
+        "cases": {"readOnly": true, "description": "Emitted on a test passage whose tests form a family: each case, first case first, with the spans where it differs from the first."},
+        "familyTable": {"readOnly": true, "description": "Emitted with cases: a column per place the cases differ, a row per case; absent above six columns."},
+        "familyKind": {"readOnly": true, "description": "Emitted with cases: detected, or declared by family: true."}
       },
       "oneOf": [
         {"$ref": "#/$defs/essential"},

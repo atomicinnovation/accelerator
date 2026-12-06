@@ -230,6 +230,38 @@ def test_a_candidate_in_the_tests_layer_is_marked_as_a_test_candidate(
     assert tested == {"src/a.rs": False, "tests/a.rs": True}
 
 
+def test_a_test_candidate_whose_tests_form_a_family_is_marked_as_one(
+    tmp_path, script
+):
+    greetings = [
+        "#[test]",
+        "fn greets_ada() {",
+        '    assert!(greet("Ada"));',
+        "}",
+        "#[test]",
+        "fn greets_bob() {",
+        '    assert!(greet("Bob"));',
+        "}",
+    ]
+    diff = {
+        "src/a.rs": added("fn a() {}"),
+        "tests/a.rs": added(*greetings),
+        "tests/b.rs": added(*greetings[:4]),
+    }
+    root = workspace(tmp_path, diff)
+
+    marked = {
+        each["file"]: each.get("family")
+        for each in read_candidates(candidates(script, root))
+    }
+
+    assert marked == {
+        "src/a.rs": None,
+        "tests/a.rs": "detected",
+        "tests/b.rs": None,
+    }
+
+
 def test_an_isolated_removal_is_an_old_side_candidate(tmp_path, script):
     rows = ["+kept", *unchanged(9), "-gone one", "-gone two", " after"]
     root = workspace(tmp_path, {"src/a.rs": modified(*rows)})

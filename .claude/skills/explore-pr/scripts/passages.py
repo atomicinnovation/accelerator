@@ -23,6 +23,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+import symbols
+import test_families
 from build import (
     APPROVED,
     BULK,
@@ -411,6 +413,12 @@ def proposals(workspace: Workspace, gap: int, unplaced: bool) -> dict:
     }
 
 
+def family_mark(proposed: dict, entry: dict, index: dict) -> dict:
+    lines = symbols.side_lines(entry, "-")
+    found = test_families.family_of(proposed, lines, index)
+    return {"family": found.kind} if found else {}
+
+
 def read_candidates(
     workspace: Workspace, held: Owned, gap: int
 ) -> dict[str, list[dict]]:
@@ -421,11 +429,13 @@ def read_candidates(
         if isinstance(name, str)
     ]
     chapters: dict[str, list[dict]] = {name: [] for name in listed}
+    index = symbols.index(workspace.diff)
     for path, entry in workspace.diff.items():
         tested = layer_of(path, workspace.layers) == TESTS_LAYER
         chapter = chapters.setdefault(chapter_of.get(path, UNASSIGNED), [])
         chapter += [
             {**proposed, "test": tested}
+            | (family_mark(proposed, entry, index) if tested else {})
             for proposed in read_candidates_in(
                 path, entry, held.get(path, set()), gap
             )
