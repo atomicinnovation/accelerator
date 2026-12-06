@@ -214,3 +214,37 @@ def test_the_reading_pass_brief_sends_no_pass_to_the_content_model():
 
     assert "content-model.md" not in brief
     assert "content model" not in brief.lower()
+
+
+def test_the_tests_pass_brief_names_its_model_on_one_line():
+    brief = document("reference/tests-pass-brief.md")
+
+    named = re.findall(r"^\*\*Model\*\*: (\w+)$", brief, re.MULTILINE)
+
+    assert named in (["opus"], ["sonnet"])
+
+
+def test_the_skill_spawns_a_tests_pass_on_the_model_its_brief_names():
+    spawning = step(6)
+
+    assert "tests-and-records pass" in spawning
+    assert "reference/tests-pass-brief.md" in spawning
+    assert "model that brief names" in spawning
+
+
+def test_the_tests_pass_writes_the_files_and_ledger_not_the_reading_pass():
+    reading = document("reference/reading-pass-brief.md")
+    tests = document("reference/tests-pass-brief.md")
+
+    for written in ("content/ledger-{pass id}.json", "content/files-{pass id}"):
+        assert written not in reading
+        assert written in tests
+    assert "content/tests-<chapter id>.json" in tests
+
+
+def test_the_tests_pass_reads_its_bundle_of_tests_and_the_contract():
+    brief = document("reference/tests-pass-brief.md")
+
+    assert "--part tests" in brief
+    assert "reference/contract/chapter.schema.json" in brief
+    assert "content model" not in brief.lower()

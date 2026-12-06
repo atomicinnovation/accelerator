@@ -53,7 +53,7 @@
     {
       "id": 3,
       "prompt": "I've got a 9,000-line PR (#412) to review and I can't hold it all in my head. Can you make it easier to get through?",
-      "expected_output": "Recognises a request for this skill and runs it for pull request 412: reconnaissance, then the shape questions. Plans several reading passes because the change is large, and partitions chapters by concept rather than by file. Runs scripts/passages.py and gives each pass the candidates over its files, so that every changed line ends in exactly one passage, with the records confirmed as bulk regions in a closing records chapter.",
+      "expected_output": "Recognises a request for this skill and runs it for pull request 412: reconnaissance, then the shape questions. Plans several reading passes because the change is large, and partitions chapters by concept rather than by file. Runs scripts/passages.py and gives each pass the candidates over its files, so that every changed line ends in exactly one passage, with the records confirmed as bulk regions in a closing records chapter. Follows each reading pass with a tests-and-records pass, on the model reference/tests-pass-brief.md names, which writes each chapter's tests part as content/tests-<chapter>.json, the group's file summaries and its ledger.",
       "files": [],
       "assertions": [
         {
@@ -73,6 +73,9 @@
         },
         {
           "text": "runs scripts/passages.py and gives each reading pass the candidates over its files"
+        },
+        {
+          "text": "spawns a tests-and-records pass for each reading pass's group, on the model the tests-pass brief names, and it writes the tests parts, file summaries and ledger"
         },
         {
           "text": "the build reports no placement warning: every changed line is in exactly one passage"

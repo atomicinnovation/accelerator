@@ -165,8 +165,8 @@ naming the PR.
   | Depth | Recommend it for | What runs |
   |---|---|---|
   | **Quick** | Under about 800 added production lines, or a request for a quick page | No subagents: you read the change. Overview, Design and one to four chapters. No custom views or By commit; a ledger only if the change has a risky class of operation |
-  | **Standard** | Most pull requests, up to about 5,000 production lines | A design pass and two or three reading passes. The ledger, and at most one custom view |
-  | **Deep** | A larger change, one whose riskiest operations dominate it, or a line-level audit | A design pass and three to five reading passes. Every view, with the custom views agreed below |
+  | **Standard** | Most pull requests, up to about 5,000 production lines | A design pass and two or three reading passes, each followed by a tests-and-records pass. The ledger, and at most one custom view |
+  | **Deep** | A larger change, one whose riskiest operations dominate it, or a line-level audit | A design pass and three to five reading passes, each followed by a tests-and-records pass. Every view, with the custom views agreed below |
 
 - **Interactive views** (multi-select): two to four candidates drawn from
   this PR (see `{skill dir}/reference/custom-views.md`), each described by
@@ -213,7 +213,7 @@ answers most of it. For each chapter, name now the abstractions and decisions
 it should explain and the figures it should open with, from step 2, so the
 briefs ask for them by name. Every changed line goes to a passage: give each
 pass its files' candidates and regions, every prior finding to its chapter,
-and the records' lines to a closing `records` chapter you write.
+and the records' lines to a closing `records` chapter a tests pass writes.
 
 Group chapters into the number of reading passes the agreed depth allows,
 each of roughly 2,000–3,000 lines of production code. At quick depth there
@@ -224,25 +224,25 @@ to whichever pass is best placed to verify them.
 ### 6. Run the reading passes
 
 Run `{skill dir}/scripts/pass_bundle.py {workspace} --pass <id> --chapters
-<ids>` for each pass, fill `{skill dir}/reference/reading-pass-brief.md` once
-per pass and spawn them as general-purpose agents (they write files), in the
-background, and tell the user what is running. When they finish, fill
+<ids> --part production` for each pass, fill
+`{skill dir}/reference/reading-pass-brief.md` once per pass and spawn them as
+general-purpose agents (they write files), in the background, and tell the
+user what is running. When a reading pass finishes, spawn its group's
+tests-and-records pass from `{skill dir}/reference/tests-pass-brief.md`, on
+the model that brief names. When the reading passes finish, fill
 `{skill dir}/reference/design-pass-brief.md` with their chapters and final
-messages and spawn the design pass, which reads the whole change for its shape
-and writes `content/design.json`, its article. At quick depth, write
-`design.json` yourself after your own chapters, to the same contract: the
-principles hold at every depth, and so does the build. Brief every pass fully
+messages and spawn the design pass, which writes `content/design.json`, its
+article. At quick depth, write `design.json` yourself after your chapters:
+the principles and the build hold at every depth. Brief every pass fully
 once rather than correcting it afterwards.
 
 While they run, keep working:
 
-- `content/modmap.json`, optional: the dependency graph between the PR's
-  modules for the overview, when the design pass's architecture figure does
-  not already show it.
+- `content/modmap.json`, optional: the PR's module graph for the overview,
+  when the design pass's architecture figure does not already show it.
 - `content/accepted-risks.json`: from the plan or description, each linked
-  to the prior findings that re-raise it. A finding that re-raises an
-  accepted risk is a question of whether the acceptance still holds, not of
-  whether the code matches the plan; the overview says so.
+  to the prior findings that re-raise it, which ask whether the acceptance
+  still holds, not whether the code matches the plan; the overview says so.
 - The custom views whose specifications are already settled.
 
 ### 7. Build the custom views

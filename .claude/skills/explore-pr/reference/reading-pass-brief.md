@@ -47,11 +47,13 @@ already anchored on a line only it has. Then:
   invariant is enforced, a boundary is crossed or a high risk lives;
   `supporting` by default; `routine` for imports, `mod` lines and
   formatting;
-- put the tests that pin the chapter in its tests part, after its last
+- leave the lines of tests and records files to the tests-and-records
+  pass that follows you: it writes each chapter's tests part. Inline tests
+  in your production files are yours: put them after the chapter's last
   production passage, or straight after the passage that carries what
-  they pin. Every test passage names in `pins` what it holds in place
-  (a declared invariant, decision, abstraction or risk, or `ac-<n>`); a
-  family of similar tests is one passage;
+  they pin, each naming in `pins` what it holds in place (a declared
+  invariant, decision, abstraction or risk, or `ac-<n>`); a family of
+  similar tests is one passage;
 - accept or reject each region candidate in your files against the code:
   is the fixture really loaded by those tests, is the file really what its
   generator writes? Accept one as a bulk passage, `<chapter id>-b<n>`,
@@ -109,7 +111,8 @@ prior findings, the base copy), and where none gives one, ask it as a
 `question` in `observations` rather than inferring a reason.
 
 Your chapters may hold {allowance} words in all (`--check --about` counts
-them). Essential passages keep to 120 words, supporting notes to 20.
+them), of which leave a fifth to their tests parts. Essential passages keep
+to 120 words, supporting notes to 20.
 
 **Draw first, write second**. For each chapter, decide the figures before you
 write any prose, choosing from the kinds the chapter schema lists. Open every
@@ -153,16 +156,8 @@ covers, the files and symbols at its centre, the figures it should open with
 tree of `claims/` after a prune"), and any question the reviewer most needs
 answered, such as whether a claimed invariant really holds}
 
-**Also write**:
-
-- `content/ledger-{pass id}.json`: one row for every production call site in
-  your files that {ledger subject, e.g. "removes, replaces or truncates
-  something on disk"}. Use the facets {facet keys and allowed values}. Give
-  each row a `start`/`end` spanning the call and the guards a reviewer must
-  read to judge it: the page shows that range and counts it as read when the
-  row gets a verdict. An empty array is a valid answer.
-- `content/files-{pass id}.json`: one entry for each of these files:
-  {file list}.
+**Also write**, where asked (the file summaries and the ledger are the
+tests-and-records pass's): {"nothing else", or any of these:}
 {optional: `content/specs/<name>.md`, a precise, implementable specification
 for a custom view, e.g. a simulator of the decision procedure in
 `<file>`. It needs every constant with its value and source line, the input
@@ -226,14 +221,14 @@ same things.
 reusing the code's own names: {domain terms already established}. Record
 anything you could not verify as unverified rather than guessing.
 
-**Anchors**: give every passage, every ranged span of a bulk passage and every
-ledger row an `anchor`: a piece of one line copied exactly from the `head/` copy
-(the `base/` copy for a passage with `side: "old"`) that no other line of that
+**Anchors**: give every passage and every ranged span of a bulk passage an
+`anchor`: a piece of one line copied exactly from the `head/` copy (the
+`base/` copy for a passage with `side: "old"`) that no other line of that
 file contains. A candidate's anchor already is one; when you merge or split,
-keep one that stays inside the new range. A passage's anchor is on its `start`
-line; when that line is a comment, an attribute or not distinctive, anchor on a
-later line of the range and name it in `anchorLine`. A ledger row's anchor is on
-its `line`. Copy, never retype: the build compares the text.
+keep one that stays inside the new range. A passage's anchor is on its
+`start` line; when that line is a comment, an attribute or not distinctive,
+anchor on a later line of the range and name it in `anchorLine`. Copy, never
+retype: the build compares the text.
 
 **Citations**: every `where`, `pinnedBy` and `tests` entry must name a
 changed file by its full repository path, and a test by the name it is
@@ -248,13 +243,12 @@ page holds only the five lines either side of each change, so a passage
 elsewhere in it is a warning.
 
 **Before you finish**, run `python3 {skill dir}/scripts/build.py {workspace}
---check --about {your chapter ids},{your ledger rows' id prefix, e.g.
-L-tree-}` and fix every warning it prints: every changed line of your files
-must be in exactly one passage. Use only the values the schemas list for a
-field that has a list (`risk`, `level`, `verdict`, `triage`, `tone` and the
-rest): the build rejects any other. Check at least five `start`/`end` and
-ledger `line`, `start` and `end` values, and three figure `where` values,
-against the `head/` copies. Confirm that every passage and ledger row has an
+--check --about {your chapter ids}` and fix every warning it prints: every
+changed line of your production files must be in exactly one passage. Use
+only the values the schemas list for a field that has a list (`risk`,
+`level`, `verdict`, `triage`, `tone` and the rest): the build rejects any
+other. Check at least five `start`/`end` values, and three figure `where`
+values, against the `head/` copies. Confirm that every passage has an
 anchor that appears on its line, that every test passage that is not routine
 has `pins`, that every chapter you wrote has a figure and at least one
 abstraction or decision, and that every `focus` line is the line you meant in

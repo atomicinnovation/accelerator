@@ -13,6 +13,7 @@ build.
     design.json           the design: summary, architecture figures, principles, extension points
     overview.json         lede, what changes, ways through the review
     chapter-<id>.json     one guided-tour chapter each
+    tests-<id>.json       a chapter's tests part, from its tests-and-records pass
     ledger*.json          risky-operation rows (arrays, concatenated)
     files*.json           per-file summary, chapter and risk (arrays, concatenated)
     findings.json         prior review findings (scripts/parse_review.py)
@@ -198,7 +199,10 @@ invariant, decision, abstraction or risk, or `ac-<n>` for entry `n` of
 `criteria.json`. A routine test passage needs no `pins`. Test passages sit
 after the chapter's last production passage, except that one may sit
 straight after the passage that carries what it pins. A family of similar
-tests is one passage.
+tests is one passage. A tests-and-records pass writes a chapter's tests part
+as `tests-<chapter>.json`, `{ chapter, passages, tests }`, with passage ids
+`<chapter>-t<n>`; the build appends its passages to the chapter's and its
+`tests` to the chapter's.
 
 **How the tour shows it.** The tour reads each chapter as frames: a file shown whole, folded to the passages read in it, each passage's note in the margin beside its lines. An essential passage gets its full note, a supporting passage its one line and what it carries, and a routine passage its number and a control; a run of adjacent routine passages shares one note and reads with one gesture. The tests part sits under "Tests that pin it". So write a passage over the lines it explains, and let lines it does not explain be a lighter passage of their own.
 
