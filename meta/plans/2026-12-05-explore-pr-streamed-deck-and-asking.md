@@ -1676,14 +1676,72 @@ into an answer, where a note leaves it as a reminder.
 
 #### Automated Verification
 
-- [ ] `node --test .claude/skills/explore-pr/tests/*.test.js`
-- [ ] The skill's pytest suite, ruff
-- [ ] `mise run check`
+- [x] `node --test .claude/skills/explore-pr/tests/*.test.js`
+- [x] The skill's pytest suite, ruff
+- [x] `mise run check`
 
 #### Manual Verification
 
 - [ ] Profile the first deck reviewed with asking and record the Asking
-      section beside #250's baseline.
+      section beside #250's baseline. Not run: no deck has yet been
+      reviewed with asking. `asking.md`, "How we judge asking", says how.
+
+### Implementation notes
+
+- **Asks join the export as `{reviews, activity, asks}`.** "As records" in
+  Your notes now copies the questions too, each as `{id, data}` (the db
+  export shape, id `Saving.idFor(ask.id)`). The profiler still reads a bare
+  records file and `{reviews, activity}`. A copy without `asks` predates
+  asking, and its profile has no Asking section, so the #250 golden
+  profile is byte for byte unchanged. A copy with `asks: []` is a deck that
+  offered asking and got no questions: its section reports zeros, which is
+  what the three-deck measure needs to see. A viewer's copy also holds
+  `asks: []`, since viewers read no `asks`; only the owner's copy counts.
+- **Profiler options.** `--asks <file>` takes a `db_list` export
+  (`[{id, data}]`) or the browser's array and overrides the copy's `asks`.
+  `--answers <file>` overrides `content.json`'s own `answers`, which the
+  hosted `content.json` already carries; it is for answers newer than the
+  build. The JSON gains `asking: {questions,
+  questionsPerThousandLinesRead, notesWithText,
+  notesPerThousandLinesRead, answered, medianAnswerMs, kept, folded,
+  verdictsAfterAnswer, composers?}`; ratios are unrounded, the Markdown
+  gives one decimal.
+- **Definitions.** Questions count every question asked, withdrawn ones
+  included. *Kept* is an answered question kept or already folded.
+  *Verdict after the answer* is the target's latest verdict when it was
+  saved after `answeredAt`, else "none yet" (records hold only their
+  latest state). A *composer opened* is an `ask:<target>` span (so one
+  held under five seconds is not counted); it had a question when one was
+  asked on that target from its start until the next opening on the same
+  target. `composers` appears only with activity.
+- **The page.** `Asks.openComposer` notes `{route: openedHere().route,
+  item: 'ask:<target>'}` through `Activity.opened`. It first closes any open
+  peek: the peek's outside-click handler runs after the Ask handler, and
+  closing a peek reopens the item that was under it, which ended the ask
+  span at once. The smoke's activity probe found this, since it leaves a
+  peek open. An ask span ends when another item opens, so time spent on the
+  same passage after the composer closes stays with the ask until the next
+  passage leads.
+- **Smoke.** `ACTIVITY_PROBE` gains `askNoted` (opens the composer under
+  the passage it held in view; skipped when the reader cannot ask);
+  `ASK_PROBE` gains `inRecords` (the local question is in the records
+  copy).
+- **#250's notes.** The baseline `reviews.json` here holds no note text;
+  the "2 notes in 263 records" figure is from the research, so
+  `asking.md` quotes it rather than the profiler.
+- **`openedNotMarked`** skips `ask:` as it skips `peek:`.
+- **Comment audit** over the plan's commits: one docstring trimmed
+  (`ordered_chapters` restated the `Chapters` type's `pending`). Kept: the
+  other build docstrings (each says what the name and types do not), the
+  `/* storage unavailable */` empty catches and the section banner, both
+  the page's existing conventions, and the smoke header, which is the
+  probes' specification. No comment names a plan, phase or removed file.
+- **Checks.** 749 pytest and 483 node tests, both ruff checks and `mise
+  run check` pass; the #250 golden profile is unchanged. Smoke on the
+  fixture copy with answers is `"ok": true`, `askNoted` and `inRecords`
+  holding. One earlier run missed `landsOnPassage` once and passed on the
+  next run, as phase 4 saw under load. `test:unit:tasks` was not run:
+  nothing under `skills/` or `tests/unit/tasks/` changed.
 
 ---
 
