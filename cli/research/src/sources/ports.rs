@@ -1,15 +1,23 @@
-//! What the fetch engine asks of the world: the wire, the clock, the gate
-//! that paces a service, the log of contention, and where degraded but
-//! survivable conditions are reported.
+//! What the fetch engine asks of the world.
+//!
+//! The wire, the clock, the gate that paces a service, the log of
+//! contention, the decoders that read each source's answers, and where
+//! degraded but survivable conditions are reported.
 
 use std::time::Duration;
 use std::time::Instant;
 use std::time::SystemTime;
 
+use crate::sources::arxiv::Entry;
+use crate::sources::arxiv::RawVersion;
 use crate::sources::classify::Reason;
 use crate::sources::classify::Response;
+use crate::sources::crossref::CrossrefWork;
+use crate::sources::crossref::UnreadableWork;
+use crate::sources::openalex::Work;
 use crate::sources::pacing::Pacing;
 use crate::sources::queue::Ticket;
+use crate::sources::request::ArxivId;
 use crate::sources::request::UpstreamRequest;
 use crate::sources::schedule::Deadline;
 
@@ -127,4 +135,52 @@ impl Unavailable {
     pub const fn cause(self) -> Option<Cause> {
         self.cause
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DecodeFailure {
+    Undecodable,
+    /// A well-formed body in which the source reports an error of its own.
+    ErrorFeed(String),
+}
+
+pub trait OpenAlexDecoder {
+    /// # Errors
+    ///
+    /// A [`DecodeFailure`] when the body is not a page of works.
+    fn works(&self, body: &[u8]) -> Result<Vec<Work>, DecodeFailure>;
+
+    /// # Errors
+    ///
+    /// A [`DecodeFailure`] when the body is not a single work.
+    fn work(&self, body: &[u8]) -> Result<Work, DecodeFailure>;
+}
+
+pub trait ArxivDecoder {
+    /// # Errors
+    ///
+    /// A [`DecodeFailure`] when the body is not an Atom feed of entries.
+    fn entries(&self, body: &[u8]) -> Result<Vec<Entry>, DecodeFailure>;
+
+    /// # Errors
+    ///
+    /// A [`DecodeFailure`] when the body is not an `arXivRaw` record.
+    fn raw_versions(
+        &self,
+        body: &[u8],
+    ) -> Result<Vec<RawVersion>, DecodeFailure>;
+}
+
+pub trait CrossrefDecoder {
+    /// # Errors
+    ///
+    /// An [`UnreadableWork`] when the body is not a Crossref work message.
+    fn work(&self, body: &[u8]) -> Result<CrossrefWork, UnreadableWork>;
+}
+
+/// Withdrawal verdicts already confirmed, keyed by the identifier as the feed
+/// reported it, so a newer version is confirmed afresh.
+pub trait ConfirmationCache {
+    fn recall(&self, entry: &ArxivId) -> Option<bool>;
+    fn record(&self, entry: &ArxivId, withdrawn: bool);
 }

@@ -9,8 +9,8 @@ mod atom;
 
 use research::sources::arxiv::Entry;
 use research::sources::arxiv::RawVersion;
-use research::sources::fetch::ArxivDecoder;
-use research::sources::fetch::DecodeFailure;
+use research::sources::ports::ArxivDecoder;
+use research::sources::ports::DecodeFailure;
 use roxmltree::Document;
 use roxmltree::Node;
 

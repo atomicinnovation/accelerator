@@ -6,7 +6,6 @@ use std::fmt;
 use crate::sources::crossref::ContactAddress;
 use crate::sources::queue::MalformedTicket;
 use crate::sources::queue::Ticket;
-use crate::sources::service::Service;
 use crate::sources::web::page_url::PageUrl;
 use crate::sources::web::page_url::PageUrlError;
 
@@ -201,11 +200,13 @@ impl Family {
     }
 
     /// Whether a call on this family waits in a service's queue, and so
-    /// takes `--ticket`.
-    pub fn is_queued(self) -> bool {
-        Service::ALL
-            .iter()
-            .any(|service| service.ticket_family() == self)
+    /// takes `--ticket`: exactly the families some service issues tickets
+    /// for.
+    pub const fn is_queued(self) -> bool {
+        match self {
+            Self::Arxiv | Self::Doi => true,
+            Self::OpenAlex | Self::Web => false,
+        }
     }
 
     pub const fn verbs(self) -> &'static [Verb] {

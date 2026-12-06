@@ -1,7 +1,7 @@
 //! The OAI-PMH `arXivRaw` record whose version history shows a withdrawal.
 
 use research::sources::arxiv::RawVersion;
-use research::sources::fetch::DecodeFailure;
+use research::sources::ports::DecodeFailure;
 use roxmltree::Document;
 use roxmltree::Node;
 

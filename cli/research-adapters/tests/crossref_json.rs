@@ -1,7 +1,7 @@
 #![allow(clippy::expect_used, clippy::panic)]
 
 use research::sources::crossref::CrossrefWork;
-use research::sources::fetch::CrossrefDecoder as _;
+use research::sources::ports::CrossrefDecoder as _;
 use research_adapters::crossref_json::JsonCrossrefDecoder;
 
 fn fixture(name: &str) -> Vec<u8> {

@@ -1,7 +1,7 @@
 //! The Atom feed the arXiv query API answers with.
 
 use research::sources::arxiv::Entry;
-use research::sources::fetch::DecodeFailure;
+use research::sources::ports::DecodeFailure;
 use roxmltree::Document;
 use roxmltree::Node;
 

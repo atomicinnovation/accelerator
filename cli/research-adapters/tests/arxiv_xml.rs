@@ -2,8 +2,8 @@
 
 use research::sources::arxiv::Entry;
 use research::sources::arxiv::RawVersion;
-use research::sources::fetch::ArxivDecoder as _;
-use research::sources::fetch::DecodeFailure;
+use research::sources::ports::ArxivDecoder as _;
+use research::sources::ports::DecodeFailure;
 use research_adapters::arxiv_xml::XmlArxivDecoder;
 
 fn fixture(name: &str) -> Vec<u8> {

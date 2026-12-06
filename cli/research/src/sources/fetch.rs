@@ -2,9 +2,14 @@
 //! retried on the schedule within the call's deadline, then decoded and
 //! normalised into records.
 
+use crate::sources::ports::ArxivDecoder;
 use crate::sources::ports::Clock;
+use crate::sources::ports::ConfirmationCache;
 use crate::sources::ports::ContentionLog;
+use crate::sources::ports::CrossrefDecoder;
+use crate::sources::ports::DecodeFailure;
 use crate::sources::ports::Diagnostics;
+use crate::sources::ports::OpenAlexDecoder;
 use crate::sources::ports::OutOfBudget;
 use crate::sources::ports::PacingGate;
 use crate::sources::ports::Transport;
@@ -13,19 +18,15 @@ use crate::sources::ports::Unavailable;
 use crate::sources::admission::admitted;
 use crate::sources::arxiv;
 use crate::sources::arxiv::Entry;
-use crate::sources::arxiv::RawVersion;
 use crate::sources::classify;
 use crate::sources::classify::ClientRejection;
 use crate::sources::classify::FetchError;
 use crate::sources::classify::Reason;
 use crate::sources::crossref;
 use crate::sources::crossref::ContactAddress;
-use crate::sources::crossref::CrossrefWork;
 use crate::sources::crossref::DoiMetadata;
-use crate::sources::crossref::UnreadableWork;
 use crate::sources::metadata::date::PartialDate;
 use crate::sources::openalex;
-use crate::sources::openalex::Work;
 use crate::sources::queue::Binding;
 use crate::sources::queue::ServiceQueue;
 use crate::sources::queue::Ticket;
@@ -45,54 +46,6 @@ use crate::sources::serving::QueuePorts;
 use crate::sources::serving::Queued;
 use crate::sources::serving::Served;
 use crate::sources::serving::Settled;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum DecodeFailure {
-    Undecodable,
-    /// A well-formed body in which the source reports an error of its own.
-    ErrorFeed(String),
-}
-
-pub trait OpenAlexDecoder {
-    /// # Errors
-    ///
-    /// A [`DecodeFailure`] when the body is not a page of works.
-    fn works(&self, body: &[u8]) -> Result<Vec<Work>, DecodeFailure>;
-
-    /// # Errors
-    ///
-    /// A [`DecodeFailure`] when the body is not a single work.
-    fn work(&self, body: &[u8]) -> Result<Work, DecodeFailure>;
-}
-
-pub trait ArxivDecoder {
-    /// # Errors
-    ///
-    /// A [`DecodeFailure`] when the body is not an Atom feed of entries.
-    fn entries(&self, body: &[u8]) -> Result<Vec<Entry>, DecodeFailure>;
-
-    /// # Errors
-    ///
-    /// A [`DecodeFailure`] when the body is not an `arXivRaw` record.
-    fn raw_versions(
-        &self,
-        body: &[u8],
-    ) -> Result<Vec<RawVersion>, DecodeFailure>;
-}
-
-pub trait CrossrefDecoder {
-    /// # Errors
-    ///
-    /// An [`UnreadableWork`] when the body is not a Crossref work message.
-    fn work(&self, body: &[u8]) -> Result<CrossrefWork, UnreadableWork>;
-}
-
-/// Withdrawal verdicts already confirmed, keyed by the identifier as the feed
-/// reported it, so a newer version is confirmed afresh.
-pub trait ConfirmationCache {
-    fn recall(&self, entry: &ArxivId) -> Option<bool>;
-    fn record(&self, entry: &ArxivId, withdrawn: bool);
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FetchOutcome {

@@ -891,17 +891,6 @@ pub fn research::sources::fetch::ArxivAnswer::eq(&self, other: &research::source
 impl core::fmt::Debug for research::sources::fetch::ArxivAnswer
 pub fn research::sources::fetch::ArxivAnswer::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::sources::fetch::ArxivAnswer
-pub enum research::sources::fetch::DecodeFailure
-pub research::sources::fetch::DecodeFailure::ErrorFeed(alloc::string::String)
-pub research::sources::fetch::DecodeFailure::Undecodable
-impl core::clone::Clone for research::sources::fetch::DecodeFailure
-pub fn research::sources::fetch::DecodeFailure::clone(&self) -> research::sources::fetch::DecodeFailure
-impl core::cmp::Eq for research::sources::fetch::DecodeFailure
-impl core::cmp::PartialEq for research::sources::fetch::DecodeFailure
-pub fn research::sources::fetch::DecodeFailure::eq(&self, other: &research::sources::fetch::DecodeFailure) -> bool
-impl core::fmt::Debug for research::sources::fetch::DecodeFailure
-pub fn research::sources::fetch::DecodeFailure::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for research::sources::fetch::DecodeFailure
 pub enum research::sources::fetch::FetchOutcome
 pub research::sources::fetch::FetchOutcome::Failed(research::sources::classify::FetchError)
 pub research::sources::fetch::FetchOutcome::Records(alloc::vec::Vec<research::sources::record::Record>)
@@ -921,9 +910,9 @@ pub research::sources::fetch::ArxivFetch::presented: core::option::Option<&'a re
 pub research::sources::fetch::ArxivFetch::request: &'a research::sources::request::ArxivRequest
 pub struct research::sources::fetch::ArxivPorts<'a>
 pub research::sources::fetch::ArxivPorts::clock: &'a dyn research::sources::ports::Clock
-pub research::sources::fetch::ArxivPorts::confirmations: &'a dyn research::sources::fetch::ConfirmationCache
+pub research::sources::fetch::ArxivPorts::confirmations: &'a dyn research::sources::ports::ConfirmationCache
 pub research::sources::fetch::ArxivPorts::contention: &'a dyn research::sources::ports::ContentionLog
-pub research::sources::fetch::ArxivPorts::decoder: &'a dyn research::sources::fetch::ArxivDecoder
+pub research::sources::fetch::ArxivPorts::decoder: &'a dyn research::sources::ports::ArxivDecoder
 pub research::sources::fetch::ArxivPorts::gate: &'a dyn research::sources::ports::PacingGate
 pub research::sources::fetch::ArxivPorts::queue: &'a dyn research::sources::queue::ServiceQueue
 pub research::sources::fetch::ArxivPorts::transport: &'a dyn research::sources::ports::Transport
@@ -935,7 +924,7 @@ pub research::sources::fetch::DoiFetch::presented: core::option::Option<&'a rese
 pub struct research::sources::fetch::DoiPorts<'a>
 pub research::sources::fetch::DoiPorts::clock: &'a dyn research::sources::ports::Clock
 pub research::sources::fetch::DoiPorts::contention: &'a dyn research::sources::ports::ContentionLog
-pub research::sources::fetch::DoiPorts::decoder: &'a dyn research::sources::fetch::CrossrefDecoder
+pub research::sources::fetch::DoiPorts::decoder: &'a dyn research::sources::ports::CrossrefDecoder
 pub research::sources::fetch::DoiPorts::diagnostics: &'a dyn research::sources::ports::Diagnostics
 pub research::sources::fetch::DoiPorts::gate: &'a dyn research::sources::ports::PacingGate
 pub research::sources::fetch::DoiPorts::queue: &'a dyn research::sources::queue::ServiceQueue
@@ -946,20 +935,9 @@ pub research::sources::fetch::OpenAlexFetch::key: core::option::Option<&'a resea
 pub research::sources::fetch::OpenAlexFetch::request: &'a research::sources::request::OpenAlexRequest
 pub struct research::sources::fetch::OpenAlexPorts<'a>
 pub research::sources::fetch::OpenAlexPorts::clock: &'a dyn research::sources::ports::Clock
-pub research::sources::fetch::OpenAlexPorts::decoder: &'a dyn research::sources::fetch::OpenAlexDecoder
+pub research::sources::fetch::OpenAlexPorts::decoder: &'a dyn research::sources::ports::OpenAlexDecoder
 pub research::sources::fetch::OpenAlexPorts::gate: &'a dyn research::sources::ports::PacingGate
 pub research::sources::fetch::OpenAlexPorts::transport: &'a dyn research::sources::ports::Transport
-pub trait research::sources::fetch::ArxivDecoder
-pub fn research::sources::fetch::ArxivDecoder::entries(&self, body: &[u8]) -> core::result::Result<alloc::vec::Vec<research::sources::arxiv::Entry>, research::sources::fetch::DecodeFailure>
-pub fn research::sources::fetch::ArxivDecoder::raw_versions(&self, body: &[u8]) -> core::result::Result<alloc::vec::Vec<research::sources::arxiv::RawVersion>, research::sources::fetch::DecodeFailure>
-pub trait research::sources::fetch::ConfirmationCache
-pub fn research::sources::fetch::ConfirmationCache::recall(&self, entry: &research::sources::request::ArxivId) -> core::option::Option<bool>
-pub fn research::sources::fetch::ConfirmationCache::record(&self, entry: &research::sources::request::ArxivId, withdrawn: bool)
-pub trait research::sources::fetch::CrossrefDecoder
-pub fn research::sources::fetch::CrossrefDecoder::work(&self, body: &[u8]) -> core::result::Result<research::sources::crossref::CrossrefWork, research::sources::crossref::UnreadableWork>
-pub trait research::sources::fetch::OpenAlexDecoder
-pub fn research::sources::fetch::OpenAlexDecoder::work(&self, body: &[u8]) -> core::result::Result<research::sources::openalex::Work, research::sources::fetch::DecodeFailure>
-pub fn research::sources::fetch::OpenAlexDecoder::works(&self, body: &[u8]) -> core::result::Result<alloc::vec::Vec<research::sources::openalex::Work>, research::sources::fetch::DecodeFailure>
 pub fn research::sources::fetch::fetch_arxiv(fetch: &research::sources::fetch::ArxivFetch<'_>, ports: &research::sources::fetch::ArxivPorts<'_>, deadline: &research::sources::schedule::Deadline) -> research::sources::serving::Queued<research::sources::fetch::ArxivAnswer>
 pub fn research::sources::fetch::fetch_doi(fetch: &research::sources::fetch::DoiFetch<'_>, ports: &research::sources::fetch::DoiPorts<'_>, deadline: &research::sources::schedule::Deadline) -> research::sources::serving::Queued<research::sources::crossref::DoiMetadata>
 pub fn research::sources::fetch::fetch_openalex(fetch: &research::sources::fetch::OpenAlexFetch<'_>, ports: &research::sources::fetch::OpenAlexPorts<'_>, deadline: &research::sources::schedule::Deadline) -> research::sources::fetch::FetchOutcome
@@ -1187,6 +1165,17 @@ pub fn research::sources::ports::Contention::eq(&self, other: &research::sources
 impl core::fmt::Debug for research::sources::ports::Contention
 pub fn research::sources::ports::Contention::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::sources::ports::Contention
+pub enum research::sources::ports::DecodeFailure
+pub research::sources::ports::DecodeFailure::ErrorFeed(alloc::string::String)
+pub research::sources::ports::DecodeFailure::Undecodable
+impl core::clone::Clone for research::sources::ports::DecodeFailure
+pub fn research::sources::ports::DecodeFailure::clone(&self) -> research::sources::ports::DecodeFailure
+impl core::cmp::Eq for research::sources::ports::DecodeFailure
+impl core::cmp::PartialEq for research::sources::ports::DecodeFailure
+pub fn research::sources::ports::DecodeFailure::eq(&self, other: &research::sources::ports::DecodeFailure) -> bool
+impl core::fmt::Debug for research::sources::ports::DecodeFailure
+pub fn research::sources::ports::DecodeFailure::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::sources::ports::DecodeFailure
 pub struct research::sources::ports::Attempted
 pub research::sources::ports::Attempted::defer_until: core::option::Option<std::time::SystemTime>
 impl core::clone::Clone for research::sources::ports::Attempted
@@ -1234,14 +1223,25 @@ impl core::fmt::Debug for research::sources::ports::WaitTooLong
 pub fn research::sources::ports::WaitTooLong::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for research::sources::ports::WaitTooLong
 impl core::marker::StructuralPartialEq for research::sources::ports::WaitTooLong
+pub trait research::sources::ports::ArxivDecoder
+pub fn research::sources::ports::ArxivDecoder::entries(&self, body: &[u8]) -> core::result::Result<alloc::vec::Vec<research::sources::arxiv::Entry>, research::sources::ports::DecodeFailure>
+pub fn research::sources::ports::ArxivDecoder::raw_versions(&self, body: &[u8]) -> core::result::Result<alloc::vec::Vec<research::sources::arxiv::RawVersion>, research::sources::ports::DecodeFailure>
 pub trait research::sources::ports::Clock
 pub fn research::sources::ports::Clock::now(&self) -> std::time::Instant
 pub fn research::sources::ports::Clock::sleep(&self, duration: core::time::Duration)
 pub fn research::sources::ports::Clock::wall_now(&self) -> std::time::SystemTime
+pub trait research::sources::ports::ConfirmationCache
+pub fn research::sources::ports::ConfirmationCache::recall(&self, entry: &research::sources::request::ArxivId) -> core::option::Option<bool>
+pub fn research::sources::ports::ConfirmationCache::record(&self, entry: &research::sources::request::ArxivId, withdrawn: bool)
 pub trait research::sources::ports::ContentionLog
 pub fn research::sources::ports::ContentionLog::record(&self, contention: research::sources::ports::Contention)
+pub trait research::sources::ports::CrossrefDecoder
+pub fn research::sources::ports::CrossrefDecoder::work(&self, body: &[u8]) -> core::result::Result<research::sources::crossref::CrossrefWork, research::sources::crossref::UnreadableWork>
 pub trait research::sources::ports::Diagnostics
 pub fn research::sources::ports::Diagnostics::report(&self, line: &str)
+pub trait research::sources::ports::OpenAlexDecoder
+pub fn research::sources::ports::OpenAlexDecoder::work(&self, body: &[u8]) -> core::result::Result<research::sources::openalex::Work, research::sources::ports::DecodeFailure>
+pub fn research::sources::ports::OpenAlexDecoder::works(&self, body: &[u8]) -> core::result::Result<alloc::vec::Vec<research::sources::openalex::Work>, research::sources::ports::DecodeFailure>
 pub trait research::sources::ports::PacingGate
 pub fn research::sources::ports::PacingGate::pacing(&self) -> research::sources::pacing::Pacing
 pub fn research::sources::ports::PacingGate::try_serve(&self) -> core::option::Option<alloc::boxed::Box<(dyn research::sources::ports::ServingTurn + '_)>>
@@ -1570,7 +1570,7 @@ pub research::sources::request::Family::Web
 impl research::sources::request::Family
 pub const research::sources::request::Family::ALL: [Self; 4]
 pub const fn research::sources::request::Family::code(self) -> &'static str
-pub fn research::sources::request::Family::is_queued(self) -> bool
+pub const fn research::sources::request::Family::is_queued(self) -> bool
 pub fn research::sources::request::Family::parse(raw: &str) -> core::result::Result<Self, research::sources::request::RequestError>
 pub const fn research::sources::request::Family::verbs(self) -> &'static [research::sources::request::Verb]
 impl core::clone::Clone for research::sources::request::Family

@@ -6,7 +6,7 @@
 
 use research::sources::crossref::CrossrefWork;
 use research::sources::crossref::UnreadableWork;
-use research::sources::fetch::CrossrefDecoder;
+use research::sources::ports::CrossrefDecoder;
 use serde::Deserialize;
 use serde_json::Value;
 
