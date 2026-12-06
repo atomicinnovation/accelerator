@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "ledger.schema.json",
+  "title": "content/ledger-<pass id>.json",
+  "description": "One row for every production call site in your files of the operation the brief names: whatever the PR can do that is hard to undo. An empty array is a valid answer.",
+  "type": "array",
+  "items": {"$ref": "#/$defs/row"},
+  "$defs": {
+    "row": {
+      "type": "object",
+      "required": ["id", "file", "line", "anchor", "op", "subject"],
+      "properties": {
+        "id": {"type": "string", "description": "L-<area>-NN; --check --about takes the prefix."},
+        "file": {"type": "string"},
+        "line": {"type": "integer", "description": "Head line of the call."},
+        "anchor": {"type": "string", "description": "Copied from that line, held by no other line of the file."},
+        "start": {"type": "integer", "description": "With end: the call and the guards a reviewer reads to judge it; the page counts them read with the row."},
+        "end": {"type": "integer"},
+        "op": {"type": "string", "description": "A short operation name."},
+        "subject": {"type": "string", "description": "At most 15 words: what is affected."},
+        "facets": {"type": "object", "description": "The brief's facet keys, each a list of its values; any matches every filter.", "additionalProperties": {"type": "array", "items": {"type": "string"}}},
+        "context": {"type": "string", "description": "At most 20 words: locks, transactions or permissions held at the call."},
+        "guards": {"type": "array", "items": {"type": "string"}, "description": "At most 15 words each: every condition that must hold to reach the call."},
+        "concurrency": {"type": "string", "description": "At most 3 sentences: the concurrent actor and why it is safe, or not."},
+        "onFailure": {"type": "string", "description": "At most 15 words."},
+        "tests": {"type": "array", "items": {"type": "string"}, "description": "path::name."},
+        "findings": {"type": "array", "items": {"type": "string"}},
+        "concern": {
+          "type": ["object", "null"],
+          "required": ["level", "text"],
+          "properties": {
+            "level": {"enum": ["major", "minor", "question"]},
+            "text": {"type": "string"}
+          }
+        }
+      }
+    }
+  }
+}
