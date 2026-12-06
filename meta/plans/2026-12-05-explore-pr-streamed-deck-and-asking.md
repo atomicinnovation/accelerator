@@ -698,20 +698,103 @@ chapters as items, `not-met` with detail "being written".
 
 #### Automated Verification
 
-- [ ] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests`
-- [ ] `node --test .claude/skills/explore-pr/tests/*.test.js`
-- [ ] `uvx ruff format --check .claude/skills/explore-pr` and
-      `uvx ruff check .claude/skills/explore-pr`
-- [ ] Smoke against the fixture built partial and full: `"ok": true` both
+- [x] `uv run --with pytest python -m pytest -q .claude/skills/explore-pr/tests`
+- [x] `node --test .claude/skills/explore-pr/tests/*.test.js`
+- [x] `uvx ruff format --check .claude/skills/explore-pr` and
+      `uvx ruff check .claude/skills/explore-pr` (run as `uv run ruff`)
+- [x] Smoke against the fixture built partial and full: `"ok": true` both
       times, with `pending` passing on the partial build and skipped on the
       full one
-- [ ] `mise run check`
+- [x] `mise run check`
 
 #### Manual Verification
 
 - [ ] Rebuild #258 with `pending: ["doi", "contact"]` and their files
       stubbed. Its page reads as a deck in progress: the decisions can be
-      judged, and nothing looks broken.
+      judged, and nothing looks broken. Awaiting the user's judgement: a
+      #258 copy with path `reads` and `doi`, `contact` and `profile`
+      pending builds with 0 warnings and 106 notes, and its smoke is
+      `"ok": true` with `pending` and `pace` holding.
+
+### Implementation notes
+
+- **Deviation: a pending chapter is always a placeholder.** Plan 3 built a
+  pending chapter in full and made its placement and tests-part remarks
+  notes, so #258 could be rewritten one chapter at a time beside its stop
+  chapters. Now a pending chapter's file gives the page only `id`, `title`
+  and `oneLiner`, whatever it holds; it owns no lines and nothing in it is
+  checked. Placement remarks about files `files*.json` gives a pending
+  chapter are still notes. Plan 3's tests for lines a pending chapter
+  shares and for its tests part now read
+  `test_a_pending_chapters_passages_own_no_lines` and
+  `test_a_pending_chapters_tests_part_is_not_checked`, and
+  `tests_part_warnings` lost its `pending` parameter. A stop chapter listed
+  in `pending` is shown as a placeholder until it is rewritten.
+- **Interfaces.** `ordered_chapters(manifest, content, faults, pending)`
+  returns `Chapters(ready, reading_plan, pending)`; `passages.py` passes no
+  `pending`, so it still reads every chapter in full. `model["pending"]` is
+  the placeholders; `pending_ids(model)` gives their ids, and every check
+  reads pending from the model. A pending file that is not yet valid JSON
+  (a pass mid-write) is listed by its id with a note, as is one with no
+  file; pending ids `chapters` does not list come last, sorted.
+- **`--check --about <ids>` builds the chapters it names in full,** pending
+  or not (`assemble(workspace, in_full=…)`), so a pass checks its own
+  chapter before it leaves `pending`. Without this the check would see only
+  the pass's placeholder.
+- **Deviation: what counts as known reaches a pending chapter's ids.**
+  `pending_chapter_of(ident, pending)` matches the chapter id, `<chapter>-…`,
+  and either after `d-`, `a-` or `P-`; `unknown_unless_pending` turns an
+  unknown-reference remark into a note ending "chapter X is still being
+  written". It covers prose (passages and design ids), `carriedBy`,
+  `carries`, `pins`, asides, finding references and finding links,
+  readiness `refs`, and path `reads` of `chapter:`/`passage:` (the path is
+  sized without them). A collaborator with no kind is a note while anything
+  is pending. `chapter` fields on decisions, abstractions and file
+  summaries accept a pending chapter silently; a `link` to one is a note.
+  A legacy deck declares its decisions and observations in its chapters, so
+  without this #258 with three chapters pending gave 38 warnings; with it,
+  none. `passage_evidence_problems` gained `pending` for `carries` only.
+- **`finding-checks.json`** is `model["findingChecks"]`.
+  `finding_checks_in` drops a `chapter` that is not text or `decisions`
+  that are not a list of ids, with a fault. `finding_check_warnings` gives
+  `finding-checks.json: R1-1 is also re-checked in chapter disk; re-check
+  it once`, `…: names missing chapter x`, a note `…: chapter retire is
+  still being written`, `…: decisions names unknown decision d-x` and the
+  vocabulary; an unknown id is `finding-checks.json: unknown finding R9-9`.
+  Not done: a `duplicateOf` in the file is not clustered, since
+  `findings_register` reads the chapters' checks only.
+- **Contract.** `chapter.schema.json` requires `id`, `title` and
+  `oneLiner`, and `anyOf` `passages` or `$defs.pending`, a stub naming only
+  those three fields. The drift test compares it with
+  `PLACEHOLDER_FIELDS`. Checked out of tree with `jsonschema`: a stub
+  validates, a stub with another field and a chapter with neither do not,
+  and the example and fixture chapters still validate.
+- **Page.** `DeckRelease` is `pendingChapters`, `isReady`, `findingChecks`
+  (`[{ check, chapter }]`, the file's first) and `awaitingChapter`. The
+  page holds `PENDING` and `PENDING_CHAPTER`. The placeholder branch is in
+  `vTour`, not `vChapter`, which takes only a ready chapter
+  (`pendingChapterHtml`, with `decisionsAwaiting`); the tour lists
+  `pendingChapterCard`s after the ready ones. `shownAt` falls back to
+  `awaitedEvidence`, so an abstraction awaiting a chapter says so too, and
+  `test_page_shell`'s `compact ? '' : shownAt(d)` still holds. A pending
+  chapter takes no verdict, so its rail entry and its link in the chapters
+  gate carry no mark; `MARKS_PROBE` skips them. The chapters gate counts a
+  pending chapter not met: "1 chapter blocking, 2 chapters being written".
+- **Smoke.** `PENDING_PROBE` (`report.pending`) fails on the pre-phase page
+  and holds on the partial fixture (retire pending, plus a design decision
+  owned by it).
+- **The build's summary** reads "2 chapters and 1 pending".
+- **For plan 2.** `page.html` changes sit in `index()`, `renderRail`,
+  new functions just above `vTour`, `vOverview`'s lede, `shownAt` and
+  `linkToTarget`; `readiness.js` changes only the chapters gate; `boot` is
+  untouched.
+- **Checks.** 716 pytest and 444 node tests, both ruff checks and `mise
+  run check` pass. The fixture built partial (`retire` pending, plus a
+  design decision it owns) and full both smoke `"ok": true`, `pending`
+  holding and then skipped.
+- **For phase 3.** A streamed build lists every chapter in `pending` and
+  writes stubs; the orchestrator's check of a finished pass is `--check
+  --about <its chapters>`.
 
 ---
 
