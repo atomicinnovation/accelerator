@@ -3286,11 +3286,16 @@ def design_warnings(model: dict) -> list[str]:
     if not model["design"].get("summary"):
         warnings.append("design: no summary; explain the design first")
     layers = layers_by_path(model["files"])
+    given_by_register = {
+        decision.get("chapter")
+        for decision in model["design"].get("decisions", [])
+    }
     warnings += [
         f"chapter {chapter['id']}: no abstractions or decisions; "
         "say what it adds to the design"
         for chapter in model["chapters"]
         if not any(chapter.get(key) for key in DESIGN_KEYS)
+        and chapter["id"] not in given_by_register
         and not needs_no_design(chapter, layers)
     ]
     warnings += [

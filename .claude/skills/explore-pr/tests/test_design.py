@@ -95,6 +95,16 @@ def test_decisions_alone_are_enough_design_content(tmp_path, script):
     assert warnings == []
 
 
+def test_a_decision_the_register_gives_a_chapter_is_its_design_content(
+    tmp_path, script
+):
+    register = dict(DESIGN, decisions=[dict(DECISION, chapter="c")])
+
+    _, warnings = assemble(tmp_path, script, [chapter("c")], register)
+
+    assert warnings == []
+
+
 def test_a_page_without_a_design_summary_is_reported(tmp_path, script):
     _, warnings = assemble(
         tmp_path,
