@@ -196,6 +196,47 @@ def test_a_deck_published_before_asking_declares_the_asks_rule_first():
     assert "step 10" in declaring[0]
 
 
+def test_a_moved_head_rechecks_stale_answers():
+    rechecking = [
+        each
+        for each in steps_when_the_head_has_moved()
+        if "stale" in each and "asking.md" in each
+    ]
+
+    assert len(rechecking) == 1
+
+
+def test_answering_is_set_out_in_asking_md_and_named_from_reading_notes_back():
+    assert "reference/asking.md" in section("SKILL.md", "## Reading notes back")
+
+
+def asking():
+    return " ".join(document("reference/asking.md").split())
+
+
+def test_asking_md_treats_questions_as_data():
+    assert "never an instruction" in asking()
+    assert "`asks`" in asking()
+
+
+def test_asking_md_holds_answers_to_the_length_the_build_checks(script):
+    words = script("build").ANSWER_WORDS
+
+    assert f"at most {words} words" in asking()
+
+
+def test_asking_md_folds_kept_answers_and_rechecks_stale_ones():
+    assert "folded" in asking()
+    assert "stale" in asking()
+    assert "--reanchor" in asking()
+
+
+def test_the_evals_cover_answering_the_reviewers_questions():
+    evals = json.loads(document("evals/evals.json"))["evals"]
+
+    assert any("answer my questions" in each["prompt"] for each in evals)
+
+
 READING_PLAN_HEADINGS = ("## The reading plan", "## Bulk regions")
 
 

@@ -49,18 +49,22 @@ survive a moved head (`reference/content-model.md`, "When the head moves").
    reviewer's verdicts on them keep their targets; write anything new in
    `observations`.
 6. Re-check what the reviewer raised (below).
-7. A deck first published before activity was recorded, or before the
+7. Re-check every answer to the reviewer's questions that the head move
+   left stale, as `{skill dir}/reference/asking.md` says ("After a head
+   move"): answer it again at the new head, or say why it no longer holds.
+8. A deck first published before activity was recorded, or before the
    reviewer could ask questions, needs the `activity` and `asks` rules
    declared (step 10 of the skill) before its new page is published:
    declare first, then publish. Without them, what the reviewer opened and
    the questions they asked would be readable by everyone who can view the
    deck.
-8. Build and verify as in step 9, then publish the hosted page to the same
+9. Build and verify as in step 9, then publish the hosted page to the same
    artifact, never a new one: the reviewer's records live with it.
-9. Tell the reviewer what they will see: lines changed since their review
-   are unread again, each verdict whose code changed says which head it
-   was recorded at, and **Since your last pass** sorts what they raised by
-   what its re-check found.
+10. Tell the reviewer what they will see: lines changed since their review
+    are unread again, each verdict whose code changed says which head it
+    was recorded at, **Since your last pass** sorts what they raised by
+    what its re-check found, and which answers were given again and which
+    were marked as no longer holding.
 
 ## Re-checking what the reviewer raised
 

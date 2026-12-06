@@ -153,8 +153,7 @@ anything that already looks merge-relevant, and the depth you recommend.
 ### 3. Agree the shape with the user
 
 Ask in one AskUserQuestion call, recommending a default for each. Skip any
-question the arguments already answer. Make each question stand on its own,
-naming the PR.
+question the arguments answer. Make each question stand alone, naming the PR.
 
 - **Goal**: merge decision; owning the code; line-level audit.
 - **Depth**: how much reading the page is worth. Recommend one from the
@@ -325,17 +324,18 @@ node {skill dir}/scripts/smoke.js {workspace}/explore-pr-{number}.html --shots {
 
 ## Reading notes back
 
-When the user has reviewed and asks you to act on their notes, read them from
-the artifact's `reviews` collection with the ArtifactData tool, or ask for the
-Markdown from **Your notes**. Each record names its target, verdict, note,
+When the user has reviewed and asks you to act on their notes, or to answer
+their questions (`{skill dir}/reference/asking.md`), read them from the
+artifact's `reviews` or `asks` collection with the ArtifactData tool, or ask for
+the Markdown from **Your notes**. Each record names its target, verdict, note,
 label and file location (content model, "Review state"). Read the reviewer's
 freeform notes, `notes:general`, first; then the design: a decision marked
 *disagree* or *question* comes before any line-level comment to the author.
 Typical follow-ups: draft PR comments for design decisions questioned and for
-findings triaged *fix in PR* or *block*, propose an ADR or an amendment where
-a questioned decision is not recorded, start a respond-to-pr pass, or write
-follow-up work items for findings triaged *follow-up*.
-To see how the review went, run `scripts/profile_review.js` on those records.
+findings triaged *fix in PR* or *block*, propose an ADR or an amendment where a
+questioned decision is not recorded, start a respond-to-pr pass, or write
+follow-up work items for findings triaged *follow-up*. To see how the review
+went, run `scripts/profile_review.js` on those records.
 
 ## Re-running
 
