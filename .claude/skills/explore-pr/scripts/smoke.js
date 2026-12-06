@@ -1657,7 +1657,7 @@ const ASK_PROBE = `(async () => {
     const dbWritten = (writes.asks || []).some(write => write.body.target === passage && write.body.question === question);
     const neverReviews = !writes.reviews;
     const shownAtOnce = questionsUnder(passage).includes(question);
-    const answer = (api.content.answers || []).find(each => routeOf(each.target));
+    const answer = (api.content.answers || []).find(each => routeOf(each.target) && !each.folded);
     let keepSet = null;
     if (answer) {
       asks.save({ id: answer.ask, target: answer.target, label: 'Smoke', where: null, question: answer.question, askedAt: answer.answeredAt, head: '', keep: false, withdrawn: false });
