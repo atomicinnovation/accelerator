@@ -512,19 +512,56 @@ def unclaimed_tests_parts(
     ]
 
 
+PLACEHOLDER_FIELDS = ("id", "title", "oneLiner")
+
+
+def placeholder(chapter_id: str, path: Path | None) -> tuple[dict, list[str]]:
+    """Return what the page shows of a pending chapter, and any note on it."""
+    try:
+        written = json.loads(path.read_text()) if path else None
+    except json.JSONDecodeError:
+        written = None
+    if not isinstance(written, dict):
+        state = "has no file yet" if path is None else "is not readable yet"
+        note = f"chapter {chapter_id} is pending and {state}; listed by its id"
+        return {"id": chapter_id, "title": chapter_id}, [Note(note)]
+    shown = {
+        field: written[field]
+        for field in PLACEHOLDER_FIELDS
+        if isinstance(written.get(field), str)
+    }
+    return {"title": chapter_id, **shown, "id": chapter_id}, []
+
+
+class Chapters(NamedTuple):
+    ready: list[dict]
+    reading_plan: bool
+    pending: list[dict]
+
+
 def ordered_chapters(
-    manifest: dict, content: Path, faults: list[str]
-) -> tuple[list[dict], bool]:
-    """Return the chapters in reading order, and whether any wrote passages."""
+    manifest: dict,
+    content: Path,
+    faults: list[str],
+    pending: frozenset[str] = frozenset(),
+) -> Chapters:
+    """Return the chapters in reading order, holding pending ones apart."""
     available = {
         path.stem.removeprefix("chapter-"): path
         for path in sorted(content.glob("chapter-*.json"))
     }
-    order = [name for name in manifest.get("chapters", []) if name in available]
+    known = available.keys() | pending
+    order = [name for name in manifest.get("chapters", []) if name in known]
     order += [name for name in available if name not in order]
+    order += sorted(pending.difference(order))
     parts = tests_parts(content, faults)
-    chapters, reading_plan = [], False
+    chapters, placeholders, reading_plan = [], [], False
     for name in order:
+        if name in pending:
+            shown, notes = placeholder(name, available.get(name))
+            placeholders.append(shown)
+            faults += notes
+            continue
         chapter = read_content(available[name], dict, faults)
         if chapter is None:
             continue
@@ -538,7 +575,7 @@ def ordered_chapters(
         reading_plan = reading_plan or "passages" in chapter
         chapters.append(well_formed_chapter(chapter, faults))
     faults += unclaimed_tests_parts(parts, pending_chapters(manifest))
-    return chapters, reading_plan
+    return Chapters(chapters, reading_plan, placeholders)
 
 
 def concatenated(
@@ -682,8 +719,32 @@ def listed(content: Path, name: str, kind: str, faults: list[str]) -> list:
     return well_formed(kind, rows, path.name, faults) if kind else rows
 
 
+FINDING_CHECKS = "finding-checks"
+FINDING_CHECK_LINKS = (("chapter", str, "text"), ("decisions", list, "ids"))
+
+
+def finding_checks_in(content: Path, faults: list[str]) -> list[dict]:
+    """Return the design-level finding checks, dropping links they mistype."""
+    checks = listed(content, FINDING_CHECKS, "finding check", faults)
+    for check in checks:
+        for field, kind, described in FINDING_CHECK_LINKS:
+            value = check.get(field)
+            if value is None or (
+                is_text_list(value) if kind is list else isinstance(value, kind)
+            ):
+                continue
+            del check[field]
+            faults.append(
+                f"{FINDING_CHECKS}.json: {check['id']}: {field} must be "
+                f"{described}; ignored"
+            )
+    return checks
+
+
 def assemble(
-    workspace: Path, index: dict | None = None
+    workspace: Path,
+    index: dict | None = None,
+    in_full: frozenset[str] = frozenset(),
 ) -> tuple[dict, list[str]]:
     """Merge the workspace's content model; return it and its warnings."""
     faults: list[str] = []
@@ -694,7 +755,9 @@ def assemble(
     layers = list(manifest.get("layers") or DEFAULT_LAYERS)
     summaries = concatenated(content, "files*.json", "file summary", faults)
     pr = pr_details(manifest, diff)
-    chapters, reading_plan = ordered_chapters(manifest, content, faults)
+    chapters = ordered_chapters(
+        manifest, content, faults, pending_chapters(manifest) - in_full
+    )
     model = {
         "title": manifest.get("title") or f"PR {pr.get('number')} explorer",
         "pr": pr,
@@ -702,8 +765,9 @@ def assemble(
         "design": well_formed_design(
             held(content, "design", "design", faults), faults
         ),
-        "chapters": chapters,
-        "readingPlan": reading_plan,
+        "chapters": chapters.ready,
+        "pending": chapters.pending,
+        "readingPlan": chapters.reading_plan,
         "ledger": concatenated(content, "ledger*.json", "ledger row", faults),
         "ledgerMeta": manifest.get("ledger", {}),
         "files": file_entries(diff, summaries, layers),
@@ -733,12 +797,16 @@ def assemble(
         "commitRenames": commit_renames(workspace, pr.get("head", ""), commits),
         "readiness": held(content, "readiness", "readiness", faults),
         "rechecks": rechecks_in(content, faults),
+        "findingChecks": finding_checks_in(content, faults),
         "decisionLog": read_content(
             workspace / "data/decision-log.json", dict, faults
         ),
     }
     if not (content / "readiness.json").exists():
-        faults.append("no readiness assessment; write content/readiness.json")
+        remark = Note if model["pending"] else str
+        faults.append(
+            remark("no readiness assessment; write content/readiness.json")
+        )
     faults += mistyped_fields(model)
     faults += malformed_parts(model)
     registered = findings_register(
@@ -796,15 +864,14 @@ def assemble(
     model["words"] = words_of_the_deck(model, model["depth"])
     summarised = {entry["path"] for entry in summaries}
     warnings = faults + check(model, diff) + commit_warnings(commits, diff)
-    pending = pending_chapters(manifest)
-    warnings += placement_warnings(model, diff, owned, pending)
-    warnings += tests_part_warnings(model, pending)
+    warnings += placement_warnings(model, diff, owned, pending_ids(model))
+    warnings += tests_part_warnings(model)
     warnings += [
         Note(f"{path}: no summary in files*.json; shown as skim")
         for path in diff
         if path not in summarised
     ]
-    return model, warnings
+    return model, warnings + partial_deck_note(model)
 
 
 FINDING_LINKS = ("sameAs", "extends", "distinctFrom")
@@ -1882,9 +1949,36 @@ def with_tests_described(
     return family_warnings(chapters, diff, index)
 
 
-def pending_chapters(manifest: dict) -> set[str]:
+def pending_chapters(manifest: dict) -> frozenset[str]:
     pending = manifest.get("pending")
-    return set(pending) if is_text_list(pending) else set()
+    return frozenset(pending) if is_text_list(pending) else frozenset()
+
+
+def pending_ids(model: dict) -> set[str]:
+    return {chapter["id"] for chapter in model.get("pending", [])}
+
+
+PASSAGE_NUMBER = re.compile(r"[psb]\d+")
+
+
+def pending_chapter_of(passage_id: str, pending: set[str]) -> str | None:
+    return next(
+        (
+            chapter
+            for chapter in sorted(pending)
+            if passage_id.startswith(f"{chapter}-")
+            and PASSAGE_NUMBER.fullmatch(passage_id[len(chapter) + 1 :])
+        ),
+        None,
+    )
+
+
+def partial_deck_note(model: dict) -> list[str]:
+    pending = len(model["pending"])
+    if not pending:
+        return []
+    every = pending + len(model["chapters"])
+    return [Note(f"{pending} of {every} chapters pending; the deck is partial")]
 
 
 def owned_by_all(ids: tuple[str, ...]) -> str:
@@ -2013,12 +2107,12 @@ def placement_warnings(
     return warnings
 
 
-def tests_part_warnings(model: dict, pending: set[str]) -> list[str]:
+def tests_part_warnings(model: dict) -> list[str]:
     if not model["readingPlan"]:
         return []
     pinnable = pinnable_ids(model)
     return [
-        (Note if chapter["id"] in pending else str)(warning)
+        warning
         for chapter in model["chapters"]
         for warning in test_part_warnings(chapter, pinnable)
     ]
@@ -2973,6 +3067,10 @@ def finding_references(model: dict) -> list[tuple[str, str]]:
         references += [
             (f"risk {risk['id']}", r) for r in risk.get("findings", [])
         ]
+    references += [
+        (f"{FINDING_CHECKS}.json", check["id"])
+        for check in model.get("findingChecks", [])
+    ]
     return references
 
 
@@ -3251,20 +3349,44 @@ def carried_ids(model: dict) -> set[str]:
     }
 
 
+def unknown_carrier(named: str, pending: set[str]) -> str:
+    chapter = pending_chapter_of(named, pending)
+    if chapter:
+        return Note(
+            f"carriedBy names {named}, of chapter {chapter} still being written"
+        )
+    return f"carriedBy names unknown passage {named}"
+
+
 def unknown_carriers(model: dict) -> list[str]:
     passages = passage_ids(model["chapters"])
+    pending = pending_ids(model)
     return [
-        f"{where}: {kind} {item.get('id', '?')}: carriedBy names unknown "
-        f"passage {named}"
+        at(
+            f"{where}: {kind} {item.get('id', '?')}",
+            unknown_carrier(named, pending),
+        )
         for where, kind, item in evidenced_items(model)
         for named in item.get("carriedBy", [])
         if named not in passages
     ]
 
 
-def uncarried(holder: dict, carried: set[str]) -> list[str]:
+def awaits_a_pending_chapter(item: dict, pending: set[str]) -> bool:
+    return item.get("chapter") in pending or any(
+        pending_chapter_of(named, pending)
+        for named in item.get("carriedBy", [])
+    )
+
+
+def uncarried(
+    holder: dict, carried: set[str], pending: set[str] = frozenset()
+) -> list[str]:
     return [
-        f"{EVIDENCED_KINDS[key]} {item['id']}: no passage carries it; {instead}"
+        (Note if awaits_a_pending_chapter(item, pending) else str)(
+            f"{EVIDENCED_KINDS[key]} {item['id']}: no passage carries it; "
+            f"{instead}"
+        )
         for key, instead in MUST_BE_CARRIED
         for item in holder.get(key, [])
         if item.get("id") and item["id"] not in carried
@@ -3331,11 +3453,13 @@ def passage_evidence_problems(
     return problems
 
 
-def unevidenced(chapter: dict, carried: set[str]) -> list[str]:
+def unevidenced(
+    chapter: dict, carried: set[str], pending: set[str]
+) -> list[str]:
     """Return what a chapter declares that no passage was chosen to show."""
     if not chapter.get("passages") or confirmed_in_bulk(chapter):
         return []
-    problems = uncarried(chapter, carried)
+    problems = uncarried(chapter, carried, pending)
     for position, risk in enumerate(chapter.get("risks", []), 1):
         if risk.get("level") != "high":
             continue
@@ -3357,11 +3481,12 @@ def evidence_warnings(model: dict, diff: dict) -> list[str]:
     declared = declared_ids(model, EVIDENCED_KEYS)
     risks = declared_ids(model, ("risks",))
     carried = carried_ids(model)
+    pending = pending_ids(model)
     warnings: list[str] = unknown_carriers(model)
     if passage_ids(model["chapters"]):
         warnings += [
-            f"design: {problem}"
-            for problem in uncarried(model["design"], carried)
+            at("design", problem)
+            for problem in uncarried(model["design"], carried, pending)
         ]
     for chapter in model["chapters"]:
         for passage in essential_passages(chapter):
@@ -3372,8 +3497,8 @@ def evidence_warnings(model: dict, diff: dict) -> list[str]:
                 )
             ]
         warnings += [
-            f"chapter {chapter['id']}: {problem}"
-            for problem in unevidenced(chapter, carried)
+            at(f"chapter {chapter['id']}", problem)
+            for problem in unevidenced(chapter, carried, pending)
         ]
     return warnings
 
@@ -3729,16 +3854,35 @@ def unknown_design_ids(prose: str, declared: set[str]) -> list[str]:
     ]
 
 
+def unknown_passage(passage: str, pending: set[str]) -> str:
+    chapter = pending_chapter_of(passage, pending)
+    if chapter:
+        return Note(
+            f"names {passage}, of chapter {chapter} still being written"
+        )
+    return f"names unknown passage {passage}"
+
+
+def unknown_chapter(name: str, pending: set[str]) -> str:
+    if name in pending:
+        return Note(f"names chapter {name}, still being written")
+    return f"names unknown chapter {name}"
+
+
 def prose_problems(
-    prose: str, chapters: set[str], passages: set[str], declared: set[str]
+    prose: str,
+    chapters: set[str],
+    passages: set[str],
+    declared: set[str],
+    pending: set[str] = frozenset(),
 ) -> list[str]:
     unknown_passages = [
-        f"names unknown passage {passage}"
-        for passage in passages_named_in(prose, chapters)
+        unknown_passage(passage, pending)
+        for passage in passages_named_in(prose, chapters | pending)
         if passage not in passages
     ]
     unknown_chapters = [
-        f"names unknown chapter {name}"
+        unknown_chapter(name, pending)
         for name in chapters_named_in(prose)
         if name not in chapters
     ]
@@ -3749,7 +3893,7 @@ def prose_problems(
 
 
 def item_problems(
-    trail: str, item: dict, diff: dict, chapters: set[str]
+    trail: str, item: dict, diff: dict, chapters: set[str], pending: set[str]
 ) -> list[str]:
     problems = [
         (trail, location_problem(key, item[key], diff))
@@ -3761,17 +3905,23 @@ def item_problems(
         for where, test in tests_named_by(trail, item)
     ]
     named = item.get("chapter")
-    if isinstance(named, str) and named not in chapters:
+    if isinstance(named, str) and named not in chapters | pending:
         problems.append((trail, f"names missing chapter {named}"))
-    problems.append((trail, link_problem(item.get("link"), diff, chapters)))
+    problems.append(
+        (trail, link_problem(item.get("link"), diff, chapters, pending))
+    )
     return [at(where, problem) for where, problem in problems if problem]
 
 
-def link_problem(link: object, diff: dict, chapters: set[str]) -> str | None:
+def link_problem(
+    link: object, diff: dict, chapters: set[str], pending: set[str]
+) -> str | None:
     if not isinstance(link, str):
         return None
     if link.startswith(CHAPTER_LINK):
         named = link.removeprefix(CHAPTER_LINK)
+        if named in pending:
+            return Note(f"links chapter {named}, still being written")
         return None if named in chapters else f"names missing chapter {named}"
     return (
         location_problem("link", link, diff) if LOCATION.match(link) else None
@@ -3781,25 +3931,26 @@ def link_problem(link: object, diff: dict, chapters: set[str]) -> str | None:
 def reference_warnings(model: dict, diff: dict) -> list[str]:
     """Return a warning for every citation the page could not open."""
     chapters = {chapter["id"] for chapter in model["chapters"]}
+    pending = pending_ids(model)
     passages = passage_ids(model["chapters"])
     declared = declared_ids(model, DESIGN_KEYS)
     warnings = []
     for source, content in sources(model):
         for trail, value in located(content):
             if isinstance(value, dict):
-                problems = item_problems(trail, value, diff, chapters)
+                problems = item_problems(trail, value, diff, chapters, pending)
             else:
                 problems = [
                     at(trail, problem)
                     for problem in prose_problems(
-                        value, chapters, passages, declared
+                        value, chapters, passages, declared, pending
                     )
                 ]
             warnings += [at(source, problem) for problem in problems]
     warnings += [
         f"file {file['path']}: names missing chapter {file['chapter']}"
         for file in model["files"]
-        if file.get("chapter") and file["chapter"] not in chapters
+        if file.get("chapter") and file["chapter"] not in chapters | pending
     ]
     return warnings
 
@@ -3870,14 +4021,71 @@ def readiness_warnings(model: dict) -> list[str]:
     citable |= set(model.get("findingAliases", {}))
     citable |= declared_ids(model, EVIDENCED_KEYS) | passage_ids(chapters)
     citable |= {chapter["id"] for chapter in chapters}
+    pending = pending_ids(model)
     return [
-        f"readiness conditions[{position}]: refs names unknown {ref}"
+        at(f"readiness conditions[{position}]", uncitable(ref, pending))
         for position, condition in enumerate(
             model.get("readiness", {}).get("conditions", [])
         )
         for ref in condition.get("refs", [])
         if ref not in citable
     ]
+
+
+def uncitable(ref: str, pending: set[str]) -> str:
+    chapter = ref if ref in pending else pending_chapter_of(ref, pending)
+    if chapter:
+        return Note(
+            f"refs names {ref}, of chapter {chapter} still being written"
+        )
+    return f"refs names unknown {ref}"
+
+
+def rechecked_in_chapters(model: dict) -> dict[str, str]:
+    return {
+        check["id"]: chapter["id"]
+        for chapter in model["chapters"]
+        for check in chapter.get("findingChecks", [])
+    }
+
+
+def finding_check_problems(
+    check: dict, model: dict, decisions: set[str]
+) -> list[str]:
+    chapters = {chapter["id"] for chapter in model["chapters"]}
+    named = check.get("chapter")
+    problems = [
+        outside(field, check.get(field), VOCABULARY[("findingChecks", field)])
+        for field in ("verdict", "triage", "level")
+    ]
+    if named in pending_ids(model):
+        problems.append(Note(f"chapter {named} is still being written"))
+    elif named and named not in chapters:
+        problems.append(f"names missing chapter {named}")
+    problems += [
+        f"decisions names unknown decision {decision}"
+        for decision in check.get("decisions", [])
+        if decision not in decisions
+    ]
+    return [problem for problem in problems if problem]
+
+
+def finding_check_warnings(model: dict) -> list[str]:
+    checks = model.get("findingChecks", [])
+    rechecked = rechecked_in_chapters(model)
+    decisions = declared_ids(model, ("decisions",))
+    warnings = [
+        f"{FINDING_CHECKS}.json: {check['id']} is also re-checked in chapter "
+        f"{rechecked[check['id']]}; re-check it once"
+        for check in checks
+        if check["id"] in rechecked
+    ]
+    for check in checks:
+        warnings += [
+            at(f"{FINDING_CHECKS}.json: {check['id']}", problem)
+            for problem in finding_check_problems(check, model, decisions)
+        ]
+    return warnings
 
 
 NOTHING_FOUND = "not-found"
@@ -4071,6 +4279,7 @@ def check(model: dict, diff: dict) -> list[str]:
     warnings += reference_warnings(model, diff)
     warnings += vocabulary_warnings(model)
     warnings += decision_log_warnings(model, diff)
+    warnings += finding_check_warnings(model)
     passage_ids = [
         p["id"] for chapter in model["chapters"] for p in chapter["passages"]
     ]
@@ -4857,7 +5066,7 @@ def word_report(model: dict, about: list[str]) -> list[str]:
 
 
 def checked(workspace: Path, about: list[str]) -> int:
-    model, remarks = assemble(workspace)
+    model, remarks = assemble(workspace, in_full=frozenset(about))
     remarks = remarks_about(remarks, about, files_read_in(model, about))
     warnings = [remark for remark in remarks if not isinstance(remark, Note)]
     for warning in warnings:
@@ -4953,9 +5162,12 @@ def main(argv: list[str] | None = None) -> int:
         )
     )
     passages = sum(len(c["passages"]) for c in content["chapters"])
+    chapters = f"{len(content['chapters'])} chapters"
+    if content["pending"]:
+        chapters += f" and {len(content['pending'])} pending"
     print(
         f"wrote {out} ({out.stat().st_size / 1_048_576:.1f} MiB): "
-        f"{len(content['chapters'])} chapters, {passages} passages, "
+        f"{chapters}, {passages} passages, "
         f"{len(content['ledger'])} ledger rows, "
         f"{len(content['findings'])} findings, {remaining}"
     )

@@ -258,7 +258,7 @@ def test_lines_of_a_file_assigned_to_a_pending_chapter_are_noted_not_warned(
     tmp_path, script
 ):
     build = script("build")
-    diff = {"src/a.rs": added(*SOURCE), "src/b.rs": added("x")}
+    diff = {"src/a.rs": added(*SOURCE), "src/b.rs": added("x", "y")}
     files = [
         {"path": "src/a.rs", "summary": "s", "risk": "low", "chapter": "c"},
         {"path": "src/b.rs", "summary": "s", "risk": "low", "chapter": "d"},
@@ -267,7 +267,10 @@ def test_lines_of_a_file_assigned_to_a_pending_chapter_are_noted_not_warned(
     root = workspace(
         tmp_path,
         diff,
-        [chapter(passages=[passage("c-p1", 1, 2)]), chapter("d")],
+        [
+            chapter(passages=[passage("c-p1", 1, 2)]),
+            chapter("d", passages=[passage("d-p1", 1, 1, file="src/b.rs")]),
+        ],
         manifest={"pending": ["c"]},
         files=files,
     )
@@ -276,13 +279,13 @@ def test_lines_of_a_file_assigned_to_a_pending_chapter_are_noted_not_warned(
 
     remarks = placement(warnings)
     assert remarks == [
-        "placement: src/a.rs: new:3-5 in no passage",
-        "placement: src/b.rs: new:1 in no passage",
+        "placement: src/a.rs: new:1-5 in no passage",
+        "placement: src/b.rs: new:2 in no passage",
     ]
     assert [isinstance(r, build.Note) for r in remarks] == [True, False]
 
 
-def test_lines_a_pending_chapter_shares_are_noted_not_warned(tmp_path, script):
+def test_a_pending_chapters_passages_own_no_lines(tmp_path, script):
     build = script("build")
     files = [
         {"path": "src/a.rs", "summary": "s", "risk": "low", "chapter": "d"}
@@ -299,14 +302,13 @@ def test_lines_a_pending_chapter_shares_are_noted_not_warned(tmp_path, script):
         manifest={"pending": ["c"]},
         files=files,
     )
-    _, warnings = build.assemble(root)
+    model, warnings = build.assemble(root)
 
-    (shared,) = placement(warnings)
-    assert shared == "placement: src/a.rs: new:1-5 owned by both c-p1 and d-p1"
-    assert isinstance(shared, build.Note)
+    assert placement(warnings) == []
+    assert owned_by(model, "d-p1") == ["new:1-5"]
 
 
-def test_a_pending_chapters_tests_part_is_noted_not_warned(tmp_path, script):
+def test_a_pending_chapters_tests_part_is_not_checked(tmp_path, script):
     build = script("build")
     tests = passage(
         "c-p1", 1, 1, file="tests/a.rs", weight="supporting", note="n"
@@ -320,8 +322,7 @@ def test_a_pending_chapters_tests_part_is_noted_not_warned(tmp_path, script):
     )
     _, warnings = build.assemble(root)
 
-    (pins,) = [w for w in warnings if "pins nothing" in w]
-    assert isinstance(pins, build.Note)
+    assert [w for w in warnings if "pins nothing" in w] == []
 
 
 def test_a_passage_that_reaches_across_another_passages_lines_is_reported(

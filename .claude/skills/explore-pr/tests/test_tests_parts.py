@@ -222,7 +222,7 @@ def test_a_chapter_of_stops_takes_a_tests_files_passages_as_stops(
     ]
 
 
-def test_a_pending_chapter_leaves_its_tests_file_pending_too(tmp_path, script):
+def test_a_pending_chapters_tests_file_is_not_checked(tmp_path, script):
     build = script("build")
     root = workspace(
         tmp_path,
@@ -233,8 +233,9 @@ def test_a_pending_chapter_leaves_its_tests_file_pending_too(tmp_path, script):
 
     _, warnings = build.assemble(root)
 
-    (pins,) = [w for w in warnings if "pins nothing" in w]
-    assert isinstance(pins, build.Note)
+    assert not [w for w in warnings if "pins nothing" in w]
+    (waiting,) = [w for w in warnings if w.startswith("tests-engine.json")]
+    assert isinstance(waiting, build.Note)
 
 
 def test_a_tests_file_waiting_for_its_pending_chapter_is_noted(
