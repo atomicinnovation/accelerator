@@ -356,7 +356,7 @@ arXiv admits one request every three seconds, one connection at a time. A
 service serves as many calls at once as it has serving slots, each an
 exclusive file lock, `serving-<i>.lock`; arXiv has one, `serving-0.lock`. A
 call's turn holds its slot from its first request to its last. Its pacing
-state, in `pacing`, is read and written only under the short-lived
+state, in `pacing-v1`, is read and written only under the short-lived
 `pacing.lock`, which no call holds while it waits. A call that cannot take
 `pacing.lock` before its budget runs out stops with `waiting`, so a stuck
 holder delays callers but never blocks them past their deadline.
@@ -455,6 +455,9 @@ Its `contention.log` records one line per call that ended in
   call also takes that version's `arxiv.lock`, so the two versions keep one
   arXiv connection at a time. Their pacing state is separate, so expect
   occasional throttling until older sessions end.
+- A later release that stores pacing state in another shape keeps it in its
+  own `pacing-v<N>` file, so releases running side by side never overwrite
+  each other's state, but pace separately.
 - Once no earlier version runs in the project, `arxiv-pacing`,
   `arxiv-queue/`, `arxiv-requests.log` and `arxiv-contention.log` under
   `<paths.tmp>/research/` can be deleted. `arxiv.lock` stays: every arXiv

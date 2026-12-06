@@ -137,7 +137,7 @@ impl StateFile {
     const fn name(self) -> &'static str {
         match self {
             Self::ServingLock => "serving-0.lock",
-            Self::Pacing => "pacing",
+            Self::Pacing => "pacing-v1",
             Self::RequestLog => "requests.log",
             Self::ContentionLog => "contention.log",
             Self::Queue => "queue",

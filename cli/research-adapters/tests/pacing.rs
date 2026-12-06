@@ -858,6 +858,22 @@ fn now_is_read_only_once_the_pacing_lock_is_held() {
 }
 
 #[test]
+fn another_schema_version_s_pacing_file_is_neither_read_nor_written() {
+    let pool = Pool::of(PUBLIC);
+    let next_version =
+        pool.state(StateFile::Pacing).with_file_name("pacing-v2");
+    let theirs = "{\"schema_version\":2,\"last_sent_ms\":1800000000000}";
+    pool.scratch.write(next_version.clone(), theirs);
+
+    pool.pass(&pool.deadline(secs(100), secs(30)))
+        .expect("admitted");
+
+    assert!(pool.clock.slept().is_empty());
+    assert_eq!(pool.scratch.read(next_version).as_deref(), Some(theirs));
+    assert!(pool.stored("last_sent_ms").is_some());
+}
+
+#[test]
 fn a_pacing_file_of_another_shape_counts_as_no_previous_request() {
     for (shape, contents) in [
         (

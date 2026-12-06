@@ -122,7 +122,7 @@ impl StateFile {
             Self::ServingLock => Self::ServingSlot(0).name(),
             Self::ServingSlot(slot) => format!("serving-{slot}.lock"),
             Self::PacingLock => "pacing.lock".to_owned(),
-            Self::Pacing => "pacing".to_owned(),
+            Self::Pacing => "pacing-v1".to_owned(),
             Self::RequestLog => "requests.log".to_owned(),
             Self::ContentionLog => "contention.log".to_owned(),
             Self::Queue => "queue".to_owned(),

@@ -63,7 +63,9 @@ const PACING_LOCK: &str = "pacing.lock";
 /// `pacing.lock` is held only for a read-compute-write, so a caller polls
 /// for it this often rather than blocking past its deadline.
 const PACING_LOCK_RETRY: Duration = Duration::from_millis(1);
-const STATE: &str = "pacing";
+/// Named for its schema, so releases that store another shape keep their own
+/// file rather than overwriting each other's.
+const STATE: &str = "pacing-v1";
 const REQUEST_LOG: &str = "requests.log";
 const SCHEMA_VERSION: u32 = 1;
 
