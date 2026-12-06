@@ -207,3 +207,10 @@ def test_the_reading_pass_brief_points_at_the_contract_not_the_content_model():
     assert "reference/contract/chapter.schema.json" in contract
     assert "chapter.example.json" in contract
     assert "examples/chapter-version-claims.json" not in contract
+
+
+def test_the_reading_pass_brief_sends_no_pass_to_the_content_model():
+    brief = document("reference/reading-pass-brief.md")
+
+    assert "content-model.md" not in brief
+    assert "content model" not in brief.lower()

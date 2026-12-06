@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "chapter.schema.json",
   "title": "content/chapter-<id>.json",
-  "description": "One guided-tour chapter. Hold to six rules. Design before lines: name the abstractions and decisions the chapter adds first, and choose passages as evidence for them, not to walk every hunk. Say what the code cannot: the reviewer sees each passage's lines, so delete any sentence they could have written from those lines (the deletion test). Every why comes from a source (the decision log, the description, commits, ADRs, the plan, prior findings, the base copy); one none gives is a question in observations, never a reason you inferred. Draw first: open with a figure, give a structural passage one, and write only what the figures cannot say. One term per concept, the code's own name, defined in domain. Anchors are copied from the code, never retyped. Prose is inline Markdown in British English, with backticks on every identifier and path; name a passage by its id and a chapter as chapter `<id>`. Run build.py --check --about after writing; a section of content-model.md a description names is the full rule.",
+  "description": "One guided-tour chapter. Hold to six rules. Design before lines: name the abstractions and decisions the chapter adds first, and choose passages as evidence for them, not to walk every hunk. Say what the code cannot: the reviewer sees each passage's lines, so delete any sentence they could have written from those lines (the deletion test). Every why comes from a source (the decision log, the description, commits, ADRs, the plan, prior findings, the base copy); one none gives is a question in observations, never a reason you inferred. Draw first: open with a figure, give a structural passage one, and write only what the figures cannot say. One term per concept, the code's own name, defined in domain. Anchors are copied from the code, never retyped. Prose is inline Markdown in British English, for a senior engineer deciding whether to merge: no headings, no emoji, backticks on every identifier, path and literal and around anything in angle brackets, which otherwise vanishes. Lead with the point, quantify, and name specifics (`store.rs:212`, not the relevant code). Name a passage by its id and a chapter as chapter `<id>`, never by number or title. State only what you verified; mark the rest unverified. Run build.py --check --about after writing.",
   "type": "object",
   "required": ["id", "title", "oneLiner", "passages"],
   "properties": {
@@ -18,7 +18,7 @@
     "domain": {"type": "array", "items": {"type": "object", "required": ["term", "meaning"], "properties": {"term": {"type": "string"}, "meaning": {"type": "string", "description": "At most 25 words, standing on its own."}, "code": {"type": "string", "description": "The identifier that names it."}}}},
     "invariants": {"type": "array", "items": {"$ref": "#/$defs/invariant"}},
     "risks": {"type": "array", "items": {"$ref": "#/$defs/risk"}},
-    "passages": {"type": "array", "items": {"$ref": "#/$defs/passage"}, "description": "The reading plan, in reading order: every changed line of the chapter's files in exactly one passage, production first, then the tests part. Start from data/passage-candidates.json; merge and split at the code's own boundaries. While explore.json's pending lists the chapter, its placement warnings are notes. See \"The reading plan\"."},
+    "passages": {"type": "array", "items": {"$ref": "#/$defs/passage"}, "description": "The reading plan, in reading order: every changed line of the chapter's files in exactly one passage, production first, then the tests part. Start from data/passage-candidates.json; merge and split at the code's own boundaries. While explore.json's pending lists the chapter, its placement warnings are notes."},
     "tests": {"type": "array", "items": {"type": "object", "properties": {"file": {"type": "string"}, "name": {"type": "string"}, "line": {"type": "integer"}, "proves": {"type": "string", "description": "At most 20 words."}}}},
     "findingChecks": {"type": "array", "items": {"$ref": "#/$defs/findingCheck"}, "description": "One for every prior finding in the chapter's area."},
     "observations": {"type": "array", "items": {"$ref": "#/$defs/observation"}},
@@ -34,7 +34,7 @@
         "id": {"type": "string", "description": "Unique across the page: <chapter>-f<n>."},
         "kind": {
           "enum": ["class-diagram", "object-diagram", "domain-model", "context-map", "component-diagram", "package-diagram", "deployment-diagram", "c4-diagram", "entity-relationship-diagram", "dependency-graph", "data-flow-diagram", "sequence-diagram", "state-machine", "activity-diagram", "flowchart", "decision-tree", "byte-field-diagram", "railroad-diagram", "block-diagram", "tree", "matrix", "timeline", "compare", "svg"],
-          "description": "Choose by ../draw-diagram/reference/choosing.md, and write the rest of the figure as ../draw-<kind>/reference/notation.md says, with a link (path:line or chapter:<id>) on every element that has a home in the code and labels as plain text. compare holds a before and an after figure; svg holds inline svg."
+          "description": "Choose by ../draw-diagram/reference/choosing.md, and write the rest of the figure as ../draw-<kind>/reference/notation.md says, with a link (path:line or chapter:<id>) on every element that has a home in the code and labels as plain text. compare holds a before and an after figure; svg holds inline svg drawn with currentColor and var(--ink), var(--accent), var(--bad) or var(--ok), so it works in both themes."
         },
         "title": {"type": "string", "description": "At most 8 words: the point, not the topic."},
         "caption": {"type": "string", "description": "1-2 sentences: what to notice."},
@@ -61,7 +61,7 @@
       "properties": {
         "name": {"type": "string"},
         "kind": {"type": "string", "description": "Needed when it is not an abstraction."},
-        "relation": {"enum": ["implements", "extends", "owns", "holds", "uses"], "description": "uses when left out."}
+        "relation": {"enum": ["implements", "extends", "owns", "holds", "uses"], "description": "implements: an adapter its port, a type its trait; extends: a more specific kind; owns: a part that does not outlive it; holds: kept, with a life of its own; uses: calls or depends on, and the default."}
       }
     },
     "decision": {
@@ -78,8 +78,8 @@
         "assessment": {"enum": ["sound", "questionable", "unsound"]},
         "note": {"type": "string", "description": "Your view, at most 2 sentences."},
         "carriedBy": {"$ref": "#/$defs/ids"},
-        "logged": {"type": "string", "description": "The decision-log entry it adopts; take its alternatives, rationale and consequences from the entry, never contradicting it, and never raise a question about a logged reason. See \"The decision log\"."},
-        "logCheck": {"enum": ["holds", "drifted", "not-enforced", "not-found"], "description": "With logged: what the code shows at the entry's anchors."},
+        "logged": {"type": "string", "description": "The decision-log entry it adopts; take its alternatives, rationale and consequences from the entry, never contradicting it, and never raise a question about a logged reason. Every active entry is adopted by exactly one decision; a superseded one by none."},
+        "logCheck": {"enum": ["holds", "drifted", "not-enforced", "not-found"], "description": "With logged: what the code shows at the entry's anchors. drifted: it does something else there; not-enforced: the anchor is there but nothing enforces the choice; not-found: an anchor is not in its file at head."},
         "logNote": {"type": "string", "description": "At most 2 sentences: what the code shows, unless it holds."}
       }
     },
@@ -117,7 +117,7 @@
         "side": {"enum": ["new", "old"], "description": "old for deleted code, in base line numbers; new when left out."},
         "start": {"type": "integer"},
         "end": {"type": "integer"},
-        "anchor": {"type": "string", "description": "A piece of the start line (or anchorLine), copied exactly, that no other line of the file holds. See \"Anchors\"."},
+        "anchor": {"type": "string", "description": "A piece of the start line (or anchorLine), copied exactly, that no other line of the file holds; spacing is ignored. anchorLine when the start line is a comment, an attribute or not distinctive."},
         "anchorLine": {"type": "integer"},
         "title": {"type": "string", "description": "At most 8 words."},
         "carries": {"$ref": "#/$defs/ids", "description": "Ids of the decisions, abstractions, invariants and risks the code is evidence for, declared in this chapter or carried from design.json's register. Never restate what it carries: the page links it."},
@@ -167,7 +167,7 @@
       "x-maxWords": 0
     },
     "bulk": {
-      "description": "Confirms lines on a claim the build checks, in place of file and lines; what the claim does not cover is left to read. See \"Bulk regions\".",
+      "description": "Confirms lines on a claim the build checks, in place of file and lines; what the claim does not cover is left to read. A ranged span needs an anchor; two claims over one file are two bulk passages.",
       "properties": {"weight": {"const": "bulk"}},
       "required": ["weight", "id", "title", "note", "claim", "spans"],
       "not": {"required": ["file"]},

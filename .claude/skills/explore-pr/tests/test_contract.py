@@ -407,3 +407,11 @@ def test_what_a_pass_reads_is_a_third_of_what_it_read():
     read_now = sum(path.stat().st_size for path in CONTRACT.iterdir())
 
     assert read_now <= read_before / 3
+
+
+def test_the_contract_stands_on_its_own():
+    for path in CONTRACT.iterdir():
+        text = path.read_text()
+
+        assert "content-model" not in text, path.name
+        assert 'See \\"' not in text, path.name

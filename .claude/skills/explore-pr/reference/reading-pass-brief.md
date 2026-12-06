@@ -18,25 +18,23 @@ edit the repository and never run a command that changes it.
 
 **Contract**: `{skill dir}/reference/contract/chapter.schema.json`, with
 `files.schema.json` and `ledger.schema.json` beside it, and
-`chapter.example.json` for the standard expected. Read them first; every
-file you write must follow them. Read a section of
-`{skill dir}/reference/content-model.md` only when a description names it.
+`chapter.example.json` for the standard expected. Read them first; every file
+you write must follow them: their descriptions hold the rules, and this brief
+what is particular to your pass.
 
-**Read for the design first** (content model, "Design before lines"). Before you
-read line by line, work out each chapter's design: which abstractions it
-introduces or reshapes, what each is responsible for, what it depends on, which
-way the dependencies run, and which decisions it embodies, each with the
-alternative it was chosen over, why, and what it costs. Compare it with how the
-rest of the codebase does the same kind of thing. Record these as the chapter's
-`abstractions` and `decisions`, and say how each abstraction is related to each
-collaborator (`implements`, `extends`, `owns`, `holds` or `uses`): the page
-draws them as a class diagram. The reading plan then lays the chapter's lines
-out as evidence for that design.
+**Read for the design first**. Before you read line by line, work out each
+chapter's design: which abstractions it introduces or reshapes, what each is
+responsible for, what it depends on, which way the dependencies run, and which
+decisions it embodies, each with the alternative it was chosen over, why, and
+what it costs. Compare it with how the rest of the codebase does the same kind
+of thing. Record these as the chapter's `abstractions` and `decisions`, and say
+how each abstraction is related to each collaborator (`implements`, `extends`,
+`owns`, `holds` or `uses`): the page draws them as a class diagram. The reading
+plan then lays the chapter's lines out as evidence for that design.
 
-**Write the reading plan for your chapters** (content model, "The reading
-plan"). Every changed line of your files goes in exactly one passage of the
-chapter's `passages` list, in the order the reviewer should read them. Start
-from the read candidates over your files in
+**Write the reading plan for your chapters**. Every changed line of your files
+goes in exactly one passage of the chapter's `passages` list, in the order the
+reviewer should read them. Start from the read candidates over your files in
 `{workspace}/data/passage-candidates.json`, listed under `""` until a
 `files*.json` assigns their file to a chapter: each is a span of changed lines
 already anchored on a line only it has. Then:
@@ -60,14 +58,24 @@ already anchored on a line only it has. Then:
   with its `claim` and its `spans`, never a `file`; reject one by placing
   its lines in read passages.
 
+A passage owns the changed lines in its range on its side: added head lines,
+and on the head side every removed line that sits before one of them (a
+removed line sits before the head line after it), so a passage over a
+rewritten block owns both halves. A `side: "old"` passage owns the removed
+lines in its base range first. Unchanged lines inside a range are context,
+and a passage may sit on them when a change needs them. The tour draws a
+passage as one unbroken stretch, so split a wide old-side range around the
+head-side passages within it. Name every changed file in a passage, even one
+with no changed lines. Essential passages read best at 10–60 lines.
+
 **Region candidates in your files**: {each region candidate whose spans are
 in this pass's files, with its claim, spans and problems; "none" when there
 is none}.
 
-**Write what the code cannot say** (content model, "What a passage says"). The
-reviewer sees a passage's lines beside your text, so never tell them what those
-lines do. Write the chapter's decisions, invariants and risks first, then for
-each essential passage, with the id `<chapter id>-p<n>`:
+**Write what the code cannot say**. The reviewer sees a passage's lines beside
+your text, so never tell them what those lines do. Write the chapter's
+decisions, invariants and risks first, then for each essential passage, with the
+id `<chapter id>-p<n>`:
 
 - `carries`: the ids of the decisions, abstractions, invariants and risks it
   is evidence for. Every decision, every abstraction and every high risk
@@ -95,21 +103,19 @@ A supporting passage says one line, its `note`, and names in `carries` what
 it is evidence for, if anything; a routine passage says nothing. Apply the
 deletion test to every sentence, a `note` included: could the reviewer have
 written it from the lines shown? Then delete it. When the PR has a decision log,
-verify its entries rather than reconstruct their reasons (content model,
-"The decision log"). Take every other why from a source (the PR description,
-commit messages, ADRs, the plan, prior findings, the base copy), and where
-none gives one, ask it as a `question` in `observations` rather than
-inferring a reason.
+verify its entries rather than reconstruct their reasons. Take every other
+why from a source (the PR description, commit messages, ADRs, the plan,
+prior findings, the base copy), and where none gives one, ask it as a
+`question` in `observations` rather than inferring a reason.
 
 Your chapters may hold {allowance} words in all (`--check --about` counts
 them). Essential passages keep to 120 words, supporting notes to 20.
 
-**Draw first, write second** (content model, "Pictures first"). For each
-chapter, decide the figures before you write any prose, choosing from the kinds
-the chapter schema lists. Open every chapter with at least one figure, and
-usually two or three. Give a passage a figure whenever its point is structural.
-Then write only what the figures cannot say: why the design is this way, what
-could go wrong, and what to check.
+**Draw first, write second**. For each chapter, decide the figures before you
+write any prose, choosing from the kinds the chapter schema lists. Open every
+chapter with at least one figure, and usually two or three. Give a passage a
+figure whenever its point is structural. Then write only what the figures cannot
+say: why the design is this way, what could go wrong, and what to check.
 
 **Sources** (read-only):
 
@@ -193,37 +199,41 @@ When two prior findings in your area say the same thing and are not listed
 together, give the later one a finding check with only `id` and
 `duplicateOf`.
 
-**Figures**: follow the content model's Figures section, including what makes a
-figure worth its space. Choose each figure by the question it answers, from the
-guide at `{skill dir}/../draw-diagram/reference/choosing.md`: it sets each kind
-against its neighbours and says which views go together. The content model's
-"Choosing a figure" adds the two kinds only this page draws.
+**Figures**: choose each figure by the question it answers, from the guide
+at `{skill dir}/../draw-diagram/reference/choosing.md`: it sets each kind
+against its neighbours and says which views go together. Two kinds are
+this page's own: `compare`, the same part before and after, and `svg`.
 
-Each is described in the content model's "Diagrams the kit draws" and in its
-notation's reference at `{skill dir}/../draw-<kind>/reference/notation.md`
-(for a `class-diagram`, `draw-class-diagram`, and so on). Put a `link` on
-every element and relationship that has a home in the code. Write a
-label as plain text: a diagram shows no code spans, so leave backticks
-out.
+Write each kit figure as its notation's reference says, at
+`{skill dir}/../draw-<kind>/reference/notation.md` (for a `class-diagram`,
+`draw-class-diagram`, and so on). Put a `link` on every element and
+relationship that has a home in the code: `path:line`, or `chapter:<id>`.
+Write a label as plain text: a diagram shows no code spans, so leave
+backticks out. One idea per figure, stated in its title; the code's own
+names and real values; small enough to read at a glance (about 12 nodes, 8
+participants, 20 messages, 6 columns); a `status` or `tone` on what the PR
+adds, changes, removes or puts at risk; a caption that says what to notice.
+Anything the kit remarks on under a figure is either a mistake in it or a
+finding about the code: settle which, and raise it in `observations` if it
+is true.
 
 Give every abstraction and decision an id that starts with your chapter's
 id (`a-claims-fresh-versions`, `d-claims-heartbeat`): ids are unique
 across the page, and the design pass and other chapters name some of the
 same things.
 
-**Writing**: follow the content model's writing rules. One term per concept,
+**Writing**: follow the chapter schema's rules for prose. One term per concept,
 reusing the code's own names: {domain terms already established}. Record
 anything you could not verify as unverified rather than guessing.
 
 **Anchors**: give every passage, every ranged span of a bulk passage and every
-ledger row an `anchor`, following the content model's Anchors section: a piece
-of one line copied exactly from the `head/` copy (the `base/` copy for a passage
-with `side: "old"`) that no other line of that file contains. A candidate's
-anchor already is one; when you merge or split, keep one that stays inside the
-new range. A passage's anchor is on its `start` line; when that line is a
-comment, an attribute or not distinctive, anchor on a later line of the range
-and name it in `anchorLine`. A ledger row's anchor is on its `line`. Copy, never
-retype: the build compares the text.
+ledger row an `anchor`: a piece of one line copied exactly from the `head/` copy
+(the `base/` copy for a passage with `side: "old"`) that no other line of that
+file contains. A candidate's anchor already is one; when you merge or split,
+keep one that stays inside the new range. A passage's anchor is on its `start`
+line; when that line is a comment, an attribute or not distinctive, anchor on a
+later line of the range and name it in `anchorLine`. A ledger row's anchor is on
+its `line`. Copy, never retype: the build compares the text.
 
 **Citations**: every `where`, `pinnedBy` and `tests` entry must name a
 changed file by its full repository path, and a test by the name it is
@@ -231,7 +241,11 @@ declared with. Refer to another passage by its id in backticks and to
 another chapter as chapter `<id>`: the page turns both into links, and the
 build reports any that do not resolve. Passages other passes write are
 named `<chapter id>-p<n>` (or `<chapter id>-s<n>`, as stops were); name one
-only if you were told it exists, and otherwise name its chapter.
+only if you were told it exists, and otherwise name its chapter. A citation
+into a file the PR does not change cannot be checked and is noted as
+unverified. Of a lockfile, a generated file or one over 20,000 lines the
+page holds only the five lines either side of each change, so a passage
+elsewhere in it is a warning.
 
 **Before you finish**, run `python3 {skill dir}/scripts/build.py {workspace}
 --check --about {your chapter ids},{your ledger rows' id prefix, e.g.

@@ -61,8 +61,8 @@ resolve every placeholder first: subagents cannot see these definitions.
 
 ## Two principles
 
-Both are set out in `{skill dir}/reference/content-model.md`, which every
-pass reads first, and both are enforced by the build.
+Both are set out in `{skill dir}/reference/content-model.md` (reading passes
+take them from `reference/contract/`), and both are enforced by the build.
 
 - **Design before lines.** The reviewer approves, maintains and extends a
   design, so the page explains the design and uses lines as its evidence.
