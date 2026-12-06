@@ -21,6 +21,8 @@ SHAPES_OUTSIDE_THE_CONTRACT = {
     "figure block",
     "code block",
     "aside block",
+    "answer",
+    "cite",
 }
 SHAPES_IN_THE_CONTRACT = {
     "passage": ("chapter", ("passage",)),

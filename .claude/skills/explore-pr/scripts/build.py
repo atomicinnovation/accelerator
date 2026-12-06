@@ -89,6 +89,7 @@ TEST_PINS_MODEL = ASSETS / "test-pins.js"
 TEST_FAMILIES_MODEL = ASSETS / "test-families.js"
 DECK_RELEASE_MODEL = ASSETS / "deck-release.js"
 PLACE_MEMORY_MODEL = ASSETS / "place-memory.js"
+ASKING_MODEL = ASSETS / "asking.js"
 TITLE_PLACEHOLDER = "__EXPLORE_PR_TITLE__"
 LIBRARIES = {
     "marked": (
@@ -191,6 +192,14 @@ REQUIRED = {
     "figure block": {"figure": dict},
     "code block": {"file": str, "start": int, "end": int, "anchor": str},
     "aside block": {"refs": list},
+    "answer": {
+        "ask": str,
+        "target": str,
+        "question": str,
+        "answer": str,
+        "head": str,
+    },
+    "cite": {"where": str, "anchor": str},
 }
 PASSAGE_PARTS = (("checks", "check"), ("focus", "focus"))
 OPTIONAL = {
@@ -198,6 +207,13 @@ OPTIONAL = {
     "span": {"start": int, "end": int, "anchorLine": int},
     "ledger row": {"start": int, "end": int},
     "code block": {"anchorLine": int},
+    "answer": {
+        "cites": list,
+        "answeredAt": str,
+        "folded": str,
+        "outdated": str,
+    },
+    "cite": {"anchorLine": int},
 }
 DESCRIBED = {
     str: "text",
@@ -743,6 +759,20 @@ def finding_checks_in(content: Path, faults: list[str]) -> list[dict]:
     return checks
 
 
+ANSWERS = "answers"
+
+
+def answers_in(content: Path, faults: list[str]) -> list[dict]:
+    answers = listed(content, ANSWERS, "answer", faults)
+    for answer in answers:
+        if "cites" not in answer:
+            continue
+        where = f"{ANSWERS}.json: answer {answer['ask']}"
+        cites = entries_with(None, answer["cites"], where, faults)
+        answer["cites"] = well_formed("cite", cites, where, faults)
+    return answers
+
+
 def assemble(
     workspace: Path,
     index: dict | None = None,
@@ -800,6 +830,7 @@ def assemble(
         "readiness": held(content, "readiness", "readiness", faults),
         "rechecks": rechecks_in(content, faults),
         "findingChecks": finding_checks_in(content, faults),
+        "answers": answers_in(content, faults),
         "decisionLog": read_content(
             workspace / "data/decision-log.json", dict, faults
         ),
@@ -1627,7 +1658,33 @@ def reanchor(workspace: Path) -> list[str]:
             for item, anchorage in anchored_items([], [], design)
         ]
         report += rewritten(path, design, moves)
+    path = content / f"{ANSWERS}.json"
+    answers = json.loads(path.read_text()) if path.exists() else None
+    if isinstance(answers, list):
+        report += rewritten(path, answers, reanchored_cites(answers, diff))
     return report
+
+
+def reanchored_cites(answers: list, diff: dict) -> list[str | None]:
+    moves = []
+    for answer in answers:
+        if not isinstance(answer, dict) or not is_a(answer.get("cites"), list):
+            continue
+        for position, cite in enumerate(answer["cites"], 1):
+            if shape_problem("cite", cite):
+                continue
+            span = cite_span(cite, diff)
+            if span is None:
+                continue
+            anchorage = cite_anchorage(answer.get("ask"), position, span)
+            move = moved_with_its_anchor(span, anchorage, diff)
+            if move:
+                path = cite["where"].partition(":")[0]
+                cite["where"] = f"{path}:{span['start']}-{span['end']}"
+                if "anchorLine" in cite:
+                    cite["anchorLine"] = span["anchorLine"]
+            moves.append(move)
+    return moves
 
 
 def rewritten(path: Path, content: object, moves: list) -> list[str]:
@@ -4127,6 +4184,143 @@ def finding_check_warnings(model: dict) -> list[str]:
     return warnings
 
 
+ANSWER_WORDS = 150
+FOLDED_INTO = re.compile(r"^(?P<target>[a-z]+:[^#]+)#(?P<field>\w+)$")
+
+
+def items_answerable(model: dict) -> dict[str, dict[str, dict]]:
+    chapters = model["chapters"]
+    return {
+        "passage": {
+            passage["id"]: passage
+            for chapter in chapters
+            for passage in chapter["passages"]
+        },
+        "design": {
+            item["id"]: item
+            for holder in (model["design"], *chapters)
+            for key in ("decisions", "abstractions")
+            for item in holder.get(key, [])
+            if item.get("id")
+        },
+        "finding": {finding["id"]: finding for finding in model["findings"]},
+        "chapter": {chapter["id"]: chapter for chapter in chapters},
+    }
+
+
+def answered_item(
+    target: str, answerable: dict[str, dict[str, dict]]
+) -> dict | None:
+    kind, _, ident = target.partition(":")
+    return answerable.get(kind, {}).get(ident)
+
+
+def target_problem(
+    target: str, answerable: dict[str, dict[str, dict]], pending: set[str]
+) -> str | None:
+    kind, _, ident = target.partition(":")
+    if kind not in answerable:
+        return f"target {target} is not a passage, decision, finding or chapter"
+    if ident in answerable[kind]:
+        return None
+    named = "decision" if kind == "design" else kind
+    return unknown_unless_pending(
+        f"target {target} names no {named}", ident, pending
+    )
+
+
+def cite_span(cite: dict, diff: dict) -> dict | None:
+    located_at = LOCATION.fullmatch(cite["where"])
+    if not located_at or not located_at[3]:
+        return None
+    named = changed_files_named(located_at[1], diff)
+    start, end = int(located_at[2]), int(located_at[3])
+    return {
+        "file": named[0] if len(named) == 1 else located_at[1],
+        "start": start,
+        "end": end,
+        "anchor": cite["anchor"],
+        **({"anchorLine": cite["anchorLine"]} if "anchorLine" in cite else {}),
+    }
+
+
+def cite_anchorage(answer_id: str, position: int, span: dict) -> dict:
+    return excerpt_anchorage(f"answer {answer_id} cite {position}", span)
+
+
+def cite_problem(cite: dict, diff: dict) -> str | None:
+    span = cite_span(cite, diff)
+    reference = f"cite {cite['where']}"
+    if span is None:
+        return f"{reference} is not path:start-end"
+    if span["file"] not in diff:
+        return (
+            f"{reference} is not in a changed file; name code outside the "
+            "change in prose"
+        )
+    last = length_of(diff[span["file"]])
+    if not 1 <= span["start"] <= span["end"] <= last:
+        return f"{reference} is outside 1-{last} of {span['file']}"
+    problem = anchor_problem(span, excerpt_anchorage(reference, span), diff)
+    return problem and f"{reference}: {problem}"
+
+
+def anchor_has_left(cite: dict, diff: dict) -> bool:
+    span = cite_span(cite, diff)
+    if span is None or span["file"] not in diff:
+        return False
+    lines = side_lines(diff[span["file"]], "new")
+    return not lines_holding(span["anchor"], lines)
+
+
+def fold_problem(
+    folded: str, answerable: dict[str, dict[str, dict]]
+) -> str | None:
+    into = FOLDED_INTO.match(folded)
+    if not into:
+        return "folded must be <target>#<field>"
+    item = answered_item(into["target"], answerable)
+    if item is None:
+        return f"folded into {folded}, which names no item"
+    if not item.get(into["field"]):
+        return f"folded into {folded}, which has no {into['field']}"
+    return None
+
+
+def answer_problems(
+    answer: dict,
+    answerable: dict[str, dict[str, dict]],
+    diff: dict,
+    pending: set[str],
+) -> list[str]:
+    outdated = answer.get("outdated")
+    problems = [target_problem(answer["target"], answerable, pending)]
+    for cite in answer.get("cites", []):
+        problem = cite_problem(cite, diff)
+        excused = outdated and anchor_has_left(cite, diff)
+        problems.append(Note(problem) if problem and excused else problem)
+    if "folded" in answer:
+        problems.append(fold_problem(answer["folded"], answerable))
+    words = words_in(answer["answer"])
+    if words > ANSWER_WORDS:
+        problems.append(
+            Note(f"{words} words; answer in at most {ANSWER_WORDS}")
+        )
+    if outdated:
+        problems.append(Note(f"marked outdated: {outdated}"))
+    return [problem for problem in problems if problem]
+
+
+def answer_warnings(model: dict, diff: dict) -> list[str]:
+    answerable = items_answerable(model)
+    pending = pending_ids(model)
+    return [
+        at(f"{ANSWERS}.json: {answer['ask']}", problem)
+        for answer in model.get("answers", [])
+        for problem in answer_problems(answer, answerable, diff, pending)
+    ]
+
+
 NOTHING_FOUND = "not-found"
 
 
@@ -4387,6 +4581,7 @@ def check(model: dict, diff: dict) -> list[str]:
     warnings += vocabulary_warnings(model)
     warnings += decision_log_warnings(model, diff)
     warnings += finding_check_warnings(model)
+    warnings += answer_warnings(model, diff)
     passage_ids = [
         p["id"] for chapter in model["chapters"] for p in chapter["passages"]
     ]
@@ -4979,6 +5174,7 @@ def with_page_models(page: str, views: list[str]) -> str:
         TEST_FAMILIES_MODEL,
         DECK_RELEASE_MODEL,
         PLACE_MEMORY_MODEL,
+        ASKING_MODEL,
     )
     styles = f"<style>{(KIT / 'lib/diagram.css').read_text()}</style>"
     scripts = "".join(inline_script(model.read_text()) for model in models)
