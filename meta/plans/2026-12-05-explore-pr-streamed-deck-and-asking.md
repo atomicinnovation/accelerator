@@ -958,17 +958,90 @@ def replaced_decisions(model: dict) -> tuple[dict[str, str], list[str]]: ...
 
 #### Automated Verification
 
-- [ ] The skill's pytest and node suites, ruff format and check
-- [ ] Smoke on the fixture: `"ok": true`, with `reload` passing
-- [ ] `mise run check`
+- [x] The skill's pytest and node suites, ruff format and check
+- [x] Smoke on the fixture: `"ok": true`, with `reload` passing
+- [x] `mise run check`
 
 #### Manual Verification
 
 - [ ] Hosted: publish the fixture deck, scroll into a chapter, and give a
       verdict. Republish a changed `content.json`. The page reloads in
-      place, the verdict is kept, and the banner names the change.
-- [ ] Standalone: rebuild while the file is open, then reload. The same
-      holds.
+      place, the verdict is kept, and the banner names the change. Not
+      run: it needs the deck open in a signed-in claude.ai browser while
+      it is republished. The smoke's scripted store covers the unsent
+      journal and replay, not the runtime's own reload.
+- [x] Standalone: rebuild while the file is open, then reload. The same
+      holds. Scripted in headless Chrome on a fixture copy: built with
+      `retire` pending, opened at `#tour-disk`, scrolled 900 px, a passage
+      read and `d-port` agreed; rebuilt with nothing pending and `d-port`'s
+      rationale changed, then reloaded. It returned to `#tour-disk` at
+      900 px, kept both verdicts, the banner named the `retire` chapter and
+      its decision, and `d-port` read "Revised since your verdict".
+
+### Implementation notes
+
+- **Deviation: the place keeps its last address apart from each entry's
+  scroll.** `…:place` is `{ hash, scrollY, positions }`. An empty hash never
+  overwrites `hash`/`scrollY`, so a page that arrives with no address (a
+  republish that drops the hash, or a frame that forgets `history.state`)
+  returns to the last view *and* its scroll. With an address, `recall`
+  gives only that entry's position, or `null`. `ScrollMemory.returnToPlace`
+  takes the hash at boot with `history.replaceState`, so no `hashchange`
+  fires; `enter` falls back to `PlaceMemory.recall`; the place is written at
+  most once a second (trailing) and on `pagehide`.
+- **The journal.** `Store.journalUnsent()` (hosted only) runs from
+  `putMany`, `flush`'s `finally` and the set-aside branch of `refused`.
+  `replayUnsent` runs on the first snapshot not from cache, against the
+  server's records before `pending` is merged in. A replayed record goes
+  straight into `pending` with its own `updatedAt`, so the pace still reads
+  it as given when it was given. `Activity` never touches `Store.pending`,
+  so its writes are never journalled.
+- **`seen`.** `decisionCard` passes `seen: d.digest`; `headOfVerdict` keeps
+  the record's `seen` unless the patch carries `status`. Added
+  `VerdictMarks.afterPress(record, value, head, seen)`: pressing the same
+  verdict on a revised decision gives it again rather than taking it back,
+  or acknowledging a revision would need two presses.
+- **`replaces`.** `replaced_decisions` merges `design:<old> → design:<new>`
+  after the finding and stop renames, so `TargetRenames.pending` copies the
+  verdict once, `asGiven` reads it once for the pace, and `conflicts` stays
+  finding-only through `mergedFindingConflicts`. The copy carries the old
+  `seen`, so a merged decision worded differently reads "Revised since your
+  verdict", deliberately. The page's address is `#decisions/dec-<id>`, so
+  `ItemAddresses.current(item, renames)` maps `dec-<old>` to its
+  replacement, and `landOnItem` passes `C.targetRenames`. Warnings read
+  `decision d-new replaces d-old, which chapter c still declares; declare
+  only d-new` and `decision d-new: replaces must be a list of decision ids;
+  ignored`.
+- **The digest** is SHA-256 over the canonical JSON list of the `DIGESTED`
+  fields (`null` when absent), cut to 16 hex characters, set on every
+  declared decision after `replaced_decisions`. `digest` and `replaces`
+  joined `NOT_PROSE`: a digest counted as a word broke a path-size test.
+- **Both places.** `declared_in_design_and_chapters` gives one warning per
+  chapter for a decision in `design.json` and a chapter. Every other
+  duplicate keeps "duplicate design id".
+- **Arrivals.** `Arrivals.take()` reads and rewrites `…:seen` right after
+  `index()`. The banner (`[data-arrived]`) names up to eight arrivals, then
+  "and N more", with **Dismiss** for this visit. It is drawn only by
+  `renderBanner`, which neither renders a view nor counts, so it cannot
+  bring back the stale Overview; the probe checks "Chapters signed off"
+  counts a verdict given before the reload while the banner shows.
+- **`boot`** gains two lines, `Arrivals.take()` and
+  `ScrollMemory.returnToPlace()`, and `Store.key` comes from the new
+  `deckKey()`. Plan 2's one `boot` line should land beside them.
+- **Smoke.** The probe is `reloadProbe(cdp)`, not a page expression,
+  since it reloads: `report.reload` is `{ place, arrivals, revision,
+  unsent }`, run after the merged-findings reload. The scripted store needs
+  `Page.enable` before `Page.addScriptToEvaluateOnNewDocument`; it is
+  removed afterwards and the page reloaded back to local mode. The
+  arrivals check fails, not skips, when the page keeps nothing seen. It
+  failed on the pre-phase page (place, revision and unsent) and holds on
+  the fixture built full and partial (`retire` pending). A #258 copy
+  builds with 0 warnings and smokes `"ok": true`, `reload` holding.
+- **Gotcha.** `build.py` uses `<workspace>/page.html` as its template when
+  it exists, so building with `--out <workspace>/page.html` makes later
+  builds reuse that page. Write the deck under another name.
+- **Checks.** 724 pytest and 463 node tests, both ruff checks and `mise
+  run check` pass.
 
 ---
 
