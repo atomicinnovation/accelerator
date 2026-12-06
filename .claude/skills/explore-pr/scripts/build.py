@@ -2709,10 +2709,10 @@ def within_budget(index: dict) -> dict:
 
 
 def symbol_index(diff: dict, outside: Iterable[dict] = ()) -> dict:
-    """Return the changed files' declarations, kept within the budget.
+    """Cut outside excerpts before base declarations.
 
-    Outside excerpts are cut before base declarations: an outside
-    definition still links and opens on GitHub without its excerpt.
+    An outside definition still links and opens on GitHub without its
+    excerpt.
     """
     return within_budget({**symbols.index(diff), "outside": list(outside)})
 

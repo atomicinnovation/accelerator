@@ -138,7 +138,7 @@ def pieces_of(text: str, lexicon: symbols.Lexicon) -> Iterator[tuple[int, int]]:
 def tokens_of(
     lines: list[str], first: int, last: int, lexicon: symbols.Lexicon
 ) -> tuple[Token, ...]:
-    """Return the tokens of lines `first` to `last`, numbered from one."""
+    """Lines are numbered from one, and `last` is included."""
     body = lines[first - 1 : last]
     text = "\n".join(body)
     line_starts = [0]
