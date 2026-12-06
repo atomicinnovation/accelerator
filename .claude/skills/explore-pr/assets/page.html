@@ -1603,9 +1603,10 @@ function holdScroll(apply) {
   READER_INPUTS.forEach(type => window.addEventListener(type, release, { passive: true }));
 }
 function landOnItem(id) {
-  const item = id && (document.getElementById(id) || document.getElementById(ItemAddresses.current(id)));
+  const drawn = () => id && (document.getElementById(id) || document.getElementById(ItemAddresses.current(id)));
+  const item = drawn();
   if (!item) return false;
-  holdScroll(() => item.scrollIntoView({ block: 'start' }));
+  holdScroll(() => drawn()?.scrollIntoView({ block: 'start' }));
   item.classList.add('arrived');
   setTimeout(() => item.classList.remove('arrived'), 1600);
   return true;

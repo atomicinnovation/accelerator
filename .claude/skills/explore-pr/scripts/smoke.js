@@ -655,7 +655,9 @@ const passagesProbe = seed => `(async () => {
     && copied.head === seed.seeded.head && JSON.stringify(copied.claimed) === JSON.stringify(seed.seeded.claimed);
   const landing = document.getElementById('passage-' + seed.passage);
   const top = landing ? landing.getBoundingClientRect().top : null;
-  const landsOnPassage = top !== null && top >= -2 && top < innerHeight;
+  const belowTheBars = landing ? parseFloat(getComputedStyle(landing).scrollMarginTop) : 0;
+  const atTheBottom = scrollY >= document.documentElement.scrollHeight - innerHeight - 1;
+  const landsOnPassage = top !== null && (Math.abs(top - belowTheBars) <= 2 || (atTheBottom && top > belowTheBars && top < innerHeight));
   const announced = (document.querySelector('#store-banner').textContent.match(/(\\d+) verdicts? (?:was|were) recorded/) || [])[1];
   const bannerCountsOnce = window.ExplorePR.api.content.pr.head ? Number(announced) === seed.earlierVerdicts : null;
   ['stop:', 'passage:'].forEach(prefix => store.docs.delete(prefix + seed.passage));
