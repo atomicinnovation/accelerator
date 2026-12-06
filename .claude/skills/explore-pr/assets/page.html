@@ -1764,14 +1764,14 @@ const ScrollMemory = {
     if (place.scrollY !== null) this.positions.set(this.entryHere(), place.scrollY);
   },
   remember() {
-    if (!this.entry) return;
+    if (!this.entry || stillLanding()) return;
     this.positions.set(this.entry, window.scrollY);
     this.placeTimer = this.placeTimer || setTimeout(() => this.keepPlace(), PLACE_KEPT_EVERY_MS);
   },
   keepPlace() {
     clearTimeout(this.placeTimer);
     this.placeTimer = null;
-    if (this.entry && C) PlaceMemory.remember(tabStorage(), deckKey(), { hash: location.hash, entry: this.entry, scrollY: window.scrollY });
+    if (this.entry && C && !stillLanding()) PlaceMemory.remember(tabStorage(), deckKey(), { hash: location.hash, entry: this.entry, scrollY: window.scrollY });
   },
 };
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
@@ -1781,6 +1781,7 @@ window.addEventListener('pagehide', () => ScrollMemory.keepPlace());
 const SETTLING_MS = 1500;
 const READER_INPUTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
 let heldScroll = null;
+const stillLanding = () => heldScroll !== null;
 function releaseScroll() {
   if (!heldScroll) return;
   heldScroll.observer.disconnect();
