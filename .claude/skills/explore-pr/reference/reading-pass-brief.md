@@ -111,6 +111,12 @@ wrong, and what to check.
 
 **Sources** (read-only):
 
+- **Your bundle**: `{workspace}/briefs/bundle-{pass id}-1.md` to
+  `-{n}.md`. Read every part, in order, before anything else. It holds every
+  changed line you own, the code around it, your candidates, the decisions
+  and log entries, the prior findings and the commits in your area. Read a
+  file yourself only where the bundle folds what you need, and never re-read
+  what it shows. The sources below are for what it folds.
 - `{workspace}/head/<path>` and `{workspace}/base/<path>`: the changed files
   at the PR head and at the merge base. A file added by the PR has no base
   copy.
@@ -126,6 +132,10 @@ wrong, and what to check.
   log `{workspace}/data/decision-log.json` or, when the plan keeps none, the
   plan}. With a log, read a section of the plan only when the log and the
   description leave a question.
+
+**Turns**: each call you make re-reads everything before it. Read the
+bundle, think, then write each file whole, once. Run the check once, fix what
+it says, and run it once more.
 
 **Write these chapters**, in this reading order:
 

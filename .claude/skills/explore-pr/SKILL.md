@@ -223,14 +223,16 @@ to whichever pass is best placed to verify them.
 
 ### 6. Run the reading passes
 
-Fill `{skill dir}/reference/reading-pass-brief.md` once per chapter pass and
-spawn them as general-purpose agents (they write files), in the background.
-When they finish, fill `{skill dir}/reference/design-pass-brief.md` with
-their chapters and final messages and spawn the design pass, which reads the
-whole change for its shape and writes `content/design.json`, its article.
-At quick depth, write `design.json` yourself after your own chapters, to the
-same contract: the principles hold at every depth, and so does the build.
-Brief every pass fully once rather than correcting it afterwards.
+Run `{skill dir}/scripts/pass_bundle.py {workspace} --pass <id> --chapters
+<ids>` for each pass, fill `{skill dir}/reference/reading-pass-brief.md` once
+per pass and spawn them as general-purpose agents (they write files), in the
+background, and tell the user what is running. When they finish, fill
+`{skill dir}/reference/design-pass-brief.md` with their chapters and final
+messages and spawn the design pass, which reads the whole change for its shape
+and writes `content/design.json`, its article. At quick depth, write
+`design.json` yourself after your own chapters, to the same contract: the
+principles hold at every depth, and so does the build. Brief every pass fully
+once rather than correcting it afterwards.
 
 While they run, keep working:
 
@@ -242,8 +244,6 @@ While they run, keep working:
   accepted risk is a question of whether the acceptance still holds, not of
   whether the code matches the plan; the overview says so.
 - The custom views whose specifications are already settled.
-
-Tell the user what is running.
 
 ### 7. Build the custom views
 
