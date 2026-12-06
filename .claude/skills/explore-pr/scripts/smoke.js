@@ -1,8 +1,9 @@
 // Usage: node smoke.js PAGE.html [--shots DIR] [--chrome PATH]
 //
 // Opens a built explore-pr page from file:// in headless Chrome, visits every
-// route the page registers, and fails on any uncaught error, unresolved code
-// slice, or sideways scroll at phone width. It then reads a passage and checks
+// route the page registers and every chapter, and fails on any uncaught error,
+// unresolved code slice, heading with nothing under it, or sideways scroll at
+// phone width. It then reads a passage and checks
 // that All files counts and marks its lines as read and the rest as unread, and
 // marks that passage's file reviewed and checks it shows as already read.
 // With commits, it marks a line in By commit and finds it read in All files,
@@ -247,6 +248,12 @@ const PLACEMENT_PROBE = `(async () => {
   api.store.put(target, 'passage', { status: '' }, {});
   return { passage: passage.id, ownedRowsUnshown, verdictGiven, claimsWhatItOwns, removedRowsRead };
 })()`;
+
+const HEADINGS_OVER_NOTHING = `headingsOverNothing: [...document.querySelectorAll('main .stack > .eyebrow')].filter(heading => {
+  const under = [];
+  for (let next = heading.nextElementSibling; next; next = next.nextElementSibling) under.push(next);
+  return !under.some(element => element.textContent.trim() || element.querySelector('button, input, textarea, svg, img'));
+}).map(heading => heading.textContent)`;
 
 const REGIONS_PROBE = `(async () => {
   const api = window.ExplorePR.api;
@@ -1826,11 +1833,12 @@ async function main() {
     const routes = await cdp.evaluate('window.ExplorePR ? window.ExplorePR.routes() : []');
     if (options.shots) fs.mkdirSync(options.shots, { recursive: true });
     const figureViews = await cdp.evaluate('window.ExplorePR.figureViews()');
-    const chapters = figureViews.filter(view => !routes.includes(view));
+    const chapterViews = await cdp.evaluate(`window.ExplorePR.api.content.chapters.map(chapter => 'tour-' + chapter.id)`);
+    const chapters = [...new Set([...figureViews, ...chapterViews])].filter(view => !routes.includes(view));
     for (const route of [...routes, ...chapters]) {
       await cdp.evaluate(`location.hash = ${JSON.stringify(route)}`);
       await sleep(700);
-      report.routes[route] = await cdp.evaluate(`({ heading: (document.querySelector('main h1') || {}).textContent || null, unresolvedSlices: document.querySelectorAll('[data-pending-slice]').length, highlighted: document.querySelectorAll('[class^="hljs-"]').length })`);
+      report.routes[route] = await cdp.evaluate(`({ heading: (document.querySelector('main h1') || {}).textContent || null, unresolvedSlices: document.querySelectorAll('[data-pending-slice]').length, highlighted: document.querySelectorAll('[class^="hljs-"]').length, ${HEADINGS_OVER_NOTHING} })`);
       if (options.shots) {
         const capture = figureViews.includes(route) ? captureWholePage : captureViewport;
         await capture(cdp, path.join(options.shots, route));
@@ -1899,7 +1907,7 @@ async function main() {
   } finally {
     await cdp.close();
   }
-  const missing = Object.entries(report.routes).filter(([, r]) => !r.heading || r.unresolvedSlices).map(([route]) => route);
+  const missing = Object.entries(report.routes).filter(([, r]) => !r.heading || r.unresolvedSlices || r.headingsOverNothing.length).map(([route]) => route);
   const coverage = report.coverage || {};
   const coverageHolds = !!coverage.skipped || (coverage.passageReachesFiles && coverage.linesMarked && coverage.fileReachesPassages);
   const placement = report.placement || {};

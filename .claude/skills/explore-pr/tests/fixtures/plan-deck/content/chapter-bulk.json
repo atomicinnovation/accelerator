@@ -2,8 +2,6 @@
   "id": "bulk",
   "title": "Confirmed in bulk",
   "oneLiner": "The plan, a snapshot, a fixture and a moved function, each on a claim the build checks.",
-  "purpose": "Lines a reviewer need not read line by line.",
-  "mechanism": "Each region is confirmed on its claim; what the claim does not cover is left to read.",
   "signOff": "Do the claims hold?",
   "passages": [
     {
