@@ -261,3 +261,12 @@ def test_reanchoring_moves_a_tests_files_passages_too(tmp_path, script):
     rewritten = json.loads((root / "content/tests-engine.json").read_text())
     (passage,) = rewritten["passages"]
     assert (passage["start"], passage["end"]) == (1, 4)
+
+
+def test_tests_part_passages_from_a_tests_file_pin_like_any_other(
+    tmp_path, script
+):
+    model, _ = assembled(tmp_path, script, [chapter()], [part_of_tests()])
+
+    invariant = engine_of(model)["invariants"][0]
+    assert invariant["pinnedIn"] == ["engine-t1"]

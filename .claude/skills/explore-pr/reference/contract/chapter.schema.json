@@ -55,7 +55,8 @@
         "responsibility": {"type": "string", "description": "At most 25 words, in domain terms."},
         "collaborators": {"type": "array", "items": {"oneOf": [{"type": "string", "description": "Another abstraction's name."}, {"$ref": "#/$defs/collaborator"}]}},
         "where": {"$ref": "#/$defs/where"},
-        "carriedBy": {"$ref": "#/$defs/ids", "description": "Passages that carry it without naming it."}
+        "carriedBy": {"$ref": "#/$defs/ids", "description": "Passages that carry it without naming it."},
+        "pinnedIn": {"readOnly": true, "description": "Emitted: the test passages whose pins name it."}
       }
     },
     "collaborator": {
@@ -83,7 +84,8 @@
         "carriedBy": {"$ref": "#/$defs/ids"},
         "logged": {"type": "string", "description": "The decision-log entry it adopts; take its alternatives, rationale and consequences from the entry, never contradicting it, and never raise a question about a logged reason. Every active entry is adopted by exactly one decision; a superseded one by none."},
         "logCheck": {"enum": ["holds", "drifted", "not-enforced", "not-found"], "description": "With logged: what the code shows at the entry's anchors. drifted: it does something else there; not-enforced: the anchor is there but nothing enforces the choice; not-found: an anchor is not in its file at head."},
-        "logNote": {"type": "string", "description": "At most 2 sentences: what the code shows, unless it holds."}
+        "logNote": {"type": "string", "description": "At most 2 sentences: what the code shows, unless it holds."},
+        "pinnedIn": {"readOnly": true, "description": "Emitted: the test passages whose pins name it."}
       }
     },
     "invariant": {
@@ -95,7 +97,8 @@
         "where": {"$ref": "#/$defs/where"},
         "pinnedBy": {"$ref": "#/$defs/ids", "description": "Tests, as path::name."},
         "holds": {"enum": ["yes", "partly", "unsure"]},
-        "why": {"type": "string", "description": "Only when partly or unsure."}
+        "why": {"type": "string", "description": "Only when partly or unsure."},
+        "pinnedIn": {"readOnly": true, "description": "Emitted: the test passages whose pins name it."}
       }
     },
     "risk": {
@@ -106,7 +109,8 @@
         "level": {"enum": ["high", "medium", "low"]},
         "text": {"type": "string"},
         "where": {"$ref": "#/$defs/where"},
-        "refs": {"$ref": "#/$defs/ids", "description": "Finding ids."}
+        "refs": {"$ref": "#/$defs/ids", "description": "Finding ids."},
+        "pinnedIn": {"readOnly": true, "description": "Emitted: the test passages whose pins name it."}
       }
     },
     "passage": {
@@ -141,7 +145,8 @@
         "chapter": {"readOnly": true, "description": "Emitted."},
         "part": {"readOnly": true, "description": "Emitted: production or tests."},
         "covers": {"readOnly": true, "description": "Emitted on bulk: what the claim confirms."},
-        "toRead": {"readOnly": true, "description": "Emitted on bulk: owns less covers."}
+        "toRead": {"readOnly": true, "description": "Emitted on bulk: owns less covers."},
+        "testsHeld": {"readOnly": true, "description": "Emitted on a test passage: the tests declared in its span."}
       },
       "oneOf": [
         {"$ref": "#/$defs/essential"},

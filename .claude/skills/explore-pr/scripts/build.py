@@ -679,7 +679,9 @@ def listed(content: Path, name: str, kind: str, faults: list[str]) -> list:
     return well_formed(kind, rows, path.name, faults) if kind else rows
 
 
-def assemble(workspace: Path) -> tuple[dict, list[str]]:
+def assemble(
+    workspace: Path, index: dict | None = None
+) -> tuple[dict, list[str]]:
     """Merge the workspace's content model; return it and its warnings."""
     faults: list[str] = []
     manifest = read_content(workspace / "explore.json", dict, faults) or {}
@@ -751,6 +753,8 @@ def assemble(workspace: Path) -> tuple[dict, list[str]]:
     faults += registered["warnings"]
     owned = owners(model["chapters"], diff)
     numbered(model["chapters"], owned, layers_by_path(model["files"]))
+    with_pinned_in(model["chapters"], model["design"], model["acs"])
+    with_tests_held(model["chapters"], index or symbols.index(diff))
     evidence = Evidence(
         diff,
         commits.get("commits", []),
@@ -1746,6 +1750,56 @@ def numbered(chapters: list[dict], owned: dict, layers: dict[str, str]) -> None:
             passage["owns"] = {
                 path: line_spans(mine.get(path, [])) for path in paths
             }
+
+
+def pinning_passages(chapters: list[dict]) -> dict[str, list[str]]:
+    pinning = defaultdict(list)
+    for chapter in chapters:
+        for passage in chapter["passages"]:
+            for pin in passage.get("pins", []):
+                pinning[pin].append(passage["id"])
+    return pinning
+
+
+def with_pinned_in(chapters: list[dict], design: dict, acs: list) -> None:
+    pinning = pinning_passages(chapters)
+    for holder in (design, *chapters):
+        for key in EVIDENCED_KEYS:
+            for item in holder.get(key, []):
+                if isinstance(item, dict) and item.get("id"):
+                    item["pinnedIn"] = pinning.get(item["id"], [])
+    for criterion in acs:
+        if isinstance(criterion, dict) and "n" in criterion:
+            criterion["pinnedIn"] = pinning.get(f"ac-{criterion['n']}", [])
+
+
+def tests_declared(index: dict) -> dict[tuple[str, str], list[dict]]:
+    declared = defaultdict(list)
+    for number, side, line, _, kind, name, _ in index["declarations"]:
+        if kind == "test":
+            declared[index["files"][number], side].append(
+                {"name": name, "line": line}
+            )
+    return declared
+
+
+def tests_held(passage: dict, declared: dict) -> list[dict]:
+    place = passage.get("file"), passage.get("side") or "new"
+    return [
+        test
+        for test in declared.get(place, [])
+        if passage["start"] <= test["line"] <= passage["end"]
+    ]
+
+
+def with_tests_held(chapters: list[dict], index: dict) -> None:
+    declared = tests_declared(index)
+    for chapter in chapters:
+        for passage in chapter["passages"]:
+            if passage["part"] != TESTS_PART or is_bulk(passage):
+                continue
+            if held := tests_held(passage, declared):
+                passage["testsHeld"] = held
 
 
 def pending_chapters(manifest: dict) -> set[str]:
@@ -4740,10 +4794,12 @@ def main(argv: list[str] | None = None) -> int:
         for move in reanchor(workspace):
             print(f"reanchored {move}")
     kept_head_faults = remember_head(workspace)
-    content, remarks = assemble(workspace)
+    manifest = read_content(workspace / "explore.json", dict, []) or {}
     diff = load_json(workspace / "data/diff.json", {})
-    outside, stale = outside_definitions(workspace, content["pr"].get("head"))
+    head = (manifest.get("pr") or {}).get("head")
+    outside, stale = outside_definitions(workspace, head)
     index = symbol_index(diff, outside)
+    content, remarks = assemble(workspace, index)
     remarks = [*kept_head_faults, *remarks, *stale, *symbols_note(index)]
     notes = [remark for remark in remarks if isinstance(remark, Note)]
     warnings = [remark for remark in remarks if not isinstance(remark, Note)]
@@ -4754,7 +4810,6 @@ def main(argv: list[str] | None = None) -> int:
     remaining = f"{counted(len(warnings), 'warning')}, "
     remaining += counted(len(notes), "note")
     status = 1 if warnings else 0
-    manifest = read_content(workspace / "explore.json", dict, []) or {}
     page_path = args.page or workspace / "page.html"
     if not page_path.exists():
         page_path = ASSETS / "page.html"

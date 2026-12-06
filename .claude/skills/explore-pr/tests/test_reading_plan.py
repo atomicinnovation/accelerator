@@ -574,3 +574,93 @@ def test_inline_tests_are_test_passages_when_they_carry_pins(tmp_path, script):
     model, _ = weighed(tmp_path, script, dict(ESSENTIAL, end=1), inline)
 
     assert model["chapters"][0]["passages"][1]["part"] == "tests"
+
+
+INVARIANT = {"id": "c-i1", "text": "Every record is journalled once."}
+
+
+def pinned_in(model, collection, item_id):
+    holders = [model["design"], *model["chapters"]]
+    return next(
+        item["pinnedIn"]
+        for holder in holders
+        for item in holder.get(collection, [])
+        if item["id"] == item_id
+    )
+
+
+def test_each_item_a_test_passage_pins_lists_that_passage_in_pinned_in(
+    tmp_path, script
+):
+    pinning = dict(a_test_passage(pins=["d-port", "c-i1"]), end=2)
+    also = dict(a_test_passage("c-t2", pins=["c-i1"]), start=3)
+    pinned = chapter(
+        invariants=[INVARIANT], passages=[ESSENTIAL, pinning, also]
+    )
+
+    model, _ = assemble(tmp_path, script, WITH_TESTS, [pinned])
+
+    assert pinned_in(model, "decisions", "d-port") == ["c-t1"]
+    assert pinned_in(model, "invariants", "c-i1") == ["c-t1", "c-t2"]
+
+
+def test_a_criterion_pinned_as_ac_n_lists_its_passages(tmp_path, script):
+    pinning = a_test_passage(pins=["ac-1"])
+    criteria = [
+        {"n": 1, "label": "Journals once", "tests": []},
+        {"n": 2, "label": "Never twice", "tests": []},
+    ]
+
+    model, _ = assemble(
+        tmp_path,
+        script,
+        WITH_TESTS,
+        [chapter(passages=[ESSENTIAL, pinning])],
+        criteria=criteria,
+    )
+
+    assert [c["pinnedIn"] for c in model["acs"]] == [["c-t1"], []]
+
+
+def test_an_item_nothing_pins_has_an_empty_pinned_in(tmp_path, script):
+    unpinned = chapter(
+        invariants=[INVARIANT],
+        risks=[{"id": "c-r1", "level": "high", "text": "A record is lost."}],
+        passages=[ESSENTIAL],
+    )
+
+    model, _ = assemble(tmp_path, script, WITH_TESTS, [unpinned])
+
+    assert pinned_in(model, "invariants", "c-i1") == []
+    assert pinned_in(model, "risks", "c-r1") == []
+    assert pinned_in(model, "decisions", "d-port") == []
+
+
+MARKED_TESTS = [
+    "#[test]",
+    "fn a_store_journals_once() {",
+    "    store(r);",
+    "}",
+    "#[test]",
+    "fn a_store_never_journals_twice() {",
+    "    store(r);",
+    "}",
+    "fn a_helper() {}",
+]
+
+
+def test_a_test_passage_holds_the_tests_declared_in_its_span(tmp_path, script):
+    diff = {"src/a.rs": added(*SOURCE), "tests/store.rs": added(*MARKED_TESTS)}
+    first = dict(a_test_passage(pins=["d-port"]), end=4)
+    rest = dict(a_test_passage("c-t2", pins=["d-port"]), start=5, end=9)
+
+    model, _ = assemble(
+        tmp_path, script, diff, [chapter(passages=[ESSENTIAL, first, rest])]
+    )
+
+    passages = model["chapters"][0]["passages"]
+    assert [p.get("testsHeld") for p in passages] == [
+        None,
+        [{"name": "a_store_journals_once", "line": 2}],
+        [{"name": "a_store_never_journals_twice", "line": 6}],
+    ]

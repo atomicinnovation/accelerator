@@ -383,6 +383,30 @@ def test_what_the_build_emits_on_a_passage_is_marked_never_to_be_written(
         assert described.get(field, {}).get("readOnly") is True, field
 
 
+def test_what_the_build_emits_on_a_declared_item_is_marked_never_to_be_written(
+    built_example,
+):
+    _, model, _ = built_example
+    written = example()
+    built = next(c for c in model["chapters"] if c["id"] == written["id"])
+
+    for collection, definition in (
+        ("abstractions", "abstraction"),
+        ("invariants", "invariant"),
+    ):
+        described = defined(schema("chapter"), definition)["properties"]
+        emitted = {
+            field
+            for item, given in zip(
+                built[collection], written[collection], strict=True
+            )
+            for field in set(item) - set(given)
+        }
+        assert "pinnedIn" in emitted
+        for field in emitted:
+            assert described.get(field, {}).get("readOnly") is True, field
+
+
 def test_the_example_shows_what_a_pass_writes(script):
     chapter = example()
     passages = chapter["passages"]
