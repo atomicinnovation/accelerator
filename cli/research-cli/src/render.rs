@@ -102,34 +102,87 @@ fn queued_ending<'a, T, S, B: Typed>(
     }
 }
 
-/// The stdout document, or `None` for a failed or rejected call, which
-/// prints only its diagnostics.
-pub fn document(fetched: &FetchedRecords) -> Option<String> {
+/// What a call prints: a usage line that alone ends it, or the upstream's
+/// error line and a summary on stderr beside a stdout document. A call with
+/// no document fails.
+pub struct Printout {
+    pub rejection: Option<String>,
+    pub failure: Option<String>,
+    pub summary: Option<String>,
+    pub document: Option<String>,
+}
+
+pub fn records(fetched: &FetchedRecords) -> Printout {
     let authenticated =
         (fetched.family == Family::OpenAlex).then_some(fetched.authenticated);
-    match ending(fetched) {
-        Ending::Served(records) => serde_json::to_string(&Document::Ok {
-            records: records.iter().map(RecordJson::from).collect(),
-        })
-        .ok(),
-        other => unserved_document(&other, authenticated),
+    printout(
+        ending(fetched),
+        Call::new(fetched.family, fetched.verb, fetched.attempts),
+        authenticated,
+        |records| {
+            serde_json::to_string(&Document::Ok {
+                records: records.iter().map(RecordJson::from).collect(),
+            })
+            .ok()
+        },
+    )
+}
+
+pub fn doi(fetched: &FetchedDoi) -> Printout {
+    printout(
+        doi_ending(fetched),
+        Call::new(Family::Doi, Verb::Metadata, fetched.attempts),
+        None,
+        |answer| {
+            serde_json::to_string(&DoiDocument {
+                status: "ok",
+                metadata: MetadataJson(&answer.metadata),
+                venue: answer.venue.as_ref().map(Venue::as_str),
+            })
+            .ok()
+        },
+    )
+}
+
+/// The call a summary names, and how many requests it sent.
+#[derive(Clone, Copy)]
+struct Call {
+    family: Family,
+    verb: Verb,
+    attempts: usize,
+}
+
+impl Call {
+    const fn new(family: Family, verb: Verb, attempts: usize) -> Self {
+        Self {
+            family,
+            verb,
+            attempts,
+        }
     }
 }
 
-/// The stdout document of a DOI call, or `None` for a rejected one.
-pub fn doi_document(fetched: &FetchedDoi) -> Option<String> {
-    match doi_ending(fetched) {
-        Ending::Served(answer) => serde_json::to_string(&DoiDocument {
-            status: "ok",
-            metadata: MetadataJson(&answer.metadata),
-            venue: answer.venue.as_ref().map(Venue::as_str),
-        })
-        .ok(),
-        other => unserved_document(&other, None),
+fn printout<S>(
+    ending: Ending<'_, S>,
+    call: Call,
+    authenticated: Option<bool>,
+    served: impl FnOnce(S) -> Option<String>,
+) -> Printout {
+    let summary = summary_of(call, &ending);
+    let (rejection, failure, document) = match ending {
+        Ending::Rejected(line) => (Some(line), None, None),
+        Ending::Failed(error) => (None, Some(error.to_string()), None),
+        Ending::Served(answer) => (None, None, served(answer)),
+        unserved => (None, None, unserved_document(&unserved, authenticated)),
+    };
+    Printout {
+        rejection,
+        failure,
+        summary,
+        document,
     }
 }
 
-/// The document of a call its source or queue did not serve.
 fn unserved_document<S>(
     ending: &Ending<'_, S>,
     authenticated: Option<bool>,
@@ -168,14 +221,6 @@ struct DoiDocument<'a> {
     venue: Option<&'a str>,
 }
 
-/// The upstream's own error line for a call that failed.
-pub fn failure(fetched: &FetchedRecords) -> Option<String> {
-    match ending(fetched) {
-        Ending::Failed(error) => Some(error.to_string()),
-        _ => None,
-    }
-}
-
 pub fn web_document(metadata: &SourceMetadata) -> Option<String> {
     serde_json::to_string(&WebDocument {
         status: "ok",
@@ -188,22 +233,6 @@ pub fn web_document(metadata: &SourceMetadata) -> Option<String> {
 struct WebDocument<'a> {
     status: &'static str,
     metadata: MetadataJson<'a>,
-}
-
-/// The usage line for a ticket presented in a way the queue refuses.
-pub fn rejection(fetched: &FetchedRecords) -> Option<String> {
-    rejection_of(&ending(fetched))
-}
-
-pub fn doi_rejection(fetched: &FetchedDoi) -> Option<String> {
-    rejection_of(&doi_ending(fetched))
-}
-
-fn rejection_of<S>(ending: &Ending<'_, S>) -> Option<String> {
-    match ending {
-        Ending::Rejected(line) => Some(line.clone()),
-        _ => None,
-    }
 }
 
 /// How a family's call and its arguments read in a usage line.
@@ -296,30 +325,7 @@ fn issuer(provenance: Provenance) -> String {
 /// The line naming the source, verb and final status of a call that did not
 /// deliver records: with its attempts, or for a waiting call its position
 /// and the ticket to re-present.
-pub fn summary(fetched: &FetchedRecords) -> Option<String> {
-    summary_of(
-        fetched.family,
-        fetched.verb,
-        fetched.attempts,
-        &ending(fetched),
-    )
-}
-
-pub fn doi_summary(fetched: &FetchedDoi) -> Option<String> {
-    summary_of(
-        Family::Doi,
-        Verb::Metadata,
-        fetched.attempts,
-        &doi_ending(fetched),
-    )
-}
-
-fn summary_of<S>(
-    family: Family,
-    verb: Verb,
-    attempts: usize,
-    ending: &Ending<'_, S>,
-) -> Option<String> {
+fn summary_of<S>(call: Call, ending: &Ending<'_, S>) -> Option<String> {
     let status = match ending {
         Ending::Served(_) | Ending::Rejected(_) => return None,
         Ending::Waiting {
@@ -328,8 +334,8 @@ fn summary_of<S>(
             return Some(format!(
                 "research fetch: {} {} waiting at position {}; re-present \
                  with --ticket {ticket}",
-                family.code(),
-                verb.code(),
+                call.family.code(),
+                call.verb.code(),
                 position.get(),
             ))
         }
@@ -338,14 +344,14 @@ fn summary_of<S>(
         }
         Ending::Failed(_) => "failed".to_owned(),
     };
-    let attempts = match attempts {
+    let attempts = match call.attempts {
         1 => "1 attempt".to_owned(),
         count => format!("{count} attempts"),
     };
     Some(format!(
         "research fetch: {} {} {status} after {attempts}",
-        family.code(),
-        verb.code(),
+        call.family.code(),
+        call.verb.code(),
     ))
 }
 

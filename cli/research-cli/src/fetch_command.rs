@@ -39,6 +39,7 @@ use research::sources::ports::Diagnostics;
 use research::sources::ports::OpenAlexDecoder;
 use research::sources::ports::PacingGate;
 use research::sources::ports::Transport;
+use research::sources::queue::Binding;
 use research::sources::queue::ServiceQueue;
 use research::sources::queue::Ticket;
 use research::sources::request::ApiKey;
@@ -95,26 +96,30 @@ pub struct OpenAlexAdapters {
     pub credentials: CredentialPorts,
 }
 
+/// What every queued service's call is paced, queued and logged by, built
+/// for one service.
+pub struct QueuedAdapters<B: Binding> {
+    pub service: Service,
+    pub gate: Box<dyn PacingGate>,
+    pub queue: Box<dyn ServiceQueue<B>>,
+    pub contention: Box<dyn ContentionLog>,
+}
+
 pub struct ArxivAdapters {
     pub api: Endpoint,
     pub oai: Endpoint,
     pub transport: Box<dyn Transport>,
     pub decoder: Box<dyn ArxivDecoder>,
-    pub gate: Box<dyn PacingGate>,
     pub confirmations: Box<dyn ConfirmationCache>,
-    pub queue: Box<dyn ServiceQueue<ArxivRequest>>,
-    pub contention: Box<dyn ContentionLog>,
+    pub queued: QueuedAdapters<ArxivRequest>,
 }
 
 pub struct DoiAdapters {
-    pub service: Service,
     pub api: Endpoint,
     pub transport: Box<dyn Transport>,
     pub decoder: Box<dyn CrossrefDecoder>,
-    pub gate: Box<dyn PacingGate>,
-    pub queue: Box<dyn ServiceQueue<Doi>>,
-    pub contention: Box<dyn ContentionLog>,
     pub diagnostics: Rc<dyn Diagnostics>,
+    pub queued: QueuedAdapters<Doi>,
 }
 
 /// What the asked source answered.
@@ -203,15 +208,15 @@ fn from_doi(
             transport: &transport,
             decoder: adapters.decoder.as_ref(),
             clock,
-            gate: adapters.gate.as_ref(),
-            queue: adapters.queue.as_ref(),
-            contention: adapters.contention.as_ref(),
+            gate: adapters.queued.gate.as_ref(),
+            queue: adapters.queued.queue.as_ref(),
+            contention: adapters.queued.contention.as_ref(),
             diagnostics: adapters.diagnostics.as_ref(),
         },
         deadline,
     );
     FetchedDoi {
-        service: adapters.service,
+        service: adapters.queued.service,
         attempts: transport.sent.get(),
         outcome,
     }
@@ -266,10 +271,10 @@ fn from_arxiv(
             transport: &transport,
             decoder: adapters.decoder.as_ref(),
             clock,
-            gate: adapters.gate.as_ref(),
+            gate: adapters.queued.gate.as_ref(),
             confirmations: adapters.confirmations.as_ref(),
-            queue: adapters.queue.as_ref(),
-            contention: adapters.contention.as_ref(),
+            queue: adapters.queued.queue.as_ref(),
+            contention: adapters.queued.contention.as_ref(),
         },
         deadline,
     );
@@ -279,7 +284,7 @@ fn from_arxiv(
         authenticated: false,
         attempts: transport.sent.get(),
         outcome: RecordsOutcome::Queued {
-            service: Service::Arxiv,
+            service: adapters.queued.service,
             queued: outcome,
         },
     }
@@ -448,6 +453,7 @@ mod tests {
     use super::FetchedRecords;
     use super::OpenAlexAdapters;
     use super::OpenAlexCall;
+    use super::QueuedAdapters;
     use super::RecordsOutcome;
     use super::SourceCall;
     use crate::context::ProjectContext;
@@ -825,10 +831,15 @@ mod tests {
                         oai: Endpoint::arxiv_oai(),
                         transport: Box::new(RecordedWithdrawal),
                         decoder: Box::new(XmlArxivDecoder),
-                        gate: Box::new(CountingGate(self.turns_served.clone())),
                         confirmations: Box::new(self.confirmations.clone()),
-                        queue: Box::new(AlwaysFront),
-                        contention: Box::new(NoContention),
+                        queued: QueuedAdapters {
+                            service: Service::Arxiv,
+                            gate: Box::new(CountingGate(
+                                self.turns_served.clone(),
+                            )),
+                            queue: Box::new(AlwaysFront),
+                            contention: Box::new(NoContention),
+                        },
                     },
                 ),
                 FetchRequest::Web(request) => SourceCall::Web(

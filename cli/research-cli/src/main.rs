@@ -62,6 +62,7 @@ use research_adapters::openalex_json::JsonOpenAlexDecoder;
 use research_adapters::pacing::NoPacing;
 use research_adapters::page_transport::HttpPageTransport;
 use research_adapters::queue::random_nonce;
+use research_adapters::queue::StoredBinding;
 use research_adapters::scratch::ScratchDir;
 use research_adapters::services::AdapterContext;
 use research_adapters::services::PreviousRelease;
@@ -78,11 +79,11 @@ use crate::fetch_command::ArxivCall;
 use crate::fetch_command::DoiAdapters;
 use crate::fetch_command::DoiCall;
 use crate::fetch_command::Fetched;
-use crate::fetch_command::FetchedDoi;
-use crate::fetch_command::FetchedRecords;
 use crate::fetch_command::OpenAlexAdapters;
 use crate::fetch_command::OpenAlexCall;
+use crate::fetch_command::QueuedAdapters;
 use crate::fetch_command::SourceCall;
+use crate::render::Printout;
 use crate::topic_command::OutstandingFlags;
 use crate::topic_command::PlanRequest;
 use crate::topic_command::RunFlag;
@@ -179,9 +180,9 @@ fn fetch(
         Err(refused) => return refused,
     };
     match fetch_command::run(clock.as_ref(), deadline, &call) {
-        Ok(Fetched::Records(records)) => report(&records),
+        Ok(Fetched::Records(records)) => printed(render::records(&records)),
         Ok(Fetched::Page(page)) => report_page(page),
-        Ok(Fetched::Doi(doi)) => report_doi(&doi),
+        Ok(Fetched::Doi(doi)) => printed(render::doi(&doi)),
         Err(error) => failure(&error.to_string()),
     }
 }
@@ -348,11 +349,11 @@ fn source_call(
 ) -> Result<SourceCall, ExitCode> {
     Ok(match request {
         FetchRequest::OpenAlex(request) => {
-            let endpoints =
-                selected_endpoints().map_err(|error| usage(&error))?;
-            let (_, project) =
-                working_project().map_err(|error| failure(&error))?;
-            let transport = http_transport(deadline)?;
+            let ApiCall {
+                endpoints,
+                project,
+                transport,
+            } = api_call(deadline)?;
             let credentials = config_adapters::credential_ports(
                 vcs_adapters::InProcessTracking,
                 &project.root,
@@ -370,17 +371,15 @@ fn source_call(
             )
         }
         FetchRequest::Arxiv(request) => {
-            let endpoints =
-                selected_endpoints().map_err(|error| usage(&error))?;
-            let (_, project) =
-                working_project().map_err(|error| failure(&error))?;
+            let ApiCall {
+                endpoints,
+                project,
+                transport,
+            } = api_call(deadline)?;
             let context = queued_context(clock, &project)?;
-            let transport = http_transport(deadline)?;
-            let research = context.research.clone();
-            let diagnostics = context.diagnostics.clone();
             let arxiv = ServiceAdapters::for_arxiv(
                 &context,
-                Some(PreviousRelease::arxiv_layout(&research)),
+                Some(PreviousRelease::arxiv_layout(&context.research)),
             );
             SourceCall::Arxiv(
                 ArxivCall { request, presented },
@@ -389,13 +388,11 @@ fn source_call(
                     oai: endpoints.arxiv_oai,
                     transport: Box::new(transport),
                     decoder: Box::new(XmlArxivDecoder),
-                    gate: Box::new(arxiv.gate),
                     confirmations: Box::new(FileConfirmationCache::new(
-                        research,
-                        diagnostics,
+                        context.research.clone(),
+                        context.diagnostics.clone(),
                     )),
-                    queue: Box::new(arxiv.queue),
-                    contention: Box::new(arxiv.contention),
+                    queued: queued_adapters(arxiv),
                 },
             )
         }
@@ -404,12 +401,12 @@ fn source_call(
             selected_web_adapters().map_err(|error| usage(&error))?,
         ),
         FetchRequest::Doi(request) => {
-            let endpoints =
-                selected_endpoints().map_err(|error| usage(&error))?;
-            let (_, project) =
-                working_project().map_err(|error| failure(&error))?;
+            let ApiCall {
+                endpoints,
+                project,
+                transport,
+            } = api_call(deadline)?;
             let context = queued_context(clock, &project)?;
-            let transport = http_transport(deadline)?;
             let contact = CrossrefContact::resolved(
                 &SystemEnvironment,
                 project.config.as_ref(),
@@ -426,22 +423,35 @@ fn source_call(
                     contact: contact.address().cloned(),
                 },
                 DoiAdapters {
-                    service: crossref.service,
                     api: endpoints.crossref_api,
                     transport: Box::new(transport),
                     decoder: Box::new(JsonCrossrefDecoder),
-                    gate: Box::new(crossref.gate),
-                    queue: Box::new(crossref.queue),
-                    contention: Box::new(crossref.contention),
-                    diagnostics: context.diagnostics,
+                    diagnostics: context.diagnostics.clone(),
+                    queued: queued_adapters(crossref),
                 },
             )
         }
     })
 }
 
-/// What every queued service's adapters share, rooted in the enclosing
-/// project's research scratch directory.
+/// What a call to any upstream API needs, whichever source it asks.
+struct ApiCall {
+    endpoints: Endpoints,
+    project: ProjectContext,
+    transport: HttpTransport,
+}
+
+fn api_call(deadline: &Deadline) -> Result<ApiCall, ExitCode> {
+    let endpoints = selected_endpoints().map_err(|error| usage(&error))?;
+    let (_, project) = working_project().map_err(|error| failure(&error))?;
+    let transport = http_transport(deadline)?;
+    Ok(ApiCall {
+        endpoints,
+        project,
+        transport,
+    })
+}
+
 fn queued_context(
     clock: &Rc<dyn Clock>,
     project: &ProjectContext,
@@ -458,6 +468,17 @@ fn queued_context(
     })
 }
 
+fn queued_adapters<B: StoredBinding + 'static>(
+    adapters: ServiceAdapters<B>,
+) -> QueuedAdapters<B> {
+    QueuedAdapters {
+        service: adapters.service,
+        gate: Box::new(adapters.gate),
+        queue: Box::new(adapters.queue),
+        contention: Box::new(adapters.contention),
+    }
+}
+
 fn http_transport(deadline: &Deadline) -> Result<HttpTransport, ExitCode> {
     HttpTransport::new(deadline.per_request())
         .map_err(|error| failure(&error.to_string()))
@@ -472,30 +493,17 @@ fn working_project() -> Result<(PathBuf, ProjectContext), String> {
     Ok((cwd, project))
 }
 
-fn report(fetched: &FetchedRecords) -> ExitCode {
-    if let Some(rejection) = render::rejection(fetched) {
+fn printed(printout: Printout) -> ExitCode {
+    if let Some(rejection) = printout.rejection {
         return usage(&rejection);
     }
-    if let Some(failure) = render::failure(fetched) {
+    if let Some(failure) = printout.failure {
         eprintln!("{failure}");
     }
-    if let Some(summary) = render::summary(fetched) {
+    if let Some(summary) = printout.summary {
         eprintln!("{summary}");
     }
-    render::document(fetched).map_or(ExitCode::FAILURE, |document| {
-        println!("{document}");
-        ExitCode::SUCCESS
-    })
-}
-
-fn report_doi(fetched: &FetchedDoi) -> ExitCode {
-    if let Some(rejection) = render::doi_rejection(fetched) {
-        return usage(&rejection);
-    }
-    if let Some(summary) = render::doi_summary(fetched) {
-        eprintln!("{summary}");
-    }
-    render::doi_document(fetched).map_or(ExitCode::FAILURE, |document| {
+    printout.document.map_or(ExitCode::FAILURE, |document| {
         println!("{document}");
         ExitCode::SUCCESS
     })
