@@ -709,12 +709,12 @@ chapters as items, `not-met` with detail "being written".
 
 #### Manual Verification
 
-- [ ] Rebuild #258 with `pending: ["doi", "contact"]` and their files
+- [x] Rebuild #258 with `pending: ["doi", "contact"]` and their files
       stubbed. Its page reads as a deck in progress: the decisions can be
-      judged, and nothing looks broken. Awaiting the user's judgement: a
-      #258 copy with path `reads` and `doi`, `contact` and `profile`
-      pending builds with 0 warnings and 106 notes, and its smoke is
-      `"ok": true` with `pending` and `pace` holding.
+      judged, and nothing looks broken. Judged by the user from the
+      screenshots: a #258 copy with path `reads` and `doi`, `contact` and
+      `profile` pending builds with 0 warnings and 106 notes, and its
+      smoke is `"ok": true` with `pending` and `pace` holding.
 
 ### Implementation notes
 
