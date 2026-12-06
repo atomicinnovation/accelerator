@@ -27,6 +27,11 @@
       "id": "disk-i1",
       "text": "A store syncs after it writes.",
       "holds": "yes"
+    },
+    {
+      "id": "disk-i2",
+      "text": "A record ends in a checksum of its body.",
+      "holds": "yes"
     }
   ],
   "passages": [
@@ -106,7 +111,10 @@
       "end": 20,
       "anchor": "let checksum =",
       "weight": "supporting",
-      "note": "A record now ends in a checksum of its body."
+      "note": "A record now ends in a checksum of its body.",
+      "carries": [
+        "disk-i2"
+      ]
     },
     {
       "id": "disk-t1",

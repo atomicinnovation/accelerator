@@ -85,6 +85,12 @@ test('a test named by a chapter, an invariant or a ledger row is enough for the 
   named.forEach(content => assert.ok(routesIn(content, 'Reference').includes('tests')));
 });
 
+test('a test passage that pins something is enough for the tests catalogue', () => {
+  const pinning = { chapters: [{ id: 'c', passages: [{ id: 'c-t1', part: 'tests', pins: ['c-i1'] }] }] };
+
+  assert.ok(routesIn(pinning, 'Reference').includes('tests'));
+});
+
 test('a hash that was retired opens the route that replaced it', () => {
   assert.equal(ReviewSections.routeFor('criteria'), 'tests');
   assert.equal(ReviewSections.routeFor('findings'), 'findings');

@@ -17,7 +17,8 @@
     || hasAbstractions(content) || hasDecisions(content);
   const namesTests = content => listed(content, 'acs') || anyChapterHas(content, 'tests')
     || chaptersOf(content).some(chapter => (chapter.invariants || []).some(invariant => (invariant.pinnedBy || []).length))
-    || (content.ledger || []).some(row => (row.tests || []).length);
+    || (content.ledger || []).some(row => (row.tests || []).length)
+    || chaptersOf(content).some(chapter => (chapter.passages || []).some(passage => (passage.pins || []).length));
 
   function builtIn(content) {
     const ledgerTitle = (content.ledgerMeta || {}).title || 'Risk ledger';

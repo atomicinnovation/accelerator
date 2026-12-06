@@ -277,6 +277,9 @@ kbd { border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4p
 .chapter-card .meta { display: grid; gap: 4px; justify-items: end; text-align: right; }
 .reading { display: grid; gap: 32px; }
 .part-head { margin: 8px 0 -16px; }
+.pin-map tr.unpinned td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
+.pin-map .chip { margin-left: 6px; }
+.pin-heading { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; padding: 4px 2px 6px; border-bottom: 1px solid var(--rule); font-weight: 600; }
 .frame { display: grid; min-width: 0; }
 .frame-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--panel-2); font-family: var(--f-mono); font-size: 12px; margin-bottom: 4px; }
 .frame-head .path { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
@@ -2008,6 +2011,7 @@ const BLANK_FILTERS = {
   decisions: { assessment: '', chapter: '', verdict: '', log: '' },
   abstractions: { status: '', chapter: '' },
   invariants: { holds: '', pinned: '', chapter: '', verdict: '' },
+  tests: { pinned: '' },
   files: FileNavigator.BLANK,
   commits: FileNavigator.BLANK,
 };
@@ -2449,6 +2453,7 @@ function frameSegmentsHtml(frame, view = TOUR_VIEW) {
   const legOf = legsIn(frame);
   const passages = frame.passages.map(legOf), rows = D ? rowsOf(frame.file) : null;
   const inFiles = view === FILES_VIEW, notes = inFiles ? annotationsFor(frame.file) : NO_NOTES;
+  const pinHeads = inFiles ? new Map() : pinHeadsIn(CH[PASSAGE_CHAPTER[frame.passages[0]]]);
   const led = routineRunsLed(passages), runs = [...led.values()];
   const opensRun = id => led.get(id), closesRun = id => runs.some(run => run.length && run[run.length - 1] === id);
   const wrapped = (id, html) => `${opensRun(id) ? '<div class="routine-run">' : ''}${html}${closesRun(id) ? '</div>' : ''}`;
@@ -2463,6 +2468,7 @@ function frameSegmentsHtml(frame, view = TOUR_VIEW) {
     }
     if (between) out += interludeHtml(between);
     between = '';
+    if (pinHeads.has(segment.id)) out += pinHeadingHtml(pinHeads.get(segment.id));
     out += wrapped(segment.id, segmentHtml(legOf(segment.id), span, opensRun(segment.id), view, notes, segment.first));
   });
   return out + (between ? interludeHtml(between) : '');
@@ -2478,9 +2484,29 @@ function frameHtml(frame, view = TOUR_VIEW) {
     ${frameSegmentsHtml(frame, view)}
   </section>`;
 }
+const criterionLink = row => `<a href="${addressOf('tests')}">${esc(plain(row.label))}</a>`;
+const pinLink = row => (row.kind === 'criterion' ? criterionLink(row) : peekLink(row.kind, row.id, esc(plain(row.label))));
+const pinKindLabel = kind => (ITEM_HOMES[kind] || { label: 'Criterion' }).label;
+const pinningPassagesHtml = ids => ids.filter(id => PASSAGE[id]).map(id => passageLink(id, esc(PASSAGE[id].number))).join(' ');
+const NOTHING_PINS = '<span class="chip c-warn">nothing pins this</span>';
+function pinMapHtml(rows) {
+  const rowHtml = row => `<tr data-pin="${esc(row.id)}"${row.pinned ? '' : ' class="unpinned"'}>
+    <td>${pinLink(row)}${row.pinned ? '' : NOTHING_PINS}</td><td class="small muted">${pinKindLabel(row.kind)}</td>
+    <td class="small">${pinningPassagesHtml(row.passages) || '<span class="muted">—</span>'}</td><td class="small">${row.tests.map(testRef).join(' ') || '<span class="muted">—</span>'}</td></tr>`;
+  return `<div class="table-wrap pin-map"><table class="data"><thead><tr><th>Item</th><th>Kind</th><th>Pinned in</th><th>Named tests</th></tr></thead><tbody>${rows.map(rowHtml).join('')}</tbody></table></div>`;
+}
+function pinnedItemLink(id) {
+  const declared = EVIDENCE.declared(id);
+  if (declared) return pinLink(declared);
+  const criterion = (C.acs || []).find(each => `ac-${each.n}` === id);
+  return criterion ? criterionLink({ label: criterion.label || id }) : esc(id);
+}
+const pinHeadingHtml = pin => `<div class="pin-heading" data-pin="${esc(pin)}"><span class="eyebrow">Pins</span>${pinnedItemLink(pin)}</div>`;
+const pinHeadsIn = chapter => new Map(TestPins.pinRuns((chapter || {}).passages || []).filter(run => run.pin).map(run => [run.passages[0], run.pin]));
 function readingHtml(ch) {
   const frames = ReadingFrames.framesOf(ch.passages || []), testsFrom = ReadingFrames.testsPartFrom(frames);
-  return frames.map((frame, k) => `${k === testsFrom ? '<h3 class="part-head">Tests that pin it</h3>' : ''}${frameHtml(frame)}`).join('');
+  const testsHead = `<h3 class="part-head">Tests that pin it</h3>${pinMapHtml(TestPins.pinMap(ch, C))}`;
+  return frames.map((frame, k) => `${k === testsFrom ? testsHead : ''}${frameHtml(frame)}`).join('');
 }
 function fillPendingFrames() {
   $$('[data-pending-frame]').forEach(element => {
@@ -2547,10 +2573,15 @@ function findingsHere(ch) {
 }
 const chapterLink = id => (CH[id] ? `<a href="#tour-${esc(id)}">${markSlot('chapter:' + id)}${esc(CH[id].title)}</a>` : '');
 const holdsChip = v => (v.holds ? `<span class="chip c-${v.holds === 'yes' ? 'yes' : v.holds === 'partly' ? 'partly' : 'question'}">reading pass: ${esc(v.holds)}</span>` : '');
+function pinningHtml(v) {
+  const named = (v.pinnedBy || []).length ? pinnedBy('pinned by', v.pinnedBy) : '';
+  const passages = pinningPassagesHtml(v.pinnedIn || []);
+  return named + (passages ? `<span class="pinned-by"><span class="muted">pinned in</span><span>${passages}</span></span>` : '') || '<span class="muted">nothing pins this</span>';
+}
 function invariantRow({ item: v, chapter }, opts = {}) {
   const ch = CH[chapter] || { title: chapter };
   return `<div class="inv" id="inv-${esc(v.id || '')}"><div class="stack" style="gap:6px"><div class="md">${md(v.text, false, v.id)}</div>
-      <div class="row small">${holdsChip(v)}${whereBtn(v.where)}${(v.pinnedBy || []).length ? pinnedBy('pinned by', v.pinnedBy) : '<span class="muted">no pinning test named</span>'}${opts.withChapter ? chapterLink(chapter) : ''}</div>
+      <div class="row small">${holdsChip(v)}${whereBtn(v.where)}${pinningHtml(v)}${opts.withChapter ? chapterLink(chapter) : ''}</div>
       ${v.why ? `<div class="small md muted">${md(v.why, false, v.id)}</div>` : ''}</div>
       <div>${ctl('inv:' + v.id, 'invariant', { label: `${ch.title}: ${v.text}`, where: v.where })}</div></div>`;
 }
@@ -2731,9 +2762,8 @@ const RISK_ORDER = ['high', 'medium', 'low'];
 const riskRank = ({ item }) => (RISK_ORDER.includes(item.level) ? RISK_ORDER.indexOf(item.level) : RISK_ORDER.length);
 function vInvariants() {
   const f = filters.invariants;
-  const pinned = item => (item.pinnedBy || []).length > 0;
   const shown = CATALOGUE.invariants.filter(({ item, chapter }) => (!f.holds || (item.holds || 'none') === f.holds)
-    && (!f.pinned || (f.pinned === 'yes') === pinned(item))
+    && (!f.pinned || (f.pinned === 'yes') === TestPins.isPinned(item))
     && (!f.chapter || chapter === f.chapter)
     && verdictMatches(f.verdict, 'inv:' + item.id));
   const risks = [...CATALOGUE.risks].sort((a, b) => riskRank(a) - riskRank(b));
@@ -2755,14 +2785,21 @@ function namerLink(namer) {
   if (kind === 'chapter') return chapterLink(id) || esc(id);
   if (kind === 'inv') return peekLink('invariant', id, esc(id));
   if (kind === 'ledger') return ledgerLink(id, esc(id));
+  if (kind === 'passage') return PASSAGE[id] ? passageLink(id, `passage ${esc(PASSAGE[id].number)}`) : esc(id);
   return `<span class="muted">criterion ${esc(id)}</span>`;
 }
 function vTests() {
   const rows = C.acs.map(r => `<tr><td class="tnum muted">${r.n}</td><td>${md(r.label, true)}</td><td>${r.tests.map(t => t.hits.length ? t.hits.slice(0, 4).map(h => `<button class="loc" data-open="${esc(h.file)}" data-line="${h.line}">${esc(h.name)}</button>`).join('<br>') + (t.hits.length > 4 ? `<span class="muted small"> +${t.hits.length - 4} more</span>` : '') : `<code class="small">${esc(t.ref)}</code>`).join('<br>')}${r.note ? `<div class="small muted">${md(r.note, true)}</div>` : ''}</td><td class="tnum small">${esc(r.phase)}</td></tr>`).join('');
   const resolved = C.acs.reduce((s, r) => s + r.tests.filter(t => t.hits.length).length, 0), total = C.acs.reduce((s, r) => s + r.tests.length, 0);
   const tests = CATALOGUE.tests.map(t => `<tr class="test-row" id="${esc(testAnchor(t.key))}"><td>${testRef(t)}</td><td class="small">${md(t.proves || '', true)}</td><td class="small">${t.namedBy.map(namerLink).join(', ')}</td></tr>`).join('');
+  const everyPin = TestPins.deckPinMap(C), wanted = filters.tests.pinned;
+  const pins = everyPin.filter(row => !wanted || (wanted === 'yes') === row.pinned);
+  const pinSection = everyPin.length ? `<section class="section"><h2>What the tests pin</h2><p class="small muted">Every decision, abstraction, invariant, risk and criterion, with the test passages that pin it and the tests named beside it. What nothing pins is flagged.</p>
+    <div class="filters"><label>Pinned ${filterSelect('tests', 'pinned', [['', 'any'], ['yes', 'pinned'], ['no', 'unpinned']])}</label><span class="small muted">${pins.length} shown</span></div>
+    ${pins.length ? pinMapHtml(pins) : '<div class="empty">Nothing matches this filter.</div>'}</section>` : '';
   return `<div class="view-head"><div class="eyebrow">Reference</div><h1>The tests that pin the change</h1>
-    <p class="lede">${plural(CATALOGUE.tests.length, 'test')} named by a chapter, an invariant, a ledger row or an acceptance criterion. Select a test to open it.</p></div>
+    <p class="lede">${plural(CATALOGUE.tests.length, 'test')} named by a chapter, an invariant, a test passage, a ledger row or an acceptance criterion. Select a test to open it.</p></div>
+    ${pinSection}
     ${C.acs.length ? `<section class="section"><h2>Criteria mapped to the tests that pin them</h2><p class="small muted">Each acceptance criterion with the tests that pin it, every test name resolved to its declaration at head (${resolved} of ${total} resolved).</p>
     <div class="table-wrap"><table class="data"><thead><tr><th>#</th><th>Criterion</th><th>Tests</th><th>Phase</th></tr></thead><tbody>${rows}</tbody></table></div></section>` : ''}
     ${tests ? `<section class="section"><h2>Every test named</h2><div class="table-wrap"><table class="data"><thead><tr><th>Test</th><th>Proves</th><th>Named by</th></tr></thead><tbody>${tests}</tbody></table></div></section>` : ''}`;

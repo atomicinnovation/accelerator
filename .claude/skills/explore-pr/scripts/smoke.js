@@ -84,6 +84,11 @@
 // returns focus to it, and at phone width the card opens in a row of its own
 // with the code inside it drawn as code; a line number still marks its line
 // and selecting text opens nothing.
+// A chapter's tests part opens with a pin map listing what the chapter
+// declares or its tests pin, each with its mark, and flags what nothing pins;
+// each run of test passages sharing a first pin is headed by that item; a
+// verdict given from the map shows in Invariants; and Tests, filtered to the
+// unpinned, lists what nothing pins.
 // Each catalogue in Reference draws one card per item, and a verdict given to a
 // decision there marks it at the passage that first carries it. The design reads as
 // its article: every section drawn, every excerpt's code resolved, the sign-off
@@ -2000,6 +2005,58 @@ const CONTEXT_PROBE = `(async () => {
   return result;
 })()`;
 
+const PINS_PROBE = `(async () => {
+  const settle = (ms = 300) => new Promise(resolve => setTimeout(resolve, ms));
+  const api = window.ExplorePR.api, content = api.content, store = api.store;
+  const chapter = content.chapters.find(each => (each.passages || []).some(passage => passage.part === 'tests'));
+  if (!chapter) return { skipped: 'no chapter with a tests part' };
+  location.hash = 'tour-' + chapter.id; await settle();
+  const expected = window.TestPins.pinMap(chapter, content);
+  const map = document.querySelector('#main .reading .pin-map');
+  const rows = map ? [...map.querySelectorAll('tr[data-pin]')] : [];
+  const opensTestsPart = !!map && !!map.previousElementSibling && map.previousElementSibling.matches('.part-head');
+  const listed = rows.length === expected.length && rows.every((row, k) => row.dataset.pin === expected[k].id);
+  const takesAVerdict = row => !!window.VerdictMarks.targetOf(row.kind, row.id);
+  const marked = listed && rows.every((row, k) => !takesAVerdict(expected[k]) || !!row.querySelector('a[data-peek] .mark[data-mark-of="' + CSS.escape(window.VerdictMarks.targetOf(expected[k].kind, expected[k].id)) + '"]'));
+  const unpinned = expected.filter(row => !row.pinned).map(row => row.id);
+  const flagged = rows.filter(row => row.classList.contains('unpinned')).map(row => row.dataset.pin);
+  const unpinnedFlagged = JSON.stringify(flagged) === JSON.stringify(unpinned);
+  const runs = window.TestPins.pinRuns(chapter.passages).filter(run => run.pin);
+  const headingBefore = id => {
+    const segment = document.getElementById('passage-' + id);
+    const holder = segment && segment.parentElement.matches('.routine-run') && !segment.previousElementSibling ? segment.parentElement : segment;
+    return holder && holder.previousElementSibling;
+  };
+  const headed = runs.every(run => { const heading = headingBefore(run.passages[0]); return !!heading && heading.matches('.pin-heading') && heading.dataset.pin === run.pin; });
+  const headings = document.querySelectorAll('#main .pin-heading').length;
+  const invariant = expected.find(row => row.kind === 'invariant' && !row.pinned);
+  if (!invariant || !map) return { opensTestsPart, listed, marked, unpinnedFlagged, headed, headings, runs: runs.length };
+  const target = 'inv:' + invariant.id, kept = store.get(target).status || '';
+  const link = map.querySelector('tr[data-pin="' + CSS.escape(invariant.id) + '"] a[data-peek]');
+  link.scrollIntoView({ block: 'center' }); await settle();
+  link.click(); await settle();
+  const button = document.querySelector('.peek:not([hidden]) .ctl[data-ctl="' + CSS.escape(target) + '"] button[data-v="question"]');
+  if (button) { button.click(); await settle(); }
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle();
+  location.hash = 'invariants'; await settle();
+  const pressed = document.querySelector('#inv-' + CSS.escape(invariant.id) + ' .ctl[data-ctl="' + CSS.escape(target) + '"] button[data-v="question"]');
+  const verdictTravels = !!button && !!pressed && pressed.getAttribute('aria-pressed') === 'true';
+  store.put(target, 'invariant', { status: kept }, {}); await settle();
+  location.hash = 'tests'; await settle();
+  const choose = async value => {
+    const select = document.querySelector('#main select[data-filter-of="tests"][data-filter-key="pinned"]');
+    if (!select) return false;
+    select.value = value; select.dispatchEvent(new Event('change', { bubbles: true })); await settle();
+    return true;
+  };
+  const filtered = await choose('no');
+  const shownUnpinned = [...document.querySelectorAll('#main .pin-map tr[data-pin]')].map(row => row.dataset.pin);
+  const deckUnpinned = window.TestPins.deckPinMap(content).filter(row => !row.pinned).map(row => row.id);
+  const testsViewListsUnpinned = filtered && shownUnpinned.includes(invariant.id) && JSON.stringify(shownUnpinned) === JSON.stringify(deckUnpinned);
+  await choose('');
+  return { opensTestsPart, listed, marked, unpinnedFlagged, headed, headings, runs: runs.length, invariant: invariant.id, verdictTravels, testsViewListsUnpinned };
+})()`;
+
 const SYMBOLS_PROBE = `(async () => {
   const settle = (ms = 400) => new Promise(resolve => setTimeout(resolve, ms));
   const api = window.ExplorePR.api;
@@ -2171,6 +2228,7 @@ async function main() {
     report.layout = await cdp.evaluate(LAYOUT_PROBE);
     report.symbols = await cdp.evaluate(SYMBOLS_PROBE);
     report.context = await cdp.evaluate(CONTEXT_PROBE);
+    report.pins = await cdp.evaluate(PINS_PROBE);
     const seed = await cdp.evaluate(STOP_RECORD_SEED);
     if (seed.skipped) report.passages = seed;
     else {
@@ -2308,7 +2366,10 @@ async function main() {
     && ['namesListed', 'namePeeks', 'identifierPeeks'].every(check => contextInFiles[check] === true)
     && ['keepsMarkRuns', 'absentWhenShown'].every(check => contextInFiles[check] !== false));
   const contextHolds = !!context.skipped || (contextHoldsInFiles && context.absentWhenShown !== false && ['offered', 'blockShown', 'nothingElseUnfolds', 'outlined', 'scrolledBelowBar', 'wholeFileUnfolds', 'foldsBack', 'namesListed', 'tabReachesNames', 'namePeeks'].every(check => context[check] === true) && ['claimsOnlyItsLines', 'tourDrawsNoMarkRun', 'wholeFileDrawsNoMarkRun'].every(check => context[check] !== false));
-  report.ok = contextHolds && symbolsHold && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  const pins = report.pins || {};
+  const pinsHold = !!pins.skipped || (['opensTestsPart', 'listed', 'marked', 'unpinnedFlagged', 'headed'].every(check => pins[check] === true)
+    && ['verdictTravels', 'testsViewListsUnpinned'].every(check => pins[check] !== false));
+  report.ok = pinsHold && contextHolds && symbolsHold && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;
