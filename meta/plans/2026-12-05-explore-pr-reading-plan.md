@@ -726,10 +726,13 @@ def stop_renames(chapters: list[dict]) -> dict[str, str]:
 #### Manual verification
 
 - [x] The #258 tour looks as it did before the phase.
-- [ ] A deck hosted before the phase, republished after it, shows every
+- [x] A deck hosted before the phase, republished after it, shows every
   stop verdict on its passage. Its head-move banner counts are unchanged.
   Verified in local storage by `PASSAGES_PROBE` (reload, copy, landing and
-  banner count); not exercised on a hosted claude.ai artifact.
+  banner count), and hosted on a private scratch artifact seeded with a
+  legacy `stop:engine-s4` record: the page created `passage:engine-s4` on
+  load, and passage 3.20 "Backoff is slept with the slot held" showed as
+  read, with filled marks.
 
 ### Implementation notes
 
@@ -2049,12 +2052,12 @@ candidate is exactly what the build will accept.
   of `explore-pr-decision-log`, and its formatters change nothing. The
   skill suites pass after it: 588 pytest, 424 node, ruff clean. Smoke is
   ok on the fixture deck and on the #258 rebuild.
-- **Open: the hosted check.** Phase 1's criterion that a hosted deck
-  republished keeps its stop verdicts as passage verdicts is still to be
-  checked hosted. The #258 rebuild is built in the hosted layout, with
-  legacy `stop:`, `design:` and `finding:` records to seed its `reviews`
-  collection, for the coordinator to publish and confirm that
-  `stop:engine-s4` shows as `passage:engine-s4`'s verdict.
+- **The hosted check passed.** Phase 1's criterion that a hosted deck
+  republished keeps its stop verdicts as passage verdicts held on a private
+  scratch artifact built from the #258 rebuild in the hosted layout. Seeded
+  with a legacy `stop:engine-s4` record, the page created
+  `passage:engine-s4` on load, and the user confirmed that passage 3.20
+  "Backoff is slept with the slot held" showed as read, with filled marks.
 
 ---
 
