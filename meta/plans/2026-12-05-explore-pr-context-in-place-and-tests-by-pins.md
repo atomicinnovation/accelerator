@@ -1510,15 +1510,77 @@ owning passage. Each fixture is a `passageLink`.
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes.
-- [ ] The smoke check against the fixture deck reports `"ok": true` with
+- [x] Every command under "Verification commands" passes. (With `uv run
+  ruff`, plus `mise run check`; the bare `mise run` is the coordinator's.)
+- [x] The smoke check against the fixture deck reports `"ok": true` with
   `firstUses` holding.
 
 #### Manual verification
 
-- [ ] On a rebuilt #258 copy, `assert_printed`, `doi_metadata` and
+- [x] On a rebuilt #258 copy, `assert_printed`, `doi_metadata` and
   `proceedings_server` appear once each, at the first `fetch_doi.rs` test
-  passage that uses them.
+  passage that uses them. (On plan 1b's trial deck, the first with real
+  tests parts: all three at `proof-t55`, the passage after `proof-t54`, the
+  routine helper block that declares them.)
+
+### Implementation notes
+
+- **Model.** `TestPins.firstUses(passages, symbols, diff, { layerOf })`
+  returns `Map<passageId, [{ kind, name, path, line, explainedBy,
+  explanation }]>`, in reading order; a helper also carries `qualifier`,
+  `declaration` and `doc`. A use is a name `SymbolIndex.usedIn` finds on a
+  test passage's owned head lines, whose top-ranked definition is a helper:
+  a head-side declaration in a `tests`-layer file other than a test, an
+  `impl` or a module, outside definitions included. A passage that owns the
+  helper's declaration is not a use. A fixture is a changed `tests`-layer
+  file in no language the index reads, first used by the earliest test
+  passage that names its basename or holds a test its `fixture` claim's
+  `loadedBy` names. `TestPins` reads `SymbolIndex` at call time (`window`
+  in the page, `require` in node).
+- **Deviation: `fixtureClaims` is not an option.** The model reads the
+  `fixture` claims from the passages it is given.
+- **Decision, test-first: a routine owner.** On plan 1b's trial, 246 of 297
+  entries have no note to show, mostly helpers in routine blocks. When the
+  owning passage is routine (or there is none), the entry shows the
+  helper's declaration line as code and its doc comment from the code
+  (`///`, `//`, `#` or a block comment above, past attributes and
+  decorators; a Python docstring below), rather than the peek alone. The
+  peek already holds the definition; the strip says what it is without a
+  click.
+- **Deviation: helper blocks need no pins.** The tests-pass brief now says
+  a block of shared helpers is `supporting`, with a note for the reader at
+  first use. But plan 3's rule warned on any non-routine test passage with
+  no `pins`, so a pass would have marked it routine again. The build now
+  emits `helpersHeld`, `[{ name, line }]`, on a test passage that holds no
+  test but declares helpers, in a language whose tests the index finds
+  (so an unmarked Rust test, or a JS file, still needs pins), and such a
+  passage needs none. `helpersHeld` is `readOnly` in `chapter.schema.json`;
+  `tests_declared` and `tests_held` became `declared_of` and `held_in`.
+- **Page.** A `first-uses` passage extra, drawn in the tour only: "First
+  used here", each helper a symbol peek link (its `data-from` names the
+  helper's file, so it ranks first), then the explanation as inline
+  Markdown and a link to the owning passage; each fixture its file name,
+  its passage's note and a link to it. `api().firstUses()` gives the map.
+- **Fixture.** `tests/support.rs` (new) declares `load`, with a doc
+  comment, in routine `disk-h1`, and `record` in supporting `disk-h2`, read
+  before the tests. `disk-t1` and `disk-t3` carry the strips. Plan 1b's
+  contract test now places the replaced chapter's kept tests-layer passages
+  before the example's tests, not ahead of its production part.
+- **Smoke.** `FIRST_USES_PROBE` (`firstUses`) checks the strips are at
+  first use only and list what the model finds, the helper peeks and shows
+  its owner's note, the routine helper shows its declaration and doc
+  comment, and the fixture links to its passage.
+- **Seen, not changed.** On the trial deck, short helper names such as
+  `open`, `now` and `queue` in a shared `tests/common/mod.rs` also take
+  method calls of the same name as uses, as the symbol index links them;
+  `services-t2`'s strip lists 14 helpers.
+- **Checked.** The skill suites (794 pytest, 489 node), both ruff checks
+  and `mise run check` pass. The fixture deck builds with 0 warnings and
+  smoke reports `"ok": true` with `firstUses`, `context` and `pins`
+  holding. On the trial deck copy the full smoke's only failing check was
+  `firstUses.helperPeeks`, because the card shortens the path the probe
+  looked for; the probe now looks for `<file>:<line>`, and `firstUses`
+  holds there (109 strips, 284 helpers, 13 fixtures).
 
 ---
 
