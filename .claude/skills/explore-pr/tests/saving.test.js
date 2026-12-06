@@ -49,3 +49,42 @@ test('only a refusal of permission makes the page read-only', () => {
   assert.deepEqual(Saving.afterRefusal('permission_denied', 0), { then: 'read-only' });
   assert.deepEqual(Saving.afterRefusal('unauthenticated', 0), { then: 'read-only' });
 });
+
+const verdict = (target, updatedAt) => ({ target, kind: 'design', status: 'agree', note: '', updatedAt });
+
+test('a change is journalled until the store takes it', () => {
+  const given = verdict('design:d-port', '2026-12-06T10:00:00Z');
+
+  assert.deepEqual(Saving.journal(new Map([[given.target, given]]), new Map()), { 'design:d-port': given });
+  assert.deepEqual(Saving.journal(new Map(), new Map()), {});
+});
+
+test('a change set aside stays journalled so a reload still names it', () => {
+  const refused = verdict('notes:general', '2026-12-06T10:00:00Z');
+  const waiting = verdict('design:d-port', '2026-12-06T10:01:00Z');
+
+  assert.deepEqual(Saving.journal(new Map([[waiting.target, waiting]]), new Map([[refused.target, refused]])), {
+    'notes:general': refused,
+    'design:d-port': waiting,
+  });
+});
+
+test('a journalled change newer than the stored record is sent again after a reload', () => {
+  const unsent = verdict('design:d-port', '2026-12-06T10:01:00Z');
+  const neverStored = verdict('design:d-new', '2026-12-06T10:02:00Z');
+  const stored = new Map([['design:d-port', verdict('design:d-port', '2026-12-06T10:00:00Z')]]);
+
+  assert.deepEqual(Saving.toReplay({ [unsent.target]: unsent, [neverStored.target]: neverStored }, stored), [unsent, neverStored]);
+});
+
+test('a journalled change the store holds at the same time or later is dropped', () => {
+  const unsent = verdict('design:d-port', '2026-12-06T10:00:00Z');
+  const later = verdict('design:d-other', '2026-12-06T10:00:00Z');
+  const stored = new Map([
+    ['design:d-port', verdict('design:d-port', '2026-12-06T10:00:00Z')],
+    ['design:d-other', verdict('design:d-other', '2026-12-06T10:05:00Z')],
+  ]);
+
+  assert.deepEqual(Saving.toReplay({ [unsent.target]: unsent, [later.target]: later }, stored), []);
+  assert.deepEqual(Saving.toReplay(null, stored), []);
+});

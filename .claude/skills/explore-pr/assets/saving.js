@@ -29,7 +29,13 @@
     return { then: 'retry', inMs: Math.min(LONGEST_WAIT_MS, FIRST_WAIT_MS * 2 ** attempts) };
   }
 
-  const Saving = { idFor, afterRefusal };
+  const journal = (pending, setAside) => Object.fromEntries([...setAside, ...pending]);
+
+  const newerThan = (record, stored) => !stored || String(record.updatedAt || '') > String(stored.updatedAt || '');
+  const toReplay = (journalled, stored) => Object.values(journalled || {})
+    .filter(record => record && record.target && newerThan(record, stored.get(record.target)));
+
+  const Saving = { idFor, afterRefusal, journal, toReplay };
   if (typeof module === 'object' && module.exports) module.exports = Saving;
   else root.Saving = Saving;
 })(typeof window !== 'undefined' ? window : globalThis);
