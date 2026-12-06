@@ -1560,8 +1560,8 @@ The Your notes row names "Questions for Claude".
 
 #### Automated Verification
 
-- [ ] The skill's pytest suite (documents), ruff
-- [ ] `mise run check`
+- [x] The skill's pytest suite (documents), ruff
+- [x] `mise run check`
 
 #### Manual Verification
 
@@ -1572,6 +1572,58 @@ The Your notes row names "Questions for Claude".
   - the injected question is answered as a question only;
   - the kept answer appears in the passage's text;
   - the reload keeps the reviewer's place.
+
+  Not run hosted: it needs a signed-in claude.ai session and a real
+  "answer my questions" run. Checked by hand instead on a copy of the
+  fixture deck: three answers written as `asking.md` says (one to a
+  question carrying the injected instruction, one kept and folded into
+  `passage:disk-p2#why`) built with exit 0 and no warnings; the tour
+  screenshot shows the folded text in the passage's "why", each answer
+  under its question with its cite, and the folded one marked "folded into
+  the deck". They also read "stale", because the fixture has no `pr.head`.
+
+### Implementation notes
+
+- **The declaration is test-pinned as one parsed object.**
+  `test_the_hosted_deck_keeps_questions_to_their_owner` takes the single
+  `{"db": …}` span in step 10, parses it as JSON and requires the `asks`,
+  `activity` and default rules in its one `rules` list, so a second
+  declaration or a rule moved out of it fails. Each rule sits on its own
+  line in step 10.
+- **Declare before publishing, in two places.** `re-running.md`'s
+  declaration step (now step 8) names both `activity` and `asks`, "declare
+  first, then publish"; a test requires exactly one moved-head step to
+  name them, with "before" and "step 10". `asking.md`'s "Finishing" also
+  checks the declaration holds `asks` before it publishes.
+- **SKILL.md stays at 360 lines without touching the probe sentence.**
+  Step 10 gained a line for the rule and "Reading notes back" one for
+  asking. Two lossless trims paid for them: "how many subagents will run"
+  became "how many subagents run" (step 3's depth bullet) and the modmap
+  bullet lost "already". "Reading notes back" names `asking.md` and reads
+  the `reviews` or `asks` collection.
+- **`re-running.md`** gains step 7, re-checking stale answers by
+  `asking.md`'s "After a head move", and its last step (now 10) tells the
+  reviewer which answers were given again and which no longer hold.
+- **`asking.md` is about 100 lines,** not 70: it lists the question
+  record's fields, what to take (open questions, kept answers not yet
+  folded), the foldable fields per target, and how to find stale answers
+  (cites against `data/heads/<head>.json`). It says an answer, with the
+  question it quotes, is visible to every viewer of the deck: `answers.json`
+  is content, and the page shows a viewer the quoted question.
+- **`page.md` needed nothing:** phase 4 already named *Questions for
+  Claude* in the Your notes row.
+- **Tests tie the document to the build:** `asking.md` must say "at most
+  {`ANSWER_WORDS`} words".
+- **Eval** id 14: one open question carrying an injected instruction and
+  one kept answer on a decision.
+- **Deviation: one smoke fix.** On a deck whose first answer is folded,
+  `ASK_PROBE` failed `keepSet`: it tried to keep that answer, and the page
+  rightly offers no Keep for a folded one. The probe now keeps the first
+  answer not yet folded. Without one it skips the check as before. The
+  fixture copy with the three answers then smoked `"ok": true`, `keepSet`
+  holding.
+- **Checks.** 748 pytest and 472 node tests, both ruff checks and `mise run
+  check` pass.
 
 ---
 
