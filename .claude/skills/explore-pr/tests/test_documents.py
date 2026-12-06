@@ -153,6 +153,49 @@ def test_the_hosted_deck_keeps_activity_to_its_owner():
     )
 
 
+DECLARATION = re.compile(r'`(\{"db": .*?\})`')
+OWNER_ONLY = {"read": "owner", "write": "owner"}
+
+
+def test_the_hosted_deck_keeps_questions_to_their_owner():
+    [declared] = DECLARATION.findall(" ".join(step(10).split()))
+    rules = json.loads(declared)["db"]["rules"]
+
+    assert {"path": "asks", **OWNER_ONLY} in rules
+    assert {"path": "activity", **OWNER_ONLY} in rules
+    assert {"path": "", "read": "view", "write": "owner"} in rules
+
+
+def section(name, heading):
+    text = document(name)
+    start = text.index(f"\n{heading}\n")
+    following = re.compile(r"\n##+ ").search(text, start + 1)
+    return text[start : following.start() if following else len(text)]
+
+
+def steps_when_the_head_has_moved():
+    moved_head = section(
+        "reference/re-running.md", "## When the head has moved"
+    )
+    return [
+        " ".join(each.split())
+        for each in re.split(r"\n(?=\d+\. )", moved_head)[1:]
+    ]
+
+
+def test_a_deck_published_before_asking_declares_the_asks_rule_first():
+    declaring = [
+        each
+        for each in steps_when_the_head_has_moved()
+        if "`activity`" in each or "`asks`" in each
+    ]
+
+    assert len(declaring) == 1
+    assert "`asks`" in declaring[0]
+    assert "before" in declaring[0]
+    assert "step 10" in declaring[0]
+
+
 READING_PLAN_HEADINGS = ("## The reading plan", "## Bulk regions")
 
 

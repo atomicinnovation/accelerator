@@ -158,9 +158,8 @@ naming the PR.
 
 - **Goal**: merge decision; owning the code; line-level audit.
 - **Depth**: how much reading the page is worth. Recommend one from the
-  reconnaissance, and say what it costs in the option's description: how
-  many subagents will run, about how many lines each reads, and which
-  views it leaves out.
+  reconnaissance, and say what it costs in the option's description: how many
+  subagents run, about how many lines each reads, and which views it leaves out.
 
   | Depth | Recommend it for | What runs |
   |---|---|---|
@@ -239,7 +238,7 @@ build hold at every depth. Brief every pass fully once, not correcting later.
 While they run, keep working:
 
 - `content/modmap.json`, optional: the PR's module graph for the overview,
-  when the design pass's architecture figure does not already show it.
+  when the design pass's architecture figure does not show it.
 - `content/accepted-risks.json`: from the plan or description, each linked
   to the prior findings that re-raise it, which ask whether the acceptance
   still holds, not whether the code matches the plan; the overview says so.
@@ -320,7 +319,8 @@ node {skill dir}/scripts/smoke.js {workspace}/explore-pr-{number}.html --shots {
   Artifact tool, following its own rules, with every `.json` file the build
   names in its summary line as supporting files and the capabilities
   `{"db": {"rules": [{"path": "", "read": "view", "write": "owner"},
-  {"path": "activity", "read": "owner", "write": "owner"}]}, "user": {}}`.
+  {"path": "activity", "read": "owner", "write": "owner"},
+  {"path": "asks", "read": "owner", "write": "owner"}]}, "user": {}}`.
   Probe the store, give the link, and republish later builds to this artifact.
 
 ## Reading notes back
