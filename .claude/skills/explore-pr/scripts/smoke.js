@@ -123,6 +123,9 @@
 // recording without touching the banner or review saving.
 // In All files a moved block's unchanged rows are drawn as moved, its first
 // row links to where it came from, and the rows it left read as moved away.
+// On a partial deck the rail and the tour list each pending chapter as being
+// written, its address opens its placeholder, the Overview names it, and a
+// decision awaiting it says so on its card.
 // A view with figures is captured at full height, in tiles 5,000 px tall when it
 // is taller (`design-1.png`, `design-2.png`, …). A DevTools call that gets no
 // reply within two minutes fails the check instead of hanging it.
@@ -871,9 +874,10 @@ const MARKS_PROBE = `(async () => {
   location.hash = 'readiness'; await settle();
   const MARKED_GATES = ['design', 'findings', 'invariants', 'ledger', 'chapters', 'accepted-risks'];
   const outstanding = [...document.querySelectorAll('#gates [data-gate]')].filter(gate => MARKED_GATES.includes(gate.dataset.gate))
-    .flatMap(gate => [...gate.querySelectorAll('li:not(.muted)')]);
+    .flatMap(gate => [...gate.querySelectorAll('li:not(.muted)')])
+    .filter(item => !item.querySelector('a[data-being-written]'));
   const outstandingLinked = outstanding.every(item => !!item.querySelector('a .mark[data-tone]'));
-  const railMarked = [...document.querySelectorAll('#rail a.sub')].every(link => !!link.querySelector('.mark[data-tone]'));
+  const railMarked = [...document.querySelectorAll('#rail a.sub:not(.pending)')].every(link => !!link.querySelector('.mark[data-tone]'));
   return { unfilled: unfilled.slice(0, 10), unmarked: unmarked.slice(0, 10), offTheLine: offTheLine.slice(0, 10), outstandingLinked, outstandingCount: outstanding.length, railMarked };
 })()`;
 
@@ -1490,6 +1494,38 @@ const REGIVEN_PROBE = `(async () => {
   const bulkGivesAgain = atThisHead();
   store.put(target, 'file', { status: '' }, {}); await settle();
   return { file: path, keyGivesAgain, buttonGivesAgain, buttonStillTakesBack, bulkGivesAgain };
+})()`;
+
+const PENDING_PROBE = `(async () => {
+  const content = window.ExplorePR.api.content;
+  const pending = window.DeckRelease.pendingChapters(content);
+  if (!pending.length) return { skipped: 'nothing pending' };
+  const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
+  const linkTo = (selector, chapter) => document.querySelector(selector + '[href="#tour-' + CSS.escape(chapter.id) + '"]');
+  const beingWritten = element => !!element && /being written/i.test(element.textContent);
+  location.hash = 'overview'; await settle(700);
+  const unrailed = pending.filter(chapter => !beingWritten(linkTo('#rail a.sub.pending', chapter))).map(chapter => chapter.id);
+  const unnamedInOverview = pending.filter(chapter => !linkTo('#main [data-being-written] a', chapter)).map(chapter => chapter.id);
+  location.hash = 'tour'; await settle();
+  const untoured = pending.filter(chapter => !beingWritten(linkTo('#main a.chapter-card.pending', chapter))).map(chapter => chapter.id);
+  const placeholderless = [];
+  for (const chapter of pending) {
+    location.hash = 'tour-' + chapter.id; await settle();
+    const shown = document.querySelector('#main [data-pending-chapter="' + CSS.escape(chapter.id) + '"]');
+    const heading = (document.querySelector('#main h1') || {}).textContent;
+    if (!beingWritten(shown) || heading !== chapter.title || document.querySelectorAll('#main [data-pending-slice]').length) placeholderless.push(chapter.id);
+  }
+  const evidence = window.PassageEvidence.index(content);
+  const decisions = [...((content.design || {}).decisions || []), ...(content.chapters || []).flatMap(chapter => chapter.decisions || [])];
+  const awaiting = decisions.filter(d => d.id && window.DeckRelease.awaitingChapter(content, d, evidence.shownAt(d.id)));
+  location.hash = 'decisions'; await settle(700);
+  const unsaid = awaiting.filter(d => {
+    const card = document.getElementById('dec-' + d.id);
+    const chapter = window.DeckRelease.awaitingChapter(content, d, []);
+    const said = card && card.querySelector('[data-awaits="' + CSS.escape(chapter.id) + '"]');
+    return !(said && said.querySelector('a[href="#tour-' + CSS.escape(chapter.id) + '"]'));
+  }).map(d => d.id);
+  return { pending: pending.map(chapter => chapter.id), unrailed, untoured, placeholderless, unnamedInOverview, awaiting: awaiting.map(d => d.id), unsaid };
 })()`;
 
 const OVERVIEW_PROBE = `(async () => {
@@ -2439,6 +2475,7 @@ async function main() {
         await capture(cdp, path.join(options.shots, route));
       }
     }
+    report.pending = await cdp.evaluate(PENDING_PROBE);
     report.coverage = await cdp.evaluate(COVERAGE_PROBE);
     report.placement = await cdp.evaluate(PLACEMENT_PROBE);
     report.frames = await cdp.evaluate(FRAMES_PROBE);
@@ -2578,6 +2615,8 @@ async function main() {
   const paceHolds = !!pace.skipped || !!(pace.paceShown && pace.bulkNamed && pace.timeLeftIsANumber && pace.mapAgrees !== false && pace.meterNamesTimeLeft && pace.recordsCopied);
   const pathTimes = report.pathTimes || {};
   const pathTimesHold = pathTimes.everyPathTimed !== false && (!!pathTimes.skipped || !!pathTimes.shortened);
+  const pendingShown = report.pending || {};
+  const pendingHolds = !!pendingShown.skipped || ['unrailed', 'untoured', 'placeholderless', 'unnamedInOverview', 'unsaid'].every(list => (pendingShown[list] || ['not checked']).length === 0);
   const overview = report.overview || {};
   const overviewHolds = !!overview.skipped || ['chaptersRecounted', 'findingsRecounted', 'signOffShown', 'takenBackRecounted'].every(check => overview[check] === true);
   const commitNavigator = report.commitNavigator || {};
@@ -2625,7 +2664,7 @@ async function main() {
     && ['explained', 'linksItsOwner', 'helperPeeks', 'routineShowsDeclaration', 'fixtureLinksItsPassage'].every(check => firstUses[check] !== false));
   const families = report.families || {};
   const familiesHold = !!families.skipped || ['fullWidth', 'summarised', 'everyCase', 'firstInFull', 'laterHeaded', 'differingShown', 'firstBeside', 'differencesMarked', 'valuesChecked', 'valueLights', 'valueDims', 'valueToggles', 'toggleOutlastsHover', 'toggleClears', 'goesToCase', 'foldExpands', 'wholeTest', 'foldedReadWithFirst', 'oneReadClaimsEveryCase', 'notedInFiles', 'markedInFiles'].every(check => families[check] === true) && families.oneValueAtATime !== false;
-  report.ok = familiesHold && firstUsesHold && pinsHold && contextHolds && symbolsHold && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = familiesHold && firstUsesHold && pinsHold && contextHolds && symbolsHold && pendingHolds && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;

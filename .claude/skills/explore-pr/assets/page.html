@@ -134,6 +134,7 @@ button { font: inherit; color: inherit; }
 .rail a .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail a .num { font-family: var(--f-mono); font-size: 11.5px; color: var(--ink-3); }
 .rail a.sub { padding-left: 22px; font-size: 13.5px; }
+.rail a.sub.pending .being-written { color: var(--ink-3); font-style: italic; }
 .rail-path { font-family: var(--f-mono); font-size: 11px; color: var(--ink-3); padding: 0 10px 10px; overflow-wrap: anywhere; }
 main { min-width: 0; padding-block: 28px 80px; padding-left: max(16px, 3vw); padding-right: max(16px, env(safe-area-inset-right, 0px), 3vw); }
 .view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
@@ -273,6 +274,7 @@ kbd { border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4p
 .chapter-list { display: grid; gap: 10px; counter-reset: ch; }
 .chapter-card { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 14px; align-items: start; text-decoration: none; color: inherit; background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; }
 .chapter-card:hover { border-color: var(--accent); }
+.chapter-card.pending { border-style: dashed; background: none; }
 .ch-num { font-family: var(--f-display); font-weight: 700; font-size: 26px; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
 .chapter-card .meta { display: grid; gap: 4px; justify-items: end; text-align: right; }
 .reading { display: grid; gap: 32px; }
@@ -1273,12 +1275,15 @@ function fillPendingSlices() {
 }
 
 /* ---------- Lookups ---------- */
+let PENDING = [], PENDING_CHAPTER = {};
 let F = {}, CH = {}, FILE = {}, LEDGER = {}, EVIDENCE = null, CATALOGUE = null, DECLARED = [], DECISION = {}, ABSTRACTION = {}, PASSAGE_CHAPTER = {}, PASSAGES = [], PASSAGE = {}, OWNERS = {}, RISK_KEY = new Map(), TERMS = null;
 function index() {
   for (const [k, v] of Object.entries({ commits: [], chapters: [], ledger: [], findings: [], files: [], acs: [], acceptedRisks: [], breaking: [], layers: [], pathAliases: [], ledgerMeta: {}, findingsMeta: {}, tourMeta: {}, design: {}, overview: {} })) if (C[k] == null) C[k] = v;
   F = Object.fromEntries(C.findings.map(f => [f.id, f]));
   Object.entries(C.findingAliases || {}).forEach(([alias, id]) => { F[alias] = F[id]; });
   CH = Object.fromEntries(C.chapters.map(c => [c.id, c]));
+  PENDING = DeckRelease.pendingChapters(C);
+  PENDING_CHAPTER = Object.fromEntries(PENDING.map(c => [c.id, c]));
   FILE = Object.fromEntries(C.files.map(f => [f.path, f]));
   LEDGER = Object.fromEntries(C.ledger.map(l => [l.id, l]));
   EVIDENCE = PassageEvidence.index(C);
@@ -1298,7 +1303,7 @@ function index() {
   OWNERS = ReadingFrames.ownersOf(PASSAGES);
   C.findingCheck = {};
   C.findingChapter = {};
-  C.chapters.forEach(ch => (ch.findingChecks || []).forEach(fc => { C.findingCheck[fc.id] = fc; C.findingChapter[fc.id] = ch.id; }));
+  DeckRelease.findingChecks(C).forEach(({ check, chapter }) => { C.findingCheck[check.id] = check; C.findingChapter[check.id] = chapter; });
   Object.entries(C.findingAliases || {}).forEach(([alias, leader]) => {
     const check = C.findingCheck[alias];
     if (C.findingCheck[leader] || !check || !(check.verdict || check.triage)) return;
@@ -1633,6 +1638,9 @@ function renderRail() {
       if (id === 'tour') C.chapters.forEach((c, i) => {
         html += `<a class="sub" href="#tour-${c.id}" ${currentRoute === 'tour' && currentSub === c.id ? 'aria-current="page"' : ''}><span class="num">${i + 1}</span><span class="lbl">${esc(c.title)}</span>${markSlot('chapter:' + c.id)}</a>`;
       });
+      if (id === 'tour') PENDING.forEach(c => {
+        html += `<a class="sub pending" href="#tour-${esc(c.id)}" title="Being written: ${esc(c.title)}" ${currentRoute === 'tour' && currentSub === c.id ? 'aria-current="page"' : ''}><span class="num"></span><span class="lbl">${esc(c.title)} <span class="being-written">being written</span></span></a>`;
+      });
     }
     html += `</div>`;
   }
@@ -1939,9 +1947,13 @@ function repaintPassageStrips() {
   });
   refreshMarks();
 }
+function awaitedEvidence(item) {
+  const chapter = DeckRelease.awaitingChapter(C, item, []);
+  return chapter ? `<div class="row small" data-awaits="${esc(chapter.id)}"><span class="muted">Its evidence arrives with chapter</span> <a href="#tour-${esc(chapter.id)}">${esc(chapter.title)}</a></div>` : '';
+}
 function shownAt(item) {
   const passages = item.id ? EVIDENCE.shownAt(item.id) : [];
-  return passages.length ? `<div class="row small"><span class="muted">Shown at</span> <span>${md(passages.map(id => '`' + id + '`').join(', '), true)}</span></div>` : '';
+  return passages.length ? `<div class="row small"><span class="muted">Shown at</span> <span>${md(passages.map(id => '`' + id + '`').join(', '), true)}</span></div>` : awaitedEvidence(item);
 }
 function abstractionCard({ item: a, chapters }, opts = {}) {
   return `<article class="abs t-${esc(a.status || 'existing')}" id="abs-${esc(a.id || '')}">
@@ -2047,6 +2059,7 @@ function vOverview() {
     <div class="eyebrow">Pull request #${esc(pr.number)}${pr.author ? ' · ' + esc(pr.author) : ''}${pr.commits ? ' · ' + plural(pr.commits, 'commit') : ''} · ${plural(pr.files, 'file')} · <span class="tnum">+${fmt(pr.additions)} −${fmt(pr.deletions)}</span></div>
     <h1>${esc(pr.title)}</h1>
     <div class="lede md">${md(o.lede)}</div>
+    ${PENDING.length ? `<p class="small" data-being-written>Being written: ${PENDING.map(c => `<a href="#tour-${esc(c.id)}">${esc(c.title)}</a>`).join(', ')}. The design and its decisions are ready to judge.</p>` : ''}
     <div class="row small">${pr.url ? `<a href="${esc(pr.url)}" target="_blank" rel="noopener">Open the pull request ↗</a><span class="muted">·</span>` : ''}<a href="#map">See where the risk is</a>${C.chapters.length ? `<span class="muted">·</span><a href="#tour-${C.chapters[0].id}">Start the tour</a>` : ''}</div>
   </div>
 
@@ -2102,6 +2115,7 @@ function linkToTarget(target, label) {
   if (kind === 'inv') return peekLink('invariant', id, esc(label));
   if (kind === 'finding') return findingLink(id, label);
   if (kind === 'chapter' && CH[id]) return `<a href="#tour-${esc(id)}">${markSlot(target)}${esc(label)}</a>`;
+  if (kind === 'chapter' && PENDING_CHAPTER[id]) return `<a href="#tour-${esc(id)}" data-being-written>${esc(label)}</a>`;
   if (kind === 'ledger') return ledgerLink(id, esc(label));
   if (kind === 'file') return `<a href="#files" data-open="${esc(id)}">${esc(label)}</a>`;
   return esc(label);
@@ -2331,15 +2345,37 @@ function weightTally(ch) {
   const total = plural(passages.length, 'passage');
   return counts.length > 1 ? `${total}: ${counts.map(([weight, n]) => `${n} ${weight}`).join(', ')}` : total;
 }
+function stillBeingWritten() {
+  if (!PENDING.length) return '';
+  return ` ${plural(PENDING.length, 'more chapter')} ${PENDING.length === 1 ? 'is' : 'are'} being written.`;
+}
+function pendingChapterCard(c) {
+  return `<a class="chapter-card pending" href="#tour-${esc(c.id)}"><span class="ch-num"></span><div class="stack" style="gap:4px"><h3>${esc(c.title)}</h3>${c.oneLiner ? `<div class="small muted">${md(c.oneLiner, true)}</div>` : ''}</div>
+      <div class="meta small"><span class="chip c-none being-written">being written</span></div></a>`;
+}
+function decisionsAwaiting(chapter) {
+  return CATALOGUE.decisions.filter(({ item }) => {
+    const awaited = item.id && DeckRelease.awaitingChapter(C, item, EVIDENCE.shownAt(item.id));
+    return awaited && awaited.id === chapter.id;
+  });
+}
+function pendingChapterHtml(chapter) {
+  const awaiting = decisionsAwaiting(chapter).map(({ item }) => `<li class="row small">${peekLink('decision', item.id, md(item.decision, true), ' class="item-title"')}</li>`).join('');
+  const when = Store.mode === 'local' ? 'Reload when Claude says it is ready.' : 'This page updates when it is ready.';
+  return `<div class="view-head" data-pending-chapter="${esc(chapter.id)}"><div class="eyebrow">Chapter being written</div><h1>${esc(chapter.title)}</h1>${chapter.oneLiner ? `<p class="lede">${md(chapter.oneLiner, true)}</p>` : ''}</div>
+    <section class="panel stack"><div class="md">Being written. ${when}</div>
+    ${awaiting ? `<div class="eyebrow">Decisions whose evidence it brings</div><ul class="item-list">${awaiting}</ul>` : ''}</section>`;
+}
 function vTour() {
   if (currentSub && CH[currentSub]) return vChapter(CH[currentSub]);
+  if (currentSub && PENDING_CHAPTER[currentSub]) return pendingChapterHtml(PENDING_CHAPTER[currentSub]);
   return `<div class="view-head"><div class="eyebrow">Guided tour</div><h1>The change in reading order</h1>
-    <p class="lede">${C.tourMeta && C.tourMeta.lede ? md(C.tourMeta.lede, true) + ' ' : ''}${C.chapters.length} chapters and ${C.chapters.reduce((n, c) => n + (c.passages || []).length, 0)} passages, ordered so each builds on the last. Every passage puts the explanation beside the code. Each chapter ends with the question you need to answer to sign it off.</p></div>
+    <p class="lede">${C.tourMeta && C.tourMeta.lede ? md(C.tourMeta.lede, true) + ' ' : ''}${C.chapters.length} chapters and ${C.chapters.reduce((n, c) => n + (c.passages || []).length, 0)} passages, ordered so each builds on the last. Every passage puts the explanation beside the code. Each chapter ends with the question you need to answer to sign it off.${stillBeingWritten()}</p></div>
     <div class="chapter-list">${C.chapters.map((c, i) => {
       const s = Store.get('chapter:' + c.id).status;
       return `<a class="chapter-card" href="#tour-${c.id}"><span class="ch-num">${i + 1}</span><div class="stack" style="gap:4px"><h3>${esc(c.title)}</h3><div class="small muted">${md(c.oneLiner, true)}</div></div>
       <div class="meta small"><span class="muted tnum">${weightTally(c)} · ${fmt(linesOf(c))} lines</span>${s ? `<span class="chip c-${s}">${KINDS.chapter.opts.find(x => x[0] === s)[1]}</span>` : ''}</div></a>`;
-    }).join('')}</div>`;
+    }).join('')}${PENDING.map(pendingChapterCard).join('')}</div>`;
 }
 function passageChecks(p) {
   const checks = p.checks || [];
