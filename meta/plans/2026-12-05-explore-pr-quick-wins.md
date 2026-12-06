@@ -627,12 +627,16 @@ is in `conflicting`, and marks it `mergedInto`. The Markdown item reads
 
 - [x] In the #258 copy, Findings shows 47 prior-finding cards where it
   showed 58. R1-12's card lists R1-34 and its lens.
-- [ ] R1-12 and R1-34 were both triaged in the reviewer's records. If they
+- [x] R1-12 and R1-34 were both triaged in the reviewer's records. If they
   differ, the card says so. Not checkable here: the reviewer's records are
   in their own browser. With conflicting verdicts seeded in local storage
   (R1-12 Fix in PR, R1-34 Reject with a note), the card reads "R1-34 was
   triaged Reject before it was merged here: …" and Your notes lists
-  "R1-34 (merged into R1-12)" with its note.
+  "R1-34 (merged into R1-12)" with its note. Checked by the user on a
+  private hosted deck seeded with both at `fix-now`, as their real deck
+  holds them: R1-12's card lists R1-34 under "Also raised as", with one
+  triage, Fix in PR, and no disagreement line; Your notes lists R1-12
+  once.
 
 ### Implementation notes
 
@@ -2011,14 +2015,15 @@ This is a run, done once phases 3–6 and plan 1a's phase 5 have landed.
   once the network was back. The skill suites pass after it: 731 pytest,
   439 node, ruff clean. Smoke is ok on plan 3's fixture deck and on the
   #258 copy, with `mergedFindings` holding.
-- **The hosted check is open.** Phase 1's criterion on the reviewer's real
-  R1-12 and R1-34 verdicts needs a hosted deck. The #258 copy, with
-  `findings.json` re-parsed so that R1-34 is a duplicate of R1-12, is built
-  in the hosted layout with seed records for both findings at `fix-now`,
-  as the user's real deck holds them. Since the verdicts agree, R1-12's
-  card should list R1-34 under "Also raised as", show one triage, Fix in
-  PR, and no "was triaged … before it was merged here" line; Your notes
-  should list R1-12 once, with no "R1-34 (merged into R1-12)" entry.
+- **The hosted check passed.** Phase 1's criterion on the reviewer's real
+  R1-12 and R1-34 verdicts needed a hosted deck. The #258 copy, with
+  `findings.json` re-parsed so that R1-34 is a duplicate of R1-12, was
+  built in the hosted layout on a private scratch deck with seed records
+  for both findings at `fix-now`, as the user's real deck holds them. The
+  user confirmed that R1-12's card lists R1-34 under "Also raised as",
+  shows one triage, Fix in PR, and no "was triaged … before it was merged
+  here" line, and that Your notes lists R1-12 once, with no "R1-34 (merged
+  into R1-12)" entry.
 
 ---
 
