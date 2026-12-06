@@ -16,11 +16,11 @@ use std::time::Instant;
 use std::time::SystemTime;
 
 use research::sources::ports::Clock;
-use research::sources::queue::Binding;
 use research::sources::queue::Joining;
 use research::sources::queue::Nonce;
 use research::sources::queue::ServiceQueue as _;
 use research::sources::queue::Ticket;
+use research::sources::request::ArxivRequest;
 use research::sources::schedule::Deadline;
 use research::sources::service::Service;
 use research_adapters::contention::FileContentionLog;
@@ -302,7 +302,7 @@ pub fn arxiv_queue(
     clock: Rc<dyn Clock>,
     diagnostics: Rc<dyn Diagnostics>,
     nonces: Box<dyn Fn() -> Nonce>,
-) -> FileServiceQueue {
+) -> FileServiceQueue<ArxivRequest> {
     FileServiceQueue::new(
         Service::Arxiv,
         research,
@@ -315,11 +315,11 @@ pub fn arxiv_queue(
 
 /// Joins `queue` as an arXiv call would.
 pub fn join_queue<'q>(
-    queue: &'q FileServiceQueue,
-    binding: &Binding,
+    queue: &'q FileServiceQueue<ArxivRequest>,
+    binding: &ArxivRequest,
     presented: Option<&Ticket>,
     deadline: &Deadline,
-) -> Joining<'q> {
+) -> Joining<'q, ArxivRequest> {
     queue.join(binding, presented, deadline)
 }
 

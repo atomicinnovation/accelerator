@@ -4,6 +4,7 @@
 use std::fmt;
 
 use crate::sources::crossref::ContactAddress;
+use crate::sources::queue::Binding;
 use crate::sources::queue::MalformedTicket;
 use crate::sources::queue::Ticket;
 use crate::sources::web::page_url::PageUrl;
@@ -402,6 +403,24 @@ fn all_digits(text: &str, lengths: std::ops::RangeInclusive<usize>) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Doi(String);
 
+/// The one argument of a DOI call a re-presentation can get wrong.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DoiArgument {
+    Doi,
+}
+
+/// A DOI call matches its ticket whatever the DOI's letter case or form.
+impl Binding for Doi {
+    type Argument = DoiArgument;
+
+    fn differing(&self, presented: &Self) -> Vec<DoiArgument> {
+        (self.canonical() != presented.canonical())
+            .then_some(DoiArgument::Doi)
+            .into_iter()
+            .collect()
+    }
+}
+
 impl Doi {
     const MAX_LENGTH: usize = 256;
     const RESOLVER_SCHEMES: [&str; 2] = ["https://", "http://"];
@@ -621,6 +640,45 @@ impl OpenAlexRequest {
             url: url.finish(),
             headers: vec![("User-Agent", USER_AGENT.to_owned())],
             bearer: key.map(|key| key.secret.clone()),
+        }
+    }
+}
+
+/// An argument of an arXiv call a re-presentation can get wrong.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArxivArgument {
+    Verb,
+    Query,
+    Id,
+    Limit,
+}
+
+/// A differing verb is reported alone: the other arguments of a search and a
+/// lookup are not comparable.
+impl Binding for ArxivRequest {
+    type Argument = ArxivArgument;
+
+    fn differing(&self, presented: &Self) -> Vec<ArxivArgument> {
+        match (self, presented) {
+            (
+                Self::Search { query, limit },
+                Self::Search {
+                    query: presented_query,
+                    limit: presented_limit,
+                },
+            ) => [
+                (query != presented_query).then_some(ArxivArgument::Query),
+                (limit != presented_limit).then_some(ArxivArgument::Limit),
+            ]
+            .into_iter()
+            .flatten()
+            .collect(),
+            (Self::Lookup(id), Self::Lookup(presented_id)) => (id
+                != presented_id)
+                .then_some(ArxivArgument::Id)
+                .into_iter()
+                .collect(),
+            _ => vec![ArxivArgument::Verb],
         }
     }
 }

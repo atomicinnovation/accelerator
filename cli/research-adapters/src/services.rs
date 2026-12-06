@@ -7,14 +7,18 @@ use std::rc::Rc;
 use research::sources::ports::Clock;
 use research::sources::queue::Nonce;
 use research::sources::queue::Provenance;
+use research::sources::request::ArxivRequest;
+use research::sources::request::Doi;
 use research::sources::service::CrossrefPool;
 use research::sources::service::Service;
 
 use crate::contention::FileContentionLog;
 use crate::diagnostics::Diagnostics;
 use crate::pacing::FilePacingGate;
+use crate::queue::queue_directory;
 use crate::queue::FileServiceQueue;
 use crate::queue::ForeignSource;
+use crate::queue::StoredBinding;
 use crate::scratch::ScratchDir;
 
 /// What every service's adapters share.
@@ -40,14 +44,14 @@ impl PreviousRelease {
     }
 }
 
-pub struct ServiceAdapters {
+pub struct ServiceAdapters<B> {
     pub service: Service,
     pub gate: FilePacingGate,
-    pub queue: FileServiceQueue,
+    pub queue: FileServiceQueue<B>,
     pub contention: FileContentionLog,
 }
 
-impl ServiceAdapters {
+impl ServiceAdapters<ArxivRequest> {
     /// While a previous release may still run, arXiv's gate also holds its
     /// lock, so the two releases keep one arXiv connection at a time, and
     /// its tickets are refused rather than joined afresh.
@@ -57,11 +61,15 @@ impl ServiceAdapters {
     ) -> Self {
         Self::of(Service::Arxiv, context, previous_release)
     }
+}
 
+impl ServiceAdapters<Doi> {
     pub fn for_crossref(pool: CrossrefPool, context: &AdapterContext) -> Self {
         Self::of(Service::Crossref(pool), context, None)
     }
+}
 
+impl<B: StoredBinding> ServiceAdapters<B> {
     fn of(
         service: Service,
         context: &AdapterContext,
@@ -112,7 +120,7 @@ fn foreign_queues(
         .into_iter()
         .filter(|other| *other != service)
         .map(|other| ForeignSource {
-            directory: FileServiceQueue::directory_of(other, research),
+            directory: queue_directory(other, research),
             provenance: match other {
                 Service::Crossref(pool)
                     if other.ticket_family() == service.ticket_family() =>

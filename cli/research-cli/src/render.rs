@@ -17,6 +17,10 @@ use research::sources::queue::Ticket;
 use research::sources::queue::TicketRejection;
 use research::sources::record::Record;
 use research::sources::record::VenueSignals;
+use research::sources::request::ArxivArgument;
+use research::sources::request::ArxivRequest;
+use research::sources::request::Doi;
+use research::sources::request::DoiArgument;
 use research::sources::request::Family;
 use research::sources::request::Verb;
 use research::sources::service::Service;
@@ -43,10 +47,7 @@ enum Ending<'a, S> {
         ticket: &'a Ticket,
         position: Position,
     },
-    Rejected {
-        presented_to: Family,
-        rejection: &'a TicketRejection,
-    },
+    Rejected(String),
 }
 
 fn ending(fetched: &FetchedRecords) -> Ending<'_, &[Record]> {
@@ -79,9 +80,9 @@ fn doi_ending(fetched: &FetchedDoi) -> Ending<'_, &DoiMetadata> {
 }
 
 /// The one reading of every queue state, for any family a service serves.
-fn queued_ending<'a, T, S>(
+fn queued_ending<'a, T, S, B: Typed>(
     service: Service,
-    queued: &'a Queued<T>,
+    queued: &'a Queued<T, B>,
     served: impl FnOnce(&'a T) -> Ending<'a, S>,
 ) -> Ending<'a, S> {
     match queued {
@@ -95,10 +96,9 @@ fn queued_ending<'a, T, S>(
             ticket,
             position: *position,
         },
-        Queued::Rejected(rejection) => Ending::Rejected {
-            presented_to: service.ticket_family(),
-            rejection,
-        },
+        Queued::Rejected(rejection) => {
+            Ending::Rejected(rejection_line(service.ticket_family(), rejection))
+        }
     }
 }
 
@@ -153,7 +153,7 @@ fn unserved_document<S>(
             ticket: ticket.to_string(),
             position: position.get(),
         },
-        Ending::Served(_) | Ending::Failed(_) | Ending::Rejected { .. } => {
+        Ending::Served(_) | Ending::Failed(_) | Ending::Rejected(_) => {
             return None
         }
     };
@@ -201,15 +201,54 @@ pub fn doi_rejection(fetched: &FetchedDoi) -> Option<String> {
 
 fn rejection_of<S>(ending: &Ending<'_, S>) -> Option<String> {
     match ending {
-        Ending::Rejected {
-            presented_to,
-            rejection,
-        } => Some(rejection_line(*presented_to, rejection)),
+        Ending::Rejected(line) => Some(line.clone()),
         _ => None,
     }
 }
 
-fn rejection_line(presented_to: Family, rejection: &TicketRejection) -> String {
+/// How a family's call and its arguments read in a usage line.
+trait Typed: Binding {
+    /// The call as its caller typed it after the family.
+    fn typed(&self) -> String;
+
+    /// The argument as the profile spells it.
+    fn spelled(argument: Self::Argument) -> &'static str;
+}
+
+impl Typed for ArxivRequest {
+    fn typed(&self) -> String {
+        match self {
+            Self::Search { query, limit } => {
+                format!("search '{}' --limit {}", query.spelled(), limit.get())
+            }
+            Self::Lookup(id) => format!("lookup {id}"),
+        }
+    }
+
+    fn spelled(argument: ArxivArgument) -> &'static str {
+        match argument {
+            ArxivArgument::Verb => "verb",
+            ArxivArgument::Query => "query",
+            ArxivArgument::Id => "id",
+            ArxivArgument::Limit => "--limit",
+        }
+    }
+}
+
+impl Typed for Doi {
+    fn typed(&self) -> String {
+        format!("metadata {}", self.canonical())
+    }
+
+    fn spelled(DoiArgument::Doi: DoiArgument) -> &'static str {
+        "doi"
+    }
+}
+
+fn rejection_line<B: Typed>(
+    presented_to: Family,
+    rejection: &TicketRejection<B>,
+) -> String {
     let family = presented_to.code().to_ascii_uppercase();
     match rejection {
         TicketRejection::Mismatch {
@@ -219,14 +258,14 @@ fn rejection_line(presented_to: Family, rejection: &TicketRejection) -> String {
         } => {
             let differing = differing
                 .iter()
-                .map(|argument| argument.code())
+                .map(|argument| B::spelled(*argument))
                 .collect::<Vec<_>>()
                 .join(", ");
             format!(
                 "E_{family}_TICKET_MISMATCH: ticket {ticket} was issued for \
                  {} (differing: {differing}); re-present it with that call, \
                  or drop --ticket",
-                typed_after_the_family(issued)
+                issued.typed()
             )
         }
         TicketRejection::Foreign { ticket, provenance } => format!(
@@ -239,16 +278,6 @@ fn rejection_line(presented_to: Family, rejection: &TicketRejection) -> String {
              presented by another call; use that call's output, or \
              re-present it once that call has returned"
         ),
-    }
-}
-
-fn typed_after_the_family(binding: &Binding) -> String {
-    match binding {
-        Binding::ArxivSearch { query, limit } => {
-            format!("search '{}' --limit {}", query.spelled(), limit.get())
-        }
-        Binding::ArxivLookup(id) => format!("lookup {id}"),
-        Binding::DoiMetadata(doi) => format!("metadata {}", doi.canonical()),
     }
 }
 
@@ -292,7 +321,7 @@ fn summary_of<S>(
     ending: &Ending<'_, S>,
 ) -> Option<String> {
     let status = match ending {
-        Ending::Served(_) | Ending::Rejected { .. } => return None,
+        Ending::Served(_) | Ending::Rejected(_) => return None,
         Ending::Waiting {
             ticket, position, ..
         } => {
@@ -437,36 +466,40 @@ impl<'a> From<&'a VenueSignals> for SignalsJson<'a> {
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
-    use research::sources::queue::Argument;
-    use research::sources::queue::Binding;
     use research::sources::queue::Provenance;
     use research::sources::queue::Ticket;
     use research::sources::queue::TicketRejection;
+    use research::sources::request::ArxivArgument;
     use research::sources::request::ArxivId;
     use research::sources::request::ArxivQuery;
     use research::sources::request::ArxivRequest;
     use research::sources::request::Doi;
+    use research::sources::request::DoiArgument;
     use research::sources::request::Family;
     use research::sources::request::Limit;
 
     use super::rejection_line;
+    use super::Typed;
 
     fn ticket(text: &str) -> Ticket {
         Ticket::parse(text).expect("a well-formed ticket")
     }
 
-    fn search(query: &str, limit: &str) -> Binding {
-        Binding::of(&ArxivRequest::Search {
+    fn search(query: &str, limit: &str) -> ArxivRequest {
+        ArxivRequest::Search {
             query: ArxivQuery::parse(query).expect("a query"),
             limit: Limit::parse(limit).expect("a limit"),
-        })
+        }
     }
 
-    fn lookup(id: &str) -> Binding {
-        Binding::of(&ArxivRequest::Lookup(ArxivId::parse(id).expect("an ID")))
+    fn lookup(id: &str) -> ArxivRequest {
+        ArxivRequest::Lookup(ArxivId::parse(id).expect("an ID"))
     }
 
-    fn mismatch(issued: Binding, differing: Vec<Argument>) -> TicketRejection {
+    fn mismatch<B: Typed>(
+        issued: B,
+        differing: Vec<B::Argument>,
+    ) -> TicketRejection<B> {
         TicketRejection::Mismatch {
             ticket: ticket("3-aaaaaa"),
             issued,
@@ -474,7 +507,7 @@ mod tests {
         }
     }
 
-    fn foreign(provenance: Provenance) -> TicketRejection {
+    fn foreign<B: Typed>(provenance: Provenance) -> TicketRejection<B> {
         TicketRejection::Foreign {
             ticket: ticket("7-cccccc"),
             provenance,
@@ -488,7 +521,7 @@ mod tests {
                 Family::Arxiv,
                 &mismatch(
                     search("attention heads", "5"),
-                    vec![Argument::Query, Argument::Limit]
+                    vec![ArxivArgument::Query, ArxivArgument::Limit]
                 )
             ),
             "E_ARXIV_TICKET_MISMATCH: ticket 3-aaaaaa was issued for search \
@@ -498,7 +531,7 @@ mod tests {
         assert_eq!(
             rejection_line(
                 Family::Arxiv,
-                &mismatch(lookup("2608.21129"), vec![Argument::Verb])
+                &mismatch(lookup("2608.21129"), vec![ArxivArgument::Verb])
             ),
             "E_ARXIV_TICKET_MISMATCH: ticket 3-aaaaaa was issued for lookup \
              2608.21129 (differing: verb); re-present it with that call, or \
@@ -508,12 +541,13 @@ mod tests {
 
     #[test]
     fn a_mismatched_doi_call_is_named_by_its_canonical_doi() {
-        let issued = Binding::DoiMetadata(
-            Doi::parse("10.48550/arXiv.1706.03762").expect("a DOI"),
-        );
+        let issued = Doi::parse("10.48550/arXiv.1706.03762").expect("a DOI");
 
         assert_eq!(
-            rejection_line(Family::Doi, &mismatch(issued, vec![Argument::Doi])),
+            rejection_line(
+                Family::Doi,
+                &mismatch(issued, vec![DoiArgument::Doi])
+            ),
             "E_DOI_TICKET_MISMATCH: ticket 3-aaaaaa was issued for metadata \
              10.48550/arxiv.1706.03762 (differing: doi); re-present it with \
              that call, or drop --ticket"
@@ -525,7 +559,9 @@ mod tests {
         assert_eq!(
             rejection_line(
                 Family::Arxiv,
-                &foreign(Provenance::IssuedElsewhere(Family::Doi))
+                &foreign::<ArxivRequest>(Provenance::IssuedElsewhere(
+                    Family::Doi
+                ))
             ),
             "E_ARXIV_TICKET_MISMATCH: ticket 7-cccccc was issued by fetch \
              doi; drop --ticket and re-run the call"
@@ -533,7 +569,7 @@ mod tests {
         assert_eq!(
             rejection_line(
                 Family::Doi,
-                &foreign(Provenance::IssuedElsewhere(Family::Arxiv))
+                &foreign::<Doi>(Provenance::IssuedElsewhere(Family::Arxiv))
             ),
             "E_DOI_TICKET_MISMATCH: ticket 7-cccccc was issued by fetch \
              arxiv; drop --ticket and re-run the call"
@@ -541,7 +577,7 @@ mod tests {
         assert_eq!(
             rejection_line(
                 Family::Arxiv,
-                &foreign(Provenance::IssuedBeforeUpgrade)
+                &foreign::<ArxivRequest>(Provenance::IssuedBeforeUpgrade)
             ),
             "E_ARXIV_TICKET_MISMATCH: ticket 7-cccccc was issued before this \
              release; drop --ticket and re-run the call"
@@ -553,7 +589,9 @@ mod tests {
         let live = |family| {
             rejection_line(
                 family,
-                &TicketRejection::AlreadyLive(ticket("3-aaaaaa")),
+                &TicketRejection::<ArxivRequest>::AlreadyLive(ticket(
+                    "3-aaaaaa",
+                )),
             )
         };
 
@@ -566,5 +604,20 @@ mod tests {
         assert!(
             live(Family::Doi).starts_with("E_DOI_TICKET_LIVE: ticket 3-aaaaaa")
         );
+    }
+
+    #[test]
+    fn an_argument_is_named_as_the_profile_spells_it() {
+        assert_eq!(
+            [
+                ArxivArgument::Verb,
+                ArxivArgument::Query,
+                ArxivArgument::Id,
+                ArxivArgument::Limit,
+            ]
+            .map(ArxivRequest::spelled),
+            ["verb", "query", "id", "--limit"]
+        );
+        assert_eq!(Doi::spelled(DoiArgument::Doi), "doi");
     }
 }

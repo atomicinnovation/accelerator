@@ -27,7 +27,6 @@ use crate::sources::crossref::ContactAddress;
 use crate::sources::crossref::DoiMetadata;
 use crate::sources::metadata::date::PartialDate;
 use crate::sources::openalex;
-use crate::sources::queue::Binding;
 use crate::sources::queue::ServiceQueue;
 use crate::sources::queue::Ticket;
 use crate::sources::record::Record;
@@ -80,7 +79,7 @@ pub struct ArxivPorts<'a> {
     pub clock: &'a dyn Clock,
     pub gate: &'a dyn PacingGate,
     pub confirmations: &'a dyn ConfirmationCache,
-    pub queue: &'a dyn ServiceQueue,
+    pub queue: &'a dyn ServiceQueue<ArxivRequest>,
     pub contention: &'a dyn ContentionLog,
 }
 
@@ -96,7 +95,7 @@ pub struct DoiPorts<'a> {
     pub decoder: &'a dyn CrossrefDecoder,
     pub clock: &'a dyn Clock,
     pub gate: &'a dyn PacingGate,
-    pub queue: &'a dyn ServiceQueue,
+    pub queue: &'a dyn ServiceQueue<Doi>,
     pub contention: &'a dyn ContentionLog,
     pub diagnostics: &'a dyn Diagnostics,
 }
@@ -173,9 +172,9 @@ pub fn fetch_arxiv(
     fetch: &ArxivFetch<'_>,
     ports: &ArxivPorts<'_>,
     deadline: &Deadline,
-) -> Queued<ArxivAnswer> {
+) -> Queued<ArxivAnswer, ArxivRequest> {
     queued(
-        &Binding::of(fetch.request),
+        fetch.request,
         fetch.presented,
         &QueuePorts {
             transport: ports.transport,
@@ -199,9 +198,9 @@ pub fn fetch_doi(
     fetch: &DoiFetch<'_>,
     ports: &DoiPorts<'_>,
     deadline: &Deadline,
-) -> Queued<DoiMetadata> {
+) -> Queued<DoiMetadata, Doi> {
     queued(
-        &Binding::DoiMetadata(fetch.doi.clone()),
+        fetch.doi,
         fetch.presented,
         &QueuePorts {
             transport: ports.transport,

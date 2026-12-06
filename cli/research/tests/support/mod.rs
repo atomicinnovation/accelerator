@@ -44,18 +44,18 @@ use research::sources::service::Service;
 
 /// A queue of `standings`, beside the tickets whose records could not be
 /// parsed.
-pub const fn queue_of(
-    standings: Vec<Standing>,
+pub const fn queue_of<B: Binding>(
+    standings: Vec<Standing<B>>,
     unparsed: Vec<Ticket>,
-) -> Queue {
+) -> Queue<B> {
     Queue::new(standings, unparsed, Vec::new())
 }
 
 /// A queue of `standings` that also knows tickets other queues issued.
-pub const fn queue_with_foreign(
-    standings: Vec<Standing>,
+pub const fn queue_with_foreign<B: Binding>(
+    standings: Vec<Standing<B>>,
     foreign: Vec<(Ticket, Provenance)>,
-) -> Queue {
+) -> Queue<B> {
     Queue::new(standings, Vec::new(), foreign)
 }
 
@@ -523,11 +523,11 @@ impl ConfirmationCache for MemoryConfirmations<'_> {
 }
 
 #[derive(Clone)]
-pub enum ScriptedJoin {
+pub enum ScriptedJoin<B: Binding> {
     Queued,
     Unqueued,
     Unheld,
-    Rejected(TicketRejection),
+    Rejected(TicketRejection<B>),
     OverCap {
         ticket: Ticket,
         last_retryable: Option<Reason>,
@@ -537,9 +537,9 @@ pub enum ScriptedJoin {
 /// Answers every join as scripted. A place is front unless scripted not to
 /// be for its first few asks, and stepping aside or leaving is recorded on
 /// the shared timeline.
-pub struct ScriptedQueue {
+pub struct ScriptedQueue<B: Binding> {
     timeline: Timeline,
-    verdict: ScriptedJoin,
+    verdict: ScriptedJoin<B>,
     ticket: Ticket,
     position: Position,
     not_front_for: Cell<usize>,
@@ -547,7 +547,7 @@ pub struct ScriptedQueue {
     left: Cell<usize>,
 }
 
-impl ScriptedQueue {
+impl<B: Binding> ScriptedQueue<B> {
     pub fn on(timeline: Timeline) -> Self {
         Self {
             timeline,
@@ -562,7 +562,7 @@ impl ScriptedQueue {
     }
 
     #[must_use]
-    pub fn joining(mut self, verdict: ScriptedJoin) -> Self {
+    pub fn joining(mut self, verdict: ScriptedJoin<B>) -> Self {
         self.verdict = verdict;
         self
     }
@@ -592,13 +592,13 @@ impl ScriptedQueue {
     }
 }
 
-impl ServiceQueue for ScriptedQueue {
+impl<B: Binding> ServiceQueue<B> for ScriptedQueue<B> {
     fn join(
         &self,
-        _binding: &Binding,
+        _binding: &B,
         _presented: Option<&Ticket>,
         _deadline: &Deadline,
-    ) -> Joining<'_> {
+    ) -> Joining<'_, B> {
         match self.verdict.clone() {
             ScriptedJoin::Queued => {
                 Joining::Queued(Box::new(ScriptedPlace { queue: self }))
@@ -620,11 +620,11 @@ impl ServiceQueue for ScriptedQueue {
     }
 }
 
-struct ScriptedPlace<'q> {
-    queue: &'q ScriptedQueue,
+struct ScriptedPlace<'q, B: Binding> {
+    queue: &'q ScriptedQueue<B>,
 }
 
-impl Place for ScriptedPlace<'_> {
+impl<B: Binding> Place for ScriptedPlace<'_, B> {
     fn ticket(&self) -> &Ticket {
         &self.queue.ticket
     }

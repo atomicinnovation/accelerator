@@ -43,6 +43,7 @@ use research::sources::queue::ServiceQueue;
 use research::sources::queue::Ticket;
 use research::sources::request::ApiKey;
 use research::sources::request::ArxivRequest;
+use research::sources::request::Doi;
 use research::sources::request::DoiRequest;
 use research::sources::request::Endpoint;
 use research::sources::request::Family;
@@ -101,7 +102,7 @@ pub struct ArxivAdapters {
     pub decoder: Box<dyn ArxivDecoder>,
     pub gate: Box<dyn PacingGate>,
     pub confirmations: Box<dyn ConfirmationCache>,
-    pub queue: Box<dyn ServiceQueue>,
+    pub queue: Box<dyn ServiceQueue<ArxivRequest>>,
     pub contention: Box<dyn ContentionLog>,
 }
 
@@ -111,7 +112,7 @@ pub struct DoiAdapters {
     pub transport: Box<dyn Transport>,
     pub decoder: Box<dyn CrossrefDecoder>,
     pub gate: Box<dyn PacingGate>,
-    pub queue: Box<dyn ServiceQueue>,
+    pub queue: Box<dyn ServiceQueue<Doi>>,
     pub contention: Box<dyn ContentionLog>,
     pub diagnostics: Rc<dyn Diagnostics>,
 }
@@ -128,7 +129,7 @@ pub enum Fetched {
 pub struct FetchedDoi {
     pub service: Service,
     pub attempts: usize,
-    pub outcome: Queued<DoiMetadata>,
+    pub outcome: Queued<DoiMetadata, Doi>,
 }
 
 /// A records call that reached its source, however the source answered.
@@ -148,7 +149,7 @@ pub enum RecordsOutcome {
     Direct(FetchOutcome),
     Queued {
         service: Service,
-        queued: Queued<ArxivAnswer>,
+        queued: Queued<ArxivAnswer, ArxivRequest>,
     },
 }
 
@@ -633,13 +634,13 @@ mod tests {
 
     struct AlwaysFront;
 
-    impl ServiceQueue for AlwaysFront {
+    impl<B: Binding> ServiceQueue<B> for AlwaysFront {
         fn join(
             &self,
-            _binding: &Binding,
+            _binding: &B,
             _presented: Option<&Ticket>,
             _deadline: &Deadline,
-        ) -> Joining<'_> {
+        ) -> Joining<'_, B> {
             Joining::Queued(Box::new(FrontPlace(
                 Ticket::parse("1-000001").expect("a ticket"),
             )))

@@ -14,12 +14,12 @@ use research::sources::fetch::ArxivFetch;
 use research::sources::fetch::ArxivPorts;
 use research::sources::ports::Contention;
 use research::sources::ports::Unavailable;
-use research::sources::queue::Argument;
 use research::sources::queue::Position;
 use research::sources::queue::Ticket;
 use research::sources::queue::TicketRejection;
 use research::sources::record::Record;
 use research::sources::record::Tier;
+use research::sources::request::ArxivArgument;
 use research::sources::request::ArxivId;
 use research::sources::request::ArxivQuery;
 use research::sources::request::ArxivRequest;
@@ -76,7 +76,7 @@ struct Harness {
     timeline: Timeline,
     clock: RecordingClock,
     gate: RecordingGate,
-    queue: ScriptedQueue,
+    queue: ScriptedQueue<ArxivRequest>,
     contention: RecordingContention,
     decoder: StubArxivDecoder,
     api: Endpoint,
@@ -108,13 +108,15 @@ impl Harness {
 
     fn queue(
         mut self,
-        scripted: impl FnOnce(ScriptedQueue) -> ScriptedQueue,
+        scripted: impl FnOnce(
+            ScriptedQueue<ArxivRequest>,
+        ) -> ScriptedQueue<ArxivRequest>,
     ) -> Self {
         self.queue = scripted(self.queue);
         self
     }
 
-    fn waiting_at(&self, position: u32) -> Queued<ArxivAnswer> {
+    fn waiting_at(&self, position: u32) -> Queued<ArxivAnswer, ArxivRequest> {
         Queued::Waiting {
             ticket: self.queue.ticket(),
             position: Position::new(position),
@@ -126,7 +128,7 @@ impl Harness {
         transport: &ScriptedTransport<'_>,
         confirmations: &MemoryConfirmations<'_>,
         request: &ArxivRequest,
-    ) -> Queued<ArxivAnswer> {
+    ) -> Queued<ArxivAnswer, ArxivRequest> {
         fetch_arxiv(
             &ArxivFetch {
                 request,
@@ -148,7 +150,7 @@ impl Harness {
     }
 }
 
-fn records(outcome: Queued<ArxivAnswer>) -> Vec<Record> {
+fn records(outcome: Queued<ArxivAnswer, ArxivRequest>) -> Vec<Record> {
     match outcome {
         Queued::Served(ArxivAnswer::Records(records)) => records,
         other => panic!("expected records, got {other:?}"),
@@ -159,7 +161,7 @@ fn is_confirmation(url: &str) -> bool {
     url.starts_with("https://oaipmh.arxiv.org/oai?")
 }
 
-const fn unavailable(reason: Reason) -> Queued<ArxivAnswer> {
+const fn unavailable(reason: Reason) -> Queued<ArxivAnswer, ArxivRequest> {
     Queued::Unavailable(Unavailable::new(reason))
 }
 
@@ -504,15 +506,18 @@ fn an_error_feed_is_a_client_error() {
     );
 }
 
-fn rejected(ticket: &Ticket) -> TicketRejection {
+fn rejected(ticket: &Ticket) -> TicketRejection<ArxivRequest> {
     TicketRejection::Mismatch {
         ticket: ticket.clone(),
-        issued: research::sources::queue::Binding::of(&search("5")),
-        differing: vec![Argument::Limit],
+        issued: search("5"),
+        differing: vec![ArxivArgument::Limit],
     }
 }
 
-fn over_cap(harness: &Harness, last_retryable: Option<Reason>) -> ScriptedJoin {
+fn over_cap(
+    harness: &Harness,
+    last_retryable: Option<Reason>,
+) -> ScriptedJoin<ArxivRequest> {
     ScriptedJoin::OverCap {
         ticket: harness.queue.ticket(),
         last_retryable,

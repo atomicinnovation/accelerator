@@ -10,7 +10,6 @@ use std::time::Instant;
 
 use research::sources::classify::Reason;
 use research::sources::ports::Clock;
-use research::sources::queue::Binding;
 use research::sources::queue::Joining;
 use research::sources::queue::Nonce;
 use research::sources::queue::Place;
@@ -35,14 +34,14 @@ use support::Scratch;
 use support::TicketRecord;
 use support::GRAPHS;
 
-fn search(query: &str, limit: &str) -> Binding {
-    Binding::of(&ArxivRequest::Search {
+fn search(query: &str, limit: &str) -> ArxivRequest {
+    ArxivRequest::Search {
         query: ArxivQuery::parse(query).expect("a query"),
         limit: Limit::parse(limit).expect("a limit"),
-    })
+    }
 }
 
-fn graphs() -> Binding {
+fn graphs() -> ArxivRequest {
     search("graphs", "10")
 }
 
@@ -71,7 +70,7 @@ impl Harness {
         }
     }
 
-    fn queue(&self) -> FileServiceQueue {
+    fn queue(&self) -> FileServiceQueue<ArxivRequest> {
         let issued = self.issued.clone();
         arxiv_queue(
             &self.scratch.dir(),
@@ -127,7 +126,7 @@ impl Harness {
     }
 }
 
-fn queued<'q>(joining: Joining<'q>) -> Box<dyn Place + 'q> {
+fn queued<'q>(joining: Joining<'q, ArxivRequest>) -> Box<dyn Place + 'q> {
     match joining {
         Joining::Queued(place) => place,
         Joining::Unqueued => panic!("unqueued"),
@@ -139,18 +138,18 @@ fn queued<'q>(joining: Joining<'q>) -> Box<dyn Place + 'q> {
 
 fn join<'q>(
     harness: &Harness,
-    queue: &'q FileServiceQueue,
+    queue: &'q FileServiceQueue<ArxivRequest>,
     presented: Option<&str>,
-) -> Joining<'q> {
+) -> Joining<'q, ArxivRequest> {
     join_as(harness, queue, &graphs(), presented)
 }
 
 fn join_as<'q>(
     harness: &Harness,
-    queue: &'q FileServiceQueue,
-    binding: &Binding,
+    queue: &'q FileServiceQueue<ArxivRequest>,
+    binding: &ArxivRequest,
     presented: Option<&str>,
-) -> Joining<'q> {
+) -> Joining<'q, ArxivRequest> {
     join_queue(
         queue,
         binding,
@@ -257,9 +256,9 @@ fn a_resumed_ticket_keeps_its_number_and_clears_its_end() {
 fn a_resumed_lookup_ticket_keeps_its_number_and_its_versioned_id() {
     let harness = Harness::new();
     let queue = harness.queue();
-    let lookup = Binding::of(&ArxivRequest::Lookup(
+    let lookup = ArxivRequest::Lookup(
         ArxivId::parse("2608.21129v2").expect("an arXiv ID"),
-    ));
+    );
     let place = queued(join_as(&harness, &queue, &lookup, None));
     let issued = place.ticket().to_string();
     let issued_ms = wall_millis(&harness);
@@ -629,7 +628,7 @@ fn a_probe_that_has_unlocked_but_kept_its_file_open_does_not_block_own() {
     assert_eq!(place.ticket(), &ticket("1-aaaaaa"));
 }
 
-fn real_time_queue(scratch: &Scratch) -> FileServiceQueue {
+fn real_time_queue(scratch: &Scratch) -> FileServiceQueue<ArxivRequest> {
     arxiv_queue(
         &scratch.dir(),
         Rc::new(SystemClock),
@@ -670,7 +669,7 @@ fn own_succeeds_once_a_briefly_held_shared_lock_is_released() {
     assert_eq!(queued(joining).ticket(), &ticket("1-aaaaaa"));
 }
 
-fn unheld_ticket(joining: &Joining<'_>) -> Option<String> {
+fn unheld_ticket(joining: &Joining<'_, ArxivRequest>) -> Option<String> {
     match joining {
         Joining::Unheld { ticket, .. } => Some(ticket.to_string()),
         _ => None,

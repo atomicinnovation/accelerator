@@ -13,6 +13,7 @@ use std::collections::HashSet;
 use std::fs::File;
 use std::fs::OpenOptions;
 use std::io::ErrorKind;
+use std::marker::PhantomData;
 use std::rc::Rc;
 use std::time::Duration;
 use std::time::SystemTime;
@@ -38,6 +39,7 @@ use research::sources::queue::Ticket;
 use research::sources::queue::LONGEST_INVOCATION;
 use research::sources::request::ArxivId;
 use research::sources::request::ArxivQuery;
+use research::sources::request::ArxivRequest;
 use research::sources::request::Doi;
 use research::sources::request::Limit;
 use research::sources::schedule::Deadline;
@@ -45,8 +47,11 @@ use research::sources::service::Service;
 use rustix::fs::flock;
 use rustix::fs::FlockOperation;
 use rustix::io::Errno;
+use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde::Serialize;
+use serde_json::Map;
+use serde_json::Value;
 
 use crate::clock::millis_since_epoch;
 use crate::diagnostics::Diagnostics;
@@ -72,7 +77,7 @@ pub struct ForeignSource {
     pub provenance: Provenance,
 }
 
-pub struct FileServiceQueue {
+pub struct FileServiceQueue<B> {
     service: Service,
     scratch: ScratchDir,
     foreign_sources: Vec<ForeignSource>,
@@ -80,9 +85,10 @@ pub struct FileServiceQueue {
     diagnostics: Rc<dyn Diagnostics>,
     nonces: Box<dyn Fn() -> Nonce>,
     unprobeable_reported: RefCell<HashSet<Ticket>>,
+    family: PhantomData<fn() -> B>,
 }
 
-impl FileServiceQueue {
+impl<B: StoredBinding> FileServiceQueue<B> {
     pub fn new(
         service: Service,
         research: &ScratchDir,
@@ -93,17 +99,14 @@ impl FileServiceQueue {
     ) -> Self {
         Self {
             service,
-            scratch: Self::directory_of(service, research),
+            scratch: queue_directory(service, research),
             foreign_sources,
             clock,
             diagnostics,
             nonces,
             unprobeable_reported: RefCell::default(),
+            family: PhantomData,
         }
-    }
-
-    pub fn directory_of(service: Service, research: &ScratchDir) -> ScratchDir {
-        research.service_state(service).nested(QUEUE_DIRECTORY)
     }
 
     /// The tickets other queues issued, read by name alone: their
@@ -188,7 +191,7 @@ impl FileServiceQueue {
         &self,
         snapshot: &Snapshot,
         foreign: Vec<(Ticket, Provenance)>,
-    ) -> Queue {
+    ) -> Queue<B> {
         let standings = snapshot
             .records
             .iter()
@@ -304,7 +307,7 @@ impl FileServiceQueue {
     fn housekeeping(
         &self,
         snapshot: &Snapshot,
-        queue: &Queue,
+        queue: &Queue<B>,
         now: SystemTime,
     ) {
         for (ticket, ended_at) in queue.stamps(now) {
@@ -360,10 +363,10 @@ impl FileServiceQueue {
         &self,
         ticket: Ticket,
         record: &Record,
-        queue: &Queue,
+        queue: &Queue<B>,
         deadline: &Deadline,
         spacing: Duration,
-    ) -> Joining<'_> {
+    ) -> Joining<'_, B> {
         let Some(lock) = self.own(&ticket, deadline, spacing) else {
             return Joining::Unqueued;
         };
@@ -387,7 +390,9 @@ impl FileServiceQueue {
             .and_then(|bytes| serde_json::from_slice::<Record>(&bytes).ok())
             .filter(|record| record.schema_version == SCHEMA_VERSION)
             .filter(|record| {
-                record.standing(ticket.clone(), Presence::Live).is_some()
+                record
+                    .standing::<B>(ticket.clone(), Presence::Live)
+                    .is_some()
             })
     }
 
@@ -420,13 +425,13 @@ impl FileServiceQueue {
     }
 }
 
-impl ServiceQueue for FileServiceQueue {
+impl<B: StoredBinding> ServiceQueue<B> for FileServiceQueue<B> {
     fn join(
         &self,
-        binding: &Binding,
+        binding: &B,
         presented: Option<&Ticket>,
         deadline: &Deadline,
-    ) -> Joining<'_> {
+    ) -> Joining<'_, B> {
         let spacing = self.service.pacing().interval();
         let Some(_queue_lock) =
             self.bookkept(deadline, Bound::ServingWindow(spacing))
@@ -498,8 +503,8 @@ impl ServiceQueue for FileServiceQueue {
     }
 }
 
-struct FilePlace<'q> {
-    queue: &'q FileServiceQueue,
+struct FilePlace<'q, B> {
+    queue: &'q FileServiceQueue<B>,
     ticket: Ticket,
     _lock: File,
     position: Position,
@@ -507,7 +512,7 @@ struct FilePlace<'q> {
     listing_reported: Cell<bool>,
 }
 
-impl FilePlace<'_> {
+impl<B: StoredBinding> FilePlace<'_, B> {
     /// A ticket ahead as the front rule sees it. One whose files vanish
     /// mid-read has just left, so it is not live.
     fn contender(&self, ticket: &Ticket, now: SystemTime) -> Contender {
@@ -574,7 +579,7 @@ impl FilePlace<'_> {
     }
 }
 
-impl Place for FilePlace<'_> {
+impl<B: StoredBinding> Place for FilePlace<'_, B> {
     fn ticket(&self) -> &Ticket {
         &self.ticket
     }
@@ -706,7 +711,7 @@ struct Record {
     ended_ms: Option<u64>,
     last_retryable: Option<String>,
     #[serde(flatten)]
-    binding: StoredBinding,
+    call: Map<String, Value>,
 }
 
 #[derive(Deserialize)]
@@ -719,16 +724,8 @@ struct PresentedOnly {
     presented_ms: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "verb", rename_all = "lowercase")]
-enum StoredBinding {
-    Search { query: String, limit: u8 },
-    Lookup { id: String },
-    Metadata { doi: String },
-}
-
 impl Record {
-    fn issued(binding: &Binding, now: SystemTime) -> Self {
+    fn issued(binding: &impl StoredBinding, now: SystemTime) -> Self {
         let now = millis_since_epoch(now);
         Self {
             schema_version: SCHEMA_VERSION,
@@ -736,7 +733,7 @@ impl Record {
             presented_ms: now,
             ended_ms: None,
             last_retryable: None,
-            binding: StoredBinding::from(binding),
+            call: binding.stored(),
         }
     }
 
@@ -751,14 +748,18 @@ impl Record {
         }
     }
 
-    fn standing(&self, ticket: Ticket, presence: Presence) -> Option<Standing> {
+    fn standing<B: StoredBinding>(
+        &self,
+        ticket: Ticket,
+        presence: Presence,
+    ) -> Option<Standing<B>> {
         let last_retryable = match &self.last_retryable {
             Some(code) => Some(Reason::from_code(code)?),
             None => None,
         };
         Some(Standing {
             ticket,
-            binding: self.binding.to_binding()?,
+            binding: B::from_stored(&self.call)?,
             issued_at: at_millis(self.issued_ms),
             presented_at: at_millis(self.presented_ms),
             last_retryable,
@@ -767,34 +768,78 @@ impl Record {
     }
 }
 
-impl From<&Binding> for StoredBinding {
-    fn from(binding: &Binding) -> Self {
-        match binding {
-            Binding::ArxivSearch { query, limit } => Self::Search {
+/// How a family's call is written into its tickets' records, beside the
+/// fields every record carries.
+pub trait StoredBinding: Binding {
+    fn stored(&self) -> Map<String, Value>;
+
+    fn from_stored(call: &Map<String, Value>) -> Option<Self>;
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "verb", rename_all = "lowercase")]
+enum StoredArxivCall {
+    Search { query: String, limit: u8 },
+    Lookup { id: String },
+}
+
+impl StoredBinding for ArxivRequest {
+    fn stored(&self) -> Map<String, Value> {
+        fields_of(&match self {
+            Self::Search { query, limit } => StoredArxivCall::Search {
                 query: query.spelled().to_owned(),
                 limit: limit.get(),
             },
-            Binding::ArxivLookup(id) => Self::Lookup { id: id.to_string() },
-            Binding::DoiMetadata(doi) => Self::Metadata {
-                doi: doi.canonical(),
+            Self::Lookup(id) => StoredArxivCall::Lookup { id: id.to_string() },
+        })
+    }
+
+    fn from_stored(call: &Map<String, Value>) -> Option<Self> {
+        Some(match parsed::<StoredArxivCall>(call)? {
+            StoredArxivCall::Search { query, limit } => Self::Search {
+                query: ArxivQuery::parse(&query).ok()?,
+                limit: Limit::try_from(limit).ok()?,
             },
-        }
+            StoredArxivCall::Lookup { id } => {
+                Self::Lookup(ArxivId::parse(&id).ok()?)
+            }
+        })
     }
 }
 
-impl StoredBinding {
-    fn to_binding(&self) -> Option<Binding> {
-        Some(match self {
-            Self::Search { query, limit } => Binding::ArxivSearch {
-                query: ArxivQuery::parse(query).ok()?,
-                limit: Limit::try_from(*limit).ok()?,
-            },
-            Self::Lookup { id } => {
-                Binding::ArxivLookup(ArxivId::parse(id).ok()?)
-            }
-            Self::Metadata { doi } => Binding::DoiMetadata(Doi::parse(doi)?),
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "verb", rename_all = "lowercase")]
+enum StoredDoiCall {
+    Metadata { doi: String },
+}
+
+impl StoredBinding for Doi {
+    fn stored(&self) -> Map<String, Value> {
+        fields_of(&StoredDoiCall::Metadata {
+            doi: self.canonical(),
         })
     }
+
+    fn from_stored(call: &Map<String, Value>) -> Option<Self> {
+        let StoredDoiCall::Metadata { doi } = parsed(call)?;
+        Self::parse(&doi)
+    }
+}
+
+fn fields_of(call: &impl Serialize) -> Map<String, Value> {
+    match serde_json::to_value(call) {
+        Ok(Value::Object(fields)) => fields,
+        _ => Map::new(),
+    }
+}
+
+fn parsed<T: DeserializeOwned>(call: &Map<String, Value>) -> Option<T> {
+    serde_json::from_value(Value::Object(call.clone())).ok()
+}
+
+/// Where a service's tickets are kept, whichever family it serves.
+pub fn queue_directory(service: Service, research: &ScratchDir) -> ScratchDir {
+    research.service_state(service).nested(QUEUE_DIRECTORY)
 }
 
 const RECORD: &str = ".json";

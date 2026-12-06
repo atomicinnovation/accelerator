@@ -32,7 +32,7 @@ use crate::sources::schedule::RetrySchedule;
 
 /// How a queued call ended, whatever its family serves.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Queued<T> {
+pub enum Queued<T, B: Binding> {
     Served(T),
     /// The upstream or the queue left nothing to serve.
     Unavailable(Unavailable),
@@ -42,14 +42,14 @@ pub enum Queued<T> {
         ticket: Ticket,
         position: Position,
     },
-    Rejected(TicketRejection),
+    Rejected(TicketRejection<B>),
 }
 
-pub(crate) struct QueuePorts<'a> {
+pub(crate) struct QueuePorts<'a, B: Binding> {
     pub transport: &'a dyn Transport,
     pub clock: &'a dyn Clock,
     pub gate: &'a dyn PacingGate,
-    pub queue: &'a dyn ServiceQueue,
+    pub queue: &'a dyn ServiceQueue<B>,
     pub contention: &'a dyn ContentionLog,
 }
 
@@ -65,13 +65,13 @@ pub(crate) enum Answered<T> {
 /// A call that runs out of budget keeps its place and is
 /// [`Queued::Waiting`]; one that never got a place reports its last upstream
 /// failure or lock contention instead.
-pub(crate) fn queued<T>(
-    binding: &Binding,
+pub(crate) fn queued<T, B: Binding>(
+    binding: &B,
     presented: Option<&Ticket>,
-    ports: &QueuePorts<'_>,
+    ports: &QueuePorts<'_, B>,
     deadline: &Deadline,
     serve: &mut dyn FnMut(&Attempts<'_>) -> Result<Answered<T>, OutOfBudget>,
-) -> Queued<T> {
+) -> Queued<T, B> {
     match ports.queue.join(binding, presented, deadline) {
         Joining::Rejected(rejection) => Queued::Rejected(rejection),
         Joining::OverCap {
@@ -113,7 +113,7 @@ pub(crate) fn queued<T>(
     }
 }
 
-fn folded<T>(answered: Answered<T>) -> Queued<T> {
+fn folded<T, B: Binding>(answered: Answered<T>) -> Queued<T, B> {
     match answered {
         Answered::Served(answer) => Queued::Served(answer),
         Answered::Unavailable(unavailable) => Queued::Unavailable(unavailable),
@@ -122,11 +122,11 @@ fn folded<T>(answered: Answered<T>) -> Queued<T> {
 
 /// The only place the engine records contention: a call that ended with no
 /// upstream failure to report instead.
-fn upstream_reason_or_contention<T>(
-    ports: &QueuePorts<'_>,
+fn upstream_reason_or_contention<T, B: Binding>(
+    ports: &QueuePorts<'_, B>,
     last_retryable: Option<Reason>,
     contention: Contention,
-) -> Queued<T> {
+) -> Queued<T, B> {
     Queued::Unavailable(last_retryable.map_or_else(
         || {
             ports.contention.record(contention);
@@ -136,9 +136,9 @@ fn upstream_reason_or_contention<T>(
     ))
 }
 
-fn served_when<T>(
+fn served_when<T, B: Binding>(
     ready: &dyn Fn() -> bool,
-    ports: &QueuePorts<'_>,
+    ports: &QueuePorts<'_, B>,
     deadline: &Deadline,
     serve: &mut dyn FnMut(&Attempts<'_>) -> Result<Answered<T>, OutOfBudget>,
 ) -> Result<Answered<T>, OutOfBudget> {

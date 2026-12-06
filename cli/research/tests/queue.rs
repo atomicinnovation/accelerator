@@ -10,7 +10,6 @@ use std::time::SystemTime;
 use research::sources::classify::Reason;
 use research::sources::queue::is_abandoned;
 use research::sources::queue::is_served_given;
-use research::sources::queue::Argument;
 use research::sources::queue::Binding;
 use research::sources::queue::Contender;
 use research::sources::queue::MalformedTicket;
@@ -23,10 +22,12 @@ use research::sources::queue::Standing;
 use research::sources::queue::Ticket;
 use research::sources::queue::TicketRejection;
 use research::sources::request::parse_ticket;
+use research::sources::request::ArxivArgument;
 use research::sources::request::ArxivId;
 use research::sources::request::ArxivQuery;
 use research::sources::request::ArxivRequest;
 use research::sources::request::Doi;
+use research::sources::request::DoiArgument;
 use research::sources::request::Family;
 use research::sources::request::Limit;
 use research::sources::request::RequestError;
@@ -52,18 +53,18 @@ fn ticket(text: &str) -> Ticket {
     Ticket::parse(text).expect("a well-formed ticket")
 }
 
-fn search(query: &str, limit: &str) -> Binding {
-    Binding::of(&ArxivRequest::Search {
+fn search(query: &str, limit: &str) -> ArxivRequest {
+    ArxivRequest::Search {
         query: ArxivQuery::parse(query).expect("a query"),
         limit: Limit::parse(limit).expect("a limit"),
-    })
+    }
 }
 
-fn lookup(id: &str) -> Binding {
-    Binding::of(&ArxivRequest::Lookup(ArxivId::parse(id).expect("an ID")))
+fn lookup(id: &str) -> ArxivRequest {
+    ArxivRequest::Lookup(ArxivId::parse(id).expect("an ID"))
 }
 
-fn graphs() -> Binding {
+fn graphs() -> ArxivRequest {
     search("graphs", "10")
 }
 
@@ -71,7 +72,7 @@ fn graphs() -> Binding {
 /// builder method says otherwise.
 struct Seed {
     ticket: Ticket,
-    binding: Binding,
+    binding: ArxivRequest,
     issued_at: SystemTime,
     presented_at: SystemTime,
     last_retryable: Option<Reason>,
@@ -117,7 +118,7 @@ impl Seed {
         self
     }
 
-    fn bound_to(mut self, binding: Binding) -> Self {
+    fn bound_to(mut self, binding: ArxivRequest) -> Self {
         self.binding = binding;
         self
     }
@@ -127,7 +128,7 @@ impl Seed {
         self
     }
 
-    fn standing(self) -> Standing {
+    fn standing(self) -> Standing<ArxivRequest> {
         Standing {
             ticket: self.ticket,
             binding: self.binding,
@@ -139,11 +140,15 @@ impl Seed {
     }
 }
 
-fn queue(seeds: Vec<Seed>) -> Queue {
+fn queue(seeds: Vec<Seed>) -> Queue<ArxivRequest> {
     queue_of(seeds.into_iter().map(Seed::standing).collect(), Vec::new())
 }
 
-fn present(queue: &Queue, presented: &str, binding: &Binding) -> Presentation {
+fn present(
+    queue: &Queue<ArxivRequest>,
+    presented: &str,
+    binding: &ArxivRequest,
+) -> Presentation<ArxivRequest> {
     queue.present(Some(&ticket(presented)), binding, now())
 }
 
@@ -257,22 +262,25 @@ fn tickets_are_ordered_by_number_alone() {
 fn differing_names_each_mismatched_argument() {
     assert_eq!(
         search("attention heads", "10").differing(&search("graphs", "5")),
-        [Argument::Query, Argument::Limit]
+        [ArxivArgument::Query, ArxivArgument::Limit]
     );
     assert!(graphs().differing(&graphs()).is_empty());
     assert_eq!(
         lookup("2608.21129").differing(&lookup("2608.21130")),
-        [Argument::Id]
+        [ArxivArgument::Id]
     );
 }
 
 #[test]
 fn a_search_and_a_lookup_differ_only_by_verb() {
-    assert_eq!(graphs().differing(&lookup("2608.21129")), [Argument::Verb]);
+    assert_eq!(
+        graphs().differing(&lookup("2608.21129")),
+        [ArxivArgument::Verb]
+    );
 }
 
-fn doi_metadata(doi: &str) -> Binding {
-    Binding::DoiMetadata(Doi::parse(doi).expect("a DOI"))
+fn doi_metadata(doi: &str) -> Doi {
+    Doi::parse(doi).expect("a DOI")
 }
 
 #[test]
@@ -287,30 +295,7 @@ fn a_doi_binding_with_another_doi_differs_by_its_doi() {
     assert_eq!(
         doi_metadata("10.1145/371920.372066")
             .differing(&doi_metadata("10.1145/3448016.3457556")),
-        [Argument::Doi]
-    );
-}
-
-#[test]
-fn a_doi_binding_and_an_arxiv_binding_differ_only_by_verb() {
-    assert_eq!(
-        doi_metadata("10.1145/371920.372066").differing(&graphs()),
-        [Argument::Verb]
-    );
-}
-
-#[test]
-fn an_argument_is_named_as_the_profile_spells_it() {
-    assert_eq!(
-        [
-            Argument::Verb,
-            Argument::Query,
-            Argument::Id,
-            Argument::Limit,
-            Argument::Doi,
-        ]
-        .map(Argument::code),
-        ["verb", "query", "id", "--limit", "doi"]
+        [DoiArgument::Doi]
     );
 }
 
@@ -374,7 +359,7 @@ fn a_mismatched_live_ticket_is_a_mismatch() {
         Presentation::Rejected(TicketRejection::Mismatch {
             ticket: ticket("3-aaaaaa"),
             issued: graphs(),
-            differing: vec![Argument::Limit],
+            differing: vec![ArxivArgument::Limit],
         })
     );
 }

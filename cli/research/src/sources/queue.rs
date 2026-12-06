@@ -8,12 +8,7 @@ use std::time::Duration;
 use std::time::SystemTime;
 
 use crate::sources::classify::Reason;
-use crate::sources::request::ArxivId;
-use crate::sources::request::ArxivQuery;
-use crate::sources::request::ArxivRequest;
-use crate::sources::request::Doi;
 use crate::sources::request::Family;
-use crate::sources::request::Limit;
 use crate::sources::schedule::Deadline;
 use crate::sources::service::CrossrefPool;
 
@@ -118,78 +113,14 @@ impl fmt::Display for Ticket {
 }
 
 /// The arguments a ticket was issued for, which every re-presentation must
-/// repeat.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Binding {
-    ArxivSearch { query: ArxivQuery, limit: Limit },
-    ArxivLookup(ArxivId),
-    DoiMetadata(Doi),
-}
+/// repeat. Each queued family's request is its own binding, so a queue holds
+/// only its family's calls.
+pub trait Binding: Clone + fmt::Debug + PartialEq + Eq {
+    /// An argument a re-presentation can get wrong.
+    type Argument: Copy + fmt::Debug + PartialEq + Eq;
 
-/// An argument a re-presentation can get wrong.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Argument {
-    Verb,
-    Query,
-    Id,
-    Limit,
-    Doi,
-}
-
-impl Argument {
-    pub const fn code(self) -> &'static str {
-        match self {
-            Self::Verb => "verb",
-            Self::Query => "query",
-            Self::Id => "id",
-            Self::Limit => "--limit",
-            Self::Doi => "doi",
-        }
-    }
-}
-
-impl Binding {
-    pub fn of(request: &ArxivRequest) -> Self {
-        match request {
-            ArxivRequest::Search { query, limit } => Self::ArxivSearch {
-                query: query.clone(),
-                limit: *limit,
-            },
-            ArxivRequest::Lookup(id) => Self::ArxivLookup(id.clone()),
-        }
-    }
-
-    /// A differing verb is reported alone: the other arguments of a search
-    /// and a lookup are not comparable.
-    pub fn differing(&self, other: &Self) -> Vec<Argument> {
-        match (self, other) {
-            (
-                Self::ArxivSearch { query, limit },
-                Self::ArxivSearch {
-                    query: other_query,
-                    limit: other_limit,
-                },
-            ) => [
-                (query != other_query).then_some(Argument::Query),
-                (limit != other_limit).then_some(Argument::Limit),
-            ]
-            .into_iter()
-            .flatten()
-            .collect(),
-            (Self::ArxivLookup(id), Self::ArxivLookup(other_id)) => (id
-                != other_id)
-                .then_some(Argument::Id)
-                .into_iter()
-                .collect(),
-            (Self::DoiMetadata(doi), Self::DoiMetadata(other_doi)) => {
-                (doi.canonical() != other_doi.canonical())
-                    .then_some(Argument::Doi)
-                    .into_iter()
-                    .collect()
-            }
-            _ => vec![Argument::Verb],
-        }
-    }
+    /// The arguments in which `presented` differs from this call.
+    fn differing(&self, presented: &Self) -> Vec<Self::Argument>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -204,9 +135,9 @@ pub enum Presence {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Standing {
+pub struct Standing<B> {
     pub ticket: Ticket,
-    pub binding: Binding,
+    pub binding: B,
     pub issued_at: SystemTime,
     pub presented_at: SystemTime,
     pub last_retryable: Option<Reason>,
@@ -244,11 +175,11 @@ pub enum Provenance {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TicketRejection {
+pub enum TicketRejection<B: Binding> {
     Mismatch {
         ticket: Ticket,
-        issued: Binding,
-        differing: Vec<Argument>,
+        issued: B,
+        differing: Vec<B::Argument>,
     },
     Foreign {
         ticket: Ticket,
@@ -258,11 +189,11 @@ pub enum TicketRejection {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Presentation {
+pub enum Presentation<B: Binding> {
     Join,
     JoinAfterPoolChange(CrossrefPool),
     Resume(Ticket),
-    Rejected(TicketRejection),
+    Rejected(TicketRejection<B>),
     OverCap {
         ticket: Ticket,
         last_retryable: Option<Reason>,
@@ -278,15 +209,15 @@ pub enum Presentation {
 /// Every elapsed time saturates at zero, so a stamp later than `now` reads
 /// as just stamped.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Queue {
-    standings: Vec<Standing>,
+pub struct Queue<B> {
+    standings: Vec<Standing<B>>,
     unparsed: Vec<Ticket>,
     foreign: Vec<(Ticket, Provenance)>,
 }
 
-impl Queue {
+impl<B: Binding> Queue<B> {
     pub const fn new(
-        standings: Vec<Standing>,
+        standings: Vec<Standing<B>>,
         unparsed: Vec<Ticket>,
         foreign: Vec<(Ticket, Provenance)>,
     ) -> Self {
@@ -302,9 +233,9 @@ impl Queue {
     pub fn present(
         &self,
         presented: Option<&Ticket>,
-        binding: &Binding,
+        binding: &B,
         now: SystemTime,
-    ) -> Presentation {
+    ) -> Presentation<B> {
         let Some(presented) = presented else {
             return Presentation::Join;
         };
@@ -340,7 +271,7 @@ impl Queue {
         Presentation::Resume(standing.ticket.clone())
     }
 
-    fn foreign_rejection(&self, presented: &Ticket) -> Presentation {
+    fn foreign_rejection(&self, presented: &Ticket) -> Presentation<B> {
         self.foreign
             .iter()
             .find(|(ticket, _)| ticket == presented)
@@ -433,11 +364,11 @@ fn elapsed(since: SystemTime, now: SystemTime) -> Duration {
     now.duration_since(since).unwrap_or(Duration::ZERO)
 }
 
-fn is_expired(standing: &Standing, now: SystemTime) -> bool {
+fn is_expired<B>(standing: &Standing<B>, now: SystemTime) -> bool {
     end_of(standing, now).is_some_and(|end| elapsed(end, now) > EXPIRY)
 }
 
-fn end_of(standing: &Standing, now: SystemTime) -> Option<SystemTime> {
+fn end_of<B>(standing: &Standing<B>, now: SystemTime) -> Option<SystemTime> {
     last_end(
         standing.presence,
         standing.issued_at,
@@ -477,18 +408,18 @@ fn latest_end(presented_at: SystemTime, now: SystemTime) -> SystemTime {
 }
 
 /// Where a service's call waits its turn across invocations.
-pub trait ServiceQueue {
+pub trait ServiceQueue<B: Binding> {
     /// Waits for the queue no longer than leaves the deadline a serving
     /// window of the service's interval and one request.
     fn join(
         &self,
-        binding: &Binding,
+        binding: &B,
         presented: Option<&Ticket>,
         deadline: &Deadline,
-    ) -> Joining<'_>;
+    ) -> Joining<'_, B>;
 }
 
-pub enum Joining<'q> {
+pub enum Joining<'q, B: Binding> {
     Queued(Box<dyn Place + 'q>),
     /// The queue could not be used, so the call has no place to keep.
     Unqueued,
@@ -498,7 +429,7 @@ pub enum Joining<'q> {
         ticket: Ticket,
         position: Position,
     },
-    Rejected(TicketRejection),
+    Rejected(TicketRejection<B>),
     OverCap {
         ticket: Ticket,
         last_retryable: Option<Reason>,

@@ -14,11 +14,13 @@ use research::sources::queue::Ticket;
 use research::sources::queue::TicketRejection;
 use research::sources::request::ArxivQuery;
 use research::sources::request::ArxivRequest;
+use research::sources::request::Doi;
 use research::sources::request::Family;
 use research::sources::request::Limit;
 use research::sources::schedule::Deadline;
 use research::sources::service::CrossrefPool;
 use research::sources::service::Service;
+use research_adapters::queue::StoredBinding;
 use research_adapters::services::ServiceAdapters;
 use rustix::fs::flock;
 use rustix::fs::FlockOperation;
@@ -32,11 +34,15 @@ use support::Scratch;
 
 const PUBLIC: CrossrefPool = CrossrefPool::Public;
 
-fn graphs() -> Binding {
-    Binding::of(&ArxivRequest::Search {
+fn graphs() -> ArxivRequest {
+    ArxivRequest::Search {
         query: ArxivQuery::parse("graphs").expect("a query"),
         limit: Limit::parse("10").expect("a limit"),
-    })
+    }
+}
+
+fn proceedings() -> Doi {
+    Doi::parse("10.1145/371920.372066").expect("a DOI")
 }
 
 fn ticket(text: &str) -> Ticket {
@@ -58,7 +64,7 @@ impl Harness {
         }
     }
 
-    fn arxiv(&self, upgrading: bool) -> ServiceAdapters {
+    fn arxiv(&self, upgrading: bool) -> ServiceAdapters<ArxivRequest> {
         ServiceAdapters::for_arxiv(
             &adapter_context(
                 &self.scratch,
@@ -69,7 +75,7 @@ impl Harness {
         )
     }
 
-    fn crossref(&self, pool: CrossrefPool) -> ServiceAdapters {
+    fn crossref(&self, pool: CrossrefPool) -> ServiceAdapters<Doi> {
         ServiceAdapters::for_crossref(
             pool,
             &adapter_context(
@@ -93,15 +99,16 @@ impl Harness {
         lock
     }
 
-    fn presented(
+    fn presented<B: StoredBinding>(
         &self,
-        adapters: &ServiceAdapters,
+        adapters: &ServiceAdapters<B>,
+        call: &B,
         text: &str,
-    ) -> Option<TicketRejection> {
+    ) -> Option<TicketRejection<B>> {
         let presented = ticket(text);
         match adapters
             .queue
-            .join(&graphs(), Some(&presented), &self.deadline())
+            .join(call, Some(&presented), &self.deadline())
         {
             Joining::Rejected(rejection) => Some(rejection),
             _ => None,
@@ -109,7 +116,10 @@ impl Harness {
     }
 }
 
-fn foreign(text: &str, provenance: Provenance) -> TicketRejection {
+fn foreign<B: Binding>(
+    text: &str,
+    provenance: Provenance,
+) -> TicketRejection<B> {
     TicketRejection::Foreign {
         ticket: ticket(text),
         provenance,
@@ -156,14 +166,14 @@ fn arxiv_refuses_a_ticket_issued_by_either_crossref_pool() {
     let arxiv = harness.arxiv(false);
 
     assert_eq!(
-        harness.presented(&arxiv, "4-aaaaaa"),
+        harness.presented(&arxiv, &graphs(), "4-aaaaaa"),
         Some(foreign(
             "4-aaaaaa",
             Provenance::IssuedElsewhere(Family::Doi)
         ))
     );
     assert_eq!(
-        harness.presented(&arxiv, "5-bbbbbb"),
+        harness.presented(&arxiv, &graphs(), "5-bbbbbb"),
         Some(foreign(
             "5-bbbbbb",
             Provenance::IssuedElsewhere(Family::Doi)
@@ -181,7 +191,7 @@ fn a_ticket_from_the_other_crossref_pool_joins_afresh_with_one_diagnostic() {
     let public = harness.crossref(PUBLIC);
 
     let joined = public.queue.join(
-        &graphs(),
+        &proceedings(),
         Some(&ticket("5-bbbbbb")),
         &harness.deadline(),
     );
@@ -214,13 +224,13 @@ fn crossref_refuses_an_arxiv_ticket_but_not_the_other_pool_s() {
     let public = harness.crossref(PUBLIC);
 
     assert_eq!(
-        harness.presented(&public, "4-aaaaaa"),
+        harness.presented(&public, &proceedings(), "4-aaaaaa"),
         Some(foreign(
             "4-aaaaaa",
             Provenance::IssuedElsewhere(Family::Arxiv)
         ))
     );
-    assert_eq!(harness.presented(&public, "5-bbbbbb"), None);
+    assert_eq!(harness.presented(&public, &proceedings(), "5-bbbbbb"), None);
 }
 
 #[test]
@@ -229,12 +239,19 @@ fn only_an_upgrading_arxiv_queue_refuses_a_previous_release_ticket() {
     harness.scratch.seed_legacy_ticket("1-e85851");
 
     assert_eq!(
-        harness.presented(&harness.arxiv(true), "1-e85851"),
+        harness.presented(&harness.arxiv(true), &graphs(), "1-e85851"),
         Some(foreign("1-e85851", Provenance::IssuedBeforeUpgrade))
     );
-    assert_eq!(harness.presented(&harness.arxiv(false), "1-e85851"), None);
     assert_eq!(
-        harness.presented(&harness.crossref(PUBLIC), "1-e85851"),
+        harness.presented(&harness.arxiv(false), &graphs(), "1-e85851"),
+        None
+    );
+    assert_eq!(
+        harness.presented(
+            &harness.crossref(PUBLIC),
+            &proceedings(),
+            "1-e85851"
+        ),
         None
     );
 }
@@ -246,7 +263,7 @@ fn listing_another_queue_never_changes_it() {
     let legacy = harness.scratch.legacy_arxiv_state(LegacyFile::Queue);
     let before = std::fs::read_dir(&legacy).expect("list").count();
 
-    harness.presented(&harness.arxiv(true), "1-e85851");
+    harness.presented(&harness.arxiv(true), &graphs(), "1-e85851");
 
     assert_eq!(std::fs::read_dir(&legacy).expect("list").count(), before);
 }

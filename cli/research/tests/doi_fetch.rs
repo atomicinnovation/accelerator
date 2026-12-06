@@ -60,7 +60,7 @@ impl Diagnostics for RecordingDiagnostics {
 struct Harness {
     clock: RecordingClock,
     gate: RecordingGate,
-    queue: ScriptedQueue,
+    queue: ScriptedQueue<Doi>,
     contention: RecordingContention,
     diagnostics: RecordingDiagnostics,
 }
@@ -77,7 +77,10 @@ impl Harness {
         }
     }
 
-    fn fetch(&self, transport: &ScriptedTransport<'_>) -> Queued<DoiMetadata> {
+    fn fetch(
+        &self,
+        transport: &ScriptedTransport<'_>,
+    ) -> Queued<DoiMetadata, Doi> {
         fetch_doi(
             &DoiFetch {
                 doi: &Doi::parse("10.1145/371920.372066").expect("a DOI"),
