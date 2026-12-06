@@ -32,8 +32,9 @@
   const journal = (pending, setAside) => Object.fromEntries([...setAside, ...pending]);
 
   const newerThan = (record, stored) => !stored || String(record.updatedAt || '') > String(stored.updatedAt || '');
-  const toReplay = (journalled, stored) => Object.values(journalled || {})
-    .filter(record => record && record.target && newerThan(record, stored.get(record.target)));
+  const toReplay = (journalled, stored) => Object.entries(journalled || {})
+    .filter(([key, record]) => record && typeof record === 'object' && newerThan(record, stored.get(key)))
+    .map(([, record]) => record);
 
   const Saving = { idFor, afterRefusal, journal, toReplay };
   if (typeof module === 'object' && module.exports) module.exports = Saving;

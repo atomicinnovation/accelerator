@@ -88,3 +88,11 @@ test('a journalled change the store holds at the same time or later is dropped',
   assert.deepEqual(Saving.toReplay({ [unsent.target]: unsent, [later.target]: later }, stored), []);
   assert.deepEqual(Saving.toReplay(null, stored), []);
 });
+
+test('a journalled change is matched to the stored one by the key it was journalled under', () => {
+  const asked = (id, updatedAt) => ({ id, target: 'passage:disk-p2', question: 'Why?', updatedAt });
+  const unsent = asked('q-1', '2026-12-06T10:05:00Z'), sent = asked('q-2', '2026-12-06T10:00:00Z');
+  const stored = new Map([['q-1', asked('q-1', '2026-12-06T10:00:00Z')], ['q-2', sent]]);
+
+  assert.deepEqual(Saving.toReplay(Saving.journal(new Map([['q-1', unsent], ['q-2', sent]]), new Map()), stored), [unsent]);
+});
