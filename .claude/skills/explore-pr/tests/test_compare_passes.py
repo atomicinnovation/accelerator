@@ -451,3 +451,12 @@ def test_the_sample_shows_what_a_passages_lines_removed_beside_what_they_added(
         "    4  four",
         "    5  five",
     )
+
+
+def test_a_pin_is_shown_with_what_its_risk_says(tmp_path, compare):
+    risk = {"id": "engine-r1", "level": "high", "text": "A slot is held."}
+    deck = compare.Deck(
+        tmp_path, {"design": {}, "chapters": [{"risks": [risk]}]}, {}
+    )
+
+    assert deck.said_of("engine-r1") == "A slot is held."
