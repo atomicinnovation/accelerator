@@ -2110,6 +2110,10 @@ impl core::fmt::Display for research::sources::web::fetch::WebFailure
 pub fn research::sources::web::fetch::WebFailure::fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for research::sources::web::fetch::WebFailure
 impl core::marker::StructuralPartialEq for research::sources::web::fetch::WebFailure
+pub struct research::sources::web::fetch::HopPorts<'a>
+pub research::sources::web::fetch::HopPorts::clock: &'a dyn research::sources::ports::Clock
+pub research::sources::web::fetch::HopPorts::resolver: &'a dyn research::sources::web::fetch::HostResolver
+pub research::sources::web::fetch::HopPorts::transport: &'a dyn research::sources::web::fetch::PageTransport
 pub struct research::sources::web::fetch::PageRequest<'a>
 pub research::sources::web::fetch::PageRequest::accept: &'static str
 pub research::sources::web::fetch::PageRequest::addresses: &'a [core::net::socket_addr::SocketAddr]
@@ -2152,6 +2156,7 @@ pub trait research::sources::web::fetch::PageTransport
 pub fn research::sources::web::fetch::PageTransport::get(&self, request: &research::sources::web::fetch::PageRequest<'_>) -> research::sources::web::fetch::PageResponse
 pub fn research::sources::web::fetch::fetch_page_metadata(url: &research::sources::web::page_url::PageUrl, deadline: &research::sources::schedule::Deadline, ports: &research::sources::web::fetch::WebPorts<'_>) -> core::result::Result<research::sources::metadata::SourceMetadata, research::sources::web::fetch::WebFailure>
 pub const fn research::sources::web::fetch::is_redirect(status: u16) -> bool
+pub fn research::sources::web::fetch::redirect_hosts(url: &research::sources::web::page_url::PageUrl, deadline: &research::sources::schedule::Deadline, ports: &research::sources::web::fetch::HopPorts<'_>) -> alloc::vec::Vec<network::host::Host>
 pub fn research::sources::web::fetch::step_bounds(deadline: &research::sources::schedule::Deadline, now: std::time::Instant) -> core::option::Option<research::sources::web::fetch::StepBounds>
 pub mod research::sources::web::page_url
 pub enum research::sources::web::page_url::PageUrlError
