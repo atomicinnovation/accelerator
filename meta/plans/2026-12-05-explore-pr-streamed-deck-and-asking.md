@@ -1743,6 +1743,31 @@ into an answer, where a note leaves it as a reminder.
   next run, as phase 4 saw under load. `test:unit:tasks` was not run:
   nothing under `skills/` or `tests/unit/tasks/` changed.
 
+### 2026-12-07: integration onto plan 2
+
+- **Rebased** onto plan 2's tip (design F families, symbols, pins, helpers
+  and tests-and-records passes). Most conflicts were lists both sides
+  appended to (page models, `NOT_PROSE`, `report.ok`, the Guided tour row);
+  each keeps both. Both plans' change sets survive whole.
+- **`ordered_chapters`** reads plan 2's `tests-<chapter>.json` parts beside
+  the placeholders; `assemble(workspace, index=None, in_full=frozenset())`
+  takes both. A pending chapter's tests part stays unread, so it is noted
+  as waiting rather than checked: plan 2's
+  `test_a_pending_chapter_leaves_its_tests_file_pending_too` is now
+  `test_a_pending_chapters_tests_file_is_not_checked`.
+- **`with_target_renames`** takes the replaced-decision and re-check
+  renames out of `assemble`, which both plans' statements pushed past
+  ruff's 50.
+- **SKILL.md, step 6,** spawns the design and reading passes together, each
+  reading pass's tests-and-records pass on its brief's model, with
+  `--part production`; it stays at 360 lines by "Make each question stand
+  alone" in step 3.
+- **`streaming.md`** names `{skill dir}/reference/tests-pass-brief.md`.
+- **Checked.** 911 pytest and 553 node tests, both ruff checks and `mise
+  run check` pass. Smoke is `"ok": true` on the fixture deck (families,
+  pins, first uses, ask), on it partial (`retire` pending) and on a #258
+  copy.
+
 ---
 
 ## Testing Strategy
