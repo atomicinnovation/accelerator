@@ -531,3 +531,59 @@ test('a verdict recorded on lines of several files stands on each file\'s own li
 
   assert.deepEqual([...standing.keys], ['new:1', 'new:2']);
 });
+
+const FAMILY_FILE = 'tests/fetch.rs';
+const FAMILY_DIFF = { hunks: [{ o: 0, n: 1, l: Array.from({ length: 13 }, (_, k) => `+line ${k + 1}`) }] };
+const FAMILY_CONTENT = {
+  chapters: [{
+    id: 'f',
+    passages: [{
+      id: 'f-t1', file: FAMILY_FILE, start: 1, end: 13,
+      cases: [
+        { name: 'first', line: 2, end: 6 },
+        {
+          name: 'second', line: 9, end: 13, head: [7, 9],
+          runs: [
+            { kind: 'same', lines: [10, 11], first: [3, 4] },
+            { kind: 'differs', lines: [12, 12], first: [5, 5] },
+            { kind: 'same', lines: [13, 13], first: [6, 6] },
+          ],
+        },
+      ],
+    }],
+  }],
+};
+const MARKS_BY = { target: 'lines:' + FAMILY_FILE, label: 'your line marks' };
+const unreadIn = coverage => coverage.unread.map(range => `${range.start}-${range.end}`);
+
+test('a later case\'s lines as in the first case are read once the first case\'s are', () => {
+  const marks = ReviewCoverage.lineMarkClaims(FAMILY_FILE, ['new:1-6'], MARKS_BY);
+
+  const claims = ReviewCoverage.withEchoes(marks, ReviewCoverage.familyEchoes(FAMILY_CONTENT));
+
+  assert.deepEqual(unreadIn(ReviewCoverage.fileCoverage(FAMILY_FILE, FAMILY_DIFF, claims)), ['12-12']);
+});
+
+test('nothing of a later case is read through the first until the first is read', () => {
+  const marks = ReviewCoverage.lineMarkClaims(FAMILY_FILE, ['new:12'], MARKS_BY);
+
+  const claims = ReviewCoverage.withEchoes(marks, ReviewCoverage.familyEchoes(FAMILY_CONTENT));
+
+  assert.deepEqual(unreadIn(ReviewCoverage.fileCoverage(FAMILY_FILE, FAMILY_DIFF, claims)), ['1-11', '13-13']);
+});
+
+test('a line read through the first case says so, beside what read the first', () => {
+  const marks = ReviewCoverage.lineMarkClaims(FAMILY_FILE, ['new:3'], MARKS_BY);
+
+  const claims = ReviewCoverage.withEchoes(marks, ReviewCoverage.familyEchoes(FAMILY_CONTENT));
+
+  assert.deepEqual(ReviewCoverage.readersAt(claims, FAMILY_FILE, 'new', 10), ['your line marks, as in the first case']);
+  assert.deepEqual(ReviewCoverage.readersAt(claims, FAMILY_FILE, 'new', 3), ['your line marks']);
+});
+
+test('a later case\'s heading is read with the first case\'s declaration', () => {
+  const echoes = ReviewCoverage.familyEchoes(FAMILY_CONTENT)[FAMILY_FILE];
+
+  assert.deepEqual([7, 8, 9].map(line => echoes.get(`new:${line}`)), ['new:2', 'new:2', 'new:2']);
+  assert.equal(echoes.get('new:12'), undefined);
+});

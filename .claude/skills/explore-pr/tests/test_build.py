@@ -360,6 +360,7 @@ PAGE_MODEL_SUITES = (
     "moved-lines",
     "symbol-index",
     "test-pins",
+    "test-families",
 )
 TESTS = Path(__file__).resolve().parent
 

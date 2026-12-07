@@ -273,6 +273,34 @@
     }).filter(claim => claim.keys.size);
   }
 
+  function familyEchoes(content) {
+    const echoes = {};
+    (content.chapters || []).forEach(chapter => (chapter.passages || []).forEach(passage => {
+      const [first, ...later] = passage.cases || [];
+      later.forEach(laterCase => {
+        const echoed = echoes[passage.file] || (echoes[passage.file] = new Map());
+        for (let line = laterCase.head[0]; line <= laterCase.head[1]; line++) echoed.set(lineKey('new', line), lineKey('new', first.line));
+        laterCase.runs.filter(run => run.kind === 'same').forEach(({ lines: [from, to], first: [firstFrom] }) => {
+          for (let line = from; line <= to; line++) echoed.set(lineKey('new', line), lineKey('new', firstFrom + line - from));
+        });
+      });
+    }));
+    return echoes;
+  }
+
+  function withEchoes(claims, echoes) {
+    const echoClaims = claims.flatMap(claim => {
+      const echoed = echoes[claim.path];
+      if (!echoed) return [];
+      const keys = new Set([...echoed].filter(([, source]) => {
+        const { side, line } = lineOfKey(source);
+        return reads(claim, side, line);
+      }).map(([key]) => key));
+      return keys.size ? [{ path: claim.path, keys, by: { ...claim.by, label: `${claim.by.label}, as in the first case` } }] : [];
+    });
+    return [...claims, ...echoClaims];
+  }
+
   const NOTHING_TO_REVIEW = 'nothing';
   function commitProgress(commit, claims) {
     if (commit.merge) return { changed: 0, read: 0, superseded: 0, state: NOTHING_TO_REVIEW };
@@ -316,7 +344,7 @@
 
   const ReviewCoverage = {
     changedLinesOf, readingClaimsIn, fileCoverage, coveredElsewhere,
-    withLinesMarked, lineMarkClaims, claimedLines, carriedOver, standingClaim, changedSince, filesChangedSince, commitLines, commitFileClaims, commitClaims, commitCoverage, commitProgress, commitReadLines, orphanedCommitClaims, readersAt, originsOf, chunksOf, chunkInHand, percentRead,
+    familyEchoes, withEchoes, withLinesMarked, lineMarkClaims, claimedLines, carriedOver, standingClaim, changedSince, filesChangedSince, commitLines, commitFileClaims, commitClaims, commitCoverage, commitProgress, commitReadLines, orphanedCommitClaims, readersAt, originsOf, chunksOf, chunkInHand, percentRead,
   };
   if (typeof module === 'object' && module.exports) module.exports = ReviewCoverage;
   else root.ReviewCoverage = ReviewCoverage;

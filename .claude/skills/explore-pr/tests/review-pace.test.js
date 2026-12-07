@@ -281,3 +281,18 @@ test('a path’s time reads in whole minutes under an hour and in quarter hours 
 test('a path with nothing to read takes about a minute, never none', () => {
   assert.equal(ReviewPace.pathTimeText(0), 'about 1 minute');
 });
+
+test('lines read through the first case of a family are not counted as read in a pace', () => {
+  const echoed = new Set(Array.from({ length: 10 }, (_, k) => `tests/a.rs|new:${k + 11}`));
+
+  const [family] = readingOf([record('passage:f-t1', 10, { where: 'tests/a.rs:1', claimed: [span(1, 20)] })], { ...reading, echoed });
+
+  assert.equal(family.lines, 10);
+});
+
+test('hours left leave out the lines read through the first case of a family', () => {
+  const halfRead = () => 0.5;
+  const echoedIn = filePath => (filePath === 'src/a.rs' ? 200 : 0);
+
+  assert.equal(ReviewPace.hoursLeft([highRisk], halfRead, { prod: 800 }, echoedIn), 0.125);
+});

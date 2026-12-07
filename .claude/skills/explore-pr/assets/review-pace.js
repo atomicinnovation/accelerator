@@ -102,7 +102,7 @@
     return rateOf(gesture) > cutoff ? 'confirmed' : 'paced';
   }
 
-  function gestures(records, { claimOf, layerOf, cutoff = BULK_LINES_PER_HOUR }) {
+  function gestures(records, { claimOf, layerOf, cutoff = BULK_LINES_PER_HOUR, echoed = new Set() }) {
     const firstRead = new Set();
     const found = [];
     let sittingFrom = null, lastSave = null, lastReading = null;
@@ -113,7 +113,7 @@
       const byLayer = {};
       let lines = 0;
       for (const key of together.flatMap(record => linesRead(record, claimOf))) {
-        if (firstRead.has(key)) continue;
+        if (firstRead.has(key) || echoed.has(key)) continue;
         firstRead.add(key);
         const layer = layerOf(pathOfKey(key)) || UNPLACED;
         byLayer[layer] = (byLayer[layer] || 0) + 1;
@@ -192,9 +192,10 @@
     return (total - inlineTests) / planningRate(file.risk) + inlineTests / PLANNING_RATES.low;
   }
 
-  function hoursLeft(files, shareReadOf, pace) {
+  function hoursLeft(files, shareReadOf, pace, echoedIn = () => 0) {
     return files.reduce((sum, file) => {
-      const hours = pace[file.layer] ? (file.add + file.del) / pace[file.layer] : plannedHours(file);
+      const read = { ...file, add: file.add + file.del - echoedIn(file.path), del: 0 };
+      const hours = pace[file.layer] ? read.add / pace[file.layer] : plannedHours(read);
       return sum + hours * (1 - shareReadOf(file.path));
     }, 0);
   }
