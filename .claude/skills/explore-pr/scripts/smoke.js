@@ -83,7 +83,10 @@
 // page, lists where the PR uses it, a use opens the file at that line, Esc
 // returns focus to it, and at phone width the card opens in a row of its own
 // with the code inside it drawn as code; a line number still marks its line
-// and selecting text opens nothing. No popover the screen holds scrolls.
+// and selecting text opens nothing. Opening a definition from its peek, or
+// one in an unchanged stretch of a changed file, centres its line in All
+// files, lit until the next click or key; a definition the PR leaves alone
+// links to its lines on GitHub; and no popover the screen holds scrolls.
 // A chapter's tests part opens with a pin map listing what the chapter
 // declares or its tests pin, each with its mark, and flags what nothing pins;
 // each run of test passages sharing a first pin is headed by that item; a
@@ -2286,6 +2289,54 @@ const SYMBOLS_PROBE = `(async () => {
     result.selectingOpensNothing = !document.querySelector('.peek');
     getSelection().removeAllRanges();
   }
+  const landing = async definition => {
+    const row = () => document.querySelector('#file-code tr[data-' + (definition.side === 'old' ? 'o' : 'n') + '="' + definition.line + '"]');
+    await settle(2500);
+    const box = row() && row().getBoundingClientRect();
+    const lands = !!box && !row().hidden && box.top >= innerHeight * 0.2 && box.bottom <= innerHeight * 0.8;
+    const staysLit = !!row() && row().classList.contains('flash');
+    window.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await settle(100);
+    return { lands, staysLit, clearsOnInput: !!row() && !row().classList.contains('flash') };
+  };
+  const peekedDefinition = async wanted => {
+    for (const each of api.content.chapters || []) {
+      location.hash = 'tour-' + each.id; await settle(700);
+      const found = [...document.querySelectorAll('#main .segment .code td.src a.sym')].find(each => definitionOf(each) && wanted(definitionOf(each)));
+      if (!found) continue;
+      found.scrollIntoView({ block: 'center' }); await settle();
+      found.click(); await settle();
+      return { definition: definitionOf(found), foot: document.querySelector('.peek .peek-foot') };
+    }
+    return null;
+  };
+  const changed = await peekedDefinition(definition => definition.changed);
+  if (changed) {
+    changed.foot.querySelector('[data-open]').click();
+    const landed = await landing(changed.definition);
+    result.definitionLands = landed.lands;
+    result.landingStaysLit = landed.staysLit;
+    result.landingClearsOnInput = landed.clearsOnInput;
+  }
+  const outside = await peekedDefinition(definition => !definition.changed);
+  if (outside && api.content.pr.repoUrl) {
+    const onGitHub = outside.foot.querySelector('a[href^="http"]');
+    result.outsideLinksItsLine = !!onGitHub && onGitHub.getAttribute('href').endsWith('#L' + outside.definition.line + (outside.definition.end > outside.definition.line ? '-L' + outside.definition.end : ''));
+  }
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle();
+  const changedRows = new Map(Object.entries(api.diff).map(([path, file]) => [path, file.hunks.flatMap(hunk => {
+    let o = hunk.o, n = hunk.n;
+    return hunk.l.map(line => (line[0] === '+' ? { t: 1, n: n++ } : line[0] === '-' ? { t: -1, o: o++ } : { t: 0, o: o++, n: n++ }));
+  })]));
+  const folded = [...symbols.definitions.values()].flat().find(definition => {
+    const rows = changedRows.get(definition.path) || [], key = definition.side === 'old' ? 'o' : 'n';
+    const at = rows.find(row => row[key] === definition.line);
+    return definition.changed && at && at.t === 0 && rows.every(row => !row.t || Math.abs((row[key] || row.n || row.o) - definition.line) > 40);
+  });
+  if (folded) {
+    location.hash = 'overview'; await settle();
+    api.openFile(folded.path, folded.line, folded.side);
+    result.foldedDefinitionLands = (await landing(folded)).lands;
+  }
   return result;
 })()`;
 
@@ -2537,8 +2588,8 @@ async function main() {
   const phoneHolds = !!phone.topBarOneLine && ['filtersFolded', 'filtersUnfold', 'filtersBelowTopBar', 'itemBelowBars', 'peeksInline', 'peekCloses', 'peekedCardsUnedged', 'peekTextFullWidth', 'invariantTextFullWidth', 'commasStayWithTheirItem'].every(check => phone[check] !== false);
   const symbols = report.symbols || {};
   const symbolsPhone = symbols.phone || {};
-  const symbolsHold = !!symbols.skipped || (['linked', 'looksLikeCode', 'holdsDefinition', 'pageStill', 'usesListed', 'escapeRefocuses', 'useOpens'].every(check => symbols[check] === true)
-    && ['lineNumberMarks', 'selectingOpensNothing'].every(check => symbols[check] !== false)
+  const symbolsHold = !!symbols.skipped || (['linked', 'looksLikeCode', 'holdsDefinition', 'pageStill', 'usesListed', 'escapeRefocuses', 'useOpens', 'definitionLands', 'landingStaysLit', 'landingClearsOnInput'].every(check => symbols[check] === true)
+    && ['lineNumberMarks', 'selectingOpensNothing', 'outsideLinksItsLine', 'foldedDefinitionLands'].every(check => symbols[check] !== false)
     && ['inlineInRow', 'codeKeepsItsLook', 'noSidewaysScroll', 'closesWithItsRow'].every(check => symbolsPhone[check] === true));
   const context = report.context || {};
   const contextInFiles = context.files || {};

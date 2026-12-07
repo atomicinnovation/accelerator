@@ -1700,19 +1700,35 @@ function holdScroll(apply) {
   heldScroll = { observer, release, timer: setTimeout(release, SETTLING_MS) };
   READER_INPUTS.forEach(type => window.addEventListener(type, release, { passive: true }));
 }
+const LANDING_LASTS_UNTIL = ['pointerdown', 'keydown'];
+function showLanded(element, className = 'flash') {
+  element.classList.add(className);
+  const clear = () => {
+    element.classList.remove(className);
+    LANDING_LASTS_UNTIL.forEach(type => window.removeEventListener(type, clear, true));
+  };
+  LANDING_LASTS_UNTIL.forEach(type => window.addEventListener(type, clear, true));
+}
 function landOnItem(id) {
   const drawn = () => id && (document.getElementById(id) || document.getElementById(ItemAddresses.current(id)));
   const item = drawn();
   if (!item) return false;
   holdScroll(() => drawn()?.scrollIntoView({ block: 'start' }));
-  item.classList.add('arrived');
-  setTimeout(() => item.classList.remove('arrived'), 1600);
+  showLanded(item, 'arrived');
   return true;
+}
+function landOnOpenedLine() {
+  const { line, side } = pendingOpen;
+  pendingOpen = null;
+  const row = line && $(`#file-code tr[data-${side === 'old' ? 'o' : 'n'}="${line}"]`);
+  if (!row) { bringBelowTopBar($('#file-pane')); return; }
+  holdScroll(() => row.scrollIntoView({ block: 'center' }));
+  showLanded(row);
 }
 function land(landing) {
   measureFilters();
   const saved = landing === LANDING.arrive ? ScrollMemory.enter() : undefined;
-  if (pendingOpen) return;
+  if (pendingOpen) { landOnOpenedLine(); return; }
   if (saved !== undefined) { holdScroll(() => window.scrollTo(0, saved)); return; }
   if (landing !== LANDING.top && landOnItem(currentItem)) return;
   releaseScroll();
@@ -3298,12 +3314,6 @@ function afterNavigator() {
 after.files = () => {
   afterNavigator();
   mountPassageExtras($('#file-pane'));
-  if (pendingOpen && pendingOpen.line) {
-    const key = pendingOpen.side === 'old' ? 'o' : 'n';
-    const tr = $(`#file-code tr[data-${key}="${pendingOpen.line}"]`);
-    if (tr) { tr.scrollIntoView({ block: 'center' }); tr.classList.add('flash'); setTimeout(() => tr.classList.remove('flash'), 1600); }
-  } else if (pendingOpen) bringBelowTopBar($('#file-pane'));
-  pendingOpen = null;
 };
 const TOP_BAR_CLEARANCE = 12;
 const topBarBottom = () => { const bar = $('.topbar'); return bar ? bar.getBoundingClientRect().bottom : 0; };
@@ -3782,8 +3792,7 @@ function stepUnread(by) {
     ? unread.find(tr => tr.getBoundingClientRect().top > middle + 4) || unread[0]
     : [...unread].reverse().find(tr => tr.getBoundingClientRect().top < middle - 4) || unread[unread.length - 1];
   target.scrollIntoView({ block: 'center' });
-  target.classList.add('flash');
-  setTimeout(() => target.classList.remove('flash'), 1600);
+  showLanded(target);
   placeChunkCursor(allChunks().find(rows => rows.includes(target)) || null);
 }
 const currentFileBlock = () => (currentRoute === 'commits' ? commitFileBlockOf(selectedCommitFile) || currentCodeBlock() : $('#file-code'));
@@ -4527,8 +4536,7 @@ document.addEventListener('click', e => {
     if (!target) return;
     releaseScroll();
     bringBelowTopBar(target);
-    target.classList.add('flash');
-    setTimeout(() => target.classList.remove('flash'), 1400);
+    showLanded(target);
     return;
   }
   const fold = e.target.closest('[data-family-fold]');
