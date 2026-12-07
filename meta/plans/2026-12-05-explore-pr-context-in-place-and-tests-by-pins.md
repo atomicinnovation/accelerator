@@ -1860,6 +1860,37 @@ ExplorePR.registerPassageExtra({ id: 'cases', render: casesNote });
   trimmed (`symbol_index`, `tokens_of`); no comment named a plan, phase or
   work item. The page's section banners follow the file's convention and
   were kept.
+- **After the phase: the user's decisions.**
+  - **The cases table is a kit matrix above the family's code.** The margin
+    table was hard to read beside the code and unlike review decks' matrix
+    figures. `TestPins.familyMatrix(passage)` turns `familyTable` into a
+    `matrix` spec (`id` `family-<passage>`, a row per case linked to
+    `file:line`, the existing headings as code, "—" toned `none`); the tour
+    draws it through `figureHtml`, the path chapters and the design article
+    use, as a `.family-figure` spanning the segment above the margin note
+    and code. Test names break at underscores; row headers are at least
+    13rem wide. The margin note keeps one line, "`N` cases; what differs
+    from the first is marked, table above" (no ", table above" in All files
+    or above `MAX_TABLE_COLUMNS`). A chapter with a tabled family is a
+    figure view, so the smoke's kit checks cover the matrix.
+    `FAMILIES_PROBE` checks the matrix's rows, columns and case links.
+  - **A declared family that does not hold is ignored, with a `note:`.**
+    `test_families.unverified_family` gives the reasons (fewer than two
+    tests; a case sharing too few calls and too unlike the first), which
+    the build emits as notes; the tests read as ordinary ones.
+    `family_problems(passage)` keeps `family` on a non-test passage a
+    warning. Plan 1b's trial deck now builds with 0 warnings and 26 notes,
+    exit 0.
+  - **Emitted fields are not prose.** `testsHeld`, `helpersHeld` and
+    `pinnedIn` joined `NOT_PROSE`, beside `cases`, `familyTable` and
+    `familyKind`.
+  - **Checked.** The skill suites (817 pytest, 494 node) and both ruff
+    checks pass. Smoke reports `"ok": true` on the fixture deck, the #258
+    family copy and the trial deck, and the kit's checks find no problem
+    in any family matrix. `mise run check` fails only `deny:check`, on
+    RUSTSEC-2026-0649 and -0650 against `serde_json` 1.0.151 in
+    `cli/Cargo.lock`, advisories published since phase 6 and untouched
+    here; every other task passes (`--continue-on-error`).
 
 ---
 
