@@ -272,9 +272,10 @@ one outcome, else `scenarios`.
 
 The tour reads a family at full width: the summary first, the cases grouped
 by outcome or tabled as scenarios, each case a link to its code and each
-value ✓ or ✗, pointing at a ✓ lighting it in that case's code; then the
-statements every case holds; then the first case in full and each later case
-headed by its name and outcome, showing only the lines where it differs
+value ✓ or ✗, choosing a ✓ lighting it in that case's code until it is
+chosen again, one value per family at a time; then the statements every
+case holds; then the first case in full and each later case headed by its
+name and outcome, showing only the lines where it differs
 beside the first case's, the rest folded to "N lines as in the first case".
 A later case's folded lines and heading are read with the first case's
 lines; opening a fold reads nothing. All files shows every line, the

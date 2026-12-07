@@ -100,7 +100,8 @@
 // A family of near-identical tests tables its cases in its margin note; in
 // every case after the first the tokens that differ are marked and the rest
 // dimmed, every row still drawn, and in All files one read of the passage
-// reads every case.
+// reads every case. A ✓ value is a toggle: chosen, it lights its tokens in
+// the code without moving the page, one value at a time, until chosen again.
 // Each catalogue in Reference draws one card per item, and a verdict given to a
 // decision there marks it at the passage that first carries it. The design reads as
 // its article: every section drawn, every excerpt's code resolved, the sign-off
@@ -2137,6 +2138,24 @@ const FAMILIES_PROBE = `(async () => {
     chip.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
     result.valueDims = !code.querySelector('.family-value.lit');
   } else result.valueLights = result.valueDims = !passage.familySummary;
+  const toggles = [...segment.querySelectorAll('.family-summary button.value-chip[aria-pressed]')];
+  if (toggles.length) {
+    const [one] = toggles, other = toggles.find(each => each.dataset.familyValue !== one.dataset.familyValue);
+    const chosen = () => [...code.querySelectorAll('.family-value.chosen')];
+    const said = one.querySelector('code').textContent.replace(/\\s+/g, '');
+    const before = scrollY;
+    one.click(); await settle(200);
+    result.valueToggles = one.getAttribute('aria-pressed') === 'true' && chosen().length > 0
+      && chosen().every(span => said.includes(span.textContent.replace(/\\s+/g, ''))) && Math.abs(scrollY - before) < 2;
+    one.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+    result.toggleOutlastsHover = chosen().length > 0;
+    if (other) {
+      other.click(); await settle(200);
+      result.oneValueAtATime = one.getAttribute('aria-pressed') === 'false' && other.getAttribute('aria-pressed') === 'true';
+      other.click(); await settle(200);
+    } else { one.click(); await settle(200); }
+    result.toggleClears = !chosen().length && toggles.every(each => each.getAttribute('aria-pressed') === 'false');
+  } else result.valueToggles = result.toggleOutlastsHover = result.toggleClears = !passage.familySummary;
   const goto = segment.querySelector('.family-summary [data-family-goto]');
   if (goto) {
     goto.click(); await settle(400);
@@ -2605,7 +2624,7 @@ async function main() {
   const firstUsesHold = !!firstUses.skipped || (['listed', 'onlyAtFirstUse'].every(check => firstUses[check] === true) && firstUses.strips > 0
     && ['explained', 'linksItsOwner', 'helperPeeks', 'routineShowsDeclaration', 'fixtureLinksItsPassage'].every(check => firstUses[check] !== false));
   const families = report.families || {};
-  const familiesHold = !!families.skipped || ['fullWidth', 'summarised', 'everyCase', 'firstInFull', 'laterHeaded', 'differingShown', 'firstBeside', 'differencesMarked', 'valuesChecked', 'valueLights', 'valueDims', 'goesToCase', 'foldExpands', 'wholeTest', 'foldedReadWithFirst', 'oneReadClaimsEveryCase', 'notedInFiles', 'markedInFiles'].every(check => families[check] === true);
+  const familiesHold = !!families.skipped || ['fullWidth', 'summarised', 'everyCase', 'firstInFull', 'laterHeaded', 'differingShown', 'firstBeside', 'differencesMarked', 'valuesChecked', 'valueLights', 'valueDims', 'valueToggles', 'toggleOutlastsHover', 'toggleClears', 'goesToCase', 'foldExpands', 'wholeTest', 'foldedReadWithFirst', 'oneReadClaimsEveryCase', 'notedInFiles', 'markedInFiles'].every(check => families[check] === true) && families.oneValueAtATime !== false;
   report.ok = familiesHold && firstUsesHold && pinsHold && contextHolds && symbolsHold && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));

@@ -339,6 +339,8 @@ kbd { border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4p
 .value-chip.unfound .tick { color: var(--bad); }
 button.value-chip { cursor: pointer; }
 .value-chip.lit, .code .family-value.lit { background: color-mix(in srgb, var(--ok) 26%, var(--panel)); }
+.value-chip[aria-pressed="true"], .value-chip.chosen { background: color-mix(in srgb, var(--ok) 30%, var(--panel)); border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
+.code .family-value.chosen { background: color-mix(in srgb, var(--ok) 34%, var(--panel)); outline: 1px solid var(--ok); border-radius: 2px; }
 .code .family-value { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--ok) 80%, transparent); }
 .family-every { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); }
 .family-every ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px 14px; flex-wrap: wrap; }
@@ -4348,7 +4350,7 @@ const caseSpan = (passage, caseIndex) => {
 };
 function valueChipHtml(passage, piece, tick = '✓') {
   if (!piece.found) return `<span class="value-chip unfound" title="Not in this case's code"><code>${esc(piece.value)}</code><span class="tick">✗ not in this case</span></span>`;
-  return `<span class="value-chip" tabindex="0" data-family-value="${esc(familyValueKey(passage, piece.key))}" title="In this case's code: point at it to see where"><code>${esc(piece.value)}</code><span class="tick">${tick}</span></span>`;
+  return `<button type="button" class="value-chip" aria-pressed="false" data-family-value="${esc(familyValueKey(passage, piece.key))}" title="In this case's code: choose it to light it there"><code>${esc(piece.value)}</code><span class="tick">${tick}</span></button>`;
 }
 const saidHtml = (passage, pieces) => pieces.map(piece => (piece.value === undefined ? esc(piece.text) : valueChipHtml(passage, piece))).join('');
 function groupOutcomeHtml(passage, group) {
@@ -4356,7 +4358,7 @@ function groupOutcomeHtml(passage, group) {
   const of = group.cases.length;
   if (!group.found) return valueChipHtml(passage, { value: group.outcome, found: false });
   const keys = group.keys.map(key => familyValueKey(passage, key)).join(' ');
-  return `<span class="value-chip" tabindex="0" data-family-value="${esc(keys)}" title="In ${group.found} of its ${plural(of, 'case')}' code"><code>${esc(group.outcome)}</code><span class="tick">${group.found === of ? '✓' : '✗'} ${group.found}/${of}</span></span>`;
+  return `<button type="button" class="value-chip" aria-pressed="false" data-family-value="${esc(keys)}" title="In ${group.found} of its ${plural(of, 'case')}' code: choose it to light it there"><code>${esc(group.outcome)}</code><span class="tick">${group.found === of ? '✓' : '✗'} ${group.found}/${of}</span></button>`;
 }
 const caseGoto = (passage, c) => `<button type="button" class="loc" data-family-goto="${familyAnchor(passage, c.index)}" title="Go to its code">${breakableName(c.name)}</button>`;
 function groupsHtml(passage, groups) {
@@ -4380,7 +4382,7 @@ function everyCaseHtml(passage) {
 function familySummaryHtml(passage) {
   const summary = TestFamilies.summaryOf(passage);
   const said = !summary ? '' : summary.view === 'outcomes' ? groupsHtml(passage, summary.groups) : scenariosHtml(passage, summary);
-  const hint = summary ? 'Point at a ✓ value to see it in that case\'s code; choose a case to go to it.' : 'Each case after the first shows only where it differs.';
+  const hint = summary ? 'Choose a ✓ value to light it in that case\'s code, and again to clear it; choose a case to go to it.' : 'Each case after the first shows only where it differs.';
   return `<div class="family-summary"><div class="row"><span class="eyebrow">${plural(passage.cases.length, 'case')}</span><p class="small muted family-summary-hint">${hint}</p></div>${said}${everyCaseHtml(passage)}</div>`;
 }
 function caseOutcomeHtml(passage, caseIndex) {
@@ -4513,10 +4515,23 @@ function mountFamily(element, passage) {
   if (segment && segment.classList.contains('family-segment')) markFamilyCode(segment, passage);
   else markFamilies(element.closest('[data-frame-file]'));
 }
+const holdersOfValue = chip => chip.dataset.familyValue.split(' ')
+  .flatMap(key => $$(`[data-family-value~="${CSS.escape(key)}"]`, chip.closest('.segment')));
 function lightValues(chip, lit) {
-  const segment = chip.closest('.segment');
-  chip.dataset.familyValue.split(' ').forEach(key => $$(`[data-family-value~="${CSS.escape(key)}"]`, segment).forEach(el => el.classList.toggle('lit', lit)));
+  holdersOfValue(chip).forEach(el => el.classList.toggle('lit', lit));
 }
+function chooseValue(chip) {
+  const segment = chip.closest('.segment'), choosing = chip.getAttribute('aria-pressed') !== 'true';
+  $$('.value-chip[aria-pressed="true"]', segment).forEach(each => each.setAttribute('aria-pressed', 'false'));
+  $$('.chosen', segment).forEach(each => each.classList.toggle('chosen', false));
+  if (!choosing) return;
+  holdersOfValue(chip).forEach(el => (el.matches('[aria-pressed]') ? el.setAttribute('aria-pressed', 'true') : el.classList.add('chosen')));
+  chip.setAttribute('aria-pressed', 'true');
+}
+document.addEventListener('click', e => {
+  const chip = e.target.closest('button.value-chip[aria-pressed]');
+  if (chip) chooseValue(chip);
+});
 ['mouseover', 'focusin'].forEach(type => document.addEventListener(type, e => {
   const chip = e.target.closest && e.target.closest('.value-chip[data-family-value]');
   if (chip) lightValues(chip, true);
