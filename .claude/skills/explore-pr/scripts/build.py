@@ -1843,15 +1843,25 @@ def with_families(chapters: list[dict], diff: dict, index: dict) -> None:
 
 
 def family_warnings(chapters: list[dict], diff: dict, index: dict) -> list[str]:
-    return [
-        problem
+    passages = [
+        passage
         for chapter in chapters
         for passage in chapter["passages"]
         if not is_bulk(passage)
-        for problem in test_families.family_problems(
+    ]
+    misplaced = [
+        problem
+        for passage in passages
+        for problem in test_families.family_problems(passage)
+    ]
+    ignored = [
+        Note(reason)
+        for passage in passages
+        for reason in test_families.unverified_family(
             passage, family_lines(passage, diff), index
         )
     ]
+    return misplaced + ignored
 
 
 def with_tests_described(

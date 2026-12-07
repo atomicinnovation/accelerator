@@ -66,9 +66,9 @@ def family(families, symbols, lines, path="tests/greet.rs", **fields):
     return families.family_of(passage_over(lines, path, **fields), lines, index)
 
 
-def problems(families, symbols, lines, path="tests/greet.rs", **fields):
+def unverified(families, symbols, lines, path="tests/greet.rs", **fields):
     index = symbols.index({path: added(lines)})
-    return families.family_problems(
+    return families.unverified_family(
         passage_over(lines, path, **fields), lines, index
     )
 
@@ -259,7 +259,7 @@ def test_a_declared_family_sharing_0_6_of_its_calls_is_verified(
         "an_absent_ticket_is_refused",
         "a_live_ticket_is_refused",
     ]
-    assert problems(families, symbols, MIXED, family=True) == []
+    assert unverified(families, symbols, MIXED, family=True) == []
 
 
 def test_a_declared_case_sharing_less_than_0_6_is_named_with_its_share(
@@ -268,26 +268,38 @@ def test_a_declared_case_sharing_less_than_0_6_is_named_with_its_share(
     lines = [*MIXED, *ODD]
 
     assert family(families, symbols, lines, family=True) is None
-    assert problems(families, symbols, lines, family=True) == [
+    assert unverified(families, symbols, lines, family=True) == [
         "passage t-p1: declared family: case the_clock_starts_at_zero shares "
         "22% of the first case's calls; split it out or drop family"
     ]
 
 
-def test_a_declared_family_with_fewer_than_two_tests_is_a_warning(
+def test_a_declared_family_with_fewer_than_two_tests_is_unverified(
     families, symbols
 ):
-    assert problems(families, symbols, GREETINGS[:4], family=True) == [
+    assert family(families, symbols, GREETINGS[:4], family=True) is None
+    assert unverified(families, symbols, GREETINGS[:4], family=True) == [
         "passage t-p1: declared family holds 1 test; drop family"
     ]
 
 
-def test_family_set_on_a_passage_that_is_not_a_test_passage_is_a_warning(
+def test_family_set_on_a_passage_that_is_not_a_test_passage_is_a_problem(
+    families,
+):
+    passage = passage_over(GREETINGS, family=True, part="production")
+
+    assert families.family_problems(passage) == [
+        "passage t-p1: family is only for test passages"
+    ]
+
+
+def test_a_family_on_a_passage_that_is_not_a_test_passage_is_not_unverified(
     families, symbols
 ):
-    assert problems(
-        families, symbols, GREETINGS, family=True, part="production"
-    ) == ["passage t-p1: family is only for test passages"]
+    assert (
+        unverified(families, symbols, GREETINGS, family=True, part="production")
+        == []
+    )
 
 
 def test_the_fetch_doi_mismatch_family_has_four_cases_and_a_table(
@@ -362,4 +374,4 @@ def test_a_declared_family_alike_enough_to_be_detected_is_verified(
     found = family(families, symbols, SPACED, family=True)
 
     assert found.kind == "declared"
-    assert problems(families, symbols, SPACED, family=True) == []
+    assert unverified(families, symbols, SPACED, family=True) == []

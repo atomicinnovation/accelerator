@@ -64,7 +64,8 @@ files and their candidates}.
 - A family of near-identical tests, the same check over different cases, is
   one passage; its note says what varies across the family. The build finds
   a close family itself. Declare `family: true` when the cases share their
-  calls but differ in more than literals; the build checks it.
+  calls but differ in more than literals; the build checks it, and ignores
+  a claim that does not hold, with a note.
 - Most test passages are `supporting`, a note of at most 20 words saying
   what the tests prove that their names do not; imports and plumbing are
   `routine`; `essential` only where a test is the sole evidence for a high

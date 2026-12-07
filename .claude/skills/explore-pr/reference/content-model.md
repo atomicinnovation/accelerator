@@ -241,9 +241,10 @@ family, read as one passage under one `passage:<id>` verdict. The build
 aligns every case after the first against the first, token by token, and
 **detects** a family when each case is at least 0.7 alike to the first. A
 pass may **declare** a looser family with `family: true`; the build
-verifies it at a share of at least 0.6 of the first case's calls, and warns
-on a declared family with a case below that, with fewer than two tests or on
-a passage that is not a test passage. On a family it emits `familyKind`
+verifies it at a share of at least 0.6 of the first case's calls. A
+declared family with a case below that, or with fewer than two tests, is
+ignored with a note saying why, and its tests read as ordinary ones; `family`
+on a passage that is not a test passage is a warning. On a family it emits `familyKind`
 (`detected` or `declared`), `cases`, `[{ name, line, end, likeness,
 differs }]` with `differs` the `[line, from, to]` head-line spans where a
 case differs from the first, and `familyTable`, `{ columns, rows: [{ name,

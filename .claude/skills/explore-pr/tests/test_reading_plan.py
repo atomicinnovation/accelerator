@@ -754,16 +754,38 @@ def test_a_test_passage_of_one_test_is_no_family(tmp_path, script):
     ] == [False, False, False]
 
 
-def test_family_warnings_fail_the_build(tmp_path, script):
-    one = dict(a_test_passage(pins=["d-port"], family=True), end=4)
-    rest = dict(a_test_passage("c-t2", pins=["d-port"]), start=5, end=8)
+def test_family_on_a_passage_that_is_not_a_test_passage_fails_the_build(
+    tmp_path, script
+):
+    build = script("build")
     production = dict(ESSENTIAL, family=True)
-
-    _, warnings = weighed(
-        tmp_path, script, production, one, rest, diff=WITH_A_FAMILY
+    tests = dict(a_test_passage(pins=["d-port"]), end=8)
+    root = workspace(
+        tmp_path, WITH_A_FAMILY, [chapter(passages=[production, tests])]
     )
 
-    assert [w for w in warnings if "family" in w] == [
-        "passage c-p1: family is only for test passages",
-        "passage c-t1: declared family holds 1 test; drop family",
+    _, warnings = build.assemble(root)
+
+    misplaced = [w for w in warnings if "family" in w]
+    assert misplaced == ["passage c-p1: family is only for test passages"]
+    assert not isinstance(misplaced[0], build.Note)
+
+
+def test_a_declared_family_that_fails_verification_is_a_note_and_no_family(
+    tmp_path, script
+):
+    build = script("build")
+    one = dict(a_test_passage(pins=["d-port"], family=True), end=4)
+    rest = dict(a_test_passage("c-t2", pins=["d-port"]), start=5, end=8)
+    root = workspace(
+        tmp_path, WITH_A_FAMILY, [chapter(passages=[ESSENTIAL, one, rest])]
+    )
+
+    model, warnings = build.assemble(root)
+
+    ignored = [w for w in warnings if "family" in w]
+    assert ignored == [
+        "passage c-t1: declared family holds 1 test; drop family"
     ]
+    assert isinstance(ignored[0], build.Note)
+    assert "cases" not in model["chapters"][0]["passages"][1]

@@ -3,7 +3,8 @@
 Each case after the first is aligned against the first by its tokens. A
 family is detected when every case is at least `DETECTED_LIKENESS` alike to
 the first; a pass may declare a looser one, which holds when every case
-shares at least `DECLARED_CALL_LIKENESS` of the first case's calls.
+shares at least `DECLARED_CALL_LIKENESS` of the first case's calls. A
+declared family that does not hold is ignored.
 """
 
 import re
@@ -532,12 +533,18 @@ def family_of(passage: dict, lines: list[str], index: dict) -> Family | None:
     )
 
 
-def family_problems(passage: dict, lines: list[str], index: dict) -> list[str]:
-    if not is_declared(passage):
+def family_problems(passage: dict) -> list[str]:
+    if is_declared(passage) and passage.get("part") != TESTS_PART:
+        return [f"passage {passage['id']}: family is only for test passages"]
+    return []
+
+
+def unverified_family(
+    passage: dict, lines: list[str], index: dict
+) -> list[str]:
+    if not is_declared(passage) or passage.get("part") != TESTS_PART:
         return []
     name = f"passage {passage['id']}"
-    if passage.get("part") != TESTS_PART:
-        return [f"{name}: family is only for test passages"]
     cases = cases_in(passage, lines, index)
     if len(cases) < 2:
         tests = "test" if len(cases) == 1 else "tests"
