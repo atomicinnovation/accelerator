@@ -324,3 +324,18 @@ def test_a_familys_cases_and_table_are_not_counted(script):
     }
 
     assert build.words_in(passage) == 4
+
+
+def test_the_tests_and_helpers_held_and_the_passages_pinning_are_not_counted(
+    script,
+):
+    build = script("build")
+    passage = {
+        "note": "Each test pins the stale claim.",
+        "testsHeld": [{"name": "a_stale_claim_is_retaken", "line": 4}],
+        "helpersHeld": [{"name": "seeded_store", "line": 12}],
+    }
+    invariant = {"text": "A claim expires.", "pinnedIn": ["engine-t3"]}
+
+    assert build.words_in(passage) == 6
+    assert build.words_in(invariant) == 3
