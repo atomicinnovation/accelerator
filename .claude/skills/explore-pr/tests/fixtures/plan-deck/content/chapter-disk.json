@@ -202,7 +202,38 @@
       "note": "Four records, one sync each: only the record differs.",
       "pins": [
         "disk-i1"
-      ]
+      ],
+      "familySummary": {
+        "columns": [
+          "Record"
+        ],
+        "byTest": {
+          "record_one_is_synced_once_written": {
+            "outcome": "[\"write\", \"sync\"]",
+            "cells": [
+              "number `1`, named `one`"
+            ]
+          },
+          "record_seven_is_synced_once_written": {
+            "outcome": "[\"write\", \"sync\"]",
+            "cells": [
+              "number `7`, named `seven`"
+            ]
+          },
+          "record_forty_two_is_synced_once_written": {
+            "outcome": "[\"write\", \"sync\"]",
+            "cells": [
+              "number `42`, named `answer`"
+            ]
+          },
+          "record_nine_hundred_is_synced_once_written": {
+            "outcome": "[\"write\", \"sync\"]",
+            "cells": [
+              "number `900`, named `many`"
+            ]
+          }
+        }
+      }
     }
   ],
   "domain": [

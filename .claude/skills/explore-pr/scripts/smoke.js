@@ -2071,38 +2071,81 @@ const FAMILIES_PROBE = `(async () => {
   const api = window.ExplorePR.api;
   const families = api.content.chapters.flatMap(chapter => (chapter.passages || []).filter(passage => passage.cases).map(passage => ({ chapter, passage })));
   if (!families.length) return { skipped: 'no test passage forms a family' };
-  const { chapter, passage } = families.find(each => each.passage.familyTable) || families[0];
-  const lines = c => Array.from({ length: c.end - c.line + 1 }, (_, k) => c.line + k);
+  const { chapter, passage } = families.find(each => each.passage.familySummary) || families[0];
+  const numbers = ([from, to]) => (from === undefined ? [] : Array.from({ length: to - from + 1 }, (_, k) => from + k));
+  const lines = c => numbers([c.line, c.end]);
   const [first, ...later] = passage.cases;
-  const result = { passage: passage.id, cases: passage.cases.length };
+  const result = { passage: passage.id, cases: passage.cases.length, view: passage.familyView || 'none' };
   location.hash = 'tour-' + chapter.id; await settle(700);
   const segment = document.querySelector('#main .segment[data-passage="' + CSS.escape(passage.id) + '"]');
-  const frame = segment && segment.closest('[data-frame-file]');
-  if (!frame) return { ...result, drawn: false };
-  const note = segment.querySelector('[data-extra="cases"]');
-  const tabled = passage.familyTable ? ', table above' : '';
-  result.noted = !!note && note.textContent.trim() === passage.cases.length + ' cases; what differs from the first is marked' + tabled;
-  const matrix = segment.querySelector('.family-figure figure.fig .dk-drawn .dk-table table');
-  const caseLinks = matrix ? [...matrix.querySelectorAll('tbody th[scope="row"] a[data-open]')] : [];
-  result.matrixRows = matrix ? matrix.querySelectorAll('tbody tr').length : 0;
-  result.matrixColumns = matrix ? matrix.querySelectorAll('thead th[scope="col"]').length : 0;
-  result.matrix = passage.familyTable
-    ? result.matrixRows === passage.cases.length && result.matrixColumns === passage.familyTable.columns.length
-      && caseLinks.map(link => +link.dataset.line).join() === passage.cases.map(c => c.line).join()
-    : !matrix;
-  const rowAt = n => frame.querySelector('tr[data-n="' + n + '"]');
-  result.everyRowShown = passage.cases.every(c => lines(c).every(rowAt));
-  result.firstUnmarked = lines(first).every(n => rowAt(n) && !rowAt(n).classList.contains('family-skeleton') && !rowAt(n).querySelector('.family-diff'));
-  const textsOf = cell => { const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT), found = []; for (let node = walker.nextNode(); node; node = walker.nextNode()) found.push(node); return found; };
+  const code = segment && segment.querySelector(':scope > .code');
+  if (!code) return { ...result, drawn: false };
+  const rowAt = n => code.querySelector('tr[data-n="' + n + '"]');
+  const shown = row => !!row && !row.hidden && row.getBoundingClientRect().height > 0;
+  result.fullWidth = segment.classList.contains('family-segment') && code.getBoundingClientRect().width >= 0.95 * segment.getBoundingClientRect().width;
+  const outcomes = new Set(Object.values((passage.familySummary || {}).byTest || {}).map(entry => entry.outcome));
+  const groups = segment.querySelectorAll('.family-groups .family-group').length, rows = segment.querySelectorAll('.family-scenarios tbody tr').length;
+  result.summarised = passage.familyView === 'outcomes' ? groups === outcomes.size && !rows
+    : passage.familyView === 'scenarios' ? rows === passage.cases.length && !groups
+    : !groups && !rows;
+  result.everyCase = segment.querySelectorAll('.family-every li').length === (passage.everyCase || []).length;
+  result.firstInFull = lines(first).every(n => shown(rowAt(n)) && !rowAt(n).querySelector('.family-diff'));
+  const headOf = k => code.querySelector('tr.case-head#family-' + CSS.escape(passage.id) + '-case-' + k);
+  result.laterHeaded = later.every((c, k) => { const head = headOf(k + 1); return !!head && !head.querySelector('.family-says') && head.querySelectorAll('.value-chip').length <= 1; });
+  result.differingShown = later.every(c => c.runs.every(run => numbers(run.lines).every(n => (run.kind === 'same' ? !!rowAt(n) && rowAt(n).hidden : shown(rowAt(n)))))
+    && numbers(c.head).every(n => !rowAt(n) || rowAt(n).hidden));
+  result.firstBeside = later.every((c, k) => c.runs.filter(run => run.kind === 'differs').every(run => numbers(run.first)
+    .every(n => !!code.querySelector('tr.was[data-was-of="' + (k + 1) + '"][data-first-n="' + n + '"]'))));
   result.differencesMarked = later.every(c => c.differs.every(([line]) => {
     const row = rowAt(line), source = row && row.querySelector('td.src').textContent;
     const expected = c.differs.filter(([at]) => at === line).map(([, from, to]) => source.slice(from, to)).join('');
     return !!row && [...row.querySelectorAll('.family-diff')].map(mark => mark.textContent).join('') === expected;
   }));
-  result.skeletonDimmed = later.every(c => lines(c).slice(1).every(n => {
-    const row = rowAt(n);
-    return !!row && row.classList.contains('family-skeleton') && textsOf(row.querySelector('td.src')).every(node => !node.data.trim() || node.parentElement.closest('.family-diff, .family-dim'));
-  }));
+  const values = passage.cases.flatMap(c => c.values || []);
+  const unfound = values.filter(value => !value.at.length).length;
+  result.valuesChecked = !passage.familySummary || (segment.querySelectorAll('.family-summary .value-chip.unfound').length >= Math.min(1, unfound)
+    && segment.querySelectorAll('.family-summary .value-chip[data-family-value]').length > 0);
+  const chip = segment.querySelector('.family-summary .value-chip[data-family-value]');
+  if (chip) {
+    chip.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    const lit = [...code.querySelectorAll('.family-value.lit')];
+    const said = chip.querySelector('code').textContent.replace(/\\s+/g, '');
+    result.valueLights = lit.length > 0 && lit.every(span => said.includes(span.textContent.replace(/\\s+/g, '')));
+    chip.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+    result.valueDims = !code.querySelector('.family-value.lit');
+  } else result.valueLights = result.valueDims = !passage.familySummary;
+  const goto = segment.querySelector('.family-summary [data-family-goto]');
+  if (goto) {
+    goto.click(); await settle(400);
+    const head = document.getElementById(goto.dataset.familyGoto), top = head.getBoundingClientRect().top;
+    result.goesToCase = top >= 0 && top < window.innerHeight / 2;
+  } else result.goesToCase = !passage.familySummary;
+  const readRows = () => code.querySelectorAll('tr.read').length;
+  const fold = code.querySelector('[data-family-fold]');
+  if (fold) {
+    const folded = () => [...code.querySelectorAll('tr[data-folded="' + CSS.escape(fold.dataset.familyFold) + '"]')];
+    const before = readRows();
+    fold.click(); await settle(200);
+    const opened = folded().every(shown);
+    const unchanged = readRows() === before;
+    fold.click(); await settle(200);
+    result.foldExpands = opened && unchanged && folded().every(row => row.hidden);
+  } else result.foldExpands = true;
+  const whole = code.querySelector('[data-family-whole]');
+  if (whole) {
+    whole.click(); await settle(200);
+    const caseKey = whole.dataset.familyWhole;
+    result.wholeTest = [...code.querySelectorAll('tr[data-in-case="' + CSS.escape(caseKey) + '"]')].every(shown);
+    whole.click(); await settle(200);
+  } else result.wholeTest = true;
+  const marks = 'lines:' + passage.file;
+  const kept = api.store.get(marks);
+  api.store.put(marks, 'lines', { lines: ['new:' + passage.start + '-' + first.end], status: 'marked' }, { label: 'probe' });
+  await settle(400);
+  const echoed = [...code.querySelectorAll('tr[data-folded][data-lk]')];
+  result.foldedReadWithFirst = echoed.length > 0 && echoed.every(row => row.classList.contains('read'))
+    && later.every(c => c.runs.filter(run => run.kind === 'differs').every(run => numbers(run.lines).every(n => !rowAt(n).classList.contains('read'))));
+  api.store.put(marks, 'lines', { lines: kept.lines || [], status: kept.status || '' }, { label: 'probe' });
   const target = 'passage:' + passage.id;
   api.openFile(passage.file, first.line, 'new'); await settle(700);
   const read = document.querySelector('#file-code .ctl[data-ctl="' + CSS.escape(target) + '"] button[data-v="ok"]');
@@ -2491,7 +2534,7 @@ async function main() {
   const firstUsesHold = !!firstUses.skipped || (['listed', 'onlyAtFirstUse'].every(check => firstUses[check] === true) && firstUses.strips > 0
     && ['explained', 'linksItsOwner', 'helperPeeks', 'routineShowsDeclaration', 'fixtureLinksItsPassage'].every(check => firstUses[check] !== false));
   const families = report.families || {};
-  const familiesHold = !!families.skipped || ['noted', 'matrix', 'everyRowShown', 'firstUnmarked', 'differencesMarked', 'skeletonDimmed', 'oneReadClaimsEveryCase', 'notedInFiles', 'markedInFiles'].every(check => families[check] === true);
+  const familiesHold = !!families.skipped || ['fullWidth', 'summarised', 'everyCase', 'firstInFull', 'laterHeaded', 'differingShown', 'firstBeside', 'differencesMarked', 'valuesChecked', 'valueLights', 'valueDims', 'goesToCase', 'foldExpands', 'wholeTest', 'foldedReadWithFirst', 'oneReadClaimsEveryCase', 'notedInFiles', 'markedInFiles'].every(check => families[check] === true);
   report.ok = familiesHold && firstUsesHold && pinsHold && contextHolds && symbolsHold && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));

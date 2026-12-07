@@ -315,8 +315,47 @@ kbd { border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4p
 .first-uses li { overflow-wrap: anywhere; }
 .first-uses .first-use-says { color: var(--ink-2); }
 .first-uses code.declaration { white-space: pre-wrap; }
-.family-figure { grid-column: 1 / -1; padding-top: 14px; min-width: 0; }
-.family-figure .dk-table th[scope="row"] { min-width: 13rem; }
+.segment.family-segment { grid-template-columns: minmax(0, 1fr); }
+.segment.family-segment > .code { grid-column: 1; }
+.segment.family-segment > .margin-note { position: static; padding-bottom: 4px; }
+.family-summary { display: grid; gap: 10px; min-width: 0; }
+.family-summary-hint { margin: 0; }
+.family-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+.family-group { border: 1px solid var(--rule); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; align-content: start; background: var(--panel); }
+.family-group:target, .family-scenarios tr:target { outline: 2px solid var(--accent); outline-offset: 2px; }
+.family-group-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.family-group-means { font-size: 13.5px; color: var(--ink-2); }
+.family-group ul { list-style: none; margin: 0; padding: 8px 0 0; border-top: 1px solid var(--rule); display: grid; gap: 8px; }
+.family-case { display: grid; gap: 2px; border-radius: 6px; padding: 4px 6px; margin: 0 -6px; }
+.family-case:hover, .family-scenarios tbody tr:hover { background: var(--panel-2); }
+.family-case .loc, .family-scenarios th[scope="row"] .loc { font-size: 12px; text-align: left; }
+.family-says { font-size: 13px; color: var(--ink-2); line-height: 1.9; }
+.family-scenarios table.data td, .family-scenarios table.data th { vertical-align: top; font-size: 13px; line-height: 1.9; }
+.family-scenarios th[scope="row"] { min-width: 13rem; max-width: 18rem; }
+.value-chip { display: inline-flex; align-items: baseline; gap: 2px; border: 1px solid color-mix(in srgb, var(--ok) 45%, var(--rule)); border-radius: 4px; padding: 0 4px 0 0; background: var(--panel); white-space: nowrap; line-height: 1.45; font: inherit; color: inherit; cursor: default; }
+.value-chip code { padding: 0 4px; font-size: 12px; background: none; }
+.value-chip .tick { color: var(--ok); font-size: 11px; font-weight: 700; }
+.value-chip.unfound { border-color: var(--bad); border-style: dashed; background: color-mix(in srgb, var(--bad) 7%, var(--panel)); }
+.value-chip.unfound .tick { color: var(--bad); }
+button.value-chip { cursor: pointer; }
+.value-chip.lit, .code .family-value.lit { background: color-mix(in srgb, var(--ok) 26%, var(--panel)); }
+.code .family-value { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--ok) 80%, transparent); }
+.family-every { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); }
+.family-every ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px 14px; flex-wrap: wrap; }
+.code tr.case-head > td { background: var(--panel); border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding-block: 8px; }
+.code tr.case-head td.ln { vertical-align: top; font-size: 11.5px; padding-top: 10px; }
+.code tr.case-head td.say { font-family: var(--f-body); font-size: 13.5px; white-space: normal; color: var(--ink-2); }
+.case-name { display: flex; gap: 6px 10px; align-items: baseline; flex-wrap: wrap; }
+.case-name .case-title { font-family: var(--f-mono); font-size: 12.5px; font-weight: 600; color: var(--accent); overflow-wrap: anywhere; }
+.case-name [data-family-whole] { margin-left: auto; }
+.code tr.case-head.flash > td { background: var(--hl-row); }
+.family-segment .code .family-diff { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.code tr.was .family-diff { color: var(--ink-2); }
+.code tr.was { background: var(--panel-2); }
+.code tr.was td.src { color: var(--ink-3); }
+.code tr.was td.mk { color: var(--ink-3); font-size: 10.5px; font-family: var(--f-body); }
+.code tr.family-fold td { font-size: 12px; }
+.code tr.family-fold .value-chip code { font-size: 11px; }
 .code tr.family-skeleton .family-dim { opacity: .55; }
 .code tr.family-skeleton:hover .family-dim { opacity: 1; }
 .code .family-diff { background: var(--accent-soft); border-radius: 2px; }
@@ -1267,13 +1306,14 @@ function index() {
   C.arByFinding = {};
   (C.acceptedRisks || []).forEach(a => (a.findings || []).forEach(id => { C.arByFinding[id] = a; }));
   READING_CLAIMS = window.ReviewCoverage ? ReviewCoverage.readingClaimsIn(C) : [];
+  FAMILY_ECHOES = window.ReviewCoverage ? ReviewCoverage.familyEchoes(C) : {};
   READING_CLAIMS_OF = {};
   READING_CLAIMS.forEach(c => (READING_CLAIMS_OF[c.by.target] = READING_CLAIMS_OF[c.by.target] || []).push(c));
   READING_CLAIM = Object.fromEntries(Object.entries(READING_CLAIMS_OF).map(([target, [first]]) => [target, first]));
 }
 
 /* ---------- Review coverage ---------- */
-let READING_CLAIMS = [], READING_CLAIMS_OF = {}, READING_CLAIM = {};
+let READING_CLAIMS = [], READING_CLAIMS_OF = {}, READING_CLAIM = {}, FAMILY_ECHOES = {};
 const MARKED = 'your line marks';
 let COMMITS = [], COMMIT = {}, ORIGINS = {};
 let claimsMemo = { at: null, claims: [] };
@@ -1294,7 +1334,7 @@ function recordedClaims() {
   });
   const vanished = [...Store.docs.values()].filter(d => d.status && commitOfTarget(d.target) && !COMMIT[commitOfTarget(d.target).sha])
     .flatMap(d => ReviewCoverage.orphanedCommitClaims(d, C.pr.head, C.lineage, { target: d.target, label: 'Commit ' + shortSha(commitOfTarget(d.target).sha) }));
-  claimsMemo = { at, claims: [...verdicts, ...marks, ...commits, ...commitFiles, ...vanished] };
+  claimsMemo = { at, claims: ReviewCoverage.withEchoes([...verdicts, ...marks, ...commits, ...commitFiles, ...vanished], FAMILY_ECHOES) };
   return claimsMemo.claims;
 }
 const shortSha = sha => String(sha || '').slice(0, 7);
@@ -1307,6 +1347,14 @@ function readVia(target, recorded = recordedClaims()) {
   return ReviewCoverage.coveredElsewhere(claim, recorded, D[claim.path]);
 }
 const shareRead = cov => cov.changed ? cov.read / cov.changed : (['read', 'nothing'].includes(cov.state) ? 1 : 0);
+const echoedIn = path => (FAMILY_ECHOES[path] ? FAMILY_ECHOES[path].size : 0);
+const echoedKeys = () => new Set(Object.entries(FAMILY_ECHOES).flatMap(([path, echoed]) => [...echoed.keys()].map(key => `${path}|${key}`)));
+function shareReadBeyondEchoes(cov, path) {
+  const echoed = FAMILY_ECHOES[path];
+  if (!echoed || !cov.changed) return shareRead(cov);
+  const counted = cov.changed - echoed.size, echoesRead = [...echoed.keys()].filter(key => cov.readBy[key]).length;
+  return counted > 0 ? (cov.read - echoesRead) / counted : 1;
+}
 
 /* ---------- Review pace ---------- */
 let paceMemo = { at: null, value: null }, layerRules = null;
@@ -1323,13 +1371,13 @@ function reviewPace() {
   const at = `${Store.version}:${COMMITS.length}`;
   if (paceMemo.at === at) return paceMemo.value;
   const recorded = recordedClaims();
-  const shareReadOf = path => { const cov = coverageOf(path, recorded); return cov ? shareRead(cov) : 0; };
-  const profiled = ReviewPace.profile(ReviewPace.recordsOf(recordsAsGiven()), { claimOf, layerOf: layerOfPath });
+  const shareReadOf = path => { const cov = coverageOf(path, recorded); return cov ? shareReadBeyondEchoes(cov, path) : 0; };
+  const profiled = ReviewPace.profile(ReviewPace.recordsOf(recordsAsGiven()), { claimOf, layerOf: layerOfPath, echoed: echoedKeys() });
   const pace = ReviewPace.paceByLayer(profiled);
   paceMemo = { at, value: {
     profiled, pace,
-    hoursLeft: ReviewPace.hoursLeft(C.files, shareReadOf, pace),
-    linesLeft: Math.round(C.files.reduce((n, f) => n + (f.add + f.del) * (1 - shareReadOf(f.path)), 0)),
+    hoursLeft: ReviewPace.hoursLeft(C.files, shareReadOf, pace, echoedIn),
+    linesLeft: Math.round(C.files.reduce((n, f) => n + (f.add + f.del - echoedIn(f.path)) * (1 - shareReadOf(f.path)), 0)),
     said: ReviewPace.describe(profiled, pace, layersHoldingFiles()),
   } };
   return paceMemo.value;
@@ -1403,13 +1451,13 @@ function fateText(fate) {
 }
 function unreadRunFrom(first) {
   const rows = [];
-  for (let n = first; n && (n.matches('tr.unread[data-lk]') || n.matches('tr.anno')); n = n.nextElementSibling) if (n.matches('tr[data-lk]')) rows.push(n);
+  for (let n = first; n && (n.matches('tr.unread[data-lk]:not([hidden])') || n.matches('tr.anno')); n = n.nextElementSibling) if (n.matches('tr[data-lk]')) rows.push(n);
   return rows;
 }
 function startsUnreadRun(tr) {
   let before = tr.previousElementSibling;
   while (before && before.matches('tr.anno')) before = before.previousElementSibling;
-  return !(before && before.matches('tr.unread[data-lk]'));
+  return !(before && before.matches('tr.unread[data-lk]:not([hidden])'));
 }
 function refreshLineMarks(recorded) {
   const byPath = claimsByPath(recorded);
@@ -1425,7 +1473,7 @@ function refreshLineMarks(recorded) {
   });
   $$('tr.blk').forEach(link => link.remove());
   if (!Store.canWrite) return;
-  $$('tr.unread[data-lk]').filter(tr => !tr.closest('.reading')).filter(startsUnreadRun).forEach(first => first.insertAdjacentHTML('beforebegin', unreadRunLink(unreadRunFrom(first).length)));
+  $$('tr.unread[data-lk]:not([hidden])').filter(tr => !tr.closest('.reading')).filter(startsUnreadRun).forEach(first => first.insertAdjacentHTML('beforebegin', unreadRunLink(unreadRunFrom(first).length)));
 }
 function markRows(rows, marked) {
   const byPath = claimsByPath(recordedClaims());
@@ -1791,7 +1839,7 @@ function figureViews() {
   if (((C.overview || {}).figures || []).length) drawn.push('overview');
   if (hasDesign()) drawn.push('design');
   if ((C.design || {}).relations) drawn.push('abstractions');
-  C.chapters.forEach(ch => { if ((ch.figures || []).length || (ch.passages || []).some(p => p.figure || p.familyTable)) drawn.push('tour-' + ch.id); });
+  C.chapters.forEach(ch => { if ((ch.figures || []).length || (ch.passages || []).some(p => p.figure)) drawn.push('tour-' + ch.id); });
   return drawn;
 }
 
@@ -2430,13 +2478,16 @@ function bulkRowsHtml(leg, rows, from, notes) {
 function segmentHtml(p, rows, run, view = TOUR_VIEW, notes = NO_NOTES, from = 0) {
   const points = pointsByLine(p.focus), key = p.side === 'old' ? 'o' : 'n', inTour = view === TOUR_VIEW;
   const firstLeg = !isBulk(p) || (ReadingFrames.legsOf(PASSAGE[p.id])[0] || {}).file === p.file;
-  const drawn = rows && rows.length && (isBulk(p) ? bulkRowsHtml(p, rows, from, notes) : segmentRowsHtml(p.file, rows, points, key, notes));
+  const readAsFamily = inTour && !!(PASSAGE[p.id] || p).cases;
+  const drawn = rows && rows.length && (isBulk(p) ? bulkRowsHtml(p, rows, from, notes)
+    : readAsFamily ? familyRowsHtml(PASSAGE[p.id] || p, rows, points)
+    : segmentRowsHtml(p.file, rows, points, key, notes));
   const code = !rows ? `<div class="loading" style="padding:14px">Loading code…</div>`
     : rows.length ? `<table>${drawn}</table>`
     : `<div style="padding:12px 14px" class="muted small">${isBulk(p) ? `No changed line of ${esc(short(p.file))} is in this passage.` : `Lines ${p.start}–${p.end} are not in this file's diff.`}</div>`;
   return `
-    <div class="segment"${inTour && firstLeg ? ` id="passage-${esc(p.id)}"` : ''} data-passage="${esc(p.id)}" data-weight="${esc(p.weight || 'essential')}">
-      ${inTour ? wideFigureHtml(p) + familyFigureHtml(p) : ''}
+    <div class="segment${readAsFamily ? ' family-segment' : ''}"${inTour && firstLeg ? ` id="passage-${esc(p.id)}"` : ''} data-passage="${esc(p.id)}" data-weight="${esc(p.weight || 'essential')}">
+      ${inTour ? wideFigureHtml(p) : ''}
       ${marginNoteHtml(p, run, view, firstLeg)}
       <div class="code">${code}</div>
     </div>`;
@@ -3723,7 +3774,7 @@ function stepChunk(by) {
   next[0].scrollIntoView({ block: 'center' });
 }
 function stepUnread(by) {
-  const unread = $$('#main tr.unread[data-lk]:not(.superseded)');
+  const unread = $$('#main tr.unread[data-lk]:not(.superseded):not([hidden])');
   if (!unread.length) return;
   const middle = window.innerHeight / 2;
   const target = by > 0
@@ -4277,17 +4328,140 @@ function firstUsesStrip(passage, view) {
 ExplorePR.registerPassageExtra({ id: 'first-uses', render: (passage, api, view) => firstUsesStrip(passage, view) });
 
 /* ---------- Families ---------- */
-const breakableAtUnderscores = name => name.replace(/_/g, '_\u200b');
-function familyFigureHtml(passage) {
-  const matrix = passage.cases && TestPins.familyMatrix(passage);
-  if (!matrix) return '';
-  const rows = matrix.rows.map(row => ({ ...row, text: breakableAtUnderscores(row.text) }));
-  return `<div class="family-figure">${figureHtml({ ...matrix, rows })}</div>`;
+const familyAnchor = (passage, caseIndex) => `family-${passage.id}-case-${caseIndex}`;
+const familyEntryAnchor = (passage, caseIndex) => `family-${passage.id}-entry-${caseIndex}`;
+const familyValueKey = (passage, key) => `${passage.id}:${key}`;
+const breakableName = name => esc(name).replace(/_/g, '_<wbr>');
+const caseSpan = (passage, caseIndex) => {
+  const c = passage.cases[caseIndex];
+  return `${caseIndex ? c.head[0] : passage.start}–${c.end}`;
+};
+function valueChipHtml(passage, piece, tick = '✓') {
+  if (!piece.found) return `<span class="value-chip unfound" title="Not in this case's code"><code>${esc(piece.value)}</code><span class="tick">✗ not in this case</span></span>`;
+  return `<span class="value-chip" tabindex="0" data-family-value="${esc(familyValueKey(passage, piece.key))}" title="In this case's code: point at it to see where"><code>${esc(piece.value)}</code><span class="tick">${tick}</span></span>`;
+}
+const saidHtml = (passage, pieces) => pieces.map(piece => (piece.value === undefined ? esc(piece.text) : valueChipHtml(passage, piece))).join('');
+function groupOutcomeHtml(passage, group) {
+  if (!group.outcome) return '<span class="muted small">No outcome given</span>';
+  const of = group.cases.length;
+  if (!group.found) return valueChipHtml(passage, { value: group.outcome, found: false });
+  const keys = group.keys.map(key => familyValueKey(passage, key)).join(' ');
+  return `<span class="value-chip" tabindex="0" data-family-value="${esc(keys)}" title="In ${group.found} of its ${plural(of, 'case')}' code"><code>${esc(group.outcome)}</code><span class="tick">${group.found === of ? '✓' : '✗'} ${group.found}/${of}</span></span>`;
+}
+const caseGoto = (passage, c) => `<button type="button" class="loc" data-family-goto="${familyAnchor(passage, c.index)}" title="Go to its code">${breakableName(c.name)}</button>`;
+function groupsHtml(passage, groups) {
+  return `<div class="family-groups">${groups.map(group => `<div class="family-group" id="${familyEntryAnchor(passage, group.cases[0].index)}">
+    <div class="family-group-head">${groupOutcomeHtml(passage, group)}<span class="chip plain c-none">${plural(group.cases.length, 'case')}</span></div>
+    ${group.meaning ? `<div class="family-group-means">${md(group.meaning, true)}</div>` : ''}
+    <ul>${group.cases.map(c => `<li class="family-case">${caseGoto(passage, c)}${c.summary.length ? `<div class="family-says">${saidHtml(passage, c.summary)}</div>` : ''}</li>`).join('')}</ul>
+  </div>`).join('')}</div>`;
+}
+function scenariosHtml(passage, summary) {
+  const head = `<tr><th>Case</th>${summary.columns.map(column => `<th scope="col">${esc(column)}</th>`).join('')}<th scope="col">Expects</th></tr>`;
+  const rows = summary.rows.map(row => `<tr id="${familyEntryAnchor(passage, row.index)}"><th scope="row">${caseGoto(passage, row)}<div class="muted small tnum">${caseSpan(passage, row.index)}</div></th>
+    ${row.cells.map(cell => `<td>${saidHtml(passage, cell) || '<span class="muted">—</span>'}</td>`).join('')}
+    <td>${row.outcome ? valueChipHtml(passage, row.outcome) : ''} ${saidHtml(passage, row.summary)}</td></tr>`).join('');
+  return `<div class="table-wrap family-scenarios"><table class="data"><thead>${head}</thead><tbody>${rows}</tbody></table></div>`;
+}
+function everyCaseHtml(passage) {
+  if (!(passage.everyCase || []).length) return '';
+  return `<div class="family-every"><span class="eyebrow">In every case</span><ul>${passage.everyCase.map(statement => `<li><code>${esc(statement)}</code></li>`).join('')}</ul></div>`;
+}
+function familySummaryHtml(passage) {
+  const summary = TestFamilies.summaryOf(passage);
+  const said = !summary ? '' : summary.view === 'outcomes' ? groupsHtml(passage, summary.groups) : scenariosHtml(passage, summary);
+  const hint = summary ? 'Point at a ✓ value to see it in that case\'s code; choose a case to go to it.' : 'Each case after the first shows only where it differs.';
+  return `<div class="family-summary"><div class="row"><span class="eyebrow">${plural(passage.cases.length, 'case')}</span><p class="small muted family-summary-hint">${hint}</p></div>${said}${everyCaseHtml(passage)}</div>`;
+}
+function caseOutcomeHtml(passage, caseIndex) {
+  const summary = TestFamilies.summaryOf(passage);
+  const said = summary && (summary.view === 'outcomes' ? summary.groups.flatMap(group => group.cases) : summary.rows).find(c => c.index === caseIndex);
+  if (!said || !said.outcome) return '';
+  const group = summary.view === 'outcomes' ? summary.groups.find(each => each.cases.includes(said)).cases[0].index : caseIndex;
+  const title = summary.view === 'outcomes' ? 'Go to its outcome above' : 'Go to its row above';
+  const value = said.outcome.found ? ` data-family-value="${esc(familyValueKey(passage, said.outcome.key))}"` : '';
+  return `<button type="button" class="value-chip${said.outcome.found ? '' : ' unfound'}" data-family-goto="${familyEntryAnchor(passage, group)}"${value} title="${title}"><code>${esc(said.outcome.value)}</code><span class="tick">${said.outcome.found ? '✓' : '✗'}</span></button>`;
+}
+function caseHeadHtml(passage, caseIndex, extra) {
+  return `<tr class="case-head" id="${familyAnchor(passage, caseIndex)}"><td class="ln" colspan="2"><span class="tnum">${caseSpan(passage, caseIndex)}</span></td><td class="mk"></td>
+    <td class="say"><div class="case-name"><span class="case-title">${breakableName(passage.cases[caseIndex].name)}</span>${caseOutcomeHtml(passage, caseIndex)}${extra}</div></td></tr>`;
+}
+const numbersIn = ([from, to]) => (from === undefined ? [] : Array.from({ length: to - from + 1 }, (_, k) => from + k));
+const lineSpanText = ([from, to]) => (from === to ? `${from}` : `${from}–${to}`);
+function laterCaseHtml(passage, later, rowAt, drawn) {
+  const caseKey = `${passage.id}-${later.index}`;
+  const hiddenRow = (n, fold) => {
+    const r = rowAt.get(n);
+    return r ? rowHtml(r, false, `${r.t ? lineAttrs(passage.file, r) : ''} data-in-case="${caseKey}"${fold ? ` data-folded="${fold}"` : ''} hidden`) : '';
+  };
+  const firstRow = n => {
+    const r = rowAt.get(n);
+    return r ? `<tr class="was" data-first-n="${n}" data-was-of="${later.index}"><td class="ln">${n}</td><td class="ln"></td><td class="mk">1st</td><td class="src">${r.html || ''}</td></tr>` : '';
+  };
+  const differing = later.differing === 1 ? '1 line differs' : `${fmt(later.differing)} lines differ`;
+  const counts = `<span class="muted small">${differing}, ${fmt(later.same)} as in the first case</span>`;
+  const whole = `<button type="button" class="loc act" data-family-whole="${caseKey}" aria-expanded="false">Show the whole test</button>`;
+  let out = caseHeadHtml(passage, later.index, counts + whole) + numbersIn(later.case.head).map(n => hiddenRow(n)).join('');
+  later.case.runs.forEach((run, k) => {
+    if (run.kind !== 'same') {
+      out += numbersIn(run.first).map(firstRow).join('') + numbersIn(run.lines).map(n => (rowAt.get(n) ? drawn(rowAt.get(n)) : '')).join('');
+      return;
+    }
+    const fold = `${caseKey}-${k}`, lines = numbersIn(run.lines);
+    const held = TestFamilies.valuesWithin(passage, later.index, run.lines).map(piece => valueChipHtml(passage, piece)).join(' ');
+    out += `<tr class="gap family-fold"><td colspan="4"><button type="button" data-family-fold="${fold}" aria-expanded="false">⋯ ${plural(lines.length, 'line')} as in the first case (${lineSpanText(run.lines)})</button>${held ? ` · holds ${held}` : ''}</td></tr>`;
+    out += lines.map(n => hiddenRow(n, fold)).join('');
+  });
+  return out;
+}
+function familyRowsHtml(passage, rows, points) {
+  const drawn = r => rowHtml(r, points.has(r.n), r.t ? lineAttrs(passage.file, r) : '') + focusRow(points.get(r.n));
+  const later = TestFamilies.laterCases(passage), opening = new Map(later.map(c => [c.from, c]));
+  const rowAt = new Map(rows.filter(r => r.n).map(r => [r.n, r]));
+  let out = caseHeadHtml(passage, 0, '<span class="muted small">read in full</span>'), at = 0;
+  while (at < rows.length) {
+    const laterCase = rows[at].n && opening.get(rows[at].n);
+    if (!laterCase) { out += drawn(rows[at++]); continue; }
+    const removed = [];
+    for (; at < rows.length && (!rows[at].n || rows[at].n <= laterCase.to); at++) if (!rows[at].n) removed.push(rows[at]);
+    out += laterCaseHtml(passage, laterCase, rowAt, drawn) + removed.map(drawn).join('');
+  }
+  return out;
+}
+function wrapText(cell, from, to, className, attrs = {}) {
+  const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT), pieces = [];
+  for (let node = walker.nextNode(), at = 0; node; at += node.data.length, node = walker.nextNode()) {
+    const end = at + node.data.length;
+    if (end > from && at < to) pieces.push([node, Math.max(from, at) - at, Math.min(to, end) - at]);
+  }
+  pieces.forEach(([node, start, end]) => {
+    const middle = node.splitText(start);
+    middle.splitText(end - start);
+    const mark = document.createElement('span');
+    mark.className = className;
+    Object.entries(attrs).forEach(([name, value]) => mark.setAttribute(name, value));
+    middle.replaceWith(mark);
+    mark.appendChild(middle);
+  });
+}
+function markFamilyCode(segment, passage) {
+  const marksIn = (tr, marks) => {
+    if (tr.dataset.familyMarked !== undefined) return;
+    tr.dataset.familyMarked = '';
+    const cell = $('td.src', tr);
+    marks.forEach(mark => (mark.kind === 'diff' ? wrapText(cell, mark.from, mark.to, 'family-diff')
+      : wrapText(cell, mark.from, mark.to, 'family-value', { 'data-family-value': familyValueKey(passage, mark.key) })));
+  };
+  $$('tr[data-n]', segment).forEach(tr => {
+    const n = +tr.dataset.n, caseIndex = n ? TestFamilies.caseAt(passage, n) : -1;
+    if (caseIndex >= 0) marksIn(tr, TestFamilies.marksOn(passage, caseIndex, n));
+  });
+  $$('tr.was', segment).forEach(tr => marksIn(tr, TestFamilies.firstMarksOn(passage, +tr.dataset.wasOf, +tr.dataset.firstN)));
 }
 function casesNote(passage, view) {
   if (!passage.cases) return '';
-  const tabled = view === TOUR_VIEW && passage.familyTable ? ', table above' : '';
-  return `<div class="cases-note small">${fmt(passage.cases.length)} cases; what differs from the first is marked${tabled}</div>`;
+  if (view === TOUR_VIEW) return familySummaryHtml(passage);
+  return `<div class="cases-note small">${fmt(passage.cases.length)} cases; what differs from the first is marked</div>`;
 }
 function marked(textNode, from, to, className) {
   const middle = textNode.splitText(from);
@@ -4310,6 +4484,7 @@ function markCaseLine(cell, differs) {
   });
 }
 function markFamilies(scope) {
+  if (!scope || scope.dataset.view === TOUR_VIEW) return;
   $$('.segment[data-passage]', scope).forEach(segment => {
     const passage = PASSAGE[segment.dataset.passage], frame = segment.closest('[data-frame-file]');
     if (!passage || !passage.cases || !frame) return;
@@ -4323,7 +4498,54 @@ function markFamilies(scope) {
     });
   });
 }
-ExplorePR.registerPassageExtra({ id: 'cases', render: (passage, api, view) => casesNote(passage, view), mount: element => markFamilies(element.closest('[data-frame-file]')) });
+function mountFamily(element, passage) {
+  const segment = element.closest('.segment');
+  if (segment && segment.classList.contains('family-segment')) markFamilyCode(segment, passage);
+  else markFamilies(element.closest('[data-frame-file]'));
+}
+function lightValues(chip, lit) {
+  const segment = chip.closest('.segment');
+  chip.dataset.familyValue.split(' ').forEach(key => $$(`[data-family-value~="${CSS.escape(key)}"]`, segment).forEach(el => el.classList.toggle('lit', lit)));
+}
+['mouseover', 'focusin'].forEach(type => document.addEventListener(type, e => {
+  const chip = e.target.closest && e.target.closest('.value-chip[data-family-value]');
+  if (chip) lightValues(chip, true);
+}));
+['mouseout', 'focusout'].forEach(type => document.addEventListener(type, e => {
+  const chip = e.target.closest && e.target.closest('.value-chip[data-family-value]');
+  if (chip && !chip.contains(e.relatedTarget)) lightValues(chip, false);
+}));
+function showRows(rows, shown) {
+  rows.forEach(tr => { tr.hidden = !shown; });
+  refreshLineMarks(recordedClaims());
+}
+document.addEventListener('click', e => {
+  const goto = e.target.closest('[data-family-goto]');
+  if (goto) {
+    const target = document.getElementById(goto.dataset.familyGoto);
+    if (!target) return;
+    releaseScroll();
+    bringBelowTopBar(target);
+    target.classList.add('flash');
+    setTimeout(() => target.classList.remove('flash'), 1400);
+    return;
+  }
+  const fold = e.target.closest('[data-family-fold]');
+  if (fold) {
+    const shown = fold.getAttribute('aria-expanded') !== 'true';
+    fold.setAttribute('aria-expanded', String(shown));
+    showRows($$(`tr[data-folded="${CSS.escape(fold.dataset.familyFold)}"]`, fold.closest('table')), shown);
+    return;
+  }
+  const whole = e.target.closest('[data-family-whole]');
+  if (!whole) return;
+  const shown = whole.getAttribute('aria-expanded') !== 'true', table = whole.closest('table');
+  whole.setAttribute('aria-expanded', String(shown));
+  whole.textContent = shown ? 'Show only what differs' : 'Show the whole test';
+  $$(`[data-family-fold^="${CSS.escape(whole.dataset.familyWhole)}-"]`, table).forEach(button => button.setAttribute('aria-expanded', String(shown)));
+  showRows($$(`tr[data-in-case="${CSS.escape(whole.dataset.familyWhole)}"]`, table), shown);
+});
+ExplorePR.registerPassageExtra({ id: 'cases', render: (passage, api, view) => casesNote(passage, view), mount: mountFamily });
 
 /* ---------- Boot ---------- */
 const NO_SYMBOLS = { files: [], declarations: [] };

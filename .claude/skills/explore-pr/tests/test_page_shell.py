@@ -231,8 +231,8 @@ def test_a_passage_is_marked_as_one_for_what_observes_the_tour():
     segment = renderer("segmentHtml")
 
     assert (
-        '<div class="segment"${inTour && firstLeg ? '
-        '` id="passage-${esc(p.id)}"`' in segment
+        "<div class=\"segment${readAsFamily ? ' family-segment' : ''}\""
+        '${inTour && firstLeg ? ` id="passage-${esc(p.id)}"`' in segment
     )
     assert 'data-passage="${esc(p.id)}"' in segment
     assert '<div class="margin-note">' in renderer("marginNoteHtml")

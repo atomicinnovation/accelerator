@@ -66,6 +66,12 @@ files and their candidates}.
   a close family itself. Declare `family: true` when the cases share their
   calls but differ in more than literals; the build checks it, and ignores
   a claim that does not hold, with a note.
+- Summarise each family in `familySummary`: each case's `outcome`, copied
+  from its code. When the cases expect different outcomes, say what each
+  means and give each case a `summary` of what it sets up; when they all
+  expect the same, name what they vary in at most four `columns` and give
+  each case a cell per column. Put every value from the code in backticks:
+  the build checks it is in that case's code.
 - Most test passages are `supporting`, a note of at most 20 words saying
   what the tests prove that their names do not; imports and plumbing are
   `routine`; `essential` only where a test is the sole evidence for a high

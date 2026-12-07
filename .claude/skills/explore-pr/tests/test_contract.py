@@ -387,11 +387,16 @@ def test_the_examples_family_summary_quotes_only_values_its_cases_hold(
     built_example,
 ):
     _, model, remarks = built_example
+    summarised = {
+        passage["id"]
+        for passage in example()["passages"]
+        if passage.get("familySummary")
+    }
     family = next(
         passage
         for chapter in model["chapters"]
         for passage in chapter["passages"]
-        if passage.get("familySummary")
+        if passage["id"] in summarised
     )
 
     assert family["familyView"] == "outcomes"

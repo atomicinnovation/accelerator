@@ -244,17 +244,41 @@ pass may **declare** a looser family with `family: true`; the build
 verifies it at a share of at least 0.6 of the first case's calls. A
 declared family with a case below that, or with fewer than two tests, is
 ignored with a note saying why, and its tests read as ordinary ones; `family`
-on a passage that is not a test passage is a warning. On a family it emits `familyKind`
-(`detected` or `declared`), `cases`, `[{ name, line, end, likeness,
-differs }]` with `differs` the `[line, from, to]` head-line spans where a
-case differs from the first, and `familyTable`, `{ columns, rows: [{ name,
-values }] }`: a column per place a case differs, whether a token is
-replaced, added or dropped, headed by the first case's line there with each
-difference elided, and "—" where a case has nothing there. Above six columns
-there is no table. The tour draws the table above the family's code as a
-matrix, a row per case linked to its line and a column per place the cases
-differ. In every case after the first the page marks the tokens that differ
-and dims the rest; no line is hidden.
+on a passage that is not a test passage is a warning.
+
+A pass may summarise a family in `familySummary`, `{ outcomes?, columns?,
+byTest: { <test name>: { outcome, summary?, cells? } } }`: the outcome each
+case expects, copied from its code; when the cases expect more than one
+outcome, what each means; when they all expect the same, headings naming
+what the cases vary and a cell under each per case. Every value from the
+code, in a summary or a cell, is in backticks. The build checks each value
+and each outcome against that case's code by its tokens, with strings split
+into tokens too, so a value is found beside any punctuation and a run of
+tokens such as `fetch arxiv` is found whole, but never as part of a longer
+token. A value a case does not hold is a note, shown ✗ on the page; the
+family stays. The summary counts towards the deck's words and a way
+through's time, not towards the passage's note.
+
+On a family the build emits `familyKind` (`detected` or `declared`),
+`everyCase`, the statements every case holds, and `cases`, `[{ name, line,
+end, likeness, differs, head?, runs?, firstDiffers?, values? }]`: `differs`
+the `[line, from, to]` spans where a case's tokens differ from the first;
+for each later case its `head`, the lines from the end of the case before to
+its declaration, its `runs`, `{ kind: same|differs, lines, first }`, its
+body's lines aligned with the first case's, and `firstDiffers`, the spans of
+the first case's lines it changes; with a summary, each case's `values`,
+`{ text, at }`, and `familyView`: `outcomes` when the cases expect more than
+one outcome, else `scenarios`.
+
+The tour reads a family at full width: the summary first, the cases grouped
+by outcome or tabled as scenarios, each case a link to its code and each
+value ✓ or ✗, pointing at a ✓ lighting it in that case's code; then the
+statements every case holds; then the first case in full and each later case
+headed by its name and outcome, showing only the lines where it differs
+beside the first case's, the rest folded to "N lines as in the first case".
+A later case's folded lines and heading are read with the first case's
+lines; opening a fold reads nothing. All files shows every line, the
+differing tokens marked.
 
 **Candidates.** `scripts/passages.py {workspace}` writes
 `data/passage-candidates.json`: for each chapter `files*.json` assigns files
@@ -874,7 +898,12 @@ with no `reads`. Leave out `time`: the page works it out.
     "anchor": "fn a_stale_claim_is_retaken(", "weight": "supporting",
     "note": "Six cases; only the age differs.",
     "pins": ["claims-i1", "ac-4"],            // what the test holds in place; needed on a test passage
-    "family": true                            // optional: declares a looser family of cases; the build verifies it
+    "family": true,                           // optional: declares a looser family of cases; the build verifies it
+    "familySummary": {                        // optional, on a family: values from the code in backticks, each checked
+      "outcomes": { "E_STALE": "≤ 10 words" },  // when the cases expect more than one outcome
+      "columns": ["≤ 4 headings"],            // when they all expect the same
+      "byTest": { "a_stale_claim_is_retaken": { "outcome": "E_STALE", "summary": "≤ 15 words", "cells": ["one per column"] } }
+    }
   }],
   "tests": [{ "file": "path", "name": "test_fn", "line": 123, "proves": "≤ 20 words" }],
   "findingChecks": [{                         // every prior finding in this chapter's area
