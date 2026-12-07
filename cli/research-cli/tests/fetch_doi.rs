@@ -324,17 +324,17 @@ fn finish(child: Child) -> serde_json::Value {
     serde_json::from_slice(&output.stdout).expect("a JSON document")
 }
 
-#[test]
-fn a_retry_after_holds_back_every_caller_in_the_project() {
-    const ANSWERED_AFTER: Duration = Duration::from_secs(1);
-    const RETRY_AFTER: Duration = Duration::from_secs(5);
+/// When each caller's request after a public pool's `429` arrived, counted
+/// from the `429`: A's retry and B's first.
+fn arrivals_after_a_public_retry_after() -> [(&'static str, Duration); 2] {
+    const ANSWERED_AFTER: Duration = Duration::from_millis(500);
     let project = Project::new();
     let server = serving(
         PROCEEDINGS,
         Route::Sequence(vec![
             Route::Delayed {
                 delay: ANSWERED_AFTER,
-                route: Box::new(throttled(RETRY_AFTER.as_secs())),
+                route: Box::new(throttled(PUBLIC_RETRY_AFTER.as_secs())),
             },
             record("proceedings-371920-372066.json"),
         ]),
@@ -359,14 +359,31 @@ fn a_retry_after_holds_back_every_caller_in_the_project() {
     let hits = server.hit_instants(&key);
     assert_eq!(hits.len(), 3);
     let throttled_at = hits[0] + ANSWERED_AFTER;
-    for (caller, at) in [("A's retry", hits[1]), ("B's first", hits[2])] {
-        let after = at.saturating_duration_since(throttled_at);
+    [("A's retry", hits[1]), ("B's first", hits[2])].map(|(caller, at)| {
+        (caller, at.saturating_duration_since(throttled_at))
+    })
+}
+
+const PUBLIC_RETRY_AFTER: Duration = Duration::from_secs(2);
+
+/// How late after a deferral ends a held-back caller may send.
+const RESUMED_WITHIN: Duration = Duration::from_secs(1);
+
+#[test]
+fn a_retry_after_holds_back_every_caller_in_the_project() {
+    for (caller, after) in arrivals_after_a_public_retry_after() {
         assert!(
-            at >= throttled_at + RETRY_AFTER,
+            after >= PUBLIC_RETRY_AFTER,
             "{caller} arrived {after:?} after the 429"
         );
+    }
+}
+
+#[test]
+fn every_public_caller_resumes_promptly_after_a_retry_after() {
+    for (caller, after) in arrivals_after_a_public_retry_after() {
         assert!(
-            at < throttled_at + RETRY_AFTER + Duration::from_secs(1),
+            after < PUBLIC_RETRY_AFTER + RESUMED_WITHIN,
             "{caller} arrived {after:?} after the 429"
         );
     }
@@ -924,8 +941,9 @@ fn assert_at_most_per_second(sends: &[Duration], limit: usize) {
     }
 }
 
-/// Reports the mean and largest hand-off overhead beyond one interval, so
-/// drift shows before it flakes.
+/// Reports the mean and largest hand-off overhead beyond one interval, and
+/// every gap, so a failure tells a slow hand-off on most sends from a few
+/// late wake-ups.
 fn assert_no_needless_wait(sends: &[Duration], interval: Duration) {
     let last = sends.len() - 1;
     let spread = sends[last] - sends[0];
@@ -939,15 +957,19 @@ fn assert_no_needless_wait(sends: &[Duration], interval: Duration) {
     assert!(
         spread < ceiling,
         "the last started {spread:?} after the first, past {ceiling:?}: mean \
-         hand-off overhead {:?}, largest {:?}",
+         hand-off overhead {:?}, largest {:?}, every gap {:?}",
         spread.saturating_sub(interval * gaps) / gaps,
-        largest_gap.saturating_sub(interval)
+        largest_gap.saturating_sub(interval),
+        sends
+            .windows(2)
+            .map(|pair| pair[1] - pair[0])
+            .collect::<Vec<_>>()
     );
 }
 
 #[test]
 fn public_pool_calls_never_overlap_in_flight() {
-    const ANSWERED_AFTER: Duration = Duration::from_secs(2);
+    const ANSWERED_AFTER: Duration = Duration::from_millis(500);
     let project = Project::new();
     let server = answered_after(ANSWERED_AFTER);
 
@@ -1259,7 +1281,7 @@ fn largest_overlap(hits: &[Instant], in_flight_for: Duration) -> usize {
 
 #[test]
 fn polite_pool_calls_keep_at_most_three_in_flight() {
-    const ANSWERED_AFTER: Duration = Duration::from_secs(2);
+    const ANSWERED_AFTER: Duration = Duration::from_millis(500);
     let project = Project::new();
     let server = answered_after(ANSWERED_AFTER);
 
@@ -1271,9 +1293,9 @@ fn polite_pool_calls_keep_at_most_three_in_flight() {
     assert_eq!(largest_overlap(&hits, ANSWERED_AFTER), 3);
 }
 
-#[test]
-fn a_retry_after_holds_back_every_polite_caller() {
-    const RETRY_AFTER: Duration = Duration::from_secs(2);
+/// When each polite caller's request after a `429` arrived, counted from
+/// the `429`: A's retry, then B's and C's first.
+fn arrivals_after_a_polite_retry_after() -> Vec<(&'static str, Duration)> {
     const B: &str = "10.1145/3448016.3457556";
     const C: &str = "10.4213/tmf1151";
     let polite = [(MAILTO, "research@example.org")];
@@ -1281,7 +1303,7 @@ fn a_retry_after_holds_back_every_polite_caller() {
     let server = serving(
         PROCEEDINGS,
         Route::Sequence(vec![
-            throttled(RETRY_AFTER.as_secs()),
+            throttled(POLITE_RETRY_AFTER.as_secs()),
             record("proceedings-371920-372066.json"),
         ]),
     );
@@ -1321,16 +1343,36 @@ fn a_retry_after_holds_back_every_polite_caller() {
     let a_hits = server.hit_instants(&works(PROCEEDINGS));
     assert_eq!(a_hits.len(), 2);
     let throttled_at = a_hits[0];
-    for (caller, hits) in [
+    [
         ("A's retry", vec![a_hits[1]]),
         ("B", server.hit_instants(&works(B))),
         ("C", server.hit_instants(&works(C))),
-    ] {
+    ]
+    .into_iter()
+    .map(|(caller, hits)| {
         assert_eq!(hits.len(), 1, "{caller}");
-        let after = hits[0].saturating_duration_since(throttled_at);
+        (caller, hits[0].saturating_duration_since(throttled_at))
+    })
+    .collect()
+}
+
+const POLITE_RETRY_AFTER: Duration = Duration::from_secs(2);
+
+#[test]
+fn a_retry_after_holds_back_every_polite_caller() {
+    for (caller, after) in arrivals_after_a_polite_retry_after() {
         assert!(
-            after >= RETRY_AFTER
-                && after < RETRY_AFTER + Duration::from_secs(1),
+            after >= POLITE_RETRY_AFTER,
+            "{caller} arrived {after:?} after the 429"
+        );
+    }
+}
+
+#[test]
+fn every_polite_caller_resumes_promptly_after_a_retry_after() {
+    for (caller, after) in arrivals_after_a_polite_retry_after() {
+        assert!(
+            after < POLITE_RETRY_AFTER + RESUMED_WITHIN,
             "{caller} arrived {after:?} after the 429"
         );
     }

@@ -13,14 +13,16 @@ default-filter = 'binary(=contract)'
 filter = 'binary(=matrix_private_build) | (binary(=rekey_run) & test(/a_run_killed_at_every_write_resumes/))'
 priority = 100
 
-# A spread assertion holds only while nothing else competes for the CPU, so
-# each runs alone. Running alone within nextest does not stop the bare
-# `mise run` scheduling other lanes beside it, so a send woken late by that
-# contention gets a retry.
+# A spread or prompt-resume assertion holds only while nothing else
+# competes for the CPU, so each runs alone. Running alone within nextest
+# does not stop the bare `mise run` scheduling other lanes beside it, so a
+# send woken late by that contention gets a retry.
 [[profile.default.overrides]]
 filter = '''binary(=fetch_doi) & (
     test(public_pool_calls_start_without_needless_waits)
     | test(polite_pool_calls_start_without_needless_waits)
+    | test(every_public_caller_resumes_promptly_after_a_retry_after)
+    | test(every_polite_caller_resumes_promptly_after_a_retry_after)
 )'''
 threads-required = "num-test-threads"
 retries = 2
