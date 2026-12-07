@@ -40,6 +40,7 @@ fn a_recorded_proceedings_article_decodes_its_type_title_and_publisher() {
                  Wide Web"
             ]),
             publisher: Some("ACM".to_owned()),
+            content_domains: vec!["dl.acm.org".to_owned()],
         }
     );
 }
@@ -63,6 +64,7 @@ fn a_recorded_book_chapter_decodes_its_book_and_publisher() {
             kind: Some("book-chapter".to_owned()),
             container_titles: titles(&["Clinical Pharmacology in Psychiatry"]),
             publisher: Some("Palgrave Macmillan UK".to_owned()),
+            content_domains: Vec::new(),
         }
     );
 }
@@ -136,4 +138,32 @@ fn a_body_without_a_message_is_unreadable_and_says_why() {
             String::from_utf8_lossy(body)
         );
     }
+}
+
+#[test]
+fn a_record_s_content_domains_are_the_hosts_its_registrant_declares() {
+    assert_eq!(
+        work("proceedings-371920-372066.json").content_domains,
+        ["dl.acm.org"]
+    );
+    assert!(work("book-chapter.json").content_domains.is_empty());
+}
+
+#[test]
+fn content_domains_in_another_shape_read_as_none() {
+    for body in [
+        r#"{"message":{}}"#,
+        r#"{"message":{"content-domain":null}}"#,
+        r#"{"message":{"content-domain":{"domain":"dl.acm.org"}}}"#,
+    ] {
+        assert!(
+            decoded(body.as_bytes()).content_domains.is_empty(),
+            "{body}"
+        );
+    }
+    assert_eq!(
+        decoded(br#"{"message":{"content-domain":{"domain":["a.org",3]}}}"#)
+            .content_domains,
+        ["a.org"]
+    );
 }

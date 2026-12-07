@@ -15,6 +15,7 @@ fn work(kind: &str, titles: &[&str], publisher: Option<&str>) -> CrossrefWork {
             .map(|title| Some((*title).to_owned()))
             .collect(),
         publisher: publisher.map(str::to_owned),
+        content_domains: Vec::new(),
     }
 }
 
@@ -188,4 +189,15 @@ fn an_implausible_address_is_refused() {
             "'{raw}' is implausible"
         );
     }
+}
+
+#[test]
+fn a_work_s_content_domains_travel_with_its_metadata_unprinted() {
+    let normalised = normalise(&CrossrefWork {
+        content_domains: vec!["dl.acm.org".to_owned()],
+        ..work("proceedings-article", &["WWW"], Some("ACM"))
+    });
+
+    assert_eq!(normalised.content_domains, ["dl.acm.org"]);
+    assert_eq!(entries(&normalised), [("publisher", "ACM")]);
 }

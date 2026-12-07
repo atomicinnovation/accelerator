@@ -853,6 +853,7 @@ pub fn research::sources::crossref::ContactAddress::fmt(&self, f: &mut core::fmt
 impl core::marker::StructuralPartialEq for research::sources::crossref::ContactAddress
 pub struct research::sources::crossref::CrossrefWork
 pub research::sources::crossref::CrossrefWork::container_titles: alloc::vec::Vec<core::option::Option<alloc::string::String>>
+pub research::sources::crossref::CrossrefWork::content_domains: alloc::vec::Vec<alloc::string::String>
 pub research::sources::crossref::CrossrefWork::kind: core::option::Option<alloc::string::String>
 pub research::sources::crossref::CrossrefWork::publisher: core::option::Option<alloc::string::String>
 impl core::clone::Clone for research::sources::crossref::CrossrefWork
@@ -866,6 +867,7 @@ impl core::fmt::Debug for research::sources::crossref::CrossrefWork
 pub fn research::sources::crossref::CrossrefWork::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::sources::crossref::CrossrefWork
 pub struct research::sources::crossref::DoiMetadata
+pub research::sources::crossref::DoiMetadata::content_domains: alloc::vec::Vec<alloc::string::String>
 pub research::sources::crossref::DoiMetadata::metadata: research::sources::metadata::SourceMetadata
 pub research::sources::crossref::DoiMetadata::venue: core::option::Option<research::sources::crossref::Venue>
 impl core::clone::Clone for research::sources::crossref::DoiMetadata

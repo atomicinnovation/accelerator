@@ -18,6 +18,8 @@ pub struct CrossrefWork {
     /// title stays first whatever it holds.
     pub container_titles: Vec<Option<String>>,
     pub publisher: Option<String>,
+    /// The hosts the registrant declares the work's content is served from.
+    pub content_domains: Vec<String>,
 }
 
 /// Why a body Crossref delivered is not a work message.
@@ -52,6 +54,8 @@ impl Venue {
 pub struct DoiMetadata {
     pub metadata: SourceMetadata,
     pub venue: Option<Venue>,
+    /// Never printed: it decides whether a page is tied to the DOI.
+    pub content_domains: Vec<String>,
 }
 
 pub fn normalise(work: &CrossrefWork) -> DoiMetadata {
@@ -64,6 +68,7 @@ pub fn normalise(work: &CrossrefWork) -> DoiMetadata {
     DoiMetadata {
         metadata,
         venue: venue_of(work),
+        content_domains: work.content_domains.clone(),
     }
 }
 
