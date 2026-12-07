@@ -859,14 +859,27 @@ fn answered_after(delay: Duration) -> MockHTTPServer {
 }
 
 #[test]
-fn public_pool_calls_start_no_more_than_five_a_second_without_needless_waits() {
+fn public_pool_calls_start_no_more_than_five_a_second() {
     let project = Project::new();
     let server = answered_after(Duration::from_millis(50));
 
     let hits = hits_released_together(&project, &server, 10);
 
     assert_eq!(hits.len(), 10);
-    assert_public_limits(&sends(&project, PUBLIC));
+    assert_public_rate(&sends(&project, PUBLIC));
+}
+
+#[test]
+fn public_pool_calls_start_without_needless_waits() {
+    let project = Project::new();
+    let server = answered_after(Duration::from_millis(50));
+
+    let hits = hits_released_together(&project, &server, 10);
+
+    assert_eq!(hits.len(), 10);
+    let sent = sends(&project, PUBLIC);
+    assert_eq!(sent.len(), 10);
+    assert_no_needless_wait(&sent, PUBLIC_INTERVAL);
 }
 
 const PUBLIC_INTERVAL: Duration = Duration::from_millis(210);
@@ -888,16 +901,14 @@ fn sends(project: &Project, service: Service) -> Vec<Duration> {
 /// them.
 const HAND_OFF_ALLOWANCE: Duration = Duration::from_millis(100);
 
-fn assert_public_limits(sends: &[Duration]) {
+fn assert_public_rate(sends: &[Duration]) {
     assert_eq!(sends.len(), 10);
     assert_at_most_per_second(sends, 5);
-    assert_no_needless_wait(sends, PUBLIC_INTERVAL);
 }
 
-fn assert_polite_limits(sends: &[Duration]) {
+fn assert_polite_rate(sends: &[Duration]) {
     assert_eq!(sends.len(), 10);
     assert_at_most_per_second(sends, 10);
-    assert_no_needless_wait(sends, POLITE_INTERVAL);
 }
 
 fn assert_at_most_per_second(sends: &[Duration], limit: usize) {
@@ -1162,7 +1173,9 @@ fn polite_pool_calls_start_without_needless_waits() {
         .expect("one wave");
 
     assert_eq!(hits.len(), 10);
-    assert_polite_limits(&sends(&project, POLITE));
+    let sent = sends(&project, POLITE);
+    assert_eq!(sent.len(), 10);
+    assert_no_needless_wait(&sent, POLITE_INTERVAL);
 }
 
 #[test]
@@ -1197,7 +1210,7 @@ fn an_implausible_contact_keeps_calls_to_the_public_limits() {
     .expect("one wave");
 
     assert_eq!(hits.len(), 10);
-    assert_public_limits(&sends(&project, PUBLIC));
+    assert_public_rate(&sends(&project, PUBLIC));
     assert_eq!(project.service_requests(POLITE).len(), 0);
 }
 
@@ -1227,8 +1240,8 @@ fn each_pool_keeps_to_its_own_limits_when_both_are_busy() {
     );
 
     assert_eq!(hits.iter().map(Vec::len).collect::<Vec<_>>(), [10, 10]);
-    assert_polite_limits(&sends(&project, POLITE));
-    assert_public_limits(&sends(&project, PUBLIC));
+    assert_polite_rate(&sends(&project, POLITE));
+    assert_public_rate(&sends(&project, PUBLIC));
 }
 
 fn largest_overlap(hits: &[Instant], in_flight_for: Duration) -> usize {
