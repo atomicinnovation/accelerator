@@ -10,23 +10,23 @@ const linkAt = (top, left = 200, height = 20, width = 120) => ({ top, bottom: to
 const card = (height, width = 560) => ({ width, height });
 const place = (link, size, over = {}) => PeekPlacement.place({ link, card: size, screen: { ...screen, ...over }, margin: MARGIN });
 
-const visibleWhole = (spot, size, within = screen) => spot.maxHeight >= size.height
+const visibleWhole = (spot, size, within = screen) => spot.maxHeight === undefined
   && spot.top >= within.top && spot.top + size.height <= within.height;
-const overlaps = (spot, size, link) => !(spot.top + Math.min(size.height, spot.maxHeight) <= link.top
+const overlaps = (spot, size, link) => !(spot.top + (spot.maxHeight ?? size.height) <= link.top
   || spot.top >= link.bottom || spot.left + size.width <= link.left || spot.left >= link.right);
 
 test('a card that fits below its link opens just below it', () => {
   const link = linkAt(200);
   const spot = place(link, card(300));
   assert.equal(spot.top, link.bottom + MARGIN);
-  assert.equal(spot.maxHeight, 300);
+  assert.equal(spot.maxHeight, undefined);
 });
 
 test('a card with no room below but room above opens just above its link', () => {
   const link = linkAt(800);
   const spot = place(link, card(400));
   assert.equal(spot.top, link.top - MARGIN - 400);
-  assert.equal(spot.maxHeight, 400);
+  assert.equal(spot.maxHeight, undefined);
 });
 
 test('a card too tall for either side opens beside its link, whole, when the screen holds it', () => {
@@ -51,6 +51,10 @@ test('with no room beside its link either, a card still opens whole, over the pa
   const spot = place(link, size, narrow);
   assert.ok(visibleWhole(spot, size), JSON.stringify(spot));
   assert.ok(spot.left >= MARGIN && spot.left + size.width <= narrow.width - MARGIN);
+});
+
+test('a card of a fractional height that opens whole is held to no height', () => {
+  for (const at of [200, 800, 500]) assert.equal(place(linkAt(at), card(300.4)).maxHeight, undefined);
 });
 
 test('only a card taller than the whole screen scrolls, filling the screen below the top bar', () => {

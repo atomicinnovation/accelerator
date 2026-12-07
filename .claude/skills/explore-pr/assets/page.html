@@ -3530,13 +3530,14 @@ const PEEK_MARGIN = 12;
 function placePopover(peek, link) {
   if (!peek.isConnected) document.body.append(peek);
   peek.style.maxHeight = 'none';
+  const { width, height } = peek.getBoundingClientRect();
   const spot = PeekPlacement.place({
     link: link.getBoundingClientRect(),
-    card: { width: peek.offsetWidth, height: peek.offsetHeight },
+    card: { width, height },
     screen: { width: document.documentElement.clientWidth, height: innerHeight, top: $('.topbar').getBoundingClientRect().bottom },
     margin: PEEK_MARGIN,
   });
-  peek.style.maxHeight = spot.maxHeight + 'px';
+  if (spot.maxHeight) peek.style.maxHeight = spot.maxHeight + 'px';
   peek.style.left = spot.left + scrollX + 'px';
   peek.style.top = spot.top + scrollY + 'px';
 }

@@ -83,7 +83,7 @@
 // page, lists where the PR uses it, a use opens the file at that line, Esc
 // returns focus to it, and at phone width the card opens in a row of its own
 // with the code inside it drawn as code; a line number still marks its line
-// and selecting text opens nothing.
+// and selecting text opens nothing. No popover the screen holds scrolls.
 // A chapter's tests part opens with a pin map listing what the chapter
 // declares or its tests pin, each with its mark, and flags what nothing pins;
 // each run of test passages sharing a first pin is headed by that item; a
@@ -753,8 +753,24 @@ const LAYOUT_PROBE = `(async () => {
       if (code.getBoundingClientRect().height > room + 2) overgrownCode.push(segment.id);
     }
   }
-  const needlessScrolls = [];
+  const needlessScrolls = [], symbolPeeks = [];
   const views = ['design', ...(window.ExplorePR.api.content.chapters || []).map(chapter => 'tour-' + chapter.id)];
+  const peekScrollsNeedlessly = async (link, label) => {
+    link.scrollIntoView({ block: 'center' }); await settle(150);
+    link.click(); await settle();
+    const card = document.querySelector('.peek.peek-pop');
+    if (!card) return null;
+    const limit = parseFloat(getComputedStyle(card).maxHeight);
+    const heldTo = card.style.maxHeight;
+    card.style.maxHeight = 'none';
+    const whole = card.getBoundingClientRect().height;
+    card.style.maxHeight = heldTo;
+    const screenRoom = innerHeight - document.querySelector('.topbar').getBoundingClientRect().bottom - 24;
+    const lines = card.querySelectorAll('.code tr').length;
+    if (whole <= screenRoom && (whole > limit || card.scrollHeight > card.clientHeight + 1)) needlessScrolls.push(label + ' ' + whole + ' in ' + limit);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle(150);
+    return lines;
+  };
   for (const kind of ['decision', 'invariant', 'risk', 'finding']) {
     let link = null;
     for (const view of views) {
@@ -762,16 +778,20 @@ const LAYOUT_PROBE = `(async () => {
       link = document.querySelector('#main a[data-peek^="' + kind + ':"]');
       if (link) break;
     }
-    if (!link) continue;
-    link.scrollIntoView({ block: 'center' }); await settle();
-    link.click(); await settle();
-    const card = document.querySelector('.peek.peek-pop');
-    if (!card) continue;
-    const screenRoom = innerHeight - document.querySelector('.topbar').getBoundingClientRect().bottom - 24;
-    if (card.scrollHeight <= screenRoom && card.scrollHeight > card.clientHeight + 1) needlessScrolls.push(kind + ' ' + card.scrollHeight + ' in ' + card.clientHeight);
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle();
+    if (link) await peekScrollsNeedlessly(link, kind);
   }
-  return { pageScrollbarShown, crampedCode, overgrownCode, needlessScrolls };
+  for (const view of views.slice(1)) {
+    location.hash = view; await settle(500);
+    const names = new Set();
+    const links = [...document.querySelectorAll('#main .segment .code td.src a.sym')].filter(link => !names.has(link.dataset.peek) && names.add(link.dataset.peek)).slice(0, 12);
+    for (const link of links) {
+      const lines = await peekScrollsNeedlessly(link, link.dataset.peek);
+      if (lines !== null) symbolPeeks.push(lines);
+    }
+    if (symbolPeeks.length) break;
+  }
+  const symbolDefinitionLines = symbolPeeks.length ? [Math.min(...symbolPeeks), Math.max(...symbolPeeks)] : [];
+  return { pageScrollbarShown, crampedCode, overgrownCode, needlessScrolls, symbolDefinitionLines };
 })()`;
 
 const RESTORE_PROBE = `(async () => {
