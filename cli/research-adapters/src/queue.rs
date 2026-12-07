@@ -16,6 +16,7 @@ use std::io::ErrorKind;
 use std::marker::PhantomData;
 use std::rc::Rc;
 use std::time::Duration;
+use std::time::Instant;
 use std::time::SystemTime;
 
 use kernel::TEMP_PREFIX;
@@ -380,6 +381,7 @@ impl<B: StoredBinding> FileServiceQueue<B> {
             _lock: lock,
             position,
             issue_times: RefCell::default(),
+            listing: RefCell::default(),
             listing_reported: Cell::new(false),
         }))
     }
@@ -509,8 +511,20 @@ struct FilePlace<'q, B> {
     _lock: File,
     position: Position,
     issue_times: RefCell<HashMap<Ticket, SystemTime>>,
+    listing: RefCell<Option<Listing>>,
     listing_reported: Cell<bool>,
 }
+
+/// The tickets ahead of a place, as its last listing found them.
+struct Listing {
+    changed_at: SystemTime,
+    listed_at: Instant,
+    ahead: Vec<Ticket>,
+}
+
+/// Some filesystems stamp a directory's changes to the whole second, so a
+/// listing is taken afresh at least this often.
+const RELISTED_AFTER: Duration = Duration::from_secs(1);
 
 impl<B: StoredBinding> FilePlace<'_, B> {
     /// A ticket ahead as the front rule sees it. One whose files vanish
@@ -571,6 +585,42 @@ impl<B: StoredBinding> FilePlace<'_, B> {
         Some(issued_at)
     }
 
+    /// Reused while the directory is unchanged: a ticket issued since is
+    /// behind this one, and one that has left reads as absent when probed.
+    /// `None` when the directory cannot be listed.
+    fn tickets_ahead(&self) -> Option<Vec<Ticket>> {
+        let changed_at = self.queue.scratch.changed_at();
+        let now = self.queue.clock.now();
+        if let Some(listing) = self.listing.borrow().as_ref() {
+            let unchanged = changed_at == Some(listing.changed_at);
+            let fresh = now.saturating_duration_since(listing.listed_at)
+                < RELISTED_AFTER;
+            if unchanged && fresh {
+                return Some(listing.ahead.clone());
+            }
+        }
+        let names = match self.queue.scratch.names() {
+            Ok(names) => names,
+            Err(error) => {
+                self.report_unlistable_once(&error);
+                *self.listing.borrow_mut() = None;
+                return None;
+            }
+        };
+        let mut ahead: Vec<Ticket> = names
+            .iter()
+            .filter_map(|name| ticket_named(name, RECORD))
+            .filter(|ticket| ticket.is_ahead_of(&self.ticket))
+            .collect();
+        ahead.sort_by_key(|ticket| Reverse(ticket.number()));
+        *self.listing.borrow_mut() = changed_at.map(|changed_at| Listing {
+            changed_at,
+            listed_at: now,
+            ahead: ahead.clone(),
+        });
+        Some(ahead)
+    }
+
     fn report_unlistable_once(&self, error: &str) {
         if !self.listing_reported.replace(true) {
             self.queue
@@ -586,19 +636,9 @@ impl<B: StoredBinding> Place for FilePlace<'_, B> {
 
     /// Takes no lock and writes nothing, so asking never holds the queue up.
     fn is_front(&self) -> bool {
-        let names = match self.queue.scratch.names() {
-            Ok(names) => names,
-            Err(error) => {
-                self.report_unlistable_once(&error);
-                return true;
-            }
+        let Some(ahead) = self.tickets_ahead() else {
+            return true;
         };
-        let mut ahead: Vec<Ticket> = names
-            .iter()
-            .filter_map(|name| ticket_named(name, RECORD))
-            .filter(|ticket| ticket.is_ahead_of(&self.ticket))
-            .collect();
-        ahead.sort_by_key(|ticket| Reverse(ticket.number()));
         let now = self.queue.clock.wall_now();
         is_served_given(
             ahead.iter().map(|ticket| self.contender(ticket, now)),

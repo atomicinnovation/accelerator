@@ -955,6 +955,67 @@ fn an_unlistable_queue_reports_once_and_is_front() {
     std::fs::rename(&moved, &directory).expect("restore the queue");
 }
 
+/// Leaves the queue's tickets reachable by name but its directory
+/// unlistable, so any listing a front check takes shows up as a report.
+fn unlistable_from_now_on(harness: &Harness) -> impl Drop + '_ {
+    struct Restored<'h>(&'h Harness);
+    impl Drop for Restored<'_> {
+        fn drop(&mut self) {
+            support::set_mode(&self.0.scratch.queue_directory(), 0o700);
+        }
+    }
+    support::set_mode(&harness.scratch.queue_directory(), 0o300);
+    Restored(harness)
+}
+
+#[test]
+fn an_unchanged_queue_is_not_listed_again_within_a_second() {
+    let harness = Harness::new();
+    let _ahead = harness.seed_live("1-aaaaaa", 10);
+    let queue = harness.queue();
+    let place = queued(join(&harness, &queue, None));
+    assert!(!place.is_front());
+    let before = harness.reported().len();
+
+    let _unlistable = unlistable_from_now_on(&harness);
+
+    assert!(!place.is_front());
+    assert_eq!(harness.reported().len(), before);
+}
+
+#[test]
+fn a_listing_a_second_old_is_taken_afresh() {
+    let harness = Harness::new();
+    let _ahead = harness.seed_live("1-aaaaaa", 10);
+    let queue = harness.queue();
+    let place = queued(join(&harness, &queue, None));
+    assert!(!place.is_front());
+    let before = harness.reported().len();
+    let _unlistable = unlistable_from_now_on(&harness);
+
+    harness.clock.advance(secs(1));
+
+    assert!(place.is_front());
+    assert_eq!(harness.reported().len(), before + 1);
+}
+
+#[test]
+fn a_changed_queue_is_listed_afresh() {
+    let harness = Harness::new();
+    let _ahead = harness.seed_live("1-aaaaaa", 10);
+    let queue = harness.queue();
+    let place = queued(join(&harness, &queue, None));
+    assert!(!place.is_front());
+    let before = harness.reported().len();
+    std::thread::sleep(std::time::Duration::from_millis(10));
+    std::fs::write(harness.scratch.queue_path("9-ffffff.json"), b"{}")
+        .expect("a later ticket's record");
+    let _unlistable = unlistable_from_now_on(&harness);
+
+    assert!(place.is_front());
+    assert_eq!(harness.reported().len(), before + 1);
+}
+
 #[test]
 fn a_failed_prune_is_reported_and_the_pass_continues() {
     let harness = Harness::new();

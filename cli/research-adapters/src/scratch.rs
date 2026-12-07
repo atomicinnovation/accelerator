@@ -80,6 +80,13 @@ impl ScratchDir {
             .collect()
     }
 
+    /// When the directory's own entries last changed.
+    pub fn changed_at(&self) -> Option<SystemTime> {
+        std::fs::metadata(&self.directory)
+            .and_then(|metadata| metadata.modified())
+            .ok()
+    }
+
     pub fn modified(&self, name: &str) -> Option<SystemTime> {
         std::fs::metadata(self.path(name))
             .and_then(|metadata| metadata.modified())

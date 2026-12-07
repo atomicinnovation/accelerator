@@ -655,3 +655,9 @@ pub fn set_modified(path: &Path, modified: SystemTime) {
         .set_modified(modified)
         .expect("set modified time");
 }
+
+pub fn set_mode(path: &Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+        .expect("chmod");
+}
