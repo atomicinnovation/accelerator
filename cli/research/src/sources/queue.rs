@@ -424,7 +424,10 @@ pub enum Joining<'q, B: Binding> {
     /// The queue could not be used, so the call has no place to keep.
     Unqueued,
     /// A resumed ticket this call could not hold: served without the queue,
-    /// its place still kept for a re-presentation.
+    /// its place still kept for a re-presentation. With no place to ask, it
+    /// skips the front rule; its slot and pacing still bound how many run
+    /// and how fast, so only its fairness is lost, and only when the
+    /// ticket's lock or record has failed.
     Unheld {
         ticket: Ticket,
         position: Position,
