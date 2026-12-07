@@ -287,6 +287,16 @@ def test_a_test_passage_may_declare_a_family():
     assert "the build verifies" in family["description"]
 
 
+def test_a_family_may_be_summarised_with_its_values_quoted():
+    passage = defined(schema("chapter"), "passage")["properties"]
+    summary = defined(schema("chapter"), "familySummary")
+
+    assert passage["familySummary"] == {"$ref": "#/$defs/familySummary"}
+    assert set(summary["properties"]) == {"outcomes", "columns", "byTest"}
+    assert "backticks" in summary["description"]
+    assert "by its tokens" in summary["description"]
+
+
 def test_the_chapter_gives_the_rules_a_pass_holds_to():
     rules = schema("chapter")["description"]
 
@@ -371,6 +381,21 @@ def test_the_example_builds(built_example):
 
     assert example()["id"] in [chapter["id"] for chapter in model["chapters"]]
     assert warnings == []
+
+
+def test_the_examples_family_summary_quotes_only_values_its_cases_hold(
+    built_example,
+):
+    _, model, remarks = built_example
+    family = next(
+        passage
+        for chapter in model["chapters"]
+        for passage in chapter["passages"]
+        if passage.get("familySummary")
+    )
+
+    assert family["familyView"] == "outcomes"
+    assert [r for r in remarks if "familySummary" in r] == []
 
 
 def test_what_the_build_emits_on_a_passage_is_marked_never_to_be_written(

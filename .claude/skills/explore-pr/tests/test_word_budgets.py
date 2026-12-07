@@ -311,19 +311,37 @@ def test_the_references_a_way_through_reads_are_not_counted(script):
     assert build.words_in(path) == 2 + 3
 
 
-def test_a_familys_cases_and_table_are_not_counted(script):
+def test_a_familys_cases_view_and_shared_statements_are_not_counted(script):
     build = script("build")
     passage = {
         "note": "Only the age differs.",
         "familyKind": "detected",
+        "familyView": "scenarios",
         "cases": [{"name": "a_stale_claim_is_retaken", "differs": []}],
-        "familyTable": {
-            "columns": ["claim(…)"],
-            "rows": [{"name": "a_stale_claim_is_retaken", "values": ["old"]}],
-        },
+        "everyCase": ["let store = Store::new();"],
     }
 
     assert build.words_in(passage) == 4
+
+
+def test_a_family_summary_counts_as_prose_but_not_in_its_note_budget(script):
+    build = script("build")
+    passage = {
+        "weight": "supporting",
+        "note": "Only the age differs.",
+        "familySummary": {
+            "outcomes": {"Retaken": "a stale claim is taken again"},
+            "byTest": {
+                "a_stale_claim_is_retaken": {
+                    "outcome": "Retaken",
+                    "summary": "a claim `old` by an hour",
+                }
+            },
+        },
+    }
+
+    assert build.words_in(passage) == 4 + 6 + 1 + 6
+    assert build.passage_words(passage) == 4
 
 
 def test_the_tests_and_helpers_held_and_the_passages_pinning_are_not_counted(

@@ -464,3 +464,29 @@ def test_reading_a_layer_leaves_out_the_lines_a_bulk_passage_owns(
     size = bulk_size(tmp_path, script, ["layer:tests"], "fail")
 
     assert size["lines"] == []
+
+
+def test_a_familys_echoed_lines_take_no_reading_time(script):
+    build = script("build")
+    family = {
+        "file": "tests/store.rs",
+        "owns": ["new:1-14"],
+        "cases": [
+            {"name": "stores_a_record", "line": 2, "end": 6},
+            {
+                "name": "stores_a_record_twice",
+                "line": 9,
+                "end": 14,
+                "head": [7, 9],
+                "runs": [
+                    {"kind": "same", "lines": [10, 10], "first": [3, 3]},
+                    {"kind": "differs", "lines": [11, 11], "first": []},
+                    {"kind": "same", "lines": [12, 14], "first": [4, 6]},
+                ],
+            },
+        ],
+    }
+
+    spans = build.code_read_by(family)
+
+    assert [(span.start, span.end) for span in spans] == [(1, 6), (11, 11)]

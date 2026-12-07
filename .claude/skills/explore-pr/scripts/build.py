@@ -1838,8 +1838,9 @@ def with_families(chapters: list[dict], diff: dict, index: dict) -> None:
                 continue
             passage["cases"] = family.cases
             passage["familyKind"] = family.kind
-            if family.table:
-                passage["familyTable"] = family.table
+            passage["everyCase"] = family.every_case
+            if family.view:
+                passage["familyView"] = family.view
 
 
 def family_warnings(chapters: list[dict], diff: dict, index: dict) -> list[str]:
@@ -1861,7 +1862,15 @@ def family_warnings(chapters: list[dict], diff: dict, index: dict) -> list[str]:
             passage, family_lines(passage, diff), index
         )
     ]
-    return misplaced + ignored
+    unsummarised = [
+        Note(reason)
+        for passage in passages
+        if passage.get("part") == TESTS_PART
+        for reason in test_families.summary_notes(
+            passage, family_lines(passage, diff), index
+        )
+    ]
+    return misplaced + ignored + unsummarised
 
 
 def with_tests_described(
@@ -4108,8 +4117,9 @@ NOT_PROSE = FIGURE_FIELDS | frozenset(
         "toRead",
         "reads",
         "familyKind",
+        "familyView",
         "cases",
-        "familyTable",
+        "everyCase",
         "testsHeld",
         "helpersHeld",
         "pinnedIn",
@@ -4166,6 +4176,16 @@ class CodeSpan:
     @property
     def numbers(self) -> range:
         return range(self.start, self.end + 1)
+
+    def without(self, numbers: set[int]) -> list[CodeSpan]:
+        kept = [n for n in self.numbers if n not in numbers]
+        runs: list[CodeSpan] = []
+        for n in kept:
+            if runs and runs[-1].end == n - 1:
+                runs[-1] = CodeSpan(self.path, self.side, runs[-1].start, n)
+            else:
+                runs.append(CodeSpan(self.path, self.side, n, n))
+        return runs
 
     @classmethod
     def owned(cls, path: str, span: str) -> CodeSpan:
@@ -4237,7 +4257,11 @@ def code_owned_by(passage: dict) -> list[CodeSpan]:
 
 
 def code_read_by(passage: dict) -> list[CodeSpan]:
-    return code_spans(passage, "toRead" if is_bulk(passage) else "owns")
+    spans = code_spans(passage, "toRead" if is_bulk(passage) else "owns")
+    echoed = test_families.echoed_lines(passage.get("cases") or [])
+    if not echoed:
+        return spans
+    return [kept for span in spans for kept in span.without(echoed)]
 
 
 def code_read_in(chapter: dict) -> list[CodeSpan]:

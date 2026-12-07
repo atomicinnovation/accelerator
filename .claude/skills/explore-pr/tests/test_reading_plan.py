@@ -729,13 +729,62 @@ def test_a_test_passage_that_forms_a_family_carries_cases_and_its_kind(
         ("a_store_journals_ada", 2, []),
         ("a_store_journals_bob", 6, [[7, 17, 22]]),
     ]
-    assert tests["familyTable"] == {
-        "columns": ["store(record(…));"],
-        "rows": [
-            {"name": "a_store_journals_ada", "values": ['"Ada"']},
-            {"name": "a_store_journals_bob", "values": ['"Bob"']},
-        ],
+    assert tests["cases"][1]["runs"] == [
+        {"kind": "differs", "lines": [7, 7], "first": [3, 3]},
+        {"kind": "same", "lines": [8, 8], "first": [4, 4]},
+    ]
+    assert tests["everyCase"] == []
+    assert "familyView" not in tests
+    assert "familyTable" not in tests
+
+
+def test_a_family_summary_is_read_by_the_view_its_outcomes_choose(
+    tmp_path, script
+):
+    summary = {
+        "columns": ["Journaled"],
+        "byTest": {
+            "a_store_journals_ada": {"outcome": "store", "cells": ["`Ada`"]},
+            "a_store_journals_bob": {"outcome": "store", "cells": ["`Bob`"]},
+        },
     }
+    family = dict(a_test_passage(pins=["d-port"], familySummary=summary), end=8)
+
+    model, warnings = assemble(
+        tmp_path, script, WITH_A_FAMILY, [chapter(passages=[ESSENTIAL, family])]
+    )
+
+    tests = model["chapters"][0]["passages"][1]
+    assert tests["familyView"] == "scenarios"
+    assert tests["cases"][1]["values"] == [
+        {"text": "store", "at": [[7, 4, 9]]},
+        {"text": "Bob", "at": [[7, 18, 21]]},
+    ]
+    assert [w for w in warnings if "familySummary" in w] == []
+
+
+def test_a_value_a_case_does_not_hold_is_a_note(tmp_path, script):
+    build = script("build")
+    summary = {
+        "byTest": {
+            "a_store_journals_ada": {"summary": "journals `Ada`"},
+            "a_store_journals_bob": {"summary": "journals `Bobby`"},
+        },
+    }
+    family = dict(a_test_passage(pins=["d-port"], familySummary=summary), end=8)
+    root = workspace(
+        tmp_path, WITH_A_FAMILY, [chapter(passages=[ESSENTIAL, family])]
+    )
+
+    model, warnings = build.assemble(root)
+
+    unfound = [w for w in warnings if "familySummary" in w]
+    assert unfound == [
+        "passage c-t1: familySummary: case a_store_journals_bob quotes "
+        "`Bobby`, which its code does not hold"
+    ]
+    assert isinstance(unfound[0], build.Note)
+    assert "cases" in model["chapters"][0]["passages"][1]
 
 
 def test_a_test_passage_of_one_test_is_no_family(tmp_path, script):

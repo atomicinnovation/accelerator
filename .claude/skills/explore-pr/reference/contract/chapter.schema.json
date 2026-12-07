@@ -138,6 +138,7 @@
         "note": {"type": "string", "description": "One line that passes the deletion test."},
         "pins": {"$ref": "#/$defs/ids", "description": "On a test passage (its file in the tests layer, or any passage with pins): what it holds in place, a declared invariant, decision, abstraction or risk, or ac-<n>; needed unless routine or bulk. Test passages follow the chapter's last production passage, or the passage that carries what they pin; order them by what they pin, helpers and fixtures first."},
         "family": {"type": "boolean", "description": "true declares the passage's tests a family of near-identical cases, read as one passage; the build verifies it."},
+        "familySummary": {"$ref": "#/$defs/familySummary"},
         "claim": {"$ref": "#/$defs/claim"},
         "spans": {"type": "array", "items": {"$ref": "#/$defs/span"}},
         "owns": {"readOnly": true, "description": "Emitted by the build: the changed lines the passage owns. Never write it."},
@@ -148,8 +149,9 @@
         "toRead": {"readOnly": true, "description": "Emitted on bulk: owns less covers."},
         "testsHeld": {"readOnly": true, "description": "Emitted on a test passage: the tests declared in its span."},
         "helpersHeld": {"readOnly": true, "description": "Emitted on a test passage that holds no test: the helpers declared in its span. Such a passage needs no pins."},
-        "cases": {"readOnly": true, "description": "Emitted on a test passage whose tests form a family: each case, first case first, with the spans where it differs from the first."},
-        "familyTable": {"readOnly": true, "description": "Emitted with cases: a column per place the cases differ, a row per case; absent above six columns."},
+        "cases": {"readOnly": true, "description": "Emitted on a test passage whose tests form a family: each case, first case first, with where it differs from the first, its lines aligned with the first's and each value familySummary quotes for it, with where its code holds it."},
+        "everyCase": {"readOnly": true, "description": "Emitted with cases: the statements every case holds."},
+        "familyView": {"readOnly": true, "description": "Emitted with familySummary: outcomes when the cases expect more than one outcome, else scenarios."},
         "familyKind": {"readOnly": true, "description": "Emitted with cases: detected, or declared by family: true."}
       },
       "oneOf": [
@@ -230,6 +232,28 @@
           "required": ["kind"]
         }
       ]
+    },
+    "familySummary": {
+      "type": "object",
+      "required": ["byTest"],
+      "description": "On a family: what each case expects and how it differs, in plain words. Wrap every value from the code in backticks: the build checks each is in that case's code, by its tokens, and notes one that is not.",
+      "properties": {
+        "outcomes": {"type": "object", "additionalProperties": {"type": "string"}, "description": "When the cases expect more than one outcome: each outcome, as byTest gives it, to what it means, at most 10 words."},
+        "columns": {"type": "array", "items": {"type": "string"}, "description": "When every case expects the same outcome: headings naming what the cases vary, at most 4."},
+        "byTest": {
+          "type": "object",
+          "description": "Each case, by its test's name.",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["outcome"],
+            "properties": {
+              "outcome": {"type": "string", "description": "The value the case expects, copied from its code: an error code, a status, a result."},
+              "summary": {"type": "string", "description": "At most 15 words: what this case sets up and what it checks."},
+              "cells": {"type": "array", "items": {"type": "string"}, "description": "One per column, in plain words, each at most 8."}
+            }
+          }
+        }
+      }
     },
     "check": {
       "type": "object",

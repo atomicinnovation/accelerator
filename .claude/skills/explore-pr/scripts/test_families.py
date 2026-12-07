@@ -18,13 +18,12 @@ import symbols
 
 DETECTED_LIKENESS = 0.7
 DECLARED_CALL_LIKENESS = 0.6
-MAX_TABLE_COLUMNS = 6
 DETECTED = "detected"
 DECLARED = "declared"
 TESTS_PART = "tests"
-NOTHING = "—"
-HOLE = "…"
-ADDED = "+ "
+BY_OUTCOME = "outcomes"
+AS_SCENARIOS = "scenarios"
+QUOTED = re.compile(r"`([^`]+)`")
 TOKEN = re.compile(r"[A-Za-z_]\w*|\d\w*(?:\.\d\w*)?|::|->|=>|\S")
 IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
 MACRO_OPENERS = ("(", "[", "{")
@@ -89,7 +88,8 @@ class Case:
 class Family:
     kind: str
     cases: list[dict]
-    table: dict | None
+    every_case: list[str]
+    view: str | None
 
 
 def is_comment(opener: str, lexicon: symbols.Lexicon) -> bool:
@@ -262,244 +262,176 @@ def alignment(first: Case, other: Case) -> list[Opcode]:
     return joined(opcodes)
 
 
+def spans_of(tokens: tuple[Token, ...] | list[Token]) -> list[list[int]]:
+    by_line: dict[int, list[int]] = {}
+    for token in tokens:
+        span = by_line.setdefault(token.line, [token.line, token.start, 0])
+        span[2] = token.end
+    return list(by_line.values())
+
+
 def differences(first: Case, other: Case) -> list[list[int]]:
     """Return `[line, from, to]` for each line of each run that differs."""
     spans: list[list[int]] = []
     for tag, _, _, j1, j2 in alignment(first, other):
-        if tag not in ("replace", "insert"):
-            continue
-        by_line: dict[int, list[int]] = {}
-        for token in other.tokens[j1:j2]:
-            span = by_line.setdefault(token.line, [token.line, token.start, 0])
-            span[2] = token.end
-        spans += by_line.values()
+        if tag in ("replace", "insert"):
+            spans += spans_of(other.tokens[j1:j2])
     return spans
 
 
-@dataclass(frozen=True)
-class Hole:
-    start: int
-    end: int
-    lines: frozenset[int]
-    marked: bool
-    added_after: int | None = None
-
-    @property
-    def is_added_line(self) -> bool:
-        return self.added_after is not None
-
-    @property
-    def is_empty(self) -> bool:
-        return self.start == self.end
+def differences_in_first(first: Case, other: Case) -> list[list[int]]:
+    spans: list[list[int]] = []
+    for tag, i1, i2, _, _ in alignment(first, other):
+        if tag in ("replace", "delete"):
+            spans += spans_of(first.tokens[i1:i2])
+    return spans
 
 
-def starts_a_line(tokens: tuple[Token, ...], at: int) -> bool:
-    return at in (0, len(tokens)) or tokens[at - 1].line != tokens[at].line
+def value_tokens(text: str) -> list[str]:
+    return TOKEN.findall(text)
 
 
-def hole_of(
-    first: Case, other: Case, tag: str, i1: int, i2: int, j1: int
-) -> Hole:
-    tokens = first.tokens
-    if tag != "insert":
-        lines = frozenset(token.line for token in tokens[i1:i2])
-        return Hole(i1, i2, lines, marked=tag == "replace")
-    if starts_a_line(tokens, i1) and starts_a_line(other.tokens, j1):
-        after = tokens[i1 - 1].line if i1 else first.line
-        return Hole(i1, i1, frozenset(), marked=True, added_after=after)
-    ending_a_line = starts_a_line(tokens, i1) and i1 > 0
-    beside = tokens[i1 - 1] if ending_a_line else tokens[i1]
-    return Hole(i1, i1, frozenset({beside.line}), marked=True)
-
-
-def holes_of(first: Case, other: Case) -> list[Hole]:
+def fine_tokens(case: Case) -> list[Token]:
     return [
-        hole_of(first, other, tag, i1, i2, j1)
-        for tag, i1, i2, j1, _ in alignment(first, other)
-        if tag != "equal"
+        Token(
+            found.group(),
+            token.line,
+            token.start + found.start(),
+            token.start + found.end(),
+        )
+        for token in case.tokens
+        for found in TOKEN.finditer(token.text)
     ]
 
 
-def within(added: Hole, hole: Hole) -> bool:
-    return hole.start < added.start < hole.end
+def found_at(case: Case, value: str) -> list[list[int]]:
+    """Return the spans of each run of the case's tokens that spell `value`.
 
-
-def same_place(one: Hole, other: Hole) -> bool:
-    if one.is_added_line and other.is_added_line:
-        return one.start == other.start
-    if one.is_added_line:
-        return within(one, other)
-    if other.is_added_line:
-        return within(other, one)
-    return bool(one.lines & other.lines)
-
-
-def overlaps(column: list[Hole], hole: Hole) -> bool:
-    return any(same_place(each, hole) for each in column)
-
-
-def merged(holes: list[Hole]) -> list[list[Hole]]:
-    columns: list[list[Hole]] = []
-    for hole in holes:
-        joined = [column for column in columns if overlaps(column, hole)]
-        rest = [column for column in columns if not overlaps(column, hole)]
-        columns = [*rest, [hole, *(h for column in joined for h in column)]]
-    return sorted(columns, key=column_place)
-
-
-def inline(column: list[Hole]) -> list[Hole]:
-    return [hole for hole in column if not hole.is_added_line]
-
-
-def column_place(column: list[Hole]) -> tuple[int, int]:
-    held = inline(column)
-    if not held:
-        return column[0].start, 0
-    return min(hole.start for hole in held), 1
-
-
-def span_of(column: list[Hole]) -> tuple[int, int]:
-    held = inline(column)
-    return min(h.start for h in held), max(h.end for h in held)
-
-
-def start_in(opcodes: list, at: int, with_added: bool) -> int:
-    for tag, i1, i2, j1, _ in opcodes:
-        if tag == "insert" and i1 == at and with_added:
-            return j1
-        if i1 <= at < i2:
-            return j1 + (at - i1) if tag == "equal" else j1
-    return opcodes[-1][4]
-
-
-def end_in(opcodes: list, at: int, with_added: bool) -> int:
-    found = 0
-    for tag, i1, i2, j1, j2 in opcodes:
-        if tag == "insert" and i1 == at and with_added:
-            return j2
-        if i1 < at <= i2:
-            found = j1 + (at - i1) if tag == "equal" else j2
-    return found
-
-
-def added_at(opcodes: list, at: int) -> tuple[int, int] | None:
-    return next(
-        (
-            (j1, j2)
-            for tag, i1, _, j1, j2 in opcodes
-            if tag == "insert" and i1 == at
-        ),
-        None,
-    )
-
-
-def value_in(case: Case, opcodes: list | None, column: list[Hole]) -> str:
-    if not inline(column):
-        added = added_at(opcodes, column[0].start) if opcodes else None
-        return case.text_of(*added) if added else NOTHING
-    start, end = span_of(column)
-    if opcodes is None:
-        return case.text_of(start, end) or NOTHING
-    zero_width = {h.start for h in inline(column) if h.is_empty}
-    first = start_in(opcodes, start, start in zero_width)
-    last = end_in(opcodes, end, end in zero_width)
-    return case.text_of(first, last) or NOTHING
-
-
-def cuts_on(first: Case, number: int, column: list[Hole]) -> list[list[int]]:
-    tokens, line = first.tokens, first.source[number - 1]
-    cuts = []
-    for hole in inline(column):
-        if not hole.marked:
-            continue
-        if hole.is_empty and number in hole.lines:
-            beside = tokens[hole.start] if hole.start < len(tokens) else None
-            on_this_line = beside is not None and beside.line == number
-            at = beside.start if on_this_line else len(line.rstrip())
-            cuts.append([at, at])
-        mine = [t for t in tokens[hole.start : hole.end] if t.line == number]
-        if mine:
-            cuts.append([mine[0].start, mine[-1].end])
-    return cuts
-
-
-def without_overlaps(cuts: list[list[int]]) -> list[list[int]]:
-    kept: list[list[int]] = []
-    for start, end in sorted(cuts):
-        if kept and start <= kept[-1][1]:
-            kept[-1][1] = max(kept[-1][1], end)
-        else:
-            kept.append([start, end])
-    return kept
-
-
-def cut_line(first: Case, number: int, column: list[Hole]) -> str:
-    text = first.source[number - 1]
-    for start, end in reversed(
-        without_overlaps(cuts_on(first, number, column))
-    ):
-        text = text[:start] + HOLE + text[end:]
-    return text.strip()
-
-
-def says_something(text: str) -> bool:
-    return re.search(r"\w", text.replace(HOLE, "")) is not None
-
-
-def line_before(first: Case, number: int) -> str:
-    earlier = (line.strip() for line in reversed(first.source[: number - 1]))
-    return next((line for line in earlier if line), "")
-
-
-def heading_of(first: Case, column: list[Hole]) -> str:
-    """Return the first case's line where the column is, holes as ellipses.
-
-    A column over several lines is headed by its first line; a line with
-    nothing left once its holes are cut is headed by the line before it.
+    Strings are split into tokens too, so a value is found inside a message
+    as well as in code, but never as part of a longer token.
     """
-    if not inline(column):
-        return ADDED + first.source[column[0].added_after - 1].strip()
-    lines = set().union(*(hole.lines for hole in inline(column)))
-    opening = min(lines)
-    cut = cut_line(first, opening, column)
-    if not says_something(cut):
-        return f"{line_before(first, opening)} {HOLE}"
-    if len(lines) > 1:
-        return f"{first.source[opening - 1].strip()} {HOLE}"
-    return cut
+    wanted = value_tokens(value)
+    tokens = fine_tokens(case)
+    texts = [token.text for token in tokens]
+    width = len(wanted)
+    spans: list[list[int]] = []
+    if not width:
+        return spans
+    for at in range(len(texts) - width + 1):
+        if texts[at : at + width] == wanted:
+            spans += spans_of(tokens[at : at + width])
+    return spans
 
 
-def table_of(cases: list[Case]) -> dict | None:
-    first, *others = cases
-    columns = merged(
-        [hole for other in others for hole in holes_of(first, other)]
+def body_of(case: Case) -> range:
+    return range(case.line + 1, case.end + 1)
+
+
+def bounds(numbers: range) -> list[int]:
+    return [numbers[0], numbers[-1]] if numbers else []
+
+
+def runs_of(first: Case, other: Case) -> list[dict]:
+    mine, theirs = body_of(first), body_of(other)
+    matcher = SequenceMatcher(
+        None,
+        [first.source[n - 1].strip() for n in mine],
+        [other.source[n - 1].strip() for n in theirs],
+        autojunk=False,
     )
-    if len(columns) > MAX_TABLE_COLUMNS:
-        return None
-    aligned = [None, *(alignment(first, other) for other in others)]
-    return {
-        "columns": [heading_of(first, column) for column in columns],
-        "rows": [
-            {
-                "name": case.name,
-                "values": [
-                    value_in(case, opcodes, column) for column in columns
-                ],
-            }
-            for case, opcodes in zip(cases, aligned, strict=True)
-        ],
-    }
+    return [
+        {
+            "kind": "same" if tag == "equal" else "differs",
+            "lines": bounds(theirs[j1:j2]),
+            "first": bounds(mine[i1:i2]),
+        }
+        for tag, i1, i2, j1, j2 in joined(matcher.get_opcodes())
+    ]
 
 
-def described(first: Case, case: Case) -> dict:
-    same = case is first
+def described(first: Case, case: Case, after: int) -> dict:
+    if case is first:
+        return {
+            "name": case.name,
+            "line": case.line,
+            "end": case.end,
+            "likeness": 1.0,
+            "differs": [],
+        }
     return {
         "name": case.name,
         "line": case.line,
         "end": case.end,
-        "likeness": 1.0 if same else round(likeness(first, case), 2),
-        "differs": [] if same else differences(first, case),
+        "likeness": round(likeness(first, case), 2),
+        "differs": differences(first, case),
+        "head": [after + 1, case.line],
+        "runs": runs_of(first, case),
+        "firstDiffers": differences_in_first(first, case),
     }
+
+
+def echoed_lines(cases: list[dict]) -> set[int]:
+    echoed: set[int] = set()
+    for case in cases[1:]:
+        start, end = case["head"]
+        echoed.update(range(start, end + 1))
+        for run in case["runs"]:
+            if run["kind"] == "same":
+                echoed.update(range(run["lines"][0], run["lines"][1] + 1))
+    return echoed
+
+
+CONTINUING = frozenset(
+    ("=", "(", "[", "{", ",", ".", "+", "-", "*", "/", "&&", "||")
+)
+BLOCK_OPENER = ":"
+OPENERS = {")": "(", "]": "[", "}": "{"}
+
+
+def depth_after(texts: list[str], depth: int) -> int | None:
+    for text in texts:
+        depth += text in OPENERS.values()
+        depth -= text in OPENERS
+        if depth < 0:
+            return None
+    return depth
+
+
+def continues(texts: list[str]) -> bool:
+    return texts[-1] in CONTINUING or texts[-1].endswith("\\")
+
+
+def statements_of(case: Case) -> list[str]:
+    statements, depth, open_line = [], 0, False
+    for first, last in pairwise(line_starts(case)):
+        texts = case.texts[first:last]
+        after = depth_after(texts, depth)
+        if after is None:
+            return statements
+        if (
+            depth == 0
+            and after == 0
+            and not open_line
+            and not continues(texts)
+            and texts[-1] != BLOCK_OPENER
+            and any(IDENTIFIER.search(text) for text in texts)
+        ):
+            line = case.tokens[first].line
+            statements.append(case.source[line - 1].strip())
+        depth, open_line = after, continues(texts)
+    return statements
+
+
+def statements_in_every_case(cases: list[Case]) -> list[str]:
+    first, *others = cases
+    held = [set(statements_of(other)) for other in others]
+    return list(
+        dict.fromkeys(
+            statement
+            for statement in statements_of(first)
+            if all(statement in each for each in held)
+        )
+    )
 
 
 def is_alike(first: Case, other: Case) -> bool:
@@ -528,9 +460,106 @@ def family_of(passage: dict, lines: list[str], index: dict) -> Family | None:
         kind = DETECTED
     else:
         return None
+    ends = [passage["start"] - 1, *(case.end for case in cases)]
+    described_cases = [
+        described(first, case, after)
+        for case, after in zip(cases, ends, strict=False)
+    ]
+    summary = summary_of(passage)
+    if summary is not None:
+        for case, entry in zip(cases, described_cases, strict=True):
+            entry["values"] = checked_values(case, summary_entry(summary, case))
     return Family(
-        kind, [described(first, case) for case in cases], table_of(cases)
+        kind,
+        described_cases,
+        statements_in_every_case(cases),
+        None if summary is None else view_of(summary),
     )
+
+
+def summary_of(passage: dict) -> dict | None:
+    summary = passage.get("familySummary")
+    return summary if isinstance(summary, dict) else None
+
+
+def summarised_cases(summary: dict) -> dict:
+    cases = summary.get("byTest")
+    return cases if isinstance(cases, dict) else {}
+
+
+def summary_entry(summary: dict, case: Case) -> dict:
+    entry = summarised_cases(summary).get(case.name)
+    return entry if isinstance(entry, dict) else {}
+
+
+def view_of(summary: dict) -> str:
+    outcomes = {
+        entry.get("outcome")
+        for entry in summarised_cases(summary).values()
+        if isinstance(entry, dict)
+    }
+    return BY_OUTCOME if len(outcomes) > 1 else AS_SCENARIOS
+
+
+def quoted_in(entry: dict) -> list[str]:
+    outcome = entry.get("outcome")
+    texts = [entry.get("summary"), *(entry.get("cells") or [])]
+    quoted = [
+        value
+        for text in texts
+        if isinstance(text, str)
+        for value in QUOTED.findall(text)
+    ]
+    outcomes = [outcome] if isinstance(outcome, str) and outcome else []
+    return list(dict.fromkeys([*outcomes, *quoted]))
+
+
+def checked_values(case: Case, entry: dict) -> list[dict]:
+    return [
+        {"text": value, "at": found_at(case, value)}
+        for value in quoted_in(entry)
+    ]
+
+
+def cell_count_notes(name: str, summary: dict) -> list[str]:
+    columns = summary.get("columns") or []
+    width = len(columns)
+    noun = "column" if width == 1 else "columns"
+    return [
+        f"{name}: familySummary: case {case} gives {len(cells)} cells for "
+        f"{width} {noun}"
+        for case, entry in summarised_cases(summary).items()
+        if isinstance(entry, dict)
+        and isinstance(cells := entry.get("cells"), list)
+        and len(cells) != width
+    ]
+
+
+def summary_notes(passage: dict, lines: list[str], index: dict) -> list[str]:
+    summary = summary_of(passage)
+    if summary is None:
+        return []
+    name = f"passage {passage['id']}"
+    family = family_of(passage, lines, index)
+    if family is None:
+        return [
+            f"{name}: familySummary is only for a family of tests; it is not "
+            "shown"
+        ]
+    names = {case["name"] for case in family.cases}
+    strangers = [
+        f"{name}: familySummary names {case}, which is not a case of its family"
+        for case in summarised_cases(summary)
+        if case not in names
+    ]
+    unfound = [
+        f"{name}: familySummary: case {case['name']} quotes "
+        f"`{value['text']}`, which its code does not hold"
+        for case in family.cases
+        for value in case["values"]
+        if not value["at"]
+    ]
+    return strangers + cell_count_notes(name, summary) + unfound
 
 
 def family_problems(passage: dict) -> list[str]:

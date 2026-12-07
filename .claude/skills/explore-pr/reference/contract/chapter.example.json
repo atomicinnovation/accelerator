@@ -94,7 +94,23 @@
       "weight": "supporting",
       "note": "Two cases against a recorder: the calls' order, then their path.",
       "pins": ["disk-i1", "d-port"],
-      "family": true
+      "family": true,
+      "familySummary": {
+        "outcomes": {
+          "[\"write\", \"sync\"]": "the write is synced before the store returns",
+          "[path_of(&record())]": "the write goes to the disk it was given"
+        },
+        "byTest": {
+          "a_store_syncs_after_it_writes": {
+            "outcome": "[\"write\", \"sync\"]",
+            "summary": "the order of `disk.calls()`"
+          },
+          "a_store_writes_through_the_disk_it_is_given": {
+            "outcome": "[path_of(&record())]",
+            "summary": "the paths of `disk.paths()`"
+          }
+        }
+      }
     },
     {
       "id": "disk-t2",
