@@ -2193,14 +2193,28 @@ def test_the_web_profile_handles_each_doi_usage_error() -> None:
     for rule in (
         "`E_DOI_TICKET_LIVE`: another process holds your ticket. Handle the "
         "source as for a printed `unavailable`, recording no `reason`.",
-        "`E_DOI_TICKET_MALFORMED` or `E_DOI_TICKET_MISMATCH`: correct the "
-        "call and continue.",
+        "`E_DOI_TICKET_MALFORMED` or `E_DOI_TICKET_MISMATCH`: drop "
+        "`--ticket` and run the call once more, as the line says. If that run "
+        "exits `2` again, handle the source as for a printed `unavailable`.",
+        "Any other code, such as `E_RESEARCH_USAGE` or "
+        "`E_DOI_PAGE_MALFORMED`, means the call was not written as this "
+        "profile shows it: correct it once against the commands above, then "
+        "handle any further exit `2` as for a printed `unavailable`.",
         "`E_DOI_MALFORMED`: handle the source as for a printed `unavailable`.",
     ):
         assert rule in errors, f"the web profile must state {rule!r}"
     assert "**Failed**" not in _prose(_web_profile()), (
         "a metadata call never ends a web node"
     )
+
+
+def test_a_refused_resolver_fetch_leaves_only_its_landing_host_unknown() -> (
+    None
+):
+    assert (
+        "A refused `WebFetch` of a resolver URL is no Denied outcome: its "
+        "landing host stays unknown."
+    ) in _web_metadata_section()
 
 
 def test_the_web_profile_repeats_each_warning_once() -> None:
@@ -3171,6 +3185,7 @@ def test_the_docs_list_every_doi_error_code() -> None:
     docs = _prose(DOCS_RESEARCH)
     for row in (
         "| `E_DOI_MALFORMED` | 2 |",
+        "| `E_DOI_PAGE_MALFORMED` | 2 |",
         "| `E_DOI_TICKET_MALFORMED`, `E_DOI_TICKET_MISMATCH`, "
         "`E_DOI_TICKET_LIVE` | 2 |",
         "a ticket another family's fetch or an earlier plugin version issued",

@@ -699,9 +699,9 @@ fn a_record_past_the_body_cap_is_unavailable_and_reported_naming_the_cap() {
     assert_eq!(
         run.stderr.lines().next(),
         Some(
-            "research fetch: doi metadata 10.1145/371920.372066: Crossref \
-             returned a record that could not be read (it ran past the 8 MiB \
-             body cap)"
+            "warning: research fetch: doi metadata 10.1145/371920.372066: \
+             Crossref returned a record that could not be read (it ran past \
+             the 8 MiB body cap)"
         ),
         "{}",
         run.stderr

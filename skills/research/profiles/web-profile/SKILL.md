@@ -46,7 +46,9 @@ For every page you cite, in this order:
 
 2. For a resolver URL, `WebFetch` it to learn its landing host, once per
    source; an earlier fetch of the same URL in this research node counts.
-   Never infer the landing host without this fetch. Then run the DOI metadata
+   Never infer the landing host without this fetch. A refused `WebFetch` of
+   a resolver URL is no Denied outcome: its landing host stays unknown. Then
+   run the DOI metadata
    fetch on the resolver URL itself, never on a `doi` its landing page
    declares:
 
@@ -94,13 +96,19 @@ accelerator research fetch doi metadata 'DOI' --ticket 42-9f1c2a
 
 - `E_DOI_TICKET_LIVE`: another process holds your ticket. Handle the source
   as for a printed `unavailable`, recording no `reason`.
-- `E_DOI_TICKET_MALFORMED` or `E_DOI_TICKET_MISMATCH`: correct the call and
-  continue.
+- `E_DOI_TICKET_MALFORMED` or `E_DOI_TICKET_MISMATCH`: drop `--ticket` and
+  run the call once more, as the line says. If that run exits `2` again,
+  handle the source as for a printed `unavailable`.
 - `E_DOI_MALFORMED`: handle the source as for a printed `unavailable`.
+- Any other code, such as `E_RESEARCH_USAGE` or `E_DOI_PAGE_MALFORMED`, means
+  the call was not written as this profile shows it: correct it once against
+  the commands above, then handle any further exit `2` as for a printed
+  `unavailable`.
 
 **Warnings** — a `warning:` line the CLI writes on stderr never changes a
 call's outcome. Repeat each distinct one once, verbatim, in your summary, so
-a misconfigured `crossref.mailto` reaches the person running `conduct`.
+a misconfigured `crossref.mailto`, or a fetch that had to degrade, reaches
+the person running `conduct`.
 
 **Metadata block** — for each call, copy its `metadata` map into the entry's
 metadata block, as the finding outputter describes. For a source cited by

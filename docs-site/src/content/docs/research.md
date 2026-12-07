@@ -128,16 +128,17 @@ as `unavailable`, reporting the status verbatim as its reason.
 | Exit | Meaning                                                          |
 |------|------------------------------------------------------------------|
 | 0    | `ok`, `unavailable` or `waiting` from an academic family or from `doi metadata` — the call worked; the source may not have. `ok` from `web metadata` |
-| 1    | A credential refusal or a rejected request, with one `E_*` line, or a page `web metadata` could not read, with one `E_WEB_*` line |
+| 1    | A credential refusal or a rejected request, with one `E_*` line, or a page `web metadata` could not read, with one `E_WEB_*` line; for any family, a fault before the request: no enclosing project, a configuration file that cannot be read, or an HTTP client that cannot start |
 | 2    | Usage error, refused ticket, unfetchable URL or unparseable DOI, before any request is sent; only `E_<FAMILY>_TICKET_LIVE` (`E_ARXIV_TICKET_LIVE` or `E_DOI_TICKET_LIVE`) can clear without changing the call |
 
 | Code                              | Exit | Cause                                                        |
 |-----------------------------------|------|--------------------------------------------------------------|
-| `E_RESEARCH_USAGE`                | 2    | Unknown family, a verb the family does not support (named with the verbs it does, as in `unknown verb 'search' (web supports metadata)`), `--limit` outside 1–25, a missing or empty query, `--ticket` on an OpenAlex or `web` call, a `web metadata` call with no URL, more than one term, or `--limit`, or a `doi metadata` call with no DOI or more than one term (`metadata needs exactly one DOI`), or `--limit` |
+| `E_RESEARCH_USAGE`                | 2    | Unknown family, a verb the family does not support (named with the verbs it does, as in `unknown verb 'search' (web supports metadata)`), `--limit` outside 1–25, a missing or empty query, `--ticket` on an OpenAlex or `web` call, a `web metadata` call with no URL, more than one term, or `--limit`, or a `doi metadata` call with no DOI or more than one term (`metadata needs exactly one DOI`), or `--limit`, or `--page` on any call but `doi metadata` |
 | `E_WEB_URL_MALFORMED`             | 2    | A `web metadata` URL that is not a fetchable `http(s)` URL; see [`web metadata`](#web-metadata) |
 | `E_OPENALEX_ID_MALFORMED`         | 2    | A `lookup` ID that is neither a `W…` ID nor a DOI            |
 | `E_ARXIV_ID_MALFORMED`            | 2    | A `lookup` ID that is not an arXiv ID                        |
 | `E_DOI_MALFORMED`                 | 2    | A `doi metadata` term that is not a DOI in any accepted form |
+| `E_DOI_PAGE_MALFORMED`            | 2    | A `--page` that is not a fetchable `http(s)` URL             |
 | `E_ARXIV_TICKET_MALFORMED`        | 2    | A `--ticket` that is not a ticket such as `42-9f1c2a`        |
 | `E_ARXIV_TICKET_MISMATCH`         | 2    | A ticket presented with other arguments than it was issued for, naming that call and which arguments differ; or a ticket another family's fetch or an earlier plugin version issued |
 | `E_ARXIV_TICKET_LIVE`             | 2    | A ticket another call is presenting right now; clears once that call returns |
@@ -333,7 +334,7 @@ When Crossref cannot answer:
 The reason is the last attempt's: `rate_limited` after a `429`, and
 `upstream_error` after a `5xx`, a connection failure, a timeout, any other
 `4xx` or a redirect, or a record that cannot be read. An unreadable record
-also writes one diagnostic line naming the DOI. Calls wait their turn in
+also writes one `warning:` line naming the DOI. Calls wait their turn in
 Crossref's queue like arXiv's, so one that cannot be served in time prints
 `waiting` with `"source":"crossref"`.
 
@@ -478,7 +479,7 @@ Its `contention.log` records one line per call that ended in
 - When a serving slot or `pacing.lock` cannot be locked, on a filesystem
   without working `flock` or after a per-call lock error, pacing runs
   unlocked. Neither the slot count nor the spacing is then guaranteed, and
-  only the stderr diagnostic records it.
+  only a `warning:` line on stderr records it.
 - When the queue itself cannot be used, a call is served without a place, and
   ends in `lock_contention` rather than `waiting` if its budget runs out. A
   re-presented call keeps the place its ticket already holds and still ends
