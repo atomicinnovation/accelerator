@@ -1377,3 +1377,113 @@ fn every_polite_caller_resumes_promptly_after_a_retry_after() {
         );
     }
 }
+
+const RESOLVE: &str = "ACCELERATOR_RESEARCH_TEST_RESOLVE";
+const DOI_RESOLVER: &str = "ACCELERATOR_DOI_RESOLVER_URL";
+const STAND_IN_RESOLVER: &str = "resolver.accelerator.test";
+
+/// A server answering Crossref with `record` and resolving the DOI, through
+/// the stand-in resolver, to a landing page on the same stand-in host.
+fn resolving_server(record_route: Route) -> MockHTTPServer {
+    let server = serving(PROCEEDINGS, record_route);
+    server.route(
+        RequestKey::get(&format!("/{PROCEEDINGS}")),
+        Route::Redirect {
+            status: 302,
+            location: format!("http://{STAND_IN_RESOLVER}/landing"),
+        },
+    );
+    server.route(RequestKey::get("/landing"), Route::Status(200));
+    server
+}
+
+fn tied_to(project: &Project, server: &MockHTTPServer, page: &str) -> Run {
+    let stand_in = format!("{STAND_IN_RESOLVER}={}", server.address());
+    let resolver = format!("http://{STAND_IN_RESOLVER}");
+    fetch(
+        project,
+        server,
+        &["doi", "metadata", PROCEEDINGS, "--page", page],
+        &[(RESOLVE, &stand_in), (DOI_RESOLVER, &resolver)],
+    )
+}
+
+#[test]
+fn a_page_on_a_host_the_record_declares_is_tied_without_resolving_the_doi() {
+    let project = Project::new();
+    let server = resolving_server(record("proceedings-371920-372066.json"));
+
+    let run = tied_to(
+        &project,
+        &server,
+        "https://dl.acm.org/doi/10.1145/371920.372066",
+    );
+
+    assert_printed(
+        &run,
+        "{\"status\":\"ok\",\"metadata\":{\"publisher\":\"ACM\"},\"venue\":\
+         \"Proceedings of the 10th international conference on World Wide \
+         Web\",\"tied\":true}\n",
+    );
+    assert_eq!(server.hits(&RequestKey::get(&format!("/{PROCEEDINGS}"))), 0);
+}
+
+#[test]
+fn a_page_the_record_misses_is_tied_by_where_the_doi_resolves() {
+    let project = Project::new();
+    let server = resolving_server(record("book-chapter.json"));
+
+    let run = tied_to(&project, &server, "http://journal.accelerator.test/a");
+
+    assert_eq!(run.code, Some(0), "{}", run.stderr);
+    assert_eq!(run.json()["tied"], true, "{}", run.stdout);
+    assert_eq!(server.hits(&RequestKey::get(&format!("/{PROCEEDINGS}"))), 1);
+}
+
+#[test]
+fn an_untied_page_is_given_no_venue_and_no_publisher() {
+    let project = Project::new();
+    let server = resolving_server(record("proceedings-371920-372066.json"));
+
+    let run = tied_to(&project, &server, "https://stripe.com.evil.io/paper");
+
+    assert_printed(
+        &run,
+        "{\"status\":\"ok\",\"metadata\":{},\"tied\":false}\n",
+    );
+}
+
+#[test]
+fn a_page_is_refused_unless_it_is_a_fetchable_url_on_a_doi_call() {
+    let project = Project::new();
+    let server = proceedings_server();
+
+    let malformed = fetch(
+        &project,
+        &server,
+        &[
+            "doi",
+            "metadata",
+            PROCEEDINGS,
+            "--page",
+            "file:///etc/passwd",
+        ],
+        &[],
+    );
+    let elsewhere = fetch(
+        &project,
+        &server,
+        &[
+            "web",
+            "metadata",
+            "https://example.org/",
+            "--page",
+            "https://a.org/",
+        ],
+        &[],
+    );
+
+    assert_usage_error(&malformed, "E_DOI_PAGE_MALFORMED");
+    assert_usage_error(&elsewhere, "E_RESEARCH_USAGE");
+    assert_eq!(server.hits(&works(PROCEEDINGS)), 0);
+}

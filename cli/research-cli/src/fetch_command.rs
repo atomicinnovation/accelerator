@@ -38,6 +38,7 @@ use research::sources::ports::CrossrefDecoder;
 use research::sources::ports::Diagnostics;
 use research::sources::ports::OpenAlexDecoder;
 use research::sources::ports::PacingGate;
+use research::sources::ports::RegistrableDomains;
 use research::sources::ports::Transport;
 use research::sources::queue::Binding;
 use research::sources::queue::ServiceQueue;
@@ -56,7 +57,12 @@ use research::sources::request::WebRequest;
 use research::sources::schedule::Deadline;
 use research::sources::service::Service;
 use research::sources::serving::Queued;
+use research::sources::tie::page_tie;
+use research::sources::tie::PageTie;
+use research::sources::web::fetch::redirect_hosts;
+use research::sources::web::fetch::HopPorts;
 use research::sources::web::fetch::WebFailure;
+use research::sources::web::page_url::PageUrl;
 
 use crate::context::ProjectContext;
 use crate::web_command;
@@ -86,6 +92,7 @@ pub struct DoiCall {
     pub request: DoiRequest,
     pub presented: Option<Ticket>,
     pub contact: Option<ContactAddress>,
+    pub page: Option<PageUrl>,
 }
 
 pub struct OpenAlexAdapters {
@@ -120,6 +127,15 @@ pub struct DoiAdapters {
     pub decoder: Box<dyn CrossrefDecoder>,
     pub diagnostics: Rc<dyn Diagnostics>,
     pub queued: QueuedAdapters<Doi>,
+    pub tie: TieAdapters,
+}
+
+/// What tying a page to a DOI reads beyond the Crossref record: where the
+/// DOI resolves, followed as a page fetch would, and whose domain a host is.
+pub struct TieAdapters {
+    pub resolver: String,
+    pub web: WebAdapters,
+    pub domains: Box<dyn RegistrableDomains>,
 }
 
 /// What the asked source answered.
@@ -135,6 +151,9 @@ pub struct FetchedDoi {
     pub service: Service,
     pub attempts: usize,
     pub outcome: Queued<DoiMetadata, Doi>,
+    /// Whether the DOI is tied to the page the call named, once Crossref
+    /// served the call.
+    pub tie: Option<PageTie>,
 }
 
 /// A records call that reached its source, however the source answered.
@@ -215,11 +234,52 @@ fn from_doi(
         },
         deadline,
     );
+    let tie = match (&call.page, &outcome) {
+        (Some(page), Queued::Served(metadata)) => Some(page_tie(
+            &page.host().to_string(),
+            &metadata.content_domains,
+            || {
+                resolved_hosts(
+                    clock,
+                    &adapters.tie,
+                    deadline,
+                    call.request.doi(),
+                )
+            },
+            adapters.tie.domains.as_ref(),
+        )),
+        _ => None,
+    };
     FetchedDoi {
         service: adapters.queued.service,
         attempts: transport.sent.get(),
         outcome,
+        tie,
     }
+}
+
+fn resolved_hosts(
+    clock: &dyn Clock,
+    tie: &TieAdapters,
+    deadline: &Deadline,
+    doi: &Doi,
+) -> Vec<String> {
+    doi.at_resolver(&tie.resolver)
+        .map(|url| {
+            redirect_hosts(
+                &url,
+                deadline,
+                &HopPorts {
+                    resolver: tie.web.resolver.as_ref(),
+                    transport: tie.web.transport.as_ref(),
+                    clock,
+                },
+            )
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn from_openalex(

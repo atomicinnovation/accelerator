@@ -15,6 +15,7 @@ use std::time::SystemTime;
 use network::Host;
 use research::sources::ports::Clock;
 use research::sources::request::Endpoint;
+use research::sources::request::DOI_RESOLVER;
 use research::sources::web::fetch::HostResolver;
 use research::sources::web::fetch::PageRequest;
 use research::sources::web::fetch::PageResponse;
@@ -27,6 +28,7 @@ const OPENALEX_API_URL: &str = "ACCELERATOR_OPENALEX_API_URL";
 const ARXIV_API_URL: &str = "ACCELERATOR_ARXIV_API_URL";
 const ARXIV_OAI_URL: &str = "ACCELERATOR_ARXIV_OAI_URL";
 const CROSSREF_API_URL: &str = "ACCELERATOR_CROSSREF_API_URL";
+const DOI_RESOLVER_URL: &str = "ACCELERATOR_DOI_RESOLVER_URL";
 const CLOCK_LOG: &str = "ACCELERATOR_RESEARCH_TEST_CLOCK_LOG";
 const CLOCK_EPOCH: &str = "ACCELERATOR_RESEARCH_TEST_CLOCK_EPOCH";
 const CALL_BUDGET: &str = "ACCELERATOR_RESEARCH_TEST_CALL_BUDGET_MS";
@@ -68,6 +70,35 @@ pub fn arxiv_oai() -> Result<Endpoint, String> {
 /// The rejected value when the override is not a loopback URL.
 pub fn crossref_api() -> Result<Endpoint, String> {
     overridden(CROSSREF_API_URL, Endpoint::crossref_api)
+}
+
+/// The DOI resolver, overridden when the variable is set. A page fetch
+/// refuses loopback hosts, so the override names a stand-in host instead,
+/// under `.test`, which no public name is.
+///
+/// # Errors
+///
+/// The rejected value when the override is not an `http` origin under
+/// `.test`.
+pub fn doi_resolver() -> Result<String, String> {
+    let Some(raw) = std::env::var(DOI_RESOLVER_URL).ok() else {
+        return Ok(DOI_RESOLVER.to_owned());
+    };
+    let is_stand_in = raw.strip_prefix("http://").is_some_and(|host| {
+        host.rsplit('.').next() == Some("test")
+            && host.contains('.')
+            && host.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric() || b".-".contains(&byte)
+            })
+    });
+    if is_stand_in {
+        Ok(raw)
+    } else {
+        Err(format!(
+            "E_BAD_API_URL: {DOI_RESOLVER_URL}={raw:?} is not an http origin \
+             under .test"
+        ))
+    }
 }
 
 /// Only a loopback override is honoured, so it can never aim a key at a

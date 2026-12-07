@@ -25,6 +25,7 @@ use research::sources::request::Family;
 use research::sources::request::Verb;
 use research::sources::service::Service;
 use research::sources::serving::Queued;
+use research::sources::tie::PageTie;
 use serde::ser::SerializeMap;
 use serde::Serialize;
 use serde::Serializer;
@@ -133,13 +134,21 @@ pub fn doi(fetched: &FetchedDoi) -> Printout {
         doi_ending(fetched),
         Call::new(Family::Doi, Verb::Metadata, fetched.attempts),
         None,
-        |answer| {
-            serde_json::to_string(&DoiDocument {
+        |answer| match fetched.tie {
+            Some(PageTie::Untied) => serde_json::to_string(&DoiDocument {
+                status: "ok",
+                metadata: MetadataJson(&SourceMetadata::default()),
+                venue: None,
+                tied: Some(false),
+            })
+            .ok(),
+            tie => serde_json::to_string(&DoiDocument {
                 status: "ok",
                 metadata: MetadataJson(&answer.metadata),
                 venue: answer.venue.as_ref().map(Venue::as_str),
+                tied: tie.map(|_| true),
             })
-            .ok()
+            .ok(),
         },
     )
 }
@@ -219,6 +228,8 @@ struct DoiDocument<'a> {
     metadata: MetadataJson<'a>,
     #[serde(skip_serializing_if = "Option::is_none")]
     venue: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tied: Option<bool>,
 }
 
 pub fn web_document(metadata: &SourceMetadata) -> Option<String> {

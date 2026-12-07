@@ -45,11 +45,13 @@ use research::sources::metadata::SourceMetadata;
 use research::sources::ports::Clock;
 use research::sources::queue::Ticket;
 use research::sources::queue::LONGEST_INVOCATION;
+use research::sources::request::parse_page;
 use research::sources::request::parse_ticket;
 use research::sources::request::Endpoint;
 use research::sources::request::FetchRequest;
 use research::sources::schedule::Deadline;
 use research::sources::web::fetch::WebFailure;
+use research::sources::web::page_url::PageUrl;
 use research::topic::layout::note_ref::NoteRef;
 use research_adapters::arxiv_xml::XmlArxivDecoder;
 use research_adapters::clock::SystemClock;
@@ -63,6 +65,7 @@ use research_adapters::pacing::NoPacing;
 use research_adapters::page_transport::HttpPageTransport;
 use research_adapters::queue::random_nonce;
 use research_adapters::queue::StoredBinding;
+use research_adapters::registrable::PublicSuffixDomains;
 use research_adapters::scratch::ScratchDir;
 use research_adapters::services::AdapterContext;
 use research_adapters::services::PreviousRelease;
@@ -83,6 +86,7 @@ use crate::fetch_command::OpenAlexAdapters;
 use crate::fetch_command::OpenAlexCall;
 use crate::fetch_command::QueuedAdapters;
 use crate::fetch_command::SourceCall;
+use crate::fetch_command::TieAdapters;
 use crate::render::Printout;
 use crate::topic_command::OutstandingFlags;
 use crate::topic_command::PlanRequest;
@@ -125,6 +129,7 @@ fn main() -> ExitCode {
                     terms,
                     limit,
                     ticket,
+                    page,
                 },
         }) => fetch(
             &clock,
@@ -132,8 +137,11 @@ fn main() -> ExitCode {
             &family,
             &verb,
             &terms,
-            limit.as_deref(),
-            ticket.as_deref(),
+            &FetchFlags {
+                limit: limit.as_deref(),
+                ticket: ticket.as_deref(),
+                page: page.as_deref(),
+            },
         ),
         Ok(Cli {
             command: Command::Topic { action },
@@ -157,25 +165,31 @@ fn invoked_as_guard() -> bool {
         .is_some_and(|verb| verb == "guard")
 }
 
+struct FetchFlags<'a> {
+    limit: Option<&'a str>,
+    ticket: Option<&'a str>,
+    page: Option<&'a str>,
+}
+
 fn fetch(
     clock: &Rc<dyn Clock>,
     deadline: &Deadline,
     family: &str,
     verb: &str,
     terms: &[String],
-    limit: Option<&str>,
-    ticket: Option<&str>,
+    flags: &FetchFlags<'_>,
 ) -> ExitCode {
-    let parsed =
-        FetchRequest::parse(family, verb, terms, limit).and_then(|request| {
-            let presented = parse_ticket(request.family(), ticket)?;
-            Ok((request, presented))
+    let parsed = FetchRequest::parse(family, verb, terms, flags.limit)
+        .and_then(|request| {
+            let presented = parse_ticket(request.family(), flags.ticket)?;
+            let page = parse_page(request.family(), flags.page)?;
+            Ok((request, presented, page))
         });
-    let (request, presented) = match parsed {
+    let (request, presented, page) = match parsed {
         Ok(parsed) => parsed,
         Err(error) => return usage(&error.to_string()),
     };
-    let call = match source_call(request, presented, clock, deadline) {
+    let call = match source_call(request, presented, page, clock, deadline) {
         Ok(call) => call,
         Err(refused) => return refused,
     };
@@ -344,6 +358,7 @@ fn minted_run() -> Result<RunId, String> {
 fn source_call(
     request: FetchRequest,
     presented: Option<Ticket>,
+    page: Option<PageUrl>,
     clock: &Rc<dyn Clock>,
     deadline: &Deadline,
 ) -> Result<SourceCall, ExitCode> {
@@ -422,6 +437,7 @@ fn source_call(
                     request,
                     presented,
                     contact: contact.address().cloned(),
+                    page,
                 },
                 DoiAdapters {
                     api: endpoints.crossref_api,
@@ -429,6 +445,12 @@ fn source_call(
                     decoder: Box::new(JsonCrossrefDecoder),
                     diagnostics: context.diagnostics.clone(),
                     queued: queued_adapters(crossref),
+                    tie: TieAdapters {
+                        resolver: endpoints.doi_resolver,
+                        web: selected_web_adapters()
+                            .map_err(|error| usage(&error))?,
+                        domains: Box::new(PublicSuffixDomains),
+                    },
                 },
             )
         }
@@ -583,6 +605,7 @@ struct Endpoints {
     arxiv_api: Endpoint,
     arxiv_oai: Endpoint,
     crossref_api: Endpoint,
+    doi_resolver: String,
 }
 
 #[cfg(feature = "test-loopback")]
@@ -592,16 +615,20 @@ fn selected_endpoints() -> Result<Endpoints, String> {
         arxiv_api: loopback::arxiv_api()?,
         arxiv_oai: loopback::arxiv_oai()?,
         crossref_api: loopback::crossref_api()?,
+        doi_resolver: loopback::doi_resolver()?,
     })
 }
 
 #[cfg(not(feature = "test-loopback"))]
 #[allow(clippy::unnecessary_wraps)]
 fn selected_endpoints() -> Result<Endpoints, String> {
+    use research::sources::request::DOI_RESOLVER;
+
     Ok(Endpoints {
         openalex_api: Endpoint::openalex(),
         arxiv_api: Endpoint::arxiv_api(),
         arxiv_oai: Endpoint::arxiv_oai(),
         crossref_api: Endpoint::crossref_api(),
+        doi_resolver: DOI_RESOLVER.to_owned(),
     })
 }

@@ -87,6 +87,11 @@ pub enum Command {
         /// arxiv or crossref), with the same arguments.
         #[arg(long)]
         ticket: Option<String>,
+        /// For doi metadata: the page citing the DOI. The output then says
+        /// whether the DOI is tied to the page, and an untied DOI prints no
+        /// venue and no publisher.
+        #[arg(long)]
+        page: Option<String>,
     },
     /// Conventions of a `topic-research` set.
     Topic {

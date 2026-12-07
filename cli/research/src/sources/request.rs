@@ -10,6 +10,7 @@ use crate::sources::queue::Ticket;
 use crate::sources::web::page_url::PageUrl;
 use crate::sources::web::page_url::PageUrlError;
 
+pub const DOI_RESOLVER: &str = "https://doi.org";
 pub const USER_AGENT: &str =
     concat!("accelerator-research/", env!("CARGO_PKG_VERSION"));
 const ATOM: &str = "application/atom+xml";
@@ -36,6 +37,8 @@ pub enum RequestError {
     MalformedUrl(PageUrlError),
     TicketMalformed(Family, String),
     TicketNotQueued,
+    PageNotApplicable,
+    MalformedPage(PageUrlError),
 }
 
 impl fmt::Display for RequestError {
@@ -101,6 +104,14 @@ impl fmt::Display for RequestError {
                  (got '{ticket}')",
                 family.code().to_ascii_uppercase()
             ),
+            Self::PageNotApplicable => formatter.write_str(
+                "E_RESEARCH_USAGE: --page applies only to doi metadata",
+            ),
+            Self::MalformedPage(rule) => write!(
+                formatter,
+                "E_DOI_PAGE_MALFORMED: --page is not a fetchable http(s) URL: \
+                 {rule}"
+            ),
             Self::TicketNotQueued => write!(
                 formatter,
                 "E_RESEARCH_USAGE: --ticket applies only to {} fetches",
@@ -162,6 +173,27 @@ pub fn parse_ticket(
         .map_err(|MalformedTicket(raw)| {
             RequestError::TicketMalformed(family, raw)
         })
+}
+
+/// The page a DOI call is asked to tie its DOI to.
+///
+/// # Errors
+///
+/// [`RequestError::PageNotApplicable`] on any call but a DOI's, or
+/// [`RequestError::MalformedPage`].
+pub fn parse_page(
+    family: Family,
+    raw: Option<&str>,
+) -> Result<Option<PageUrl>, RequestError> {
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    if family != Family::Doi {
+        return Err(RequestError::PageNotApplicable);
+    }
+    PageUrl::parse(raw)
+        .map(Some)
+        .map_err(RequestError::MalformedPage)
 }
 
 /// A source the fetcher can reach: a scholarly index, or a public page.
@@ -463,6 +495,16 @@ impl Doi {
     }
 
     /// Percent-encoded outside the RFC 3986 unreserved set and `/`.
+    /// The DOI as a URL at `resolver`, such as `https://doi.org`.
+    pub fn at_resolver(&self, resolver: &str) -> Option<PageUrl> {
+        PageUrl::parse(&format!(
+            "{}/{}",
+            resolver.trim_end_matches('/'),
+            self.encoded()
+        ))
+        .ok()
+    }
+
     pub fn encoded(&self) -> String {
         percent_encode(&self.0, |c| is_unreserved(c) || c == '/', "%20")
     }
