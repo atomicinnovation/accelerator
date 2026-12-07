@@ -29,9 +29,7 @@ A `WebFetch` of a resolver URL you cite is a fetch of the cited source, not
 of a URL a fetched page names, so the last rule does not forbid it. The
 landing host comes from the redirect that fetch reports, and needs no second
 fetch. Fetch the landing page itself only to read content you cite from it;
-that fetch is of the cited source too. So is a `WebFetch` of
-`https://doi.org/{doi}` for a `doi` that `web metadata` printed: it only
-checks whether the DOI is tied to the page, so never follow its redirect.
+that fetch is of the cited source too.
 
 ## Metadata
 
@@ -48,22 +46,25 @@ For every page you cite, in this order:
 
 2. For a resolver URL, `WebFetch` it to learn its landing host, once per
    source; an earlier fetch of the same URL in this research node counts.
-   Never infer the landing host without this fetch. For a non-resolver page
-   whose `web metadata` printed a `doi`, `WebFetch` `https://doi.org/{doi}`
-   in the same way: the DOI is **tied** to the page only when that fetch's
-   landing host is the page's own host.
-3. Run the DOI metadata fetch on the `doi` that `web metadata` printed for a
-   resolver URL, or for a page that DOI is tied to:
+   Never infer the landing host without this fetch. Then run the DOI metadata
+   fetch on the resolver URL itself, never on a `doi` its landing page
+   declares:
 
    ```bash
-   accelerator research fetch doi metadata 'DOI'
+   accelerator research fetch doi metadata 'URL'
    ```
 
-   When `web metadata` printed no `doi`, or failed, and the cited URL is a
-   resolver URL, run it on that URL instead.
-4. A source reaching neither branch is tiered by its own domain. A page
-   whose declared DOI is not tied to it keeps that `doi` in its metadata
-   block as inert text.
+3. For a non-resolver page whose `web metadata` printed a `doi`, run the DOI
+   metadata fetch on that `doi`, passing the page's URL as `--page`:
+
+   ```bash
+   accelerator research fetch doi metadata 'DOI' --page 'URL'
+   ```
+
+   The DOI is **tied** to the page only when the output prints `"tied":true`.
+   An untied call prints no venue and no publisher, and the page keeps that
+   `doi` in its metadata block as inert text.
+4. A source reaching neither branch is tiered by its own domain.
 
 Pass each URL or DOI as one single-quoted argument, with each `'` in it
 written as `%27`, and pass a Bash `timeout` of 120000 ms: a call finishes
@@ -193,7 +194,7 @@ Each resolver-URL example keeps the resolver URL as its link:
 | `https://doi.org/10.1007/978-1-349-06671-1_23` | `publisher` `Palgrave Macmillan UK`, no `venue` | `link.springer.com` | `Palgrave Macmillan UK`, tier-2 |
 | `https://doi.org/10.48550/arXiv.1706.03762` | `{"status":"ok","metadata":{}}` | `arxiv.org` | `arxiv.org`, tier-2 |
 | a resolver URL `doi.org` cannot redirect | `unavailable` | none | no venue, tier-3 |
-| `https://stripe.com.evil.io/paper` | not run: its declared DOI lands on `www.nature.com` | `stripe.com.evil.io` | `stripe.com.evil.io`, tier-3 |
+| `https://stripe.com.evil.io/paper` | `--page` prints `"tied":false` | `stripe.com.evil.io` | `stripe.com.evil.io`, tier-3 |
 
 ## Search Budget
 

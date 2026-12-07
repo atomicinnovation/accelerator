@@ -485,11 +485,16 @@
   other setting. See
   [Crossref pools](https://atomicinnovation.github.io/accelerator/research/#crossref-pools).
 - **The web profile tiers a source cited by DOI by its Crossref venue, never
-  by `doi.org`.** A resolver URL, or a page whose declared DOI first
-  redirects to the page's own host, takes its Crossref journal or proceedings
-  title at tier-1, else its publisher at tier-2, else its landing host by the
-  domain rules. A page that declares another publication's DOI is tiered by
-  its own domain. `doi.org` and `dx.doi.org` are never recorded as a venue.
+  by `doi.org`.** A resolver URL, or a page tied to the DOI it declares,
+  takes its Crossref journal or proceedings title at tier-1, else its
+  publisher at tier-2, else its landing host by the domain rules. A page
+  that declares another publication's DOI is tiered by its own domain.
+  `doi.org` and `dx.doi.org` are never recorded as a venue.
+- **`fetch doi metadata --page 'URL'` says whether a DOI is tied to the page
+  citing it.** The page is tied when its registrable domain is one the
+  Crossref record's content domains name, or one the DOI's redirects lead
+  to, so PLOS, Elsevier, ACM and Nature pages tie to their own DOIs. An
+  untied call prints no venue and no publisher.
 - **arXiv's queue and pacing state moved to
   `<paths.tmp>/research/services/arxiv/`.** A ticket an earlier 1.24.0
   pre-release issued exits 2 with `E_ARXIV_TICKET_MISMATCH`: drop `--ticket`

@@ -218,16 +218,17 @@ Reproduction (confirmed by the baseline; see Baseline):
 - `accelerator research fetch --help` lists the `doi` family and its
   `metadata` verb, and names `doi` among the families `--ticket` serves.
 - The web profile instructs the researcher, for every cited page, to:
-  - run `fetch web metadata` first, then `fetch doi metadata` on the DOI it
-    printed for a resolver URL or for a page that DOI is tied to, or — when
-    it printed none, or failed (for example on a landing page that refuses
-    the fetch), and the cited URL is a resolver URL — on that URL; a source
-    reaching neither branch is tiered by its own domain, as today;
-  - for a non-resolver page whose `web metadata` printed a DOI, `WebFetch`
-    `https://doi.org/{doi}` without following its redirect. The DOI is
-    **tied** to the page only when that fetch's landing host is the page's
-    own host. An untied DOI stays in the metadata block as inert text, so a
-    page never raises its own tier by declaring another publication's DOI;
+  - run `fetch web metadata` first, then `fetch doi metadata` on a resolver
+    URL itself, never on a DOI its landing page declares; a source reaching
+    neither branch is tiered by its own domain, as today;
+  - for a non-resolver page whose `web metadata` printed a DOI, run
+    `fetch doi metadata` on that DOI with `--page` naming the page. The DOI
+    is **tied** to the page only when the output prints `"tied":true`: the
+    page's registrable domain is one the Crossref record's content domains
+    name, or one the DOI's redirects lead to. An untied call prints no venue
+    and no publisher, and the DOI stays in the metadata block as inert text,
+    so a page never raises its own tier by declaring another publication's
+    DOI;
   - for a resolver URL, `WebFetch` it after `fetch web metadata` and
     before `fetch doi metadata`, every time, to learn the landing host
     (step 3 below). The researcher never infers the landing host without
@@ -297,15 +298,16 @@ Reproduction (confirmed by the baseline; see Baseline):
       that are never recorded as a venue.
 - [x] The web profile's text directs a researcher to run
       `fetch web metadata` first for every cited page, then
-      `fetch doi metadata` on the DOI it printed for a resolver URL or for
-      a page that DOI is tied to, or — when it printed none, or failed, and
-      the cited URL is a resolver URL — on that URL; a source reaching
+      `fetch doi metadata` on a resolver URL itself; a source reaching
       neither branch is tiered by its own domain.
 - [x] The web profile's text directs the researcher, for a non-resolver
-      page whose `web metadata` printed a DOI, to `WebFetch`
-      `https://doi.org/{doi}` without following its redirect, treats the
-      DOI as tied only when that fetch lands on the page's own host, and
-      keeps an untied DOI in the metadata block as inert text.
+      page whose `web metadata` printed a DOI, to run `fetch doi metadata`
+      on it with `--page`, treats the DOI as tied only when the output
+      prints `"tied":true`, and keeps an untied DOI in the metadata block as
+      inert text.
+- [x] `fetch doi metadata --page` ties a page whose registrable domain a
+      Crossref record's content domains name, or one the DOI's redirects
+      lead to, and prints no venue and no publisher for an untied page.
 - [x] The web profile's text directs a researcher to record and tier a
       source that went through `fetch doi metadata` by the first that
       applies of: the printed `venue`; the printed `publisher`; the landing
@@ -702,8 +704,10 @@ so this section is the record of the run.
 - A page declares its own DOI, so any DOI `web metadata` reports may go
   through `fetch doi metadata`. Preprint servers are believed to declare
   their own DOIs (arXiv's `10.48550/…` are DataCite DOIs Crossref does not
-  hold, so they fall back to `arxiv.org`). Accepted risk: a page declaring
-  a DOI that is not its own takes that DOI's venue and tier.
+  hold, so they fall back to `arxiv.org`). A page's tie rests on its DOI's
+  registrant's own word, its Crossref content domains or its redirects, so a
+  registrant can tie only the pages of its own DOIs; a page whose
+  publisher's word names neither its domain is tiered by its own domain.
 - Accepted risk: apart from the baseline and closing runs, the profile's
   acceptance criteria check its text only, so no repeatable test guards the
   fix against regression.

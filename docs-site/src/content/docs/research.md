@@ -297,6 +297,30 @@ about one DOI, with no key and no query, and prints one line:
   `{"status":"ok","metadata":{}}`.
 - It reports a venue, never a tier.
 
+#### Tying a page to its DOI
+
+A page that declares a DOI only says so; `--page` asks whether the DOI's
+registrant agrees:
+
+```bash
+accelerator research fetch doi metadata '10.1016/j.cell.2020.02.052' --page 'https://www.sciencedirect.com/science/article/pii/S0092867420302294'
+```
+
+The page is **tied** when its registrable domain, from the Public Suffix
+List, is one the record's `content-domain` names as serving the work, or,
+failing that, one `https://doi.org/{doi}`'s redirects lead to. The redirects
+are followed only when the record names none of the page's, each hop admitted
+as `web metadata`'s are, and no body is read. A tied call adds `"tied":true`
+to its output; an untied one prints neither venue nor publisher:
+
+```json
+{"status":"ok","metadata":{},"tied":false}
+```
+
+`--page` applies only to `doi metadata` (`E_RESEARCH_USAGE` elsewhere), and a
+value that is not a fetchable `http(s)` URL exits 2 with
+`E_DOI_PAGE_MALFORMED`. A call Crossref did not serve prints no `tied`.
+
 When Crossref cannot answer:
 
 ```json

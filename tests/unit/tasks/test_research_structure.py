@@ -1994,7 +1994,7 @@ def test_the_web_profile_grants_the_fetch() -> None:
 DOI_METADATA = f"{FETCH}doi metadata "
 WEB_PROFILE_COMMANDS = (
     re.compile(rf"{WEB_METADATA}'[^']+'"),
-    re.compile(rf"{DOI_METADATA}'[^']+'( --ticket \S+)?"),
+    re.compile(rf"{DOI_METADATA}'[^']+'( --page '[^']+')?( --ticket \S+)?"),
 )
 MARKDOWN = "markdown"
 
@@ -2032,7 +2032,8 @@ def test_the_web_profile_runs_only_quoted_metadata_fetches() -> None:
 
 def test_the_web_profile_shows_the_doi_fetch_and_its_re_presentation() -> None:
     commands = _web_profile_commands()
-    assert f"{DOI_METADATA}'DOI'" in commands
+    assert f"{DOI_METADATA}'URL'" in commands
+    assert f"{DOI_METADATA}'DOI' --page 'URL'" in commands
     assert any(
         command.startswith(DOI_METADATA) and "--ticket" in command
         for command in commands
@@ -2080,8 +2081,8 @@ def test_the_web_profile_runs_its_metadata_steps_in_order() -> None:
         (
             "1. Run its web metadata fetch",
             "2. For a resolver URL, `WebFetch` it to learn its landing host",
-            "3. Run the DOI metadata fetch on the `doi` that `web metadata` "
-            "printed",
+            "3. For a non-resolver page whose `web metadata` printed a `doi`, "
+            "run the DOI metadata fetch on that `doi`",
             "4. A source reaching neither branch is tiered by its own domain.",
         ),
     )
@@ -2091,38 +2092,31 @@ def test_the_web_profile_runs_its_metadata_steps_in_order() -> None:
 def test_the_web_profile_runs_doi_metadata_only_on_a_tied_doi() -> None:
     metadata = _web_metadata_section()
     for rule in (
-        "For a non-resolver page whose `web metadata` printed a `doi`, "
-        "`WebFetch` `https://doi.org/{doi}` in the same way: the DOI is "
-        "**tied** to the page only when that fetch's landing host is the "
-        "page's own host.",
-        "Run the DOI metadata fetch on the `doi` that `web metadata` printed "
-        "for a resolver URL, or for a page that DOI is tied to:",
-        "A page whose declared DOI is not tied to it keeps that `doi` in its "
-        "metadata block as inert text.",
+        "Then run the DOI metadata fetch on the resolver URL itself, never "
+        "on a `doi` its landing page declares:",
+        "passing the page's URL as `--page`:",
+        'The DOI is **tied** to the page only when the output prints '
+        '`"tied":true`.',
+        "An untied call prints no venue and no publisher, and the page keeps "
+        "that `doi` in its metadata block as inert text.",
     ):
         assert rule in metadata, f"the web profile must state {rule!r}"
     assert "whatever the page's host" not in metadata
+    assert "`https://doi.org/{doi}`" not in metadata
 
 
-def test_the_web_profile_lets_a_tie_check_past_the_boundary() -> None:
+def test_the_web_profile_leaves_the_tie_check_to_the_cli() -> None:
     family = _section(
         _prose(_web_profile()),
         "## Source Family",
         "## Metadata",
         path=_profile_skill("web"),
     )
-    assert (
-        "So is a `WebFetch` of `https://doi.org/{doi}` for a `doi` that "
-        "`web metadata` printed: it only checks whether the DOI is tied to "
-        "the page, so never follow its redirect."
-    ) in family
+    assert "`https://doi.org/{doi}`" not in family
 
 
-def test_the_web_profile_runs_doi_metadata_on_a_failed_resolver_url() -> None:
-    assert (
-        "When `web metadata` printed no `doi`, or failed, and the cited URL "
-        "is a resolver URL, run it on that URL instead."
-    ) in _web_metadata_section()
+def test_the_web_profile_never_runs_a_resolver_url_on_its_page_s_doi() -> None:
+    assert "run it on that URL instead" not in _web_metadata_section()
 
 
 def test_the_web_profile_fetches_every_resolver_url_for_its_landing_host() -> (
@@ -2306,7 +2300,7 @@ def test_the_web_profile_defines_the_landing_host() -> None:
         ),
         (
             "`https://stripe.com.evil.io/paper`",
-            "not run: its declared DOI lands on `www.nature.com` | "
+            '`--page` prints `"tied":false` | '
             "`stripe.com.evil.io` | `stripe.com.evil.io`, tier-3 |",
         ),
     ],
