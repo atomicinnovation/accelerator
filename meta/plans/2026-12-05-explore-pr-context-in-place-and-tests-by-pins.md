@@ -1891,6 +1891,70 @@ ExplorePR.registerPassageExtra({ id: 'cases', render: casesNote });
     RUSTSEC-2026-0649 and -0650 against `serde_json` 1.0.151 in
     `cli/Cargo.lock`, advisories published since phase 6 and untouched
     here; every other task passes (`--continue-on-error`).
+- **2026-12-07: a family reads as a verified summary over a diff (design
+  F).**
+  - **Decision.** F replaces the kit matrix. The user found the matrix's
+    columns of code places hard to read, and wanted to be told how and why
+    the tests differ. This supersedes the "Family display" row of the
+    decisions table: a later case's shared lines are now folded.
+  - **Summary.** A tests pass may write `familySummary`, `{ outcomes?,
+    columns?, byTest: { <test>: { outcome, summary?, cells? } } }`, every
+    value from the code in backticks (`byTest`, not `tests`, because the
+    build types any `tests` field as a list). The build emits
+    `familyView`: `outcomes` when the cases expect more than one outcome,
+    else `scenarios`. The tour draws groups by outcome (chip with its
+    found count, case count, meaning, each case's summary) or a table
+    (case, the columns, then "Expects"); a case's name goes to its code.
+  - **Token matching.** Each quoted value and outcome must occur in its
+    case's body as a contiguous run of `test_families` tokens, each token
+    split again by the token pattern so strings yield their words:
+    `hold_service_ticket` after `project.`, `live` after `::`, `graphs` in
+    quotes, `fetch arxiv`, `10.1145/3448016.3457556` and `differing: doi`
+    are found; `hold`, `fetch_arxiv` and the mistyped `42-9f1c2b` are not.
+    A value its case lacks is a `note:` and a ✗ chip; the family stays.
+    Notes too for a summary of no family, a test the family lacks and
+    cells that do not match the columns. Each case emits `values`, `{
+    text, at }`; pointing at a ✓ chip lights its `at` spans.
+  - **In every case.** `everyCase`: the first case's lines that are whole
+    statements (brackets balanced, not continued, not opening a block) and
+    appear, stripped, in every case.
+  - **Diff against the first case.** Each later case emits `head` (the
+    lines after the case before, up to its declaration), `runs` (its
+    body's lines aligned with the first's by stripped text, `same` or
+    `differs`) and `firstDiffers`. The tour heads each later case with its
+    name and outcome chip only (the per-case summary is not repeated, per
+    the user), which goes back up to its group or row; shows each
+    `differs` run beside the first case's lines (`1st` rows, not `data-n`
+    rows); folds each `same` run, naming the values it holds; and offers
+    "Show the whole test". The segment is one column: note and control,
+    summary, strip, code. All files is unchanged: every line, differing
+    tokens marked.
+  - **Coverage.** A later case's `head` lines and `same` lines are echoes
+    of the first case's (the head of its declaration line).
+    `ReviewCoverage.withEchoes` reads an echo whenever any recorded claim
+    reads its source, so marking or verdicting the first case reads the
+    folds, and opening a fold changes nothing. `ReviewPace.gestures` counts
+    no echo as a line read, `hoursLeft` and the lines left leave echoes
+    out, and the build's way-through sizes (`code_read_by`) drop them.
+  - **Word budgets.** `familySummary` is prose: it counts towards the
+    deck's words and a way through's time, not the passage's note budget,
+    which keeps to its 20 words. `cases`, `everyCase`, `familyView` and
+    `familyKind` are `readOnly` and `NOT_PROSE`.
+  - **Removed.** `familyTable`, `table_of` and its column machinery,
+    `TestPins.familyMatrix` and the matrix figure. SKILL.md is unchanged.
+  - **Deviation.** A case's removed rows, rare in a family, are drawn
+    after its later case rather than in place.
+  - **Checked.** The skill suites (853 pytest, 509 node), both `uv run
+    ruff` checks and `mise run check` pass. Smoke reports `"ok": true` on
+    the fixture deck (`disk-t4`, scenarios) and on
+    `.accelerator/tmp/explore-pr-258-F`, a copy of the #258 family deck
+    whose `proof-t62b` (`fetch_doi.rs` 474–557) carries a summary: built
+    with 0 warnings and 0 notes, every quoted value found, outcomes view;
+    every family check holds in both. The real page's rendering is at
+    `.accelerator/tmp/family-F-real.png`; the differing tokens were too
+    faint on added rows at first and now take an accent-tinted mark, as
+    in the mockup. Comment audit: one docstring trimmed to its rule, one
+    assertion naming the removed `familyTable` dropped.
 
 ---
 
