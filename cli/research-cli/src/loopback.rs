@@ -79,16 +79,25 @@ fn overridden(
     let Some(raw) = std::env::var(variable).ok() else {
         return Ok(production());
     };
-    if LOOPBACK_ORIGINS
-        .iter()
-        .any(|origin| raw.starts_with(origin))
-    {
+    if is_loopback(&raw) {
         Ok(Endpoint::new(&raw))
     } else {
         Err(format!(
             "E_BAD_API_URL: {variable}={raw:?} is not a loopback URL"
         ))
     }
+}
+
+/// A loopback origin followed by its port alone, then the path if any: text
+/// after the port that is not a path, such as `@` and userinfo, would name
+/// another host.
+fn is_loopback(raw: &str) -> bool {
+    LOOPBACK_ORIGINS.iter().any(|origin| {
+        raw.strip_prefix(origin).is_some_and(|rest| {
+            let port = rest.split('/').next().unwrap_or_default();
+            !port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit())
+        })
+    })
 }
 
 /// A public address the stand-in name resolves to, so admission judges the
@@ -285,12 +294,39 @@ mod tests {
     use research::sources::web::fetch::ResolveFailure;
     use research::sources::web::page_url::PageUrl;
 
+    use super::is_loopback;
     use super::stand_in_from;
     use super::through_stand_in;
     use super::STAND_IN;
     use crate::web_command::WebAdapters;
 
     const MOCK: &str = "127.0.0.1:4321";
+
+    #[test]
+    fn a_loopback_origin_with_a_port_and_any_path_is_a_loopback_url() {
+        for raw in [
+            "http://127.0.0.1:4321",
+            "http://127.0.0.1:4321/works",
+            "http://localhost:1/",
+            "http://[::1]:9/oai",
+        ] {
+            assert!(is_loopback(raw), "{raw}");
+        }
+    }
+
+    #[test]
+    fn a_loopback_prefix_that_names_another_host_is_refused() {
+        for raw in [
+            "http://127.0.0.1:80@evil.example/",
+            "http://127.0.0.1:@evil.example",
+            "http://localhost:80.evil.example/",
+            "http://127.0.0.1:/works",
+            "https://127.0.0.1:80",
+            "http://127.0.0.1.evil.example:80",
+        ] {
+            assert!(!is_loopback(raw), "{raw}");
+        }
+    }
 
     fn socket(raw: &str) -> SocketAddr {
         raw.parse().expect("a socket")
