@@ -1355,9 +1355,10 @@ reads `pinnedIn` as well as `pinnedBy`. It counts a pin through either.
 
 #### Automated verification
 
-- [ ] Every command under "Verification commands" passes, including
+- [x] Every command under "Verification commands" passes, including
   `test-pins.test.js`, `readiness.test.js` and `catalogue.test.js`. All
   but the bare `mise run`, which the coordinator runs once per plan.
+  (Confirmed before the PR: see "Before the PR".)
 - [x] The smoke check against the fixture deck reports `"ok": true` with
   `pins` holding.
 
@@ -1957,6 +1958,24 @@ ExplorePR.registerPassageExtra({ id: 'cases', render: casesNote });
     assertion naming the removed `familyTable` dropped.
 
 ---
+
+## Before the PR
+
+- **The bare `mise run`** exited 0 on its first run at `pnnkxmrk`, with
+  load averages up to 232. It changed nothing in the working copy: no
+  formatter fix, no fixture left mutated.
+- **The skill suites** pass at the same commit: 853 pytest, 509 node, and
+  both `uv run ruff` checks.
+- **#258's family deck** (`.accelerator/tmp/explore-pr-258-F`) now carries
+  `data/outside-definitions.json`: `export_definitions.py` at head
+  `ff818d3e` exported 44 definitions, one ambiguous name left out. Its
+  standalone and hosted builds give 0 warnings and 0 notes. The smoke
+  reports `"ok": true`, with `symbols`, `peek` and `families` holding on
+  `proof-t62b`.
+- **Left for the user, on the hosted page.** The peek in place (passage
+  1.18's `Lock`, unchanged by the PR; 7.69's `Project::new`) and how
+  `fetch_doi.rs` 474–557 reads as a family (passage 7.69). The phase 6
+  reading criterion stays open until then.
 
 ## Verification commands
 
