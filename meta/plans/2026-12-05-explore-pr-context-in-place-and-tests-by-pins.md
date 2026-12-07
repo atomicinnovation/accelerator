@@ -1956,6 +1956,46 @@ ExplorePR.registerPassageExtra({ id: 'cases', render: casesNote });
     faint on added rows at first and now take an accent-tinted mark, as
     in the mockup. Comment audit: one docstring trimmed to its rule, one
     assertion naming the removed `familyTable` dropped.
+- **2026-12-08: fixes from the user's check of the hosted #258 deck.**
+  - **Opening a definition did not land on its line.** `after.files`
+    scrolled the line into view and cleared `pendingOpen`, so `land()`,
+    which runs after every view's hook, saw nothing pending and scrolled
+    to the top. Every "open at line" link was affected, not only peeks.
+    **Pre-existing** since `ytyoxklx` "Open linked items in place…"
+    (2026-11-22), before plans 2 and 3. `land()` now owns it
+    (`landOnOpenedLine`): the line is centred under `holdScroll`, as
+    `landOnItem` lands items. A definition in an unchanged stretch was
+    already unfolded by `openedNear`; one the PR leaves alone keeps its
+    GitHub link to `#L<line>-L<end>`, since the page holds no such file.
+  - **Landing highlights last.** `showLanded(element, className)` adds
+    the class until the next `pointerdown` or `keydown` (not a wheel, so
+    the reader can scroll around it); the row's tint then fades through
+    the existing `.flash` transition. It replaces the timed removals of
+    `landOnItem`, the next-unread jump and a family case's goto; the 900
+    ms `flashRow` feedback and the 3 s enclosing outline are left as
+    they were.
+  - **Peeks scrolled needlessly.** The popover was measured with
+    `offsetHeight`, rounded, and held to it, so a 300.4px card was cut
+    to 300px. `PeekPlacement.place` now returns `maxHeight` only for a
+    card taller than the screen; the page measures with
+    `getBoundingClientRect`.
+  - **Family values toggle.** Each ✓ value chip is a `button` with
+    `aria-pressed`: choosing it marks its tokens `.chosen` until chosen
+    again, without scrolling. **One value per family at a time**:
+    choosing another moves the light, which keeps the code readable and
+    conflicts with nothing. Hover still previews (`.lit`). A case
+    heading's outcome chip stays a link to its group and shows `.chosen`
+    when its value is.
+  - **Checked.** Smoke failed first on the old fixture build
+    (`definitionLands`, `landingStaysLit`, `valueToggles`, six
+    `needlessScrolls`), then reports `"ok": true` on the fixture deck and
+    on the rebuilt `explore-pr-258-F` (`foldedDefinitionLands` and
+    `outsideLinksItsLine` there too). 853 pytest, 510 node, both `uv run
+    ruff` checks and `mise run check` pass. Screenshots:
+    `.accelerator/tmp/fix-peek-short.png`, `fix-landing.png`,
+    `fix-family-toggle.png`. The hosted output was copied to the
+    miscellaneous workspace's `hosted-check-2`. The comment audit found
+    no comment to change.
 
 ---
 
