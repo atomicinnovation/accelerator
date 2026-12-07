@@ -1281,6 +1281,8 @@ pub fn research::sources::ports::OpenAlexDecoder::works(&self, body: &[u8]) -> c
 pub trait research::sources::ports::PacingGate
 pub fn research::sources::ports::PacingGate::pacing(&self) -> research::sources::pacing::Pacing
 pub fn research::sources::ports::PacingGate::try_serve(&self) -> core::option::Option<alloc::boxed::Box<(dyn research::sources::ports::ServingTurn + '_)>>
+pub trait research::sources::ports::RegistrableDomains
+pub fn research::sources::ports::RegistrableDomains::of(&self, host: &str) -> core::option::Option<research::sources::tie::RegistrableDomain>
 pub trait research::sources::ports::ServingTurn
 pub fn research::sources::ports::ServingTurn::paced(&self, attempt: &mut dyn core::ops::function::FnMut() -> research::sources::ports::Attempted, deadline: &research::sources::schedule::Deadline) -> core::result::Result<(), research::sources::ports::WaitTooLong>
 pub trait research::sources::ports::Transport
@@ -1959,6 +1961,21 @@ impl<T: core::cmp::PartialEq, B: core::cmp::PartialEq + research::sources::queue
 pub fn research::sources::serving::Queued<T, B>::eq(&self, other: &research::sources::serving::Queued<T, B>) -> bool
 impl<T: core::fmt::Debug, B: core::fmt::Debug + research::sources::queue::Binding> core::fmt::Debug for research::sources::serving::Queued<T, B>
 pub fn research::sources::serving::Queued<T, B>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub mod research::sources::tie
+pub struct research::sources::tie::RegistrableDomain(_)
+impl research::sources::tie::RegistrableDomain
+pub fn research::sources::tie::RegistrableDomain::as_str(&self) -> &str
+pub fn research::sources::tie::RegistrableDomain::new(name: impl core::convert::Into<alloc::string::String>) -> Self
+impl core::clone::Clone for research::sources::tie::RegistrableDomain
+pub fn research::sources::tie::RegistrableDomain::clone(&self) -> research::sources::tie::RegistrableDomain
+impl core::cmp::Eq for research::sources::tie::RegistrableDomain
+impl core::cmp::PartialEq for research::sources::tie::RegistrableDomain
+pub fn research::sources::tie::RegistrableDomain::eq(&self, other: &research::sources::tie::RegistrableDomain) -> bool
+impl core::fmt::Debug for research::sources::tie::RegistrableDomain
+pub fn research::sources::tie::RegistrableDomain::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for research::sources::tie::RegistrableDomain
+pub fn research::sources::tie::RegistrableDomain::hash<__H: core::hash::Hasher>(&self, state: &mut __H)
+impl core::marker::StructuralPartialEq for research::sources::tie::RegistrableDomain
 pub mod research::sources::tier
 pub const fn research::sources::tier::arxiv_tier(withdrawn: bool) -> research::sources::record::Tier
 pub fn research::sources::tier::openalex_tier(work: &research::sources::openalex::Work) -> research::sources::record::Tier

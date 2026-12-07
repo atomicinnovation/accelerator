@@ -17,5 +17,6 @@ pub mod request;
 pub mod schedule;
 pub mod service;
 pub mod serving;
+pub mod tie;
 pub mod tier;
 pub mod web;

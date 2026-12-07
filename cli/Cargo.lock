@@ -3962,6 +3962,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "psl"
+version = "2.1.274"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e5c716a1e53bba6809c13c74b69c5961e56cdb7ae0213f6c079e16e2bf6ea9cc"
+dependencies = [
+ "psl-types",
+]
+
+[[package]]
+name = "psl-types"
+version = "2.0.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33cb294fe86a74cbcf50d4445b37da762029549ebeea341421c7c70370f86cac"
+
+[[package]]
 name = "pulldown-cmark"
 version = "0.13.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4205,6 +4220,7 @@ dependencies = [
  "icu_properties",
  "kernel",
  "network",
+ "psl",
  "rand 0.9.5",
  "reqwest",
  "research",

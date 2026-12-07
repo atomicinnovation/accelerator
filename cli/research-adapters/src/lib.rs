@@ -17,6 +17,7 @@ pub mod openalex_json;
 pub mod pacing;
 pub mod page_transport;
 pub mod queue;
+pub mod registrable;
 pub mod scratch;
 pub mod services;
 pub mod topic;

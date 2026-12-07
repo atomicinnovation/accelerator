@@ -20,6 +20,7 @@ use crate::sources::queue::Ticket;
 use crate::sources::request::ArxivId;
 use crate::sources::request::UpstreamRequest;
 use crate::sources::schedule::Deadline;
+use crate::sources::tie::RegistrableDomain;
 
 pub trait Transport {
     fn send(&self, request: &UpstreamRequest) -> Response;
@@ -183,4 +184,9 @@ pub trait CrossrefDecoder {
 pub trait ConfirmationCache {
     fn recall(&self, entry: &ArxivId) -> Option<bool>;
     fn record(&self, entry: &ArxivId, withdrawn: bool);
+}
+
+pub trait RegistrableDomains {
+    /// `None` for a public suffix itself, or a name with nothing under one.
+    fn of(&self, host: &str) -> Option<RegistrableDomain>;
 }
