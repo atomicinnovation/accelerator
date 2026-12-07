@@ -37,6 +37,34 @@ test('a page opened at an address lands there, not at the remembered place', () 
   assert.equal(PlaceMemory.recall(storage, DECK, { hash: '#decisions/dec-d-port', entry: 'e2', routes: ROUTES }), null);
 });
 
+test('a page its host reopens at the remembered address returns to the scroll it left', () => {
+  const storage = tabStorage();
+  PlaceMemory.remember(storage, DECK, { hash: '#tour-engine', entry: 'e1', scrollY: 2800 });
+
+  assert.deepEqual(PlaceMemory.recall(storage, DECK, { hash: '#tour-engine', entry: null, routes: ROUTES }), { hash: '#tour-engine', scrollY: 2800 });
+});
+
+test('a page its host reopens at the view of a remembered item returns to that item\'s place', () => {
+  const storage = tabStorage();
+  PlaceMemory.remember(storage, DECK, { hash: '#decisions/dec-d-port', entry: 'e1', scrollY: 400 });
+
+  assert.deepEqual(PlaceMemory.recall(storage, DECK, { hash: '#decisions', entry: null, routes: ROUTES }), { hash: '#decisions/dec-d-port', scrollY: 400 });
+});
+
+test('a page its host reopens at another address lands there', () => {
+  const storage = tabStorage();
+  PlaceMemory.remember(storage, DECK, { hash: '#tour-engine', entry: 'e1', scrollY: 2800 });
+
+  assert.equal(PlaceMemory.recall(storage, DECK, { hash: '#design', entry: null, routes: ROUTES }), null);
+});
+
+test('a new visit to the remembered address within the tab lands at its top', () => {
+  const storage = tabStorage();
+  PlaceMemory.remember(storage, DECK, { hash: '#tour-engine', entry: 'e1', scrollY: 2800 });
+
+  assert.equal(PlaceMemory.recall(storage, DECK, { hash: '#tour-engine', entry: 'e2', routes: ROUTES }), null);
+});
+
 test('a remembered route the page no longer has lands on the overview', () => {
   const storage = tabStorage();
   PlaceMemory.remember(storage, DECK, { hash: '#tour-retired/passage-retired-p2', entry: 'e1', scrollY: 900 });

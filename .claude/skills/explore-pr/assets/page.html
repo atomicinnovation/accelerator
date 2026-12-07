@@ -1978,10 +1978,13 @@ const ScrollMemory = {
     return place && place.scrollY !== null ? place.scrollY : undefined;
   },
   returnToPlace() {
-    if (location.hash) return;
-    const place = PlaceMemory.recall(tabStorage(), deckKey(), { hash: '', entry: null, routes: routableViews() });
+    const entry = (history.state && history.state.entry) || null;
+    if (location.hash && entry) return;
+    const place = PlaceMemory.recall(tabStorage(), deckKey(), { hash: location.hash, entry: null, routes: routableViews() });
     if (!place) return;
-    try { history.replaceState(history.state, '', place.hash); } catch (e) { return; }
+    if (place.hash !== location.hash) {
+      try { history.replaceState(history.state, '', place.hash); } catch (e) { return; }
+    }
     if (place.scrollY !== null) this.positions.set(this.entryHere(), place.scrollY);
   },
   remember() {
@@ -2002,6 +2005,8 @@ window.addEventListener('pagehide', () => ScrollMemory.keepPlace());
 const SETTLING_MS = 1500;
 const READER_INPUTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
 let heldScroll = null;
+let markCodeDrawn;
+const codeDrawn = new Promise(resolve => { markCodeDrawn = resolve; });
 const stillLanding = () => heldScroll !== null;
 function releaseScroll() {
   if (!heldScroll) return;
@@ -2016,8 +2021,10 @@ function holdScroll(apply) {
   const release = () => releaseScroll();
   const observer = new ResizeObserver(() => apply());
   observer.observe($('#main'));
-  heldScroll = { observer, release, timer: setTimeout(release, SETTLING_MS) };
+  const held = { observer, release, timer: null };
+  heldScroll = held;
   READER_INPUTS.forEach(type => window.addEventListener(type, release, { passive: true }));
+  codeDrawn.then(() => { if (heldScroll === held) held.timer = setTimeout(release, SETTLING_MS); });
 }
 const LANDING_LASTS_UNTIL = ['pointerdown', 'keydown'];
 function showLanded(element, className = 'flash') {
@@ -4973,6 +4980,7 @@ async function boot() {
   } catch (e) {
     $$('[data-pending-slice]').forEach(el => { el.innerHTML = '<div class="muted small" style="padding:12px">The code could not be loaded. Reload to try again.</div>'; });
   }
+  markCodeDrawn();
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
 else setTimeout(boot);

@@ -20,10 +20,14 @@
     try { storage.setItem(keyOf(deck), JSON.stringify(place)); } catch (e) { /* storage unavailable */ }
   }
 
+  const reopenedAt = (hash, place) => !!place.hash
+    && (hash === place.hash || hash === '#' + viewOf(place.hash));
+
   function recall(storage, deck, { hash, entry, routes }) {
     const place = read(storage, deck);
     if (!place) return null;
-    if (hash) return entry in place.positions ? { hash, scrollY: place.positions[entry] } : null;
+    if (hash && entry !== null) return entry in place.positions ? { hash, scrollY: place.positions[entry] } : null;
+    if (hash && !reopenedAt(hash, place)) return null;
     if (!place.hash) return null;
     if (!routes.includes(viewOf(place.hash))) return { hash: LANDING_VIEW, scrollY: null };
     return { hash: place.hash, scrollY: place.scrollY ?? null };

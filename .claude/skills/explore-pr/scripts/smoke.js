@@ -128,9 +128,12 @@
 // written, its address opens its placeholder, the Overview names it, and a
 // decision awaiting it says so on its card.
 // Reloading returns to the view and scroll left, the last view when the
-// address is lost, and the item an address names. A chapter missing from what
-// the last visit saw is announced once, with the Overview still counting what
-// was given before the reload, and a decision revised since its verdict says
+// address is lost, and the item an address names. A chapter's tour reopened
+// by its host at a new version, its address kept but not its history, comes
+// back to the scroll left, as a reload does when the code arrives late; with
+// tab storage refused it opens on the address without an error. A chapter
+// missing from what the last visit saw is announced once, with the Overview
+// still counting what was given before the reload, and a decision revised since its verdict says
 // so until the verdict is given again. A change a stalled store never took is
 // sent once, after a reload, to a store that accepts it.
 // A question asked under a passage shows there at once and is written to the
@@ -2605,6 +2608,61 @@ async function placeAcrossReloads(cdp) {
   };
 }
 
+const CODE_ARRIVES_LATE_MS = 2500;
+const CODE_ARRIVES_LATE = `(() => {
+  let diff;
+  Object.defineProperty(window, '__EXPLORE_DIFF', { configurable: true, set(value) { diff = value; }, get() { return undefined; } });
+  const fetched = window.fetch.bind(window);
+  window.fetch = (url, ...rest) => String(url).endsWith('diff.json')
+    ? new Promise(resolve => setTimeout(() => resolve(new Response(JSON.stringify(diff))), ${CODE_ARRIVES_LATE_MS}))
+    : fetched(url, ...rest);
+})()`;
+const TAB_STORAGE_REFUSED = `Object.defineProperty(window, 'sessionStorage', { configurable: true, get() { throw new DOMException('The document is sandboxed', 'SecurityError'); } })`;
+
+let reopenings = 0;
+async function reopened(cdp, { byHost = false, before = null, settleMs = 1800 } = {}) {
+  const shim = before && (await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: before })).result.identifier;
+  if (byHost) {
+    const url = await cdp.evaluate(`location.href.replace(/[?#].*$/, '') + '?reopened=${++reopenings}' + location.hash`);
+    await cdp.send('Page.navigate', { url });
+    await sleep(300);
+    for (let i = 0; i < 50 && !(await cdp.evaluate('!!(window.ExplorePR && window.ExplorePR.routes().length)')); i++) await sleep(100);
+    await sleep(settleMs);
+  } else await reloaded(cdp, settleMs);
+  if (shim) await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: shim });
+}
+
+async function tourPlaceAcrossHostReopens(cdp) {
+  const chapter = await cdp.evaluate('(window.ExplorePR.api.content.chapters[0] || {}).id || null');
+  if (!chapter) return { skipped: 'no chapter' };
+  const goPartWay = async () => {
+    await cdp.evaluate(`location.hash = 'tour-${chapter}'`); await sleep(700);
+    await cdp.evaluate('window.scrollTo(0, Math.round((document.documentElement.scrollHeight - innerHeight) / 2))'); await sleep(1300);
+    return cdp.evaluate(placeNow);
+  };
+  await cdp.send('Page.enable');
+  const same = (left, back) => back.hash === left.hash && left.scrollY > 0 && Math.abs(back.scrollY - left.scrollY) <= 2;
+  const left = await goPartWay();
+  await reopened(cdp, { byHost: true });
+  const back = await cdp.evaluate(placeNow);
+  const leftBeforeLateCode = await goPartWay();
+  await reopened(cdp, { before: CODE_ARRIVES_LATE, settleMs: CODE_ARRIVES_LATE_MS + 1800 });
+  const backAfterLateCode = await cdp.evaluate(placeNow);
+  const errorsBefore = cdp.errors.length;
+  await goPartWay();
+  await reopened(cdp, { byHost: true, before: TAB_STORAGE_REFUSED });
+  const refused = await cdp.evaluate(placeNow);
+  const refusedErrors = cdp.errors.slice(errorsBefore);
+  await cdp.send('Page.disable');
+  await reloaded(cdp);
+  return {
+    chapter, left, back, leftBeforeLateCode, backAfterLateCode, refused, refusedErrors,
+    hostReopenReturns: same(left, back),
+    lateCodeReturns: same(leftBeforeLateCode, backAfterLateCode),
+    refusedStorageOpensAddress: refused.hash === `#tour-${chapter}` && refusedErrors.length === 0,
+  };
+}
+
 async function arrivalsAcrossReloads(cdp) {
   const seeded = await cdp.evaluate(`(() => {
     const store = window.ExplorePR.api.store, key = store.key + ':seen';
@@ -2687,6 +2745,7 @@ async function unsentAcrossReloads(cdp) {
 async function reloadProbe(cdp) {
   return {
     place: await placeAcrossReloads(cdp),
+    hostReopen: await tourPlaceAcrossHostReopens(cdp),
     arrivals: await arrivalsAcrossReloads(cdp),
     revision: await revisionSaid(cdp),
     unsent: await unsentAcrossReloads(cdp),
@@ -2884,7 +2943,9 @@ async function main() {
   const placeHolds = !!(reload.place || {}).skipped || !!(reload.place && reload.place.returnsToPlace && reload.place.lostAddressRestored && reload.place.landsOnItem !== false);
   const arrivalsHold = !!(reload.arrivals || {}).skipped || !!(reload.arrivals && reload.arrivals.announcedOnce && reload.arrivals.overviewCountsBeforeReload);
   const revisionHolds = !!(reload.revision || {}).skipped || !!(reload.revision && reload.revision.revisedSaid && reload.revision.regiven);
-  const reloadHolds = placeHolds && arrivalsHold && revisionHolds && !!(reload.unsent || {}).sentOnce;
+  const hostReopen = reload.hostReopen || {};
+  const hostReopenHolds = !!hostReopen.skipped || ['hostReopenReturns', 'lateCodeReturns', 'refusedStorageOpensAddress'].every(check => hostReopen[check] === true);
+  const reloadHolds = placeHolds && hostReopenHolds && arrivalsHold && revisionHolds && !!(reload.unsent || {}).sentOnce;
   const overview = report.overview || {};
   const overviewHolds = !!overview.skipped || ['chaptersRecounted', 'findingsRecounted', 'signOffShown', 'takenBackRecounted'].every(check => overview[check] === true);
   const commitNavigator = report.commitNavigator || {};
