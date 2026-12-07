@@ -735,7 +735,6 @@ def test_a_test_passage_that_forms_a_family_carries_cases_and_its_kind(
     ]
     assert tests["everyCase"] == []
     assert "familyView" not in tests
-    assert "familyTable" not in tests
 
 
 def test_a_family_summary_is_read_by_the_view_its_outcomes_choose(

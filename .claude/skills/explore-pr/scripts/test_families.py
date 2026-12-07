@@ -305,11 +305,7 @@ def fine_tokens(case: Case) -> list[Token]:
 
 
 def found_at(case: Case, value: str) -> list[list[int]]:
-    """Return the spans of each run of the case's tokens that spell `value`.
-
-    Strings are split into tokens too, so a value is found inside a message
-    as well as in code, but never as part of a longer token.
-    """
+    """Match whole tokens only, with strings split into tokens as well."""
     wanted = value_tokens(value)
     tokens = fine_tokens(case)
     texts = [token.text for token in tokens]
