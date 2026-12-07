@@ -315,12 +315,8 @@ kbd { border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4p
 .first-uses li { overflow-wrap: anywhere; }
 .first-uses .first-use-says { color: var(--ink-2); }
 .first-uses code.declaration { white-space: pre-wrap; }
-.cases-note { display: grid; gap: 4px; min-width: 0; }
-table.data.cases { font-size: 12px; table-layout: fixed; }
-table.data.cases th, table.data.cases td { padding: 4px 6px; }
-table.data.cases th { text-transform: none; letter-spacing: 0; white-space: normal; }
-table.data.cases .loc { white-space: normal; text-align: left; }
-table.data.cases code, table.data.cases .loc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.family-figure { grid-column: 1 / -1; padding-top: 14px; min-width: 0; }
+.family-figure .dk-table th[scope="row"] { min-width: 13rem; }
 .code tr.family-skeleton .family-dim { opacity: .55; }
 .code tr.family-skeleton:hover .family-dim { opacity: 1; }
 .code .family-diff { background: var(--accent-soft); border-radius: 2px; }
@@ -1795,7 +1791,7 @@ function figureViews() {
   if (((C.overview || {}).figures || []).length) drawn.push('overview');
   if (hasDesign()) drawn.push('design');
   if ((C.design || {}).relations) drawn.push('abstractions');
-  C.chapters.forEach(ch => { if ((ch.figures || []).length || (ch.passages || []).some(p => p.figure)) drawn.push('tour-' + ch.id); });
+  C.chapters.forEach(ch => { if ((ch.figures || []).length || (ch.passages || []).some(p => p.figure || p.familyTable)) drawn.push('tour-' + ch.id); });
   return drawn;
 }
 
@@ -2440,7 +2436,7 @@ function segmentHtml(p, rows, run, view = TOUR_VIEW, notes = NO_NOTES, from = 0)
     : `<div style="padding:12px 14px" class="muted small">${isBulk(p) ? `No changed line of ${esc(short(p.file))} is in this passage.` : `Lines ${p.start}–${p.end} are not in this file's diff.`}</div>`;
   return `
     <div class="segment"${inTour && firstLeg ? ` id="passage-${esc(p.id)}"` : ''} data-passage="${esc(p.id)}" data-weight="${esc(p.weight || 'essential')}">
-      ${inTour ? wideFigureHtml(p) : ''}
+      ${inTour ? wideFigureHtml(p) + familyFigureHtml(p) : ''}
       ${marginNoteHtml(p, run, view, firstLeg)}
       <div class="code">${code}</div>
     </div>`;
@@ -4281,17 +4277,17 @@ function firstUsesStrip(passage, view) {
 ExplorePR.registerPassageExtra({ id: 'first-uses', render: (passage, api, view) => firstUsesStrip(passage, view) });
 
 /* ---------- Families ---------- */
-const breakableName = name => esc(name).replace(/_/g, '_<wbr>');
-const caseLink = (passage, c) => `<button type="button" class="loc" data-open="${esc(passage.file)}" data-line="${c.line}" data-side="new" title="${esc(c.name)}">${breakableName(c.name)}</button>`;
-const caseValueHtml = value => `<td title="${esc(value)}"><code>${esc(value)}</code></td>`;
+const breakableAtUnderscores = name => name.replace(/_/g, '_\u200b');
+function familyFigureHtml(passage) {
+  const matrix = passage.cases && TestPins.familyMatrix(passage);
+  if (!matrix) return '';
+  const rows = matrix.rows.map(row => ({ ...row, text: breakableAtUnderscores(row.text) }));
+  return `<div class="family-figure">${figureHtml({ ...matrix, rows })}</div>`;
+}
 function casesNote(passage, view) {
   if (!passage.cases) return '';
-  const table = view === TOUR_VIEW && passage.familyTable;
-  if (!table) return `<div class="cases-note small">${fmt(passage.cases.length)} cases; what differs from the first is marked</div>`;
-  const head = `<tr><th>Case</th>${table.columns.map(column => `<th title="${esc(column)}"><code>${esc(column)}</code></th>`).join('')}</tr>`;
-  const casesNamed = new Map(passage.cases.map(c => [c.name, c]));
-  const rows = table.rows.map(row => `<tr><td>${caseLink(passage, casesNamed.get(row.name) || passage.cases[0])}</td>${row.values.map(caseValueHtml).join('')}</tr>`).join('');
-  return `<div class="cases-note"><span class="eyebrow">${fmt(passage.cases.length)} cases</span><table class="data cases">${head}${rows}</table></div>`;
+  const tabled = view === TOUR_VIEW && passage.familyTable ? ', table above' : '';
+  return `<div class="cases-note small">${fmt(passage.cases.length)} cases; what differs from the first is marked${tabled}</div>`;
 }
 function marked(textNode, from, to, className) {
   const middle = textNode.splitText(from);

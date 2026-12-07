@@ -2080,9 +2080,16 @@ const FAMILIES_PROBE = `(async () => {
   const frame = segment && segment.closest('[data-frame-file]');
   if (!frame) return { ...result, drawn: false };
   const note = segment.querySelector('[data-extra="cases"]');
-  const table = note && note.querySelector('table.cases');
-  result.tableRows = table ? table.querySelectorAll('tr').length - 1 : 0;
-  result.noted = passage.familyTable ? result.tableRows === passage.cases.length : !!note;
+  const tabled = passage.familyTable ? ', table above' : '';
+  result.noted = !!note && note.textContent.trim() === passage.cases.length + ' cases; what differs from the first is marked' + tabled;
+  const matrix = segment.querySelector('.family-figure figure.fig .dk-drawn .dk-table table');
+  const caseLinks = matrix ? [...matrix.querySelectorAll('tbody th[scope="row"] a[data-open]')] : [];
+  result.matrixRows = matrix ? matrix.querySelectorAll('tbody tr').length : 0;
+  result.matrixColumns = matrix ? matrix.querySelectorAll('thead th[scope="col"]').length : 0;
+  result.matrix = passage.familyTable
+    ? result.matrixRows === passage.cases.length && result.matrixColumns === passage.familyTable.columns.length
+      && caseLinks.map(link => +link.dataset.line).join() === passage.cases.map(c => c.line).join()
+    : !matrix;
   const rowAt = n => frame.querySelector('tr[data-n="' + n + '"]');
   result.everyRowShown = passage.cases.every(c => lines(c).every(rowAt));
   result.firstUnmarked = lines(first).every(n => rowAt(n) && !rowAt(n).classList.contains('family-skeleton') && !rowAt(n).querySelector('.family-diff'));
@@ -2484,7 +2491,7 @@ async function main() {
   const firstUsesHold = !!firstUses.skipped || (['listed', 'onlyAtFirstUse'].every(check => firstUses[check] === true) && firstUses.strips > 0
     && ['explained', 'linksItsOwner', 'helperPeeks', 'routineShowsDeclaration', 'fixtureLinksItsPassage'].every(check => firstUses[check] !== false));
   const families = report.families || {};
-  const familiesHold = !!families.skipped || ['noted', 'everyRowShown', 'firstUnmarked', 'differencesMarked', 'skeletonDimmed', 'oneReadClaimsEveryCase', 'notedInFiles', 'markedInFiles'].every(check => families[check] === true);
+  const familiesHold = !!families.skipped || ['noted', 'matrix', 'everyRowShown', 'firstUnmarked', 'differencesMarked', 'skeletonDimmed', 'oneReadClaimsEveryCase', 'notedInFiles', 'markedInFiles'].every(check => families[check] === true);
   report.ok = familiesHold && firstUsesHold && pinsHold && contextHolds && symbolsHold && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));

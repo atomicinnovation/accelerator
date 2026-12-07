@@ -179,7 +179,27 @@
     return new Map(passages.filter(passage => found.has(passage.id)).map(passage => [passage.id, found.get(passage.id)]));
   }
 
-  const TestPins = { isPinned, pinMap, deckPinMap, pinRuns, firstUses };
+  const NOTHING = '—';
+  const asCode = text => (text.includes('`') ? text : `\`${text}\``);
+  const caseValue = value => (value === NOTHING ? { text: NOTHING, tone: 'none' } : asCode(value));
+
+  function familyMatrix(passage) {
+    const table = passage.familyTable;
+    if (!table) return null;
+    const lineOf = new Map(passage.cases.map(c => [c.name, c.line]));
+    return {
+      id: `family-${passage.id}`,
+      kind: 'matrix',
+      title: `Where the ${passage.cases.length} cases differ`,
+      rowLabel: 'Case',
+      colLabel: 'Where it differs',
+      rows: table.rows.map(row => ({ text: row.name, link: `${passage.file}:${lineOf.get(row.name)}` })),
+      cols: table.columns.map(asCode),
+      cells: table.rows.map(row => row.values.map(caseValue)),
+    };
+  }
+
+  const TestPins = { isPinned, pinMap, deckPinMap, pinRuns, firstUses, familyMatrix };
   if (typeof module === 'object' && module.exports) module.exports = TestPins;
   else root.TestPins = TestPins;
 })(typeof window !== 'undefined' ? window : globalThis);

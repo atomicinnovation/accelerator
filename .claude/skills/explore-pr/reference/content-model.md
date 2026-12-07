@@ -251,9 +251,10 @@ case differs from the first, and `familyTable`, `{ columns, rows: [{ name,
 values }] }`: a column per place a case differs, whether a token is
 replaced, added or dropped, headed by the first case's line there with each
 difference elided, and "—" where a case has nothing there. Above six columns
-there is no table. In every case after the first the page marks the tokens
-that differ and dims the rest, and the margin note carries the table; no
-line is hidden.
+there is no table. The tour draws the table above the family's code as a
+matrix, a row per case linked to its line and a column per place the cases
+differ. In every case after the first the page marks the tokens that differ
+and dims the rest; no line is hidden.
 
 **Candidates.** `scripts/passages.py {workspace}` writes
 `data/passage-candidates.json`: for each chapter `files*.json` assigns files

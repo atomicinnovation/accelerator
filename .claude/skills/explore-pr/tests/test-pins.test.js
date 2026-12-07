@@ -303,3 +303,40 @@ test('a Python helper\'s docstring is its doc comment', () => {
 
   assert.deepEqual([helper.declaration, helper.doc], ['def stored():', 'The record every test stores.']);
 });
+
+const MISMATCHES = testPassage('f-t1', [], {
+  file: 'tests/fetch.rs',
+  cases: [{ name: 'an_absent_ticket_is_refused', line: 4 }, { name: 'a_live_ticket_is_refused', line: 12 }],
+  familyTable: {
+    columns: ['seed(&…, 20);', '+ wait();'],
+    rows: [
+      { name: 'an_absent_ticket_is_refused', values: ['ABSENT', '—'] },
+      { name: 'a_live_ticket_is_refused', values: ['LIVE', 'wait_for(`tick`);'] },
+    ],
+  },
+});
+
+test('a family table is a matrix of its cases by the places they differ', () => {
+  const matrix = TestPins.familyMatrix(MISMATCHES);
+
+  assert.equal(matrix.kind, 'matrix');
+  assert.equal(matrix.id, 'family-f-t1');
+  assert.equal(matrix.title, 'Where the 2 cases differ');
+  assert.deepEqual([matrix.rowLabel, matrix.colLabel], ['Case', 'Where it differs']);
+  assert.deepEqual(matrix.rows, [
+    { text: 'an_absent_ticket_is_refused', link: 'tests/fetch.rs:4' },
+    { text: 'a_live_ticket_is_refused', link: 'tests/fetch.rs:12' },
+  ]);
+  assert.deepEqual(matrix.cols, ['`seed(&…, 20);`', '`+ wait();`']);
+});
+
+test('a case\'s value is code, and a place it has nothing is a quiet dash', () => {
+  const [absent, live] = TestPins.familyMatrix(MISMATCHES).cells;
+
+  assert.deepEqual(absent, ['`ABSENT`', { text: '—', tone: 'none' }]);
+  assert.deepEqual(live, ['`LIVE`', 'wait_for(`tick`);']);
+});
+
+test('a family too varied for a table has no matrix', () => {
+  assert.equal(TestPins.familyMatrix({ ...MISMATCHES, familyTable: undefined }), null);
+});
