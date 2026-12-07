@@ -1768,6 +1768,25 @@ into an answer, where a note leaves it as a reminder.
   pins, first uses, ask), on it partial (`retire` pending) and on a #258
   copy.
 
+### 2026-12-07: before the PR
+
+- **The bare `mise run` exited 0** on the integrated tip, first time,
+  under a load average near 80 from other workspaces; the docs lane ran
+  with it. It left the working copy clean: no formatter changes and no
+  test side effect to restore. The skill's own suites still pass: 911
+  pytest and 553 node tests, both ruff checks.
+- **No manual box is ticked by this run.** The four still open (phase 2's
+  hosted republish, phase 4's hosted ask, phase 5's hosted answer run and
+  phase 6's profile) need a signed-in claude.ai session or a real review.
+- **Material for the hosted checks** is a fixture copy with `pr.head` set,
+  so an answer given at that head does not read stale. Its first build has
+  `retire` pending; its second takes `retire` in and revises `d-port`'s
+  rationale, so a republish while open should name the chapter and its
+  decision and read "Revised since your verdict" on a `d-port` given in
+  the first. Both build with 0 warnings; the second smokes `"ok": true`
+  standalone. An answer to `passage:disk-p2` citing `src/store.rs:4-7`
+  rehearsed on a copy builds `--hosted` with 0 warnings.
+
 ---
 
 ## Testing Strategy
