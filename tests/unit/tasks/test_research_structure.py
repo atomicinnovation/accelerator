@@ -2248,22 +2248,36 @@ def test_the_web_profile_tiers_by_the_first_branch_that_applies() -> None:
     positions = _in_order(
         _web_tiers_section(),
         (
-            "1. A `venue` printed by an `ok` `doi metadata` is a journal or "
+            '1. An `ok` `doi metadata` that prints `"retracted":true`: record '
+            "its `venue`, or else its `publisher`, or else its landing host, "
+            "as the venue, cited as `tier-3 (retracted)`,",
+            "2. A `venue` printed by an `ok` `doi metadata` is a journal or "
             "proceedings title: record it as the venue, at tier-1.",
-            "2. A `publisher` printed by an `ok` `doi metadata` without a "
+            "3. A `publisher` printed by an `ok` `doi metadata` without a "
             "`venue`: record the publisher as the venue, at tier-2",
-            "3. Otherwise, when `doi metadata` was `ok` with neither or "
-            "`unavailable`, record the landing host as the venue, tiered by "
-            "the domain rules above, so `arxiv.org` is tier-2.",
-            "4. With no landing host known, record no venue: the source is "
-            "tier-3, cited by its resolver URL.",
+            "4. Otherwise, when `doi metadata` printed `ok` with neither a "
+            "`venue` nor a `publisher`, or printed `unavailable`, record the "
+            "landing host as the venue, tiered by the domain rules above, so "
+            "`arxiv.org` is tier-2.",
+            "5. With no landing host known, record no venue: the source is "
+            "tier-3, cited by its resolver URL, and its entry line ends at "
+            "the tier:",
         ),
     )
     assert positions == sorted(positions)
     assert (
-        "Rules 1 and 2 override every domain rule. A non-resolver page reaches "
+        "Rules 1 to 3 override every domain rule. A non-resolver page reaches "
         "them only through a DOI tied to it, so a page never raises its own "
         "tier by declaring another publication's DOI:"
+    ) in _web_tiers_section()
+
+
+def test_the_web_profile_says_what_a_crossref_venue_does_not_vouch_for() -> (
+    None
+):
+    assert (
+        "Crossref records that the work is an article in a journal or "
+        "proceedings its registrant names, not that anyone reviewed it."
     ) in _web_tiers_section()
 
 
@@ -2296,7 +2310,13 @@ def test_the_web_profile_defines_the_landing_host() -> None:
         ),
         (
             "a resolver URL `doi.org` cannot redirect",
-            "`unavailable` | none | no venue, tier-3 |",
+            '`unavailable`, or `{"status":"ok","metadata":{}}` for an '
+            "unregistered DOI | none | no venue, tier-3 |",
+        ),
+        (
+            "`https://doi.org/10.1016/S0140-6736(97)11096-0`",
+            '`venue` `The Lancet`, `"retracted":true` | '
+            "`linkinghub.elsevier.com` | `The Lancet`, tier-3 (retracted) |",
         ),
         (
             "`https://stripe.com.evil.io/paper`",
@@ -2304,7 +2324,14 @@ def test_the_web_profile_defines_the_landing_host() -> None:
             "`stripe.com.evil.io` | `stripe.com.evil.io`, tier-3 |",
         ),
     ],
-    ids=["venue", "publisher", "landing-host", "no-venue", "untied"],
+    ids=[
+        "venue",
+        "publisher",
+        "landing-host",
+        "no-venue",
+        "retracted",
+        "untied",
+    ],
 )
 def test_the_web_profile_works_an_example_of_each_branch(
     cited: str, outcome: str

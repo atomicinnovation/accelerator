@@ -165,20 +165,26 @@ hook a reader uses to check your tiering, not a guarantee of trust.
 as a source's venue, and never tier a source by either.
 
 A source that went through `fetch doi metadata` takes the venue and tier of
-the first of these that applies. Rules 1 and 2 override every domain rule.
+the first of these that applies. Rules 1 to 3 override every domain rule.
 A non-resolver page reaches them only through a DOI tied to it, so a page
 never raises its own tier by declaring another publication's DOI:
 
-1. A `venue` printed by an `ok` `doi metadata` is a journal or proceedings
-   title: record it as the venue, at tier-1.
-2. A `publisher` printed by an `ok` `doi metadata` without a `venue`: record
+1. An `ok` `doi metadata` that prints `"retracted":true`: record its `venue`,
+   or else its `publisher`, or else its landing host, as the venue, cited as
+   `tier-3 (retracted)`, as a retracted OpenAlex record is.
+2. A `venue` printed by an `ok` `doi metadata` is a journal or proceedings
+   title: record it as the venue, at tier-1. Crossref records that the work
+   is an article in a journal or proceedings its registrant names, not that
+   anyone reviewed it.
+3. A `publisher` printed by an `ok` `doi metadata` without a `venue`: record
    the publisher as the venue, at tier-2, since Crossref does not establish
    peer review.
-3. Otherwise, when `doi metadata` was `ok` with neither or `unavailable`,
-   record the landing host as the venue, tiered by the domain rules above, so
-   `arxiv.org` is tier-2.
-4. With no landing host known, record no venue: the source is tier-3, cited
-   by its resolver URL.
+4. Otherwise, when `doi metadata` printed `ok` with neither a `venue` nor a
+   `publisher`, or printed `unavailable`, record the landing host as the
+   venue, tiered by the domain rules above, so `arxiv.org` is tier-2.
+5. With no landing host known, record no venue: the source is tier-3, cited
+   by its resolver URL, and its entry line ends at the tier:
+   `- [{title}]({resolver URL}) — tier-3`.
 
 The **landing host** of a resolver URL is the host of the first redirect
 `doi.org` returns, never of a later hop. `WebFetch` reports a cross-host
@@ -193,7 +199,8 @@ Each resolver-URL example keeps the resolver URL as its link:
 | `https://doi.org/10.1145/371920.372066` | `venue` `Proceedings of the 10th international conference on World Wide Web` | `dl.acm.org` | `Proceedings of the 10th international conference on World Wide Web`, tier-1 |
 | `https://doi.org/10.1007/978-1-349-06671-1_23` | `publisher` `Palgrave Macmillan UK`, no `venue` | `link.springer.com` | `Palgrave Macmillan UK`, tier-2 |
 | `https://doi.org/10.48550/arXiv.1706.03762` | `{"status":"ok","metadata":{}}` | `arxiv.org` | `arxiv.org`, tier-2 |
-| a resolver URL `doi.org` cannot redirect | `unavailable` | none | no venue, tier-3 |
+| a resolver URL `doi.org` cannot redirect | `unavailable`, or `{"status":"ok","metadata":{}}` for an unregistered DOI | none | no venue, tier-3 |
+| `https://doi.org/10.1016/S0140-6736(97)11096-0` | `venue` `The Lancet`, `"retracted":true` | `linkinghub.elsevier.com` | `The Lancet`, tier-3 (retracted) |
 | `https://stripe.com.evil.io/paper` | `--page` prints `"tied":false` | `stripe.com.evil.io` | `stripe.com.evil.io`, tier-3 |
 
 ## Search Budget

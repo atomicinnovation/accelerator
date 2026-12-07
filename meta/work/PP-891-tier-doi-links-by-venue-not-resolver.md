@@ -252,9 +252,12 @@ Reproduction (confirmed by the baseline; see Baseline):
     section gains, and they hold whatever its other rules would say. Step 3
     uses the section's existing domain rules. The venue, and the tier it
     earns, is the first that applies of:
+    0. a work `doi metadata` prints `"retracted":true` for, because a
+       retraction, withdrawal or removal notice updates it: its venue, or
+       else its publisher, or else its landing host, cited as
+       `tier-3 (retracted)`, as a retracted OpenAlex record is;
     1. the `venue` an `ok` `doi metadata` prints: the command prints one
-       only for a journal or proceedings article, a peer-reviewed
-       publication, so tier-1;
+       only for a journal or proceedings article, so tier-1;
     2. the `publisher` an `ok` `doi metadata` prints without a `venue`:
        tier-2, because the publisher is known but Crossref does not
        establish peer review (books, chapters, reports, datasets and any
@@ -708,6 +711,9 @@ so this section is the record of the run.
   registrant's own word, its Crossref content domains or its redirects, so a
   registrant can tie only the pages of its own DOIs; a page whose
   publisher's word names neither its domain is tiered by its own domain.
+- Accepted limit: a Crossref venue at tier-1 means an article in a journal
+  or proceedings its registrant names. Crossref vets no peer review, so an
+  article in a predatory journal is recorded at tier-1 too.
 - Accepted risk: apart from the baseline and closing runs, the profile's
   acceptance criteria check its text only, so no repeatable test guards the
   fix against regression.
