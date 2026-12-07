@@ -19,6 +19,7 @@ use research::sources::fetch::fetch_doi;
 use research::sources::fetch::DoiFetch;
 use research::sources::fetch::DoiPorts;
 use research::sources::pacing::Pacing;
+use research::sources::ports::Clock as _;
 use research::sources::ports::CrossrefDecoder;
 use research::sources::ports::Diagnostics;
 use research::sources::ports::Unavailable;
@@ -29,6 +30,7 @@ use research::sources::service::Service;
 use research::sources::serving::Queued;
 
 use support::body;
+use support::retry_after;
 use support::status;
 use support::RecordingClock;
 use support::RecordingContention;
@@ -227,6 +229,53 @@ fn an_advertised_limit_the_pool_keeps_within_is_not_reported() {
 
     assert!(matches!(harness.fetch(&transport), Queued::Served(_)));
     assert!(harness.diagnostics.0.borrow().is_empty());
+}
+
+#[test]
+fn a_5xx_asking_for_longer_than_the_backoff_defers_every_caller() {
+    let harness = Harness::new();
+    let first_attempt = harness.clock.wall_now();
+    let transport = ScriptedTransport::immediate(
+        &harness.clock,
+        vec![retry_after(503, 20), body(RECORD)],
+    );
+
+    assert!(matches!(harness.fetch(&transport), Queued::Served(_)));
+    assert_eq!(harness.clock.slept(), [Duration::from_secs(3)]);
+    assert_eq!(
+        harness.gate.deferrals(),
+        [Some(first_attempt + Duration::from_secs(20)), None]
+    );
+}
+
+#[test]
+fn a_5xx_asking_for_less_than_the_backoff_is_shared_and_waited_as_asked() {
+    let harness = Harness::new();
+    let first_attempt = harness.clock.wall_now();
+    let transport = ScriptedTransport::immediate(
+        &harness.clock,
+        vec![retry_after(503, 1), body(RECORD)],
+    );
+
+    assert!(matches!(harness.fetch(&transport), Queued::Served(_)));
+    assert_eq!(harness.clock.slept(), [Duration::from_secs(1)]);
+    assert_eq!(
+        harness.gate.deferrals(),
+        [Some(first_attempt + Duration::from_secs(1)), None]
+    );
+}
+
+#[test]
+fn a_5xx_without_a_retry_after_defers_no_other_caller() {
+    let harness = Harness::new();
+    let transport = ScriptedTransport::immediate(
+        &harness.clock,
+        vec![status(503), body(RECORD)],
+    );
+
+    assert!(matches!(harness.fetch(&transport), Queued::Served(_)));
+    assert_eq!(harness.clock.slept(), [Duration::from_secs(3)]);
+    assert_eq!(harness.gate.deferrals(), [None, None]);
 }
 
 #[test]

@@ -1904,6 +1904,7 @@ pub struct research::sources::schedule::RetrySchedule
 impl research::sources::schedule::RetrySchedule
 pub fn research::sources::schedule::RetrySchedule::deferral_after(retry: research::sources::schedule::RetryNumber, retry_after: core::option::Option<core::time::Duration>) -> core::time::Duration
 pub fn research::sources::schedule::RetrySchedule::wait_before(retry: research::sources::schedule::RetryNumber, retry_after: core::option::Option<core::time::Duration>) -> core::option::Option<core::time::Duration>
+pub fn research::sources::schedule::RetrySchedule::wait_beside_a_deferral(retry: research::sources::schedule::RetryNumber, retry_after: core::option::Option<core::time::Duration>) -> core::option::Option<core::time::Duration>
 pub mod research::sources::service
 pub enum research::sources::service::CrossrefPool
 pub research::sources::service::CrossrefPool::Polite

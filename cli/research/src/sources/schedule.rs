@@ -42,6 +42,17 @@ impl RetrySchedule {
         Some(Self::honouring(retry_after, *backoff))
     }
 
+    /// The wait before `retry` when the upstream's `Retry-After` is shared
+    /// with every caller as a deferral: the backoff at most, since the
+    /// deferral holds the caller for any longer it asked.
+    pub fn wait_beside_a_deferral(
+        retry: RetryNumber,
+        retry_after: Option<Duration>,
+    ) -> Option<Duration> {
+        let backoff = *Self::BACKOFF.get(retry.index())?;
+        Some(Self::honouring(retry_after, backoff).min(backoff))
+    }
+
     /// How long a throttled attempt asks every other caller to hold off.
     /// Unlike [`Self::wait_before`] it has a value after the final attempt
     /// too, the last backoff.

@@ -11,6 +11,8 @@ use crate::sources::classify::OversizedBody;
 use crate::sources::classify::Reason;
 use crate::sources::classify::Response;
 use crate::sources::classify::Verdict;
+use crate::sources::pacing::Pacing;
+use crate::sources::pacing::SpacedFrom;
 use crate::sources::ports::Attempted;
 use crate::sources::ports::Clock;
 use crate::sources::ports::Contention;
@@ -176,7 +178,7 @@ pub(crate) struct Attempts<'a> {
     transport: &'a dyn Transport,
     clock: &'a dyn Clock,
     turn: &'a dyn ServingTurn,
-    interval: Duration,
+    pacing: Pacing,
     deadline: &'a Deadline,
 }
 
@@ -192,7 +194,7 @@ impl<'a> Attempts<'a> {
             transport,
             clock,
             turn,
-            interval: gate.pacing().interval(),
+            pacing: gate.pacing(),
             deadline,
         }
     }
@@ -211,7 +213,7 @@ impl<'a> Attempts<'a> {
         let mut wait = Duration::ZERO;
         let mut last_retryable = None;
         loop {
-            let serving_window = wait + self.interval;
+            let serving_window = wait + self.pacing.interval();
             if !self
                 .deadline
                 .admits_attempt_after(self.clock.now(), serving_window)
@@ -243,9 +245,15 @@ impl<'a> Attempts<'a> {
                     retry_after,
                 }) => {
                     last_retryable = Some(reason);
-                    let Some(next_wait) =
+                    let next_wait = if self.shares(reason, retry_after) {
+                        RetrySchedule::wait_beside_a_deferral(
+                            next_retry,
+                            retry_after,
+                        )
+                    } else {
                         RetrySchedule::wait_before(next_retry, retry_after)
-                    else {
+                    };
+                    let Some(next_wait) = next_wait else {
                         return Ok(Settled::Unavailable(Unavailable::new(
                             reason,
                         )));
@@ -263,13 +271,33 @@ impl<'a> Attempts<'a> {
         verdict: &Verdict<F>,
         next_retry: RetryNumber,
     ) -> Option<SystemTime> {
-        let Verdict::Retry { retry_after, .. } = verdict else {
+        let Verdict::Retry {
+            reason,
+            retry_after,
+        } = verdict
+        else {
             return None;
         };
-        verdict.is_throttling().then(|| {
-            self.clock.wall_now()
-                + RetrySchedule::deferral_after(next_retry, *retry_after)
-        })
+        (verdict.is_throttling() || self.shares(*reason, *retry_after)).then(
+            || {
+                self.clock.wall_now()
+                    + RetrySchedule::deferral_after(next_retry, *retry_after)
+            },
+        )
+    }
+
+    /// Whether an upstream error's `Retry-After` defers every caller rather
+    /// than only this one. A service that spaces starts serves several
+    /// callers between sends, so its slot is held through no more than the
+    /// backoff; one that spaces finishes keeps one connection, and waits
+    /// alone.
+    fn shares(&self, reason: Reason, retry_after: Option<Duration>) -> bool {
+        reason == Reason::UpstreamError
+            && retry_after.is_some()
+            && matches!(
+                self.pacing.spaced_from(),
+                SpacedFrom::PreviousStart { .. }
+            )
     }
 
     fn step<T, F>(

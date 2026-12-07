@@ -409,7 +409,10 @@ first-out queue of tickets under `services/<service>/queue/`:
   at least 33 s of its 100 s, and for Crossref's public and polite pools
   30.21 s and 30.11 s. It then holds its slot for every request, retry and
   backoff it makes, including arXiv's withdrawal confirmations, and checks
-  the same serving window before each attempt.
+  the same serving window before each attempt. A DOI call sleeps no more
+  than the 3 s, 6 s and 12 s backoff while it holds its slot: a longer
+  `Retry-After` on a `5xx` defers every caller of its pool instead, as a
+  `429` does.
 - **`waiting`.** A call that runs out of budget, before or after admission,
   prints its ticket and position and keeps its place. Re-presenting the same
   call with `--ticket` resumes it; the researcher does this until the call

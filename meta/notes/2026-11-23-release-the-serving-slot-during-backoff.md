@@ -26,6 +26,14 @@ public pool, which has one slot, a DOI call that draws a 5xx or a transport
 error therefore stalls every other public caller for up to 21 s. Their own
 spacing would let them send every 210 ms. Raised in the PR #258 review.
 
+The 21 s bound first held only without a `Retry-After`: a 5xx's hint
+replaced the backoff, clamped to 30 s, so a held slot could sleep about
+60 s, or about 99 s with requests timing out. A start-spaced service now
+shares a 5xx's `Retry-After` with every caller as a deferral, as a 429's
+is, and sleeps no more than the backoff while it holds the slot, so the
+slot is held alone for at most 21 s of sleep; beyond that every caller is
+deferred.
+
 It was left as is in PP-891 for two reasons:
 
 - Releasing the turn alone frees no one. `Place::is_front` counts every live
