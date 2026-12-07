@@ -295,6 +295,9 @@ about one DOI, with no key and no query, and prints one line:
   metadata` map followed by this one is in canonical order.
 - A DOI Crossref holds no record for, such as arXiv's DataCite DOIs, prints
   `{"status":"ok","metadata":{}}`.
+- A work a retraction, withdrawal or removal notice updates prints
+  `"retracted":true`, its venue still beside it. A correction or an
+  expression of concern does not.
 - It reports a venue, never a tier.
 
 #### Tying a page to its DOI

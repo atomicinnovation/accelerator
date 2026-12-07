@@ -11,6 +11,10 @@ use crate::sources::metadata::SourceMetadata;
 /// container is its book, and a posted preprint's its server.
 const VENUE_TYPES: [&str; 2] = ["journal-article", "proceedings-article"];
 
+/// The updates that take a work back, as an OpenAlex `is_retracted` does; a
+/// correction or an expression of concern leaves it standing.
+const RETRACTING_UPDATES: [&str; 3] = ["retraction", "withdrawal", "removal"];
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CrossrefWork {
     pub kind: Option<String>,
@@ -20,6 +24,9 @@ pub struct CrossrefWork {
     pub publisher: Option<String>,
     /// The hosts the registrant declares the work's content is served from.
     pub content_domains: Vec<String>,
+    /// The kind of each notice that updates the work, such as `correction`
+    /// or `retraction`.
+    pub update_kinds: Vec<String>,
 }
 
 /// Why a body Crossref delivered is not a work message.
@@ -56,6 +63,7 @@ pub struct DoiMetadata {
     pub venue: Option<Venue>,
     /// Never printed: it decides whether a page is tied to the DOI.
     pub content_domains: Vec<String>,
+    pub retracted: bool,
 }
 
 pub fn normalise(work: &CrossrefWork) -> DoiMetadata {
@@ -69,6 +77,10 @@ pub fn normalise(work: &CrossrefWork) -> DoiMetadata {
         metadata,
         venue: venue_of(work),
         content_domains: work.content_domains.clone(),
+        retracted: work
+            .update_kinds
+            .iter()
+            .any(|kind| RETRACTING_UPDATES.contains(&kind.as_str())),
     }
 }
 

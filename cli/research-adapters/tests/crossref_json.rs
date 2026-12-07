@@ -41,6 +41,7 @@ fn a_recorded_proceedings_article_decodes_its_type_title_and_publisher() {
             ]),
             publisher: Some("ACM".to_owned()),
             content_domains: vec!["dl.acm.org".to_owned()],
+            update_kinds: Vec::new(),
         }
     );
 }
@@ -65,6 +66,7 @@ fn a_recorded_book_chapter_decodes_its_book_and_publisher() {
             container_titles: titles(&["Clinical Pharmacology in Psychiatry"]),
             publisher: Some("Palgrave Macmillan UK".to_owned()),
             content_domains: Vec::new(),
+            update_kinds: Vec::new(),
         }
     );
 }
@@ -166,4 +168,15 @@ fn content_domains_in_another_shape_read_as_none() {
             .content_domains,
         ["a.org"]
     );
+}
+
+#[test]
+fn a_record_s_updates_are_read_by_kind_in_order() {
+    assert_eq!(
+        work("retracted-journal-article.json").update_kinds,
+        ["correction", "retraction"]
+    );
+    assert!(work("proceedings-371920-372066.json")
+        .update_kinds
+        .is_empty());
 }

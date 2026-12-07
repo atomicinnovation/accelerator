@@ -1487,3 +1487,27 @@ fn a_page_is_refused_unless_it_is_a_fetchable_url_on_a_doi_call() {
     assert_usage_error(&elsewhere, "E_RESEARCH_USAGE");
     assert_eq!(server.hits(&works(PROCEEDINGS)), 0);
 }
+
+#[test]
+fn a_retracted_article_prints_its_venue_and_that_it_was_retracted() {
+    const WAKEFIELD: &str = "10.1016/S0140-6736(97)11096-0";
+    let project = Project::new();
+    let server = serving(
+        "10.1016/S0140-6736%2897%2911096-0",
+        record("retracted-journal-article.json"),
+    );
+
+    let run = doi_metadata(&project, &server, WAKEFIELD);
+
+    assert_eq!(run.code, Some(0), "{}", run.stderr);
+    let printed = run.json();
+    assert_eq!(printed["venue"], "The Lancet", "{}", run.stdout);
+    assert_eq!(printed["retracted"], true, "{}", run.stdout);
+}
+
+#[test]
+fn an_unretracted_article_prints_no_retracted_field() {
+    let run = doi_metadata(&Project::new(), &proceedings_server(), PROCEEDINGS);
+
+    assert_printed(&run, PROCEEDINGS_OK);
+}

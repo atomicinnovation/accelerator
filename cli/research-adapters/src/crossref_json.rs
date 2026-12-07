@@ -1,6 +1,7 @@
 //! A Crossref work message, decoded into the domain's typed input.
 //!
-//! Only the type, container titles, publisher and content domains are read. Each is kept only
+//! Only the type, container titles, publisher, content domains and the kinds
+//! of update notice are read. Each is kept only
 //! in the shape Crossref documents, so a null or unexpected value reads as
 //! absent, a container title in its place, but a body with no `message`
 //! object is undecodable.
@@ -36,6 +37,16 @@ impl CrossrefDecoder for JsonCrossrefDecoder {
                     domains
                         .iter()
                         .filter_map(|domain| text(Some(domain)))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            update_kinds: message
+                .get("updated-by")
+                .and_then(Value::as_array)
+                .map(|updates| {
+                    updates
+                        .iter()
+                        .filter_map(|update| text(update.get("type")))
                         .collect()
                 })
                 .unwrap_or_default(),

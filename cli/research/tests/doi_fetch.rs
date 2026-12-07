@@ -56,6 +56,7 @@ impl CrossrefDecoder for StubCrossrefDecoder {
             container_titles: vec![Some("WWW".to_owned())],
             publisher: Some("ACM".to_owned()),
             content_domains: vec!["dl.acm.org".to_owned()],
+            update_kinds: Vec::new(),
         })
     }
 }

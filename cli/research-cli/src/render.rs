@@ -139,6 +139,7 @@ pub fn doi(fetched: &FetchedDoi) -> Printout {
                 status: "ok",
                 metadata: MetadataJson(&SourceMetadata::default()),
                 venue: None,
+                retracted: None,
                 tied: Some(false),
             })
             .ok(),
@@ -146,6 +147,7 @@ pub fn doi(fetched: &FetchedDoi) -> Printout {
                 status: "ok",
                 metadata: MetadataJson(&answer.metadata),
                 venue: answer.venue.as_ref().map(Venue::as_str),
+                retracted: answer.retracted.then_some(true),
                 tied: tie.map(|_| true),
             })
             .ok(),
@@ -228,6 +230,8 @@ struct DoiDocument<'a> {
     metadata: MetadataJson<'a>,
     #[serde(skip_serializing_if = "Option::is_none")]
     venue: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retracted: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     tied: Option<bool>,
 }

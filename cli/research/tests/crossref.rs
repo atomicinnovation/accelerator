@@ -16,6 +16,7 @@ fn work(kind: &str, titles: &[&str], publisher: Option<&str>) -> CrossrefWork {
             .collect(),
         publisher: publisher.map(str::to_owned),
         content_domains: Vec::new(),
+        update_kinds: Vec::new(),
     }
 }
 
@@ -200,4 +201,27 @@ fn a_work_s_content_domains_travel_with_its_metadata_unprinted() {
 
     assert_eq!(normalised.content_domains, ["dl.acm.org"]);
     assert_eq!(entries(&normalised), [("publisher", "ACM")]);
+}
+
+fn updated_by(kinds: &[&str]) -> DoiMetadata {
+    normalise(&CrossrefWork {
+        update_kinds: kinds.iter().map(|kind| (*kind).to_owned()).collect(),
+        ..work("journal-article", &["The Lancet"], Some("Elsevier"))
+    })
+}
+
+#[test]
+fn a_work_retracted_withdrawn_or_removed_is_reported_retracted() {
+    for kind in ["retraction", "withdrawal", "removal"] {
+        assert!(updated_by(&["correction", kind]).retracted, "{kind}");
+    }
+}
+
+#[test]
+fn a_work_only_corrected_or_concerned_about_is_not_retracted() {
+    assert!(
+        !updated_by(&["correction", "erratum", "expression_of_concern"])
+            .retracted
+    );
+    assert!(!updated_by(&[]).retracted);
 }
