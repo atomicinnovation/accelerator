@@ -8,13 +8,13 @@ producer: "describe-pr"
 status: "complete"
 work_item_id: "PP-891"
 parent: "work-item:PP-891"
-relates_to: ["work-item:PP-888", "work-item:PP-897", "work-item:PP-936"]
+relates_to: ["work-item:PP-888", "work-item:PP-897", "work-item:PP-936", "work-item:PP-1013"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/258"
 pr_number: 258
 tags: ["research", "research-cli", "queue", "crossref", "web-profile", "config"]
 revision: "644120cb2bc7a2d8e4f77017963213c59d7592c3"
 repository: "accelerator"
-last_updated: "2026-11-23T16:06:41+00:00"
+last_updated: "2026-12-08T00:20:18+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -25,11 +25,12 @@ schema_version: 1
 
 The web profile tiered a `https://doi.org/…` link by its domain, so
 peer-reviewed papers were recorded with the venue `doi.org`. This PR adds
-`accelerator research fetch doi metadata '<DOI>'`, which reports the venue
-and publisher Crossref holds for a DOI, and teaches the web profile to tier
-any source cited by DOI by that venue, never by the resolver. To pace the
-new Crossref calls, the arXiv-only fetch queue becomes an engine shared by
-every queued service.
+`accelerator research fetch doi metadata '<DOI>'`, which reports the venue,
+publisher and any retraction Crossref holds for a DOI, and can say whether
+the DOI is tied to the page that cites it. The web profile tiers any source
+cited by DOI by that venue, never by the resolver. To pace the new Crossref
+calls, the arXiv-only fetch queue becomes an engine shared by every queued
+service.
 
 ## Changes
 
@@ -39,199 +40,187 @@ every queued service.
   `doi.org` or `dx.doi.org` URL.
 - **Output for a journal or proceedings article.**
   `{"status":"ok","metadata":{"publisher":…},"venue":…}`, where `venue` is
-  the first container title.
+  the first container title. A first title that is not text is no venue.
 - **Output for other records.** Any other Crossref type prints no `venue`.
   A DOI Crossref holds no record for (a 404) prints
   `{"status":"ok","metadata":{}}`.
+- **Retractions.** A work a retraction, withdrawal or removal notice updates
+  (Crossref's `updated-by`, Retraction Watch's among them) also prints
+  `"retracted":true`.
+- **`--page 'URL'`.** Ties the DOI to the page citing it when the page's
+  registrable domain, from the Public Suffix List, is one the record's
+  `content-domain` names or, failing that, one `doi.org`'s redirects lead
+  to, each hop admitted as a `web metadata` hop is. The output then carries
+  `"tied":true`; an untied page prints neither venue nor publisher. This
+  ties PLOS, Elsevier, ACM and Nature pages to their own DOIs.
 - **Crossref's responses.**
   - A `429` is retried, honouring `Retry-After` for every process in the
-    project.
+    project; so is a `5xx`'s `Retry-After`, as a deferral every caller
+    honours, while the call itself sleeps no more than the 3/6/12 s backoff
+    in its serving slot.
   - A `5xx` or a transport failure is retried.
   - Any other `4xx`, an unfollowed redirect, or a body that cannot be read
-    ends as `unavailable` with `upstream_error`, not exit 1. An unreadable
-    body also writes one diagnostic naming the DOI and the decoder's reason.
-- **Exit 2.** Only `E_DOI_MALFORMED` and `E_DOI_TICKET_*`, both before any
-  request.
+    ends as `unavailable` with `upstream_error`. An unreadable body writes
+    one warning naming the DOI and why, including a body past the 8 MiB cap.
+  - When Crossref advertises tighter limits than a pool is paced to
+    (`x-rate-limit-*`, `x-concurrency-limit`), the call writes one warning.
+- **Exit codes.** No upstream answer exits non-zero. Exit 2 is a usage
+  error before any request: `E_DOI_MALFORMED`, `E_DOI_PAGE_MALFORMED`,
+  `E_DOI_TICKET_*`, or `E_RESEARCH_USAGE` (such as `--limit`, or `--page` on
+  another family). Exit 1 is a local fault before the request: no enclosing
+  project, a configuration file that cannot be read, or an HTTP client that
+  cannot start.
 - **Tickets.** A DOI ticket matches its call whatever the DOI's letter case.
   A ticket re-presented after `crossref.mailto` changed which pool serves
-  the call joins that pool afresh, with one diagnostic naming the pool that
-  issued it, rather than losing its place silently.
+  the call joins that pool afresh, with one warning naming the pool that
+  issued it.
+- **Warnings.** Every degraded but survivable condition (pacing without
+  the lock, an unreadable state or record, a ticket from the other pool, a
+  stricter advertised limit) is now a `warning:` line, which the web
+  profile relays to the person running the research; the per-call
+  summaries are unchanged.
 
 ### Queue engine (`research`, `research-adapters`)
 
 - **Services.** `Service` is `Arxiv | Crossref(Public | Polite)`. Each
   service declares its pacing (`Pacing { interval, spaced_from }`), its
-  `source` and its ticket family. The queue path and the retry loop moved
-  out of `fetch_arxiv` into a shared `queued` engine returning
-  `Queued<T>`, which renders `waiting`, rejections and `unavailable` once
-  for every family.
+  `source`, its ticket family, its `state_directory` and the `label` its
+  diagnostics open with. The queue path and retry loop are a shared
+  `queued` engine returning `Queued<T, B>`.
+- **Bindings.** What a ticket was issued for is now a `Binding` trait each
+  family's request implements (`ArxivRequest`, `Doi`), with its own
+  arguments. The queue, its rejections and `Queued` are generic over it, so
+  a DOI queue cannot be handed an arXiv call, and each family stores its
+  call in a ticket's record in the same fields as before.
+- **Turns.** A family's turn answers `Answered<T>` (served or unavailable)
+  or runs out of budget; `Verdict` and `Settled` take the failure type, and
+  Crossref's is `Infallible`.
 - **Serving slots.** A ticket is served while fewer than `slots` unended
-  tickets are ahead of it. Each slot is a `serving-<i>.lock`.
-- **Pacing.** A short-lived `pacing.lock` replaces holding one lock for a
-  whole call. A caller reserves a send time, sleeps outside the lock, then
-  confirms against the last actual send and any deferral before sending.
+  tickets are ahead of it. Each slot is a `serving-<i>.lock`. A ticket whose
+  own lock or record fails is served without the front rule, bounded still
+  by its slot and pacing, at a cost only to fairness.
+- **Pacing.** A short-lived `pacing.lock` guards the state; a caller
+  reserves a send time, sleeps outside the lock, then confirms against the
+  last actual send and any deferral. The lock is polled, never blocked on,
+  within the call's deadline. Only a pool of more than one slot keeps a
+  reservation cursor. The state is kept in `pacing-v1`, so a release that
+  stores another shape keeps its own file.
 - **Spacing per service.**
   - arXiv keeps 3 s from the previous finish.
   - Crossref spaces from the previous start: 210 ms with one slot (the
-    public pool, 5/s) or 102 ms with three (the polite pool, 10/s).
-- **State location.** All queue and pacing state moved to
+    public pool, 5/s) or 110 ms with three (the polite pool, at most 10/s,
+    leaving each gap 10 ms for the work between stamping a send and its
+    leaving).
+- **Admission.** A waiting call lists its queue again only when the
+  directory changed or its listing is a second old.
+- **State location.** All queue and pacing state is under
   `<paths.tmp>/research/services/<service>/`.
-- **Upgrade overlap.**
-  - A ticket from the previous release, or one another family issued, is
-    rejected with `E_<FAMILY>_TICKET_MISMATCH`. The CLI finds which by
-    listing the other queues' directories read-only.
-  - While serving, the arXiv gate also takes the legacy `arxiv.lock` as a
-    companion lock, so old and new releases keep one arXiv connection at a
-    time. `PreviousRelease::arxiv_layout` names those legacy paths in the
-    adapters, not the composition root.
-- **Ports.** The engine's ports (`Clock`, `PacingGate`, `Transport`, …) are
-  reached only through `sources::ports`; `sources::fetch` no longer
-  re-exports them. A `cli/pup.ron` rule,
-  `research_queue_engine_never_reaches_fetch`, stops `ports`, `serving` and
-  `admission` importing the fetch workflow, replacing three `include_str!`
-  text checks.
-- **Single source of truth.** `Family::is_queued` derives which families
-  take `--ticket` from `Service::ALL`, and `DoiAdapters.service` comes from
-  the `ServiceAdapters` bundle built for it.
+- **Upgrade overlap.** A ticket from the previous release, or one another
+  family issued, is rejected with `E_<FAMILY>_TICKET_MISMATCH`. While
+  serving, the arXiv gate also takes the legacy `arxiv.lock` as a companion
+  lock. PP-1013 retires both after the next stable release.
+- **Ports and dependencies.** The engine's ports, the decoders and
+  `RegistrableDomains` among them, live in `sources::ports`. A `cli/pup.ron`
+  rule, `research_never_reaches_the_fetch_workflow`, refuses any research
+  module an import of `fetch`, and `super::` imports, which pup cannot
+  resolve.
 
 ### Config: `crossref.mailto`
 
-- **Polite pool.** The new open setting `crossref.mailto` moves calls to
+- **Polite pool.** The open setting `crossref.mailto` moves calls to
   Crossref's polite pool. The address travels only in the `User-Agent`.
 - **Resolution.** `ACCELERATOR_CROSSREF_MAILTO`, then `config.local.md`,
-  then `config.md`; the first non-blank value wins. This uses a new generic
+  then `config.md`; the first non-blank value wins, through a generic
   `open_value` ladder in `config`.
-- **Implausible or unreadable value.** The call goes to the public pool
-  with one `warning:` line, never a failure. Neither an implausible value
-  nor an unreadable file falls through to a lower rung, and a rung that
-  wins leaves the files below it unread.
-- **Shared addresses.** `/configure` advises putting a personal address in
-  `config.local.md` or the environment, since one in `config.md` goes out on
-  every collaborator's calls.
-- **Credential marker.** The catalogue now marks plaintext credentials, so
-  a credential can never reach the open ladder.
+- **Implausible value.** The call goes to the public pool with one
+  `warning:`. It never falls through to a lower rung: the highest non-blank
+  rung is the address the user chose, and a blank value is how a rung
+  defers. The warning quotes at most 80 characters, each outside visible
+  ASCII escaped.
+- **Unreadable file.** Fails the call, as it fails every other setting.
+- **Credential marker.** A plaintext credential is `Trust::Credential`, and
+  consent is asked of the trust directly, so a credential can never reach
+  the open ladder.
 
 ### Skills and docs
 
 - **Web profile.**
-  - Run order: `fetch web metadata`, then a `WebFetch` of a resolver URL to
-    learn its landing host, then `fetch doi metadata` on the declared DOI
-    (or the resolver URL when `web metadata` printed none or failed).
-  - Tied DOIs: a non-resolver page's declared DOI is used only when a
-    `WebFetch` of `https://doi.org/{doi}` lands on the page's own host. An
-    untied DOI stays in the metadata block as inert text, so a page cannot
-    raise its tier by declaring another publication's DOI.
-  - Tiering: a printed venue is tier-1, and a printed publisher alone is
-    tier-2. Otherwise the landing host is tiered under the domain rules,
-    and with no landing host known the source gets no venue at tier-3.
-  - The profile also adds Waiting, warning and `E_DOI_*` handling, a
-    combined metadata template and five worked examples, one of them an
-    untied page. `E_DOI_TICKET_LIVE` is handled as an `unavailable` source;
-    a metadata call never ends the node, so there is no Failed outcome.
-- **Finding outputter.** A metadata block may come from several CLI
-  commands.
-- **`research-topic`.** Its recovery rows cover DOI tickets and the
-  `crossref.mailto` warnings. `conduct` lists each distinct `warning:` line
-  once in its final summary.
-- **Docs.** `research.md` rewrites its Pacing section and adds the
-  `doi metadata` section and `E_DOI_*` codes. `/configure` gains a
-  `crossref` section. `CHANGELOG.md` records the command, the setting, the
-  web-profile tiering and the arXiv state move.
+  - A resolver URL is `WebFetch`ed for its landing host, then runs
+    `fetch doi metadata` on itself. A refused fetch leaves the landing host
+    unknown, never the node denied.
+  - A page that declares a DOI runs `fetch doi metadata 'DOI' --page 'URL'`
+    and takes the DOI's venue only when it prints `"tied":true`.
+  - Tiering: a retracted work is cited `tier-3 (retracted)`; a venue is
+    tier-1 (an article in a journal or proceedings its registrant names,
+    unvetted for review); a publisher alone tier-2; otherwise the landing
+    host by the domain rules; with none known, no venue at tier-3.
+  - Waiting, warnings, every `E_*` exit and the combined metadata block
+    each have their handling, with six worked examples.
+- **`research-topic` and the finding outputter.** Recovery rows cover DOI
+  tickets and the `crossref.mailto` warnings; a metadata block may come
+  from several CLI commands.
+- **Docs.** `research.md` documents `doi metadata`, `--page`, retractions,
+  the pacing, the exit codes and the limits; `/configure` documents
+  `crossref`; `CHANGELOG.md` records the command, the setting, the tiering
+  and the state move.
 
 ### Tests and tooling
 
-- **arXiv characterisation first.** Phase 2 pinned arXiv's queue behaviour
-  in black-box CLI tests, including whole-line stderr assertions and a
-  fixture captured from the previous release's queue state. Those tests
-  then carried the engine refactor with only `support/` changes, plus one
-  documented budget change.
-- **Real-time tests.**
-  - Multi-process rate and concurrency tests release a barrier of held
-    tickets, then measure.
-  - Rate and spread are taken from the gate's recorded sends; overlap and
-    deferrals from the mock server's arrival times.
-  - The tight liveness tests run alone with two nextest retries.
-- **Parity.** An OpenAlex test pins identical `tier`, `venue` and
-  `venue_signals` across `search` and every form of `lookup`.
-- **Mock server.** `http-test-support` now answers `Delayed` routes
-  concurrently; before, it held its routes lock while sleeping.
-- **Skill parsing.** `skill_parsing.fenced_blocks` now returns each block's
-  language tag, so `markdown` template blocks are not mistaken for commands.
+- **arXiv characterisation first.** arXiv's queue behaviour was pinned in
+  black-box CLI tests, with a fixture from the previous release's queue,
+  before the engine refactor.
+- **Real-time proof.** Rate and spread are separate tests. The per-second
+  limits, exact on the gate's recorded sends, are never retried; the
+  spread and prompt-resume bounds run alone with two retries, and a failed
+  spread lists every gap. A unit test fails when a nextest override names
+  a test that does not exist, or retries a rate check.
+- **Dependencies.** `psl` (the Public Suffix List, compiled in) is new, and
+  `serde_json` moves to 1.0.157 for RUSTSEC-2026-0649 and -0650.
 
 ## Context
 
 - Work item: `meta/work/PP-891-tier-doi-links-by-venue-not-resolver.md`
-  (its Baseline and Closing Run sections hold the manual evidence)
 - Plan: `meta/plans/2026-11-21-PP-891-tier-doi-links-by-venue-not-resolver.md`
 - Validation:
   `meta/validations/2026-11-21-PP-891-tier-doi-links-by-venue-not-resolver-validation.md`
-  (result `pass`)
 - Research:
   `meta/research/codebase/2026-11-20-PP-891-tier-doi-links-by-venue-not-resolver.md`
+- Follow-up: `meta/work/PP-1013-retire-the-previous-release-s-arxiv-lock-and-queue-listing.md`
 
 ## Testing
 
-- [x] At `8c177921` (before the review response), the bare `mise run`
-      exits 0: 8479 of 8479 CLI tests, CLI line coverage 94.42%.
-- [x] At `8c177921`, `mise run public-api:check`, `pup:check`,
-      `docs:check` and `test:integration:release-guard` pass.
-- [x] On the tip with the review response (`a58a1203`), the bare
-      `mise run` exits 0: 8482 of 8482 CLI tests, 2 skipped.
-- [x] `mise run test:integration:arxiv-queue-stress` (opt-in, real clock)
-      passed in 117 s during phase 3.
-- [x] Mutation check: narrowing the polite interval to 90 ms fails the
-      polite rate test on every retry with 12 sends in a second.
-- [x] Live checks:
-  - `fetch doi metadata '10.1145/371920.372066'` printed the expected venue
-    and publisher;
-  - the DataCite DOI `10.48550/arXiv.1706.03762` printed empty metadata;
-  - ten live calls in a loop drew no 429;
-  - Crossref reported `x-api-pool` `polite-single` or `public-single` as
-    expected.
-- [x] Baseline run reproduced the bug (`doi.org` as the venue); the
-      closing web-profile run recorded each ACM DOI's proceedings at
-      tier-1, `arxiv.org` at tier-2 and `Nature` at tier-1, with no
-      `doi.org` venue and no tier conflict.
-- [x] `/accelerator:configure help`, with this checkout loaded through
-      `claude --plugin-dir`, shows the full `crossref` section.
+- [x] On the tip with the second review's response, the bare `mise run`
+      exits 0: 8844 of 8844 CLI tests, CLI line coverage 94.52%.
+- [x] Live, `fetch doi metadata --page` tied PLOS, ScienceDirect, ACM and
+      Nature pages to their own DOIs and refused a Nature DOI on a Wikipedia
+      page; a 1998 Lancet page, whose record names no content domain, did
+      not tie (recorded in the work item).
+- [ ] A live web-profile run ties a page to its own DOI and refuses an
+      untied one, recorded in the work item.
+- [x] Live checks against Crossref: a Cell article's record names
+      `sciencedirect.com` in its content domains; the Wakefield 1998 record
+      carries a Retraction Watch `retraction`; the public pool advertises
+      `5` per `1s` with concurrency `1`.
+- [x] Earlier: the bare `mise run` exited 0 at `a58a1203`, and the closing
+      web-profile run recorded each ACM DOI's proceedings at tier-1,
+      `arxiv.org` at tier-2 and `Nature` at tier-1.
 
 ## Notes for Reviewers
 
-- **Review 1.** `meta/reviews/prs/258-review-1.md` (verdict `COMMENT`). The
-  commits after the first description address its untied-DOI and
-  `E_DOI_TICKET_LIVE` findings, the missing changelog, the silent pool
-  flip, the ports re-exported through `fetch`, the restated `Service` and
-  queued families, and the untested ladder paths.
-- **Serving slot during backoff.** Left as is: a Crossref call keeps its
-  slot through the 3/6/12 s backoff, which can stall the single public slot
-  for up to 21 s. `meta/notes/2026-11-23-release-the-serving-slot-during-backoff.md`
-  records why and what data would justify changing it.
-- **Where to start.**
-  - The pacing domain: `cli/research/src/sources/pacing.rs`, the methods
-    `reserve`, `confirm`, `release` and `trust`.
-  - The file gate's reserve/confirm loop and companion locks:
-    `cli/research-adapters/src/pacing.rs`.
-  - Most of the remaining risk sits in these two files.
-- **Upgrade behaviour.**
-  - arXiv's state moves to `services/arxiv/`. The old `arxiv-pacing`,
-    `arxiv-queue/` and logs are ignored, and `research.md` says they can be
-    deleted.
-  - A ticket printed by the previous release gets `E_ARXIV_TICKET_MISMATCH`.
-    The profile's existing usage-error handling drops `--ticket` and
-    re-runs.
+- **Reviews.** `meta/reviews/prs/258-review-1.md` (verdict `COMMENT`), then
+  a second review whose findings the commits after `ff818d3` address.
+- **Where to start.** The pacing domain (`cli/research/src/sources/pacing.rs`)
+  and the file gate (`cli/research-adapters/src/pacing.rs`) hold most of the
+  risk; the tie is `cli/research/src/sources/tie.rs` with the redirect chain
+  in `sources/web/fetch.rs`.
 - **Accepted risks.**
   - Old and new releases keep separate pacing state during the overlap.
   - Crossref limits apply per IP, but pacing is coordinated only per
     project.
-  - Variation in connection setup can put limit + 1 arrivals into one
-    second at Crossref, which the retry path absorbs.
-- **Web-profile ordering.** The work item requires the resolver `WebFetch`
-  to run before `fetch doi metadata`. In the closing run the researcher ran
-  them the other way round; the tier did not depend on it. The closing run
-  predates the tied-DOI rule, which no live run has exercised.
-- **Releases.** Phases 4–7 should ship in one release: the command (phase 4)
-  is unused until the profile text (phase 7) calls it.
-- **Incidental changes.**
-  - `.accelerator/state/integrations/linear/last-sync.json` is Linear sync
-    state.
-  - `meta/reviews/` holds the work-item and plan reviews.
+  - A filesystem that cannot `flock` paces without the lock, with a
+    warning.
+  - A Crossref venue is tier-1 without any vetting of peer review.
+- **Releases.** Phases 4–7 should ship in one release: the command is
+  unused until the profile text calls it.
+- **Incidental changes.** `.accelerator/state/integrations/linear/last-sync.json`
+  is Linear sync state; `meta/reviews/` holds the work-item and plan reviews.

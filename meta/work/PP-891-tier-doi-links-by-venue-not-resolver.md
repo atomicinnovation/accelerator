@@ -646,6 +646,26 @@ so this section is the record of the run.
   that the PR #258 review added. No live run has exercised either; both
   rest on the web profile's structure pins.
 
+### The tie, against live Crossref and doi.org
+
+On 2026-12-08, `fetch doi metadata 'DOI' --page 'URL'`, built at the second
+review's response, tied each publisher's own page to its DOI and refused an
+impostor:
+
+| Page | DOI | Output |
+|---|---|---|
+| `journals.plos.org` | `10.1371/journal.pone.0000308` | `PLoS ONE`, `"tied":true` (by redirect: `dx.plos.org` → `journals.plos.org`) |
+| `www.sciencedirect.com` | `10.1016/j.cell.2020.02.052` | `Cell`, `"tied":true` (by content domain) |
+| `dl.acm.org` | `10.1145/371920.372066` | the WWW proceedings, `"tied":true` |
+| `www.nature.com` | `10.1038/s41586-020-2649-2` | `Nature`, `"tied":true` (by redirect) |
+| `en.wikipedia.org` | `10.1038/s41586-020-2649-2` | `{"metadata":{},"tied":false}` |
+| `www.thelancet.com` | `10.1016/S0140-6736(97)11096-0` | `"tied":false`: the 1998 record names no content domain, and the redirects end at `linkinghub.elsevier.com` |
+
+The last row fails safe: the page is tiered by its own domain. Without
+`--page` the same DOI prints `The Lancet` and `"retracted":true`. A page
+whose DOI's record names no content domain, and whose redirects end at a
+linking hub, does not tie.
+
 ## Open Questions
 
 - Row 1 of the Context table (`10.1109/icdcsw.2005.79`, "tier-3, no
