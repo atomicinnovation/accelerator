@@ -95,3 +95,72 @@ test('unavailable storage remembers nothing and throws nothing', () => {
     assert.equal(PlaceMemory.recall(storage, DECK, { hash: '', entry: 'e1', routes: ROUTES }), null);
   }
 });
+
+const SAVED_AT = Date.parse('2026-12-08T10:00:00.000Z');
+const keptPlace = (overrides = {}) => ({
+  hash: '#tour-engine', anchor: 'passage-engine-p3', offset: 140, scrollY: 2800,
+  savedAt: new Date(SAVED_AT).toISOString(), ...overrides,
+});
+
+test('the tab remembers when it last kept the place', () => {
+  const storage = tabStorage();
+  PlaceMemory.remember(storage, DECK, { hash: '#design', entry: 'e1', scrollY: 600, at: SAVED_AT });
+
+  assert.equal(PlaceMemory.lastSavedAt(storage, DECK), SAVED_AT);
+  assert.equal(PlaceMemory.lastSavedAt(tabStorage(), DECK), null);
+  assert.equal(PlaceMemory.lastSavedAt(null, DECK), null);
+});
+
+test('a place is anchored on the last passage that starts at or above the reading line', () => {
+  const anchors = [{ id: 'passage-engine-p1', top: 300 }, { id: 'passage-engine-p2', top: 1200 }, { id: 'passage-engine-p3', top: 2600 }];
+
+  assert.deepEqual(PlaceMemory.anchoredAt(anchors, { scrollY: 2000, readingLine: 2060 }), { anchor: 'passage-engine-p2', offset: 800 });
+  assert.deepEqual(PlaceMemory.anchoredAt(anchors, { scrollY: 2540, readingLine: 2600 }), { anchor: 'passage-engine-p3', offset: -60 });
+});
+
+test('a place above every passage is kept by its scroll alone', () => {
+  assert.deepEqual(PlaceMemory.anchoredAt([{ id: 'passage-engine-p1', top: 300 }], { scrollY: 100, readingLine: 160 }), { anchor: null, offset: 0 });
+  assert.deepEqual(PlaceMemory.anchoredAt([], { scrollY: 100, readingLine: 160 }), { anchor: null, offset: 0 });
+});
+
+test('a place is returned to by its passage, wherever a new version lays that passage out', () => {
+  const movedDown = id => (id === 'passage-engine-p3' ? 3100 : null);
+
+  assert.equal(PlaceMemory.scrollFor(keptPlace(), movedDown), 3240);
+});
+
+test('a place whose passage is gone is returned to by its scroll', () => {
+  assert.equal(PlaceMemory.scrollFor(keptPlace(), () => null), 2800);
+  assert.equal(PlaceMemory.scrollFor(keptPlace({ anchor: null }), () => 50), 2800);
+});
+
+test('a version swapped in with nothing in the tab and no address resumes the place the store kept', () => {
+  const kept = keptPlace();
+
+  assert.deepEqual(PlaceMemory.resumed(kept, { hash: '', savedHere: null, routes: ROUTES }), kept);
+});
+
+test('a version swapped in at the kept address, or at the view of the item it names, resumes the place the store kept', () => {
+  assert.deepEqual(PlaceMemory.resumed(keptPlace(), { hash: '#tour-engine', savedHere: null, routes: ROUTES }), keptPlace());
+  const atItem = keptPlace({ hash: '#decisions/dec-d-port' });
+  assert.deepEqual(PlaceMemory.resumed(atItem, { hash: '#decisions', savedHere: null, routes: ROUTES }), atItem);
+});
+
+test('a page opened at another address does not resume the place the store kept', () => {
+  assert.equal(PlaceMemory.resumed(keptPlace(), { hash: '#design', savedHere: null, routes: ROUTES }), null);
+});
+
+test('the store\'s place gives way to one the tab kept during the same reading or later', () => {
+  const kept = keptPlace();
+
+  assert.equal(PlaceMemory.resumed(kept, { hash: '', savedHere: SAVED_AT + 1000, routes: ROUTES }), null);
+  assert.equal(PlaceMemory.resumed(kept, { hash: '', savedHere: SAVED_AT - 2000, routes: ROUTES }), null);
+  assert.deepEqual(PlaceMemory.resumed(kept, { hash: '', savedHere: SAVED_AT - 60000, routes: ROUTES }), kept);
+});
+
+test('a kept place in a view the page no longer routes, or with no address, is not resumed', () => {
+  assert.equal(PlaceMemory.resumed(keptPlace({ hash: '#tour-retired' }), { hash: '', savedHere: null, routes: ROUTES }), null);
+  assert.equal(PlaceMemory.resumed(keptPlace({ hash: '' }), { hash: '', savedHere: null, routes: ROUTES }), null);
+  assert.equal(PlaceMemory.resumed(null, { hash: '', savedHere: null, routes: ROUTES }), null);
+  assert.equal(PlaceMemory.resumed({ hash: '#design', savedAt: 'not a time' }, { hash: '', savedHere: null, routes: ROUTES }), null);
+});
