@@ -420,7 +420,11 @@ Reproduction (confirmed by the baseline; see Baseline):
       and all 10 start within [0, 2 s). With `crossref.mailto` set, no
       more than 10 start in any such window and all 10 start within
       [0, 1 s). With `crossref.mailto` set to `not-an-address`, the public
-      limits apply.
+      limits apply. The per-second counts are asserted exactly on the
+      gate's recorded sends. The windows are met by arithmetic, not by a
+      test: 9 × 210 ms = 1.89 s and 9 × 110 ms = 0.99 s, while the tests
+      allow each send one 100 ms hand-off beyond its interval, since a slow
+      runner's own round trips and admission polls add to every gap.
 - [x] Mixed pools: given the same setup, with one process whose
       `ACCELERATOR_CROSSREF_MAILTO` is `research@example.org` and one with
       none, each queuing 10 calls, when they run, then the anonymous

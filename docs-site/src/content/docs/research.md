@@ -1275,7 +1275,10 @@ block: a nested `key: value` list directly under its line.
   record or page it cites, unchanged and in emitted order, and writes a
   block from nothing else. The composer and `synthesise` cite each source
   once, so a merged entry's block carries every key its citations carry.
-- **Sources cited by DOI.** For a web source cited by DOI, the block holds
+- **Sources cited by DOI.** A web source is cited by DOI when its cited URL
+  is a resolver URL (on `doi.org` or `dx.doi.org`), or when it is a page tied
+  to the DOI it declares (`fetch doi metadata --page` printed
+  `"tied":true`). For such a source, the block holds
   the `web metadata` entries, then the `doi metadata` entries. `publisher`
   comes from `doi metadata`. Every key `doi metadata` records ranks after
   every key `web metadata` records, so the emitted order is the table order.

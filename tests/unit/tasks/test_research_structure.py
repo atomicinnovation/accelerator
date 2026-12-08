@@ -2095,7 +2095,7 @@ def test_the_web_profile_runs_doi_metadata_only_on_a_tied_doi() -> None:
         "Then run the DOI metadata fetch on the resolver URL itself, never "
         "on a `doi` its landing page declares:",
         "passing the page's URL as `--page`:",
-        'The DOI is **tied** to the page only when the output prints '
+        "The DOI is **tied** to the page only when the output prints "
         '`"tied":true`.',
         "An untied call prints no venue and no publisher, and the page keeps "
         "that `doi` in its metadata block as inert text.",
@@ -3117,8 +3117,11 @@ def test_the_docs_describe_the_combined_block_for_a_source_cited_by_doi() -> (
 ):
     docs = _docs_sources_metadata()
     for sentence in (
-        "For a web source cited by DOI, the block holds the `web metadata` "
-        "entries, then the `doi metadata` entries.",
+        "A web source is cited by DOI when its cited URL is a resolver URL "
+        "(on `doi.org` or `dx.doi.org`), or when it is a page tied to the DOI "
+        'it declares (`fetch doi metadata --page` printed `"tied":true`).',
+        "For such a source, the block holds the `web metadata` entries, then "
+        "the `doi metadata` entries.",
         "`publisher` comes from `doi metadata`.",
         "Every key `doi metadata` records ranks after every key "
         "`web metadata` records, so the emitted order is the table order.",
