@@ -666,6 +666,27 @@ The last row fails safe: the page is tiered by its own domain. Without
 whose DOI's record names no content domain, and whose redirects end at a
 linking hub, does not tie.
 
+### A web-profile run on the local build
+
+On 2026-12-08, `research-topic` ran the subject "How did the retraction of
+Wakefield's 1998 Lancet MMR paper change how journals handle research
+misconduct?" with this branch's CLI and skills (the installed plugin
+disabled), sending 18 requests to Crossref's public pool:
+
+- Wakefield's DOI, cited by `doi.org`, was recorded
+  `tier-3 (retracted) — The Lancet`.
+- The Lancet's 2004 statements and 2010 retraction notice, and a BMJ
+  article, took their Crossref venues at tier-1; COPE's guidance, with no
+  venue, its publisher at tier-2. No entry recorded `doi.org` as a venue.
+- PubMed Central pages of a Croatian Medical Journal and a WHO Bulletin
+  article were tied: both journals register their DOIs to resolve to
+  `pmc.ncbi.nlm.nih.gov`. A PubMed Central copy of a CMAJ letter, whose
+  DOI resolves to `cmaj.ca`, was untied and kept its own domain.
+- No page declaring another publication's DOI was cited, so the untied
+  impostor rests on the CLI run above.
+- One PubMed Central URL was tiered tier-1 in one finding and tier-2 in
+  another: the domain judgement PP-897 makes canonical.
+
 ## Open Questions
 
 - Row 1 of the Context table (`10.1109/icdcsw.2005.79`, "tier-3, no

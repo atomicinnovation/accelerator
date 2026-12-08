@@ -195,8 +195,11 @@ service.
       Nature pages to their own DOIs and refused a Nature DOI on a Wikipedia
       page; a 1998 Lancet page, whose record names no content domain, did
       not tie (recorded in the work item).
-- [ ] A live web-profile run ties a page to its own DOI and refuses an
-      untied one, recorded in the work item.
+- [x] A live web-profile run on this branch's build (recorded in the work
+      item) cited Wakefield 1998 as `tier-3 (retracted) — The Lancet`, took
+      Crossref venues for The Lancet and BMJ, tied PubMed Central pages
+      whose DOIs resolve there, and left an untied PubMed Central copy at
+      its own domain.
 - [x] Live checks against Crossref: a Cell article's record names
       `sciencedirect.com` in its content domains; the Wakefield 1998 record
       carries a Retraction Watch `retraction`; the public pool advertises
