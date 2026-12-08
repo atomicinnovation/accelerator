@@ -968,14 +968,20 @@ def replaced_decisions(model: dict) -> tuple[dict[str, str], list[str]]: ...
 
 #### Manual Verification
 
-- [ ] Hosted: publish the fixture deck, scroll into a chapter, and give a
+- [x] Hosted: publish the fixture deck, scroll into a chapter, and give a
       verdict. Republish a changed `content.json`. The page reloads in
-      place, the verdict is kept, and the banner names the change. Not
-      run: it needs the deck open in a signed-in claude.ai browser while
-      it is republished. The smoke's scripted store covers the unsent
-      journal and replay, not the runtime's own reload. First run on
-      claude.ai (2026-12-08): verdict kept and banner shown, but the
-      place was lost; fixed, see "2026-12-08" below, and to be re-run.
+      place, the verdict is kept, and the banner names the change. First
+      run on claude.ai (2026-12-08): verdict kept and banner shown, but
+      the place was lost; fixed, see "2026-12-08" below. Passed on
+      claude.ai on 2026-12-08 with `v1f` then `v2f`: scrolled to passages
+      1.4–1.6 in Chrome and republished while open, the new version
+      opened at the same place. Its `activity/place-found` read `source:
+      "store"`, `storePlace` found, `hiddenAtBoot: false`, `rejected:
+      null`, target anchor `passage-disk-p6`, landed at `scrollY` 1071
+      against a target of 1000 (the layout settling). The user had
+      confirmed on the earlier runs the verdict kept, "Revised since your
+      verdict", the arrivals banner, the skeletons and a single, tinted
+      return border.
 - [x] Standalone: rebuild while the file is open, then reload. The same
       holds. Scripted in headless Chrome on a fixture copy: built with
       `retire` pending, opened at `#tour-disk`, scrolled 900 px, a passage
@@ -1397,15 +1403,19 @@ def answer_warnings(model: dict, diff: dict, pending: set[str]) -> list[str]: ..
 
 #### Manual Verification
 
-- [ ] Hosted, as owner: ask at a passage, reload, and find the question
-      still there. As a viewer: no Ask button, and answers shown. Not run
-      on claude.ai: it needs a signed-in browser. Scripted instead in
-      headless Chrome with a fake hosted runtime that keeps `asks` across
-      reloads: as owner the question was written to `asks` (nothing to
-      `reviews`) and was still under its passage after a reload, with a
-      half-typed draft still open in its composer; as a viewer
-      (`isOwner` and `data.write` false) no Ask button showed, the seeded
-      answer did, and the owner's question did not.
+- [x] Hosted, as owner: ask at a passage, reload, and find the question
+      still there. Passed on claude.ai on 2026-12-08: a question asked
+      under `disk-p2` was still there after a reload. The asks are the
+      owner's alone: `db_list` on `asks` as owner returned the question,
+      and as a viewer (`asLevel: "view"`) returned none.
+- [ ] As a viewer: no Ask button, and answers shown. Not opened on
+      claude.ai as a viewer; the store's half is the check above. Scripted
+      in headless Chrome with a fake hosted runtime that keeps `asks`
+      across reloads: as owner the question was written to `asks`
+      (nothing to `reviews`) and was still under its passage after a
+      reload, with a half-typed draft still open in its composer; as a
+      viewer (`isOwner` and `data.write` false) no Ask button showed, the
+      seeded answer did, and the owner's question did not.
 
 ### Implementation notes
 
@@ -1579,9 +1589,12 @@ The Your notes row names "Questions for Claude".
   - the kept answer appears in the passage's text;
   - the reload keeps the reviewer's place.
 
-  Not run hosted: it needs a signed-in claude.ai session and a real
-  "answer my questions" run. Checked by hand instead on a copy of the
-  fixture deck: three answers written as `asking.md` says (one to a
+  Partly run hosted on 2026-12-08: the question asked under `disk-p2`
+  was answered as `asking.md` says and the deck republished; the answer
+  showed under passage 1.6 with its cites landing where they point. Not
+  yet run hosted: three questions, the injected one, keeping an answer
+  and the fold. Checked by hand instead on a copy of the fixture deck:
+  three answers written as `asking.md` says (one to a
   question carrying the injected instruction, one kept and folded into
   `passage:disk-p2#why`) built with exit 0 and no warnings; the tour
   screenshot shows the folded text in the passage's "why", each answer
@@ -2119,6 +2132,25 @@ into an answer, where a note leaves it as a reminder.
   `pagehide` to settled landings first broke `hostReopen.lateCodeReturns`
   (a landing never scrolled was never kept) and, captured on
   `hashchange` mid-landing, `passages.landsOnPassage`; both now pass.
+
+### 2026-12-08: the hosted checks
+
+- **The republish while open passed** on claude.ai with `v1f` then
+  `v2f`, driven in Chrome: read to passages 1.4–1.6, republished, and the
+  new version opened at the same place. `activity/place-found` settled
+  the cause: `source: "store"`, `storePlace` found, `hiddenAtBoot:
+  false`, `rejected: null`, target `passage-disk-p6`, landed at `scrollY`
+  1071 against 1000 as the layout settled. Phase 2's hosted box is
+  ticked.
+- **Asking passed hosted, as owner.** A question asked under `disk-p2`
+  survived a reload, was answered as `asking.md` says, and after the
+  republish its answer showed under passage 1.6 with working cites.
+  `db_list` on `asks` returned it to the owner and nothing at `asLevel:
+  "view"`. Phase 4's owner box is ticked; its viewer half (the page as a
+  viewer sees it) and phase 5's injected-question and fold run stay open.
+- **Still open:** the streamed, hosted build of the next real PR (phase
+  3), the viewer's page and the full answer run above, and phase 6's
+  profile of the first deck reviewed with asking.
 
 ---
 
