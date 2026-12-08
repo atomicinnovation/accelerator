@@ -611,7 +611,6 @@ details[open] > summary { margin-bottom: 8px; }
 
 .tok { color: var(--ink-3); }
 .empty { padding: 28px; text-align: center; color: var(--ink-3); border: 1px dashed var(--rule); border-radius: 10px; }
-.loading { padding: 40px 0; color: var(--ink-3); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 .skeleton { display: block; background: color-mix(in srgb, var(--rule) 82%, var(--ink-3)); border-radius: 4px; }
@@ -624,6 +623,15 @@ details[open] > summary { margin-bottom: 8px; }
 .skeleton-cell { display: inline-block; width: 2.2em; height: .75em; vertical-align: middle; }
 .skeleton-ref { display: inline-block; width: 16em; max-width: 60%; height: .75em; vertical-align: middle; }
 .skeleton-chip { display: inline-block; width: 5.5em; height: 1.4em; border-radius: 999px; vertical-align: middle; }
+.skeleton-word { display: inline-block; width: 7em; height: .75em; vertical-align: middle; }
+.skeleton-eyebrow { width: 14em; max-width: 60%; height: .7em; margin: 0 0 14px; }
+.skeleton-title { width: 55%; height: 1.9em; margin: 0 0 18px; border-radius: 6px; }
+.skeleton-figure { height: 180px; margin-top: 12px; border-radius: 8px; }
+td .skeleton-cell { margin-left: .4em; }
+.view-stand-in { padding: 8px 0; }
+.view-stand-in .skeleton-figure { margin-top: 28px; }
+.figure-stand-in { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; }
+.figure-stand-in .skeleton-heading { width: 30%; }
 .code-stand-in { padding: 10px 14px 12px; font-family: var(--f-mono); font-size: 12.5px; }
 .chapter-stand-in { display: grid; gap: 18px; }
 .passage-stand-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 16px; align-items: start; background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 16px; }
@@ -704,7 +712,7 @@ details[open] > summary { margin-bottom: 8px; }
 </header>
 <div class="shell">
   <nav class="rail" id="rail" aria-label="Review sections"></nav>
-  <main id="main"><div class="loading">Loading the pull request…</div></main>
+  <main id="main" aria-busy="true"><div class="view-stand-in"><span class="visually-hidden">Loading the pull request…</span><span class="skeleton skeleton-eyebrow" aria-hidden="true"></span><span class="skeleton skeleton-title" aria-hidden="true"></span><span class="skeleton skeleton-line" aria-hidden="true" style="width:74%"></span><span class="skeleton skeleton-line" aria-hidden="true" style="width:52%"></span><span class="skeleton skeleton-figure" aria-hidden="true"></span></div></main>
 </div>
 <div class="tip" id="tip" hidden></div>
 <div class="toast" id="undo-toast" role="status" hidden></div>
@@ -736,7 +744,7 @@ const base = p => (p || '').split('/').pop();
 
 function md(s, inline, self) {
   if (!s) return '';
-  const linked = html => (window.ProseReferences && C ? ProseReferences.link(html, C.chapters, DECLARED, self) : html);
+  const linked = html => (window.ProseReferences && C ? ProseReferences.link(html, C.chapters, DECLARED, self, PENDING) : html);
   if (window.marked) {
     try { return linked(inline ? marked.parseInline(String(s)) : marked.parse(String(s))); } catch (e) { /* fall through */ }
   }
@@ -1006,10 +1014,14 @@ function answerHtml(ask, answer) {
     ${keepable ? `<div class="row"><button type="button" class="ask-action" data-ask-keep aria-pressed="${!!ask.keep}">${ask.keep ? 'Kept: Claude folds it in on its next run' : 'Keep in the deck'}</button></div>` : ''}
   </div>`;
 }
+function answerAwaited(ask) {
+  const withdraw = ask.held && Asks.canAsk ? ' <button type="button" class="ask-action" data-ask-withdraw>Withdraw</button>' : '';
+  return `<div class="ask-answer" data-answer-awaited aria-busy="true"><span class="eyebrow">Claude's answer</span><div>${skeletonText(ask.id, 3)}</div><div class="row small muted">Waiting for an answer: ask Claude Code to answer your questions.${withdraw}</div></div>`;
+}
 function askListHtml(target) {
   return Asking.threadOf(target, Asks.all(), answersGiven()).map(({ ask, answer }) => `<div class="ask-item" data-ask-id="${esc(ask.id)}">
     <div><span class="eyebrow">Question for Claude</span><p class="ask-text" data-ask-question>${esc(ask.question)}</p></div>
-    ${answer ? answerHtml(ask, answer) : `<div class="row small muted">Waiting for an answer: ask Claude Code to answer your questions.${ask.held && Asks.canAsk ? ' <button type="button" class="ask-action" data-ask-withdraw>Withdraw</button>' : ''}</div>`}
+    ${answer ? answerHtml(ask, answer) : answerAwaited(ask)}
   </div>`).join('');
 }
 function askHtml(target, label, where) {
@@ -1558,6 +1570,9 @@ const skeletonText = (seed, count) => Skeletons.textLines(seed, count).map(width
 const skeletonCode = (seed, count) => Skeletons.codeLines(seed, count).map(({ indent, width }) => skeleton('skeleton-line', `margin-left:${indent * 4}%;width:${width}%`)).join('');
 const codeSkeleton = (seed, count) => `<div class="code-stand-in">${skeletonCode(seed, count)}</div>`;
 const BEING_WRITTEN = '<span class="visually-hidden"> (being written)</span>';
+const awaitedChapterLink = (chapter, label = chapter.title) => `<span aria-busy="true">${skeleton('skeleton-mark')}<a href="#tour-${esc(chapter.id)}" data-being-written>${esc(label)}</a>${BEING_WRITTEN}</span>`;
+const stillArriving = () => PENDING.length ? `<span aria-busy="true">${skeleton('skeleton-cell')}<span class="visually-hidden">, more being written</span></span>` : '';
+const arrivedOf = (done, n) => PENDING.length && !n ? stillArriving() : `${done} / ${n}${stillArriving()}`;
 const FEWEST_CODE_LINES_STOOD_IN = 3, MOST_CODE_LINES_STOOD_IN = 8;
 function codeStandIn(seed, lines) {
   const count = Math.max(FEWEST_CODE_LINES_STOOD_IN, Math.min(MOST_CODE_LINES_STOOD_IN, lines || MOST_CODE_LINES_STOOD_IN));
@@ -1946,7 +1961,7 @@ function renderRail() {
   const groups = {};
   routes().forEach(r => (groups[r[2]] = groups[r[2]] || []).push(r));
   const t = totals();
-  const counts = { findings: `${t.findings.done}/${t.findings.n}`, ledger: `${t.ledger.done}/${t.ledger.n}`, files: `${t.files.done}/${t.files.n}`, tour: `${t.chapters.done}/${t.chapters.n}`, decisions: `${t.design.done}/${t.design.n}`, invariants: `${t.inv.done}/${t.inv.n}`, commits: `${t.commits.done}/${t.commits.n}` };
+  const counts = { findings: `${t.findings.done}/${t.findings.n}`, ledger: `${t.ledger.done}/${t.ledger.n}`, files: `${t.files.done}/${t.files.n}`, tour: t.chapters.n ? `${t.chapters.done}/${t.chapters.n}` : '', decisions: `${t.design.done}/${t.design.n}`, invariants: `${t.inv.done}/${t.inv.n}`, commits: `${t.commits.done}/${t.commits.n}` };
   let html = `<div class="rail-path">${esc(C.pr.branch || '')}<br>${esc((C.pr.head || '').slice(0, 8))} ← ${esc((C.pr.base || '').slice(0, 8))}</div>`;
   for (const [g, rs] of Object.entries(groups)) {
     html += `<div class="rail-group"><div class="rail-head">${g}</div>`;
@@ -2377,9 +2392,9 @@ after.design = () => { if (D) fillPendingSlices(); };
 /* ---------- Views ---------- */
 function whereYouAreRows(t = totals()) {
   return `${t.design.n ? `<tr><td>Design decisions assessed</td><td class="tnum">${t.design.done} / ${t.design.n}</td></tr>` : ''}
-        <tr><td>Chapters signed off</td><td class="tnum">${t.chapters.done} / ${t.chapters.n}</td></tr>
-        <tr><td>Passages read</td><td class="tnum">${t.passages.done} / ${t.passages.n}</td></tr>
-        <tr><td>Invariants checked</td><td class="tnum">${t.inv.done} / ${t.inv.n}</td></tr>
+        <tr><td>Chapters signed off</td><td class="tnum">${arrivedOf(t.chapters.done, t.chapters.n)}</td></tr>
+        <tr><td>Passages read</td><td class="tnum">${arrivedOf(t.passages.done, t.passages.n)}</td></tr>
+        <tr><td>Invariants checked</td><td class="tnum">${arrivedOf(t.inv.done, t.inv.n)}</td></tr>
         <tr><td>Findings triaged</td><td class="tnum">${t.findings.done} / ${t.findings.n}</td></tr>
         ${t.ledger.n ? `<tr><td>${esc((C.ledgerMeta || {}).title || 'Ledger')} rows checked</td><td class="tnum">${t.ledger.done} / ${t.ledger.n}</td></tr>` : ''}
         <tr><td>Files reviewed</td><td class="tnum">${t.files.done} / ${t.files.n}</td></tr>`;
@@ -2472,7 +2487,7 @@ function linkToTarget(target, label) {
   if (kind === 'inv') return peekLink('invariant', id, esc(label));
   if (kind === 'finding') return findingLink(id, label);
   if (kind === 'chapter' && CH[id]) return `<a href="#tour-${esc(id)}">${markSlot(target)}${esc(label)}</a>`;
-  if (kind === 'chapter' && PENDING_CHAPTER[id]) return `<span aria-busy="true">${skeleton('skeleton-mark')}<a href="#tour-${esc(id)}" data-being-written>${esc(label)}</a>${BEING_WRITTEN}</span>`;
+  if (kind === 'chapter' && PENDING_CHAPTER[id]) return awaitedChapterLink(PENDING_CHAPTER[id], label);
   if (kind === 'ledger') return ledgerLink(id, esc(label));
   if (kind === 'file') return `<a href="#files" data-open="${esc(id)}">${esc(label)}</a>`;
   return esc(label);
@@ -2629,7 +2644,7 @@ function vMap() {
       <div class="tm-wrap" id="tm"></div>
     </section>
     <section class="section"><h2>As a table</h2><div class="table-wrap"><table class="data small"><thead><tr><th>Risk</th><th>File</th><th>Added</th><th>Removed</th><th>Read</th><th>Chapter</th><th>What changed</th></tr></thead><tbody>
-      ${[...C.files].sort((a, b) => RISKS.findIndex(r => r[0] === riskOf(a)) - RISKS.findIndex(r => r[0] === riskOf(b)) || (b.add + b.del) - (a.add + a.del)).map(f => `<tr><td><span class="chip c-${riskOf(f) === 'skim' ? 'suggestion' : riskOf(f)}">${riskOf(f)}</span></td><td>${locBtn(f.path)}</td><td class="tnum">+${fmt(f.add)}</td><td class="tnum">−${fmt(f.del)}</td><td class="tnum" data-read-of="${esc(f.path)}">${readText(f.path)}</td><td>${CH[f.chapter] ? `<a href="#tour-${f.chapter}">${esc(CH[f.chapter].title)}</a>` : '<span class="muted">context</span>'}</td><td>${md(f.summary, true)}</td></tr>`).join('')}
+      ${[...C.files].sort((a, b) => RISKS.findIndex(r => r[0] === riskOf(a)) - RISKS.findIndex(r => r[0] === riskOf(b)) || (b.add + b.del) - (a.add + a.del)).map(f => `<tr><td><span class="chip c-${riskOf(f) === 'skim' ? 'suggestion' : riskOf(f)}">${riskOf(f)}</span></td><td>${locBtn(f.path)}</td><td class="tnum">+${fmt(f.add)}</td><td class="tnum">−${fmt(f.del)}</td><td class="tnum" data-read-of="${esc(f.path)}">${readText(f.path)}</td><td>${CH[f.chapter] ? `<a href="#tour-${f.chapter}">${esc(CH[f.chapter].title)}</a>` : PENDING_CHAPTER[f.chapter] ? awaitedChapterLink(PENDING_CHAPTER[f.chapter]) : '<span class="muted">context</span>'}</td><td>${md(f.summary, true)}</td></tr>`).join('')}
     </tbody></table></div></section>`;
 }
 after.map = () => {
@@ -2686,7 +2701,7 @@ document.addEventListener('pointermove', e => {
   if (!t) { tip.hidden = true; return; }
   const f = FILE[t.dataset.tip];
   if (!f) { tip.hidden = true; return; }
-  tip.innerHTML = `<div class="mono small" style="font-weight:600;overflow-wrap:anywhere">${esc(f.path)}</div><div class="row small"><span class="chip c-${riskOf(f) === 'skim' ? 'suggestion' : riskOf(f)}">${riskOf(f)}</span><span class="tnum">+${fmt(f.add)} −${fmt(f.del)}</span>${f.layer === 'prod' && f.testLines ? `<span class="muted tnum">${fmt(f.prodLines)} prod · ${fmt(f.testLines)} inline tests</span>` : ''}</div><div class="small">${md(f.summary, true)}</div><div class="small">Read: ${readText(f.path)}</div>${CH[f.chapter] ? `<div class="small muted">Chapter: ${esc(CH[f.chapter].title)}</div>` : ''}`;
+  tip.innerHTML = `<div class="mono small" style="font-weight:600;overflow-wrap:anywhere">${esc(f.path)}</div><div class="row small"><span class="chip c-${riskOf(f) === 'skim' ? 'suggestion' : riskOf(f)}">${riskOf(f)}</span><span class="tnum">+${fmt(f.add)} −${fmt(f.del)}</span>${f.layer === 'prod' && f.testLines ? `<span class="muted tnum">${fmt(f.prodLines)} prod · ${fmt(f.testLines)} inline tests</span>` : ''}</div><div class="small">${md(f.summary, true)}</div><div class="small">Read: ${readText(f.path)}</div>${CH[f.chapter] ? `<div class="small muted">Chapter: ${esc(CH[f.chapter].title)}</div>` : PENDING_CHAPTER[f.chapter] ? `<div class="small muted" aria-busy="true">Chapter: ${skeleton('skeleton-mark')}${esc(PENDING_CHAPTER[f.chapter].title)}${BEING_WRITTEN}</div>` : ''}`;
   tip.hidden = false;
   const x = Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth - 12), y = Math.min(e.clientY + 14, window.innerHeight - tip.offsetHeight - 12);
   tip.style.left = x + 'px'; tip.style.top = y + 'px';
@@ -2704,7 +2719,7 @@ function weightTally(ch) {
 }
 function stillBeingWritten() {
   if (!PENDING.length) return '';
-  return ` ${plural(PENDING.length, 'more chapter')} ${PENDING.length === 1 ? 'is' : 'are'} being written.`;
+  return ` ${plural(PENDING.length, C.chapters.length ? 'more chapter' : 'chapter')} ${PENDING.length === 1 ? 'is' : 'are'} being written.`;
 }
 function pendingChapterCard(c) {
   return `<a class="chapter-card pending" href="#tour-${esc(c.id)}" aria-busy="true"><span class="ch-num">${skeleton('skeleton-ch-num')}</span><div class="stack" style="gap:4px"><h3>${esc(c.title)}</h3>${c.oneLiner ? `<div class="small muted">${md(c.oneLiner, true)}</div>` : ''}</div>
@@ -2720,7 +2735,8 @@ const PASSAGES_STOOD_IN = 3;
 function chapterStandIn(chapter) {
   const passage = k => `<div class="passage-stand-in">
       <div>${skeleton('skeleton-heading')}${skeletonText(`${chapter.id}-${k}`, 3 + (k % 2))}</div>${codeSkeleton(`${chapter.id}-${k}`, 7 - k)}</div>`;
-  return `<section class="chapter-stand-in" aria-busy="true" aria-label="Being written: ${esc(chapter.title)}">${Array.from({ length: PASSAGES_STOOD_IN }, (_, k) => passage(k)).join('')}</section>`;
+  const figure = `<div class="figure-stand-in">${skeleton('skeleton-heading')}${skeleton('skeleton-figure')}</div>`;
+  return `<section class="chapter-stand-in" aria-busy="true" aria-label="Being written: ${esc(chapter.title)}">${figure}${Array.from({ length: PASSAGES_STOOD_IN }, (_, k) => passage(k)).join('')}</section>`;
 }
 function pendingChapterHtml(chapter) {
   const awaiting = decisionsAwaiting(chapter).map(({ item }) => `<li class="row small">${peekLink('decision', item.id, md(item.decision, true), ' class="item-title"')}</li>`).join('');
@@ -2733,7 +2749,7 @@ function vTour() {
   if (currentSub && CH[currentSub]) return vChapter(CH[currentSub]);
   if (currentSub && PENDING_CHAPTER[currentSub]) return pendingChapterHtml(PENDING_CHAPTER[currentSub]);
   return `<div class="view-head"><div class="eyebrow">Guided tour</div><h1>The change in reading order</h1>
-    <p class="lede">${C.tourMeta && C.tourMeta.lede ? md(C.tourMeta.lede, true) + ' ' : ''}${C.chapters.length} chapters and ${C.chapters.reduce((n, c) => n + (c.passages || []).length, 0)} passages, ordered so each builds on the last. Every passage puts the explanation beside the code. Each chapter ends with the question you need to answer to sign it off.${stillBeingWritten()}</p></div>
+    <p class="lede">${C.tourMeta && C.tourMeta.lede ? md(C.tourMeta.lede, true) + ' ' : ''}${C.chapters.length ? `${C.chapters.length} chapters and ${C.chapters.reduce((n, c) => n + (c.passages || []).length, 0)} passages, ordered so each builds on the last. ` : ''}Every passage puts the explanation beside the code. Each chapter ends with the question you need to answer to sign it off.${stillBeingWritten()}</p></div>
     <div class="chapter-list">${C.chapters.map((c, i) => {
       const s = Store.get('chapter:' + c.id).status;
       return `<a class="chapter-card" href="#tour-${c.id}"><span class="ch-num">${i + 1}</span><div class="stack" style="gap:4px"><h3>${esc(c.title)}</h3><div class="small muted">${md(c.oneLiner, true)}</div></div>
@@ -3084,6 +3100,7 @@ function mergedVerdict(conflict) {
   const said = triage ? `was triaged <i>${esc(triage)}</i>` : 'was noted';
   return `<div class="small" data-merged-verdict="${esc(id)}"><code>${esc(id)}</code> ${said} before it was merged here${conflict.note ? `: ${esc(conflict.note)}` : '.'}</div>`;
 }
+const checkAwaited = chapter => `<div class="verdict-box" aria-busy="true"><div class="row"><span class="eyebrow">Code-reading pass</span>${skeleton('skeleton-chip')}</div><div class="row small" data-awaits-check="${esc(chapter.id)}"><span class="muted">Re-checked in</span> ${awaitedChapterLink(chapter)}</div></div>`;
 const findingMeta = f => ({ label: `${f.id} (${f.severity}) ${f.summary}`, where: f.file ? `${f.file}:${f.start}` : null });
 function findingRow(f, fc) {
   if (!f) return '';
@@ -3100,6 +3117,7 @@ function findingRow(f, fc) {
     ${(f.duplicates || []).length ? `<div class="small"><span class="muted">Also raised as</span> ${f.duplicates.map(alsoRaisedAs).join('; ')}</div>` : ''}
     ${(f.duplicates || []).length ? mergedFindingConflicts().filter(conflict => conflict.to === FINDING_TARGET + f.id).map(mergedVerdict).join('') : ''}
     ${ar ? `<div class="small"><span class="chip c-info">accepted risk</span> The plan accepts this by name: <b>${esc(ar.title)}</b>.</div>` : ''}
+    ${!fc && DeckRelease.awaitingCheck(C, f) ? checkAwaited(DeckRelease.awaitingCheck(C, f)) : ''}
     ${fc ? `<div class="verdict-box"><div class="row"><span class="eyebrow">Code-reading pass</span><span class="chip c-${esc(fc.verdict)}">${esc(fc.verdict)}</span>${fc.triage ? `<span class="small muted">recommends</span><span class="chip c-${esc(fc.triage)}">${esc(KINDS.finding.opts.find(o => o[0] === fc.triage)?.[1] || fc.triage)}</span>` : ''}${ch && currentSub !== ch ? `<span class="spacer"></span><a class="small" href="#tour-${ch}">${esc(CH[ch].title)}</a>` : ''}</div><div class="md small">${md(fc.note)}</div></div>` : ''}
     ${f.body ? `<details><summary>The original comment</summary><div class="md small">${md(f.body)}</div></details>` : ''}
     ${f.file && f.start ? `<details><summary>Show the code</summary>${codeSlice(f.file, f.start, f.end || f.start, 'new', { pad: 6 })}</details>` : ''}
@@ -3701,7 +3719,7 @@ function filePane(path) {
   if (!f) return '';
   return `<div class="panel stack"><div class="row"><span class="mono" style="font-weight:600;overflow-wrap:anywhere;min-width:0">${esc(path)}</span><span class="chip c-${riskOf(f) === 'skim' ? 'suggestion' : riskOf(f)}">${riskOf(f)}</span><span class="tnum small">+${fmt(f.add)} −${fmt(f.del)}</span>${f.status === 'added' ? '<span class="chip plain c-info">new file</span>' : ''}${f.renamedFrom ? `<span class="chip plain c-info">renamed from <span class="mono">${esc(short(f.renamedFrom))}</span></span>` : ''}</div>
     <div class="md">${md(f.summary)}</div>
-    <div class="row small">${CH[f.chapter] ? `<span class="muted">Chapter</span> <a href="#tour-${f.chapter}">${esc(CH[f.chapter].title)}</a>` : ''}${ghAnchor(path)}</div>
+    <div class="row small">${CH[f.chapter] ? `<span class="muted">Chapter</span> <a href="#tour-${f.chapter}">${esc(CH[f.chapter].title)}</a>` : PENDING_CHAPTER[f.chapter] ? `<span class="muted">Chapter</span> ${awaitedChapterLink(PENDING_CHAPTER[f.chapter])}` : ''}${ghAnchor(path)}</div>
     ${commitsTouching(path)}
     <div class="row small"><span data-coverage-summary="${esc(path)}"></span><button type="button" class="loc act" data-next-unread title="Jump to the next line still to read (n)">Next unread</button><kbd>n</kbd><span class="read-key"><span><i class="k-unread"></i>still to read</span><span><i class="k-read"></i>read</span></span></div>
     ${ctl('file:' + path, 'file', { label: `File ${path}`, where: path })}</div>
@@ -4065,7 +4083,7 @@ function commitPane(sha) {
     ${c.merge ? '' : `<div class="row small"><span data-commit-summary="${esc(sha)}"></span><button type="button" class="loc act" data-next-unread title="Jump to the next line still to read (n)">Next unread</button><kbd>n</kbd><span class="read-key"><span><i class="k-unread"></i>still to read</span><span><i class="k-read"></i>read</span><span><i class="k-superseded"></i>superseded, not counted</span></span></div>
     ${ctl('commit:' + sha, 'commit', { label: `Commit ${shortSha(sha)}: ${c.subject}`, where: shortSha(sha) })}`}</div>`;
   if (c.merge) return head + `<div class="empty">A merge commit: it brings in changes from elsewhere, so it is not reviewed here.</div>`;
-  if (!d || !window.ReviewCoverage) return head + `<div class="loading">Loading the commit…</div>`;
+  if (!d || !window.ReviewCoverage) return head + `<div class="code-stand-in" data-commits-arriving aria-busy="true"><span class="visually-hidden">Loading the commit…</span>${skeletonCode(sha, MOST_CODE_LINES_STOOD_IN)}</div>`;
   const shown = mode === 'whole' ? d.files : d.files.filter(f => commitFilePath(f) === selectedCommitFile);
   return head + `<div class="commit-files" id="commit-code">${shown.map(f => commitFileBlock(d, f)).join('') || '<div class="empty">This commit changes no file content.</div>'}</div>`;
 }
@@ -4146,7 +4164,7 @@ async function loadCommits() {
     if (currentRoute === 'commits' || currentRoute === 'files') render();
     onStateChange();
   } catch (e) {
-    $$('#commit-pane .loading').forEach(el => { el.textContent = 'The commits could not be loaded. Reload to try again.'; });
+    $$('[data-commits-arriving]').forEach(el => { el.outerHTML = '<div class="muted small" style="padding:12px">The commits could not be loaded. Reload to try again.</div>'; });
   }
 }
 
@@ -5004,9 +5022,11 @@ async function boot() {
   try {
     C = window.__EXPLORE_CONTENT || await (await fetch('content.json')).json();
   } catch (e) {
+    $('#main').removeAttribute('aria-busy');
     $('#main').innerHTML = `<div class="empty">The content could not be loaded. Reload the page to try again.</div>`;
     return;
   }
+  $('#main').removeAttribute('aria-busy');
   index();
   Arrivals.take();
   GH = C.pr.repoUrl || '';

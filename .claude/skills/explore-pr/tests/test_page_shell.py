@@ -642,3 +642,17 @@ def test_the_decisions_catalogue_filters_by_standing_against_the_log():
     assert "['needs-you', 'drifted, unchecked or not in the log']" in (
         catalogue
     )
+
+
+def test_the_page_draws_the_shape_of_a_view_while_its_content_loads():
+    main = re.search(
+        r"<main id=\"main\"([^>]*)>(.*?)</main>", SHELL.read_text()
+    )
+    attributes, body = main.groups()
+    skeletons = re.findall(r"<span class=\"skeleton[^\"]*\"[^>]*>", body)
+
+    assert 'aria-busy="true"' in attributes
+    assert "Loading the pull request" in body
+    assert "loading" not in re.findall(r'class="([^"]*)"', body)
+    assert len(skeletons) >= 3
+    assert all('aria-hidden="true"' in skeleton for skeleton in skeletons)

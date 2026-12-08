@@ -64,14 +64,22 @@ Tests.
 
 ## Content still to arrive
 
-What a partial deck has not yet got, and code still loading, is drawn as a
-grey skeleton shaped like it: a chapter's number, counts and sign-off; its
-passages, each a heading, lines of text and a block of code; a decision's
-"Shown at"; a chapter in the Chapters gate. The skeleton pulses slowly, and
-holds still when the reader's system asks for reduced motion. It is hidden
-from screen readers, inside a region marked busy that still says what is
-being written or that the code is loading, and its links still open the
-chapter's placeholder. Content that has arrived is never drawn as one.
+What a partial deck has not yet got, and anything still loading, is drawn
+as a grey skeleton shaped like it: a chapter's number, counts and sign-off;
+its placeholder, a figure and then passages, each a heading, lines of text
+and a block of code; a decision's "Shown at"; a chapter in the Chapters gate,
+in prose, or as the chapter of a file in the Attention map and All files; a
+finding's re-check still to come from a chapter being written; a progress
+count that more chapters will raise; an answer to a question just asked; the
+code of a passage, an excerpt or a commit; and the page itself, as a heading,
+text and a figure, until its content loads. The Guided tour is in the rail
+from the first cut, when every chapter is still being written. The skeleton
+pulses slowly, and holds still when the reader's system asks for reduced
+motion. It is hidden from screen readers, inside a region marked busy that
+still says what is being written or loading, and its links still open the
+chapter's placeholder. Content that has arrived is never drawn as one, and
+nor is what is empty by design: no findings, nothing marked blocking, a
+verdict not yet given, filters that match nothing.
 
 ## Asking Claude
 
@@ -93,7 +101,7 @@ rebuilding them. Paths are relative to the skill directory.
 |---|---|
 | `assets/page.html` | The page shell: every core view including Design, the two figures the page draws itself (a comparison of two others, and raw SVG); every other figure is drawn by the diagram kit, the abstraction-collaboration diagram, review controls, highlighting, the treemap, the extension API |
 | `assets/review-coverage.js` | Which changed lines the reviewer's verdicts have read (a bulk passage's covered lines and a logged decision's entry among them), and which of them a verdict from an earlier head still covers, inlined into every build |
-| `assets/prose-references.js` | Turns a passage id or a chapter named in prose into a link to it, named by the passage's number and title (or its note) or the chapter's title, inlined into every build |
+| `assets/prose-references.js` | Turns a passage id or a chapter named in prose into a link to it, named by the passage's number and title (or its note) or the chapter's title, and one of a chapter still being written into a skeleton linking to its placeholder, inlined into every build |
 | `assets/item-addresses.js` | The address of a view and an item within it, `#<view>/<item id>`, and the item a retired address (a stop's, or a replaced decision's) now names, inlined into every build |
 | `assets/verdict-marks.js` | Every review control's verdicts, the target each linked item's verdict is recorded under, and the mark a link carries for it, inlined into every build |
 | `assets/passage-terms.js` | Which domain terms each essential passage shows, read from its code and its text, the first passage that shows each, and which terms an abstraction already names, inlined into every build |
@@ -108,7 +116,7 @@ rebuilding them. Paths are relative to the skill directory.
 | `assets/peek-placement.js` | Where a peeked card opens: below or above its link, else beside it, else over the page, so that only a card taller than the screen scrolls, inlined into every build |
 | `assets/saving.js` | The id each review record is stored under, shortened with a digest where the target is longer than the store allows; what the page does when the store refuses a write: ask again later, set that record aside, or stop writing; and the journal of changes the store has not taken, with which of them to send again after a reload, inlined into every build |
 | `assets/rechecks.js` | What the reviewer raised that a later pass should re-check, and what each re-check at the current head found, inlined into every build |
-| `assets/deck-release.js` | What of a partial deck is still being written: the pending chapters, whether a chapter is ready, every finding check from `finding-checks.json` and the chapters with the chapter it is listed in, and the pending chapter a decision's evidence awaits; what a visit has seen and what arrived since the last one; and whether a decision was revised since its verdict, inlined into every build |
+| `assets/deck-release.js` | What of a partial deck is still being written: the pending chapters, whether a chapter is ready, every finding check from `finding-checks.json` and the chapters with the chapter it is listed in, the pending chapter a decision's evidence awaits, and the one a file belongs to or an unchecked finding's re-check awaits; what a visit has seen and what arrived since the last one; and whether a decision was revised since its verdict, inlined into every build |
 | `assets/asking.js` | Questions for Claude: a question's id, the thread under a passage, decision or finding with each answer, the open questions and the kept answers still to fold, whether an answer's cited lines changed since it was given, the Markdown that carries them to Claude, and the length a question may run to, inlined into every build |
 | `assets/place-memory.js` | The reviewer's place in the deck, the view and scroll they left, kept for the tab so a reload or a republish returns to it, whether its host reopens the page at that address, at none, or at the view of an item it named, inlined into every build |
 | `assets/skeletons.js` | The shape of content still to arrive, drawn as a grey skeleton until it does: the widths of a paragraph's lines and the indents and widths of a code block's, the same each time the same content is drawn, inlined into every build |

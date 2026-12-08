@@ -1549,6 +1549,11 @@ const PENDING_PROBE = `(async () => {
   const expectSkeleton = (surface, chapter, element) => { if (!skeletoned(element)) unskeletoned.push(surface + ':' + chapter.id); };
   location.hash = 'overview'; await settle(700);
   noteFaults('overview');
+  const progressRow = label => [...document.querySelectorAll('#where-you-are tr')].find(tr => tr.cells[0].textContent === label);
+  const progressUnmarked = ['Chapters signed off', 'Passages read', 'Invariants checked'].filter(label => {
+    const cell = (progressRow(label) || { cells: [] }).cells[1];
+    return !(cell && cell.querySelector('[aria-busy="true"] .skeleton') && /being written/i.test(cell.textContent));
+  });
   const unrailed = pending.filter(chapter => !beingWritten(linkTo('#rail a.sub.pending', chapter))).map(chapter => chapter.id);
   const unnamedInOverview = pending.filter(chapter => !linkTo('#main [data-being-written] a', chapter)).map(chapter => chapter.id);
   pending.forEach(chapter => {
@@ -1558,7 +1563,11 @@ const PENDING_PROBE = `(async () => {
   });
   location.hash = 'tour'; await settle();
   noteFaults('tour');
-  const untoured = pending.filter(chapter => !beingWritten(linkTo('#main a.chapter-card.pending', chapter))).map(chapter => chapter.id);
+  const untoured = [
+    ...(window.ExplorePR.routes().includes('tour') ? [] : ['tour']),
+    ...(/\\b0 (chapters|passages)\\b/.test((document.querySelector('#main .lede') || {}).textContent || '') ? ['lede'] : []),
+    ...pending.filter(chapter => !beingWritten(linkTo('#main a.chapter-card.pending', chapter))).map(chapter => chapter.id),
+  ];
   pending.forEach(chapter => expectSkeleton('tour', chapter, linkTo('#main a.chapter-card.pending', chapter)));
   location.hash = 'readiness'; await settle();
   noteFaults('readiness');
@@ -1574,6 +1583,35 @@ const PENDING_PROBE = `(async () => {
     const heading = (document.querySelector('#main h1') || {}).textContent;
     if (!beingWritten(shown) || heading !== chapter.title || document.querySelectorAll('#main [data-pending-slice]').length) placeholderless.push(chapter.id);
     expectSkeleton('chapter', chapter, document.querySelector('#main [aria-busy="true"]'));
+    expectSkeleton('figure', chapter, document.querySelector('#main [aria-busy="true"] .figure-stand-in'));
+  }
+  const filesOfPending = (content.files || []).filter(file => window.DeckRelease.pendingChapterOf(content, file.path));
+  const unclaimedFiles = [];
+  if (filesOfPending.length) {
+    location.hash = 'map'; await settle(700);
+    noteFaults('map');
+    filesOfPending.forEach(file => {
+      const chapter = window.DeckRelease.pendingChapterOf(content, file.path);
+      const cell = document.querySelector('#main [data-read-of="' + CSS.escape(file.path) + '"]');
+      const claimed = cell && linkTo('#main tr a[data-being-written]', chapter) && cell.closest('tr').querySelector('[aria-busy="true"] .skeleton + a[href="#tour-' + CSS.escape(chapter.id) + '"]');
+      if (!claimed) unclaimedFiles.push('map:' + file.path);
+    });
+    const [file] = filesOfPending, chapter = window.DeckRelease.pendingChapterOf(content, file.path);
+    const opener = document.querySelector('#main [data-read-of="' + CSS.escape(file.path) + '"]').closest('tr').querySelector('[data-open]');
+    opener.click(); await settle(900);
+    noteFaults('files');
+    if (!document.querySelector('#main [aria-busy="true"] .skeleton + a[href="#tour-' + CSS.escape(chapter.id) + '"]')) unclaimedFiles.push('files:' + file.path);
+  }
+  const awaitingChecks = (content.findings || []).map(finding => [finding, window.DeckRelease.awaitingCheck(content, finding)]).filter(([, chapter]) => chapter);
+  const uncheckedUnsaid = [];
+  if (awaitingChecks.length) {
+    location.hash = 'findings'; await settle(900);
+    noteFaults('findings');
+    awaitingChecks.forEach(([finding, chapter]) => {
+      const said = document.querySelector('#f-' + CSS.escape(finding.id) + ' [data-awaits-check="' + CSS.escape(chapter.id) + '"]');
+      if (!(said && said.closest('[aria-busy="true"]') && said.querySelector('a[href="#tour-' + CSS.escape(chapter.id) + '"]'))) uncheckedUnsaid.push(finding.id);
+      expectSkeleton('finding', chapter, said && said.closest('[aria-busy="true"]'));
+    });
   }
   const evidence = window.PassageEvidence.index(content);
   const decisions = [...((content.design || {}).decisions || []), ...(content.chapters || []).flatMap(chapter => chapter.decisions || [])];
@@ -1587,7 +1625,7 @@ const PENDING_PROBE = `(async () => {
     expectSkeleton('decision', chapter, said && said.closest('[aria-busy="true"]'));
     return !(said && said.querySelector('a[href="#tour-' + CSS.escape(chapter.id) + '"]'));
   }).map(d => d.id);
-  return { pending: pending.map(chapter => chapter.id), unrailed, untoured, placeholderless, unnamedInOverview, awaiting: awaiting.map(d => d.id), unsaid, unskeletoned, ...faults };
+  return { pending: pending.map(chapter => chapter.id), unrailed, untoured, placeholderless, unnamedInOverview, progressUnmarked, unclaimedFiles, awaitingChecks: awaitingChecks.map(([finding]) => finding.id), uncheckedUnsaid, awaiting: awaiting.map(d => d.id), unsaid, unskeletoned, ...faults };
 })()`;
 
 const OVERVIEW_PROBE = `(async () => {
@@ -1709,6 +1747,9 @@ const ASK_PROBE = `(async () => {
     const dbWritten = (writes.asks || []).some(write => write.body.target === passage && write.body.question === question);
     const neverReviews = !writes.reviews;
     const shownAtOnce = questionsUnder(passage).includes(question);
+    const askedItem = [...((threadOf(passage) || document.createElement('div')).querySelectorAll('[data-ask-id]'))].find(item => item.querySelector('[data-ask-question]').textContent === question);
+    const awaitingAnswer = askedItem && askedItem.querySelector('[data-answer-awaited][aria-busy="true"]');
+    const answerStoodIn = !!awaitingAnswer && !!awaitingAnswer.querySelector('.skeleton[aria-hidden="true"]') && /waiting for an answer/i.test(awaitingAnswer.textContent);
     const answer = (api.content.answers || []).find(each => routeOf(each.target) && !each.folded);
     let keepSet = null;
     if (answer) {
@@ -1738,7 +1779,7 @@ const ASK_PROBE = `(async () => {
     const inRecords = copiedAsks.some(entry => entry.data && entry.data.target === passage && entry.data.question === markup);
     const inLocal = await cardsOfferAsk();
     return {
-      passage, asked, dbWritten, neverReviews, shownAtOnce, keepSet, storedLocally, shownAsText, inNotes, inRecords,
+      passage, asked, dbWritten, neverReviews, shownAtOnce, answerStoodIn, keepSet, storedLocally, shownAsText, inNotes, inRecords,
       decisionOffersAsk: [inDb.decision, inLocal.decision].includes(false) ? false : inDb.decision && inLocal.decision,
       findingOffersAsk: [inDb.finding, inLocal.finding].includes(false) ? false : inDb.finding && inLocal.finding,
     };
@@ -2766,10 +2807,25 @@ async function codeStandIns(cdp) {
     const said = standIns.filter(standIn => standIn.getAttribute('aria-busy') === 'true' && standIn.querySelector('.skeleton') && /loading code/i.test(standIn.textContent));
     return { standIns: standIns.length, said: said.length };
   })()`);
+  const hasCommits = await cdp.evaluate('window.ExplorePR.routes().includes("commits")');
+  let commitWaiting = null;
+  if (hasCommits) {
+    await cdp.evaluate(`location.hash = 'commits'`); await sleep(300);
+    commitWaiting = await cdp.evaluate(`(() => {
+      const standIn = document.querySelector('#main [data-commits-arriving]');
+      return !!standIn && standIn.getAttribute('aria-busy') === 'true' && !!standIn.querySelector('.skeleton[aria-hidden="true"]') && /loading the commit/i.test(standIn.textContent);
+    })()`);
+  }
   await sleep(CODE_ARRIVES_LATE_MS);
+  const leftInCommits = hasCommits ? await cdp.evaluate(`document.querySelectorAll('#main [data-commits-arriving], #main .skeleton, #main [aria-busy="true"]').length`) : 0;
+  await cdp.evaluate(`location.hash = 'tour-${chapter}'`); await sleep(500);
   const left = await cdp.evaluate(`document.querySelectorAll('#main [data-code-arriving], #main .skeleton, #main [aria-busy="true"]').length`);
   await cdp.send('Page.disable');
-  return { chapter, waiting, left, codeStoodIn: waiting.standIns > 0 && waiting.said === waiting.standIns, standInsGoWithTheCode: left === 0 };
+  return {
+    chapter, waiting, commitWaiting, left, leftInCommits,
+    codeStoodIn: waiting.standIns > 0 && waiting.said === waiting.standIns && commitWaiting !== false,
+    standInsGoWithTheCode: left === 0 && leftInCommits === 0,
+  };
 }
 
 const SKELETON_MOTION = `(() => {
@@ -3071,14 +3127,14 @@ async function main() {
   const pathTimesHold = pathTimes.everyPathTimed !== false && (!!pathTimes.skipped || !!pathTimes.shortened);
   const pendingShown = report.pending || {};
   const ask = report.ask || {};
-  const askHolds = !!ask.skipped || (['asked', 'dbWritten', 'neverReviews', 'shownAtOnce', 'storedLocally', 'shownAsText', 'inNotes', 'inRecords'].every(check => ask[check] === true)
+  const askHolds = !!ask.skipped || (['asked', 'dbWritten', 'neverReviews', 'shownAtOnce', 'answerStoodIn', 'storedLocally', 'shownAsText', 'inNotes', 'inRecords'].every(check => ask[check] === true)
     && ask.keepSet !== false && ask.decisionOffersAsk !== false && ask.findingOffersAsk !== false);
   const skeletonMotionShown = report.skeletonMotion || {};
   const skeletonMotionHolds = !!skeletonMotionShown.skipped || (skeletonMotionShown.pulsesSlowly === true && skeletonMotionShown.stillWhenMotionReduced === true);
   const codeStandInsShown = report.codeStandIns || {};
   const codeStandInsHold = !!codeStandInsShown.skipped || (codeStandInsShown.codeStoodIn === true && codeStandInsShown.standInsGoWithTheCode === true);
   const landedWithoutStandIns = !pendingShown.skipped || Object.values(report.routes).every(route => route.standIns === 0);
-  const pendingHolds = !!pendingShown.skipped || ['unrailed', 'untoured', 'placeholderless', 'unnamedInOverview', 'unsaid', 'unskeletoned', 'unlabelled', 'unhidden', 'strayed'].every(list => (pendingShown[list] || ['not checked']).length === 0);
+  const pendingHolds = !!pendingShown.skipped || ['unrailed', 'untoured', 'placeholderless', 'unnamedInOverview', 'progressUnmarked', 'unclaimedFiles', 'uncheckedUnsaid', 'unsaid', 'unskeletoned', 'unlabelled', 'unhidden', 'strayed'].every(list => (pendingShown[list] || ['not checked']).length === 0);
   const reload = report.reload || {};
   const placeHolds = !!(reload.place || {}).skipped || !!(reload.place && reload.place.returnsToPlace && reload.place.lostAddressRestored && reload.place.landsOnItem !== false);
   const arrivalsHold = !!(reload.arrivals || {}).skipped || !!(reload.arrivals && reload.arrivals.announcedOnce && reload.arrivals.overviewCountsBeforeReload);
