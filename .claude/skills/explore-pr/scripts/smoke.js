@@ -133,9 +133,12 @@
 // back to the scroll left, as a reload does when the code arrives late; with
 // tab storage refused it opens on the address without an error. A chapter
 // missing from what the last visit saw is announced once, with the Overview
-// still counting what was given before the reload, and a decision revised since its verdict says
-// so until the verdict is given again. A change a stalled store never took is
-// sent once, after a reload, to a store that accepts it.
+// still counting what was given before the reload, and a decision revised
+// since its verdict says so until the verdict is given again. A change a
+// stalled store never took is sent once, after a reload, to a store that
+// accepts it.
+// A hand-drawn figure scaled to its panel keeps its strokes at the width they
+// were drawn, so a small drawing is not blown up into heavy lines.
 // Following a passage's link to a line and going back marks the passage once,
 // with no edge drawn beside its notes' own, until the reader next clicks.
 // A question asked under a passage shows there at once and is written to the
@@ -2237,6 +2240,20 @@ const PINS_PROBE = `(async () => {
   return { opensTestsPart, listed, marked, unpinnedFlagged, headed, headings, runs: runs.length, invariant: invariant.id, verdictTravels, testsViewListsUnpinned };
 })()`;
 
+const HAND_DRAWN_FIGURE_PROBE = `(async () => {
+  const settle = () => new Promise(r => setTimeout(r, 700));
+  for (const view of ['overview', 'design']) {
+    location.hash = view; await settle();
+    const svg = document.querySelector('#main .fsvg svg');
+    if (!svg || !svg.viewBox.baseVal || !svg.viewBox.baseVal.width) continue;
+    const scale = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+    const shapes = [...svg.querySelectorAll('rect, path, line, polyline, polygon, circle, ellipse')].filter(shape => getComputedStyle(shape).stroke !== 'none');
+    if (!shapes.length) continue;
+    return { view, scale: Math.round(scale * 10) / 10, strokesKeepTheirWidth: shapes.every(shape => getComputedStyle(shape).vectorEffect === 'non-scaling-stroke') };
+  }
+  return { skipped: 'no hand-drawn figure with strokes' };
+})()`;
+
 const RETURN_MARK_PROBE = `(async () => {
   const settle = (ms = 900) => new Promise(r => setTimeout(r, ms));
   const api = window.ExplorePR.api;
@@ -2861,6 +2878,7 @@ async function main() {
     report.firstUses = await cdp.evaluate(FIRST_USES_PROBE);
     report.families = await cdp.evaluate(FAMILIES_PROBE);
     report.returnMark = await cdp.evaluate(RETURN_MARK_PROBE);
+    report.handDrawnFigure = await cdp.evaluate(HAND_DRAWN_FIGURE_PROBE);
     const seed = await cdp.evaluate(STOP_RECORD_SEED);
     if (seed.skipped) report.passages = seed;
     else {
@@ -3018,10 +3036,12 @@ async function main() {
   const firstUsesHold = !!firstUses.skipped || (['listed', 'onlyAtFirstUse'].every(check => firstUses[check] === true) && firstUses.strips > 0
     && ['explained', 'linksItsOwner', 'helperPeeks', 'routineShowsDeclaration', 'fixtureLinksItsPassage'].every(check => firstUses[check] !== false));
   const families = report.families || {};
+  const handDrawnFigure = report.handDrawnFigure || {};
+  const handDrawnFigureHolds = !!handDrawnFigure.skipped || handDrawnFigure.strokesKeepTheirWidth === true;
   const returnMark = report.returnMark || {};
   const returnMarkHolds = !!returnMark.skipped || ['leftForFile', 'markedOnReturn', 'noteDrawsNoEdge', 'markClears'].every(check => returnMark[check] === true);
   const familiesHold = !!families.skipped || ['fullWidth', 'summarised', 'everyCase', 'firstInFull', 'laterHeaded', 'differingShown', 'firstBeside', 'differencesMarked', 'valuesChecked', 'valueLights', 'valueDims', 'valueToggles', 'toggleOutlastsHover', 'toggleClears', 'goesToCase', 'foldExpands', 'wholeTest', 'foldedReadWithFirst', 'oneReadClaimsEveryCase', 'notedInFiles', 'markedInFiles'].every(check => families[check] === true) && families.oneValueAtATime !== false;
-  report.ok = familiesHold && returnMarkHolds && firstUsesHold && pinsHold && contextHolds && symbolsHold && askHolds && pendingHolds && reloadHolds && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = familiesHold && returnMarkHolds && handDrawnFigureHolds && firstUsesHold && pinsHold && contextHolds && symbolsHold && askHolds && pendingHolds && reloadHolds && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;

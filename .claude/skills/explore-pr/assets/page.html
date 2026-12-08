@@ -627,6 +627,7 @@ details[open] > summary { margin-bottom: 8px; }
 .fig-scroll svg { display: block; margin: 0 auto; height: auto; }
 .fig-scroll svg.dk { max-width: 100%; min-width: calc(var(--natural-width) * .6); }
 .fsvg svg { max-width: 100%; height: auto; color: var(--ink); }
+.fsvg svg :where(rect, path, line, polyline, polygon, circle, ellipse) { vector-effect: non-scaling-stroke; }
 .fig.wide { grid-column: 1 / -1; }
 .abs-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
 .abs { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px; display: grid; gap: 6px; align-content: start; min-width: 0; }
