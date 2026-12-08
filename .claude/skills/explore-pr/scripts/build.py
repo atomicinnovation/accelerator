@@ -90,6 +90,7 @@ TEST_FAMILIES_MODEL = ASSETS / "test-families.js"
 DECK_RELEASE_MODEL = ASSETS / "deck-release.js"
 PLACE_MEMORY_MODEL = ASSETS / "place-memory.js"
 ASKING_MODEL = ASSETS / "asking.js"
+SKELETONS_MODEL = ASSETS / "skeletons.js"
 TITLE_PLACEHOLDER = "__EXPLORE_PR_TITLE__"
 LIBRARIES = {
     "marked": (
@@ -5175,6 +5176,7 @@ def with_page_models(page: str, views: list[str]) -> str:
         DECK_RELEASE_MODEL,
         PLACE_MEMORY_MODEL,
         ASKING_MODEL,
+        SKELETONS_MODEL,
     )
     styles = f"<style>{(KIT / 'lib/diagram.css').read_text()}</style>"
     scripts = "".join(inline_script(model.read_text()) for model in models)

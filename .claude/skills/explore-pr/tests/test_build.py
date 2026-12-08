@@ -364,6 +364,7 @@ PAGE_MODEL_SUITES = (
     "deck-release",
     "place-memory",
     "asking",
+    "skeletons",
 )
 TESTS = Path(__file__).resolve().parent
 
@@ -412,6 +413,7 @@ def test_both_layouts_carry_the_page_models_the_reviewer_works_through(
             "TestPins",
             "DeckRelease",
             "PlaceMemory",
+            "Skeletons",
         ):
             assert html.index(model) < html.index("window.APP"), model
 
