@@ -2054,6 +2054,72 @@ into an answer, where a note leaves it as a reminder.
   chapter). One fixture smoke run under heavy machine load stopped on a
   120 s `Runtime.evaluate` deadline; the next three passed.
 
+### 2026-12-08: the place across claude.ai's version swap, observed live
+
+- **What the host does**, watched in Chrome on a republish: it asks the
+  old frame for a hot handoff (`__frame_hot_snapshotted`, `handoff:
+  "empty"`), boots the new version in a second frame held hidden
+  (`__frame_reveal_hold` until `__frame_reveal_ready`), swaps the two
+  frames' classes to reveal the new one, then removes the old one about
+  30 ms later. Session storage is shared between the two frames (the new
+  frame's `place-found` said `tabPlace: true, source: "tab"`).
+- **Root cause.** The old frame, already hidden and unloading, measured
+  its place again on `pagehide` and `visibilitychange`: no viewport, no
+  passage laid out, so it wrote `activity/place` as `{ anchor: null,
+  offset: 0, scrollY: 0 }`, and the tab's place from `window.scrollY`
+  too. Both reached storage before the new frame read them, so it
+  landed at the top. A scroll applied while a frame is held without a
+  viewport is also lost.
+- **Reproduced locally first.** `smoke.js` now serves the deck beside a
+  host page that does the same: two same-origin frames sharing session
+  storage and one owner store, the new one held by `visibility`,
+  `display` or zero size, the old one hidden, told it is hidden, then
+  removed, with the store answering the new frame after the teardown
+  (as observed) or while it is still held (an earlier run). The new
+  version's layout is shifted 240 px. Before the fix every case failed:
+  the `display` teardown wrote the unseen place, the zero-size one wrote
+  a wrong anchor (`fig-disk-f1`), and every case landed by the tab's
+  scroll, 240 px off its passage.
+- **The fix.**
+  - A place is measured only on screen (visible, with a viewport); the
+    store's only after a scroll or a move the reader made, never as the
+    page hides or unloads. The tab's place is measured after a scroll
+    and when a landing settles; `pagehide` writes the last one, if not
+    yet written, and measures nothing.
+  - Above the first anchor a place is kept as `anchor: "top"` with its
+    offset, so every place this page writes has an anchor;
+    `PlaceMemory.unseen` (no anchor, at the very top) is never resumed.
+  - Each store write reads the stored place first and is skipped unless
+    `PlaceMemory.supersedes` it (seen later, or the stored one unseen).
+  - A page held hidden returns to the store's place once it is on screen
+    (`whenOnScreen`: a `ResizeObserver` on the root, `resize`,
+    `visibilitychange`, then a frame), and the late-code hold only starts
+    timing out once on screen, so a tab place applied while hidden is
+    applied again on reveal.
+  - The store's anchored place now wins over a tab place from the same
+    reading (unless the tab's is more than five seconds newer), since a
+    new version's layout may differ. A landing that settles records the
+    tab's place without a new time, so it never outranks the store.
+  - `place-found` adds `hiddenAtBoot`, `storeSavedAt`, `rejected`
+    (`"unseen"`) and `restoreDeferred`.
+- **Hot handoff.** Not used: `describe_capabilities` (runtime contract
+  0.2.107) and the `pages` guide document no way for a page to hand
+  state to the next version; the `hot` field and `__frame_hot*` messages
+  are the host's internals. If it becomes public, the place could travel
+  that way instead of through storage.
+- **Hosted material:** `hosted-check-5/v1f/` (`retire` pending) and
+  `v2f/` (landed), with JSON byte-identical to `v1e`/`v2e`. Note that
+  publishing `v1f` over `v1e` still runs `v1e`'s teardown, so read
+  part-way into the tour on `v1f` before publishing `v2f`.
+- **Checked.** 915 pytest and 589 node tests, both ruff checks, `mise run
+  check` and the bare `mise run` exit 0, the latter leaving the working
+  copy clean. Smoke is `"ok": true` on the fixture deck, on it with
+  `retire` pending, and with every chapter pending (`versionSwap` skips:
+  no chapter); all seven swap cases pass. Moving the tab's capture from
+  `pagehide` to settled landings first broke `hostReopen.lateCodeReturns`
+  (a landing never scrolled was never kept) and, captured on
+  `hashchange` mid-landing, `passages.landsOnPassage`; both now pass.
+
 ---
 
 ## Testing Strategy
