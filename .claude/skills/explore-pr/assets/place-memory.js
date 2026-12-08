@@ -42,8 +42,8 @@
   const UNANCHORED = { anchor: null, offset: 0 };
 
   function anchoredAt(anchors, { scrollY, readingLine }) {
-    const above = anchors.filter(anchor => anchor.top <= readingLine);
-    const anchor = above[above.length - 1];
+    const anchor = anchors.filter(each => each.top <= readingLine)
+      .reduce((nearest, each) => (!nearest || each.top >= nearest.top ? each : nearest), null);
     return anchor ? { anchor: anchor.id, offset: scrollY - anchor.top } : UNANCHORED;
   }
 

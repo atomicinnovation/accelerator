@@ -164,3 +164,9 @@ test('a kept place in a view the page no longer routes, or with no address, is n
   assert.equal(PlaceMemory.resumed(null, { hash: '', savedHere: null, routes: ROUTES }), null);
   assert.equal(PlaceMemory.resumed({ hash: '#design', savedAt: 'not a time' }, { hash: '', savedHere: null, routes: ROUTES }), null);
 });
+
+test('a place is anchored on the nearest anchor above the reading line, wherever it sits among the others', () => {
+  const anchors = [{ id: 'passage-engine-p1', top: 300 }, { id: 'fig-engine-f1', top: 1900 }, { id: 'passage-engine-p2', top: 1200 }];
+
+  assert.deepEqual(PlaceMemory.anchoredAt(anchors, { scrollY: 2000, readingLine: 2060 }), { anchor: 'fig-engine-f1', offset: 100 });
+});

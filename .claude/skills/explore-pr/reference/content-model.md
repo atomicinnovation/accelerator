@@ -1304,6 +1304,19 @@ unsent changes, in the tab's session storage:
 - `…:place` holds the view and scroll they left. A reload returns to it, and
   a page that arrives with no address returns to the last view they had.
   One opened at an address lands there instead.
+- Hosted, for the owner, the place is also kept in the store, since the
+  tab's storage need not survive a host swapping in a new version: the
+  `activity` document `place`, `{ hash, anchor, offset, scrollY, head,
+  savedAt }`, written a second after the scroll stops, on a change of
+  view and when the page is hidden. `anchor` is the passage, decision or
+  figure at the top of the view, so a new version returns to it however
+  its layout moved. A page that arrives with no place in the tab, or one
+  kept more than five seconds earlier, and no other address takes it,
+  unless the reader has already moved.
+- `place-found`, beside it, records what the last load found: its
+  address, whether it had a history entry, whether tab and local storage
+  could be read and held a place and what was seen, whether the store
+  held a place, which place it took and where it landed.
 - `…:unsent`, hosted only, holds each change the store has not taken yet,
   set-aside ones included. After a reload each is sent again, once, unless
   the store already holds that target as late or later.
@@ -1338,7 +1351,8 @@ not marked.
 **Activity.** Hosted, the page records for its owner alone what is opened
 and for how long, in the `activity` collection: one document per visit
 (`<visit>`, then `<visit>-2` … as one fills), holding
-`{ visit, head, spans: [{ route, item, from, activeMs }] }`. Opened as a
+`{ visit, head, spans: [{ route, item, from, activeMs }] }`. Only documents
+with `spans` are visits; the profiler reads no other. Opened as a
 file, it keeps the same under `explore-pr:<repo>#<number>:activity`.
 
 - Only time while the page is visible and in use counts, and glances under

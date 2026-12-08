@@ -773,6 +773,7 @@ const Store = {
       }
       Activity.start(db, user);
       Asks.start(db, user);
+      KeptPlace.start(db, user);
       const timer = setTimeout(() => { this.reachable = false; renderBanner(); }, 10000);
       let replayed = false;
       db.collection('reviews').onSnapshot(snap => {
@@ -2004,6 +2005,7 @@ function render(landing = LANDING.top) {
   foldFilters();
   refreshControls();
   land(landing);
+  KeptPlace.soon();
 }
 const after = {};
 
@@ -2014,6 +2016,7 @@ const ScrollMemory = {
   entry: null,
   addressEntered: '',
   placeTimer: null,
+  tookTabPlace: false,
   entryHere() {
     let entry = history.state && history.state.entry;
     if (!entry) {
@@ -2028,7 +2031,9 @@ const ScrollMemory = {
     this.addressEntered = location.hash;
     if (this.positions.has(entry)) return this.positions.get(entry);
     const place = PlaceMemory.recall(tabStorage(), deckKey(), { hash: location.hash, entry, routes: routableViews() });
-    return place && place.scrollY !== null ? place.scrollY : undefined;
+    if (!place || place.scrollY === null) return undefined;
+    this.tookTabPlace = true;
+    return place.scrollY;
   },
   returnToPlace() {
     const entry = (history.state && history.state.entry) || null;
@@ -2038,22 +2043,34 @@ const ScrollMemory = {
     if (place.hash !== location.hash) {
       try { history.replaceState(history.state, '', place.hash); } catch (e) { return; }
     }
-    if (place.scrollY !== null) this.positions.set(this.entryHere(), place.scrollY);
+    if (place.scrollY === null) return;
+    this.positions.set(this.entryHere(), place.scrollY);
+    this.tookTabPlace = true;
   },
+  resume(place) {
+    if (place.hash !== location.hash) {
+      try { history.replaceState(history.state, '', place.hash); } catch (e) { return; }
+    }
+    this.positions.set(this.entryHere(), place);
+    render(LANDING.arrive);
+  },
+  scrollOf: saved => (typeof saved === 'number' ? saved : PlaceMemory.scrollFor(saved, pageTopOf)),
   remember() {
     if (!this.entry || stillLanding()) return;
     this.positions.set(this.entry, window.scrollY);
     this.placeTimer = this.placeTimer || setTimeout(() => this.keepPlace(), PLACE_KEPT_EVERY_MS);
+    KeptPlace.soon();
   },
   keepPlace() {
     clearTimeout(this.placeTimer);
     this.placeTimer = null;
-    if (this.entry && C && !stillLanding()) PlaceMemory.remember(tabStorage(), deckKey(), { hash: this.addressEntered, entry: this.entry, scrollY: window.scrollY });
+    if (this.entry && C && !stillLanding()) PlaceMemory.remember(tabStorage(), deckKey(), { hash: this.addressEntered, entry: this.entry, scrollY: window.scrollY, at: Date.now() });
   },
 };
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 window.addEventListener('scroll', () => ScrollMemory.remember(), { passive: true });
-window.addEventListener('pagehide', () => ScrollMemory.keepPlace());
+window.addEventListener('pagehide', () => { ScrollMemory.keepPlace(); KeptPlace.keep(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) KeptPlace.keep(); });
 
 const SETTLING_MS = 1500;
 const READER_INPUTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
@@ -2108,12 +2125,92 @@ function land(landing) {
   measureFilters();
   const saved = landing === LANDING.arrive ? ScrollMemory.enter() : undefined;
   if (pendingOpen) { landOnOpenedLine(); return; }
-  if (saved !== undefined) { holdScroll(() => window.scrollTo(0, saved)); return; }
+  if (saved !== undefined) { holdScroll(() => window.scrollTo(0, ScrollMemory.scrollOf(saved))); return; }
   if (landing !== LANDING.top && landOnItem(currentItem)) return;
   releaseScroll();
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', () => render(LANDING.arrive));
+
+const pageTopOf = id => {
+  const element = document.getElementById(id);
+  return element ? element.getBoundingClientRect().top + window.scrollY : null;
+};
+const PLACE_ANCHORS = ['passage-', 'design-', 'dec-', 'fig-', 'f-', 'l-', 'inv-', 'abs-', 'risk-']
+  .map(prefix => `#main [id^="${prefix}"]`).join(', ');
+const anchorsOnPage = () => $$(PLACE_ANCHORS)
+  .map(element => ({ id: element.id, rect: element.getBoundingClientRect() }))
+  .filter(({ rect }) => rect.height > 0)
+  .map(({ id, rect }) => ({ id, top: Math.round(rect.top + window.scrollY) }));
+const KEPT_PLACE = 'place', PLACE_FOUND = 'place-found';
+const PLACE_KEPT_AFTER_SCROLL_MS = 1000;
+const KeptPlace = {
+  db: null, timer: null, written: '', writing: Promise.resolve(), readerMoved: false, found: {},
+  noteArrival() {
+    const holding = (storage, key) => { try { return { held: storage().getItem(key) !== null }; } catch (e) { return null; } };
+    const tab = holding(() => window.sessionStorage, PlaceMemory.keyOf(deckKey()));
+    const local = holding(() => window.localStorage, Arrivals.seenKey());
+    this.found = {
+      address: location.hash,
+      historyEntry: !!(history.state && history.state.entry),
+      tabStorage: tab ? 'readable' : 'refused',
+      tabPlace: !!tab && tab.held,
+      localStorage: local ? 'readable' : 'refused',
+      seenKept: !!local && local.held,
+    };
+    READER_INPUTS.forEach(type => window.addEventListener(type, () => { this.readerMoved = true; }, { capture: true, passive: true, once: true }));
+    window.addEventListener('hashchange', () => { this.readerMoved = true; }, { once: true });
+  },
+  async start(db, user) {
+    let owner = false;
+    try { owner = (await user?.isOwner()) === true; } catch (e) { owner = false; }
+    if (!owner) return;
+    this.db = db;
+    let kept = null;
+    try {
+      const snapshot = await db.collection('activity').doc(KEPT_PLACE).get();
+      kept = snapshot && snapshot.exists ? snapshot.data() : null;
+      this.found.storePlace = kept ? 'found' : 'none';
+    } catch (e) { this.found.storePlace = 'unreadable'; }
+    const place = this.readerMoved ? null : PlaceMemory.resumed(kept, {
+      hash: location.hash, savedHere: PlaceMemory.lastSavedAt(tabStorage(), deckKey()), routes: routableViews(),
+    });
+    this.found.source = place ? 'store' : ScrollMemory.tookTabPlace ? 'tab' : 'none';
+    this.found.target = place ? { hash: place.hash, anchor: place.anchor || null, scrollY: place.scrollY ?? null } : null;
+    if (place) ScrollMemory.resume(place);
+    await codeDrawn;
+    setTimeout(() => this.recordFound(), SETTLING_MS + 200);
+  },
+  recordFound() {
+    const found = { ...this.found, landed: { hash: location.hash, scrollY: Math.round(window.scrollY) }, head: C.pr.head || '', at: new Date().toISOString() };
+    this.db.collection('activity').doc(PLACE_FOUND).set(found).catch(() => { /* a diagnostic only */ });
+  },
+  soon() {
+    if (!this.db) return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.keep(), PLACE_KEPT_AFTER_SCROLL_MS);
+  },
+  keep() {
+    clearTimeout(this.timer);
+    this.timer = null;
+    if (!this.db || !ScrollMemory.entry) return;
+    if (stillLanding()) { this.soon(); return; }
+    const scrollY = Math.round(window.scrollY);
+    const readingLine = scrollY + $('.topbar').offsetHeight;
+    const place = {
+      hash: ScrollMemory.addressEntered || '#' + currentRoute,
+      ...PlaceMemory.anchoredAt(anchorsOnPage(), { scrollY, readingLine }),
+      scrollY, head: C.pr.head || '',
+    };
+    const serialized = JSON.stringify(place);
+    if (serialized === this.written) return;
+    this.written = serialized;
+    const db = this.db;
+    this.writing = this.writing
+      .then(() => db.collection('activity').doc(KEPT_PLACE).set({ ...place, savedAt: new Date().toISOString() }))
+      .catch(() => { this.written = ''; });
+  },
+};
 document.addEventListener('click', e => {
   const a = e.target.closest('a[href^="#"]');
   if (!a || a.matches('[data-jump], [data-peek], [data-open]') || e.defaultPrevented) return;
@@ -5028,6 +5125,7 @@ async function boot() {
   }
   $('#main').removeAttribute('aria-busy');
   index();
+  KeptPlace.noteArrival();
   Arrivals.take();
   GH = C.pr.repoUrl || '';
   $('#pr-id').textContent = '#' + C.pr.number;

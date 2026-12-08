@@ -2747,10 +2747,10 @@ const CODE_ARRIVES_LATE = `(() => {
 const TAB_STORAGE_REFUSED = `Object.defineProperty(window, 'sessionStorage', { configurable: true, get() { throw new DOMException('The document is sandboxed', 'SecurityError'); } })`;
 
 let reopenings = 0;
-async function reopened(cdp, { byHost = false, before = null, settleMs = 1800 } = {}) {
+async function reopened(cdp, { byHost = false, before = null, settleMs = 1800, addressLost = false } = {}) {
   const shim = before && (await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: before })).result.identifier;
   if (byHost) {
-    const url = await cdp.evaluate(`location.href.replace(/[?#].*$/, '') + '?reopened=${++reopenings}' + location.hash`);
+    const url = await cdp.evaluate(`location.href.replace(/[?#].*$/, '') + '?reopened=${++reopenings}' + ${addressLost ? "''" : 'location.hash'}`);
     await cdp.send('Page.navigate', { url });
     await sleep(300);
     for (let i = 0; i < 50 && !(await cdp.evaluate('!!(window.ExplorePR && window.ExplorePR.routes().length)')); i++) await sleep(100);
@@ -2796,6 +2796,87 @@ async function tourPlaceAcrossHostReopens(cdp) {
     lateCodeReturns: same(leftBeforeLateCode, backAfterLateCode),
     refusedStorageOpensAddress: refused.hash === `#tour-${chapter}` && refusedErrors.length === 0,
   };
+}
+
+const OWNER_STORE_KEPT = 'explore-pr-smoke:owner-store';
+const OWNER_STORE = `(() => {
+  const backing = window.localStorage;
+  const held = () => JSON.parse(backing.getItem('${OWNER_STORE_KEPT}') || '{}');
+  window.__smokeOwnerStore = held;
+  const snapshotOf = (id, body) => ({ id, exists: !!body, data: () => body });
+  const docsIn = name => Object.entries(held()[name] || {}).map(([id, body]) => snapshotOf(id, body));
+  const collection = name => ({
+    onSnapshot(next) { setTimeout(() => next({ metadata: { fromCache: false }, docs: docsIn(name) }), 50); return () => {}; },
+    limit: () => ({ get: async () => ({ docs: docsIn(name) }) }),
+    get: async () => ({ docs: docsIn(name) }),
+    doc: id => ({
+      get: async () => snapshotOf(id, (held()[name] || {})[id]),
+      set: async body => {
+        const all = held();
+        all[name] = { ...(all[name] || {}), [id]: JSON.parse(JSON.stringify(body)) };
+        backing.setItem('${OWNER_STORE_KEPT}', JSON.stringify(all));
+      },
+    }),
+  });
+  const owner = { isOwner: async () => true, can: async () => true };
+  window.claude = { use: async name => (name === 'db' ? { collection } : name === 'user' ? owner : null) };
+})()`;
+const FRESH_ORIGIN = `(() => {
+  const empty = () => {
+    const held = new Map();
+    return {
+      getItem: key => (held.has(key) ? held.get(key) : null),
+      setItem: (key, value) => { held.set(key, String(value)); },
+      removeItem: key => { held.delete(key); },
+      clear: () => held.clear(),
+      key: at => [...held.keys()][at] ?? null,
+      get length() { return held.size; },
+    };
+  };
+  const session = empty(), local = empty();
+  Object.defineProperty(window, 'sessionStorage', { configurable: true, get: () => session });
+  Object.defineProperty(window, 'localStorage', { configurable: true, get: () => local });
+})()`;
+const LAYOUT_SHIFTED_PX = 240;
+const LAYOUT_SHIFTED = `document.addEventListener('DOMContentLoaded', () => {
+  const style = document.createElement('style');
+  style.textContent = '#main .view { padding-top: ${LAYOUT_SHIFTED_PX}px; }';
+  document.head.appendChild(style);
+})`;
+
+async function keptPlaceAcrossVersionSwap(cdp) {
+  const chapter = await cdp.evaluate('(window.ExplorePR.api.content.chapters[0] || {}).id || null');
+  if (!chapter) return { skipped: 'no chapter' };
+  const keptDocs = `(window.__smokeOwnerStore ? window.__smokeOwnerStore() : {}).activity || {}`;
+  const anchorTop = id => `(() => { const anchor = document.getElementById(${JSON.stringify(id)}); return anchor ? Math.round(anchor.getBoundingClientRect().top) : null; })()`;
+  await cdp.evaluate(`localStorage.removeItem('${OWNER_STORE_KEPT}')`);
+  await cdp.send('Page.enable');
+  const { identifier: store } = (await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: OWNER_STORE })).result;
+  try {
+    await reloaded(cdp, 800);
+    await cdp.evaluate(`location.hash = 'tour-${chapter}'`); await sleep(700);
+    await cdp.evaluate('window.scrollTo(0, Math.round((document.documentElement.scrollHeight - innerHeight) / 2))');
+    await sleep(2500);
+    const left = await cdp.evaluate(placeNow);
+    const kept = (await cdp.evaluate(keptDocs)).place || null;
+    const anchorLeftAt = kept && kept.anchor ? await cdp.evaluate(anchorTop(kept.anchor)) : null;
+    await reopened(cdp, { byHost: true, before: FRESH_ORIGIN + ';' + LAYOUT_SHIFTED, settleMs: 3500, addressLost: true });
+    const back = await cdp.evaluate(placeNow);
+    const anchorBackAt = kept && kept.anchor ? await cdp.evaluate(anchorTop(kept.anchor)) : null;
+    const found = (await cdp.evaluate(keptDocs))['place-found'] || null;
+    return {
+      chapter, left, back, kept, anchorLeftAt, anchorBackAt, found,
+      keptInStore: !!kept && kept.hash === left.hash && !!kept.anchor && !!kept.savedAt,
+      resumedFromStore: back.hash === left.hash && anchorLeftAt !== null && anchorBackAt !== null
+        && Math.abs(anchorBackAt - anchorLeftAt) <= 2 && Math.abs(back.scrollY - left.scrollY - LAYOUT_SHIFTED_PX) <= 2,
+      foundRecorded: !!found && found.source === 'store' && found.address === '' && found.tabPlace === false,
+    };
+  } finally {
+    await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: store });
+    await cdp.send('Page.disable');
+    await cdp.evaluate(`localStorage.removeItem('${OWNER_STORE_KEPT}')`);
+    await reloaded(cdp, 600);
+  }
 }
 
 async function codeStandIns(cdp) {
@@ -2935,6 +3016,7 @@ async function reloadProbe(cdp) {
   return {
     place: await placeAcrossReloads(cdp),
     hostReopen: await tourPlaceAcrossHostReopens(cdp),
+    keptPlace: await keptPlaceAcrossVersionSwap(cdp),
     arrivals: await arrivalsAcrossReloads(cdp),
     revision: await revisionSaid(cdp),
     unsent: await unsentAcrossReloads(cdp),
@@ -3143,7 +3225,9 @@ async function main() {
   const revisionHolds = !!(reload.revision || {}).skipped || !!(reload.revision && reload.revision.revisedSaid && reload.revision.regiven);
   const hostReopen = reload.hostReopen || {};
   const hostReopenHolds = !!hostReopen.skipped || ['hostReopenReturns', 'lateCodeReturns', 'refusedStorageOpensAddress'].every(check => hostReopen[check] === true) && hostReopen.itemAddressedAsItUnloads !== false;
-  const reloadHolds = placeHolds && hostReopenHolds && arrivalsHold && revisionHolds && !!(reload.unsent || {}).sentOnce;
+  const keptPlace = reload.keptPlace || {};
+  const keptPlaceHolds = !!keptPlace.skipped || ['keptInStore', 'resumedFromStore', 'foundRecorded'].every(check => keptPlace[check] === true);
+  const reloadHolds = placeHolds && hostReopenHolds && keptPlaceHolds && arrivalsHold && revisionHolds && !!(reload.unsent || {}).sentOnce;
   const overview = report.overview || {};
   const overviewHolds = !!overview.skipped || ['chaptersRecounted', 'findingsRecounted', 'signOffShown', 'takenBackRecounted'].every(check => overview[check] === true);
   const commitNavigator = report.commitNavigator || {};
