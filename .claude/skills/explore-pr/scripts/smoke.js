@@ -2119,6 +2119,7 @@ const CONTEXT_PROBE = `(async () => {
   const api = window.ExplorePR.api;
   const settle = (ms = 400) => new Promise(resolve => setTimeout(resolve, ms));
   if (!api.symbols || !api.symbols().files.length) return { skipped: 'no file the symbol index reads' };
+  if (!(api.content.chapters || []).some(chapter => (chapter.passages || []).length)) return { skipped: 'no passage arrived yet' };
   const sideKey = passage => (passage.side === 'old' ? 'o' : 'n');
   const shownLines = (frame, key) => new Set([...frame.querySelectorAll('tr[data-' + key + ']')].map(row => Number(row.dataset[key])).filter(Boolean));
   const blockOf = passage => window.SymbolIndex.enclosing(api.symbols(), passage.file, passage.side || 'new', passage.start, passage.end);
@@ -2534,6 +2535,7 @@ const SYMBOLS_PROBE = `(async () => {
   if (!api.symbols) return { linked: false };
   const symbols = api.symbols();
   if (!symbols.files.length) return { skipped: 'no file the symbol index reads' };
+  if (!(api.content.chapters || []).some(chapter => (chapter.passages || []).length)) return { skipped: 'no passage arrived yet' };
   const definitionOf = link => window.SymbolIndex.definitionsOf(symbols, link.dataset.peek.slice('symbol:'.length), window.SymbolIndex.useSite(symbols, link.dataset.from))[0];
   const usesOf = link => window.SymbolIndex.usesOf(symbols, api.diff, definitionOf(link)).total;
   let link = null, chapter = null;
