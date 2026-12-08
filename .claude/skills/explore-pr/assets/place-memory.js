@@ -39,31 +39,39 @@
     return place && Number.isFinite(place.savedAt) ? place.savedAt : null;
   }
 
-  const UNANCHORED = { anchor: null, offset: 0 };
+  const VIEW_TOP = 'top';
 
   function anchoredAt(anchors, { scrollY, readingLine }) {
     const anchor = anchors.filter(each => each.top <= readingLine)
       .reduce((nearest, each) => (!nearest || each.top >= nearest.top ? each : nearest), null);
-    return anchor ? { anchor: anchor.id, offset: scrollY - anchor.top } : UNANCHORED;
+    return anchor ? { anchor: anchor.id, offset: scrollY - anchor.top } : { anchor: VIEW_TOP, offset: scrollY };
   }
 
   function scrollFor(place, topOf) {
-    const top = place.anchor ? topOf(place.anchor) : null;
+    const top = place.anchor === VIEW_TOP ? 0 : place.anchor ? topOf(place.anchor) : null;
     return top === null || top === undefined ? place.scrollY : Math.max(0, top + place.offset);
+  }
+
+  const unseen = place => !place.anchor && !(place.scrollY > 0);
+
+  function supersedes(place, stored) {
+    const seenAt = Date.parse(place.savedAt);
+    if (!Number.isFinite(seenAt)) return false;
+    return !stored || unseen(stored) || !(Date.parse(stored.savedAt) >= seenAt);
   }
 
   const SAME_READING_MS = 5000;
 
   function resumed(kept, { hash, savedHere, routes }) {
-    if (!kept || !kept.hash || !routes.includes(viewOf(kept.hash))) return null;
+    if (!kept || unseen(kept) || !kept.hash || !routes.includes(viewOf(kept.hash))) return null;
     const keptAt = Date.parse(kept.savedAt);
     if (!Number.isFinite(keptAt)) return null;
-    if (savedHere !== null && savedHere !== undefined && keptAt - savedHere <= SAME_READING_MS) return null;
+    if (savedHere !== null && savedHere !== undefined && savedHere - keptAt > SAME_READING_MS) return null;
     if (hash && !reopenedAt(hash, kept)) return null;
     return kept;
   }
 
-  const PlaceMemory = { remember, recall, keyOf, lastSavedAt, anchoredAt, scrollFor, resumed };
+  const PlaceMemory = { remember, recall, keyOf, lastSavedAt, VIEW_TOP, anchoredAt, scrollFor, unseen, supersedes, resumed };
   if (typeof module === 'object' && module.exports) module.exports = PlaceMemory;
   else root.PlaceMemory = PlaceMemory;
 })(typeof window !== 'undefined' ? window : globalThis);

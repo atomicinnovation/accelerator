@@ -118,9 +118,37 @@ test('a place is anchored on the last passage that starts at or above the readin
   assert.deepEqual(PlaceMemory.anchoredAt(anchors, { scrollY: 2540, readingLine: 2600 }), { anchor: 'passage-engine-p3', offset: -60 });
 });
 
-test('a place above every passage is kept by its scroll alone', () => {
-  assert.deepEqual(PlaceMemory.anchoredAt([{ id: 'passage-engine-p1', top: 300 }], { scrollY: 100, readingLine: 160 }), { anchor: null, offset: 0 });
-  assert.deepEqual(PlaceMemory.anchoredAt([], { scrollY: 100, readingLine: 160 }), { anchor: null, offset: 0 });
+test('a place above every passage is kept from the top of its view', () => {
+  assert.deepEqual(PlaceMemory.anchoredAt([{ id: 'passage-engine-p1', top: 300 }], { scrollY: 100, readingLine: 160 }), { anchor: PlaceMemory.VIEW_TOP, offset: 100 });
+  assert.deepEqual(PlaceMemory.anchoredAt([], { scrollY: 0, readingLine: 60 }), { anchor: PlaceMemory.VIEW_TOP, offset: 0 });
+});
+
+test('a place kept from the top of its view is returned to by its distance from that top', () => {
+  assert.equal(PlaceMemory.scrollFor(keptPlace({ anchor: PlaceMemory.VIEW_TOP, offset: 100, scrollY: 100 }), () => 9999), 100);
+});
+
+test('a place with no anchor at the very top was measured where nothing could be seen', () => {
+  assert.equal(PlaceMemory.unseen(keptPlace({ anchor: null, offset: 0, scrollY: 0 })), true);
+  assert.equal(PlaceMemory.unseen(keptPlace({ anchor: undefined, scrollY: undefined })), true);
+  assert.equal(PlaceMemory.unseen(keptPlace({ anchor: null, scrollY: 2800 })), false);
+  assert.equal(PlaceMemory.unseen(keptPlace({ anchor: PlaceMemory.VIEW_TOP, offset: 0, scrollY: 0 })), false);
+  assert.equal(PlaceMemory.unseen(keptPlace()), false);
+});
+
+test('a place replaces the stored one only when it was seen later, or the stored one was never seen', () => {
+  const later = keptPlace({ savedAt: new Date(SAVED_AT + 1000).toISOString() });
+  const earlier = keptPlace({ savedAt: new Date(SAVED_AT - 1000).toISOString() });
+
+  assert.equal(PlaceMemory.supersedes(later, keptPlace()), true);
+  assert.equal(PlaceMemory.supersedes(earlier, keptPlace()), false);
+  assert.equal(PlaceMemory.supersedes(keptPlace(), keptPlace()), false);
+  assert.equal(PlaceMemory.supersedes(earlier, null), true);
+  assert.equal(PlaceMemory.supersedes(earlier, keptPlace({ anchor: null, offset: 0, scrollY: 0 })), true);
+  assert.equal(PlaceMemory.supersedes(keptPlace({ savedAt: 'not a time' }), null), false);
+});
+
+test('a kept place nobody could have seen is not resumed', () => {
+  assert.equal(PlaceMemory.resumed(keptPlace({ anchor: null, offset: 0, scrollY: 0 }), { hash: '#tour-engine', savedHere: null, routes: ROUTES }), null);
 });
 
 test('a place is returned to by its passage, wherever a new version lays that passage out', () => {
@@ -150,12 +178,16 @@ test('a page opened at another address does not resume the place the store kept'
   assert.equal(PlaceMemory.resumed(keptPlace(), { hash: '#design', savedHere: null, routes: ROUTES }), null);
 });
 
-test('the store\'s place gives way to one the tab kept during the same reading or later', () => {
+test('the store\'s place, anchored on its passage, is preferred to the tab\'s from the same reading', () => {
   const kept = keptPlace();
 
-  assert.equal(PlaceMemory.resumed(kept, { hash: '', savedHere: SAVED_AT + 1000, routes: ROUTES }), null);
-  assert.equal(PlaceMemory.resumed(kept, { hash: '', savedHere: SAVED_AT - 2000, routes: ROUTES }), null);
+  assert.deepEqual(PlaceMemory.resumed(kept, { hash: '', savedHere: SAVED_AT + 1000, routes: ROUTES }), kept);
+  assert.deepEqual(PlaceMemory.resumed(kept, { hash: '', savedHere: SAVED_AT - 2000, routes: ROUTES }), kept);
   assert.deepEqual(PlaceMemory.resumed(kept, { hash: '', savedHere: SAVED_AT - 60000, routes: ROUTES }), kept);
+});
+
+test('the store\'s place gives way to one the tab kept well after it', () => {
+  assert.equal(PlaceMemory.resumed(keptPlace(), { hash: '', savedHere: SAVED_AT + 60000, routes: ROUTES }), null);
 });
 
 test('a kept place in a view the page no longer routes, or with no address, is not resumed', () => {
