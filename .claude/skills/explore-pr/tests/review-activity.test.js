@@ -162,3 +162,12 @@ test('an ask span is never listed as opened but not marked', () => {
 
   assert.deepEqual(listed, [{ item: 'passage:c1-p1', activeMs: 60 }]);
 });
+
+test('only the visits among the activity documents are read as activity', () => {
+  const visit = { id: 'v1', data: { visit: 'v1', spans: [span('files', 'file:a.rs', 10)] } };
+  const keptVisit = { visit: 'v2', spans: [] };
+  const readerPlace = { id: 'place', data: { hash: '#tour-c', anchor: 'passage-c-p1', offset: 0, savedAt: 'ISO' } };
+  const placeFound = { id: 'place-found', data: { address: '', source: 'store' } };
+
+  assert.deepEqual(ReviewActivity.visitsOf([visit, readerPlace, keptVisit, placeFound, null]), [visit, keptVisit]);
+});

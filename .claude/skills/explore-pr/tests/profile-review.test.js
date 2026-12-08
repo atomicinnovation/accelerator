@@ -193,6 +193,25 @@ test('records copied from the page with their activity give the same profile as 
   assert.equal(together.stdout, apart.stdout);
 });
 
+const READER_PLACE = { id: 'place', data: { hash: '#tour-c1', anchor: 'passage-c1-p1', offset: 120, scrollY: 2400, savedAt: at(50), head: 'h'.repeat(40) } };
+const PLACE_FOUND = { id: 'place-found', data: { at: at(51), address: '', source: 'store', head: 'h'.repeat(40) } };
+
+test('the reader’s place kept beside the activity is not read as a visit', () => {
+  const [content, records, withPlace, without, placeOnly] = written({
+    'content.json': CONTENT, 'records.json': RECORDS,
+    'with-place.json': [...ACTIVITY_EXPORTED, READER_PLACE, PLACE_FOUND], 'without.json': ACTIVITY_EXPORTED,
+    'place-only.json': [READER_PLACE, PLACE_FOUND],
+  });
+
+  const kept = profiled(content, records, '--activity', withPlace, '--json');
+  const visitsAlone = profiled(content, records, '--activity', without, '--json');
+  const placeAlone = profiled(content, records, '--activity', placeOnly, '--json');
+
+  assert.equal(kept.status, 0, kept.stderr);
+  assert.equal(kept.stdout, visitsAlone.stdout);
+  assert.equal(JSON.parse(placeAlone.stdout).activity, undefined);
+});
+
 test('a profile without activity says nothing of it', () => {
   const run = profiled(...written({ 'content.json': CONTENT, 'records.json': { reviews: RECORDS, activity: [] } }), '--json');
 

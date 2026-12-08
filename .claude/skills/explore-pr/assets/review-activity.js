@@ -83,8 +83,11 @@
   const hasRoom = documentsHeld => documentsHeld < ACTIVITY_DOC_BUDGET;
   const afterRefusal = code => (TRY_LATER.has(code) ? 'try-later' : 'stop');
 
+  const bodyOf = held => (held && held.data) || held || {};
+  const visitsOf = documents => (documents || []).filter(held => held && Array.isArray(bodyOf(held).spans));
+
   function dwell(documents) {
-    const spans = (documents || []).flatMap(each => ((each && each.data) || each || {}).spans || []);
+    const spans = visitsOf(documents).flatMap(each => bodyOf(each).spans);
     const summed = key => spans.reduce((totals, span) => {
       const at = span[key];
       if (at !== null && at !== undefined) totals[at] = (totals[at] || 0) + span.activeMs;
@@ -121,7 +124,7 @@
   }
 
   const ReviewActivity = {
-    started, next, spansSoFar, whenToWrite, visitId, documentsFor, hasRoom, afterRefusal, dwell, openedNotMarked,
+    started, next, spansSoFar, whenToWrite, visitId, documentsFor, hasRoom, afterRefusal, visitsOf, dwell, openedNotMarked,
     IDLE_MS, MIN_SPAN_MS, WRITE_EVERY_MS, DOC_LIMIT_BYTES, ACTIVITY_DOC_BUDGET,
   };
   if (typeof module === 'object' && module.exports) module.exports = ReviewActivity;

@@ -395,7 +395,7 @@ function main(argv) {
     const copied = readRecords(files[1]);
     const asks = asksFile ? asksOf(readList(asksFile, 'questions')) : copied.asks;
     const answers = answersFile ? readList(answersFile, 'answers') : content.answers || [];
-    const activity = activityFile ? readList(activityFile, 'activity documents') : copied.activity;
+    const activity = ReviewActivity.visitsOf(activityFile ? readList(activityFile, 'activity documents') : copied.activity);
     const report = reportOf(content, copied.records, activity, asks ? { asks, answers } : null);
     process.stdout.write(asJson ? `${JSON.stringify(report, null, 2)}\n` : markdownOf(report));
     return 0;
