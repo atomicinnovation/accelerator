@@ -134,7 +134,8 @@ button { font: inherit; color: inherit; }
 .rail a .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail a .num { font-family: var(--f-mono); font-size: 11.5px; color: var(--ink-3); }
 .rail a.sub { padding-left: 22px; font-size: 13.5px; }
-.rail a.sub.pending .being-written { color: var(--ink-3); font-style: italic; }
+.rail a.sub.pending { color: var(--ink-3); }
+.rail a.sub.pending .num { width: 1ch; }
 .rail-path { font-family: var(--f-mono); font-size: 11px; color: var(--ink-3); padding: 0 10px 10px; overflow-wrap: anywhere; }
 main { min-width: 0; padding-block: 28px 80px; padding-left: max(16px, 3vw); padding-right: max(16px, env(safe-area-inset-right, 0px), 3vw); }
 .view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
@@ -287,7 +288,7 @@ kbd { border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4p
 .chapter-list { display: grid; gap: 10px; counter-reset: ch; }
 .chapter-card { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 14px; align-items: start; text-decoration: none; color: inherit; background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; }
 .chapter-card:hover { border-color: var(--accent); }
-.chapter-card.pending { border-style: dashed; background: none; }
+.chapter-card.pending h3 { color: var(--ink-2); }
 .ch-num { font-family: var(--f-display); font-weight: 700; font-size: 26px; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
 .chapter-card .meta { display: grid; gap: 4px; justify-items: end; text-align: right; }
 .reading { display: grid; gap: 32px; }
@@ -611,6 +612,27 @@ details[open] > summary { margin-bottom: 8px; }
 .tok { color: var(--ink-3); }
 .empty { padding: 28px; text-align: center; color: var(--ink-3); border: 1px dashed var(--rule); border-radius: 10px; }
 .loading { padding: 40px 0; color: var(--ink-3); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+.skeleton { display: block; background: color-mix(in srgb, var(--rule) 82%, var(--ink-3)); border-radius: 4px; }
+.skeleton-line { height: .6em; margin: .55em 0; }
+.skeleton-heading { height: 1em; width: 40%; margin: 0 0 .9em; border-radius: 5px; }
+.skeleton-ch-num { width: 22px; height: 26px; border-radius: 6px; }
+.skeleton-mark { display: inline-block; flex: none; width: 1em; height: 1em; border-radius: 50%; margin-right: .35em; vertical-align: calc(var(--cap-centre) - .5em); }
+.rail a .skeleton-mark { margin-right: 0; }
+.skeleton-meta { width: 180px; max-width: 100%; height: .75em; margin: .35em 0; }
+.skeleton-cell { display: inline-block; width: 2.2em; height: .75em; vertical-align: middle; }
+.skeleton-ref { display: inline-block; width: 16em; max-width: 60%; height: .75em; vertical-align: middle; }
+.skeleton-chip { display: inline-block; width: 5.5em; height: 1.4em; border-radius: 999px; vertical-align: middle; }
+.code-stand-in { padding: 10px 14px 12px; font-family: var(--f-mono); font-size: 12.5px; }
+.chapter-stand-in { display: grid; gap: 18px; }
+.passage-stand-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 16px; align-items: start; background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 16px; }
+.passage-stand-in .code-stand-in { background: var(--panel-2); border-radius: 8px; }
+.evidence-stand-in { display: grid; gap: 6px; }
+@keyframes skeleton-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton { animation: skeleton-pulse 1.8s ease-in-out infinite; }
+}
 .copy-area { width: 100%; min-height: 320px; font-family: var(--f-mono); font-size: 12.5px; padding: 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--panel); color: var(--ink); }
 .general-notes { font-family: var(--f-body); font-size: 15px; min-height: 160px; resize: vertical; }
 
@@ -661,6 +683,7 @@ details[open] > summary { margin-bottom: 8px; }
   .ba > div:nth-child(odd) { border-right: 0; }
   .chapter-card { grid-template-columns: 34px minmax(0, 1fr); }
   .chapter-card .meta { grid-column: 2; justify-items: start; text-align: left; }
+  .passage-stand-in { grid-template-columns: minmax(0, 1fr); }
   h1 { font-size: 1.5rem; }
 }
 .arrived { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
@@ -1530,10 +1553,20 @@ function rowHtml(r, focus, attrs = '', extra = '') {
   const moved = movedMarks(r);
   return `<tr class="${cls}${moved.cls}${focus ? ' focus' : ''}${extra}" data-n="${r.n || ''}" data-o="${r.o || ''}"${attrs}${moved.attrs}><td class="ln">${r.o || ''}</td><td class="ln">${r.n || ''}</td><td class="mk">${moved.marker || (r.t === 1 ? '+' : r.t === -1 ? '−' : '')}</td><td class="src">${r.html || ''}</td></tr>`;
 }
+const skeleton = (shape, style = '') => `<span class="skeleton ${shape}" aria-hidden="true"${style ? ` style="${style}"` : ''}></span>`;
+const skeletonText = (seed, count) => Skeletons.textLines(seed, count).map(width => skeleton('skeleton-line', `width:${width}%`)).join('');
+const skeletonCode = (seed, count) => Skeletons.codeLines(seed, count).map(({ indent, width }) => skeleton('skeleton-line', `margin-left:${indent * 4}%;width:${width}%`)).join('');
+const codeSkeleton = (seed, count) => `<div class="code-stand-in">${skeletonCode(seed, count)}</div>`;
+const BEING_WRITTEN = '<span class="visually-hidden"> (being written)</span>';
+const FEWEST_CODE_LINES_STOOD_IN = 3, MOST_CODE_LINES_STOOD_IN = 8;
+function codeStandIn(seed, lines) {
+  const count = Math.max(FEWEST_CODE_LINES_STOOD_IN, Math.min(MOST_CODE_LINES_STOOD_IN, lines || MOST_CODE_LINES_STOOD_IN));
+  return `<div class="code-stand-in" data-code-arriving aria-busy="true"><span class="visually-hidden">Loading code…</span>${skeletonCode(seed, count)}</div>`;
+}
 function codeSlice(path, start, end, side = 'new', opts = {}) {
   const head = `<div class="code-head"><span class="path">${esc(short(path))}</span><span class="muted">${side === 'old' ? 'base ' : ''}${start}${end && end !== start ? '–' + end : ''}</span>
     <button class="loc" data-open="${esc(path)}" data-line="${start}" data-side="${side}">in file</button>${ghAnchor(path, start, end, side)}</div>`;
-  if (!D) return `<div class="code" data-pending-slice="${esc(JSON.stringify([path, start, end, side, opts]))}">${head}<div class="loading" style="padding:14px">Loading code…</div></div>`;
+  if (!D) return `<div class="code" data-pending-slice="${esc(JSON.stringify([path, start, end, side, opts]))}">${head}${codeStandIn(`${path}:${start}`, (end || start) - start + 1)}</div>`;
   const rows = sliceRows(path, start - (opts.pad || 0), end + (opts.pad || 0), side);
   if (rows === null) return `<div class="code">${head}<div style="padding:12px 14px" class="muted small">This file is unchanged in the PR.</div></div>`;
   if (!rows.length) return `<div class="code">${head}<div style="padding:12px 14px" class="muted small">Lines ${start}–${end} are outside the diff context for this file.</div></div>`;
@@ -1924,7 +1957,7 @@ function renderRail() {
         html += `<a class="sub" href="#tour-${c.id}" ${currentRoute === 'tour' && currentSub === c.id ? 'aria-current="page"' : ''}><span class="num">${i + 1}</span><span class="lbl">${esc(c.title)}</span>${markSlot('chapter:' + c.id)}</a>`;
       });
       if (id === 'tour') PENDING.forEach(c => {
-        html += `<a class="sub pending" href="#tour-${esc(c.id)}" title="Being written: ${esc(c.title)}" ${currentRoute === 'tour' && currentSub === c.id ? 'aria-current="page"' : ''}><span class="num"></span><span class="lbl">${esc(c.title)} <span class="being-written">being written</span></span></a>`;
+        html += `<a class="sub pending" href="#tour-${esc(c.id)}" title="Being written: ${esc(c.title)}" aria-busy="true" ${currentRoute === 'tour' && currentSub === c.id ? 'aria-current="page"' : ''}><span class="num"></span><span class="lbl">${esc(c.title)}${BEING_WRITTEN}</span>${skeleton('skeleton-mark')}</a>`;
       });
     }
     html += `</div>`;
@@ -2270,7 +2303,7 @@ function repaintPassageStrips() {
 }
 function awaitedEvidence(item) {
   const chapter = DeckRelease.awaitingChapter(C, item, []);
-  return chapter ? `<div class="row small" data-awaits="${esc(chapter.id)}"><span class="muted">Its evidence arrives with chapter</span> <a href="#tour-${esc(chapter.id)}">${esc(chapter.title)}</a></div>` : '';
+  return chapter ? `<div class="evidence-stand-in" aria-busy="true"><div class="row small"><span class="muted">Shown at</span> ${skeleton('skeleton-ref')}</div><div class="row small" data-awaits="${esc(chapter.id)}"><span class="muted">Its evidence arrives with chapter</span> <a href="#tour-${esc(chapter.id)}">${esc(chapter.title)}</a></div></div>` : '';
 }
 function shownAt(item) {
   const passages = item.id ? EVIDENCE.shownAt(item.id) : [];
@@ -2375,6 +2408,7 @@ function vOverview() {
     const own = C.findings.filter(f => f.chapter === c.id && ['critical', 'major'].includes(f.severity)).length;
     return `<tr><td class="tnum">${i + 1}</td><td><a href="#tour-${c.id}">${esc(c.title)}</a><div class="small muted">${md(c.oneLiner, true)}</div></td><td class="tnum">${(c.passages || []).length}</td><td class="tnum">${fc.length}</td><td class="tnum">${own || ''}</td><td data-sign-off-of="${esc(c.id)}">${signOffChip(c.id)}</td></tr>`;
   }).join('');
+  const pendingRows = PENDING.map(c => `<tr class="pending" aria-busy="true"><td>${skeleton('skeleton-cell')}</td><td><a href="#tour-${esc(c.id)}">${esc(c.title)}</a>${BEING_WRITTEN}${c.oneLiner ? `<div class="small muted">${md(c.oneLiner, true)}</div>` : ''}</td>${`<td>${skeleton('skeleton-cell')}</td>`.repeat(3)}<td>${skeleton('skeleton-chip')}</td></tr>`).join('');
   const ar = (C.acceptedRisks || []);
   const arOverlap = ar.filter(a => a.findings.length);
   return `
@@ -2382,7 +2416,7 @@ function vOverview() {
     <div class="eyebrow">Pull request #${esc(pr.number)}${pr.author ? ' · ' + esc(pr.author) : ''}${pr.commits ? ' · ' + plural(pr.commits, 'commit') : ''} · ${plural(pr.files, 'file')} · <span class="tnum">+${fmt(pr.additions)} −${fmt(pr.deletions)}</span></div>
     <h1>${esc(pr.title)}</h1>
     <div class="lede md">${md(o.lede)}</div>
-    ${PENDING.length ? `<p class="small" data-being-written>Being written: ${PENDING.map(c => `<a href="#tour-${esc(c.id)}">${esc(c.title)}</a>`).join(', ')}. The design and its decisions are ready to judge.</p>` : ''}
+    ${PENDING.length ? `<p class="small muted" data-being-written>Being written: ${PENDING.map(c => `<a href="#tour-${esc(c.id)}">${esc(c.title)}</a>`).join(', ')}. The design and its decisions are ready to judge.</p>` : ''}
     <div class="row small">${pr.url ? `<a href="${esc(pr.url)}" target="_blank" rel="noopener">Open the pull request ↗</a><span class="muted">·</span>` : ''}<a href="#map">See where the risk is</a>${C.chapters.length ? `<span class="muted">·</span><a href="#tour-${C.chapters[0].id}">Start the tour</a>` : ''}</div>
   </div>
 
@@ -2408,7 +2442,7 @@ function vOverview() {
 
   ${(C.breaking || []).length ? `<section class="section"><h2>Breaking changes <span class="muted small" style="font-family:var(--f-body);font-weight:400">${C.breaking.length}</span></h2><div class="ba">${breaking}</div></section>` : ''}
 
-  ${C.chapters.length ? `<section class="section"><h2>Chapters</h2><div class="table-wrap"><table class="data"><thead><tr><th>#</th><th>Chapter</th><th>Passages</th><th>Findings checked</th><th>New major</th><th>Your sign-off</th></tr></thead><tbody>${chRows}</tbody></table></div></section>` : ''}
+  ${C.chapters.length || PENDING.length ? `<section class="section"><h2>Chapters</h2><div class="table-wrap"><table class="data"><thead><tr><th>#</th><th>Chapter</th><th>Passages</th><th>Findings checked</th><th>New major</th><th>Your sign-off</th></tr></thead><tbody>${chRows}${pendingRows}</tbody></table></div></section>` : ''}
 
   ${ar.length ? `<section class="section"><h2>Accepted risks</h2>
     <p class="lede small">The plan accepts ${ar.length} risks by name. ${arOverlap.reduce((s, a) => s + a.findings.length, 0)} ${esc(source())} findings re-raise ${arOverlap.length} of them; triaging those is a question of whether the acceptance still holds, not whether the code matches the plan.</p>
@@ -2438,7 +2472,7 @@ function linkToTarget(target, label) {
   if (kind === 'inv') return peekLink('invariant', id, esc(label));
   if (kind === 'finding') return findingLink(id, label);
   if (kind === 'chapter' && CH[id]) return `<a href="#tour-${esc(id)}">${markSlot(target)}${esc(label)}</a>`;
-  if (kind === 'chapter' && PENDING_CHAPTER[id]) return `<a href="#tour-${esc(id)}" data-being-written>${esc(label)}</a>`;
+  if (kind === 'chapter' && PENDING_CHAPTER[id]) return `<span aria-busy="true">${skeleton('skeleton-mark')}<a href="#tour-${esc(id)}" data-being-written>${esc(label)}</a>${BEING_WRITTEN}</span>`;
   if (kind === 'ledger') return ledgerLink(id, esc(label));
   if (kind === 'file') return `<a href="#files" data-open="${esc(id)}">${esc(label)}</a>`;
   return esc(label);
@@ -2673,8 +2707,8 @@ function stillBeingWritten() {
   return ` ${plural(PENDING.length, 'more chapter')} ${PENDING.length === 1 ? 'is' : 'are'} being written.`;
 }
 function pendingChapterCard(c) {
-  return `<a class="chapter-card pending" href="#tour-${esc(c.id)}"><span class="ch-num"></span><div class="stack" style="gap:4px"><h3>${esc(c.title)}</h3>${c.oneLiner ? `<div class="small muted">${md(c.oneLiner, true)}</div>` : ''}</div>
-      <div class="meta small"><span class="chip c-none being-written">being written</span></div></a>`;
+  return `<a class="chapter-card pending" href="#tour-${esc(c.id)}" aria-busy="true"><span class="ch-num">${skeleton('skeleton-ch-num')}</span><div class="stack" style="gap:4px"><h3>${esc(c.title)}</h3>${c.oneLiner ? `<div class="small muted">${md(c.oneLiner, true)}</div>` : ''}</div>
+      <div class="meta small">${skeleton('skeleton-meta')}<span class="muted">Being written</span></div></a>`;
 }
 function decisionsAwaiting(chapter) {
   return CATALOGUE.decisions.filter(({ item }) => {
@@ -2682,12 +2716,18 @@ function decisionsAwaiting(chapter) {
     return awaited && awaited.id === chapter.id;
   });
 }
+const PASSAGES_STOOD_IN = 3;
+function chapterStandIn(chapter) {
+  const passage = k => `<div class="passage-stand-in">
+      <div>${skeleton('skeleton-heading')}${skeletonText(`${chapter.id}-${k}`, 3 + (k % 2))}</div>${codeSkeleton(`${chapter.id}-${k}`, 7 - k)}</div>`;
+  return `<section class="chapter-stand-in" aria-busy="true" aria-label="Being written: ${esc(chapter.title)}">${Array.from({ length: PASSAGES_STOOD_IN }, (_, k) => passage(k)).join('')}</section>`;
+}
 function pendingChapterHtml(chapter) {
   const awaiting = decisionsAwaiting(chapter).map(({ item }) => `<li class="row small">${peekLink('decision', item.id, md(item.decision, true), ' class="item-title"')}</li>`).join('');
   const when = Store.mode === 'local' ? 'Reload when Claude says it is ready.' : 'This page updates when it is ready.';
-  return `<div class="view-head" data-pending-chapter="${esc(chapter.id)}"><div class="eyebrow">Chapter being written</div><h1>${esc(chapter.title)}</h1>${chapter.oneLiner ? `<p class="lede">${md(chapter.oneLiner, true)}</p>` : ''}</div>
-    <section class="panel stack"><div class="md">Being written. ${when}</div>
-    ${awaiting ? `<div class="eyebrow">Decisions whose evidence it brings</div><ul class="item-list">${awaiting}</ul>` : ''}</section>`;
+  return `<div class="view-head" data-pending-chapter="${esc(chapter.id)}"><div class="eyebrow">Chapter being written</div><h1>${esc(chapter.title)}</h1>${chapter.oneLiner ? `<p class="lede">${md(chapter.oneLiner, true)}</p>` : ''}<p class="small muted">Being written. ${when}</p></div>
+    ${awaiting ? `<section class="panel stack"><div class="eyebrow">Decisions whose evidence it brings</div><ul class="item-list">${awaiting}</ul></section>` : ''}
+    ${chapterStandIn(chapter)}`;
 }
 function vTour() {
   if (currentSub && CH[currentSub]) return vChapter(CH[currentSub]);
@@ -2859,7 +2899,7 @@ function segmentHtml(p, rows, run, view = TOUR_VIEW, notes = NO_NOTES, from = 0)
   const drawn = rows && rows.length && (isBulk(p) ? bulkRowsHtml(p, rows, from, notes)
     : readAsFamily ? familyRowsHtml(PASSAGE[p.id] || p, rows, points)
     : segmentRowsHtml(p.file, rows, points, key, notes));
-  const code = !rows ? `<div class="loading" style="padding:14px">Loading code…</div>`
+  const code = !rows ? codeStandIn(p.id, p.end - p.start + 1)
     : rows.length ? `<table>${drawn}</table>`
     : `<div style="padding:12px 14px" class="muted small">${isBulk(p) ? `No changed line of ${esc(short(p.file))} is in this passage.` : `Lines ${p.start}–${p.end} are not in this file's diff.`}</div>`;
   return `
@@ -2895,7 +2935,7 @@ function frameSegmentsHtml(frame, view = TOUR_VIEW) {
   const led = routineRunsLed(passages), runs = [...led.values()];
   const opensRun = id => led.get(id), closesRun = id => runs.some(run => run.length && run[run.length - 1] === id);
   const wrapped = (id, html) => `${opensRun(id) ? '<div class="routine-run">' : ''}${html}${closesRun(id) ? '</div>' : ''}`;
-  if (!rows && inFiles) return D ? `<div style="padding:12px 14px" class="muted small">The diff holds no lines of this file.</div>` : `<div class="loading" style="padding:14px">Loading code…</div>`;
+  if (!rows && inFiles) return D ? `<div style="padding:12px 14px" class="muted small">The diff holds no lines of this file.</div>` : codeStandIn(frame.file);
   if (!rows) return passages.map(p => wrapped(p.id, segmentHtml(p, D ? [] : null, opensRun(p.id)))).join('');
   let out = '', between = '';
   frameSegments(frame, view).forEach(segment => {
@@ -4983,7 +5023,9 @@ async function boot() {
     onStateChange();
     if (C.commits.length) loadCommits();
   } catch (e) {
-    $$('[data-pending-slice]').forEach(el => { el.innerHTML = '<div class="muted small" style="padding:12px">The code could not be loaded. Reload to try again.</div>'; });
+    const unloaded = '<div class="muted small" style="padding:12px">The code could not be loaded. Reload to try again.</div>';
+    $$('[data-pending-slice]').forEach(el => { el.innerHTML = unloaded; });
+    $$('[data-code-arriving]').forEach(el => { el.outerHTML = unloaded; });
   }
   markCodeDrawn();
 }

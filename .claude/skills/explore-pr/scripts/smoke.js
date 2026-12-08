@@ -126,7 +126,12 @@
 // row links to where it came from, and the rows it left read as moved away.
 // On a partial deck the rail and the tour list each pending chapter as being
 // written, its address opens its placeholder, the Overview names it, and a
-// decision awaiting it says so on its card.
+// decision awaiting it says so on its card. Each of those, the Overview's
+// chapter table and the Chapters gate draw it as a grey skeleton, hidden from
+// screen readers, in a busy region that still says what is being written; the
+// skeleton pulses slowly, and holds still when motion is reduced. Code that
+// arrives late stands in as a skeleton that says it is loading, gone once the
+// code is drawn, and a deck with nothing pending draws no skeleton at all.
 // Reloading returns to the view and scroll left, the last view when the
 // address is lost, and the item an address names. A chapter's tour reopened
 // by its host at a new version, its address kept but not its history, comes
@@ -1517,6 +1522,19 @@ const REGIVEN_PROBE = `(async () => {
   return { file: path, keyGivesAgain, buttonGivesAgain, buttonStillTakesBack, bulkGivesAgain };
 })()`;
 
+const STAND_IN_FAULTS = `(view => {
+  const spoken = element => {
+    const copy = element.cloneNode(true);
+    copy.querySelectorAll('[aria-hidden="true"]').forEach(hidden => hidden.remove());
+    return (element.getAttribute('aria-label') || '') + copy.textContent.trim();
+  };
+  return {
+    unlabelled: [...document.querySelectorAll('[aria-busy="true"]')].filter(region => !spoken(region)).map(() => view),
+    unhidden: [...document.querySelectorAll('.skeleton')].filter(shape => !shape.closest('[aria-hidden="true"]')).map(() => view),
+    strayed: [...document.querySelectorAll('.skeleton')].filter(shape => !shape.closest('[aria-busy="true"]')).map(() => view),
+  };
+})`;
+
 const PENDING_PROBE = `(async () => {
   const content = window.ExplorePR.api.content;
   const pending = window.DeckRelease.pendingChapters(content);
@@ -1524,29 +1542,52 @@ const PENDING_PROBE = `(async () => {
   const settle = (ms = 500) => new Promise(r => setTimeout(r, ms));
   const linkTo = (selector, chapter) => document.querySelector(selector + '[href="#tour-' + CSS.escape(chapter.id) + '"]');
   const beingWritten = element => !!element && /being written/i.test(element.textContent);
+  const skeletoned = element => !!element && !!element.querySelector('.skeleton');
+  const faults = { unlabelled: [], unhidden: [], strayed: [] };
+  const noteFaults = view => Object.entries((${STAND_IN_FAULTS})(view)).forEach(([kind, found]) => faults[kind].push(...found));
+  const unskeletoned = [];
+  const expectSkeleton = (surface, chapter, element) => { if (!skeletoned(element)) unskeletoned.push(surface + ':' + chapter.id); };
   location.hash = 'overview'; await settle(700);
+  noteFaults('overview');
   const unrailed = pending.filter(chapter => !beingWritten(linkTo('#rail a.sub.pending', chapter))).map(chapter => chapter.id);
   const unnamedInOverview = pending.filter(chapter => !linkTo('#main [data-being-written] a', chapter)).map(chapter => chapter.id);
+  pending.forEach(chapter => {
+    expectSkeleton('rail', chapter, linkTo('#rail a.sub.pending', chapter));
+    const row = linkTo('#main tr.pending a', chapter);
+    expectSkeleton('overview', chapter, row && row.closest('tr'));
+  });
   location.hash = 'tour'; await settle();
+  noteFaults('tour');
   const untoured = pending.filter(chapter => !beingWritten(linkTo('#main a.chapter-card.pending', chapter))).map(chapter => chapter.id);
+  pending.forEach(chapter => expectSkeleton('tour', chapter, linkTo('#main a.chapter-card.pending', chapter)));
+  location.hash = 'readiness'; await settle();
+  noteFaults('readiness');
+  pending.forEach(chapter => {
+    const listed = linkTo('#main [data-gate="chapters"] a[data-being-written]', chapter);
+    expectSkeleton('readiness', chapter, listed && listed.closest('li'));
+  });
   const placeholderless = [];
   for (const chapter of pending) {
     location.hash = 'tour-' + chapter.id; await settle();
+    noteFaults('tour-' + chapter.id);
     const shown = document.querySelector('#main [data-pending-chapter="' + CSS.escape(chapter.id) + '"]');
     const heading = (document.querySelector('#main h1') || {}).textContent;
     if (!beingWritten(shown) || heading !== chapter.title || document.querySelectorAll('#main [data-pending-slice]').length) placeholderless.push(chapter.id);
+    expectSkeleton('chapter', chapter, document.querySelector('#main [aria-busy="true"]'));
   }
   const evidence = window.PassageEvidence.index(content);
   const decisions = [...((content.design || {}).decisions || []), ...(content.chapters || []).flatMap(chapter => chapter.decisions || [])];
   const awaiting = decisions.filter(d => d.id && window.DeckRelease.awaitingChapter(content, d, evidence.shownAt(d.id)));
   location.hash = 'decisions'; await settle(700);
+  noteFaults('decisions');
   const unsaid = awaiting.filter(d => {
     const card = document.getElementById('dec-' + d.id);
     const chapter = window.DeckRelease.awaitingChapter(content, d, []);
     const said = card && card.querySelector('[data-awaits="' + CSS.escape(chapter.id) + '"]');
+    expectSkeleton('decision', chapter, said && said.closest('[aria-busy="true"]'));
     return !(said && said.querySelector('a[href="#tour-' + CSS.escape(chapter.id) + '"]'));
   }).map(d => d.id);
-  return { pending: pending.map(chapter => chapter.id), unrailed, untoured, placeholderless, unnamedInOverview, awaiting: awaiting.map(d => d.id), unsaid };
+  return { pending: pending.map(chapter => chapter.id), unrailed, untoured, placeholderless, unnamedInOverview, awaiting: awaiting.map(d => d.id), unsaid, unskeletoned, ...faults };
 })()`;
 
 const OVERVIEW_PROBE = `(async () => {
@@ -2714,6 +2755,45 @@ async function tourPlaceAcrossHostReopens(cdp) {
   };
 }
 
+async function codeStandIns(cdp) {
+  const chapter = await cdp.evaluate('(window.ExplorePR.api.content.chapters[0] || {}).id || null');
+  if (!chapter) return { skipped: 'no chapter' };
+  await cdp.evaluate(`location.hash = 'tour-${chapter}'`); await sleep(500);
+  await cdp.send('Page.enable');
+  await reopened(cdp, { before: CODE_ARRIVES_LATE, settleMs: 600 });
+  const waiting = await cdp.evaluate(`(() => {
+    const standIns = [...document.querySelectorAll('#main [data-code-arriving]')];
+    const said = standIns.filter(standIn => standIn.getAttribute('aria-busy') === 'true' && standIn.querySelector('.skeleton') && /loading code/i.test(standIn.textContent));
+    return { standIns: standIns.length, said: said.length };
+  })()`);
+  await sleep(CODE_ARRIVES_LATE_MS);
+  const left = await cdp.evaluate(`document.querySelectorAll('#main [data-code-arriving], #main .skeleton, #main [aria-busy="true"]').length`);
+  await cdp.send('Page.disable');
+  return { chapter, waiting, left, codeStoodIn: waiting.standIns > 0 && waiting.said === waiting.standIns, standInsGoWithTheCode: left === 0 };
+}
+
+const SKELETON_MOTION = `(() => {
+  const shape = document.querySelector('#main .skeleton');
+  if (!shape) return null;
+  const style = getComputedStyle(shape);
+  return { name: style.animationName, seconds: parseFloat(style.animationDuration), iterations: style.animationIterationCount };
+})()`;
+
+async function skeletonMotion(cdp) {
+  const pending = await cdp.evaluate('window.DeckRelease.pendingChapters(window.ExplorePR.api.content).length');
+  if (!pending) return { skipped: 'nothing pending' };
+  await cdp.evaluate("location.hash = 'tour'"); await sleep(500);
+  const moving = await cdp.evaluate(SKELETON_MOTION);
+  await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  const reduced = await cdp.evaluate(SKELETON_MOTION);
+  await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+  return {
+    moving, reduced,
+    pulsesSlowly: !!moving && moving.name !== 'none' && moving.seconds >= 1.5 && moving.seconds <= 2 && moving.iterations === 'infinite',
+    stillWhenMotionReduced: !!reduced && reduced.name === 'none',
+  };
+}
+
 async function arrivalsAcrossReloads(cdp) {
   const seeded = await cdp.evaluate(`(() => {
     const store = window.ExplorePR.api.store, key = store.key + ':seen';
@@ -2837,13 +2917,14 @@ async function main() {
     for (const route of [...routes, ...chapters]) {
       await cdp.evaluate(`location.hash = ${JSON.stringify(route)}`);
       await sleep(700);
-      report.routes[route] = await cdp.evaluate(`({ heading: (document.querySelector('main h1') || {}).textContent || null, unresolvedSlices: document.querySelectorAll('[data-pending-slice]').length, highlighted: document.querySelectorAll('[class^="hljs-"]').length, ${HEADINGS_OVER_NOTHING} })`);
+      report.routes[route] = await cdp.evaluate(`({ heading: (document.querySelector('main h1') || {}).textContent || null, unresolvedSlices: document.querySelectorAll('[data-pending-slice]').length, standIns: document.querySelectorAll('.skeleton, [aria-busy="true"]').length, highlighted: document.querySelectorAll('[class^="hljs-"]').length, ${HEADINGS_OVER_NOTHING} })`);
       if (options.shots) {
         const capture = figureViews.includes(route) ? captureWholePage : captureViewport;
         await capture(cdp, path.join(options.shots, route));
       }
     }
     report.pending = await cdp.evaluate(PENDING_PROBE);
+    report.skeletonMotion = await skeletonMotion(cdp);
     report.coverage = await cdp.evaluate(COVERAGE_PROBE);
     report.placement = await cdp.evaluate(PLACEMENT_PROBE);
     report.frames = await cdp.evaluate(FRAMES_PROBE);
@@ -2905,6 +2986,7 @@ async function main() {
       report.mergedFindings = await cdp.evaluate(mergedFindingsProbe(mergedSeed));
     }
     report.reload = await reloadProbe(cdp);
+    report.codeStandIns = await codeStandIns(cdp);
     await viewport(400);
     for (const route of routes) {
       await cdp.evaluate(`location.hash = ${JSON.stringify(route)}`);
@@ -2991,7 +3073,12 @@ async function main() {
   const ask = report.ask || {};
   const askHolds = !!ask.skipped || (['asked', 'dbWritten', 'neverReviews', 'shownAtOnce', 'storedLocally', 'shownAsText', 'inNotes', 'inRecords'].every(check => ask[check] === true)
     && ask.keepSet !== false && ask.decisionOffersAsk !== false && ask.findingOffersAsk !== false);
-  const pendingHolds = !!pendingShown.skipped || ['unrailed', 'untoured', 'placeholderless', 'unnamedInOverview', 'unsaid'].every(list => (pendingShown[list] || ['not checked']).length === 0);
+  const skeletonMotionShown = report.skeletonMotion || {};
+  const skeletonMotionHolds = !!skeletonMotionShown.skipped || (skeletonMotionShown.pulsesSlowly === true && skeletonMotionShown.stillWhenMotionReduced === true);
+  const codeStandInsShown = report.codeStandIns || {};
+  const codeStandInsHold = !!codeStandInsShown.skipped || (codeStandInsShown.codeStoodIn === true && codeStandInsShown.standInsGoWithTheCode === true);
+  const landedWithoutStandIns = !pendingShown.skipped || Object.values(report.routes).every(route => route.standIns === 0);
+  const pendingHolds = !!pendingShown.skipped || ['unrailed', 'untoured', 'placeholderless', 'unnamedInOverview', 'unsaid', 'unskeletoned', 'unlabelled', 'unhidden', 'strayed'].every(list => (pendingShown[list] || ['not checked']).length === 0);
   const reload = report.reload || {};
   const placeHolds = !!(reload.place || {}).skipped || !!(reload.place && reload.place.returnsToPlace && reload.place.lostAddressRestored && reload.place.landsOnItem !== false);
   const arrivalsHold = !!(reload.arrivals || {}).skipped || !!(reload.arrivals && reload.arrivals.announcedOnce && reload.arrivals.overviewCountsBeforeReload);
@@ -3050,7 +3137,7 @@ async function main() {
   const returnMark = report.returnMark || {};
   const returnMarkHolds = !!returnMark.skipped || ['leftForFile', 'markedOnReturn', 'noteDrawsNoEdge', 'markClears'].every(check => returnMark[check] === true);
   const familiesHold = !!families.skipped || ['fullWidth', 'summarised', 'everyCase', 'firstInFull', 'laterHeaded', 'differingShown', 'firstBeside', 'differencesMarked', 'valuesChecked', 'valueLights', 'valueDims', 'valueToggles', 'toggleOutlastsHover', 'toggleClears', 'goesToCase', 'foldExpands', 'wholeTest', 'foldedReadWithFirst', 'oneReadClaimsEveryCase', 'notedInFiles', 'markedInFiles'].every(check => families[check] === true) && families.oneValueAtATime !== false;
-  report.ok = familiesHold && returnMarkHolds && handDrawnFigureHolds && firstUsesHold && pinsHold && contextHolds && symbolsHold && askHolds && pendingHolds && reloadHolds && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = skeletonMotionHolds && codeStandInsHold && landedWithoutStandIns && familiesHold && returnMarkHolds && handDrawnFigureHolds && firstUsesHold && pinsHold && contextHolds && symbolsHold && askHolds && pendingHolds && reloadHolds && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;
