@@ -10,7 +10,7 @@
       "id": "disk-f1",
       "kind": "svg",
       "title": "The store calls its port",
-      "svg": "<svg viewBox='0 0 120 40'><rect x='4' y='4' width='112' height='32' rx='6' fill='none' stroke='currentColor'/></svg>"
+      "svg": "<svg viewBox='0 0 380 160' width='380' height='160'><rect x='10' y='8' width='130' height='32' rx='6' style='fill:var(--panel);stroke:var(--ink-3)' stroke-width='1.4'/><text x='75' y='29' text-anchor='middle' style='font:12px var(--f-mono);fill:currentColor'>store()</text><rect x='240' y='8' width='130' height='32' rx='6' style='fill:var(--panel);stroke:var(--accent)' stroke-width='1.9'/><text x='305' y='29' text-anchor='middle' style='font:12px var(--f-mono);fill:currentColor'>Disk</text><line x1='75' y1='40' x2='75' y2='152' style='stroke:var(--ink-3)' stroke-width='1.2' stroke-dasharray='4 4'/><line x1='305' y1='40' x2='305' y2='152' style='stroke:var(--ink-3)' stroke-width='1.2' stroke-dasharray='4 4'/><line x1='75' y1='82' x2='298' y2='82' style='stroke:currentColor' stroke-width='1.4'/><path d='M305 82L297 78L297 86Z' style='fill:currentColor'/><text x='190' y='74' text-anchor='middle' style='font:12px var(--f-mono);fill:currentColor'>1  write(path, bytes)</text><line x1='75' y1='128' x2='298' y2='128' style='stroke:currentColor' stroke-width='1.4'/><path d='M305 128L297 124L297 132Z' style='fill:currentColor'/><text x='190' y='120' text-anchor='middle' style='font:12px var(--f-mono);fill:currentColor'>2  sync()</text></svg>"
     }
   ],
   "abstractions": [
