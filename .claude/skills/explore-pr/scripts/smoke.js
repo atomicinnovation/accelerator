@@ -136,6 +136,8 @@
 // still counting what was given before the reload, and a decision revised since its verdict says
 // so until the verdict is given again. A change a stalled store never took is
 // sent once, after a reload, to a store that accepts it.
+// Following a passage's link to a line and going back marks the passage once,
+// with no edge drawn beside its notes' own, until the reader next clicks.
 // A question asked under a passage shows there at once and is written to the
 // owner's asks collection, never to reviews, or kept in local storage and
 // listed in Your notes and in its records copy; markup in it shows as text.
@@ -2235,6 +2237,29 @@ const PINS_PROBE = `(async () => {
   return { opensTestsPart, listed, marked, unpinnedFlagged, headed, headings, runs: runs.length, invariant: invariant.id, verdictTravels, testsViewListsUnpinned };
 })()`;
 
+const RETURN_MARK_PROBE = `(async () => {
+  const settle = (ms = 900) => new Promise(r => setTimeout(r, ms));
+  const api = window.ExplorePR.api;
+  const chapter = api.content.chapters.find(c => (c.passages || []).some(p => !p.weight || p.weight === 'essential'));
+  if (!chapter) return { skipped: 'no essential passage' };
+  const passage = chapter.passages.find(p => !p.weight || p.weight === 'essential');
+  location.hash = 'tour-' + chapter.id + '/passage-' + passage.id; await settle();
+  const segment = () => document.getElementById('passage-' + passage.id);
+  const leave = segment() && segment().closest('.frame').querySelector('[data-open]');
+  if (!leave) return { skipped: 'no link to a line in the frame of the passage' };
+  leave.click(); await settle();
+  const leftForFile = location.hash === '#files';
+  history.back(); await settle(1500);
+  const note = segment().querySelector('.margin-note');
+  const edged = element => { const style = getComputedStyle(element); return style.boxShadow !== 'none' || parseFloat(style.borderLeftWidth) > 0; };
+  const markedOnReturn = segment().classList.contains('arrived');
+  const noteDrawsNoEdge = !edged(note) && getComputedStyle(segment()).outlineStyle === 'none';
+  document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  await settle(100);
+  const markClears = !segment().classList.contains('arrived') && !segment().classList.contains('current');
+  return { passage: passage.id, leftForFile, markedOnReturn, noteDrawsNoEdge, markClears };
+})()`;
+
 const FAMILIES_PROBE = `(async () => {
   const settle = (ms = 500) => new Promise(resolve => setTimeout(resolve, ms));
   const api = window.ExplorePR.api;
@@ -2835,6 +2860,7 @@ async function main() {
     report.pins = await cdp.evaluate(PINS_PROBE);
     report.firstUses = await cdp.evaluate(FIRST_USES_PROBE);
     report.families = await cdp.evaluate(FAMILIES_PROBE);
+    report.returnMark = await cdp.evaluate(RETURN_MARK_PROBE);
     const seed = await cdp.evaluate(STOP_RECORD_SEED);
     if (seed.skipped) report.passages = seed;
     else {
@@ -2992,8 +3018,10 @@ async function main() {
   const firstUsesHold = !!firstUses.skipped || (['listed', 'onlyAtFirstUse'].every(check => firstUses[check] === true) && firstUses.strips > 0
     && ['explained', 'linksItsOwner', 'helperPeeks', 'routineShowsDeclaration', 'fixtureLinksItsPassage'].every(check => firstUses[check] !== false));
   const families = report.families || {};
+  const returnMark = report.returnMark || {};
+  const returnMarkHolds = !!returnMark.skipped || ['leftForFile', 'markedOnReturn', 'noteDrawsNoEdge', 'markClears'].every(check => returnMark[check] === true);
   const familiesHold = !!families.skipped || ['fullWidth', 'summarised', 'everyCase', 'firstInFull', 'laterHeaded', 'differingShown', 'firstBeside', 'differencesMarked', 'valuesChecked', 'valueLights', 'valueDims', 'valueToggles', 'toggleOutlastsHover', 'toggleClears', 'goesToCase', 'foldExpands', 'wholeTest', 'foldedReadWithFirst', 'oneReadClaimsEveryCase', 'notedInFiles', 'markedInFiles'].every(check => families[check] === true) && families.oneValueAtATime !== false;
-  report.ok = familiesHold && firstUsesHold && pinsHold && contextHolds && symbolsHold && askHolds && pendingHolds && reloadHolds && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
+  report.ok = familiesHold && returnMarkHolds && firstUsesHold && pinsHold && contextHolds && symbolsHold && askHolds && pendingHolds && reloadHolds && framesHold && filesPlanHolds && regionsHold && phoneFramesHold && placementHolds && passagesHold && mergedFindingsHold && rechecksHold && vanishedCommitHolds && regivenHolds && savingHolds && activityHolds && mapHolds && paceHolds && pathTimesHold && overviewHolds && commitProgressHolds && markKeyHolds && layoutHolds && peekHolds && restoreHolds && marksHold && phoneHolds && touchHolds && navigatorHolds && bulkHolds && keysHold && commitNavigatorHolds && diagramsHold && catalogueHolds && notesHold && designHolds && findingsHold && readinessHolds && headsHold && evidenceHolds && referencesHold && commitsHold && unfoldHolds && movesHold && !report.errors.length && !report.overflow.length && !missing.length && Object.keys(report.routes).length > 0 && coverageHolds;
   if (missing.length) report.incomplete = missing;
   console.log(JSON.stringify(report, null, 1));
   process.exitCode = report.ok ? 0 : 1;

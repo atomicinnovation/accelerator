@@ -309,7 +309,7 @@ kbd { border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4p
 .frame .code td.ln { width: 5ch; min-width: 5ch; }
 .segment[data-weight="supporting"] > .margin-note, .segment[data-weight="routine"] > .margin-note { gap: 6px; padding-block: 8px; }
 .frame[data-view="files"] .segment, .frame[data-view="files"] .interlude { grid-template-columns: minmax(13rem, 1fr) minmax(0, 3fr); column-gap: 14px; }
-.segment.current > .margin-note { box-shadow: -10px 0 0 -7px var(--accent); }
+.segment.current .stop-num { background: var(--accent-soft); border-radius: 4px; box-shadow: 0 0 0 3px var(--accent-soft); }
 .routine-run { display: grid; border-top: 1px solid var(--rule); }
 .routine-run > .segment { border-top: 0; }
 .routine-run > .segment > .margin-note { padding-block: 1px; }
@@ -663,8 +663,10 @@ details[open] > summary { margin-bottom: 8px; }
   h1 { font-size: 1.5rem; }
 }
 .arrived { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+.segment.arrived { outline: 0; }
+.segment.arrived > .margin-note { background: var(--accent-soft); border-radius: 6px; }
 @media (prefers-reduced-motion: no-preference) {
-  .code tr.flash { transition: background 1.2s ease; }
+  .code tr.flash, .segment > .margin-note { transition: background 1.2s ease; }
 }
 </style>
 
@@ -2040,7 +2042,7 @@ function landOnItem(id) {
   const item = drawn();
   if (!item) return false;
   holdScroll(() => drawn()?.scrollIntoView({ block: 'start' }));
-  showLanded(item, 'arrived');
+  codeDrawn.then(() => showLanded(drawn() || item, 'arrived'));
   return true;
 }
 function landOnOpenedLine() {
@@ -2996,7 +2998,7 @@ const PassageWatch = {
     Activity.opened({ route: 'tour-' + currentSub, item: leader ? 'passage:' + leader.dataset.passage : 'chapter:' + currentSub });
   },
 };
-after.tour = () => { fillPendingFrames(); outlineCurrentPassage(); if (currentSub) PassageWatch.watch(); };
+after.tour = () => { fillPendingFrames(); takeCurrentPassageFromAddress(); if (currentSub) PassageWatch.watch(); };
 function findingsHere(ch) {
   const here = C.findings.filter(f => C.findingChapter[f.id] === ch.id || f.chapter === ch.id || (f.alsoRaisedIn || []).includes(ch.id));
   return here.map(f => {
@@ -4344,15 +4346,15 @@ function passageInView() {
   return segment ? segment.dataset.passage : null;
 }
 const currentPassageShown = () => (currentPassage && document.getElementById('passage-' + currentPassage) ? currentPassage : null);
-function outlineCurrentPassage() {
+function takeCurrentPassageFromAddress() {
   if (currentItem && currentItem.startsWith('passage-')) currentPassage = currentItem.slice('passage-'.length);
-  segmentsShown().forEach(segment => segment.classList.toggle('current', segment.dataset.passage === currentPassage));
 }
 function goToPassage(id) {
   currentPassage = id;
   const segment = document.getElementById('passage-' + id);
   if (!segment) { location.hash = ItemAddresses.to('tour-' + PASSAGE_CHAPTER[id], 'passage-' + id); return; }
-  segmentsShown().forEach(each => each.classList.toggle('current', each === segment));
+  segmentsShown().forEach(each => each.classList.remove('current'));
+  showLanded(segment, 'current');
   bringBelowTopBar(segment);
 }
 function stepPassage(by) {
