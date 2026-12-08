@@ -1964,6 +1964,7 @@ const routableViews = () => [...routes().map(([id]) => id), ...[...C.chapters, .
 const ScrollMemory = {
   positions: new Map(),
   entry: null,
+  addressEntered: '',
   placeTimer: null,
   entryHere() {
     let entry = history.state && history.state.entry;
@@ -1976,6 +1977,7 @@ const ScrollMemory = {
   enter() {
     const entry = this.entryHere();
     this.entry = entry;
+    this.addressEntered = location.hash;
     if (this.positions.has(entry)) return this.positions.get(entry);
     const place = PlaceMemory.recall(tabStorage(), deckKey(), { hash: location.hash, entry, routes: routableViews() });
     return place && place.scrollY !== null ? place.scrollY : undefined;
@@ -1998,7 +2000,7 @@ const ScrollMemory = {
   keepPlace() {
     clearTimeout(this.placeTimer);
     this.placeTimer = null;
-    if (this.entry && C && !stillLanding()) PlaceMemory.remember(tabStorage(), deckKey(), { hash: location.hash, entry: this.entry, scrollY: window.scrollY });
+    if (this.entry && C && !stillLanding()) PlaceMemory.remember(tabStorage(), deckKey(), { hash: this.addressEntered, entry: this.entry, scrollY: window.scrollY });
   },
 };
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';

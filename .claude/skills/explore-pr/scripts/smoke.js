@@ -131,7 +131,8 @@
 // address is lost, and the item an address names. A chapter's tour reopened
 // by its host at a new version, its address kept but not its history, comes
 // back to the scroll left, as a reload does when the code arrives late; with
-// tab storage refused it opens on the address without an error. A chapter
+// tab storage refused it opens on the address without an error; an item
+// addressed as the page unloads is landed on. A chapter
 // missing from what the last visit saw is announced once, with the Overview
 // still counting what was given before the reload, and a decision revised
 // since its verdict says so until the verdict is given again. A change a
@@ -2697,8 +2698,16 @@ async function tourPlaceAcrossHostReopens(cdp) {
   const refusedErrors = cdp.errors.slice(errorsBefore);
   await cdp.send('Page.disable');
   await reloaded(cdp);
+  await goPartWay();
+  const passage = await cdp.evaluate(`(window.ExplorePR.api.content.chapters[0].passages || [])[0]?.id || null`);
+  let itemAddressedAsItUnloads = null;
+  if (passage) {
+    await cdp.evaluate(`history.replaceState(null, '', '#tour-${chapter}/passage-' + ${JSON.stringify(passage)})`);
+    await reloaded(cdp);
+    itemAddressedAsItUnloads = await cdp.evaluate(`(() => { const top = document.getElementById('passage-' + ${JSON.stringify(passage)}).getBoundingClientRect().top; return top >= -2 && top < innerHeight / 2; })()`);
+  }
   return {
-    chapter, left, back, leftBeforeLateCode, backAfterLateCode, refused, refusedErrors,
+    chapter, left, back, leftBeforeLateCode, backAfterLateCode, refused, refusedErrors, itemAddressedAsItUnloads,
     hostReopenReturns: same(left, back),
     lateCodeReturns: same(leftBeforeLateCode, backAfterLateCode),
     refusedStorageOpensAddress: refused.hash === `#tour-${chapter}` && refusedErrors.length === 0,
@@ -2988,7 +2997,7 @@ async function main() {
   const arrivalsHold = !!(reload.arrivals || {}).skipped || !!(reload.arrivals && reload.arrivals.announcedOnce && reload.arrivals.overviewCountsBeforeReload);
   const revisionHolds = !!(reload.revision || {}).skipped || !!(reload.revision && reload.revision.revisedSaid && reload.revision.regiven);
   const hostReopen = reload.hostReopen || {};
-  const hostReopenHolds = !!hostReopen.skipped || ['hostReopenReturns', 'lateCodeReturns', 'refusedStorageOpensAddress'].every(check => hostReopen[check] === true);
+  const hostReopenHolds = !!hostReopen.skipped || ['hostReopenReturns', 'lateCodeReturns', 'refusedStorageOpensAddress'].every(check => hostReopen[check] === true) && hostReopen.itemAddressedAsItUnloads !== false;
   const reloadHolds = placeHolds && hostReopenHolds && arrivalsHold && revisionHolds && !!(reload.unsent || {}).sentOnce;
   const overview = report.overview || {};
   const overviewHolds = !!overview.skipped || ['chaptersRecounted', 'findingsRecounted', 'signOffShown', 'takenBackRecounted'].every(check => overview[check] === true);
