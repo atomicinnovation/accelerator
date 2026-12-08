@@ -1990,6 +1990,70 @@ into an answer, where a note leaves it as a reminder.
   `retire` pending, and with every chapter pending; before the page change
   the partial smoke failed on every new check.
 
+### 2026-12-08: the place kept in the store across a version swap
+
+- **The hosted re-run of 5.2 still landed at the top** on a version swap
+  (tour "Writes through a disk port", part-way down), with the verdict,
+  "Revised since your verdict" and the arrivals banner all kept.
+- **What survived, and through what.** Verdicts and their `seen` digest
+  live in the `reviews` collection, so they prove only the store. The
+  arrivals banner reads `…:seen` from `localStorage` (`Arrivals.take`),
+  and a missing `seen` announces nothing, so local storage did carry over.
+  The place lived in `sessionStorage`, keyed by the deck, written as it
+  should be. So the evidence does not show all browser storage lost; it
+  is consistent with the tab's session storage, or the address, not
+  surviving the host's swap (a fresh frame or a shimmed `sessionStorage`
+  would do it), which no local harness reproduced. Rather than guess
+  again, the place no longer depends on either, and the page now records
+  what it found (below) so the next hosted run settles the cause.
+- **Where the place is kept.** For the owner of a hosted deck, the
+  `activity` document `place`: `{ hash, anchor, offset, scrollY, head,
+  savedAt }`, overwritten in place a second after the scroll stops (a
+  debounce, never one write per scroll event), on a change of view, and
+  on `pagehide` and `visibilitychange` to hidden; a write is skipped when
+  nothing changed, one at a time. The existing owner-only `activity` rule
+  covers it, so step 10's declaration and `re-running.md` are unchanged.
+  Activity readers ignore it: `ReviewActivity.visitsOf` keeps only
+  documents with `spans`, `dwell` reads only those, and `profile_review.js`
+  filters the activity it is given; an export holding only the place and
+  `place-found` reports no activity.
+- **Restoring.** `anchor` is the passage, design section, decision, figure
+  or other item nearest above the reading line, `offset` the scroll past
+  its top, so a new version returns to the passage however its layout
+  moved; with no anchor drawn it takes `scrollY`. Once the store answers,
+  `PlaceMemory.resumed` takes the kept place when the page has no address
+  or the kept one (or its item's view), the tab kept no place within five
+  seconds before it, and the view still routes; the page then moves to
+  it under the late-code hold, unless the reader has already pressed,
+  scrolled by wheel or touch, typed or navigated. The tab's place gains
+  `savedAt` for that comparison. Standalone decks and viewers who are not
+  the owner keep only the session and address path.
+- **Diagnostic.** The `activity` document `place-found`, written once per
+  load for the owner after the landing settles: `{ address, historyEntry,
+  tabStorage, tabPlace, localStorage, seenKept, storePlace, source,
+  target, landed, head, at }`. `source` is `tab`, `store` or `none`;
+  `seenKept` says local storage carried `…:seen` over, `tabPlace` that
+  session storage carried the place. Read it with `db_list` on
+  `activity` after the next hosted swap. It costs one owner-only write a
+  load, so it may stay; remove it once the cause is confirmed if it is
+  not wanted.
+- **Smoke.** `reload.keptPlace` scripts an owner store kept across loads,
+  then reopens the deck as a host would after a swap with empty session
+  and local storage, no address and every view's content pushed 240 px
+  down: it must land at `#tour-<chapter>` with the kept passage where it
+  was on screen, and `place-found` must say `source: store`. The page
+  before the change landed at the top (`back` `{hash: "", scrollY: 0}`).
+- **Hosted material:** `hosted-check-5/v1e/` (`retire` pending) and
+  `v2e/` (landed), with JSON byte-identical to `v1d`/`v2d`. To confirm:
+  open `v1e` as owner, read part-way into "Writes through a disk port",
+  publish `v2e`, then `db_list` `activity` for `place` and `place-found`.
+- **Checked.** 915 pytest and 584 node tests, both ruff checks, `mise run
+  check` and the bare `mise run` exit 0, the latter leaving the working
+  copy clean. Smoke is `"ok": true` on the fixture deck (twice), on it with
+  `retire` pending, and with every chapter pending (`keptPlace` skips: no
+  chapter). One fixture smoke run under heavy machine load stopped on a
+  120 s `Runtime.evaluate` deadline; the next three passed.
+
 ---
 
 ## Testing Strategy
