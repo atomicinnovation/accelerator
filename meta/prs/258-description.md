@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-888", "work-item:PP-897", "work-item:PP-936", "work-i
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/258"
 pr_number: 258
 tags: ["research", "research-cli", "queue", "crossref", "web-profile", "config"]
-revision: "644120cb2bc7a2d8e4f77017963213c59d7592c3"
+revision: "a6cea21fd55aa0d05653899b468cd44365a1a26b"
 repository: "accelerator"
-last_updated: "2026-12-08T00:20:18+00:00"
+last_updated: "2026-12-08T16:17:38+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
