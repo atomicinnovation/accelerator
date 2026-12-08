@@ -363,7 +363,11 @@ Each read is wrapped in `try`, and absence is normal.
 - **`…:place`** is `{ hash, positions: { <history entry>: scrollY } }`,
   written on scroll (throttled) and on `pagehide`.
   - At boot, an empty `location.hash` takes `hash`.
+  - At boot, a page with no history entry of its own (its host reopened
+    it) at `hash`, or at the view of the item `hash` names, takes `hash`
+    and its position.
   - Then the arriving entry takes its remembered position.
+  - The landing holds that position until the code has been drawn.
   - A hash the page no longer routes lands on the overview.
 - **`…:unsent`** is `{ <target>: record }` for every record in
   `Store.pending` or `Store.setAside`. It is rewritten whenever those
@@ -969,7 +973,9 @@ def replaced_decisions(model: dict) -> tuple[dict[str, str], list[str]]: ...
       place, the verdict is kept, and the banner names the change. Not
       run: it needs the deck open in a signed-in claude.ai browser while
       it is republished. The smoke's scripted store covers the unsent
-      journal and replay, not the runtime's own reload.
+      journal and replay, not the runtime's own reload. First run on
+      claude.ai (2026-12-08): verdict kept and banner shown, but the
+      place was lost; fixed, see "2026-12-08" below, and to be re-run.
 - [x] Standalone: rebuild while the file is open, then reload. The same
       holds. Scripted in headless Chrome on a fixture copy: built with
       `retire` pending, opened at `#tour-disk`, scrolled 900 px, a passage
@@ -1786,6 +1792,82 @@ into an answer, where a note leaves it as a reminder.
   the first. Both build with 0 warnings; the second smokes `"ok": true`
   standalone. An answer to `passage:disk-p2` citing `src/store.rs:4-7`
   rehearsed on a copy builds `--hosted` with 0 warnings.
+
+### 2026-12-08: integration onto #289 and the hosted check's findings
+
+- **Rebased** onto plan 2's PR tip (`explore-pr-context-and-tests`, #289),
+  with its peek, line-landing and family-toggle fixes underneath. Three
+  commits conflicted, each in a list both sides changed: the Guided tour
+  row of `reference/page.md` (plan 2's ✓ toggle wording beside the pending
+  chapter sentence) and `report.ok`/`familiesHold` in `smoke.js` (plan 2's
+  toggle checks beside `pendingHolds`, `reloadHolds`, `askHolds`). Each
+  keeps both.
+- **Hosted check 5.2 failed: the place was lost on republish.** Root cause:
+  place memory was keyed by the `history.state` entry, and `returnToPlace`
+  acted only when the address was empty. A host that swaps in a new
+  version by loading it with the address kept gives the new document the
+  address but no history entry of its own: a fresh entry was made,
+  nothing was remembered under it, and the page landed at the top. Of the
+  ways a host can reopen a frame, only those match what the user saw,
+  shown in a scratch harness framing a hosted build in a sandboxed iframe and
+  republishing it four ways: a frame reload kept the place (2885 → 2885);
+  a navigation to the new version with the address (2769 → 0) or a new
+  frame with it (2769 → 0) lost it; one without the address kept it.
+  Storage was not the cause: the arrivals banner showed, which needs
+  `localStorage` to have survived, and a frame that may use one may use
+  the other. Plan 2's landing fix was not the cause either: it concerns
+  All files, and no render on boot lands at the top.
+  - **Fix.** At boot, a page with no history entry of its own at the
+    remembered address, or at the view of the item it names, takes the
+    remembered place (`PlaceMemory.recall` with `entry: null`). A
+    navigation within the tab still opens a view at its top.
+  - **A second cause found on the way.** When the code arrives more than
+    1.5 s after boot, the landing let go before the frames were drawn and
+    the page settled elsewhere (2885 → 3551). A landing now holds until
+    the code is drawn (`codeDrawn`), then for the settling time; the
+    reader's own input still lets go at once. The arrival outline of an
+    item is now drawn after the code too, since drawing a frame replaced
+    the outlined element.
+  - **A place kept under the wrong address.** The place was written with
+    the address at the moment of writing, beside the scroll of the view
+    last entered, so an address changed as the page unloaded (before its
+    view was drawn) was kept with the old view's scroll; reopened there,
+    the page took that scroll rather than landing on the item. The
+    smoke's stop-address probe hit it intermittently once a reopen at an
+    address took the remembered place. The place is now kept under the
+    address its view was entered at.
+  - **Unavailable tab storage** still opens the page on its address, at
+    the top, without an error. No other channel was added: the hosted
+    evidence says storage works, and the `activity` rule's owner-only
+    db would make the place a round trip and leave viewers out.
+  - **Smoke** `reload.hostReopen`: a tour reopened with its history
+    dropped, a reload with `diff.json` 2.5 s late, and one with
+    `sessionStorage` throwing, and an item addressed as the page unloads.
+- **A blue edge doubled the notes' edges after Back from a cite.** Going
+  back to `#tour-…/passage-…` marked the passage `current`, drawn as a
+  3 px bar left of its margin note, beside the note's own left borders
+  (role, why, question), and outlined it `arrived` 4 px outside them. The
+  current passage is now marked on its number, as a landing that clears
+  on the next click or key, and a passage that is landed on tints its
+  notes instead of being outlined; the tint fades. Smoke `returnMark`.
+- **The bold "placeholder" in Design and the Overview** was the fixture's
+  stand-in figure, a 120 × 40 hand-drawn `svg` stretched to the panel, so
+  its 1-unit stroke drew about 9 px thick. Hand-drawn figures now keep
+  their strokes at the width drawn (`vector-effect: non-scaling-stroke`),
+  so that box is a 1 px outline. Diagram-kit figures are unchanged. If the
+  user meant something else, the pending-chapter texts were already
+  muted. Smoke `handDrawnFigure`. Before and after:
+  `.accelerator/tmp/placeholder-{before,after}-{overview,design}.png`.
+- **Hosted material for re-running 5.2** is `hosted-check-5/v1b/` and
+  `v2b/` beside `v1/` and `v2/` in the coordinator's `.accelerator/tmp/`:
+  the same data, with the fixed page's `index.html`. Both keep the place
+  in the scratch harness for every way of reopening.
+- **Checked.** 911 pytest and 558 node tests, both ruff checks, `mise run
+  check` and the bare `mise run` exit 0, the latter leaving the working
+  copy clean. Smoke is `"ok": true` on the fixture deck and on it partial
+  (`retire` pending). A smoke run alongside other Chrome work once missed
+  the reload landings and passed alone; the address fix above removed the
+  one cause found.
 
 ---
 
