@@ -1912,6 +1912,84 @@ into an answer, where a note leaves it as a reminder.
   (`retire` pending); before the page change the partial smoke failed on
   every new skeleton check.
 
+### 2026-12-08: real fixture figures and every pending state a skeleton
+
+- **The user asked** for the Overview's "The store writes through a port"
+  and Design's "The store and its port" to be skeletons too. Neither was
+  pending: they were the fixture's own stand-in figures, each an empty
+  rounded box. All five (`overview-f1`, `design-f1`, `article-f1`,
+  `disk-f1`, `retire-f1`) now draw what their titles name, as small
+  `svg` figures in the kit's look (mono 12 px labels, panel boxes, the port
+  in accent, removed code in `--bad`), each at its own size (`width` and
+  `height` equal to its `viewBox`) so their text is the deck's size. A
+  test holds every hand-drawn fixture figure to labelling its parts.
+- **Audit of every pending or loading state**, and what each now shows:
+  - the page before its content loads ("Loading the pull request…"): a
+    heading, text and figure-shaped skeleton in a busy `main`;
+  - a commit before `commits.json` ("Loading the commit…"): code lines;
+  - an answer awaited for a question asked: answer lines under "Claude's
+    answer", the instruction and Withdraw kept;
+  - a chapter being written: its placeholder now leads with a figure, as
+    a chapter does, before its passages;
+  - the first cut, every chapter pending: the Guided tour was missing
+    from the rail and its route, so the pending chapters were nowhere but
+    the Overview; it is now offered, its lede no longer says "0 chapters
+    and 0 passages", and the rail drops its "0/0";
+  - a file of a chapter being written, which read "context" in the
+    Attention map table, its tooltip and All files: the chapter, linked,
+    with a skeleton mark;
+  - a finding nothing has re-checked whose code belongs to a chapter being
+    written (26 of #258's partial): a "Code-reading pass" box with a chip
+    skeleton, "Re-checked in" that chapter (`DeckRelease.awaitingCheck`);
+  - progress counts that pending chapters will raise (chapters signed off,
+    passages read, invariants checked): a trailing skeleton, and only the
+    skeleton for "0 / 0";
+  - prose naming a chapter being written, or one of its passages, which
+    stayed bare ids: a skeleton link to its placeholder.
+- **Can Design or the Overview be pending?** No. The first cut is
+  published only once the design pass has landed and the overview is
+  written (`streaming.md`), and the build warns, exiting 1, on an
+  overview without a figure or a design without an article. A design
+  article section is written whole by one run, so none is pending either.
+- **Left alone, empty by design:** "no findings"-style filter results
+  ("No … match these filters"), "Nothing marked blocking yet", "not yet" as
+  the reviewer's own verdict or a filter value, the pace's "nothing
+  recorded yet" and "not enough yet" (the reviewer's activity), "Nothing to
+  review" for a file whose lines are all superseded, "This file is
+  unchanged", a merge commit, "N changes waiting to be saved" (a save
+  status, not content), and the Overview's "Being written: …" caption
+  (words, like the placeholder's). Catalogues a pending chapter would add
+  to (Abstractions, Invariants, Tests, Terms, the ledger) show what has
+  arrived, and a route with nothing yet is not in the rail, so none has an
+  empty state; ledger rows name no chapter, so none can be attributed.
+  Readiness gates are worked out from what has arrived; its Chapters gate
+  is not met while any chapter is pending and lists them.
+- **Smoke.** The pending probe asks for each new skeleton (`progressUnmarked`,
+  `unclaimedFiles`, `uncheckedUnsaid`, a figure in each placeholder, the
+  tour offered and its lede without a zero count); the ask probe for the
+  awaited answer (`answerStoodIn`); the late-code probe for a commit's
+  stand-in. On the old page the partial smoke failed on all of them.
+- **A first cut now passes smoke.** Text hidden for screen readers beside
+  a pending chapter is absolutely placed, and escaped the Attention map
+  table's scroll, widening the page at phone width (417 px); scrolling
+  tables now contain it. The symbol and context probes skip when no
+  passage has arrived instead of failing.
+- **Screenshots**, `.accelerator/tmp/audit-*.png`: Overview and Design with
+  `retire` pending, light and dark (`audit-v1-*`), its placeholder and the
+  Attention map table; the first cut's Overview and tour
+  (`audit-first-*`); an awaited answer (`audit-ask-*`); a commit with its
+  code late (`audit-late-commits-light.png`); #258 partial's findings
+  awaiting a re-check (`audit-p258-findings-at-light.png`).
+- **Hosted material:** `hosted-check-5/v1d/` (`retire` pending) and
+  `v2d/` (landed, `d-port`'s rationale revised), built like `v1c`/`v2c`
+  (fixture data, `pr.head` c×40); their JSON matches `v1c`/`v2c` but for
+  the redrawn figures.
+- **Checked.** 915 pytest and 571 node tests, both ruff checks, `mise run
+  check` and the bare `mise run` exit 0, the latter leaving the working
+  copy clean. Smoke is `"ok": true` on the fixture deck, on it with
+  `retire` pending, and with every chapter pending; before the page change
+  the partial smoke failed on every new check.
+
 ---
 
 ## Testing Strategy
