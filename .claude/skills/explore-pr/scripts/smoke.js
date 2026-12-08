@@ -143,6 +143,12 @@
 // since its verdict says so until the verdict is given again. A change a
 // stalled store never took is sent once, after a reload, to a store that
 // accepts it.
+// Served beside a host page that swaps versions as claude.ai does, booting
+// the new version in a second frame held hidden (by visibility, display or
+// size), revealing it, then hiding and removing the old one, with one shared
+// owner store that answers the new frame before or after the old one's
+// teardown: the old frame writes no place it could not see, and the new one
+// lands on the kept passage, even past a stored place nobody could have seen.
 // A hand-drawn figure scaled to its panel keeps its strokes at the width they
 // were drawn, so a small drawing is not blown up into heavy lines.
 // Following a passage's link to a line and going back marks the passage once,
@@ -158,6 +164,7 @@
 
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -2879,6 +2886,162 @@ async function keptPlaceAcrossVersionSwap(cdp) {
   }
 }
 
+const SWAP_HOST_PAGE = `<!DOCTYPE html><html><head><title>Version swap host</title><style>
+html, body { margin: 0; height: 100%; overflow: hidden; }
+iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+iframe.held-visibility { visibility: hidden; }
+iframe.held-display { display: none; }
+iframe.held-size { width: 0; height: 0; }
+</style></head><body><script>
+(() => {
+  const docs = {}, log = [], gates = {};
+  const gateOf = frame => gates[frame] || (gates[frame] = (() => { let open; const opened = new Promise(resolve => { open = resolve; }); return { opened, open }; })());
+  const copy = body => JSON.parse(JSON.stringify(body));
+  const snapshotOf = (id, body) => ({ id, exists: !!body, data: () => (body ? copy(body) : undefined) });
+  const docsIn = name => Object.entries(docs[name] || {}).map(([id, body]) => snapshotOf(id, body));
+  const write = (frame, name, id, body) => {
+    log.push({ frame, op: 'set', path: name + '/' + id, body: copy(body), at: performance.now() });
+    docs[name] = { ...(docs[name] || {}), [id]: copy(body) };
+  };
+  const dbFor = frame => ({
+    collection: name => ({
+      onSnapshot(next) { setTimeout(() => next({ metadata: { fromCache: false }, docs: docsIn(name) }), 50); return () => {}; },
+      limit: () => ({ get: async () => ({ docs: docsIn(name) }) }),
+      get: async () => ({ docs: docsIn(name) }),
+      doc: id => ({
+        get: async () => { log.push({ frame, op: 'get', path: name + '/' + id, at: performance.now() }); return snapshotOf(id, (docs[name] || {})[id]); },
+        set: async body => write(frame, name, id, body),
+      }),
+    }),
+  });
+  const owner = { isOwner: async () => true, can: async () => true };
+  window.__swapHost = {
+    docs, log, write,
+    use: (frame, name) => gateOf(frame).opened.then(() => (name === 'db' ? dbFor(frame) : name === 'user' ? owner : null)),
+    answer: frame => gateOf(frame).open(),
+    boot(frame, src, held) {
+      const iframe = document.createElement('iframe');
+      iframe.id = frame;
+      iframe.className = held ? 'held-' + held : '';
+      iframe.src = src;
+      document.body.appendChild(iframe);
+    },
+    async swap(from, to, held) {
+      const old = document.getElementById(from);
+      old.className = 'held-' + held;
+      document.getElementById(to).className = '';
+      await new Promise(resolve => setTimeout(resolve, 30));
+      const unloading = old.contentDocument, frameWindow = old.contentWindow;
+      Object.defineProperty(unloading, 'visibilityState', { configurable: true, get: () => 'hidden' });
+      Object.defineProperty(unloading, 'hidden', { configurable: true, get: () => true });
+      unloading.dispatchEvent(new frameWindow.Event('visibilitychange'));
+      frameWindow.dispatchEvent(new frameWindow.PageTransitionEvent('pagehide', { persisted: false }));
+      log.push({ frame: from, op: 'hidden', at: performance.now() });
+      await new Promise(resolve => setTimeout(resolve, 150));
+      old.remove();
+    },
+  };
+})();
+</script></body></html>`;
+const SWAP_FRAME_SHIM = `(() => {
+  const asked = new URLSearchParams(location.search);
+  const frame = asked.get('frame');
+  window.claude = { use: name => window.parent.__swapHost.use(frame, name) };
+  if (asked.get('shift')) document.addEventListener('DOMContentLoaded', () => {
+    const style = document.createElement('style');
+    style.textContent = '#main .view { padding-top: ${LAYOUT_SHIFTED_PX}px; }';
+    document.head.appendChild(style);
+  });
+})()`;
+
+function swapHost(page) {
+  const deck = fs.readFileSync(page, 'utf8');
+  const served = (res, body) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(body); };
+  const server = http.createServer((req, res) => {
+    const { pathname } = new URL(req.url, 'http://host');
+    if (pathname === '/host.html') served(res, SWAP_HOST_PAGE);
+    else if (pathname === '/deck.html') served(res, deck.replace(/<head[^>]*>/i, opened => `${opened}<script>${SWAP_FRAME_SHIM}</script>`));
+    else { res.writeHead(404); res.end(); }
+  });
+  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+const SWAP_ORDERINGS = { afterTeardown: 'store answers after the old frame is torn down', whileHeld: 'store answers while the new frame is held hidden' };
+const SWAP_CASES = [
+  ...['display', 'size', 'visibility'].flatMap(held => Object.keys(SWAP_ORDERINGS).map(ordering => ({ held, ordering, shifted: true }))),
+  { held: 'display', ordering: 'afterTeardown', shifted: false, unseenStored: true },
+];
+const UNSEEN_PLACE = { anchor: null, offset: 0, scrollY: 0 };
+
+async function swappedVersion(cdp, url, chapter, { held, ordering, shifted, unseenStored }) {
+  const inHost = expression => cdp.evaluate(`(async () => { const host = window.__swapHost; const frame = id => document.getElementById(id); ${expression} })()`);
+  const readyIn = async frame => {
+    for (let i = 0; i < 80 && !(await inHost(`const w = frame('${frame}')?.contentWindow; return !!(w && w.ExplorePR && w.ExplorePR.routes().length);`)); i++) await sleep(100);
+  };
+  const anchorTopIn = (frame, anchor) => inHost(`const found = frame('${frame}').contentDocument.getElementById(${JSON.stringify(anchor)}); return found ? Math.round(found.getBoundingClientRect().top) : null;`);
+  const placeIn = frame => inHost(`const w = frame('${frame}').contentWindow; return { hash: w.location.hash, scrollY: Math.round(w.scrollY) };`);
+  await cdp.send('Page.navigate', { url });
+  await sleep(300);
+  await inHost(`host.boot('v1', 'deck.html?frame=v1#overview'); host.answer('v1');`);
+  await readyIn('v1');
+  await sleep(800);
+  await inHost(`frame('v1').contentWindow.location.hash = 'tour-${chapter}';`); await sleep(700);
+  await inHost(`const w = frame('v1').contentWindow; w.scrollTo(0, Math.round((w.document.documentElement.scrollHeight - w.innerHeight) / 2));`);
+  await sleep(2500);
+  const left = await placeIn('v1');
+  const kept = await inHost(`return (host.docs.activity || {}).place || null;`);
+  const anchor = kept && kept.anchor;
+  const anchorLeftAt = anchor ? await anchorTopIn('v1', anchor) : null;
+  await inHost(`host.boot('v2', 'deck.html?frame=v2${shifted ? '&shift=1' : ''}' + frame('v1').contentWindow.location.hash, '${held}');`);
+  await readyIn('v2');
+  if (ordering === 'whileHeld') { await inHost(`host.answer('v2');`); await sleep(800); }
+  await inHost(`await host.swap('v1', 'v2', '${held}');`);
+  if (unseenStored) await inHost(`host.write('v1e', 'activity', 'place', { hash: ${JSON.stringify(left.hash)}, ...${JSON.stringify(UNSEEN_PLACE)}, head: '', savedAt: new Date().toISOString() });`);
+  if (ordering === 'afterTeardown') await inHost(`host.answer('v2');`);
+  await sleep(3500);
+  const back = await placeIn('v2');
+  const anchorBackAt = anchor ? await anchorTopIn('v2', anchor) : null;
+  await inHost(`const view = frame('v2').contentDocument.querySelector('#main .view'); const late = view.ownerDocument.createElement('div'); late.style.height = '160px'; view.prepend(late);`);
+  await sleep(400);
+  const anchorAfterLateShiftAt = anchor ? await anchorTopIn('v2', anchor) : null;
+  const log = await inHost(`return host.log;`);
+  const stored = await inHost(`return host.docs.activity || {};`);
+  const unseenWrites = log.filter(entry => entry.op === 'set' && entry.path === 'activity/place' && entry.frame !== 'v1e' && !entry.body.anchor && !(entry.body.scrollY > 0));
+  const found = stored['place-found'] || null;
+  const heldBySize = held !== 'visibility';
+  return {
+    held, ordering, shifted, unseenStored: !!unseenStored, left, kept, anchorLeftAt, back, anchorBackAt, anchorAfterLateShiftAt, found, after: stored.place || null,
+    unseenWrites: unseenWrites.map(({ frame, body }) => ({ frame, body })),
+    keptPassage: !!anchor && anchor.startsWith('passage-'),
+    landedOnPassage: back.hash === left.hash && anchorLeftAt !== null && anchorBackAt !== null && Math.abs(anchorBackAt - anchorLeftAt) <= 2,
+    heldThroughLateShift: anchorBackAt !== null && anchorAfterLateShiftAt !== null && Math.abs(anchorAfterLateShiftAt - anchorBackAt) <= 2,
+    wroteNothingUnseen: unseenWrites.length === 0,
+    keptPlaceSurvives: !!unseenStored || (!!stored.place && stored.place.anchor === anchor),
+    foundRecorded: !!found && found.hiddenAtBoot === heldBySize
+      && found.restoreDeferred === (heldBySize && ordering === 'whileHeld' && found.source === 'store')
+      && (unseenStored ? found.rejected === 'unseen' : found.source === 'store' && found.rejected === null),
+  };
+}
+
+const SWAP_CHECKS = ['keptPassage', 'landedOnPassage', 'heldThroughLateShift', 'wroteNothingUnseen', 'keptPlaceSurvives', 'foundRecorded'];
+
+async function versionSwapInHost(cdp, page) {
+  const chapter = await cdp.evaluate('(window.ExplorePR.api.content.chapters[0] || {}).id || null');
+  if (!chapter) return { skipped: 'no chapter' };
+  const server = await swapHost(page);
+  const url = `http://127.0.0.1:${server.address().port}/host.html`;
+  const cases = [];
+  try {
+    for (const each of SWAP_CASES) cases.push(await swappedVersion(cdp, url, chapter, each));
+  } finally {
+    server.close();
+    await cdp.send('Page.navigate', { url: pathToFileURL(page).href + '#overview' });
+    await sleep(300);
+    for (let i = 0; i < 50 && !(await cdp.evaluate('!!(window.ExplorePR && window.ExplorePR.routes().length)')); i++) await sleep(100);
+  }
+  return { chapter, cases, failing: cases.flatMap(each => SWAP_CHECKS.filter(check => each[check] !== true).map(check => `${each.held}/${each.ordering}${each.unseenStored ? '/unseen-stored' : ''}: ${check}`)) };
+}
+
 async function codeStandIns(cdp) {
   const chapter = await cdp.evaluate('(window.ExplorePR.api.content.chapters[0] || {}).id || null');
   if (!chapter) return { skipped: 'no chapter' };
@@ -3012,7 +3175,7 @@ async function unsentAcrossReloads(cdp) {
   }
 }
 
-async function reloadProbe(cdp) {
+async function reloadProbe(cdp, page) {
   return {
     place: await placeAcrossReloads(cdp),
     hostReopen: await tourPlaceAcrossHostReopens(cdp),
@@ -3020,6 +3183,7 @@ async function reloadProbe(cdp) {
     arrivals: await arrivalsAcrossReloads(cdp),
     revision: await revisionSaid(cdp),
     unsent: await unsentAcrossReloads(cdp),
+    versionSwap: await versionSwapInHost(cdp, page),
   };
 }
 
@@ -3125,7 +3289,7 @@ async function main() {
       for (let i = 0; i < 50 && !(await cdp.evaluate('!!(window.ExplorePR && window.ExplorePR.routes().length)')); i++) await sleep(100);
       report.mergedFindings = await cdp.evaluate(mergedFindingsProbe(mergedSeed));
     }
-    report.reload = await reloadProbe(cdp);
+    report.reload = await reloadProbe(cdp, page);
     report.codeStandIns = await codeStandIns(cdp);
     await viewport(400);
     for (const route of routes) {
@@ -3227,7 +3391,9 @@ async function main() {
   const hostReopenHolds = !!hostReopen.skipped || ['hostReopenReturns', 'lateCodeReturns', 'refusedStorageOpensAddress'].every(check => hostReopen[check] === true) && hostReopen.itemAddressedAsItUnloads !== false;
   const keptPlace = reload.keptPlace || {};
   const keptPlaceHolds = !!keptPlace.skipped || ['keptInStore', 'resumedFromStore', 'foundRecorded'].every(check => keptPlace[check] === true);
-  const reloadHolds = placeHolds && hostReopenHolds && keptPlaceHolds && arrivalsHold && revisionHolds && !!(reload.unsent || {}).sentOnce;
+  const versionSwap = reload.versionSwap || {};
+  const versionSwapHolds = !!versionSwap.skipped || (!!versionSwap.failing && versionSwap.failing.length === 0);
+  const reloadHolds = placeHolds && hostReopenHolds && keptPlaceHolds && versionSwapHolds && arrivalsHold && revisionHolds && !!(reload.unsent || {}).sentOnce;
   const overview = report.overview || {};
   const overviewHolds = !!overview.skipped || ['chaptersRecounted', 'findingsRecounted', 'signOffShown', 'takenBackRecounted'].every(check => overview[check] === true);
   const commitNavigator = report.commitNavigator || {};

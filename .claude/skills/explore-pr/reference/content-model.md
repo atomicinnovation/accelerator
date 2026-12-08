@@ -1307,16 +1307,29 @@ unsent changes, in the tab's session storage:
 - Hosted, for the owner, the place is also kept in the store, since the
   tab's storage need not survive a host swapping in a new version: the
   `activity` document `place`, `{ hash, anchor, offset, scrollY, head,
-  savedAt }`, written a second after the scroll stops, on a change of
-  view and when the page is hidden. `anchor` is the passage, decision or
-  figure at the top of the view, so a new version returns to it however
-  its layout moved. A page that arrives with no place in the tab, or one
-  kept more than five seconds earlier, and no other address takes it,
-  unless the reader has already moved.
+  savedAt }`, written a second after the reader's scroll stops and on a
+  change of view they make. `anchor` is the passage, decision or figure
+  at the top of the view, or `top` above the first of them, so a new
+  version returns to it however its layout moved. A page that arrives
+  with no place in the tab kept more than five seconds after it, and no
+  other address, takes it, unless the reader has already moved.
+- **A place is only kept where the reader could see it.** A host swaps
+  versions by booting the new one in a second frame held hidden,
+  revealing it, then hiding and removing the old one, so neither frame
+  can measure a place while hidden, without a viewport or unloading:
+  the tab's place is written from the last scroll measured on screen,
+  the store's is never written as the page is hidden or unloads, and a
+  write is skipped when the store holds a place seen as late or later.
+  A stored place with no anchor at the very top is one nobody could have
+  seen, and is not resumed. A page held hidden as it boots returns to
+  its place once it is revealed.
 - `place-found`, beside it, records what the last load found: its
-  address, whether it had a history entry, whether tab and local storage
-  could be read and held a place and what was seen, whether the store
-  held a place, which place it took and where it landed.
+  address, whether it had a history entry, whether it was hidden as it
+  booted, whether tab and local storage could be read and held a place
+  and what was seen, whether the store held a place, when it was seen,
+  whether it was rejected as unseen, which place it took, whether
+  returning to it waited for the page to be revealed, and where it
+  landed.
 - `…:unsent`, hosted only, holds each change the store has not taken yet,
   set-aside ones included. After a reload each is sent again, once, unless
   the store already holds that target as late or later.
