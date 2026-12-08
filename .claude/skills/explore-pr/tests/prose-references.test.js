@@ -122,3 +122,23 @@ test('an id on its own card is not linked', () => {
 test('an id nothing declares is left alone', () => {
   assert.equal(linkDeclared('<code>d-gone</code> and d-gone'), '<code>d-gone</code> and d-gone');
 });
+
+const BEING_WRITTEN = [{ id: 'retire', title: 'The legacy <opener> goes' }];
+const linkWhilePending = html => ProseReferences.link(html, CHAPTERS, [], undefined, BEING_WRITTEN);
+const AWAITED_CHAPTER = '<span class="ref-awaited" aria-busy="true"><span class="skeleton skeleton-mark" aria-hidden="true"></span><a class="ref" href="#tour-retire" data-being-written>The legacy &lt;opener&gt; goes</a><span class="visually-hidden"> (being written)</span></span>';
+const AWAITED_PASSAGE = '<span class="ref-awaited" aria-busy="true"><a class="ref" href="#tour-retire" data-being-written><span class="skeleton skeleton-word" aria-hidden="true"></span><span class="visually-hidden">a passage of The legacy &lt;opener&gt; goes, being written</span></a></span>';
+
+test('a chapter still being written is named by its title and links to its placeholder, its mark drawn as a skeleton', () => {
+  assert.equal(linkWhilePending('the <code>retire</code> chapter'), `the ${AWAITED_CHAPTER} chapter`);
+  assert.equal(linkWhilePending('chapters <code>claims</code> and <code>retire</code>'), `chapters ${CHAPTER} and ${AWAITED_CHAPTER}`);
+});
+
+test('a passage of a chapter still being written is a skeleton linking to its placeholder', () => {
+  assert.equal(linkWhilePending('See <code>retire-p2</code>.'), `See ${AWAITED_PASSAGE}.`);
+  assert.equal(linkWhilePending('as retire-s1 shows'), `as ${AWAITED_PASSAGE} shows`);
+  assert.equal(linkWhilePending('the retirement-p1 and retire-px cases'), 'the retirement-p1 and retire-px cases');
+});
+
+test('prose naming only a chapter being written is still linked', () => {
+  assert.equal(ProseReferences.link('the <code>retire</code> chapter', [], [], undefined, BEING_WRITTEN), `the ${AWAITED_CHAPTER} chapter`);
+});

@@ -26,7 +26,7 @@
       ['Start', 'overview', 'Overview', true],
       ['Start', 'design', 'Design', hasDesign(content)],
       ['Start', 'map', 'Attention map', true],
-      ['Read', 'tour', 'Guided tour', chaptersOf(content).length > 0],
+      ['Read', 'tour', 'Guided tour', chaptersOf(content).length > 0 || listed(content, 'pending')],
       ['Read', 'commits', 'By commit', listed(content, 'commits')],
       ['Read', 'files', 'All files', true],
       ['Decide', 'readiness', 'Readiness', true],

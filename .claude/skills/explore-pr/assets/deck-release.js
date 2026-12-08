@@ -14,6 +14,16 @@
     return [...designLevel, ...inChapters];
   }
 
+  function pendingChapterOf(content, path) {
+    const file = (content.files || []).find(each => each.path === path);
+    return (file && pendingChapters(content).find(chapter => chapter.id === file.chapter)) || null;
+  }
+
+  function awaitingCheck(content, finding) {
+    if (!finding.file || findingChecks(content).some(({ check }) => check.id === finding.id)) return null;
+    return pendingChapterOf(content, finding.file);
+  }
+
   const isPassageOf = (passageId, chapterId) => passageId.startsWith(chapterId + '-')
     && PASSAGE_NUMBER.test(passageId.slice(chapterId.length + 1));
 
@@ -45,7 +55,7 @@
 
   const isRevised = (record, decision) => !!(record && record.status && record.seen && decision.digest && record.seen !== decision.digest);
 
-  const DeckRelease = { pendingChapters, isReady, findingChecks, awaitingChapter, seenOf, arrivals, isRevised };
+  const DeckRelease = { pendingChapters, isReady, findingChecks, pendingChapterOf, awaitingCheck, awaitingChapter, seenOf, arrivals, isRevised };
   if (typeof module === 'object' && module.exports) module.exports = DeckRelease;
   else root.DeckRelease = DeckRelease;
 })(typeof window !== 'undefined' ? window : globalThis);

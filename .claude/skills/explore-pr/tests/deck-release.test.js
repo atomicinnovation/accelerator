@@ -98,3 +98,31 @@ test('a record without seen is never revised', () => {
   assert.equal(DeckRelease.isRevised({ status: 'agree', seen: 'old' }, { id: 'd-x' }), false);
   assert.equal(DeckRelease.isRevised(undefined, { id: 'd-x', digest: 'new' }), false);
 });
+
+const STREAMED = {
+  ...DECK,
+  files: [
+    { path: 'src/store.rs', chapter: 'disk' },
+    { path: 'src/legacy.rs', chapter: 'retire' },
+    { path: 'README.md' },
+  ],
+};
+
+test('a file of a chapter still being written belongs to that chapter', () => {
+  assert.equal(DeckRelease.pendingChapterOf(STREAMED, 'src/legacy.rs').title, 'The legacy opener goes');
+  assert.equal(DeckRelease.pendingChapterOf(STREAMED, 'src/store.rs'), null);
+  assert.equal(DeckRelease.pendingChapterOf(STREAMED, 'README.md'), null);
+  assert.equal(DeckRelease.pendingChapterOf(STREAMED, 'nowhere.rs'), null);
+  assert.equal(DeckRelease.pendingChapterOf({ pending: [{ id: 'retire' }] }, 'src/legacy.rs'), null);
+});
+
+test('a finding nothing has checked yet awaits the chapter being written that holds its code', () => {
+  assert.equal(DeckRelease.awaitingCheck(STREAMED, { id: 'R1-9', file: 'src/legacy.rs' }).id, 'retire');
+});
+
+test('a finding already checked, in ready code or in no file awaits no chapter', () => {
+  assert.equal(DeckRelease.awaitingCheck(STREAMED, { id: 'R1-1', file: 'src/legacy.rs' }), null);
+  assert.equal(DeckRelease.awaitingCheck(STREAMED, { id: 'R1-2', file: 'src/legacy.rs' }), null);
+  assert.equal(DeckRelease.awaitingCheck(STREAMED, { id: 'R1-9', file: 'src/store.rs' }), null);
+  assert.equal(DeckRelease.awaitingCheck(STREAMED, { id: 'R1-9' }), null);
+});

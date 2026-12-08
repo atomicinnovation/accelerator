@@ -7,6 +7,7 @@
   const JOINS_CHAPTERS = /^\s*(,|,?\s*(and|or|to|through)|&amp;|–)?\s*$/i;
   const TOKEN = /<[^>]*>|[^<]+/g;
   const TOKEN_CHARACTER = '[A-Za-z0-9_-]';
+  const AWAITED_PASSAGE_NUMBER = /-[psb]\d+$/;
 
   const escapeHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const escapeRegExp = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -47,18 +48,36 @@
     return { chapterLinks, passageLinks };
   }
 
-  function bareLinker(links) {
-    const ids = [...links.keys()].filter(id => id.includes('-')).sort((a, b) => b.length - a.length);
-    if (!ids.length) return text => text;
-    const bare = new RegExp(`(^|[^${TOKEN_CHARACTER.slice(1)})(${ids.map(escapeRegExp).join('|')})(?!${TOKEN_CHARACTER})`, 'g');
-    return text => text.replace(bare, (_, before, id) => before + links.get(id));
+  function awaitedTargets(pending) {
+    const chapterLinks = new Map(), passageLinks = new Map();
+    (pending || []).forEach(chapter => {
+      const title = escapeHtml(chapter.title || chapter.id), href = hrefTo(`tour-${chapter.id}`);
+      chapterLinks.set(chapter.id, `<span class="ref-awaited" aria-busy="true"><span class="skeleton skeleton-mark" aria-hidden="true"></span><a class="ref" href="${href}" data-being-written>${title}</a><span class="visually-hidden"> (being written)</span></span>`);
+      passageLinks.set(chapter.id, `<span class="ref-awaited" aria-busy="true"><a class="ref" href="${href}" data-being-written><span class="skeleton skeleton-word" aria-hidden="true"></span><span class="visually-hidden">a passage of ${title}, being written</span></a></span>`);
+    });
+    const passageOf = id => {
+      const at = id.search(AWAITED_PASSAGE_NUMBER);
+      return at > 0 ? passageLinks.get(id.slice(0, at)) || null : null;
+    };
+    const patterns = [...passageLinks.keys()].map(id => `${escapeRegExp(id)}-[psb]\\d+`);
+    return { chapterLinks, passageOf, patterns };
   }
 
-  function link(html, chapters, declared, except) {
-    if (!html || !((chapters || []).length || (declared || []).length)) return html;
+  function bareLinker(links, awaited) {
+    const ids = [...links.keys()].filter(id => id.includes('-')).sort((a, b) => b.length - a.length);
+    const alternatives = [...ids.map(escapeRegExp), ...awaited.patterns];
+    if (!alternatives.length) return text => text;
+    const bare = new RegExp(`(^|[^${TOKEN_CHARACTER.slice(1)})(${alternatives.join('|')})(?!${TOKEN_CHARACTER})`, 'g');
+    return text => text.replace(bare, (_, before, id) => before + (links.get(id) || awaited.passageOf(id)));
+  }
+
+  function link(html, chapters, declared, except, pending) {
+    if (!html || !((chapters || []).length || (declared || []).length || (pending || []).length)) return html;
     const { chapterLinks, passageLinks } = targets(chapters || []);
+    const awaited = awaitedTargets(pending);
+    awaited.chapterLinks.forEach((awaitedLink, id) => chapterLinks.set(id, awaitedLink));
     const itemLinks = entryLinks(declared, except);
-    const linkBare = bareLinker(new Map([...passageLinks, ...itemLinks]));
+    const linkBare = bareLinker(new Map([...passageLinks, ...itemLinks]), awaited);
     const tokens = String(html).match(TOKEN) || [];
     const out = [];
     let shielded = 0, inCode = 0, inChapterRun = false;
@@ -78,6 +97,7 @@
       if (shielded || !wholeCode) { inCode += isClosing(token) ? -1 : 1; out.push(token); continue; }
       const namesChapter = chapterLinks.has(id) && (inChapterRun || NAMES_A_CHAPTER.test(tokens[i + 3] || ''));
       if (passageLinks.has(id)) out.push(passageLinks.get(id));
+      else if (awaited.passageOf(id)) out.push(awaited.passageOf(id));
       else if (itemLinks.has(id)) out.push(itemLinks.get(id));
       else if (namesChapter) out.push(chapterLinks.get(id));
       else out.push(token, id, tokens[i + 2]);

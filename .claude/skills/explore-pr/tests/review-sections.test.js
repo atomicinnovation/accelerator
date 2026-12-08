@@ -99,3 +99,10 @@ test('a hash that was retired opens the route that replaced it', () => {
 test('an article alone is enough for the design view', () => {
   assert.deepEqual(routesIn({ design: { article: [{ id: 'shape', heading: 'Shape', blocks: [] }] } }, 'Start'), ['overview', 'design', 'map']);
 });
+
+test('the tour is offered while every chapter is still being written', () => {
+  const firstCut = { design: { summary: 'One root.' }, chapters: [], pending: [{ id: 'claims', title: 'Claims' }] };
+
+  assert.ok(routesIn(firstCut, 'Read').includes('tour'));
+  assert.ok(!routesIn({ design: { summary: 'One root.' }, chapters: [] }, 'Read').includes('tour'));
+});
