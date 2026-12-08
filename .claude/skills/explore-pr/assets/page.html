@@ -2183,7 +2183,7 @@ const KeptPlace = {
   },
   recordFound() {
     const found = { ...this.found, landed: { hash: location.hash, scrollY: Math.round(window.scrollY) }, head: C.pr.head || '', at: new Date().toISOString() };
-    this.db.collection('activity').doc(PLACE_FOUND).set(found).catch(() => { /* a diagnostic only */ });
+    this.db.collection('activity').doc(PLACE_FOUND).set(found).catch(() => {});
   },
   soon() {
     if (!this.db) return;
