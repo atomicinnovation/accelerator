@@ -1869,6 +1869,49 @@ into an answer, where a note leaves it as a reminder.
   the reload landings and passed alone; the address fix above removed the
   one cause found.
 
+### 2026-12-08: skeletons for content still to arrive
+
+- **The user's decision:** what has not arrived is drawn as a grey,
+  slowly pulsing skeleton shaped like it, not as a stand-in text or a
+  dashed card. The stroke fix above stays; the fixture's figure is real
+  content and gets no skeleton.
+- **Where.** A pending chapter in the rail (a grey mark dot where its
+  verdict mark goes), the tour list (number, counts), the Overview's
+  Chapters table (now shown for pending rows too: number, counts,
+  sign-off chip) and the Chapters gate (a mark dot); its placeholder
+  (three passage-shaped skeletons, heading, text and code, under a muted
+  "Being written. …" caption); a decision awaiting it ("Shown at" as a
+  bar); and code still loading in Design excerpts, tour frames and All
+  files, which replaces "Loading code…".
+- **Accessibility.** Every skeleton is `aria-hidden`, inside an
+  `aria-busy` region that still says what it stands for: a visually
+  hidden "(being written)" beside the title, the region's `aria-label`,
+  or a hidden "Loading code…". Links stay links. A failed code load
+  replaces code stand-ins with the existing message.
+- **Motion.** `skeleton-pulse`, 1.8 s ease-in-out opacity, only under
+  `prefers-reduced-motion: no-preference`; otherwise static grey. The
+  grey mixes `--rule` with `--ink-3`, so it reads in both themes.
+- **New model** `assets/skeletons.js` (`Skeletons.textLines`,
+  `codeLines`): line widths and indents, varied but the same for the same
+  seed, so a repaint does not jitter. Inlined into every build.
+- **Smoke.** The pending probe now also asks each pending surface for a
+  skeleton, every busy region for words, every skeleton to be hidden and
+  inside a busy region; `skeletonMotion` checks the pulse and its stop
+  under reduced motion; `codeStandIns` reopens a chapter with the code
+  2.5 s late and checks the stand-ins say "Loading code" and go with the
+  code; on a deck with nothing pending no route draws a skeleton.
+- **Screenshots**, light and dark, in `.accelerator/tmp/skeleton-*.png`:
+  the fixture partial (Overview, tour, placeholder, Readiness), a #258
+  partial with the code held back (Design, Overview, tour, placeholder)
+  and a decision awaiting `retire`.
+- **Hosted material:** `hosted-check-5/v1c/` (`retire` pending) and
+  `v2c/` (landed), the same data as `v1b`/`v2b` (byte-identical JSON).
+- **Checked.** 912 pytest and 564 node tests, both ruff checks, `mise run
+  check` and the bare `mise run` exit 0, the latter leaving the working
+  copy clean. Smoke is `"ok": true` on the fixture deck and on it partial
+  (`retire` pending); before the page change the partial smoke failed on
+  every new skeleton check.
+
 ---
 
 ## Testing Strategy
