@@ -348,13 +348,20 @@ matrix, the status-log set and the stalled-migration set, and hands them to
 every test that needs them, rather than letting each test build its own.
 Before nextest's test phase it compiles the workspace tests with the same
 arguments nextest uses (so nextest compiles nothing afterwards, and the task
-fails if it does), finds the `shared-fixtures` bin in that build's unit
+fails if it does), builds once more if that build compiled anything, finds
+the `shared-fixtures` bin in that build's unit
 listing and runs it once. The stalled-migration set runs migrate, so the task
 also finds the `accelerator-migrate` bin in the same listing and names it to
 the builder through `ACCELERATOR_SHARED_FIXTURES_MIGRATE`. Each family builds
 on its own thread, and the task prints one `built in` line per family as well
 as the combined one. Under coverage the bin runs in the instrumented
 environment, so the builder code it exercises still counts towards the floor.
+
+The second build exists because cargo can leave a build unsettled. When a
+build reruns a dependency's build script, as one restored from a partial CI
+cache does when the script's fingerprint is missing, cargo has already judged
+the dependency's dependants fresh, and only the next build finds them stale.
+Without the second build, that next build is nextest's, and the task fails.
 
 The trees live under one root per user,
 `<temp>/accelerator-shared-fixtures-<uid>/` with mode `0700`, where `<temp>`

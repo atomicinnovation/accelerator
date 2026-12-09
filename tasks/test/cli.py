@@ -7,7 +7,7 @@ import tempfile
 from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 
-from invoke import Context, Exit, task
+from invoke import Context, Exit, Result, task
 
 from tasks.shared.coverage import (
     CoverageFloor,
@@ -298,16 +298,7 @@ def _locate_builder(
     families: Collection[Family],
     build_environment: Mapping[str, str] | None,
 ) -> _Builder:
-    listing = context.run(
-        _UNIT_LISTING,
-        warn=True,
-        hide="out",
-        pty=False,
-        **_running_in(build_environment),
-    )
-    if listing.exited != 0:
-        raise Exit("cargo: compiling the cli tests failed", code=1)
-    units = UnitListing.parse(listing.stdout)
+    units = UnitListing.parse(_settled_build(context, build_environment).stdout)
     try:
         return _Builder(
             units.executable(_BUILDER),
@@ -319,6 +310,37 @@ def _locate_builder(
         )
     except LookupError as error:
         raise Exit(f"cargo: {error}", code=1) from error
+
+
+def _settled_build(
+    context: Context, build_environment: Mapping[str, str] | None
+) -> Result:
+    """Build the cli tests until cargo finds nothing left to compile.
+
+    A build that reruns a dependency's build script judges the dependency's
+    dependants fresh before the script runs, so only the next build sees them
+    stale. Nextest would be that next build, and its rebuild would leave the
+    fixtures built by binaries the tests do not run.
+    """
+    build = _build_the_tests(context, build_environment)
+    if _COMPILING.search(without_ansi_escapes(build.stderr or "")):
+        build = _build_the_tests(context, build_environment)
+    return build
+
+
+def _build_the_tests(
+    context: Context, build_environment: Mapping[str, str] | None
+) -> Result:
+    build = context.run(
+        _UNIT_LISTING,
+        warn=True,
+        hide="out",
+        pty=False,
+        env={**(build_environment or {}), **_COMPILES_SHOWN},
+    )
+    if build.exited != 0:
+        raise Exit("cargo: compiling the cli tests failed", code=1)
+    return build
 
 
 def _building_with(

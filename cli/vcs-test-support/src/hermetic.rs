@@ -22,6 +22,25 @@ pub const MINIMUM_GIT: (u32, u32) = (2, 45);
 /// after, so a copy of a fixture tree can leave them behind.
 pub(crate) const ENTRY_PREFIX: &str = "hermetic-";
 
+/// Without `maintenance.auto=false`, a commit leaves a detached
+/// `git maintenance` behind it that creates and deletes
+/// `.git/objects/maintenance.lock`, so a copy of the repository taken as the
+/// commit returns can list that lock and then find it gone.
+const FIXTURE_GIT_SETTINGS: [&str; 12] = [
+    "-c",
+    "user.name=Fixture",
+    "-c",
+    "user.email=fixture@example.com",
+    "-c",
+    "commit.gpgsign=false",
+    "-c",
+    "init.defaultBranch=main",
+    "-c",
+    "protocol.file.allow=always",
+    "-c",
+    "maintenance.auto=false",
+];
+
 /// An isolated `HOME`, config and ceiling, applied to every `git` and `jj`
 /// invocation the fixtures make.
 #[derive(Debug, Clone)]
@@ -183,18 +202,7 @@ impl Hermetic {
         dir: &Path,
     ) -> Result<String, Error> {
         let mut command = Command::new("git");
-        command.args([
-            "-c",
-            "user.name=Fixture",
-            "-c",
-            "user.email=fixture@example.com",
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            "init.defaultBranch=main",
-            "-c",
-            "protocol.file.allow=always",
-        ]);
+        command.args(FIXTURE_GIT_SETTINGS);
         command.args(args);
         self.run(command, dir, "git")
     }
@@ -212,18 +220,7 @@ impl Hermetic {
         dir: &Path,
     ) -> Result<(), Error> {
         let mut command = Command::new("git");
-        command.args([
-            "-c",
-            "user.name=Fixture",
-            "-c",
-            "user.email=fixture@example.com",
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            "init.defaultBranch=main",
-            "-c",
-            "protocol.file.allow=always",
-        ]);
+        command.args(FIXTURE_GIT_SETTINGS);
         command.args(args);
         command.current_dir(dir);
         self.apply(&mut command);
