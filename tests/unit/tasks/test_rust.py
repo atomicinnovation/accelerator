@@ -330,7 +330,9 @@ class TestTestUnitCli:
         ]
         assert len(listings) == 2
         for listing in listings:
-            assert listing.kwargs["env"] == {
+            environment = dict(listing.kwargs["env"])
+            environment.pop("CARGO_TERM_QUIET", None)
+            assert environment == {
                 "LLVM_PROFILE_FILE": (
                     "/workspace/cli/target/cli-%p-%16m.profraw"
                 ),
@@ -471,7 +473,7 @@ class TestTestUnitCli:
 
         listing, builder, tests = lane.run.call_args_list
         assert listing.args[0].startswith(UNIT_LISTING)
-        assert "env" not in listing.kwargs
+        assert "RUSTC_WRAPPER" not in listing.kwargs["env"]
         assert builder.args[0].startswith(str(build_dir / SHARED_FIXTURES))
         assert "RUSTC_WRAPPER" not in builder.kwargs["env"]
         assert tests.args[0].startswith("cargo nextest run")
@@ -692,6 +694,57 @@ class TestTestUnitCli:
 
         tests = self._call(lane, "cargo llvm-cov nextest")
         assert tests.kwargs["env"]["CARGO_TERM_QUIET"] == "false"
+
+    def _builds_before_the_fixtures(
+        self, lane: MagicMock, build_dir: Path
+    ) -> list[str]:
+        commands = self._commands(lane)
+        builder = commands.index(self._builder_call(lane, build_dir).args[0])
+        return [c for c in commands[:builder] if c.startswith(UNIT_LISTING)]
+
+    def test_a_build_step_that_compiled_builds_again_before_the_fixtures(
+        self, lane: MagicMock, build_dir: Path
+    ):
+        lane.run.side_effect = FakeSharedFixtures(
+            _responding(
+                (
+                    UNIT_LISTING,
+                    passed(
+                        _OUTPUTS[UNIT_LISTING],
+                        stderr="   Compiling zerocopy v0.8.56\n",
+                    ),
+                )
+            )
+        )
+
+        test_cli.run(lane)
+
+        first, second = self._builds_before_the_fixtures(lane, build_dir)
+        assert second == first
+
+    def test_a_build_step_that_compiled_nothing_builds_once(
+        self, lane: MagicMock, build_dir: Path
+    ):
+        test_cli.run(lane)
+
+        assert len(self._builds_before_the_fixtures(lane, build_dir)) == 1
+
+    def test_a_quiet_cargo_config_cannot_hide_a_build_step_compile(
+        self,
+        lane: MagicMock,
+        build_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        monkeypatch.setenv("CARGO_TERM_QUIET", "true")
+
+        test_cli.run(lane)
+
+        build_step = next(
+            call
+            for call in lane.run.call_args_list
+            if call.args[0].startswith(UNIT_LISTING)
+        )
+        assert build_step.kwargs["env"]["CARGO_TERM_QUIET"] == "false"
 
     def test_failing_report_stops_before_the_sweep(
         self, lane: MagicMock, build_dir: Path
