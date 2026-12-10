@@ -5,7 +5,7 @@ title: "Cut Rust Compile Cost Implementation Plan"
 date: "2026-12-06T10:25:40+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "in-progress"
 work_item_id: "work-item:PP-958"
 parent: "work-item:PP-958"
 derived_from: ["codebase-research:2026-12-06-PP-958-cut-rust-compile-cost"]
@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-954", "work-item:PP-959", "work-item:PP-960"]
 tags: ["build-system", "performance", "rust", "cargo", "dev-builds", "clippy", "measurement"]
 revision: "b6cafdcb2a144ce90aea84b159e96d446f8225fd"
 repository: "accelerator"
-last_updated: "2026-12-10T17:34:29+00:00"
+last_updated: "2026-12-10T17:58:21+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -37,6 +37,47 @@ all queueing on `cli/target/debug/.cargo-lock`. This plan:
    when every targeted cold build with it uses less CPU than every one
    without, and the full cold run does not slow down;
 5. measures the whole change against cold records on the same base.
+
+## Progress
+
+Phases 1–6 are implemented and verified, and `mise run` exits 0 at the final
+commit. One check stays open: PP-959's launcher check in Phase 6, which needs
+a commit in the main workspace.
+
+- **Rebase.** The branch was rebased from 1.24.0-pre.117 onto
+  1.24.0-pre.121 (`main` `31a46005`) after Phase 4, so the Phase 1 record
+  was retaken on the new base, `zqmsykks` (`9a0a13a2`). Every kept record
+  measures that base or this branch on it.
+- **Records** under `meta/measurements/`, all cold, devtools, IntelliJ
+  closed:
+
+  | Record | Runs | Tree | Units |
+  |---|---|---|---|
+  | `build_2026-12-10T155755Z_engywook_cold_devtools.json` | 1 | base (Phase 1) | 2041 |
+  | `build_2026-12-10T161100Z_engywook_cold_devtools.json` | 3 | base (timing, unit baseline) | 1929, 1929, 1921 |
+  | `build_2026-12-10T163440Z_engywook_cold_devtools.json` | 3 | tip, "without" | 1927, 1913, 1913 |
+  | `build_2026-12-10T170318Z_engywook_cold_devtools.json` | 3 | setting, "with" | 2316, 1883, 1882 |
+  | `build_2026-12-10T173440Z_engywook_cold_devtools.json` | 1 | final (after) | 1883 |
+
+- **Debug-info trial: adopted.** Every targeted build with the setting used
+  fewer CPU seconds than every one without (203.91 at most, against 213.10
+  at least), and the with median, 449.3 s, stayed under the 488.0 s
+  ceiling.
+- **Deviations from the plan as written:**
+  - The Phase 1 record counted about 112 units of `pup:check` rebuilding
+    `cli/.pup` after the rebase, so the base timing record is the unit
+    baseline (see "Races between mise tasks").
+  - Runs of one record differ by up to 14 units, not the shim's 2, so the
+    tolerance was widened rather than records retaken.
+  - A fresh after record was taken, because the "with" record's first run
+    counted `pup:check`'s catch-up after the `Cargo.toml` change.
+  - `tasks/shared/dev_builds.py`'s module docstring is a summary line and a
+    body, which ruff's D205 requires, and `test_artefacts.py`'s sentinel is
+    `_CargoReachedError`, which N818 requires.
+  - In a full run the lanes behind `build:cli:dev` start later, queueing for
+    mise's 8 job slots once it ends, so they finish later while the whole
+    run's wall-clock is unchanged. The work item's Drafting Notes record the
+    figures.
 
 ## Current State Analysis
 
@@ -159,11 +200,12 @@ whether `build:cli:dev` or the entrypoint lane's `build_launcher()` won.
 - The dependency debug-info setting is in `cli/Cargo.toml` and pinned in
   `test_cargo_profiles.py` only if the trial's rule adopted it.
 - `meta/measurements/` holds:
-  - the before record, cold, `--runs 1`, on the base commit;
-  - three back-to-back `--runs 3` cold records: the base timing record, the
-    trial's "without" and the trial's "with";
-  - the after record, cold, `--runs 1`, at the final commit, unless the
-    decided trial record stands in for it.
+  - the before record, cold, `--runs 1`, on the base commit, which supplies
+    the test counts and collected test IDs;
+  - three back-to-back `--runs 3` cold records: the base timing record,
+    which is also the unit baseline, the trial's "without" and the trial's
+    "with";
+  - the after record, cold, `--runs 1`, at the final commit.
 - The work item's requirements and acceptance criteria match the shim
   decision, the measurement race and the trial's rule.
 
@@ -172,7 +214,7 @@ so it shares the tip records' path and every cache that cold mode leaves in
 place.
 
 Verify the end state with Phase 6:
-- the after record compared with the before;
+- the after record compared with the base timing record;
 - the base timing record compared with the "without" record;
 - a recount of compile configurations (13, against 18);
 - the collected test IDs;
@@ -366,9 +408,13 @@ that catch-up after the rebase.
 ### Overview
 
 Take a cold baseline of today's tree on the branch's base commit, and keep
-it. It supplies the unit totals, the test counts and the collected test IDs.
-The wall-clock baseline is taken later, back to back with the trial's
-records.
+it. It supplies the test counts and the collected test IDs. The wall-clock
+and unit baselines come from the base timing record, taken later, back to
+back with the trial's records.
+
+Taken first on 1.24.0-pre.117, then retaken on 1.24.0-pre.121 after the
+rebase. Its unit total includes `pup:check`'s catch-up after the rebase, so
+it is not the unit baseline.
 
 ### Changes Required:
 
@@ -1198,6 +1244,9 @@ dependencies":
       `uv run python -c "from pathlib import Path; from tasks.eval.toolchain import Toolchain; t = Toolchain.debug(Path.cwd()); print(all(p.exists() for p in (t.launcher, t.corpus, t.research, t.vcs, t.migrate)))"`
       prints `True`.
 - [x] `mise tasks | grep 'build:cli:.*:dev'` lists only `build:cli:dev`.
+      In a workspace nested in the main checkout, mise also lists the main
+      checkout's own leaves; `mise tasks --json` shows this workspace's
+      `mise.toml` defines only `build:cli:dev`.
 
 ---
 
@@ -1480,10 +1529,9 @@ Commit it, naming the base.
 mise run measure:compare-builds -- <base-timing> <after>
 ```
 
-The after run's `units total` must be lower than every base timing run's. If the after record is a trial record
-whose runs differ by the shim race, `compare-builds` omits the unit lines.
-Then read each run's total with the `jq` command in Implementation Approach,
-and check every after run's total is below the before record's.
+The after run's `units total` must be lower than every base timing run's.
+`compare-builds` omits the unit lines when a record's runs disagree, so read
+each run's total with the `jq` command in Implementation Approach.
 
 The changes, in unit-graph terms (the counted lines are fewer, see
 Implementation Approach):
@@ -1610,8 +1658,8 @@ purpose:
 
 #### Manual Verification:
 
-- [x] Every after run's `units total` is lower than the before record's,
-      both on the same base.
+- [x] Every after run's `units total` is lower than every base timing
+      run's, both on the same base.
 - [x] The wall-clock and lane-duration verdicts and the lock waits from
       item 3 are in the work item.
 - [x] The configuration recount is 13, below 18.
