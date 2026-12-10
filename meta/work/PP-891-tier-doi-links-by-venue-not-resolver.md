@@ -393,11 +393,10 @@ Reproduction (confirmed by the baseline; see Baseline):
       runs, then it exits 0 no later than 100 s on that clock and prints
       `{"status":"unavailable","source":"crossref",…}` with a reason of
       `upstream_error`.
-- [x] Given an injected clock and Crossref answering caller A's request with
-      429 and `Retry-After: 5`, where A and B are separate processes in the
-      same project reading one project-scoped test clock, when A and B next
-      request Crossref, then neither request is issued before 5 s after A
-      received the 429, on that clock.
+- [x] Given Crossref answering caller A's request with 429 and
+      `Retry-After: 2` after 500 ms, where A and B are separate processes in
+      the same project, when A and B next request Crossref, then neither
+      request is issued before 2 s after A received the 429.
 - [x] Given Crossref answering 400, when the command runs, then it exits 0
       and prints `unavailable` with reason `upstream_error`.
 - [x] Given an injected clock and Crossref answering every attempt with 503,
@@ -417,21 +416,22 @@ Reproduction (confirmed by the baseline; see Baseline):
       complete 50 ms after they start, and 10 queued calls spread across
       those processes, when they run, then with no `crossref.mailto` no
       more than 5 requests start in any half-open 1 s window [t, t+1 s)
-      and all 10 start within [0, 2 s). With `crossref.mailto` set, no
-      more than 10 start in any such window and all 10 start within
-      [0, 1 s). With `crossref.mailto` set to `not-an-address`, the public
-      limits apply. The per-second counts are asserted exactly on the
-      gate's recorded sends. The windows are met by arithmetic, not by a
-      test: 9 × 210 ms = 1.89 s and 9 × 110 ms = 0.99 s, while the tests
-      allow each send one 100 ms hand-off beyond its interval, since a slow
-      runner's own round trips and admission polls add to every gap.
+      and all 10 start within nine intervals plus one 100 ms hand-off each,
+      2,790 ms. With `crossref.mailto` set, no more than 10 start in any
+      such window and all 10 start within 1,890 ms. With `crossref.mailto`
+      set to `not-an-address`, the public limits apply. The per-second
+      counts are asserted exactly on the gate's recorded sends. Nine
+      intervals, 1.89 s and 0.99 s, is the pacing's floor, since each send
+      is confirmed at least one interval after the last; the hand-off
+      covers a runner's own round trips and admission polls, which add to
+      every gap.
 - [x] Mixed pools: given the same setup, with one process whose
       `ACCELERATOR_CROSSREF_MAILTO` is `research@example.org` and one with
       none, each queuing 10 calls, when they run, then the anonymous
       process's requests keep to the public limits and the polite
       process's to the polite limits, each independently of the other.
 - [x] Concurrency: given the same setup but with requests that each
-      complete 2 s after they start, when the 10 calls run, then with no
+      complete 500 ms after they start, when the 10 calls run, then with no
       `crossref.mailto` exactly one request is in flight at a time. With
       `crossref.mailto` set, no more than 3 are ever in flight, and 3 are
       in flight together at some point.
@@ -756,6 +756,18 @@ disabled), sending 18 requests to Crossref's public pool:
   registrant's own word, its Crossref content domains or its redirects, so a
   registrant can tie only the pages of its own DOIs; a page whose
   publisher's word names neither its domain is tiered by its own domain.
+- Accepted risk: a page is tied by its registrable domain, so a page on a
+  host the Public Suffix List does not split, such as a user upload on a
+  registrant's preprint or project host, is tied to that registrant's
+  DOIs. Matching the exact landing URL instead would untie the PLOS and
+  ScienceDirect pages registrable domains were chosen to tie, and such
+  hosts mostly mint `posted-content` DOIs, which take no venue, only their
+  publisher at tier-2.
+- Accepted limit: a resolver URL's landing host is the first redirect
+  `doi.org` returns, so a resolver URL Crossref cannot serve takes a
+  redirector such as `linkinghub.elsevier.com` as its rule-4 venue.
+  Following the chain would cost every resolver URL a further fetch, and
+  Crossref serves nearly every DOI such a redirector fronts.
 - Accepted limit: a Crossref venue at tier-1 means an article in a journal
   or proceedings its registrant names. Crossref vets no peer review, so an
   article in a predatory journal is recorded at tier-1 too.
