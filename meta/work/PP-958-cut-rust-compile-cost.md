@@ -12,7 +12,7 @@ parent: "work-item:PP-953"
 relates_to: ["work-item:PP-954", "work-item:PP-959", "work-item:PP-960"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "performance", "rust"]
-last_updated: "2026-12-10T17:51:42+00:00"
+last_updated: "2026-12-10T18:18:14+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-958"
@@ -431,6 +431,13 @@ was too tight.
 - PP-959: no fingerprint for `accelerator-visualiser` was dirty outside
   `pup:check`'s lane; the debug launcher reports an unknown commit and
   build time.
+- PP-959's launcher check: after a `mise run` in the build-system
+  workspace, a commit in the main workspace moved `.git/HEAD`. The next
+  `mise run` with fingerprint logging compiled nothing in `build:cli:dev`
+  and named neither `.git/HEAD` nor a `VERGEN_` variable; the only dirty
+  `accelerator` lines were `pup:check`'s own. A release build of the
+  launcher, fresh before the commit, named the main workspace's
+  `.git/HEAD` as stale after it. The commit was then abandoned.
 
 ## References
 

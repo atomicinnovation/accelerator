@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-954", "work-item:PP-959", "work-item:PP-960"]
 tags: ["build-system", "performance", "rust", "cargo", "dev-builds", "clippy", "measurement"]
 revision: "b6cafdcb2a144ce90aea84b159e96d446f8225fd"
 repository: "accelerator"
-last_updated: "2026-12-10T17:58:21+00:00"
+last_updated: "2026-12-10T18:18:14+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -40,9 +40,8 @@ all queueing on `cli/target/debug/.cargo-lock`. This plan:
 
 ## Progress
 
-Phases 1–6 are implemented and verified, and `mise run` exits 0 at the final
-commit. One check stays open: PP-959's launcher check in Phase 6, which needs
-a commit in the main workspace.
+Phases 1–6 are implemented and verified, PP-959's launcher check included,
+and `mise run` exits 0 at the final commit.
 
 - **Rebase.** The branch was rebased from 1.24.0-pre.117 onto
   1.24.0-pre.121 (`main` `31a46005`) after Phase 4, so the Phase 1 record
@@ -1672,7 +1671,7 @@ purpose:
       `CARGO_LOG=cargo::core::compiler::fingerprint=info mise run`. It logs
       no dirty reason under `dist/` for `accelerator-visualiser`, except in
       `pup:check`'s own lane.
-- [ ] PP-959's launcher check: from a non-main jj workspace, after a
+- [x] PP-959's launcher check: from a non-main jj workspace, after a
       `mise run`, commit in the main workspace. Then run
       `CARGO_LOG=cargo::core::compiler::fingerprint=info mise run` again
       with no source changes. Cargo logs no dirty reason for `accelerator`
