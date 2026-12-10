@@ -472,8 +472,8 @@
   empty map for a DOI Crossref holds no record for. Its calls take tickets in
   a project-wide queue and are paced across every process, re-presented with
   `--ticket` while `waiting`, as arXiv's are. A refused ticket or DOI exits 2
-  with `E_DOI_TICKET_MALFORMED`, `E_DOI_TICKET_MISMATCH`, `E_DOI_TICKET_LIVE`
-  or `E_DOI_MALFORMED`. See
+  with `E_DOI_TICKET_MALFORMED`, `E_DOI_TICKET_MISMATCH`, `E_DOI_TICKET_LIVE`,
+  `E_DOI_MALFORMED` or `E_DOI_PAGE_MALFORMED`. See
   [`doi metadata`](https://atomicinnovation.github.io/accelerator/research/#doi-metadata).
 - **A new optional `crossref.mailto` setting identifies DOI calls to
   Crossref.** Resolved from `ACCELERATOR_CROSSREF_MAILTO`, then
@@ -488,8 +488,10 @@
   by `doi.org`.** A resolver URL, or a page tied to the DOI it declares,
   takes its Crossref journal or proceedings title at tier-1, else its
   publisher at tier-2, else its landing host by the domain rules. A page
-  that declares another publication's DOI is tiered by its own domain.
-  `doi.org` and `dx.doi.org` are never recorded as a venue.
+  that declares another publication's DOI is tiered by its own domain. A
+  work Crossref records as retracted, withdrawn or removed is cited
+  `tier-3 (retracted)`, as a retracted OpenAlex record is. `doi.org` and
+  `dx.doi.org` are never recorded as a venue.
 - **`fetch doi metadata --page 'URL'` says whether a DOI is tied to the page
   citing it.** The page is tied when its registrable domain is one the
   Crossref record's content domains name, or one the DOI's redirects lead

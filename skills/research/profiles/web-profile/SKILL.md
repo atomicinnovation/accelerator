@@ -227,8 +227,8 @@ session quota still applying.
 End in exactly one of these. `waiting` is never an end; see Waiting above.
 
 - **Pages** — write the document from the pages you fetched.
-- **Denied** — Claude Code refused a `WebSearch` or `WebFetch` call, or
-  neither tool is granted. Write no file; your summary says "fetch denied by
+- **Denied** — Claude Code refused a `WebSearch` or `WebFetch` call other
+  than a resolver URL's, or neither tool is granted. Write no file; your summary says "fetch denied by
   permissions". Never write the document from memory instead: `conduct`
   accepts any well-formed file, so an unsourced one would pass as research.
 - **Quota exhausted** — a `WebSearch` call returned Claude Code's
