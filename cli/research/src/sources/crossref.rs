@@ -7,7 +7,7 @@ use crate::sources::metadata::collapsed_whitespace;
 use crate::sources::metadata::Publisher;
 use crate::sources::metadata::SourceMetadata;
 
-/// Crossref's types whose container is a peer-reviewed venue. A chapter's
+/// Crossref's types whose container is a journal or proceedings. A chapter's
 /// container is its book, and a posted preprint's its server.
 const VENUE_TYPES: [&str; 2] = ["journal-article", "proceedings-article"];
 

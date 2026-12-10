@@ -494,7 +494,6 @@ impl Doi {
         self.0.to_ascii_lowercase()
     }
 
-    /// Percent-encoded outside the RFC 3986 unreserved set and `/`.
     /// The DOI as a URL at `resolver`, such as `https://doi.org`.
     pub fn at_resolver(&self, resolver: &str) -> Option<PageUrl> {
         PageUrl::parse(&format!(
@@ -505,6 +504,7 @@ impl Doi {
         .ok()
     }
 
+    /// Percent-encoded outside the RFC 3986 unreserved set and `/`.
     pub fn encoded(&self) -> String {
         percent_encode(&self.0, |c| is_unreserved(c) || c == '/', "%20")
     }
@@ -915,7 +915,6 @@ impl WebRequest {
     }
 }
 
-/// A request for what Crossref holds about one DOI.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DoiRequest(Doi);
 
