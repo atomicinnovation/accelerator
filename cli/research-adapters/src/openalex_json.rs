@@ -6,11 +6,11 @@
 
 use std::collections::BTreeMap;
 
-use research::sources::fetch::DecodeFailure;
-use research::sources::fetch::OpenAlexDecoder;
 use research::sources::openalex::Location;
 use research::sources::openalex::Source;
 use research::sources::openalex::Work;
+use research::sources::ports::DecodeFailure;
+use research::sources::ports::OpenAlexDecoder;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 

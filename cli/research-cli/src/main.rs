@@ -7,6 +7,7 @@ mod consultable_command;
 mod context;
 mod counts_command;
 mod counts_wording;
+mod crossref_contact;
 mod fetch_command;
 mod guard;
 mod harness_setting;
@@ -33,50 +34,60 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use clap::Parser as _;
+use config_adapters::credentials::SystemEnvironment;
 use corpus::Clock as _;
 use corpus::FilenameTimestampFormat;
 use corpus_adapters::FileCorpusStore;
 use corpus_adapters::RealFs;
 use corpus_adapters::SystemClock as CorpusClock;
 use research::conduct::ledger::RunId;
-use research::sources::fetch::Clock;
-use research::sources::fetch::FetchOutcome;
 use research::sources::metadata::SourceMetadata;
+use research::sources::ports::Clock;
 use research::sources::queue::Ticket;
 use research::sources::queue::LONGEST_INVOCATION;
+use research::sources::request::parse_page;
 use research::sources::request::parse_ticket;
 use research::sources::request::Endpoint;
 use research::sources::request::FetchRequest;
 use research::sources::schedule::Deadline;
 use research::sources::web::fetch::WebFailure;
+use research::sources::web::page_url::PageUrl;
 use research::topic::layout::note_ref::NoteRef;
 use research_adapters::arxiv_xml::XmlArxivDecoder;
 use research_adapters::clock::SystemClock;
 use research_adapters::confirmations::FileConfirmationCache;
-use research_adapters::contention::FileContentionLog;
+use research_adapters::crossref_json::JsonCrossrefDecoder;
 use research_adapters::diagnostics::Diagnostics;
 use research_adapters::diagnostics::Stderr;
 use research_adapters::host_resolver::DnsHostResolver;
 use research_adapters::openalex_json::JsonOpenAlexDecoder;
-use research_adapters::pacing::FilePacingGate;
 use research_adapters::pacing::NoPacing;
 use research_adapters::page_transport::HttpPageTransport;
 use research_adapters::queue::random_nonce;
-use research_adapters::queue::FileArxivQueue;
+use research_adapters::queue::StoredBinding;
+use research_adapters::registrable::PublicSuffixDomains;
 use research_adapters::scratch::ScratchDir;
+use research_adapters::services::AdapterContext;
+use research_adapters::services::PreviousRelease;
+use research_adapters::services::ServiceAdapters;
 use research_adapters::transport::HttpTransport;
 
 use crate::cli::Cli;
 use crate::cli::Command;
 use crate::cli::TopicAction;
 use crate::context::ProjectContext;
+use crate::crossref_contact::CrossrefContact;
 use crate::fetch_command::ArxivAdapters;
 use crate::fetch_command::ArxivCall;
+use crate::fetch_command::DoiAdapters;
+use crate::fetch_command::DoiCall;
 use crate::fetch_command::Fetched;
-use crate::fetch_command::FetchedRecords;
 use crate::fetch_command::OpenAlexAdapters;
 use crate::fetch_command::OpenAlexCall;
+use crate::fetch_command::QueuedAdapters;
 use crate::fetch_command::SourceCall;
+use crate::fetch_command::TieAdapters;
+use crate::render::Printout;
 use crate::topic_command::OutstandingFlags;
 use crate::topic_command::PlanRequest;
 use crate::topic_command::RunFlag;
@@ -118,6 +129,7 @@ fn main() -> ExitCode {
                     terms,
                     limit,
                     ticket,
+                    page,
                 },
         }) => fetch(
             &clock,
@@ -125,8 +137,11 @@ fn main() -> ExitCode {
             &family,
             &verb,
             &terms,
-            limit.as_deref(),
-            ticket.as_deref(),
+            &FetchFlags {
+                limit: limit.as_deref(),
+                ticket: ticket.as_deref(),
+                page: page.as_deref(),
+            },
         ),
         Ok(Cli {
             command: Command::Topic { action },
@@ -150,31 +165,38 @@ fn invoked_as_guard() -> bool {
         .is_some_and(|verb| verb == "guard")
 }
 
+struct FetchFlags<'a> {
+    limit: Option<&'a str>,
+    ticket: Option<&'a str>,
+    page: Option<&'a str>,
+}
+
 fn fetch(
     clock: &Rc<dyn Clock>,
     deadline: &Deadline,
     family: &str,
     verb: &str,
     terms: &[String],
-    limit: Option<&str>,
-    ticket: Option<&str>,
+    flags: &FetchFlags<'_>,
 ) -> ExitCode {
-    let parsed =
-        FetchRequest::parse(family, verb, terms, limit).and_then(|request| {
-            let presented = parse_ticket(request.family(), ticket)?;
-            Ok((request, presented))
+    let parsed = FetchRequest::parse(family, verb, terms, flags.limit)
+        .and_then(|request| {
+            let presented = parse_ticket(request.family(), flags.ticket)?;
+            let page = parse_page(request.family(), flags.page)?;
+            Ok((request, presented, page))
         });
-    let (request, presented) = match parsed {
+    let (request, presented, page) = match parsed {
         Ok(parsed) => parsed,
         Err(error) => return usage(&error.to_string()),
     };
-    let call = match source_call(request, presented, clock, deadline) {
+    let call = match source_call(request, presented, page, clock, deadline) {
         Ok(call) => call,
         Err(refused) => return refused,
     };
     match fetch_command::run(clock.as_ref(), deadline, &call) {
-        Ok(Fetched::Records(records)) => report(&records),
+        Ok(Fetched::Records(records)) => printed(render::records(&records)),
         Ok(Fetched::Page(page)) => report_page(page),
+        Ok(Fetched::Doi(doi)) => printed(render::doi(&doi)),
         Err(error) => failure(&error.to_string()),
     }
 }
@@ -336,16 +358,17 @@ fn minted_run() -> Result<RunId, String> {
 fn source_call(
     request: FetchRequest,
     presented: Option<Ticket>,
+    page: Option<PageUrl>,
     clock: &Rc<dyn Clock>,
     deadline: &Deadline,
 ) -> Result<SourceCall, ExitCode> {
     Ok(match request {
         FetchRequest::OpenAlex(request) => {
-            let endpoints =
-                selected_endpoints().map_err(|error| usage(&error))?;
-            let (_, project) =
-                working_project().map_err(|error| failure(&error))?;
-            let transport = http_transport(deadline)?;
+            let ApiCall {
+                endpoints,
+                project,
+                transport,
+            } = api_call(deadline)?;
             let credentials = config_adapters::credential_ports(
                 vcs_adapters::InProcessTracking,
                 &project.root,
@@ -363,16 +386,16 @@ fn source_call(
             )
         }
         FetchRequest::Arxiv(request) => {
-            let endpoints =
-                selected_endpoints().map_err(|error| usage(&error))?;
-            let (_, project) =
-                working_project().map_err(|error| failure(&error))?;
-            let transport = http_transport(deadline)?;
-            let scratch = project
-                .research_scratch()
-                .map_err(|error| failure(&error.to_string()))?;
-            let diagnostics: Rc<dyn Diagnostics> = Rc::new(Stderr);
-            let research = ScratchDir::new(&project.root, &scratch);
+            let ApiCall {
+                endpoints,
+                project,
+                transport,
+            } = api_call(deadline)?;
+            let context = queued_context(clock, &project)?;
+            let arxiv = ServiceAdapters::for_arxiv(
+                &context,
+                Some(PreviousRelease::arxiv_layout(&context.research)),
+            );
             SourceCall::Arxiv(
                 ArxivCall { request, presented },
                 ArxivAdapters {
@@ -380,26 +403,11 @@ fn source_call(
                     oai: endpoints.arxiv_oai,
                     transport: Box::new(transport),
                     decoder: Box::new(XmlArxivDecoder),
-                    gate: Box::new(FilePacingGate::new(
-                        research.clone(),
-                        clock.clone(),
-                        diagnostics.clone(),
-                    )),
                     confirmations: Box::new(FileConfirmationCache::new(
-                        research.clone(),
-                        diagnostics.clone(),
+                        context.research.clone(),
+                        context.diagnostics.clone(),
                     )),
-                    queue: Box::new(FileArxivQueue::new(
-                        &research,
-                        clock.clone(),
-                        diagnostics.clone(),
-                        Box::new(random_nonce),
-                    )),
-                    contention: Box::new(FileContentionLog::new(
-                        research,
-                        clock.clone(),
-                        diagnostics,
-                    )),
+                    queued: queued_adapters(arxiv),
                 },
             )
         }
@@ -407,7 +415,91 @@ fn source_call(
             request,
             selected_web_adapters().map_err(|error| usage(&error))?,
         ),
+        FetchRequest::Doi(request) => {
+            let ApiCall {
+                endpoints,
+                project,
+                transport,
+            } = api_call(deadline)?;
+            let context = queued_context(clock, &project)?;
+            let contact = CrossrefContact::resolved(
+                &SystemEnvironment,
+                project.config.as_ref(),
+            )
+            .map_err(|unreadable| failure(&unreadable.to_string()))?;
+            if let Some(warning) = contact.warning() {
+                eprintln!("{warning}");
+            }
+            let crossref =
+                ServiceAdapters::for_crossref(contact.pool(), &context);
+            SourceCall::Doi(
+                DoiCall {
+                    request,
+                    presented,
+                    contact: contact.address().cloned(),
+                    page,
+                },
+                DoiAdapters {
+                    api: endpoints.crossref_api,
+                    transport: Box::new(transport),
+                    decoder: Box::new(JsonCrossrefDecoder),
+                    diagnostics: context.diagnostics.clone(),
+                    queued: queued_adapters(crossref),
+                    tie: TieAdapters {
+                        resolver: endpoints.doi_resolver,
+                        web: selected_web_adapters()
+                            .map_err(|error| usage(&error))?,
+                        domains: Box::new(PublicSuffixDomains),
+                    },
+                },
+            )
+        }
     })
+}
+
+/// What a call to any upstream API needs, whichever source it asks.
+struct ApiCall {
+    endpoints: Endpoints,
+    project: ProjectContext,
+    transport: HttpTransport,
+}
+
+fn api_call(deadline: &Deadline) -> Result<ApiCall, ExitCode> {
+    let endpoints = selected_endpoints().map_err(|error| usage(&error))?;
+    let (_, project) = working_project().map_err(|error| failure(&error))?;
+    let transport = http_transport(deadline)?;
+    Ok(ApiCall {
+        endpoints,
+        project,
+        transport,
+    })
+}
+
+fn queued_context(
+    clock: &Rc<dyn Clock>,
+    project: &ProjectContext,
+) -> Result<AdapterContext, ExitCode> {
+    let scratch = project
+        .research_scratch()
+        .map_err(|error| failure(&error.to_string()))?;
+    let diagnostics: Rc<dyn Diagnostics> = Rc::new(Stderr);
+    Ok(AdapterContext {
+        research: ScratchDir::new(&project.root, &scratch),
+        clock: clock.clone(),
+        diagnostics,
+        nonces: Rc::new(random_nonce),
+    })
+}
+
+fn queued_adapters<B: StoredBinding + 'static>(
+    adapters: ServiceAdapters<B>,
+) -> QueuedAdapters<B> {
+    QueuedAdapters {
+        service: adapters.service,
+        gate: Box::new(adapters.gate),
+        queue: Box::new(adapters.queue),
+        contention: Box::new(adapters.contention),
+    }
 }
 
 fn http_transport(deadline: &Deadline) -> Result<HttpTransport, ExitCode> {
@@ -424,17 +516,17 @@ fn working_project() -> Result<(PathBuf, ProjectContext), String> {
     Ok((cwd, project))
 }
 
-fn report(fetched: &FetchedRecords) -> ExitCode {
-    if let Some(rejection) = render::rejection(fetched) {
+fn printed(printout: Printout) -> ExitCode {
+    if let Some(rejection) = printout.rejection {
         return usage(&rejection);
     }
-    if let FetchOutcome::Failed(error) = &fetched.outcome {
-        eprintln!("{error}");
+    if let Some(failure) = printout.failure {
+        eprintln!("{failure}");
     }
-    if let Some(summary) = render::summary(fetched) {
+    if let Some(summary) = printout.summary {
         eprintln!("{summary}");
     }
-    render::document(fetched).map_or(ExitCode::FAILURE, |document| {
+    printout.document.map_or(ExitCode::FAILURE, |document| {
         println!("{document}");
         ExitCode::SUCCESS
     })
@@ -512,6 +604,8 @@ struct Endpoints {
     openalex_api: Endpoint,
     arxiv_api: Endpoint,
     arxiv_oai: Endpoint,
+    crossref_api: Endpoint,
+    doi_resolver: String,
 }
 
 #[cfg(feature = "test-loopback")]
@@ -520,15 +614,21 @@ fn selected_endpoints() -> Result<Endpoints, String> {
         openalex_api: loopback::openalex_api()?,
         arxiv_api: loopback::arxiv_api()?,
         arxiv_oai: loopback::arxiv_oai()?,
+        crossref_api: loopback::crossref_api()?,
+        doi_resolver: loopback::doi_resolver()?,
     })
 }
 
 #[cfg(not(feature = "test-loopback"))]
 #[allow(clippy::unnecessary_wraps)]
 fn selected_endpoints() -> Result<Endpoints, String> {
+    use research::sources::request::DOI_RESOLVER;
+
     Ok(Endpoints {
         openalex_api: Endpoint::openalex(),
         arxiv_api: Endpoint::arxiv_api(),
         arxiv_oai: Endpoint::arxiv_oai(),
+        crossref_api: Endpoint::crossref_api(),
+        doi_resolver: DOI_RESOLVER.to_owned(),
     })
 }

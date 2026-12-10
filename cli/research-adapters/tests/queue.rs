@@ -9,9 +9,7 @@ use std::time::Duration;
 use std::time::Instant;
 
 use research::sources::classify::Reason;
-use research::sources::fetch::Clock;
-use research::sources::queue::ArxivQueue as _;
-use research::sources::queue::Binding;
+use research::sources::ports::Clock;
 use research::sources::queue::Joining;
 use research::sources::queue::Nonce;
 use research::sources::queue::Place;
@@ -24,9 +22,11 @@ use research::sources::request::Limit;
 use research::sources::schedule::Deadline;
 use research_adapters::clock::SystemClock;
 use research_adapters::queue::random_nonce;
-use research_adapters::queue::FileArxivQueue;
+use research_adapters::queue::FileServiceQueue;
 use rustix::fs::flock;
 use rustix::fs::FlockOperation;
+use support::arxiv_queue;
+use support::join_queue;
 use support::secs;
 use support::RecordedDiagnostics;
 use support::RecordingClock;
@@ -34,16 +34,14 @@ use support::Scratch;
 use support::TicketRecord;
 use support::GRAPHS;
 
-const SPACING: Duration = secs(3);
-
-fn search(query: &str, limit: &str) -> Binding {
-    Binding::of(&ArxivRequest::Search {
+fn search(query: &str, limit: &str) -> ArxivRequest {
+    ArxivRequest::Search {
         query: ArxivQuery::parse(query).expect("a query"),
         limit: Limit::parse(limit).expect("a limit"),
-    })
+    }
 }
 
-fn graphs() -> Binding {
+fn graphs() -> ArxivRequest {
     search("graphs", "10")
 }
 
@@ -72,9 +70,9 @@ impl Harness {
         }
     }
 
-    fn queue(&self) -> FileArxivQueue {
+    fn queue(&self) -> FileServiceQueue<ArxivRequest> {
         let issued = self.issued.clone();
-        FileArxivQueue::new(
+        arxiv_queue(
             &self.scratch.dir(),
             self.clock.clone(),
             self.diagnostics.clone(),
@@ -128,7 +126,7 @@ impl Harness {
     }
 }
 
-fn queued<'q>(joining: Joining<'q>) -> Box<dyn Place + 'q> {
+fn queued<'q>(joining: Joining<'q, ArxivRequest>) -> Box<dyn Place + 'q> {
     match joining {
         Joining::Queued(place) => place,
         Joining::Unqueued => panic!("unqueued"),
@@ -140,23 +138,23 @@ fn queued<'q>(joining: Joining<'q>) -> Box<dyn Place + 'q> {
 
 fn join<'q>(
     harness: &Harness,
-    queue: &'q FileArxivQueue,
+    queue: &'q FileServiceQueue<ArxivRequest>,
     presented: Option<&str>,
-) -> Joining<'q> {
+) -> Joining<'q, ArxivRequest> {
     join_as(harness, queue, &graphs(), presented)
 }
 
 fn join_as<'q>(
     harness: &Harness,
-    queue: &'q FileArxivQueue,
-    binding: &Binding,
+    queue: &'q FileServiceQueue<ArxivRequest>,
+    binding: &ArxivRequest,
     presented: Option<&str>,
-) -> Joining<'q> {
-    queue.join(
+) -> Joining<'q, ArxivRequest> {
+    join_queue(
+        queue,
         binding,
         presented.map(ticket).as_ref(),
         &harness.deadline(),
-        SPACING,
     )
 }
 
@@ -258,9 +256,9 @@ fn a_resumed_ticket_keeps_its_number_and_clears_its_end() {
 fn a_resumed_lookup_ticket_keeps_its_number_and_its_versioned_id() {
     let harness = Harness::new();
     let queue = harness.queue();
-    let lookup = Binding::of(&ArxivRequest::Lookup(
+    let lookup = ArxivRequest::Lookup(
         ArxivId::parse("2608.21129v2").expect("an arXiv ID"),
-    ));
+    );
     let place = queued(join_as(&harness, &queue, &lookup, None));
     let issued = place.ticket().to_string();
     let issued_ms = wall_millis(&harness);
@@ -299,11 +297,11 @@ fn a_mismatch_leaves_every_queue_file_unchanged() {
     let before = harness.scratch.queue_files();
     let queue = harness.queue();
 
-    let joining = queue.join(
+    let joining = join_queue(
+        &queue,
         &search("graphs", "5"),
         Some(&ticket("5-eeeeee")),
         &harness.deadline(),
-        SPACING,
     );
 
     assert!(matches!(
@@ -630,8 +628,8 @@ fn a_probe_that_has_unlocked_but_kept_its_file_open_does_not_block_own() {
     assert_eq!(place.ticket(), &ticket("1-aaaaaa"));
 }
 
-fn real_time_queue(scratch: &Scratch) -> FileArxivQueue {
-    FileArxivQueue::new(
+fn real_time_queue(scratch: &Scratch) -> FileServiceQueue<ArxivRequest> {
+    arxiv_queue(
         &scratch.dir(),
         Rc::new(SystemClock),
         Rc::new(RecordedDiagnostics::default()),
@@ -661,17 +659,17 @@ fn own_succeeds_once_a_briefly_held_shared_lock_is_released() {
     hold_shared_for(&harness.scratch, "1-aaaaaa", Duration::from_millis(5));
     let queue = real_time_queue(&harness.scratch);
 
-    let joining = queue.join(
+    let joining = join_queue(
+        &queue,
         &graphs(),
         Some(&ticket("1-aaaaaa")),
         &real_time_deadline(),
-        SPACING,
     );
 
     assert_eq!(queued(joining).ticket(), &ticket("1-aaaaaa"));
 }
 
-fn unheld_ticket(joining: &Joining<'_>) -> Option<String> {
+fn unheld_ticket(joining: &Joining<'_, ArxivRequest>) -> Option<String> {
     match joining {
         Joining::Unheld { ticket, .. } => Some(ticket.to_string()),
         _ => None,
@@ -696,11 +694,11 @@ fn own_fails_when_a_shared_lock_outlasts_its_patience() {
     let queue = real_time_queue(&harness.scratch);
     let started = Instant::now();
 
-    let joining = queue.join(
+    let joining = join_queue(
+        &queue,
         &graphs(),
         Some(&ticket("1-aaaaaa")),
         &real_time_deadline(),
-        SPACING,
     );
 
     assert_eq!(unheld_ticket(&joining).as_deref(), Some("1-aaaaaa"));
@@ -892,10 +890,10 @@ fn a_queue_lock_held_past_the_serving_window_joins_unqueued() {
     let queue = harness.queue();
     let deadline = harness.deadline();
 
-    let joining = queue.join(&graphs(), None, &deadline, SPACING);
+    let joining = join_queue(&queue, &graphs(), None, &deadline);
 
     assert!(matches!(joining, Joining::Unqueued));
-    assert!(deadline.admits_attempt_after(harness.clock.now(), SPACING));
+    assert!(deadline.admits_attempt_after(harness.clock.now(), secs(3)));
 }
 
 #[test]
@@ -944,7 +942,7 @@ fn an_unlistable_queue_reports_once_and_is_front() {
     let queue = harness.queue();
     let place = queued(join(&harness, &queue, None));
     let directory = harness.scratch.queue_directory();
-    let moved = directory.with_file_name("arxiv-queue-moved");
+    let moved = directory.with_file_name("moved-queue");
     std::fs::rename(&directory, &moved).expect("move the queue away");
     std::fs::write(&directory, b"not a directory").expect("block the queue");
     let before = harness.reported().len();
@@ -955,6 +953,67 @@ fn an_unlistable_queue_reports_once_and_is_front() {
     assert_eq!(harness.reported().len(), before + 1);
     std::fs::remove_file(&directory).expect("unblock the queue");
     std::fs::rename(&moved, &directory).expect("restore the queue");
+}
+
+/// Leaves the queue's tickets reachable by name but its directory
+/// unlistable, so any listing a front check takes shows up as a report.
+fn unlistable_from_now_on(harness: &Harness) -> impl Drop + '_ {
+    struct Restored<'h>(&'h Harness);
+    impl Drop for Restored<'_> {
+        fn drop(&mut self) {
+            support::set_mode(&self.0.scratch.queue_directory(), 0o700);
+        }
+    }
+    support::set_mode(&harness.scratch.queue_directory(), 0o300);
+    Restored(harness)
+}
+
+#[test]
+fn an_unchanged_queue_is_not_listed_again_within_a_second() {
+    let harness = Harness::new();
+    let _ahead = harness.seed_live("1-aaaaaa", 10);
+    let queue = harness.queue();
+    let place = queued(join(&harness, &queue, None));
+    assert!(!place.is_front());
+    let before = harness.reported().len();
+
+    let _unlistable = unlistable_from_now_on(&harness);
+
+    assert!(!place.is_front());
+    assert_eq!(harness.reported().len(), before);
+}
+
+#[test]
+fn a_listing_a_second_old_is_taken_afresh() {
+    let harness = Harness::new();
+    let _ahead = harness.seed_live("1-aaaaaa", 10);
+    let queue = harness.queue();
+    let place = queued(join(&harness, &queue, None));
+    assert!(!place.is_front());
+    let before = harness.reported().len();
+    let _unlistable = unlistable_from_now_on(&harness);
+
+    harness.clock.advance(secs(1));
+
+    assert!(place.is_front());
+    assert_eq!(harness.reported().len(), before + 1);
+}
+
+#[test]
+fn a_changed_queue_is_listed_afresh() {
+    let harness = Harness::new();
+    let _ahead = harness.seed_live("1-aaaaaa", 10);
+    let queue = harness.queue();
+    let place = queued(join(&harness, &queue, None));
+    assert!(!place.is_front());
+    let before = harness.reported().len();
+    std::thread::sleep(std::time::Duration::from_millis(10));
+    std::fs::write(harness.scratch.queue_path("9-ffffff.json"), b"{}")
+        .expect("a later ticket's record");
+    let _unlistable = unlistable_from_now_on(&harness);
+
+    assert!(place.is_front());
+    assert_eq!(harness.reported().len(), before + 1);
 }
 
 #[test]
@@ -1004,17 +1063,17 @@ fn concurrent_joins_issue_distinct_consecutive_numbers() {
             let issued = issued.clone();
             let research = research.clone();
             joiners.spawn(move || {
-                let queue = FileArxivQueue::new(
+                let queue = arxiv_queue(
                     &research,
                     Rc::new(SystemClock),
                     Rc::new(RecordedDiagnostics::default()),
                     Box::new(random_nonce),
                 );
-                let place = queued(queue.join(
+                let place = queued(join_queue(
+                    &queue,
                     &graphs(),
                     None,
                     &real_time_deadline(),
-                    SPACING,
                 ));
                 issued.send(place.ticket().number()).expect("send");
             });

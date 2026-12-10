@@ -1,5 +1,5 @@
-//! The arXiv fetch queue on disk: one record and one lock file per ticket,
-//! and a bookkeeping lock every write happens under.
+//! A service's fetch queue on disk: one record and one lock file per
+//! ticket, and a bookkeeping lock every write happens under.
 //!
 //! A ticket is live while its call holds an exclusive `flock` on the
 //! ticket's lock file. Probes take only a momentary shared lock, so probers
@@ -13,16 +13,17 @@ use std::collections::HashSet;
 use std::fs::File;
 use std::fs::OpenOptions;
 use std::io::ErrorKind;
+use std::marker::PhantomData;
 use std::rc::Rc;
 use std::time::Duration;
+use std::time::Instant;
 use std::time::SystemTime;
 
 use kernel::TEMP_PREFIX;
 use research::sources::classify::Reason;
-use research::sources::fetch::Clock;
+use research::sources::ports::Clock;
 use research::sources::queue::is_abandoned;
-use research::sources::queue::is_front_given;
-use research::sources::queue::ArxivQueue;
+use research::sources::queue::is_served_given;
 use research::sources::queue::Binding;
 use research::sources::queue::Contender;
 use research::sources::queue::Joining;
@@ -31,25 +32,33 @@ use research::sources::queue::Place;
 use research::sources::queue::Position;
 use research::sources::queue::Presence;
 use research::sources::queue::Presentation;
+use research::sources::queue::Provenance;
 use research::sources::queue::Queue;
+use research::sources::queue::ServiceQueue;
 use research::sources::queue::Standing;
 use research::sources::queue::Ticket;
 use research::sources::queue::LONGEST_INVOCATION;
 use research::sources::request::ArxivId;
 use research::sources::request::ArxivQuery;
+use research::sources::request::ArxivRequest;
+use research::sources::request::Doi;
 use research::sources::request::Limit;
 use research::sources::schedule::Deadline;
+use research::sources::service::Service;
 use rustix::fs::flock;
 use rustix::fs::FlockOperation;
 use rustix::io::Errno;
+use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde::Serialize;
+use serde_json::Map;
+use serde_json::Value;
 
 use crate::clock::millis_since_epoch;
 use crate::diagnostics::Diagnostics;
 use crate::scratch::ScratchDir;
 
-const QUEUE_DIRECTORY: &str = "arxiv-queue";
+const QUEUE_DIRECTORY: &str = "queue";
 const QUEUE_LOCK: &str = "queue.lock";
 const SCHEMA_VERSION: u32 = 1;
 
@@ -63,28 +72,63 @@ pub fn random_nonce() -> Nonce {
     Nonce::from_bits(rand::random())
 }
 
-pub struct FileArxivQueue {
+/// A directory of tickets another queue issued, listed only to refuse them.
+pub struct ForeignSource {
+    pub directory: ScratchDir,
+    pub provenance: Provenance,
+}
+
+pub struct FileServiceQueue<B> {
+    service: Service,
     scratch: ScratchDir,
+    foreign_sources: Vec<ForeignSource>,
     clock: Rc<dyn Clock>,
     diagnostics: Rc<dyn Diagnostics>,
     nonces: Box<dyn Fn() -> Nonce>,
     unprobeable_reported: RefCell<HashSet<Ticket>>,
+    family: PhantomData<fn() -> B>,
 }
 
-impl FileArxivQueue {
+impl<B: StoredBinding> FileServiceQueue<B> {
     pub fn new(
+        service: Service,
         research: &ScratchDir,
         clock: Rc<dyn Clock>,
         diagnostics: Rc<dyn Diagnostics>,
         nonces: Box<dyn Fn() -> Nonce>,
+        foreign_sources: Vec<ForeignSource>,
     ) -> Self {
         Self {
-            scratch: research.nested(QUEUE_DIRECTORY),
+            service,
+            scratch: queue_directory(service, research),
+            foreign_sources,
             clock,
             diagnostics,
             nonces,
             unprobeable_reported: RefCell::default(),
+            family: PhantomData,
         }
+    }
+
+    /// The tickets other queues issued, read by name alone: their
+    /// directories are never locked, written or pruned. One that cannot be
+    /// listed contributes nothing.
+    fn foreign_tickets(&self) -> Vec<(Ticket, Provenance)> {
+        let mut foreign = Vec::new();
+        for source in &self.foreign_sources {
+            match source.directory.names() {
+                Ok(names) => foreign.extend(
+                    names
+                        .iter()
+                        .filter_map(|name| ticket_named(name, RECORD))
+                        .map(|ticket| (ticket, source.provenance)),
+                ),
+                Err(error) => self.report(&format!(
+                    "{error}; a ticket it issued would join afresh"
+                )),
+            }
+        }
+        foreign
     }
 
     /// The bookkeeping lock, retried while `bound` allows; `None` when the
@@ -144,7 +188,11 @@ impl FileArxivQueue {
         Ok(snapshot)
     }
 
-    fn queue_of(&self, snapshot: &Snapshot) -> Queue {
+    fn queue_of(
+        &self,
+        snapshot: &Snapshot,
+        foreign: Vec<(Ticket, Provenance)>,
+    ) -> Queue<B> {
         let standings = snapshot
             .records
             .iter()
@@ -153,7 +201,7 @@ impl FileArxivQueue {
                     .standing(ticket.clone(), self.presence_of(ticket, record))
             })
             .collect();
-        Queue::new(standings, snapshot.set_aside.clone())
+        Queue::new(standings, snapshot.set_aside.clone(), foreign)
     }
 
     fn presence_of(&self, ticket: &Ticket, record: &Record) -> Presence {
@@ -260,7 +308,7 @@ impl FileArxivQueue {
     fn housekeeping(
         &self,
         snapshot: &Snapshot,
-        queue: &Queue,
+        queue: &Queue<B>,
         now: SystemTime,
     ) {
         for (ticket, ended_at) in queue.stamps(now) {
@@ -316,10 +364,10 @@ impl FileArxivQueue {
         &self,
         ticket: Ticket,
         record: &Record,
-        queue: &Queue,
+        queue: &Queue<B>,
         deadline: &Deadline,
         spacing: Duration,
-    ) -> Joining<'_> {
+    ) -> Joining<'_, B> {
         let Some(lock) = self.own(&ticket, deadline, spacing) else {
             return Joining::Unqueued;
         };
@@ -333,6 +381,7 @@ impl FileArxivQueue {
             _lock: lock,
             position,
             issue_times: RefCell::default(),
+            listing: RefCell::default(),
             listing_reported: Cell::new(false),
         }))
     }
@@ -343,7 +392,9 @@ impl FileArxivQueue {
             .and_then(|bytes| serde_json::from_slice::<Record>(&bytes).ok())
             .filter(|record| record.schema_version == SCHEMA_VERSION)
             .filter(|record| {
-                record.standing(ticket.clone(), Presence::Live).is_some()
+                record
+                    .standing::<B>(ticket.clone(), Presence::Live)
+                    .is_some()
             })
     }
 
@@ -369,19 +420,21 @@ impl FileArxivQueue {
     }
 
     fn report(&self, detail: &str) {
-        self.diagnostics
-            .report(&format!("research fetch: arxiv queue {detail}"));
+        self.diagnostics.report(&format!(
+            "research fetch: {} queue {detail}",
+            self.service.label()
+        ));
     }
 }
 
-impl ArxivQueue for FileArxivQueue {
+impl<B: StoredBinding> ServiceQueue<B> for FileServiceQueue<B> {
     fn join(
         &self,
-        binding: &Binding,
+        binding: &B,
         presented: Option<&Ticket>,
         deadline: &Deadline,
-        spacing: Duration,
-    ) -> Joining<'_> {
+    ) -> Joining<'_, B> {
+        let spacing = self.service.pacing().interval();
         let Some(_queue_lock) =
             self.bookkept(deadline, Bound::ServingWindow(spacing))
         else {
@@ -394,9 +447,23 @@ impl ArxivQueue for FileArxivQueue {
                 return Joining::Unqueued;
             }
         };
-        let queue = self.queue_of(&snapshot);
+        let foreign = presented
+            .filter(|ticket| snapshot.record(ticket).is_none())
+            .map(|_| self.foreign_tickets())
+            .unwrap_or_default();
+        let queue = self.queue_of(&snapshot, foreign);
         let now = self.clock.wall_now();
-        match queue.present(presented, binding, now) {
+        let presentation = queue.present(presented, binding, now);
+        if let (Presentation::JoinAfterPoolChange(pool), Some(presented)) =
+            (&presentation, presented)
+        {
+            self.report(&format!(
+                "ticket {presented} was issued in Crossref's {} pool, which \
+                 crossref.mailto no longer selects; joining afresh",
+                pool.name()
+            ));
+        }
+        match presentation {
             Presentation::Rejected(rejection) => Joining::Rejected(rejection),
             Presentation::OverCap {
                 ticket,
@@ -409,7 +476,7 @@ impl ArxivQueue for FileArxivQueue {
                     last_retryable,
                 }
             }
-            Presentation::Join => {
+            Presentation::Join | Presentation::JoinAfterPoolChange(_) => {
                 self.housekeeping(&snapshot, &queue, now);
                 let ticket =
                     Ticket::issue(queue.next_number(), (self.nonces)());
@@ -438,16 +505,28 @@ impl ArxivQueue for FileArxivQueue {
     }
 }
 
-struct FilePlace<'q> {
-    queue: &'q FileArxivQueue,
+struct FilePlace<'q, B> {
+    queue: &'q FileServiceQueue<B>,
     ticket: Ticket,
     _lock: File,
     position: Position,
     issue_times: RefCell<HashMap<Ticket, SystemTime>>,
+    listing: RefCell<Option<Listing>>,
     listing_reported: Cell<bool>,
 }
 
-impl FilePlace<'_> {
+/// The tickets ahead of a place, as its last listing found them.
+struct Listing {
+    changed_at: SystemTime,
+    listed_at: Instant,
+    ahead: Vec<Ticket>,
+}
+
+/// Some filesystems stamp a directory's changes to the whole second, so a
+/// listing is taken afresh at least this often.
+const RELISTED_AFTER: Duration = Duration::from_secs(1);
+
+impl<B: StoredBinding> FilePlace<'_, B> {
     /// A ticket ahead as the front rule sees it. One whose files vanish
     /// mid-read has just left, so it is not live.
     fn contender(&self, ticket: &Ticket, now: SystemTime) -> Contender {
@@ -506,26 +585,26 @@ impl FilePlace<'_> {
         Some(issued_at)
     }
 
-    fn report_unlistable_once(&self, error: &str) {
-        if !self.listing_reported.replace(true) {
-            self.queue
-                .report(&format!("{error}; serving without fairness"));
+    /// Reused while the directory is unchanged: a ticket issued since is
+    /// behind this one, and one that has left reads as absent when probed.
+    /// `None` when the directory cannot be listed.
+    fn tickets_ahead(&self) -> Option<Vec<Ticket>> {
+        let changed_at = self.queue.scratch.changed_at();
+        let now = self.queue.clock.now();
+        if let Some(listing) = self.listing.borrow().as_ref() {
+            let unchanged = changed_at == Some(listing.changed_at);
+            let fresh = now.saturating_duration_since(listing.listed_at)
+                < RELISTED_AFTER;
+            if unchanged && fresh {
+                return Some(listing.ahead.clone());
+            }
         }
-    }
-}
-
-impl Place for FilePlace<'_> {
-    fn ticket(&self) -> &Ticket {
-        &self.ticket
-    }
-
-    /// Takes no lock and writes nothing, so asking never holds the queue up.
-    fn is_front(&self) -> bool {
         let names = match self.queue.scratch.names() {
             Ok(names) => names,
             Err(error) => {
                 self.report_unlistable_once(&error);
-                return true;
+                *self.listing.borrow_mut() = None;
+                return None;
             }
         };
         let mut ahead: Vec<Ticket> = names
@@ -534,9 +613,36 @@ impl Place for FilePlace<'_> {
             .filter(|ticket| ticket.is_ahead_of(&self.ticket))
             .collect();
         ahead.sort_by_key(|ticket| Reverse(ticket.number()));
+        *self.listing.borrow_mut() = changed_at.map(|changed_at| Listing {
+            changed_at,
+            listed_at: now,
+            ahead: ahead.clone(),
+        });
+        Some(ahead)
+    }
+
+    fn report_unlistable_once(&self, error: &str) {
+        if !self.listing_reported.replace(true) {
+            self.queue
+                .report(&format!("{error}; serving without fairness"));
+        }
+    }
+}
+
+impl<B: StoredBinding> Place for FilePlace<'_, B> {
+    fn ticket(&self) -> &Ticket {
+        &self.ticket
+    }
+
+    /// Takes no lock and writes nothing, so asking never holds the queue up.
+    fn is_front(&self) -> bool {
+        let Some(ahead) = self.tickets_ahead() else {
+            return true;
+        };
         let now = self.queue.clock.wall_now();
-        is_front_given(
+        is_served_given(
             ahead.iter().map(|ticket| self.contender(ticket, now)),
+            self.queue.service.pacing().slots(),
             now,
         )
     }
@@ -557,7 +663,7 @@ impl Place for FilePlace<'_> {
                 return self.position;
             }
         };
-        let queue = self.queue.queue_of(&snapshot);
+        let queue = self.queue.queue_of(&snapshot, Vec::new());
         let now = self.queue.clock.wall_now();
         self.queue.housekeeping(&snapshot, &queue, now);
         if let Some(record) = snapshot.record(&self.ticket) {
@@ -581,7 +687,7 @@ impl Place for FilePlace<'_> {
         };
         match self.queue.snapshot() {
             Ok(snapshot) => {
-                let queue = self.queue.queue_of(&snapshot);
+                let queue = self.queue.queue_of(&snapshot, Vec::new());
                 let now = self.queue.clock.wall_now();
                 self.queue.housekeeping(&snapshot, &queue, now);
             }
@@ -645,7 +751,7 @@ struct Record {
     ended_ms: Option<u64>,
     last_retryable: Option<String>,
     #[serde(flatten)]
-    binding: StoredBinding,
+    call: Map<String, Value>,
 }
 
 #[derive(Deserialize)]
@@ -658,15 +764,8 @@ struct PresentedOnly {
     presented_ms: u64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "verb", rename_all = "lowercase")]
-enum StoredBinding {
-    Search { query: String, limit: u8 },
-    Lookup { id: String },
-}
-
 impl Record {
-    fn issued(binding: &Binding, now: SystemTime) -> Self {
+    fn issued(binding: &impl StoredBinding, now: SystemTime) -> Self {
         let now = millis_since_epoch(now);
         Self {
             schema_version: SCHEMA_VERSION,
@@ -674,7 +773,7 @@ impl Record {
             presented_ms: now,
             ended_ms: None,
             last_retryable: None,
-            binding: StoredBinding::from(binding),
+            call: binding.stored(),
         }
     }
 
@@ -689,14 +788,18 @@ impl Record {
         }
     }
 
-    fn standing(&self, ticket: Ticket, presence: Presence) -> Option<Standing> {
+    fn standing<B: StoredBinding>(
+        &self,
+        ticket: Ticket,
+        presence: Presence,
+    ) -> Option<Standing<B>> {
         let last_retryable = match &self.last_retryable {
             Some(code) => Some(Reason::from_code(code)?),
             None => None,
         };
         Some(Standing {
             ticket,
-            binding: self.binding.to_binding()?,
+            binding: B::from_stored(&self.call)?,
             issued_at: at_millis(self.issued_ms),
             presented_at: at_millis(self.presented_ms),
             last_retryable,
@@ -705,28 +808,78 @@ impl Record {
     }
 }
 
-impl From<&Binding> for StoredBinding {
-    fn from(binding: &Binding) -> Self {
-        match binding {
-            Binding::Search { query, limit } => Self::Search {
+/// How a family's call is written into its tickets' records, beside the
+/// fields every record carries.
+pub trait StoredBinding: Binding {
+    fn stored(&self) -> Map<String, Value>;
+
+    fn from_stored(call: &Map<String, Value>) -> Option<Self>;
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "verb", rename_all = "lowercase")]
+enum StoredArxivCall {
+    Search { query: String, limit: u8 },
+    Lookup { id: String },
+}
+
+impl StoredBinding for ArxivRequest {
+    fn stored(&self) -> Map<String, Value> {
+        fields_of(&match self {
+            Self::Search { query, limit } => StoredArxivCall::Search {
                 query: query.spelled().to_owned(),
                 limit: limit.get(),
             },
-            Binding::Lookup(id) => Self::Lookup { id: id.to_string() },
-        }
+            Self::Lookup(id) => StoredArxivCall::Lookup { id: id.to_string() },
+        })
+    }
+
+    fn from_stored(call: &Map<String, Value>) -> Option<Self> {
+        Some(match parsed::<StoredArxivCall>(call)? {
+            StoredArxivCall::Search { query, limit } => Self::Search {
+                query: ArxivQuery::parse(&query).ok()?,
+                limit: Limit::try_from(limit).ok()?,
+            },
+            StoredArxivCall::Lookup { id } => {
+                Self::Lookup(ArxivId::parse(&id).ok()?)
+            }
+        })
     }
 }
 
-impl StoredBinding {
-    fn to_binding(&self) -> Option<Binding> {
-        Some(match self {
-            Self::Search { query, limit } => Binding::Search {
-                query: ArxivQuery::parse(query).ok()?,
-                limit: Limit::try_from(*limit).ok()?,
-            },
-            Self::Lookup { id } => Binding::Lookup(ArxivId::parse(id).ok()?),
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "verb", rename_all = "lowercase")]
+enum StoredDoiCall {
+    Metadata { doi: String },
+}
+
+impl StoredBinding for Doi {
+    fn stored(&self) -> Map<String, Value> {
+        fields_of(&StoredDoiCall::Metadata {
+            doi: self.canonical(),
         })
     }
+
+    fn from_stored(call: &Map<String, Value>) -> Option<Self> {
+        let StoredDoiCall::Metadata { doi } = parsed(call)?;
+        Self::parse(&doi)
+    }
+}
+
+fn fields_of(call: &impl Serialize) -> Map<String, Value> {
+    match serde_json::to_value(call) {
+        Ok(Value::Object(fields)) => fields,
+        _ => Map::new(),
+    }
+}
+
+fn parsed<T: DeserializeOwned>(call: &Map<String, Value>) -> Option<T> {
+    serde_json::from_value(Value::Object(call.clone())).ok()
+}
+
+/// Where a service's tickets are kept, whichever family it serves.
+pub fn queue_directory(service: Service, research: &ScratchDir) -> ScratchDir {
+    research.service_state(service).nested(QUEUE_DIRECTORY)
 }
 
 const RECORD: &str = ".json";

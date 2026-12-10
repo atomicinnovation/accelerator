@@ -112,12 +112,27 @@
                 ),
             ],
         )),
+        // The fetch workflow drives the queue engine and everything below it,
+        // so no other research module may import it. pup matches a path as
+        // written, so imports name their module from the crate root, where
+        // the fetch pattern can see them.
+        Module((
+            name: "research_never_reaches_the_fetch_workflow",
+            matches: Module("^research($|::)"),
+            rules: [
+                RestrictImports(
+                    allowed_only: None,
+                    denied: Some(["^crate::sources::fetch(::|$)", "^super::"]),
+                    severity: Error,
+                ),
+            ],
+        )),
         // research-adapters' decoders turn response bytes into the domain's
         // typed inputs and nothing more, so none of them may spawn.
         Module((
             name: "research_adapters_decoders_spawn_nothing",
             matches: Module(
-                "^research_adapters::(openalex_json|arxiv_xml|web_html)($|::)"
+                "^research_adapters::(openalex_json|arxiv_xml|web_html|crossref_json)($|::)"
             ),
             rules: [
                 RestrictImports(

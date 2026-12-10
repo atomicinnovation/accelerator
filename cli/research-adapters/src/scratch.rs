@@ -1,5 +1,6 @@
 //! The project's scratch directory for research state that must outlive one
-//! call: the arXiv lock, its pacing, its logs, and confirmed withdrawals.
+//! call: each queued service's locks, pacing, logs and queue, and confirmed
+//! withdrawals.
 
 use std::fs::File;
 use std::fs::OpenOptions;
@@ -9,6 +10,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
+use research::sources::service::Service;
 use store::atomic_write;
 use store::ensure_contained;
 use store::replace_without_sync;
@@ -42,6 +44,13 @@ impl ScratchDir {
         }
     }
 
+    /// Where `service` keeps its queue and pacing state, within the
+    /// research directory.
+    #[must_use]
+    pub fn service_state(&self, service: Service) -> Self {
+        self.nested("services").nested(service.state_directory())
+    }
+
     pub fn path(&self, name: &str) -> PathBuf {
         self.directory.join(name)
     }
@@ -69,6 +78,13 @@ impl ScratchDir {
                     .map_err(|error| self.unlistable(&error))
             })
             .collect()
+    }
+
+    /// When the directory's own entries last changed.
+    pub fn changed_at(&self) -> Option<SystemTime> {
+        std::fs::metadata(&self.directory)
+            .and_then(|metadata| metadata.modified())
+            .ok()
     }
 
     pub fn modified(&self, name: &str) -> Option<SystemTime> {

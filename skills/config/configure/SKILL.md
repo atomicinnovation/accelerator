@@ -1299,6 +1299,68 @@ openalex:
 Only `openalex.api_key` and `openalex.api_key_cmd` are recognised. Other
 `openalex.*` keys are not consumed by any plugin script.
 
+### crossref
+
+Configure how `accelerator research fetch doi metadata` identifies itself to
+Crossref. A contact address is optional: without one, calls use Crossref's
+public pool (5 requests per second, 1 at a time). With one, they use its polite
+pool (10 requests per second, up to 3 at a time), queued and paced apart from
+the public pool.
+
+| Key      | Default | Description                                         |
+|----------|---------|-----------------------------------------------------|
+| `mailto` | (empty) | A contact address Crossref can reach you at         |
+
+The address resolves through this chain. The first rung holding a non-empty
+value, once trimmed, wins; an empty or blank value counts as unset:
+
+1. `ACCELERATOR_CROSSREF_MAILTO` env var.
+2. `config.local.md` `crossref.mailto`.
+3. `config.md` `crossref.mailto`.
+
+Two things differ from the openalex chain. A value that is not a plausible
+address does not fall through to a lower rung. And `config.md` is read
+whenever no higher rung holds a non-blank value, even when `config.local.md`
+exists.
+
+A plausible address, once trimmed, has only visible ASCII with no `(`, `)` or
+`\`, exactly one `@`, a non-empty local part with no `:`, and a domain that
+contains a `.` and neither starts nor ends with one.
+
+Without a plausible address, the call goes to the public pool anonymously.
+When the value used is not plausible, it prints a `warning:` naming where
+the value came from (`ACCELERATOR_CROSSREF_MAILTO`, `config.local.md` or
+`config.md`) and quoting it, with each character outside visible ASCII shown
+as its `\u{...}` escape and at most its first 80 characters. Lower rungs are
+not tried: the highest non-blank rung is the address you chose, so a blank
+value is how a rung defers to the next.
+
+A config file that cannot be read fails the call, as it fails every other
+setting; fix or remove the file the error names.
+
+Changing the setting while a DOI call is `waiting` moves that call to the
+other pool: its re-presented ticket joins afresh, and a diagnostic names the
+pool that issued it.
+
+The address is sent in the `User-Agent` header, never in a URL. It is not a
+secret, so it may be committed in `config.md` for the whole team. An address
+in `config.md` goes out on every collaborator's calls, so put a personal one
+in `config.local.md` or `ACCELERATOR_CROSSREF_MAILTO`.
+
+Example `config.md`:
+
+\```yaml
+---
+crossref:
+  mailto: "research@example.org"
+---
+\```
+
+#### Recognised keys
+
+Only `crossref.mailto` is recognised. Other `crossref.*` keys are not consumed
+by any plugin script.
+
 ### templates
 
 Override document templates by placing custom template files in the

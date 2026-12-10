@@ -1,18 +1,16 @@
-//! The fair queue arXiv fetches wait in: tickets issued in FIFO order, each
-//! bound to the arguments of the call it was issued for, kept across calls
-//! until it expires or passes its cap.
+//! The fair queue a service's fetches wait in: tickets issued in FIFO
+//! order, each bound to the arguments of the call it was issued for, kept
+//! across calls until it expires or passes its cap.
 
 use std::fmt;
+use std::num::NonZeroU8;
 use std::time::Duration;
 use std::time::SystemTime;
 
 use crate::sources::classify::Reason;
-use crate::sources::request::ArxivId;
-use crate::sources::request::ArxivQuery;
-use crate::sources::request::ArxivRequest;
-use crate::sources::request::Limit;
-use crate::sources::request::RequestError;
+use crate::sources::request::Family;
 use crate::sources::schedule::Deadline;
+use crate::sources::service::CrossrefPool;
 
 /// How long an absent ticket keeps its place after its last call ended.
 pub const EXPIRY: Duration = Duration::from_secs(300);
@@ -38,22 +36,31 @@ impl Nonce {
 
     /// # Errors
     ///
-    /// [`RequestError::TicketMalformed`] for anything but six lowercase hex
-    /// digits.
-    pub fn from_hex(raw: &str) -> Result<Self, RequestError> {
+    /// [`MalformedTicket`] for anything but six lowercase hex digits.
+    pub fn from_hex(raw: &str) -> Result<Self, MalformedTicket> {
         let well_formed = raw.len() == Self::DIGITS
             && raw.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'));
         well_formed
             .then(|| u32::from_str_radix(raw, 16).ok())
             .flatten()
             .map(Self)
-            .ok_or_else(|| RequestError::TicketMalformed(raw.to_owned()))
+            .ok_or_else(|| MalformedTicket(raw.to_owned()))
     }
 }
 
 impl fmt::Display for Nonce {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{:06x}", self.0)
+    }
+}
+
+/// Text that is not a ticket in the form one is printed in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MalformedTicket(pub String);
+
+impl fmt::Display for MalformedTicket {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "not a ticket: '{}'", self.0)
     }
 }
 
@@ -72,10 +79,10 @@ impl Ticket {
 
     /// # Errors
     ///
-    /// [`RequestError::TicketMalformed`] for anything but the exact form a
-    /// ticket is printed in.
-    pub fn parse(raw: &str) -> Result<Self, RequestError> {
-        let malformed = || RequestError::TicketMalformed(raw.to_owned());
+    /// [`MalformedTicket`] for anything but the exact form a ticket is
+    /// printed in.
+    pub fn parse(raw: &str) -> Result<Self, MalformedTicket> {
+        let malformed = || MalformedTicket(raw.to_owned());
         let (number, nonce) = raw.split_once('-').ok_or_else(malformed)?;
         if number.is_empty() || !number.chars().all(|c| c.is_ascii_digit()) {
             return Err(malformed());
@@ -106,68 +113,14 @@ impl fmt::Display for Ticket {
 }
 
 /// The arguments a ticket was issued for, which every re-presentation must
-/// repeat.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Binding {
-    Search { query: ArxivQuery, limit: Limit },
-    Lookup(ArxivId),
-}
+/// repeat. Each queued family's request is its own binding, so a queue holds
+/// only its family's calls.
+pub trait Binding: Clone + fmt::Debug + PartialEq + Eq {
+    /// An argument a re-presentation can get wrong.
+    type Argument: Copy + fmt::Debug + PartialEq + Eq;
 
-/// An argument a re-presentation can get wrong.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Argument {
-    Verb,
-    Query,
-    Id,
-    Limit,
-}
-
-impl Argument {
-    pub const fn code(self) -> &'static str {
-        match self {
-            Self::Verb => "verb",
-            Self::Query => "query",
-            Self::Id => "id",
-            Self::Limit => "--limit",
-        }
-    }
-}
-
-impl Binding {
-    pub fn of(request: &ArxivRequest) -> Self {
-        match request {
-            ArxivRequest::Search { query, limit } => Self::Search {
-                query: query.clone(),
-                limit: *limit,
-            },
-            ArxivRequest::Lookup(id) => Self::Lookup(id.clone()),
-        }
-    }
-
-    /// A differing verb is reported alone: the other arguments of a search
-    /// and a lookup are not comparable.
-    pub fn differing(&self, other: &Self) -> Vec<Argument> {
-        match (self, other) {
-            (
-                Self::Search { query, limit },
-                Self::Search {
-                    query: other_query,
-                    limit: other_limit,
-                },
-            ) => [
-                (query != other_query).then_some(Argument::Query),
-                (limit != other_limit).then_some(Argument::Limit),
-            ]
-            .into_iter()
-            .flatten()
-            .collect(),
-            (Self::Lookup(id), Self::Lookup(other_id)) => (id != other_id)
-                .then_some(Argument::Id)
-                .into_iter()
-                .collect(),
-            _ => vec![Argument::Verb],
-        }
-    }
+    /// The arguments in which `presented` differs from this call.
+    fn differing(&self, presented: &Self) -> Vec<Self::Argument>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,9 +135,9 @@ pub enum Presence {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Standing {
+pub struct Standing<B> {
     pub ticket: Ticket,
-    pub binding: Binding,
+    pub binding: B,
     pub issued_at: SystemTime,
     pub presented_at: SystemTime,
     pub last_retryable: Option<Reason>,
@@ -213,43 +166,65 @@ pub struct Contender {
     pub presented_at: SystemTime,
 }
 
+/// Where a ticket this queue never issued came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Provenance {
+    IssuedElsewhere(Family),
+    IssuedInOtherPool(CrossrefPool),
+    IssuedBeforeUpgrade,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TicketRejection {
+pub enum TicketRejection<B: Binding> {
     Mismatch {
         ticket: Ticket,
-        issued: Binding,
-        differing: Vec<Argument>,
+        issued: B,
+        differing: Vec<B::Argument>,
+    },
+    Foreign {
+        ticket: Ticket,
+        provenance: Provenance,
     },
     AlreadyLive(Ticket),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Presentation {
+pub enum Presentation<B: Binding> {
     Join,
+    JoinAfterPoolChange(CrossrefPool),
     Resume(Ticket),
-    Rejected(TicketRejection),
+    Rejected(TicketRejection<B>),
     OverCap {
         ticket: Ticket,
         last_retryable: Option<Reason>,
     },
 }
 
-/// A snapshot of every ticket on record. `unparsed` holds the tickets of
-/// records that could not be read, which still take part in numbering.
+/// A snapshot of every ticket on record.
+///
+/// `unparsed` holds the tickets of records that could not be read, which
+/// still take part in numbering; `foreign` the tickets other queues issued,
+/// which are refused unless the other queue is a pool of the same service.
 ///
 /// Every elapsed time saturates at zero, so a stamp later than `now` reads
 /// as just stamped.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Queue {
-    standings: Vec<Standing>,
+pub struct Queue<B> {
+    standings: Vec<Standing<B>>,
     unparsed: Vec<Ticket>,
+    foreign: Vec<(Ticket, Provenance)>,
 }
 
-impl Queue {
-    pub const fn new(standings: Vec<Standing>, unparsed: Vec<Ticket>) -> Self {
+impl<B: Binding> Queue<B> {
+    pub const fn new(
+        standings: Vec<Standing<B>>,
+        unparsed: Vec<Ticket>,
+        foreign: Vec<(Ticket, Provenance)>,
+    ) -> Self {
         Self {
             standings,
             unparsed,
+            foreign,
         }
     }
 
@@ -258,15 +233,18 @@ impl Queue {
     pub fn present(
         &self,
         presented: Option<&Ticket>,
-        binding: &Binding,
+        binding: &B,
         now: SystemTime,
-    ) -> Presentation {
-        let Some(standing) = presented.and_then(|presented| {
-            self.standings
-                .iter()
-                .find(|standing| standing.ticket == *presented)
-        }) else {
+    ) -> Presentation<B> {
+        let Some(presented) = presented else {
             return Presentation::Join;
+        };
+        let Some(standing) = self
+            .standings
+            .iter()
+            .find(|standing| standing.ticket == *presented)
+        else {
+            return self.foreign_rejection(presented);
         };
         if is_expired(standing, now) {
             return Presentation::Join;
@@ -291,6 +269,22 @@ impl Queue {
             };
         }
         Presentation::Resume(standing.ticket.clone())
+    }
+
+    fn foreign_rejection(&self, presented: &Ticket) -> Presentation<B> {
+        self.foreign
+            .iter()
+            .find(|(ticket, _)| ticket == presented)
+            .map_or(Presentation::Join, |(ticket, provenance)| match provenance
+            {
+                Provenance::IssuedInOtherPool(pool) => {
+                    Presentation::JoinAfterPoolChange(*pool)
+                }
+                _ => Presentation::Rejected(TicketRejection::Foreign {
+                    ticket: ticket.clone(),
+                    provenance: *provenance,
+                }),
+            })
     }
 
     pub fn position_of(&self, ticket: &Ticket, now: SystemTime) -> Position {
@@ -339,22 +333,27 @@ impl Queue {
     }
 }
 
-/// The one home of the front rule: a ticket is front unless a contender
-/// ahead of it has not ended. Stops at the first that has not, so a lazy
-/// `ahead` reads no further.
-pub fn is_front_given(
+/// The one home of the front rule: a ticket is served while fewer than
+/// `slots` contenders ahead of it have not ended. Stops once they fill every
+/// slot, so a lazy `ahead` reads no further.
+pub fn is_served_given(
     ahead: impl IntoIterator<Item = Contender>,
+    slots: NonZeroU8,
     now: SystemTime,
 ) -> bool {
-    !ahead.into_iter().any(|contender| {
-        last_end(
-            contender.presence,
-            contender.issued_at,
-            contender.presented_at,
-            now,
-        )
+    ahead
+        .into_iter()
+        .filter(|contender| {
+            last_end(
+                contender.presence,
+                contender.issued_at,
+                contender.presented_at,
+                now,
+            )
+            .is_none()
+        })
+        .nth(usize::from(slots.get()) - 1)
         .is_none()
-    })
 }
 
 pub fn is_abandoned(issued_at: SystemTime, now: SystemTime) -> bool {
@@ -365,11 +364,11 @@ fn elapsed(since: SystemTime, now: SystemTime) -> Duration {
     now.duration_since(since).unwrap_or(Duration::ZERO)
 }
 
-fn is_expired(standing: &Standing, now: SystemTime) -> bool {
+fn is_expired<B>(standing: &Standing<B>, now: SystemTime) -> bool {
     end_of(standing, now).is_some_and(|end| elapsed(end, now) > EXPIRY)
 }
 
-fn end_of(standing: &Standing, now: SystemTime) -> Option<SystemTime> {
+fn end_of<B>(standing: &Standing<B>, now: SystemTime) -> Option<SystemTime> {
     last_end(
         standing.presence,
         standing.issued_at,
@@ -408,30 +407,32 @@ fn latest_end(presented_at: SystemTime, now: SystemTime) -> SystemTime {
     now.min(presented_at + LONGEST_INVOCATION)
 }
 
-/// Where an arXiv call waits its turn across invocations.
-pub trait ArxivQueue {
+/// Where a service's call waits its turn across invocations.
+pub trait ServiceQueue<B: Binding> {
     /// Waits for the queue no longer than leaves the deadline a serving
-    /// window of `spacing` and one request.
+    /// window of the service's interval and one request.
     fn join(
         &self,
-        binding: &Binding,
+        binding: &B,
         presented: Option<&Ticket>,
         deadline: &Deadline,
-        spacing: Duration,
-    ) -> Joining<'_>;
+    ) -> Joining<'_, B>;
 }
 
-pub enum Joining<'q> {
+pub enum Joining<'q, B: Binding> {
     Queued(Box<dyn Place + 'q>),
     /// The queue could not be used, so the call has no place to keep.
     Unqueued,
     /// A resumed ticket this call could not hold: served without the queue,
-    /// its place still kept for a re-presentation.
+    /// its place still kept for a re-presentation. With no place to ask, it
+    /// skips the front rule; its slot and pacing still bound how many run
+    /// and how fast, so only its fairness is lost, and only when the
+    /// ticket's lock or record has failed.
     Unheld {
         ticket: Ticket,
         position: Position,
     },
-    Rejected(TicketRejection),
+    Rejected(TicketRejection<B>),
     OverCap {
         ticket: Ticket,
         last_retryable: Option<Reason>,

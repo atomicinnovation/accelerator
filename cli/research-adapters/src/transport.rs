@@ -13,9 +13,11 @@ use reqwest::header::HeaderMap;
 use reqwest::redirect;
 use reqwest::Client;
 use reqwest::Url;
+use research::sources::classify::AdvertisedLimit;
+use research::sources::classify::OversizedBody;
 use research::sources::classify::Received;
 use research::sources::classify::Response;
-use research::sources::fetch::Transport;
+use research::sources::ports::Transport;
 use research::sources::request::UpstreamRequest;
 use tokio::runtime::Runtime;
 
@@ -145,7 +147,33 @@ async fn receive(response: reqwest::Response) -> Response {
             "x-ratelimit-credits-required",
         ),
         body,
+        oversized: capped
+            .overflowed
+            .then_some(OversizedBody::new(MAX_BODY_BYTES)),
+        advertised_limit: advertised_limit(&headers),
     })
+}
+
+fn advertised_limit(headers: &HeaderMap) -> Option<AdvertisedLimit> {
+    let requests = header(headers, "x-rate-limit-limit")?.parse().ok()?;
+    let per = interval(header(headers, "x-rate-limit-interval")?)?;
+    let concurrency = header(headers, "x-concurrency-limit")
+        .and_then(|concurrency| concurrency.parse().ok());
+    Some(AdvertisedLimit::new(requests, per, concurrency))
+}
+
+fn interval(text: &str) -> Option<Duration> {
+    if let Some(millis) = text.strip_suffix("ms") {
+        return millis.parse().ok().map(Duration::from_millis);
+    }
+    text.strip_suffix('s')?
+        .parse()
+        .ok()
+        .map(Duration::from_secs)
+}
+
+fn header<'h>(headers: &'h HeaderMap, name: &str) -> Option<&'h str> {
+    Some(headers.get(name)?.to_str().ok()?.trim())
 }
 
 fn seconds(headers: &HeaderMap, name: &str) -> Option<u64> {

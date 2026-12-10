@@ -708,7 +708,10 @@ impl CommandPolicy {
             Trust::CommandConsent {
                 admitted_environment,
             } => admitted_environment,
-            Trust::Open | Trust::Consent | Trust::PathConsent => &[],
+            Trust::Open
+            | Trust::Credential
+            | Trust::Consent
+            | Trust::PathConsent => &[],
         };
         Self {
             timeout,

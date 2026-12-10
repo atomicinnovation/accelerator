@@ -13,29 +13,51 @@ use research::sources::arxiv::RawVersion;
 use research::sources::classify::Reason;
 use research::sources::classify::Received;
 use research::sources::classify::Response;
-use research::sources::fetch::ArxivDecoder;
-use research::sources::fetch::Attempted;
-use research::sources::fetch::Clock;
-use research::sources::fetch::ConfirmationCache;
-use research::sources::fetch::Contention;
-use research::sources::fetch::ContentionLog;
-use research::sources::fetch::DecodeFailure;
-use research::sources::fetch::OpenAlexDecoder;
-use research::sources::fetch::PacingGate;
-use research::sources::fetch::ServingTurn;
-use research::sources::fetch::Transport;
-use research::sources::fetch::WaitTooLong;
 use research::sources::openalex::Work;
-use research::sources::queue::ArxivQueue;
+use research::sources::pacing::Pacing;
+use research::sources::ports::ArxivDecoder;
+use research::sources::ports::Attempted;
+use research::sources::ports::Clock;
+use research::sources::ports::ConfirmationCache;
+use research::sources::ports::Contention;
+use research::sources::ports::ContentionLog;
+use research::sources::ports::DecodeFailure;
+use research::sources::ports::OpenAlexDecoder;
+use research::sources::ports::PacingGate;
+use research::sources::ports::ServingTurn;
+use research::sources::ports::Transport;
+use research::sources::ports::WaitTooLong;
 use research::sources::queue::Binding;
 use research::sources::queue::Joining;
 use research::sources::queue::Place;
 use research::sources::queue::Position;
+use research::sources::queue::Provenance;
+use research::sources::queue::Queue;
+use research::sources::queue::ServiceQueue;
+use research::sources::queue::Standing;
 use research::sources::queue::Ticket;
 use research::sources::queue::TicketRejection;
 use research::sources::request::ArxivId;
 use research::sources::request::UpstreamRequest;
 use research::sources::schedule::Deadline;
+use research::sources::service::Service;
+
+/// A queue of `standings`, beside the tickets whose records could not be
+/// parsed.
+pub const fn queue_of<B: Binding>(
+    standings: Vec<Standing<B>>,
+    unparsed: Vec<Ticket>,
+) -> Queue<B> {
+    Queue::new(standings, unparsed, Vec::new())
+}
+
+/// A queue of `standings` that also knows tickets other queues issued.
+pub const fn queue_with_foreign<B: Binding>(
+    standings: Vec<Standing<B>>,
+    foreign: Vec<(Ticket, Provenance)>,
+) -> Queue<B> {
+    Queue::new(standings, Vec::new(), foreign)
+}
 
 pub const fn secs(seconds: u64) -> Duration {
     Duration::from_secs(seconds)
@@ -226,9 +248,8 @@ pub fn retry_after(code: u16, seconds: u64) -> Response {
 /// Serves a turn at once unless scripted to stay busy, runs every attempt
 /// unless scripted to refuse one, and records each deferral the domain asks
 /// it to persist.
-#[derive(Default)]
 pub struct RecordingGate {
-    spacing: Duration,
+    pacing: Pacing,
     busy_for: Cell<usize>,
     refuse_from_attempt: Option<usize>,
     turns: Cell<usize>,
@@ -236,6 +257,21 @@ pub struct RecordingGate {
     deferrals: RefCell<Vec<Option<SystemTime>>>,
     serving: Cell<bool>,
     timeline: Timeline,
+}
+
+impl Default for RecordingGate {
+    fn default() -> Self {
+        Self {
+            pacing: Pacing::UNPACED,
+            busy_for: Cell::default(),
+            refuse_from_attempt: None,
+            turns: Cell::default(),
+            attempts: Cell::default(),
+            deferrals: RefCell::default(),
+            serving: Cell::default(),
+            timeline: Timeline::default(),
+        }
+    }
 }
 
 impl RecordingGate {
@@ -246,9 +282,14 @@ impl RecordingGate {
         }
     }
 
+    /// A gate on `timeline` that paces as arXiv's does.
+    pub fn paced_as_arxiv(timeline: Timeline) -> Self {
+        Self::on(timeline).pacing(Service::Arxiv.pacing())
+    }
+
     #[must_use]
-    pub const fn spacing(mut self, spacing: Duration) -> Self {
-        self.spacing = spacing;
+    pub const fn pacing(mut self, pacing: Pacing) -> Self {
+        self.pacing = pacing;
         self
     }
 
@@ -289,8 +330,8 @@ impl RecordingGate {
 }
 
 impl PacingGate for RecordingGate {
-    fn spacing(&self) -> Duration {
-        self.spacing
+    fn pacing(&self) -> Pacing {
+        self.pacing
     }
 
     fn try_serve(&self) -> Option<Box<dyn ServingTurn + '_>> {
@@ -482,11 +523,11 @@ impl ConfirmationCache for MemoryConfirmations<'_> {
 }
 
 #[derive(Clone)]
-pub enum ScriptedJoin {
+pub enum ScriptedJoin<B: Binding> {
     Queued,
     Unqueued,
     Unheld,
-    Rejected(TicketRejection),
+    Rejected(TicketRejection<B>),
     OverCap {
         ticket: Ticket,
         last_retryable: Option<Reason>,
@@ -496,9 +537,9 @@ pub enum ScriptedJoin {
 /// Answers every join as scripted. A place is front unless scripted not to
 /// be for its first few asks, and stepping aside or leaving is recorded on
 /// the shared timeline.
-pub struct ScriptedQueue {
+pub struct ScriptedQueue<B: Binding> {
     timeline: Timeline,
-    verdict: ScriptedJoin,
+    verdict: ScriptedJoin<B>,
     ticket: Ticket,
     position: Position,
     not_front_for: Cell<usize>,
@@ -506,7 +547,7 @@ pub struct ScriptedQueue {
     left: Cell<usize>,
 }
 
-impl ScriptedQueue {
+impl<B: Binding> ScriptedQueue<B> {
     pub fn on(timeline: Timeline) -> Self {
         Self {
             timeline,
@@ -521,7 +562,7 @@ impl ScriptedQueue {
     }
 
     #[must_use]
-    pub fn joining(mut self, verdict: ScriptedJoin) -> Self {
+    pub fn joining(mut self, verdict: ScriptedJoin<B>) -> Self {
         self.verdict = verdict;
         self
     }
@@ -551,14 +592,13 @@ impl ScriptedQueue {
     }
 }
 
-impl ArxivQueue for ScriptedQueue {
+impl<B: Binding> ServiceQueue<B> for ScriptedQueue<B> {
     fn join(
         &self,
-        _binding: &Binding,
+        _binding: &B,
         _presented: Option<&Ticket>,
         _deadline: &Deadline,
-        _spacing: Duration,
-    ) -> Joining<'_> {
+    ) -> Joining<'_, B> {
         match self.verdict.clone() {
             ScriptedJoin::Queued => {
                 Joining::Queued(Box::new(ScriptedPlace { queue: self }))
@@ -580,11 +620,11 @@ impl ArxivQueue for ScriptedQueue {
     }
 }
 
-struct ScriptedPlace<'q> {
-    queue: &'q ScriptedQueue,
+struct ScriptedPlace<'q, B: Binding> {
+    queue: &'q ScriptedQueue<B>,
 }
 
-impl Place for ScriptedPlace<'_> {
+impl<B: Binding> Place for ScriptedPlace<'_, B> {
     fn ticket(&self) -> &Ticket {
         &self.queue.ticket
     }

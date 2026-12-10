@@ -13,15 +13,16 @@ use network::host_reach::classify_address;
 use network::Host;
 use network::HostReach;
 
-use crate::sources::fetch::Clock;
 use crate::sources::metadata::date::PartialDate;
 use crate::sources::metadata::SourceMetadata;
+use crate::sources::ports::Clock;
 use crate::sources::schedule::Deadline;
 use crate::sources::web::declarations::PageDecoder;
 use crate::sources::web::extract::declared_metadata;
 use crate::sources::web::page_url::PageUrl;
 
 pub const PAGE_ACCEPT: &str = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8";
+const ANY_MEDIA_TYPE: &str = "*/*";
 /// The declarations sit in the head, so a longer page is truncated rather
 /// than refused.
 pub const MAX_PAGE_BODY: usize = 2 * 1024 * 1024;
@@ -87,6 +88,13 @@ pub struct WebPorts<'a> {
     pub resolver: &'a dyn HostResolver,
     pub transport: &'a dyn PageTransport,
     pub decoder: &'a dyn PageDecoder,
+    pub clock: &'a dyn Clock,
+}
+
+/// What following redirects needs: no decoder, since no page is read.
+pub struct HopPorts<'a> {
+    pub resolver: &'a dyn HostResolver,
+    pub transport: &'a dyn PageTransport,
     pub clock: &'a dyn Clock,
 }
 
@@ -247,6 +255,60 @@ pub fn fetch_page_metadata(
         }
     }
     Err(WebFailure::TooManyRedirects)
+}
+
+/// The hosts `url`'s redirects lead to, in order.
+///
+/// Each is admitted as a page fetch's hop is before it is named or
+/// requested, up to the same count. The chain ends at the first answer that
+/// is no redirect, whatever its status, or at the first hop that fails; no
+/// body is kept.
+pub fn redirect_hosts(
+    url: &PageUrl,
+    deadline: &Deadline,
+    ports: &HopPorts<'_>,
+) -> Vec<Host> {
+    let mut hosts = Vec::new();
+    let mut url = url.clone();
+    for hop in 0..=MAX_REDIRECTS {
+        let Ok(lookup) = remaining_bounds(deadline, ports.clock) else {
+            break;
+        };
+        let Ok(addresses) =
+            admitted_addresses(&url, ports.resolver, lookup.lookup)
+        else {
+            break;
+        };
+        if hop > 0 {
+            hosts.push(url.host().clone());
+        }
+        let Ok(request) = remaining_bounds(deadline, ports.clock) else {
+            break;
+        };
+        let response = ports.transport.get(&PageRequest {
+            url: &url,
+            addresses: &addresses,
+            accept: ANY_MEDIA_TYPE,
+            max_body: 0,
+            timeout: request.request,
+        });
+        let PageResponse::Received {
+            status,
+            location: Some(location),
+            ..
+        } = response
+        else {
+            break;
+        };
+        let Some(next) = is_redirect(status)
+            .then(|| url.follow(&location).ok())
+            .flatten()
+        else {
+            break;
+        };
+        url = next;
+    }
+    hosts
 }
 
 fn remaining_bounds(

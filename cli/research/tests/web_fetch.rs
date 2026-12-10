@@ -16,7 +16,9 @@ use research::sources::web::declarations::MetaTag;
 use research::sources::web::declarations::PageDeclarations;
 use research::sources::web::declarations::PageDecoder;
 use research::sources::web::fetch::fetch_page_metadata;
+use research::sources::web::fetch::redirect_hosts;
 use research::sources::web::fetch::step_bounds;
+use research::sources::web::fetch::HopPorts;
 use research::sources::web::fetch::HostResolver;
 use research::sources::web::fetch::PageRequest;
 use research::sources::web::fetch::PageResponse;
@@ -28,6 +30,7 @@ use research::sources::web::fetch::WebFailure;
 use research::sources::web::fetch::WebPorts;
 use research::sources::web::fetch::LOOKUP_CAP;
 use research::sources::web::fetch::MAX_PAGE_BODY;
+use research::sources::web::fetch::MAX_REDIRECTS;
 use research::sources::web::fetch::PAGE_ACCEPT;
 use research::sources::web::page_url::PageUrl;
 use support::secs;
@@ -302,6 +305,113 @@ impl<'a> Fixture<'a> {
             },
         )
     }
+}
+
+impl Fixture<'_> {
+    fn redirect_hosts(&self, raw: &str) -> Vec<String> {
+        redirect_hosts(
+            &url(raw),
+            &self.clock.deadline(),
+            &HopPorts {
+                resolver: &self.resolver,
+                transport: &self.transport,
+                clock: self.clock,
+            },
+        )
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+    }
+}
+
+const RESOLVER: &str = "https://doi.org/10.1371/journal.pone.0000308";
+
+#[test]
+fn a_chain_names_each_host_it_reached_after_the_first() {
+    let clock = RecordingClock::new();
+    let fixture = Fixture::new(&clock)
+        .answering(RESOLVER, redirect("https://dx.plos.org/10.1371/x"))
+        .answering(
+            "https://dx.plos.org/10.1371/x",
+            redirect("https://journals.plos.org/plosone/article?id=x"),
+        );
+
+    assert_eq!(
+        fixture.redirect_hosts(RESOLVER),
+        ["dx.plos.org", "journals.plos.org"]
+    );
+}
+
+#[test]
+fn a_chain_ends_at_the_first_answer_that_is_no_redirect_whatever_its_status() {
+    let clock = RecordingClock::new();
+    let fixture = Fixture::new(&clock)
+        .answering(RESOLVER, redirect("https://linkinghub.elsevier.com/x"))
+        .answering(
+            "https://linkinghub.elsevier.com/x",
+            received(403, None, Some("text/plain")),
+        );
+
+    assert_eq!(
+        fixture.redirect_hosts(RESOLVER),
+        ["linkinghub.elsevier.com"]
+    );
+    assert_eq!(fixture.transport.hits(), 2);
+}
+
+#[test]
+fn a_chain_keeps_no_body() {
+    let clock = RecordingClock::new();
+    let fixture = Fixture::new(&clock);
+
+    fixture.redirect_hosts(RESOLVER);
+
+    assert!(fixture
+        .transport
+        .sent()
+        .iter()
+        .all(|sent| sent.max_body == 0));
+}
+
+#[test]
+fn a_chain_never_reaches_or_names_a_host_it_may_not_fetch() {
+    let clock = RecordingClock::new();
+    let fixture = Fixture::new(&clock)
+        .resolving("inside.example", Ok(vec!["10.0.0.7"]))
+        .answering(RESOLVER, redirect("https://dx.plos.org/x"))
+        .answering(
+            "https://dx.plos.org/x",
+            redirect("https://inside.example/x"),
+        );
+
+    assert_eq!(fixture.redirect_hosts(RESOLVER), ["dx.plos.org"]);
+    assert_eq!(fixture.transport.hits(), 2);
+}
+
+#[test]
+fn a_chain_that_fails_to_connect_names_the_hosts_before_it() {
+    let clock = RecordingClock::new();
+    let fixture = Fixture::new(&clock)
+        .answering(RESOLVER, redirect("https://dx.plos.org/x"))
+        .answering("https://dx.plos.org/x", PageResponse::ConnectionFailed);
+
+    assert_eq!(fixture.redirect_hosts(RESOLVER), ["dx.plos.org"]);
+}
+
+#[test]
+fn a_chain_follows_no_more_redirects_than_a_page_fetch() {
+    let clock = RecordingClock::new();
+    let mut fixture = Fixture::new(&clock);
+    for hop in 0..10 {
+        fixture = fixture.answering(
+            &format!("https://hop{hop}.example/"),
+            redirect(&format!("https://hop{}.example/", hop + 1)),
+        );
+    }
+
+    let hosts = fixture.redirect_hosts("https://hop0.example/");
+
+    assert_eq!(hosts.len(), MAX_REDIRECTS);
 }
 
 fn entries(metadata: &SourceMetadata) -> Vec<(String, String)> {

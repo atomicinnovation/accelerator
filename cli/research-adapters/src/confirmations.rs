@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use research::sources::fetch::ConfirmationCache;
+use research::sources::ports::ConfirmationCache;
 use research::sources::request::ArxivId;
 use serde::Deserialize;
 use serde::Serialize;

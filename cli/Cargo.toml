@@ -275,6 +275,9 @@ tokio = { version = "1", default-features = false, features = [
     "net",
     "time",
 ] }
+# The Public Suffix List, compiled in, for the registrable domain that ties a
+# page to a DOI. Exact-pinned so the list changes only by a deliberate bump.
+psl = "=2.1.274"
 
 [workspace.lints.rust]
 warnings = "deny"

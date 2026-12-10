@@ -141,11 +141,23 @@ pub fn is_valid_work_integration(value: &str) -> bool {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Trust {
     Open,
+    /// A plaintext secret: anyone may supply it, but only the credential
+    /// ladder resolves it.
+    Credential,
     Consent,
     PathConsent,
     CommandConsent {
         admitted_environment: &'static [&'static str],
     },
+}
+
+impl Trust {
+    pub const fn needs_consent(self) -> bool {
+        matches!(
+            self,
+            Self::Consent | Self::PathConsent | Self::CommandConsent { .. }
+        )
+    }
 }
 
 /// An integration or tool key read ad-hoc by its own consumer.
@@ -177,6 +189,13 @@ impl ExtraKey {
             overrides,
             recovery: None,
         }
+    }
+
+    const fn credential(
+        name: &'static str,
+        overrides: &'static [&'static str],
+    ) -> Self {
+        Self::overridden(name, Trust::Credential, overrides)
     }
 
     /// The route out of a refusal: `recovery` when the key names one, else
@@ -214,11 +233,7 @@ pub const EXTRA_KEYS: &[ExtraKey] = &[
     ),
     ExtraKey::open("jira.site"),
     ExtraKey::open("jira.email"),
-    ExtraKey::overridden(
-        "jira.token",
-        Trust::Open,
-        &["ACCELERATOR_JIRA_TOKEN"],
-    ),
+    ExtraKey::credential("jira.token", &["ACCELERATOR_JIRA_TOKEN"]),
     ExtraKey::overridden(
         "jira.token_cmd",
         BASE_COMMAND,
@@ -227,32 +242,20 @@ pub const EXTRA_KEYS: &[ExtraKey] = &[
     ExtraKey::open("jira.project_key"),
     ExtraKey::open("linear.team_id"),
     ExtraKey::open("linear.team_key"),
-    ExtraKey::overridden(
-        "linear.token",
-        Trust::Open,
-        &["ACCELERATOR_LINEAR_TOKEN"],
-    ),
+    ExtraKey::credential("linear.token", &["ACCELERATOR_LINEAR_TOKEN"]),
     ExtraKey::overridden(
         "linear.token_cmd",
         BASE_COMMAND,
         &["ACCELERATOR_LINEAR_TOKEN_CMD"],
     ),
     ExtraKey::open("shortcut.team_key"),
-    ExtraKey::overridden(
-        "shortcut.token",
-        Trust::Open,
-        &["ACCELERATOR_SHORTCUT_TOKEN"],
-    ),
+    ExtraKey::credential("shortcut.token", &["ACCELERATOR_SHORTCUT_TOKEN"]),
     ExtraKey::overridden(
         "shortcut.token_cmd",
         BASE_COMMAND,
         &["ACCELERATOR_SHORTCUT_TOKEN_CMD"],
     ),
-    ExtraKey::overridden(
-        "github.token",
-        Trust::Open,
-        &["GH_TOKEN", "GITHUB_TOKEN"],
-    ),
+    ExtraKey::credential("github.token", &["GH_TOKEN", "GITHUB_TOKEN"]),
     ExtraKey {
         name: "github.token_cmd",
         trust: Trust::CommandConsent {
@@ -261,15 +264,16 @@ pub const EXTRA_KEYS: &[ExtraKey] = &[
         overrides: &[],
         recovery: Some("GH_TOKEN"),
     },
-    ExtraKey::overridden(
-        "openalex.api_key",
-        Trust::Open,
-        &["ACCELERATOR_OPENALEX_API_KEY"],
-    ),
+    ExtraKey::credential("openalex.api_key", &["ACCELERATOR_OPENALEX_API_KEY"]),
     ExtraKey::overridden(
         "openalex.api_key_cmd",
         BASE_COMMAND,
         &["ACCELERATOR_OPENALEX_API_KEY_CMD"],
+    ),
+    ExtraKey::overridden(
+        "crossref.mailto",
+        Trust::Open,
+        &["ACCELERATOR_CROSSREF_MAILTO"],
     ),
     ExtraKey::open("visualiser.editor"),
     ExtraKey::open("visualiser.editor_project"),
@@ -289,7 +293,7 @@ pub fn declared(name: &str) -> Option<&'static ExtraKey> {
 
 /// Every key only the user may supply.
 pub fn consent_keys() -> impl Iterator<Item = &'static ExtraKey> {
-    EXTRA_KEYS.iter().filter(|key| key.trust != Trust::Open)
+    EXTRA_KEYS.iter().filter(|key| key.trust.needs_consent())
 }
 
 const MAX_ITEMS: Field = Field {
@@ -676,6 +680,7 @@ mod tests {
                 &["ACCELERATOR_OPENALEX_API_KEY_CMD"],
                 None,
             ),
+            ("crossref.mailto", &["ACCELERATOR_CROSSREF_MAILTO"], None),
             ("visualiser.editor", &[], None),
             ("visualiser.editor_project", &[], None),
             ("visualiser.binary", &[], None),
@@ -690,6 +695,35 @@ mod tests {
             .map(|key| (key.name, key.overrides, key.recovery))
             .collect();
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn exactly_the_plaintext_siblings_of_command_keys_are_credentials() {
+        for key in EXTRA_KEYS {
+            let has_command_sibling =
+                declared(&format!("{}_cmd", key.name)).is_some();
+            assert_eq!(
+                key.trust == Trust::Credential,
+                has_command_sibling,
+                "{}",
+                key.name
+            );
+        }
+    }
+
+    #[test]
+    fn no_credential_needs_the_user_s_consent() {
+        assert!(consent_keys().all(|key| key.trust != Trust::Credential));
+        assert!(EXTRA_KEYS
+            .iter()
+            .filter(|key| key.trust == Trust::Credential)
+            .all(|key| !key.trust.needs_consent()));
+    }
+
+    #[test]
+    fn crossref_mailto_is_an_open_setting_that_is_no_credential() {
+        let key = declared("crossref.mailto");
+        assert_eq!(key.map(|key| key.trust), Some(Trust::Open));
     }
 
     #[test]

@@ -1580,6 +1580,118 @@ def test_research_tracker_support_rule_permits_std_imports(
     assert result.returncode == 0, _ANSI.sub("", result.stdout + result.stderr)
 
 
+# The fetch workflow drives the queue engine and everything below it, so no
+# other research module may import it, directly or through `super`. Driven
+# against a crate literally named `research` with a `sources` module holding a
+# stand-in `fetch` and a stand-in `record`.
+
+_RESEARCH_MODULES_BELOW_FETCH = [
+    "admission",
+    "classify",
+    "pacing",
+    "ports",
+    "queue",
+    "request",
+    "schedule",
+    "service",
+    "serving",
+]
+
+_RESEARCH_DOMAIN_MANIFEST = """\
+[package]
+name = "research"
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+
+[lib]
+path = "src/lib.rs"
+"""
+
+_RESEARCH_SOURCES = """\
+pub mod fetch;
+pub mod record {{
+    pub struct Ticket;
+}}
+pub mod {module};
+"""
+
+_FETCH_STAND_IN = "pub struct Workflow;\n"
+
+_IMPORTS_FETCH = (
+    "use crate::sources::fetch::Workflow;\n\n"
+    "pub fn make() -> Workflow {\n    Workflow\n}\n"
+)
+_IMPORTS_FETCH_THROUGH_SUPER = (
+    "use super::fetch::Workflow;\n\n"
+    "pub fn make() -> Workflow {\n    Workflow\n}\n"
+)
+_IMPORTS_A_COLLABORATOR = (
+    "use std::time::Duration;\n\nuse crate::sources::record::Ticket;\n\n"
+    "pub fn make() -> (Duration, Ticket) {\n    (Duration::ZERO, Ticket)\n}\n"
+)
+
+
+def _write_research_probe_with_fetch(
+    root: Path, module: str, body: str, fetch: str = _FETCH_STAND_IN
+) -> None:
+    (root / "Cargo.toml").write_text(
+        '[workspace]\nresolver = "2"\nmembers = ["research"]\n'
+    )
+    sources = root / "research/src/sources"
+    sources.mkdir(parents=True, exist_ok=True)
+    (root / "research/Cargo.toml").write_text(_RESEARCH_DOMAIN_MANIFEST)
+    (root / "research/src/lib.rs").write_text("pub mod sources;\n")
+    (sources / "mod.rs").write_text(_RESEARCH_SOURCES.format(module=module))
+    (sources / "fetch.rs").write_text(fetch)
+    (sources / f"{module}.rs").write_text(body)
+
+
+@pytest.mark.parametrize("module", _RESEARCH_MODULES_BELOW_FETCH)
+@pytest.mark.parametrize(
+    "body",
+    [_IMPORTS_FETCH, _IMPORTS_FETCH_THROUGH_SUPER],
+    ids=["crate", "super"],
+)
+def test_research_rule_rejects_importing_the_fetch_workflow(
+    tmp_path: Path, module: str, body: str
+) -> None:
+    _require_tools()
+    _write_research_probe_with_fetch(tmp_path, module, body)
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    output = _ANSI.sub("", result.stdout + result.stderr)
+    assert result.returncode != 0, output
+    assert "is denied" in output, output
+    assert "research_never_reaches_the_fetch_workflow" in output, output
+
+
+@pytest.mark.parametrize("module", _RESEARCH_MODULES_BELOW_FETCH)
+def test_research_rule_permits_importing_a_collaborator(
+    tmp_path: Path, module: str
+) -> None:
+    _require_tools()
+    _write_research_probe_with_fetch(tmp_path, module, _IMPORTS_A_COLLABORATOR)
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    assert result.returncode == 0, _ANSI.sub("", result.stdout + result.stderr)
+
+
+def test_research_rule_permits_the_fetch_workflow_its_collaborators(
+    tmp_path: Path,
+) -> None:
+    _require_tools()
+    _write_research_probe_with_fetch(
+        tmp_path,
+        "queue",
+        "pub struct Ticket;\n",
+        fetch=(
+            "use crate::sources::queue::Ticket;\n\n"
+            "pub fn make() -> Ticket {\n    Ticket\n}\n"
+        ),
+    )
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    assert result.returncode == 0, _ANSI.sub("", result.stdout + result.stderr)
+
+
 # The http-test-support std-only rule is driven against a workspace whose crates
 # are literally named `http-test-support` and `reqwest`, so the denied pattern
 # is exercised against a real resolved import. The stand-in `reqwest` crate is a

@@ -4,7 +4,7 @@ mod support;
 
 use std::rc::Rc;
 
-use research::sources::fetch::ConfirmationCache as _;
+use research::sources::ports::ConfirmationCache as _;
 use research::sources::request::ArxivId;
 use research_adapters::confirmations::FileConfirmationCache;
 use support::RecordedDiagnostics;
