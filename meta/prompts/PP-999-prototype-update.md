@@ -79,11 +79,16 @@ of this prompt.
   under its focus area even when no outline item of that focus area assigns
   its profile. A finding whose question no outline item asks is
   **unmatched**.
-- A finding's **level notes** are the notes from each level of its research,
-  named by **lineage**: `1`, `2-1`, `2-2`, `2-10`, … ordered segment by
-  segment as numbers, a parent before its children, so `2-2` comes before
-  `2-10`. Each note has a `level` and `follow_ups`, the list of questions it
-  raised (possibly empty).
+- A finding's **level notes** exist only when its `depth` is above 1. Its
+  research is then a tree: the root note is `1`, and each follow-up a
+  note records becomes a child note at the next level. A note's
+  **lineage**, which is its filename, is its level followed by its
+  position under each ancestor: `2-3` is the root's third follow-up,
+  `3-2-1` the first follow-up of `2-2`. Notes are ordered level first,
+  then by position, so every level-2 note comes before every level-3
+  note: `1`, `2-1`, `2-2`, `3-1-1`. Each note has a `level` and
+  `follow_ups`, the list of questions it raised (possibly empty). Its
+  title is the question it researched.
 - The **synthesis** is the set's dossier. It is **stale** when its
   `rounds_covered` is below the manifest's `round_count`, or when the set is
   reopened.
@@ -334,7 +339,7 @@ The renderings and what each must show:
    mark.
 6. **Finding with level notes and tiered sources**, a grouping of three
    renderings:
-   - **6a.** A finding open. Its level notes `1`, `2-1`, `2-2`, and `2-10`
+   - **6a.** A finding open. Its level notes `1`, `2-1`, `2-2`, and `3-1-1`
      are linked in that order, each showing its `level` and `follow_ups`.
      Its Sources show:
      - all three tiers;
@@ -435,8 +440,8 @@ agents plan multi-step tasks, and what limits their plans."
 `findings/`, each named `<nn>-<question-slug>-<profile>.md`:
 
 - `01-how-do-llm-agents-decompose-and-plan-multi-step-tasks-web.md`
-  (depth 2), with `.levels/` holding `1.md`, `2-1.md`, `2-2.md`, and
-  `2-10.md`
+  (depth 3), with `.levels/` holding `1.md`, `2-1.md`, `2-2.md`, and
+  `3-1-1.md`
 - `01-…-openalex.md`
 - `02-which-agent-frameworks-document-a-planning-api-web.md`
 - `03-how-do-agents-recover-from-failed-steps-web.md` and `-openalex.md`
@@ -451,7 +456,7 @@ A finding's frontmatter:
 kind: "finding"
 title: "Finding: How do LLM agents decompose and plan multi-step tasks?"
 round: 1
-depth: 2
+depth: 3
 question: "How do LLM agents decompose and plan multi-step tasks?"
 source_profile: "web"
 status: "complete"
@@ -468,12 +473,16 @@ title: "How long a plan does decomposition let an agent complete?"
 question: "How long a plan does decomposition let an agent complete?"
 source_profile: "web"
 level: 2
-depth: 2
-follow_ups: []
+depth: 3
+follow_ups: ["Where do decomposed plans first break down?"]
 ```
 
 Note `1.md` has `level: 1` and
 `follow_ups: ["How long a plan does decomposition let an agent complete?", "Does decomposition help recovery from failed steps?"]`.
+Note `2-2.md` is titled with that second follow-up and has `level: 2`
+and `follow_ups: []`. Note `3-1-1.md` is titled "Where do decomposed plans
+first break down?" and has `level: 3` and `follow_ups: []`. Every note
+carries `depth: 3`.
 
 Give `synthesis.md` `rounds_covered: 3` and the sections Overview,
 Findings, Open Threads, and Sources.
