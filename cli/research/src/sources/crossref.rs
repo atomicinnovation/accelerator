@@ -12,7 +12,8 @@ use crate::sources::metadata::SourceMetadata;
 const VENUE_TYPES: [&str; 2] = ["journal-article", "proceedings-article"];
 
 /// The updates that take a work back, as an OpenAlex `is_retracted` does; a
-/// correction or an expression of concern leaves it standing.
+/// correction, an expression of concern or a partial retraction leaves it
+/// standing. Crossref's schema has no update that reinstates a work.
 const RETRACTING_UPDATES: [&str; 3] = ["retraction", "withdrawal", "removal"];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

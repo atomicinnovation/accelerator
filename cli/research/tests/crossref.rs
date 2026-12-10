@@ -225,3 +225,8 @@ fn a_work_only_corrected_or_concerned_about_is_not_retracted() {
     );
     assert!(!updated_by(&[]).retracted);
 }
+
+#[test]
+fn a_partially_retracted_work_still_stands() {
+    assert!(!updated_by(&["partial_retraction"]).retracted);
+}
