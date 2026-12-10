@@ -1590,8 +1590,8 @@ purpose:
 
 #### Automated Verification:
 
-- [ ] `mise run` exits 0 at the final commit.
-- [ ] The named feature tests run and pass:
+- [x] `mise run` exits 0 at the final commit.
+- [x] The named feature tests run and pass:
   - `mise run test:unit:cli --filter "package(jira-cli) | package(linear-cli) | package(shortcut-cli)"`
     runs the `test-loopback` flow tests.
   - `mise run test:integration:research`
@@ -1610,16 +1610,16 @@ purpose:
 
 #### Manual Verification:
 
-- [ ] Every after run's `units total` is lower than the before record's,
+- [x] Every after run's `units total` is lower than the before record's,
       both on the same base.
-- [ ] The wall-clock and lane-duration verdicts and the lock waits from
+- [x] The wall-clock and lane-duration verdicts and the lock waits from
       item 3 are in the work item.
-- [ ] The configuration recount is 13, below 18.
-- [ ] The collected-ID diff removes only the listed IDs.
-- [ ] Every non-pytest lane's count (nextest, libtest, node, vitest) in the
+- [x] The configuration recount is 13, below 18.
+- [x] The collected-ID diff removes only the listed IDs.
+- [x] Every non-pytest lane's count (nextest, libtest, node, vitest) in the
       after record's `run-1.log` is at least its Phase 1 count.
-- [ ] The before and after records both show runs with no failed task.
-- [ ] PP-959's visualiser check: after a `mise run` that did a real frontend
+- [x] The before and after records both show runs with no failed task.
+- [x] PP-959's visualiser check: after a `mise run` that did a real frontend
       build, with no changes since, run
       `CARGO_LOG=cargo::core::compiler::fingerprint=info mise run`. It logs
       no dirty reason under `dist/` for `accelerator-visualiser`, except in
@@ -1630,7 +1630,7 @@ purpose:
       with no source changes. Cargo logs no dirty reason for `accelerator`
       that names `.git/HEAD` or a `VERGEN_` variable. As a positive control,
       a release-profile build after the same commit does name `.git/HEAD`.
-- [ ] `cli/target/debug/accelerator version` prints `unknown` for the git
+- [x] `cli/target/debug/accelerator version` prints `unknown` for the git
       SHA and the build timestamp.
 
 ---

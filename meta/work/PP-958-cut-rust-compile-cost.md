@@ -12,7 +12,7 @@ parent: "work-item:PP-953"
 relates_to: ["work-item:PP-954", "work-item:PP-959", "work-item:PP-960"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "performance", "rust"]
-last_updated: "2026-12-10T17:34:29+00:00"
+last_updated: "2026-12-10T17:51:42+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-958"
@@ -394,6 +394,43 @@ record's runs moved shared packages between `build:server:dev` and
 `build:cli:dev`, between `lint:server:check` and `lint:cli:check`, and
 between the two visualiser test lanes, so the 2-unit shim-race tolerance
 was too tight.
+
+**Verification, 2026-12-10.**
+- Units: the after record,
+  `build_2026-12-10T173440Z_engywook_cold_devtools.json`, counted 1883
+  (1286 compiling, 580 checking, 17 documenting), against 1929, 1929 and
+  1921 in the base timing record. `build:cli:dev` printed 298 lines, against
+  306 summed over the five racing leaves in the Phase 1 record.
+- Wall-clock, base timing against "without": 446.6 s to 449.8 s, +3.2 s,
+  "within noise". After record: 441.4 s.
+- Lane durations, base timing against "without": hooks 57.5 to 4.5 s,
+  entrypoint 77.2 to 88.0 s, skill-invocation 66.7 to 55.1 s, evals 4.7 to
+  2.0 s. The lanes finish later, not slower:
+  - On the base, entrypoint and skill-invocation started at 11 to 19 s and
+    built the launcher themselves; their runs ended by 81 to 90 s. Hooks and
+    evals ended by 148 to 171 s.
+  - On the tip, every lane waits for `build:cli:dev`, which ended at 115, 85
+    and 146 s, then queues for one of mise's 8 job slots. The four lanes
+    ended at 353 to 384 s, 156 to 171 s and 400 to 439 s in the three runs.
+  - The debug-build leaves spanned 59 to 64 s on the base. `build:cli:dev`
+    took 85 to 146 s on the tip, because it now builds all seven binaries
+    and races `build:server:dev` for shared packages.
+- Lock waits under mise prefixes: on the base, the five leaves waited 150
+  to 180 s between them in each run; on the tip `build:cli:dev` waited 0.6
+  to 46 s. `public-api:check`, `lint:server:check` and the visualiser test
+  lanes still wait the longest on both.
+- Compile configurations reachable from `default`: 13, against 18. D, the
+  merged debug build from `build:cli:dev` and `build_launcher()`; D', the
+  shim's `-p` selection; V1 to V3; C2 and C3; I1; N1 and N2; R1 to R3.
+- Unit graph, `cargo +nightly-2026-01-22 --unit-graph`: the dev build holds
+  503 distinct units; `-p accelerator-verify` holds 2, none outside it.
+  `build_launcher()` passes the dev build's arguments exactly.
+- Tests: every non-pytest lane ran as many tests as in the Phase 1 record.
+  The collected test IDs lost only the 50 the plan removes; 44 new tests
+  and five build-record parameters were added.
+- PP-959: no fingerprint for `accelerator-visualiser` was dirty outside
+  `pup:check`'s lane; the debug launcher reports an unknown commit and
+  build time.
 
 ## References
 
