@@ -13,7 +13,7 @@ priority: "high"
 parent: "work-item:PP-868"
 blocks: ["work-item:PP-1001", "work-item:PP-1000"]
 tags: ["research", "visualiser"]
-last_updated: "2026-11-24T00:06:25+00:00"
+last_updated: "2026-12-10T22:26:58+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -91,7 +91,7 @@ A set's manifest moves through five statuses (`briefed`, `outlined`,
      out of date: the set has been reopened"; one report carrying both that
      mark and the stale mark.
   6. **Finding with level notes and tiered sources**: (6a) the finding's
-     level notes `1`, `2-1`, `2-2`, and `2-10` linked in that lineage
+     level notes `1`, `2-1`, `2-2`, and `3-1-1` linked in that lineage
      order, each with its `level` and `follow_ups`; all three tiers; a retracted and a withdrawn source; an
      `also` suffix naming two tiers; a metadata block of two keys; a source
      with no venue; a source whose tier text is not a recognised tier, such
@@ -266,6 +266,11 @@ not yet cover topic research; no production code.
   change that alters a view is raised as a new task under PP-868, which
   commits a new dated export; the affected story re-accepts its baselines
   against it.
+- On 2026-12-10, at the author's direction, view 6a's level notes became
+  `1`, `2-1`, `2-2`, and `3-1-1`, a tree `conduct` can write. A level-1
+  note keeps at most four follow-ups, so no level-2 note is numbered
+  `2-10`; and `3-1-1` after `2-2` shows that lineage order takes the
+  level first.
 
 ## References
 

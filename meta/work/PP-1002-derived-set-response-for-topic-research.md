@@ -15,7 +15,7 @@ blocks: ["work-item:PP-1001", "work-item:PP-1000"]
 blocked_by: ["work-item:PP-994"]
 relates_to: ["work-item:PP-995", "work-item:PP-997", "work-item:PP-923"]
 tags: ["research", "visualiser"]
-last_updated: "2026-11-24T08:08:43+00:00"
+last_updated: "2026-12-10T22:26:58+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -63,8 +63,9 @@ one of five: `briefed`, `outlined`, `researching`, `synthesised`,
 under one `## Round N` heading, with a question, a checkbox state, and
 assigned profiles. A **focus area** is a question together with every
 outline item that asks it. A **pair** is one outline item with one of its
-assigned profiles. A level note's **lineage** is its filename stem,
-dash-separated numbers such as `2-1`. A **reopened** set reads
+assigned profiles. A level note's **lineage** is its filename stem:
+its level, then its position under each ancestor, such as `3-2-1` for
+the first follow-up of `2-2`. A **reopened** set reads
 `status: researching` with `primary: synthesis.md`.
 
 ## Requirements
@@ -121,8 +122,9 @@ dash-separated numbers such as `2-1`. A **reopened** set reads
   | `finding`    | `findings/<stem>.md`                    |
   | `level-note` | `findings/<stem>.levels/<lineage>.md`   |
   | `report`     | `reports/<name>.md`                     |
-- Order a finding's level notes by lineage: segment by segment as numbers,
-  a parent before its children, so `2-2` precedes `2-10`.
+- Order a finding's level notes by lineage: by level first, then by
+  position, compared as numbers, so every level-2 note precedes every
+  level-3 note, and `2-2` precedes `3-1-1`.
 - Mark the synthesis stale when its `rounds_covered` is below the
   manifest's `round_count`, or when the set is reopened. Mark a report
   stale when its `rounds_covered` is below `round_count`, and for no other
@@ -210,8 +212,9 @@ them and assembles one response; it holds no rule of its own.
       `findings/n.md`, then each of those seven is returned unplaced with
       its own one of the four reasons, and none of the six well-placed
       members is.
-- [ ] Given a finding with level notes `1`, `2`, `2-1`, `2-2`, and `2-10`,
-      then the response lists them in that order; given a finding with no
+- [ ] Given a finding with level notes `1`, `2-1`, `2-2`, `3-1-1`, and
+      `3-2-1`, then the response lists them in that order, every level-2
+      note before any level-3 note; given a finding with no
       `<stem>.levels/` directory, then it lists none.
 - [ ] Given a set whose `manifest.md` has unclosed frontmatter, or a
       `status: bogus` beside `round_count: 3` and a synthesis with
@@ -343,6 +346,13 @@ in `research`, and one response assembled from them.
   topic-research set shape, as the first story whose crate depends on
   both; it still shares the `research` public-API snapshot with PP-995,
   which adds `research::topic::sources_section`.
+- On 2026-12-10, at the author's direction, the level-note ordering
+  criterion was fixed. It listed a note `2`, which is not a lineage,
+  since a level-2 note names one position, and `2-10`, which `conduct`
+  cannot write, since a level-1 note keeps at most four follow-ups. It
+  now orders a tree `conduct` can write, and the rule states that
+  lineage order takes the level first, as
+  `research::topic::layout::lineage` does.
 
 ## References
 

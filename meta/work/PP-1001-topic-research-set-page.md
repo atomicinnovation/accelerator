@@ -13,7 +13,7 @@ priority: "high"
 parent: "work-item:PP-868"
 blocked_by: ["work-item:PP-994", "work-item:PP-999", "work-item:PP-998", "work-item:PP-1002"]
 tags: ["research", "visualiser"]
-last_updated: "2026-11-24T00:06:25+00:00"
+last_updated: "2026-12-10T22:26:58+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 blocks: ["work-item:PP-1000"]
@@ -75,9 +75,10 @@ outline item with
 one of its assigned profiles. A finding answers every pair of its focus
 area that names its profile, in whichever round, so a round-1 `web` finding
 shows `web` as researched on a round-3 item asking the same question. A level note's **lineage** is its
-filename stem, dash-separated numbers such as `2-1`; lineage order compares
-those numbers segment by segment, a parent before its children, so `2-2`
-precedes `2-10`. A level note's `follow_ups` is the list of questions it
+filename stem: its level, then its position under each ancestor, such as
+`3-2-1` for the first follow-up of `2-2`. Lineage order compares the
+level first and then the positions as numbers, so every level-2 note
+precedes every level-3 note, and `2-2` precedes `3-1-1`. A level note's `follow_ups` is the list of questions it
 raised.
 
 The page is built against the reference design that PP-999 produces
@@ -294,9 +295,9 @@ and the author approves. Its views are listed in that task's Requirements.
       page shows both under that focus area.
 - [ ] Given a finding with `depth: 3`, then the page shows depth 3; given a
       finding with no `depth`, then it shows depth 1.
-- [ ] Given a finding with level notes `1`, `2-1`, `2-2`, and `2-10`, then the
-      finding links to all four in that order, each showing its `level` and
-      its `follow_ups`; given a finding with no `.levels/` directory, then it
+- [ ] Given a finding with level notes `1`, `2-1`, `2-2`, and `3-1-1`,
+      then the finding links to all four in that order, each showing its
+      `level` and its `follow_ups`; given a finding with no `.levels/` directory, then it
       shows no level notes.
 - [ ] Given a report with `rounds_covered: 2` in a set whose manifest has
       `round_count: 3`, then the page lists the report under its question
@@ -548,6 +549,11 @@ PP-1002.
   derived item, and lists the three things the page decides itself. The
   question table and the server-response fixture named in earlier notes
   moved to PP-1002.
+- On 2026-12-10, at the author's direction, the level-note criterion
+  moved from `2-10` to `3-1-1`, following view 6a's tree, which
+  `conduct` can write; and lineage was defined as a level followed by
+  positions, ordered level first, as `research::topic::layout::lineage`
+  orders it.
 
 ## References
 
