@@ -12,7 +12,7 @@ parent: "work-item:PP-953"
 relates_to: ["work-item:PP-954", "work-item:PP-959", "work-item:PP-960"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "performance", "rust"]
-last_updated: "2026-12-06T22:12:40+00:00"
+last_updated: "2026-12-10T16:10:09+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-958"
@@ -326,6 +326,20 @@ Revised 2026-12-06 after codebase research
   - `path_normalisation_tests` runs in both feature modes.
   - The `consent.rs` items are helpers.
   - The launcher test is named.
+
+**Debug-info trial decision rule** (recorded before any trial record was
+taken):
+- Adopt `[profile.dev.package."*"] debug = "line-tables-only"` only when
+  both hold:
+  - every one of three targeted cold builds of the dev build with the
+    setting uses fewer user + system CPU seconds than every one of three
+    without it, the six interleaved without, with, without, with, without,
+    with. With no real effect that happens by chance 1 time in 20. CPU
+    seconds decide it, because the full `mise run` saturates the CPU, so
+    work saved, not a lone build's critical path, is what carries over;
+  - the "with" `measure:build --runs 3` cold record's median wall-clock is
+    no more than 2% above the "without" record's slowest run.
+- Any other result reverts the setting. Both records are kept either way.
 
 ## References
 
