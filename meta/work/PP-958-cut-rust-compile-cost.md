@@ -5,7 +5,7 @@ title: "Cut Rust compile cost"
 date: "2026-10-28T16:18:46+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
-status: "draft"
+status: "done"
 kind: "task"
 priority: "medium"
 parent: "work-item:PP-953"
@@ -22,7 +22,7 @@ aliases: ["0366"]
 # PP-958: Cut Rust compile cost
 
 **Kind**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
