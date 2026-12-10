@@ -36,6 +36,10 @@ def _functions(source: str) -> dict[str, str]:
     }
 
 
+def _tests(source: str) -> list[str]:
+    return re.findall(r"#\[test\]\s*fn (\w+)", source)
+
+
 def _selected(selector: str, names: list[str]) -> list[str]:
     if selector.startswith("/"):
         return [name for name in names if re.search(selector[1:-1], name)]
@@ -65,7 +69,7 @@ def _asserting_a_rate(functions: dict[str, str]) -> set[str]:
 
 def test_every_test_an_override_names_exists() -> None:
     for _, binary, selector in _named_tests():
-        names = list(_functions(_source_of(binary)))
+        names = _tests(_source_of(binary))
         assert _selected(selector, names), (
             f"{NEXTEST.name} names test({selector}) in {binary}, which has "
             "no such test"
@@ -83,3 +87,14 @@ def test_no_retried_override_selects_a_test_that_asserts_a_rate() -> None:
                 f"{binary}::{name} asserts a rate but is retried, so an "
                 "intermittent pacing fault could pass as flaky"
             )
+
+
+def test_only_a_function_marked_as_a_test_counts_as_one() -> None:
+    source = (
+        "fn sends(project: &Project) -> Vec<Duration> {}\n"
+        "\n"
+        "#[test]\n"
+        "fn public_pool_calls_never_overlap_in_flight() {}\n"
+    )
+
+    assert _tests(source) == ["public_pool_calls_never_overlap_in_flight"]
