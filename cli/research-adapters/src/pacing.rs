@@ -222,8 +222,8 @@ impl ServingTurn for Turn<'_> {
             unreadable_state: Reported::default(),
         };
         let sent_at = call.sent()?;
-        self.gate.log_request(sent_at);
         let attempted = attempt();
+        self.gate.log_request(sent_at);
         call.finished(attempted.defer_until);
         Ok(())
     }

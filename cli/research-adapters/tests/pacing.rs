@@ -266,6 +266,27 @@ fn every_request_sent_appends_one_line_to_the_request_log() {
 }
 
 #[test]
+fn a_send_is_logged_only_once_its_request_has_gone() {
+    let harness = Harness::new();
+    let log = harness.state(StateFile::RequestLog);
+    let logged_while_sending = Cell::new(None);
+
+    harness
+        .paced(
+            &mut || {
+                logged_while_sending
+                    .set(Some(harness.scratch.lines(&log).len()));
+                Attempted { defer_until: None }
+            },
+            &harness.deadline(secs(100)),
+        )
+        .expect("admitted");
+
+    assert_eq!(logged_while_sending.get(), Some(0));
+    assert_eq!(harness.scratch.lines(&log).len(), 1);
+}
+
+#[test]
 fn a_wait_the_deadline_cannot_admit_refuses_without_running() {
     let harness = Harness::new();
     harness.store_state(None, Some(harness.clock.wall_now() + secs(20)));

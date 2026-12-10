@@ -17,10 +17,10 @@ use crate::sources::crossref::UnreadableWork;
 use crate::sources::openalex::Work;
 use crate::sources::pacing::Pacing;
 use crate::sources::queue::Ticket;
+use crate::sources::registrable::RegistrableDomain;
 use crate::sources::request::ArxivId;
 use crate::sources::request::UpstreamRequest;
 use crate::sources::schedule::Deadline;
-use crate::sources::registrable::RegistrableDomain;
 
 pub trait Transport {
     fn send(&self, request: &UpstreamRequest) -> Response;
