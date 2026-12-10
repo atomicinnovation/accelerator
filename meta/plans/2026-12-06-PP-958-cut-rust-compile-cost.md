@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-954", "work-item:PP-959", "work-item:PP-960"]
 tags: ["build-system", "performance", "rust", "cargo", "dev-builds", "clippy", "measurement"]
 revision: "b6cafdcb2a144ce90aea84b159e96d446f8225fd"
 repository: "accelerator"
-last_updated: "2026-12-06T21:27:10+00:00"
+last_updated: "2026-12-10T17:34:29+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -345,11 +345,19 @@ no build edge. When one reaches the lock before `build:cli:dev`, the shim's
 units compile silently: `minisign-verify` before Phase 3, and
 `minisign-verify` and `accelerator-verify` after it. Before Phase 3 the
 entrypoint and skill-invocation lanes' `build_shim()` can win it too. So runs
-can differ by up to 2 units, all in `dev_leaves`. A record whose runs differ
-only that way stands. On a tree with Phase 3, any wider difference means an
-in-pytest build won something it should not, and the record is retaken. The
-base timing record is exempt: its tree still has the launcher race, and it
-supplies only timings.
+can differ by up to 2 units, all in `dev_leaves`.
+
+**Races between mise tasks.** Taking the records showed a wider source of
+variation. mise tasks sharing `cli/target` race for shared packages, such
+as `build:server:dev` and `build:cli:dev`, `lint:server:check` and
+`lint:cli:check`, and the two visualiser test lanes. Cargo prints one line
+per package per invocation, so a record's runs differ by up to about 15
+units. A retake does not narrow that, so records are not retaken for it.
+`pup:check` builds into `cli/.pup`, which cold mode keeps, so the first run
+after its inputs change counts its catch-up too; each unit record is taken
+after `pup:check` has built for the measured tree. The base timing record,
+not Phase 1's, is the unit baseline: Phase 1's counted about 112 units of
+that catch-up after the rebase.
 
 ---
 
@@ -1428,7 +1436,7 @@ times and the six targeted timings to the work item's Drafting Notes.
       record was taken.
 - [x] The three `--runs 3` records are committed under `meta/measurements/`,
       from the same host and base, taken back to back.
-- [ ] The "without" and "with" records' runs agree on unit totals, or
+- [x] The "without" and "with" records' runs agree on unit totals, or
       differ only by the known shim race (see Implementation Approach).
       Retake one of them only for a wider difference. The base timing record
       is exempt.
@@ -1448,16 +1456,17 @@ tree.
 
 #### 1. The after record
 
-The decided trial record, the "with" record if the setting was adopted,
-else the "without", stands as the after record when no build input differs
-between the commit it measured and the final commit:
+Take a fresh after record at the final commit, once `pup:check` has built
+for it. The "with" record's first run counted `pup:check`'s catch-up after
+the `Cargo.toml` change, so it does not stand in. (As planned, the decided
+trial record would stand in when no build input differs between the commit
+it measured and the final commit:
 
 ```bash
 jj diff --from <measured commit> --to @ --name-only -- cli mise.toml tasks tests/support
 ```
 
-prints nothing. A backed-out setting leaves the tree as the "without"
-record measured it, so it passes. Otherwise, at the final commit:
+prints nothing.) At the final commit:
 
 ```bash
 mise run measure:build -- --cache-state cold --runs 1 --keep --host-settings devtools
@@ -1468,10 +1477,10 @@ Commit it, naming the base.
 #### 2. Unit totals
 
 ```bash
-mise run measure:compare-builds -- <before> <after>
+mise run measure:compare-builds -- <base-timing> <after>
 ```
 
-`units total` must be lower after. If the after record is a trial record
+The after run's `units total` must be lower than every base timing run's. If the after record is a trial record
 whose runs differ by the shim race, `compare-builds` omits the unit lines.
 Then read each run's total with the `jq` command in Implementation Approach,
 and check every after run's total is below the before record's.

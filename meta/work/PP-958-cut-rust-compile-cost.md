@@ -12,7 +12,7 @@ parent: "work-item:PP-953"
 relates_to: ["work-item:PP-954", "work-item:PP-959", "work-item:PP-960"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "performance", "rust"]
-last_updated: "2026-12-10T17:27:43+00:00"
+last_updated: "2026-12-10T17:34:29+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-958"
@@ -112,12 +112,14 @@ dependencies could shorten links and hashing, but that has not been measured.
 
 ## Acceptance Criteria
 
-- [ ] Given cold `measure:build --runs 1` records taken before and after this
-      change on the same base commit, when they are compared with
-      `measure:compare-builds`, then the total of `Compiling`, `Checking` and
-      `Documenting` units is lower in the after record. `--runs 1` is enough,
-      since unit counts vary between runs only through the tasks suites'
-      in-pytest shim build, by at most the shim's 2 units.
+- [ ] Given a cold `measure:build --runs 3` record of the base and a cold
+      `--runs 1` record after this change, on the same base commit, then the
+      after run's total of `Compiling`, `Checking` and `Documenting` units is
+      lower than every base run's. Totals vary between runs by up to about
+      15, because mise tasks sharing `cli/target` race for shared packages
+      and cargo prints one line per package per invocation. Each record is
+      taken after `pup:check`'s own `cli/.pup` target, which cold mode keeps,
+      has been built for the measured tree.
 - [ ] Given the tasks reachable from `default`, when their cargo invocations
       are grouped into compile configurations as defined in Context, then
       there are fewer than at the before commit: 18 at `26acd815`, of which
@@ -379,6 +381,19 @@ Targeted cold builds of the dev build, user + system CPU seconds (wall):
   ratios were measured against 76 MB.
 - Launcher incremental rebuild, the `accelerator` bin unit after touching
   `cli/launcher/src/main.rs`: 0.54 s without, 0.49 s with.
+
+**Unit baseline.** The Phase 1 before record,
+`build_2026-12-10T155755Z_engywook_cold_devtools.json`, counted 2041 units.
+About 112 of them were `pup:check` rebuilding its own `cli/.pup` target,
+which cold mode keeps, for the first time after the rebase onto 1.24.0-pre.121
+(18 compiled and 142 checked, against 2 and 46 in every later run). The
+base timing record, whose runs count 1929, 1929 and 1921, is the unit
+baseline instead. The Phase 1 record keeps supplying the test counts and the
+collected test IDs. Runs of one record differ by up to 14: the "without"
+record's runs moved shared packages between `build:server:dev` and
+`build:cli:dev`, between `lint:server:check` and `lint:cli:check`, and
+between the two visualiser test lanes, so the 2-unit shim-race tolerance
+was too tight.
 
 ## References
 
