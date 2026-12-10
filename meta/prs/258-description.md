@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-888", "work-item:PP-897", "work-item:PP-936", "work-i
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/258"
 pr_number: 258
 tags: ["research", "research-cli", "queue", "crossref", "web-profile", "config"]
-revision: "a6cea21fd55aa0d05653899b468cd44365a1a26b"
+revision: "fcd5752db3bb3284eed3744998236db9ecf59ee1"
 repository: "accelerator"
-last_updated: "2026-12-08T16:17:38+00:00"
+last_updated: "2026-12-10T02:10:28+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -189,6 +189,10 @@ service.
 
 ## Testing
 
+- [x] After the review-deck response: `mise run check` exits 0, and
+      `mise run test:unit` passes every lane: 8848 of 8848 CLI tests (CLI
+      line coverage 94.51% after `cargo llvm-cov clean --workspace`), 6168
+      task tests. The bare `mise run` was not rerun.
 - [x] On the tip with the second review's response, the bare `mise run`
       exits 0: 8844 of 8844 CLI tests, CLI line coverage 94.52%.
 - [x] Live, `fetch doi metadata --page` tied PLOS, ScienceDirect, ACM and
@@ -211,7 +215,18 @@ service.
 ## Notes for Reviewers
 
 - **Reviews.** `meta/reviews/prs/258-review-1.md` (verdict `COMMENT`), then
-  a second review whose findings the commits after `ff818d3` address.
+  a second review whose findings the commits after `ff818d3` address, then
+  a review deck at `f00264d` whose findings the commits after `46722f3`
+  address: `RegistrableDomain` gets a module of its own so `ports` and
+  `tie` no longer import each other (D-05); a partial retraction is pinned
+  as leaving a work standing, since Crossref's schema has no reinstatement
+  (P-doi-08); a send is logged after its request (P-pacing-04); a finish
+  that cannot take the lock names its lost `Retry-After` (P-pacing-05);
+  the override guard counts only `#[test]` functions (P-proof-06); and the
+  doc comments, changelog, `Denied` outcome and work-item criteria are
+  corrected (P-doi-07, P-profile-04, P-profile-09, P-proof-05, P-proof-07).
+  P-doi-01 was already resolved: the decoder keeps a non-text first
+  container title in place.
 - **Where to start.** The pacing domain (`cli/research/src/sources/pacing.rs`)
   and the file gate (`cli/research-adapters/src/pacing.rs`) hold most of the
   risk; the tie is `cli/research/src/sources/tie.rs` with the redirect chain
@@ -222,7 +237,26 @@ service.
     project.
   - A filesystem that cannot `flock` paces without the lock, with a
     warning.
-  - A Crossref venue is tier-1 without any vetting of peer review.
+  - A Crossref venue is tier-1 without any vetting of peer review. Telling
+    reviewed journals from predatory ones needs a journal-quality source,
+    which is a feature of its own (P-profile-04).
+  - The serving slot is held through a backoff with no `Retry-After`, so a
+    hint-less 5xx or transport failure can hold the public pool's only
+    slot for up to 21 s. Releasing it mid-call means leaving and retaking
+    the queue place; `meta/notes/2026-11-23-release-the-serving-slot-during-backoff.md`
+    leaves that to data (R1-12, R1-34).
+  - A page is tied by registrable domain, so a user upload on a host the
+    Public Suffix List does not split is tied to its host's DOIs. Exact
+    landing URLs would untie the PLOS and ScienceDirect pages (P-doi-06).
+  - A resolver URL's landing host is the first redirect, so one Crossref
+    cannot serve can record a redirector such as `linkinghub.elsevier.com`
+    under rule 4 (P-profile-02).
+- **Left as they are.** `UnreadableContact` (`main.rs`) is reachable only
+  if the config becomes unreadable between two reads; a unit test pins it
+  over a fake (P-contact-04). Closing `Service::ALL`'s last gap needs a
+  derive or a macro, out of proportion for three variants (P-services-01).
+  The `# Errors` sections in `loopback.rs` are required by clippy's
+  `missing_errors_doc` (R1-58).
 - **Releases.** Phases 4–7 should ship in one release: the command is
   unused until the profile text calls it.
 - **Incidental changes.** `.accelerator/state/integrations/linear/last-sync.json`
