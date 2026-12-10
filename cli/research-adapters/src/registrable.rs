@@ -3,7 +3,7 @@
 use std::net::IpAddr;
 
 use research::sources::ports::RegistrableDomains;
-use research::sources::tie::RegistrableDomain;
+use research::sources::registrable::RegistrableDomain;
 
 pub struct PublicSuffixDomains;
 

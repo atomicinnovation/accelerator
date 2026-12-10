@@ -13,6 +13,7 @@ pub mod pacing;
 pub mod ports;
 pub mod queue;
 pub mod record;
+pub mod registrable;
 pub mod request;
 pub mod schedule;
 pub mod service;

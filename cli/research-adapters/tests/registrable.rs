@@ -1,5 +1,5 @@
 use research::sources::ports::RegistrableDomains as _;
-use research::sources::tie::RegistrableDomain;
+use research::sources::registrable::RegistrableDomain;
 use research_adapters::registrable::PublicSuffixDomains;
 
 fn of(host: &str) -> Option<String> {

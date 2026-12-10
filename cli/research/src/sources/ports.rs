@@ -20,7 +20,7 @@ use crate::sources::queue::Ticket;
 use crate::sources::request::ArxivId;
 use crate::sources::request::UpstreamRequest;
 use crate::sources::schedule::Deadline;
-use crate::sources::tie::RegistrableDomain;
+use crate::sources::registrable::RegistrableDomain;
 
 pub trait Transport {
     fn send(&self, request: &UpstreamRequest) -> Response;

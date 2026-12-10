@@ -1286,7 +1286,7 @@ pub trait research::sources::ports::PacingGate
 pub fn research::sources::ports::PacingGate::pacing(&self) -> research::sources::pacing::Pacing
 pub fn research::sources::ports::PacingGate::try_serve(&self) -> core::option::Option<alloc::boxed::Box<(dyn research::sources::ports::ServingTurn + '_)>>
 pub trait research::sources::ports::RegistrableDomains
-pub fn research::sources::ports::RegistrableDomains::of(&self, host: &str) -> core::option::Option<research::sources::tie::RegistrableDomain>
+pub fn research::sources::ports::RegistrableDomains::of(&self, host: &str) -> core::option::Option<research::sources::registrable::RegistrableDomain>
 pub trait research::sources::ports::ServingTurn
 pub fn research::sources::ports::ServingTurn::paced(&self, attempt: &mut dyn core::ops::function::FnMut() -> research::sources::ports::Attempted, deadline: &research::sources::schedule::Deadline) -> core::result::Result<(), research::sources::ports::WaitTooLong>
 pub trait research::sources::ports::Transport
@@ -1542,6 +1542,21 @@ pub fn research::sources::record::Record::eq(&self, other: &research::sources::r
 impl core::fmt::Debug for research::sources::record::Record
 pub fn research::sources::record::Record::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::sources::record::Record
+pub mod research::sources::registrable
+pub struct research::sources::registrable::RegistrableDomain(_)
+impl research::sources::registrable::RegistrableDomain
+pub fn research::sources::registrable::RegistrableDomain::as_str(&self) -> &str
+pub fn research::sources::registrable::RegistrableDomain::new(name: impl core::convert::Into<alloc::string::String>) -> Self
+impl core::clone::Clone for research::sources::registrable::RegistrableDomain
+pub fn research::sources::registrable::RegistrableDomain::clone(&self) -> research::sources::registrable::RegistrableDomain
+impl core::cmp::Eq for research::sources::registrable::RegistrableDomain
+impl core::cmp::PartialEq for research::sources::registrable::RegistrableDomain
+pub fn research::sources::registrable::RegistrableDomain::eq(&self, other: &research::sources::registrable::RegistrableDomain) -> bool
+impl core::fmt::Debug for research::sources::registrable::RegistrableDomain
+pub fn research::sources::registrable::RegistrableDomain::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for research::sources::registrable::RegistrableDomain
+pub fn research::sources::registrable::RegistrableDomain::hash<__H: core::hash::Hasher>(&self, state: &mut __H)
+impl core::marker::StructuralPartialEq for research::sources::registrable::RegistrableDomain
 pub mod research::sources::request
 pub enum research::sources::request::ArxivArgument
 pub research::sources::request::ArxivArgument::Id
@@ -1983,20 +1998,6 @@ impl core::fmt::Debug for research::sources::tie::PageTie
 pub fn research::sources::tie::PageTie::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for research::sources::tie::PageTie
 impl core::marker::StructuralPartialEq for research::sources::tie::PageTie
-pub struct research::sources::tie::RegistrableDomain(_)
-impl research::sources::tie::RegistrableDomain
-pub fn research::sources::tie::RegistrableDomain::as_str(&self) -> &str
-pub fn research::sources::tie::RegistrableDomain::new(name: impl core::convert::Into<alloc::string::String>) -> Self
-impl core::clone::Clone for research::sources::tie::RegistrableDomain
-pub fn research::sources::tie::RegistrableDomain::clone(&self) -> research::sources::tie::RegistrableDomain
-impl core::cmp::Eq for research::sources::tie::RegistrableDomain
-impl core::cmp::PartialEq for research::sources::tie::RegistrableDomain
-pub fn research::sources::tie::RegistrableDomain::eq(&self, other: &research::sources::tie::RegistrableDomain) -> bool
-impl core::fmt::Debug for research::sources::tie::RegistrableDomain
-pub fn research::sources::tie::RegistrableDomain::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::hash::Hash for research::sources::tie::RegistrableDomain
-pub fn research::sources::tie::RegistrableDomain::hash<__H: core::hash::Hasher>(&self, state: &mut __H)
-impl core::marker::StructuralPartialEq for research::sources::tie::RegistrableDomain
 pub fn research::sources::tie::page_tie(page_host: &str, content_domains: &[alloc::string::String], redirect_hosts: impl core::ops::function::FnOnce() -> alloc::vec::Vec<alloc::string::String>, domains: &dyn research::sources::ports::RegistrableDomains) -> research::sources::tie::PageTie
 pub mod research::sources::tier
 pub const fn research::sources::tier::arxiv_tier(withdrawn: bool) -> research::sources::record::Tier

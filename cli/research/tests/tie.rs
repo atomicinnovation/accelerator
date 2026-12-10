@@ -3,7 +3,7 @@
 use research::sources::ports::RegistrableDomains;
 use research::sources::tie::page_tie;
 use research::sources::tie::PageTie;
-use research::sources::tie::RegistrableDomain;
+use research::sources::registrable::RegistrableDomain;
 
 /// The last two labels, which is the Public Suffix List's answer for every
 /// host these tests name.

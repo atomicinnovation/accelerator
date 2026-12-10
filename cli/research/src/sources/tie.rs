@@ -2,21 +2,6 @@
 
 use crate::sources::ports::RegistrableDomains;
 
-/// The name a registrant holds a host under: `journals.plos.org` and
-/// `dx.plos.org` are both held under `plos.org`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct RegistrableDomain(String);
-
-impl RegistrableDomain {
-    pub fn new(name: impl Into<String>) -> Self {
-        Self(name.into())
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PageTie {
     Tied,
