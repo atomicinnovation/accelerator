@@ -5,35 +5,42 @@ const path = require('node:path');
 const ProseReferences = require(path.join(__dirname, '..', 'assets', 'prose-references.js'));
 
 const CHAPTERS = [
-  { id: 'identity', title: 'Launcher identity', stops: [{ id: 'identity-s1', title: 'Identify the launcher' }] },
+  { id: 'identity', title: 'Launcher identity', passages: [{ id: 'identity-s1', title: 'Identify the launcher' }] },
   {
     id: 'claims',
     title: 'Version claims',
-    stops: [
+    passages: [
       { id: 'claims-s1', title: 'Claim before lookup' },
       { id: 'claims-s2', title: 'Heartbeat <refresh>' },
+      { id: 'claims-p3', weight: 'supporting', note: 'Re-exports the claim port.' },
+      { id: 'claims-p4', weight: 'routine' },
     ],
   },
 ];
 const link = html => ProseReferences.link(html, CHAPTERS);
-const STOP = '<a class="ref" href="#tour-claims/stop-claims-s1"><span class="mark" data-mark-of="stop:claims-s1"></span>2.1 Claim before lookup</a>';
+const PASSAGE = '<a class="ref" href="#tour-claims/passage-claims-s1"><span class="mark" data-mark-of="passage:claims-s1"></span>2.1 Claim before lookup</a>';
 const CHAPTER = '<a class="ref" href="#tour-claims"><span class="mark" data-mark-of="chapter:claims"></span>Version claims</a>';
 const IDENTITY = '<a class="ref" href="#tour-identity"><span class="mark" data-mark-of="chapter:identity"></span>Launcher identity</a>';
 
-test('a stop id in code becomes a link to the stop, named by its number and title and marked with its verdict', () => {
-  assert.equal(link('See <code>claims-s1</code> first.'), `See ${STOP} first.`);
+test('a passage id in code becomes a link to the passage, named by its number and title and marked with its verdict', () => {
+  assert.equal(link('See <code>claims-s1</code> first.'), `See ${PASSAGE} first.`);
 });
 
-test('a stop id written bare becomes the same link', () => {
-  assert.equal(link('(claims-s1) reaches it.'), `(${STOP}) reaches it.`);
+test('a passage id written bare becomes the same link', () => {
+  assert.equal(link('(claims-s1) reaches it.'), `(${PASSAGE}) reaches it.`);
 });
 
-test('a stop id inside a longer token is left alone', () => {
+test('a passage id inside a longer token is left alone', () => {
   assert.equal(link('the xclaims-s10 and claims-s1-old cases'), 'the xclaims-s10 and claims-s1-old cases');
 });
 
-test('a stop title is escaped in its link', () => {
+test('a passage title is escaped in its link', () => {
   assert.match(link('<code>claims-s2</code>'), />2\.2 Heartbeat &lt;refresh&gt;<\/a>$/);
+});
+
+test('a passage without a title is named by its note, and one with neither by its number', () => {
+  assert.match(link('<code>claims-p3</code>'), />2\.3 Re-exports the claim port\.<\/a>$/);
+  assert.match(link('<code>claims-p4</code>'), /<\/span>2\.4<\/a>$/);
 });
 
 test('a chapter id in code after the word chapter becomes a link named by its title and marked with its sign-off', () => {
@@ -69,7 +76,7 @@ test('references inside a link or a code block are left alone', () => {
   assert.equal(link(block), block);
 });
 
-test('an attribute that carries a stop id is left alone', () => {
+test('an attribute that carries a passage id is left alone', () => {
   assert.equal(link('<span title="claims-s1">x</span>'), '<span title="claims-s1">x</span>');
 });
 
@@ -114,4 +121,24 @@ test('an id on its own card is not linked', () => {
 
 test('an id nothing declares is left alone', () => {
   assert.equal(linkDeclared('<code>d-gone</code> and d-gone'), '<code>d-gone</code> and d-gone');
+});
+
+const BEING_WRITTEN = [{ id: 'retire', title: 'The legacy <opener> goes' }];
+const linkWhilePending = html => ProseReferences.link(html, CHAPTERS, [], undefined, BEING_WRITTEN);
+const AWAITED_CHAPTER = '<span class="ref-awaited" aria-busy="true"><span class="skeleton skeleton-mark" aria-hidden="true"></span><a class="ref" href="#tour-retire" data-being-written>The legacy &lt;opener&gt; goes</a><span class="visually-hidden"> (being written)</span></span>';
+const AWAITED_PASSAGE = '<span class="ref-awaited" aria-busy="true"><a class="ref" href="#tour-retire" data-being-written><span class="skeleton skeleton-word" aria-hidden="true"></span><span class="visually-hidden">a passage of The legacy &lt;opener&gt; goes, being written</span></a></span>';
+
+test('a chapter still being written is named by its title and links to its placeholder, its mark drawn as a skeleton', () => {
+  assert.equal(linkWhilePending('the <code>retire</code> chapter'), `the ${AWAITED_CHAPTER} chapter`);
+  assert.equal(linkWhilePending('chapters <code>claims</code> and <code>retire</code>'), `chapters ${CHAPTER} and ${AWAITED_CHAPTER}`);
+});
+
+test('a passage of a chapter still being written is a skeleton linking to its placeholder', () => {
+  assert.equal(linkWhilePending('See <code>retire-p2</code>.'), `See ${AWAITED_PASSAGE}.`);
+  assert.equal(linkWhilePending('as retire-s1 shows'), `as ${AWAITED_PASSAGE} shows`);
+  assert.equal(linkWhilePending('the retirement-p1 and retire-px cases'), 'the retirement-p1 and retire-px cases');
+});
+
+test('prose naming only a chapter being written is still linked', () => {
+  assert.equal(ProseReferences.link('the <code>retire</code> chapter', [], [], undefined, BEING_WRITTEN), `the ${AWAITED_CHAPTER} chapter`);
 });

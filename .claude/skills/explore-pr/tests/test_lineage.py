@@ -115,3 +115,42 @@ def test_a_first_build_has_no_lineage(tmp_path, script):
     model, _ = build.assemble(tmp_path)
 
     assert model["lineage"] == {}
+
+
+def test_a_kept_head_is_never_overwritten_by_a_diff_from_another_head(
+    tmp_path, script, capsys
+):
+    build = script("build")
+    build.main([str(workspace(tmp_path, "sha-one", {"a.rs": added("x")}))])
+    workspace(tmp_path, "sha-one", {"a.rs": added("n", "x")})
+
+    build.main([str(tmp_path)])
+
+    kept = json.loads((tmp_path / "data/heads/sha-one.json").read_text())
+    assert kept == {"a.rs": added("x")}
+    assert "warning: data/diff.json is not the diff kept for sha-one" in (
+        capsys.readouterr().err
+    )
+
+
+def test_rebuilding_at_the_same_head_with_the_same_diff_keeps_it_quietly(
+    tmp_path, script
+):
+    build = script("build")
+    build.main([str(workspace(tmp_path, "sha-one", {"a.rs": added("x")}))])
+
+    build.main([str(tmp_path)])
+
+    assert build.remember_head(tmp_path) == []
+
+
+def test_a_diff_extracted_again_with_moves_and_renames_is_the_kept_one(
+    tmp_path, script
+):
+    build = script("build")
+    build.main([str(workspace(tmp_path, "sha-one", {"a.rs": added("x")}))])
+    move = {"start": 1, "end": 1, "from": {"path": "b.rs"}, "runs": []}
+    annotated = {**added("x"), "moves": [move], "renamedFrom": "old.rs"}
+    workspace(tmp_path, "sha-one", {"a.rs": annotated})
+
+    assert build.remember_head(tmp_path) == []

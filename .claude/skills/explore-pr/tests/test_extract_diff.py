@@ -150,3 +150,218 @@ def test_a_lockfile_keeps_only_what_is_near_a_change_however_short(
 
     assert entry["full"] is False
     assert entry["hunks"][0]["l"][0] == " line 15"
+
+
+def block(name, count, indent=""):
+    return "".join(
+        f"{indent}let {name}_value_{n} = compute_{name}({n});\n"
+        for n in range(1, count + 1)
+    )
+
+
+def filler(name, count):
+    return "".join(f"// {name} filler line {n}\n" for n in range(1, count + 1))
+
+
+def moves_of(base, head, paths, extract):
+    return extract.with_moves(extract.diff_tree(base, head, paths))
+
+
+def test_a_block_moved_to_another_file_is_a_move_from_its_source(
+    tmp_path, script
+):
+    extract = script("extract_diff")
+    base, head = tmp_path / "base", tmp_path / "head"
+    write(base, "a.rs", filler("a", 4) + block("moved", 12) + filler("b", 2))
+    write(head, "a.rs", filler("a", 4) + filler("b", 2))
+    write(base, "b.rs", filler("c", 3))
+    write(head, "b.rs", filler("c", 3) + block("moved", 12))
+
+    diff = moves_of(base, head, ["a.rs", "b.rs"], extract)
+
+    assert diff["b.rs"]["moves"] == [
+        {
+            "start": 4,
+            "end": 15,
+            "from": {"path": "a.rs", "start": 5, "end": 16},
+            "runs": [[4, 5, 12]],
+        }
+    ]
+    assert "moves" not in diff["a.rs"]
+
+
+def test_a_block_moved_within_a_file_is_a_move(tmp_path, script):
+    extract = script("extract_diff")
+    base, head = tmp_path / "base", tmp_path / "head"
+    write(base, "a.rs", block("moved", 6) + filler("a", 10))
+    write(head, "a.rs", filler("a", 10) + block("moved", 6))
+
+    diff = moves_of(base, head, ["a.rs"], extract)
+
+    [move] = diff["a.rs"]["moves"]
+    assert move["from"] == {"path": "a.rs", "start": 1, "end": 6}
+    assert (move["start"], move["end"]) == (11, 16)
+
+
+def test_spacing_does_not_stop_a_move(tmp_path, script):
+    extract = script("extract_diff")
+    base, head = tmp_path / "base", tmp_path / "head"
+    write(base, "a.rs", block("moved", 6))
+    write(head, "a.rs", "")
+    write(head, "b.rs", block("moved", 6, indent="        "))
+
+    diff = moves_of(base, head, ["a.rs", "b.rs"], extract)
+
+    assert diff["b.rs"]["moves"][0]["runs"] == [[1, 1, 6]]
+
+
+def test_a_run_shorter_than_three_lines_or_twenty_letters_is_not_a_move(
+    tmp_path, script
+):
+    extract = script("extract_diff")
+    base, head = tmp_path / "base", tmp_path / "head"
+    short_lines = "x = 1;\ny = 2;\nz = 3;\nw = 4;\n"
+    write(base, "a.rs", block("moved", 2) + filler("a", 3) + short_lines)
+    write(head, "a.rs", filler("a", 3))
+    write(head, "b.rs", block("moved", 2) + "// spacer\n" + short_lines)
+
+    diff = moves_of(base, head, ["a.rs", "b.rs"], extract)
+
+    assert "moves" not in diff["b.rs"]
+
+
+def test_blank_lines_and_lone_braces_do_not_start_a_move(tmp_path, script):
+    extract = script("extract_diff")
+    base, head = tmp_path / "base", tmp_path / "head"
+    braces = "}\n\n}\n\n}\n\n}\n"
+    write(base, "a.rs", braces + block("moved", 4))
+    write(head, "a.rs", "")
+    write(head, "b.rs", braces + "// spacer\n" + block("moved", 4))
+
+    diff = moves_of(base, head, ["a.rs", "b.rs"], extract)
+
+    assert diff["b.rs"]["moves"][0]["runs"] == [[9, 8, 4]]
+
+
+def test_edits_inside_a_moved_block_keep_it_one_move(tmp_path, script):
+    extract = script("extract_diff")
+    base, head = tmp_path / "base", tmp_path / "head"
+    moved = block("moved", 20)
+    write(base, "a.rs", moved)
+    write(head, "a.rs", "")
+    edited = moved.replace("compute_moved(9)", "rewritten(9, extra)")
+    write(head, "b.rs", edited)
+
+    diff = moves_of(base, head, ["a.rs", "b.rs"], extract)
+
+    assert diff["b.rs"]["moves"] == [
+        {
+            "start": 1,
+            "end": 20,
+            "from": {"path": "a.rs", "start": 1, "end": 20},
+            "runs": [[1, 1, 8], [10, 10, 11]],
+        }
+    ]
+
+
+def test_edits_that_leave_less_than_half_the_block_unchanged_split_it(
+    tmp_path, script
+):
+    extract = script("extract_diff")
+    base, head = tmp_path / "base", tmp_path / "head"
+    first, second = block("first", 3), block("second", 3)
+    write(base, "a.rs", first + block("gone", 8) + second)
+    write(head, "a.rs", "")
+    write(head, "b.rs", first + block("fresh", 8) + second)
+
+    diff = moves_of(base, head, ["a.rs", "b.rs"], extract)
+
+    assert [move["runs"] for move in diff["b.rs"]["moves"]] == [
+        [[1, 1, 3]],
+        [[12, 12, 3]],
+    ]
+
+
+def test_a_removed_line_moves_to_one_place_only(tmp_path, script):
+    extract = script("extract_diff")
+    base, head = tmp_path / "base", tmp_path / "head"
+    write(base, "a.rs", block("moved", 5))
+    write(head, "a.rs", "")
+    write(
+        head, "b.rs", block("moved", 5) + filler("gap", 10) + block("moved", 5)
+    )
+
+    diff = moves_of(base, head, ["a.rs", "b.rs"], extract)
+
+    assert [move["start"] for move in diff["b.rs"]["moves"]] == [1]
+
+
+def test_lockfiles_and_binary_files_are_neither_source_nor_destination(
+    tmp_path, script
+):
+    extract = script("extract_diff")
+    base, head = tmp_path / "base", tmp_path / "head"
+    write(base, "Cargo.lock", block("locked", 6))
+    write(head, "Cargo.lock", "")
+    write(head, "b.rs", block("locked", 6))
+    write(base, "c.rs", block("source", 6))
+    write(head, "c.rs", "")
+    write(head, "deps.lock", block("source", 6))
+    (head / "blob.bin").write_bytes(b"\x00" + block("source", 6).encode())
+
+    paths = ["Cargo.lock", "b.rs", "c.rs", "deps.lock", "blob.bin"]
+    diff = moves_of(base, head, paths, extract)
+
+    assert not any("moves" in entry for entry in diff.values())
+
+
+def test_a_renamed_file_names_its_old_path(tmp_path, script):
+    extract = script("extract_diff")
+    base, head = tmp_path / "base", tmp_path / "head"
+    write(base, "new.rs", "a\n")
+    write(head, "new.rs", "b\n")
+
+    diff = extract.diff_tree(base, head, ["new.rs"], {"new.rs": "old.rs"})
+
+    assert diff["new.rs"]["renamedFrom"] == "old.rs"
+    assert diff["new.rs"]["status"] == "modified"
+
+
+def test_the_command_line_reads_renames_beside_the_listing_and_counts_moves(
+    tmp_path, script, capsys
+):
+    extract = script("extract_diff")
+    base, head = tmp_path / "base", tmp_path / "head"
+    write(base, "new.rs", block("kept", 4))
+    write(head, "new.rs", block("kept", 4) + "fn added() {}\n")
+    data = tmp_path / "data"
+    write(data, "changed-files.txt", "new.rs\n")
+    write(data, "renames.json", json.dumps({"new.rs": "old.rs"}))
+    out = tmp_path / "diff.json"
+
+    extract.main(
+        [str(base), str(head), str(data / "changed-files.txt"), str(out)]
+    )
+
+    assert json.loads(out.read_text())["new.rs"]["renamedFrom"] == "old.rs"
+    assert capsys.readouterr().out.strip() == "1 files, +1 -0, 0 lines moved"
+
+
+def test_a_workspace_with_no_renames_file_extracts_as_before(
+    tmp_path, script, capsys
+):
+    extract = script("extract_diff")
+    base, head = tmp_path / "base", tmp_path / "head"
+    write(base, "a.rs", block("moved", 4))
+    write(head, "a.rs", "")
+    write(head, "b.rs", block("moved", 4))
+    listing = tmp_path / "files.txt"
+    listing.write_text("a.rs\nb.rs\n")
+    out = tmp_path / "diff.json"
+
+    extract.main([str(base), str(head), str(listing), str(out)])
+
+    diff = json.loads(out.read_text())
+    assert "renamedFrom" not in diff["a.rs"]
+    assert diff["b.rs"]["moves"][0]["runs"] == [[1, 1, 4]]
+    assert capsys.readouterr().out.strip() == "2 files, +4 -4, 4 lines moved"

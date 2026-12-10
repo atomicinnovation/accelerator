@@ -16,7 +16,17 @@
 
   const to = (view, item) => (item ? view + ITEM_SEPARATOR + encodeURIComponent(item) : view);
 
-  const ItemAddresses = { parse, to };
+  const RETIRED_ITEM = /^stop-/;
+  const DECISION_ANCHOR = 'dec-', DECISION_TARGET = 'design:';
+
+  function current(item, renames) {
+    const named = String(item).replace(RETIRED_ITEM, 'passage-');
+    if (!named.startsWith(DECISION_ANCHOR)) return named;
+    const replacement = (renames || {})[DECISION_TARGET + named.slice(DECISION_ANCHOR.length)];
+    return replacement && replacement.startsWith(DECISION_TARGET) ? DECISION_ANCHOR + replacement.slice(DECISION_TARGET.length) : named;
+  }
+
+  const ItemAddresses = { parse, to, current };
   if (typeof module === 'object' && module.exports) module.exports = ItemAddresses;
   else root.ItemAddresses = ItemAddresses;
 })(typeof window !== 'undefined' ? window : globalThis);

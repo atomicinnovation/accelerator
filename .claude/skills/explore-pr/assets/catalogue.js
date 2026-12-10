@@ -24,6 +24,8 @@
     (content.chapters || []).forEach(chapter => {
       (chapter.tests || []).forEach(test => name(test, 'chapter:' + chapter.id));
       (chapter.invariants || []).forEach(invariant => (invariant.pinnedBy || []).forEach(test => name(test, 'inv:' + invariant.id)));
+      (chapter.passages || []).forEach(passage => (passage.testsHeld || [])
+        .forEach(test => name({ file: passage.file, ...test }, 'passage:' + passage.id)));
     });
     (content.ledger || []).forEach(row => (row.tests || []).forEach(test => name(test, 'ledger:' + row.id)));
     (content.acs || []).forEach(criterion => (criterion.tests || [])
@@ -31,10 +33,17 @@
     return [...byKey.values()];
   }
 
+  function logStanding(decision, log) {
+    if (!log) return null;
+    if (!decision.logged) return 'unlogged';
+    return decision.logCheck || 'unchecked';
+  }
+
   function of(content) {
     const design = content.design || {};
+    const declared = [...(design.decisions || []).map(item => ({ item, chapter: null })), ...fromChapters(content, 'decisions')];
     return {
-      decisions: [...(design.decisions || []).map(item => ({ item, chapter: null })), ...fromChapters(content, 'decisions')],
+      decisions: declared.map(entry => ({ ...entry, log: logStanding(entry.item, content.decisionLog) })),
       abstractions: content.keyAbstractions || [],
       invariants: fromChapters(content, 'invariants'),
       risks: fromChapters(content, 'risks'),

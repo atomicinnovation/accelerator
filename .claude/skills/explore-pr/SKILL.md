@@ -61,20 +61,20 @@ resolve every placeholder first: subagents cannot see these definitions.
 
 ## Two principles
 
-Both are set out in `{skill dir}/reference/content-model.md`, which every
-pass reads first, and both are enforced by the build.
+Both are set out in `{skill dir}/reference/content-model.md` (reading passes
+take them from `reference/contract/`), and both are enforced by the build.
 
 - **Design before lines.** The reviewer approves, maintains and extends a
   design, so the page explains the design and uses lines as its evidence.
   The Design view, an article, comes second; every chapter names what it
-  adds before any code; every stop names the decisions, abstractions,
-  invariants and risks it is evidence for; design decisions and
-  design-level findings are triaged first. A stop's text says what its
-  code cannot (the role it plays, why it is shaped this way, what breaks
-  if it is wrong and how to check) and never what the lines do.
+  adds before any code; every essential passage names the decisions,
+  abstractions, invariants and risks it is evidence for; design decisions
+  and design-level findings are triaged first. A passage's text says what
+  its code cannot (its role, why it is shaped this way, what breaks if it
+  is wrong and how to check) and never what the lines do.
 - **Pictures first.** Every part of the page is drawn first and written
   second. The overview and every chapter open with figures, a structural
-  stop carries one, and prose is kept for what a picture cannot say: why,
+  passage carries one, and prose is kept for what a picture cannot say: why,
   what could go wrong, and what to check.
 
 ## What you build
@@ -124,8 +124,8 @@ Do this yourself; it is cheap and shapes everything after it.
   user prefers.
 - **Context**: the work item, plan, research and ADRs the description or
   branch name points to (`{work directory}`, `{plans directory}`). A plan's
-  accepted risks and acceptance-criterion map feed the overview and the
-  Tests view.
+  accepted risks, criterion map and `## Decision Log` feed the overview,
+  Tests and the passes; a plan without the log is the normal case.
 - **CI**: `gh pr checks {number}`; for each failure, find the cause in the
   failed job's log (`gh run view {run} --log-failed`) and name the fix.
 - **The architecture it lands in**: how the system is structured where the
@@ -153,20 +153,18 @@ anything that already looks merge-relevant, and the depth you recommend.
 ### 3. Agree the shape with the user
 
 Ask in one AskUserQuestion call, recommending a default for each. Skip any
-question the arguments already answer. Make each question stand on its own,
-naming the PR.
+question the arguments answer. Make each question stand alone, naming the PR.
 
 - **Goal**: merge decision; owning the code; line-level audit.
 - **Depth**: how much reading the page is worth. Recommend one from the
-  reconnaissance, and say what it costs in the option's description: how
-  many subagents will run, about how many lines each reads, and which
-  views it leaves out.
+  reconnaissance, and say what it costs in the option's description: how many
+  subagents run, about how many lines each reads, and which views it leaves out.
 
   | Depth | Recommend it for | What runs |
   |---|---|---|
   | **Quick** | Under about 800 added production lines, or a request for a quick page | No subagents: you read the change. Overview, Design and one to four chapters. No custom views or By commit; a ledger only if the change has a risky class of operation |
-  | **Standard** | Most pull requests, up to about 5,000 production lines | A design pass and two or three reading passes. The ledger, and at most one custom view |
-  | **Deep** | A larger change, one whose riskiest operations dominate it, or a line-level audit | A design pass and three to five reading passes. Every view, with the custom views agreed below |
+  | **Standard** | Most pull requests, up to about 5,000 production lines | A design pass and two or three reading passes, each followed by a tests-and-records pass. The ledger, and at most one custom view |
+  | **Deep** | A larger change, one whose riskiest operations dominate it, or a line-level audit | A design pass and three to five reading passes, each followed by a tests-and-records pass. Every view, with the custom views agreed below |
 
 - **Interactive views** (multi-select): two to four candidates drawn from
   this PR (see `{skill dir}/reference/custom-views.md`), each described by
@@ -179,41 +177,42 @@ naming the PR.
 
 ### 4. Extract the data
 
-Run these from the repository root:
+Write `{workspace}/explore.json` first, following the content model: the PR,
+the agreed depth, a page title (a name of two to four words), layers if the
+defaults do not fit, path aliases for long shared prefixes, `generated` rules
+and the ledger's labels and facets. Then run these from the repository root:
 
 ```bash
 python3 {skill dir}/scripts/export_trees.py {owner/repo} {number} {workspace}
+python3 {skill dir}/scripts/export_definitions.py {workspace} {head sha}
 python3 {skill dir}/scripts/extract_diff.py {workspace}/base {workspace}/head {workspace}/data/changed-files.txt {workspace}/data/diff.json
 python3 {skill dir}/scripts/export_commits.py {owner/repo} {number} {workspace}
 python3 {skill dir}/scripts/extract_commits.py {workspace}
 python3 {skill dir}/scripts/parse_review.py {review file} {workspace}/data/changed-files.txt {workspace}/content/findings.json --prefix R{review number}
 python3 {skill dir}/scripts/criteria_map.py {plan file} {workspace}/head {workspace}/content/criteria.json
+python3 {skill dir}/scripts/decision_log.py {plan file} {workspace}
+python3 {skill dir}/scripts/passages.py {workspace}
 ```
 
 The trees come from the merge base and head, so the diff matches GitHub's.
 The commit export makes a few API calls per commit: skip both commit
 commands at quick depth, and at standard depth for a pull request of more
-than about 50 commits. Skip the last two commands when there is no review or
-no criterion map; the criteria map
-resolves tests in the head tree, so a test the PR does not touch stays
-unresolved.
-
-Write `{workspace}/explore.json` now, following the content model: the PR, a
-page title (a name of two to four words), layers if the defaults do not fit
-the repository, path aliases for long shared prefixes, and the ledger's
-labels and facets.
+than about 50 commits. Skip the review, criteria and log commands when there
+is no review, criterion map or plan; the criteria map resolves tests in the
+head tree, so a test the PR does not touch stays unresolved.
 
 ### 5. Plan the chapters and the reading passes
 
 Partition the change by **design concept**, not by file, into chapters in
-dependency order (one to four at quick depth, four to seven at standard,
-five to nine at deep): what the change introduces first, what uses it next,
-what triggers it last. A good chapter is about one abstraction or one
-decision, answers one question a reviewer would ask, and has a picture that
-answers most of it. For each chapter, name now the abstractions and decisions
-it should explain and the figures it should open with, from step 2, so the
-briefs ask for them by name. Assign every changed file to exactly one pass,
-and every prior finding to the chapter it concerns.
+dependency order (one to four at quick depth, four to seven at standard, five to
+nine at deep): what the change introduces first, what uses it next, what
+triggers it last. A good chapter is about one abstraction or one decision,
+answers one question a reviewer would ask, and has a picture that answers most
+of it. Write each chapter's stub and its decisions into the register now
+(`{skill dir}/reference/streaming.md`), and name its abstractions and figures,
+so the briefs ask for them by name. Every changed line goes to a passage: give
+each pass its files' candidates and regions, every prior finding to its chapter,
+and the records' lines to a closing `records` chapter a tests pass writes.
 
 Group chapters into the number of reading passes the agreed depth allows,
 each of roughly 2,000–3,000 lines of production code. At quick depth there
@@ -223,46 +222,45 @@ to whichever pass is best placed to verify them.
 
 ### 6. Run the reading passes
 
-Fill `{skill dir}/reference/reading-pass-brief.md` once per chapter pass and
-spawn them as general-purpose agents (they write files), in the background.
-When they finish, fill `{skill dir}/reference/design-pass-brief.md` with
-their chapters and final messages and spawn the design pass, which reads the
-whole change for its shape and writes `content/design.json`, its article.
-At quick depth, write `design.json` yourself after your own chapters, to the
-same contract: the principles hold at every depth, and so does the build.
-Brief every pass fully once rather than correcting it afterwards.
+Run `{skill dir}/scripts/pass_bundle.py {workspace} --pass <id> --chapters
+<ids> --part production` for each pass. At standard and deep depth, spawn the
+design and reading passes together as general-purpose agents (they write
+files), in the background, from `{skill dir}/reference/design-pass-brief.md`
+and `{skill dir}/reference/reading-pass-brief.md`, and as each reading pass
+finishes, its group's tests-and-records pass from
+`{skill dir}/reference/tests-pass-brief.md`, on the model that brief names.
+Tell the user what is running; publish as each lands, as
+`{skill dir}/reference/streaming.md` says. At quick depth, write `design.json`
+yourself after your chapters, to the same contract: the principles and the
+build hold at every depth. Brief every pass fully once, not correcting later.
 
 While they run, keep working:
 
-- `content/modmap.json`, optional: the dependency graph between the PR's
-  modules for the overview, when the design pass's architecture figure does
-  not already show it.
+- `content/modmap.json`, optional: the PR's module graph for the overview,
+  when the design pass's architecture figure does not show it.
 - `content/accepted-risks.json`: from the plan or description, each linked
-  to the prior findings that re-raise it. A finding that re-raises an
-  accepted risk is a question of whether the acceptance still holds, not of
-  whether the code matches the plan; the overview says so.
+  to the prior findings that re-raise it, which ask whether the acceptance
+  still holds, not whether the code matches the plan; the overview says so.
 - The custom views whose specifications are already settled.
-
-Tell the user what is running.
 
 ### 7. Build the custom views
 
-Build only the views the agreed depth and the user's answer call for: none
-at quick depth, at most one at standard. Follow
+Build only the views the agreed depth and the user's answer call for: none at
+quick depth, at most one at standard. Follow
 `{skill dir}/reference/custom-views.md`. Each view goes in
 `{workspace}/views/<name>.js` and registers itself with
 `ExplorePR.registerView`. For a model of the code's behaviour, keep the engine
 pure, test it in node against every scenario in its specification, and read
 the code before reconciling any disagreement: the specification can be wrong
-too. Use `{skill dir}/examples/prune-simulator.js` as a pattern, not a
-template.
+too. Use `{skill dir}/examples/prune-simulator.js` as a pattern, not a template.
 
 ### 8. Write the overview
 
-When the passes are done, read their summaries, `design.json`, and the
-chapters' decisions, `findingChecks` and `observations`. Reconcile the passes
-where they disagree, reading the code; join one thing's observations with
-`sameAs` (the build flags overlaps). Then write `content/overview.json`:
+Write a first cut when the design lands and the final one when the revise run is
+done (`streaming.md`): read the summaries, `design.json`, and the chapters'
+decisions, `findingChecks` and `observations`. Reconcile the passes where they
+disagree, reading the code; join one thing's observations with `sameAs` (the
+build flags overlaps). Then write `content/overview.json`:
 
 - `figures`: the change at a glance, first and foremost. Usually a `compare`
   of the part of the system the PR reshapes, before and after, with the new
@@ -273,9 +271,9 @@ where they disagree, reading the code; join one thing's observations with
   merge, what to fix in the PR, and what the reading passes disputed.
 - `whatChanges`: one bullet per concept.
 - `paths`: two or three ways through the page sized to the agreed goal,
-  each with an honest time and numbered steps that name the views, ending at
-  Readiness where it helps. The first is always **understand the design**:
-  Design, then each chapter's figures and its stops' decisions, half an hour.
+  each with numbered steps that name the views, ending at Readiness where it
+  helps, and `reads`, what each has read: the page times them. The first is
+  always **understand the design**: Design, then each chapter's figures.
 
 Write `content/readiness.json` last (content model): your recommendation and
 the conditions that would change it, from the reconciled findings and CI.
@@ -305,10 +303,10 @@ node {skill dir}/scripts/smoke.js {workspace}/explore-pr-{number}.html --shots {
   one point, and have nothing overlapping. Split a figure that tries to say
   two things; shorten labels that wrap. Then look at each custom view, and
   at the overview at phone width. Fix what is visibly wrong once, then stop.
-- Spot-check five stops and three ledger rows against the code yourself.
-  Fix them, and say what you checked. At each stop, cover the text and
-  read the code, then read the text: anything you had already learnt from
-  the lines should not be there ("What a stop says" in the content model).
+- Spot-check five passages and three ledger rows against the code
+  yourself; fix them, and say what you checked. At each, cover the text,
+  read the code, then read the text: anything already learnt from the
+  lines should not be there ("What a passage says" in the content model).
 
 ### 10. Deliver
 
@@ -317,32 +315,34 @@ node {skill dir}/scripts/smoke.js {workspace}/explore-pr-{number}.html --shots {
   its absolute path.
 - **Hosted**: run `python3 {skill dir}/scripts/build.py {workspace} --hosted
   {workspace}/hosted`, then publish `{workspace}/hosted/index.html` with the
-  Artifact tool, following its own rules, with `content.json`, `diff.json`
-  and, when it was written, `commits.json` as supporting files and the
-  capabilities
-  `{"db": {"rules": [{"path": "", "read": "view", "write": "owner"}]}, "user": {}}`.
-  Prove the store with one probe record (write, list, delete), and give the
-  link.
+  Artifact tool, following its own rules, with every `.json` file the build
+  names in its summary line as supporting files and the capabilities
+  `{"db": {"rules": [{"path": "", "read": "view", "write": "owner"},
+  {"path": "activity", "read": "owner", "write": "owner"},
+  {"path": "asks", "read": "owner", "write": "owner"}]}, "user": {}}`.
+  Probe the store, give the link, and republish later builds to this artifact.
 
 ## Reading notes back
 
-When the user has reviewed and asks you to act on their notes, read them from
-the artifact's `reviews` collection with the ArtifactData tool, or ask for the
-Markdown from **Your notes**. Each record names its target, verdict, note,
+When the user has reviewed and asks you to act on their notes, or to answer
+their questions (`{skill dir}/reference/asking.md`), read them from the
+artifact's `reviews` or `asks` collection with the ArtifactData tool, or ask for
+the Markdown from **Your notes**. Each record names its target, verdict, note,
 label and file location (content model, "Review state"). Read the reviewer's
 freeform notes, `notes:general`, first; then the design: a decision marked
 *disagree* or *question* comes before any line-level comment to the author.
 Typical follow-ups: draft PR comments for design decisions questioned and for
-findings triaged *fix in PR* or *block*, propose an ADR or an amendment where
-a questioned decision is not recorded, start a respond-to-pr pass, or write
-follow-up work items for findings triaged *follow-up*.
+findings triaged *fix in PR* or *block*, propose an ADR or an amendment where a
+questioned decision is not recorded, start a respond-to-pr pass, or write
+follow-up work items for findings triaged *follow-up*. To see how the review
+went, run `scripts/profile_review.js` on those records.
 
 ## Re-running
 
-Never delete or replace an existing workspace: it holds what lets the
-reviewer's verdicts survive a moved head. An unchanged head needs only the
-steps the user asks for. If the PR's head moved since `explore.json` was
-written, follow `{skill dir}/reference/re-running.md`.
+Never delete or replace an existing workspace: it lets verdicts survive a
+moved head. A filled-in deck can always be updated after a fix pass: if the
+head moved, follow `{skill dir}/reference/re-running.md`, which ends by
+re-checking what the reviewer raised. Otherwise do only what is asked.
 
 ## Report
 

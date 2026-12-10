@@ -71,3 +71,15 @@ test('the undo of any change can be taken before it is made, line marks included
     { target: 'lines:b', patch: { status: '', note: '', lines: [] } },
   ]);
 });
+
+test('a bulk verdict gives again, at this head, a verdict given at an earlier one', () => {
+  const { writes } = BulkVerdicts.plan(RECORDS, ['file:a', 'file:c'], 'ok', 'h2');
+
+  assert.deepEqual(writes, [{ target: 'file:a', patch: { status: 'ok' } }, { target: 'file:c', patch: { status: 'ok' } }]);
+});
+
+test('a bulk verdict leaves alone a target given the same verdict at this head', () => {
+  const { writes } = BulkVerdicts.plan(RECORDS, ['file:a'], 'ok', 'h1');
+
+  assert.deepEqual(writes, []);
+});

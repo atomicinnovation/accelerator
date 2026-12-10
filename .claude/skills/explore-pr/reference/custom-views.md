@@ -55,7 +55,7 @@ view looks and behaves like the rest of the page:
 | `content`, `diff` | The assembled content model and the diff (`diff` may be null while it loads) |
 | `figure(spec)` | A `matrix`, `tree` or `timeline`, written as its notation's reference says, rendered as HTML at once, so a view can draw one from the state it computes |
 | `diagram(spec)`, `drawInto(element, spec)` | Any diagram the kit draws, laid out in the page from a spec the view computes (see "Drawing a diagram from state") |
-| `md(text, inline)`, `esc(text)` | Markdown and HTML escaping. A stop, chapter, decision, invariant or abstraction named in the text becomes a link; each but an abstraction carries a mark showing the reviewer's verdict on it, and a decision, invariant or abstraction opens in place |
+| `md(text, inline)`, `esc(text)` | Markdown and HTML escaping. A passage, chapter, decision, invariant or abstraction named in the text becomes a link; each but an abstraction carries a mark showing the reviewer's verdict on it, and a decision, invariant or abstraction opens in place |
 | `refreshMarks(element)` | Paints the verdict marks in HTML the view put in the page after `mount`; until then they stay hidden |
 | `codeSlice(path, start, end, side)` | A highlighted diff slice with links to the file view |
 | `locBtn(path, line)`, `whereBtn('path:line')`, `testRef('path::name')` | Links that open the file view at a line |
@@ -63,9 +63,14 @@ view looks and behaves like the rest of the page:
 | `ctl(target, kind, meta)` | A review control whose verdict and note are saved and appear in Your notes |
 | `store` | The review store (`store.get(target)`) |
 | `rerender()`, `openFile(path, line)` | Navigation |
+| `passages()` | Every passage, in reading order |
+| `passageAt(path, side, line)` | The passage that owns a changed line (`side` is `new` or `old`), or `null` |
+| `frameOf(id)` | The tour's frame holding a passage: `{ file, part, passages, first, last }`, with `passages` its ids and `first`/`last` their positions in the chapter |
 
 `ExplorePR.registerKind(name, { label, opts: [[value, label, tone]] })` adds a
 review-control vocabulary (tones: `ok`, `warn`, `bad`, `info`, `none`).
+
+`ExplorePR.registerPassageExtra({ id, render(passage, api, view), mount?(element, passage, api) })` draws below the control in every passage's margin note, and `ExplorePR.registerFrameExtra({ id, render(frame, api, view) })` in the head of every frame, in the tour and in All files alike; `view` is `tour` or `files`, since the two draw a file's folds differently. A frame of All files is the whole file: its `passages` are every passage of the file in file order, its `part` is `null`, and its `data-view` is `files`. `render` returns HTML, or nothing to draw nothing; `mount` binds events once the note is in the page. In the tour a frame is `<section class="frame" data-frame-file>`, a passage's segment `<div class="segment" data-passage>` holding `.margin-note` and `.code`, a fold `tr.gap button[data-unfold]`, and lines read in another frame `tr.gap[data-elsewhere]`.
 
 Use the page's CSS classes: `view-head`, `eyebrow`, `lede`, `panel`,
 `section`, `stack`, `row`, `grid-2`, `chip c-ok|c-warn|c-bad|c-info`, `btn`,

@@ -1,0 +1,308 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "chapter.schema.json",
+  "title": "content/chapter-<id>.json",
+  "description": "One guided-tour chapter. Hold to six rules. Design before lines: name the abstractions and decisions the chapter adds first, and choose passages as evidence for them, not to walk every hunk. Say what the code cannot: the reviewer sees each passage's lines, so delete any sentence they could have written from those lines (the deletion test). Every why comes from a source (the decision log, the description, commits, ADRs, the plan, prior findings, the base copy); one none gives is a question in observations, never a reason you inferred. Draw first: open with a figure, give a structural passage one, and write only what the figures cannot say. One term per concept, the code's own name, defined in domain. Anchors are copied from the code, never retyped. Prose is inline Markdown in British English, for a senior engineer deciding whether to merge: no headings, no emoji, backticks on every identifier, path and literal and around anything in angle brackets, which otherwise vanishes. Lead with the point, quantify, and name specifics (`store.rs:212`, not the relevant code). Name a passage by its id and a chapter as chapter `<id>`, never by number or title. State only what you verified; mark the rest unverified. Run build.py --check --about after writing.",
+  "type": "object",
+  "required": ["id", "title", "oneLiner"],
+  "anyOf": [{"required": ["passages"]}, {"$ref": "#/$defs/pending"}],
+  "properties": {
+    "id": {"type": "string"},
+    "title": {"type": "string", "description": "At most 5 words, a label not a teaser."},
+    "oneLiner": {"type": "string", "description": "At most 25 words: what this code does."},
+    "figures": {"type": "array", "items": {"$ref": "#/$defs/figure"}, "description": "At least one, usually two or three, each chosen by the question it answers; shown before any prose. Only a chapter of bulk and records passages alone needs none."},
+    "abstractions": {"type": "array", "items": {"$ref": "#/$defs/abstraction"}},
+    "decisions": {"type": "array", "items": {"$ref": "#/$defs/decision"}, "description": "The design choices this chapter embodies. When the orchestrator wrote a register of decisions in design.json, carry its ids in passages instead of declaring them here, and declare only a decision it lacks."},
+    "purpose": {"type": "string", "description": "2-3 sentences: the problem it solves."},
+    "mechanism": {"type": "string", "description": "About 120 words: what the figures cannot show."},
+    "beforeAfter": {"type": "array", "items": {"type": "object", "properties": {"aspect": {"type": "string"}, "before": {"type": "string"}, "after": {"type": "string"}}}},
+    "domain": {"type": "array", "items": {"type": "object", "required": ["term", "meaning"], "properties": {"term": {"type": "string"}, "meaning": {"type": "string", "description": "At most 25 words, standing on its own."}, "code": {"type": "string", "description": "The identifier that names it."}}}},
+    "invariants": {"type": "array", "items": {"$ref": "#/$defs/invariant"}},
+    "risks": {"type": "array", "items": {"$ref": "#/$defs/risk"}},
+    "passages": {"type": "array", "items": {"$ref": "#/$defs/passage"}, "description": "The reading plan, in reading order: every changed line of the chapter's files in exactly one passage, production first, then the tests part. Start from data/passage-candidates.json; merge and split at the code's own boundaries. While explore.json's pending lists the chapter, its placement warnings are notes."},
+    "tests": {"type": "array", "items": {"type": "object", "properties": {"file": {"type": "string"}, "name": {"type": "string"}, "line": {"type": "integer"}, "proves": {"type": "string", "description": "At most 20 words."}}}},
+    "findingChecks": {"type": "array", "items": {"$ref": "#/$defs/findingCheck"}, "description": "One for every prior finding in the chapter's area."},
+    "observations": {"type": "array", "items": {"$ref": "#/$defs/observation"}},
+    "signOff": {"type": "string", "description": "1-2 sentences: the question to answer before signing the chapter off."}
+  },
+  "$defs": {
+    "pending": {"description": "While explore.json's pending lists the chapter, its file may be a stub of its id, title and one-liner alone: the page shows only these, as a chapter being written, and the build checks nothing else in it. Write the chapter in full before it leaves pending.", "propertyNames": {"enum": ["id", "title", "oneLiner"]}},
+    "ids": {"type": "array", "items": {"type": "string"}},
+    "where": {"type": "string", "description": "path:line or path:start-end in a changed file, by its full path."},
+    "figure": {
+      "type": "object",
+      "required": ["id", "kind", "title"],
+      "properties": {
+        "id": {"type": "string", "description": "Unique across the page: <chapter>-f<n>."},
+        "kind": {
+          "enum": ["class-diagram", "object-diagram", "domain-model", "context-map", "component-diagram", "package-diagram", "deployment-diagram", "c4-diagram", "entity-relationship-diagram", "dependency-graph", "data-flow-diagram", "sequence-diagram", "state-machine", "activity-diagram", "flowchart", "decision-tree", "byte-field-diagram", "railroad-diagram", "block-diagram", "tree", "matrix", "timeline", "compare", "svg"],
+          "description": "Choose by ../draw-diagram/reference/choosing.md, and write the rest of the figure as ../draw-<kind>/reference/notation.md says, with a link (path:line or chapter:<id>) on every element that has a home in the code and labels as plain text. compare holds a before and an after figure; svg holds inline svg drawn with currentColor and var(--ink), var(--accent), var(--bad) or var(--ok), so it works in both themes."
+        },
+        "title": {"type": "string", "description": "At most 8 words: the point, not the topic."},
+        "caption": {"type": "string", "description": "1-2 sentences: what to notice."},
+        "wide": {"type": "boolean"},
+        "before": {"$ref": "#/$defs/figure", "description": "On compare: the part as it was."},
+        "after": {"$ref": "#/$defs/figure", "description": "On compare: the part as it is."},
+        "svg": {"type": "string", "description": "On svg: the picture."}
+      }
+    },
+    "abstraction": {
+      "type": "object",
+      "required": ["id", "name", "kind", "status", "responsibility"],
+      "properties": {
+        "id": {"type": "string", "description": "a-<chapter>-<name>."},
+        "name": {"type": "string"},
+        "kind": {"type": "string", "description": "type, trait, enum, module, port, adapter, function, file format, protocol, or another word."},
+        "status": {"enum": ["new", "changed", "removed", "existing"]},
+        "responsibility": {"type": "string", "description": "At most 25 words, in domain terms."},
+        "collaborators": {"type": "array", "items": {"oneOf": [{"type": "string", "description": "Another abstraction's name."}, {"$ref": "#/$defs/collaborator"}]}},
+        "where": {"$ref": "#/$defs/where"},
+        "carriedBy": {"$ref": "#/$defs/ids", "description": "Passages that carry it without naming it."},
+        "pinnedIn": {"readOnly": true, "description": "Emitted: the test passages whose pins name it."}
+      }
+    },
+    "collaborator": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": {"type": "string"},
+        "kind": {"type": "string", "description": "Needed when it is not an abstraction."},
+        "relation": {"enum": ["implements", "extends", "owns", "holds", "uses"], "description": "implements: an adapter its port, a type its trait; extends: a more specific kind; owns: a part that does not outlive it; holds: kept, with a life of its own; uses: calls or depends on, and the default."}
+      }
+    },
+    "decision": {
+      "type": "object",
+      "required": ["id", "decision", "alternatives", "rationale", "assessment"],
+      "properties": {
+        "id": {"type": "string", "description": "d-<chapter>-<name>."},
+        "decision": {"type": "string", "description": "At most 15 words: what was chosen."},
+        "alternatives": {"$ref": "#/$defs/ids", "description": "What it was chosen over."},
+        "rationale": {"type": "string"},
+        "consequences": {"type": "string", "description": "What it costs, and what it makes easy or hard later."},
+        "where": {"$ref": "#/$defs/where"},
+        "adr": {"type": "string"},
+        "assessment": {"enum": ["sound", "questionable", "unsound"]},
+        "note": {"type": "string", "description": "Your view, at most 2 sentences."},
+        "carriedBy": {"$ref": "#/$defs/ids"},
+        "logged": {"type": "string", "description": "The decision-log entry it adopts; take its alternatives, rationale and consequences from the entry, never contradicting it, and never raise a question about a logged reason. Every active entry is adopted by exactly one decision; a superseded one by none."},
+        "logCheck": {"enum": ["holds", "drifted", "not-enforced", "not-found"], "description": "With logged: what the code shows at the entry's anchors. drifted: it does something else there; not-enforced: the anchor is there but nothing enforces the choice; not-found: an anchor is not in its file at head."},
+        "logNote": {"type": "string", "description": "At most 2 sentences: what the code shows, unless it holds."},
+        "pinnedIn": {"readOnly": true, "description": "Emitted: the test passages whose pins name it."}
+      }
+    },
+    "invariant": {
+      "type": "object",
+      "required": ["id", "text", "holds"],
+      "properties": {
+        "id": {"type": "string", "description": "<chapter>-i<n>."},
+        "text": {"type": "string"},
+        "where": {"$ref": "#/$defs/where"},
+        "pinnedBy": {"$ref": "#/$defs/ids", "description": "Tests, as path::name."},
+        "holds": {"enum": ["yes", "partly", "unsure"]},
+        "why": {"type": "string", "description": "Only when partly or unsure."},
+        "pinnedIn": {"readOnly": true, "description": "Emitted: the test passages whose pins name it."}
+      }
+    },
+    "risk": {
+      "type": "object",
+      "required": ["level", "text"],
+      "properties": {
+        "id": {"type": "string", "description": "<chapter>-r<n>; needed on a high risk, which a passage must carry."},
+        "level": {"enum": ["high", "medium", "low"]},
+        "text": {"type": "string"},
+        "where": {"$ref": "#/$defs/where"},
+        "refs": {"$ref": "#/$defs/ids", "description": "Finding ids."},
+        "pinnedIn": {"readOnly": true, "description": "Emitted: the test passages whose pins name it."}
+      }
+    },
+    "passage": {
+      "type": "object",
+      "required": ["id"],
+      "description": "Give each passage the lightest honest weight: essential where a responsibility lives, a decision or invariant is enforced, a boundary is crossed or a high risk lives; supporting by default; routine for imports, mod lines and formatting; bulk for lines confirmed on a claim. Each weight keeps to its x-maxWords, and the chapters of a pass to the allowance the brief gives, a share of the cap explore.json's depth sets.",
+      "properties": {
+        "id": {"type": "string", "description": "<chapter>-p<n>; <chapter>-t<n> in the tests part; <chapter>-b<n> for bulk."},
+        "weight": {"enum": ["essential", "supporting", "routine", "bulk"], "description": "essential when left out."},
+        "file": {"type": "string"},
+        "side": {"enum": ["new", "old"], "description": "old for deleted code, in base line numbers; new when left out."},
+        "start": {"type": "integer"},
+        "end": {"type": "integer"},
+        "anchor": {"type": "string", "description": "A piece of the start line (or anchorLine), copied exactly, that no other line of the file holds; spacing is ignored. anchorLine when the start line is a comment, an attribute or not distinctive."},
+        "anchorLine": {"type": "integer"},
+        "title": {"type": "string", "description": "At most 8 words."},
+        "carries": {"$ref": "#/$defs/ids", "description": "Ids of the decisions, abstractions, invariants and risks the code is evidence for, declared in this chapter or carried from design.json's register. Never restate what it carries: the page links it."},
+        "fit": {"type": "string", "description": "1-2 sentences: the role the code plays in the design and what depends on it, not who calls it."},
+        "why": {"type": "string", "description": "1-3 sentences: the constraint that forced this shape, the alternative rejected here, what the lines cannot show."},
+        "risk": {"type": "string", "description": "1-2 sentences: what breaks if it is wrong, how far, loudly or silently. Needs checks."},
+        "checks": {"type": "array", "items": {"$ref": "#/$defs/check"}},
+        "focus": {"type": "array", "items": {"$ref": "#/$defs/focus"}, "description": "The one or two lines that matter, inside start-end."},
+        "figure": {"$ref": "#/$defs/figure", "description": "When the passage's point is structural."},
+        "findings": {"$ref": "#/$defs/ids"},
+        "note": {"type": "string", "description": "One line that passes the deletion test."},
+        "pins": {"$ref": "#/$defs/ids", "description": "On a test passage (its file in the tests layer, or any passage with pins): what it holds in place, a declared invariant, decision, abstraction or risk, or ac-<n>; needed unless routine or bulk. Test passages follow the chapter's last production passage, or the passage that carries what they pin; order them by what they pin, helpers and fixtures first."},
+        "family": {"type": "boolean", "description": "true declares the passage's tests a family of near-identical cases, read as one passage; the build verifies it."},
+        "familySummary": {"$ref": "#/$defs/familySummary"},
+        "claim": {"$ref": "#/$defs/claim"},
+        "spans": {"type": "array", "items": {"$ref": "#/$defs/span"}},
+        "owns": {"readOnly": true, "description": "Emitted by the build: the changed lines the passage owns. Never write it."},
+        "number": {"readOnly": true, "description": "Emitted: <chapter>.<place>. Never write it, nor a passage number in prose."},
+        "chapter": {"readOnly": true, "description": "Emitted."},
+        "part": {"readOnly": true, "description": "Emitted: production or tests."},
+        "covers": {"readOnly": true, "description": "Emitted on bulk: what the claim confirms."},
+        "toRead": {"readOnly": true, "description": "Emitted on bulk: owns less covers."},
+        "testsHeld": {"readOnly": true, "description": "Emitted on a test passage: the tests declared in its span."},
+        "helpersHeld": {"readOnly": true, "description": "Emitted on a test passage that holds no test: the helpers declared in its span. Such a passage needs no pins."},
+        "cases": {"readOnly": true, "description": "Emitted on a test passage whose tests form a family: each case, first case first, with where it differs from the first, its lines aligned with the first's and each value familySummary quotes for it, with where its code holds it."},
+        "everyCase": {"readOnly": true, "description": "Emitted with cases: the statements every case holds."},
+        "familyView": {"readOnly": true, "description": "Emitted with familySummary: outcomes when the cases expect more than one outcome, else scenarios."},
+        "familyKind": {"readOnly": true, "description": "Emitted with cases: detected, or declared by family: true."}
+      },
+      "oneOf": [
+        {"$ref": "#/$defs/essential"},
+        {"$ref": "#/$defs/supporting"},
+        {"$ref": "#/$defs/routine"},
+        {"$ref": "#/$defs/bulk"}
+      ]
+    },
+    "essential": {
+      "description": "Counts fit, why, risk, checks and focus. A risk, stated or carried, needs checks.",
+      "properties": {"weight": {"const": "essential"}},
+      "required": ["id", "file", "start", "end", "anchor", "title", "carries", "fit", "why"],
+      "x-maxWords": 120
+    },
+    "supporting": {
+      "description": "A one-line note; carries when it is evidence for something.",
+      "properties": {"weight": {"const": "supporting"}},
+      "required": ["weight", "id", "file", "start", "end", "anchor", "note"],
+      "x-maxWords": 20
+    },
+    "routine": {
+      "description": "Says nothing.",
+      "properties": {"weight": {"const": "routine"}},
+      "required": ["weight", "id", "file", "start", "end", "anchor"],
+      "not": {"anyOf": [{"required": ["note"]}, {"required": ["carries"]}]},
+      "x-maxWords": 0
+    },
+    "bulk": {
+      "description": "Confirms lines on a claim the build checks, in place of file and lines; what the claim does not cover is left to read. A ranged span needs an anchor; two claims over one file are two bulk passages.",
+      "properties": {"weight": {"const": "bulk"}},
+      "required": ["weight", "id", "title", "note", "claim", "spans"],
+      "not": {"required": ["file"]},
+      "x-maxWords": 20
+    },
+    "span": {
+      "type": "object",
+      "required": ["file"],
+      "description": "A file alone is the whole file.",
+      "properties": {
+        "file": {"type": "string"},
+        "side": {"enum": ["new", "old"]},
+        "start": {"type": "integer"},
+        "end": {"type": "integer"},
+        "anchor": {"type": "string"},
+        "anchorLine": {"type": "integer"}
+      },
+      "dependentRequired": {"start": ["end", "anchor"], "end": ["start"]}
+    },
+    "claim": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {"kind": {"enum": ["reviewed-record", "generated", "fixture", "moved", "decision-log"]}},
+      "oneOf": [
+        {
+          "description": "The review approves the span files' record; covers lines last changed no later than the review.",
+          "properties": {"kind": {"const": "reviewed-record"}, "review": {"type": "string", "examples": ["meta/reviews/plans/2026-12-01-disk-port-review-1.md"]}},
+          "required": ["kind", "review"]
+        },
+        {
+          "description": "A tool writes the files, as explore.json's generated rule says; covers every changed line.",
+          "properties": {"kind": {"const": "generated"}, "generator": {"type": "string"}, "checkedBy": {"type": "object", "description": "{\"ci\": name} or {\"test\": \"path::name\"}.", "examples": [{"ci": "public-api"}]}},
+          "required": ["kind", "checkedBy"]
+        },
+        {
+          "description": "Tests that load the files, each of whose file names a span file; covers every changed line.",
+          "properties": {"kind": {"const": "fixture"}, "loadedBy": {"oneOf": [{"type": "string"}, {"$ref": "#/$defs/ids"}], "examples": [["tests/store.rs::a_record_loads_from_its_fixture"]]}},
+          "required": ["kind", "loadedBy"]
+        },
+        {
+          "description": "Code moved here from base lines, in one ranged span; covers the lines that match.",
+          "properties": {"kind": {"const": "moved"}, "from": {"type": "string", "description": "path:start-end in base lines.", "examples": ["src/clock.rs:2-4"]}},
+          "required": ["kind", "from"]
+        },
+        {
+          "description": "One span, the plan, read with data/decision-log.json; covers the entries a decision adopts.",
+          "properties": {"kind": {"const": "decision-log"}},
+          "required": ["kind"]
+        }
+      ]
+    },
+    "familySummary": {
+      "type": "object",
+      "required": ["byTest"],
+      "description": "On a family: what each case expects and how it differs, in plain words. Wrap every value from the code in backticks: the build checks each is in that case's code, by its tokens, and notes one that is not.",
+      "properties": {
+        "outcomes": {"type": "object", "additionalProperties": {"type": "string"}, "description": "When the cases expect more than one outcome: each outcome, as byTest gives it, to what it means, at most 10 words."},
+        "columns": {"type": "array", "items": {"type": "string"}, "description": "When every case expects the same outcome: headings naming what the cases vary, at most 4."},
+        "byTest": {
+          "type": "object",
+          "description": "Each case, by its test's name.",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["outcome"],
+            "properties": {
+              "outcome": {"type": "string", "description": "The value the case expects, copied from its code: an error code, a status, a result."},
+              "summary": {"type": "string", "description": "At most 15 words: what this case sets up and what it checks."},
+              "cells": {"type": "array", "items": {"type": "string"}, "description": "One per column, in plain words, each at most 8."}
+            }
+          }
+        }
+      }
+    },
+    "check": {
+      "type": "object",
+      "required": ["question", "problem"],
+      "description": "A question with a falsifiable answer; \"confirm that X does Y\" is not one.",
+      "properties": {
+        "question": {"type": "string"},
+        "where": {"$ref": "#/$defs/where"},
+        "problem": {"type": "string", "description": "The answer that would be a problem."}
+      }
+    },
+    "focus": {
+      "type": "object",
+      "required": ["line"],
+      "properties": {
+        "line": {"type": "integer"},
+        "why": {"type": "string", "description": "At most 20 words."}
+      }
+    },
+    "findingCheck": {
+      "type": "object",
+      "required": ["id"],
+      "description": "Try to refute the prior finding against the code before agreeing.",
+      "properties": {
+        "id": {"type": "string"},
+        "verdict": {"enum": ["confirmed", "partly", "disputed", "unverified"]},
+        "note": {"type": "string", "description": "At most 3 sentences: what the code shows."},
+        "triage": {"enum": ["block", "fix-now", "follow-up", "drop"]},
+        "level": {"enum": ["design", "implementation"], "description": "design for shape, boundaries, responsibilities, dependencies or a decision."},
+        "duplicateOf": {"type": "string", "description": "The prior finding this one says the same as; it then needs nothing else."}
+      }
+    },
+    "observation": {
+      "type": "object",
+      "required": ["id", "severity", "level", "title", "summary"],
+      "description": "What no prior finding says. A repeat of one goes in its finding check's note.",
+      "properties": {
+        "id": {"type": "string", "description": "P-<chapter>-NN."},
+        "severity": {"enum": ["critical", "major", "minor", "suggestion", "question"]},
+        "level": {"enum": ["design", "implementation"]},
+        "title": {"type": "string", "description": "At most 12 words."},
+        "summary": {"type": "string", "description": "At most 3 sentences."},
+        "where": {"$ref": "#/$defs/where"},
+        "extends": {"type": "string", "description": "A finding it adds to."},
+        "sameAs": {"$ref": "#/$defs/ids", "description": "Another pass's observation of the same thing, never a prior finding."},
+        "distinctFrom": {"$ref": "#/$defs/ids", "description": "A finding at overlapping lines that is different."}
+      }
+    }
+  }
+}

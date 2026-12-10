@@ -9,7 +9,7 @@
     ['Chapters', 'chapter', ['blocking', 'concerns', 'understood', '']],
     ['Invariants', 'invariant', ['issue', 'question', 'ok', '']],
     ['Removal sites', 'ledger', ['issue', 'question', 'ok', '']],
-    ['Tour stops', 'stop', ['issue', 'question', 'ok', '']],
+    ['Passages', 'passage', ['issue', 'question', 'ok', '']],
     ['Files', 'file', ['issue', 'ok', 'skip', '']],
     ['Commits', 'commit', ['issue', 'ok', 'skip', '']],
     ['Commit files', 'commitfile', ['issue', 'ok', 'skip', '']],
@@ -24,19 +24,30 @@
     return known ? known[0] : OTHER;
   }
 
-  function entries(records, renames) {
+  const idOf = target => target.slice(target.indexOf(':') + 1);
+
+  function entries(records, renames, conflicting) {
     const renamed = renames || {};
+    const standsApart = record => !(record.target in renamed) || (conflicting || new Set()).has(record.target);
     return (records || [])
       .filter(record => (record.status || record.note) && record.target !== VERDICT
-        && !SUMMARISED_ELSEWHERE.has(record.kind) && !(record.target in renamed))
-      .map(record => ({
-        target: record.target, kind: record.kind, status: record.status || '', note: record.note || '',
-        label: record.label, where: record.where, head: record.head, section: sectionOf(record.kind),
-      }));
+        && !SUMMARISED_ELSEWHERE.has(record.kind) && standsApart(record))
+      .map(record => {
+        const mergedInto = renamed[record.target];
+        return {
+          target: record.target, kind: record.kind, status: record.status || '', note: record.note || '',
+          label: mergedInto ? `${idOf(record.target)} (merged into ${idOf(mergedInto)})` : record.label,
+          where: record.where, head: record.head, section: sectionOf(record.kind), ...(mergedInto ? { mergedInto } : {}),
+        };
+      });
   }
 
   function markdown(listed, context) {
-    const { number, head, kinds = {}, verdict = {}, linesRead = '' } = context;
+    const { number, head, kinds = {}, verdict = {}, linesRead = '', rechecks = {}, outcomes = {} } = context;
+    const recheckOf = entry => {
+      const recheck = rechecks[entry.target];
+      return recheck ? `\n  Re-checked at ${shortSha(recheck.head)}: ${(outcomes[recheck.outcome] || {}).said || recheck.outcome} — ${recheck.said}` : '';
+    };
     const labelOf = (kind, status) => (((kinds[kind] || {}).opts || []).find(([value]) => value === status) || [status, status])[1];
     const earlier = record => !!(record.head && head && record.head !== head);
     let out = `# PR ${number} review notes\n\n${head ? `Head: ${shortSha(head)}\n\n` : ''}`;
@@ -48,7 +59,7 @@
     const item = entry => `- [${entry.status ? labelOf(entry.kind, entry.status) : 'note'}] ${entry.label || entry.target}`
       + `${entry.where ? ` (${entry.where})` : ''}`
       + `${earlier(entry) ? ` — recorded at ${shortSha(entry.head)}, before the pull request moved` : ''}`
-      + `${entry.note ? `\n  ${entry.note.replace(/\n/g, '\n  ')}` : ''}\n`;
+      + `${entry.note ? `\n  ${entry.note.replace(/\n/g, '\n  ')}` : ''}${recheckOf(entry)}\n`;
     [...SECTIONS, [OTHER, null, null]].forEach(([title, , order]) => {
       const inSection = listed.filter(entry => entry.section === title);
       if (!inSection.length) return;

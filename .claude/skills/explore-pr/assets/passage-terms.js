@@ -4,6 +4,7 @@
   const WORD_CHARACTER = 'A-Za-z0-9_';
   const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const keyOf = term => String(term.term || '').toLowerCase();
+  const isEssential = passage => (passage.weight || 'essential') === 'essential';
 
   function defined(content) {
     const terms = new Map();
@@ -13,10 +14,10 @@
     return [...terms.values()];
   }
 
-  const readerText = stop => [
-    stop.title, stop.fit, stop.why, stop.risk,
-    ...(stop.checks || []).flatMap(check => [check.question, check.problem]),
-    ...(stop.focus || []).map(focus => focus.why),
+  const readerText = passage => [
+    passage.title, passage.fit, passage.why, passage.risk,
+    ...(passage.checks || []).flatMap(check => [check.question, check.problem]),
+    ...(passage.focus || []).map(focus => focus.why),
   ].filter(Boolean).join('\n');
 
   function matcher(term) {
@@ -29,18 +30,18 @@
 
   function index(content, codeOf) {
     const terms = defined(content).map(term => ({ term, shows: matcher(term) }));
-    const tour = (content.chapters || []).flatMap(chapter => chapter.stops || []);
-    const shownAt = new Map(tour.map(stop => {
-      const read = { text: readerText(stop), code: codeOf(stop) || '' };
-      return [stop.id, terms.filter(({ shows }) => shows(read)).map(({ term }) => term)];
+    const tour = (content.chapters || []).flatMap(chapter => (chapter.passages || []).filter(isEssential));
+    const shownAt = new Map(tour.map(passage => {
+      const read = { text: readerText(passage), code: codeOf(passage) || '' };
+      return [passage.id, terms.filter(({ shows }) => shows(read)).map(({ term }) => term)];
     }));
-    const firstStops = new Map();
-    tour.forEach(stop => shownAt.get(stop.id).forEach(term => {
-      if (!firstStops.has(keyOf(term))) firstStops.set(keyOf(term), stop.id);
+    const firstPassages = new Map();
+    tour.forEach(passage => shownAt.get(passage.id).forEach(term => {
+      if (!firstPassages.has(keyOf(term))) firstPassages.set(keyOf(term), passage.id);
     }));
     return {
-      at: stop => shownAt.get(stop.id) || [],
-      firstAt: term => firstStops.get(keyOf(term)) || null,
+      at: passage => shownAt.get(passage.id) || [],
+      firstAt: term => firstPassages.get(keyOf(term)) || null,
     };
   }
 
@@ -52,7 +53,7 @@
     return terms.filter(term => !named.has(asName(term.term)) && !(term.code && named.has(asName(term.code))));
   }
 
-  const StopTerms = { defined, index, anchorOf, withoutNamed };
-  if (typeof module === 'object' && module.exports) module.exports = StopTerms;
-  else root.StopTerms = StopTerms;
+  const PassageTerms = { defined, index, anchorOf, withoutNamed };
+  if (typeof module === 'object' && module.exports) module.exports = PassageTerms;
+  else root.PassageTerms = PassageTerms;
 })(typeof window !== 'undefined' ? window : globalThis);

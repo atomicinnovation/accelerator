@@ -1,0 +1,10 @@
+{
+  "figures": [
+    {
+      "id": "overview-f1",
+      "kind": "svg",
+      "title": "The store writes through a port",
+      "svg": "<svg viewBox='0 0 536 90' width='536' height='90'><rect x='8' y='30' width='120' height='44' rx='6' style='fill:var(--panel);stroke:var(--ink-3)' stroke-width='1.4'/><text x='68' y='56' text-anchor='middle' style='font:12px var(--f-mono);fill:currentColor'>store()</text><line x1='128' y1='52' x2='199' y2='52' style='stroke:currentColor' stroke-width='1.4'/><path d='M206 52L198 48L198 56Z' style='fill:currentColor'/><text x='167' y='44' text-anchor='middle' style='font:11px var(--f-body);fill:var(--ink-2)'>write, sync</text><rect x='208' y='30' width='120' height='44' rx='6' style='fill:var(--panel);stroke:var(--accent)' stroke-width='1.9'/><text x='268' y='48' text-anchor='middle' style='font:11px var(--f-body);fill:var(--ink-2)'>«port»</text><text x='268' y='64' text-anchor='middle' style='font:12px var(--f-mono);fill:currentColor'>Disk</text><line x1='328' y1='52' x2='399' y2='52' style='stroke:currentColor' stroke-width='1.4'/><path d='M406 52L398 48L398 56Z' style='fill:currentColor'/><text x='367' y='44' text-anchor='middle' style='font:11px var(--f-body);fill:var(--ink-2)'>production</text><rect x='408' y='30' width='120' height='44' rx='6' style='fill:var(--panel);stroke:var(--ink-3)' stroke-width='1.4'/><text x='468' y='56' text-anchor='middle' style='font:12px var(--f-mono);fill:currentColor'>the disk</text></svg>"
+    }
+  ]
+}

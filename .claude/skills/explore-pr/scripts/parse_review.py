@@ -4,14 +4,20 @@ Usage: parse_review.py REVIEW_MD CHANGED_FILES OUT_JSON [--prefix R1]
 
 Each lens's comments merge into the inline comment they belong to, general
 findings are kept without a location, and the result is ordered by severity
-and numbered PREFIX-01, PREFIX-02, ... CHANGED_FILES lists the PR's paths, one
+and numbered PREFIX-01, PREFIX-02, ... Findings that repeat one another are
+marked duplicateOf the first of them. CHANGED_FILES lists the PR's paths, one
 per line, so the short paths a review uses expand to repository paths.
 """
 
 import argparse
 import json
 import re
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from wording import content_words, likeness, overlap
 
 SEVERITY_ORDER = {"critical": 0, "major": 1, "minor": 2, "suggestion": 3}
 INLINE_HEADING = re.compile(r"`([^`]+)` — (.*)")
@@ -41,6 +47,9 @@ POINTS_AT_INLINE = re.compile(
 ANY_NOTE = re.compile(r"\s*\*\([^)]*\)\*\.?")
 TRAILING_LENSES = re.compile(r"\s*\([a-z, -]+\)$")
 LOCATION = re.compile(r":(\d+)(?:-(\d+))?$")
+SAME_PLACE_OVERLAP = 0.5
+SAME_WORDING = 0.8
+FEWEST_WORDS_TO_COMPARE = 4
 
 
 def lens_key(name: str) -> str:
@@ -171,6 +180,60 @@ def merge_target(finding: dict, inlines: list[dict]) -> dict | None:
     )
 
 
+def wording_of(finding: dict) -> str:
+    return finding.get("title") or finding.get("summary") or ""
+
+
+def lines_overlap(one: dict, other: dict) -> bool:
+    if not (one.get("start") and other.get("start")):
+        return False
+    first = max(one["start"], other["start"])
+    last = min(
+        one.get("end") or one["start"], other.get("end") or other["start"]
+    )
+    return first <= last
+
+
+def same_place(one: dict, other: dict) -> bool:
+    return (
+        bool(one.get("file"))
+        and one["file"] == other.get("file")
+        and lines_overlap(one, other)
+        and overlap(wording_of(one), wording_of(other)) > SAME_PLACE_OVERLAP
+    )
+
+
+def same_wording(one: dict, other: dict) -> bool:
+    ours, theirs = wording_of(one), wording_of(other)
+    return (
+        min(len(content_words(ours)), len(content_words(theirs)))
+        >= FEWEST_WORDS_TO_COMPARE
+        and likeness(ours, theirs) >= SAME_WORDING
+    )
+
+
+def clustered(findings: list[dict]) -> list[dict]:
+    """Mark each finding that repeats an earlier one duplicateOf the first."""
+    leader = list(range(len(findings)))
+
+    def first_of(position: int) -> int:
+        while leader[position] != position:
+            position = leader[position]
+        return position
+
+    for later, finding in enumerate(findings):
+        for earlier in range(later):
+            other = findings[earlier]
+            if same_place(other, finding) or same_wording(other, finding):
+                one, two = sorted((first_of(earlier), first_of(later)))
+                leader[two] = one
+    for position, finding in enumerate(findings):
+        first = first_of(position)
+        if first != position:
+            finding["duplicateOf"] = findings[first]["id"]
+    return findings
+
+
 def parse(text: str, changed: list[str], prefix: str) -> list[dict]:
     """Return the review's findings, merged, ordered and numbered."""
     inlines = inline_comments(text, changed)
@@ -199,7 +262,7 @@ def parse(text: str, changed: list[str], prefix: str) -> list[dict]:
         finding["id"] = f"{prefix}-{number:02d}"
         finding.pop("merge_into", None)
         finding["summary"] = finding["summary"] or finding.get("title")
-    return result
+    return clustered(result)
 
 
 def main(argv: list[str] | None = None) -> None:

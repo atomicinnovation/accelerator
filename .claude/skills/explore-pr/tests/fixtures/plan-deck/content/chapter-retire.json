@@ -1,0 +1,69 @@
+{
+  "id": "retire",
+  "title": "The legacy opener goes",
+  "oneLiner": "Nothing called `open_legacy`, so it is removed.",
+  "purpose": "Dead code that still named `std::fs`.",
+  "mechanism": "The function is deleted; `open` and `close` are unchanged.",
+  "signOff": "Is `open_legacy` really unused?",
+  "figures": [
+    {
+      "id": "retire-f1",
+      "kind": "svg",
+      "title": "What is left of the legacy module",
+      "svg": "<svg viewBox='0 0 300 150' width='300' height='150'><rect x='8' y='8' width='284' height='134' rx='6' style='fill:var(--panel);stroke:var(--ink-3)' stroke-width='1.4'/><text x='150' y='30' text-anchor='middle' style='font:12px var(--f-mono);fill:currentColor'>legacy.rs</text><line x1='8' y1='42' x2='292' y2='42' style='stroke:var(--rule)' stroke-width='1.2'/><text x='24' y='68' text-anchor='start' style='font:12px var(--f-mono);fill:currentColor'>fn open(path)</text><text x='24' y='98' text-anchor='start' style='font:12px var(--f-mono);fill:var(--bad)'>fn open_legacy(path)</text><line x1='22' y1='94' x2='172' y2='94' style='stroke:var(--bad)' stroke-width='1.4'/><text x='280' y='98' text-anchor='end' style='font:11px var(--f-body);fill:var(--bad)'>removed</text><text x='24' y='128' text-anchor='start' style='font:12px var(--f-mono);fill:currentColor'>fn close(file)</text></svg>"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "d-retire",
+      "decision": "Remove the legacy opener",
+      "alternatives": [
+        "keep it, deprecated"
+      ],
+      "rationale": "Nothing calls it.",
+      "assessment": "sound"
+    }
+  ],
+  "abstractions": [
+    {
+      "id": "a-legacy-opener",
+      "name": "open_legacy",
+      "kind": "function",
+      "status": "removed",
+      "responsibility": "Opened a file the way the store did before its port."
+    }
+  ],
+  "domain": [
+    {
+      "term": "opener",
+      "meaning": "The legacy function that opened a file without the port.",
+      "code": "open_legacy"
+    }
+  ],
+  "passages": [
+    {
+      "id": "retire-p1",
+      "file": "src/legacy.rs",
+      "start": 4,
+      "end": 5,
+      "anchor": "pub fn close(",
+      "anchorLine": 5,
+      "weight": "supporting",
+      "note": "Removes `open_legacy`; nothing called it.",
+      "carries": [
+        "d-retire",
+        "a-legacy-opener"
+      ]
+    },
+    {
+      "id": "retire-p2",
+      "file": "src/record.rs",
+      "side": "old",
+      "start": 28,
+      "end": 28,
+      "anchor": "PathBuf::from(name)",
+      "weight": "supporting",
+      "note": "Base: a record was written to the working directory."
+    }
+  ]
+}

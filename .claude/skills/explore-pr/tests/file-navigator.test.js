@@ -5,7 +5,7 @@ const path = require('node:path');
 const FileNavigator = require(path.join(__dirname, '..', 'assets', 'file-navigator.js'));
 
 const entry = (filePath, over = {}) => ({
-  path: filePath, layer: 'prod', risk: 'low', chapter: '', readingOrder: null, firstCommit: null,
+  path: filePath, layer: 'prod', risk: 'low', chapters: [], readingOrder: null, firstCommit: null,
   changes: ['modified'], add: 1, del: 0, coverage: { changed: 1, read: 0, state: 'unread' },
   verdict: '', mentions: [], commits: [], ...over,
 });
@@ -60,6 +60,13 @@ test('progress comes from the coverage, and a file with no changed lines is read
   assert.deepEqual(shown(entries, { progress: ['read'] }), ['read', 'renamed-and-reviewed']);
 });
 
+test('a commit\'s file whose every line a later commit superseded leaves nothing to read', () => {
+  const entries = [entry('superseded', { coverage: { changed: 0, read: 0, state: 'nothing' } })];
+
+  assert.deepEqual(shown(entries, { progress: ['read'] }), ['superseded']);
+  assert.deepEqual(shown(entries, { progress: ['unread', 'partial'] }), []);
+});
+
 test('the verdict facet matches a file without a verdict as none', () => {
   const entries = [entry('a', { verdict: 'ok' }), entry('b'), entry('c', { verdict: 'issue' })];
 
@@ -72,7 +79,7 @@ test('a file with no risk counts as skim', () => {
 
 test('change, mentions and commit match any of the file’s values', () => {
   const entries = [
-    entry('a', { changes: ['modified', 'binary'], mentions: ['stop', 'finding'], commits: ['c1', 'c2'] }),
+    entry('a', { changes: ['modified', 'binary'], mentions: ['passage', 'finding'], commits: ['c1', 'c2'] }),
     entry('b', { changes: ['added'], mentions: ['ledger'], commits: ['c2'] }),
   ];
 
@@ -82,7 +89,31 @@ test('change, mentions and commit match any of the file’s values', () => {
 });
 
 test('the chapter facet matches a file in one of the chosen chapters', () => {
-  assert.deepEqual(shown([entry('a', { chapter: 'claims' }), entry('b')], { chapter: ['claims'] }), ['a']);
+  assert.deepEqual(shown([entry('a', { chapters: ['claims'] }), entry('b')], { chapter: ['claims'] }), ['a']);
+});
+
+test('a file whose passages sit in several chapters matches each chapter', () => {
+  const entries = [entry('a', { chapters: ['claims', 'prune'] }), entry('b', { chapters: ['claims'] })];
+
+  assert.deepEqual(shown(entries, { chapter: ['prune'] }), ['a']);
+  assert.deepEqual(shown(entries, { chapter: ['claims'] }), ['a', 'b']);
+});
+
+test('a weight facet narrows to files holding a passage of that weight', () => {
+  const entries = [
+    entry('a', { weights: ['essential', 'routine'] }),
+    entry('b', { weights: ['supporting'] }),
+    entry('c', { weights: ['routine'] }),
+  ];
+
+  assert.deepEqual(shown(entries, { weight: ['routine'] }), ['a', 'c']);
+  assert.deepEqual(shown(entries, { weight: ['essential', 'supporting'] }), ['a', 'b']);
+});
+
+test('a file in no passage has the weight none', () => {
+  const entries = [entry('a', { weights: ['essential'] }), entry('b'), entry('c', { weights: [] })];
+
+  assert.deepEqual(shown(entries, { weight: ['none'] }), ['b', 'c']);
 });
 
 test('a facet value counts what choosing it alone would show, with the other facets and the query applied', () => {
@@ -199,9 +230,15 @@ test('a group value outside the given order follows, named by its id', () => {
 });
 
 test('grouping by chapter puts files outside the tour in a final group', () => {
-  const entries = [entry('a'), entry('b', { chapter: 'prune' }), entry('c', { chapter: 'claims' })];
+  const entries = [entry('a'), entry('b', { chapters: ['prune'] }), entry('c', { chapters: ['claims'] })];
 
   assert.deepEqual(names(tree(entries, { groupBy: 'chapter', groups: GROUPS })), ['Claims', 'Prune', 'Not in the tour']);
+});
+
+test('grouping by chapter places a file in the chapter of its first passage', () => {
+  const entries = [entry('a', { chapters: ['prune', 'claims'] }), entry('b', { chapters: ['claims'] })];
+
+  assert.deepEqual(visible(entries, { groupBy: 'chapter', groups: GROUPS }), ['Claims', '  b', 'Prune', '  a']);
 });
 
 test('grouping by risk and by change type have their own order', () => {

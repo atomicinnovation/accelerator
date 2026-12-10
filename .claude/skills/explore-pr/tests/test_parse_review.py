@@ -162,3 +162,173 @@ def test_a_pointer_to_the_inline_comments_in_the_plural_merges(script):
     store = [f for f in findings if f["file"] == "src/core/store.rs"]
     assert len(store) == 1
     assert store[0]["summary"] == "Writes are dropped when full."
+
+
+REPEATED_REVIEW = """## Inline Comments
+
+### `src/core/serving.rs:207-216` — Serving slot held through retry backoff \
+stalls the pool's only slot
+**Severity**: major | **Confidence**: high | **Lens**: Performance
+
+The slot stays held while the fetch backs off.
+
+---
+
+### `src/core/services.rs:98-107` — A DOI ticket re-presented after the \
+Crossref pool changes silently joins afresh
+**Severity**: minor | **Confidence**: high | **Lens**: Correctness
+
+The ticket is keyed by pool.
+
+---
+
+### `src/cli/fetch_command.rs:108-119` — DoiAdapters restates the service \
+ServiceAdapters was built to name once
+**Severity**: minor | **Confidence**: medium | **Lens**: Code Quality
+
+Name the service once.
+
+---
+
+## Per-Lens Results
+
+### Performance
+
+**Comments**:
+- `core/serving.rs:207-216` (minor, high) — The serving slot is held \
+through retry backoff.
+
+**General Findings**:
+- (suggestion) `Service::code()` doubles as the persistence key and the \
+diagnostic label.
+
+### Architecture
+
+**Comments**:
+- `core/services.rs:98-107` (suggestion, low) — Pool-keyed queues orphan a \
+DOI ticket when `crossref.mailto` changes.
+- `cli/main.rs:400` (suggestion, medium) — `DoiAdapters` restates the \
+service `ServiceAdapters` was built to name once.
+- `core/store.rs:1` (minor, high) — Store drops writes.
+- `core/load.rs:5` (minor, high) — Store drops writes.
+
+**General Findings**:
+- (suggestion) `Service::code()` doubles as the persistence key and the \
+diagnostic label.
+"""
+
+REPEATED_CHANGED = [
+    "src/core/serving.rs",
+    "src/core/services.rs",
+    "src/core/store.rs",
+    "src/core/load.rs",
+    "src/cli/fetch_command.rs",
+    "src/cli/main.rs",
+]
+
+
+def repeated_findings(script):
+    return script("parse_review").parse(
+        REPEATED_REVIEW, REPEATED_CHANGED, prefix="R1"
+    )
+
+
+def located(findings, path, start=None):
+    return next(
+        f for f in findings if f["file"] == path and start in {None, f["start"]}
+    )
+
+
+def duplicates_of(findings):
+    return {f["id"]: f["duplicateOf"] for f in findings if "duplicateOf" in f}
+
+
+def test_a_lens_comment_repeating_its_inline_comment_is_its_duplicate(
+    script,
+):
+    findings = repeated_findings(script)
+
+    inline = located(findings, "src/core/serving.rs")
+    repeat = next(
+        f
+        for f in findings
+        if f["file"] == "src/core/serving.rs" and f["kind"] == "comment"
+    )
+    assert repeat["duplicateOf"] == inline["id"]
+
+
+def test_a_duplicate_keeps_its_own_id_clustering_never_renumbers(
+    script, monkeypatch
+):
+    parser = script("parse_review")
+    clustered = parser.parse(REPEATED_REVIEW, REPEATED_CHANGED, prefix="R1")
+    monkeypatch.setattr(parser, "clustered", lambda findings: findings)
+
+    unclustered = parser.parse(REPEATED_REVIEW, REPEATED_CHANGED, prefix="R1")
+
+    assert [(f["id"], f["summary"]) for f in clustered] == [
+        (f["id"], f["summary"]) for f in unclustered
+    ]
+
+
+def test_the_leader_is_the_first_of_the_cluster_in_numbered_order(script):
+    findings = repeated_findings(script)
+
+    leader = located(findings, "src/core/serving.rs")
+    assert (leader["id"], leader["severity"]) == ("R1-01", "major")
+    assert "duplicateOf" not in leader
+
+
+def test_findings_at_overlapping_lines_that_say_different_things_stay_apart(
+    script,
+):
+    findings = repeated_findings(script)
+
+    at_services = [f for f in findings if f["file"] == "src/core/services.rs"]
+    assert len(at_services) == 2
+    assert all("duplicateOf" not in f for f in at_services)
+
+
+def test_findings_worded_alike_are_duplicates_wherever_they_are(script):
+    findings = repeated_findings(script)
+
+    inline = located(findings, "src/cli/fetch_command.rs")
+    repeat = located(findings, "src/cli/main.rs")
+    assert repeat["duplicateOf"] == inline["id"]
+
+
+def test_findings_worded_alike_but_too_short_to_compare_stay_apart(script):
+    findings = repeated_findings(script)
+
+    for path in ("src/core/store.rs", "src/core/load.rs"):
+        assert "duplicateOf" not in located(findings, path)
+
+
+def test_clusters_are_transitive(script):
+    def finding(finding_id, start, end, title):
+        return {
+            "id": finding_id,
+            "file": "src/a.rs",
+            "start": start,
+            "end": end,
+            "title": title,
+            "summary": title,
+        }
+
+    findings = [
+        finding("R1-01", 1, 5, "The lease is dropped before the reap"),
+        finding("R1-02", 4, 8, "The lease is dropped before the reap check"),
+        finding("R1-03", 7, 10, "Dropped before the reap check, untested"),
+    ]
+
+    clustered = script("parse_review").clustered(findings)
+
+    assert duplicates_of(clustered) == {"R1-02": "R1-01", "R1-03": "R1-01"}
+
+
+def test_general_findings_are_clustered_by_wording_alone(script):
+    findings = repeated_findings(script)
+
+    general = [f for f in findings if f["kind"] == "general"]
+    assert len(general) == 2
+    assert general[1]["duplicateOf"] == general[0]["id"]

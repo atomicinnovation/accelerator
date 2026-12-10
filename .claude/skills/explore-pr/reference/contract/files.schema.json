@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "files.schema.json",
+  "title": "content/files-<pass id>.json",
+  "description": "One entry for each changed file the brief lists.",
+  "type": "array",
+  "items": {"$ref": "#/$defs/file"},
+  "$defs": {
+    "file": {
+      "type": "object",
+      "required": ["path", "risk", "summary"],
+      "properties": {
+        "path": {"type": "string"},
+        "chapter": {"type": "string", "description": "The chapter that reads it."},
+        "risk": {"enum": ["high", "medium", "low", "skim"], "description": "high destroys or rewrites data, decides trust or access, or sits on a hot path; medium is wiring or logic a bug could hide in; low is tests and support code; skim is docs, lockfiles, generated or mechanical change."},
+        "summary": {"type": "string", "description": "At most 20 words: what changed and why."},
+        "prodLines": {"type": "integer", "description": "Added production lines."},
+        "testLines": {"type": "integer", "description": "Added inline-test lines."}
+      }
+    }
+  }
+}

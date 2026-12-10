@@ -81,7 +81,9 @@ def assemble(root, script, chapters, design=DESIGN):
     (root / "content").mkdir(parents=True)
     (root / "data").mkdir()
     (root / "data/diff.json").write_text(json.dumps(DIFF))
-    (root / "explore.json").write_text(json.dumps({"pr": {"number": 1}}))
+    (root / "explore.json").write_text(
+        json.dumps({"pr": {"number": 1}, "depth": "standard"})
+    )
     (root / "content/files.json").write_text(
         json.dumps([{"path": "src/a.rs", "summary": "s", "risk": "low"}])
     )
@@ -121,7 +123,7 @@ def test_a_stop_that_does_not_say_why_is_reported(tmp_path, script):
         tmp_path, script, chapter(stops=[without(STOP, "why")])
     )
 
-    assert any("stop c-s1" in w and "no why" in w for w in warnings)
+    assert any("passage c-s1" in w and "no why" in w for w in warnings)
 
 
 def test_a_stop_that_still_narrates_its_code_in_a_note_is_reported(
@@ -130,7 +132,7 @@ def test_a_stop_that_still_narrates_its_code_in_a_note_is_reported(
     warnings = stop_warnings(tmp_path, script, note="Writes one record.")
 
     assert any(
-        "stop c-s1" in w and "note is no longer shown" in w for w in warnings
+        "passage c-s1" in w and "note is no longer shown" in w for w in warnings
     )
 
 
@@ -138,7 +140,8 @@ def test_a_stop_with_a_single_free_form_check_is_reported(tmp_path, script):
     warnings = stop_warnings(tmp_path, script, check="Look at the port.")
 
     assert any(
-        "stop c-s1" in w and "check is no longer shown" in w for w in warnings
+        "passage c-s1" in w and "check is no longer shown" in w
+        for w in warnings
     )
 
 
@@ -153,7 +156,7 @@ def test_a_stop_that_is_evidence_for_nothing_is_reported(tmp_path, script):
         ),
     )
 
-    assert any("stop c-s1" in w and "carries nothing" in w for w in warnings)
+    assert any("passage c-s1" in w and "carries nothing" in w for w in warnings)
 
 
 def test_a_stop_carrying_something_the_page_does_not_declare_is_reported(
@@ -161,7 +164,7 @@ def test_a_stop_carrying_something_the_page_does_not_declare_is_reported(
 ):
     warnings = stop_warnings(tmp_path, script, carries=["d-port", "d-lost"])
 
-    assert any("stop c-s1" in w and "unknown d-lost" in w for w in warnings)
+    assert any("passage c-s1" in w and "unknown d-lost" in w for w in warnings)
 
 
 def test_a_stop_may_carry_an_abstraction_an_invariant_or_a_risk(
@@ -209,7 +212,7 @@ def test_a_decision_no_stop_carries_is_reported(tmp_path, script):
     )
 
     assert any(
-        "decision d-unshown" in w and "no stop carries it" in w
+        "decision d-unshown" in w and "no passage carries it" in w
         for w in warnings
     )
 
@@ -223,7 +226,9 @@ def test_a_high_risk_no_stop_carries_is_reported(tmp_path, script):
 
     warnings = warnings_for(tmp_path, script, chapter(risks=[risk]))
 
-    assert any("risk c-r1" in w and "no stop carries it" in w for w in warnings)
+    assert any(
+        "risk c-r1" in w and "no passage carries it" in w for w in warnings
+    )
 
 
 def test_a_high_risk_without_an_id_cannot_be_carried_and_is_reported(
@@ -247,7 +252,7 @@ def test_a_stop_that_names_a_risk_without_a_check_is_reported(tmp_path, script):
         tmp_path, script, risk="A bypassed port is never recorded."
     )
 
-    assert any("stop c-s1" in w and "no checks" in w for w in warnings)
+    assert any("passage c-s1" in w and "no checks" in w for w in warnings)
 
 
 def test_a_stop_that_carries_a_risk_without_a_check_is_reported(
@@ -260,7 +265,7 @@ def test_a_stop_that_carries_a_risk_without_a_check_is_reported(
         tmp_path, script, chapter(risks=[risk], stops=[stop])
     )
 
-    assert any("stop c-s1" in w and "no checks" in w for w in warnings)
+    assert any("passage c-s1" in w and "no checks" in w for w in warnings)
 
 
 def test_a_stop_that_names_a_risk_and_how_to_check_it_raises_nothing(
@@ -286,9 +291,9 @@ def test_a_check_that_does_not_say_what_a_problem_looks_like_is_left_out(
     )
 
     assert any(
-        "stop c-s1" in w and "check 1 has no problem" in w for w in warnings
+        "passage c-s1" in w and "check 1 has no problem" in w for w in warnings
     )
-    assert model["chapters"][0]["stops"][0]["checks"] == [CHECK]
+    assert model["chapters"][0]["passages"][0]["checks"] == [CHECK]
 
 
 def test_a_check_that_asks_nothing_is_left_out(tmp_path, script):
@@ -297,7 +302,7 @@ def test_a_check_that_asks_nothing_is_left_out(tmp_path, script):
     warnings = stop_warnings(tmp_path, script, checks=[silent])
 
     assert any(
-        "stop c-s1" in w and "check 1 has no question" in w for w in warnings
+        "passage c-s1" in w and "check 1 has no question" in w for w in warnings
     )
 
 
@@ -313,7 +318,7 @@ def test_a_line_to_focus_on_outside_the_stop_is_reported(tmp_path, script):
     warnings = stop_warnings(tmp_path, script, focus=focus)
 
     assert any(
-        "stop c-s1" in w and "focus line 9" in w and "1-5" in w
+        "passage c-s1" in w and "focus line 9" in w and "1-5" in w
         for w in warnings
     )
 
@@ -326,9 +331,9 @@ def test_a_focus_that_names_no_line_is_left_out(tmp_path, script):
     )
 
     assert any(
-        "stop c-s1" in w and "focus 1 has no line" in w for w in warnings
+        "passage c-s1" in w and "focus 1 has no line" in w for w in warnings
     )
-    assert model["chapters"][0]["stops"][0]["focus"] == []
+    assert model["chapters"][0]["passages"][0]["focus"] == []
 
 
 def test_a_why_that_mostly_names_its_own_lines_is_noted_not_refused(
@@ -341,7 +346,7 @@ def test_a_why_that_mostly_names_its_own_lines_is_noted_not_refused(
 
     warnings = stop_warnings(tmp_path, script, why=narrated)
 
-    [note] = [w for w in warnings if "stop c-s1" in w]
+    [note] = [w for w in warnings if "passage c-s1" in w]
     assert "restates its own lines" in note
     assert type(note).__name__ == "Note"
 
@@ -377,7 +382,7 @@ def test_naming_a_stop_that_does_not_exist_as_a_carrier_is_reported(
     warnings = warnings_for(tmp_path, script, chapter(decisions=[linked]))
 
     assert any(
-        "decision d-port: carriedBy names unknown stop c-s9" in w
+        "decision d-port: carriedBy names unknown passage c-s9" in w
         for w in warnings
     )
 
@@ -396,7 +401,7 @@ def test_an_abstraction_no_stop_carries_is_reported(tmp_path, script):
     )
 
     assert any(
-        "chapter c: abstraction a-store: no stop carries it" in w
+        "chapter c: abstraction a-store: no passage carries it" in w
         for w in warnings
     )
 
@@ -411,10 +416,11 @@ def test_what_the_design_declares_must_be_carried_too(tmp_path, script):
     warnings = warnings_for(tmp_path, script, chapter(), design=design)
 
     assert any(
-        "design: decision d-top: no stop carries it" in w for w in warnings
+        "design: decision d-top: no passage carries it" in w for w in warnings
     )
     assert any(
-        "design: abstraction a-store: no stop carries it" in w for w in warnings
+        "design: abstraction a-store: no passage carries it" in w
+        for w in warnings
     )
 
 
@@ -425,7 +431,7 @@ def test_the_design_needs_no_stop_when_there_is_no_tour(tmp_path, script):
         tmp_path, script, chapter(stops=[], decisions=[]), design=design
     )
 
-    assert not any("no stop carries it" in w for w in warnings)
+    assert not any("no passage carries it" in w for w in warnings)
 
 
 def test_prose_naming_an_undeclared_decision_or_abstraction_is_reported(

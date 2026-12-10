@@ -54,7 +54,9 @@ def workspace(root, raw=None, **content):
     (root / "content").mkdir(parents=True)
     (root / "data").mkdir()
     (root / "data/diff.json").write_text(json.dumps(DIFF))
-    (root / "explore.json").write_text(json.dumps({"pr": {"number": 1}}))
+    (root / "explore.json").write_text(
+        json.dumps({"pr": {"number": 1}, "depth": "standard"})
+    )
     for name, value in {**SOUND, **content}.items():
         (root / f"content/{name}.json").write_text(json.dumps(value))
     for name, text in (raw or {}).items():
@@ -125,8 +127,8 @@ def test_a_stop_missing_what_places_it_is_reported_and_left_out(
 
     model, warnings = assembled(tmp_path, script, **chapter(stops=stops))
 
-    assert [s["id"] for s in model["chapters"][0]["stops"]] == ["s1"]
-    assert "chapter first: stop s2 has no start; left out" in warnings
+    assert [s["id"] for s in model["chapters"][0]["passages"]] == ["s1"]
+    assert "chapter first: passage s2 has no start; left out" in warnings
 
 
 def test_a_line_number_that_is_not_a_whole_number_is_reported(tmp_path, script):
@@ -134,13 +136,13 @@ def test_a_line_number_that_is_not_a_whole_number_is_reported(tmp_path, script):
 
     model, warnings = assembled(tmp_path, script, **chapter(stops=stops))
 
-    assert model["chapters"][0]["stops"] == []
+    assert model["chapters"][0]["passages"] == []
     assert (
-        "chapter first: stop s1 start must be a whole number; left out"
+        "chapter first: passage s1 start must be a whole number; left out"
         in warnings
     )
     assert (
-        "chapter first: stop s2 anchorLine must be a whole number; left out"
+        "chapter first: passage s2 anchorLine must be a whole number; left out"
         in warnings
     )
 
@@ -150,7 +152,7 @@ def test_an_item_without_an_id_is_named_by_its_position(tmp_path, script):
 
     _, warnings = assembled(tmp_path, script, **chapter(stops=stops))
 
-    assert "chapter first: stop 2 has no id; left out" in warnings
+    assert "chapter first: passage 2 has no id; left out" in warnings
 
 
 def test_a_ledger_row_without_its_line_is_reported_and_left_out(

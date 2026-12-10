@@ -62,7 +62,9 @@ def assembled(root, script, **content):
     (root / "content").mkdir(parents=True)
     (root / "data").mkdir()
     (root / "data/diff.json").write_text(json.dumps(DIFF))
-    (root / "explore.json").write_text(json.dumps({"pr": {"number": 1}}))
+    (root / "explore.json").write_text(
+        json.dumps({"pr": {"number": 1}, "depth": "standard"})
+    )
     files = [{"path": "src/core.rs", "summary": "s", "risk": "high"}]
     base = {
         "chapter-first": CHAPTER,
@@ -157,7 +159,7 @@ def test_a_diagram_inside_a_comparison_or_on_a_stop_is_laid_out(
 
     assert warnings == []
     assert first_figure(model)["after"]["scene"]["nodes"]
-    assert model["chapters"][0]["stops"][0]["figure"]["scene"]["nodes"]
+    assert model["chapters"][0]["passages"][0]["figure"]["scene"]["nodes"]
 
 
 def test_a_link_inside_a_diagram_is_checked_like_any_citation(tmp_path, script):

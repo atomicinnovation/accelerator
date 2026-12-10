@@ -1,0 +1,90 @@
+{
+  "id": "bulk",
+  "title": "Confirmed in bulk",
+  "oneLiner": "The plan, a snapshot, a fixture and a moved function, each on a claim the build checks.",
+  "signOff": "Do the claims hold?",
+  "passages": [
+    {
+      "id": "bulk-b1",
+      "weight": "bulk",
+      "title": "The plan, as reviewed",
+      "note": "Approved in review 1; lines changed since are left to read.",
+      "claim": {
+        "kind": "reviewed-record",
+        "review": "meta/reviews/plans/2026-12-01-disk-port-review-1.md"
+      },
+      "spans": [
+        {
+          "file": "meta/plans/2026-12-01-disk-port.md"
+        }
+      ]
+    },
+    {
+      "id": "bulk-b2",
+      "weight": "bulk",
+      "title": "The plan's decision log",
+      "note": "Entries a decision adopts are confirmed with it.",
+      "claim": {
+        "kind": "decision-log"
+      },
+      "spans": [
+        {
+          "file": "meta/plans/2026-12-01-disk-port.md"
+        }
+      ]
+    },
+    {
+      "id": "bulk-b3",
+      "weight": "bulk",
+      "title": "The API snapshot",
+      "note": "Written by the snapshot tool.",
+      "claim": {
+        "kind": "generated",
+        "generator": "cargo public-api",
+        "checkedBy": {
+          "ci": "public api"
+        }
+      },
+      "spans": [
+        {
+          "file": "src/generated/api.txt"
+        }
+      ]
+    },
+    {
+      "id": "bulk-b5",
+      "weight": "bulk",
+      "title": "`now` moves to its own module",
+      "note": "Moved unchanged.",
+      "claim": {
+        "kind": "moved",
+        "from": "src/clock.rs:2-4"
+      },
+      "spans": [
+        {
+          "file": "src/time.rs",
+          "start": 1,
+          "end": 3,
+          "anchor": "fn now() -> u64 {"
+        }
+      ]
+    },
+    {
+      "id": "bulk-b4",
+      "weight": "bulk",
+      "title": "The record fixture",
+      "note": "Read by the load test.",
+      "claim": {
+        "kind": "fixture",
+        "loadedBy": [
+          "tests/store.rs::a_record_loads_from_its_fixture"
+        ]
+      },
+      "spans": [
+        {
+          "file": "tests/fixtures/record.json"
+        }
+      ]
+    }
+  ]
+}

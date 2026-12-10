@@ -1,0 +1,10 @@
+{
+  "checks": [
+    {
+      "name": "public api",
+      "status": "pass",
+      "cause": null,
+      "fix": null
+    }
+  ]
+}

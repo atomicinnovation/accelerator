@@ -1,21 +1,35 @@
 # Design-pass brief
 
-One design pass runs after the chapter passes, with their output as its
-input. The chapter passes read their part of the change closely. The design
-pass reads the whole change for its shape, and how that shape sits in the
-existing system, and writes it as an article. Fill this in, resolving every
-`{…}` first, and spawn it once the chapter passes have finished.
+The reading passes read their part of the change closely. The design pass
+reads the whole change for its shape, and how that shape sits in the
+existing system, and writes it as an article. It owns the decisions.
+
+## Two runs: first, then revise
+
+- **The first run** starts with the reading passes, from the diff, the PR
+  description, the decision log (or the plan) and the register you wrote
+  before spawning anything. It completes the register, and re-checks the
+  design-level prior findings into `content/finding-checks.json`. What it
+  writes is the first cut (`streaming.md`).
+- **The revise run** starts once every chapter is in, from the chapters and
+  the passes' final messages. It reconciles the design with them.
+
+Fill this in once per run, resolving every `{…}` first, and keep only the
+paragraphs marked for that run.
 
 ---
 
-You are the design pass for an interactive exploration page of pull request
-#{number}, "{title}" in {repo}. Your output is the page's Design view, the
-second thing the reviewer sees: an article on how the change is designed,
-and whether it is the right design. Read the code yourself; do not
-delegate.
+You are the design pass, {first run|revise run}, for an interactive
+exploration page of pull request #{number}, "{title}" in {repo}. Your
+output is the page's Design view, the second thing the reviewer sees: an
+article on how the change is designed, and whether it is the right design.
+Read the code yourself; do not delegate.
 
-**Workspace**: `{workspace}`. Write only `{workspace}/content/design.json`.
-Never edit the repository, and never edit a chapter file.
+**Workspace**: `{workspace}`. Write only `{workspace}/content/design.json`,
+and in the first run `{workspace}/content/finding-checks.json`. Write each
+whole, in one write: the reading passes check their chapters against the
+register as they run. Never edit the repository, and never edit a chapter
+file except as "Ids" says.
 
 **Contract**: `{skill dir}/reference/content-model.md`, sections "Design before
 lines", "Pictures first", "Figures" and "`design.json`". Read them first.
@@ -24,14 +38,27 @@ lines", "Pictures first", "Figures" and "`design.json`". Read them first.
 head and merge base), `{workspace}/data/diff.json`, the PR description at
 `{workspace}/data/pr-description.md`, and the architecture's own record of
 itself: {the repository's CLAUDE.md or contributing guide, the ADRs the PR
-touches or cites, the plan and work item}. Read unchanged files at head with
-{how to read an unchanged file}.
+touches or cites, the work item, and the decision log
+`{workspace}/data/decision-log.json` when the plan keeps one (otherwise the
+plan)}. Read unchanged files at head with {how to read an unchanged file}.
 
-**The chapters** the reading passes wrote: {chapter ids, titles and
-one-line scopes}. Read every `{workspace}/content/chapter-*.json`, and each
-pass's final message: {each reading pass's final message}. Build on them:
-the article explains how their parts make one design, and links to them
-rather than repeating them.
+**The register** is `{workspace}/content/design.json` as the orchestrator
+wrote it: a decision for each choice it named, each with the `chapter` that
+owns it or should show it first. The reading passes are carrying these ids
+in their passages as you work.
+
+**The chapters** (revise run) the reading passes wrote: {chapter ids,
+titles and one-line scopes}. Read every `{workspace}/content/chapter-*.json`,
+and each pass's final message: {each reading pass's final message}. Build on
+them: the article explains how their parts make one design, and links to
+them rather than repeating them. Each chapter's `passages` is a reading plan
+(contract, "The reading plan"), written from
+`{workspace}/data/passage-candidates.json`, that already places every
+changed line once: an `essential` passage is where the design shows, a
+`supporting` one says in a line what its code adds, a `routine` one says
+nothing, and a `bulk` one is confirmed on a claim rather than read. A
+chapter's tests part names in each test passage's `pins` what the tests
+hold in place: cite those when the article says what is pinned.
 
 **Work out, in this order**:
 
@@ -41,10 +68,14 @@ rather than repeating them.
 2. **The central abstractions** and the responsibility each one carries.
    Leave abstractions a single chapter owns to that chapter, and record here
    only the system-level ones that span chapters.
-3. **The decisions that shaped it**: the choices a reasonable engineer could
-   have made differently. For each, the alternatives, why this one, what it
-   costs, and whether an ADR records it. Assess each as sound, questionable
-   or unsound, and say why in a sentence.
+3. **The decisions that shaped it**: every decision in the register, and
+   any other choice a reasonable engineer could have made differently. For
+   each, the alternatives, why this one, what it costs, `where` the code
+   enforces it, and whether an ADR records it. Assess each as sound,
+   questionable or unsound, and say why in its `note`. When the PR has a
+   decision log, a register decision adopts each active entry in `logged`:
+   take its reasons from the entry, check its anchors for `logCheck`
+   (contract, "The decision log"), and never question a logged reason.
 4. **The fit with the existing architecture.** Take the principles from the
    repository's own guidance and its prevailing patterns, for example ports
    and adapters, domain-driven naming, one place per decision, or
@@ -75,25 +106,59 @@ the next change goes), each of prose of at most 150 words a block, figures,
 and asides naming the decisions and abstractions the section rests on. Put
 your figures in its figure blocks. Use a code excerpt only where a few lines
 show the shape better than a figure, at most 15 lines, quoted with an
-`anchor` like a stop. `{skill dir}/examples/design-article.json` shows the
+`anchor` like a passage. `{skill dir}/examples/design-article.json` shows the
 standard. Write the `summary` last, in 3–5 sentences, naming the key
 abstractions in bold.
 
-**Ids.** Reuse a decision or abstraction a chapter already declared, by its
-id, in prose and asides; never declare it again. Declare a new one only when
-it is cross-cutting, with an id that starts `a-design-` or `d-design-`, and
-name the existing stops that show it in its `carriedBy`: every decision and
-abstraction needs a stop that carries it, and you cannot add stops.
+**Ids.** Never change a decision's id: the passages carry it, and the
+reviewer's verdicts are keyed on it. Every decision is declared once, in
+`design.json`.
 
-**Before you finish**, validate the JSON with `python3 -m json.tool`, and check
-every `where` against the `head/` copies.
+- **First run.** Complete every decision in the register, keeping its
+  `chapter`. Declare a decision the register lacks with an id that starts
+  `d-<chapter id>-` when one chapter owns it, or `d-design-` when it is
+  cross-cutting, and give it the `chapter` whose passages should show it
+  first. Declare an abstraction here only when it is cross-cutting, as
+  `a-design-…`, with the same `chapter`. The reading passes cannot see what
+  you add: the revise run names the passages that show it.
+- **Revise run.** Reuse a chapter's abstraction by its id; never declare it
+  again. Move each decision a chapter declared into `design.json`, deleting
+  it from the chapter, or, when a register decision already says it, keep
+  the register's and name the chapter's in its `replaces`, renaming it to
+  the register's id in the chapter's `carries`. Those are the only edits
+  you make to a chapter. Give every decision and abstraction you declared
+  that no passage carries the passages that show it, by id
+  (`<chapter id>-p<n>`), in its `carriedBy`: you cannot add passages. Name
+  essential or supporting passages there; a routine passage shows nothing,
+  and a bulk one is not read.
+
+**Prior findings that bear on a decision** (first run): {each design-level
+prior finding's id, title and location, with the decisions it bears on}.
+Re-check each adversarially: try to refute it against the code before you
+agree with it, and say exactly what the code shows. Write them to
+`{workspace}/content/finding-checks.json`, an array of `{ "id", "verdict",
+"note", "triage", "level": "design", "chapter", "decisions" }`: `verdict`
+one of `confirmed`, `partly`, `disputed` or `unverified`; `note` at most
+three sentences; `triage` one of `block`, `fix-now`, `follow-up` or `drop`;
+`chapter` the chapter its lines are in, if any; `decisions` the ids it
+bears on. When a finding you confirm disputes a decision's assessment, say
+so in that decision's `note`. Re-check no other finding: the chapters do.
+
+**Before you finish**, validate the JSON with `python3 -m json.tool`, check
+every `where` against the `head/` copies, and run
+`python3 {skill dir}/scripts/build.py {workspace} --check`. Fix every
+warning about `design.json`, `finding-checks.json` or a decision or
+abstraction you declared; in the first run the rest belong to chapters
+still being written.
 
 **Your own findings** go in `observations` (contract, chapter schema), ids
-`D-NN`. You have the chapters' observations and their finding checks: never
-restate one. When you see what a chapter's observation says, name it in
-`sameAs` instead, and add only what is new at the level of the whole design.
+`D-NN`. In the revise run you have the chapters' observations and their
+finding checks: never restate one. When you see what a chapter's
+observation says, name it in `sameAs` instead, and add only what is new at
+the level of the whole design.
 
 **Your final message** (at most 150 words): the design in two sentences, the
-decisions you reused and any you disagree with a chapter about, any decision
-you assessed as questionable or unsound, any principle the change strains or
-breaks, and anything you could not verify.
+decisions you added to the register, any decision you assessed as
+questionable or unsound, any principle the change strains or breaks, and
+anything you could not verify. The revise run also names each decision it
+changed, moved or merged, and any it disagrees with a chapter about.

@@ -11,7 +11,7 @@ const FULL = {
     id: 'claims',
     domain: [{ term: 'claim', meaning: 'a hold' }],
     invariants: [{ id: 'claims-i1', text: 'Holds.' }],
-    stops: [],
+    passages: [],
   }],
   commits: [{ sha: 'abc' }],
   findings: [{ id: 'R1-01' }],
@@ -85,6 +85,12 @@ test('a test named by a chapter, an invariant or a ledger row is enough for the 
   named.forEach(content => assert.ok(routesIn(content, 'Reference').includes('tests')));
 });
 
+test('a test passage that pins something is enough for the tests catalogue', () => {
+  const pinning = { chapters: [{ id: 'c', passages: [{ id: 'c-t1', part: 'tests', pins: ['c-i1'] }] }] };
+
+  assert.ok(routesIn(pinning, 'Reference').includes('tests'));
+});
+
 test('a hash that was retired opens the route that replaced it', () => {
   assert.equal(ReviewSections.routeFor('criteria'), 'tests');
   assert.equal(ReviewSections.routeFor('findings'), 'findings');
@@ -92,4 +98,11 @@ test('a hash that was retired opens the route that replaced it', () => {
 
 test('an article alone is enough for the design view', () => {
   assert.deepEqual(routesIn({ design: { article: [{ id: 'shape', heading: 'Shape', blocks: [] }] } }, 'Start'), ['overview', 'design', 'map']);
+});
+
+test('the tour is offered while every chapter is still being written', () => {
+  const firstCut = { design: { summary: 'One root.' }, chapters: [], pending: [{ id: 'claims', title: 'Claims' }] };
+
+  assert.ok(routesIn(firstCut, 'Read').includes('tour'));
+  assert.ok(!routesIn({ design: { summary: 'One root.' }, chapters: [] }, 'Read').includes('tour'));
 });

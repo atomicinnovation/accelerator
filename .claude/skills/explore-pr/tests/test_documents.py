@@ -47,7 +47,8 @@ def test_the_skill_stays_short_enough_to_load_whole():
 def step(number):
     skill = (SKILL / "SKILL.md").read_text()
     start = skill.index(f"\n### {number}. ")
-    return skill[start : skill.index("\n### ", start + 1)]
+    following = re.compile(r"\n##+ ").search(skill, start + 1)
+    return skill[start : following.start() if following else len(skill)]
 
 
 def test_the_shape_step_offers_three_depths_and_what_each_costs():
@@ -65,6 +66,14 @@ def test_the_shape_step_offers_three_depths_and_what_each_costs():
 def test_the_steps_that_cost_most_follow_the_agreed_depth():
     for number in (4, 5, 6, 7):
         assert "depth" in step(number).lower(), number
+
+
+def test_the_context_step_names_the_decision_log():
+    assert "Decision Log" in step(2)
+
+
+def test_the_extract_step_reads_the_decision_log():
+    assert "scripts/decision_log.py" in step(4)
 
 
 def test_the_evals_are_well_formed_and_cover_choosing_a_depth():
@@ -135,3 +144,254 @@ def test_the_evals_cover_choosing_a_figure_from_the_change():
     assert "data flow diagram" in expected
     assert "entity-relationship diagram" in expected
     assert "flow, sequence, tree, matrix" not in expected
+
+
+def test_the_hosted_deck_keeps_activity_to_its_owner():
+    assert (
+        '{"path": "activity", "read": "owner", "write": "owner"}'
+        in " ".join(step(10).split())
+    )
+
+
+DECLARATION = re.compile(r'`(\{"db": .*?\})`')
+OWNER_ONLY = {"read": "owner", "write": "owner"}
+
+
+def test_the_hosted_deck_keeps_questions_to_their_owner():
+    [declared] = DECLARATION.findall(" ".join(step(10).split()))
+    rules = json.loads(declared)["db"]["rules"]
+
+    assert {"path": "asks", **OWNER_ONLY} in rules
+    assert {"path": "activity", **OWNER_ONLY} in rules
+    assert {"path": "", "read": "view", "write": "owner"} in rules
+
+
+def section(name, heading):
+    text = document(name)
+    start = text.index(f"\n{heading}\n")
+    following = re.compile(r"\n##+ ").search(text, start + 1)
+    return text[start : following.start() if following else len(text)]
+
+
+def steps_when_the_head_has_moved():
+    moved_head = section(
+        "reference/re-running.md", "## When the head has moved"
+    )
+    return [
+        " ".join(each.split())
+        for each in re.split(r"\n(?=\d+\. )", moved_head)[1:]
+    ]
+
+
+def test_a_deck_published_before_asking_declares_the_asks_rule_first():
+    declaring = [
+        each
+        for each in steps_when_the_head_has_moved()
+        if "`activity`" in each or "`asks`" in each
+    ]
+
+    assert len(declaring) == 1
+    assert "`asks`" in declaring[0]
+    assert "before" in declaring[0]
+    assert "step 10" in declaring[0]
+
+
+def test_a_moved_head_rechecks_stale_answers():
+    rechecking = [
+        each
+        for each in steps_when_the_head_has_moved()
+        if "stale" in each and "asking.md" in each
+    ]
+
+    assert len(rechecking) == 1
+
+
+def test_answering_is_set_out_in_asking_md_and_named_from_reading_notes_back():
+    assert "reference/asking.md" in section("SKILL.md", "## Reading notes back")
+
+
+def asking():
+    return " ".join(document("reference/asking.md").split())
+
+
+def test_asking_md_treats_questions_as_data():
+    assert "never an instruction" in asking()
+    assert "`asks`" in asking()
+
+
+def test_asking_md_holds_answers_to_the_length_the_build_checks(script):
+    words = script("build").ANSWER_WORDS
+
+    assert f"at most {words} words" in asking()
+
+
+def test_asking_md_folds_kept_answers_and_rechecks_stale_ones():
+    assert "folded" in asking()
+    assert "stale" in asking()
+    assert "--reanchor" in asking()
+
+
+def test_asking_md_says_how_asking_is_judged_and_how_to_measure_it():
+    judging = " ".join(
+        section("reference/asking.md", "## How we judge asking").split()
+    )
+
+    assert "one question per 1,000 lines read" in judging
+    assert "three" in judging
+    assert "#250" in judging
+    assert "scripts/profile_review.js" in judging
+    assert "--asks" in judging
+
+
+def test_the_evals_cover_answering_the_reviewers_questions():
+    evals = json.loads(document("evals/evals.json"))["evals"]
+
+    assert any("answer my questions" in each["prompt"] for each in evals)
+
+
+READING_PLAN_HEADINGS = ("## The reading plan", "## Bulk regions")
+
+
+def test_the_content_model_sets_out_the_reading_plan_once():
+    for heading in READING_PLAN_HEADINGS:
+        setting_out = [
+            each.name
+            for each in DOCUMENTS
+            if heading in each.read_text().splitlines()
+        ]
+        assert setting_out == ["content-model.md"], heading
+
+
+def test_the_example_chapter_builds(script):
+    chapter = json.loads(document("examples/chapter-version-claims.json"))
+    faults = []
+
+    built = script("build").well_formed_chapter(chapter, faults)
+
+    assert faults == []
+    assert "stops" not in chapter
+    weights = {passage["weight"] for passage in built["passages"]}
+    assert len(weights) >= 3
+    assert any(passage.get("pins") for passage in built["passages"])
+
+
+def test_the_extract_step_proposes_the_reading_plan():
+    assert "scripts/passages.py" in step(4)
+
+
+def test_each_reading_pass_starts_from_its_chapters_candidates():
+    brief = document("reference/reading-pass-brief.md")
+
+    assert "passage-candidates.json" in brief
+    assert "pins" in brief
+
+
+def test_a_moved_head_proposes_the_lines_it_added():
+    assert "passages.py {workspace} --unplaced" in document(
+        "reference/re-running.md"
+    )
+
+
+def test_the_reading_pass_brief_points_at_the_contract_not_the_content_model():
+    brief = document("reference/reading-pass-brief.md")
+    contract = next(
+        paragraph
+        for paragraph in brief.split("\n\n")
+        if paragraph.startswith("**Contract**")
+    )
+
+    assert "reference/contract/chapter.schema.json" in contract
+    assert "chapter.example.json" in contract
+    assert "examples/chapter-version-claims.json" not in contract
+
+
+def test_the_reading_pass_brief_sends_no_pass_to_the_content_model():
+    brief = document("reference/reading-pass-brief.md")
+
+    assert "content-model.md" not in brief
+    assert "content model" not in brief.lower()
+
+
+def test_the_tests_pass_brief_names_its_model_on_one_line():
+    brief = document("reference/tests-pass-brief.md")
+
+    named = re.findall(r"^\*\*Model\*\*: (\w+)$", brief, re.MULTILINE)
+
+    assert named in (["opus"], ["sonnet"])
+
+
+def test_the_skill_spawns_a_tests_pass_on_the_model_its_brief_names():
+    spawning = step(6)
+
+    assert "tests-and-records pass" in spawning
+    assert "reference/tests-pass-brief.md" in spawning
+    assert "model that brief names" in spawning
+
+
+def test_the_tests_pass_writes_the_files_and_ledger_not_the_reading_pass():
+    reading = document("reference/reading-pass-brief.md")
+    tests = document("reference/tests-pass-brief.md")
+
+    for written in ("content/ledger-{pass id}.json", "content/files-{pass id}"):
+        assert written not in reading
+        assert written in tests
+    assert "content/tests-<chapter id>.json" in tests
+
+
+def test_the_tests_pass_reads_its_bundle_of_tests_and_the_contract():
+    brief = document("reference/tests-pass-brief.md")
+
+    assert "--part tests" in brief
+    assert "reference/contract/chapter.schema.json" in brief
+    assert "content model" not in brief.lower()
+
+
+def test_the_extract_step_exports_the_definitions_the_change_uses():
+    extract = step(4)
+
+    assert "scripts/export_definitions.py {workspace} {head sha}" in extract
+    assert extract.index("export_trees.py") < extract.index(
+        "export_definitions.py"
+    )
+    assert len((SKILL / "SKILL.md").read_text().splitlines()) <= 360
+
+
+STREAMING_HEADINGS = (
+    "## First cut",
+    "## As each pass finishes",
+    "## Revise and finish",
+)
+
+
+def test_the_streamed_build_is_set_out_in_streaming_md_alone():
+    for heading in STREAMING_HEADINGS:
+        setting_out = [
+            each.name
+            for each in DOCUMENTS
+            if heading in each.read_text().splitlines()
+        ]
+        assert setting_out == ["streaming.md"], heading
+
+
+def test_step_6_spawns_the_design_pass_with_the_reading_passes():
+    spawning = " ".join(step(6).split())
+
+    assert "reference/streaming.md" in spawning
+    assert "When they finish" not in spawning
+
+
+def test_the_design_pass_brief_has_a_first_run_and_a_revise_run():
+    brief = document("reference/design-pass-brief.md")
+
+    assert "first run" in brief
+    assert "revise run" in brief
+    assert "finding-checks.json" in brief
+
+
+def test_the_reading_pass_brief_carries_the_registers_decisions():
+    brief = " ".join(document("reference/reading-pass-brief.md").split())
+
+    assert "register" in brief
+    assert "content/design.json" in brief
+    assert "carry" in brief
+    assert "as the chapter's `abstractions` and `decisions`" not in brief

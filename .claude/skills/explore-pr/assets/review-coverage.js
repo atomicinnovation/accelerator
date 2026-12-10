@@ -16,12 +16,34 @@
     return changed;
   }
 
+  function passageClaim(passage, by) {
+    if (!passage.owns) return { path: passage.file, side: passage.side || 'new', start: passage.start, end: passage.end, by };
+    return { path: passage.file, keys: keysOf(passage.owns), by };
+  }
+
+  const isBulk = passage => passage.weight === 'bulk';
+
+  function bulkClaims(passage, by) {
+    return Object.entries(passage.covers || {}).filter(([, lines]) => lines.length)
+      .map(([path, lines]) => ({ path, keys: keysOf(lines), by: { ...by, confirms: true } }));
+  }
+
+  const decisionsIn = content => [((content.design || {}).decisions || []), ...(content.chapters || []).map(chapter => chapter.decisions || [])].flat();
+
+  function loggedClaims(content) {
+    const plan = (content.decisionLog || {}).plan;
+    return plan ? decisionsIn(content).filter(decision => (decision.logLines || []).length).map(decision => ({
+      path: plan, keys: keysOf(decision.logLines), by: { target: 'design:' + decision.id, label: 'Decision ' + decision.id, confirms: true },
+    })) : [];
+  }
+
   function readingClaimsIn(content) {
     const claims = [];
-    (content.chapters || []).forEach((chapter, i) => (chapter.stops || []).forEach((stop, j) => claims.push({
-      path: stop.file, side: stop.side || 'new', start: stop.start, end: stop.end,
-      by: { target: 'stop:' + stop.id, label: `Stop ${i + 1}.${j + 1}` },
-    })));
+    (content.chapters || []).forEach((chapter, i) => (chapter.passages || []).forEach((passage, j) => {
+      const by = { target: 'passage:' + passage.id, label: `Passage ${passage.number || `${i + 1}.${j + 1}`}` };
+      claims.push(...(isBulk(passage) ? bulkClaims(passage, by) : [passageClaim(passage, by)]));
+    }));
+    claims.push(...loggedClaims(content));
     (content.ledger || []).forEach(row => claims.push({
       path: row.file, side: 'new', start: row.start ?? row.line, end: row.end ?? row.line,
       by: { target: 'ledger:' + row.id, label: row.id },
@@ -65,8 +87,11 @@
     return { changed: changed.length, read, state, unread: unreadRanges(unread), readBy };
   }
 
+  const lineOfKey = key => { const [side, line] = key.split(':'); return { side, line: Number(line) }; };
+
   function linesClaimedBy(claim, fileDiff) {
     if (claim.whole) return changedLinesOf(fileDiff);
+    if (claim.keys) return [...claim.keys].map(lineOfKey);
     const lines = [];
     for (let line = claim.start; line <= claim.end; line++) lines.push({ side: claim.side, line });
     return lines;
@@ -106,6 +131,8 @@
     return numbers;
   }
 
+  const keysOf = lines => new Set(['new', 'old'].flatMap(side => numbersOf(lines, side).map(number => lineKey(side, number))));
+
   function withLinesMarked(lines, side, numbers, marked) {
     const out = [];
     for (const each of ['new', 'old']) {
@@ -124,9 +151,9 @@
   const asLines = (side, numbers) => rangesOf(numbers).map(([start, end]) => spanText(side, start, end));
 
   function claimedLines(claim, fileDiff) {
-    if (!claim.whole) return [spanText(claim.side, claim.start, claim.end)];
-    const changed = changedLinesOf(fileDiff);
-    return ['new', 'old'].flatMap(side => asLines(side, changed.filter(each => each.side === side).map(each => each.line)));
+    if (!claim.whole && !claim.keys) return [spanText(claim.side, claim.start, claim.end)];
+    const lines = linesClaimedBy(claim, fileDiff);
+    return ['new', 'old'].flatMap(side => asLines(side, lines.filter(each => each.side === side).map(each => each.line)));
   }
 
   function nowAt(runs, number) {
@@ -144,11 +171,14 @@
   const recordedEarlier = (record, head) => !!(record && record.head && head && record.head !== head);
   const lineageOf = (record, lineage, path) => ((lineage || {})[record.head] || {})[path];
 
+  const claimedOn = (record, path) => (readLinesRecorded(record.claimed)
+    ? (record.claimed.find(entry => entry.path === path) || {}).lines || []
+    : record.claimed);
+
   function standingClaim(claim, record, head, lineage) {
     if (!recordedEarlier(record, head)) return claim;
-    const carried = carriedOver(record.claimed, lineageOf(record, lineage, claim.path));
-    const keys = new Set(['new', 'old'].flatMap(side => numbersOf(carried, side).map(number => lineKey(side, number))));
-    return { path: claim.path, keys, by: claim.by };
+    const carried = carriedOver(claimedOn(record, claim.path), lineageOf(record, lineage, claim.path));
+    return { path: claim.path, keys: keysOf(carried), by: claim.by };
   }
 
   function changedSince(claim, record, head, lineage, fileDiff) {
@@ -222,6 +252,62 @@
     return { changed: counted.length, read, superseded: rows.length - counted.length, state };
   }
 
+  function commitReadLines(commit, file = null) {
+    const byPath = new Map();
+    for (const row of commitLines(commit)) {
+      if (!row.counted || (file && row.file !== file)) continue;
+      const [side, line] = row.key.split(':');
+      const sides = byPath.get(row.path) || byPath.set(row.path, { new: [], old: [] }).get(row.path);
+      sides[side].push(Number(line));
+    }
+    return [...byPath].map(([path, sides]) => ({ path, lines: ['new', 'old'].flatMap(side => asLines(side, sides[side])) }));
+  }
+
+  const readLinesRecorded = claimed => Array.isArray(claimed) && claimed.every(entry => entry && typeof entry === 'object' && entry.path);
+
+  function orphanedCommitClaims(record, head, lineage, by) {
+    if (!readLinesRecorded(record.claimed)) return [];
+    return record.claimed.map(({ path, lines }) => {
+      const standing = recordedEarlier(record, head) ? carriedOver(lines, lineageOf(record, lineage, path)) : lines || [];
+      return { path, keys: keysOf(standing), by };
+    }).filter(claim => claim.keys.size);
+  }
+
+  function familyEchoes(content) {
+    const echoes = {};
+    (content.chapters || []).forEach(chapter => (chapter.passages || []).forEach(passage => {
+      const [first, ...later] = passage.cases || [];
+      later.forEach(laterCase => {
+        const echoed = echoes[passage.file] || (echoes[passage.file] = new Map());
+        for (let line = laterCase.head[0]; line <= laterCase.head[1]; line++) echoed.set(lineKey('new', line), lineKey('new', first.line));
+        laterCase.runs.filter(run => run.kind === 'same').forEach(({ lines: [from, to], first: [firstFrom] }) => {
+          for (let line = from; line <= to; line++) echoed.set(lineKey('new', line), lineKey('new', firstFrom + line - from));
+        });
+      });
+    }));
+    return echoes;
+  }
+
+  function withEchoes(claims, echoes) {
+    const echoClaims = claims.flatMap(claim => {
+      const echoed = echoes[claim.path];
+      if (!echoed) return [];
+      const keys = new Set([...echoed].filter(([, source]) => {
+        const { side, line } = lineOfKey(source);
+        return reads(claim, side, line);
+      }).map(([key]) => key));
+      return keys.size ? [{ path: claim.path, keys, by: { ...claim.by, label: `${claim.by.label}, as in the first case` } }] : [];
+    });
+    return [...claims, ...echoClaims];
+  }
+
+  const NOTHING_TO_REVIEW = 'nothing';
+  function commitProgress(commit, claims) {
+    if (commit.merge) return { changed: 0, read: 0, superseded: 0, state: NOTHING_TO_REVIEW };
+    const coverage = commitCoverage(commit, claims);
+    return coverage.changed ? coverage : { ...coverage, state: NOTHING_TO_REVIEW };
+  }
+
   function originsOf(commits) {
     const origins = {};
     for (const commit of commits) {
@@ -248,9 +334,17 @@
     return chunks;
   }
 
+  const chunkInHand = (unreadPerChunk, cursorAt) => (cursorAt >= 0 ? cursorAt : unreadPerChunk.findIndex(unread => unread > 0));
+
+  function percentRead({ changed, read, state }) {
+    if (!changed) return state === 'read' || state === NOTHING_TO_REVIEW ? 100 : 0;
+    if (read === changed) return 100;
+    return read ? Math.min(99, Math.max(1, Math.round(100 * read / changed))) : 0;
+  }
+
   const ReviewCoverage = {
     changedLinesOf, readingClaimsIn, fileCoverage, coveredElsewhere,
-    withLinesMarked, lineMarkClaims, claimedLines, carriedOver, standingClaim, changedSince, filesChangedSince, commitLines, commitFileClaims, commitClaims, commitCoverage, readersAt, originsOf, chunksOf,
+    familyEchoes, withEchoes, withLinesMarked, lineMarkClaims, claimedLines, carriedOver, standingClaim, changedSince, filesChangedSince, commitLines, commitFileClaims, commitClaims, commitCoverage, commitProgress, commitReadLines, orphanedCommitClaims, readersAt, originsOf, chunksOf, chunkInHand, percentRead,
   };
   if (typeof module === 'object' && module.exports) module.exports = ReviewCoverage;
   else root.ReviewCoverage = ReviewCoverage;

@@ -1,0 +1,579 @@
+{
+ "pr": 258,
+ "kind": "measured rebuild",
+ "date": "2026-12-06",
+ "workspace": ".accelerator/tmp/explore-pr-258-trial (treatment) and .accelerator/tmp/explore-pr-258-control (control): copies of explore-pr-258 at head ff818d3e, with content cleared but for findings, criteria, CI, accepted risks and breaking changes",
+ "sessions": {
+  "reading-a": "20281f18",
+  "reading-b": "c791d075",
+  "reading-c": "03e1c06a",
+  "tests-a": "e0444a65",
+  "tests-b": "9efca154",
+  "tests-c": "f0806ad4",
+  "design": "f78f37fb",
+  "control-tests-a": "c96e50cd",
+  "control-tests-b": "1f0222b5",
+  "control-tests-a-failed": "3f1e94ba"
+ },
+ "method": "Each pass ran as a headless `claude -p` session on the filled brief, its working directory the deck copy; the sessions were gathered as the subagents of one empty session and costed with `build_cost.py --workspace`. Three chapter groups at standard depth: production passes and the design pass on Opus, tests-and-records passes on Sonnet. The control re-ran the tests-and-records passes of groups a and b (pacing and engine) on Opus, on a copy of the workspace taken after the production passes, with the same bundles and briefs. Prices are build_cost.py's list prices, as in baseline.json; `cliReportedDollars` gives what Claude Code reported for each session.",
+ "groups": {
+  "a": {
+   "chapters": [
+    "services",
+    "pacing"
+   ],
+   "productionLines": 1169,
+   "testsAndRecordsLines": 1409,
+   "changedLines": 2578
+  },
+  "b": {
+   "chapters": [
+    "engine",
+    "doi"
+   ],
+   "productionLines": 2251,
+   "testsAndRecordsLines": 1967,
+   "changedLines": 4218
+  },
+  "c": {
+   "chapters": [
+    "contact",
+    "profile",
+    "proof",
+    "records"
+   ],
+   "productionLines": 1074,
+   "testsAndRecordsLines": 11133,
+   "changedLines": 12207
+  }
+ },
+ "goals": {
+  "readingAndTestsDollarsPerThousandLines": {
+   "baseline": 5.58,
+   "rebuild": 4.24,
+   "target": 2.79,
+   "reduction": 0.24,
+   "met": false
+  },
+  "meanTurnsPerPass": {
+   "baseline": 59.3,
+   "rebuild": 29.5,
+   "readingPassesAlone": 35.0,
+   "testsPassesAlone": 24.0,
+   "target": 25,
+   "met": false
+  },
+  "followUp": "Both goals unmet. Turns fell 41%, but mean context per turn barely moved (202k to 186k) and output tokens ($28 of the reading passes' $73) were never targeted: target output tokens and bundle size next."
+ },
+ "readingPassesAgainstBaseline": [
+  {
+   "pass": "a",
+   "turns": [
+    64,
+    34
+   ],
+   "meanContext": [
+    208122,
+    150586
+   ],
+   "output": [
+    156407,
+    115218
+   ],
+   "dollars": [
+    42.85,
+    20.63
+   ]
+  },
+  {
+   "pass": "b",
+   "turns": [
+    55,
+    41
+   ],
+   "meanContext": [
+    221783,
+    223291
+   ],
+   "output": [
+    123421,
+    161672
+   ],
+   "dollars": [
+    34.04,
+    32.3
+   ]
+  },
+  {
+   "pass": "c",
+   "turns": [
+    59,
+    30
+   ],
+   "meanContext": [
+    177346,
+    176059
+   ],
+   "output": [
+    111772,
+    101993
+   ],
+   "dollars": [
+    29.21,
+    20.17
+   ]
+  }
+ ],
+ "comparison": {
+  "chapters": [
+   "engine",
+   "pacing"
+  ],
+  "seed": 258,
+  "measures": {
+   "pins agree": 0.8147590361445783,
+   "warnings": {
+    "treatment": 0,
+    "control": 0
+   },
+   "warnings above the control": 0.0,
+   "findingChecks": {
+    "compared": 13,
+    "agree": 13,
+    "differ": []
+   },
+   "words": {
+    "treatment": {
+     "routine": {
+      "passages": 41,
+      "words": 0,
+      "average": 0.0,
+      "budget": 0,
+      "over": 0
+     },
+     "supporting": {
+      "passages": 39,
+      "words": 617,
+      "average": 15.8,
+      "budget": 20,
+      "over": 0
+     },
+     "bulk": {
+      "passages": 1,
+      "words": 7,
+      "average": 7.0,
+      "budget": 20,
+      "over": 0
+     }
+    },
+    "control": {
+     "routine": {
+      "passages": 19,
+      "words": 0,
+      "average": 0.0,
+      "budget": 0,
+      "over": 0
+     },
+     "supporting": {
+      "passages": 29,
+      "words": 503,
+      "average": 17.3,
+      "budget": 20,
+      "over": 0
+     },
+     "bulk": {
+      "passages": 1,
+      "words": 15,
+      "average": 15.0,
+      "budget": 20,
+      "over": 0
+     }
+    }
+   },
+   "passDollars": {
+    "treatment": 3.4870878000000003,
+    "control": 22.36124925,
+    "below": 0.8440566642313152
+   },
+   "pass dollars below the control": 0.8440566642313152
+  },
+  "verdict": {
+   "criteria": [
+    {
+     "name": "pins agree",
+     "value": 0.8147590361445783,
+     "atLeast": 0.85,
+     "atMost": null,
+     "holds": false
+    },
+    {
+     "name": "warnings above the control",
+     "value": 0.0,
+     "atLeast": null,
+     "atMost": 0.2,
+     "holds": true
+    },
+    {
+     "name": "more inaccurate notes in ten",
+     "value": "not scored: the model decision was already settled by pin agreement (81.5% < 85%)",
+     "atLeast": null,
+     "atMost": 1,
+     "holds": null
+    },
+    {
+     "name": "pass dollars below the control",
+     "value": 0.8440566642313152,
+     "atLeast": 0.6,
+     "atMost": null,
+     "holds": true
+    }
+   ],
+   "holds": false
+  },
+  "status": "decided",
+  "criteria": {
+   "held": [
+    "warnings above the control (0 against 0)",
+    "pass dollars below the control (84% lower)"
+   ],
+   "failed": [
+    "pins agree (81.5% against at least 85%)"
+   ],
+   "notScored": [
+    "more inaccurate notes in ten: not scored: the model decision was already settled by pin agreement (81.5% < 85%)"
+   ]
+  },
+  "decision": "The tests-pass brief stays `**Model**: opus`: pin agreement fails."
+ },
+ "buildTotal": {
+  "dollars": 106.01,
+  "withControl": 136.36,
+  "note": "Passes only. The orchestrator's own work (planning, briefs, overview, readiness, fixes) ran in the coordinating session and is not counted."
+ },
+ "treatment": {
+  "agents": [
+   {
+    "name": "main session",
+    "role": "orchestration",
+    "pass": null,
+    "model": "",
+    "turns": 0,
+    "meanContext": 0,
+    "peakContext": 0,
+    "input": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "output": 0,
+    "dollars": 0,
+    "changedLines": null,
+    "dollarsPerThousandLines": null
+   },
+   {
+    "name": "Design pass for PR 258",
+    "role": "design",
+    "pass": null,
+    "model": "claude-opus-5-5",
+    "turns": 49,
+    "meanContext": 167161,
+    "peakContext": 302756,
+    "input": 98,
+    "cacheRead": 7901187,
+    "cacheWrite": 289602,
+    "output": 107934,
+    "dollars": 25.378338,
+    "changedLines": null,
+    "dollarsPerThousandLines": null
+   },
+   {
+    "name": "Reading pass a: services and pacing",
+    "role": "reading",
+    "pass": "a",
+    "model": "claude-opus-5-5",
+    "turns": 34,
+    "meanContext": 150586,
+    "peakContext": 249653,
+    "input": 68,
+    "cacheRead": 4870216,
+    "cacheWrite": 249651,
+    "output": 115218,
+    "dollars": 20.62865025,
+    "changedLines": 1169,
+    "dollarsPerThousandLines": 17.64640739948674,
+    "groupChangedLines": 2578
+   },
+   {
+    "name": "Reading pass b: engine and doi",
+    "role": "reading",
+    "pass": "b",
+    "model": "claude-opus-5-5",
+    "turns": 41,
+    "meanContext": 223291,
+    "peakContext": 373467,
+    "input": 82,
+    "cacheRead": 8781402,
+    "cacheWrite": 373465,
+    "output": 161672,
+    "dollars": 32.30120175,
+    "changedLines": 2251,
+    "dollarsPerThousandLines": 14.349712016881385,
+    "groupChangedLines": 4218
+   },
+   {
+    "name": "Reading pass c: contact, profile and proof",
+    "role": "reading",
+    "pass": "c",
+    "model": "claude-opus-5-5",
+    "turns": 30,
+    "meanContext": 176059,
+    "peakContext": 266766,
+    "input": 60,
+    "cacheRead": 5014947,
+    "cacheWrite": 266764,
+    "output": 101993,
+    "dollars": 20.1746205,
+    "changedLines": 1074,
+    "dollarsPerThousandLines": 18.78456284916201,
+    "groupChangedLines": 12207
+   },
+   {
+    "name": "Tests pass a: services and pacing",
+    "role": "tests",
+    "pass": "a",
+    "model": "claude-sonnet-5-5",
+    "turns": 20,
+    "meanContext": 105861,
+    "peakContext": 137298,
+    "input": 40,
+    "cacheRead": 1979891,
+    "cacheWrite": 137296,
+    "output": 27354,
+    "dollars": 1.5192573,
+    "changedLines": 1169,
+    "dollarsPerThousandLines": 1.2996213002566295,
+    "groupChangedLines": 2578
+   },
+   {
+    "name": "Tests pass b: engine and doi",
+    "role": "tests",
+    "pass": "b",
+    "model": "claude-sonnet-5-5",
+    "turns": 21,
+    "meanContext": 132795,
+    "peakContext": 180024,
+    "input": 42,
+    "cacheRead": 2608640,
+    "cacheWrite": 180022,
+    "output": 34002,
+    "dollars": 1.9678305,
+    "changedLines": 2251,
+    "dollarsPerThousandLines": 0.8742027987561084,
+    "groupChangedLines": 4218
+   },
+   {
+    "name": "Tests pass c: contact, profile, proof and records",
+    "role": "tests",
+    "pass": "c",
+    "model": "claude-sonnet-5-5",
+    "turns": 31,
+    "meanContext": 194809,
+    "peakContext": 293421,
+    "input": 62,
+    "cacheRead": 5745595,
+    "cacheWrite": 293419,
+    "output": 81063,
+    "dollars": 4.04013075,
+    "changedLines": 1074,
+    "dollarsPerThousandLines": 3.7617604748603353,
+    "groupChangedLines": 12207
+   }
+  ],
+  "roles": {
+   "orchestration": {
+    "agents": 1,
+    "meanTurns": 0.0,
+    "turns": 0,
+    "meanContext": 0,
+    "peakContext": 0,
+    "input": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "output": 0,
+    "dollars": 0,
+    "changedLines": null,
+    "dollarsPerThousandLines": null
+   },
+   "design": {
+    "agents": 1,
+    "meanTurns": 49.0,
+    "turns": 49,
+    "meanContext": 167161,
+    "peakContext": 302756,
+    "input": 98,
+    "cacheRead": 7901187,
+    "cacheWrite": 289602,
+    "output": 107934,
+    "dollars": 25.378338,
+    "changedLines": null,
+    "dollarsPerThousandLines": null
+   },
+   "reading": {
+    "agents": 3,
+    "meanTurns": 35.0,
+    "turns": 105,
+    "meanContext": 186254,
+    "peakContext": 373467,
+    "input": 210,
+    "cacheRead": 18666565,
+    "cacheWrite": 889880,
+    "output": 378883,
+    "dollars": 73.1044725,
+    "changedLines": 4494,
+    "dollarsPerThousandLines": 16.267127837116156
+   },
+   "tests": {
+    "agents": 3,
+    "meanTurns": 24.0,
+    "turns": 72,
+    "meanContext": 152014,
+    "peakContext": 293421,
+    "input": 144,
+    "cacheRead": 10334126,
+    "cacheWrite": 610737,
+    "output": 142419,
+    "dollars": 7.52721855,
+    "changedLines": 4494,
+    "dollarsPerThousandLines": 1.67494849799733
+   }
+  },
+  "total": {
+   "agents": 8,
+   "meanTurns": 28.25,
+   "turns": 226,
+   "meanContext": 171206,
+   "peakContext": 373467,
+   "input": 452,
+   "cacheRead": 36901878,
+   "cacheWrite": 1790219,
+   "output": 629236,
+   "dollars": 106.01002905,
+   "changedLines": 19003,
+   "dollarsPerThousandLines": 5.578594382465926
+  }
+ },
+ "control": {
+  "agents": [
+   {
+    "name": "main session",
+    "role": "orchestration",
+    "pass": null,
+    "model": "",
+    "turns": 0,
+    "meanContext": 0,
+    "peakContext": 0,
+    "input": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "output": 0,
+    "dollars": 0,
+    "changedLines": null,
+    "dollarsPerThousandLines": null
+   },
+   {
+    "name": "Tests pass a: services and pacing (control)",
+    "role": "tests",
+    "pass": "a",
+    "model": "claude-opus-5-5",
+    "turns": 19,
+    "meanContext": 114183,
+    "peakContext": 155768,
+    "input": 38,
+    "cacheRead": 2025846,
+    "cacheWrite": 143600,
+    "output": 42834,
+    "dollars": 8.944389,
+    "changedLines": 1169,
+    "dollarsPerThousandLines": 7.651316509837467
+   },
+   {
+    "name": "Tests pass b: engine and doi (control)",
+    "role": "tests",
+    "pass": "b",
+    "model": "claude-opus-5-5",
+    "turns": 26,
+    "meanContext": 153450,
+    "peakContext": 212360,
+    "input": 52,
+    "cacheRead": 3789341,
+    "cacheWrite": 200317,
+    "output": 53015,
+    "dollars": 13.416860250000001,
+    "changedLines": 2251,
+    "dollarsPerThousandLines": 5.96039993336295
+   }
+  ],
+  "roles": {
+   "orchestration": {
+    "agents": 1,
+    "meanTurns": 0.0,
+    "turns": 0,
+    "meanContext": 0,
+    "peakContext": 0,
+    "input": 0,
+    "cacheRead": 0,
+    "cacheWrite": 0,
+    "output": 0,
+    "dollars": 0,
+    "changedLines": null,
+    "dollarsPerThousandLines": null
+   },
+   "tests": {
+    "agents": 2,
+    "meanTurns": 22.5,
+    "turns": 45,
+    "meanContext": 136871,
+    "peakContext": 212360,
+    "input": 90,
+    "cacheRead": 5815187,
+    "cacheWrite": 343917,
+    "output": 95849,
+    "dollars": 22.36124925,
+    "changedLines": 3420,
+    "dollarsPerThousandLines": 6.538376973684211
+   }
+  },
+  "total": {
+   "agents": 3,
+   "meanTurns": 15.0,
+   "turns": 45,
+   "meanContext": 136871,
+   "peakContext": 212360,
+   "input": 90,
+   "cacheRead": 5815187,
+   "cacheWrite": 343917,
+   "output": 95849,
+   "dollars": 22.36124925,
+   "changedLines": 19003,
+   "dollarsPerThousandLines": 1.1767220570436248
+  }
+ },
+ "controlRefused": {
+  "note": "The first run of control pass a could not write its files: the permission check refused every Write. It was re-run with --permission-mode acceptEdits; this run is left out of the comparison.",
+  "dollars": 7.9935825,
+  "turns": 12
+ },
+ "designResumed": "The design pass's Write was refused the same way; its session was resumed once to write design.json, and its transcript holds both runs.",
+ "cliReportedDollars": {
+  "reading-a": 5.275883200000002,
+  "reading-b": 7.977768400000001,
+  "reading-c": 5.177201400000001,
+  "tests-a": 1.0207931000000001,
+  "tests-b": 1.321056,
+  "tests-c": 2.5589894999999996,
+  "control-tests-a": 2.4108011999999994,
+  "control-tests-b": 3.4209122000000005,
+  "control-tests-a-failed": 2.387876,
+  "design": 4.7040462,
+  "design, resumed": 6.0561254
+ },
+ "cliReportedNote": "What Claude Code reported for each session, at its own prices for the models used. The resumed design session's figure may include its first run."
+}
