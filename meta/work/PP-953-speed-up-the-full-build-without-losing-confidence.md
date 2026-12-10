@@ -12,7 +12,7 @@ blocks: ["work-item:PP-961"]
 relates_to: ["work-item:PP-961"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "performance", "ci"]
-last_updated: "2026-11-18T13:28:54+00:00"
+last_updated: "2026-12-10T19:12:35+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-953"
@@ -90,8 +90,9 @@ Decomposition:
 
 - [ ] Every child work item is done or explicitly abandoned.
 - [ ] Given 0368's warm no-op `measure:build` baseline, recorded before
-      the first of 0362–0367 merges, when all children are done, then a
-      warm no-op `measure:build --runs 3` record that is comparable with
+      the first of 0362–0367 merges, once every child's build change has
+      landed, then a warm no-op `measure:build --runs 3` record that is
+      comparable with
       the baseline under 0368's Requirement 7 has a median wall-clock
       under 200 s.
 - [ ] Given the main workflow's job timings, when all children are done,
@@ -136,7 +137,9 @@ The 200 s criterion compares against 0368's warm no-op baseline,
 (median 315.1 s over three runs at `007b2dd6`, `devtools` host
 settings). The closing comparison runs
 `mise run measure:compare-builds -- <baseline> <final>`, whose first line
-must report no differing condition.
+must report no differing condition. The final record is 0370's `devtools`
+condition record, and 0370 adds the comparison to these notes under
+"Closing comparison".
 
 ## Drafting Notes
 
