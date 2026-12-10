@@ -1411,28 +1411,28 @@ times and the six targeted timings to the work item's Drafting Notes.
 
 #### Automated Verification:
 
-- [ ] The pin fails before the `Cargo.toml` change and passes after it:
+- [x] The pin fails before the `Cargo.toml` change and passes after it:
       `mise run test:unit:tasks --filter backtrace_lines`
-- [ ] `mise run test:unit:tasks --filter "cargo_profiles or VendorShimMarkerDigest"`
+- [x] `mise run test:unit:tasks --filter "cargo_profiles or VendorShimMarkerDigest"`
       passes. `TestVendorShimMarkerDigest.test_matches_committed_marker` is
       among the selected tests (check with
       `uv run pytest tests/unit/tasks -k VendorShimMarkerDigest --collect-only -q`),
       so the vendored-shim drift marker is unchanged.
-- [ ] `mise run test:unit:cli --filter "test(development_build)"` passes.
+- [x] `mise run test:unit:cli --filter "test(development_build)"` passes.
       PP-959's gate still sees debug assertions.
-- [ ] `mise run` exits 0 with the decided setting in place.
+- [x] `mise run` exits 0 with the decided setting in place.
 
 #### Manual Verification:
 
-- [ ] The decision rule was in the Drafting Notes before the base timing
+- [x] The decision rule was in the Drafting Notes before the base timing
       record was taken.
-- [ ] The three `--runs 3` records are committed under `meta/measurements/`,
+- [x] The three `--runs 3` records are committed under `meta/measurements/`,
       from the same host and base, taken back to back.
 - [ ] The "without" and "with" records' runs agree on unit totals, or
       differ only by the known shim race (see Implementation Approach).
       Retake one of them only for a wider difference. The base timing record
       is exempt.
-- [ ] The adopt-or-revert decision follows the rule, and is recorded in the
+- [x] The adopt-or-revert decision follows the rule, and is recorded in the
       work item.
 
 ---

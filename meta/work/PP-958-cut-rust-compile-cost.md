@@ -12,7 +12,7 @@ parent: "work-item:PP-953"
 relates_to: ["work-item:PP-954", "work-item:PP-959", "work-item:PP-960"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "performance", "rust"]
-last_updated: "2026-12-10T16:10:09+00:00"
+last_updated: "2026-12-10T17:27:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-958"
@@ -340,6 +340,45 @@ taken):
   - the "with" `measure:build --runs 3` cold record's median wall-clock is
     no more than 2% above the "without" record's slowest run.
 - Any other result reverts the setting. Both records are kept either way.
+
+**Debug-info trial outcome: adopted.** All three records were taken back to
+back on 2026-12-10, in this workspace, on base `zqmsykks` (`9a0a13a2`),
+main `31a46005` (1.24.0-pre.121), with IntelliJ closed:
+- base timing record:
+  `build_2026-12-10T161100Z_engywook_cold_devtools.json`, at `9a0a13a2`.
+  None of its three runs lost the launcher race: `build:cli:dev` compiled
+  36, 36 and 371 units.
+- "without" record:
+  `build_2026-12-10T163440Z_engywook_cold_devtools.json`, at the tip of the
+  structural changes;
+- "with" record:
+  `build_2026-12-10T170318Z_engywook_cold_devtools.json`, at the setting's
+  commit.
+
+Targeted cold builds of the dev build, user + system CPU seconds (wall):
+
+| Order | Without | With |
+|---|---|---|
+| 1 | 229.49 (21.76) | 202.16 (19.09) |
+| 2 | 213.10 (20.71) | 203.54 (19.96) |
+| 3 | 213.14 (20.50) | 203.91 (19.14) |
+
+- Every build with the setting used fewer CPU seconds than every build
+  without it: the slowest with, 203.91, against the fastest without,
+  213.10.
+- Full runs: "without" 448.1, 449.8 and 478.5 s; "with" 473.3, 449.3 and
+  431.9 s. The with median, 449.3 s, is under the ceiling of 2% above the
+  without slowest, 488.0 s. `compare-builds` calls the change "within
+  noise".
+- The with record's first run also rebuilt `pup:check`'s own
+  `cli/.pup` target (127 compiled, 354 checked), which cold mode does not
+  delete, after the `Cargo.toml` change. That run counted against the
+  setting.
+- `cli/target/debug`: 9.2G without, 8.6G with.
+- Launcher: 78,653,328 bytes without, 74,236,352 with. PP-954's speed
+  ratios were measured against 76 MB.
+- Launcher incremental rebuild, the `accelerator` bin unit after touching
+  `cli/launcher/src/main.rs`: 0.54 s without, 0.49 s with.
 
 ## References
 
