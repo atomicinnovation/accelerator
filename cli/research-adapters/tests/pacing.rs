@@ -357,6 +357,38 @@ fn a_finish_the_pacing_lock_withholds_past_the_deadline_is_left_unrecorded() {
 }
 
 #[test]
+fn a_deferral_the_pacing_lock_withholds_past_the_deadline_is_reported_unshared()
+{
+    let harness = Harness::new();
+    let held = RefCell::new(None);
+
+    harness
+        .paced(
+            &mut || {
+                *held.borrow_mut() = Some(harness.hold_pacing_lock());
+                Attempted {
+                    defer_until: Some(harness.clock.wall_now() + secs(20)),
+                }
+            },
+            &harness.deadline(secs(31)),
+        )
+        .expect("the request was sent");
+
+    drop(held);
+    assert_eq!(
+        harness.scratch.stored_pacing()["not_before_ms"],
+        serde_json::Value::Null
+    );
+    let reported = harness.diagnostics.lines();
+    assert!(
+        reported
+            .iter()
+            .any(|line| line.contains("its Retry-After is not shared")),
+        "{reported:?}"
+    );
+}
+
+#[test]
 fn a_lock_that_cannot_open_still_serves_a_spaced_turn_and_reports_it() {
     let harness = Harness::new();
     let lock = harness.state(StateFile::ServingLock);

@@ -305,14 +305,18 @@ impl PacedCall<'_> {
 
     /// A finish that cannot take the lock before the deadline is left
     /// unrecorded, which spaces the next call from this send as one that
-    /// never finished.
+    /// never finished, and its deferral reaches no other caller.
     fn finished(&self, defer_until: Option<SystemTime>) {
         let Ok(_held) = self.locked(&|| {
             self.deadline.remaining(self.gate.clock.now()) > PACING_LOCK_RETRY
         }) else {
+            let lost = if defer_until.is_some() {
+                "finish is not recorded and its Retry-After is not shared"
+            } else {
+                "finish is not recorded"
+            };
             self.gate.report(&format!(
-                "{} stayed held past the deadline; this request's finish is \
-                 not recorded",
+                "{} stayed held past the deadline; this request's {lost}",
                 self.gate.scratch.path(PACING_LOCK).display()
             ));
             return;
