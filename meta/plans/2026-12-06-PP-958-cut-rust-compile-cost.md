@@ -1795,3 +1795,157 @@ purpose:
 - Release-guard's use of the model: `tests/integration/release_guard/test_release_guard.py:21-26`
 - Noise verdict: `tasks/shared/build_measurement/comparison.py:152-157`
 - Per-task lock waits: `tasks/shared/build_measurement/timeline.py:307-318,367`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+Entries D1–D9 were logged after Phases 1–6 had landed, since the plan was
+implemented before it carried a log; each names the code as it stands at
+that point.
+
+### D1: Build the debug cli binaries tasks run in one cargo build, behind one leaf
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - keep one leaf and one cargo invocation per binary
+  - give each build its own target directory, ending the lock waits
+- **Why**: the per-binary leaves queued on `cli/target/debug/.cargo-lock`
+  during a cold run; separate target directories would compile the shared
+  graph again.
+- **Cost**: every lane behind the leaf waits for all seven binaries, so a
+  lane that needs one, such as `test:integration:evals`, starts later.
+- **Enforced at**:
+  - `tasks/shared/dev_builds.py` — `DEV_BUILD: tuple[DevBinary, ...] = (`
+  - `tasks/build.py` — `context.run(cargo_build_command(DEV_BUILD))`
+  - `mise.toml` — `run = "invoke build.cli-dev"`
+- **Pinned by**:
+  - `tests/unit/tasks/test_dev_builds.py::test_the_dev_build_is_one_cargo_build_with_its_loopback_seams`
+  - `tests/unit/tasks/test_mise.py::test_the_dev_build_is_the_only_cli_dev_leaf`
+
+### D2: Select the dev build from the whole sub-binary model, leaving out binaries no task runs
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - build every dispatched sub-binary, collaboration, design, linear, jira
+    and shortcut included
+  - replace the model with the dev build's own list
+- **Why**: the five left out have no dependants and would add about 41
+  units; release-guard and the eval toolchain read `SUBBINARIES` as the
+  model of every sub-binary, so it stays whole.
+- **Cost**: stale debug copies of the five can linger in existing target
+  directories, and a suite that reads `cli/target/debug` directly rather
+  than claiming is not guarded against them.
+- **Enforced at**: `tasks/shared/dev_builds.py` — `_DEV_BUILT = ("vcs", "work", "corpus", "research", "migrate")`
+- **Pinned by**: `tests/unit/tasks/test_dev_builds.py::test_the_dev_build_holds_every_binary_a_task_runs`
+
+### D3: Run the dev build's exact command for the in-pytest launcher build
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep `build_launcher()`'s launcher-only selection
+- **Why**: the narrower selection needs 11 build-script units the merged
+  build resolves differently, so the two would relink the launcher over
+  each other; with one command the in-pytest build is a freshness check.
+- **Cost**: a bare `uv run pytest` of a launcher suite compiles all seven
+  binaries, about 500 units, where it compiled 471.
+- **Enforced at**: `tests/support/artefacts.py` — `return _cargo_build(cargo_build_arguments(DEV_BUILD), LAUNCHER.name)`
+- **Pinned by**: `tests/unit/tasks/test_artefacts.py::test_the_in_pytest_launcher_build_is_the_mise_dev_build`
+
+### D4: Keep the in-pytest shim build to the shim's package alone
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: run the dev build's command for the shim too
+- **Why**: the shim's two units already sit inside the merged build, and
+  the full command would make bare `test:unit:tasks` runs and CI's unit
+  job compile about 500 units for a 2-unit binary.
+- **Cost**: the subset holds only while no member enables a feature on
+  `minisign-verify`; and the tasks suites, which have no build edge, can
+  still win a 2-unit race for the lock that `measure:build` cannot see.
+- **Enforced at**: `tests/support/artefacts.py` — `return _cargo_build(cargo_package_build_arguments(SHIM), SHIM.name)`
+- **Pinned by**:
+  - `tests/unit/tasks/test_artefacts.py::test_the_in_pytest_shim_build_builds_the_shim_alone`
+  - `tests/unit/tasks/test_dev_builds.py::test_the_shim_built_alone_needs_no_unit_beyond_the_dev_build`
+
+### D5: Give every lane and eval that runs a debug cli binary an edge to the dev build, keeping in-fixture builds in entrypoint and skill-invocation
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - leave entrypoint and skill-invocation building in-fixture with no
+    edge
+  - have entrypoint and skill-invocation claim the binaries instead of
+    building them
+- **Why**: without the edge those lanes raced the leaf for the lock, so a
+  record's unit total depended on who won; keeping their builds lets them
+  run standalone, and lets entrypoint test `build_shim()` itself.
+- **Cost**: their in-fixture builds still take the lock briefly for a
+  freshness check.
+- **Enforced at**:
+  - `mise.toml` — `[tasks."test:integration:entrypoint"]`
+  - `mise.toml` — `[tasks."test:integration:skill-invocation"]`
+- **Pinned by**: `tests/unit/tasks/test_mise.py::test_a_task_running_dev_binaries_depends_on_the_dev_build`
+
+### D6: Refuse a claim of any binary the dev build does not make
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: claim whatever sits at `cli/target/debug/<binary>`
+- **Why**: a stale copy left by a removed leaf would otherwise be claimed
+  silently on a developer's machine.
+- **Cost**: a lane that needs a new binary fails until its token joins
+  `_DEV_BUILT`.
+- **Enforced at**: `tests/support/artefacts.py` — `if binary not in DEV_BUILD_NAMES:`
+- **Pinned by**:
+  - `tests/unit/tasks/test_artefacts.py::test_a_claim_of_a_binary_the_dev_build_does_not_make_fails`
+  - `tests/unit/tasks/test_eval_toolchain.py::test_every_toolchain_binary_is_one_the_dev_build_makes`
+
+### D7: Let the hooks lane claim the mise-built shim and refuse any build
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep the hooks lane's in-fixture `build_shim()`, a
+  freshness check behind its edge
+- **Why**: a freshness check still queues on the target lock behind
+  whatever else compiles, 58.8 s on CI in PP-954's measurement.
+- **Cost**: the hooks lane no longer runs standalone under a bare
+  `uv run pytest` on a tree where `build:cli:dev` has not run.
+- **Enforced at**:
+  - `tests/integration/hooks/conftest.py` — `return artefacts.claim_task_built("accelerator-verify")`
+  - `tests/integration/hooks/conftest.py` — `patch.setattr(artefacts, "_cargo_build", refuse)`
+- **Pinned by**: `tests/integration/hooks/test_vcs_detect_hook.py::test_launcher_dispatch_smoke_on_a_plain_non_repo_dir`
+
+### D8: Lint the visualiser under its default features alone
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep the visualiser's own `--all-features` clippy pass
+- **Why**: `lint:cli:check`'s workspace `--all-features` pass already
+  lints the `dev-frontend` arms, so the second pass cost about 31 check
+  units and a cold compile in CI's `check-server` job for nothing.
+- **Cost**: `server:check` run alone no longer reports a finding in a
+  `dev-frontend` arm; only `cli:check` does.
+- **Enforced at**: `tasks/lint/server.py` — `f"cargo clippy --manifest-path {CARGO_TOML} --all-targets "`
+- **Pinned by**:
+  - `tests/unit/tasks/test_lint.py::TestServerClippyTask::test_lints_the_default_feature_configuration_alone`
+  - `tests/unit/tasks/test_lint.py::TestWorkspaceClippyTask::test_lints_the_visualisers_dev_frontend_arms`
+
+### D9: Adopt line-tables-only debug info for dependencies
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: revert to full dependency debug info, as the plan's
+  rule required for any other result
+- **Why**: the trial met the plan's rule: every targeted cold build with
+  the setting used fewer CPU seconds than every one without (203.91 at
+  most, against 213.10 at least), and the with record's median wall-clock,
+  449.3 s, stayed under the 488.0 s ceiling.
+- **Cost**: a debugger can no longer inspect locals and arguments inside
+  non-generic dependency code; backtraces keep file and line.
+- **Enforced at**: `cli/Cargo.toml` — `[profile.dev.package."*"]`
+- **Pinned by**: `tests/unit/tasks/test_cargo_profiles.py::test_dependency_debug_info_keeps_only_backtrace_lines`
