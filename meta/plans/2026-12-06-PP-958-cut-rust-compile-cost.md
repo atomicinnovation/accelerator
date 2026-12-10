@@ -5,7 +5,7 @@ title: "Cut Rust Compile Cost Implementation Plan"
 date: "2026-12-06T10:25:40+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "in-progress"
+status: "done"
 work_item_id: "work-item:PP-958"
 parent: "work-item:PP-958"
 derived_from: ["codebase-research:2026-12-06-PP-958-cut-rust-compile-cost"]
