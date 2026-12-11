@@ -10,7 +10,7 @@ kind: "bug"
 priority: "high"
 relates_to: ["work-item:PP-726", "work-item:PP-792"]
 tags: ["design", "playwright", "inventory-design"]
-last_updated: "2026-09-10T17:32:25+00:00"
+last_updated: "2026-12-11T00:29:55+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-875"
@@ -41,11 +41,14 @@ capture screens. The screenshot path-guard
 returns `screenshot-output-root-unset` when it is missing or empty. `SKILL.md`
 sets it nowhere.
 
-The daemon captures its environment at spawn — the spawn in
-`cli/design-adapters/src/process.rs` does not `env_clear`, so it would inherit
-the variable if the spawning process had it, but nothing sets it — so a
-browser-analyser exporting the variable in its own shell cannot reach the
-already-running daemon. Observed on build `design-1.24.0-pre.63` during the
+The daemon fixes its environment at spawn. The spawn in
+`cli/design-adapters/src/process.rs` calls `env_clear` and re-adds only an
+allowlist (`PATH`, `HOME`, `TMPDIR`) and the runtime variables
+`runtime_environment` in `cli/design-cli/src/executor.rs` names (state
+directory, `NODE_PATH`, namespace root, browser executable). The output root
+is on neither list, so the daemon never sees it: not when a browser-analyser
+exports it in its own shell, and not when the operator sets it on the process
+that spawns the daemon. Observed on build `design-1.24.0-pre.63` during the
 `claude-design-prototype` crawl: all four analysers were refused every
 screenshot. A prior `current-app` inventory hit the same wall (its Crawl Notes
 at `meta/research/design-inventories/2026-05-21-004250-current-app/inventory.md`).
@@ -58,12 +61,14 @@ at `meta/research/design-inventories/2026-05-21-004250-current-app/inventory.md`
 - Expected: screenshots are written under the in-progress inventory's
   `screenshots/` directory.
 - Actual: no screenshots are produced; the inventory is written with an empty
-  `screenshots/` directory, silently, unless the operator stops the daemon and
-  restarts it with the variable set.
-- The skill must export `ACCELERATOR_INVENTORY_OUTPUT_ROOT`, pointing at the
-  tmp inventory's `screenshots/` directory, before the first `executor` call
-  that spawns the daemon (Step 5), so the daemon — and every session reusing it
-  — inherits it.
+  `screenshots/` directory, silently. Since the daemon spawn began clearing
+  its environment, an operator cannot recover by restarting the daemon with
+  the variable set.
+- `ACCELERATOR_INVENTORY_OUTPUT_ROOT`, pointing at the tmp inventory, must
+  reach the daemon's environment when the first `executor` call spawns it
+  (Step 5), so the daemon — and every session reusing it — has it. Exporting
+  it from the skill is not enough on its own: the launcher must carry it
+  through the daemon spawn's environment.
 
 ## Acceptance Criteria
 
@@ -83,6 +88,12 @@ at `meta/research/design-inventories/2026-05-21-004250-current-app/inventory.md`
 - Where should the variable be set — inside `SKILL.md` before Step 5, or by the
   `executor` wrapper itself given a resolved inventory tmp path? The former
   matches the existing plan; the latter would also cover direct executor use.
+  Either way the launcher must now pass it through the daemon spawn, by the
+  allowlist or as a runtime variable.
+- Should the root be the tmp inventory directory or its `screenshots/`
+  directory? The browser-analyser saves to `screenshots/<id>.png` relative to
+  the root, so a root of `.tmp/screenshots`, as the criteria below state,
+  would write to `.tmp/screenshots/screenshots/`.
 
 ## Dependencies
 
@@ -92,8 +103,9 @@ at `meta/research/design-inventories/2026-05-21-004250-current-app/inventory.md`
 ## Technical Notes
 
 - Path-guard: `skills/design/inventory-design/scripts/playwright/lib/path-guard.js`.
-- Daemon spawn inherits parent env (no `env_clear`):
-  `cli/design-adapters/src/process.rs`.
+- Daemon spawn clears its environment and re-adds an allowlist plus runtime
+  variables: `DAEMON_ENV_ALLOWLIST` in `cli/design-adapters/src/process.rs`,
+  `runtime_environment` in `cli/design-cli/src/executor.rs`.
 - Prior plan specifying this plumbing:
   `meta/plans/2026-05-06-design-skill-localhost-and-mcp-issues.md` (Phase 4 §3 —
   `SKILL.md` exports the env var before each browser-agent Task call); the review
@@ -103,7 +115,10 @@ at `meta/research/design-inventories/2026-05-21-004250-current-app/inventory.md`
 - Recovery used during the crawl that surfaced this: stop the daemon, restart it
   with the variable set inline
   (`ACCELERATOR_INVENTORY_OUTPUT_ROOT=<tmp>/screenshots accelerator design
-  executor ping`), then capture serially.
+  executor ping`), then capture serially. This no longer works: the spawn
+  drops the variable. On 2026-12-11 the screenshots were taken by a standalone
+  script driving the same vendored `playwright-core` and
+  `chrome-headless-shell` outside the daemon.
 
 ## Drafting Notes
 
@@ -114,6 +129,14 @@ at `meta/research/design-inventories/2026-05-21-004250-current-app/inventory.md`
 - Framed the fix as "SKILL.md sets the variable before daemon spawn" per the
   existing 2026-05-06 plan rather than moving the guard, since the guard's
   fail-closed behaviour is a deliberate security feature to keep.
+- On 2026-12-11, crawling the PP-999 export, every screenshot was refused
+  again, and setting the variable on the spawning process no longer helped:
+  the daemon spawn now calls `env_clear` with an allowlist, added by the
+  auth-header work of plan 0209. Context, the requirements, Technical Notes
+  and Open Questions were corrected, and the question of whether the root is
+  the tmp inventory or its `screenshots/` directory was raised. The inventory
+  that surfaced it is
+  `meta/research/design-inventories/2026-12-10-225206-claude-design-prototype/`.
 
 ## References
 
