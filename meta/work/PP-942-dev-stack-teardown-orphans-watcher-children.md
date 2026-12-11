@@ -9,12 +9,13 @@ status: "draft"
 kind: "bug"
 priority: "low"
 parent: "work-item:PP-953"
+blocks: ["work-item:PP-962"]
 derived_from: ["plan:2026-11-15-PP-956-parallelise-the-serial-test-suites"]
 relates_to: ["work-item:PP-956", "work-item:PP-123"]
 external_id: "PP-942"
 aliases: ["0371"]
 tags: ["build-system", "dev-task", "circus", "teardown"]
-last_updated: "2026-11-15T23:06:54+00:00"
+last_updated: "2026-12-10T20:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -115,7 +116,8 @@ watcher.
 ## Dependencies
 
 - Blocked by: none
-- Blocks: none
+- Blocks: 0370 (PP-962), whose condition records must measure the build
+  after this change.
 
 ## Assumptions
 

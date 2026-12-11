@@ -12,10 +12,11 @@ kind: "task"
 priority: "medium"
 parent: "work-item:PP-953"
 blocked_by: ["work-item:PP-959"]
+blocks: ["work-item:PP-962"]
 relates_to: ["work-item:PP-958"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "frontend", "reliability"]
-last_updated: "2026-11-29T23:49:13+00:00"
+last_updated: "2026-12-10T20:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -103,6 +104,8 @@ binary.
 
 - Blocked by: PP-959, which adds the `build` block, the manifest and the
   freshness setup this item builds on.
+- Blocks: 0370 (PP-962), whose condition records must measure the build
+  after this change.
 - Related: PP-958, which changes the clippy feature passes that take part
   in the race.
 

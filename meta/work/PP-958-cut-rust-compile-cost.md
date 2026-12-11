@@ -9,10 +9,11 @@ status: "done"
 kind: "task"
 priority: "medium"
 parent: "work-item:PP-953"
+blocks: ["work-item:PP-962"]
 relates_to: ["work-item:PP-954", "work-item:PP-959", "work-item:PP-960"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "performance", "rust"]
-last_updated: "2026-12-10T18:18:14+00:00"
+last_updated: "2026-12-10T20:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-958"
@@ -192,7 +193,8 @@ dependencies could shorten links and hashing, but that has not been measured.
   records, retake the before record on the new base.
 - PP-959 has landed, so this item re-checks its no-recompile criteria; see
   Acceptance Criteria.
-- Blocks: none
+- Blocks: 0370 (PP-962), whose condition records must measure the build
+  after this change.
 
 ## Assumptions
 
