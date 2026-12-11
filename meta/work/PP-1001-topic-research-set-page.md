@@ -22,7 +22,7 @@ relates_to: ["work-item:PP-923", "work-item:PP-997"]
 # PP-1001: Topic-Research Set Page
 
 **Kind**: Story
-**Status**: Draft
+**Status**: Ready
 **Priority**: High
 **Author**: Toby Clemson
 
