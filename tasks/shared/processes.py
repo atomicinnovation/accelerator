@@ -192,11 +192,13 @@ def reap_session(
     Descendants are snapshotted before any signal, since a dead leader has no
     children to list; they and later arrivals are escalated individually to
     reach those that left the group with ``setsid``. The closing SIGKILL to
-    the group reaches members reparented after the leader died. A leader that
+    the group reaches members, including those reparented after the leader
+    died, that are still alive when the grace period ends. A leader that
     does not lead its own group, or leads the caller's, is reaped as a tree so
-    the caller never signals itself. A group outliving its leader is still
-    signalled by the leader's pid, which cannot be reused while the group
-    exists.
+    the caller never signals itself. A caller passing a dead leader must
+    already know the live group is its own: it owns the unreaped child, or
+    the members carry something that proves it. A group ID alone cannot,
+    because the group may have emptied and the ID been reused.
     """
     group = procs.group_of(leader)
     if group is None and procs.group_alive(leader):
@@ -210,16 +212,23 @@ def reap_session(
         return [pid for pid, _ in procs.children(leader)]
 
     snapshot = descendants()
+    deadline = clock.now() + grace
     procs.signal_group(leader, signal.SIGTERM)
     escalate([leader, *snapshot], procs, clock, grace, relist=descendants)
-    procs.signal_group(leader, signal.SIGKILL)
+    _kill_group_if_it_outlives(leader, procs, clock, deadline=deadline)
 
 
 def _reap_leaderless_group(
     pgid: int, procs: ProcessGroupOps, clock: Clock, grace: float
 ) -> None:
-    procs.signal_group(pgid, signal.SIGTERM)
     deadline = clock.now() + grace
+    procs.signal_group(pgid, signal.SIGTERM)
+    _kill_group_if_it_outlives(pgid, procs, clock, deadline=deadline)
+
+
+def _kill_group_if_it_outlives(
+    pgid: int, procs: ProcessGroupOps, clock: Clock, *, deadline: float
+) -> None:
     while (remaining := deadline - clock.now()) > 0:
         if not procs.group_alive(pgid):
             return

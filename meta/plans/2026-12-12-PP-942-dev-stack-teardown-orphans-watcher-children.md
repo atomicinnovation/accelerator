@@ -2105,3 +2105,38 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tasks/shared/processes.py` —
   `def _member_pids(pgid: int) -> list[int]:`
 - **Pinned by**: `tests/unit/tasks/shared/test_processes.py::TestPsutilProcessGroups::test_a_process_whose_group_cannot_be_read_is_skipped`
+
+### D3: `reap_session` waits for the group, then SIGKILLs it only if it is still alive
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - keep the unconditional closing group SIGKILL
+  - check `group_alive` once, straight after `escalate`
+- **Why**: `escalate` waits only for the leader and its listed
+  descendants. A reparented member gets the group SIGTERM but nothing waits
+  for it, so a check made at once would SIGKILL it while it is still
+  exiting.
+- **Cost**: a member outside the descendant snapshot that ignores SIGTERM
+  is now SIGKILLed when the grace ends, not at once.
+- **Enforced at**: `tasks/shared/processes.py` —
+  `_kill_group_if_it_outlives(leader, procs, clock, deadline=deadline)`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_processes.py::TestReapSession::test_a_group_whose_members_all_obey_sigterm_is_not_killed`
+  - `tests/unit/tasks/shared/test_processes.py::TestReapSession::test_a_member_exiting_during_the_grace_is_not_killed`
+  - `tests/unit/tasks/shared/test_processes.py::TestReapSession::test_a_zombie_leader_takes_the_main_path_without_a_group_kill`
+  - `tests/unit/tasks/shared/test_processes.py::TestReapSession::test_an_orphaned_group_member_is_killed_by_the_closing_group_signal`
+
+### D4: The closing group SIGKILL shares the grace of the first SIGTERM
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: give the closing wait a fresh grace of its own after
+  `escalate`
+- **Why**: the whole reap must still fit in one grace period, so callers'
+  stop budgets hold.
+- **Cost**: when `escalate` uses its whole grace, the closing step makes
+  only one final liveness check.
+- **Enforced at**: `tasks/shared/processes.py` —
+  `pgid: int, procs: ProcessGroupOps, clock: Clock, *, deadline: float`
+- **Pinned by**: `tests/unit/tasks/shared/test_processes.py::TestReapSession::test_the_closing_kill_shares_the_grace_of_the_first_sigterm`

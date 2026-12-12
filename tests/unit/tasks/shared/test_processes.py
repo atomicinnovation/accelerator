@@ -139,7 +139,7 @@ class TestReapSession:
         procs.add(101, parent=100, pgid=100, ignore_sigterm=True)
         reap_session(100, procs, FakeClock(), 5.0)
         assert procs.group_signals[0] == (100, signal.SIGTERM)
-        assert procs.group_signals[-1] == (100, signal.SIGKILL)
+        assert sorted(procs.killed) == [100, 101]
         assert not procs.group_alive(100)
 
     def test_reap_session_terminates_children_that_appear_during_the_grace(
@@ -154,12 +154,51 @@ class TestReapSession:
     def test_an_orphaned_group_member_is_killed_by_the_closing_group_signal(
         self,
     ):
-        procs = session_with_leader()
+        clock = FakeClock()
+        procs = FakeProcs(clock=clock)
+        procs.add(100, pgid=100)
         procs.add(103, pgid=100, ignore_sigterm=True)
-        reap_session(100, procs, FakeClock(), 5.0)
+        reap_session(100, procs, clock, 5.0)
         assert 103 not in procs.killed
         assert not procs.is_alive(103)
+        signals = [sent.number for sent in procs.timed_group_signals]
+        assert signals == [signal.SIGTERM, signal.SIGKILL]
+        terminate, kill = procs.timed_group_signals
+        assert kill.at - terminate.at >= 5.0
+
+    def test_a_group_whose_members_all_obey_sigterm_is_not_killed(self):
+        procs = session_with_leader()
+        procs.add(101, parent=100, pgid=100)
+        procs.add(103, pgid=100)
+        reap_session(100, procs, FakeClock(), 5.0)
+        assert procs.group_signals == [(100, signal.SIGTERM)]
+        assert not procs.group_alive(100)
+
+    def test_a_member_exiting_during_the_grace_is_not_killed(self):
+        procs = session_with_leader()
+        procs.add(103, pgid=100, ignore_sigterm=True)
+
+        def member_exits():
+            procs.procs[103].alive = False
+
+        reap_session(100, procs, SpawningClock(member_exits), 5.0)
+        assert procs.group_signals == [(100, signal.SIGTERM)]
+
+    def test_a_zombie_leader_takes_the_main_path_without_a_group_kill(self):
+        procs = FakeProcs()
+        procs.add(100, pgid=100, zombie=True)
+        procs.add(103, parent=1, pgid=100)
+        reap_session(100, procs, FakeClock(), 5.0)
+        assert procs.group_signals == [(100, signal.SIGTERM)]
+        assert not procs.is_alive(103)
+
+    def test_the_closing_kill_shares_the_grace_of_the_first_sigterm(self):
+        clock = FakeClock()
+        procs = session_with_leader(ignore_sigterm=True)
+        procs.add(103, pgid=100, ignore_sigterm=True)
+        reap_session(100, procs, clock, 5.0)
         assert procs.group_signals[-1] == (100, signal.SIGKILL)
+        assert clock.now() == pytest.approx(5.0)
 
     def test_a_descendant_outside_the_group_is_reaped_from_the_snapshot(self):
         procs = session_with_leader()
