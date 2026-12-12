@@ -13,7 +13,7 @@ priority: "high"
 parent: "work-item:PP-868"
 blocked_by: ["work-item:PP-994", "work-item:PP-999", "work-item:PP-998", "work-item:PP-1002"]
 tags: ["research", "visualiser"]
-last_updated: "2026-12-10T22:26:58+00:00"
+last_updated: "2026-12-12T21:28:04+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 blocks: ["work-item:PP-1000"]
@@ -70,9 +70,9 @@ checkbox state, and assigned profiles. A **focus area** is a question,
 together with every outline item that asks it; one asked in two rounds is
 one focus area with two outline items, shown under each round that asks
 it. Two outline items ask the same question when their questions are equal
-under the comparison that places findings, given below. A **pair** is one
-outline item with
-one of its assigned profiles. A finding answers every pair of its focus
+under the comparison that places findings, given below. A **pair** is a
+focus area with one of its assigned profiles, listed under each item that
+asks it. A finding answers every pair of its focus
 area that names its profile, in whichever round, so a round-1 `web` finding
 shows `web` as researched on a round-3 item asking the same question. A level note's **lineage** is its
 filename stem: its level, then its position under each ancestor, such as
@@ -111,8 +111,9 @@ and the author approves. Its views are listed in that task's Requirements.
   `round_count`, or when the set is reopened.
 - Show a set-level error state when `manifest.md` has unparseable
   frontmatter or a `status` outside the five, with the set's members still
-  listed. Under it the derived set response carries no status, no stale
-  mark, and no reopened mark, and the page shows none. At the set's own URL the error state overrides `primary`: the
+  listed. The topic view then carries an untrusted manifest standing, with
+  no status, no reopened mark and no staleness, and the page shows no
+  status and no stale or reopened mark. At the set's own URL the error state overrides `primary`: the
   brief is the open document, or none when there is no brief. A member URL
   loaded directly still shows that member, with the error state beside it.
 - Give every mark and state a text label, worded as in the approved export.
@@ -128,7 +129,7 @@ and the author approves. Its views are listed in that task's Requirements.
   researched (a finding answers the pair), outstanding (no finding yet), or
   skipped (not in the brief's `source_profiles`). A finding wins: a profile
   the brief omits but that has a finding is researched. A brief with no
-  `source_profiles` skips nothing.
+  `source_profiles` lists only `web`.
 - Place findings as the derived set response places them, through the
   planner's rule in `cli/research` and not a rule of the visualiser's own,
   at two levels. A finding **belongs to a focus area**
@@ -141,7 +142,16 @@ and the author approves. Its views are listed in that task's Requirements.
   profile, including one whose profile no outline item of that focus area
   assigns, and all of them when several answer one pair.
 - List a finding that belongs to no focus area in an unmatched group. When
-  `outline.md` is missing or unreadable, every finding is unmatched.
+  `outline.md` is missing, unreadable or unrecognised, every finding is
+  unmatched.
+- When the topic view marks the outline unreadable, show the
+  unreadable-outline state in place of the outline, and list every finding
+  unmatched.
+- When the topic view marks the outline unrecognised, show the
+  unrecognised-outline state in place of the outline, naming its path and
+  its reason, and list every finding unmatched.
+- When the topic view marks the brief unrecognised, note beside the brief's
+  navigation entry, naming its reason, that only `web` is in the brief.
 - Show each finding's `depth` (an unstamped `depth` reads as 1).
 - Show a finding whose frontmatter carries a field or value the page does
   not know, other than `kind`, as readable.
@@ -184,9 +194,10 @@ and the author approves. Its views are listed in that task's Requirements.
 - Render what the derived set response (PP-1002) returns, and derive
   none of it on the page: the outline's rounds and items, focus areas with
   the findings that belong to them, each pair's state, the unmatched
-  findings, the unplaced members with each one's reason, each finding's
-  level notes in lineage order, the set's status, the stale mark on the
-  synthesis and on each report, and the reopened mark. The rules stated in
+  findings, the unrecognised members with each one's reason, each
+  finding's level notes in lineage order, the manifest's standing with the
+  set's status and the reopened mark, the brief's and the outline's
+  standing, and the stale mark on the synthesis and on each report. The rules stated in
   the other sections for those items describe what that response returns;
   PP-1002 owns them, and the page shows the result.
 - Decide three things on the page, and no others: the default open
@@ -197,21 +208,26 @@ and the author approves. Its views are listed in that task's Requirements.
 - Choose the set page for a doc type by reading its presentation
   declaration, never its name.
 
-### Unplaced members
+### Unrecognised members
 
-- List a member the page cannot place in an **unplaced** group with its
-  path and the reason, one of four: unparseable frontmatter; a `kind` that is not
-  one of the six member kinds, which includes `kind: manifest` on a document
-  that is not the root; no `kind`, which includes a document with no
-  frontmatter at all; or a document whose `kind` does not belong in its
-  directory, by the layout in the set contract (a `kind: finding` under
-  `reports/`, for example).
-- Link each entry in the unplaced group to its member's URL. An unplaced
-  member can still be read: opening it shows its body, titled as the plain
-  member view titles it (its own title, or its filename when its
-  frontmatter is malformed or absent), with its reason beside it. Only
+- List a member the topic view does not recognise in an **unrecognised**
+  group with its path and its reason, one of six:
+  - `unparseable`: its frontmatter could not be parsed;
+  - `not-member-kind`: its `kind` is not one of the six member kinds,
+    which includes `kind: manifest` on a document that is not the root;
+  - `no-kind`: it has no `kind`, which includes a document with no
+    frontmatter at all;
+  - `misplaced`: its `kind` belongs in another directory (a
+    `kind: finding` under `reports/`, for example);
+  - `misnamed`: it sits in its kind's directory at a name, extension or
+    depth its kind does not accept (a `reports/cost.MD`, for example);
+  - `orphaned`: it is a level note with no recognised finding.
+- Link each entry in the unrecognised group to its member's URL. An
+  unrecognised member can still be read: opening it shows its body, titled
+  as the plain member view titles it (its own title, or its filename when
+  its frontmatter is malformed or absent), with its reason beside it. Only
   its place in the set is unknown.
-- Never fail the page for an unplaced member.
+- Never fail the page for an unrecognised member.
 
 ### Live change
 
@@ -314,17 +330,27 @@ and the author approves. Its views are listed in that task's Requirements.
       Gaps section is rendered in the report; given `coverage: answered`,
       then its entry shows `answered`.
 - [ ] Given a member at `findings/x.md` with unparseable frontmatter, then
-      the page lists it in the unplaced group with its path and that
+      the page lists it in the unrecognised group with its path and that
       reason, as a link; when the link is followed, then the page shows the
       member's body, titled `x.md`, with the reason beside it; and every
       other document in the set opens as it does without that member.
 - [ ] Given a member whose `kind` is not one of the six member kinds,
-      `kind: manifest` among them, then it is listed in the unplaced group
-      with that reason; given a member with no `kind`, or with no
+      `kind: manifest` among them, then it is listed in the unrecognised
+      group with that reason; given a member with no `kind`, or with no
       frontmatter at all, with the no-`kind` reason; given a
-      `kind: finding` document under `reports/`, with the reason that its
-      kind does not belong there. The four reasons read differently, and
-      each reason is the one the derived set response gives.
+      `kind: finding` document under `reports/`, with the misplaced
+      reason; given a `reports/cost.MD`, with the misnamed reason; given a
+      level note whose finding is absent, with the orphaned reason. The six
+      reasons read differently, and each reason is the one the topic view
+      gives.
+- [ ] Given a topic view marking the outline unreadable, then the page
+      shows the unreadable-outline state and lists every finding in the
+      unmatched group.
+- [ ] Given a topic view marking the outline unrecognised, then the page
+      shows the unrecognised-outline state naming the outline's path and
+      its reason, and lists every finding in the unmatched group.
+- [ ] Given a topic view marking the brief unrecognised, then the page
+      notes, naming its reason, that only `web` is in the brief.
 - [ ] Given the document being read changes on disk, then the new content
       appears without a reload, the "External edit detected" toast appears
       naming that document's path, and the reader's place is kept: given
@@ -352,8 +378,8 @@ and the author approves. Its views are listed in that task's Requirements.
       `rounds_covered`, then that report is marked stale without a reload;
       given an outline item is ticked on disk, then its checkbox state
       changes without a reload.
-- [ ] Given a brief with no `source_profiles`, then no profile shows as
-      skipped; given a missing `outline.md` in a set with findings, then
+- [ ] Given a brief with no `source_profiles`, then every profile but
+      `web` shows as skipped, unless a finding answers it; given a missing `outline.md` in a set with findings, then
       every finding is listed in the unmatched group; given no usable
       `primary` and no `brief.md`, then the page opens on the manifest.
 - [ ] Given a finding with an extra field `state: superseded`, and one with
@@ -371,7 +397,7 @@ and the author approves. Its views are listed in that task's Requirements.
 - [ ] Given a derived set response a test supplies that contradicts the
       set's files on each derived item (a pair skipped, a finding unmatched,
       a finding under a focus area whose question it does not match, a
-      member unplaced, level notes out of lineage order, a status other
+      member unrecognised, level notes out of lineage order, a status other
       than the manifest's, a synthesis and a report stale where the counts
       are equal, and a `synthesised` set marked reopened), then the page
       shows the response's version of each.
@@ -386,8 +412,9 @@ and the author approves. Its views are listed in that task's Requirements.
       nor `topic-research`.
 - [ ] The page's marks and states each carry a text label equal to the
       approved export's: the five statuses, stale, the reopened mark,
-      researched, outstanding, skipped, unplaced and its four reasons,
-      unmatched, removed, not-found, and the set-level error.
+      researched, outstanding, skipped, unrecognised and its six reasons,
+      unmatched, removed, not-found, the set-level error, the unreadable
+      outline, the unrecognised outline, and the unrecognised brief.
 - [ ] Given a set of 60 findings, 600 level notes, and 10 reports, when the
       set page opens, then it requests no level note's body until that
       note is opened, and it makes the same number of requests as it does
@@ -402,7 +429,9 @@ and the author approves. Its views are listed in that task's Requirements.
   the removed state; and the reopened mark also shows beside the status.
 - It inherits three more, each owned elsewhere: the
   member API shape (PP-994), the member route shape (PP-998), and the
-  shape of the derived set response (PP-1002).
+  shape of the derived set response (PP-1002). The last is resolved: it is
+  the topic view, specified in `meta/specs/2026-11-24-set-member-api.md`
+  under "Topic view".
 
 ## Dependencies
 
@@ -469,8 +498,8 @@ the twelve. The server and `research`-crate work it once held is
 PP-1002.
 
 - Delivery order: the page shell first (navigation, default member,
-  status, staleness, reports, level notes, unplaced members, removed and
-  error states, live update); then the outline (rounds, focus areas,
+  status, staleness, reports, level notes, unrecognised members, removed
+  and error states, live update); then the outline (rounds, focus areas,
   profile states, the unmatched group).
 
 - `LibraryDocView` resolves a document from the type listing by `type` and
@@ -554,6 +583,15 @@ PP-1002.
   `conduct` can write; and lineage was defined as a level followed by
   positions, ordered level first, as `research::topic::layout::lineage`
   orders it.
+- On 2026-12-12, PP-1002's planning renamed the derived set response the
+  topic view, at `GET /api/research/topics/{setId}` and linked from
+  `set.views`, specified in `meta/specs/2026-11-24-set-member-api.md`.
+  The passages it changed were aligned here: a pair is a focus area with
+  one of its profiles; a brief naming no `source_profiles` lists only
+  `web`; the set-level error is an untrusted manifest standing; unplaced
+  members became unrecognised, with six reasons; and the unreadable
+  outline, the unrecognised outline and the unrecognised brief each gained
+  a requirement and a criterion. Earlier notes keep their old terms.
 
 ## References
 
