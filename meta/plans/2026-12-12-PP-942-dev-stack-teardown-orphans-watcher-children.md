@@ -590,13 +590,13 @@ refactor under the existing `build_group` tests.
 
 #### Automated Verification:
 
-- [ ] On Linux, the zombie-only group test fails before the `group_alive` change, and both new `TestPsutilProcessGroups` tests pass after it: `mise run test:unit:tasks --filter "TestPsutilProcessGroups"`
-- [ ] The three new behaviour tests and the extended orphaned-member test fail before the closing-step change; the shared-grace guard passes: `mise run test:unit:tasks --filter "TestReapSession"`
-- [ ] All `reap_session` tests pass after it, including the unchanged ones: `mise run test:unit:tasks --filter "TestReapSession"`
-- [ ] The reserved-PID and caller-group tests fail before step 5 and pass after it: `mise run test:unit:tasks --filter "reserved_leader or callers_own_group"`
-- [ ] The `build_runner` and `build_group` tests pass unchanged, including after `build_group` moves to the shared guard: `mise run test:unit:tasks --filter "build_runner or build_group"`
-- [ ] The full unit lane passes: `mise run test:unit:tasks`
-- [ ] Format, lint and types pass: `mise run build-system:check`
+- [x] On Linux, the zombie-only group test fails before the `group_alive` change, and both new `TestPsutilProcessGroups` tests pass after it: `mise run test:unit:tasks --filter "TestPsutilProcessGroups"`
+- [x] The three new behaviour tests and the extended orphaned-member test fail before the closing-step change; the shared-grace guard passes: `mise run test:unit:tasks --filter "TestReapSession"`
+- [x] All `reap_session` tests pass after it, including the unchanged ones: `mise run test:unit:tasks --filter "TestReapSession"`
+- [x] The reserved-PID and caller-group tests fail before step 5 and pass after it: `mise run test:unit:tasks --filter "reserved_leader or callers_own_group"`
+- [x] The `build_runner` and `build_group` tests pass unchanged, including after `build_group` moves to the shared guard: `mise run test:unit:tasks --filter "build_runner or build_group"`
+- [x] The full unit lane passes: `mise run test:unit:tasks`
+- [x] Format, lint and types pass: `mise run build-system:check`
 - [ ] The pushed branch's unit and integration legs pass on both the ubuntu and the macOS CI runners
 
 #### Manual Verification:
