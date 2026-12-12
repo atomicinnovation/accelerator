@@ -15,7 +15,7 @@ blocks: ["work-item:PP-1001", "work-item:PP-1000"]
 blocked_by: ["work-item:PP-994"]
 relates_to: ["work-item:PP-995", "work-item:PP-997", "work-item:PP-923"]
 tags: ["research", "visualiser"]
-last_updated: "2026-12-10T22:26:58+00:00"
+last_updated: "2026-12-12T21:28:04+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -34,10 +34,14 @@ topic-research set page shows beyond its member listing, through the
 rules by calling them and writes none of its own.
 
 The story adds the visualiser server's first dependency on the `research`
-crate, the rules the response needs (five exported as they are, three
-written new in that crate), and one response: the **derived set
-response**. It has no UI. The topic-research set page (PP-1001) renders
-what it returns.
+crate, the rules the response needs (four rules reused, nine written new
+in that crate), and one response: the **topic view**, called the derived
+set response in PP-868's work items. It is served at
+`GET /api/research/topics/{setId}`, linked from the set response's
+`set.views`, and composed by `TopicView::of`. The story also moves
+`conduct` and the `ask`/`report` gate onto the same recognition, so every
+reader judges a document's name alike. It has no UI. The topic-research
+set page (PP-1001) renders what it returns.
 
 ## Context
 
@@ -60,10 +64,13 @@ Terms, as PP-1001 defines them. A set holds seven document kinds:
 other document, so there are six member kinds. The manifest's `status` is
 one of five: `briefed`, `outlined`, `researching`, `synthesised`,
 `complete`. An **outline item** is one checkbox line
-under one `## Round N` heading, with a question, a checkbox state, and
-assigned profiles. A **focus area** is a question together with every
-outline item that asks it. A **pair** is one outline item with one of its
-assigned profiles. A level note's **lineage** is its filename stem:
+under one `## Round N` heading, or before the first heading, with a
+question, a checkbox state, and assigned profiles. A **focus area** is a
+question together with every outline item that asks it. A **pair** is a
+focus area with one of its profiles. A member is **recognised** as one of
+the six member kinds, or **unrecognised**, with a reason. Every document is
+recognised only at its exact name, with a lower-case `.md` extension. A
+level note's **lineage** is its filename stem:
 its level, then its position under each ancestor, such as `3-2-1` for
 the first follow-up of `2-2`. A **reopened** set reads
 `status: researching` with `primary: synthesis.md`.
@@ -72,18 +79,31 @@ the first follow-up of `2-2`. A **reopened** set reads
 
 ### The response
 
-- Serve, for one topic-research set, the derived set response beside the
-  member listing. It holds:
+- Serve, for one topic-research set, the topic view beside the member
+  listing, at `GET /api/research/topics/{setId}`, and link to it from the
+  set response's `set.views`. It holds:
   - the outline's rounds, each with its outline items in written order, and
-    each item's question, checkbox state, and assigned profiles;
-  - the focus areas, each with the findings that belong to it;
-  - each pair's state: researched, outstanding, or skipped;
+    each item's question, checkbox state, assigned profiles and focus-area
+    index;
+  - the focus areas, each with its rounds and the findings that belong to
+    it;
+  - each pair's state: researched, outstanding, or skipped, with the paths
+    of the findings that answer it;
+  - each finding's profile and unassigned-profile mark, or an unmatched
+    finding's question;
   - the unmatched findings;
-  - the unplaced members, each with its reason;
+  - the unrecognised members, each with its reason;
   - each finding's level notes in lineage order;
-  - the set's status, or in its place a set-level error;
-  - the stale mark on the synthesis and on each report;
-  - the reopened mark.
+  - the manifest's standing: trusted, with its status and the reopened
+    mark; or untrusted, naming the manifest, its fault and the status it
+    recorded;
+  - the brief's and the outline's standing;
+  - the summary counts: rounds, items, pairs and researched pairs;
+  - the stale mark on the synthesis and on each report, with its causes;
+  - every list in a stated order.
+
+  The shape, its value sets and its orders are specified in
+  `meta/specs/2026-11-24-set-member-api.md`, under "Topic view".
 - Carry no document body in the response.
 - Derive every item above on the server. The frontend derives none of them.
 - Derive the response from the member index as it stands when the request
@@ -102,26 +122,41 @@ the first follow-up of `2-2`. A **reopened** set reads
   filenames. Group outline items into focus areas by the same comparison.
 - Give a pair's state as researched when a finding answers it, in whichever
   round; otherwise skipped when the brief's `source_profiles` omits the
-  profile; otherwise outstanding. A brief with no `source_profiles` skips
-  nothing.
-- List a finding that belongs to no focus area as unmatched. When
-  `outline.md` is missing or cannot be read, every finding is unmatched.
+  profile; otherwise outstanding. A brief that names no `source_profiles`
+  lists only `web`.
+- List a finding that belongs to no focus area as unmatched. When the
+  outline is absent or unrecognised, every finding is unmatched, and the
+  outline's standing says which. When a recognised outline cannot be read,
+  every finding is unmatched too, and the outline is marked unreadable.
 - Place a finding that carries a field or value this story does not know,
   other than `kind`, as any other finding.
-- List a member as unplaced, with one of four reasons: unparseable
-  frontmatter; a `kind` that is not one of the six member kinds, which
-  includes `kind: manifest` on a document that is not the root document;
-  no `kind`, which includes a document with no frontmatter at all; or a
-  `kind` that does not belong where the document sits, by this layout:
+- Recognise each member by this layout. Every row requires a lower-case
+  `.md` extension:
 
-  | Kind         | Belongs at                              |
-  |--------------|-----------------------------------------|
-  | `brief`      | `brief.md` in the set directory         |
-  | `outline`    | `outline.md` in the set directory       |
-  | `synthesis`  | `synthesis.md` in the set directory     |
-  | `finding`    | `findings/<stem>.md`                    |
-  | `level-note` | `findings/<stem>.levels/<lineage>.md`   |
-  | `report`     | `reports/<name>.md`                     |
+  | Kind         | Recognised at                                     |
+  |--------------|---------------------------------------------------|
+  | `brief`      | `brief.md` in the set directory                   |
+  | `outline`    | `outline.md` in the set directory                 |
+  | `synthesis`  | `synthesis.md` in the set directory               |
+  | `finding`    | `findings/<name>.md`, a numbered finding entry    |
+  | `level-note` | `findings/<name>.levels/<lineage>.md`             |
+  | `report`     | any visible `<name>.md` directly in `reports/`    |
+
+  A level note's `<name>.md` must be a finding entry, and its `<lineage>`
+  must parse.
+- List a member as unrecognised, with one of six reasons:
+  - `unparseable`: its frontmatter could not be parsed;
+  - `not-member-kind`: its `kind` is not one of the six member kinds,
+    which includes `kind: manifest` on a document that is not the root
+    document;
+  - `no-kind`: it has no `kind`, which includes a document with no
+    frontmatter at all;
+  - `misplaced`: its `kind` is a member kind, but it sits outside that
+    kind's directory (the top level, `findings/` or `reports/`);
+  - `misnamed`: it sits inside its kind's directory, at a name, extension
+    or depth its kind does not accept;
+  - `orphaned`: it is a level note whose `<name>` is no recognised
+    finding's file name without its extension.
 - Order a finding's level notes by lineage: by level first, then by
   position, compared as numbers, so every level-2 note precedes every
   level-3 note, and `2-2` precedes `3-1-1`.
@@ -129,39 +164,88 @@ the first follow-up of `2-2`. A **reopened** set reads
   manifest's `round_count`, or when the set is reopened. Mark a report
   stale when its `rounds_covered` is below `round_count`, and for no other
   reason.
-- Report a set-level error, naming the manifest, when `manifest.md` has
-  unparseable frontmatter or a `status` outside the five. Under either,
-  the manifest is not trusted: the set's status, the stale marks, and the
-  reopened mark are absent from the response, which is distinct from
-  reporting them as not stale or not reopened. Staleness is not worked out
-  from a readable `round_count` beside a bad `status`. Everything else is
-  derived as usual: rounds and outline items, focus areas and their
-  findings, pair states, unmatched findings, unplaced members, and level
-  notes.
+- Read the manifest as untrusted, naming it, its fault and the status it
+  recorded, when `manifest.md` has unparseable frontmatter or a `status`
+  outside the five. An untrusted manifest carries no status and no
+  reopened mark, and the staleness of the synthesis and of every report is
+  null, which is distinct from reporting them as not stale or not
+  reopened. Staleness is not worked out from a readable `round_count`
+  beside a bad `status`. Everything else is derived as usual: rounds and
+  outline items, focus areas and their findings, pair states, unmatched
+  findings, unrecognised members, and level notes.
+
+### The edges
+
+- **The brief's profiles.** Read them from the recognised brief only. A
+  brief that is missing, malformed or unrecognised, or that names no
+  `source_profiles`, lists only `web`. An empty list lists none.
+- **Stored counts.** A whole or quoted whole number is a count; absent or
+  `null` is missing; anything else is unreadable. A missing or unreadable
+  count reads as 0.
+- **Round groups.** A leading group with no round appears only when it
+  holds items. Each `## Round N` heading starts a group, in written order.
+  A heading naming no number starts no group. `x` and `X` tick.
+- **Missing fields.** A finding with no `source_profile` belongs to its
+  focus area, answers no pair, and is marked unassigned. A finding with no
+  `question` is unmatched.
+- **The brief and the outline.**
+  - A document is *present* when a top-level member's stem equals its stem
+    and its extension is `.md` in any case. A missing document is never
+    warned about or refused.
+  - A document is unrecognised only when no present member is recognised
+    as it. When several present members are unrecognised, the first by
+    path is named. If another present member holds the document's exact
+    name, the exact name is taken, and the remedy is to remove or merge,
+    never to rename.
+  - A present but unrecognised document reads as absent, and the view
+    shows its standing as unrecognised.
+  - `conduct` warns about an unrecognised brief, and exits with
+    `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` on an unrecognised outline before
+    any spawn or manifest edit. The `ask`/`report` gate refuses on either.
+  - A recognised outline that cannot be read leaves the rounds empty, and
+    the view marks it unreadable.
+- **Misnamed extensions stop `conduct`.** An entry that would be a finding,
+  level note or report but for its extension's case is never read and
+  never written over. Before any spawn, `conduct` exits with
+  `E_TOPIC_RESEARCH_MISNAMED_EXTENSION`, naming each entry and its remedy:
+  rename it, or, when another entry in the same directory listing already
+  lower-cases to its name, remove it or merge it into that one. The view
+  lists each such entry as unrecognised: `misnamed` when its `kind` is the
+  one its name implies, otherwise by its own reason. The consultation gate
+  reads around these entries; `conduct` is the one place they stop the
+  workflow.
 
 ### Where the rules live
 
-Every rule above lives in the `research` crate. The visualiser server calls
-them and assembles one response; it holds no rule of its own.
+Every rule above lives in the `research` crate. The visualiser's research
+context calls `TopicView::of` and translates its result; it holds no rule
+of its own.
 
-- Export five rules that exist: the planner's question comparison, the
-  outline grammar, `SetStatus`, freshness, and lineage ordering.
-- Write three rules new in `research`, and export them: a pair's state,
-  with "skipped" meaning the brief omits the profile; the reopened mark;
-  and member placement, which holds the layout table and gives each
-  unplaced member its reason.
+- Reuse four rules that exist: the planner's question comparison, the
+  outline grammar, `SetStatus`, and lineage ordering.
+- Write nine rules new in `research`, and make them public: stored values,
+  brief profiles, manifest standing, staleness, recognition, focus areas
+  and finding places, pair states, the summary, and the reading order.
+- `TopicView::of` and `RoundDocuments::of` compose them.
+- Recognition decides the brief and the outline for the view, `conduct`
+  and the gate. `conduct` and the gate judge findings, level notes and
+  reports by the same exact-name entry rules. The gate's freshness check
+  still reads the manifest and synthesis by path.
 
 ### The crate edge
 
 - Add the visualiser server's dependency on the `research` crate, as this
-  story's first change, so that PP-1000 can build on it.
+  story's first change, so that PP-1000 can build on it. The visualiser's
+  research context, alone, depends on `research`, `research-declarations`
+  and `unicode-text`, and a source scan fences it.
 - Add a table of question comparisons beside the planner's tests, read by
   the planner's test and by the visualiser's.
-- Add a contract test, in the visualiser server as the first crate that
-  depends on both `research` and `cli/corpus`, checking that every path
-  kind `research::topic::layout` can produce fits a slot in the
-  topic-research set shape `cli/corpus` declares (PP-994). The layout and
-  the shape describe the same files and nothing else ties them together.
+- Add a contract test, `cli/research/tests/topic_set_shape.rs`, checking
+  in both directions that every path kind `research::topic::layout` can
+  produce fits a slot in the topic-research set shape,
+  `research_declarations::topic::SET`, and is recognised as its kind. The
+  layout and the shape describe the same files and nothing else ties them
+  together.
 
 ## Acceptance Criteria
 
@@ -197,8 +281,8 @@ them and assembles one response; it holds no rule of its own.
       `web` and `openalex` findings, in a set whose brief's
       `source_profiles` omits `arxiv`, then `arxiv` is returned skipped;
       given that set also holds an `arxiv` finding for the question, then
-      researched; given a brief with no `source_profiles`, then no pair is
-      skipped.
+      researched; given a brief with no `source_profiles`, then only `web`
+      is in the brief.
 - [ ] Given the same question asked in rounds 1 and 3, then the response
       holds one focus area naming both outline items, and a round-1 `web`
       finding makes `web` researched on both.
@@ -208,21 +292,25 @@ them and assembles one response; it holds no rule of its own.
       and also a member with unparseable frontmatter, one with
       `kind: manifest` at `findings/m.md`, one with `kind: bogus`, one with
       frontmatter and no `kind`, one with no frontmatter, a `kind: finding`
-      document under `reports/`, and a `kind: level-note` document at
-      `findings/n.md`, then each of those seven is returned unplaced with
-      its own one of the four reasons, and none of the six well-placed
-      members is.
+      document under `reports/`, a `kind: level-note` document at
+      `findings/n.md`, a `reports/cost.MD`, and a level note whose finding
+      is absent, then each of those nine is returned unrecognised with its
+      own reason — respectively `unparseable`, `not-member-kind`,
+      `not-member-kind`, `no-kind`, `no-kind`, `misplaced`, `misnamed`,
+      `misnamed` and `orphaned` — and none of the six well-placed members
+      is.
 - [ ] Given a finding with level notes `1`, `2-1`, `2-2`, `3-1-1`, and
       `3-2-1`, then the response lists them in that order, every level-2
       note before any level-3 note; given a finding with no
-      `<stem>.levels/` directory, then it lists none.
+      `<name>.levels/` directory, then it lists none.
 - [ ] Given a set whose `manifest.md` has unclosed frontmatter, or a
       `status: bogus` beside `round_count: 3` and a synthesis with
-      `rounds_covered: 2`, then in each case the response carries a
-      set-level error naming the manifest; holds no status, no stale mark
-      for the synthesis or any report, and no reopened mark; and still
-      holds the outline's rounds, the focus areas, the pair states, the
-      unmatched findings, the unplaced members, and the level notes.
+      `rounds_covered: 2`, then in each case the response carries an
+      untrusted manifest standing naming the manifest and its fault, with
+      `recordedStatus` null or the unrecognised value, and `staleness`
+      null on the synthesis and every report; and still holds the
+      outline's rounds, the focus areas, the pair states, the unmatched
+      findings, the unrecognised members, and the level notes.
 - [ ] Given members whose bodies each hold a marker string unique to that
       member, then no marker appears in the response.
 - [ ] This story adds a table of question comparisons beside the planner's
@@ -234,26 +322,37 @@ them and assembles one response; it holds no rule of its own.
       read that one file and assert its stated values, and the response
       places a finding under a focus area exactly when the row says its
       question and the focus area's compare equal.
-- [ ] The visualiser server compiles each of the eight rules from the
-      `research` crate's public API, and that crate's public-API snapshot
-      diff holds additions only. The dependency lint passes with the
+- [ ] The visualiser server calls `TopicView::of`; each rule it composes
+      is public in `research` and tested there, and that crate's
+      public-API snapshot diff holds additions only. The dependency lint passes with the
       visualiser server depending on `research`.
 - [ ] Given each path kind `research::topic::layout` can produce —
-      `brief.md`, `outline.md`, `synthesis.md`, `findings/<stem>.md`,
-      `findings/<stem>.levels/<lineage>.md`, and `reports/<name>.md` — then
-      each fits a document slot in the topic-research set shape declared in
-      `cli/corpus`, and the contract test fails when either the layout or
-      the shape drops one.
-- [ ] The visualiser server's source holds no parser for `## Round`
-      headings or `profiles:` suffixes, and no table of kinds and
-      directories.
+      `brief.md`, `outline.md`, `synthesis.md`, `findings/<name>.md`,
+      `findings/<name>.levels/<lineage>.md`, and `reports/<name>.md` — then
+      each fits a document slot in `research_declarations::topic::SET` and
+      is recognised as its kind, and the contract test
+      `cli/research/tests/topic_set_shape.rs` fails when either the layout
+      or the shape drops one.
+- [ ] The visualiser's research context holds no parser for `## Round`
+      headings or `profiles:` suffixes, no table of kinds and directories,
+      and no condition on a domain value.
+- [ ] Given a brief without `kind`, then `conduct` warns and researches
+      only `web`. Given an outline without `kind`, then `conduct` exits
+      with `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` before any spawn or
+      manifest edit. Given either, then `ask` and `report` are refused at
+      the documents gate, naming the document and its reason.
+- [ ] Given a finding, level note or report whose extension is not
+      lower-case `.md`, then `conduct` exits with
+      `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` before any spawn, naming the
+      rename, and `research topic counts` does not count it.
 
 ## Open Questions
 
-- The response's shape (planning-time): its endpoint and fields. PP-994's
-  member API shape is settled first and leaves room for it, a constraint
-  PP-994's own open question records; this story's planning then settles
-  the shape. PP-1001 consumes the answer.
+- Resolved on 2026-12-12 — the response's shape (planning-time): its
+  endpoint and fields. The topic view, at
+  `GET /api/research/topics/{setId}` and linked from `set.views`, is
+  specified in `meta/specs/2026-11-24-set-member-api.md` under "Topic
+  view". PP-1001 consumes it.
 
 ## Dependencies
 
@@ -274,9 +373,9 @@ them and assembles one response; it holds no rule of its own.
   outputters write, per the set contract in
   `skills/research/research-topic/SKILL.md`: the directory layout,
   `## Round N` headings and the `— profiles:` suffix in `outline.md`,
-  `<stem>.levels/<lineage>.md` level notes, and the frontmatter fields
+  `<name>.levels/<lineage>.md` level notes, and the frontmatter fields
   `kind`, `status`, `primary`, `round_count`, `rounds_covered`,
-  `source_profiles`, `source_profile`, and `question`. A change to any of
+  `source_profiles`, `source_profile`, `question`, and `round`. A change to any of
   them must be matched here.
 - Follow-up, not a blocker: PP-997 (stable focus-area identifiers) replaces
   the question-text join with an explicit identifier, and with it retires
@@ -293,11 +392,13 @@ them and assembles one response; it holds no rule of its own.
   `conduct` sees them, until focus areas carry identifiers.
 - Quarantined files and the run ledger are dot-prefixed, so the set model
   never indexes them and this response never names them.
+- The view counts a finding without validating its schema.
 
 ## Technical Notes
 
-**Size**: L — one new crate edge, five rules exported, three written new
-in `research`, and one response assembled from them.
+**Size**: L — one new utility crate, three dependencies for the
+visualiser's research context, four rules reused and nine written new,
+and `conduct` and the gate moved onto recognition.
 
 - Lineage ordering is in `cli/research/src/topic/layout/lineage.rs`, and
   the directory names `findings` and `reports` in
@@ -353,6 +454,23 @@ in `research`, and one response assembled from them.
   now orders a tree `conduct` can write, and the rule states that
   lineage order takes the level first, as
   `research::topic::layout::lineage` does.
+- On 2026-12-12, at the author's direction during planning and its review
+  (`meta/plans/2026-12-12-PP-1002-topic-view-for-topic-research-sets.md`):
+  the response became the topic view, served at
+  `GET /api/research/topics/{setId}` under the research context's own
+  namespace and linked from `set.views`, rather than at
+  `GET /api/sets/{type}/{setId}/derived`, which hung a research concept off
+  a generic corpus resource and would have worked for one set type only
+  (ADR-0081). "Placed" and "unplaced" became "recognised" and
+  "unrecognised", and the four reasons became six, adding `misnamed` and
+  `orphaned`. Every document is recognised only at its exact name with a
+  lower-case `.md` extension, and `conduct` and the `ask`/`report` gate
+  moved onto that recognition. The set-level error became an untrusted
+  manifest standing, and the response gained the brief's and outline's
+  standing, stale causes, the summary counts, each pair's finding paths
+  and the stated orders. A brief naming no `source_profiles` now lists
+  only `web`. The rules were recounted as four reused and nine written new,
+  and the contract test moved to the `research` crate.
 
 ## References
 
@@ -362,3 +480,5 @@ in `research`, and one response assembled from them.
 - Related: PP-995 (Sources parser), PP-997 (stable focus-area
   identifiers), PP-923
 - Set contract: `skills/research/research-topic/SKILL.md`
+- Spec: `meta/specs/2026-11-24-set-member-api.md`, "Topic view"
+- Decision: ADR-0081, the visualiser hosts a context's view of a set
