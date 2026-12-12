@@ -3,7 +3,7 @@
 // Turns a set's raw files (path → text) into the structure the set page
 // draws: the manifest and its status, each member's place in the set, the
 // outline's rounds, focus areas and pairs, findings and their level notes,
-// staleness, and the unplaced and unmatched groups. Also parses a document's
+// staleness, and the unrecognised and unmatched groups. Also parses a document's
 // `## Sources` section. Pure functions; no React.
 
 (function () {
@@ -11,14 +11,27 @@
   const MEMBER_KINDS = ["brief", "outline", "finding", "level-note", "synthesis", "report"];
   const PROFILES = ["web", "openalex", "arxiv"];
 
-  // Where each member kind belongs, by set-relative path.
-  const KIND_PLACES = {
+  const KIND_DIRECTORIES = {
+    "brief": null, "outline": null, "synthesis": null,
+    "finding": "findings", "level-note": "findings", "report": "reports",
+  };
+  const LEVEL_NOTE_RE = /^findings\/([^/]+)\.levels\/([^/]+)\.md$/;
+  const isFindingPath = (p) => /^findings\/\d+-[^/]*\.md$/.test(p);
+  const isLineage = (text) => {
+    const segments = text.split("-");
+    return segments.every((s) => /^[1-9]\d*$/.test(s)) && Number(segments[0]) === segments.length;
+  };
+  const levelNoteParts = (p) => {
+    const m = p.match(LEVEL_NOTE_RE);
+    return m && isLineage(m[2]) ? { findingPath: `findings/${m[1]}.md`, lineage: m[2] } : null;
+  };
+  const KIND_NAMES = {
     "brief":      (p) => p === "brief.md",
     "outline":    (p) => p === "outline.md",
     "synthesis":  (p) => p === "synthesis.md",
-    "finding":    (p) => /^findings\/[^/]+\.md$/.test(p),
-    "level-note": (p) => /^findings\/[^/]+\.levels\/\d+(-\d+)*\.md$/.test(p),
-    "report":     (p) => /^reports\/[^/]+\.md$/.test(p),
+    "finding":    isFindingPath,
+    "level-note": (p) => levelNoteParts(p) != null,
+    "report":     (p) => /^reports\/[^/.][^/]*\.md$/.test(p),
   };
 
   // ── Frontmatter ─────────────────────────────────────────────────────────
@@ -168,38 +181,71 @@
 
   // ── Set model ───────────────────────────────────────────────────────────
   const filename = (p) => p.split("/").pop();
-  const folderOf = (p) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/") + 1) : null);
+  const directoryOf = (p) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : null);
+  const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  const inKindDirectory = (kind, p) => {
+    const directory = KIND_DIRECTORIES[kind];
+    return directory === null ? !p.includes("/") : p.startsWith(directory + "/");
+  };
 
-  function placeMember(path, parsed) {
+  function recogniseMember(path, parsed) {
     if (parsed.fmState === "malformed") return { kind: null, reason: { code: "unparseable" } };
     const kind = parsed.fm ? parsed.fm.kind : undefined;
     if (kind == null || kind === "") return { kind: null, reason: { code: "no-kind" } };
     if (!MEMBER_KINDS.includes(kind)) return { kind, reason: { code: "not-member-kind", kind } };
-    if (!KIND_PLACES[kind](path)) return { kind, reason: { code: "misplaced", kind, folder: folderOf(path) } };
+    if (!inKindDirectory(kind, path)) return { kind, reason: { code: "misplaced", kind, directory: directoryOf(path) } };
+    if (!KIND_NAMES[kind](path)) return { kind, reason: { code: "misnamed", kind } };
     return { kind, reason: null };
   }
 
-  function buildSet(setId, files) {
+  function orphanLevelNotes(members) {
+    const findingPaths = new Set(members.filter((d) => !d.unrecognised && d.kind === "finding").map((d) => d.path));
+    for (const d of members) {
+      if (d.unrecognised || d.kind !== "level-note") continue;
+      const { findingPath } = levelNoteParts(d.path);
+      if (!findingPaths.has(findingPath)) d.unrecognised = { code: "orphaned", findingPath };
+    }
+  }
+
+  function documentStanding(members, document) {
+    const exactName = `${document}.md`;
+    const present = members
+      .filter((d) => d.path.toLowerCase() === exactName && d.path.slice(0, -3) === document)
+      .sort(byPath);
+    if (!present.length) return null;
+    const recognised = present.find((d) => !d.unrecognised && d.kind === document);
+    if (recognised) return { standing: "recognised", path: recognised.path, doc: recognised };
+    const named = present[0];
+    return {
+      standing: "unrecognised", path: named.path, reason: named.unrecognised,
+      exactNameTaken: named.path !== exactName && present.some((d) => d.path === exactName),
+    };
+  }
+
+  function buildSet(setId, files, unreadablePaths = []) {
     const docs = {};
     for (const [path, text] of Object.entries(files || {})) {
       const parsed = parseDoc(text);
       const isRoot = path === "manifest.md";
-      const placed = isRoot ? { kind: "manifest", reason: null } : placeMember(path, parsed);
+      const recognition = isRoot ? { kind: "manifest", reason: null } : recogniseMember(path, parsed);
       const fm = parsed.fm || {};
       docs[path] = {
         path, isRoot, ...parsed,
-        kind: placed.kind,
-        unplaced: placed.reason,
+        readable: !unreadablePaths.includes(path),
+        kind: recognition.kind,
+        unrecognised: recognition.reason,
         title: parsed.fmState === "ok" && fm.title ? fm.title : filename(path),
       };
     }
 
     // Manifest and set-level error.
     const man = docs["manifest.md"] || null;
+    if (!man) return null;
     let error = null;
-    if (!man) error = { code: "missing" };
-    else if (man.fmState !== "ok") error = { code: "unparseable" };
-    else if (!SET_STATUSES.includes(man.fm.status)) error = { code: "bad-status", status: man.fm.status };
+    if (man.fmState !== "ok") error = { code: "unparseable", recordedStatus: null };
+    else if (!SET_STATUSES.includes(man.fm.status)) {
+      error = { code: "bad-status", recordedStatus: man.fm.status != null ? String(man.fm.status) : null };
+    }
     const mfm = !error ? man.fm : {};
     const status = error ? null : mfm.status;
     const roundCount = error ? null : Number(mfm.round_count) || 0;
@@ -208,14 +254,16 @@
     const title = !error && mfm.title ? mfm.title : setId;
 
     const members = Object.values(docs).filter((d) => !d.isRoot);
-    const placedOf = (k) => members.filter((d) => !d.unplaced && d.kind === k);
-    const brief = placedOf("brief")[0] || null;
-    const outlineDoc = placedOf("outline")[0] || null;
-    const synthDoc = placedOf("synthesis")[0] || null;
-    const allowed = brief && Array.isArray(brief.fm.source_profiles) ? brief.fm.source_profiles : null;
+    orphanLevelNotes(members);
+    const recognisedOf = (k) => members.filter((d) => !d.unrecognised && d.kind === k);
+    const brief = documentStanding(members, "brief");
+    const outlineStanding = documentStanding(members, "outline");
+    const synthDoc = recognisedOf("synthesis")[0] || null;
+    const briefDoc = brief && brief.standing === "recognised" ? brief.doc : null;
+    const allowed = briefDoc && Array.isArray(briefDoc.fm.source_profiles) ? briefDoc.fm.source_profiles : ["web"];
 
     // Findings and their level notes.
-    const findings = placedOf("finding").map((d) => ({
+    const findings = recognisedOf("finding").map((d) => ({
       doc: d, path: d.path,
       question: String(d.fm.question || "").trim(),
       profile: d.fm.source_profile || "web",
@@ -224,14 +272,12 @@
       levels: [],
     })).sort((a, b) => a.path.localeCompare(b.path));
     const byFindingPath = Object.fromEntries(findings.map((f) => [f.path, f]));
-    for (const d of placedOf("level-note")) {
-      const m = d.path.match(/^(findings\/[^/]+)\.levels\/(\d+(?:-\d+)*)\.md$/);
-      const parent = m && byFindingPath[m[1] + ".md"];
-      if (!parent) continue;
-      parent.levels.push({
-        doc: d, path: d.path, lineage: m[2],
+    for (const d of recognisedOf("level-note")) {
+      const { findingPath, lineage } = levelNoteParts(d.path);
+      byFindingPath[findingPath].levels.push({
+        doc: d, path: d.path, lineage,
         // The first lineage segment is the level; the rest are positions.
-        level: d.fm.level != null ? Number(d.fm.level) : Number(m[2].split("-")[0]),
+        level: d.fm.level != null ? Number(d.fm.level) : Number(lineage.split("-")[0]),
         title: d.title,
         followUps: Array.isArray(d.fm.follow_ups) ? d.fm.follow_ups : [],
       });
@@ -239,7 +285,11 @@
     findings.forEach((f) => f.levels.sort((a, b) => compareLineage(a.lineage, b.lineage)));
 
     // Outline, focus areas and pairs.
-    const rounds = outlineDoc ? parseOutline(outlineDoc.body) : [];
+    const outlineReadable = !!outlineStanding && outlineStanding.standing === "recognised" && outlineStanding.doc.readable;
+    const rounds = outlineReadable ? parseOutline(outlineStanding.doc.body) : [];
+    const outline = outlineStanding && outlineStanding.standing === "recognised"
+      ? { ...outlineStanding, readable: outlineReadable, rounds }
+      : outlineStanding;
     const focusAreas = [];
     const faByQ = {};
     for (const r of rounds) for (const it of r.items) {
@@ -266,7 +316,7 @@
       it.pairs = it.profiles.map((p) => {
         const f = it.focusArea.findings.find((x) => x.profile === p);
         if (f) return { profile: p, state: "researched", finding: f };
-        if (allowed && !allowed.includes(p)) return { profile: p, state: "skipped" };
+        if (!allowed.includes(p)) return { profile: p, state: "skipped" };
         return { profile: p, state: "outstanding" };
       });
     }
@@ -282,7 +332,7 @@
         staleBecause: behind ? "rounds" : reopened ? "reopened" : null,
       };
     }
-    const reports = placedOf("report").map((d) => {
+    const reports = recognisedOf("report").map((d) => {
       const rc = Number(d.fm.rounds_covered);
       return {
         doc: d, path: d.path, question: d.fm.question || d.title,
@@ -292,12 +342,12 @@
       };
     }).sort((a, b) => a.path.localeCompare(b.path));
 
-    const unplaced = members.filter((d) => d.unplaced).sort((a, b) => a.path.localeCompare(b.path));
+    const unrecognisedMembers = members.filter((d) => d.unrecognised).sort((a, b) => a.path.localeCompare(b.path));
 
     return {
       id: setId, title, docs, error, status, roundCount, primary, reopened,
-      manifest: man, brief, outline: outlineDoc ? { doc: outlineDoc, path: outlineDoc.path, rounds } : null,
-      focusAreas, findings, unmatched, synthesis, reports, unplaced, allowedProfiles: allowed,
+      manifest: man, brief, outline,
+      focusAreas, findings, unmatched, synthesis, reports, unrecognisedMembers, allowedProfiles: allowed,
     };
   }
 
