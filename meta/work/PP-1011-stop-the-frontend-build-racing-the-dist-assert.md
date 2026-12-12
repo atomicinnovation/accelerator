@@ -12,11 +12,10 @@ kind: "task"
 priority: "medium"
 parent: "work-item:PP-953"
 blocked_by: ["work-item:PP-959"]
-blocks: ["work-item:PP-962"]
-relates_to: ["work-item:PP-958"]
+relates_to: ["work-item:PP-958", "work-item:PP-962"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "frontend", "reliability"]
-last_updated: "2026-12-12T12:28:09+00:00"
+last_updated: "2026-12-12T15:14:57+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -121,9 +120,10 @@ binary.
 
 - Blocked by: PP-959 (done), which added the `wait_for` ordering, the
   `sources` and the freshness setup this item builds on.
-- Blocks: PP-962, whose condition records must measure the build once
-  compiles no longer wait for the frontend build.
 - Related: PP-958, which changes the clippy feature passes that wait.
+- Related: PP-962, which does not wait for this item. Its records are all
+  warm no-op runs, which skip `build:frontend`, so this item changes
+  nothing they measure.
 
 ## Assumptions
 
@@ -170,9 +170,9 @@ binary.
 - Reframed from "stop the race" to "let compiles run alongside the
   build". PP-959's `wait_for` already stops the race inside a run, so the
   item's value is giving back the wait. Agreed in conversation.
-- Kept PP-962 blocked on this item rather than gating it on PP-962's
-  measurement, so PP-962 measures the build without the wait. Agreed in
-  conversation.
+- Dropped this item's block on PP-962. PP-962 measures only warm no-op
+  runs, where `build:frontend` is skipped and nothing here runs, so it
+  owes those records nothing. Agreed in conversation.
 - Chose an atomic exchange over a symlink swap so `dist/` stays a plain
   directory, and the stub, the stamp, `.gitignore` and `measure:build`'s
   cold delete need no change. Agreed in conversation.

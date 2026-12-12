@@ -9,12 +9,12 @@ status: "draft"
 kind: "task"
 priority: "medium"
 parent: "work-item:PP-953"
-blocked_by: ["work-item:PP-954", "work-item:PP-955", "work-item:PP-958", "work-item:PP-959", "work-item:PP-1011", "work-item:PP-942"]
+blocked_by: ["work-item:PP-954", "work-item:PP-955", "work-item:PP-958", "work-item:PP-959", "work-item:PP-942"]
 blocks: ["work-item:PP-961"]
 relates_to: ["work-item:PP-960"]
 source: "work-item:PP-960"
 tags: ["build-system", "performance", "documentation", "macos"]
-last_updated: "2026-12-10T21:10:00+00:00"
+last_updated: "2026-12-12T15:14:57+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-962"
@@ -64,10 +64,13 @@ changes.
 have all landed. 0364, 0365 and 0391 change the build too, but they had
 landed before they could be listed here, so they are not blockers. A full
 warm no-op record at `b3235cda` (2026-12-04) had a median of 221.1 s,
-before 0366 landed. Two children of 0361 are still drafts: PP-1011, which
-stops the frontend build racing the `dist` assert, and 0371, which fixes
-`dev:stop` orphaning watcher children. Taking the records after both means
-the guidance cites the build as the epic leaves it.
+before 0366 landed. Two children of 0361 are still drafts. 0371 fixes
+`dev:stop` orphaning watcher children. Taking the records after it means
+the guidance cites the build as the epic leaves it. PP-1011 lets clippy
+and pup compile alongside a real frontend build instead of waiting for
+it. That changes only runs with a frontend change: a warm no-op run skips
+`build:frontend`, so PP-1011 is not build-changing and does not block
+this item.
 
 0361's 200 s criterion is judged "once every child's build change has
 landed" on a warm no-op `--runs 3` record under `devtools`, taken on the
@@ -78,8 +81,10 @@ on.
 
 Terms:
 - A **condition record** is one of this item's three records.
-- A **build-changing** change can alter the tasks `default` runs or how
-  long they take. A build-changing child of 0361 is one whose change does.
+- A **build-changing** change can alter the tasks a warm no-op `default`
+  run runs, or how long they take. Every record here, and 0361's 200 s
+  criterion, measure that state. A build-changing child of 0361 is one
+  whose change does.
 - The **measurement conditions** are the fields of a record's `conditions`
   that `measure:compare-builds` compares: `hostname`, `model`,
   `os_version`, `mise_jobs`, `cache_state`, `mode`, `isolated_tasks` and
@@ -356,7 +361,9 @@ Terms:
 ## Dependencies
 
 - Blocked by: 0362 (PP-954), 0363 (PP-955), 0366 (PP-958) and 0367
-  (PP-959), all done; and PP-1011 and 0371 (PP-942), both drafts.
+  (PP-959), all done; and 0371 (PP-942), a draft. PP-1011 blocked this
+  item until it was marked not build-changing: it changes nothing a warm
+  no-op run does.
   Abandoning a blocker, or marking it not build-changing in Requirement 2's
   list, discharges its edge: the item no longer waits on it. Any
   build-changing child of 0361 that is open when Requirement 2's list is
@@ -449,6 +456,10 @@ Terms:
 - Added 0366 as a blocker, so the cited figures describe the build the epic
   leaves rather than one already superseded. For the same reason, added
   PP-1011 and 0371 once they became children of 0361.
+- Later dropped PP-1011 as a blocker. Once reframed, it changes only runs
+  with a frontend change, and every record here is warm no-op. Narrowed
+  the build-changing definition to the warm no-op state for the same
+  reason, so PP-1011 owes no closing comparison of its own.
 - Made the `devtools` record double as 0361's closing record, since both
   are the same measurement. 0361's criterion reads "once every child's
   build change has landed", so this item, a child, can supply it.
