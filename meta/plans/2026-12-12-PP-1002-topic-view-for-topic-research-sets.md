@@ -2576,3 +2576,9 @@ it does today.
 - Readers: `cli/research-adapters/src/topic.rs`
 - Eval harness: `tasks/eval/ask_and_report/`
 - Review: `meta/reviews/plans/2026-12-12-PP-1002-topic-view-for-topic-research-sets-review-1.md`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
