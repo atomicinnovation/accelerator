@@ -2140,3 +2140,21 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tasks/shared/processes.py` —
   `pgid: int, procs: ProcessGroupOps, clock: Clock, *, deadline: float`
 - **Pinned by**: `tests/unit/tasks/shared/test_processes.py::TestReapSession::test_the_closing_kill_shares_the_grace_of_the_first_sigterm`
+
+### D5: `reap_session` never signals a reserved PID or the caller's own leaderless group
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: leave the guard to each caller, as `build_group` did
+  with its own copy of the reserved-PID bound
+- **Why**: `killpg(0)` signals the caller's own group, a reserved leader
+  reaped as a tree would list every orphan reparented to init, and a
+  leaderless group that is the caller's own would signal the caller. One
+  shared rule protects every caller.
+- **Cost**: none beyond one comparison per call.
+- **Enforced at**: `tasks/shared/processes.py` —
+  - `def is_safe_group_target(pgid: int, procs: ProcessGroupOps) -> bool:`
+  - `if leader < _FIRST_ORDINARY_PID:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_processes.py::TestReapSession::test_a_reserved_leader_is_never_signalled`
+  - `tests/unit/tasks/shared/test_processes.py::TestReapSession::test_the_callers_own_group_is_never_signalled_without_its_leader`

@@ -147,6 +147,7 @@ def _command_of(process: psutil.Process) -> str:
 
 
 _POLL_INTERVAL = 0.1
+_FIRST_ORDINARY_PID = 2
 
 
 def escalate(
@@ -184,6 +185,10 @@ def reap_tree(pid: int, procs: ProcessOps, clock: Clock, grace: float) -> None:
     escalate(targets, procs, clock, grace, relist=tuple)
 
 
+def is_safe_group_target(pgid: int, procs: ProcessGroupOps) -> bool:
+    return pgid >= _FIRST_ORDINARY_PID and pgid != procs.own_group()
+
+
 def reap_session(
     leader: int, procs: ProcessGroupOps, clock: Clock, grace: float
 ) -> None:
@@ -200,8 +205,14 @@ def reap_session(
     the members carry something that proves it. A group ID alone cannot,
     because the group may have emptied and the ID been reused.
     """
+    if leader < _FIRST_ORDINARY_PID:
+        return
     group = procs.group_of(leader)
-    if group is None and procs.group_alive(leader):
+    if (
+        group is None
+        and is_safe_group_target(leader, procs)
+        and procs.group_alive(leader)
+    ):
         _reap_leaderless_group(leader, procs, clock, grace)
         return
     if group != leader or group == procs.own_group():

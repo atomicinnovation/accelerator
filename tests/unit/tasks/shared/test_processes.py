@@ -257,6 +257,25 @@ class TestReapSession:
         reap_session(100, procs, FakeClock(), 5.0)
         assert procs.group_signals == [(100, signal.SIGTERM)]
 
+    @pytest.mark.parametrize("reserved", [0, 1])
+    def test_a_reserved_leader_is_never_signalled(self, reserved):
+        procs = FakeProcs()
+        procs.caller_group = 4242
+        procs.add(103, parent=1, pgid=reserved)
+        reap_session(reserved, procs, FakeClock(), 5.0)
+        assert procs.group_signals == []
+        assert procs.terminated == []
+
+    def test_the_callers_own_group_is_never_signalled_without_its_leader(
+        self,
+    ):
+        procs = FakeProcs()
+        procs.caller_group = 4242
+        procs.add(103, parent=1, pgid=4242)
+        reap_session(4242, procs, FakeClock(), 5.0)
+        assert procs.group_signals == []
+        assert procs.is_alive(103)
+
 
 def _deadline_wait(predicate, seconds=5.0):
     deadline = time.monotonic() + seconds
