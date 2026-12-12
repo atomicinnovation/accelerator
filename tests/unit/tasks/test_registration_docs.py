@@ -53,11 +53,13 @@ _NAMED = (
     "same change",
     "[package.metadata.accelerator]",
     "_EXPECTED_DECLARATIONS",
+    "_DEV_BUILT",
 )
 
 # Every source the section attributes something to, and the thing it attributes.
 _RESOLVES = (
     ("tasks/shared/paths.py", "DISPATCHED_SUBBINARIES"),
+    ("tasks/shared/dev_builds.py", "_DEV_BUILT"),
     ("tasks/shared/paths.py", "SKILL_EXEMPT_SUBBINARIES"),
     ("tasks/shared/paths.py", "DEBUG_ARCHIVE_DIRS"),
     ("tasks/shared/paths.py", "subbinary_asset_path"),

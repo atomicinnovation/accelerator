@@ -1,0 +1,5610 @@
+{
+  "schema_version": 1,
+  "run_id": "build_2026-12-10T163440Z_engywook_cold_devtools",
+  "run_directory": ".accelerator-measure/build/build_2026-12-10T163440Z_engywook_cold_devtools",
+  "started_at": "2026-12-10T16:34:40+00:00",
+  "conditions": {
+    "hostname": "engywook",
+    "model": "Mac16,5",
+    "os_version": "26.3",
+    "mise_jobs": 8,
+    "cache_state": "cold",
+    "mode": "full",
+    "isolated_tasks": [],
+    "host_settings": "devtools"
+  },
+  "commit": {
+    "id": "1b09e7c92927a9548fb63329b186e4b52a9d63ab",
+    "matched_at_start": true,
+    "matched_at_end": true,
+    "matched": true
+  },
+  "host": {
+    "hostname": "engywook",
+    "model": "Mac16,5",
+    "chip": "Apple M4 Max",
+    "os_version": "26.3",
+    "os_build": "25D125",
+    "cores": {
+      "total": 16,
+      "performance": 12,
+      "efficiency": 4
+    },
+    "power": {
+      "source": "Battery Power",
+      "mode": "0"
+    }
+  },
+  "mise": {
+    "version": "2026.10.8 macos-arm64 (2026-10-11)",
+    "jobs": 8
+  },
+  "idle_load_percent": 19.137931034482758,
+  "task_set": [
+    "build:cli:dev",
+    "build:cli:fixture-size",
+    "build:frontend",
+    "build:frontend:stub",
+    "build:server:dev",
+    "deny:check",
+    "deps:install:cargo-about",
+    "deps:install:cargo-sources",
+    "deps:install:docs",
+    "deps:install:docs-playwright",
+    "deps:install:nightly",
+    "deps:install:node",
+    "deps:install:playwright",
+    "deps:install:public-api",
+    "deps:install:pup",
+    "deps:install:python",
+    "deps:install:rust-components",
+    "docs:audit:check",
+    "docs:build",
+    "docs:check",
+    "docs:generate",
+    "docs:generate:check",
+    "format:build-system:fix",
+    "format:cli:fix",
+    "format:fix",
+    "format:frontend:fix",
+    "format:scripts:fix",
+    "format:server:fix",
+    "lint:bare-invocation:check",
+    "lint:build-system:check",
+    "lint:check",
+    "lint:claude-coupling:check",
+    "lint:cli:check",
+    "lint:config-test-support:check",
+    "lint:corpus-identity:check",
+    "lint:crate-dependencies:check",
+    "lint:dispatch-coherence:check",
+    "lint:frontend:check",
+    "lint:git-tokens:check",
+    "lint:integration-skills:check",
+    "lint:scripts:bashisms:check",
+    "lint:scripts:check",
+    "lint:scripts:shellcheck:check",
+    "lint:server:check",
+    "lint:skill-cli-refs:check",
+    "lint:skill-permissions:check",
+    "lint:store-duplication:check",
+    "lint:vcs-settings:check",
+    "lint:vendor-shims:check",
+    "notices:check",
+    "public-api:check",
+    "pup:check",
+    "test",
+    "test:e2e",
+    "test:e2e:visualiser",
+    "test:integration",
+    "test:integration:conformance",
+    "test:integration:deny",
+    "test:integration:design-automation",
+    "test:integration:dev",
+    "test:integration:entrypoint",
+    "test:integration:eval-fixtures",
+    "test:integration:evals",
+    "test:integration:fixture-size",
+    "test:integration:hooks",
+    "test:integration:release-guard",
+    "test:integration:research",
+    "test:integration:skill-invocation",
+    "test:integration:tasks",
+    "test:integration:visualiser",
+    "test:unit",
+    "test:unit:cli",
+    "test:unit:design-automation",
+    "test:unit:frontend",
+    "test:unit:frontend-licenses",
+    "test:unit:tasks",
+    "test:unit:vcs",
+    "test:unit:visualiser",
+    "types:build-system:check",
+    "types:check",
+    "types:frontend:check"
+  ],
+  "tracked_processes": {
+    "syspolicyd": [
+      "^/usr/libexec/syspolicyd(?:\\s|$)"
+    ],
+    "XprotectService": [
+      "/MacOS/XprotectService(?:\\s|$)"
+    ],
+    "ide": [
+      "/Contents/MacOS/idea(?:\\s|$)",
+      "/Contents/MacOS/rustrover(?:\\s|$)"
+    ],
+    "fsnotifier": [
+      "/fsnotifier(?:\\s|$)"
+    ]
+  },
+  "priming": null,
+  "runs": [
+    {
+      "index": 1,
+      "wall_clock_seconds": 448.1423162500141,
+      "exit_status": 0,
+      "contains_failure": false,
+      "tasks": {
+        "build:cli:dev": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.09826133400201797,
+          "duration_seconds": 115.11,
+          "end_seconds": 115.20826133400202,
+          "units": {
+            "compiling": 299,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 35.663336124969646,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.09110079205129296,
+          "after_failure": false
+        },
+        "build:cli:fixture-size": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 8.076241458998993,
+          "duration_seconds": 97.09,
+          "end_seconds": 105.166241458999,
+          "units": {
+            "compiling": 215,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 7.599918624975346,
+          "after_failure": false
+        },
+        "build:frontend": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 43.332376625039615,
+          "duration_seconds": 34.11,
+          "end_seconds": 77.44237662503961,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 37.661742250034585,
+          "after_failure": false
+        },
+        "build:frontend:stub": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 106.79286537494045,
+          "duration_seconds": 1.01,
+          "end_seconds": 107.80286537494045,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 106.78570483298972,
+          "after_failure": false
+        },
+        "build:server:dev": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.09744795900769532,
+          "duration_seconds": 36.05,
+          "end_seconds": 36.14744795900769,
+          "units": {
+            "compiling": 177,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.4447979999240488,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.0902874170569703,
+          "after_failure": false
+        },
+        "deny:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.0973875840427354,
+          "duration_seconds": 1.99,
+          "end_seconds": 2.0873875840427356,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.09022704209201038,
+          "after_failure": false
+        },
+        "deps:install:cargo-about": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.5194274169625714,
+          "duration_seconds": 0.3172,
+          "end_seconds": 0.8366274169625714,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.5122668750118464,
+          "after_failure": false
+        },
+        "deps:install:cargo-sources": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.09986041695810854,
+          "duration_seconds": 0.6776,
+          "end_seconds": 0.7774604169581085,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.2556119579285383,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.09269987500738353,
+          "after_failure": false
+        },
+        "deps:install:docs": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.48188008402939886,
+          "duration_seconds": 15.77,
+          "end_seconds": 16.2518800840294,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.47471954207867384,
+          "after_failure": false
+        },
+        "deps:install:docs-playwright": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 105.60169308399782,
+          "duration_seconds": 1.75,
+          "end_seconds": 107.35169308399782,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 89.34981299996842,
+          "after_failure": false
+        },
+        "deps:install:nightly": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.7789861250203103,
+          "duration_seconds": 2.27,
+          "end_seconds": 3.0489861250203103,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.7718255830695853,
+          "after_failure": false
+        },
+        "deps:install:node": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.10063437500502914,
+          "duration_seconds": 5.57,
+          "end_seconds": 5.670634375005029,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.09347383305430412,
+          "after_failure": false
+        },
+        "deps:install:playwright": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 77.46297241700813,
+          "duration_seconds": 2.8,
+          "end_seconds": 80.26297241700813,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 71.79233804200311,
+          "after_failure": false
+        },
+        "deps:install:public-api": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 39.254624041961506,
+          "duration_seconds": 2.14,
+          "end_seconds": 41.39462404196151,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 36.20563791694119,
+          "after_failure": false
+        },
+        "deps:install:pup": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 41.39390337502118,
+          "duration_seconds": 1.93,
+          "end_seconds": 43.32390337502118,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 38.34491725000087,
+          "after_failure": false
+        },
+        "deps:install:python": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.09872283402364701,
+          "duration_seconds": 0.37760000000000005,
+          "end_seconds": 0.47632283402364706,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.09156229207292199,
+          "after_failure": false
+        },
+        "deps:install:rust-components": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.10225733404513448,
+          "duration_seconds": 0.4151,
+          "end_seconds": 0.5173573340451345,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.09509679209440947,
+          "after_failure": false
+        },
+        "docs:audit:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 105.17247804196086,
+          "duration_seconds": 1.62,
+          "end_seconds": 106.79247804196086,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 88.92059795793146,
+          "after_failure": false
+        },
+        "docs:build": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 139.912799624959,
+          "duration_seconds": 31.33,
+          "end_seconds": 171.242799624959,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 32.56110654096119,
+          "after_failure": false
+        },
+        "docs:check": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "docs:generate": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 18.017668167012744,
+          "duration_seconds": 1.94,
+          "end_seconds": 19.957668167012745,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 17.541345332989096,
+          "after_failure": false
+        },
+        "docs:generate:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 105.68946362496354,
+          "duration_seconds": 0.5352,
+          "end_seconds": 106.22466362496354,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 85.7317954579508,
+          "after_failure": false
+        },
+        "format:build-system:fix": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 28.869530374999158,
+          "duration_seconds": 0.6728,
+          "end_seconds": 29.542330374999157,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 28.39320754097551,
+          "after_failure": false
+        },
+        "format:cli:fix": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 29.545730625046417,
+          "duration_seconds": 9.71,
+          "end_seconds": 39.25573062504642,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 29.028373291001284,
+          "after_failure": false
+        },
+        "format:fix": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "format:frontend:fix": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 69.71509104198776,
+          "duration_seconds": 1.92,
+          "end_seconds": 71.63509104198776,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 64.04445666698274,
+          "after_failure": false
+        },
+        "format:scripts:fix": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 2.560888833948411,
+          "duration_seconds": 0.6617000000000001,
+          "end_seconds": 3.2225888339484112,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 2.553728291997686,
+          "after_failure": false
+        },
+        "format:server:fix": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 2.091290917014703,
+          "duration_seconds": 5.98,
+          "end_seconds": 8.071290917014704,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 2.084130375063978,
+          "after_failure": false
+        },
+        "lint:bare-invocation:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 26.612763292039745,
+          "duration_seconds": 0.9027000000000001,
+          "end_seconds": 27.515463292039744,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 26.136440458016096,
+          "after_failure": false
+        },
+        "lint:build-system:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 20.809556999942288,
+          "duration_seconds": 1.35,
+          "end_seconds": 22.15955699994229,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 20.33323416591864,
+          "after_failure": false
+        },
+        "lint:check": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "lint:claude-coupling:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 23.117205583956093,
+          "duration_seconds": 2.52,
+          "end_seconds": 25.637205583956092,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 22.640882749932445,
+          "after_failure": false
+        },
+        "lint:cli:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 171.2605764999753,
+          "duration_seconds": 123.32,
+          "end_seconds": 294.5805764999753,
+          "units": {
+            "compiling": 55,
+            "checking": 271,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 49.940021999995224,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 63.457711125034834,
+          "after_failure": false
+        },
+        "lint:config-test-support:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 28.21862029202748,
+          "duration_seconds": 0.6463,
+          "end_seconds": 28.86492029202748,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 27.742297458003833,
+          "after_failure": false
+        },
+        "lint:corpus-identity:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 28.795387667021714,
+          "duration_seconds": 0.5732,
+          "end_seconds": 29.368587667021714,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 28.319064832998066,
+          "after_failure": false
+        },
+        "lint:crate-dependencies:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 28.236121459049173,
+          "duration_seconds": 0.554,
+          "end_seconds": 28.79012145904917,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 27.759798625025525,
+          "after_failure": false
+        },
+        "lint:dispatch-coherence:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 25.640484042000026,
+          "duration_seconds": 0.9681000000000001,
+          "end_seconds": 26.608584042000025,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 25.164161207976377,
+          "after_failure": false
+        },
+        "lint:frontend:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 104.06038462498691,
+          "duration_seconds": 1.54,
+          "end_seconds": 105.60038462498692,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 98.38975024998189,
+          "after_failure": false
+        },
+        "lint:git-tokens:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 27.478019334026612,
+          "duration_seconds": 0.7371,
+          "end_seconds": 28.215119334026614,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 27.001696500002964,
+          "after_failure": false
+        },
+        "lint:integration-skills:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 25.785984084010124,
+          "duration_seconds": 0.8885,
+          "end_seconds": 26.674484084010125,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 25.309661249986476,
+          "after_failure": false
+        },
+        "lint:scripts:bashisms:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 1.7388714170083404,
+          "duration_seconds": 0.8172999999999999,
+          "end_seconds": 2.5561714170083403,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 1.7317108750576153,
+          "after_failure": false
+        },
+        "lint:scripts:check": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "lint:scripts:shellcheck:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.8382639170158654,
+          "duration_seconds": 0.8887999999999999,
+          "end_seconds": 1.7270639170158653,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.8311033750651404,
+          "after_failure": false
+        },
+        "lint:server:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 140.93626783404034,
+          "duration_seconds": 81.07,
+          "end_seconds": 222.00626783404033,
+          "units": {
+            "compiling": 29,
+            "checking": 200,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 55.54379954200704,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 33.133402459099884,
+          "after_failure": false
+        },
+        "lint:skill-cli-refs:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 27.51940220897086,
+          "duration_seconds": 0.7137,
+          "end_seconds": 28.23310220897086,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 27.04307937494721,
+          "after_failure": false
+        },
+        "lint:skill-permissions:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 21.703311749966815,
+          "duration_seconds": 1.24,
+          "end_seconds": 22.943311749966814,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 21.226988915943167,
+          "after_failure": false
+        },
+        "lint:store-duplication:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 22.941295791999437,
+          "duration_seconds": 2.84,
+          "end_seconds": 25.781295791999437,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 22.46497295797579,
+          "after_failure": false
+        },
+        "lint:vcs-settings:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 26.682934000040404,
+          "duration_seconds": 0.7902,
+          "end_seconds": 27.473134000040403,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 26.206611166016756,
+          "after_failure": false
+        },
+        "lint:vendor-shims:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 22.16395624994766,
+          "duration_seconds": 0.9497000000000001,
+          "end_seconds": 23.11365624994766,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 21.68763341592401,
+          "after_failure": false
+        },
+        "notices:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 71.64131608395837,
+          "duration_seconds": 34.05,
+          "end_seconds": 105.69131608395837,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 65.97068170895335,
+          "after_failure": false
+        },
+        "public-api:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 106.22818583401386,
+          "duration_seconds": 291.2,
+          "end_seconds": 397.42818583401385,
+          "units": {
+            "compiling": 26,
+            "checking": 46,
+            "documenting": 17
+          },
+          "lock_wait_seconds": 221.98189112497494,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 64.83356179205235,
+          "after_failure": false
+        },
+        "pup:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 199.30508845904842,
+          "duration_seconds": 19.38,
+          "end_seconds": 218.68508845904842,
+          "units": {
+            "compiling": 2,
+            "checking": 46,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 91.50222308410797,
+          "after_failure": false
+        },
+        "test": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "test:e2e": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "test:e2e:visualiser": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 115.22221112495754,
+          "duration_seconds": 84.08,
+          "end_seconds": 199.30221112495752,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 34.95923870794941,
+          "after_failure": false
+        },
+        "test:integration": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "test:integration:conformance": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 335.5854934999952,
+          "duration_seconds": 62.46,
+          "end_seconds": 398.0454934999952,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 220.37723216599318,
+          "after_failure": false
+        },
+        "test:integration:deny": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 36.15409779199399,
+          "duration_seconds": 33.56,
+          "end_seconds": 69.71409779199399,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 35.376637375035884,
+          "after_failure": false
+        },
+        "test:integration:design-automation": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 218.6910422500223,
+          "duration_seconds": 116.89,
+          "end_seconds": 335.5810422500223,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 103.48278091602027,
+          "after_failure": false
+        },
+        "test:integration:dev": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 3.0493832089705393,
+          "duration_seconds": 17.76,
+          "end_seconds": 20.80938320897054,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 2.573060374946892,
+          "after_failure": false
+        },
+        "test:integration:entrypoint": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 222.01234345894773,
+          "duration_seconds": 158.82,
+          "end_seconds": 380.8323434589477,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 106.80408212494571,
+          "after_failure": false
+        },
+        "test:integration:eval-fixtures": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 353.1611318340292,
+          "duration_seconds": 9.33,
+          "end_seconds": 362.4911318340292,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 237.9528705000272,
+          "after_failure": false
+        },
+        "test:integration:evals": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 347.5295194169739,
+          "duration_seconds": 5.63,
+          "end_seconds": 353.1595194169739,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 232.3212580829719,
+          "after_failure": false
+        },
+        "test:integration:fixture-size": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "test:integration:hooks": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 362.4921458750032,
+          "duration_seconds": 4.74,
+          "end_seconds": 367.2321458750032,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 247.28388454100116,
+          "after_failure": false
+        },
+        "test:integration:release-guard": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 5.677399541949853,
+          "duration_seconds": 395.65,
+          "end_seconds": 401.32739954194983,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 5.201076707926206,
+          "after_failure": false
+        },
+        "test:integration:research": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 367.2374787919689,
+          "duration_seconds": 80.9,
+          "end_seconds": 448.1374787919689,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 252.02921745796687,
+          "after_failure": false
+        },
+        "test:integration:skill-invocation": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 294.58266012498643,
+          "duration_seconds": 89.12,
+          "end_seconds": 383.70266012498644,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 179.3743987909844,
+          "after_failure": false
+        },
+        "test:integration:tasks": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 3.22592637501657,
+          "duration_seconds": 137.71,
+          "end_seconds": 140.93592637501658,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 2.749603540992923,
+          "after_failure": false
+        },
+        "test:integration:visualiser": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 217.6470256249886,
+          "duration_seconds": 165.62,
+          "end_seconds": 383.2670256249886,
+          "units": {
+            "compiling": 1,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 115.8427662079921,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 102.43876429098658,
+          "after_failure": false
+        },
+        "test:unit": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "test:unit:cli": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 29.37028512498364,
+          "duration_seconds": 339.57,
+          "end_seconds": 368.94028512498363,
+          "units": {
+            "compiling": 440,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": 166.619,
+          "queueing_delay_seconds": 28.852927790938505,
+          "after_failure": false
+        },
+        "test:unit:design-automation": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.10072012501768768,
+          "duration_seconds": 8.86,
+          "end_seconds": 8.960720125017687,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.09355958306696266,
+          "after_failure": false
+        },
+        "test:unit:frontend": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 368.94415370898787,
+          "duration_seconds": 26.75,
+          "end_seconds": 395.69415370898787,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 363.27351933398285,
+          "after_failure": false
+        },
+        "test:unit:frontend-licenses": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 80.27175404201262,
+          "duration_seconds": 23.78,
+          "end_seconds": 104.05175404201262,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 74.6011196670076,
+          "after_failure": false
+        },
+        "test:unit:tasks": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 8.962606459041126,
+          "duration_seconds": 208.68,
+          "end_seconds": 217.64260645904113,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 8.48628362501748,
+          "after_failure": false
+        },
+        "test:unit:vcs": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 16.260420292033814,
+          "duration_seconds": 1.74,
+          "end_seconds": 18.000420292033812,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 15.784097458010168,
+          "after_failure": false
+        },
+        "test:unit:visualiser": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 107.80576545896474,
+          "duration_seconds": 239.72,
+          "end_seconds": 347.52576545896477,
+          "units": {
+            "compiling": 103,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 100.99159420805518,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 30.36338883392513,
+          "after_failure": false
+        },
+        "types:build-system:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 19.990836833952926,
+          "duration_seconds": 1.71,
+          "end_seconds": 21.700836833952927,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 19.514513999929278,
+          "after_failure": false
+        },
+        "types:check": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "types:frontend:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 107.3620432500029,
+          "duration_seconds": 32.55,
+          "end_seconds": 139.9120432500029,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 101.69140887499788,
+          "after_failure": false
+        }
+      },
+      "unit_totals": {
+        "compiling": 1347,
+        "checking": 563,
+        "documenting": 17
+      },
+      "cpu_buckets": [
+        {
+          "start_seconds": 0.0,
+          "busy_percent": 98.51724137931035,
+          "running": [
+            "build:cli:dev",
+            "build:cli:fixture-size",
+            "build:server:dev",
+            "deps:install:docs",
+            "test:integration:dev",
+            "test:integration:release-guard",
+            "test:integration:tasks",
+            "test:unit:tasks"
+          ]
+        },
+        {
+          "start_seconds": 30.0,
+          "busy_percent": 100.0,
+          "running": [
+            "build:cli:dev",
+            "build:cli:fixture-size",
+            "build:frontend",
+            "test:integration:deny",
+            "test:integration:release-guard",
+            "test:integration:tasks",
+            "test:unit:cli",
+            "test:unit:tasks"
+          ]
+        },
+        {
+          "start_seconds": 60.0,
+          "busy_percent": 100.0,
+          "running": [
+            "build:cli:dev",
+            "build:cli:fixture-size",
+            "build:frontend",
+            "notices:check",
+            "test:integration:release-guard",
+            "test:integration:tasks",
+            "test:unit:cli",
+            "test:unit:tasks"
+          ]
+        },
+        {
+          "start_seconds": 90.0,
+          "busy_percent": 100.0,
+          "running": [
+            "build:cli:dev",
+            "build:cli:fixture-size",
+            "lint:frontend:check",
+            "notices:check",
+            "test:integration:release-guard",
+            "test:integration:tasks",
+            "test:unit:cli",
+            "test:unit:tasks"
+          ]
+        },
+        {
+          "start_seconds": 120.0,
+          "busy_percent": 100.0,
+          "running": [
+            "public-api:check",
+            "test:e2e:visualiser",
+            "test:integration:release-guard",
+            "test:integration:tasks",
+            "test:unit:cli",
+            "test:unit:tasks",
+            "test:unit:visualiser",
+            "types:frontend:check"
+          ]
+        },
+        {
+          "start_seconds": 150.0,
+          "busy_percent": 100.0,
+          "running": [
+            "docs:build",
+            "lint:server:check",
+            "public-api:check",
+            "test:e2e:visualiser",
+            "test:integration:release-guard",
+            "test:unit:cli",
+            "test:unit:tasks",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 180.0,
+          "busy_percent": 99.0,
+          "running": [
+            "lint:cli:check",
+            "lint:server:check",
+            "public-api:check",
+            "test:e2e:visualiser",
+            "test:integration:release-guard",
+            "test:unit:cli",
+            "test:unit:tasks",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 210.0,
+          "busy_percent": 100.0,
+          "running": [
+            "lint:cli:check",
+            "public-api:check",
+            "test:integration:design-automation",
+            "test:integration:entrypoint",
+            "test:integration:release-guard",
+            "test:integration:visualiser",
+            "test:unit:cli",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 240.0,
+          "busy_percent": 95.5,
+          "running": [
+            "lint:cli:check",
+            "public-api:check",
+            "test:integration:design-automation",
+            "test:integration:entrypoint",
+            "test:integration:release-guard",
+            "test:integration:visualiser",
+            "test:unit:cli",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 270.0,
+          "busy_percent": 99.26666666666667,
+          "running": [
+            "lint:cli:check",
+            "public-api:check",
+            "test:integration:design-automation",
+            "test:integration:entrypoint",
+            "test:integration:release-guard",
+            "test:integration:visualiser",
+            "test:unit:cli",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 300.0,
+          "busy_percent": 98.03333333333333,
+          "running": [
+            "public-api:check",
+            "test:integration:design-automation",
+            "test:integration:entrypoint",
+            "test:integration:release-guard",
+            "test:integration:skill-invocation",
+            "test:integration:visualiser",
+            "test:unit:cli",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 330.0,
+          "busy_percent": 99.83333333333333,
+          "running": [
+            "public-api:check",
+            "test:integration:conformance",
+            "test:integration:entrypoint",
+            "test:integration:release-guard",
+            "test:integration:skill-invocation",
+            "test:integration:visualiser",
+            "test:unit:cli",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 360.0,
+          "busy_percent": 99.46666666666667,
+          "running": [
+            "public-api:check",
+            "test:integration:conformance",
+            "test:integration:entrypoint",
+            "test:integration:release-guard",
+            "test:integration:research",
+            "test:integration:skill-invocation",
+            "test:integration:visualiser",
+            "test:unit:frontend"
+          ]
+        },
+        {
+          "start_seconds": 390.0,
+          "busy_percent": 66.83333333333333,
+          "running": [
+            "test:integration:research"
+          ]
+        },
+        {
+          "start_seconds": 420.0,
+          "busy_percent": 52.17857142857143,
+          "running": [
+            "test:integration:research"
+          ]
+        }
+      ],
+      "process_cpu_seconds": {
+        "syspolicyd": 79.61999999999989,
+        "XprotectService": 1.6299999999999955,
+        "ide": null,
+        "fsnotifier": null
+      },
+      "fetch_failures": []
+    },
+    {
+      "index": 2,
+      "wall_clock_seconds": 449.776127750054,
+      "exit_status": 0,
+      "contains_failure": false,
+      "tasks": {
+        "build:cli:dev": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.1111602500313893,
+          "duration_seconds": 85.01,
+          "end_seconds": 85.1211602500314,
+          "units": {
+            "compiling": 400,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.5524495829595253,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.10508258396293968,
+          "after_failure": false
+        },
+        "build:cli:fixture-size": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 7.496925958083011,
+          "duration_seconds": 110.7,
+          "end_seconds": 118.19692595808301,
+          "units": {
+            "compiling": 215,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 6.988838333048113,
+          "after_failure": false
+        },
+        "build:frontend": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 82.66663529106881,
+          "duration_seconds": 44.4,
+          "end_seconds": 127.06663529106882,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 75.17528658302501,
+          "after_failure": false
+        },
+        "build:frontend:stub": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 171.29263291601092,
+          "duration_seconds": 0.8981,
+          "end_seconds": 172.19073291601092,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 171.28655524994247,
+          "after_failure": false
+        },
+        "build:server:dev": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.11036737507674843,
+          "duration_seconds": 138.04,
+          "end_seconds": 138.15036737507674,
+          "units": {
+            "compiling": 75,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 84.58292104210705,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.10428970900829881,
+          "after_failure": false
+        },
+        "deny:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.10976920800749213,
+          "duration_seconds": 1.86,
+          "end_seconds": 1.9697692080074922,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.10369154193904251,
+          "after_failure": false
+        },
+        "deps:install:cargo-about": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.5134905830491334,
+          "duration_seconds": 0.3242,
+          "end_seconds": 0.8376905830491335,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.5074129169806838,
+          "after_failure": false
+        },
+        "deps:install:cargo-sources": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.11275249999016523,
+          "duration_seconds": 0.7085,
+          "end_seconds": 0.8212524999901653,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.2671195839568973,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.10667483392171562,
+          "after_failure": false
+        },
+        "deps:install:docs": {
+          "outcome": "skipped",
+          "exit_status": null,
+          "start_seconds": 0.5108015830628574,
+          "duration_seconds": null,
+          "end_seconds": 0.5108015830628574,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.5047239169944078,
+          "after_failure": false
+        },
+        "deps:install:docs-playwright": {
+          "outcome": "skipped",
+          "exit_status": null,
+          "start_seconds": 38.74575041607022,
+          "duration_seconds": null,
+          "end_seconds": 38.74575041607022,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 38.234948833007365,
+          "after_failure": false
+        },
+        "deps:install:nightly": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.5554717080667615,
+          "duration_seconds": 1.55,
+          "end_seconds": 2.1054717080667613,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.5493940419983119,
+          "after_failure": false
+        },
+        "deps:install:node": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.11134870804380625,
+          "duration_seconds": 7.38,
+          "end_seconds": 7.491348708043806,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.10527104197535664,
+          "after_failure": false
+        },
+        "deps:install:playwright": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 118.19964712508954,
+          "duration_seconds": 3.4,
+          "end_seconds": 121.59964712508955,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 110.70829841704574,
+          "after_failure": false
+        },
+        "deps:install:public-api": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 79.98709783307277,
+          "duration_seconds": 1.64,
+          "end_seconds": 81.62709783307277,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 77.88162612500601,
+          "after_failure": false
+        },
+        "deps:install:pup": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 81.62914108298719,
+          "duration_seconds": 1.03,
+          "end_seconds": 82.65914108298719,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 79.52366937492043,
+          "after_failure": false
+        },
+        "deps:install:python": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.11238762503489852,
+          "duration_seconds": 0.3957,
+          "end_seconds": 0.5080876250348985,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.1063099589664489,
+          "after_failure": false
+        },
+        "deps:install:rust-components": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.113914665998891,
+          "duration_seconds": 0.4397,
+          "end_seconds": 0.553614665998891,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.10783699993044138,
+          "after_failure": false
+        },
+        "docs:audit:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 38.55843554099556,
+          "duration_seconds": 3.21,
+          "end_seconds": 41.76843554099556,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 38.0476339579327,
+          "after_failure": false
+        },
+        "docs:build": {
+          "outcome": "skipped",
+          "exit_status": null,
+          "start_seconds": 131.7619763329858,
+          "duration_seconds": null,
+          "end_seconds": 131.7619763329858,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 93.01622591691557,
+          "after_failure": false
+        },
+        "docs:check": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "docs:generate": {
+          "outcome": "skipped",
+          "exit_status": null,
+          "start_seconds": 17.083249291055836,
+          "duration_seconds": null,
+          "end_seconds": 17.083249291055836,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 16.575161666020936,
+          "after_failure": false
+        },
+        "docs:generate:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 130.50165800005198,
+          "duration_seconds": 1.78,
+          "end_seconds": 132.28165800005198,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 113.41840870899614,
+          "after_failure": false
+        },
+        "format:build-system:fix": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 37.65646916604601,
+          "duration_seconds": 1.09,
+          "end_seconds": 38.74646916604601,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 37.14838154101111,
+          "after_failure": false
+        },
+        "format:cli:fix": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 41.772028541076,
+          "duration_seconds": 10.81,
+          "end_seconds": 52.582028541076,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 41.218413875077104,
+          "after_failure": false
+        },
+        "format:fix": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "format:frontend:fix": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 127.08435424999334,
+          "duration_seconds": 1.72,
+          "end_seconds": 128.80435424999334,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 119.59300554194954,
+          "after_failure": false
+        },
+        "format:scripts:fix": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 1.4923330410383642,
+          "duration_seconds": 0.7466,
+          "end_seconds": 2.238933041038364,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 1.4862553749699146,
+          "after_failure": false
+        },
+        "format:server:fix": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 1.129090250004083,
+          "duration_seconds": 12.01,
+          "end_seconds": 13.139090250004083,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 1.1230125839356333,
+          "after_failure": false
+        },
+        "lint:bare-invocation:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 33.106178916059434,
+          "duration_seconds": 1.4,
+          "end_seconds": 34.50617891605943,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 32.59809129102454,
+          "after_failure": false
+        },
+        "lint:build-system:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 19.60744033299852,
+          "duration_seconds": 1.95,
+          "end_seconds": 21.55744033299852,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 19.09935270796362,
+          "after_failure": false
+        },
+        "lint:check": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "lint:claude-coupling:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 29.414541708072647,
+          "duration_seconds": 3.69,
+          "end_seconds": 33.104541708072645,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 28.906454083037747,
+          "after_failure": false
+        },
+        "lint:cli:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 298.4963452500524,
+          "duration_seconds": 116.73,
+          "end_seconds": 415.2263452500524,
+          "units": {
+            "compiling": 47,
+            "checking": 407,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 53.4677640410373,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 126.30561233404148,
+          "after_failure": false
+        },
+        "lint:config-test-support:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 36.23526229104027,
+          "duration_seconds": 1.32,
+          "end_seconds": 37.55526229104027,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 35.727174666005375,
+          "after_failure": false
+        },
+        "lint:corpus-identity:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 37.55828608304728,
+          "duration_seconds": 0.9966,
+          "end_seconds": 38.55488608304728,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 37.05019845801238,
+          "after_failure": false
+        },
+        "lint:crate-dependencies:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 36.43982841598336,
+          "duration_seconds": 1.21,
+          "end_seconds": 37.64982841598336,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 35.93174079094846,
+          "after_failure": false
+        },
+        "lint:dispatch-coherence:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 30.135218083043583,
+          "duration_seconds": 1.69,
+          "end_seconds": 31.825218083043584,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 29.627130458008683,
+          "after_failure": false
+        },
+        "lint:frontend:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 128.8088334579952,
+          "duration_seconds": 2.92,
+          "end_seconds": 131.7288334579952,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 121.3174847499514,
+          "after_failure": false
+        },
+        "lint:git-tokens:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 34.50510704098269,
+          "duration_seconds": 1.73,
+          "end_seconds": 36.23510704098269,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 33.9970194159478,
+          "after_failure": false
+        },
+        "lint:integration-skills:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 31.82895437499974,
+          "duration_seconds": 1.77,
+          "end_seconds": 33.59895437499974,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 31.32086674996484,
+          "after_failure": false
+        },
+        "lint:scripts:bashisms:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.8390896250493824,
+          "duration_seconds": 0.2867,
+          "end_seconds": 1.1257896250493824,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.8330119589809328,
+          "after_failure": false
+        },
+        "lint:scripts:check": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "lint:scripts:shellcheck:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.822924125008285,
+          "duration_seconds": 0.6665,
+          "end_seconds": 1.4894241250082851,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.8168464589398354,
+          "after_failure": false
+        },
+        "lint:server:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 321.07553616608493,
+          "duration_seconds": 113.83,
+          "end_seconds": 434.9055361660849,
+          "units": {
+            "compiling": 9,
+            "checking": 73,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 92.2031694999896,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 148.88480325007401,
+          "after_failure": false
+        },
+        "lint:skill-cli-refs:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 34.92156420799438,
+          "duration_seconds": 1.51,
+          "end_seconds": 36.43156420799438,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 34.41347658295948,
+          "after_failure": false
+        },
+        "lint:skill-permissions:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 21.562238041078672,
+          "duration_seconds": 2.6,
+          "end_seconds": 24.162238041078673,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 21.054150416043772,
+          "after_failure": false
+        },
+        "lint:store-duplication:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 25.62425145797897,
+          "duration_seconds": 4.51,
+          "end_seconds": 30.13425145797897,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 25.11616383294407,
+          "after_failure": false
+        },
+        "lint:vcs-settings:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 33.600852958043106,
+          "duration_seconds": 1.32,
+          "end_seconds": 34.920852958043106,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 33.09276533300821,
+          "after_failure": false
+        },
+        "lint:vendor-shims:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 24.16412037506234,
+          "duration_seconds": 1.46,
+          "end_seconds": 25.62412037506234,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 23.65603275002744,
+          "after_failure": false
+        },
+        "notices:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 85.12689891608898,
+          "duration_seconds": 45.37,
+          "end_seconds": 130.49689891608898,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 77.63555020804517,
+          "after_failure": false
+        },
+        "public-api:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 131.7649391250452,
+          "duration_seconds": 175.92,
+          "end_seconds": 307.68493912504516,
+          "units": {
+            "compiling": 26,
+            "checking": 46,
+            "documenting": 17
+          },
+          "lock_wait_seconds": 112.0037641649833,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 50.137841291972435,
+          "after_failure": false
+        },
+        "pup:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 307.68684745801147,
+          "duration_seconds": 23.67,
+          "end_seconds": 331.3568474580115,
+          "units": {
+            "compiling": 2,
+            "checking": 46,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 135.49611454200056,
+          "after_failure": false
+        },
+        "test": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "test:e2e": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "test:e2e:visualiser": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 213.32687908306252,
+          "duration_seconds": 107.74,
+          "end_seconds": 321.06687908306253,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 75.17651170798578,
+          "after_failure": false
+        },
+        "test:integration": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "test:integration:conformance": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 148.742650915985,
+          "duration_seconds": 64.58,
+          "end_seconds": 213.32265091598498,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 63.6214906659536,
+          "after_failure": false
+        },
+        "test:integration:deny": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 52.586942708003335,
+          "duration_seconds": 27.4,
+          "end_seconds": 79.98694270800334,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 51.76569020801317,
+          "after_failure": false
+        },
+        "test:integration:design-automation": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 171.2717780410312,
+          "duration_seconds": 126.77,
+          "end_seconds": 298.0417780410312,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 86.15061779099982,
+          "after_failure": false
+        },
+        "test:integration:dev": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 1.978616166044958,
+          "duration_seconds": 27.43,
+          "end_seconds": 29.408616166044958,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 1.4705285410100595,
+          "after_failure": false
+        },
+        "test:integration:entrypoint": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 132.28555645805318,
+          "duration_seconds": 38.45,
+          "end_seconds": 170.73555645805317,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 47.164396208021785,
+          "after_failure": false
+        },
+        "test:integration:eval-fixtures": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 156.34011300001293,
+          "duration_seconds": 10.62,
+          "end_seconds": 166.96011300001294,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 71.21895274998154,
+          "after_failure": false
+        },
+        "test:integration:evals": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 154.35897266608663,
+          "duration_seconds": 1.98,
+          "end_seconds": 156.33897266608662,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 69.23781241605523,
+          "after_failure": false
+        },
+        "test:integration:fixture-size": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "test:integration:hooks": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 166.96705966605805,
+          "duration_seconds": 4.32,
+          "end_seconds": 171.28705966605804,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 81.84589941602665,
+          "after_failure": false
+        },
+        "test:integration:release-guard": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 2.2434432500740513,
+          "duration_seconds": 447.53,
+          "end_seconds": 449.773443250074,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 1.7353556250391529,
+          "after_failure": false
+        },
+        "test:integration:research": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 170.73945166601334,
+          "duration_seconds": 183.33,
+          "end_seconds": 354.0694516660134,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 85.61829141598194,
+          "after_failure": false
+        },
+        "test:integration:skill-invocation": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 138.16059104108717,
+          "duration_seconds": 33.11,
+          "end_seconds": 171.2705910410872,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 53.03943079105578,
+          "after_failure": false
+        },
+        "test:integration:tasks": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 2.104782000067644,
+          "duration_seconds": 152.25,
+          "end_seconds": 154.35478200006764,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 1.5966943750327454,
+          "after_failure": false
+        },
+        "test:integration:visualiser": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 217.4036242500879,
+          "duration_seconds": 125.36,
+          "end_seconds": 342.7636242500879,
+          "units": {
+            "compiling": 1,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 38.88179045799188,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 79.25325687501115,
+          "after_failure": false
+        },
+        "test:unit": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "test:unit:cli": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 38.749116708058864,
+          "duration_seconds": 337.45,
+          "end_seconds": 376.19911670805885,
+          "units": {
+            "compiling": 440,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": 180.343,
+          "queueing_delay_seconds": 38.19550204205997,
+          "after_failure": false
+        },
+        "test:unit:design-automation": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.11380195803940296,
+          "duration_seconds": 9.65,
+          "end_seconds": 9.763801958039403,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.10772429197095335,
+          "after_failure": false
+        },
+        "test:unit:frontend": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 376.20337595802266,
+          "duration_seconds": 27.58,
+          "end_seconds": 403.78337595802265,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 368.71202724997886,
+          "after_failure": false
+        },
+        "test:unit:frontend-licenses": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 121.60574075009208,
+          "duration_seconds": 27.13,
+          "end_seconds": 148.73574075009208,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 114.11439204204828,
+          "after_failure": false
+        },
+        "test:unit:tasks": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 9.77001087507233,
+          "duration_seconds": 207.63,
+          "end_seconds": 217.40001087507233,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 9.261923250037432,
+          "after_failure": false
+        },
+        "test:unit:vcs": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 13.145066666067578,
+          "duration_seconds": 3.92,
+          "end_seconds": 17.06506666606758,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 12.63697904103268,
+          "after_failure": false
+        },
+        "test:unit:visualiser": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 190.4190926660085,
+          "duration_seconds": 164.58,
+          "end_seconds": 354.99909266600855,
+          "units": {
+            "compiling": 109,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 32.61019362497609,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 63.35245737493969,
+          "after_failure": false
+        },
+        "types:build-system:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 17.088332041050307,
+          "duration_seconds": 2.52,
+          "end_seconds": 19.608332041050307,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 16.580244416015407,
+          "after_failure": false
+        },
+        "types:check": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "types:frontend:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 172.19163950008806,
+          "duration_seconds": 18.22,
+          "end_seconds": 190.41163950008806,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 164.70029079204426,
+          "after_failure": false
+        }
+      },
+      "unit_totals": {
+        "compiling": 1324,
+        "checking": 572,
+        "documenting": 17
+      },
+      "cpu_buckets": [
+        {
+          "start_seconds": 0.0,
+          "busy_percent": 98.96551724137932,
+          "running": [
+            "build:cli:dev",
+            "build:cli:fixture-size",
+            "build:server:dev",
+            "test:integration:dev",
+            "test:integration:release-guard",
+            "test:integration:tasks",
+            "test:unit:tasks",
+            "test:unit:vcs"
+          ]
+        },
+        {
+          "start_seconds": 30.0,
+          "busy_percent": 100.0,
+          "running": [
+            "build:cli:dev",
+            "build:cli:fixture-size",
+            "build:server:dev",
+            "format:cli:fix",
+            "test:integration:release-guard",
+            "test:integration:tasks",
+            "test:unit:cli",
+            "test:unit:tasks"
+          ]
+        },
+        {
+          "start_seconds": 60.0,
+          "busy_percent": 99.93333333333334,
+          "running": [
+            "build:cli:dev",
+            "build:cli:fixture-size",
+            "build:server:dev",
+            "test:integration:deny",
+            "test:integration:release-guard",
+            "test:integration:tasks",
+            "test:unit:cli",
+            "test:unit:tasks"
+          ]
+        },
+        {
+          "start_seconds": 90.0,
+          "busy_percent": 100.0,
+          "running": [
+            "build:cli:fixture-size",
+            "build:frontend",
+            "build:server:dev",
+            "notices:check",
+            "test:integration:release-guard",
+            "test:integration:tasks",
+            "test:unit:cli",
+            "test:unit:tasks"
+          ]
+        },
+        {
+          "start_seconds": 120.0,
+          "busy_percent": 100.0,
+          "running": [
+            "build:server:dev",
+            "public-api:check",
+            "test:integration:entrypoint",
+            "test:integration:release-guard",
+            "test:integration:tasks",
+            "test:unit:cli",
+            "test:unit:frontend-licenses",
+            "test:unit:tasks"
+          ]
+        },
+        {
+          "start_seconds": 150.0,
+          "busy_percent": 100.0,
+          "running": [
+            "public-api:check",
+            "test:integration:conformance",
+            "test:integration:entrypoint",
+            "test:integration:eval-fixtures",
+            "test:integration:release-guard",
+            "test:integration:skill-invocation",
+            "test:unit:cli",
+            "test:unit:tasks"
+          ]
+        },
+        {
+          "start_seconds": 180.0,
+          "busy_percent": 100.0,
+          "running": [
+            "public-api:check",
+            "test:integration:conformance",
+            "test:integration:design-automation",
+            "test:integration:release-guard",
+            "test:integration:research",
+            "test:unit:cli",
+            "test:unit:tasks",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 210.0,
+          "busy_percent": 100.0,
+          "running": [
+            "public-api:check",
+            "test:e2e:visualiser",
+            "test:integration:design-automation",
+            "test:integration:release-guard",
+            "test:integration:research",
+            "test:integration:visualiser",
+            "test:unit:cli",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 240.0,
+          "busy_percent": 100.0,
+          "running": [
+            "public-api:check",
+            "test:e2e:visualiser",
+            "test:integration:design-automation",
+            "test:integration:release-guard",
+            "test:integration:research",
+            "test:integration:visualiser",
+            "test:unit:cli",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 270.0,
+          "busy_percent": 95.86666666666666,
+          "running": [
+            "public-api:check",
+            "test:e2e:visualiser",
+            "test:integration:design-automation",
+            "test:integration:release-guard",
+            "test:integration:research",
+            "test:integration:visualiser",
+            "test:unit:cli",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 300.0,
+          "busy_percent": 93.23333333333333,
+          "running": [
+            "lint:cli:check",
+            "pup:check",
+            "test:e2e:visualiser",
+            "test:integration:release-guard",
+            "test:integration:research",
+            "test:integration:visualiser",
+            "test:unit:cli",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 330.0,
+          "busy_percent": 98.26666666666667,
+          "running": [
+            "lint:cli:check",
+            "lint:server:check",
+            "test:integration:release-guard",
+            "test:integration:research",
+            "test:unit:cli",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 360.0,
+          "busy_percent": 100.0,
+          "running": [
+            "lint:cli:check",
+            "lint:server:check",
+            "test:integration:release-guard",
+            "test:unit:cli"
+          ]
+        },
+        {
+          "start_seconds": 390.0,
+          "busy_percent": 99.93333333333334,
+          "running": [
+            "lint:cli:check",
+            "lint:server:check",
+            "test:integration:release-guard"
+          ]
+        },
+        {
+          "start_seconds": 420.0,
+          "busy_percent": 87.27586206896552,
+          "running": [
+            "lint:server:check",
+            "test:integration:release-guard"
+          ]
+        }
+      ],
+      "process_cpu_seconds": {
+        "syspolicyd": 47.11000000000013,
+        "XprotectService": 1.669999999999959,
+        "ide": null,
+        "fsnotifier": null
+      },
+      "fetch_failures": []
+    },
+    {
+      "index": 3,
+      "wall_clock_seconds": 478.4740229580784,
+      "exit_status": 0,
+      "contains_failure": false,
+      "tasks": {
+        "build:cli:dev": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.09523179102689028,
+          "duration_seconds": 145.76,
+          "end_seconds": 145.85523179102688,
+          "units": {
+            "compiling": 299,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 45.97617508401163,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.09065975004341453,
+          "after_failure": false
+        },
+        "build:cli:fixture-size": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 5.81645241600927,
+          "duration_seconds": 122.71,
+          "end_seconds": 128.52645241600925,
+          "units": {
+            "compiling": 215,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 5.320297000021673,
+          "after_failure": false
+        },
+        "build:frontend": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 51.386671041022055,
+          "duration_seconds": 43.22,
+          "end_seconds": 94.60667104102205,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 45.58119087499566,
+          "after_failure": false
+        },
+        "build:frontend:stub": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 128.70879858301487,
+          "duration_seconds": 0.8969,
+          "end_seconds": 129.60569858301486,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 128.7042265420314,
+          "after_failure": false
+        },
+        "build:server:dev": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.09374633303377777,
+          "duration_seconds": 46.34,
+          "end_seconds": 46.43374633303378,
+          "units": {
+            "compiling": 177,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.5045407910365611,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.08917429205030203,
+          "after_failure": false
+        },
+        "deny:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.09491195797454566,
+          "duration_seconds": 2.51,
+          "end_seconds": 2.6049119579745454,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.09033991699106991,
+          "after_failure": false
+        },
+        "deps:install:cargo-about": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.49962162505835295,
+          "duration_seconds": 0.31160000000000004,
+          "end_seconds": 0.811221625058353,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.4950495840748772,
+          "after_failure": false
+        },
+        "deps:install:cargo-sources": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.09683583304286003,
+          "duration_seconds": 0.74,
+          "end_seconds": 0.83683583304286,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.3929546669917181,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.09226379205938429,
+          "after_failure": false
+        },
+        "deps:install:docs": {
+          "outcome": "skipped",
+          "exit_status": null,
+          "start_seconds": 0.4979049999965355,
+          "duration_seconds": null,
+          "end_seconds": 0.4979049999965355,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.49333295901305974,
+          "after_failure": false
+        },
+        "deps:install:docs-playwright": {
+          "outcome": "skipped",
+          "exit_status": null,
+          "start_seconds": 31.625724291079678,
+          "duration_seconds": null,
+          "end_seconds": 31.625724291079678,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 31.127819291083142,
+          "after_failure": false
+        },
+        "deps:install:nightly": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.5146228329977021,
+          "duration_seconds": 2.81,
+          "end_seconds": 3.324622832997702,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.5100507920142263,
+          "after_failure": false
+        },
+        "deps:install:node": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.09548016602639109,
+          "duration_seconds": 5.71,
+          "end_seconds": 5.805480166026391,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.09090812504291534,
+          "after_failure": false
+        },
+        "deps:install:playwright": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 94.62287704099435,
+          "duration_seconds": 4.27,
+          "end_seconds": 98.89287704099435,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 88.81739687496797,
+          "after_failure": false
+        },
+        "deps:install:public-api": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 46.55003112507984,
+          "duration_seconds": 2.61,
+          "end_seconds": 49.16003112507984,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 43.225408292082136,
+          "after_failure": false
+        },
+        "deps:install:pup": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 49.168640916002914,
+          "duration_seconds": 2.22,
+          "end_seconds": 51.38864091600291,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 45.84401808300521,
+          "after_failure": false
+        },
+        "deps:install:python": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.09615541598759592,
+          "duration_seconds": 0.4,
+          "end_seconds": 0.49615541598759594,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.09158337500412017,
+          "after_failure": false
+        },
+        "deps:install:rust-components": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.09922225004993379,
+          "duration_seconds": 0.4137,
+          "end_seconds": 0.5129222500499337,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.09465020906645805,
+          "after_failure": false
+        },
+        "docs:audit:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 31.440128791029565,
+          "duration_seconds": 3.22,
+          "end_seconds": 34.660128791029564,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 30.94222379103303,
+          "after_failure": false
+        },
+        "docs:build": {
+          "outcome": "skipped",
+          "exit_status": null,
+          "start_seconds": 128.55797083303332,
+          "duration_seconds": null,
+          "end_seconds": 128.55797083303332,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 96.93224654195365,
+          "after_failure": false
+        },
+        "docs:check": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "docs:generate": {
+          "outcome": "skipped",
+          "exit_status": null,
+          "start_seconds": 13.008164208033122,
+          "duration_seconds": null,
+          "end_seconds": 13.008164208033122,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 12.512008792045526,
+          "after_failure": false
+        },
+        "docs:generate:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 127.08361933298875,
+          "duration_seconds": 1.62,
+          "end_seconds": 128.70361933298875,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 114.07545512495562,
+          "after_failure": false
+        },
+        "format:build-system:fix": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 30.904412665986456,
+          "duration_seconds": 0.7206,
+          "end_seconds": 31.625012665986457,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 30.40825724999886,
+          "after_failure": false
+        },
+        "format:cli:fix": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 34.665542750037275,
+          "duration_seconds": 11.88,
+          "end_seconds": 46.54554275003728,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 34.15262049998734,
+          "after_failure": false
+        },
+        "format:fix": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "format:frontend:fix": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 98.89050916605629,
+          "duration_seconds": 2.87,
+          "end_seconds": 101.7605091660563,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 93.0850290000299,
+          "after_failure": false
+        },
+        "format:scripts:fix": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 1.5538391660666093,
+          "duration_seconds": 0.73,
+          "end_seconds": 2.2838391660666093,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 1.5492671250831336,
+          "after_failure": false
+        },
+        "format:server:fix": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 1.2498895829776302,
+          "duration_seconds": 8.87,
+          "end_seconds": 10.11988958297763,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 1.2453175419941545,
+          "after_failure": false
+        },
+        "lint:bare-invocation:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 27.08935600006953,
+          "duration_seconds": 1.38,
+          "end_seconds": 28.469356000069528,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 26.593200584081934,
+          "after_failure": false
+        },
+        "lint:build-system:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 15.482797165983357,
+          "duration_seconds": 2.31,
+          "end_seconds": 17.792797165983355,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 14.98664174999576,
+          "after_failure": false
+        },
+        "lint:check": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "lint:claude-coupling:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 24.57650741597172,
+          "duration_seconds": 2.51,
+          "end_seconds": 27.086507415971717,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 24.080351999984124,
+          "after_failure": false
+        },
+        "lint:cli:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 161.73088220797945,
+          "duration_seconds": 167.34,
+          "end_seconds": 329.0708822079795,
+          "units": {
+            "compiling": 50,
+            "checking": 407,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 75.00364962499589,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 32.12518362496459,
+          "after_failure": false
+        },
+        "lint:config-test-support:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 29.727038708049804,
+          "duration_seconds": 0.9602,
+          "end_seconds": 30.687238708049804,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 29.23088329206221,
+          "after_failure": false
+        },
+        "lint:corpus-identity:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 30.690606000018306,
+          "duration_seconds": 0.7445,
+          "end_seconds": 31.435106000018305,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 30.19445058403071,
+          "after_failure": false
+        },
+        "lint:crate-dependencies:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 29.796998583013192,
+          "duration_seconds": 1.1,
+          "end_seconds": 30.896998583013193,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 29.300843167025597,
+          "after_failure": false
+        },
+        "lint:dispatch-coherence:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 24.751312916050665,
+          "duration_seconds": 1.21,
+          "end_seconds": 25.961312916050666,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 24.25515750006307,
+          "after_failure": false
+        },
+        "lint:frontend:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 124.63901087502018,
+          "duration_seconds": 2.44,
+          "end_seconds": 127.07901087502017,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 118.83353070899379,
+          "after_failure": false
+        },
+        "lint:git-tokens:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 28.32053291599732,
+          "duration_seconds": 1.4,
+          "end_seconds": 29.720532915997318,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 27.824377500009724,
+          "after_failure": false
+        },
+        "lint:integration-skills:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 25.965422875015065,
+          "duration_seconds": 1.31,
+          "end_seconds": 27.275422875015064,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 25.46926745902747,
+          "after_failure": false
+        },
+        "lint:scripts:bashisms:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.8386783329769969,
+          "duration_seconds": 0.4076,
+          "end_seconds": 1.2462783329769969,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.8341062919935212,
+          "after_failure": false
+        },
+        "lint:scripts:check": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "lint:scripts:shellcheck:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.8129175830399618,
+          "duration_seconds": 0.7361,
+          "end_seconds": 1.5490175830399617,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.808345542056486,
+          "after_failure": false
+        },
+        "lint:server:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 206.96538758301176,
+          "duration_seconds": 142.86,
+          "end_seconds": 349.8253875830118,
+          "units": {
+            "compiling": 12,
+            "checking": 72,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 120.74583337490913,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 77.3596889999969,
+          "after_failure": false
+        },
+        "lint:skill-cli-refs:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 28.471979208057746,
+          "duration_seconds": 1.32,
+          "end_seconds": 29.791979208057747,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 27.975823792070152,
+          "after_failure": false
+        },
+        "lint:skill-permissions:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 17.791590583045036,
+          "duration_seconds": 1.76,
+          "end_seconds": 19.551590583045037,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 17.29543516705744,
+          "after_failure": false
+        },
+        "lint:store-duplication:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 20.99612904107198,
+          "duration_seconds": 3.58,
+          "end_seconds": 24.57612904107198,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 20.499973625084387,
+          "after_failure": false
+        },
+        "lint:vcs-settings:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 27.273784833028913,
+          "duration_seconds": 1.04,
+          "end_seconds": 28.31378483302891,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 26.777629417041318,
+          "after_failure": false
+        },
+        "lint:vendor-shims:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 19.5567818749696,
+          "duration_seconds": 1.43,
+          "end_seconds": 20.9867818749696,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 19.060626458982007,
+          "after_failure": false
+        },
+        "notices:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 88.02422083297279,
+          "duration_seconds": 41.35,
+          "end_seconds": 129.37422083297278,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 82.2187406669464,
+          "after_failure": false
+        },
+        "public-api:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 128.56106308300514,
+          "duration_seconds": 316.06,
+          "end_seconds": 444.62106308300514,
+          "units": {
+            "compiling": 26,
+            "checking": 46,
+            "documenting": 17
+          },
+          "lock_wait_seconds": 256.6851277098758,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 79.4010319579253,
+          "after_failure": false
+        },
+        "pup:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 173.44842012505978,
+          "duration_seconds": 33.51,
+          "end_seconds": 206.95842012505977,
+          "units": {
+            "compiling": 2,
+            "checking": 46,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 43.84272154204493,
+          "after_failure": false
+        },
+        "test": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "test:e2e": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "test:e2e:visualiser": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 145.86287175002508,
+          "duration_seconds": 97.12,
+          "end_seconds": 242.98287175002508,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 46.96999470903073,
+          "after_failure": false
+        },
+        "test:integration": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "test:integration:conformance": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 396.704800000065,
+          "duration_seconds": 57.6,
+          "end_seconds": 454.30480000006503,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 250.84956820903813,
+          "after_failure": false
+        },
+        "test:integration:deny": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 46.43992795806844,
+          "duration_seconds": 41.58,
+          "end_seconds": 88.01992795806844,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 45.603092125025576,
+          "after_failure": false
+        },
+        "test:integration:design-automation": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 259.2872672500089,
+          "duration_seconds": 125.0,
+          "end_seconds": 384.2872672500089,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 113.432035458982,
+          "after_failure": false
+        },
+        "test:integration:dev": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 2.287642583018169,
+          "duration_seconds": 22.46,
+          "end_seconds": 24.74764258301817,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 1.791487167030573,
+          "after_failure": false
+        },
+        "test:integration:entrypoint": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 349.8285518330522,
+          "duration_seconds": 87.99,
+          "end_seconds": 437.8185518330522,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 203.9733200420253,
+          "after_failure": false
+        },
+        "test:integration:eval-fixtures": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 399.96708341606427,
+          "duration_seconds": 8.96,
+          "end_seconds": 408.92708341606425,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 254.1118516250374,
+          "after_failure": false
+        },
+        "test:integration:evals": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 398.5647775409743,
+          "duration_seconds": 1.4,
+          "end_seconds": 399.9647775409743,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 252.70954574994744,
+          "after_failure": false
+        },
+        "test:integration:fixture-size": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "test:integration:hooks": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 400.4054231659975,
+          "duration_seconds": 4.49,
+          "end_seconds": 404.8954231659975,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 254.5501913749706,
+          "after_failure": false
+        },
+        "test:integration:release-guard": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 3.3310535410419106,
+          "duration_seconds": 475.14,
+          "end_seconds": 478.4710535410419,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 2.834898125054315,
+          "after_failure": false
+        },
+        "test:integration:research": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 242.99113270803355,
+          "duration_seconds": 155.57,
+          "end_seconds": 398.56113270803354,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 97.13590091700667,
+          "after_failure": false
+        },
+        "test:integration:skill-invocation": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 384.2917514999863,
+          "duration_seconds": 55.07,
+          "end_seconds": 439.36175149998627,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 238.4365197089594,
+          "after_failure": false
+        },
+        "test:integration:tasks": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 2.6136797909857705,
+          "duration_seconds": 170.83,
+          "end_seconds": 173.44367979098578,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 2.1175243749981747,
+          "after_failure": false
+        },
+        "test:integration:visualiser": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 329.0727769159712,
+          "duration_seconds": 112.01,
+          "end_seconds": 441.0827769159712,
+          "units": {
+            "compiling": 1,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 65.59685874998104,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 183.2175451249443,
+          "after_failure": false
+        },
+        "test:unit": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "test:unit:cli": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 31.62882325006649,
+          "duration_seconds": 368.77,
+          "end_seconds": 400.39882325006647,
+          "units": {
+            "compiling": 440,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": 175.379,
+          "queueing_delay_seconds": 31.115901000016557,
+          "after_failure": false
+        },
+        "test:unit:design-automation": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 0.09798958303872496,
+          "duration_seconds": 9.67,
+          "end_seconds": 9.767989583038725,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 0.09341754205524921,
+          "after_failure": false
+        },
+        "test:unit:frontend": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 404.89981400000397,
+          "duration_seconds": 29.31,
+          "end_seconds": 434.209814000004,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 399.0943338339776,
+          "after_failure": false
+        },
+        "test:unit:frontend-licenses": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 101.76307520805858,
+          "duration_seconds": 22.87,
+          "end_seconds": 124.63307520805859,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 95.9575950420322,
+          "after_failure": false
+        },
+        "test:unit:tasks": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 9.774911375017837,
+          "duration_seconds": 249.51,
+          "end_seconds": 259.2849113750178,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 9.27875595903024,
+          "after_failure": false
+        },
+        "test:unit:vcs": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 10.127045750035904,
+          "duration_seconds": 2.86,
+          "end_seconds": 12.987045750035904,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 9.630890334048308,
+          "after_failure": false
+        },
+        "test:unit:visualiser": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 129.60811775003094,
+          "duration_seconds": 267.09,
+          "end_seconds": 396.6981177500309,
+          "units": {
+            "compiling": 103,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 131.57833283301443,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 35.00144670900889,
+          "after_failure": false
+        },
+        "types:build-system:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 13.025948541006073,
+          "duration_seconds": 2.45,
+          "end_seconds": 15.475948541006073,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 12.529793125018477,
+          "after_failure": false
+        },
+        "types:check": {
+          "outcome": "silent",
+          "exit_status": null,
+          "start_seconds": null,
+          "duration_seconds": null,
+          "end_seconds": null,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": null,
+          "after_failure": false
+        },
+        "types:frontend:check": {
+          "outcome": "succeeded",
+          "exit_status": 0,
+          "start_seconds": 129.37330824998207,
+          "duration_seconds": 32.34,
+          "end_seconds": 161.71330824998208,
+          "units": {
+            "compiling": 0,
+            "checking": 0,
+            "documenting": 0
+          },
+          "lock_wait_seconds": 0.0,
+          "nextest_phase_seconds": null,
+          "queueing_delay_seconds": 123.56782808395569,
+          "after_failure": false
+        }
+      },
+      "unit_totals": {
+        "compiling": 1325,
+        "checking": 571,
+        "documenting": 17
+      },
+      "cpu_buckets": [
+        {
+          "start_seconds": 0.0,
+          "busy_percent": 98.75862068965517,
+          "running": [
+            "build:cli:dev",
+            "build:cli:fixture-size",
+            "build:server:dev",
+            "test:integration:dev",
+            "test:integration:release-guard",
+            "test:integration:tasks",
+            "test:unit:tasks",
+            "types:build-system:check"
+          ]
+        },
+        {
+          "start_seconds": 30.0,
+          "busy_percent": 100.0,
+          "running": [
+            "build:cli:dev",
+            "build:cli:fixture-size",
+            "build:server:dev",
+            "format:cli:fix",
+            "test:integration:release-guard",
+            "test:integration:tasks",
+            "test:unit:cli",
+            "test:unit:tasks"
+          ]
+        },
+        {
+          "start_seconds": 60.0,
+          "busy_percent": 100.0,
+          "running": [
+            "build:cli:dev",
+            "build:cli:fixture-size",
+            "build:frontend",
+            "test:integration:deny",
+            "test:integration:release-guard",
+            "test:integration:tasks",
+            "test:unit:cli",
+            "test:unit:tasks"
+          ]
+        },
+        {
+          "start_seconds": 90.0,
+          "busy_percent": 100.0,
+          "running": [
+            "build:cli:dev",
+            "build:cli:fixture-size",
+            "notices:check",
+            "test:integration:release-guard",
+            "test:integration:tasks",
+            "test:unit:cli",
+            "test:unit:frontend-licenses",
+            "test:unit:tasks"
+          ]
+        },
+        {
+          "start_seconds": 120.0,
+          "busy_percent": 100.0,
+          "running": [
+            "build:cli:dev",
+            "public-api:check",
+            "test:integration:release-guard",
+            "test:integration:tasks",
+            "test:unit:cli",
+            "test:unit:tasks",
+            "test:unit:visualiser",
+            "types:frontend:check"
+          ]
+        },
+        {
+          "start_seconds": 150.0,
+          "busy_percent": 100.0,
+          "running": [
+            "lint:cli:check",
+            "public-api:check",
+            "test:e2e:visualiser",
+            "test:integration:release-guard",
+            "test:integration:tasks",
+            "test:unit:cli",
+            "test:unit:tasks",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 180.0,
+          "busy_percent": 100.0,
+          "running": [
+            "lint:cli:check",
+            "public-api:check",
+            "pup:check",
+            "test:e2e:visualiser",
+            "test:integration:release-guard",
+            "test:unit:cli",
+            "test:unit:tasks",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 210.0,
+          "busy_percent": 99.96551724137932,
+          "running": [
+            "lint:cli:check",
+            "lint:server:check",
+            "public-api:check",
+            "test:e2e:visualiser",
+            "test:integration:release-guard",
+            "test:unit:cli",
+            "test:unit:tasks",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 240.0,
+          "busy_percent": 100.0,
+          "running": [
+            "lint:cli:check",
+            "lint:server:check",
+            "public-api:check",
+            "test:integration:release-guard",
+            "test:integration:research",
+            "test:unit:cli",
+            "test:unit:tasks",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 270.0,
+          "busy_percent": 99.83333333333333,
+          "running": [
+            "lint:cli:check",
+            "lint:server:check",
+            "public-api:check",
+            "test:integration:design-automation",
+            "test:integration:release-guard",
+            "test:integration:research",
+            "test:unit:cli",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 300.0,
+          "busy_percent": 94.33333333333333,
+          "running": [
+            "lint:cli:check",
+            "lint:server:check",
+            "public-api:check",
+            "test:integration:design-automation",
+            "test:integration:release-guard",
+            "test:integration:research",
+            "test:unit:cli",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 330.0,
+          "busy_percent": 85.5,
+          "running": [
+            "lint:server:check",
+            "public-api:check",
+            "test:integration:design-automation",
+            "test:integration:release-guard",
+            "test:integration:research",
+            "test:integration:visualiser",
+            "test:unit:cli",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 360.0,
+          "busy_percent": 100.0,
+          "running": [
+            "public-api:check",
+            "test:integration:design-automation",
+            "test:integration:entrypoint",
+            "test:integration:release-guard",
+            "test:integration:research",
+            "test:integration:visualiser",
+            "test:unit:cli",
+            "test:unit:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 390.0,
+          "busy_percent": 100.0,
+          "running": [
+            "public-api:check",
+            "test:integration:conformance",
+            "test:integration:entrypoint",
+            "test:integration:eval-fixtures",
+            "test:integration:release-guard",
+            "test:integration:skill-invocation",
+            "test:integration:visualiser",
+            "test:unit:frontend"
+          ]
+        },
+        {
+          "start_seconds": 420.0,
+          "busy_percent": 100.0,
+          "running": [
+            "public-api:check",
+            "test:integration:conformance",
+            "test:integration:entrypoint",
+            "test:integration:release-guard",
+            "test:integration:skill-invocation",
+            "test:integration:visualiser"
+          ]
+        },
+        {
+          "start_seconds": 450.0,
+          "busy_percent": 85.37931034482759,
+          "running": [
+            "test:integration:release-guard"
+          ]
+        }
+      ],
+      "process_cpu_seconds": {
+        "syspolicyd": 52.960000000000036,
+        "XprotectService": 1.330000000000041,
+        "ide": null,
+        "fsnotifier": null
+      },
+      "fetch_failures": []
+    }
+  ],
+  "summary": {
+    "wall_clock_seconds": {
+      "minimum": 448.1423162500141,
+      "median": 449.776127750054,
+      "maximum": 478.4740229580784
+    },
+    "tasks": {
+      "build:cli:dev": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 85.01,
+          "median": 115.11,
+          "maximum": 145.76
+        },
+        "nextest_phase_seconds": null
+      },
+      "build:cli:fixture-size": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 97.09,
+          "median": 110.7,
+          "maximum": 122.71
+        },
+        "nextest_phase_seconds": null
+      },
+      "build:frontend": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 34.11,
+          "median": 43.22,
+          "maximum": 44.4
+        },
+        "nextest_phase_seconds": null
+      },
+      "build:frontend:stub": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 0.8969,
+          "median": 0.8981,
+          "maximum": 1.01
+        },
+        "nextest_phase_seconds": null
+      },
+      "build:server:dev": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 36.05,
+          "median": 46.34,
+          "maximum": 138.04
+        },
+        "nextest_phase_seconds": null
+      },
+      "deny:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 1.86,
+          "median": 1.99,
+          "maximum": 2.51
+        },
+        "nextest_phase_seconds": null
+      },
+      "deps:install:cargo-about": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 0.31160000000000004,
+          "median": 0.3172,
+          "maximum": 0.3242
+        },
+        "nextest_phase_seconds": null
+      },
+      "deps:install:cargo-sources": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 0.6776,
+          "median": 0.7085,
+          "maximum": 0.74
+        },
+        "nextest_phase_seconds": null
+      },
+      "deps:install:docs": {
+        "presence": {
+          "standing": "flagged",
+          "caveats": [
+            "skipped-in-some-runs"
+          ]
+        },
+        "duration_seconds": null,
+        "nextest_phase_seconds": null
+      },
+      "deps:install:docs-playwright": {
+        "presence": {
+          "standing": "flagged",
+          "caveats": [
+            "skipped-in-some-runs"
+          ]
+        },
+        "duration_seconds": null,
+        "nextest_phase_seconds": null
+      },
+      "deps:install:nightly": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 1.55,
+          "median": 2.27,
+          "maximum": 2.81
+        },
+        "nextest_phase_seconds": null
+      },
+      "deps:install:node": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 5.57,
+          "median": 5.71,
+          "maximum": 7.38
+        },
+        "nextest_phase_seconds": null
+      },
+      "deps:install:playwright": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 2.8,
+          "median": 3.4,
+          "maximum": 4.27
+        },
+        "nextest_phase_seconds": null
+      },
+      "deps:install:public-api": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 1.64,
+          "median": 2.14,
+          "maximum": 2.61
+        },
+        "nextest_phase_seconds": null
+      },
+      "deps:install:pup": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 1.03,
+          "median": 1.93,
+          "maximum": 2.22
+        },
+        "nextest_phase_seconds": null
+      },
+      "deps:install:python": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 0.37760000000000005,
+          "median": 0.3957,
+          "maximum": 0.4
+        },
+        "nextest_phase_seconds": null
+      },
+      "deps:install:rust-components": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 0.4137,
+          "median": 0.4151,
+          "maximum": 0.4397
+        },
+        "nextest_phase_seconds": null
+      },
+      "docs:audit:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 1.62,
+          "median": 3.21,
+          "maximum": 3.22
+        },
+        "nextest_phase_seconds": null
+      },
+      "docs:build": {
+        "presence": {
+          "standing": "flagged",
+          "caveats": [
+            "skipped-in-some-runs"
+          ]
+        },
+        "duration_seconds": null,
+        "nextest_phase_seconds": null
+      },
+      "docs:check": {
+        "presence": {
+          "standing": "absent",
+          "absence": "silent"
+        },
+        "duration_seconds": null,
+        "nextest_phase_seconds": null
+      },
+      "docs:generate": {
+        "presence": {
+          "standing": "flagged",
+          "caveats": [
+            "skipped-in-some-runs"
+          ]
+        },
+        "duration_seconds": null,
+        "nextest_phase_seconds": null
+      },
+      "docs:generate:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 0.5352,
+          "median": 1.62,
+          "maximum": 1.78
+        },
+        "nextest_phase_seconds": null
+      },
+      "format:build-system:fix": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 0.6728,
+          "median": 0.7206,
+          "maximum": 1.09
+        },
+        "nextest_phase_seconds": null
+      },
+      "format:cli:fix": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 9.71,
+          "median": 10.81,
+          "maximum": 11.88
+        },
+        "nextest_phase_seconds": null
+      },
+      "format:fix": {
+        "presence": {
+          "standing": "absent",
+          "absence": "silent"
+        },
+        "duration_seconds": null,
+        "nextest_phase_seconds": null
+      },
+      "format:frontend:fix": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 1.72,
+          "median": 1.92,
+          "maximum": 2.87
+        },
+        "nextest_phase_seconds": null
+      },
+      "format:scripts:fix": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 0.6617000000000001,
+          "median": 0.73,
+          "maximum": 0.7466
+        },
+        "nextest_phase_seconds": null
+      },
+      "format:server:fix": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 5.98,
+          "median": 8.87,
+          "maximum": 12.01
+        },
+        "nextest_phase_seconds": null
+      },
+      "lint:bare-invocation:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 0.9027000000000001,
+          "median": 1.38,
+          "maximum": 1.4
+        },
+        "nextest_phase_seconds": null
+      },
+      "lint:build-system:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 1.35,
+          "median": 1.95,
+          "maximum": 2.31
+        },
+        "nextest_phase_seconds": null
+      },
+      "lint:check": {
+        "presence": {
+          "standing": "absent",
+          "absence": "silent"
+        },
+        "duration_seconds": null,
+        "nextest_phase_seconds": null
+      },
+      "lint:claude-coupling:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 2.51,
+          "median": 2.52,
+          "maximum": 3.69
+        },
+        "nextest_phase_seconds": null
+      },
+      "lint:cli:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 116.73,
+          "median": 123.32,
+          "maximum": 167.34
+        },
+        "nextest_phase_seconds": null
+      },
+      "lint:config-test-support:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 0.6463,
+          "median": 0.9602,
+          "maximum": 1.32
+        },
+        "nextest_phase_seconds": null
+      },
+      "lint:corpus-identity:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 0.5732,
+          "median": 0.7445,
+          "maximum": 0.9966
+        },
+        "nextest_phase_seconds": null
+      },
+      "lint:crate-dependencies:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 0.554,
+          "median": 1.1,
+          "maximum": 1.21
+        },
+        "nextest_phase_seconds": null
+      },
+      "lint:dispatch-coherence:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 0.9681000000000001,
+          "median": 1.21,
+          "maximum": 1.69
+        },
+        "nextest_phase_seconds": null
+      },
+      "lint:frontend:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 1.54,
+          "median": 2.44,
+          "maximum": 2.92
+        },
+        "nextest_phase_seconds": null
+      },
+      "lint:git-tokens:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 0.7371,
+          "median": 1.4,
+          "maximum": 1.73
+        },
+        "nextest_phase_seconds": null
+      },
+      "lint:integration-skills:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 0.8885,
+          "median": 1.31,
+          "maximum": 1.77
+        },
+        "nextest_phase_seconds": null
+      },
+      "lint:scripts:bashisms:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 0.2867,
+          "median": 0.4076,
+          "maximum": 0.8172999999999999
+        },
+        "nextest_phase_seconds": null
+      },
+      "lint:scripts:check": {
+        "presence": {
+          "standing": "absent",
+          "absence": "silent"
+        },
+        "duration_seconds": null,
+        "nextest_phase_seconds": null
+      },
+      "lint:scripts:shellcheck:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 0.6665,
+          "median": 0.7361,
+          "maximum": 0.8887999999999999
+        },
+        "nextest_phase_seconds": null
+      },
+      "lint:server:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 81.07,
+          "median": 113.83,
+          "maximum": 142.86
+        },
+        "nextest_phase_seconds": null
+      },
+      "lint:skill-cli-refs:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 0.7137,
+          "median": 1.32,
+          "maximum": 1.51
+        },
+        "nextest_phase_seconds": null
+      },
+      "lint:skill-permissions:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 1.24,
+          "median": 1.76,
+          "maximum": 2.6
+        },
+        "nextest_phase_seconds": null
+      },
+      "lint:store-duplication:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 2.84,
+          "median": 3.58,
+          "maximum": 4.51
+        },
+        "nextest_phase_seconds": null
+      },
+      "lint:vcs-settings:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 0.7902,
+          "median": 1.04,
+          "maximum": 1.32
+        },
+        "nextest_phase_seconds": null
+      },
+      "lint:vendor-shims:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 0.9497000000000001,
+          "median": 1.43,
+          "maximum": 1.46
+        },
+        "nextest_phase_seconds": null
+      },
+      "notices:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 34.05,
+          "median": 41.35,
+          "maximum": 45.37
+        },
+        "nextest_phase_seconds": null
+      },
+      "public-api:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 175.92,
+          "median": 291.2,
+          "maximum": 316.06
+        },
+        "nextest_phase_seconds": null
+      },
+      "pup:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 19.38,
+          "median": 23.67,
+          "maximum": 33.51
+        },
+        "nextest_phase_seconds": null
+      },
+      "test": {
+        "presence": {
+          "standing": "absent",
+          "absence": "silent"
+        },
+        "duration_seconds": null,
+        "nextest_phase_seconds": null
+      },
+      "test:e2e": {
+        "presence": {
+          "standing": "absent",
+          "absence": "silent"
+        },
+        "duration_seconds": null,
+        "nextest_phase_seconds": null
+      },
+      "test:e2e:visualiser": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 84.08,
+          "median": 97.12,
+          "maximum": 107.74
+        },
+        "nextest_phase_seconds": null
+      },
+      "test:integration": {
+        "presence": {
+          "standing": "absent",
+          "absence": "silent"
+        },
+        "duration_seconds": null,
+        "nextest_phase_seconds": null
+      },
+      "test:integration:conformance": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 57.6,
+          "median": 62.46,
+          "maximum": 64.58
+        },
+        "nextest_phase_seconds": null
+      },
+      "test:integration:deny": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 27.4,
+          "median": 33.56,
+          "maximum": 41.58
+        },
+        "nextest_phase_seconds": null
+      },
+      "test:integration:design-automation": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 116.89,
+          "median": 125.0,
+          "maximum": 126.77
+        },
+        "nextest_phase_seconds": null
+      },
+      "test:integration:dev": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 17.76,
+          "median": 22.46,
+          "maximum": 27.43
+        },
+        "nextest_phase_seconds": null
+      },
+      "test:integration:entrypoint": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 38.45,
+          "median": 87.99,
+          "maximum": 158.82
+        },
+        "nextest_phase_seconds": null
+      },
+      "test:integration:eval-fixtures": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 8.96,
+          "median": 9.33,
+          "maximum": 10.62
+        },
+        "nextest_phase_seconds": null
+      },
+      "test:integration:evals": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 1.4,
+          "median": 1.98,
+          "maximum": 5.63
+        },
+        "nextest_phase_seconds": null
+      },
+      "test:integration:fixture-size": {
+        "presence": {
+          "standing": "absent",
+          "absence": "silent"
+        },
+        "duration_seconds": null,
+        "nextest_phase_seconds": null
+      },
+      "test:integration:hooks": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 4.32,
+          "median": 4.49,
+          "maximum": 4.74
+        },
+        "nextest_phase_seconds": null
+      },
+      "test:integration:release-guard": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 395.65,
+          "median": 447.53,
+          "maximum": 475.14
+        },
+        "nextest_phase_seconds": null
+      },
+      "test:integration:research": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 80.9,
+          "median": 155.57,
+          "maximum": 183.33
+        },
+        "nextest_phase_seconds": null
+      },
+      "test:integration:skill-invocation": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 33.11,
+          "median": 55.07,
+          "maximum": 89.12
+        },
+        "nextest_phase_seconds": null
+      },
+      "test:integration:tasks": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 137.71,
+          "median": 152.25,
+          "maximum": 170.83
+        },
+        "nextest_phase_seconds": null
+      },
+      "test:integration:visualiser": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 112.01,
+          "median": 125.36,
+          "maximum": 165.62
+        },
+        "nextest_phase_seconds": null
+      },
+      "test:unit": {
+        "presence": {
+          "standing": "absent",
+          "absence": "silent"
+        },
+        "duration_seconds": null,
+        "nextest_phase_seconds": null
+      },
+      "test:unit:cli": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 337.45,
+          "median": 339.57,
+          "maximum": 368.77
+        },
+        "nextest_phase_seconds": {
+          "minimum": 166.619,
+          "median": 175.379,
+          "maximum": 180.343
+        }
+      },
+      "test:unit:design-automation": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 8.86,
+          "median": 9.65,
+          "maximum": 9.67
+        },
+        "nextest_phase_seconds": null
+      },
+      "test:unit:frontend": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 26.75,
+          "median": 27.58,
+          "maximum": 29.31
+        },
+        "nextest_phase_seconds": null
+      },
+      "test:unit:frontend-licenses": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 22.87,
+          "median": 23.78,
+          "maximum": 27.13
+        },
+        "nextest_phase_seconds": null
+      },
+      "test:unit:tasks": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 207.63,
+          "median": 208.68,
+          "maximum": 249.51
+        },
+        "nextest_phase_seconds": null
+      },
+      "test:unit:vcs": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 1.74,
+          "median": 2.86,
+          "maximum": 3.92
+        },
+        "nextest_phase_seconds": null
+      },
+      "test:unit:visualiser": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 164.58,
+          "median": 239.72,
+          "maximum": 267.09
+        },
+        "nextest_phase_seconds": null
+      },
+      "types:build-system:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 1.71,
+          "median": 2.45,
+          "maximum": 2.52
+        },
+        "nextest_phase_seconds": null
+      },
+      "types:check": {
+        "presence": {
+          "standing": "absent",
+          "absence": "silent"
+        },
+        "duration_seconds": null,
+        "nextest_phase_seconds": null
+      },
+      "types:frontend:check": {
+        "presence": {
+          "standing": "measured"
+        },
+        "duration_seconds": {
+          "minimum": 18.22,
+          "median": 32.34,
+          "maximum": 32.55
+        },
+        "nextest_phase_seconds": null
+      }
+    },
+    "processes": {
+      "syspolicyd": {
+        "presence": {
+          "standing": "measured"
+        },
+        "cpu_seconds": {
+          "minimum": 47.11000000000013,
+          "median": 52.960000000000036,
+          "maximum": 79.61999999999989
+        }
+      },
+      "XprotectService": {
+        "presence": {
+          "standing": "measured"
+        },
+        "cpu_seconds": {
+          "minimum": 1.330000000000041,
+          "median": 1.6299999999999955,
+          "maximum": 1.669999999999959
+        }
+      },
+      "ide": {
+        "presence": {
+          "standing": "absent",
+          "absence": "not-seen"
+        },
+        "cpu_seconds": null
+      },
+      "fsnotifier": {
+        "presence": {
+          "standing": "absent",
+          "absence": "not-seen"
+        },
+        "cpu_seconds": null
+      }
+    }
+  },
+  "fetch_failures": [],
+  "failed_tasks": []
+}

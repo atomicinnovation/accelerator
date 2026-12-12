@@ -541,24 +541,37 @@ them.
 
 ### Debug builds for the test lanes
 
-`tasks/shared/dev_builds.py` models the debug binaries the integration lanes
-run. Each named build is one `invoke build.cli-dev --group <name>` and so one
-`cargo build`:
+`tasks/shared/dev_builds.py` models every dispatched cli binary, for
+release-guard and the evals. From that model it selects `DEV_BUILD`, which
+`build:cli:dev` builds in one `cargo build`. Every integration lane and eval
+that runs one of those binaries depends on the leaf; the tasks suites build
+the shim themselves and carry no edge. `_LANES_RUNNING_DEV_BINARIES` and
+`_EVALS_RUNNING_DEV_BINARIES` in `tests/unit/tasks/test_mise.py` pin those
+edges. `claim_task_built` refuses any binary outside `DEV_BUILD`, and
+`test_eval_toolchain.py` holds the evals' binaries to it. A suite that runs a
+debug binary should claim it rather than read `cli/target/debug` directly, so
+the refusal covers it.
 
-| Leaf | Builds |
-|---|---|
-| `build:cli:dev` | the launcher alone |
-| `build:cli:<token>:dev` | one dispatched sub-binary (every token but `visualiser`, which `build:server:dev` builds with its `dev-frontend` feature) |
+`build_launcher()` runs the same command, so after the mise build it rebuilds
+nothing. A narrower selection would relink the launcher.
 
-A lane depends on exactly the leaves for the binaries it runs, and
-`_CLI_DEV_BUILDS` in `tests/unit/tasks/test_mise.py` pins each lane's set.
-`_EVAL_CLI_DEV_BUILDS` pins each eval's set the same way.
+`build_shim()` builds the shim's package alone. Its units are a subset of the
+dev build's only while no member enables a feature on `minisign-verify`, which
+`test_dev_builds.py` pins.
 
-A binary whose package declares `test-loopback` (the launcher, `jira`,
-`linear`, `research`) is built with it in every debug build. Two builds of one
-`target/debug/<bin>` with different features overwrite each other, so a lane
-would otherwise run whichever ran last. The feature's compile guard refuses a
-release build that carries it.
+The entrypoint and skill-invocation lanes carry the edge, so their
+`build_shim()` and `build_launcher()` calls are freshness checks. The calls
+stay so the suites run standalone, and so entrypoint can test `build_shim()`
+itself. The tasks suites have no edge and build the shim in full.
+
+The hooks lane claims the shim instead, overriding `shim_bin` with
+`claim_task_built("accelerator-verify")` in its `conftest.py`, and refuses any
+build there. A lane that need not run standalone can do the same.
+
+Five packages declare `test-loopback`: the launcher, `jira`, `linear`,
+`research` and `shortcut`. The dev build carries the launcher's and
+`research`'s. Release-guard builds every seamed binary to prove that the
+feature's compile guard refuses a release build.
 
 A debug launcher therefore trusts the test release key for a plain `http`
 release URL on `127.0.0.1`. Never point one at a cache root an installed
@@ -1239,13 +1252,15 @@ test or a per-PR CI gate catches it, **[release]** it fails the release job,
    `_SUBBINARY_DESCRIPTIONS` entry, which `KeyError`s without one. The upload
    count is derived from the registry rather than written down, and
    `_setup_release` stages every token by looping it, so neither needs
-   touching. Then **add** its `build:cli:<token>:dev` leaf to `mise.toml`
-   (see [Debug builds for the test lanes](#debug-builds-for-the-test-lanes)),
-   and, in `tasks/shared/dev_builds.py`, list the token in `_LOOPBACK_SEAMED`
-   when its package declares `test-loopback`, or in
-   `_PACKAGES_NAMED_AFTER_THEIR_DIRECTORY` when its package is not
-   `accelerator-<token>`. `test_mise.py` and `test_dev_builds.py` name each
-   omission. **[PR]**
+   touching. Then, if a test lane or eval runs its debug binary, **add** the
+   token to `_DEV_BUILT` in `tasks/shared/dev_builds.py` (see
+   [Debug builds for the test lanes](#debug-builds-for-the-test-lanes)). In
+   the same module, list the token in `_LOOPBACK_SEAMED` when its package
+   declares `test-loopback`, or in `_PACKAGES_NAMED_AFTER_THEIR_DIRECTORY`
+   when its package is not `accelerator-<token>`. `test_dev_builds.py` names
+   a wrong package or seam, and `test_eval_toolchain.py` an eval binary
+   missing from `_DEV_BUILT`. A claim of a binary missing from `_DEV_BUILT`
+   fails, naming the binary. **[PR]**
 2. **Add** an entry to `_SUBBINARY_MANIFESTS` (`tasks/manifest.py`) when the
    crate is not at `cli/<token>/`. Every dispatched token has an entry today,
    because each has a domain crate at `cli/<token>/` and a binary crate

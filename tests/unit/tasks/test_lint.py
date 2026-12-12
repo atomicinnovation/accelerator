@@ -5,8 +5,11 @@ from unittest.mock import MagicMock
 import pytest
 from invoke import Context, Exit
 
+from tasks.lint import cli as lint_cli
 from tasks.lint import scripts as lint
+from tasks.lint import server as lint_server
 from tasks.lint import workflows
+from tasks.shared.paths import CARGO_TOML
 
 
 @pytest.fixture
@@ -176,3 +179,30 @@ class TestActionlintTask:
         ctx.run.return_value = MagicMock(exited=1)
         with pytest.raises(Exit):
             workflows.actionlint(ctx)
+
+
+class TestServerClippyTask:
+    def test_lints_the_default_feature_configuration_alone(self, ctx):
+        lint_server.check(ctx)
+
+        ctx.run.assert_called_once_with(
+            f"cargo clippy --manifest-path {CARGO_TOML} --all-targets "
+            "-- -D warnings",
+            warn=True,
+            pty=False,
+        )
+
+    def test_a_clippy_finding_fails_the_check(self, ctx):
+        ctx.run.return_value = MagicMock(exited=101)
+
+        with pytest.raises(Exit, match="clippy"):
+            lint_server.check(ctx)
+
+
+class TestWorkspaceClippyTask:
+    def test_lints_the_visualisers_dev_frontend_arms(self, ctx):
+        lint_cli.check(ctx)
+
+        arguments = shlex.split(_command(ctx))
+        assert {"--workspace", "--all-features"} <= set(arguments)
+        assert "--exclude" not in arguments

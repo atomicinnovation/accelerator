@@ -10,3 +10,11 @@ def test_dev_builds_verify_signatures_at_release_speed():
         "depends on, and cargo only warns about that"
     )
     assert dev_packages["minisign-verify"]["opt-level"] == 3
+
+
+def test_dependency_debug_info_keeps_only_backtrace_lines():
+    manifest = load_toml(CLI_WORKSPACE_CARGO_TOML)
+
+    assert manifest["profile"]["dev"]["package"]["*"]["debug"] == (
+        "line-tables-only"
+    )

@@ -170,8 +170,7 @@ def conformance(context: Context) -> None:
 
     Runs the launcher-provisioning pytest lane with ACCELERATOR_CORPUS_BIN
     overlaid (via ``accelerator_env(corpus_bin=True)``) and the launcher and
-    sub-binary built by the ``build:cli:dev`` and ``build:cli:corpus:dev`` mise
-    dependencies, so it dispatches
+    sub-binary built by the ``build:cli:dev`` mise dependency, so it dispatches
     ``accelerator corpus frontmatter validate`` to the compiled sub-binary.
     """
     context.run(
@@ -184,8 +183,7 @@ def conformance(context: Context) -> None:
 def evals(context: Context, filter_: str | None = None) -> None:
     """Hold the CLI output skill evals quote to what the CLI prints.
 
-    Runs against the accelerator-work built by the build:cli:work:dev
-    dependency.
+    Runs against the accelerator-work built by the build:cli:dev dependency.
     """
     run_pytest_lane(
         context,
@@ -200,8 +198,7 @@ def hooks(context: Context, filter_: str | None = None) -> None:
     """Integration tests for the hooks/ subtree.
 
     The suite runs the launcher, accelerator-vcs and accelerator-research
-    built by the build:cli:dev, build:cli:vcs:dev and build:cli:research:dev
-    dependencies.
+    built by the build:cli:dev dependency.
     """
     run_pytest_lane(
         context,
@@ -220,7 +217,7 @@ def research(context: Context, filter_: str | None = None) -> None:
 
     Runs the measured baseline, the lexer-boundary rows, and a fixed-seed
     sample of mutants through the compiled accelerator-research built by the
-    build:cli:research:dev dependency, and every fetch the academic profiles
+    build:cli:dev dependency, and every fetch the academic profiles
     show through the same guard.
     """
     run_pytest_lane(

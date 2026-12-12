@@ -5,7 +5,7 @@ title: "Shorten the slowest tests in the CLI unit suite"
 date: "2026-11-18T13:28:33+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "task"
 priority: "medium"
 parent: "work-item:PP-953"
@@ -20,7 +20,7 @@ aliases: ["0391"]
 # PP-943: Shorten the slowest tests in the CLI unit suite
 
 **Kind**: Task
-**Status**: Ready
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 

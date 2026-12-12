@@ -1,10 +1,12 @@
 import shutil
+from dataclasses import fields
 from pathlib import Path
 
 import pytest
 from invoke.exceptions import Exit
 
 from tasks.eval.toolchain import Toolchain, require_dev_launcher_marker
+from tasks.shared.dev_builds import DEV_BUILD_NAMES
 
 MARKER = ".accelerator-dev-launcher"
 
@@ -49,6 +51,20 @@ def test_the_toolchain_is_the_workspace_s_debug_builds(tmp_path: Path) -> None:
         vcs=debug / "accelerator-vcs",
         migrate=debug / "accelerator-migrate",
     )
+
+
+def test_every_toolchain_binary_is_one_the_dev_build_makes(
+    tmp_path: Path,
+) -> None:
+    toolchain = Toolchain.debug(tmp_path)
+    debug = tmp_path / "cli/target/debug"
+
+    debug_binaries = {
+        getattr(toolchain, field.name).name
+        for field in fields(Toolchain)
+        if getattr(toolchain, field.name).parent == debug
+    }
+    assert debug_binaries <= DEV_BUILD_NAMES
 
 
 def test_a_session_env_points_the_launcher_at_the_debug_builds(

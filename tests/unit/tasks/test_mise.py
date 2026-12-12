@@ -12,7 +12,6 @@ from pathlib import Path
 import pytest
 from invoke import Context
 
-from tasks.shared.dev_builds import DEV_BUILDS
 from tasks.test import cli as test_cli
 from tasks.test import e2e as test_e2e
 from tasks.test import integration as test_integration
@@ -56,61 +55,33 @@ _BUILD_SYSTEM_CHECK_GATES = [
     "lint:skill-cli-refs:check",
 ]
 
-_LAUNCHER = "build:cli:dev"
+_DEV_BUILD_LEAF = "build:cli:dev"
 _INTEGRATION_PREFIX = "test:integration:"
 
 # The one lane whose dependencies are wholly external: a live tracker, its
 # credentials, and network egress.
 _CONTRACT_LANE = "test:integration:tracker-contract"
 
-# Integration tasks that run compiled cli/ binaries, each with exactly the debug
-# builds it needs. A lane whose builds are absent runs against a stale or
-# missing binary; a lane with extra builds contends on cargo's target lock for
-# nothing.
-_CLI_DEV_BUILDS = {
-    "test:integration:conformance": {_LAUNCHER, "build:cli:corpus:dev"},
-    "test:integration:design-automation": {_LAUNCHER},
-    "test:integration:evals": {"build:cli:work:dev"},
-    "test:integration:eval-fixtures": {
-        _LAUNCHER,
-        "build:cli:corpus:dev",
-        "build:cli:research:dev",
-    },
-    "test:integration:hooks": {
-        _LAUNCHER,
-        "build:cli:vcs:dev",
-        "build:cli:research:dev",
-    },
-    "test:integration:research": {"build:cli:research:dev"},
-    "test:integration:research-exhaustive": {"build:cli:research:dev"},
-    "test:integration:visualiser": {_LAUNCHER},
+# Without this edge a lane runs a stale or missing binary.
+_LANES_RUNNING_DEV_BINARIES = {
+    "test:integration:conformance",
+    "test:integration:design-automation",
+    "test:integration:entrypoint",
+    "test:integration:evals",
+    "test:integration:eval-fixtures",
+    "test:integration:hooks",
+    "test:integration:research",
+    "test:integration:research-exhaustive",
+    "test:integration:skill-invocation",
+    "test:integration:visualiser",
 }
 
-# Eval tasks that run compiled cli/ binaries, each with exactly the debug
-# builds its sessions and judge run. A separate dict, because _CLI_DEV_BUILDS
-# must classify exactly the test:integration:* lanes.
-_EVAL_CLI_DEV_BUILDS = {
-    "eval:ask-and-report": {
-        _LAUNCHER,
-        "build:cli:corpus:dev",
-        "build:cli:research:dev",
-        "build:cli:vcs:dev",
-        "build:cli:migrate:dev",
-    },
-    "eval:citing-once": {
-        _LAUNCHER,
-        "build:cli:corpus:dev",
-        "build:cli:research:dev",
-        "build:cli:vcs:dev",
-        "build:cli:migrate:dev",
-    },
-}
+# Kept apart so the lane set classifies exactly the test:integration:* lanes.
+_EVALS_RUNNING_DEV_BINARIES = {"eval:ask-and-report", "eval:citing-once"}
 
-# Integration tasks that deliberately need no prebuilt launcher, each with a
-# reason. Every test:integration:* task must appear in exactly one of the two.
-_NO_LAUNCHER_NEEDED = {
-    "test:integration:entrypoint": "builds it in-fixture, mirroring shim_bin",
-    "test:integration:skill-invocation": "builds it in-fixture, as entrypoint",
+# Integration tasks that deliberately need no dev build, each with a reason.
+# Every test:integration:* task must appear in exactly one of the two.
+_LANES_NEEDING_NO_DEV_BUILD = {
     "test:integration:tasks": "pytest over the invoke task modules",
     "test:integration:dev": "drives circusd with Python fake processes",
     "test:integration:deny": "cargo-deny over offline fixtures",
@@ -123,11 +94,11 @@ _NO_LAUNCHER_NEEDED = {
     "test:integration:visualiser-os-watcher": "cargo test builds the "
     "visualiser library itself; reaches no accelerator binary",
     "test:integration:release-guard": "cargo builds its own release "
-    "binaries apart from the dev builds",
+    "binaries apart from the dev build",
     # A build-linkage guard rehomed into the roll-up, not an integration test:
-    # it depends only on build:cli:fixture-size and reaches no launcher.
+    # it depends only on build:cli:fixture-size and reaches no dev binary.
     "test:integration:fixture-size": "depends-only shim for the gix/jj-lib "
-    "link-ratio guard; reaches no launcher",
+    "link-ratio guard; reaches no dev binary",
 }
 
 
@@ -193,53 +164,45 @@ def _cli_dev_builds(mise: dict, task: str) -> set[str]:
     }
 
 
-@pytest.mark.parametrize("task", sorted(_CLI_DEV_BUILDS))
-def test_a_lane_depends_on_exactly_the_cli_builds_it_runs(mise, task):
-    assert _cli_dev_builds(mise, task) == _CLI_DEV_BUILDS[task]
+@pytest.mark.parametrize(
+    "task",
+    sorted(_LANES_RUNNING_DEV_BINARIES | _EVALS_RUNNING_DEV_BINARIES),
+)
+def test_a_task_running_dev_binaries_depends_on_the_dev_build(mise, task):
+    assert _cli_dev_builds(mise, task) == {_DEV_BUILD_LEAF}
 
 
-@pytest.mark.parametrize("task", sorted(_EVAL_CLI_DEV_BUILDS))
-def test_an_eval_depends_on_exactly_the_cli_builds_it_runs(mise, task):
-    assert _cli_dev_builds(mise, task) == _EVAL_CLI_DEV_BUILDS[task]
+def test_the_dev_build_leaf_runs_the_dev_build(mise):
+    assert mise["tasks"][_DEV_BUILD_LEAF]["run"] == "invoke build.cli-dev"
 
 
-@pytest.mark.parametrize("task", sorted(_NO_LAUNCHER_NEEDED))
-def test_task_needing_no_launcher_omits_the_build_edge(mise, task):
-    assert not _cli_dev_builds(mise, task), (
-        f"{task} is recorded as needing no prebuilt launcher "
-        f"({_NO_LAUNCHER_NEEDED[task]}) but depends on a cli dev build"
-    )
-
-
-def test_every_integration_task_declares_its_launcher_need(mise):
-    classified = set(_CLI_DEV_BUILDS) | set(_NO_LAUNCHER_NEEDED)
-    assert _integration_tasks(mise) == classified, (
-        "every test:integration:* task must appear in exactly one of "
-        "_CLI_DEV_BUILDS or _NO_LAUNCHER_NEEDED"
-    )
-
-
-def test_the_two_launcher_sets_are_disjoint():
-    assert not set(_CLI_DEV_BUILDS) & set(_NO_LAUNCHER_NEEDED)
-
-
-def _dev_build_leaf(group: str) -> str:
-    return _LAUNCHER if group == "launcher" else f"build:cli:{group}:dev"
-
-
-@pytest.mark.parametrize("group", sorted(DEV_BUILDS))
-def test_every_dev_build_has_a_leaf_running_it(mise, group):
-    leaf = mise["tasks"][_dev_build_leaf(group)]
-    assert leaf["run"] == f"invoke build.cli-dev --group {group}"
-
-
-def test_every_cli_dev_leaf_names_a_dev_build(mise):
+def test_the_dev_build_is_the_only_cli_dev_leaf(mise):
     leaves = {
         name
         for name in mise["tasks"]
         if name.startswith("build:cli:") and name.endswith(":dev")
-    } | {_LAUNCHER}
-    assert leaves == {_dev_build_leaf(group) for group in DEV_BUILDS}
+    }
+    assert leaves == {_DEV_BUILD_LEAF}
+
+
+@pytest.mark.parametrize("task", sorted(_LANES_NEEDING_NO_DEV_BUILD))
+def test_a_lane_needing_no_dev_build_omits_its_edge(mise, task):
+    assert not _cli_dev_builds(mise, task), (
+        f"{task} is recorded as needing no dev build "
+        f"({_LANES_NEEDING_NO_DEV_BUILD[task]}) but depends on a cli dev build"
+    )
+
+
+def test_every_integration_lane_declares_whether_it_runs_dev_binaries(mise):
+    classified = _LANES_RUNNING_DEV_BINARIES | set(_LANES_NEEDING_NO_DEV_BUILD)
+    assert _integration_tasks(mise) == classified, (
+        "every test:integration:* task must appear in exactly one of "
+        "_LANES_RUNNING_DEV_BINARIES or _LANES_NEEDING_NO_DEV_BUILD"
+    )
+
+
+def test_the_two_lane_sets_are_disjoint():
+    assert not _LANES_RUNNING_DEV_BINARIES & set(_LANES_NEEDING_NO_DEV_BUILD)
 
 
 # test:integration.depends is curated rather than derived, so membership is an

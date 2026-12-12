@@ -7,10 +7,10 @@ import tomllib
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
-from invoke import Context, Exit, task
+from invoke import Context, task
 
 from tasks.shared.build_stamp import stamped_build
-from tasks.shared.dev_builds import DEV_BUILDS, cargo_build_command
+from tasks.shared.dev_builds import DEV_BUILD, cargo_build_command
 from tasks.shared.errors import InvalidVersionError
 from tasks.shared.files import atomic_write_text
 from tasks.shared.limits import raise_descriptor_limit
@@ -312,22 +312,14 @@ def server_dev(context: Context) -> None:
     )
 
 
-@task(help={"group": f"one of: {', '.join(DEV_BUILDS)}"})
-def cli_dev(context: Context, group: str = "launcher") -> None:
-    """Build one named group of debug cli binaries into cli/target/debug/.
+@task
+def cli_dev(context: Context) -> None:
+    """Build the debug cli binaries the test lanes and evals run.
 
-    Each group is one cargo invocation, so its members compile in a single
-    parallel pass rather than queueing on the target lock. Declared as a mise
-    build dependency of the test tasks so build ordering lives in the task
-    graph, not in ad-hoc cargo calls inside the tests.
+    One cargo invocation, so they compile in a single parallel pass rather
+    than queueing on the target lock.
     """
-    binaries = DEV_BUILDS.get(group)
-    if binaries is None:
-        raise Exit(
-            f"unknown dev build {group!r}; known: {', '.join(DEV_BUILDS)}",
-            code=1,
-        )
-    context.run(cargo_build_command(binaries))
+    context.run(cargo_build_command(DEV_BUILD))
 
 
 @task

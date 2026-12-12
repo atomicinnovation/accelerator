@@ -13,15 +13,23 @@ import shutil
 import subprocess
 import tempfile
 import time
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
+from tasks.shared.dev_builds import (
+    DEV_BUILD,
+    DEV_BUILD_NAMES,
+    LAUNCHER,
+    SHIM,
+    cargo_build_arguments,
+    cargo_package_build_arguments,
+)
 from tests.support.tools import require
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CLI_TARGET_DIR = REPO_ROOT / "cli/target"
-CLI_MANIFEST = REPO_ROOT / "cli/Cargo.toml"
 
 # How long a claim keeps retrying while cargo's uplift path is absent. The gap
 # between the unlink and the re-link is milliseconds; anything approaching this
@@ -54,30 +62,28 @@ def claim_artefact(built: Path, claimed_name: str | None = None) -> Path:
 
 
 def claim_task_built(binary: str) -> Path:
-    """Claim a binary that a mise build edge produced before the suite ran.
+    """Claim a binary that build:cli:dev produced before the suite ran.
 
     Claimed under its own name, because `build_launcher()` memoises its claim
     of `accelerator`: a second copy landing on that path would swap the binary
     under every module already holding it.
     """
+    if binary not in DEV_BUILD_NAMES:
+        pytest.fail(
+            f"{binary} is not in the dev build; add its token to _DEV_BUILT "
+            "in tasks/shared/dev_builds.py"
+        )
     return claim_artefact(
         CLI_TARGET_DIR / "debug" / binary, f"task-built-{binary}"
     )
 
 
-def _cargo_build(package: str, binary: str) -> Path:
+def _cargo_build(arguments: Sequence[str], binary: str) -> Path:
     if binary in _CLAIMED:
         return _CLAIMED[binary]
     require("cargo")
     subprocess.run(
-        [
-            "cargo",
-            "build",
-            "--quiet",
-            *package.split(),
-            "--manifest-path",
-            str(CLI_MANIFEST),
-        ],
+        [*arguments, "--quiet"],
         check=True,
         capture_output=True,
         text=True,
@@ -90,18 +96,20 @@ def _cargo_build(package: str, binary: str) -> Path:
 
 
 def build_shim() -> Path:
-    """Build and return the real `accelerator-verify` shim from `cli/`."""
-    return _cargo_build("-p accelerator-verify", "accelerator-verify")
+    """Build and return the real `accelerator-verify` shim from `cli/`.
+
+    Builds the shim's package alone, so a suite without the build:cli:dev
+    edge does not compile the whole dev build for it.
+    """
+    return _cargo_build(cargo_package_build_arguments(SHIM), SHIM.name)
 
 
 def build_launcher() -> Path:
     """Build and return the real launcher from `cli/`.
 
-    Built here rather than behind a `mise` build edge so a suite using it still
-    runs standalone under a bare `uv run pytest`. A suite that calls this must
-    therefore *not* also gain a `build:cli:dev` dependency: the two would
-    contend on cargo's target lock and the asserted edge would be inert.
+    Runs `build:cli:dev`'s exact command, so after a mise build it rebuilds
+    nothing. A narrower selection would re-resolve the launcher's build
+    script and relink it. Built here as well as behind that edge, so a suite
+    still runs standalone under a bare `uv run pytest`.
     """
-    return _cargo_build(
-        "--bin accelerator --features accelerator/test-loopback", "accelerator"
-    )
+    return _cargo_build(cargo_build_arguments(DEV_BUILD), LAUNCHER.name)

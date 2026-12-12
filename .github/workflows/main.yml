@@ -237,10 +237,10 @@ jobs:
           cache_key_prefix: mise-server-v1
           experimental: true
 
-      # server:check runs clippy over two feature passes (two cold compiles),
-      # so cache the server workspace's target/. Complementary to the
-      # RUSTUP_HOME routing above: that isolates the toolchain, this caches
-      # build artifacts.
+      # server:check runs one clippy pass, which is a cold compile, so cache
+      # the server workspace's target/. Complementary to the RUSTUP_HOME
+      # routing above: that isolates the toolchain, this caches build
+      # artifacts.
       - name: Cache cargo build
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
         with:

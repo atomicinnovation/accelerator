@@ -1,9 +1,12 @@
-"""Debug builds of the cli/ binaries the integration suites run."""
+"""The cli/ binaries the build system models.
 
-from collections.abc import Iterable, Mapping
+From the model it selects the one debug build the test lanes and evals run.
+"""
+
+import shlex
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from types import MappingProxyType
 
 from tasks.shared.paths import CLI_WORKSPACE_CARGO_TOML, DISPATCHED_SUBBINARIES
 
@@ -13,9 +16,6 @@ _SERVER = "visualiser"
 
 _PACKAGES_NAMED_AFTER_THEIR_DIRECTORY = ("jira", "linear", "shortcut")
 
-# The feature admits a loopback API URL. Every debug build of these binaries
-# carries it, because two builds of one target/debug path with different
-# features would overwrite each other's binary.
 _LOOPBACK_SEAMED = ("jira", "linear", "research", "shortcut")
 
 
@@ -52,27 +52,53 @@ _SUBBINARY_TOKENS = tuple(
 )
 SUBBINARIES = tuple(_subbinary(token) for token in _SUBBINARY_TOKENS)
 
-DEV_BUILDS: Mapping[str, tuple[DevBinary, ...]] = MappingProxyType(
-    {
-        "launcher": (LAUNCHER,),
-        **{
-            token: (binary,)
-            for token, binary in zip(
-                _SUBBINARY_TOKENS, SUBBINARIES, strict=True
-            )
-        },
-    }
+_SUBBINARY_BY_TOKEN = dict(zip(_SUBBINARY_TOKENS, SUBBINARIES, strict=True))
+
+_DEV_BUILT = ("vcs", "work", "corpus", "research", "migrate")
+
+SHIM = DevBinary("accelerator-verify", package="accelerator-verify")
+
+DEV_BUILD: tuple[DevBinary, ...] = (
+    LAUNCHER,
+    *(_SUBBINARY_BY_TOKEN[token] for token in _DEV_BUILT),
+    SHIM,
 )
+
+DEV_BUILD_NAMES = frozenset(binary.name for binary in DEV_BUILD)
+
+
+def cargo_build_arguments(
+    binaries: Iterable[DevBinary],
+    manifest: Path = CLI_WORKSPACE_CARGO_TOML,
+) -> tuple[str, ...]:
+    binaries = tuple(binaries)
+    features = [f for binary in binaries for f in binary.features]
+    return (
+        "cargo",
+        "build",
+        "--manifest-path",
+        str(manifest),
+        *(arg for binary in binaries for arg in ("--bin", binary.name)),
+        *(("--features", ",".join(features)) if features else ()),
+    )
 
 
 def cargo_build_command(
     binaries: Iterable[DevBinary],
     manifest: Path = CLI_WORKSPACE_CARGO_TOML,
 ) -> str:
-    binaries = tuple(binaries)
-    selection = " ".join(f"--bin {binary.name}" for binary in binaries)
-    command = f"cargo build --manifest-path {manifest} {selection}"
-    features = [f for binary in binaries for f in binary.features]
-    if features:
-        command += f" --features {','.join(features)}"
-    return command
+    return shlex.join(cargo_build_arguments(binaries, manifest))
+
+
+def cargo_package_build_arguments(
+    binary: DevBinary,
+    manifest: Path = CLI_WORKSPACE_CARGO_TOML,
+) -> tuple[str, ...]:
+    return (
+        "cargo",
+        "build",
+        "--manifest-path",
+        str(manifest),
+        "-p",
+        binary.package,
+    )
