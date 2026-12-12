@@ -120,6 +120,16 @@ export interface DocType {
   // document types set `virtual: false`. Sidebar partitions on this flag.
   virtual: boolean;
   count?: number;
+  set: DocTypeSet | null;
+}
+
+/** A set type's shape: its root file and its member slots, as patterns
+ *  relative to the set directory, and how a set is presented. */
+export interface DocTypeSet {
+  root: string;
+  documentSlots: string[];
+  assetSlots: string[];
+  presentation: "set-page" | "entry-point";
 }
 
 export interface IndexEntry {
@@ -167,10 +177,48 @@ export interface IndexEntry {
    *  `null` for entries that fall back to slug-bucket clustering or to
    *  per-path orphan buckets. */
   clusterKey: string | null;
+  /** Both null outside a set. Older servers omit both, and the API client
+   *  normalises them to null. */
+  setId: string | null;
+  setRelativePath: string | null;
 }
 
 export interface DocsListResponse {
   docs: IndexEntry[];
+}
+
+export interface SetResponse {
+  set: SetSummary;
+  root: DocumentInSet;
+  members: SetMember[];
+}
+
+export interface SetSummary {
+  type: DocTypeKey;
+  id: string;
+  directory: string;
+  presentation: DocTypeSet["presentation"];
+}
+
+export type SetMember = DocumentInSet | AssetInSet;
+
+/** `setRelativePath` is never percent-encoded; a consumer building a
+ *  `/api/docs` URL from it encodes each segment. */
+export interface DocumentInSet {
+  kind: "document";
+  setRelativePath: string;
+  title: string;
+  frontmatter: Record<string, unknown>;
+  frontmatterState: IndexEntry["frontmatterState"];
+  mtimeMs: number;
+  etag: string;
+}
+
+export interface AssetInSet {
+  kind: "asset";
+  setRelativePath: string;
+  size: number;
+  mtimeMs: number;
 }
 
 export type TemplateTierSource =
@@ -246,10 +294,16 @@ export interface SseTemplateChangedEvent {
   timestamp: string;
 }
 
+/** The server dropped events this client had not yet received. */
+export interface SseResyncEvent {
+  type: "resync";
+}
+
 export type SseEvent =
   | SseDocChangedEvent
   | SseDocInvalidEvent
-  | SseTemplateChangedEvent;
+  | SseTemplateChangedEvent
+  | SseResyncEvent;
 
 export interface Completeness {
   hasWorkItem: boolean;
@@ -399,7 +453,7 @@ export function workflowStagesComplete(present: readonly string[]): number {
 
 export interface LibraryStructureResponse {
   phases: LibraryPhase[];
-  templates: LibraryDocType;
+  templates: LibraryDocType | null;
 }
 
 export interface LibraryPhase {
