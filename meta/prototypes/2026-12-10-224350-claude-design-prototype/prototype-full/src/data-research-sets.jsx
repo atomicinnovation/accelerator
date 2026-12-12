@@ -8,7 +8,7 @@
 //
 //   RESEARCH_SETS[setId]            the live state each library entry opens
 //   RESEARCH_SET_VARIANTS[key]      fixed states the design renderings use
-//                                   ({ setId, files })
+//                                   ({ setId, files, unreadable? })
 
 (function () {
   const AUTHOR = "Toby Clemson";
@@ -751,7 +751,7 @@ them. We need to know what that commits us to.`,
       ...lapReports({ plan: 4, ctx: 3, gpu: 4 }),
     } },
 
-    // 7 — four unplaced members and one unmatched finding.
+    // 7 — six unrecognised reasons and one unmatched finding.
     "7": { setId: LAP, files: {
       ...lapBase,
       "manifest.md": lapManifest({ findings: 11 }),
@@ -779,7 +779,30 @@ leaderboard numbers hold the model fixed.
 - Cap re-plans at three, then escalate.
 `,
       "reports/02-which-agent-frameworks-document-a-planning-api-web.md": lapFindings[findingPath(2, Q.frameworks, "web")],
+      "reports/do-planners-need-tool-traces.MD": report({
+        q: "Do planners need tool traces?", coverage: "partial", roundsCovered: 3, date: "2026-05-12",
+        answer: "Probably: one practitioner write-up reports shorter plans from traces.",
+        coverageText: "Answered from finding 07 alone.",
+        sources: "- [Learning to plan from tool traces](https://traces.example/plan) — tier-2 — traces.example",
+      }),
+      "findings/09-how-do-agents-share-plans-across-sessions-web.levels/1.md": levelNote({
+        q: "How do agents share plans across sessions?", profile: "web", level: 1, depth: 1, followUps: [],
+        notes: "Left behind when its finding was deleted.",
+        sources: "None found.",
+      }),
     } },
+
+    "brief-unrecognised": { setId: LAP, files: {
+      ...lapBase,
+      "brief.md": lapBase["brief.md"].replace('kind: "brief"', 'kind: "report"'),
+    } },
+
+    "outline-unrecognised": { setId: LAP, files: {
+      ...lapBase,
+      "outline.md": lapBase["outline.md"].replace('kind: "outline"\n', ""),
+    } },
+
+    "outline-unreadable": { setId: LAP, files: lapBase, unreadable: ["outline.md"] },
 
     // 8a — the open finding has been deleted from disk.
     "8a": { setId: LAP, files: without(lapBase, findingPath(3, Q.recover, "web")) },
