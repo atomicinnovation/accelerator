@@ -2152,9 +2152,12 @@ append-only; a changed decision is a new entry that supersedes the old.
   leaderless group that is the caller's own would signal the caller. One
   shared rule protects every caller.
 - **Cost**: none beyond one comparison per call.
-- **Enforced at**: `tasks/shared/processes.py` —
-  - `def is_safe_group_target(pgid: int, procs: ProcessGroupOps) -> bool:`
-  - `if leader < _FIRST_ORDINARY_PID:`
+- **Enforced at**:
+  - `tasks/shared/processes.py` —
+    `def is_safe_group_target(pgid: int, procs: ProcessGroupOps) -> bool:`
+  - `tasks/shared/processes.py` — `if leader < _FIRST_ORDINARY_PID:`
+  - `tasks/shared/build_measurement/build_group.py` —
+    `if not is_safe_group_target(pgid, self.procs):`
 - **Pinned by**:
   - `tests/unit/tasks/shared/test_processes.py::TestReapSession::test_a_reserved_leader_is_never_signalled`
   - `tests/unit/tasks/shared/test_processes.py::TestReapSession::test_the_callers_own_group_is_never_signalled_without_its_leader`

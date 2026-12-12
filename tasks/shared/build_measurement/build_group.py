@@ -10,10 +10,9 @@ from pathlib import Path
 from tasks.shared.build_measurement.locations import BUILD_PGID
 from tasks.shared.build_measurement.session import OrphanedBuild
 from tasks.shared.files import atomic_write_text
-from tasks.shared.processes import ProcessGroupOps
+from tasks.shared.processes import ProcessGroupOps, is_safe_group_target
 
 _FIELDS = 2
-_FIRST_ORDINARY_PID = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,7 +58,7 @@ class BuildGroupFile:
         )
 
     def _still_running(self, pgid: int, create_time: float) -> bool:
-        if pgid < _FIRST_ORDINARY_PID or pgid == self.procs.own_group():
+        if not is_safe_group_target(pgid, self.procs):
             return False
         if not self.procs.group_alive(pgid):
             return False
