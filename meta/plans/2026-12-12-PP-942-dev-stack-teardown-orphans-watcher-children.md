@@ -2067,3 +2067,41 @@ unaffected. Restarting such a stack once (`mise run dev:stop`, then
 - `reap_session` and `_reap_leaderless_group`: `tasks/shared/processes.py:181-222`
 - The stop path: `tasks/shared/dev/lifecycle.py:648-872`
 - The circus race: `.venv/lib/python3.14/site-packages/circus/watcher.py:691-719`, `circus/process.py:538-546`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: A process group is alive only while it has a non-zombie member
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep `killpg(pgid, 0)` as the whole test, as before
+- **Why**: Linux keeps an unreaped zombie in its group while macOS does
+  not, so the bare `killpg` probe called a zombie-only group alive on Linux
+  only. The closing group SIGKILL would then wait out the whole grace and
+  signal a group that needs none.
+- **Cost**: every `group_alive` call that finds the group scans the process
+  table.
+- **Enforced at**: `tasks/shared/processes.py` —
+  `return any(self.is_alive(pid) for pid in _member_pids(pgid))`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_processes.py::TestPsutilProcessGroups::test_a_group_whose_only_member_is_a_zombie_is_not_alive`
+  - `tests/unit/tasks/shared/test_processes.py::TestPsutilProcessGroups::test_a_group_with_a_zombie_leader_and_a_live_member_is_alive`
+
+### D2: Group membership is read from `getpgid` alone
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: list members through `psutil.process_iter`, reading
+  each command line as `group_members` did
+- **Why**: a member whose command line this user may not read is still a
+  member; dropping it would make a live group read as dead. A process whose
+  group `getpgid` refuses to read is skipped rather than raised.
+- **Cost**: a member only a security module hides from `getpgid` is not
+  counted.
+- **Enforced at**: `tasks/shared/processes.py` —
+  `def _member_pids(pgid: int) -> list[int]:`
+- **Pinned by**: `tests/unit/tasks/shared/test_processes.py::TestPsutilProcessGroups::test_a_process_whose_group_cannot_be_read_is_skipped`

@@ -113,27 +113,33 @@ class PsutilProcessOps:
         return os.getpgrp()
 
     def group_alive(self, pgid: int) -> bool:
-        # A group with no member this user may signal cannot be this user's.
+        # A group with no member this user may signal cannot be this user's,
+        # and Linux still counts an unreaped zombie as a member.
         try:
             os.killpg(pgid, 0)
         except ProcessLookupError, PermissionError:
             return False
-        return True
+        return any(self.is_alive(pid) for pid in _member_pids(pgid))
 
     def group_members(self, pgid: int) -> tuple[tuple[int, str], ...]:
         members: list[tuple[int, str]] = []
-        for process in psutil.process_iter():
+        for pid in _member_pids(pgid):
             try:
-                if os.getpgid(process.pid) == pgid:
-                    members.append((process.pid, _command_of(process)))
-            except (
-                ProcessLookupError,
-                PermissionError,
-                psutil.NoSuchProcess,
-                psutil.AccessDenied,
-            ):
+                members.append((pid, _command_of(psutil.Process(pid))))
+            except psutil.NoSuchProcess, psutil.AccessDenied:
                 continue
         return tuple(members)
+
+
+def _member_pids(pgid: int) -> list[int]:
+    members: list[int] = []
+    for pid in psutil.pids():
+        try:
+            if os.getpgid(pid) == pgid:
+                members.append(pid)
+        except ProcessLookupError, PermissionError:
+            continue
+    return members
 
 
 def _command_of(process: psutil.Process) -> str:

@@ -228,6 +228,13 @@ def _deadline_wait(predicate, seconds=5.0):
     return predicate()
 
 
+def _is_zombie(pid):
+    try:
+        return psutil.Process(pid).status() == psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
+        return False
+
+
 @pytest.fixture
 def grouped_child():
     child = subprocess.Popen(
@@ -257,6 +264,46 @@ class TestPsutilProcessGroups:
     def test_a_group_this_user_cannot_signal_is_not_alive(self, mocker):
         mocker.patch.object(os, "killpg", side_effect=PermissionError)
         assert not PsutilProcessOps().group_alive(4242)
+
+    def test_a_group_whose_only_member_is_a_zombie_is_not_alive(self):
+        leader = subprocess.Popen(
+            [sys.executable, "-c", "pass"], start_new_session=True
+        )
+        try:
+            assert _deadline_wait(lambda: _is_zombie(leader.pid))
+            assert not PsutilProcessOps().group_alive(leader.pid)
+        finally:
+            leader.wait(timeout=5)
+
+    def test_a_group_with_a_zombie_leader_and_a_live_member_is_alive(self):
+        leader = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                "import subprocess, sys; subprocess.Popen("
+                "[sys.executable, '-c', 'import time; time.sleep(30)'])",
+            ],
+            start_new_session=True,
+        )
+        try:
+            assert _deadline_wait(lambda: _is_zombie(leader.pid))
+            assert PsutilProcessOps().group_alive(leader.pid)
+        finally:
+            PsutilProcessOps().signal_group(leader.pid, signal.SIGKILL)
+            leader.wait(timeout=5)
+
+    def test_a_process_whose_group_cannot_be_read_is_skipped(
+        self, grouped_child, mocker
+    ):
+        read_group = os.getpgid
+
+        def refusing(pid):
+            if pid != grouped_child.pid:
+                raise PermissionError
+            return read_group(pid)
+
+        mocker.patch.object(os, "getpgid", side_effect=refusing)
+        assert PsutilProcessOps().group_alive(grouped_child.pid)
 
     def test_a_live_childs_group_is_alive(self, grouped_child):
         assert _deadline_wait(
