@@ -2783,6 +2783,34 @@ impl core::hash::Hash for research::topic::layout::stem::Stem
 pub fn research::topic::layout::stem::Stem::hash<__H: core::hash::Hasher>(&self, state: &mut __H)
 impl core::marker::StructuralPartialEq for research::topic::layout::stem::Stem
 pub mod research::topic::lifecycle
+pub enum research::topic::lifecycle::ManifestFault
+pub research::topic::lifecycle::ManifestFault::BadStatus(core::option::Option<alloc::string::String>)
+pub research::topic::lifecycle::ManifestFault::Unparseable
+impl research::topic::lifecycle::ManifestFault
+pub const fn research::topic::lifecycle::ManifestFault::name(&self) -> &'static str
+pub fn research::topic::lifecycle::ManifestFault::recorded_status(&self) -> core::option::Option<&str>
+impl core::clone::Clone for research::topic::lifecycle::ManifestFault
+pub fn research::topic::lifecycle::ManifestFault::clone(&self) -> research::topic::lifecycle::ManifestFault
+impl core::cmp::Eq for research::topic::lifecycle::ManifestFault
+impl core::cmp::PartialEq for research::topic::lifecycle::ManifestFault
+pub fn research::topic::lifecycle::ManifestFault::eq(&self, other: &research::topic::lifecycle::ManifestFault) -> bool
+impl core::fmt::Debug for research::topic::lifecycle::ManifestFault
+pub fn research::topic::lifecycle::ManifestFault::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::lifecycle::ManifestFault
+pub enum research::topic::lifecycle::ManifestStanding
+pub research::topic::lifecycle::ManifestStanding::Trusted(research::topic::lifecycle::Manifest)
+pub research::topic::lifecycle::ManifestStanding::Untrusted(research::topic::lifecycle::ManifestFault)
+impl research::topic::lifecycle::ManifestStanding
+pub const fn research::topic::lifecycle::ManifestStanding::name(&self) -> &'static str
+pub fn research::topic::lifecycle::ManifestStanding::read(manifest: &research::topic::member::Member) -> Self
+impl core::clone::Clone for research::topic::lifecycle::ManifestStanding
+pub fn research::topic::lifecycle::ManifestStanding::clone(&self) -> research::topic::lifecycle::ManifestStanding
+impl core::cmp::Eq for research::topic::lifecycle::ManifestStanding
+impl core::cmp::PartialEq for research::topic::lifecycle::ManifestStanding
+pub fn research::topic::lifecycle::ManifestStanding::eq(&self, other: &research::topic::lifecycle::ManifestStanding) -> bool
+impl core::fmt::Debug for research::topic::lifecycle::ManifestStanding
+pub fn research::topic::lifecycle::ManifestStanding::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::lifecycle::ManifestStanding
 pub enum research::topic::lifecycle::SetStatus
 pub research::topic::lifecycle::SetStatus::Briefed
 pub research::topic::lifecycle::SetStatus::Complete
@@ -2803,6 +2831,20 @@ impl core::fmt::Debug for research::topic::lifecycle::SetStatus
 pub fn research::topic::lifecycle::SetStatus::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for research::topic::lifecycle::SetStatus
 impl core::marker::StructuralPartialEq for research::topic::lifecycle::SetStatus
+pub struct research::topic::lifecycle::Manifest
+pub research::topic::lifecycle::Manifest::primary: core::option::Option<alloc::string::String>
+pub research::topic::lifecycle::Manifest::reopened: bool
+pub research::topic::lifecycle::Manifest::round_count: u32
+pub research::topic::lifecycle::Manifest::status: research::topic::lifecycle::SetStatus
+impl core::clone::Clone for research::topic::lifecycle::Manifest
+pub fn research::topic::lifecycle::Manifest::clone(&self) -> research::topic::lifecycle::Manifest
+impl core::cmp::Eq for research::topic::lifecycle::Manifest
+impl core::cmp::PartialEq for research::topic::lifecycle::Manifest
+pub fn research::topic::lifecycle::Manifest::eq(&self, other: &research::topic::lifecycle::Manifest) -> bool
+impl core::fmt::Debug for research::topic::lifecycle::Manifest
+pub fn research::topic::lifecycle::Manifest::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::lifecycle::Manifest
+pub fn research::topic::lifecycle::is_reopened(status: research::topic::lifecycle::SetStatus, primary: core::option::Option<&str>) -> bool
 pub mod research::topic::member
 pub enum research::topic::member::Frontmatter
 pub research::topic::member::Frontmatter::Absent
