@@ -15,7 +15,7 @@ relates_to: ["work-item:PP-956", "work-item:PP-123"]
 external_id: "PP-942"
 aliases: ["0371"]
 tags: ["build-system", "dev-task", "circus", "teardown"]
-last_updated: "2026-12-12T18:10:41+00:00"
+last_updated: "2026-12-13T12:15:47+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -211,8 +211,9 @@ Lost `dev.json`:
     given an escalation record holding a group terminate keyed by a PID
     that is not a recorded fake, `assert_stopped_cleanly` fails with "our
     code SIGTERMed a non-fake".
-- [ ] **Dev unit tests.** Given `tests/unit/tasks/test_dev.py`, when it runs,
-      then unit tests with test-double process-group ops assert that:
+- [ ] **Dev unit tests.** Given
+      `tests/unit/tasks/shared/dev/test_lifecycle.py`, when it runs, then unit
+      tests with test-double process-group ops assert that:
   - for a watcher group that outlives its leader and whose members all exit
     within `grace_kill`, the stop sends one group SIGTERM and no SIGKILL;
   - for a watcher group that outlives its leader and has a member still
