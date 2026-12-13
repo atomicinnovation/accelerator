@@ -766,7 +766,7 @@ class EscalationRecorder:
 
 #### Manual Verification:
 
-- [ ] Diff review: `assert_stopped_cleanly` is untouched.
+- [x] Diff review: `assert_stopped_cleanly` is untouched.
 
 ---
 
