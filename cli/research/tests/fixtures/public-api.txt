@@ -2442,11 +2442,16 @@ pub enum research::topic::counts::StoredCount
 pub research::topic::counts::StoredCount::Count(u32)
 pub research::topic::counts::StoredCount::Missing
 pub research::topic::counts::StoredCount::Unreadable(alloc::string::String)
+impl research::topic::counts::StoredCount
+pub const fn research::topic::counts::StoredCount::or_zero(&self) -> u32
+pub fn research::topic::counts::StoredCount::read(value: &research::topic::stored::StoredValue) -> Self
 impl core::clone::Clone for research::topic::counts::StoredCount
 pub fn research::topic::counts::StoredCount::clone(&self) -> research::topic::counts::StoredCount
 impl core::cmp::Eq for research::topic::counts::StoredCount
 impl core::cmp::PartialEq for research::topic::counts::StoredCount
 pub fn research::topic::counts::StoredCount::eq(&self, other: &research::topic::counts::StoredCount) -> bool
+impl core::default::Default for research::topic::counts::StoredCount
+pub fn research::topic::counts::StoredCount::default() -> research::topic::counts::StoredCount
 impl core::fmt::Debug for research::topic::counts::StoredCount
 pub fn research::topic::counts::StoredCount::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::counts::StoredCount
@@ -3122,6 +3127,41 @@ pub fn research::topic::sources_section::UnreadLine::eq(&self, other: &research:
 impl core::fmt::Debug for research::topic::sources_section::UnreadLine
 pub fn research::topic::sources_section::UnreadLine::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::sources_section::UnreadLine
+pub mod research::topic::stored
+pub enum research::topic::stored::StoredValue
+pub research::topic::stored::StoredValue::Absent
+pub research::topic::stored::StoredValue::Integer(i64)
+pub research::topic::stored::StoredValue::Null
+pub research::topic::stored::StoredValue::Scalar(alloc::string::String)
+pub research::topic::stored::StoredValue::Structure(research::topic::stored::StructureKind)
+pub research::topic::stored::StoredValue::Text(alloc::string::String)
+pub research::topic::stored::StoredValue::TextList(alloc::vec::Vec<alloc::string::String>)
+impl research::topic::stored::StoredValue
+pub fn research::topic::stored::StoredValue::rendered(&self) -> core::option::Option<alloc::string::String>
+pub fn research::topic::stored::StoredValue::text(&self) -> core::option::Option<alloc::string::String>
+pub fn research::topic::stored::StoredValue::text_list(&self) -> core::option::Option<alloc::vec::Vec<alloc::string::String>>
+impl core::clone::Clone for research::topic::stored::StoredValue
+pub fn research::topic::stored::StoredValue::clone(&self) -> research::topic::stored::StoredValue
+impl core::cmp::Eq for research::topic::stored::StoredValue
+impl core::cmp::PartialEq for research::topic::stored::StoredValue
+pub fn research::topic::stored::StoredValue::eq(&self, other: &research::topic::stored::StoredValue) -> bool
+impl core::fmt::Debug for research::topic::stored::StoredValue
+pub fn research::topic::stored::StoredValue::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::stored::StoredValue
+pub enum research::topic::stored::StructureKind
+pub research::topic::stored::StructureKind::List
+pub research::topic::stored::StructureKind::Mapping
+impl research::topic::stored::StructureKind
+pub const fn research::topic::stored::StructureKind::name(self) -> &'static str
+impl core::clone::Clone for research::topic::stored::StructureKind
+pub fn research::topic::stored::StructureKind::clone(&self) -> research::topic::stored::StructureKind
+impl core::cmp::Eq for research::topic::stored::StructureKind
+impl core::cmp::PartialEq for research::topic::stored::StructureKind
+pub fn research::topic::stored::StructureKind::eq(&self, other: &research::topic::stored::StructureKind) -> bool
+impl core::fmt::Debug for research::topic::stored::StructureKind
+pub fn research::topic::stored::StructureKind::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for research::topic::stored::StructureKind
+impl core::marker::StructuralPartialEq for research::topic::stored::StructureKind
 pub mod research::topic::tree
 pub enum research::topic::tree::Stage
 pub research::topic::tree::Stage::Compose(alloc::vec::Vec<research::topic::layout::lineage::Lineage>)
