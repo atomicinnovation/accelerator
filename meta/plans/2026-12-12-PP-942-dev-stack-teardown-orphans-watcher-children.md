@@ -597,11 +597,11 @@ refactor under the existing `build_group` tests.
 - [x] The `build_runner` and `build_group` tests pass unchanged, including after `build_group` moves to the shared guard: `mise run test:unit:tasks --filter "build_runner or build_group"`
 - [x] The full unit lane passes: `mise run test:unit:tasks`
 - [x] Format, lint and types pass: `mise run build-system:check`
-- [ ] The pushed branch's unit and integration legs pass on both the ubuntu and the macOS CI runners
+- [x] The pushed branch's unit and integration legs pass on both the ubuntu and the macOS CI runners
 
 #### Manual Verification:
 
-- [ ] Diff review: `test_build_runner.py` is untouched, and the only edits to existing `reap_session` tests are the restated and extended assertions.
+- [x] Diff review: `test_build_runner.py` is untouched, and the only edits to existing `reap_session` tests are the restated and extended assertions.
 
 ---
 
