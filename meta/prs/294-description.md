@@ -14,7 +14,7 @@ pr_number: 294
 tags: ["build-system", "dev-task", "teardown", "processes", "reap-session"]
 revision: "1057876abde5fb56447d4f1bfa79ba843988b4e4"
 repository: "accelerator"
-last_updated: "2026-12-13T20:05:00+00:00"
+last_updated: "2026-12-13T20:22:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -352,7 +352,7 @@ were kept rather than rewritten.
   `mise run test:unit:tasks` (6219 tests) passes;
   `mise run test:integration:dev` (25 tests) passed 5 runs in a row;
   the bare `mise run` exits 0.
-- [ ] CI unit and integration legs pass on ubuntu and macOS (second
+- [x] CI unit and integration legs pass on ubuntu and macOS (second
   round after validation).
 
 ## Notes for Reviewers
