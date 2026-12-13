@@ -42,6 +42,12 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 DRIVER = Path(__file__).parent / "dev_integration_driver.py"
 FAKE_PROCESS = Path(__file__).parent / "fake_process.py"
 LIFECYCLE = REPO_ROOT / "tasks/shared/dev/lifecycle.py"
+DRIVER_TIMEOUT = 120.0
+# circus counts its graceful_timeout in event-loop polls, not seconds, so its
+# own SIGTERM-to-SIGKILL escalation has no wall-clock bound under load. A test
+# of that escalation waits for the arbiter as long as half a driver run, which
+# leaves the other half for a stop whose fallback fires to fail as a finding.
+CIRCUS_ESCALATION_PATIENCE = DRIVER_TIMEOUT / 2
 
 TIMEOUT_BRANCH_EVIDENCE = (
     "server-info.json did not appear before the readiness timeout",
@@ -56,7 +62,10 @@ READINESS_TIMEOUT_EVIDENCE, PIDFILE_TIMEOUT_EVIDENCE = TIMEOUT_BRANCH_EVIDENCE[
 
 
 def run_driver(
-    workspace: Path, action: str, opts: dict | None = None, timeout: float = 120
+    workspace: Path,
+    action: str,
+    opts: dict | None = None,
+    timeout: float = DRIVER_TIMEOUT,
 ):
     cmd = [
         sys.executable,
@@ -563,7 +572,11 @@ def test_sigterm_ignoring_frontend_is_sigkilled(unverified_stop_workspace):
     assert_ok(run_driver(workspace, "up", {"fe_ignore_sigterm": True}))
     frontend_pid = read_state(workspace)["frontend_pid"]
     assert alive(frontend_pid)
-    assert_ok(run_driver(workspace, "stop", {"grace_quit": 8.0}))
+    assert_ok(
+        run_driver(
+            workspace, "stop", {"grace_quit": CIRCUS_ESCALATION_PATIENCE}
+        )
+    )
     # circus escalated to SIGKILL past its 2 s graceful_timeout
     assert not alive(frontend_pid)
     (frontend,) = [
