@@ -3218,6 +3218,37 @@ pub fn research::topic::sources_section::UnreadLine::eq(&self, other: &research:
 impl core::fmt::Debug for research::topic::sources_section::UnreadLine
 pub fn research::topic::sources_section::UnreadLine::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::sources_section::UnreadLine
+pub mod research::topic::staleness
+pub enum research::topic::staleness::StaleCause
+pub research::topic::staleness::StaleCause::BehindRounds
+pub research::topic::staleness::StaleCause::BehindRounds::manifest_round_count: u32
+pub research::topic::staleness::StaleCause::BehindRounds::rounds_covered: u32
+pub research::topic::staleness::StaleCause::WrittenBeforeReopening
+impl research::topic::staleness::StaleCause
+pub const fn research::topic::staleness::StaleCause::name(self) -> &'static str
+impl core::clone::Clone for research::topic::staleness::StaleCause
+pub fn research::topic::staleness::StaleCause::clone(&self) -> research::topic::staleness::StaleCause
+impl core::cmp::Eq for research::topic::staleness::StaleCause
+impl core::cmp::PartialEq for research::topic::staleness::StaleCause
+pub fn research::topic::staleness::StaleCause::eq(&self, other: &research::topic::staleness::StaleCause) -> bool
+impl core::fmt::Debug for research::topic::staleness::StaleCause
+pub fn research::topic::staleness::StaleCause::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for research::topic::staleness::StaleCause
+impl core::marker::StructuralPartialEq for research::topic::staleness::StaleCause
+pub struct research::topic::staleness::Staleness
+pub research::topic::staleness::Staleness::causes: alloc::vec::Vec<research::topic::staleness::StaleCause>
+impl research::topic::staleness::Staleness
+pub const fn research::topic::staleness::Staleness::is_stale(&self) -> bool
+pub fn research::topic::staleness::Staleness::of_report(manifest: &research::topic::lifecycle::Manifest, rounds_covered: &research::topic::counts::StoredCount) -> Self
+pub fn research::topic::staleness::Staleness::of_synthesis(manifest: &research::topic::lifecycle::Manifest, rounds_covered: &research::topic::counts::StoredCount) -> Self
+impl core::clone::Clone for research::topic::staleness::Staleness
+pub fn research::topic::staleness::Staleness::clone(&self) -> research::topic::staleness::Staleness
+impl core::cmp::Eq for research::topic::staleness::Staleness
+impl core::cmp::PartialEq for research::topic::staleness::Staleness
+pub fn research::topic::staleness::Staleness::eq(&self, other: &research::topic::staleness::Staleness) -> bool
+impl core::fmt::Debug for research::topic::staleness::Staleness
+pub fn research::topic::staleness::Staleness::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::staleness::Staleness
 pub mod research::topic::stored
 pub enum research::topic::stored::StoredValue
 pub research::topic::stored::StoredValue::Absent
