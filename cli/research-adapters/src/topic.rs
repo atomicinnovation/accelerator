@@ -31,6 +31,16 @@ use research::topic::evidence::LevelNote;
 use research::topic::evidence::LevelNoteFields;
 use research::topic::evidence::LevelsDirectory;
 use research::topic::evidence::NoteRejection;
+use research::topic::frontmatter_key::FINDING_COUNT;
+use research::topic::frontmatter_key::KIND;
+use research::topic::frontmatter_key::QUESTION;
+use research::topic::frontmatter_key::REPORT_COUNT;
+use research::topic::frontmatter_key::ROUND;
+use research::topic::frontmatter_key::ROUNDS_COVERED;
+use research::topic::frontmatter_key::ROUND_COUNT;
+use research::topic::frontmatter_key::SOURCE_PROFILE;
+use research::topic::frontmatter_key::SOURCE_PROFILES;
+use research::topic::frontmatter_key::STATUS;
 use research::topic::layout::entry::is_finding_entry;
 use research::topic::layout::lineage::Lineage;
 use research::topic::layout::note_ref::NoteRef;
@@ -50,6 +60,7 @@ use research::topic::outline::DEFAULT_PROFILE;
 use research::topic::plan::RoundInputs;
 use research::topic::plan::RoundPlan;
 use research::topic::question::UnicodeText;
+use research::topic::stored::StoredValue;
 use research::topic::tree::Depth;
 use sha2::Digest as _;
 use sha2::Sha256;
@@ -135,7 +146,7 @@ pub fn read_round_inputs<F: DirReader + FileReader + DirectoryProbe>(
     let source_profiles = fs
         .read(&set_root.join(BRIEF))?
         .and_then(|text| {
-            string_list(&frontmatter(&text, parser)?, "source_profiles")
+            string_list(&frontmatter(&text, parser)?, SOURCE_PROFILES)
         })
         .unwrap_or_else(|| vec![DEFAULT_PROFILE.to_owned()]);
     let listing = read_findings(&set_root.join(FINDINGS), fs, parser, unicode)?;
@@ -211,7 +222,7 @@ pub fn read_counts<F: DirReader + FileReader + DirectoryProbe>(
     let entries: Vec<&str> = entries.iter().map(String::as_str).collect();
     let findings = CountedFindings::of(&entries, |name| {
         let fields = fields_of(&findings_dir.join(name), fs, parser)?;
-        Ok::<_, kernel::Error>(match stored_count(fields.as_ref(), "round") {
+        Ok::<_, kernel::Error>(match stored_count(fields.as_ref(), ROUND) {
             StoredCount::Count(round) => Some(round),
             StoredCount::Missing | StoredCount::Unreadable(_) => None,
         })
@@ -222,10 +233,10 @@ pub fn read_counts<F: DirReader + FileReader + DirectoryProbe>(
     let synthesis = fields_of(&set_root.join(SYNTHESIS), fs, parser)?;
     Ok(CountsReading {
         stored: StoredCounts {
-            round_count: stored_count(manifest.as_ref(), "round_count"),
-            finding_count: stored_count(manifest.as_ref(), "finding_count"),
-            report_count: stored_count(manifest.as_ref(), "report_count"),
-            rounds_covered: stored_count(synthesis.as_ref(), "rounds_covered"),
+            round_count: stored_count(manifest.as_ref(), ROUND_COUNT),
+            finding_count: stored_count(manifest.as_ref(), FINDING_COUNT),
+            report_count: stored_count(manifest.as_ref(), REPORT_COUNT),
+            rounds_covered: stored_count(synthesis.as_ref(), ROUNDS_COVERED),
         },
         findings,
         reports: CountedReports::of(&reports),
@@ -273,7 +284,7 @@ pub fn read_set_status<F: FileReader>(
 ) -> Result<SetStatus, kernel::Error> {
     let manifest = set_root.join(MANIFEST);
     let recorded = fields_of(&manifest, fs, parser)?
-        .and_then(|fields| string(&fields, "status"))
+        .and_then(|fields| string(&fields, STATUS))
         .ok_or_else(|| {
             kernel::Error::Failed(format!(
                 "no status recorded in {}",
@@ -323,41 +334,10 @@ fn fields_of<F: FileReader>(
 }
 
 fn stored_count(fields: Option<&Mapping>, key: &str) -> StoredCount {
-    let Some(value) = fields.and_then(|fields| fields.get(key)) else {
-        return StoredCount::Missing;
-    };
-    match value {
-        FrontmatterValue::Scalar(Scalar::Null) => StoredCount::Missing,
-        FrontmatterValue::Scalar(Scalar::Int(number)) => u32::try_from(*number)
-            .map_or_else(
-                |_| StoredCount::Unreadable(number.to_string()),
-                StoredCount::Count,
-            ),
-        FrontmatterValue::Scalar(Scalar::String(text)) => whole_number(text)
-            .map_or_else(
-                || StoredCount::Unreadable(text.clone()),
-                StoredCount::Count,
-            ),
-        FrontmatterValue::Scalar(Scalar::Bool(flag)) => {
-            StoredCount::Unreadable(flag.to_string())
-        }
-        FrontmatterValue::Scalar(Scalar::Float(number)) => {
-            StoredCount::Unreadable(format!("{number:?}"))
-        }
-        FrontmatterValue::Sequence(_) => {
-            StoredCount::Unreadable("a list".to_owned())
-        }
-        FrontmatterValue::Mapping(_) => {
-            StoredCount::Unreadable("a mapping".to_owned())
-        }
-    }
-}
-
-fn whole_number(text: &str) -> Option<u32> {
-    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    text.parse().ok()
+    let value = fields
+        .and_then(|fields| fields.get(key))
+        .map_or(StoredValue::Absent, StoredValue::from);
+    StoredCount::read(&value)
 }
 
 struct FindingsListing {
@@ -394,7 +374,7 @@ fn read_findings<F: DirReader + FileReader + DirectoryProbe>(
         if name.starts_with('.') {
             if name.ends_with(QUARANTINE_SUFFIX) {
                 let question = fs.read(&path)?.and_then(|text| {
-                    string(&frontmatter(&text, parser)?, "question")
+                    string(&frontmatter(&text, parser)?, QUESTION)
                 });
                 listing.quarantined.extend(IndexClaim::quarantined(
                     &name,
@@ -425,12 +405,12 @@ fn read_finding<F: FileReader>(
     let fields = fs.read(path)?.and_then(|text| frontmatter(&text, parser));
     let named =
         |field| fields.as_ref().and_then(|fields| string(fields, field));
-    let question = named("question");
+    let question = named(QUESTION);
     if !validate_path(path, fs, parser)?.is_empty() {
         return Ok(invalid_finding(name, question));
     }
     let (Some(fields), Some(question), Some(profile)) =
-        (&fields, question.clone(), named("source_profile"))
+        (&fields, question.clone(), named(SOURCE_PROFILE))
     else {
         return Ok(invalid_finding(name, question));
     };
@@ -475,7 +455,7 @@ fn read_levels_directory<F: DirReader + FileReader + DirectoryProbe>(
         if is_root_marker(&name) {
             if marker_question.is_none() {
                 marker_question = fs.read(&path)?.and_then(|text| {
-                    string(&frontmatter(&text, parser)?, "question")
+                    string(&frontmatter(&text, parser)?, QUESTION)
                 });
             }
             continue;
@@ -491,9 +471,8 @@ fn read_levels_directory<F: DirReader + FileReader + DirectoryProbe>(
         };
         let fields = frontmatter(&text, parser);
         if lineage == Lineage::root() {
-            root_question = fields
-                .as_ref()
-                .and_then(|fields| string(fields, "question"));
+            root_question =
+                fields.as_ref().and_then(|fields| string(fields, QUESTION));
         }
         match judge_note(
             lineage.clone(),
@@ -541,9 +520,9 @@ fn judge_note(
         });
     }
     let text_of = |key| fields.and_then(|fields| scalar_text(fields, key));
-    let kind = text_of("kind");
+    let kind = text_of(KIND);
     let level = text_of("level");
-    let question = text_of("question");
+    let question = text_of(QUESTION);
     let follow_ups =
         fields.and_then(|fields| string_list(fields, "follow_ups"));
     LevelNote::from_frontmatter(
