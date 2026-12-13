@@ -15,7 +15,7 @@ blocks: ["work-item:PP-1001", "work-item:PP-1000"]
 blocked_by: ["work-item:PP-994"]
 relates_to: ["work-item:PP-995", "work-item:PP-997", "work-item:PP-923"]
 tags: ["research", "visualiser"]
-last_updated: "2026-12-13T09:40:00+00:00"
+last_updated: "2026-12-13T10:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -33,7 +33,7 @@ a topic-research set page shows beyond its member listing, through the
 `research` crate, so that the visualiser serves and renders it without
 knowing the set's type and writes no rule of its own.
 
-The story adds the rules the response needs (four rules reused, eleven
+The story adds the rules the response needs (four rules reused, fifteen
 written new in the `research` crate), and one response: the **topic
 page**, the set page document topic research presents as its `topic`
 view, called the derived set response in PP-868's work items.
@@ -244,9 +244,9 @@ the first follow-up of `2-2`. A **reopened** set reads
 
 ### Rules moved from the page
 
-These were PP-1001's, decided on the page. The opening member and the
-depth now live in `research`, and the wording in `research-views`, so the
-page decides nothing:
+These were PP-1001's, decided on the page. The title, the opening member
+and the depth now live in `research`, and the wording in `research-views`,
+so the page decides nothing:
 
 - Open the set on the member named by `manifest.md`'s `primary`. When
   `primary` is absent or names no member, open on `brief.md`; when
@@ -254,21 +254,27 @@ page decides nothing:
   open on the brief whatever `primary` names, or on no member when there
   is no brief.
 - Read an unstamped `depth` as 1.
+- Title the page with the trusted manifest's `title`, or else the set's
+  id.
 - Word every mark and state as the approved export does.
 
 ### Where the rules live
 
 Every rule above lives in the `research` crate. `research-views` calls
 `TopicView::of`, lays its result out with `TopicPage::of`, and chooses
-only wording and tone. The visualiser serves the document without knowing
-whose it is.
+only wording and tone. It reads nothing from the members but their titles
+and dates: the topic view carries every other fact the page shows,
+including each report's coverage, each level note's level and follow-ups,
+and the remedy for an unread brief or outline. The visualiser serves the
+document without knowing whose it is.
 
 - Reuse four rules that exist: the planner's question comparison, the
   outline grammar, `SetStatus`, and lineage ordering.
-- Write eleven rules new in `research`, and make them public: stored
+- Write fifteen rules new in `research`, and make them public: stored
   values, brief profiles, manifest standing, staleness, recognition, focus
   areas and finding places, pair states, the summary, the reading order,
-  the member the set opens on, and depth.
+  the member the set opens on, depth, a level note's level, coverage, the
+  set's title, and the remedy for an unread document.
 - `TopicView::of` and `RoundDocuments::of` compose them.
 - Recognition decides the brief and the outline for the view, `conduct`
   and the gate. `conduct` and the gate judge findings, level notes and
@@ -471,7 +477,7 @@ Criteria 1–12 are verified on `TopicView::of`, and through
 ## Technical Notes
 
 **Size**: L — one new utility crate, two new crates for presenting sets,
-four rules reused and eleven written new, the topic page laid out with
+four rules reused and fifteen written new, the topic page laid out with
 the export's wording, and `conduct` and the gate moved onto recognition.
 
 - Lineage ordering is in `cli/research/src/topic/layout/lineage.rs`, and
@@ -557,6 +563,13 @@ the export's wording, and `conduct` and the gate moved onto recognition.
   on, the unstamped depth and every label's wording moved here from
   PP-1001, so the rules came to eleven written new. The naming rule was
   recorded in its own decision, ADR-0082.
+- On 2026-12-13, after the plan's second review, at the author's
+  decision: the topic view carries every fact the topic page shows, so
+  `research-views` reads nothing from the members but their titles and
+  dates. Coverage, a level note's level, the set's title and the remedy
+  for an unread brief or outline became rules in `research`, and the
+  rules came to fifteen written new. The remedy is chosen once, and the
+  CLI and the page only word it.
 
 ## References
 
