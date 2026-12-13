@@ -1,8 +1,11 @@
 use std::num::NonZeroU32;
 
 use corpus::set::MemberKind;
+use corpus::set::MemberSlot;
+use corpus::set::SetDeclaration;
 use corpus::set::SetMatcher;
 use corpus::set::SetPlace;
+use corpus::set::SetShape;
 use research::topic::layout::lineage::Lineage;
 use research::topic::layout::note_ref::NoteRef;
 use research::topic::layout::slug::ReportSlug;
@@ -53,6 +56,33 @@ fn every_path_a_topic_set_builds_is_a_document_member_of_its_shape(
             set.classify(&path),
             Some(SetPlace::Member(MemberKind::Document)),
             "{path}"
+        );
+    }
+    Ok(())
+}
+
+fn alone(slot: &'static MemberSlot) -> &'static SetDeclaration {
+    Box::leak(Box::new(SetDeclaration {
+        shape: SetShape {
+            root: SET.shape.root,
+            member_slots: std::slice::from_ref(slot),
+        },
+        presentation: SET.presentation,
+    }))
+}
+
+#[test]
+fn every_slot_of_a_topic_set_holds_a_path_it_builds() -> Result<(), String> {
+    let paths = every_built_path().ok_or("a path builder refused")?;
+    for slot in SET.shape.member_slots {
+        let matcher = SetMatcher::new(alone(slot))
+            .map_err(|error| format!("{error:?}"))?;
+        assert!(
+            paths.iter().any(|path| {
+                matcher.classify(path) == Some(SetPlace::Member(slot.kind))
+            }),
+            "no built path fills {}",
+            slot.pattern
         );
     }
     Ok(())

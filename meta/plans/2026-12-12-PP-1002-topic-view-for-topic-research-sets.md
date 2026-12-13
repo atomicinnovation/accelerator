@@ -3716,3 +3716,21 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/cli-test-support/tests/source_scan.rs::code_keeps_test_gated_items_and_blanks_comments_and_literals`
   - `cli/corpus-adapters/tests/doc_type_declarations_are_single_source.rs::the_set_owning_context_scan_flags_a_seeded_path`
   - `cli/corpus-adapters/tests/doc_type_declarations_are_single_source.rs::visualiser_server_depends_on_no_set_owning_context`
+
+### D19: Each slot is matched alone against the built paths
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - `SetMatcher` reporting which slot a path filled, which would widen
+    `corpus`'s public surface for one test
+  - matching the built paths against the whole declaration, which cannot
+    tell the slots apart, since every topic slot is a document
+- **Why**: `SetMatcher::classify` answers only a member's kind, and the
+  first slot to match wins. A declaration holding one slot answers whether
+  that slot, and no other, holds a built path, so a slot no builder fills
+  fails the test by its pattern.
+- **Cost**: the test leaks one small declaration per slot, because a
+  matcher takes only a `'static` declaration.
+- **Enforced at**: `cli/research/tests/topic_set_shape.rs` — `fn alone(slot: &'static MemberSlot) -> &'static SetDeclaration {`
+- **Pinned by**: `cli/research/tests/topic_set_shape.rs::every_slot_of_a_topic_set_holds_a_path_it_builds`
