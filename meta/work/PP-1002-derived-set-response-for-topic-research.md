@@ -22,16 +22,16 @@ schema_version: 1
 # PP-1002: Derived Set Response for Topic Research
 
 **Kind**: Story
-**Status**: Draft
+**Status**: Ready
 **Priority**: High
 **Author**: Toby Clemson
 
 ## Summary
 
-As a maintainer of the visualiser, I want the server to derive what a
-topic-research set page shows beyond its member listing, through the
-`research` crate, so that the visualiser states the research domain's
-rules by calling them and writes none of its own.
+As a maintainer of the visualiser, I want topic research to present what
+a topic-research set page shows beyond its member listing, through the
+`research` crate, so that the visualiser serves and renders it without
+knowing the set's type and writes no rule of its own.
 
 The story adds the rules the response needs (four rules reused, eleven
 written new in the `research` crate), and one response: the **topic
@@ -106,7 +106,7 @@ the first follow-up of `2-2`. A **reopened** set reads
   - the summary counts: rounds, items, pairs and researched pairs;
   - the stale mark on the synthesis and on each report, with its causes;
   - the member the set opens on;
-  - every list in a stated order.
+  - every list in the order the rules below state.
 - Lay the topic view out as the approved export lays out the set page:
   the header with the status and reopened marks, the set-level error
   banner, the navigation's Set, Findings, Unmatched findings, Reports and
@@ -117,8 +117,9 @@ the first follow-up of `2-2`. A **reopened** set reads
 - Give every mark, state and note the export's wording, chosen in
   `research-views`. The page composes no label of its own.
 - Carry no document body in the response.
-- Derive every item above, and the layout, on the server. The frontend
-  derives and decides none of them.
+- Derive every item above in `research`, and the layout in
+  `research-views`, for the server to serve. The frontend derives and
+  decides none of them.
 - Derive the response from the member index as it stands when the request
   arrives, and cache nothing across requests. PP-1001 re-requests it when
   a change event arrives; that is how derived state updates live.
@@ -173,6 +174,17 @@ the first follow-up of `2-2`. A **reopened** set reads
 - Order a finding's level notes by lineage: by level first, then by
   position, compared as numbers, so every level-2 note precedes every
   level-3 note, and `2-2` precedes `3-1-1`.
+- Order everything else as follows:
+  - rounds and outline items as written, and an item's pairs in its
+    profiles' written order;
+  - focus areas by first appearance, and a focus area's rounds as
+    distinct numbers, ascending;
+  - findings, and the findings that answer a pair, by round, then by
+    path, with a missing or unreadable round last;
+  - stale causes with "behind rounds" first;
+  - unmatched findings, reports and unrecognised members by path.
+- Count the summary's rounds as distinct round numbers, every outline
+  item once, and every pair once, however many items ask its question.
 - Mark the synthesis stale when its `rounds_covered` is below the
   manifest's `round_count`, or when the set is reopened. Mark a report
   stale when its `rounds_covered` is below `round_count`, and for no other
@@ -180,9 +192,8 @@ the first follow-up of `2-2`. A **reopened** set reads
 - Read the manifest as untrusted, naming it, its fault and the status it
   recorded, when `manifest.md` has unparseable frontmatter or a `status`
   outside the five. An untrusted manifest carries no status and no
-  reopened mark, and the staleness of the synthesis and of every report is
-  null, which is distinct from reporting them as not stale or not
-  reopened. Staleness is not worked out from a readable `round_count`
+  reopened mark, and the synthesis and every report have no staleness,
+  which is distinct from reporting them as not stale or not reopened. Staleness is not worked out from a readable `round_count`
   beside a bad `status`. Everything else is derived as usual: rounds and
   outline items, focus areas and their findings, pair states, unmatched
   findings, unrecognised members, and level notes.
@@ -202,7 +213,7 @@ the first follow-up of `2-2`. A **reopened** set reads
   focus area, answers no pair, and is marked unassigned. A finding with no
   `question` is unmatched.
 - **The brief and the outline.**
-  - A document is *present* when a top-level member's name equals its
+  - A document is *present* when a top-level entry's name equals its
     name in any letter case, so an `Outline.md` is present as the outline,
     and misnamed. A missing document is never warned about or refused.
     The set shape does not admit a stem in another case, so the topic page,
@@ -227,13 +238,15 @@ the first follow-up of `2-2`. A **reopened** set reads
   lower-cases to its name, remove it or merge it into that one. The view
   lists each such entry as unrecognised: `misnamed` when its `kind` is the
   one its name implies, otherwise by its own reason. The consultation gate
-  reads around these entries; `conduct` is the one place they stop the
-  workflow.
+  reads around these entries: only a `.MD` finding the old rule counted
+  surfaces there, as a stale count. `conduct` is the one place they stop
+  the workflow.
 
 ### Rules moved from the page
 
-These were PP-1001's, decided on the page. They now live in `research`,
-so the page decides nothing:
+These were PP-1001's, decided on the page. The opening member and the
+depth now live in `research`, and the wording in `research-views`, so the
+page decides nothing:
 
 - Open the set on the member named by `manifest.md`'s `primary`. When
   `primary` is absent or names no member, open on `brief.md`; when
@@ -289,14 +302,14 @@ Criteria 1–12 are verified on `TopicView::of`, and through
       `round_count: 2`, one round of two outline items each assigning `web`
       and `openalex`, a `web` and an `openalex` finding for the first
       item's question, one finding whose question no item asks, a synthesis
-      and one report each with `rounds_covered: 1`, then the response holds
+      and one report each with `rounds_covered: 1`, then the topic view holds
       the round; both items with their checkbox states; `web` and
       `openalex` researched on the first item and outstanding on the
       second; the two findings under the first item's focus area; the third
       finding as unmatched; the set's status; the set as reopened; and the
       synthesis and the report each as stale.
 - [ ] Given that set with `status: synthesised` and every `rounds_covered`
-      equal to `round_count`, then the response marks nothing stale and
+      equal to `round_count`, then the topic view marks nothing stale and
       does not mark the set reopened.
 - [ ] Given a reopened set whose synthesis and report each have
       `rounds_covered` equal to `round_count`, then the synthesis is stale,
@@ -304,7 +317,7 @@ Criteria 1–12 are verified on `TopicView::of`, and through
       with `round_count: 3` whose synthesis and report each have
       `rounds_covered: 2`, then both are stale and the set is not reopened.
 - [ ] Given an `openalex` finding whose question matches an outline item
-      assigning only `web`, then the response holds it under that focus
+      assigning only `web`, then the topic view holds it under that focus
       area, not as unmatched, and `web` is outstanding; given two `web`
       findings for one question, then both are held under the focus area.
 - [ ] Given a finding with an extra field `state: superseded`, then it is
@@ -319,7 +332,7 @@ Criteria 1–12 are verified on `TopicView::of`, and through
       given that set also holds an `arxiv` finding for the question, then
       researched; given a brief with no `source_profiles`, then only `web`
       is in the brief.
-- [ ] Given the same question asked in rounds 1 and 3, then the response
+- [ ] Given the same question asked in rounds 1 and 3, then the topic view
       holds one focus area naming both outline items, and a round-1 `web`
       finding makes `web` researched on both.
 - [ ] Given a set with findings and no `outline.md`, then every finding is
@@ -336,7 +349,7 @@ Criteria 1–12 are verified on `TopicView::of`, and through
       `misnamed` and `orphaned` — and none of the six well-placed members
       is.
 - [ ] Given a finding with level notes `1`, `2-1`, `2-2`, `3-1-1`, and
-      `3-2-1`, then the response lists them in that order, every level-2
+      `3-2-1`, then the topic view lists them in that order, every level-2
       note before any level-3 note; given a finding with no
       `<name>.levels/` directory, then it lists none.
 - [ ] Given a set whose `manifest.md` has unclosed frontmatter, or a
@@ -422,9 +435,10 @@ Criteria 1–12 are verified on `TopicView::of`, and through
 - Planning order: planned once PP-994's member API shape is settled and
   its ADR accepted. This story's response shape is its first deliverable
   and releases PP-1001's planning.
-- Blocks: PP-1001, the topic-research set page, which renders the
-  response; and PP-1000, Sources rendering, which calls the Sources parser
-  across the crate edge this story adds.
+- Blocks: PP-1001, the generic set page renderer, which renders the
+  topic page; and PP-1000, Sources rendering, which reaches the Sources
+  parser through the research context's presenter, since the server names
+  no research crate.
 - Shared file: the Sources parser (PP-995) changes the same `research`
   public-API snapshot; whichever lands later regenerates it.
 - On-disk contract: the rules read what the research-topic skill and its
@@ -446,7 +460,8 @@ Criteria 1–12 are verified on `TopicView::of`, and through
 ## Assumptions
 
 - "Skipped" is a profile the brief's `source_profiles` omits. The planner
-  also skips a profile that is not installed; the server cannot see that.
+  also skips a profile that is not installed; the topic view cannot see
+  that.
 - A reworded outline question leaves its earlier findings unmatched, as
   `conduct` sees them, until focus areas carry identifiers.
 - Quarantined files and the run ledger are dot-prefixed, so the set model
@@ -467,10 +482,10 @@ the export's wording, and `conduct` and the gate moved onto recognition.
   new. No reopened mark and no placement rule were found in the crate.
   These were read from file names and signatures, not from the logic.
 
-- The visualiser server does not depend on `research` today
-  (`cli/visualiser/server/Cargo.toml:24-33`). The dependency lint permits a
-  composition root to depend on a domain crate
-  (`tasks/lint/crate_dependencies.py:392-397`).
+- The visualiser server depends on no research crate, and must not
+  (ADR-0081). The `views` assembly, with the `views-assembly` role in
+  `tasks/lint/crate_dependencies.py`, is the only route from a presenter to
+  the server.
 - The planner's join: `NormalisedQuestion::of` in
   `cli/research/src/topic/question.rs`, `Finding::answers` in
   `cli/research/src/topic/evidence.rs:102`, and `Warning::UnmatchedFinding`
