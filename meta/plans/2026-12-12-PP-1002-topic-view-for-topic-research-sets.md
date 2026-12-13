@@ -817,8 +817,9 @@ The export's labels are the wording `research-views` reproduces.
 
 #### Manual Verification:
 
-- [ ] The author accepts ADR-0081 and ADR-0082, or asks for changes, before Phase 10 merges.
+- [x] The author accepts ADR-0081 and ADR-0082, or asks for changes, before Phase 10 merges.
   - 2026-12-13: both are written as `proposed` and were revised under `review-adr`; acceptance waits on the author.
+  - 2026-12-13: the author accepted both; each moved to `accepted` under `review-adr`, unchanged in content.
 - [ ] The export's design index, and views 7 and 9, render every label with no `undefined`, and the author approves the new wording.
   - 2026-12-13, verified: rendered headlessly in Chromium, the design index, views 7 and 9 and the three new fixture states (`brief-unrecognised`, `outline-unrecognised`, `outline-unreadable`) show no `undefined`, `NaN` or `[object`, and no console or page error; view 7 shows the six reasons and both groups.
   - Waiting on the author: approving the new wording.
