@@ -1680,18 +1680,18 @@ def _report_groups_left_running(
 
 #### Automated Verification:
 
-- [ ] Red step: 5 consecutive runs of the filtered `test_status_exit_codes or test_stale_cleanup_after_out_of_band_kill` lane each fail both tests with `survived the stop`, naming a watcher's child
-- [ ] Red step: the group-kill self-test fails on its missing group SIGTERM before step 6: `mise run test:integration:dev --filter "test_the_clean_stop_check_sees_our_group_kill"`
-- [ ] The stack-marker test fails before the ini change and passes after it: `mise run test:unit:tasks --filter "dev_stack_marker"`
-- [ ] The inspection tests fail before `group_member_pids` and `environment_of` exist and pass after them: `mise run test:unit:tasks --filter "TestPsutilProcessInspection or group_lists_its_member_pids"`
-- [ ] The first four step-5 tests fail before step 6 (the zombie test under both kernels' semantics), and the empty-group and recycled-PID guards pass on both sides: `mise run test:unit:tasks --filter "TestTeardown"`
-- [ ] The step-7 tests fail before step 8, except the exiting-member and reserved-PID guards, which pass on both sides: `mise run test:unit:tasks --filter "TestTeardown"`
-- [ ] All of `TestTeardown` passes after step 8: `mise run test:unit:tasks --filter "TestTeardown"`
-- [ ] The step-9 tests fail before step 9 and pass after it: `mise run test:unit:tasks --filter "left_running or diagnostics_survive_the_restart"`
-- [ ] All of `TestDoRestart`, `TestBringUp` and the `tasks/dev.py` adapter tests pass: `mise run test:unit:tasks --filter "TestDoRestart or TestBringUp or Adapter"`
-- [ ] Green: 5 consecutive passing runs of the whole dev lane: `mise run test:integration:dev`
-- [ ] The full unit lane passes: `mise run test:unit:tasks`
-- [ ] Format, lint and types pass (pyrefly checks the widened `killer` and `EscalationRecorder`): `mise run build-system:check`
+- [x] Red step: 5 consecutive runs of the filtered `test_status_exit_codes or test_stale_cleanup_after_out_of_band_kill` lane each fail both tests with `survived the stop`, naming a watcher's child
+- [x] Red step: the group-kill self-test fails on its missing group SIGTERM before step 6: `mise run test:integration:dev --filter "test_the_clean_stop_check_sees_our_group_kill"`
+- [x] The stack-marker test fails before the ini change and passes after it: `mise run test:unit:tasks --filter "dev_stack_marker"`
+- [x] The inspection tests fail before `group_member_pids` and `environment_of` exist and pass after them: `mise run test:unit:tasks --filter "TestPsutilProcessInspection or group_lists_its_member_pids"`
+- [x] The first four step-5 tests fail before step 6 (the zombie test under both kernels' semantics), and the empty-group and recycled-PID guards pass on both sides: `mise run test:unit:tasks --filter "TestTeardown"`
+- [x] The step-7 tests fail before step 8, except the exiting-member and reserved-PID guards, which pass on both sides: `mise run test:unit:tasks --filter "TestTeardown"`
+- [x] All of `TestTeardown` passes after step 8: `mise run test:unit:tasks --filter "TestTeardown"`
+- [x] The step-9 tests fail before step 9 and pass after it: `mise run test:unit:tasks --filter "left_running or diagnostics_survive_the_restart"`
+- [x] All of `TestDoRestart`, `TestBringUp` and the `tasks/dev.py` adapter tests pass: `mise run test:unit:tasks --filter "TestDoRestart or TestBringUp or Adapter"`
+- [x] Green: 5 consecutive passing runs of the whole dev lane: `mise run test:integration:dev`
+- [x] The full unit lane passes: `mise run test:unit:tasks`
+- [x] Format, lint and types pass (pyrefly checks the widened `killer` and `EscalationRecorder`): `mise run build-system:check`
 - [ ] The pushed branch's unit and integration legs pass on both the ubuntu and the macOS CI runners
 
 #### Manual Verification:
