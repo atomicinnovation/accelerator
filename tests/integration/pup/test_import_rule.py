@@ -2607,6 +2607,45 @@ def test_real_declarations_rule_permits_a_crate_it_declares_against(
     assert result.returncode == 0, _ANSI.sub("", result.stdout + result.stderr)
 
 
+# research-views words what research decides, so it reads no world and holds
+# no serde: its permit list admits only the crates it presents with, and
+# denies the parts of std that reach outside the process.
+
+
+def test_research_views_rule_rejects_reading_the_filesystem(
+    tmp_path: Path,
+) -> None:
+    _require_tools()
+    _write_shared_crate_probe(tmp_path, "research-views", _FILESYSTEM_VIOLATION)
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    output = _ANSI.sub("", result.stdout + result.stderr)
+    assert result.returncode != 0, output
+    assert "is denied" in output, output
+    assert "research_views_reads_no_world" in output, output
+
+
+def test_research_views_rule_rejects_a_crate_it_does_not_present_with(
+    tmp_path: Path,
+) -> None:
+    _require_tools()
+    _write_declarations_probe(tmp_path, "research-views", "serde")
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    output = _ANSI.sub("", result.stdout + result.stderr)
+    assert result.returncode != 0, output
+    assert "is not allowed" in output, output
+    assert "research_views_reads_no_world" in output, output
+
+
+@pytest.mark.parametrize("permitted", ["research", "unicode-text"])
+def test_research_views_rule_permits_the_crates_it_presents_with(
+    tmp_path: Path, permitted: str
+) -> None:
+    _require_tools()
+    _write_declarations_probe(tmp_path, "research-views", permitted)
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    assert result.returncode == 0, _ANSI.sub("", result.stdout + result.stderr)
+
+
 _CONSENT_POLICY_CRATES = {"config", "config_adapters"}
 _COMPILED_TARGET_KINDS = {"lib", "rlib", "bin", "proc-macro"}
 
