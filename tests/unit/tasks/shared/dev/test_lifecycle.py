@@ -129,7 +129,8 @@ class FakeLauncher:
         arbiter_ct=5000.0,
         server_pid=9001,
         frontend_pid=9002,
-        child_ct=6000.0,
+        server_ct=6000.0,
+        frontend_ct=6100.0,
         write_pid=True,
         write_info=True,
         register_children=True,
@@ -142,7 +143,8 @@ class FakeLauncher:
         self.arbiter_ct = arbiter_ct
         self.server_pid = server_pid
         self.frontend_pid = frontend_pid
-        self.child_ct = child_ct
+        self.server_ct = server_ct
+        self.frontend_ct = frontend_ct
         self.write_pid = write_pid
         self.write_info = write_info
         self.register_children = register_children
@@ -157,10 +159,10 @@ class FakeLauncher:
         self.procs.add(self.arbiter_pid, self.arbiter_ct)
         if self.register_children:
             self.procs.add(
-                self.server_pid, self.child_ct, parent=self.arbiter_pid
+                self.server_pid, self.server_ct, parent=self.arbiter_pid
             )
             self.procs.add(
-                self.frontend_pid, self.child_ct, parent=self.arbiter_pid
+                self.frontend_pid, self.frontend_ct, parent=self.arbiter_pid
             )
         if self.write_pid:
             self.pidfile.parent.mkdir(parents=True, exist_ok=True)
@@ -260,7 +262,9 @@ class TestBringUp:
         state = read_dev_state(deps.state_path)
         assert state.arbiter_pid == 9000
         assert state.server_pid == 9001
+        assert state.server_start_time == 6000.0
         assert state.frontend_pid == 9002
+        assert state.frontend_start_time == 6100.0
         assert "frontend" in world.started
 
     def test_groups_a_stale_teardown_left_running_are_reported(
