@@ -130,6 +130,8 @@ def _frontend_argv(workspace: Path, opts: dict) -> list[str]:
         argv.append("--ignore-sigterm")
     if opts.get("fe_spawn_child", True):
         argv.append("--spawn-child")
+    if opts.get("fe_child_ignore_sigterm"):
+        argv.append("--child-ignore-sigterm")
     return argv
 
 

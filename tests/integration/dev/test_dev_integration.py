@@ -167,25 +167,21 @@ def _escalation(line: str) -> Escalation:
 
 
 def kill_out_of_band(workspace: Path, pid: int) -> None:
-    """SIGKILL ``pid`` and its whole subtree, recording who the test killed.
-
-    The subtree is listed before anything is signalled: once the parent is
-    dead its children are reparented and can no longer be found from it.
-    """
     try:
-        root = psutil.Process(pid)
-        victims = [root, *root.children(recursive=True)]
+        victim = psutil.Process(pid)
+        start = victim.create_time()
     except psutil.NoSuchProcess:
         return
-    identities = []
-    for victim in victims:
-        with contextlib.suppress(psutil.NoSuchProcess):
-            identities.append((victim.pid, victim.create_time()))
     with (workspace / KILLED_BY_TEST_LOG).open("a") as log:
-        log.writelines(f"{pid} {start}\n" for pid, start in identities)
-    for victim in victims:
-        with contextlib.suppress(psutil.NoSuchProcess):
-            victim.kill()
+        log.write(f"{pid} {start}\n")
+    with contextlib.suppress(psutil.NoSuchProcess):
+        victim.kill()
+
+
+def running_roles(workspace: Path) -> set[str]:
+    return {
+        fake.role for fake in recorded_fakes(workspace) if fake.is_running()
+    }
 
 
 def killed_by_test(workspace: Path) -> list[tuple[int, float]]:
@@ -494,17 +490,14 @@ def test_discovery_survives_lost_state_file(workspace):
 def test_stale_cleanup_after_out_of_band_kill(workspace):
     assert_ok(run_driver(workspace, "up"))
     state = read_state(workspace)
-    for key in ("arbiter_pid", "server_pid", "frontend_pid"):
+    stack = ("arbiter_pid", "server_pid", "frontend_pid")
+    for key in stack:
         kill_out_of_band(workspace, state[key])
-    assert wait_until(
-        lambda: not any(fake.is_running() for fake in recorded_fakes(workspace))
-    )
-    assert (
-        run_driver(workspace, "status").returncode == 4
-    )  # treated as not-running
+    assert wait_until(lambda: not any(alive(state[key]) for key in stack))
+    assert running_roles(workspace) == {"server-child", "frontend-child"}
+    assert run_driver(workspace, "status").returncode == 4
     stop_cleanly(workspace)
-    endpoint_sock = ipc_socket_paths(workspace)[0]
-    assert not endpoint_sock.exists()  # stale socket cleaned up
+    assert not ipc_socket_paths(workspace)[0].exists()
 
 
 def test_recycled_pid_is_refused_real_psutil(unverified_stop_workspace):
@@ -555,20 +548,17 @@ def test_frontend_port_and_info_wiring(workspace):
 
 
 def test_status_exit_codes(workspace):
-    assert run_driver(workspace, "status").returncode == 4  # neither
+    assert run_driver(workspace, "status").returncode == 4
     assert_ok(run_driver(workspace, "up"))
-    assert_ok(run_driver(workspace, "status"))  # both
-    state = read_state(workspace)
-    kill_out_of_band(
-        workspace, state["frontend_pid"]
-    )  # respawn=false -> stays stopped
+    assert_ok(run_driver(workspace, "status"))
+    kill_out_of_band(workspace, read_state(workspace)["frontend_pid"])
     # Poll rather than a fixed sleep: SIGKILL leaves a zombie until circus (the
     # parent) reaps it, and under parallel-suite load that reap can outlast any
     # fixed wait, so status momentarily still reports both up. respawn=false
     # means once it reads "one" it stays there, so this converges without flap.
-    assert wait_until(
-        lambda: run_driver(workspace, "status").returncode == 3  # one
-    )
+    assert wait_until(lambda: run_driver(workspace, "status").returncode == 3)
+    assert "frontend-child" in running_roles(workspace)
+    stop_cleanly(workspace)
 
 
 def test_sigterm_ignoring_frontend_is_sigkilled(unverified_stop_workspace):
@@ -627,6 +617,24 @@ def test_the_clean_stop_check_sees_our_forced_kill(unverified_stop_workspace):
     ours = escalations(workspace)
     assert Escalation("terminate", server_pid) in ours
     assert Escalation("kill", server_pid) in ours
+    with pytest.raises(AssertionError, match="our code SIGKILLed"):
+        assert_stopped_cleanly(workspace)
+
+
+def test_the_clean_stop_check_sees_our_group_kill(unverified_stop_workspace):
+    workspace = unverified_stop_workspace
+    assert_ok(run_driver(workspace, "up", {"fe_child_ignore_sigterm": True}))
+    frontend_pid = read_state(workspace)["frontend_pid"]
+    kill_out_of_band(workspace, frontend_pid)
+    assert wait_until(lambda: not alive(frontend_pid))
+
+    assert_ok(run_driver(workspace, "stop", {"grace_kill": 0.5}))
+
+    ours = escalations(workspace)
+    group_terminate = Escalation("terminate", frontend_pid, group=True)
+    assert group_terminate in ours
+    after_terminate = ours[ours.index(group_terminate) + 1 :]
+    assert any(e.signal == "kill" for e in after_terminate)
     with pytest.raises(AssertionError, match="our code SIGKILLed"):
         assert_stopped_cleanly(workspace)
 

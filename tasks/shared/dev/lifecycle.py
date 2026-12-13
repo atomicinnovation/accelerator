@@ -29,7 +29,7 @@ from tasks.shared.dev.state import DevState, read_dev_state, write_dev_state
 from tasks.shared.locking import workspace_lock
 from tasks.shared.polling import wait_for_file
 from tasks.shared.ports import free_port
-from tasks.shared.processes import ProcessGroupOps
+from tasks.shared.processes import ProcessGroupOps, reap_session
 
 
 def _maybe_close(sup: Supervisor) -> None:
@@ -709,6 +709,7 @@ def teardown(
             state, deps, result, lock_held=lock_held
         )  # keeps sockets
         return result
+    reap_watcher_groups(targets, deps)
     reap_descendants(state, targets, deps)
     remove_artifacts(state, deps, result, lock_held=lock_held)
     return result
@@ -760,15 +761,31 @@ def kill_arbiter(
     return StopResult("survivor", pid=state.arbiter_pid, message=msg)
 
 
+def reap_watcher_groups(targets: TargetSet, deps: DevDeps) -> None:
+    for watcher in targets.watcher_identities:
+        if _addresses_our_watcher_group(watcher, deps.killer):
+            reap_session(watcher.pid, deps.killer, deps.clock, deps.grace_kill)
+
+
+def _addresses_our_watcher_group(
+    watcher: WatcherIdentity, killer: DevProcessOps
+) -> bool:
+    if killer.identity_matches(watcher.pid, watcher.start_time):
+        return True
+    if killer.is_alive(watcher.pid):
+        return False
+    return killer.group_alive(watcher.pid)
+
+
 def reap_descendants(
     state: DevState, targets: TargetSet, deps: DevDeps
 ) -> None:
     """Reap surviving descendants, identity-gated, re-enumerated post-grace.
 
-    Combines the pre-quit snapshot (catches the in-tree descendants) with a
-    fresh walk of the recorded ``server_pid``/``frontend_pid`` (catches
-    workers spawned lazily during teardown and orphans reparented away from a
-    dead arbiter).
+    Combines the pre-quit snapshot of the arbiter's descendants with a fresh
+    walk of the recorded ``server_pid``/``frontend_pid``, which catches
+    workers spawned lazily during teardown and descendants that left their
+    watcher's process group.
     """
     baseline: dict[int, float] = dict(targets.descendants)
     for wpid, wstart in targets.watcher_identities:

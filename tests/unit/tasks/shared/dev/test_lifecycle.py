@@ -1,9 +1,12 @@
 import json
+import signal
 from dataclasses import replace as dataclasses_replace
 from pathlib import Path
 
+import pytest
+
 from tasks.shared.clock import Clock
-from tasks.shared.dev.circus import SupervisorUnreachableError
+from tasks.shared.dev.circus import SupervisorUnreachableError, dev_stack_marker
 from tasks.shared.dev.lifecycle import (
     DevDeps,
     StopResult,
@@ -219,6 +222,11 @@ def _healthy_state(deps, *, arbiter_pid=9000, arbiter_ct=5000.0):
         frontend_pid=9002,
         frontend_start_time=6000.0,
     )
+
+
+def _stack_env(dev_dir):
+    name, value = dev_stack_marker(dev_dir)
+    return {name: value}
 
 
 # ─── bring_up: launch + reuse + lock ─────────────────────────
@@ -757,6 +765,112 @@ class TestTeardown:
         deps = _orch_deps(tmp_path, procs=procs, world=world)
         result = do_stop(deps)
         assert result.kind == "clean"
+
+    def test_a_watcher_group_outliving_its_watcher_is_terminated_not_killed(
+        self, tmp_path
+    ):
+        procs = FakeProcs()
+        procs.add(
+            9003, 6000.0, parent=1, pgid=9002, env=_stack_env(tmp_path / "dev")
+        )
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        assert do_stop(deps).kind == "clean"
+
+        assert procs.group_signals == [(9002, signal.SIGTERM)]
+        assert procs.killed == []
+        assert not procs.is_alive(9003)
+
+    def test_a_watcher_group_member_ignoring_sigterm_is_killed_after_grace(
+        self, tmp_path
+    ):
+        clock = FakeClock()
+        procs = FakeProcs(clock=clock)
+        procs.add(
+            9003,
+            6000.0,
+            parent=1,
+            pgid=9002,
+            ignore_sigterm=True,
+            env=_stack_env(tmp_path / "dev"),
+        )
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world, clock=clock)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        do_stop(deps)
+
+        signals = [sent.number for sent in procs.timed_group_signals]
+        assert signals == [signal.SIGTERM, signal.SIGKILL]
+        terminate, kill = procs.timed_group_signals
+        assert kill.at - terminate.at >= deps.grace_kill
+        assert not procs.is_alive(9003)
+
+    def test_a_live_watchers_group_is_reaped_beyond_its_children(
+        self, tmp_path
+    ):
+        procs = FakeProcs()
+        procs.add(9002, 6000.0, parent=1, pgid=9002)
+        procs.add(9003, 6000.0, parent=1, pgid=9002)
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        do_stop(deps)
+
+        assert (9002, signal.SIGTERM) in procs.group_signals
+        assert not procs.is_alive(9003)
+
+    @pytest.mark.parametrize(
+        "zombies_keep_their_group", [True, False], ids=["linux", "macos"]
+    )
+    def test_a_zombie_watcher_still_names_its_group(
+        self, tmp_path, zombies_keep_their_group
+    ):
+        procs = FakeProcs(zombies_keep_their_group=zombies_keep_their_group)
+        procs.add(9002, 6000.0, pgid=9002, zombie=True)
+        procs.add(9003, 6000.0, parent=1, pgid=9002)
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        do_stop(deps)
+
+        assert (9002, signal.SIGTERM) in procs.group_signals
+        assert not procs.is_alive(9003)
+
+    def test_a_dead_watcher_with_an_empty_group_is_never_signalled(
+        self, tmp_path
+    ):
+        procs = FakeProcs()
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        do_stop(deps)
+
+        assert procs.group_signals == []
+        assert procs.terminated == []
+
+    def test_a_recycled_watcher_pid_leading_its_own_group_is_left_alone(
+        self, tmp_path
+    ):
+        procs = FakeProcs()
+        stack = _stack_env(tmp_path / "dev")
+        procs.add(9002, 7777.0, parent=1, pgid=9002)
+        procs.add(9003, 7777.0, parent=9002, pgid=9002, env=stack)
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        do_stop(deps)
+
+        assert procs.group_signals == []
+        assert procs.is_alive(9003)
+        log = deps.diagnostic_log
+        assert not log.exists() or "process group 9002" not in log.read_text()
 
 
 # ─── do_restart seam ─────────────────────────────────────────

@@ -2232,3 +2232,59 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/shared/test_processes.py::TestPsutilProcessInspection::test_a_live_childs_environment_is_readable`
   - `tests/unit/tasks/shared/test_processes.py::TestPsutilProcessGroups::test_a_live_childs_group_lists_its_member_pids`
+
+### D10: Teardown reaps each recorded watcher's process group through `reap_session`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - keep finding a watcher's children by the PID of a watcher that may be
+    dead
+  - signal the group directly from the dev stop path
+- **Why**: circus starts every watcher with `setsid`, so its PID is its
+  group ID and its children stay in the group after it dies, when they can
+  no longer be listed as its children. `reap_session` already waits for
+  the group and SIGKILLs only what outlives the grace. `reap_descendants`
+  runs afterwards, unchanged, for the pre-quit arbiter snapshot and any
+  descendant that left its watcher's group.
+- **Cost**: a stop waits up to `grace_kill` once more per watcher group
+  whose members ignore SIGTERM.
+- **Enforced at**: `tasks/shared/dev/lifecycle.py` —
+  `def reap_watcher_groups(`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_a_watcher_group_outliving_its_watcher_is_terminated_not_killed`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_a_watcher_group_member_ignoring_sigterm_is_killed_after_grace`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_a_live_watchers_group_is_reaped_beyond_its_children`
+  - `tests/integration/dev/test_dev_integration.py::test_status_exit_codes`
+  - `tests/integration/dev/test_dev_integration.py::test_stale_cleanup_after_out_of_band_kill`
+
+### D11: A watcher whose recorded identity still matches is reaped first, zombie or not
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: check whether the watcher is alive before its identity
+- **Why**: a zombie still holds its PID, so a matching start time proves
+  the group is ours. Checking identity first also means a watcher that
+  dies between two checks falls through to the dead-watcher branch rather
+  than being mistaken for a recycled PID. A live PID whose identity no
+  longer matches is skipped.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/dev/lifecycle.py` —
+  `if killer.identity_matches(watcher.pid, watcher.start_time):`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_a_zombie_watcher_still_names_its_group`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_a_recycled_watcher_pid_leading_its_own_group_is_left_alone`
+
+### D12: A dead watcher's group is reaped whenever it is still alive
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: require proof that the group still belongs to this
+  stack
+- **Why**: the first step towards reaping the group a watcher killed out
+  of band leaves behind; an empty group is never signalled.
+- **Cost**: a group whose ID was reused after the watcher's group emptied
+  would be reaped too.
+- **Enforced at**: `tasks/shared/dev/lifecycle.py` —
+  `return killer.group_alive(watcher.pid)`
+- **Pinned by**: `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_a_dead_watcher_with_an_empty_group_is_never_signalled`
