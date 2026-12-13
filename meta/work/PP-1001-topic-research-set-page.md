@@ -13,7 +13,7 @@ priority: "high"
 parent: "work-item:PP-868"
 blocked_by: ["work-item:PP-994", "work-item:PP-999", "work-item:PP-998", "work-item:PP-1002"]
 tags: ["research", "visualiser"]
-last_updated: "2026-12-13T09:00:00+00:00"
+last_updated: "2026-12-13T11:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 blocks: ["work-item:PP-1000"]
@@ -494,7 +494,7 @@ and the author approves. Its views are listed in that task's Requirements.
   it.
 - Follow-up, not a blocker: PP-997 (stable focus-area identifiers)
   replaces the question-text join with an explicit identifier. The join
-  lives in PP-1002's topic view, so the page, a generic renderer, does
+  lives in PP-1002's topic reading, so the page, a generic renderer, does
   not change.
 
 ## Assumptions

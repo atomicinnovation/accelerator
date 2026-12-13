@@ -150,7 +150,9 @@ presentation as data. The visualiser serves it without knowing the set's
 type, and the frontend renders it with one generic renderer (ADR-0081).
 The document's model and the port a context implements live in
 `corpus::set::page`. Topic research presents one view, `topic`, whose
-contents are PP-1002's.
+contents are PP-1002's: the topic page, a set page document that
+`research-views` lays out from the research domain's topic reading. The
+topic reading itself is never served.
 
 ### Route
 

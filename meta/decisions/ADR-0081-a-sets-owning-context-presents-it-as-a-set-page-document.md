@@ -9,7 +9,7 @@ status: "accepted"
 parent: "work-item:PP-1002"
 relates_to: ["adr:ADR-0069", "adr:ADR-0077", "adr:ADR-0078", "adr:ADR-0080", "adr:ADR-0082"]
 tags: ["visualiser", "server", "frontend", "set-model", "corpus", "architecture"]
-last_updated: "2026-12-13T09:40:00+00:00"
+last_updated: "2026-12-13T11:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -65,7 +65,7 @@ name.
 
 ## Considered Options
 
-1. **A research context inside the server**, serving the topic view as
+1. **A research context inside the server**, serving the topic reading as
    JSON at `/api/research/topics/{setId}`, rendered by a research page in
    the frontend.
 2. **A generic route serving the semantic view**, rendered by
@@ -127,7 +127,7 @@ serves the document and renders it without knowing whose it is.
 
 Topic research is the first context to present a view. Its `topic` view
 is built by `research-views`, an adapter of the research context, from
-the research domain's topic view. The wire contract is specified in
+the research domain's topic reading. The wire contract is specified in
 `meta/specs/2026-11-24-set-member-api.md` under "Set views".
 
 ## Consequences
@@ -163,7 +163,7 @@ the research domain's topic view. The wire contract is specified in
 - `corpus` gains a presentation vocabulary that only the visualiser
   renders, beside the `Presentation` it already declares.
 - Design inventories, presented as entry points, have no view.
-- The research naming rule the topic view applies is recorded separately,
+- The research naming rule the topic reading applies is recorded separately,
   in ADR-0082.
 
 ## References
