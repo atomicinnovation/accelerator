@@ -15,6 +15,14 @@ pub fn production_code(source: &str) -> String {
     without_test_gated_items(&code, &code)
 }
 
+/// `source` with its comments and literals blanked out, test-gated items
+/// included, keeping its line breaks so line numbers still point into the
+/// file.
+#[must_use]
+pub fn code_outside_comments_and_literals(source: &str) -> String {
+    kept(source, |segment| segment == Segment::Code)
+}
+
 /// The lines of `source`'s production code holding a string literal whose
 /// whole text is one of `names`, each as `<line number>: <line>`.
 #[must_use]
