@@ -3550,9 +3550,14 @@ append-only; a changed decision is a new entry that supersedes the old.
   `research` holds it once, tested by one table with one translator.
 - **Cost**: `research` gains a dependency on `corpus` and a widened pup
   permit; the two-method `UnicodeTables` delegate is still kept twice.
-- **Enforced at**: `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `` `research`. The topic reading, `conduct`'s round documents and every ``
-- **Pinned by**: not yet; Phase 5's `every_stored_value_row_translates_as_its_table_says`
-  in `research` and its `Member::of` tests will pin it.
+- **Enforced at**:
+  - `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `` `research`. The topic reading, `conduct`'s round documents and every ``
+  - `cli/research/src/topic/stored.rs` — `impl From<&FrontmatterValue> for StoredValue {`
+  - `cli/research/src/topic/member.rs` — `pub fn of(path: &str, frontmatter: &FrontmatterState) -> Self {`
+- **Pinned by**:
+  - `cli/research/tests/stored_values.rs::every_stored_value_row_translates_as_its_table_says`
+  - `cli/research/tests/stored_values.rs::a_member_of_parsed_frontmatter_reads_each_key_and_a_missing_key_as_absent`
+  - `cli/research/src/topic/member.rs::tests::a_member_of_malformed_or_absent_frontmatter_has_no_fields`
 
 ### D12: "View" names only the served set view
 
@@ -3757,3 +3762,20 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/integration/pup/test_import_rule.py::test_research_rule_permits_reading_a_corpus_value`
   - `tests/integration/pup/test_import_rule.py::test_research_rule_rejects_reaching_the_corpus_store`
   - `tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_an_extra_allowance_not_its_own`
+
+### D21: A member's parsed fields are boxed
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - `Frontmatter::Parsed(Fields)`, as the plan sketched it, with clippy's
+    `large_enum_variant` lint expected away
+- **Why**: `Fields` holds every key a member reads, so `Parsed` dwarfs
+  `Malformed` and `Absent`, and the workspace denies clippy's warnings.
+  Boxing satisfies the lint without an exemption, which this repository
+  grants nowhere for that lint; `Member::fields` still lends a plain
+  `&Fields`.
+- **Cost**: one allocation per parsed member, and `Box::new` wherever a
+  test builds parsed frontmatter by hand.
+- **Enforced at**: `cli/research/src/topic/member.rs` — `Parsed(Box<Fields>),`
+- **Pinned by**: `cli/research/src/topic/member.rs::tests::a_member_with_parsed_frontmatter_has_fields`
