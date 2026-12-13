@@ -348,6 +348,24 @@
                 ),
             ],
         )),
+        Module((
+            name: "unicode_text_reads_no_world",
+            matches: Module("^unicode_text($|::)"),
+            rules: [
+                RestrictImports(
+                    allowed_only: None,
+                    denied: Some([
+                        "^std::process(::|$)",
+                        "^std::fs(::|$)",
+                        "^std::net(::|$)",
+                        "^reqwest(::|$)",
+                        "^hyper(::|$)",
+                        "^tokio(::|$)",
+                    ]),
+                    severity: Error,
+                ),
+            ],
+        )),
         // adf is the Jira document codec, Markdown in and out of a JSON value
         // held in memory: no process spawning, no filesystem, no transport.
         Module((
@@ -655,7 +673,7 @@
         Module((
             name: "only_the_consent_policy_names_the_command_runner",
             matches: Module(
-                "^(accelerator|accelerator_[a-z_]+|kernel|document|store|tracker|tracker_support|tracker_test_support|http_test_support|graphql_test_support|cli_test_support|vcs|vcs_adapters|vcs_test_support|corpus|corpus_adapters|research|research_adapters|process|lease|work|work_adapters|remote_projection|markdown|adf|jira_client|linear_client|shortcut_client|collaboration|github|migrate|migrate_adapters|network|design|design_adapters|research_declarations|design_declarations|declarations)($|::)"
+                "^(accelerator|accelerator_[a-z_]+|kernel|document|store|tracker|tracker_support|tracker_test_support|http_test_support|graphql_test_support|cli_test_support|vcs|vcs_adapters|vcs_test_support|corpus|corpus_adapters|research|research_adapters|process|lease|unicode_text|work|work_adapters|remote_projection|markdown|adf|jira_client|linear_client|shortcut_client|collaboration|github|migrate|migrate_adapters|network|design|design_adapters|research_declarations|design_declarations|declarations)($|::)"
             ),
             rules: [
                 RestrictImports(
