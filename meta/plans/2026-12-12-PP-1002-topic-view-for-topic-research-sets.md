@@ -1255,6 +1255,7 @@ impl Fields {
 - `a_researching_set_whose_primary_is_the_brief_is_not_reopened`
 - `a_synthesised_or_complete_set_is_never_reopened`
 - `a_manifest_with_unparseable_frontmatter_is_untrusted`
+- `a_manifest_with_no_frontmatter_is_untrusted_naming_no_status`
 - `a_manifest_naming_a_status_outside_the_five_is_untrusted_naming_it`
 - `a_manifest_naming_no_status_is_untrusted`
 - `a_trusted_manifest_reads_an_unreadable_or_missing_round_count_as_zero`
@@ -1458,6 +1459,9 @@ Green:
 - `a_missing_brief_or_outline_is_neither_recognised_nor_unrecognised`
 - `a_recognised_outline_beside_a_misnamed_one_leaves_nothing_unrecognised_as_the_outline`
 - `of_two_unrecognised_outlines_the_first_by_path_is_named`
+- `an_unrecognised_outline_whose_exact_name_another_member_holds_has_its_name_taken`:
+  `outline.MD` with `kind: outline` beside `outline.md` with
+  `kind: brief` is taken; `outline.MD` alone is not.
 - `level_notes_of_a_finding_are_in_lineage_order`
 - `unrecognised_members_are_listed_by_path` (supplied in reverse order)
 - `each_reason_has_its_name`
@@ -1783,6 +1787,8 @@ This is a user-visible change in four parts:
 - `outline_text_without_a_recognised_outline_is_ignored`
 - `a_recognised_outline_without_text_is_unreadable`
 - `a_recognised_outline_s_items_keep_their_line_in_the_whole_file`
+- `an_unread_document_whose_exact_name_is_taken_says_so`, for the brief
+  and for the outline, with both `true` and `false` cases
 - `each_standing_has_its_name`
 
 Green:
@@ -1906,6 +1912,9 @@ impl RoundInputs {
 - `a_level_note_or_report_with_an_upper_case_extension_is_a_misnamed_extension`
 - `a_misnamed_extension_whose_lower_case_twin_is_listed_is_to_be_removed_or_merged`
   (on the case-sensitive `StubFs`, so it runs on any host)
+- `a_case_variant_outline_beside_a_taken_exact_name_is_to_be_removed_or_merged`:
+  on `StubFs`, `Outline.md` with `kind: outline` beside `outline.md` with
+  `kind: brief` is unread as the outline, with its exact name taken
 
 Each test asserts that `unread` and `misnamed_extensions` are empty
 wherever nothing is wrong.
@@ -2002,6 +2011,10 @@ verdict:
 
 A second test, `a_brief_and_outline_without_their_kind_refuse_with_both_in_order`,
 asserts the whole verdict, with the brief before the outline.
+
+A third, `a_finding_counted_under_the_old_extension_rule_is_refused_as_stale`,
+plants `findings/10-x-web.MD` that the manifest's `finding_count`
+includes, and asserts refusal at the freshness gate, as rule 10 says.
 
 Each unread entry carries five fields:
 - `path` is absolute, as the verdict's other paths are;
@@ -2331,12 +2344,15 @@ gains "which kind each member is, and the set's topic view".
 - `an_openalex_finding_under_a_web_only_item_belongs_and_is_unassigned` and
   `two_web_findings_for_one_question_both_belong` (4)
 - `a_finding_with_an_unknown_field_is_recognised_as_any_other` (5)
-- `each_profiles_separator_assigns_the_named_profiles` (6)
+- `each_profiles_separator_assigns_the_named_profiles` and
+  `an_item_with_no_profiles_suffix_assigns_web` (6)
 - `a_profile_the_brief_omits_is_skipped_until_a_finding_answers_it` and
   `a_brief_naming_no_profiles_skips_every_profile_but_web` (7)
 - `a_question_asked_in_two_rounds_is_one_focus_area_researched_in_both`
   (8). Its two items have different profiles, and each lists exactly its
-  own pairs.
+  own pairs. A second case writes `web, openalex` in round 1 and
+  `openalex, web` in round 3, and each item's pairs follow its own
+  written order.
 - `a_set_without_an_outline_leaves_every_finding_unmatched` and
   `an_unreadable_outline_is_marked_and_leaves_every_finding_unmatched` (9)
 - `an_unrecognised_outline_is_marked_with_its_reason_and_leaves_every_finding_unmatched`
@@ -2347,7 +2363,11 @@ gains "which kind each member is, and the set's topic view".
 - `level_notes_are_listed_in_lineage_order` and
   `a_finding_without_level_notes_lists_none` (11)
 - `an_untrusted_manifest_drops_status_and_marks_and_keeps_everything_else`
-  (12)
+  (12), run over both of the criterion's inputs: unclosed frontmatter,
+  and `status: bogus` beside a readable `round_count: 3` and a synthesis
+  at `rounds_covered: 2`, which must carry no staleness
+- `an_unmatched_finding_carries_its_depth_and_level_notes`
+- `the_view_carries_the_outline_s_round_lines`
 - `the_manifest_view_names_the_root_path`
 - `a_trusted_set_without_a_synthesis_has_none`
 - `a_finding_with_an_unreadable_round_has_none_and_reads_last`
@@ -2440,7 +2460,10 @@ directories come from `research`'s layout constants, never from literals.
 **Test first**: `every_label_reads_as_the_export_words_it`, reading
 `cli/research-views/tests/fixtures/labels.tsv`. Each row holds a label,
 its inputs and the export's text, copied from the export's label index,
-with a row-count guard and a row for each fallback.
+with a row-count guard and a row for each fallback. The test dispatches
+each row's label through an exhaustive `match`, and asserts that the set
+of label names in the table equals the set the dispatcher knows, so no
+label goes without a row.
 
 **File**: `cli/research-views/src/topic_page.rs`:
 `TopicPage::of(&TopicView, &SetSnapshot) -> SetPage`, laid out as "The
@@ -2458,7 +2481,10 @@ nothing.
 
 **Tests first**, each on the whole `SetPage`:
 - `criterion_one_lays_out_as_the_reference_design` (1)
-- `an_untrusted_manifest_shows_the_banner_and_no_status_or_marks` (12)
+- `an_untrusted_manifest_shows_the_banner_and_no_status_or_marks` (12),
+  over both of the criterion's inputs, asserting the banner body for an
+  unparseable manifest, a bad status with a value, and a bad status with
+  none ("names no status")
 - `the_nine_unrecognised_members_show_their_reasons` (10)
 - `an_unrecognised_brief_and_outline_show_their_notes`
 - `an_unreadable_outline_shows_its_notice`
@@ -2466,20 +2492,53 @@ nothing.
 - `level_notes_are_revealed_while_their_finding_is_open`
 - `the_fixture_of_view_7_lays_out_as_the_rendering_shows`
 - `the_fixture_of_view_9_lays_out_as_the_rendering_shows`
-- `no_member_body_appears_in_the_topic_page` (13)
 - `the_topic_page_places_findings_as_the_comparison_table_says` (14), with
   a row-count guard
 - `the_presenter_asks_for_the_recognised_outline_only`
+
+Each whole-page expectation is written inline as Rust, before the code
+it tests, transcribed from the named export fixture and rendering
+(`data-research-sets.jsx` and `view-research-renderings.jsx`). None is
+captured from the code's own output, and none has a refresh switch.
+
+**Tests first**, each asserting only the section, entry or mark it names:
+- `a_report_covering_every_round_of_a_reopened_set_shows_no_stale_mark` (3)
+- `each_stale_cause_has_its_detail`
+- `a_skipped_pair_shows_a_quiet_chip_with_a_faded_pip` (7)
+- `an_item_asked_in_two_rounds_notes_the_other_round` (8)
+- `a_set_without_an_outline_shows_the_outline_s_absence` (9)
+- `a_finding_stamped_depth_three_shows_depth_3` (21)
+- `a_partial_report_shows_an_amber_coverage_mark`
+- `an_untrusted_manifest_omits_the_header_meta`
+- `empty_unmatched_and_unrecognised_sections_are_omitted`
+- `a_set_without_a_synthesis_shows_the_synthesis_s_absence`
+- `an_unrecognised_brief_whose_exact_name_is_taken_shows_the_remove_or_merge_remedy`
+
+**Test first**: `no_member_body_appears_in_the_topic_page` (13), driven
+through `TopicPresenter::present`, with the outline's body supplied in
+`Bodies`. Unique markers sit in the outline's prose outside its items
+(before the first heading, between rounds and after the last item) and in
+every other member's body. None appears in the `SetPage`'s `Debug`
+rendering. An item's question is shown by design, so no marker sits in an
+item line.
 
 **File**: `cli/research-views/tests/presents_without_rules.rs` (new):
 - It reads every non-`tests.rs` file under `cli/research-views/src/`, and
   asserts that `topic_page.rs`, `wording.rs` and `member_record.rs` were
   among them.
-- None of those files may contain the layout's text, matched as quoted
-  string literals: `"## Round"`, `"profiles:"`, `"findings/"`,
-  `"reports/"`, `".levels"`, `"manifest.md"`, `"brief.md"`,
-  `"outline.md"`, `"synthesis.md"` and `".md"`.
-- A self-check passes every forbidden token through the matcher.
+- No string literal in those files may contain the layout's text:
+  `## Round`, `profiles:`, `findings/`, `reports/`, `.levels`,
+  `manifest.md`, `brief.md`, `outline.md`, `synthesis.md` or `.md`. Nor
+  may any literal equal a bare directory or kind token: `"findings"`,
+  `"reports"`, or one of the six kinds' names.
+- The one exemption is an explicit allow-list of whole label strings in
+  `wording.rs`, copied from the export, such as the report's expected
+  name.
+- A self-check passes every forbidden token through the matcher, together
+  with a token inside a longer literal and a `format!` that splits a
+  token.
+- The scan is a tripwire. That `research-views` decides nothing rests on
+  the topic view carrying every fact the page shows.
 
 ### Success Criteria:
 
@@ -2519,6 +2578,7 @@ the `set.views` link.
 - `a_declaration_paired_with_no_type_finds_none`
 - `an_equal_but_distinct_declaration_finds_none`
 - `a_declaration_paired_with_two_set_types_is_refused`
+- `a_non_set_type_paired_with_a_declaration_paired_twice_is_refused_as_not_a_set`
 
 Green:
 - `pub fn from_set_declaration(&self, declaration: &SetDeclaration) -> Option<DocTypeKey>`.
@@ -2687,8 +2747,12 @@ tests in `set_page_wire/tests.rs`:
 
 #### 6. Wiring
 
+- **`config.rs`:** `Config` gains
+  `pub set_presenters: Option<Vec<Arc<dyn SetPresenter>>>`, the seam the
+  tests use, as `doc_types` is.
 - **`server.rs`:** `AppState` gains `pub set_views: Arc<SetViews>`, built
-  from `views::presenters()`.
+  from `cfg.set_presenters`, or else `views::presenters()`.
+  `api_topic_page.rs`, which sets no presenters, demands the default.
 - **`api/mod.rs`:** `mount` adds the set view route.
 - **`api/sets.rs`:** `SetSummary` gains `views: Vec<ViewLink>`.
 - **`Cargo.toml`:** add `views`.
@@ -2716,7 +2780,10 @@ test-declared type and presenter. Tests first:
 - `no_member_body_appears_in_a_set_view`
 - `a_change_on_disk_shows_in_the_next_request` (via `rescan_with_diff`)
 - `an_unknown_type_is_a_bad_request`
-- `an_unknown_set_or_view_is_not_found`, asserting the JSON 404 body
+- `a_type_that_is_not_a_set_type_is_not_found`
+- `an_unknown_set_or_view_is_not_found`, asserting each JSON 404 body,
+  whose message names the set for an unknown set and the view for an
+  unknown view
 - `a_catalogue_without_the_presenters_set_type_finds_no_view`
 
 **File**: `cli/visualiser/server/tests/api_topic_page.rs` (new), through
@@ -2732,15 +2799,32 @@ test-declared type and presenter. Tests first:
     paths.
 - `an_outline_with_an_upper_case_extension_is_served_unrecognised`
 - `an_outline_whose_stem_differs_in_case_is_served_absent`
+- `the_checklist_replaces_the_lines_api_docs_serves`: the outline has
+  frontmatter and prose before its rounds. The test fetches it from
+  `/api/docs/…`, and asserts that the replacement's first line is the
+  first round heading and its last line the last item.
+
+Both golden contracts are written inline, before the code, from the
+export's fixtures, as Phase 9's are.
 
 #### 8. The frontend contract
 
+- **`frontend_contract.rs`:** plant two more topic sets. One is rich
+  enough to serve every element: a trusted manifest, a readable outline
+  with rounds, findings with level notes and follow-ups, a report and an
+  unrecognised member. The other has an untrusted manifest and an
+  unreadable outline. The fixture gains each set's topic page, served by
+  following the `href` of its `topic` view in `set.views`.
 - **`types.ts`:** add `views: ViewLink[]`,
   `export interface ViewLink { name: string; href: string }`, and the set
-  page document's types, element for element.
+  page document's types, element for element. Each enumerated value
+  (tone, pip, style, reveal, notice tone) is typed as an open union, such
+  as `"neutral" | … | (string & {})`, so the renderer must handle an
+  unknown value.
 - **`server-contract.test.ts`:** assert `setSummaryKeys`, `viewLinkKeys`,
   `assetSet.set.views` equal to `[]`, and the key set of every element of
-  a served set page document.
+  the served topic pages, one assertion per element. Every element and
+  every span kind appears at least once across the two pages.
 - **`server-contract.json`:** regenerate it with
   `ACCELERATOR_REFRESH_FRONTEND_CONTRACT=1 mise run test:integration:visualiser --filter the_frontend_contract_fixture_matches_what_the_server_serves`.
 
