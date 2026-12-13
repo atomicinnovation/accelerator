@@ -597,6 +597,7 @@ _EXPECTED_DECLARATIONS = {
     "design-adapters": ("adapter", "design", None, None),
     "research": ("domain", "research", _PRODUCT, None),
     "research-adapters": ("adapter", "research", None, None),
+    "research-views": ("adapter", "research", None, None),
     "research-declarations": ("declarations", "research", None, None),
     "design-declarations": ("declarations", "design", None, None),
     "declarations": ("declarations-assembly", None, None, None),

@@ -1,0 +1,18 @@
+[package]
+name = "research-views"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[package.metadata.accelerator]
+role = "adapter"
+context = "research"
+
+[lints]
+workspace = true
+
+[dependencies]
+research = { path = "../research" }
+unicode-text = { path = "../unicode-text" }
