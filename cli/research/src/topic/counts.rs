@@ -1,6 +1,10 @@
 //! The counts a set's files give, and whether its manifest and synthesis
 //! agree with them.
 
+use crate::topic::frontmatter_key::FINDING_COUNT;
+use crate::topic::frontmatter_key::REPORT_COUNT;
+use crate::topic::frontmatter_key::ROUNDS_COVERED;
+use crate::topic::frontmatter_key::ROUND_COUNT;
 use crate::topic::layout::entry::is_finding_entry;
 use crate::topic::layout::entry::is_report_entry;
 use crate::topic::layout::MANIFEST;
@@ -110,10 +114,10 @@ impl CountField {
     #[must_use]
     pub const fn key(self) -> &'static str {
         match self {
-            Self::Manifest(FreshnessCount::RoundCount) => "round_count",
-            Self::Manifest(FreshnessCount::FindingCount) => "finding_count",
-            Self::ReportCount => "report_count",
-            Self::RoundsCovered => "rounds_covered",
+            Self::Manifest(FreshnessCount::RoundCount) => ROUND_COUNT,
+            Self::Manifest(FreshnessCount::FindingCount) => FINDING_COUNT,
+            Self::ReportCount => REPORT_COUNT,
+            Self::RoundsCovered => ROUNDS_COVERED,
         }
     }
 
