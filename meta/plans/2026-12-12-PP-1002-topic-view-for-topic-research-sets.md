@@ -1020,14 +1020,16 @@ crates.
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:cli --filter 'package(unicode-text) | package(research-adapters)'` passes
-- [ ] `mise run lint:crate-dependencies:check`, `mise run pup:check` and `mise run test:integration:pup` pass
-- [ ] `mise run test:unit:tasks`, `mise run public-api:check` and `mise run deny:check` pass
-- [ ] `mise run` exits 0
+- [x] `mise run test:unit:cli --filter 'package(unicode-text) | package(research-adapters)'` passes
+- [x] `mise run lint:crate-dependencies:check`, `mise run pup:check` and `mise run test:integration:pup` pass
+- [x] `mise run test:unit:tasks`, `mise run public-api:check` and `mise run deny:check` pass
+- [x] `mise run` exits 0
+  - 2026-12-13: the first run failed only on `test:unit:cli`'s coverage floor (lines 85.81%), with all 9026 tests passing; after `cargo llvm-cov clean --workspace`, as the floor's message advises, the lane reached 94.54% and a second full run exited 0.
 
 #### Manual Verification:
 
-- [ ] `research-adapters`' public surface is unchanged.
+- [x] `research-adapters`' public surface is unchanged.
+  - 2026-12-13: `pub mod unicode_text` still holds `pub struct UnicodeTables`, a unit struct deriving `Debug`, `Clone`, `Copy` and `Default` and implementing `UnicodeText`; only its doc comments and its ICU dependencies left.
 
 ---
 
