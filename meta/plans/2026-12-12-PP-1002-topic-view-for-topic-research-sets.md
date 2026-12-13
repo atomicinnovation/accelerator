@@ -2793,3 +2793,87 @@ it does today.
 Kept by implement-plan as this plan was implemented: each choice a
 reasonable engineer could have made differently. Not a phase. Entries are
 append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: A set's owning context presents it as a set page document
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - a research context inside the server, serving the topic view as JSON
+    at `/api/research/topics/{setId}`, as this plan first designed
+  - a semantic view rendered by research-specific frontend components
+    behind a generic slot
+  - the view's rules declared as data for the server to interpret
+- **Why**: the author asked that the visualiser, server and frontend,
+  stay doc-type-agnostic. A document of layout and presentation keeps
+  every rule and every label with research, and lets one generic route
+  and one generic renderer serve any set type. Declared rules would only
+  move research's rules into an interpreter.
+- **Cost**: a generic renderer and its vocabulary to build and keep
+  stable; the wording moves from the export into Rust; the vocabulary is
+  first shaped by a single page.
+- **Enforced at**:
+  - `meta/specs/2026-11-24-set-member-api.md` — `type, and the frontend renders it with one generic renderer (ADR-0081).`
+  - `meta/specs/2026-11-24-set-member-api.md` — `GET /api/sets/{type}/{setId}/views/{name}`
+- **Pinned by**: not yet; Phase 9's topic page tests and Phase 10's
+  `api_set_views.rs` will pin it.
+
+### D2: The set page document and its port live in `corpus::set::page`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - a new platform crate for presentation
+  - the visualiser crate, which an adapter may not depend on
+- **Why**: ADR-0078 already put a set's `Presentation` in the corpus, and
+  `corpus` is the platform domain both `research-views` and the server
+  may reach. The model is plain Rust, so `corpus` stays free of serde.
+- **Cost**: `corpus` grows a presentation vocabulary that only the
+  visualiser renders.
+- **Enforced at**: `meta/specs/2026-11-24-set-member-api.md` — `document's model and the port a context implements live in`
+- **Pinned by**: not yet; Phase 9's `corpus::set::page` tests will pin it.
+
+### D3: Only the set page document goes on the wire
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - serving the semantic topic view as JSON beside the document
+  - serving it as a second, separately named view now
+- **Why**: no consumer of the structured facts exists. `TopicView::of`
+  stays in Rust, tested directly against domain states. A consumer would
+  be added later as a separately named view, with a deliberate decision
+  to widen the port.
+- **Cost**: a future consumer of the facts needs that port widening
+  first.
+- **Enforced at**: `meta/specs/2026-11-24-set-member-api.md` — `` `corpus::set::page`. Topic research presents one view ``
+- **Pinned by**: not yet; Phase 10's `api_topic_page.rs` will pin it.
+
+### D4: A set page document names lines of a body rather than carry it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - carrying the outline's markdown in the document
+  - letting the frontend find the outline's `## Round` sections itself
+- **Why**: the response keeps its promise to hold no member body, and a
+  body is still fetched as for any member. Finding rounds in the frontend
+  would put a research rule there.
+- **Cost**: a replacement may name lines that a body fetched after a
+  change no longer holds; it is dropped until the next document arrives.
+- **Enforced at**: `meta/specs/2026-11-24-set-member-api.md` — `- **No body.** The document holds no member body. A replacement names`
+- **Pinned by**: not yet; Phase 9's
+  `no_member_body_appears_in_the_topic_page` will pin it.
+
+### D5: The spec's frontmatter is not validated
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: adding a frontmatter schema type for specs
+- **Why**: specs have no frontmatter schema, and every spec under
+  `meta/specs/` is reported as `INVALID-TYPE`. The author ruled the check
+  out of scope for this plan.
+- **Cost**: a spec's frontmatter stays unchecked.
+- **Enforced at**: no code; it scopes Phase 1's frontmatter check, as
+  the note beside that checkbox says.
+- **Pinned by**: none
