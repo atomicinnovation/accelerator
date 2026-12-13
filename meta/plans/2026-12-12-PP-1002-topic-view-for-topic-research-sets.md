@@ -3641,3 +3641,27 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/unicode-text/src/lib.rs::tests::compatibility_forms_fold_to_their_plain_form`
   - `tests/unit/tasks/test_crate_dependencies.py::test_the_shipped_declarations_match_the_expected_table`
+
+### D16: `research-views` is a research adapter held to a permit list
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - presenting from `research-adapters`, which D15 rules out for the
+    network stack it would bring into the visualiser
+  - a deny-only rule, as `unicode_text_reads_no_world` is, which would
+    admit serde, a YAML reader or any other crate
+- **Why**: `research-views` only words what `research` decides. A permit
+  list of the crates it presents with keeps it from growing a parser or
+  a frontmatter reader of its own, and the deny keeps the filesystem,
+  process, network and environment out of the permitted `std`.
+- **Cost**: the crate writes one single-item `use` per import, and each
+  crate it comes to need, such as `corpus` and `research_declarations`,
+  widens the permit by hand.
+- **Enforced at**:
+  - `cli/research-views/Cargo.toml` — `context = "research"`
+  - `cli/pup.ron` — `name: "research_views_reads_no_world",`
+- **Pinned by**:
+  - `tests/integration/pup/test_import_rule.py::test_research_views_rule_rejects_reading_the_filesystem`
+  - `tests/integration/pup/test_import_rule.py::test_research_views_rule_rejects_a_crate_it_does_not_present_with`
+  - `tests/unit/tasks/test_crate_dependencies.py::test_the_shipped_declarations_match_the_expected_table`
