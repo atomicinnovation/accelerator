@@ -9,12 +9,12 @@ status: "complete"
 target: "plan:2026-12-12-PP-1002-topic-view-for-topic-research-sets"
 relates_to: ["plan-review:2026-12-12-PP-1002-topic-view-for-topic-research-sets-review-1"]
 reviewer: "Toby Clemson"
-verdict: "REVISE"
+verdict: "COMMENT"
 lenses: ["architecture", "correctness", "test-coverage", "code-quality", "standards", "compatibility", "documentation", "usability"]
 review_number: 2
-review_pass: 2
+review_pass: 3
 tags: ["research", "visualiser", "research-crate", "topic-research"]
-last_updated: "2026-12-13T12:30:00+00:00"
+last_updated: "2026-12-13T14:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -761,4 +761,65 @@ research context already has. Every finding was fixed in commit
 - renaming the existing `ASSEMBLY` rules.
 
 A third pass follows.
+
+## Re-Review (Pass 3) — 2026-12-13T14:00:00+00:00
+
+**Verdict:** COMMENT
+
+All eight lenses ran again over the fixes from pass 2 (commit
+`892b4374`). None raised a critical or major finding, and several said
+the plan has converged.
+
+### Previously Identified Issues
+
+- 🟡 **Architecture**: A new `Depth` duplicated `tree::Depth` — Resolved (the reading reuses `tree::Depth` through `Depth::of`, and the planner's stricter readers are recorded as a known divergence)
+- 🟡 **Code Quality / Correctness**: A report's reading had no question — Resolved (`ReportReading.question`, with the title fallback)
+- 🟡 **Documentation**: D12's rename was applied incompletely — Resolved
+- 🔵 The pass-2 minors are all resolved, apart from three partly resolved:
+  - Phase 5's pup probe did not fit the harness;
+  - absent values on the page (blank questions and coverage);
+  - the drafting-note trail.
+
+  All three were fixed after this pass.
+
+### New Issues Introduced
+
+None at major or critical. There were about twenty minors and suggestions:
+- The page still differed from the export in places:
+  - the member headers' title, kind, date and status;
+  - stale marks with two causes;
+  - an outlined set with no findings;
+  - the outline summary's pair count;
+  - the misnamed remedy, which lacked its cause.
+- The reading did not carry everything the page reads:
+  - each member's date and status;
+  - an item's other rounds.
+- The remedy labels were keyed by variant alone.
+- The title rule had no single home, and the depth rule was applied
+  twice.
+- The scan exempted `"title"` and `"date"`.
+- The research pup probe did not fit `_DOMAIN_RULES`.
+- The skill's brief row missed a case-variant brief.
+- The spec did not type an empty state's body.
+- The open `Span` and `Block` unions defeat the key pin.
+- Tests were missing for an unrecognised synthesis and a non-text date.
+- The stored-values lookup seam was unclear.
+- The drafting notes lagged.
+
+### Assessment
+
+The plan is acceptable: COMMENT. Every minor finding of this pass was
+fixed in commit `d3f20873`, by aligning the plan and the export with the
+approved design or by completing D10's reach into the reading. Suggestions
+left as they stand:
+- moving `tree::Depth` into a leaf module, accepting `member.rs`'s
+  dependency on `tree`;
+- a rustdoc note distinguishing `Level` from a lineage's level;
+- naming the letter case in the misnamed cause, since "not named exactly"
+  already covers it and is used everywhere;
+- the earlier deliberate suggestions from pass 2.
+
+No design decision is outstanding. The author still owes the Phase 1
+approval of the export's wording, which now includes the labels this
+review added.
 
