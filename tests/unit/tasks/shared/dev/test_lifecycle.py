@@ -1253,6 +1253,55 @@ class TestDoRestart:
         assert "left process group 9002 running" in log
         bring_up.assert_called_once_with(deps, fresh_log=False)
 
+    def test_a_restart_racing_a_launch_keeps_the_launchs_log(
+        self, tmp_path, mocker
+    ):
+        procs = FakeProcs()
+        deps = _orch_deps(tmp_path, procs=procs, world=FakeWorld(procs))
+        deps.diagnostic_log.write_text("from the launch in progress\n")
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.do_stop",
+            return_value=StopResult("clean"),
+        )
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.bring_up",
+            return_value=UpResult("failed"),
+        )
+
+        with workspace_lock(deps.lock_path) as launching:
+            assert launching is True
+            do_restart(deps)
+
+        assert "from the launch in progress" in deps.diagnostic_log.read_text()
+
+    def test_a_restart_clears_the_log_and_still_launches(self, tmp_path):
+        procs = FakeProcs()
+        world = FakeWorld(
+            procs,
+            reachable=False,
+            statuses={"server": "active", "frontend": "stopped"},
+            pids={"server": [9001], "frontend": [9002]},
+        )
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        launcher = FakeLauncher(
+            procs,
+            pidfile=deps.pidfile,
+            server_info_path=deps.server_info_path,
+            state_path=deps.state_path,
+        )
+
+        def launch_a_reachable_arbiter(argv, *, env, cwd):
+            world.reachable = True
+            return launcher(argv, env=env, cwd=cwd)
+
+        deps = dataclasses_replace(deps, launcher=launch_a_reachable_arbiter)
+        deps.diagnostic_log.write_text("from an earlier run\n")
+
+        result = do_restart(deps)
+
+        assert result.kind == "started"
+        assert "from an earlier run" not in deps.diagnostic_log.read_text()
+
 
 # ─── do_status ───────────────────────────────────────────────
 

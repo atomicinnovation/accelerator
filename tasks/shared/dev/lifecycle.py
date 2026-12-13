@@ -217,6 +217,12 @@ def _truncate_diagnostic_log(deps: DevDeps) -> None:
         Path(deps.diagnostic_log).write_text("")
 
 
+def _truncate_diagnostic_log_unless_a_launch_is_writing(deps: DevDeps) -> None:
+    with workspace_lock(deps.lock_path) as no_launch_running:
+        if no_launch_running:
+            _truncate_diagnostic_log(deps)
+
+
 def _read_server_info(path: Path | str) -> dict[str, Any] | None:
     try:
         data = json.loads(Path(path).read_text())
@@ -1106,7 +1112,7 @@ def do_restart(deps: DevDeps) -> UpResult:
     reuse/stale gate. (``bring_up``'s gate is still authoritative, so even a
     clean-but-not-really slate would be reconciled, not double-launched.)
     """
-    _truncate_diagnostic_log(deps)
+    _truncate_diagnostic_log_unless_a_launch_is_writing(deps)
     result = do_stop(deps)
     if result.kind == "clean":
         started = bring_up(deps, fresh_log=False)
