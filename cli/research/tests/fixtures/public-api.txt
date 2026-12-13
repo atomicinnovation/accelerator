@@ -2803,6 +2803,55 @@ impl core::fmt::Debug for research::topic::lifecycle::SetStatus
 pub fn research::topic::lifecycle::SetStatus::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for research::topic::lifecycle::SetStatus
 impl core::marker::StructuralPartialEq for research::topic::lifecycle::SetStatus
+pub mod research::topic::member
+pub enum research::topic::member::Frontmatter
+pub research::topic::member::Frontmatter::Absent
+pub research::topic::member::Frontmatter::Malformed
+pub research::topic::member::Frontmatter::Parsed(alloc::boxed::Box<research::topic::member::Fields>)
+impl core::clone::Clone for research::topic::member::Frontmatter
+pub fn research::topic::member::Frontmatter::clone(&self) -> research::topic::member::Frontmatter
+impl core::cmp::Eq for research::topic::member::Frontmatter
+impl core::cmp::PartialEq for research::topic::member::Frontmatter
+pub fn research::topic::member::Frontmatter::eq(&self, other: &research::topic::member::Frontmatter) -> bool
+impl core::fmt::Debug for research::topic::member::Frontmatter
+pub fn research::topic::member::Frontmatter::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::member::Frontmatter
+pub struct research::topic::member::Fields
+pub research::topic::member::Fields::kind: core::option::Option<alloc::string::String>
+pub research::topic::member::Fields::primary: core::option::Option<alloc::string::String>
+pub research::topic::member::Fields::question: core::option::Option<alloc::string::String>
+pub research::topic::member::Fields::round: research::topic::counts::StoredCount
+pub research::topic::member::Fields::round_count: research::topic::counts::StoredCount
+pub research::topic::member::Fields::rounds_covered: research::topic::counts::StoredCount
+pub research::topic::member::Fields::source_profile: core::option::Option<alloc::string::String>
+pub research::topic::member::Fields::source_profiles: core::option::Option<alloc::vec::Vec<alloc::string::String>>
+pub research::topic::member::Fields::status: core::option::Option<alloc::string::String>
+impl research::topic::member::Fields
+pub fn research::topic::member::Fields::read(value_at: impl core::ops::function::Fn(&str) -> research::topic::stored::StoredValue) -> Self
+impl core::clone::Clone for research::topic::member::Fields
+pub fn research::topic::member::Fields::clone(&self) -> research::topic::member::Fields
+impl core::cmp::Eq for research::topic::member::Fields
+impl core::cmp::PartialEq for research::topic::member::Fields
+pub fn research::topic::member::Fields::eq(&self, other: &research::topic::member::Fields) -> bool
+impl core::default::Default for research::topic::member::Fields
+pub fn research::topic::member::Fields::default() -> research::topic::member::Fields
+impl core::fmt::Debug for research::topic::member::Fields
+pub fn research::topic::member::Fields::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::member::Fields
+pub struct research::topic::member::Member
+pub research::topic::member::Member::frontmatter: research::topic::member::Frontmatter
+pub research::topic::member::Member::path: alloc::string::String
+impl research::topic::member::Member
+pub fn research::topic::member::Member::fields(&self) -> core::option::Option<&research::topic::member::Fields>
+pub fn research::topic::member::Member::of(path: &str, frontmatter: &corpus::frontmatter::FrontmatterState) -> Self
+impl core::clone::Clone for research::topic::member::Member
+pub fn research::topic::member::Member::clone(&self) -> research::topic::member::Member
+impl core::cmp::Eq for research::topic::member::Member
+impl core::cmp::PartialEq for research::topic::member::Member
+pub fn research::topic::member::Member::eq(&self, other: &research::topic::member::Member) -> bool
+impl core::fmt::Debug for research::topic::member::Member
+pub fn research::topic::member::Member::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::member::Member
 pub mod research::topic::outline
 pub struct research::topic::outline::Outline
 pub research::topic::outline::Outline::items: alloc::vec::Vec<research::topic::outline::OutlineItem>

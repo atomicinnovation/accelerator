@@ -2,6 +2,10 @@ use std::error::Error;
 use std::path::Path;
 
 use corpus::frontmatter::FrontmatterState;
+use research::topic::counts::StoredCount;
+use research::topic::member::Fields;
+use research::topic::member::Frontmatter;
+use research::topic::member::Member;
 use research::topic::stored::StoredValue;
 use research::topic::stored::StructureKind;
 
@@ -78,4 +82,30 @@ fn every_stored_value_row_translates_as_its_table_says() -> Result<(), TestError
         );
     }
     Ok(())
+}
+
+fn parsed(document: &str) -> FrontmatterState {
+    corpus_adapters::document::parse(document.as_bytes()).state
+}
+
+#[test]
+fn a_member_of_parsed_frontmatter_reads_each_key_and_a_missing_key_as_absent() {
+    let state = parsed(
+        "---\nkind: \"report\"\nstatus: \"complete\"\nrounds_covered: 2\n\
+         question: \"What does caching cost?\"\n---\n\n# A report\n",
+    );
+
+    let member = Member::of("reports/what-does-caching-cost.md", &state);
+
+    assert_eq!(member.path, "reports/what-does-caching-cost.md");
+    assert_eq!(
+        member.frontmatter,
+        Frontmatter::Parsed(Box::new(Fields {
+            kind: Some("report".to_owned()),
+            status: Some("complete".to_owned()),
+            rounds_covered: StoredCount::Count(2),
+            question: Some("What does caching cost?".to_owned()),
+            ..Fields::default()
+        }))
+    );
 }
