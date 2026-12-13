@@ -15,7 +15,7 @@ blocks: ["work-item:PP-1001", "work-item:PP-1000"]
 blocked_by: ["work-item:PP-994"]
 relates_to: ["work-item:PP-995", "work-item:PP-997", "work-item:PP-923"]
 tags: ["research", "visualiser"]
-last_updated: "2026-12-12T21:28:04+00:00"
+last_updated: "2026-12-13T09:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -33,15 +33,19 @@ topic-research set page shows beyond its member listing, through the
 `research` crate, so that the visualiser states the research domain's
 rules by calling them and writes none of its own.
 
-The story adds the visualiser server's first dependency on the `research`
-crate, the rules the response needs (four rules reused, nine written new
-in that crate), and one response: the **topic view**, called the derived
-set response in PP-868's work items. It is served at
-`GET /api/research/topics/{setId}`, linked from the set response's
-`set.views`, and composed by `TopicView::of`. The story also moves
+The story adds the rules the response needs (four rules reused, eleven
+written new in the `research` crate), and one response: the **topic
+page**, the set page document topic research presents as its `topic`
+view, called the derived set response in PP-868's work items.
+`TopicView::of` composes the topic view, the research domain's reading
+of the set, which stays in Rust. `TopicPage::of`, in the new
+`research-views` adapter, lays it out as the page, with the approved
+export's wording. The visualiser serves it at
+`GET /api/sets/{type}/{setId}/views/{name}` and links it from
+`set.views`, without knowing the set's type. The story also moves
 `conduct` and the `ask`/`report` gate onto the same recognition, so every
-reader judges a document's name alike. It has no UI. The topic-research
-set page (PP-1001) renders what it returns.
+reader judges a document's name alike. It has no UI. The generic set page
+renderer (PP-1001) renders what it returns.
 
 ## Context
 
@@ -79,9 +83,10 @@ the first follow-up of `2-2`. A **reopened** set reads
 
 ### The response
 
-- Serve, for one topic-research set, the topic view beside the member
-  listing, at `GET /api/research/topics/{setId}`, and link to it from the
-  set response's `set.views`. It holds:
+- Serve, for one topic-research set, the topic page beside the member
+  listing, as its `topic` view at
+  `GET /api/sets/{type}/{setId}/views/{name}`, and link to it from the set
+  response's `set.views`. The topic view it lays out holds:
   - the outline's rounds, each with its outline items in written order, and
     each item's question, checkbox state, assigned profiles and focus-area
     index;
@@ -89,8 +94,8 @@ the first follow-up of `2-2`. A **reopened** set reads
     it;
   - each pair's state: researched, outstanding, or skipped, with the paths
     of the findings that answer it;
-  - each finding's profile and unassigned-profile mark, or an unmatched
-    finding's question;
+  - each finding's profile, depth and unassigned-profile mark, or an
+    unmatched finding's question;
   - the unmatched findings;
   - the unrecognised members, each with its reason;
   - each finding's level notes in lineage order;
@@ -100,12 +105,20 @@ the first follow-up of `2-2`. A **reopened** set reads
   - the brief's and the outline's standing;
   - the summary counts: rounds, items, pairs and researched pairs;
   - the stale mark on the synthesis and on each report, with its causes;
+  - the member the set opens on;
   - every list in a stated order.
-
-  The shape, its value sets and its orders are specified in
-  `meta/specs/2026-11-24-set-member-api.md`, under "Topic view".
+- Lay the topic view out as the approved export lays out the set page:
+  the header with the status and reopened marks, the set-level error
+  banner, the navigation's Set, Findings, Unmatched findings, Reports and
+  Unrecognised documents sections, each member's marks and notes, and
+  the outline's rounds as a checklist in place of their lines. The set
+  page document is specified in `meta/specs/2026-11-24-set-member-api.md`,
+  under "Set views".
+- Give every mark, state and note the export's wording, chosen in
+  `research-views`. The page composes no label of its own.
 - Carry no document body in the response.
-- Derive every item above on the server. The frontend derives none of them.
+- Derive every item above, and the layout, on the server. The frontend
+  derives and decides none of them.
 - Derive the response from the member index as it stands when the request
   arrives, and cache nothing across requests. PP-1001 re-requests it when
   a change event arrives; that is how derived state updates live.
@@ -215,17 +228,32 @@ the first follow-up of `2-2`. A **reopened** set reads
   reads around these entries; `conduct` is the one place they stop the
   workflow.
 
+### Rules moved from the page
+
+These were PP-1001's, decided on the page. They now live in `research`,
+so the page decides nothing:
+
+- Open the set on the member named by `manifest.md`'s `primary`. When
+  `primary` is absent or names no member, open on `brief.md`; when
+  `brief.md` is missing too, on the manifest. Under an untrusted manifest,
+  open on the brief whatever `primary` names, or on no member when there
+  is no brief.
+- Read an unstamped `depth` as 1.
+- Word every mark and state as the approved export does.
+
 ### Where the rules live
 
-Every rule above lives in the `research` crate. The visualiser's research
-context calls `TopicView::of` and translates its result; it holds no rule
-of its own.
+Every rule above lives in the `research` crate. `research-views` calls
+`TopicView::of`, lays its result out with `TopicPage::of`, and chooses
+only wording and tone. The visualiser serves the document without knowing
+whose it is.
 
 - Reuse four rules that exist: the planner's question comparison, the
   outline grammar, `SetStatus`, and lineage ordering.
-- Write nine rules new in `research`, and make them public: stored values,
-  brief profiles, manifest standing, staleness, recognition, focus areas
-  and finding places, pair states, the summary, and the reading order.
+- Write eleven rules new in `research`, and make them public: stored
+  values, brief profiles, manifest standing, staleness, recognition, focus
+  areas and finding places, pair states, the summary, the reading order,
+  the member the set opens on, and depth.
 - `TopicView::of` and `RoundDocuments::of` compose them.
 - Recognition decides the brief and the outline for the view, `conduct`
   and the gate. `conduct` and the gate judge findings, level notes and
@@ -234,12 +262,15 @@ of its own.
 
 ### The crate edge
 
-- Add the visualiser server's dependency on the `research` crate, as this
-  story's first change, so that PP-1000 can build on it. The visualiser's
-  research context, alone, depends on `research`, `research-declarations`
-  and `unicode-text`, and a source scan fences it.
+- The visualiser server depends on no research crate, and a source scan
+  keeps it so. `research-views`, an adapter of the research context,
+  depends on `research`, `research-declarations`, `corpus` and
+  `unicode-text`, and implements `corpus::set::page::SetPresenter`. The
+  `views` assembly, a crate with its own `views-assembly` role, hands
+  every context's presenters to the server, as the `declarations`
+  assembly hands it every declaration.
 - Add a table of question comparisons beside the planner's tests, read by
-  the planner's test and by the visualiser's.
+  the planner's test and by `research-views`' test.
 - Add a contract test, `cli/research/tests/topic_set_shape.rs`, checking
   in both directions that every path kind `research::topic::layout` can
   produce fits a slot in the topic-research set shape,
@@ -248,6 +279,9 @@ of its own.
   together.
 
 ## Acceptance Criteria
+
+Criteria 1–12 are verified on `TopicView::of`, and through
+`TopicPage::of` on what the topic page shows.
 
 - [ ] Given a `researching` set with `primary: synthesis.md`,
       `round_count: 2`, one round of two outline items each assigning `web`
@@ -305,27 +339,29 @@ of its own.
       `<name>.levels/` directory, then it lists none.
 - [ ] Given a set whose `manifest.md` has unclosed frontmatter, or a
       `status: bogus` beside `round_count: 3` and a synthesis with
-      `rounds_covered: 2`, then in each case the response carries an
-      untrusted manifest standing naming the manifest and its fault, with
-      `recordedStatus` null or the unrecognised value, and `staleness`
-      null on the synthesis and every report; and still holds the
-      outline's rounds, the focus areas, the pair states, the unmatched
-      findings, the unrecognised members, and the level notes.
+      `rounds_covered: 2`, then in each case the topic view's manifest is
+      untrusted, naming its fault and the status it recorded, with no
+      staleness on the synthesis or any report; the topic page shows the
+      set-level error banner naming the manifest, and no status, stale or
+      reopened mark; and both still hold the outline's rounds, the focus
+      areas, the pair states, the unmatched findings, the unrecognised
+      members, and the level notes.
 - [ ] Given members whose bodies each hold a marker string unique to that
-      member, then no marker appears in the response.
+      member, then no marker appears in the topic page.
 - [ ] This story adds a table of question comparisons beside the planner's
       tests. Each row holds two questions and whether they compare equal:
       a whitespace-only difference and a compatibility-form difference,
       equal; a case difference and a punctuation difference, not equal; and
       a compatibility-form punctuation mark, such as a full-width `？`
-      against `?`, equal. The planner's test and the visualiser's test both
-      read that one file and assert its stated values, and the response
-      places a finding under a focus area exactly when the row says its
-      question and the focus area's compare equal.
-- [ ] The visualiser server calls `TopicView::of`; each rule it composes
-      is public in `research` and tested there, and that crate's
-      public-API snapshot diff holds additions only. The dependency lint passes with the
-      visualiser server depending on `research`.
+      against `?`, equal. The planner's test and `research-views`' test
+      both read that one file and assert its stated values, and the topic
+      page places a finding under a focus area exactly when the row says
+      its question and the focus area's compare equal.
+- [ ] `research-views` calls `TopicView::of`; each rule it composes is
+      public in `research` and tested there, and that crate's public-API
+      snapshot diff holds additions only. The dependency lint passes with
+      the `views` assembly between the visualiser server and
+      `research-views`.
 - [ ] Given each path kind `research::topic::layout` can produce —
       `brief.md`, `outline.md`, `synthesis.md`, `findings/<name>.md`,
       `findings/<name>.levels/<lineage>.md`, and `reports/<name>.md` — then
@@ -333,9 +369,9 @@ of its own.
       is recognised as its kind, and the contract test
       `cli/research/tests/topic_set_shape.rs` fails when either the layout
       or the shape drops one.
-- [ ] The visualiser's research context holds no parser for `## Round`
-      headings or `profiles:` suffixes, no table of kinds and directories,
-      and no condition on a domain value.
+- [ ] The visualiser server's source names no research crate, and
+      `research-views` holds no parser for `## Round` headings or
+      `profiles:` suffixes and no table of kinds and directories.
 - [ ] Given a brief without `kind`, then `conduct` warns and researches
       only `web`. Given an outline without `kind`, then `conduct` exits
       with `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` before any spawn or
@@ -345,22 +381,39 @@ of its own.
       lower-case `.md`, then `conduct` exits with
       `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` before any spawn, naming the
       rename, and `research topic counts` does not count it.
+- [ ] Given `primary: synthesis.md`, then the topic page opens on the
+      synthesis; given `primary: brief.md`, on the brief; given a
+      `primary` naming a missing file, or no `primary`, on the brief; given
+      no usable `primary` and no `brief.md`, on the manifest; given an
+      untrusted manifest with `primary: synthesis.md`, on the brief, and
+      with no `brief.md`, on no member.
+- [ ] Given a finding with `depth: 3`, then the topic page shows depth 3;
+      given a finding with no `depth`, then it shows depth 1.
+- [ ] Every mark, state and note on the topic page reads as the approved
+      export words it: the five statuses, stale and its causes, the
+      reopened mark, researched, outstanding, skipped, unrecognised and its
+      six reasons, unmatched, the set-level error, the unreadable outline,
+      the unrecognised outline, and the unrecognised brief.
+- [ ] Given the fixture sets of the export's views 7 and 9, then the topic
+      page shows what those renderings show.
 
 ## Open Questions
 
-- Resolved on 2026-12-12 — the response's shape (planning-time): its
-  endpoint and fields. The topic view, at
-  `GET /api/research/topics/{setId}` and linked from `set.views`, is
-  specified in `meta/specs/2026-11-24-set-member-api.md` under "Topic
-  view". PP-1001 consumes it.
+- Resolved on 2026-12-13 — the response's shape (planning-time): its
+  endpoint and fields. The topic page is a set page document, served at
+  `GET /api/sets/{type}/{setId}/views/{name}` and linked from
+  `set.views`, as specified in `meta/specs/2026-11-24-set-member-api.md`
+  under "Set views". PP-1001 renders it.
 
 ## Dependencies
 
 - Blocked by: PP-994, the set model, for the member index (each document's
   parsed frontmatter, its malformed or absent mark, and its set-relative
   path, even under a malformed root) and for the member API shape this
-  response sits beside. The server reads `outline.md`'s body itself,
-  through the file driver the document endpoint uses.
+  response sits beside. The server reads the bodies a presenter names,
+  here `outline.md`'s, through the file driver the document endpoint uses,
+  and the index keeps each document's parsed frontmatter for the
+  presenter.
 - Planning order: planned once PP-994's member API shape is settled and
   its ADR accepted. This story's response shape is its first deliverable
   and releases PP-1001's planning.
@@ -375,8 +428,9 @@ of its own.
   `## Round N` headings and the `— profiles:` suffix in `outline.md`,
   `<name>.levels/<lineage>.md` level notes, and the frontmatter fields
   `kind`, `status`, `primary`, `round_count`, `rounds_covered`,
-  `source_profiles`, `source_profile`, `question`, and `round`. A change to any of
-  them must be matched here.
+  `source_profiles`, `source_profile`, `question`, `round`, `depth`,
+  `coverage`, `level`, and `follow_ups`. A change to any of them must be
+  matched here.
 - Follow-up, not a blocker: PP-997 (stable focus-area identifiers) replaces
   the question-text join with an explicit identifier, and with it retires
   or rewrites the table of question comparisons and its criterion.
@@ -396,9 +450,9 @@ of its own.
 
 ## Technical Notes
 
-**Size**: L — one new utility crate, three dependencies for the
-visualiser's research context, four rules reused and nine written new,
-and `conduct` and the gate moved onto recognition.
+**Size**: L — one new utility crate, two new crates for presenting sets,
+four rules reused and eleven written new, the topic page laid out with
+the export's wording, and `conduct` and the gate moved onto recognition.
 
 - Lineage ordering is in `cli/research/src/topic/layout/lineage.rs`, and
   the directory names `findings` and `reports` in
@@ -471,6 +525,18 @@ and `conduct` and the gate moved onto recognition.
   and the stated orders. A brief naming no `source_profiles` now lists
   only `web`. The rules were recounted as four reused and nine written new,
   and the contract test moved to the `research` crate.
+- On 2026-12-13, at the author's direction, so that the visualiser's
+  server and frontend stay doc-type-agnostic: the topic view no longer
+  goes on the wire, and no research context lives in the server. Topic
+  research presents its sets as set page documents, the page's layout and
+  presentation as data, through `corpus::set::page::SetPresenter`,
+  implemented in a new `research-views` adapter and handed to the server
+  by a new `views` assembly. The visualiser serves every view at
+  `GET /api/sets/{type}/{setId}/views/{name}`, and PP-1001 renders every
+  document with one generic renderer (ADR-0081). The member the set opens
+  on, the unstamped depth and every label's wording moved here from
+  PP-1001, so the rules came to eleven written new. The naming rule was
+  recorded in its own decision, ADR-0082.
 
 ## References
 
@@ -480,5 +546,7 @@ and `conduct` and the gate moved onto recognition.
 - Related: PP-995 (Sources parser), PP-997 (stable focus-area
   identifiers), PP-923
 - Set contract: `skills/research/research-topic/SKILL.md`
-- Spec: `meta/specs/2026-11-24-set-member-api.md`, "Topic view"
-- Decision: ADR-0081, the visualiser hosts a context's view of a set
+- Spec: `meta/specs/2026-11-24-set-member-api.md`, "Set views"
+- Decisions: ADR-0081, a set's owning context presents it as a set page
+  document; ADR-0082, research documents are recognised only at their
+  exact names
