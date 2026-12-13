@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-953", "work-item:PP-962", "work-item:PP-1011"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/294"
 pr_number: 294
 tags: ["build-system", "dev-task", "teardown", "processes", "reap-session"]
-revision: "3503253bbee8455a0a04c0466c6fb1844ab9facb"
+revision: "1057876abde5fb56447d4f1bfa79ba843988b4e4"
 repository: "accelerator"
-last_updated: "2026-12-13T18:21:58+00:00"
+last_updated: "2026-12-13T20:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -34,8 +34,8 @@ suite see the group signals the stop sends. Phase 3 reaps each watcher's
 process group in `teardown`, which fixes the stop after a watcher is
 killed out of band. Phase 4 reads the watcher PIDs from the arbiter when
 `dev.json` is lost, which fixes the stop on that path too. The plan has
-been validated, and three small follow-ups from that validation are
-included.
+been validated. Every finding from that validation worth fixing is
+fixed here too, so no follow-up work items were raised.
 
 ## Changes
 
@@ -165,6 +165,43 @@ included.
   `server_spawn_child` or `fe_spawn_child` after Phase 4, so the driver
   always passes `--spawn-child` and expects all four roles.
 - **The validation report** is added and the plan is marked `done`.
+- **The left-running report gives the right reason**
+  (`tasks/shared/dev/lifecycle.py`, `tasks/dev.py`). The survey sorts
+  each member of an orphaned group as ours, foreign, unreadable or gone,
+  and `OrphanedGroup` carries `unreadable` beside `strangers`. A member
+  whose environment could not be read, or reads empty (macOS npm after
+  it rewrites its title), was reported as "from outside this dev
+  stack". The log and the printed report now say its environment could
+  not be read. The safety rule is unchanged: a group is reaped only when
+  every live member proves it carries the marker (D20, D21).
+- **`dev:restart` clears `dev.log` only under the workspace lock.** It
+  takes the lock without waiting, just for the clear, and keeps the log
+  if a launch holds it. It releases the lock before the stop, so
+  `bring_up` can take it, and the stop's diagnostics still reach the
+  restarted stack's log (D22).
+- **Every group a command left running reaches its result.** The three
+  teardowns inside a failed launch now share
+  `_tear_down_failed_launch`, which carries their groups onto the
+  failed `UpResult`. `UpResult.preceded_by` adds a stop's groups ahead
+  of the result's own, where `bring_up` and `do_restart` used to
+  replace them (D23, superseding D16).
+- **`group_alive` scans twice before calling a group empty**
+  (`tasks/shared/processes.py`). A member that forks after the scan's
+  PID snapshot and exits before its group is read hid its child, so
+  the closing SIGKILL was skipped. When `killpg` still reaches the group
+  but the scan finds no live member, it checks `killpg` and scans once
+  more (D24).
+- **The `test_sigterm_ignoring_frontend_is_sigkilled` flake is fixed in
+  the harness** (`tests/integration/dev/test_dev_integration.py`).
+  circus counts its graceful timeout in event-loop polls, so its own
+  escalation has no wall-clock bound, and production already handles an
+  overrun by signalling the arbiter and reaping the watcher groups. The
+  test now waits up to half the driver run's timeout rather than a
+  guessed 8 s (D25).
+- **The `render_circus_ini` docstring** no longer repeats why the
+  watchers carry the stack marker.
+- **The Decision Log** anchors D4 to the deadline line before the group
+  SIGTERM and D18 also to `assert_never`, and gains D20 to D25.
 
 ### Unrelated planning housekeeping in this branch
 
@@ -185,7 +222,8 @@ were kept rather than rewritten.
 
 - Work item: `meta/work/PP-942-dev-stack-teardown-orphans-watcher-children.md`
 - Plan: `meta/plans/2026-12-12-PP-942-dev-stack-teardown-orphans-watcher-children.md`.
-  Its Decision Log (D1–D19) records the choices these phases enforce.
+  Its Decision Log (D1–D25) records the choices these phases and the
+  fixes after validation enforce.
 - Research: `meta/research/codebase/2026-12-12-PP-942-dev-stack-teardown-orphans-watcher-children.md`
 - Validation: `meta/validations/2026-12-12-PP-942-dev-stack-teardown-orphans-watcher-children-validation.md`
   (result: pass)
@@ -292,8 +330,30 @@ were kept rather than rewritten.
   D15 tests. `mise run check` passes, and so do
   `mise run test:unit:tasks` (6206 tests) and
   `mise run test:integration:dev` (25 tests).
-- [ ] CI unit and integration legs pass on ubuntu and macOS (after
+- [x] CI unit and integration legs pass on ubuntu and macOS (after
   validation).
+- [x] Second round after validation, red before green:
+  - the unreadable-member tests (refused and empty environment), the
+    only-unreadable-members test and the adapter's unreadable report
+    failed before the survey change; the stranger test, given a
+    readable environment, failed on the missing `unreadable` field;
+  - `test_a_restart_racing_a_launch_keeps_the_launchs_log` failed with
+    the launch's line wiped; `test_a_restart_clears_the_log_and_still_launches`
+    passed on both sides, guarding against a lock held into `bring_up`;
+  - the failed-launch tests (not ready, start refused, never active) and
+    the two "add up" tests failed with groups missing from the result;
+  - `test_a_member_forked_after_the_first_scan_began_keeps_it_alive`
+    failed with `group_alive` reporting a live group empty;
+  - with the arbiter paused for 10 s after it logged `Arbiter exiting`,
+    `test_sigterm_ignoring_frontend_is_sigkilled` failed every time with
+    the old 8 s budget and passed with the new one. The pause was only a
+    local reproduction and is not committed.
+- [x] Second round, green: `mise run fix && mise run check` pass;
+  `mise run test:unit:tasks` (6219 tests) passes;
+  `mise run test:integration:dev` (25 tests) passed 5 runs in a row;
+  the bare `mise run` exits 0.
+- [ ] CI unit and integration legs pass on ubuntu and macOS (second
+  round after validation).
 
 ## Notes for Reviewers
 
@@ -306,29 +366,18 @@ were kept rather than rewritten.
   leaves it running, and `dev`, `dev:stop` and `dev:restart` name it.
   Restarting such a stack once brings it under the new behaviour.
 - `group_alive` now scans the process table whenever `killpg` finds the
-  group, once per 0.1 s poll while a reap waits. That costs a few
-  milliseconds.
+  group, once per 0.1 s poll while a reap waits, and a second time when
+  the first scan finds no live member. That costs a few milliseconds.
 - Look closely at the `reap_session` docstring's new precondition. A
   caller that passes a dead leader must already know the live group is
   its own. A group ID alone cannot prove that, because the group may have
   emptied and the ID been reused.
-- Validation found these left open. None lets the stop signal a group it
-  has not proven is this stack's:
-  - **The left-running report can give the wrong reason.** It says a
-    group "holds processes from outside this dev stack" even when a
-    member is the stack's own but its environment cannot be read. On
-    macOS npm rewrites its process title, and `environ()` then shows no
-    marker. Such a group is left running and reported, so a real stack
-    can keep orphans a stop could otherwise have reaped.
-  - **`do_restart` clears `dev.log` without holding the workspace
-    lock.** A restart that races a `dev` mid-launch can wipe that
-    launch's log lines.
-  - **A fork during `group_alive`'s scan can be missed.** A member that
-    forks after the process-table snapshot and then exits leaves a child
-    that gets neither the SIGTERM nor the closing SIGKILL. The old
-    unconditional group SIGKILL would have caught it. This needs a fork
-    inside the grace period.
-  - **`test_sigterm_ignoring_frontend_is_sigkilled` flaked once** under a
-    full parallel `mise run`. Circus took about 6 s to stop the server,
-    so the arbiter outlived the stop's wait, and the SIGTERM fallback
-    that predates this PR signalled it.
+- A member whose environment cannot be read still keeps its group from
+  being reaped. On macOS that includes the stack's own npm once it
+  rewrites its process title, so such a group is left running and
+  reported, now with the right reason. Reaping it would mean taking an
+  unreadable member as proof of ownership, which this PR does not do.
+- One validation finding is left as it is: a PID can be reused between
+  `_running_watcher` reading a watcher's PID and its start time. It
+  predates this PR, the window is microseconds, and bring-up has the
+  same one.

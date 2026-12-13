@@ -9,7 +9,7 @@ status: "complete"
 result: "pass"
 target: "plan:2026-12-12-PP-942-dev-stack-teardown-orphans-watcher-children"
 tags: ["build-system", "dev-task", "circus", "teardown", "processes", "reap-session"]
-last_updated: "2026-12-13T17:59:02+00:00"
+last_updated: "2026-12-13T20:05:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -114,6 +114,7 @@ All of these are recorded in the plan or in the PR description.
   line. Improvement.
 - `render_circus_ini` gained an extra docstring sentence explaining the
   marker. Borderline under the comment policy (see Recommendations).
+  *Removed after validation in `7e4de872`.*
 - Commit `ff719546` does not type-check on its own. Its follow-up,
   `e26a8308`, completes it. Three Phase 2 commits lack the
   `Claude-Session:` trailer. Neither was fixed, because both commits
@@ -135,6 +136,9 @@ a group is signalled only once it is proven to be this stack's.
    lock.** Before, the log was cleared only inside `_bring_up_locked`,
    with the lock held. A restart racing a `dev` that is mid-launch can
    wipe that launch's log lines (`tasks/shared/dev/lifecycle.py:1070`).
+   *Addressed after validation in `921dea2b` (D22): the restart clears
+   the log only if it can take the lock, and releases it before the
+   stop.*
 3. **The report gives the wrong reason when a member's environment
    can't be read.** It still says the group "holds processes from
    outside this dev stack" (`tasks/dev.py:97`,
@@ -144,24 +148,36 @@ a group is signalled only once it is proven to be this stack's.
    seen in Phase 3's real-stack check. The outcome is safe (the group
    is left running and reported), but the stated reason is wrong.
    Such members may also leave orphans that a real stack could have
-   reaped.
+   reaped. *Addressed after validation in `92eb3343` (D20, D21): the
+   survey sorts members as ours, foreign, unreadable or gone, and the
+   log and report give each reason. An empty environment counts as
+   unreadable. A group holding an unreadable member is still left
+   running, so the safety rule is unchanged.*
 4. **A fork during the scan can be missed.** Suppose a member forks
    after `_member_pids` takes its `psutil.pids()` snapshot, then exits
    before its own group is read. `group_alive` then reports the group
    empty. The new child never got the SIGTERM, and now gets no SIGKILL
    either. The old unconditional group SIGKILL would have caught it.
    This needs a fork inside the grace period, so it is very unlikely.
+   *Addressed after validation in `e04e419b` (D24): when `killpg` still
+   reaches the group but a scan finds no live member, `group_alive`
+   checks `killpg` and scans once more.*
 5. **A PID can be reused between reading it and reading its start
    time.** In `_running_watcher`
    (`tasks/shared/dev/lifecycle.py:638-645`), a stranger's start time
    could be recorded as the watcher's in that window of microseconds.
    Bring-up's `_record_watcher_pid` has had the same window from the
-   start.
+   start. *Left as it is: it predates this PR, the window is
+   microseconds, and bring-up shares it.*
 6. **Some `left_running` groups never reach the result.** The groups
    left running by the teardowns inside a failed launch
    (`tasks/shared/dev/lifecycle.py:443,466,603`) are logged but never
    reach the `UpResult`. `do_restart` overwrites the started result's
-   `left_running` rather than combining it (`:1074`).
+   `left_running` rather than combining it (`:1074`). *Addressed after
+   validation in `cad4d727` and `1057876a` (D23, which supersedes D16):
+   each teardown inside a launch carries its groups onto the failed
+   result, and `UpResult.preceded_by` adds a stop's groups ahead of the
+   result's own.*
 7. **A timing flake under full parallel load.**
    `test_sigterm_ignoring_frontend_is_sigkilled` failed in one of the
    four bare `mise run` attempts. Circus took about 6 s to stop the
@@ -169,7 +185,12 @@ a group is signalled only once it is proven to be this stack's.
    fallback signalled the arbiter. That fallback predates this plan.
    The other two failed attempts were in
    `test:integration:design-automation`, which this branch doesn't
-   touch.
+   touch. *Addressed after validation in `627dbbe3` (D25). circus counts
+   its graceful timeout in event-loop polls, so its own escalation has
+   no wall-clock bound, and production handles an overrun as designed.
+   Pausing the arbiter for 10 s after `Arbiter exiting` reproduced the
+   failure every time with the old 8 s budget. The test now waits up to
+   half the driver run's timeout.*
 8. **Dead test options.** Nothing sets `server_spawn_child` or
    `fe_spawn_child` (`tests/integration/dev/dev_integration_driver.py:116,131,159,161`)
    any more. *Removed after validation.*
@@ -188,7 +209,8 @@ with evidence recorded in the plan:
      groups. `pgrep -g` printed nothing for either group, and no
      process, port or socket was left.
 3. Still worth doing before merge:
-   - [ ] Check that CI run 49142890358 on `8b957604` passes.
+   - [x] Check that CI run 49142890358 on `8b957604` passes. It did,
+     and so did run 49146413308 on `d91c6375`.
    - [ ] On a Linux host, repeat the out-of-band kill against a real
      stack. Run against a real stack, it has only been seen on macOS.
 
@@ -208,19 +230,33 @@ Addressed after validation, each in its own commit:
   `mise run test:unit:tasks` passes (6206) and
   `mise run test:integration:dev` passes (25).
 
+Addressed in a second round after validation, each in its own commit.
+No follow-up work items were raised; each finding worth fixing is fixed
+in PR #294:
+
+- ✓ The left-running report tells strangers apart from members whose
+  environment could not be read (`92eb3343`, D20, D21). The npm
+  title-rewrite case is now reported as unreadable. Such a group is
+  still left running, because an unreadable member is never proof of
+  ownership.
+- ✓ `do_restart` clears the log only while holding the workspace lock
+  (`921dea2b`, D22).
+- ✓ Every group a command left running reaches its result, once each
+  (`cad4d727`, `1057876a`, D23).
+- ✓ `group_alive` scans a signallable group twice before calling it
+  empty (`e04e419b`, D24).
+- ✓ The `test_sigterm_ignoring_frontend_is_sigkilled` flake is fixed in
+  the harness (`627dbbe3`, D25).
+- ✓ The extra docstring sentence in `render_circus_ini` is removed
+  (`7e4de872`).
+- ✓ D4 is anchored to the deadline line before the group SIGTERM, and
+  D18 also to `assert_never`, in the plan's Decision Log, which gains
+  D20 to D25.
+- After these changes: `mise run check` passes,
+  `mise run test:unit:tasks` passes (6219),
+  `mise run test:integration:dev` passes 5 runs in a row (25 each), and
+  the bare `mise run` exits 0.
+
 Still open:
 
-- Give the left-running report a reason that tells "a stranger in the
-  group" apart from "a member we could not read". Capture the npm
-  title-rewrite finding as a follow-up work item, since it limits how
-  much a real stack can reap on macOS.
-- Decide whether `do_restart` should clear the log while holding the
-  workspace lock.
-- Under the comment policy, review the extra docstring sentence at
-  `tasks/shared/dev/circus.py:54-56`.
-- Optionally, anchor D4 to the line that computes the deadline before
-  the group SIGTERM (`tasks/shared/processes.py:235`), and D18 to
-  `assert_never` (`tasks/shared/dev/lifecycle.py:658`).
-- Capture the `test_sigterm_ignoring_frontend_is_sigkilled` flake as
-  its own work item.
 - Set PP-942's work-item status to done when PR #294 merges.
