@@ -276,6 +276,8 @@ document without knowing whose it is.
   the member the set opens on, depth, a level note's level, coverage, the
   set's title, and the remedy for an unread document.
 - `TopicView::of` and `RoundDocuments::of` compose them.
+- The stored-value translator and the member builder live once in
+  `research`, and every adapter that reads a member calls them.
 - Recognition decides the brief and the outline for the view, `conduct`
   and the gate. `conduct` and the gate judge findings, level notes and
   reports by the same exact-name entry rules. The gate's freshness check
@@ -570,6 +572,10 @@ the export's wording, and `conduct` and the gate moved onto recognition.
   for an unread brief or outline became rules in `research`, and the
   rules came to fifteen written new. The remedy is chosen once, and the
   CLI and the page only word it.
+- On 2026-12-13, at the author's decision on the plan's second review:
+  the stored-value translator and the member builder moved into
+  `research`, which now depends on `corpus` for its value types, so the
+  CLI's adapter and `research-views` no longer each keep a copy.
 
 ## References
 
