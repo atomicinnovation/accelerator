@@ -5,7 +5,7 @@ title: "Research Documents Are Recognised Only at Their Exact Names"
 date: "2026-12-13T09:02:11+00:00"
 author: "Toby Clemson"
 producer: "create-adr"
-status: "proposed"
+status: "accepted"
 parent: "work-item:PP-1002"
 relates_to: ["adr:ADR-0077", "adr:ADR-0078", "adr:ADR-0081"]
 tags: ["research", "topic-research", "naming", "conduct"]
@@ -17,7 +17,7 @@ schema_version: 1
 # ADR-0082: Research Documents Are Recognised Only at Their Exact Names
 
 **Date**: 2026-12-13
-**Status**: Proposed
+**Status**: Accepted
 **Author**: Toby Clemson
 
 ## Context
