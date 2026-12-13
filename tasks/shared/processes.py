@@ -14,6 +14,7 @@ from tasks.shared.clock import Clock
 # against another from the same source is expected to match exactly; this
 # tolerance only absorbs float round-tripping (e.g. through JSON).
 START_TIME_TOLERANCE = 0.5
+_GROUP_SCANS = 2
 
 
 def pid_identity_matches(
@@ -114,11 +115,19 @@ class PsutilProcessOps:
 
     def group_alive(self, pgid: int) -> bool:
         # A group with no member this user may signal cannot be this user's,
-        # and Linux still counts an unreaped zombie as a member.
-        try:
-            os.killpg(pgid, 0)
-        except ProcessLookupError, PermissionError:
-            return False
+        # and Linux still counts an unreaped zombie as a member. A member can
+        # fork and exit between one scan's PID snapshot and the read of its
+        # group, so its child is missed; the next scan sees the child.
+        for _ in range(_GROUP_SCANS):
+            try:
+                os.killpg(pgid, 0)
+            except ProcessLookupError, PermissionError:
+                return False
+            if self._has_live_member(pgid):
+                return True
+        return False
+
+    def _has_live_member(self, pgid: int) -> bool:
         return any(self.is_alive(pid) for pid in _member_pids(pgid))
 
     def group_members(self, pgid: int) -> tuple[tuple[int, str], ...]:

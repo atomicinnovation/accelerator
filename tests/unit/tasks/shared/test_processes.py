@@ -363,6 +363,20 @@ class TestPsutilProcessGroups:
         mocker.patch.object(os, "getpgid", side_effect=refusing)
         assert PsutilProcessOps().group_alive(grouped_child.pid)
 
+    def test_a_member_forked_after_the_first_scan_began_keeps_it_alive(
+        self, grouped_child, mocker
+    ):
+        assert _deadline_wait(
+            lambda: PsutilProcessOps().group_alive(grouped_child.pid)
+        )
+        everyone = psutil.pids()
+        snapshots = iter([[]])
+        mocker.patch.object(
+            psutil, "pids", side_effect=lambda: next(snapshots, everyone)
+        )
+
+        assert PsutilProcessOps().group_alive(grouped_child.pid)
+
     def test_a_live_childs_group_is_alive(self, grouped_child):
         assert _deadline_wait(
             lambda: PsutilProcessOps().group_alive(grouped_child.pid)
