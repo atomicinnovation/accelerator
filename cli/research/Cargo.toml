@@ -15,8 +15,10 @@ kind = "product"
 workspace = true
 
 [dependencies]
+corpus = { path = "../corpus" }
 network = { path = "../network" }
 research-declarations = { path = "../research-declarations" }
 
 [dev-dependencies]
 corpus = { path = "../corpus", features = ["test-support"] }
+corpus-adapters = { path = "../corpus-adapters" }

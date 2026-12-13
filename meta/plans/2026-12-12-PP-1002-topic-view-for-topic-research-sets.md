@@ -3737,3 +3737,23 @@ append-only; a changed decision is a new entry that supersedes the old.
   matcher takes only a `'static` declaration.
 - **Enforced at**: `cli/research/tests/topic_set_shape.rs` — `fn alone(slot: &'static MemberSlot) -> &'static SetDeclaration {`
 - **Pinned by**: `cli/research/tests/topic_set_shape.rs::every_slot_of_a_topic_set_holds_a_path_it_builds`
+
+### D20: `research` reaches only corpus's value and frontmatter modules
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - permitting the whole of `corpus`, as the `work` and `migrate` rules do
+  - permitting the crate-root re-exports, such as `corpus::Mapping`, too
+- **Why**: `research` needs `corpus` only to translate a member's
+  frontmatter into its own stored values. A permit for the whole crate
+  would let the domain reach the store, the scanner and the doc-type
+  catalogue, and a permit for the crate root could not tell a value
+  re-export from anything else there.
+- **Cost**: `research` imports corpus values by their module paths, never
+  by the shorter re-exports.
+- **Enforced at**: `cli/pup.ron` — `"^corpus::(value|frontmatter)(::|$)",`
+- **Pinned by**:
+  - `tests/integration/pup/test_import_rule.py::test_research_rule_permits_reading_a_corpus_value`
+  - `tests/integration/pup/test_import_rule.py::test_research_rule_rejects_reaching_the_corpus_store`
+  - `tests/integration/pup/test_import_rule.py::test_real_domain_rule_rejects_an_extra_allowance_not_its_own`

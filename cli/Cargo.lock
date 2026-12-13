@@ -4259,6 +4259,7 @@ name = "research"
 version = "1.24.0-pre.169"
 dependencies = [
  "corpus",
+ "corpus-adapters",
  "network",
  "research-declarations",
 ]
