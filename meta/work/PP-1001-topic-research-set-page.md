@@ -46,7 +46,7 @@ PP-22.
 
 Child of PP-868 — Topic-Research Set Detail Page. It is one of PP-868's
 eight children, built on the set model (PP-994), the member routes
-(PP-998), and the derived set response (PP-1002). Rendering each
+(PP-998), and the topic page (PP-1002). Rendering each
 document's Sources is a separate story, PP-1000.
 
 Today the visualiser renders a set's `manifest.md` alone, through the shared
@@ -63,12 +63,13 @@ Member routes (PP-998) leave a member rendering as a plain document at its own U
 through `LibraryDocView`, with a breadcrumb to its set. This story replaces
 that for topic research with the set page: persistent set navigation beside
 one member shown at a time, at that member's URL. The set's own URL shows
-the member that `primary` names. Opening a finding means navigating to it.
+the document's default member. Opening a finding means navigating to it.
 
 Terms used below. The **root** is the manifest, and a **member** is any
 other document in the set; the manifest is readable like a member, and the
 rules for "the document being read" cover it too. An **outline item** is
-one checkbox line under one `## Round N` heading: it owns a question, a
+one checkbox line under one `## Round N` heading, or before the first
+heading: it owns a question, a
 checkbox state, and assigned profiles. A **focus area** is a question,
 together with every outline item that asks it; one asked in two rounds is
 one focus area with two outline items, shown under each round that asks
@@ -125,9 +126,9 @@ and the author approves. Its views are listed in that task's Requirements.
 
 - Show the outline by round (`## Round N`), each outline item with its
   checkbox state.
-- Read an outline item's `— profiles: …` suffix (absent means `web`) as that
-  item's assigned profiles, accepting `—`, `–`, and `--` alike before
-  `profiles:`.
+- Show each outline item's assigned profiles as PP-1002 reads them from
+  its `— profiles: …` suffix (absent means `web`), accepting `—`, `–`,
+  and `--` alike before `profiles:`.
 - Show each of an outline item's assigned profiles in one of three states:
   researched (a finding answers the pair), outstanding (no finding yet), or
   skipped (not in the brief's `source_profiles`). A finding wins: a profile
@@ -210,7 +211,8 @@ and the author approves. Its views are listed in that task's Requirements.
   whose lines the body no longer holds.
 - Follow the spec's tolerance rules: an unknown tone renders `neutral`, an
   unknown pip none, an unknown style plain, and a replacement with an
-  unknown block the lines it would replace.
+  unknown block the lines it would replace. Ignore keys it does not
+  know.
 - Render a set-page type with no view as its plain member listing.
 - Derive nothing and decide nothing. The rules stated in the other
   sections describe what topic research's document shows; PP-1002 owns
@@ -452,7 +454,7 @@ and the author approves. Its views are listed in that task's Requirements.
 - It inherits three more, each owned elsewhere: the
   member API shape (PP-994), the member route shape (PP-998), and the
   shape of the derived set response (PP-1002). The last is resolved: it is
-  a set page document, specified in
+  the topic page, a set page document, specified in
   `meta/specs/2026-11-24-set-member-api.md` under "Set views".
 
 ## Dependencies
@@ -467,9 +469,10 @@ and the author approves. Its views are listed in that task's Requirements.
 - Blocks: PP-1000, Sources rendering, which wires its Sources component
   into this page's member view and takes views 6a, 6b, and 6c here. Until
   it lands, a member's Sources read as literal text.
-- Blocked by: PP-1002, the derived set response, for everything the
-  page shows beyond the member listing, and for the visualiser server's
-  dependency on the `research` crate.
+- Blocked by: PP-1002, for the topic page (the set page document topic
+  research presents as its `topic` view), the generic route
+  `GET /api/sets/{type}/{setId}/views/{name}` with `set.views`, the
+  `corpus::set::page` model and the `views` assembly.
 - Three upstream open questions are settled before this story is planned:
   the member API shape (PP-994), the member route shape (PP-998), and the
   shape of the derived set response (PP-1002).
@@ -480,20 +483,19 @@ and the author approves. Its views are listed in that task's Requirements.
 - Through PP-1000, this story blocks the closure of PP-868 and PP-22.
 - Transitive, through PP-998: PP-996, whose slug-based link builder forms
   the set and member links this page's navigation uses.
-- On-disk contract: beyond what the derived set response reads, the page
-  itself reads these frontmatter fields from the member listing, written
-  by the research-topic skill and its outputters per the set contract in
-  `skills/research/research-topic/SKILL.md`: `primary`, `question`,
-  `source_profile`, `depth`, `coverage`, `level`, and `follow_ups`. A
-  change to any of them must be matched here.
+- On-disk contract: the page reads no research frontmatter field.
+  Everything it shows beyond each member's title, frontmatter and body
+  comes from the set page document, so the on-disk contract is
+  PP-1002's.
 - Related, still draft: PP-923 may add finding states. This page shows a
-  finding in a state it does not know as readable; rendering new states
-  distinctly is a follow-up to raise when PP-923 settles them, and PP-923
-  does not yet record it.
+  finding in a state it does not know as readable. Rendering new states
+  distinctly would be wording and tone in the topic page (PP-1002), a
+  follow-up to raise when PP-923 settles them; PP-923 does not yet record
+  it.
 - Follow-up, not a blocker: PP-997 (stable focus-area identifiers)
   replaces the question-text join with an explicit identifier. The join
-  lives in the derived set response (PP-1002), so the page changes
-  only if the response does.
+  lives in PP-1002's topic view, so the page, a generic renderer, does
+  not change.
 
 ## Assumptions
 
@@ -508,7 +510,8 @@ and the author approves. Its views are listed in that task's Requirements.
   guess, not a measurement of a real set. It is there to show that the
   number of requests on open does not grow with the set.
 - "Skipped" is a profile the brief's `source_profiles` omits. The planner
-  also skips a profile that is not installed; the page cannot see that.
+  also skips a profile that is not installed; the topic page cannot show
+  that.
 - The manifest is readable as a document as well as driving the set's
   status and default.
 
@@ -527,12 +530,13 @@ layout and wording, are PP-1002.
 
 - `LibraryDocView` resolves a document from the type listing by `type` and
   `fileSlug` (`frontend/src/routes/library/LibraryDocView.tsx:62-85`); the
-  set page replaces it for topic research.
+  set page replaces it for every set-page type, topic research first.
 - The external-edit toast fires when a change event's path equals the active
   document's path (`frontend/src/api/use-external-edit-toast.ts:32-55`),
   which depends on `useActiveDocRelPath` resolving a member route.
-- The status chip ramp for the five statuses already exists
-  (`frontend/src/api/status-variant.ts:54-99`).
+- The `lifecycle-*` chip ramp exists
+  (`frontend/src/components/Chip/Chip.tsx`); the renderer maps the tones
+  `stage-1` to `stage-5` onto it, never a status name.
 - No outline, tree, or table-of-contents component exists; `Sidebar`,
   `RelatedArtifacts`, and `LifecycleClusterView` are the nearest.
 - Visual-regression specs live in `frontend/tests/visual-regression/`, and
@@ -627,7 +631,7 @@ layout and wording, are PP-1002.
 ## References
 
 - Parent: PP-868, under the epic PP-22 (the topic-research skillset)
-- Blocked by: PP-994, PP-998, PP-999, PP-1002 (derived set response)
+- Blocked by: PP-994, PP-998, PP-999, PP-1002 (the topic page)
 - Transitive prerequisite: PP-996 (set links built from the slug)
 - Follow-up: PP-997 (stable focus-area identifiers)
 - Blocks: PP-1000 (Sources rendering)
