@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1001", "work-item:PP-1000", "work-item:PP-994"]
 tags: ["research", "visualiser", "research-crate", "topic-research"]
 revision: "42d0013cb34816222f18c5fbf4dbdf55ed92fd72"
 repository: "accelerator"
-last_updated: "2026-12-13T11:00:00+00:00"
+last_updated: "2026-12-13T21:50:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1112,11 +1112,12 @@ Follow `tasks/README.md` § "Registering a library crate":
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:cli --filter 'package(research-views)'` passes
-- [ ] `mise run test:unit:cli --filter 'package(corpus-adapters) & binary(doc_type_declarations_are_single_source)'` passes
-- [ ] `mise run lint:crate-dependencies:check`, `mise run pup:check`, `mise run test:integration:pup` and `mise run deny:check` pass
-- [ ] `mise run test:unit:tasks` and `mise run public-api:check` pass
-- [ ] `mise run` exits 0
+- [x] `mise run test:unit:cli --filter 'package(research-views)'` passes
+- [x] `mise run test:unit:cli --filter 'package(corpus-adapters) & binary(doc_type_declarations_are_single_source)'` passes
+- [x] `mise run lint:crate-dependencies:check`, `mise run pup:check`, `mise run test:integration:pup` and `mise run deny:check` pass
+- [x] `mise run test:unit:tasks` and `mise run public-api:check` pass
+- [x] `mise run` exits 0
+  - 2026-12-13: exited 0 at the fence commit in 2754 s, slowed by a concurrent full run in another checkout; no coverage clean was needed.
 
 ---
 
