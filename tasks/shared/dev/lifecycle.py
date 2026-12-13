@@ -13,7 +13,7 @@ import json
 import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any, NoReturn, Protocol
+from typing import Any, NamedTuple, NoReturn, Protocol
 
 from tasks.shared.clock import Clock
 from tasks.shared.dev.circus import (
@@ -638,6 +638,11 @@ def _started_result(launched: LaunchedArbiter, deps: DevDeps) -> UpResult:
 # ─── teardown ────────────────────────────────────────────────
 
 
+class WatcherIdentity(NamedTuple):
+    pid: int
+    start_time: float
+
+
 @dataclasses.dataclass
 class TargetSet:
     refused: bool
@@ -645,10 +650,7 @@ class TargetSet:
     descendants: list[
         tuple[int, float]
     ]  # pre-quit snapshot (recycled-PID baseline)
-    # recorded (pid, start_time) for server/frontend — the orphan-reach
-    # baseline, gated against the *recorded* start so a recycled recorded PID
-    # is skipped.
-    watcher_identities: list[tuple[int, float]]
+    watcher_identities: list[WatcherIdentity]
 
 
 def snapshot_targets(state: DevState, deps: DevDeps) -> TargetSet:
@@ -666,12 +668,14 @@ def snapshot_targets(state: DevState, deps: DevDeps) -> TargetSet:
         else:
             arbiter_alive = True
             descendants = deps.killer.children(pid)
-    watcher_identities: list[tuple[int, float]] = []
+    watcher_identities: list[WatcherIdentity] = []
     if state.server_pid is not None and state.server_start_time is not None:
-        watcher_identities.append((state.server_pid, state.server_start_time))
+        watcher_identities.append(
+            WatcherIdentity(state.server_pid, state.server_start_time)
+        )
     if state.frontend_pid is not None and state.frontend_start_time is not None:
         watcher_identities.append(
-            (state.frontend_pid, state.frontend_start_time)
+            WatcherIdentity(state.frontend_pid, state.frontend_start_time)
         )
     return TargetSet(refused, arbiter_alive, descendants, watcher_identities)
 
