@@ -5,7 +5,7 @@ title: "A Set's Owning Context Presents It as a Set Page Document"
 date: "2026-12-13T09:02:11+00:00"
 author: "Toby Clemson"
 producer: "create-adr"
-status: "proposed"
+status: "accepted"
 parent: "work-item:PP-1002"
 relates_to: ["adr:ADR-0069", "adr:ADR-0077", "adr:ADR-0078", "adr:ADR-0080", "adr:ADR-0082"]
 tags: ["visualiser", "server", "frontend", "set-model", "corpus", "architecture"]
@@ -17,7 +17,7 @@ schema_version: 1
 # ADR-0081: A Set's Owning Context Presents It as a Set Page Document
 
 **Date**: 2026-12-13
-**Status**: Proposed
+**Status**: Accepted
 **Author**: Toby Clemson
 
 ## Context
