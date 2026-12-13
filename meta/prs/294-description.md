@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-953", "work-item:PP-962", "work-item:PP-1011"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/294"
 pr_number: 294
 tags: ["build-system", "dev-task", "teardown", "processes", "reap-session"]
-revision: "1bb9a0795a9baea9cb41799423fb714c54b49ef7"
+revision: "2ebae4f5f13db65f940da56f9a6d031c9855cbde"
 repository: "accelerator"
-last_updated: "2026-12-13T12:19:52+00:00"
+last_updated: "2026-12-13T17:50:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -25,15 +25,15 @@ schema_version: 1
 
 `dev:stop` finds a watcher's children by listing the children of a
 recorded PID. Once a watcher is dead its children are reparented to init,
-so they survive the stop. This PR will switch the stop path to reaping
+so they survive the stop. This PR switches the stop path to reaping
 each watcher's process group with the existing `reap_session` helper.
 
-**This draft holds Phases 1 to 3 of the plan.** Phase 1 makes
-`reap_session` safe to use where a stop must be clean. Phase 2 lets the
-dev integration suite see the group signals the stop sends. Phase 3 reaps
-each watcher's process group in `teardown`, which fixes the stop after a
-watcher is killed out of band. Phase 4 (the lost-`dev.json` path) will
-follow on this branch.
+**It holds all four phases of the plan.** Phase 1 makes `reap_session`
+safe to use where a stop must be clean. Phase 2 lets the dev integration
+suite see the group signals the stop sends. Phase 3 reaps each watcher's
+process group in `teardown`, which fixes the stop after a watcher is
+killed out of band. Phase 4 reads the watcher PIDs from the arbiter when
+`dev.json` is lost, which fixes the stop on that path too.
 
 ## Changes
 
@@ -122,6 +122,32 @@ follow on this branch.
 - **PP-942's dev unit-test criterion** now names
   `tests/unit/tasks/shared/dev/test_lifecycle.py`.
 
+### Phase 4: reap watcher groups when `dev.json` is lost
+
+- **The lost-state stop identifies the watchers before `quit`**
+  (`tasks/shared/dev/lifecycle.py`). `_stop_without_state` asks the
+  reachable arbiter for each watcher's PID and start time, and writes
+  them into the synthetic state, before `teardown` sends `quit`. From
+  there `reap_watcher_groups` reaps the groups as on the recorded path.
+  A watcher the arbiter cannot name is logged.
+- **One lookup for both paths.** `_running_watcher` and `_note_watcher`
+  are extracted from `_record_watcher_pid`, which the bring-up still
+  uses. Watcher names are typed as `WatcherName`, a `Literal`, and the
+  match that records an identity ends in `assert_never`, so pyrefly
+  rejects an unknown name.
+- **The dev suite exercises the bug.**
+  `test_discovery_survives_lost_state_file` drops its childless-watcher
+  workaround, so both watchers spawn children again.
+- **Test doubles.** `FakeProcs.orphan_children_of` reparents a process's
+  children to init, and `FakeWorld(quit_orphans_children=True)` uses it
+  to model circus losing its race on `quit`. `FakeLauncher` gives the two
+  watchers distinct start times, so the bring-up test pins which watcher
+  each one belongs to.
+- **Linked work items.** PP-123's `dev:stop` criterion is ticked as
+  delivered by PP-942, and its cross-platform criterion notes that PP-942
+  delivers its orphan clause. PP-962 no longer lists PP-942 as a draft
+  blocker.
+
 ### Unrelated planning housekeeping in this branch
 
 The five oldest commits are planning housekeeping for other work items.
@@ -141,10 +167,10 @@ were kept rather than rewritten.
 
 - Work item: `meta/work/PP-942-dev-stack-teardown-orphans-watcher-children.md`
 - Plan: `meta/plans/2026-12-12-PP-942-dev-stack-teardown-orphans-watcher-children.md`.
-  Its Decision Log (D1–D17) records the choices these phases enforce.
+  Its Decision Log (D1–D19) records the choices these phases enforce.
 - Research: `meta/research/codebase/2026-12-12-PP-942-dev-stack-teardown-orphans-watcher-children.md`
 
-### Deviations from the work item (so far)
+### Deviations from the work item
 
 1. **Requirement 4 is implemented as "wait for the group, then SIGKILL
    only a live group".** `escalate` waits only for the leader and its
@@ -176,6 +202,9 @@ were kept rather than rewritten.
    Requirement 1 says to reap the group. A group with any live member
    that lacks the stack marker is instead logged, left running and
    reported, because its ID may since have been reused.
+7. **PP-962 is corrected in two places, not one.** The plan named only
+   its Dependencies line, but its context also counted PP-942 among the
+   children of 0361 still in draft.
 
 ## Testing
 
@@ -219,12 +248,27 @@ were kept rather than rewritten.
   `mise run build-system:check` pass.
 - [x] CI unit and integration legs pass on ubuntu and macOS (Phase 3),
   along with every other job in the run.
+- [x] Phase 4, red before green:
+  - `test_discovery_survives_lost_state_file`, with child-spawning
+    watchers, failed on 5 consecutive runs with `survived the stop`,
+    naming `server-child` and `frontend-child`;
+  - the two lost-state `TestTeardown` tests failed before the change;
+  - the extended bring-up happy path passed on both sides of the
+    refactor.
+- [x] Phase 4, green: the whole dev lane (25 tests) passed 5 runs in a
+  row; `mise run test:unit:tasks` (6204 tests) and
+  `mise run build-system:check` pass; `mise run` exits 0 end to end.
+- [x] Phase 4, by hand on macOS: with `dev.json` deleted from a real
+  `mise run dev` stack, `dev:stop` left both watcher groups empty
+  (`pgrep -g` printed nothing for either).
+- [ ] CI unit and integration legs pass on ubuntu and macOS (Phase 4).
 
 ## Notes for Reviewers
 
-- `dev:stop` changes behaviour from Phase 3: it reaps each recorded
-  watcher's process group. With `dev.json` lost it still cannot, because
-  nothing records the watcher PIDs; Phase 4 reads them from the arbiter.
+- `dev:stop` reaps each watcher's process group. With `dev.json` lost it
+  reads the watcher PIDs from the arbiter before `quit`. With `dev.json`
+  lost and the arbiter unreachable, nothing records them, so their groups
+  cannot be found.
 - A stack started before Phase 3 carries no stack marker. If one of its
   watchers is killed out of band, the stop logs the orphaned group and
   leaves it running, and `dev`, `dev:stop` and `dev:restart` name it.

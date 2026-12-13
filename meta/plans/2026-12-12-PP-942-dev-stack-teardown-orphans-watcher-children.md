@@ -1959,7 +1959,7 @@ that says it is done. Update `last_updated`.
 - [x] Green: 5 consecutive passing runs of the whole dev lane: `mise run test:integration:dev`
 - [x] Every edited work item's frontmatter is valid: `accelerator corpus frontmatter validate --file <path>` for PP-123, PP-942 and PP-962
 - [ ] The pushed branch's unit and integration legs pass on both the ubuntu and the macOS CI runners
-- [ ] Done: `mise run` exits 0 end to end
+- [x] Done: `mise run` exits 0 end to end
 
 #### Manual Verification:
 
