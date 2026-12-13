@@ -51,9 +51,7 @@ def render_circus_ini(spec: ArbiterSpec) -> str:
     the Model-1 server discovers ``.accelerator/`` and reads config directly;
     ``copy_env`` propagates ``ACCELERATOR_PLUGIN_ROOT`` (and the resolved PATH
     so npm finds node) from the arbiter env. ``--owner-pid 0`` disables
-    owner-based auto-shutdown for the dev path. Both watchers also carry the
-    dev stack marker, which everything they start inherits, so a stop can
-    prove that a group outliving its watcher belongs to this stack.
+    owner-based auto-shutdown for the dev path.
 
     Logging note (forced by the server binary): the Rust server initialises
     ``tracing`` to its composed log path (``<project>/.accelerator/tmp/
