@@ -2407,3 +2407,18 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/test_dev.py::TestUpAdapter::test_groups_left_running_are_reported`
   - `tests/unit/tasks/test_dev.py::TestStopAdapter::test_groups_left_running_are_reported`
   - `tests/unit/tasks/test_dev.py::TestRestartAdapter::test_groups_left_running_are_reported_when_the_start_fails`
+
+### D18: Watcher names are a closed type, checked exhaustively
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep watcher names as plain strings, with an `else`
+  branch that treats any name other than `server` as the frontend
+- **Why**: the bring-up record and the lost-state stop now share one lookup
+  and one place that writes a watcher's identity into the state. A
+  `Literal` name with `assert_never` lets pyrefly reject an unknown name,
+  where the old `else` would have recorded it as the frontend.
+- **Cost**: adding a watcher means extending the type and the match.
+- **Enforced at**: `tasks/shared/dev/lifecycle.py` —
+  `WatcherName = Literal["server", "frontend"]`
+- **Pinned by**: `tests/unit/tasks/shared/dev/test_lifecycle.py::TestBringUp::test_happy_path_starts_records_pids_and_returns_started`

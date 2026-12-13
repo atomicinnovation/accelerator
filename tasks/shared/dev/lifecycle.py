@@ -13,7 +13,7 @@ import json
 import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any, NamedTuple, NoReturn, Protocol
+from typing import Any, Literal, NamedTuple, NoReturn, Protocol, assert_never
 
 from tasks.shared.clock import Clock
 from tasks.shared.dev.circus import (
@@ -96,6 +96,14 @@ class DevDeps:
         5.0  # covers circus's own 2 s graceful_timeout + reaping
     )
     grace_kill: float = 2.0  # our SIGTERM grace before SIGKILL
+
+
+WatcherName = Literal["server", "frontend"]
+
+
+class WatcherIdentity(NamedTuple):
+    pid: int
+    start_time: float
 
 
 class OrphanedGroup(NamedTuple):
@@ -606,7 +614,7 @@ def _abort_frontend(
 
 
 def _record_watcher_pid(
-    launched: LaunchedArbiter, deps: DevDeps, name: str
+    launched: LaunchedArbiter, deps: DevDeps, name: WatcherName
 ) -> None:
     """Record a watcher PID + start-time into dev-state once it is active.
 
@@ -614,7 +622,17 @@ def _record_watcher_pid(
     is live but unrecorded — teardown can then reach reparented orphans by
     identity even if the arbiter dies.
     """
-    sup = deps.client_factory(launched.endpoint, timeout=deps.probe_timeout)
+    identity = _running_watcher(launched.endpoint, deps, name)
+    if identity is None:
+        return
+    _note_watcher(launched.state, name, identity)
+    write_dev_state(deps.state_path, launched.state)
+
+
+def _running_watcher(
+    endpoint: str, deps: DevDeps, name: WatcherName
+) -> WatcherIdentity | None:
+    sup = deps.client_factory(endpoint, timeout=deps.probe_timeout)
     try:
         pids: list[int] = sup.pids(name)
     except SupervisorUnreachableError:
@@ -622,18 +640,21 @@ def _record_watcher_pid(
     finally:
         _maybe_close(sup)
     if not pids:
-        return
-    pid = pids[0]
-    start = deps.killer.create_time(pid)
-    if start is None:
-        return
-    if name == "server":
-        launched.state.server_pid = pid
-        launched.state.server_start_time = start
-    else:
-        launched.state.frontend_pid = pid
-        launched.state.frontend_start_time = start
-    write_dev_state(deps.state_path, launched.state)
+        return None
+    start = deps.killer.create_time(pids[0])
+    return None if start is None else WatcherIdentity(pids[0], start)
+
+
+def _note_watcher(
+    state: DevState, name: WatcherName, identity: WatcherIdentity
+) -> None:
+    match name:
+        case "server":
+            state.server_pid, state.server_start_time = identity
+        case "frontend":
+            state.frontend_pid, state.frontend_start_time = identity
+        case _:
+            assert_never(name)
 
 
 def _reused_result(state: DevState, deps: DevDeps) -> UpResult:
@@ -659,11 +680,6 @@ def _started_result(launched: LaunchedArbiter, deps: DevDeps) -> UpResult:
 
 
 # ─── teardown ────────────────────────────────────────────────
-
-
-class WatcherIdentity(NamedTuple):
-    pid: int
-    start_time: float
 
 
 @dataclasses.dataclass
