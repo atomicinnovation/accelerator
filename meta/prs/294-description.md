@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-953", "work-item:PP-962", "work-item:PP-1011"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/294"
 pr_number: 294
 tags: ["build-system", "dev-task", "teardown", "processes", "reap-session"]
-revision: "2ebae4f5f13db65f940da56f9a6d031c9855cbde"
+revision: "3503253bbee8455a0a04c0466c6fb1844ab9facb"
 repository: "accelerator"
-last_updated: "2026-12-13T17:50:00+00:00"
+last_updated: "2026-12-13T18:21:58+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -33,7 +33,9 @@ safe to use where a stop must be clean. Phase 2 lets the dev integration
 suite see the group signals the stop sends. Phase 3 reaps each watcher's
 process group in `teardown`, which fixes the stop after a watcher is
 killed out of band. Phase 4 reads the watcher PIDs from the arbiter when
-`dev.json` is lost, which fixes the stop on that path too.
+`dev.json` is lost, which fixes the stop on that path too. The plan has
+been validated, and three small follow-ups from that validation are
+included.
 
 ## Changes
 
@@ -148,6 +150,22 @@ killed out of band. Phase 4 reads the watcher PIDs from the arbiter when
   delivers its orphan clause. PP-962 no longer lists PP-942 as a draft
   blocker.
 
+### After validation
+
+- **D15 is pinned by behaviour**
+  (`tests/unit/tasks/shared/dev/test_lifecycle.py`). The restart test
+  mocked `bring_up` and only checked it was asked to keep the log.
+  `test_a_launch_starts_a_fresh_diagnostic_log` and
+  `test_a_launch_asked_to_keep_the_log_keeps_it` now check the log
+  itself.
+- **A docstring that restated `reap_watcher_groups`' signature is
+  removed.**
+- **The dev suite's dead spawn-child switches are removed**
+  (`tests/integration/dev/dev_integration_driver.py`). No test turned off
+  `server_spawn_child` or `fe_spawn_child` after Phase 4, so the driver
+  always passes `--spawn-child` and expects all four roles.
+- **The validation report** is added and the plan is marked `done`.
+
 ### Unrelated planning housekeeping in this branch
 
 The five oldest commits are planning housekeeping for other work items.
@@ -169,6 +187,8 @@ were kept rather than rewritten.
 - Plan: `meta/plans/2026-12-12-PP-942-dev-stack-teardown-orphans-watcher-children.md`.
   Its Decision Log (D1–D19) records the choices these phases enforce.
 - Research: `meta/research/codebase/2026-12-12-PP-942-dev-stack-teardown-orphans-watcher-children.md`
+- Validation: `meta/validations/2026-12-12-PP-942-dev-stack-teardown-orphans-watcher-children-validation.md`
+  (result: pass)
 
 ### Deviations from the work item
 
@@ -246,6 +266,10 @@ were kept rather than rewritten.
 - [x] Phase 3, green: the whole dev lane (25 tests) passed 5 runs in a
   row; `mise run test:unit:tasks` (6202 tests), `mise run check` and
   `mise run build-system:check` pass.
+- [x] Phase 3, by hand on macOS: in a real `mise run dev` stack, a
+  SIGKILL to the frontend's npm process alone left vite and esbuild
+  running in its group. `dev:stop` logged the reap of that group and
+  its two members, and `pgrep -g` printed nothing afterwards.
 - [x] CI unit and integration legs pass on ubuntu and macOS (Phase 3),
   along with every other job in the run.
 - [x] Phase 4, red before green:
@@ -263,6 +287,13 @@ were kept rather than rewritten.
   (`pgrep -g` printed nothing for either).
 - [x] CI unit and integration legs pass on ubuntu and macOS (Phase 4),
   along with every other job in the run.
+- [x] After validation: each of three mutants of `if fresh_log:`
+  (inverted, always true, always false) fails at least one of the new
+  D15 tests. `mise run check` passes, and so do
+  `mise run test:unit:tasks` (6206 tests) and
+  `mise run test:integration:dev` (25 tests).
+- [ ] CI unit and integration legs pass on ubuntu and macOS (after
+  validation).
 
 ## Notes for Reviewers
 
@@ -281,3 +312,23 @@ were kept rather than rewritten.
   caller that passes a dead leader must already know the live group is
   its own. A group ID alone cannot prove that, because the group may have
   emptied and the ID been reused.
+- Validation found these left open. None lets the stop signal a group it
+  has not proven is this stack's:
+  - **The left-running report can give the wrong reason.** It says a
+    group "holds processes from outside this dev stack" even when a
+    member is the stack's own but its environment cannot be read. On
+    macOS npm rewrites its process title, and `environ()` then shows no
+    marker. Such a group is left running and reported, so a real stack
+    can keep orphans a stop could otherwise have reaped.
+  - **`do_restart` clears `dev.log` without holding the workspace
+    lock.** A restart that races a `dev` mid-launch can wipe that
+    launch's log lines.
+  - **A fork during `group_alive`'s scan can be missed.** A member that
+    forks after the process-table snapshot and then exits leaves a child
+    that gets neither the SIGTERM nor the closing SIGKILL. The old
+    unconditional group SIGKILL would have caught it. This needs a fork
+    inside the grace period.
+  - **`test_sigterm_ignoring_frontend_is_sigkilled` flaked once** under a
+    full parallel `mise run`. Circus took about 6 s to stop the server,
+    so the arbiter outlived the stop's wait, and the SIGTERM fallback
+    that predates this PR signalled it.
