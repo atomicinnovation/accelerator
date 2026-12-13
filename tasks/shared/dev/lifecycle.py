@@ -151,6 +151,11 @@ class UpResult:
     artifact: str | None = None
     left_running: tuple[OrphanedGroup, ...] = ()
 
+    def preceded_by(self, stop: StopResult) -> UpResult:
+        return dataclasses.replace(
+            self, left_running=(*stop.left_running, *self.left_running)
+        )
+
 
 @dataclasses.dataclass
 class StopResult:
@@ -326,7 +331,7 @@ def _bring_up_locked(deps: DevDeps, *, fresh_log: bool) -> UpResult:
     stale_teardown = outcome.stop_result
     if stale_teardown is None:
         return result
-    return dataclasses.replace(result, left_running=stale_teardown.left_running)
+    return result.preceded_by(stale_teardown)
 
 
 def _launch_after_teardown(outcome: ReuseOutcome, deps: DevDeps) -> UpResult:
@@ -473,7 +478,7 @@ def _readiness_gate(launched: LaunchedArbiter, deps: DevDeps) -> None:
         sleep=deps.clock.sleep,
         now=deps.clock.now,
     ):
-        teardown(launched.state, deps, lock_held=True)
+        stop = teardown(launched.state, deps, lock_held=True)
         log_diagnostic(
             deps, "server-info.json did not appear before the readiness timeout"
         )
@@ -485,6 +490,7 @@ def _readiness_gate(launched: LaunchedArbiter, deps: DevDeps) -> None:
                     f"see {deps.dev_dir}/server.log"
                 ),
                 artifact=f"{deps.dev_dir}/server.log",
+                left_running=stop.left_running,
             )
         )
     _record_watcher_pid(launched, deps, "server")
@@ -496,7 +502,7 @@ def start_frontend(launched: LaunchedArbiter, deps: DevDeps) -> None:
         try:
             _request_frontend_start(sup, deps)
         except SupervisorUnreachableError as exc:
-            teardown(launched.state, deps, lock_held=True)
+            stop = teardown(launched.state, deps, lock_held=True)
             raise _UpAbortError(
                 UpResult(
                     "failed",
@@ -505,6 +511,7 @@ def start_frontend(launched: LaunchedArbiter, deps: DevDeps) -> None:
                         f"{deps.dev_dir}/frontend.log"
                     ),
                     artifact=f"{deps.dev_dir}/frontend.log",
+                    left_running=stop.left_running,
                 )
             ) from exc
         # send "start" only confirms acceptance; with respawn=false a frontend
@@ -633,7 +640,7 @@ def _abort_frontend(
     # status it would report afterwards is "stopped" regardless of why we got
     # here, which is exactly the distinction the message needs to preserve.
     evidence = _frontend_evidence(deps, sup)
-    teardown(launched.state, deps, lock_held=True)
+    stop = teardown(launched.state, deps, lock_held=True)
     log_diagnostic(deps, f"frontend watcher {reason} ({evidence})")
     raise _UpAbortError(
         UpResult(
@@ -643,6 +650,7 @@ def _abort_frontend(
                 f"{deps.dev_dir}/frontend.log"
             ),
             artifact=f"{deps.dev_dir}/frontend.log",
+            left_running=stop.left_running,
         )
     )
 
@@ -1116,7 +1124,7 @@ def do_restart(deps: DevDeps) -> UpResult:
     result = do_stop(deps)
     if result.kind == "clean":
         started = bring_up(deps, fresh_log=False)
-        return dataclasses.replace(started, left_running=result.left_running)
+        return started.preceded_by(result)
     return UpResult(
         "failed",
         message=(

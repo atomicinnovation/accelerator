@@ -319,6 +319,81 @@ class TestBringUp:
         assert result.kind == "started"
         assert result.left_running == left
 
+    @pytest.mark.parametrize(
+        "failure",
+        [
+            {"launcher": {"write_info": False}},
+            {"world": {"refuse_starts": 10_000}},
+            {"world": {"activate_on_start": False}},
+        ],
+        ids=["not-ready", "start-refused", "never-active"],
+    )
+    def test_groups_a_failed_launchs_teardown_left_running_are_reported(
+        self, tmp_path, mocker, failure
+    ):
+        procs = FakeProcs()
+        world = FakeWorld(
+            procs,
+            statuses={"server": "active", "frontend": "stopped"},
+            pids={"server": [9001], "frontend": [9002]},
+            **failure.get("world", {}),
+        )
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        launcher = FakeLauncher(
+            procs,
+            pidfile=deps.pidfile,
+            server_info_path=deps.server_info_path,
+            state_path=deps.state_path,
+            **failure.get("launcher", {}),
+        )
+        deps = dataclasses_replace(deps, launcher=launcher)
+        left = (OrphanedGroup(9001, (), (9005,), ()),)
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.teardown",
+            return_value=StopResult("clean", left_running=left),
+        )
+
+        result = bring_up(deps)
+
+        assert result.kind == "failed"
+        assert result.left_running == left
+
+    def test_groups_left_running_by_the_stale_teardown_and_the_launch_add_up(
+        self, tmp_path, mocker
+    ):
+        procs = FakeProcs()
+        world = FakeWorld(
+            procs,
+            statuses={"server": "active", "frontend": "stopped"},
+            pids={"server": [9001], "frontend": [9002]},
+            activate_on_start=False,
+        )
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        launcher = FakeLauncher(
+            procs,
+            pidfile=deps.pidfile,
+            server_info_path=deps.server_info_path,
+            state_path=deps.state_path,
+        )
+        deps = dataclasses_replace(deps, launcher=launcher)
+        stale = OrphanedGroup(8002, (), (8004,), ())
+        launch = OrphanedGroup(9001, (), (9005,), ())
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.reuse_or_teardown",
+            return_value=ReuseOutcome(
+                "proceed",
+                stop_result=StopResult("clean", left_running=(stale,)),
+            ),
+        )
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.teardown",
+            return_value=StopResult("clean", left_running=(launch,)),
+        )
+
+        result = bring_up(deps)
+
+        assert result.left_running == (stale, launch)
+
     def test_a_launch_starts_a_fresh_diagnostic_log(self, tmp_path):
         deps = _launchable_deps(tmp_path)
         deps.diagnostic_log.write_text("from an earlier run\n")
@@ -1198,6 +1273,24 @@ class TestDoRestart:
             return_value=UpResult("started"),
         )
         assert do_restart(deps).left_running == left
+
+    def test_groups_the_stop_and_the_start_left_running_add_up(
+        self, tmp_path, mocker
+    ):
+        procs = FakeProcs()
+        deps = _orch_deps(tmp_path, procs=procs, world=FakeWorld(procs))
+        stopped = OrphanedGroup(8002, (), (8004,), ())
+        started = OrphanedGroup(9001, (), (9005,), ())
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.do_stop",
+            return_value=StopResult("clean", left_running=(stopped,)),
+        )
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.bring_up",
+            return_value=UpResult("failed", left_running=(started,)),
+        )
+
+        assert do_restart(deps).left_running == (stopped, started)
 
     def test_survivor_aborts_without_relaunch(self, tmp_path, mocker):
         procs = FakeProcs()
