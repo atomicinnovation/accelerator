@@ -113,8 +113,7 @@ def _server_argv(workspace: Path, opts: dict) -> list[str]:
         argv.append("--write-info")
     if opts.get("server_ignore_sigterm"):
         argv.append("--ignore-sigterm")
-    if opts.get("server_spawn_child", True):
-        argv.append("--spawn-child")
+    argv.append("--spawn-child")
     return argv
 
 
@@ -128,8 +127,7 @@ def _frontend_argv(workspace: Path, opts: dict) -> list[str]:
     ]
     if opts.get("fe_ignore_sigterm"):
         argv.append("--ignore-sigterm")
-    if opts.get("fe_spawn_child", True):
-        argv.append("--spawn-child")
+    argv.append("--spawn-child")
     if opts.get("fe_child_ignore_sigterm"):
         argv.append("--child-ignore-sigterm")
     return argv
@@ -154,16 +152,12 @@ def _write_fakes(workspace: Path, opts: dict) -> tuple[Path, Path]:
     )
 
 
-def expected_roles(opts: dict) -> set[str]:
-    roles = {"server", "frontend"}
-    if opts.get("server_spawn_child", True):
-        roles.add("server-child")
-    if opts.get("fe_spawn_child", True):
-        roles.add("frontend-child")
-    return roles
+EXPECTED_ROLES = frozenset(
+    {"server", "server-child", "frontend", "frontend-child"}
+)
 
 
-def unrecorded_roles(workspace: Path, opts: dict) -> set[str]:
+def unrecorded_roles(workspace: Path) -> set[str]:
     """Wait for a running recorded fake in every role; return those missing.
 
     Circus reports a watcher active before its fake has installed its SIGTERM
@@ -174,7 +168,7 @@ def unrecorded_roles(workspace: Path, opts: dict) -> set[str]:
         running = {
             fake.role for fake in recorded_fakes(workspace) if fake.is_running()
         }
-        missing = expected_roles(opts) - running
+        missing = EXPECTED_ROLES - running
         if not missing or time.monotonic() >= deadline:
             return missing
         time.sleep(0.05)
@@ -327,10 +321,10 @@ def _build_deps(workspace: Path, opts: dict) -> DevDeps:
     )
 
 
-def _report_up(result: UpResult, workspace: Path, opts: dict) -> int:
+def _report_up(result: UpResult, workspace: Path) -> int:
     kind, message = result.kind, result.message
     if kind in ("started", "reused"):
-        missing = unrecorded_roles(workspace, opts)
+        missing = unrecorded_roles(workspace)
         if missing:
             kind = "failed"
             message = f"no running recorded fake for: {sorted(missing)}"
@@ -353,7 +347,7 @@ def main() -> int:
 
     if args.action in ("up", "restart"):
         bring = bring_up if args.action == "up" else do_restart
-        return _report_up(bring(deps), workspace, opts)
+        return _report_up(bring(deps), workspace)
     if args.action == "stop":
         result = do_stop(deps)
         print(json.dumps({"kind": result.kind, "pid": result.pid}))
