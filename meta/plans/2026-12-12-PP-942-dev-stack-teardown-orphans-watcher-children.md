@@ -2365,7 +2365,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   turns off.
 - **Enforced at**:
   - `tasks/shared/dev/lifecycle.py` —
-    `return bring_up(deps, fresh_log=False)`
+    `started = bring_up(deps, fresh_log=False)`
   - `tasks/shared/dev/lifecycle.py` — `if fresh_log:`
 - **Pinned by**: `tests/unit/tasks/shared/dev/test_lifecycle.py::TestDoRestart::test_the_stops_diagnostics_survive_the_restart`
 
