@@ -13,7 +13,7 @@ relates_to: ["plan:2026-11-15-PP-956-parallelise-the-serial-test-suites", "plan:
 tags: ["build-system", "dev-task", "circus", "teardown", "processes", "reap-session"]
 revision: "6ab3cb0bd5f5190f42e5e34cd051ef75f06d9cd6"
 repository: "accelerator"
-last_updated: "2026-12-12T22:00:25+00:00"
+last_updated: "2026-12-13T19:55:15+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -2165,8 +2165,13 @@ append-only; a changed decision is a new entry that supersedes the old.
   stop budgets hold.
 - **Cost**: when `escalate` uses its whole grace, the closing step makes
   only one final liveness check.
-- **Enforced at**: `tasks/shared/processes.py` —
-  `pgid: int, procs: ProcessGroupOps, clock: Clock, *, deadline: float`
+- **Enforced at**:
+  - `tasks/shared/processes.py` — `deadline = clock.now() + grace`, the
+    line before `procs.signal_group(leader, signal.SIGTERM)` in
+    `reap_session` (the same text recurs in `escalate` and
+    `_reap_leaderless_group`)
+  - `tasks/shared/processes.py` —
+    `pgid: int, procs: ProcessGroupOps, clock: Clock, *, deadline: float`
 - **Pinned by**: `tests/unit/tasks/shared/test_processes.py::TestReapSession::test_the_closing_kill_shares_the_grace_of_the_first_sigterm`
 
 ### D5: `reap_session` never signals a reserved PID or the caller's own leaderless group
@@ -2388,7 +2393,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D16: Groups a stop left running travel on the result of every command that stops the stack
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D23
 - **Alternatives**: record them only in `dev.log`
 - **Why**: a group left running is a process the user must stop by hand,
   so the command that left it must be able to say so. `dev` tears a stale
@@ -2435,8 +2440,10 @@ append-only; a changed decision is a new entry that supersedes the old.
   `Literal` name with `assert_never` lets pyrefly reject an unknown name,
   where the old `else` would have recorded it as the frontend.
 - **Cost**: adding a watcher means extending the type and the match.
-- **Enforced at**: `tasks/shared/dev/lifecycle.py` —
-  `WatcherName = Literal["server", "frontend"]`
+- **Enforced at**:
+  - `tasks/shared/dev/lifecycle.py` —
+    `WatcherName = Literal["server", "frontend"]`
+  - `tasks/shared/dev/lifecycle.py` — `assert_never(name)`
 - **Pinned by**: `tests/unit/tasks/shared/dev/test_lifecycle.py::TestBringUp::test_happy_path_starts_records_pids_and_returns_started`
 
 ### D19: With `dev.json` lost, the stop reads each watcher's identity from the arbiter before `quit`
@@ -2460,3 +2467,160 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_lost_state_reaps_the_groups_of_watchers_the_arbiter_names`
   - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_lost_state_reaps_only_the_watchers_the_arbiter_names`
   - `tests/integration/dev/test_dev_integration.py::test_discovery_survives_lost_state_file`
+
+### D20: A member whose environment cannot be read is unreadable, not a stranger
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - keep filing every live member without the marker as a stranger
+  - count an unreadable member as ours
+- **Why**: a member proves it is ours only by showing the marker, so an
+  unreadable member must still keep its group from being reaped. But
+  calling it a process from outside this dev stack states a reason the
+  stop does not know. On macOS it is usually the stack's own npm, whose
+  environment cannot be read once it rewrites its process title. The
+  survey sorts each member as ours, foreign, unreadable or gone, and
+  `OrphanedGroup` carries the unreadable members beside the strangers,
+  so the log and the printed report each give the reason that applies.
+- **Cost**: `OrphanedGroup` gains a field. A group holding an unreadable
+  member is still left running and must be stopped by hand.
+- **Enforced at**:
+  - `tasks/shared/dev/lifecycle.py` — `return MemberOwnership.UNREADABLE`
+  - `tasks/shared/dev/lifecycle.py` — `if group.holds_unproven_members:`
+  - `tasks/dev.py` — `watcher but {group.why_left_running()}`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_a_member_whose_environment_cannot_be_read_is_unreadable`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_a_group_of_only_unreadable_members_is_left_running`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_an_orphaned_group_holding_a_stranger_is_left_running_and_named`
+  - `tests/unit/tasks/test_dev.py::TestStopAdapter::test_an_unreadable_member_is_reported_as_unreadable`
+  - `tests/unit/tasks/test_dev.py::TestStopAdapter::test_a_stranger_is_reported_as_from_outside_the_stack`
+
+### D21: An empty environment counts as unreadable
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: count an empty environment as proof the member is
+  foreign, since it carries no marker
+- **Why**: everything the stack starts inherits the marker along with
+  the rest of its environment, so a member of ours never really has an
+  empty one. psutil reads an empty environment on macOS for a process
+  that rewrote its title, and on Linux for a zombie. The stop cannot
+  tell either from a process started with no environment, so an empty
+  read shows nothing about ownership. A member whose environment reads
+  empty and that has exited is gone, as before.
+- **Cost**: a process genuinely started with an empty environment is
+  reported as unreadable, not foreign. Either way its group is left
+  running.
+- **Enforced at**: `tasks/shared/dev/lifecycle.py` — `if not environment:`
+- **Pinned by**: `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_a_member_whose_environment_cannot_be_read_is_unreadable[empty]`
+
+### D22: `dev:restart` clears `dev.log` only while it holds the workspace lock
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - clear the log without the lock, as D15 first did
+  - hold the lock across the whole stop and start
+  - wait for the lock before clearing
+- **Why**: a `dev` mid-launch holds the lock while it writes to
+  `dev.log`, so a clear made without the lock can wipe that launch's
+  lines. The restart takes the lock without waiting, clears the log only
+  if it got the lock, and releases it before the stop. `bring_up` then
+  takes the lock itself, and is still asked to keep the log, so D15
+  holds. Holding the lock across the stop and start would change how a
+  restart races a `dev`, which this finding did not call for.
+- **Cost**: a restart racing a launch keeps the old log lines. A `dev`
+  that tries the lock in the moment the restart holds it reports that
+  another `dev` is starting.
+- **Enforced at**: `tasks/shared/dev/lifecycle.py` —
+  `with workspace_lock(deps.lock_path) as no_launch_running:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestDoRestart::test_a_restart_racing_a_launch_keeps_the_launchs_log`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestDoRestart::test_a_restart_clears_the_log_and_still_launches`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestDoRestart::test_the_stops_diagnostics_survive_the_restart`
+
+### D23: Every group a command left running reaches its result, once each
+
+- **Decided in**: implementation
+- **Status**: active
+- **Supersedes**: D16
+- **Alternatives**:
+  - carry only the first stop's groups, as D16 did
+  - collect the groups from `dev.log` instead of from each teardown
+- **Why**: a launch that fails tears its own stack down, and that
+  teardown can leave a group running. Its groups were logged but never
+  reached the `UpResult`, and `bring_up` and `do_restart` replaced the
+  result's groups with the earlier stop's. Each teardown inside a launch
+  now puts its groups on the failed result through one helper, and
+  `UpResult.preceded_by` puts a stop's groups ahead of the result's own,
+  so each group appears once, in the order it was left.
+- **Cost**: none beyond one helper and one method.
+- **Enforced at**:
+  - `tasks/shared/dev/lifecycle.py` —
+    `def preceded_by(self, stop: StopResult) -> UpResult:`
+  - `tasks/shared/dev/lifecycle.py` —
+    `return result.preceded_by(stale_teardown)`
+  - `tasks/shared/dev/lifecycle.py` — `return started.preceded_by(result)`
+  - `tasks/shared/dev/lifecycle.py` — `left_running=stop.left_running,`
+  - `tasks/shared/dev/lifecycle.py` —
+    `return ReuseOutcome("proceed", stop_result=result)`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestBringUp::test_groups_a_failed_launchs_teardown_left_running_are_reported`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestBringUp::test_groups_left_running_by_the_stale_teardown_and_the_launch_add_up`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestBringUp::test_groups_a_stale_teardown_left_running_are_reported`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestDoRestart::test_groups_the_stop_and_the_start_left_running_add_up`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestDoRestart::test_groups_the_stop_left_running_are_carried_into_the_result`
+
+### D24: `group_alive` scans a signallable group twice before calling it empty
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - trust `killpg(pgid, 0)` alone on macOS, where it already fails for a
+    group holding only zombies
+  - rescan until `killpg` fails, which never ends on Linux for a group
+    holding only zombies
+  - restore the unconditional closing group SIGKILL
+- **Why**: a member that forks after a scan's PID snapshot and exits
+  before its own group is read leaves its child out of that scan, so the
+  group read as empty and the child, forked after the group SIGTERM, got
+  no SIGKILL either. When `killpg` still reaches the group but the scan
+  finds no live member, a second `killpg` and scan see the child. On
+  macOS a successful `killpg` means a live member exists, so the second
+  scan runs only when it can find one. On Linux it also runs for a
+  zombie-only group, which is rare and cheap. Both scans report only
+  members that are live and in the group, so the change cannot make a
+  dead group read as alive.
+- **Cost**: a member that forks and exits during both scans in a row can
+  still be missed. On Linux a zombie-only group costs a second scan.
+- **Enforced at**: `tasks/shared/processes.py` —
+  `for _ in range(_GROUP_SCANS):`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_processes.py::TestPsutilProcessGroups::test_a_member_forked_after_the_first_scan_began_keeps_it_alive`
+  - `tests/unit/tasks/shared/test_processes.py::TestPsutilProcessGroups::test_a_group_whose_only_member_is_a_zombie_is_not_alive`
+
+### D25: A test of circus's own escalation waits for the arbiter as long as half a driver run
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - raise production's `grace_quit`
+  - widen the test's budget to another guessed figure
+  - stop the test from checking that the stop never signalled the
+    arbiter
+- **Why**: circus counts `graceful_timeout` in event-loop polls, not
+  seconds, and stops its watchers on one thread, so its own SIGTERM to
+  SIGKILL escalation has no wall-clock bound. Production handles an
+  overrun as designed: it signals the arbiter, then reaps the watcher
+  groups. So the defaults stay, and only the test's 8 s was a guess.
+  Pausing the arbiter for 10 s once it logs `Arbiter exiting` reproduces
+  the flake every time with 8 s, and passes with this budget. The stop
+  returns as soon as the arbiter exits, so a quick circus costs nothing;
+  half the driver's timeout leaves the other half for a stop whose
+  fallback does fire to fail as a finding, not as a timeout.
+- **Cost**: a circus that really hangs makes this test take about a
+  minute to fail.
+- **Enforced at**: `tests/integration/dev/test_dev_integration.py` —
+  `CIRCUS_ESCALATION_PATIENCE = DRIVER_TIMEOUT / 2`
+- **Pinned by**: `tests/integration/dev/test_dev_integration.py::test_sigterm_ignoring_frontend_is_sigkilled`
