@@ -7,9 +7,9 @@ author: "Toby Clemson"
 producer: "create-adr"
 status: "proposed"
 parent: "work-item:PP-1002"
-relates_to: ["adr:ADR-0078", "adr:ADR-0081"]
+relates_to: ["adr:ADR-0077", "adr:ADR-0078", "adr:ADR-0081"]
 tags: ["research", "topic-research", "naming", "conduct"]
-last_updated: "2026-12-13T09:02:11+00:00"
+last_updated: "2026-12-13T09:40:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -38,6 +38,11 @@ Today they disagree about names:
   `Outline.md` resolves as `outline.md`.
 - **Findings and reports.** Their entry rules accept `.md` in any case.
 
+ADR-0077 makes the set shape the contract for every reader except the
+owner, and puts a file that fits no slot outside the set. The research
+domain is the owner, so it may judge its own directory by stricter rules,
+but the visualiser only ever sees the shape's members.
+
 A page that judged names one way, while `conduct` and the gate judged them
 another, would show a set differently from how the workflow reads it. A
 finding named `.MD` could be overwritten by a writer that allocates the
@@ -58,7 +63,12 @@ names with a `kind`, so only hand-made or hand-renamed documents differ.
    overwrite risk.
 2. **Each reader keeps its own naming rule.** The page and the workflow
    then disagree about which documents a set holds.
-3. **One exact-name recognition, shared by every reader** (chosen).
+3. **Recognise every name in any letter case.** `Outline.md` would be the
+   outline. On a case-sensitive volume `outline.md` and `Outline.md` can
+   both exist, so which one is read would depend on the platform, and a
+   writer that allocates lower-case names could still write beside, or
+   over, a document it did not recognise.
+4. **One exact-name recognition, shared by every reader** (chosen).
 
 ## Decision
 
@@ -81,8 +91,10 @@ crate that the topic view, `conduct` and the consultation gate share.
   - `misplaced`;
   - `misnamed`;
   - `orphaned`.
-- **The brief and the outline.** A brief or outline that is present but
-  unrecognised reads as absent:
+- **The brief and the outline.** A brief or outline is present when a
+  top-level entry is named as it in any letter case, so `outline.MD` and
+  `Outline.md` are both present as the outline. A present brief or outline
+  that is not recognised reads as absent:
   - `conduct` warns about an unrecognised brief, and researches only
     `web`;
   - `conduct` stops with `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` on an
@@ -110,10 +122,13 @@ crate that the topic view, `conduct` and the consultation gate share.
 
 - It is a breaking change for hand-renamed documents:
   - a `.MD` finding, level note or report now stops `conduct`;
-  - a brief or outline without `kind`, or with a wrong-case extension,
-    now warns, stops or is refused;
-  - an `Outline.md` that macOS read as `outline.md` is now absent, with
-    no warning.
+  - a brief or outline without `kind`, or named in another letter case
+    (such as `outline.MD`, or an `Outline.md` that macOS read as
+    `outline.md`), now warns, stops or is refused, naming the rename.
+- The topic page cannot show a stem in another case. The set shape admits
+  `outline.MD` but not `Outline.md`, so the visualiser never indexes an
+  `Outline.md`, and the topic page shows the outline as absent while
+  `conduct` names it.
 - `research topic counts` no longer counts a `.MD` finding, so a manifest
   count that included it reads as stale.
 
@@ -122,14 +137,18 @@ crate that the topic view, `conduct` and the consultation gate share.
 - The gate's freshness check still reads `manifest.md` and `synthesis.md`
   by path, whatever their `kind`. This is a known divergence, left for a
   follow-up.
-- The skill's own reading of `outline.md` is unchanged. A hand-renamed
-  `Outline.md` resolves for the skill on macOS but is absent to the CLI,
-  so `conduct` plans nothing.
+- The skill's `conduct` precondition still names `outline.md`, which
+  macOS resolves for an `Outline.md`. The CLI then stops `conduct`, naming
+  the rename.
+- A synthesis in another letter case is outside this rule. Neither
+  `conduct` nor the gate recognises the synthesis, and the visualiser
+  cannot see a stem in another case.
 - Skill-written sets are unaffected.
 
 ## References
 
 - `meta/work/PP-1002-derived-set-response-for-topic-research.md`
 - `meta/plans/2026-12-12-PP-1002-topic-view-for-topic-research-sets.md`
+- `meta/decisions/ADR-0077-generic-set-model-for-directory-doc-types.md`
 - `meta/decisions/ADR-0078-doc-types-as-declared-data.md`
 - `meta/decisions/ADR-0081-a-sets-owning-context-presents-it-as-a-set-page-document.md`

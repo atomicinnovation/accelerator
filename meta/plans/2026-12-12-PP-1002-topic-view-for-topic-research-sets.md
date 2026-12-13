@@ -346,10 +346,10 @@ JSON at `/api/research/topics/{setId}` (D1).
 - **No change to `synthesise`'s freshness.** It has no freshness check; it
   re-stamps the counts. The skill tells it to cite only findings with a
   lower-case `.md` extension (Phase 8 §8).
-- **No change to the skill's own reading of `outline.md`.** On macOS, an
-  `Outline.md` is absent to the CLI but resolvable by the skill's literal
-  path, so `conduct` plans nothing. This is an accepted limitation for a
-  hand-renamed outline.
+- **No change to the skill's own reading of `outline.md`.** Its `conduct`
+  precondition names `outline.md`, which macOS resolves for an
+  `Outline.md`. `conduct` then stops with
+  `E_TOPIC_RESEARCH_OUTLINE_NOT_READ`, naming the rename (D9).
 - **No view for design inventories.**
 - **No stable focus-area identifiers** (PP-997), and no new finding states
   (PP-923).
@@ -418,9 +418,13 @@ The rules for the edges, as settled during planning and review:
 7. **The comparison table** is `cli/research/tests/fixtures/question-comparisons.tsv`.
 8. **`set.views` entries** come from the registered presenters.
 9. **The brief and the outline.**
-   - **Presence.** A document is *present* when a top-level member's stem
-     equals its stem and its extension is `.md` in any case. A missing
-     document is never warned about or refused.
+   - **Presence.** A document is *present* when a top-level member's name
+     equals its name in any letter case, so `outline.MD`, `Outline.md` and
+     `OUTLINE.MD` are all present as the outline (D9). A missing document
+     is never warned about or refused. `conduct` and the gate judge the
+     top-level directory entries. The view judges the set's indexed
+     members, and the set shape does not admit a stem in another case, so
+     there an `Outline.md` is absent.
    - **Several present members.** A document is unrecognised only when no
      present member is recognised as it. When several present members are
      unrecognised, the first by path is named. If another present member
@@ -1317,11 +1321,12 @@ Recognition sits beside `layout`, not inside it, so `layout` stays a leaf.
   - `ALL` and `const fn kind(self) -> TopicMemberKind`;
   - `const fn name(self)`, which delegates to `kind().name()`;
   - `is_present_as(self, entry_name: &str) -> bool`. This is rule 9's
-    presence rule, written once: an exact stem, with `.md` in any case.
+    presence rule, written once: the document's name in any letter case.
 
 **Tests first**:
-- `a_round_document_is_named_by_any_extension_case_of_its_stem`:
-  `outline.MD` yes, `Outline.md` no.
+- `a_round_document_is_present_at_its_name_in_any_letter_case`:
+  `outline.MD`, `Outline.md` and `OUTLINE.MD` yes; `outlines.md`,
+  `outline.txt` and `.outline.md` no.
 - `each_round_document_has_its_kind_and_name`
 
 **File**: `cli/research/src/topic/layout/entry.rs`. The module doc gains
@@ -1489,10 +1494,12 @@ several present members are unrecognised, it returns the first by path.
 - `every_built_path_is_recognised_as_the_kind_it_was_built_as`.
   `every_built_path` becomes `every_built_member`, which pairs each path
   with its kind.
-- `every_name_rule_nine_counts_as_present_is_a_member_of_the_shape`. It
-  runs `RoundDocument::is_present_as` and `SET`'s matcher over the same
-  candidate names (`outline.md`, `outline.MD`, `Outline.md`, `brief.Md`),
-  and asserts they agree on every one.
+- `every_round_document_name_the_shape_admits_is_present`. It runs
+  `RoundDocument::is_present_as` and `SET`'s matcher over the same
+  candidate names (`outline.md`, `outline.MD`, `Outline.md`, `brief.Md`,
+  `Brief.md`), and asserts that every name the shape admits is present.
+- `a_stem_in_another_case_is_present_but_outside_the_shape`: `Outline.md`
+  and `Brief.md` are present, and the shape admits neither.
 
 ### Success Criteria:
 
@@ -1916,9 +1923,13 @@ prior ledger, unless it says otherwise.
   taken. The line pins one remedy per entry, `; `-joined in path order,
   with absolute paths:
   `E_TOPIC_RESEARCH_MISNAMED_EXTENSION: entries whose extension is not lower-case .md were not read: {set}/findings/07-a-web.MD, rename it to 07-a-web.md; {set}/reports/cost.MD, remove it or merge it into cost.md; then re-run conduct`.
-- `an_outline_whose_stem_differs_in_case_plans_nothing_and_does_not_stop`
-  plants `Outline.md`. It pins the target behaviour of the accepted macOS
-  divergence: no items are planned, and nothing stops.
+- `an_outline_whose_stem_differs_in_case_stops_conduct_naming_the_rename`
+  plants `Outline.md` with `kind: outline`. It asserts the line
+  `E_TOPIC_RESEARCH_OUTLINE_NOT_READ: {set}/Outline.md was not read: it is named Outline.md; rename it to outline.md, then re-run conduct`,
+  no ledger and an unchanged tree.
+- `a_brief_whose_stem_differs_in_case_is_warned_in_the_plan` plants
+  `Brief.md` with `kind: brief`, and asserts its warning and that only
+  `web` is researched.
 - `a_continued_run_stops_when_its_outline_loses_its_kind`. The run is
   continued with `--run`, and the stored ledger is byte-identical.
 - `a_brief_without_its_kind_is_warned_in_the_plan`. The JSON `warnings`
@@ -2135,8 +2146,9 @@ recognised:**
   - `conduct` stops with `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` on the outline.
   - `ask` and `report` are refused at a new documents gate.
 - **A case-variant stem.** A brief or outline whose stem differs in case
-  (for example `Outline.md`), formerly read on macOS, is now absent, with
-  no warning.
+  (for example `Outline.md`), formerly read on macOS, is now treated as
+  misnamed: `conduct` warns about the brief or stops on the outline, and
+  `ask` and `report` are refused, each naming the rename.
 
 Also amend the unreleased `consultable` entry (`:746-749`) to name four
 gates.
@@ -2770,8 +2782,10 @@ it does today.
     `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` on the outline. `ask` and `report`
     are refused at the documents gate.
   - **A case-variant stem.** A brief or outline whose stem differs in
-    case, such as `Outline.md`, was read on macOS before. It is now absent,
-    with no warning.
+    case, such as `Outline.md`, was read on macOS before. It is now
+    misnamed: `conduct` warns about the brief or stops on the outline, and
+    the gate refuses, each naming the rename. The visualiser's set shape
+    does not admit it, so the topic page shows the document as absent.
 - **No effect on skill-written sets.** The skill's templates always write
   exact lower-case names with `kind`.
 - **The CHANGELOG** records these changes under `### Breaking`.
@@ -2925,4 +2939,33 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `meta/work/PP-1002-derived-set-response-for-topic-research.md` — ``These were PP-1001's, decided on the page. They now live in `research`,``
   - `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `- Give every mark, state and note the export's wording, chosen in`
 - **Pinned by**: not yet; Phase 9's opening-member, depth and label tests
+  will pin it.
+
+### D9: A brief or outline named in another letter case is present, and misnamed
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - presence by an exact stem with `.md` in any case, as this plan first
+    had it, under which an `Outline.md` was absent with no warning, and
+    on macOS was resolved by the skill while `conduct` planned nothing
+  - recognising every name in any letter case, so `Outline.md` would be
+    read as the outline
+- **Why**: ADR-0082's drivers say no document is silently read around,
+  and a breaking change is named and fixable. Treating a case-variant stem
+  as present makes it unrecognised, as `misnamed`, so `conduct` warns
+  about the brief or stops on the outline, and the gate refuses, each
+  naming the rename. Reading it would make the result depend on the
+  platform where `outline.md` and `Outline.md` can both exist. The
+  synthesis is left out, since neither `conduct` nor the gate recognises
+  it.
+- **Cost**: the topic page still cannot see an `Outline.md`, because the
+  set shape does not admit it, so the page shows the outline as absent
+  while `conduct` names it.
+- **Enforced at**:
+  - `meta/work/PP-1002-derived-set-response-for-topic-research.md` — ``name in any letter case, so an `Outline.md` is present as the outline,``
+  - `meta/decisions/ADR-0082-research-documents-are-recognised-only-at-their-exact-names.md` — ``top-level entry is named as it in any letter case, so `outline.MD` and``
+- **Pinned by**: not yet; Phase 6's
+  `a_round_document_is_present_at_its_name_in_any_letter_case` and Phase
+  8's `an_outline_whose_stem_differs_in_case_stops_conduct_naming_the_rename`
   will pin it.
