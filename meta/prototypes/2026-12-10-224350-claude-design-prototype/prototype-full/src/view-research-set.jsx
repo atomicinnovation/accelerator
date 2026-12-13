@@ -82,6 +82,8 @@ const RSET_LABELS = {
     findings:  { title: "No findings yet",  body: "Findings appear here as each round is researched." },
     synthesis: { title: "No synthesis yet", body: "synthesis.md is written once the findings are in." },
     reports:   { title: "No reports yet",   body: "Reports answer questions from the corpus once there is one." },
+    outlineMissing: { title: "No outline.md", body: "Every finding is unmatched; the outline must be named exactly outline.md." },
+    briefMissing:   { title: "No brief.md",   body: "Only web is researched." },
     outlineUnreadable: (path) => `${path} could not be read, so no finding can be matched to a question`,
     outlineUnrecognised: (path, remedyLabel) => `${path} is not recognised (${remedyLabel}), so no finding can be matched to a question`,
   },
@@ -340,7 +342,7 @@ function RsetOutlineRounds({ set, href }) {
 
 function RsetOutlineSlot({ set, href, is }) {
   const outline = set.outline;
-  if (!outline) return <RsetEmpty which="outline"/>;
+  if (!outline) return <RsetEmpty which={set.findings.length ? "outlineMissing" : "outline"}/>;
   if (outline.standing === "unrecognised") {
     return (
       <RsetPathNote path={outline.path}
@@ -388,7 +390,7 @@ function RsetNav({ set, openPath, state }) {
               <span className="ac-rset__item-path">manifest.md</span>
             </RsetNavItem>
           </li>
-          {set.brief && (
+          {set.brief ? (
             <li>
               {set.brief.standing === "recognised" ? (
                 <RsetNavItem href={href(set.brief.path)} active={is(set.brief.path)}>
@@ -400,6 +402,8 @@ function RsetNav({ set, openPath, state }) {
                   text={RSET_LABELS.briefUnrecognised(set.brief.path, RSET_LABELS.documentRemedy(set.brief, "brief"))}/>
               )}
             </li>
+          ) : (
+            <li><RsetEmpty which="briefMissing"/></li>
           )}
           <li>
             <RsetOutlineSlot set={set} href={href} is={is}/>
