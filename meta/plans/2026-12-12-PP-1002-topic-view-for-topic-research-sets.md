@@ -1172,7 +1172,7 @@ fn every_slot_of_a_topic_set_holds_a_path_it_builds() -> Result<(), String> {
 
 - [x] `mise run test:unit:cli --filter 'package(research) & binary(topic_set_shape)'` passes
 - [x] `mise run` exits 0
-  - 2026-12-13: exited 0 in 3294 s; no coverage clean was needed.
+  - 2026-12-13: exited 0 in 3294 s, slowed by a rust-analyzer `cargo check --workspace` sharing `cli/target`, since stopped; no coverage clean was needed.
 
 #### Manual Verification:
 
