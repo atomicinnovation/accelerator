@@ -1692,7 +1692,7 @@ def _report_groups_left_running(
 - [x] Green: 5 consecutive passing runs of the whole dev lane: `mise run test:integration:dev`
 - [x] The full unit lane passes: `mise run test:unit:tasks`
 - [x] Format, lint and types pass (pyrefly checks the widened `killer` and `EscalationRecorder`): `mise run build-system:check`
-- [ ] The pushed branch's unit and integration legs pass on both the ubuntu and the macOS CI runners
+- [x] The pushed branch's unit and integration legs pass on both the ubuntu and the macOS CI runners
 
 #### Manual Verification:
 
