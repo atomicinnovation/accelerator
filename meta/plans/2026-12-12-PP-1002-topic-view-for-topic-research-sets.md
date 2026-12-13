@@ -1169,12 +1169,14 @@ fn every_slot_of_a_topic_set_holds_a_path_it_builds() -> Result<(), String> {
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:cli --filter 'package(research) & binary(topic_set_shape)'` passes
-- [ ] `mise run` exits 0
+- [x] `mise run test:unit:cli --filter 'package(research) & binary(topic_set_shape)'` passes
+- [x] `mise run` exits 0
+  - 2026-12-13: exited 0 in 3294 s; no coverage clean was needed.
 
 #### Manual Verification:
 
-- [ ] The temporary extra slot made the test fail, naming the slot.
+- [x] The temporary extra slot made the test fail, naming the slot.
+  - 2026-12-13: with `document("findings/*.json")` added to `research_declarations::topic::SET`, the test failed with "no built path fills findings/*.json"; the slot was then reverted.
 
 ---
 
