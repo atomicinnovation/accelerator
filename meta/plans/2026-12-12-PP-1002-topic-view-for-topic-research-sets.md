@@ -240,9 +240,9 @@ JSON at `/api/research/topics/{setId}` (D1).
 - **Unmatched findings** carry a question and no unassigned mark.
 - **Depth.** A finding with no `depth` has depth 1.
 - **The member the set opens on** is the one `primary` names. When
-  `primary` is absent or names no member, it is the brief, or the manifest
-  when there is no brief. Under an untrusted manifest it is the brief, or
-  none.
+  `primary` is absent or names no member, it is the member at `brief.md`,
+  whatever its recognition, or the manifest when there is none. Under an
+  untrusted manifest it is the member at `brief.md`, or none.
 - **Orders:**
   - rounds and items as written;
   - an item's pairs in its profiles' written order;
@@ -262,7 +262,9 @@ JSON at `/api/research/topics/{setId}` (D1).
 - **`header`**: the manifest's title; the status as a `stage-1` to
   `stage-5` mark in lifecycle order, or the set-error mark under an
   untrusted manifest; the reopened mark (`strong`); and "N rounds · M
-  findings", omitted under an untrusted manifest.
+  findings", omitted under an untrusted manifest. N is the trusted
+  manifest's `round_count`, and M counts every recognised finding,
+  matched and unmatched.
 - **`banner`**: under an untrusted manifest, an `error` notice titled "Set
   manifest unreadable", its body by fault and recorded status, linking to
   `manifest.md`. Otherwise `null`.
@@ -280,7 +282,8 @@ JSON at `/api/research/topics/{setId}` (D1).
     its question, with a level token and its follow-ups as `details`, or
     the note "no follow-ups".
   - **Unmatched findings**, when there are any: its note, and each
-    finding labelled by its question.
+    finding labelled by its question, with the tokens and the level-note
+    children a finding's entry has.
   - **Reports**: each labelled by its question, with its coverage mark
     (`green` answered, `amber` partial), its stale mark, and the reopened
     note.
@@ -294,11 +297,14 @@ JSON at `/api/research/topics/{setId}` (D1).
     and the reopened note;
   - each unrecognised member, with the split `red` mark "unrecognised"
     and its reason;
-  - a readable outline with rounds, with one replacement: the lines from
-    its first round heading to its last item become a checklist of its
-    rounds, summarised as "N rounds · M outline items · R of P pairs
-    researched". An item is tagged by its focus area, with its ticked
-    label and "also asked in round…" as meta. Its chips are its pairs: `accent` with a `filled` pip when
+  - a readable outline with items, with one replacement: the lines from
+    the start of its first group (its first leading item, or else its
+    first round heading) to its last item become a checklist of its
+    groups, the leading group with no heading. It is summarised as "N
+    rounds · M outline items · R of P pairs researched". An item is
+    tagged by its focus area, with its ticked label and "also asked in
+    round…" as meta. Its chips are its pairs: `accent` with a `filled`
+    pip when
     researched, linking to its first finding; `neutral` with a `hollow`
     pip when outstanding; `quiet` with a `faded` pip when skipped;
   - an unreadable outline, with its unreadable notice.
@@ -401,6 +407,8 @@ The rules for the edges, as settled during planning and review:
    - A leading group with no round appears only when it holds items.
    - Each `## Round N` heading starts a group, in written order.
    - A heading naming no number starts no group.
+   - No other heading ends a group, so a checkbox under a later
+     `## Notes` joins the last round, as the planner already reads it.
    - `x` and `X` tick.
 4. **Recognition.** Each kind lives at an exact name with a lower-case
    `.md` extension:
@@ -1566,6 +1574,7 @@ the reading order; pair states; the comparison table.
 - `no_leading_group_appears_when_no_item_precedes_the_first_heading`
 - `each_round_heading_starts_a_group_in_written_order`
 - `a_heading_that_names_no_number_starts_no_group`
+- `a_checkbox_under_a_later_heading_joins_the_last_round`
 
 Green:
 - `OutlineItem` gains private `round` and `ticked`, with accessors.
@@ -1970,7 +1979,7 @@ prior ledger, unless it says otherwise.
   continued with `--run`, and the stored ledger is byte-identical.
 - `a_brief_without_its_kind_is_warned_in_the_plan`. The JSON `warnings`
   and the stderr relay of `printed_warnings` both hold
-  `brief.md was not read: it names no kind, so only web is researched; add 'kind: brief' to its frontmatter`,
+  `brief.md was not read: it names no kind, so only web is researched, and ask and report will refuse until it is fixed; add 'kind: brief' to its frontmatter`,
   and only `web` is researched.
 
 Green:
@@ -2022,7 +2031,7 @@ Each unread entry carries five fields:
 - `code` is the domain reason's `name()`. Reason codes keep the research
   domain's kebab-case names, which the view and the CLI share, and the
   docs-site reference says so;
-- `message` holds the prose;
+- `message` holds the prose, naming the document set-relatively;
 - `recovery` holds the remedy as a lower-case clause, with values in
   single quotes, as the CLI quotes them. It joins its message, unlike
   `held_back`'s standalone `recoveries` sentences, and the docs-site
@@ -2046,12 +2055,15 @@ over (document, reason):
 | misnamed, another kind | it has kind '{kind}' | set 'kind' to '{document}' |
 
 Each row is the literal output. The message is `{path} was not read:
-{cause}`. A second test, `the_misnamed_extension_line_is_worded_in_both_remedies`,
+{cause}`. Its `{path}` is absolute in a coded error, as the CLI's other
+coded errors are, and set-relative in `conduct`'s warning and in the
+gate's `message`. A second test, `the_misnamed_extension_line_is_worded_in_both_remedies`,
 pins `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` for `RenameTo` and for
 `RemoveOrMergeInto`.
 
 Only `conduct`'s brief warning carries a consequence: "so only `web` is
-researched". The coded error and the gate's message carry none.
+researched, and ask and report will refuse until it is fixed". The coded
+error and the gate's message carry none.
 
 #### 8. The skill, its evals and the research reference
 
@@ -2091,11 +2103,12 @@ Changes:
 
   ```text
   {verb} refused: {slug}'s {brief was|outline was|brief and outline were} not read.
-  - {path}: {cause}; {recovery}.
+  - {message}; {recovery}.
   Fix {it|them} as above, then {verb} {slug} {question} again.
   ```
 
-  Its bullet states three rules:
+  Each item line is filled from one `unread` entry's own `message` and
+  `recovery`, as the verdict carries them. Its bullet states three rules:
   - there is one item line per `unread` entry;
   - the brief comes before the outline;
   - the headline names exactly the documents listed.
@@ -2246,9 +2259,12 @@ researched_pair_count }`, with `of(&Outline, &PairStates)`.
 - `with_no_usable_primary_and_no_brief_the_set_opens_on_the_manifest`
 - `an_untrusted_manifest_opens_on_the_brief_whatever_its_primary`
 - `an_untrusted_manifest_without_a_brief_opens_on_no_member`
+- `an_unrecognised_brief_md_is_still_opened_on`, under a trusted and
+  under an untrusted manifest
 
 **Green**: `OpeningMember::of(&ManifestStanding, primary: Option<&str>,
-&Recognitions, root_path: &str) -> Option<String>`.
+members: &[Member], root_path: &str) -> Option<String>`. It opens on the
+member at `brief.md` whatever its recognition, as PP-1002's rule says.
 
 **File**: `cli/research/src/topic/frontmatter_key.rs` gains `DEPTH`, and
 `cli/research/src/topic/member.rs`'s `Fields` gains `depth: StoredCount`,
@@ -2266,13 +2282,21 @@ read through it, with `fields_read_each_key_through_its_rule` extended.
 
 **File**: `cli/research/src/topic/outline.rs`
 
-**Test first**:
-`the_round_lines_run_from_the_first_round_heading_to_the_last_item`, with
-an outline holding text before and after its rounds, and one without
-rounds.
+**Tests first**:
+- `the_round_lines_run_from_the_first_round_heading_to_the_last_item`,
+  with an outline holding text before and after its rounds
+- `the_round_lines_start_at_a_leading_item`, for leading items before
+  round headings
+- `an_outline_with_only_leading_items_has_round_lines`
+- `leading_items_before_an_empty_round_heading_end_at_the_last_item`, so
+  the range never runs backwards
+- `an_outline_without_items_has_no_round_lines`
+- `round_lines_count_a_crlf_line_once`
 
 **Green**: `Outline::round_lines(&self) -> Option<RangeInclusive<usize>>`,
-counted from 1 in the text it was given.
+from the first line of the earliest group (its first leading item, or
+else its first round heading) to its last item, counted from 1 in the
+text it was given. It is `Some` whenever any group holds an item.
 
 #### 4. The view
 
@@ -2301,7 +2325,7 @@ pub struct ItemView { pub question: String, pub ticked: bool, pub focus_area: Fo
 pub struct PairView { pub profile: String, pub state: PairState, pub finding_paths: Vec<String> }
 pub struct FocusAreaView { pub question: String, pub rounds: Vec<u32>, pub findings: Vec<FindingView> }
 pub struct FindingView { pub path: String, pub round: Option<u32>, pub profile: Option<String>, pub unassigned_profile: bool, pub depth: u32, pub level_notes: Vec<String> }
-pub struct UnmatchedFindingView { pub path: String, pub round: Option<u32>, pub question: Option<String>, pub depth: u32, pub level_notes: Vec<String> }
+pub struct UnmatchedFindingView { pub path: String, pub round: Option<u32>, pub question: Option<String>, pub profile: Option<String>, pub depth: u32, pub level_notes: Vec<String> }
 pub struct UnrecognisedMemberView { pub path: String, pub reason: UnrecognisedReason }
 pub struct DocumentView { pub path: String, pub staleness: Option<Staleness> }
 
@@ -2373,7 +2397,7 @@ gains "which kind each member is, and the set's topic view".
 - `a_finding_with_an_unreadable_round_has_none_and_reads_last`
 - `unmatched_findings_and_reports_are_listed_by_path` (supplied in reverse
   order)
-- `findings_carry_their_profile_and_depth_and_unmatched_findings_their_question`
+- `findings_carry_their_profile_and_depth_and_unmatched_findings_their_question_and_profile`
 - `the_view_opens_on_the_member_its_opening_rule_gives`
 
 #### 5. The set page document and the port
@@ -2391,8 +2415,7 @@ pub trait SetPresenter: Send + Sync {
 }
 
 pub struct SetSnapshot { pub root: MemberRecord, pub members: Vec<MemberRecord> }
-pub struct MemberRecord { pub path: String, pub title: String, pub frontmatter: MemberFrontmatter }
-pub enum MemberFrontmatter { Parsed(Mapping), Malformed, Absent }
+pub struct MemberRecord { pub path: String, pub title: String, pub frontmatter: FrontmatterState }
 pub struct Bodies(Vec<(String, BodyRead)>);
 pub enum BodyRead { Read(String), Unreadable }
 
@@ -2406,25 +2429,46 @@ pub struct SetPage {
 pub struct PageHeader { pub title: String, pub marks: Vec<Mark>, pub meta: Option<Text> }
 pub struct Section { pub title: String, pub count: Option<u32>, pub note: Option<Text>, pub empty: Option<EmptyState>, pub content: SectionContent }
 pub enum SectionContent { Groups(Vec<Group>), Entries(Vec<Entry>) }
-pub struct Group { pub tag: Option<String>, pub heading: String, pub subheading: Option<String>, pub empty: Option<String>, pub entries: Vec<Entry> }
+pub struct EmptyState { pub title: String, pub body: Text }
+pub struct Group { pub tag: Option<String>, pub heading: String, pub subheading: Option<String>, pub empty: Option<Text>, pub entries: Vec<Entry> }
 pub struct Entry { pub href: Option<String>, pub label: Option<Text>, pub path: Option<String>, pub tag: Option<String>, pub tokens: Vec<Token>, pub marks: Vec<Mark>, pub notes: Vec<Text>, pub details: Option<Details>, pub reveal: Reveal, pub children: Vec<Entry> }
-pub struct MemberPage { pub path: String, pub title: Option<String>, pub marks: Vec<Mark>, pub notes: Vec<Text>, pub replacements: Vec<Replacement>, pub unreadable: Option<Notice> }
+pub struct Token { pub style: TokenStyle, pub text: String }
+pub enum TokenStyle { Emphasis, Muted, Mono }
+pub struct Details { pub heading: String, pub items: Vec<Text> }
+pub enum Reveal { WhileOpen, Always }
+pub struct MemberPage { pub path: String, pub title: Option<String>, pub marks: Vec<Mark>, pub notes: Vec<Text>, pub body: MemberBody }
+pub struct MemberBody { pub replacements: Vec<Replacement>, pub unreadable: Option<Notice> }
 pub struct Replacement { pub first_line: usize, pub last_line: usize, pub block: Block }
 pub enum Block { Checklist(Checklist) }
+pub struct Checklist { pub summary: Option<Text>, pub groups: Vec<ChecklistGroup> }
+pub struct ChecklistGroup { pub heading: Option<String>, pub items: Vec<ChecklistItem> }
+pub struct ChecklistItem { pub checked: bool, pub tag: Option<String>, pub text: Text, pub meta: Vec<Text>, pub chips: Vec<Mark> }
 pub struct Mark { pub tone: Tone, pub pip: Option<Pip>, pub text: String, pub detail: Option<String>, pub href: Option<String> }
 pub enum Tone { Neutral, Quiet, Strong, Accent, Green, Amber, Red, Stage(Stage) }
+pub enum Pip { Filled, Hollow, Faded }
 pub struct Notice { pub tone: NoticeTone, pub title: String, pub body: Text, pub link: Option<Link> }
+pub enum NoticeTone { Neutral, Warn, Error }
 pub struct Text(pub Vec<Span>);
 pub enum Span { Plain(String), Code(String), Link(Link) }
+pub struct Link { pub href: String, pub text: String }
 ```
 
-`Stage` admits 1 to 5 only. `Tone`, `Pip`, `TokenStyle`, `Reveal` and
-`NoticeTone` each have a `const fn name`, the spec's spelling.
+`FrontmatterState` is `corpus::frontmatter`'s own, not a copy. `Stage`
+admits 1 to 5 only, the size of the renderer's ordinal palette. `Tone`,
+`Pip`, `TokenStyle`, `Reveal` and `NoticeTone` each have a `const fn
+name`, the spec's spelling. Wherever the spec says "text", the model
+holds `Text`.
+
+`Bodies` answers `body(&self, path) -> Option<&BodyRead>`: `None` for a
+path the presenter did not ask for, and `Some(Unreadable)` for one that
+could not be read. `bodies_needed` names member paths drawn from the
+snapshot. The route reads only those that are members of the set.
 
 **Tests first**:
 - `each_tone_pip_style_reveal_and_notice_tone_has_its_name`
 - `a_stage_admits_one_to_five_only`
 - `bodies_find_a_read_body_by_path`
+- `bodies_tell_a_path_not_asked_for_from_an_unreadable_one`
 
 Run `mise run public-api:update` for `corpus`.
 
@@ -2446,7 +2490,7 @@ and `corpus`, which `member_record` and `TopicPresenter` first need.
   - any other sequence to `Structure(List)`;
   - a mapping to `Structure(Mapping)`.
 - `member_of(&MemberRecord) -> Member` builds the fields through
-  `Fields::read`.
+  `Fields::read`, from the record's `FrontmatterState`.
 - Tests first:
   - `every_stored_value_row_translates_as_its_table_says`, reading
     `cli/research/tests/fixtures/stored-values.tsv`, with a row-count
@@ -2477,7 +2521,9 @@ nothing.
   `topic`;
 - `bodies_needed` names the recognised outline, if any;
 - `present` builds the members, `Recognitions::of`, the outline text from
-  `bodies`, `TopicView::of` with `UnicodeTables`, and `TopicPage::of`.
+  `bodies`, `TopicView::of` with `UnicodeTables`, and `TopicPage::of`;
+- both methods take the members and their recognitions from one private
+  helper, so they cannot judge the outline differently.
 
 **Tests first**, each on the whole `SetPage`:
 - `criterion_one_lays_out_as_the_reference_design` (1)
@@ -2672,6 +2718,8 @@ JSON form.
 - `an_entry_keeps_its_frontmatter_as_parsed`, with a `round_count: .inf`
   that stays a float and keys that keep their written order
 - `a_malformed_or_absent_entry_keeps_no_parsed_frontmatter`
+- `an_entry_keeps_parsed_frontmatter_exactly_when_its_state_is_parsed`,
+  over all three states, so the two fields never disagree
 
 **File**: `cli/visualiser/server/src/set_snapshot.rs` (new): builds a
 `SetSnapshot` from an `IndexedSet`, from each entry's parsed frontmatter.
@@ -2690,8 +2738,12 @@ JSON form.
 - `a_set_id_is_encoded_as_one_path_segment`
 - `links_are_ordered_by_name`
 - `a_view_is_found_by_its_set_type_and_name`
+- `a_presenter_whose_declaration_is_not_catalogued_is_left_out`
 
-Green:
+Green: `SetViews::of` pairs each presenter with its set type once, when
+the server is composed, and keeps them by type in name order. A presenter
+whose declaration the catalogue lacks is left out, with a
+`tracing::warn!` naming it. The queries take only the type.
 
 ```rust
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -2700,17 +2752,17 @@ pub struct ViewLink {
     pub href: String,
 }
 
-pub struct SetViews(Vec<Arc<dyn SetPresenter>>);
+pub struct SetViews(BTreeMap<DocTypeKey, Vec<Arc<dyn SetPresenter>>>);
 
 impl SetViews {
     #[must_use]
-    pub fn of(presenters: Vec<Arc<dyn SetPresenter>>) -> Self { … }
+    pub fn of(presenters: Vec<Arc<dyn SetPresenter>>, catalogue: &DocTypeCatalogue) -> Self { … }
 
     #[must_use]
-    pub fn links_for(&self, catalogue: &DocTypeCatalogue, kind: DocTypeKey, set_id: &str) -> Vec<ViewLink> { … }
+    pub fn links_for(&self, kind: DocTypeKey, set_id: &str) -> Vec<ViewLink> { … }
 
     #[must_use]
-    pub fn presenter_for(&self, catalogue: &DocTypeCatalogue, kind: DocTypeKey, name: &str) -> Option<Arc<dyn SetPresenter>> { … }
+    pub fn presenter_for(&self, kind: DocTypeKey, name: &str) -> Option<Arc<dyn SetPresenter>> { … }
 }
 
 #[must_use]
@@ -2722,28 +2774,42 @@ pub fn path_segment(text: &str) -> String { … }
 **File**: `cli/visualiser/server/src/api/set_views.rs` (new).
 `set_view_get` serves `GET /api/sets/:type/:set_id/views/:name`, returning
 `Result<Json<SetPageResponse>, ApiError>`. It:
-1. finds the doc type by wire token, or returns `ApiError::InvalidDocType`;
-2. reads the set with `state.indexer.indexed_set(kind, &set_id)`, or
-   returns `ApiError::NotFound`;
-3. finds the presenter with `state.set_views.presenter_for`, or returns
-   `ApiError::NotFound`;
-4. builds the `SetSnapshot`;
-5. reads each body the presenter needs through `state.file_driver.read`.
+1. finds the set through `find_set(state, type_token, set_id)`, a helper
+   extracted from `set_get` and shared by both handlers. It returns
+   `ApiError::InvalidDocType` for an unknown wire token, and
+   `ApiError::NotFound` naming the set for a type that is not a set type
+   or a set that does not exist;
+2. finds the presenter with `state.set_views.presenter_for`, or returns
+   `ApiError::NotFound` naming the type and the view;
+3. builds the `SetSnapshot`;
+4. reads each body the presenter needs through `state.file_driver.read`.
    A failed read is `Unreadable`, logged with `tracing::warn!`;
-6. returns `Json(SetPageResponse::from(presenter.present(&snapshot, &bodies)))`.
+5. returns `Json(SetPageResponse::from(presenter.present(&snapshot, &bodies)))`.
 
-**File**: `cli/visualiser/server/src/api/set_page_wire.rs` (new), with
-tests in `set_page_wire/tests.rs`:
+Extracting `find_set` is a refactor under `api_sets.rs`, which stays
+green.
+
+**File**: `cli/visualiser/server/src/api/set_page_wire.rs` (new), with an
+inline `#[cfg(test)] mod tests`, as the server's other modules have:
 - **Serialisation.** Serde structs with
   `#[serde(rename_all = "camelCase")]`, one per element of the document.
   The top level is `SetPageResponse`. Every `Option` serialises as
   `null`.
+- **Mappings the spec fixes:**
+  - a section writes both `groups` and `entries`, the one its
+    `SectionContent` does not hold as `null`;
+  - a block is keyed by its kind, `{ "checklist": … }`;
+  - a span is keyed by its kind, `{ "plain": … }`, `{ "code": … }` or
+    `{ "link": { "href": …, "text": … } }`;
+  - a member's `body` holds `replacements` and `unreadable`.
 - **Names.** Every tone, pip, style, reveal and notice tone is written
   through its `corpus` `name()`.
 - **Tests.** Each uses whole-object `json!` equality. Together they cover
   every element, every tone, pip, style, reveal and notice tone, a section
   of groups and one of entries, a note entry, nested `while-open`
   children, a replacement, an unreadable member, and text with each span.
+  `the_spec_example_serialises_as_written` builds the spec's example
+  document and compares it with the example, transcribed inline.
 
 #### 6. Wiring
 
@@ -2751,7 +2817,8 @@ tests in `set_page_wire/tests.rs`:
   `pub set_presenters: Option<Vec<Arc<dyn SetPresenter>>>`, the seam the
   tests use, as `doc_types` is.
 - **`server.rs`:** `AppState` gains `pub set_views: Arc<SetViews>`, built
-  from `cfg.set_presenters`, or else `views::presenters()`.
+  from `cfg.set_presenters`, or else `views::presenters()`, against the
+  composed catalogue.
   `api_topic_page.rs`, which sets no presenters, demands the default.
 - **`api/mod.rs`:** `mount` adds the set view route.
 - **`api/sets.rs`:** `SetSummary` gains `views: Vec<ViewLink>`.
