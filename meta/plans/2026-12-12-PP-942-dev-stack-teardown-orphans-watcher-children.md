@@ -2376,3 +2376,19 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestBringUp::test_groups_a_stale_teardown_left_running_are_reported`
   - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestDoRestart::test_groups_the_stop_left_running_are_carried_into_the_result`
+
+### D17: `dev`, `dev:stop` and `dev:restart` each print the groups left running
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: print them only from `dev:stop`
+- **Why**: each of the three commands can stop a stack and leave a group
+  running. `dev` and `dev:restart` print the report before acting on the
+  result's kind, so it survives a launch that fails afterwards. One helper
+  renders it for all three, pointing at `dev.log` for the members.
+- **Cost**: none.
+- **Enforced at**: `tasks/dev.py` — `def _report_groups_left_running(`
+- **Pinned by**:
+  - `tests/unit/tasks/test_dev.py::TestUpAdapter::test_groups_left_running_are_reported`
+  - `tests/unit/tasks/test_dev.py::TestStopAdapter::test_groups_left_running_are_reported`
+  - `tests/unit/tasks/test_dev.py::TestRestartAdapter::test_groups_left_running_are_reported_when_the_start_fails`
