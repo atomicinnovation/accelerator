@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1001", "work-item:PP-1000", "work-item:PP-994"]
 tags: ["research", "visualiser", "research-crate", "topic-research"]
 revision: "42d0013cb34816222f18c5fbf4dbdf55ed92fd72"
 repository: "accelerator"
-last_updated: "2026-12-13T21:50:00+00:00"
+last_updated: "2026-12-13T22:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1118,6 +1118,7 @@ Follow `tasks/README.md` § "Registering a library crate":
 - [x] `mise run test:unit:tasks` and `mise run public-api:check` pass
 - [x] `mise run` exits 0
   - 2026-12-13: exited 0 at the fence commit in 2754 s, slowed by a concurrent full run in another checkout; no coverage clean was needed.
+  - 2026-12-13: the stack's stale `Cargo.lock` version lines were then corrected in every commit; the tip's tree came out byte-identical, so this run still stands.
 
 ---
 
