@@ -9,6 +9,7 @@ pub mod claims;
 pub mod consultation;
 pub mod counts;
 pub mod evidence;
+pub mod frontmatter_key;
 pub mod layout;
 pub mod lifecycle;
 pub mod outline;

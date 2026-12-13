@@ -2635,6 +2635,18 @@ pub fn research::topic::evidence::LevelsDirectory::eq(&self, other: &research::t
 impl core::fmt::Debug for research::topic::evidence::LevelsDirectory
 pub fn research::topic::evidence::LevelsDirectory::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::evidence::LevelsDirectory
+pub mod research::topic::frontmatter_key
+pub const research::topic::frontmatter_key::FINDING_COUNT: &str
+pub const research::topic::frontmatter_key::KIND: &str
+pub const research::topic::frontmatter_key::PRIMARY: &str
+pub const research::topic::frontmatter_key::QUESTION: &str
+pub const research::topic::frontmatter_key::REPORT_COUNT: &str
+pub const research::topic::frontmatter_key::ROUND: &str
+pub const research::topic::frontmatter_key::ROUNDS_COVERED: &str
+pub const research::topic::frontmatter_key::ROUND_COUNT: &str
+pub const research::topic::frontmatter_key::SOURCE_PROFILE: &str
+pub const research::topic::frontmatter_key::SOURCE_PROFILES: &str
+pub const research::topic::frontmatter_key::STATUS: &str
 pub mod research::topic::layout
 pub use research::topic::layout::BRIEF
 pub use research::topic::layout::FINDINGS
