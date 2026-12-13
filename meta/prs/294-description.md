@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-953", "work-item:PP-962", "work-item:PP-1011"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/294"
 pr_number: 294
 tags: ["build-system", "dev-task", "teardown", "processes", "reap-session"]
-revision: "14f32b5141ba68c93d27dfb8f8182d0ce25a812f"
+revision: "1bb9a0795a9baea9cb41799423fb714c54b49ef7"
 repository: "accelerator"
-last_updated: "2026-12-13T09:15:23+00:00"
+last_updated: "2026-12-13T12:19:52+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -28,11 +28,12 @@ recorded PID. Once a watcher is dead its children are reparented to init,
 so they survive the stop. This PR will switch the stop path to reaping
 each watcher's process group with the existing `reap_session` helper.
 
-**This draft holds Phases 1 and 2 of the plan.** Phase 1 makes
+**This draft holds Phases 1 to 3 of the plan.** Phase 1 makes
 `reap_session` safe to use where a stop must be clean. Phase 2 lets the
-dev integration suite see the group signals the stop will send. Phases 3
-and 4 (reaping watcher groups in `teardown`, and the lost-`dev.json` path)
-will follow on this branch.
+dev integration suite see the group signals the stop sends. Phase 3 reaps
+each watcher's process group in `teardown`, which fixes the stop after a
+watcher is killed out of band. Phase 4 (the lost-`dev.json` path) will
+follow on this branch.
 
 ## Changes
 
@@ -77,6 +78,50 @@ will follow on this branch.
 - Nothing in the stop path signals a group yet, so the suite behaves
   exactly as before.
 
+### Phase 3: reap watcher groups when a watcher was killed out of band
+
+- **A stack marker on every process** (`tasks/shared/dev/circus.py`).
+  Circus sets `ACCELERATOR_DEV_STACK` to the workspace's dev directory on
+  both watchers, through `[env:server]` and `[env:frontend]`, and
+  everything a watcher starts inherits it. `dev_stack_marker` owns the
+  name and the value, so the ini and the stop that checks it agree.
+- **The stop can inspect a group** (`tasks/shared/processes.py`,
+  `tasks/shared/dev/lifecycle.py`). `PsutilProcessOps` gains
+  `group_member_pids`, which reads no command line, and `environment_of`.
+  `DevDeps.killer` widens to `DevProcessOps`, declared in `lifecycle.py`
+  so that `ProcessGroupOps`, which `build_runner` depends on, is
+  unchanged. The dev suite's recorder passes both through unrecorded.
+- **`teardown` reaps each recorded watcher's group**
+  (`reap_watcher_groups`), through `reap_session`, before
+  `reap_descendants`, which stays as it was:
+  - a reserved PID or the caller's own group is skipped before anything
+    else;
+  - a watcher whose recorded identity still matches is reaped, zombie
+    or not;
+  - a live PID with another identity is skipped as recycled;
+  - a dead watcher's live group is surveyed. It is reaped only if at
+    least one member carries this workspace's marker and every other
+    live member does too. A member that exits during the survey counts
+    as neither.
+  - Otherwise the group is logged with its members, left running, and
+    returned as `left_running`.
+- **Groups left running are reported.** `StopResult` and `UpResult` carry
+  `left_running`. `bring_up` copies it from a stale teardown onto every
+  result after it, and `do_restart` from its stop. `dev`, `dev:stop` and
+  `dev:restart` each print it (`tasks/dev.py`).
+- **`dev:restart` keeps the stop's diagnostics.** It clears `dev.log`
+  once, before its stop, and starts with `bring_up(fresh_log=False)`.
+- **`WatcherIdentity`** names a recorded watcher's PID and start time.
+- **The dev suite exercises the bug.** `kill_out_of_band` kills one
+  process, not a subtree. `test_status_exit_codes` and
+  `test_stale_cleanup_after_out_of_band_kill` now kill only the watchers
+  (and the arbiter) and stop inside the test. A new self-test,
+  `test_the_clean_stop_check_sees_our_group_kill`, uses a frontend child
+  that ignores SIGTERM (`fe_child_ignore_sigterm`) to show that a group
+  SIGKILL fails the clean-stop check.
+- **PP-942's dev unit-test criterion** now names
+  `tests/unit/tasks/shared/dev/test_lifecycle.py`.
+
 ### Unrelated planning housekeeping in this branch
 
 The five oldest commits are planning housekeeping for other work items.
@@ -96,7 +141,7 @@ were kept rather than rewritten.
 
 - Work item: `meta/work/PP-942-dev-stack-teardown-orphans-watcher-children.md`
 - Plan: `meta/plans/2026-12-12-PP-942-dev-stack-teardown-orphans-watcher-children.md`.
-  Its Decision Log (D1–D7) records the choices these phases enforce.
+  Its Decision Log (D1–D17) records the choices these phases enforce.
 - Research: `meta/research/codebase/2026-12-12-PP-942-dev-stack-teardown-orphans-watcher-children.md`
 
 ### Deviations from the work item (so far)
@@ -120,11 +165,17 @@ were kept rather than rewritten.
      a running build. A persisted build group holding only zombies no
      longer reads as orphaned.
    - Their tests assert outcomes only and pass unchanged.
-
-The plan lists further deviations that belong to later phases: where the
-dev unit tests live, the order of the red runs, and reaping a dead
-watcher's group only with proof of ownership. They will be added here as
-those phases land.
+4. **The dev unit tests live in
+   `tests/unit/tasks/shared/dev/test_lifecycle.py`.** `test_dev.py` only
+   covers the invoke adapters. PP-942's criterion is corrected to match.
+5. **Each red step ran against the stop path as it stood before that
+   test's fix.** Phase 1 changed `reap_session` before any red run, but
+   the stop path did not call `reap_session` until Phase 3, so the red
+   runs failed exactly as they would have on the original code.
+6. **A dead watcher's group is reaped only with proof of ownership.**
+   Requirement 1 says to reap the group. A group with any live member
+   that lacks the stack marker is instead logged, left running and
+   reported, because its ID may since have been reused.
 
 ## Testing
 
@@ -147,11 +198,37 @@ those phases land.
   `EscalationRecorder.signal_group`) and pass after it. The existing
   `assert_stopped_cleanly` self-tests and the whole dev lane
   (`mise run test:integration:dev`, 24 tests) pass.
+- [x] CI unit and integration legs pass on ubuntu and macOS (Phase 2).
+- [x] Phase 3, red before green:
+  - `test_status_exit_codes` and
+    `test_stale_cleanup_after_out_of_band_kill` failed on 5 consecutive
+    runs with `survived the stop`, naming `frontend-child` (and
+    `server-child` for the stale test);
+  - the group-kill self-test failed on its missing group SIGTERM;
+  - the stack-marker and process-inspection tests failed before their
+    changes;
+  - the first four watcher-group `TestTeardown` tests failed before
+    the reaping (the zombie test under Linux and macOS semantics); the
+    empty-group and recycled-PID guards passed on both sides;
+  - the ownership tests failed before the survey, except the
+    exiting-member and reserved-PID guards, which passed on both sides;
+  - the `left_running`, restart-log and adapter tests failed before
+    their changes.
+- [x] Phase 3, green: the whole dev lane (25 tests) passed 5 runs in a
+  row; `mise run test:unit:tasks` (6202 tests), `mise run check` and
+  `mise run build-system:check` pass.
+- [x] CI unit and integration legs pass on ubuntu and macOS (Phase 3),
+  along with every other job in the run.
 
 ## Notes for Reviewers
 
-- The dev stop path does not call `reap_session` yet. That starts in
-  Phase 3, so neither phase changes `dev:stop`'s behaviour.
+- `dev:stop` changes behaviour from Phase 3: it reaps each recorded
+  watcher's process group. With `dev.json` lost it still cannot, because
+  nothing records the watcher PIDs; Phase 4 reads them from the arbiter.
+- A stack started before Phase 3 carries no stack marker. If one of its
+  watchers is killed out of band, the stop logs the orphaned group and
+  leaves it running, and `dev`, `dev:stop` and `dev:restart` name it.
+  Restarting such a stack once brings it under the new behaviour.
 - `group_alive` now scans the process table whenever `killpg` finds the
   group, once per 0.1 s poll while a reap waits. That costs a few
   milliseconds.
