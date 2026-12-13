@@ -1952,19 +1952,31 @@ that says it is done. Update `last_updated`.
 
 #### Automated Verification:
 
-- [ ] Red step: 5 consecutive runs of `mise run test:integration:dev --filter "test_discovery_survives_lost_state_file"` each fail with `survived the stop`, naming a watcher's child
-- [ ] The two new lost-state unit tests fail before the green change: `mise run test:unit:tasks --filter "test_lost_state"`
-- [ ] The extended `TestBringUp` happy path passes on both sides of the refactor: `mise run test:unit:tasks --filter "test_happy_path_starts_records_pids"`
-- [ ] All of `TestTeardown` and `TestBringUp` pass after it: `mise run test:unit:tasks --filter "TestTeardown or TestBringUp"`
-- [ ] Green: 5 consecutive passing runs of the whole dev lane: `mise run test:integration:dev`
-- [ ] Every edited work item's frontmatter is valid: `accelerator corpus frontmatter validate --file <path>` for PP-123, PP-942 and PP-962
+- [x] Red step: 5 consecutive runs of `mise run test:integration:dev --filter "test_discovery_survives_lost_state_file"` each fail with `survived the stop`, naming a watcher's child
+- [x] The two new lost-state unit tests fail before the green change: `mise run test:unit:tasks --filter "test_lost_state"`
+- [x] The extended `TestBringUp` happy path passes on both sides of the refactor: `mise run test:unit:tasks --filter "test_happy_path_starts_records_pids"`
+- [x] All of `TestTeardown` and `TestBringUp` pass after it: `mise run test:unit:tasks --filter "TestTeardown or TestBringUp"`
+- [x] Green: 5 consecutive passing runs of the whole dev lane: `mise run test:integration:dev`
+- [x] Every edited work item's frontmatter is valid: `accelerator corpus frontmatter validate --file <path>` for PP-123, PP-942 and PP-962
 - [ ] The pushed branch's unit and integration legs pass on both the ubuntu and the macOS CI runners
 - [ ] Done: `mise run` exits 0 end to end
 
 #### Manual Verification:
 
-- [ ] With a real `mise run dev` stack, note both watchers' PIDs, delete `.accelerator/tmp/dev/dev.json` and run `mise run dev:stop`. Confirm that `pgrep -g <pid>` prints nothing for either watcher.
-- [ ] PP-123 shows the ticked criterion and the note; PP-962 no longer calls PP-942 a draft.
+- [x] With a real `mise run dev` stack, note both watchers' PIDs, delete `.accelerator/tmp/dev/dev.json` and run `mise run dev:stop`. Confirm that `pgrep -g <pid>` prints nothing for either watcher.
+  - 2026-12-13, macOS: server 65217 led group 65217 alone; frontend npm
+    65219 led group 65219 with vite 65270 and esbuild 65272. After
+    deleting `dev.json`, `dev:stop` printed `Dev stack stopped.` and
+    `dev.log` stayed empty, so the arbiter named both watchers before
+    `quit`. Afterwards `pgrep -g 65217` and `pgrep -g 65219` each printed
+    nothing (exit 1), no arbiter, server, npm, vite or esbuild process or
+    listener remained, and the socket directory was removed.
+- [x] PP-123 shows the ticked criterion and the note; PP-962 no longer calls PP-942 a draft.
+  - PP-123's `dev:stop` criterion is ticked with "(delivered by PP-942)",
+    and its cross-platform criterion, still unticked, notes that PP-942
+    delivers its orphan clause. PP-962 calls 0371 (PP-942) done in its
+    Dependencies list and in its context, where the plan named only the
+    Dependencies line.
 
 ---
 
