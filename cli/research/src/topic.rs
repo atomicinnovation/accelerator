@@ -17,5 +17,6 @@ pub mod outline;
 pub mod plan;
 pub mod question;
 pub mod sources_section;
+pub mod staleness;
 pub mod stored;
 pub mod tree;

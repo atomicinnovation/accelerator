@@ -3840,6 +3840,45 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**:
   - `cli/research/src/topic/counts.rs` — `pub const fn or_zero(&self) -> u32 {`
   - `cli/research/src/topic/lifecycle.rs` — `round_count: fields.round_count.or_zero(),`
+  - `cli/research/src/topic/staleness.rs` — `let rounds_covered = rounds_covered.or_zero();`
 - **Pinned by**:
   - `cli/research/src/topic/counts.rs::tests::a_missing_or_unreadable_count_reads_as_zero`
   - `cli/research/src/topic/lifecycle.rs::tests::a_trusted_manifest_reads_an_unreadable_or_missing_round_count_as_zero`
+  - `cli/research/src/topic/staleness.rs::tests::a_missing_or_unreadable_rounds_covered_covers_no_round`
+
+### D25: Staleness is judged only against a trusted manifest
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - working staleness out from a readable `round_count` beside a bad
+    `status`
+  - judging an untrusted manifest's documents as fresh
+- **Why**: PP-1002 has an untrusted manifest leave the synthesis and every
+  report with no staleness, which is distinct from reporting them as not
+  stale. Taking a trusted `Manifest`, never a `ManifestStanding`, makes
+  the type say so: there is no staleness to ask for under an untrusted
+  manifest.
+- **Cost**: a set whose manifest records a mistyped status shows no stale
+  marks at all until it is fixed.
+- **Enforced at**:
+  - `cli/research/src/topic/staleness.rs` — `pub fn of_synthesis(`
+  - `cli/research/src/topic/staleness.rs` — `pub fn of_report(`
+- **Pinned by**:
+  - `cli/research/src/topic/staleness.rs::tests::a_synthesis_covering_fewer_rounds_than_the_manifest_is_behind`
+  - `cli/research/src/topic/staleness.rs::tests::a_document_covering_every_round_of_an_unopened_set_is_fresh`
+
+### D26: A report is stale only for rounds, never for reopening
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: marking a report written before a set was reopened
+  stale, as the synthesis is
+- **Why**: a report answers one question from the findings it covered. A
+  reopened set has not yet changed what those rounds found, so only a
+  round the report does not cover makes it stale; the synthesis, which
+  closes the set, is what reopening outdates.
+- **Cost**: a report in a reopened set looks fresh until a new round is
+  recorded.
+- **Enforced at**: `cli/research/src/topic/staleness.rs` — `let causes = behind_rounds(manifest, rounds_covered)`
+- **Pinned by**: `cli/research/src/topic/staleness.rs::tests::a_report_is_stale_only_for_rounds`
