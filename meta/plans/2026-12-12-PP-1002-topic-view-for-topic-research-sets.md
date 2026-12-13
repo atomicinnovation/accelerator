@@ -3779,3 +3779,67 @@ append-only; a changed decision is a new entry that supersedes the old.
   test builds parsed frontmatter by hand.
 - **Enforced at**: `cli/research/src/topic/member.rs` — `Parsed(Box<Fields>),`
 - **Pinned by**: `cli/research/src/topic/member.rs::tests::a_member_with_parsed_frontmatter_has_fields`
+
+### D22: A set is reopened when it is researching with the synthesis as its primary
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - a `reopened` flag stamped in the manifest by a later `outline` or
+    `conduct`
+  - reading any `researching` set that has a synthesis as reopened
+- **Why**: a reopened set already reads `status: researching` with
+  `primary: synthesis.md`, as PP-1002 records, so the mark is derived
+  from what the manifest holds and needs no new field for a writer to
+  keep in step. A synthesis written in an earlier round is not enough:
+  the primary is what says the set was closed and opened again.
+- **Cost**: a manifest whose `primary` is moved off the synthesis by hand
+  loses the reopened mark.
+- **Enforced at**: `cli/research/src/topic/lifecycle.rs` — `status == SetStatus::Researching && primary == Some(SYNTHESIS)`
+- **Pinned by**:
+  - `cli/research/src/topic/lifecycle.rs::tests::a_researching_set_whose_primary_is_the_synthesis_is_reopened`
+  - `cli/research/src/topic/lifecycle.rs::tests::a_researching_set_whose_primary_is_the_brief_is_not_reopened`
+  - `cli/research/src/topic/lifecycle.rs::tests::a_synthesised_or_complete_set_is_never_reopened`
+
+### D23: A manifest is untrusted for unparseable frontmatter or a status outside the five
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - trusting a readable `round_count` beside a bad `status`
+  - reading a manifest with no frontmatter as unparseable rather than as
+    recording no status
+- **Why**: every other judgement the reading makes of the set, its
+  status, its reopened mark and its documents' staleness, rests on the
+  manifest's status, so a manifest that cannot name one of the five is
+  not trusted for any of them. A manifest with no frontmatter parses, and
+  simply records no status, so its fault names no status rather than
+  calling it unparseable.
+- **Cost**: a manifest with a mistyped status loses its counts and marks
+  on the page until it is fixed.
+- **Enforced at**: `cli/research/src/topic/lifecycle.rs` — `return Self::Untrusted(ManifestFault::BadStatus(None));`
+- **Pinned by**:
+  - `cli/research/src/topic/lifecycle.rs::tests::a_manifest_with_unparseable_frontmatter_is_untrusted`
+  - `cli/research/src/topic/lifecycle.rs::tests::a_manifest_with_no_frontmatter_is_untrusted_naming_no_status`
+  - `cli/research/src/topic/lifecycle.rs::tests::a_manifest_naming_a_status_outside_the_five_is_untrusted_naming_it`
+  - `cli/research/src/topic/lifecycle.rs::tests::a_manifest_naming_no_status_is_untrusted`
+
+### D24: A missing or unreadable stored count reads as 0 where a number is needed
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - untrusting the manifest when its `round_count` is unreadable
+  - carrying the count's fault into every rule that needs the number
+- **Why**: the manifest's trust rests on its status alone (D23), and a
+  document that records no `rounds_covered` covers no round, as the
+  freshness check already reads it. One reading of 0, in `StoredCount`,
+  keeps every rule that needs a number from deciding it again.
+- **Cost**: a manifest whose `round_count` is unreadable shows 0 rounds
+  rather than a fault.
+- **Enforced at**:
+  - `cli/research/src/topic/counts.rs` — `pub const fn or_zero(&self) -> u32 {`
+  - `cli/research/src/topic/lifecycle.rs` — `round_count: fields.round_count.or_zero(),`
+- **Pinned by**:
+  - `cli/research/src/topic/counts.rs::tests::a_missing_or_unreadable_count_reads_as_zero`
+  - `cli/research/src/topic/lifecycle.rs::tests::a_trusted_manifest_reads_an_unreadable_or_missing_round_count_as_zero`
