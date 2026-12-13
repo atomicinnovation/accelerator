@@ -264,11 +264,11 @@ so the page decides nothing:
 
 Every rule above lives in the `research` crate. `research-views` calls
 `TopicReading::of`, lays its result out with `topic_page`, and chooses
-only wording and tone. It reads nothing from the members but their titles
-and dates: the topic reading carries every other fact the page shows,
-including each report's coverage, each level note's level and follow-ups,
-and the remedy for an unread brief or outline. The visualiser serves the
-document without knowing whose it is.
+only wording and tone. It reads nothing from the members itself: the
+topic reading carries every fact the page shows, including each report's
+coverage, each level note's level and follow-ups, each member's own
+title, date and status, and the remedy for an unread brief or outline.
+The visualiser serves the document without knowing whose it is.
 
 - Reuse five rules that exist: the planner's question comparison, the
   outline grammar, `SetStatus`, lineage ordering, and an unstamped
@@ -462,9 +462,8 @@ Criteria 1–12 are verified on `TopicReading::of`, and through
   `<name>.levels/<lineage>.md` level notes, and the frontmatter fields
   `kind`, `status`, `primary`, `round_count`, `rounds_covered`,
   `source_profiles`, `source_profile`, `question`, `round`, `depth`,
-  `coverage`, `level`, `follow_ups`, and the manifest's `title`. The page
-  also shows each member's `title` and `date` as the member index holds
-  them. A change to any of them must be matched here.
+  `coverage`, `level`, `follow_ups`, and each member's `title`, `date` and
+  `status`. A change to any of them must be matched here.
 - Follow-up, not a blocker: PP-997 (stable focus-area identifiers) replaces
   the question-text join with an explicit identifier, and with it retires
   or rewrites the table of question comparisons and its criterion.
@@ -591,6 +590,12 @@ the export's wording, and `conduct` and the gate moved onto recognition.
   checkbox text) is the renderer's wording. The export gained "No
   outline.md" beside findings and "No brief.md", under the wording
   approval still owed.
+- On 2026-12-13, after the plan's third review pass: an unstamped
+  finding's depth reuses the existing `tree::Depth`, so the rules came to
+  five reused and fourteen written new. The topic reading also carries
+  each member's own title, date and status, and the page reads no field
+  itself. The export's outline summary now counts each pair once, and its
+  misnamed remedy names its cause.
 
 ## References
 
