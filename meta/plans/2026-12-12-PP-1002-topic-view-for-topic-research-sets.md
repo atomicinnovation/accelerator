@@ -23,8 +23,7 @@ schema_version: 1
 ## Overview
 
 The `research` crate gains a **topic view**: the research domain's reading
-of a topic-research set. PP-868's work items call it the *derived set
-response*. It holds:
+of a topic-research set. It holds:
 - the outline's rounds and items;
 - the focus areas with their findings;
 - each pair's state;
@@ -41,7 +40,8 @@ never goes on the wire.
 
 What the visualiser serves is a **set page document**: a set page's layout
 and presentation as data, modelled in `corpus::set::page`. Topic research
-presents its `topic` view through `research-views`, an adapter of the
+presents its `topic` view, the **topic page**, which PP-868's work items
+call the *derived set response*, through `research-views`, an adapter of the
 research context, whose `TopicPage::of` turns the topic view into a
 document with the approved export's wording. The visualiser serves any
 set's views at `GET /api/sets/{type}/{setId}/views/{name}`, links them from
@@ -704,7 +704,8 @@ Earlier drafting notes stay.
   page renderer, and topic research's `topic` view is its first document.
   The page derives nothing and decides nothing: the default member, the
   override under a set-level error, the unstamped depth and every label
-  move to PP-1002.
+  move to PP-1002. PP-1001 keeps their criteria as what the page shows,
+  verified end to end through PP-1002.
 - **The renderer:** the shell, the sections, groups, entries, marks,
   notices, text and line replacements of the spec; the tolerance rules; a
   set-page type with no view showing its plain member listing; and no
@@ -817,8 +818,12 @@ The export's labels are the wording `research-views` reproduces.
 #### Manual Verification:
 
 - [ ] The author accepts ADR-0081 and ADR-0082, or asks for changes, before Phase 10 merges.
+  - 2026-12-13: both are written as `proposed` and were revised under `review-adr`; acceptance waits on the author.
 - [ ] The export's design index, and views 7 and 9, render every label with no `undefined`, and the author approves the new wording.
-- [ ] Outside their drafting notes, PP-1002 and PP-1001 read consistently with this plan.
+  - 2026-12-13, verified: rendered headlessly in Chromium, the design index, views 7 and 9 and the three new fixture states (`brief-unrecognised`, `outline-unrecognised`, `outline-unreadable`) show no `undefined`, `NaN` or `[object`, and no console or page error; view 7 shows the six reasons and both groups.
+  - Waiting on the author: approving the new wording.
+- [x] Outside their drafting notes, PP-1002 and PP-1001 read consistently with this plan.
+  - 2026-12-13: an independent read found leftovers of the first design (a server dependency on `research`, the page reading `primary` and `depth`, a status-keyed chip ramp, the derived set response's name, missing orders and counting rules); each was fixed.
 
 ---
 
@@ -2936,7 +2941,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the export's labels are kept in Rust, and checked against the
   export by a table copied from its label index.
 - **Enforced at**:
-  - `meta/work/PP-1002-derived-set-response-for-topic-research.md` — ``These were PP-1001's, decided on the page. They now live in `research`,``
+  - `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `depth now live in`
   - `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `- Give every mark, state and note the export's wording, chosen in`
 - **Pinned by**: not yet; Phase 9's opening-member, depth and label tests
   will pin it.
