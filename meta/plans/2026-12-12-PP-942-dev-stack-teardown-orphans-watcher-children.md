@@ -2380,7 +2380,10 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tasks/shared/dev/lifecycle.py` —
     `started = bring_up(deps, fresh_log=False)`
   - `tasks/shared/dev/lifecycle.py` — `if fresh_log:`
-- **Pinned by**: `tests/unit/tasks/shared/dev/test_lifecycle.py::TestDoRestart::test_the_stops_diagnostics_survive_the_restart`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestDoRestart::test_the_stops_diagnostics_survive_the_restart`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestBringUp::test_a_launch_starts_a_fresh_diagnostic_log`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestBringUp::test_a_launch_asked_to_keep_the_log_keeps_it`
 
 ### D16: Groups a stop left running travel on the result of every command that stops the stack
 

@@ -234,6 +234,23 @@ def _healthy_state(deps, *, arbiter_pid=9000, arbiter_ct=5000.0):
     )
 
 
+def _launchable_deps(tmp_path):
+    procs = FakeProcs()
+    world = FakeWorld(
+        procs,
+        statuses={"server": "active", "frontend": "stopped"},
+        pids={"server": [9001], "frontend": [9002]},
+    )
+    deps = _orch_deps(tmp_path, procs=procs, world=world)
+    launcher = FakeLauncher(
+        procs,
+        pidfile=deps.pidfile,
+        server_info_path=deps.server_info_path,
+        state_path=deps.state_path,
+    )
+    return dataclasses_replace(deps, launcher=launcher)
+
+
 def _stack_env(dev_dir):
     name, value = dev_stack_marker(dev_dir)
     return {name: value}
@@ -301,6 +318,22 @@ class TestBringUp:
 
         assert result.kind == "started"
         assert result.left_running == left
+
+    def test_a_launch_starts_a_fresh_diagnostic_log(self, tmp_path):
+        deps = _launchable_deps(tmp_path)
+        deps.diagnostic_log.write_text("from an earlier run\n")
+
+        bring_up(deps)
+
+        assert "from an earlier run" not in deps.diagnostic_log.read_text()
+
+    def test_a_launch_asked_to_keep_the_log_keeps_it(self, tmp_path):
+        deps = _launchable_deps(tmp_path)
+        deps.diagnostic_log.write_text("from the stop before\n")
+
+        bring_up(deps, fresh_log=False)
+
+        assert "from the stop before" in deps.diagnostic_log.read_text()
 
     def test_provisional_state_and_clean_info_before_launch(self, tmp_path):
         procs = FakeProcs()
