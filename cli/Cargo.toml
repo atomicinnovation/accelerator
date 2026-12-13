@@ -53,7 +53,8 @@ members = [
     "declarations",
     "process",
     "lease",
-    "unicode-text"
+    "unicode-text",
+    "research-views"
 ]
 
 [workspace.package]
