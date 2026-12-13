@@ -137,9 +137,14 @@ crate that the topic view, `conduct` and the consultation gate share.
 - The gate's freshness check still reads `manifest.md` and `synthesis.md`
   by path, whatever their `kind`. This is a known divergence, left for a
   follow-up.
+- The gate reads around a finding, level note or report whose extension
+  is the wrong case. Only a `.MD` finding counted under the old rule
+  surfaces there, as a stale count. `conduct` is the one place such an
+  entry stops the workflow.
 - The skill's `conduct` precondition still names `outline.md`, which
   macOS resolves for an `Outline.md`. The CLI then stops `conduct`, naming
-  the rename.
+  the rename. On a case-sensitive filesystem the precondition finds no
+  outline, and the skill refuses `conduct` itself.
 - A synthesis in another letter case is outside this rule. Neither
   `conduct` nor the gate recognises the synthesis, and the visualiser
   cannot see a stem in another case.

@@ -162,7 +162,8 @@ JSON at `/api/research/topics/{setId}` (D1).
   - views 7 and 9 draw on `data-research-sets.jsx`;
   - the styles are in `app.css`.
 
-  PP-1001's labels must equal the export's.
+  The topic page's labels, chosen in `research-views`, must equal the
+  export's.
 
 ## Desired End State
 
@@ -201,20 +202,25 @@ JSON at `/api/research/topics/{setId}` (D1).
   research or design crate, with no exemption.
 - **The contract test.** `cli/research/tests/topic_set_shape.rs` checks the
   layout, the shape and recognition in both directions.
-- **Documentation.** These all describe what was built:
-  - ADR-0081, ADR-0082 and the spec;
+- **Documentation.** ADR-0081 and ADR-0082 hold as accepted. These all
+  describe what was built:
+  - the spec;
   - the export;
   - PP-1002 and PP-1001;
   - the skill and the eval harness;
   - the research CLI reference (`docs-site/src/content/docs/research.md`);
+  - `tasks/README.md` and `mise.toml`'s `eval:ask-and-report`
+    description;
   - the CHANGELOG.
 - `mise run` exits 0.
 
 ### The topic view
 
 `TopicView` is a Rust value, never serialised. Its conventions:
-- **Absence.** A brief, outline or synthesis with no member present at its
-  name is `None`. A missing or unreadable round is `None`.
+- **Absence.** A brief or outline with no member present at its name is
+  `None`. The synthesis is `None` unless a member is recognised as it, so
+  a `synthesis.md` without `kind` is `None`. A missing or unreadable round
+  is `None`.
 - **Standings.** The manifest is trusted, with its status, its reopened
   mark and its round count, or untrusted, with its fault and the status it
   recorded. The brief and the outline are recognised or unrecognised; an
@@ -268,8 +274,8 @@ JSON at `/api/research/topics/{setId}` (D1).
     synthesis's empty state.
   - **Findings**: a group per focus area, tagged `Q1`, `Q2`…, headed by
     its question and subheaded by its rounds. A finding's entry has the
-    tokens profile (`emphasis`), depth and round (`muted`), the
-    unassigned mark (`quiet`), and its level notes as `while-open`
+    tokens profile (`emphasis`), depth and round (`muted`); the
+    unassigned mark, a `quiet` mark; and its level notes as `while-open`
     children. A level note's entry is tagged by its lineage, labelled by
     its question, with a level token and its follow-ups as `details`, or
     the note "no follow-ups".
@@ -374,7 +380,10 @@ mergeable on its own:
 - **Phase 10** serves every set's views.
 
 Every pinned-surface change ends with `mise run public-api:update`. The
-diff must hold additions only, which is checked by reading it.
+diff must hold additions only, which is checked by reading it. An added
+line can still break a caller: a new variant of an exhaustive enum, or a
+new field of a struct built by literal. Each such addition is listed in
+the phase, with its match and construction sites updated.
 
 The rules for the edges, as settled during planning and review:
 
@@ -2154,7 +2163,9 @@ recognised:**
 - **A case-variant stem.** A brief or outline whose stem differs in case
   (for example `Outline.md`), formerly read on macOS, is now treated as
   misnamed: `conduct` warns about the brief or stops on the outline, and
-  `ask` and `report` are refused, each naming the rename.
+  `ask` and `report` are refused, each naming the rename. On a
+  case-sensitive filesystem the skill finds no `outline.md` and refuses
+  `conduct` itself.
 
 Also amend the unreleased `consultable` entry (`:746-749`) to name four
 gates.
@@ -2172,7 +2183,7 @@ gates.
 
 #### Manual Verification:
 
-- [ ] The snapshot diff was read and holds no removed or changed line.
+- [ ] The snapshot diff was read and holds no removed or changed line. `Refusal::DocumentsNotRead` and the new `RoundInputs` and `RoundPlan` fields have their match and construction sites updated, and the changed meaning of `is_finding_entry` and `is_report_entry`, which the diff cannot show, is pinned by the inverted tests of §1.
 - [ ] On a copy of the eval sample with `kind` removed from `outline.md`, `conduct` stops with the coded error and no manifest edit, and `ask` is refused at the documents gate.
 
 ---
@@ -2682,8 +2693,21 @@ test-declared type and presenter. Tests first:
 
 #### 9. The CHANGELOG
 
-**File**: `CHANGELOG.md`: under `[Unreleased]` → `### Added`, add
-`GET /api/sets/{type}/{setId}/views/{name}` and `set.views`.
+**File**: `CHANGELOG.md`, under `[Unreleased]` → `### Added`:
+- Amend the unreleased `GET /api/sets/{type}/{setId}` entry (`:796`) to
+  say that the set carries `views`: always present, ordered by name, and
+  `[]` for a set type with no view.
+- Add a bold-led entry in the same style for
+  `GET /api/sets/{type}/{setId}/views/{name}`. It serves a set page
+  document, with no member body, derived per request, and names its 400
+  and 404 cases.
+
+#### 10. The documents describe what was built
+
+Bring the spec's "Set views" section, PP-1002 and PP-1001 into line with
+the served document and the built page, wherever implementation changed
+an element, a name or a state. ADR-0081 and ADR-0082 are accepted: a
+divergence from what they decide needs the author, not an edit.
 
 ### Success Criteria:
 
@@ -2707,7 +2731,6 @@ test-declared type and presenter. Tests first:
 - [ ] A design inventory's set response has `"views": []`.
 - [ ] After editing a finding's `question`, the finding moves to the unmatched findings.
 - [ ] The spec's example matches a served document's shape.
-- [ ] ADR-0081 and ADR-0082 are accepted.
 
 ---
 
@@ -2724,8 +2747,9 @@ test-declared type and presenter. Tests first:
 - **`research-adapters` and `research-views`:** one stored-value table
   for both translators.
 - **`research-adapters` and `research-cli`:**
-  - `conduct` warns about the brief, stops on the outline, and skips
-    wrong-case extensions on findings, level notes and reports;
+  - `conduct` warns about the brief, stops on the outline, and stops with
+    `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` on a wrong-case finding, level
+    note or report, naming each entry and its remedy;
   - the documents gate, with its whole verdict;
   - the wording, by document and reason.
 - **`research-views`:** the delegate, the member translation, the
@@ -2770,8 +2794,10 @@ test-declared type and presenter. Tests first:
 A request reads the index snapshot and the bodies its presenter names:
 one file for the topic page. The derivation is linear in the number of
 members. The index holds each entry's parsed frontmatter twice, as a
-`Mapping` and as JSON; frontmatter is small, so this is accepted. `conduct` reads at most two top-level files, as
-it does today.
+`Mapping` and as JSON; frontmatter is small, so this is accepted.
+`conduct` now lists the set's top-level directory, and reads only the
+entries present as the brief or the outline: usually two, and more only
+when case variants coexist.
 
 ## Migration Notes
 
@@ -2791,7 +2817,10 @@ it does today.
     case, such as `Outline.md`, was read on macOS before. It is now
     misnamed: `conduct` warns about the brief or stops on the outline, and
     the gate refuses, each naming the rename. The visualiser's set shape
-    does not admit it, so the topic page shows the document as absent.
+    does not admit it, so the topic page shows the document as absent. On
+    a case-sensitive filesystem (Linux) the skill's `outline.md`
+    precondition finds no outline, so the skill refuses `conduct` before
+    the CLI can name the rename.
 - **No effect on skill-written sets.** The skill's templates always write
   exact lower-case names with `kind`.
 - **The CHANGELOG** records these changes under `### Breaking`.
@@ -2801,12 +2830,12 @@ it does today.
 - Work items: `meta/work/PP-1002-derived-set-response-for-topic-research.md`, `meta/work/PP-1001-topic-research-set-page.md`
 - Research: `meta/research/codebase/2026-12-12-PP-1002-derived-set-response-for-topic-research.md`
 - Spec: `meta/specs/2026-11-24-set-member-api.md`
-- ADR-0069, ADR-0077, ADR-0078, ADR-0080, and ADR-0081 and ADR-0082 once written: `meta/decisions/`
+- ADR-0069, ADR-0077, ADR-0078, ADR-0080, and the accepted ADR-0081 and ADR-0082: `meta/decisions/`
 - Approved export: `meta/prototypes/2026-12-10-224350-claude-design-prototype/prototype-full/src/`
 - Planner, consultation and CLI: `cli/research/src/topic/plan.rs`, `consultation.rs`; `cli/research-cli/src/topic_command.rs`, `consultable_command.rs`, `plan_wording.rs`
 - Readers: `cli/research-adapters/src/topic.rs`
 - Eval harness: `tasks/eval/ask_and_report/`
-- Review: `meta/reviews/plans/2026-12-12-PP-1002-topic-view-for-topic-research-sets-review-1.md`
+- Reviews: `meta/reviews/plans/2026-12-12-PP-1002-topic-view-for-topic-research-sets-review-1.md` (the first design) and `-review-2.md` (the reworked design)
 
 ## Decision Log
 
