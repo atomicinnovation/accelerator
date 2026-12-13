@@ -14,7 +14,7 @@ blocks: ["work-item:PP-961"]
 relates_to: ["work-item:PP-960"]
 source: "work-item:PP-960"
 tags: ["build-system", "performance", "documentation", "macos"]
-last_updated: "2026-12-12T15:14:57+00:00"
+last_updated: "2026-12-13T17:04:32+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-962"
@@ -64,11 +64,11 @@ changes.
 have all landed. 0364, 0365 and 0391 change the build too, but they had
 landed before they could be listed here, so they are not blockers. A full
 warm no-op record at `b3235cda` (2026-12-04) had a median of 221.1 s,
-before 0366 landed. Two children of 0361 are still drafts. 0371 fixes
-`dev:stop` orphaning watcher children. Taking the records after it means
-the guidance cites the build as the epic leaves it. PP-1011 lets clippy
-and pup compile alongside a real frontend build instead of waiting for
-it. That changes only runs with a frontend change: a warm no-op run skips
+before 0366 landed. Two more children of 0361 followed. 0371, now done,
+fixes `dev:stop` orphaning watcher children. Taking the records after it
+means the guidance cites the build as the epic leaves it. PP-1011, still
+a draft, lets clippy and pup compile alongside a real frontend build
+instead of waiting for it. That changes only runs with a frontend change: a warm no-op run skips
 `build:frontend`, so PP-1011 is not build-changing and does not block
 this item.
 
@@ -360,8 +360,8 @@ Terms:
 
 ## Dependencies
 
-- Blocked by: 0362 (PP-954), 0363 (PP-955), 0366 (PP-958) and 0367
-  (PP-959), all done; and 0371 (PP-942), a draft. PP-1011 blocked this
+- Blocked by: 0362 (PP-954), 0363 (PP-955), 0366 (PP-958), 0367
+  (PP-959) and 0371 (PP-942), all done. PP-1011 blocked this
   item until it was marked not build-changing: it changes nothing a warm
   no-op run does.
   Abandoning a blocker, or marking it not build-changing in Requirement 2's
