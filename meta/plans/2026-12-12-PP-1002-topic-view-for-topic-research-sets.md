@@ -287,7 +287,8 @@ JSON at `/api/research/topics/{setId}` (D1).
     entry (`href: null`) in its place, which the renderer draws as the
     export draws its empty states:
     - the brief: its link; an unrecognised brief's note; or, with no
-      brief, the note "No brief.md", noting that only web is researched;
+      brief, the note "No brief.md", noting that only web is researched
+      and that the brief must be named exactly `brief.md`;
     - the outline: its link; its link followed by an unreadable note; an
       unrecognised outline's note; with no outline but findings, the note
       "No outline.md", noting that every finding is unmatched; or, with
@@ -298,23 +299,32 @@ JSON at `/api/research/topics/{setId}` (D1).
     and its body as its `notes`. A note for a document has no `label`, and
     its path in a `code` span.
   - **Findings**: a group per focus area, tagged `Q1`, `Q2`…, headed by
-    its question and subheaded by its rounds. A finding's entry has the
-    tokens profile (`emphasis`), depth and round (`muted`); the
-    unassigned mark, a `quiet` mark; and its level notes as `while-open`
-    children. A level note's entry is tagged by its lineage, labelled by
-    its question, with a level token and its follow-ups as `details`, or
-    the note "no follow-ups".
+    its question and subheaded by its rounds, or with a `null`
+    subheading when it was asked in no round. A group with no finding has
+    the export's "not yet researched" as its `empty`. A finding's entry
+    has no `label`, and the tokens profile (`emphasis`), depth and round
+    (`muted`), each omitted when absent; the unassigned mark, a `quiet`
+    mark; and its level notes as `while-open` children. A level note's
+    entry is tagged by its lineage, labelled by its question, with a
+    level token and its follow-ups as `details`, or the note "no
+    follow-ups". With no finding at all, the section's `empty` is the
+    export's "No findings yet".
   - **Unmatched findings**, when there are any: its note, and each
-    finding labelled by its question, with the tokens and the level-note
-    children a finding's entry has.
-  - **Reports**: each labelled by its question, with its coverage mark
-    (`green` answered, `amber` partial, `neutral` with its own text when
-    unrecognised), its stale mark, and the reopened note.
+    finding labelled by its question, or with a `null` label when it has
+    none, with the tokens and the level-note children a finding's entry
+    has.
+  - **Reports**: each labelled by its question, or by the report's title
+    when it has none, as the export does, with its coverage mark (`green`
+    answered, `amber` partial, `neutral` with its own text when
+    unrecognised), its stale mark, and the reopened note. With no report,
+    the section's `empty` is the export's "No reports yet".
   - **Unrecognised documents**, when there are any: each entry's `path`,
     with its reason as a note.
 - **`members`**:
-  - every recognised member, with its kind as a `neutral` mark and its
-    date;
+  - every recognised member of `recognised_members`, with its kind as a
+    `neutral` mark and its date: the first ten characters of its stored
+    `date` text, as the export shows it, with no conversion, and none when
+    it is not text;
   - the manifest, with its status mark under a trusted manifest;
   - the synthesis and each report, with their stale and coverage marks
     and the reopened note;
@@ -322,14 +332,15 @@ JSON at `/api/research/topics/{setId}` (D1).
     and its reason;
   - a readable outline with items, with one replacement: the lines from
     the start of its first group (its first leading item, or else its
-    first round heading) to its last item become a checklist of its
-    groups, the leading group with no heading. It is summarised as "N
-    rounds · M outline items · R of P pairs researched". An item is
-    tagged by its focus area, with its ticked label and "also asked in
-    round…" as meta. Its chips are its pairs: `accent` with a `filled`
-    pip when
-    researched, linking to its first finding; `neutral` with a `hollow`
-    pip when outstanding; `quiet` with a `faded` pip when skipped;
+    first round heading) to its last round heading or item, whichever
+    comes later, become a checklist of every group, the leading group
+    with no heading and an empty round with no items. It is summarised
+    as "N rounds · M outline items · R of P pairs researched". An item is
+    tagged by its focus area, checked when ticked, with "also asked in
+    round…" as its meta; the renderer words the ticked state. Its chips
+    are its pairs: `accent` with a `filled` pip when researched, linking
+    to its first finding; `neutral` with a `hollow` pip when outstanding;
+    `quiet` with a `faded` pip when skipped;
   - an unreadable outline, with its unreadable notice, which has no
     title.
 
@@ -394,6 +405,12 @@ JSON at `/api/research/topics/{setId}` (D1).
   (PP-923).
 - **No caching.**
 - **No change to `Freshness::assess`.**
+- **No change to the planner's depth and level readers.** The planner
+  reads a finding's `depth` only from an integer stamp, and rejects a
+  level note whose stamped `level` disagrees with its lineage. The
+  reading also takes a quoted whole number as a depth, and shows such a
+  level note at its stamped level. These are known divergences, left for
+  a follow-up.
 - **No edits to PP-1001** beyond aligning the passages this plan changes.
 
 ## Implementation Approach
@@ -567,7 +584,7 @@ It states:
 **File**: `meta/decisions/ADR-0082-research-documents-are-recognised-only-at-their-exact-names.md`
 **Changes**: Create it with `/accelerator:create-adr`. It has status
 `proposed`, `parent: "work-item:PP-1002"` and
-`relates_to: ["adr:ADR-0078", "adr:ADR-0081"]`. It states:
+`relates_to: ["adr:ADR-0077", "adr:ADR-0078", "adr:ADR-0081"]`. It states:
 - **The rule.** The research domain recognises a document only at its
   exact name with a lower-case `.md` extension. Recognition is shared by
   the topic reading, by `conduct` and by the consultation gate.
@@ -615,8 +632,8 @@ and title. Earlier drafting notes stay as written.
   - The response is now the topic page: the set page document topic
     research presents as its `topic` view. `TopicReading::of` composes the
     topic reading, and `research-views`' `topic_page` lays it out.
-  - "Five exported as they are, three written new" becomes "four rules
-    reused, eleven written new".
+  - "Five exported as they are, three written new" becomes "five rules
+    reused, fourteen written new".
   - The story also moves `conduct` and the `ask`/`report` gate onto the
     same recognition.
 - **Terms:**
@@ -647,7 +664,8 @@ and title. Earlier drafting notes stay as written.
   export's wording. Point to the spec for the document.
 - **Rules moved from PP-1001:** the member the set opens on, with its
   fallbacks and its override under an untrusted manifest; an unstamped
-  `depth` reading as 1; and every label's wording.
+  `depth` reading as 1; the page's title, the trusted manifest's `title`
+  or else the set's id; and every label's wording.
 - **The rules:** amend them in place, keeping every existing rule:
   - The pair-state default becomes "a brief that names no
     `source_profiles` lists only `web`".
@@ -664,12 +682,13 @@ and title. Earlier drafting notes stay as written.
     standing.
   - Add edge rules 1–6, 9 and 10.
 - **Where the rules live:**
-  - The four reused rules are question comparison, the outline grammar,
-    `SetStatus` and lineage ordering.
-  - The eleven new rules are stored values, brief profiles, manifest
+  - The five reused rules are question comparison, the outline grammar,
+    `SetStatus`, lineage ordering and an unstamped finding's depth.
+  - The fourteen new rules are stored values, brief profiles, manifest
     standing, staleness, recognition, focus areas and finding places,
-    pair states, the summary, the reading order, the member the set opens
-    on, and depth.
+    pair states, the summary, the finding order, the member the set opens
+    on, a level note's level, coverage, the set's title and the remedy
+    for an unread document.
   - `TopicReading::of` and `RoundDocuments::of` compose them.
   - `research-views` lays the reading out, choosing only wording and tone.
   - Recognition decides the brief and the outline for the reading, `conduct`
@@ -720,7 +739,8 @@ and title. Earlier drafting notes stay as written.
     without `kind`, then `conduct` exits with
     `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` before any spawn or manifest edit.
     Given either, then `ask` and `report` are refused at the documents
-    gate, naming the document and its reason."
+    gate, naming the document and its reason. Given an `Outline.md`,
+    then `conduct` exits naming the rename."
   - **New criterion: extension case.** "Given a finding, level note or
     report whose extension is not lower-case `.md`, then `conduct` exits
     with `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` before any spawn, naming
@@ -734,7 +754,7 @@ and title. Earlier drafting notes stay as written.
 - **Assumptions:** the reading counts a finding without validating its
   schema.
 - **Technical Notes:** the size line becomes "one new utility crate, two
-  new crates for presenting sets, four rules reused and eleven written
+  new crates for presenting sets, five rules reused and fourteen written
   new, and `conduct` and the gate moved onto recognition".
 - **Open questions:** resolve the response-shape question, naming the
   spec.
@@ -773,6 +793,11 @@ Earlier drafting notes stay.
   - an unrecognised brief notes that only `web` is in the brief.
 - **Supplied documents.** A criterion whose Given names a response is
   verified with a supplied set page document.
+- **After review 2 (D13, D14):** the renderer renders the set's one
+  view; it draws a note entry as the export draws an empty state; the
+  page's chrome (removed, not-found, back to the set, the deletion toast
+  and checkbox text) is the renderer's wording; and a criterion covers
+  "No outline.md" beside findings and "No brief.md".
 - **Open questions:** resolve "the shape of the derived set response".
 - **Drafting notes:** add notes naming PP-1002, the spec and ADR-0081.
 
@@ -847,6 +872,10 @@ Earlier drafting notes stay.
 new and renamed label. Every row passes `directory`, `findingPath`,
 `recordedStatus` and the outline's path.
 
+**After review 2 (D14):** `empty.outlineMissing` ("No outline.md") and
+`empty.briefMissing` ("No brief.md") are added, with label-index rows,
+and shown in the outline's and the brief's places.
+
 **The model** (`research-set-model.jsx`):
 - emits the six reasons, `recordedStatus`, and the brief and outline
   standings;
@@ -872,6 +901,7 @@ The export's labels are the wording `research-views` reproduces.
   - 2026-12-13: review 2 added two labels to the export for this approval: `empty.outlineMissing` ("No outline.md") and `empty.briefMissing` ("No brief.md").
 - [x] Outside their drafting notes, PP-1002 and PP-1001 read consistently with this plan.
   - 2026-12-13: an independent read found leftovers of the first design (a server dependency on `research`, the page reading `primary` and `depth`, a status-keyed chip ramp, the derived set response's name, missing orders and counting rules); each was fixed.
+  - 2026-12-13: re-read after review 2's decisions D10 to D14; the leftover "view" for the topic reading, the rule count, the on-disk contract and the labels criterion were brought into line.
 
 ---
 
@@ -1213,9 +1243,19 @@ In `cli/research/src/topic/counts.rs`, `StoredCount` gains
 The corpus's frontmatter values are translated into stored values in one
 place, the research domain, for every adapter that reads a member.
 
-**File**: `cli/research/Cargo.toml` gains `corpus`, a platform domain the
-crate lint lets a domain depend on. `research_domain_imports_only_permitted`
-in `cli/pup.ron` permits `^corpus::(value|frontmatter)(::|$)`.
+**File**: `cli/research/Cargo.toml` adds `corpus` to `[dependencies]`, a
+platform domain the crate lint lets a domain depend on, and keeps its
+`[dev-dependencies]` entry for corpus's `test-support` feature.
+
+**File**: `cli/pup.ron`: `research_domain_imports_only_permitted` permits
+`^corpus::(value|frontmatter)(::|$)`, and the comment above the rule,
+which lists each widening, gains why research reads corpus values.
+`research` imports them through those module paths, not the crate-root
+re-exports, which the narrowed permit refuses.
+
+**File**: `tests/integration/pup/test_import_rule.py`: `_DOMAIN_RULES`
+pins the new allowance, with a probe importing `corpus::value::Mapping`
+that passes and one importing `corpus::store` that is refused.
 
 **File**: `cli/research/tests/fixtures/stored-values.tsv` (new). It has `#`
 lines, then a `yaml	stored` header, then rows for:
@@ -1227,10 +1267,12 @@ lines, then a `yaml	stored` header, then rows for:
 - a mapping.
 
 **Test first**: `every_stored_value_row_translates_as_its_table_says`, in
-`cli/research/tests/stored_values.rs`, with a row-count guard. It parses
-each row's YAML with `document::parse` and
-`corpus_adapters::document::to_value`, both `[dev-dependencies]`, which
-the crate lint does not judge.
+`cli/research/tests/stored_values.rs`, with a row-count guard. It wraps
+each row's YAML as a document, `---\nvalue: <yaml>\n---\n`, reads it with
+`corpus_adapters::document::parse` and `Member::of`'s key lookup, and
+compares the stored value of `value`. That is the path the adapters and
+the server feed, which is why `research` takes `corpus-adapters` as a
+`[dev-dependencies]` entry, unjudged by the crate lint.
 
 **Green**: `impl From<&FrontmatterValue> for StoredValue` in `stored.rs`:
 - `Null` is `Null`;
@@ -1312,7 +1354,9 @@ impl Fields {
 
 `Member::of` is the one builder of a member from the corpus's
 `FrontmatterState`. It reads each key through `StoredValue::from`, with
-a missing key as `Absent`. Every adapter builds its members through it.
+a missing key as `Absent`. The topic reading and `conduct`'s round
+documents build their members through it. The planner's finding and
+level-note readers keep their own, as "What We're NOT Doing" says.
 
 #### 5. Manifest standing and the reopened mark
 
@@ -1327,6 +1371,7 @@ a missing key as `Absent`. Every adapter builds its members through it.
 - `a_manifest_naming_a_status_outside_the_five_is_untrusted_naming_it`
 - `a_manifest_naming_no_status_is_untrusted`
 - `a_trusted_manifest_reads_an_unreadable_or_missing_round_count_as_zero`
+- `a_trusted_manifest_carries_its_primary`
 - `each_standing_and_fault_has_its_name`
 
 Green: the types below.
@@ -1345,11 +1390,12 @@ pub enum ManifestStanding {
     Untrusted(ManifestFault),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manifest {
     pub status: SetStatus,
     pub reopened: bool,
     pub round_count: u32,
+    pub primary: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1390,7 +1436,7 @@ Green:
 
 - [ ] `mise run test:unit:cli --filter 'package(research) | package(research-adapters)'` passes
 - [ ] `mise run public-api:update`, and the diff holds additions only
-- [ ] `mise run public-api:check`, `mise run pup:check` and `mise run lint:crate-dependencies:check` pass
+- [ ] `mise run public-api:check`, `mise run pup:check`, `mise run test:integration:pup` and `mise run lint:crate-dependencies:check` pass
 - [ ] `mise run` exits 0
 
 #### Manual Verification:
@@ -1529,6 +1575,7 @@ Green:
 - `of_two_unrecognised_outlines_the_first_by_path_is_named`
 - `level_notes_of_a_finding_are_in_lineage_order`
 - `unrecognised_members_are_listed_by_path` (supplied in reverse order)
+- `recognitions_keep_every_member_they_were_given`
 - `each_reason_has_its_name`
 
 Green:
@@ -1569,6 +1616,9 @@ impl Recognitions {
 
     #[must_use]
     pub fn unrecognised(&self) -> Vec<UnrecognisedMember<'_>> { … }
+
+    #[must_use]
+    pub fn members(&self) -> &[Member] { … }
 }
 ```
 
@@ -1616,7 +1666,7 @@ several present members are unrecognised, it returns the first by path.
 ### Overview
 
 Rounds and ticks; focus areas and finding places; the brief's profiles;
-the reading order; pair states; the comparison table.
+the finding order; pair states; the comparison table.
 
 ### Changes Required:
 
@@ -1731,16 +1781,16 @@ caller can pair the items with a different outline.
 
 **Green**: `BriefProfiles`, with `read`, `lists` and `profiles`.
 
-#### 4. The reading order
+#### 4. The finding order
 
-**File**: `cli/research/src/topic/reading_order.rs` (new,
-`pub mod reading_order;`)
+**File**: `cli/research/src/topic/finding_order.rs` (new,
+`pub mod finding_order;`)
 
 **Tests first**:
 - `findings_read_by_round_then_path`
 - `a_finding_without_a_readable_round_reads_last`
 
-**Green**: `pub fn reading_order(a: &Member, b: &Member) -> Ordering`.
+**Green**: `pub fn finding_order(a: &Member, b: &Member) -> Ordering`.
 
 #### 5. Pair states
 
@@ -1753,7 +1803,7 @@ caller can pair the items with a different outline.
 - `an_answered_pair_is_researched_even_when_the_brief_omits_its_profile`
 - `an_unanswered_pair_whose_profile_the_brief_omits_is_skipped`
 - `an_unanswered_pair_whose_profile_the_brief_lists_is_outstanding`
-- `a_pair_lists_the_findings_that_answer_it_in_reading_order`
+- `a_pair_lists_the_findings_that_answer_it_in_finding_order`
 - `a_finding_naming_no_profile_answers_no_pair`
 - `each_focus_area_has_one_pair_per_profile_in_written_order`
 - `each_state_has_its_name`
@@ -1936,8 +1986,9 @@ impl RoundDocuments {
   unread document is chosen:
   - `FixFrontmatter` for `unparseable`;
   - `AddKind` for `no-kind`;
-  - `SetKind` for `not-member-kind`, `misplaced`, and `misnamed` under
-    another kind;
+  - `SetKind` for `not-member-kind`, `misplaced`, `misnamed` under
+    another kind, and `orphaned`, which a top-level brief or outline
+    cannot be but the match still covers;
   - `RenameTo` for `misnamed` under its own kind when its exact name is
     free;
   - `RemoveOrMergeInto` when that name is taken.
@@ -2057,7 +2108,7 @@ prior ledger, unless it says otherwise.
   `E_TOPIC_RESEARCH_MISNAMED_EXTENSION: entries whose extension is not lower-case .md were not read: {set}/findings/07-a-web.MD, rename it to 07-a-web.md; {set}/reports/cost.MD, remove it or merge it into cost.md; then re-run conduct`.
 - `an_outline_whose_stem_differs_in_case_stops_conduct_naming_the_rename`
   plants `Outline.md` with `kind: outline`. It asserts the line
-  `E_TOPIC_RESEARCH_OUTLINE_NOT_READ: {set}/Outline.md was not read: it is named Outline.md; rename it to outline.md, then re-run conduct`,
+  `E_TOPIC_RESEARCH_OUTLINE_NOT_READ: {set}/Outline.md was not read: it is not named exactly outline.md; rename it to outline.md, then re-run conduct`,
   no ledger and an unchanged tree.
 - `a_brief_whose_stem_differs_in_case_is_warned_in_the_plan` plants
   `Brief.md` with `kind: brief`, and asserts its warning and that only
@@ -2139,8 +2190,8 @@ neither:
 | no-kind | it names no kind | add 'kind: {document}' to its frontmatter |
 | not-member-kind | it has kind '{kind}' | set 'kind' to '{document}' |
 | misplaced | it has kind '{kind}' | set 'kind' to '{document}' |
-| misnamed, own kind, exact name free | it is named {name} | rename it to {document}.md |
-| misnamed, own kind, exact name taken | it is named {name} | remove it or merge it into {document}.md |
+| misnamed, own kind, exact name free | it is not named exactly {document}.md | rename it to {document}.md |
+| misnamed, own kind, exact name taken | it is not named exactly {document}.md | remove it or merge it into {document}.md |
 | misnamed, another kind | it has kind '{kind}' | set 'kind' to '{document}' |
 
 Each row is the literal output. The message is `{path} was not read:
@@ -2266,33 +2317,36 @@ convention and holds `g5-outline-without-kind-ask` and
   gate.
 - The `consultable` section says reason codes are the research domain's
   kebab-case names.
+- Its stability sentence, "its JSON only ever gains fields" (`:1244`),
+  adds that `gate` may gain values, each with its own fields, and that a
+  consumer treats an unknown gate as a refusal.
 
 #### 9. The CHANGELOG
 
 **File**: `CHANGELOG.md`
-**Changes**: Add one entry under `[Unreleased]` → `### Breaking`:
+**Changes**: Add one entry under `[Unreleased]` → `### Breaking`, in the
+section's shape: one bold-led bullet with at most one nested level, each
+command named in full.
 
-**Research documents are read only at their exact name, with a lower-case
-`.md` extension, and the brief and the outline only when each is
-recognised:**
-- **Upper-case extensions.**
-  - `conduct` stops with `E_TOPIC_RESEARCH_MISNAMED_EXTENSION`, naming each entry and its
-    remedy, when a finding, level note or report has another extension
-    case.
-  - `research topic counts` no longer counts such a file, so a manifest
-    count that included one reads as stale at the freshness checks of
-    `finalise`, `ask` and `report`. `synthesise` re-stamps the counts
-    without it.
-- **An unrecognised brief or outline.**
-  - `conduct` warns about the brief.
-  - `conduct` stops with `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` on the outline.
-  - `ask` and `report` are refused at a new documents gate.
-- **A case-variant stem.** A brief or outline whose stem differs in case
-  (for example `Outline.md`), formerly read on macOS, is now treated as
-  misnamed: `conduct` warns about the brief or stops on the outline, and
-  `ask` and `report` are refused, each naming the rename. On a
-  case-sensitive filesystem the skill finds no `outline.md` and refuses
-  `conduct` itself.
+- **Research documents are read only at their exact name, with a
+  lower-case `.md` extension, and the brief and the outline only when
+  each is recognised.**
+  - `/accelerator:research-topic conduct` stops with
+    `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` when a finding, level note or
+    report has another extension case, naming each entry and its remedy.
+  - `accelerator research topic counts` no longer counts such a file, so
+    a manifest count that included one reads as stale at the freshness
+    checks of `finalise`, `ask` and `report`; `synthesise` re-stamps the
+    counts without it.
+  - For an unrecognised brief, `conduct` warns; for an unrecognised
+    outline, it stops with `E_TOPIC_RESEARCH_OUTLINE_NOT_READ`; and
+    `/accelerator:research-topic ask` and `report` are refused at a new
+    documents gate.
+  - A brief or outline whose stem differs in case (for example
+    `Outline.md`), formerly read on macOS, is now misnamed: `conduct`
+    warns or stops, and `ask` and `report` are refused, each naming the
+    rename. On a case-sensitive filesystem the skill finds no
+    `outline.md` and refuses `conduct` itself.
 
 Also amend the unreleased `consultable` entry (`:746-749`) to name four
 gates.
@@ -2335,7 +2389,8 @@ in `reading.rs`)
 
 **Tests first**:
 - `the_summary_counts_a_pair_asked_in_two_rounds_once`
-- `the_summary_counts_distinct_round_numbers_and_every_item`
+- `the_summary_counts_distinct_round_numbers_and_every_item`, counting
+  the number of every round heading, an empty round's included
 
 **Green**: `OutlineSummary { round_count, item_count, pair_count,
 researched_pair_count }`, with `of(&Outline, &PairStates)`.
@@ -2353,30 +2408,42 @@ researched_pair_count }`, with `of(&Outline, &PairStates)`.
 - `an_unrecognised_brief_md_is_still_opened_on`, under a trusted and
   under an untrusted manifest
 
-**Green**: `opening_member(&ManifestStanding, primary: Option<&str>,
-members: &[Member], root_path: &str) -> Option<String>`. It opens on the
-member at `brief.md` whatever its recognition, as PP-1002's rule says.
+- `a_primary_naming_the_manifest_opens_on_the_manifest`
 
-**File**: `cli/research/src/topic/depth.rs` (new, `pub mod depth;`)
+**Green**: `opening_member(&ManifestStanding, members: &[Member],
+root_path: &str) -> Option<String>`. It reads `primary` from the trusted
+manifest, and opens on the member at `brief.md` whatever its
+recognition, as PP-1002's rule says.
+
+**File**: `cli/research/src/topic/tree.rs`. The research context already
+has a depth: `tree::Depth`, which refuses 0, defaults to 1, and is read
+through `levels()`. The reading reuses it rather than adding a second.
 
 **Tests first**:
 - `an_unstamped_depth_is_one`
 - `a_stamped_depth_is_its_count`
+- `an_unreadable_or_zero_depth_stamp_is_one`
+
+**Green**: `Depth::of(StoredCount) -> Depth`: a stamped count of at least
+1 is that depth, and anything else is the default.
+
+**File**: `cli/research/src/topic/level.rs` (new, `pub mod level;`)
+
+**Tests first**:
 - `an_unstamped_level_is_its_lineage_s_level`
 - `a_stamped_level_is_its_count`, for a note whose stamp and lineage
   disagree
+- `an_unreadable_or_zero_level_stamp_is_its_lineage_s_level`
 
-**Green**: the domain newtypes `Depth` and `Level`, each read through
-`get()`, with `Depth::of(StoredCount) -> Depth` and
-`Level::of(StoredCount, &Lineage) -> Level`. A missing or unreadable
-stamp falls back.
+**Green**: the domain newtype `Level`, read through `get()`, with
+`Level::of(StoredCount, &Lineage) -> Level`.
 
 **File**: `cli/research/src/topic/coverage.rs` (new, `pub mod coverage;`)
 
 **Tests first**:
 - `answered_and_partial_are_coverage`
 - `any_other_value_is_unrecognised_keeping_its_text`, for `"bogus"`, a
-  number and a list, which keeps its structure kind's name
+  number, a boolean and a list, which keeps its structure kind's name
 - `absent_or_null_coverage_is_none`
 - `each_coverage_has_its_name`
 
@@ -2389,17 +2456,23 @@ stamp falls back.
 - `a_trusted_manifest_with_a_title_titles_the_set`
 - `a_trusted_manifest_without_a_title_is_titled_by_the_set_id`
 - `an_untrusted_manifest_is_titled_by_the_set_id_whatever_its_title`
+- `a_blank_title_is_no_title_and_a_scalar_title_is_its_text`
 
-**Green**: `set_title(&ManifestStanding, title: Option<&str>,
-set_id: &str) -> String`.
+**Green**: `set_title(&ManifestStanding, set_id: &str) -> String`, reading
+the title the trusted manifest carries. `Manifest` gains
+`title: Option<String>`, read by `ManifestStanding::read` through
+`StoredValue::rendered`, so a scalar title is its text, and a blank one is
+none, as the export reads it.
 
 **Files**: `cli/research/src/topic/frontmatter_key.rs` gains `DEPTH`,
 `COVERAGE`, `LEVEL`, `FOLLOW_UPS` and `TITLE`.
-`cli/research/src/topic/member.rs`'s `Fields` gains `depth: StoredCount`,
+`cli/research/src/topic/member.rs`'s `Fields` gains `depth: Depth`,
 `level: StoredCount`, `coverage: Option<Coverage>`,
 `follow_ups: Option<Vec<String>>` and `title: Option<String>`, each read
-through its key and its rule. `fields_read_each_key_through_its_rule`
-is extended first, with `a_follow_up_list_is_read_only_as_a_list_of_text`.
+through its key and its rule. `Fields` applies every rule that needs only
+the value; `level` stays a stored count, because its rule needs the
+note's lineage. `fields_read_each_key_through_its_rule` is extended
+first, with `a_follow_up_list_is_read_only_as_a_list_of_text`.
 
 #### 3. The outline's round lines
 
@@ -2411,15 +2484,16 @@ is extended first, with `a_follow_up_list_is_read_only_as_a_list_of_text`.
 - `the_round_lines_start_at_a_leading_item`, for leading items before
   round headings
 - `an_outline_with_only_leading_items_has_round_lines`
-- `leading_items_before_an_empty_round_heading_end_at_the_last_item`, so
+- `leading_items_before_an_empty_round_heading_run_to_that_heading`, so
   the range never runs backwards
 - `an_outline_without_items_has_no_round_lines`
+- `a_trailing_empty_round_heading_is_inside_the_round_lines`
 - `round_lines_count_a_crlf_line_once`
 
 **Green**: `Outline::round_lines(&self) -> Option<RangeInclusive<usize>>`,
 from the first line of the earliest group (its first leading item, or
-else its first round heading) to its last item, counted from 1 in the
-text it was given. It is `Some` whenever any group holds an item.
+else its first round heading) to its last round heading or item,
+whichever comes later, counted from 1 in the text it was given. It is `Some` whenever any group holds an item.
 
 #### 4. The reading
 
@@ -2438,8 +2512,9 @@ pub struct TopicReading {
     pub focus_areas: Vec<FocusAreaReading>,
     pub unmatched_findings: Vec<UnmatchedFindingReading>,
     pub unrecognised_members: Vec<UnrecognisedMemberReading>,
-    pub synthesis: Option<DocumentReading>,
-    pub reports: Vec<DocumentReading>,
+    pub synthesis: Option<SynthesisReading>,
+    pub reports: Vec<ReportReading>,
+    pub recognised_members: Vec<RecognisedMemberReading>,
     pub opening_member: Option<String>,
 }
 
@@ -2447,13 +2522,15 @@ pub struct ManifestReading { pub path: String, pub standing: ManifestStanding }
 pub struct RoundReading { pub number: Option<u32>, pub items: Vec<ItemReading> }
 pub struct ItemReading { pub question: String, pub ticked: bool, pub focus_area: FocusAreaIndex, pub pairs: Vec<PairReading> }
 pub struct PairReading { pub profile: String, pub state: PairState, pub finding_paths: Vec<String> }
-pub struct FocusAreaReading { pub question: String, pub rounds: Vec<u32>, pub findings: Vec<FindingReading> }
-pub struct FindingFacts { pub path: String, pub round: Option<u32>, pub profile: Option<String>, pub depth: Depth, pub level_notes: Vec<LevelNoteReading> }
-pub struct FindingReading { pub facts: FindingFacts, pub unassigned_profile: bool }
-pub struct UnmatchedFindingReading { pub facts: FindingFacts, pub question: Option<String> }
+pub struct FocusAreaReading { pub question: String, pub rounds: Vec<u32>, pub findings: Vec<FocusAreaFindingReading> }
+pub struct FindingReading { pub path: String, pub round: Option<u32>, pub profile: Option<String>, pub depth: Depth, pub level_notes: Vec<LevelNoteReading> }
+pub struct FocusAreaFindingReading { pub finding: FindingReading, pub unassigned_profile: bool }
+pub struct UnmatchedFindingReading { pub finding: FindingReading, pub question: Option<String> }
 pub struct LevelNoteReading { pub path: String, pub lineage: Lineage, pub level: Level, pub question: Option<String>, pub follow_ups: Vec<String> }
 pub struct UnrecognisedMemberReading { pub path: String, pub reason: UnrecognisedReason }
-pub struct DocumentReading { pub path: String, pub staleness: Option<Staleness>, pub coverage: Option<Coverage> }
+pub struct SynthesisReading { pub path: String, pub staleness: Option<Staleness> }
+pub struct ReportReading { pub path: String, pub question: Option<String>, pub staleness: Option<Staleness>, pub coverage: Option<Coverage> }
+pub struct RecognisedMemberReading { pub path: String, pub kind: TopicMemberKind }
 
 impl TopicReading {
     #[must_use]
@@ -2468,7 +2545,9 @@ impl TopicReading {
 ```
 
 A level note's `follow_ups` is empty when it names none, or names them as
-anything but a list of text. The synthesis's `coverage` is always `None`.
+anything but a list of text. `recognised_members` lists every recognised
+member with its kind, in path order, so the page reads no kind from where
+a path happens to sit.
 
 `of` is a sequence of calls:
 1. `ManifestStanding::read`, with the root's path, and `set_title`.
@@ -2482,8 +2561,8 @@ anything but a list of text. The synthesis's `coverage` is always `None`.
 8. `Staleness`, under a trusted manifest only, and each report's
    `coverage`.
 9. `Depth::of` for each finding.
-10. `opening_member`.
-11. `reading_order`, and path order.
+10. `opening_member`, with `Recognitions::members`.
+11. `finding_order`, and path order.
 
 **File**: `cli/research/src/lib.rs`: extend the crate summary by one
 clause, "…and reading a topic-research set as its topic reading". Soften the
@@ -2520,22 +2599,24 @@ gains "which kind each member is, and the set's topic reading".
   `a_finding_without_level_notes_lists_none` (11)
 - `a_level_note_carries_its_lineage_level_question_and_follow_ups`, with
   one note unstamped and one whose `follow_ups` is not a list of text
-- `a_report_carries_its_coverage_and_the_synthesis_none`
-- `the_view_is_titled_by_its_title_rule`, under a trusted and an
+- `a_report_carries_its_question_and_coverage`, for a report with and
+  without a question
+- `every_recognised_member_is_listed_with_its_kind_in_path_order`
+- `the_reading_is_titled_by_its_title_rule`, under a trusted and an
   untrusted manifest
 - `an_untrusted_manifest_drops_status_and_marks_and_keeps_everything_else`
   (12), run over both of the criterion's inputs: unclosed frontmatter,
   and `status: bogus` beside a readable `round_count: 3` and a synthesis
   at `rounds_covered: 2`, which must carry no staleness
 - `an_unmatched_finding_carries_its_depth_and_level_notes`
-- `the_view_carries_the_outline_s_round_lines`
-- `the_manifest_view_names_the_root_path`
+- `the_reading_carries_the_outline_s_round_lines`
+- `the_manifest_reading_names_the_root_path`
 - `a_trusted_set_without_a_synthesis_has_none`
 - `a_finding_with_an_unreadable_round_has_none_and_reads_last`
 - `unmatched_findings_and_reports_are_listed_by_path` (supplied in reverse
   order)
 - `findings_carry_their_profile_and_depth_and_unmatched_findings_their_question_and_profile`
-- `the_view_opens_on_the_member_its_opening_rule_gives`
+- `the_reading_opens_on_the_member_its_opening_rule_gives`
 
 #### 5. The set page document and the port
 
@@ -2601,6 +2682,10 @@ path the presenter did not ask for, and `Some(Unreadable)` for one that
 could not be read. `bodies_needed` names member paths drawn from the
 snapshot. The route reads only those that are members of the set.
 
+`corpus::set::page` gains intent-named constructors as tests demand them,
+such as `Entry::link`, `Entry::note` and `Mark::new(tone, text)`, so a
+presenter need not spell out every field.
+
 **Tests first**:
 - `each_tone_pip_style_reveal_and_notice_tone_has_its_name`
 - `a_stage_admits_one_to_five_only`
@@ -2625,7 +2710,9 @@ each a function of the domain value it words. Names of documents and
 directories come from `research`'s layout constants, never from literals.
 An unrecognised brief's or outline's remedy is worded from its
 `DocumentRemedy`, one label per variant, as `plan_wording` words the same
-variant for the CLI.
+variant for the CLI. `labels.tsv`'s remedy rows are keyed by variant, each
+holding the text of the export's `documentRemedies` entry that yields it,
+so they line up row for row with `plan_wording`'s Fix column.
 
 **Test first**: `every_label_reads_as_the_export_words_it`, reading
 `cli/research-views/tests/fixtures/labels.tsv`. Each row holds a label,
@@ -2688,6 +2775,15 @@ captured from the code's own output, and none has a refresh switch.
 - `a_set_with_findings_but_no_outline_notes_that_every_finding_is_unmatched`
 - `a_set_without_a_brief_notes_that_only_web_is_researched`
 - `an_unreadable_outline_s_notice_has_no_title`
+- `a_finding_without_a_profile_or_round_omits_those_tokens`
+- `a_focus_area_asked_in_no_round_has_no_subheading`
+- `a_focus_area_without_findings_shows_not_yet_researched`
+- `an_unmatched_finding_without_a_question_has_no_label`
+- `a_report_without_a_question_is_labelled_by_its_title`
+- `a_set_without_findings_or_reports_shows_their_empty_sections`
+- `a_member_s_date_is_the_first_ten_characters_of_its_stored_text`, with
+  a `+01:00` timestamp just after midnight
+- `a_checklist_item_carries_its_ticked_state_and_no_ticked_label`
 - `a_finding_stamped_depth_three_shows_depth_3` (21)
 - `a_partial_report_shows_an_amber_coverage_mark`
 - `an_unrecognised_coverage_shows_a_neutral_mark_with_its_text`
@@ -2706,16 +2802,19 @@ rendering. An item's question is shown by design, so no marker sits in an
 item line.
 
 **File**: `cli/research-views/tests/presents_without_rules.rs` (new):
-- It reads every non-`tests.rs` file under `cli/research-views/src/`, and
-  asserts that `topic_page.rs`, `wording.rs` and `topic_presenter.rs`
-  were among them.
+- It reads every file under `cli/research-views/src/`, with its inline
+  `#[cfg(test)]` modules stripped, as the crate's unit tests are inline
+  like every other crate's. It asserts that `topic_page.rs`, `wording.rs`
+  and `topic_presenter.rs` were among them, and a self-check shows a
+  literal inside a `#[cfg(test)]` module is not flagged.
 - No string literal in those files may contain the layout's text:
   `## Round`, `profiles:`, `findings/`, `reports/`, `.levels`,
   `manifest.md`, `brief.md`, `outline.md`, `synthesis.md` or `.md`. Nor
   may any literal equal a bare directory or kind token: `"findings"`,
   `"reports"`, or one of the six kinds' names. Nor may any literal equal
-  a frontmatter key but `"title"` and `"date"`, so the page reads no
-  other field itself.
+  a frontmatter key but `"title"` and `"date"`, nor any path may go
+  through `frontmatter_key::`, so the page reads no other field itself. A
+  self-check seeds `frontmatter_key::LEVEL`.
 - The one exemption is an explicit allow-list of whole label strings in
   `wording.rs`, copied from the export, such as the report's expected
   name.
@@ -2764,6 +2863,7 @@ the `set.views` link.
 - `an_equal_but_distinct_declaration_finds_none`
 - `a_declaration_paired_with_two_set_types_is_refused`
 - `a_non_set_type_paired_with_a_declaration_paired_twice_is_refused_as_not_a_set`
+- `a_set_declared_twice_is_refused_before_a_declaration_paired_twice`
 
 Green:
 - `pub fn from_set_declaration(&self, declaration: &SetDeclaration) -> Option<DocTypeKey>`.
@@ -2849,18 +2949,14 @@ its order. So the index keeps the original, and nothing converts JSON
 back.
 
 **File**: `cli/visualiser/server/src/frontmatter.rs`:
-`FrontmatterState::Parsed` keeps the `corpus::value::Mapping` beside its
-JSON form.
-
-**File**: `cli/visualiser/server/src/indexer.rs`: `IndexEntry` gains
-`#[serde(skip)] pub parsed_frontmatter: Option<Arc<corpus::value::Mapping>>`.
+`FrontmatterState::Parsed` keeps the `corpus::value::Mapping`, in an
+`Arc`, beside its JSON form. It is the one copy: an entry's parsed
+frontmatter is read from its state, so the two cannot disagree.
 
 **Tests first**:
 - `an_entry_keeps_its_frontmatter_as_parsed`, with a `round_count: .inf`
   that stays a float and keys that keep their written order
 - `a_malformed_or_absent_entry_keeps_no_parsed_frontmatter`
-- `an_entry_keeps_parsed_frontmatter_exactly_when_its_state_is_parsed`,
-  over all three states, so the two fields never disagree
 
 **File**: `cli/visualiser/server/src/set_snapshot.rs` (new): builds a
 `SetSnapshot` from an `IndexedSet`, from each entry's parsed frontmatter,
@@ -2872,8 +2968,10 @@ with the set's id as the set response serves it.
 
 #### 4. The registry
 
-**File**: `cli/visualiser/server/src/set_views.rs` (new,
-`pub mod set_views;` in `src/lib.rs`, in alphabetical order)
+**File**: `cli/visualiser/server/src/set_presenters.rs` (new,
+`pub mod set_presenters;` in `src/lib.rs`, in alphabetical order). The
+registry is named for what it holds, so it is not read as a collection of
+the server's `doc_type_view::SetView`.
 
 **Tests first**, each with a presenter declared in the test:
 - `a_set_type_with_a_registered_view_links_to_it`
@@ -2883,7 +2981,7 @@ with the set's id as the set response serves it.
 - `a_view_is_found_by_its_set_type_and_name`
 - `a_presenter_whose_declaration_is_not_catalogued_is_left_out`
 
-Green: `SetViews::of` pairs each presenter with its set type once, when
+Green: `SetPresenters::of` pairs each presenter with its set type once, when
 the server is composed, and keeps them by type in name order. A presenter
 whose declaration the catalogue lacks is left out, with a
 `tracing::warn!` naming it. The queries take only the type.
@@ -2895,9 +2993,9 @@ pub struct ViewLink {
     pub href: String,
 }
 
-pub struct SetViews(BTreeMap<DocTypeKey, Vec<Arc<dyn SetPresenter>>>);
+pub struct SetPresenters(BTreeMap<DocTypeKey, Vec<Arc<dyn SetPresenter>>>);
 
-impl SetViews {
+impl SetPresenters {
     #[must_use]
     pub fn of(presenters: Vec<Arc<dyn SetPresenter>>, catalogue: &DocTypeCatalogue) -> Self { … }
 
@@ -2922,11 +3020,12 @@ pub fn path_segment(text: &str) -> String { … }
    `ApiError::InvalidDocType` for an unknown wire token, and
    `ApiError::NotFound` naming the set for a type that is not a set type
    or a set that does not exist;
-2. finds the presenter with `state.set_views.presenter_for`, or returns
+2. finds the presenter with `state.set_presenters.presenter_for`, or returns
    `ApiError::NotFound` naming the type and the view;
 3. builds the `SetSnapshot`;
 4. reads each body the presenter needs through `state.file_driver.read`.
-   A failed read is `Unreadable`, logged with `tracing::warn!`;
+   A failed read, or a body that is not UTF-8, is `Unreadable`, logged
+   with `tracing::warn!`;
 5. returns `Json(SetPageDocumentResponse::from(presenter.present(&snapshot, &bodies)))`.
 
 Extracting `find_set` is a refactor under `api_sets.rs`, which stays
@@ -2960,7 +3059,7 @@ inline `#[cfg(test)] mod tests`, as the server's other modules have:
 - **`config.rs`:** `Config` gains
   `pub set_presenters: Option<Vec<Arc<dyn SetPresenter>>>`, the seam the
   tests use, as `doc_types` is.
-- **`server.rs`:** `AppState` gains `pub set_views: Arc<SetViews>`, built
+- **`server.rs`:** `AppState` gains `pub set_presenters: Arc<SetPresenters>`, built
   from `cfg.set_presenters`, or else `views::presenters()`, against the
   composed catalogue.
   `api_topic_page.rs`, which sets no presenters, demands the default.
@@ -2989,6 +3088,7 @@ test-declared type and presenter. Tests first:
   removed after the index snapshot is built, without rescanning, and the
   presenter is handed `Unreadable`.
 - `no_member_body_appears_in_a_set_view`
+- `a_body_that_is_not_utf_8_is_handed_over_unreadable`
 - `a_change_on_disk_shows_in_the_next_request` (via `rescan_with_diff`)
 - `an_unknown_type_is_a_bad_request`
 - `a_type_that_is_not_a_set_type_is_not_found`
@@ -3001,7 +3101,8 @@ test-declared type and presenter. Tests first:
 `views::presenters()` and fixture sets on disk:
 - `a_reopened_set_mid_round_serves_its_topic_page`: the golden contract.
 - `an_untrusted_manifest_with_an_unreadable_outline_serves_its_banner`:
-  the second golden contract.
+  the second golden contract. The outline is made unreadable by deleting
+  it after `AppState::build`, without rescanning.
 - `the_nine_unrecognised_members_are_served_with_their_reasons` (10).
   - Each case comes from a single file, and no two planted paths differ
     only by case: the well-placed report is `reports/scope.md` and the
@@ -3024,18 +3125,23 @@ export's fixtures, as Phase 9's are.
   enough to serve every element: a trusted manifest, a readable outline
   with rounds, findings with level notes and follow-ups, a report and an
   unrecognised member. The other has an untrusted manifest and an
-  unreadable outline. The fixture gains each set's topic page, served by
-  following the `href` of its `topic` view in `set.views`.
+  unreadable outline, made unreadable by deleting it after
+  `AppState::build`, without rescanning. The fixture gains each set's
+  topic page, served by following the `href` of its `topic` view in
+  `set.views`. A second state, built with the tests' declared type and
+  presenter through `Config::doc_types` and `Config::set_presenters`,
+  serves a document holding every element, span kind, tone, pip, style,
+  reveal and notice tone, including the ones the topic page never emits.
 - **`types.ts`:** add `views: ViewLink[]`,
   `export interface ViewLink { name: string; href: string }`, and the set
   page document's types, element for element. Each enumerated value
   (tone, pip, style, reveal, notice tone) is typed as an open union, such
-  as `"neutral" | … | (string & {})`, so the renderer must handle an
-  unknown value.
+  as `"neutral" | … | (string & {})`, and `Span` and `Block` each admit an
+  unknown key, so the renderer must handle an unknown value.
 - **`server-contract.test.ts`:** assert `setSummaryKeys`, `viewLinkKeys`,
   `assetSet.set.views` equal to `[]`, and the key set of every element of
-  the served topic pages, one assertion per element. Every element and
-  every span kind appears at least once across the two pages.
+  the served documents, one assertion per element. Every element and
+  every span kind appears at least once across them.
 - **`server-contract.json`:** regenerate it with
   `ACCELERATOR_REFRESH_FRONTEND_CONTRACT=1 mise run test:integration:visualiser --filter the_frontend_contract_fixture_matches_what_the_server_serves`.
 
@@ -3080,6 +3186,7 @@ divergence from what they decide needs the author, not an edit.
 - [ ] A design inventory's set response has `"views": []`.
 - [ ] After editing a finding's `question`, the finding moves to the unmatched findings.
 - [ ] The spec's example matches a served document's shape.
+- [ ] Outside their drafting notes, the spec, PP-1002 and PP-1001 describe the served document and the built page, and any divergence from ADR-0081 or ADR-0082 was raised with the author.
 
 ---
 
@@ -3244,7 +3351,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   to widen the port.
 - **Cost**: a future consumer of the facts needs that port widening
   first.
-- **Enforced at**: `meta/specs/2026-11-24-set-member-api.md` — `` `corpus::set::page`. Topic research presents one view ``
+- **Enforced at**: `meta/specs/2026-11-24-set-member-api.md` — `topic reading itself is never served.`
 - **Pinned by**: not yet; Phase 10's `api_topic_page.rs` will pin it.
 
 ### D4: A set page document names lines of a body rather than carry it
@@ -3391,7 +3498,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   `research` holds it once, tested by one table with one translator.
 - **Cost**: `research` gains a dependency on `corpus` and a widened pup
   permit; the two-method `UnicodeTables` delegate is still kept twice.
-- **Enforced at**: `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `` `research`, and every adapter that reads a member calls them. ``
+- **Enforced at**: `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `` `research`. The topic reading, `conduct`'s round documents and every ``
 - **Pinned by**: not yet; Phase 5's `every_stored_value_row_translates_as_its_table_says`
   in `research` and its `Member::of` tests will pin it.
 
@@ -3414,7 +3521,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: ADR-0081's and ADR-0082's prose was reworded to the new term,
   with neither decision changed. D1 to D11 keep the names they were
   written with.
-- **Enforced at**: `meta/specs/2026-11-24-set-member-api.md` — `topic reading itself is never served.`
+- **Enforced at**: `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `` `status: researching` with `primary: synthesis.md`. The **topic reading** ``
 - **Pinned by**: not yet; Phase 9's `research::topic::reading` module and
   its tests will pin it.
 
@@ -3457,7 +3564,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   checkbox text belong to the page shell, not to any set's content, so
   the renderer words them as the export does. A missing outline beside
   findings and a missing brief got their own notes, so a case-variant
-  `Outline.md` no longer reads as "No outline yet".
+  `Outline.md` no longer reads as "No outline yet" once findings exist.
 - **Cost**: the Wording convention no longer covers every label on the
   page; two new labels await the author's wording approval.
 - **Enforced at**: `meta/specs/2026-11-24-set-member-api.md` — `approved export words it, from the set's title and the member's path:`

@@ -237,8 +237,9 @@ topic reading itself is never served.
   entry is drawn as a boxed note, its `label`, if any, as a title above
   its `notes`; it is how a place in a section shows an empty state or a
   document it cannot link. It carries:
-  - `label`, its main text, or `null`; `path`, a path shown in monospace,
-    or `null`; and `tag`, a short code, or `null`;
+  - `label`, its main text, or `null`, in which case a link entry shows
+    no main text and its tokens, marks and path carry it; `path`, a path
+    shown in monospace, or `null`; and `tag`, a short code, or `null`;
   - `tokens`, short styled words (`emphasis`, `muted` or `mono`);
   - `marks` and `notes`;
   - `details`, a headed list of text, or `null`;
@@ -297,8 +298,9 @@ Conventions:
   - an unknown `pip` as none;
   - an unknown `style` as plain text;
   - an unknown `reveal` as `always`;
-  - an unknown span by its `text` if it has one, and otherwise as
-    nothing;
+  - an unknown span whose value is a string as that string; one whose
+    value is an object as its `text`, when that is a string; and
+    otherwise as nothing;
   - a section holding neither `groups` nor `entries` as its `empty`
     state;
   - a replacement with an unknown block as the lines it would replace.
