@@ -69,7 +69,8 @@ const RSET_LABELS = {
     "misplaced": rsetSetsKindTo,
     "misnamed": (r, document, exactNameTaken) => {
       if (r.kind !== document) return rsetSetsKindTo(r, document);
-      return exactNameTaken ? `remove it or merge it into ${document}.md` : `rename it to ${document}.md`;
+      const fix = exactNameTaken ? `remove it or merge it into ${document}.md` : `rename it to ${document}.md`;
+      return `is not named exactly ${document}.md; ${fix}`;
     },
   },
   unknownDocumentRemedy: (r) => `code ${r.code}`,
@@ -304,7 +305,7 @@ function RsetPair({ pair, href }) {
 function RsetOutlineRounds({ set, href }) {
   const rounds = set.outline.rounds;
   const items = rounds.flatMap((r) => r.items);
-  const pairs = items.flatMap((it) => it.pairs);
+  const pairs = [...new Map(items.flatMap((it) => it.pairs.map((p) => [`${it.focusArea.id}|${p.profile}`, p]))).values()];
   const done = pairs.filter((p) => p.state === "researched").length;
   return (
     <div className="ac-outline">
