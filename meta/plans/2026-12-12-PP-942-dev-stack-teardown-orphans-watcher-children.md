@@ -5,7 +5,7 @@ title: "Dev-Stack Teardown Orphans Watcher Children Implementation Plan"
 date: "2026-12-12T20:06:26+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "done"
 work_item_id: "work-item:PP-942"
 parent: "work-item:PP-942"
 derived_from: ["codebase-research:2026-12-12-PP-942-dev-stack-teardown-orphans-watcher-children"]
