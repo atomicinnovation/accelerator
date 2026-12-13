@@ -9,7 +9,7 @@ status: "proposed"
 parent: "work-item:PP-1002"
 relates_to: ["adr:ADR-0069", "adr:ADR-0077", "adr:ADR-0078", "adr:ADR-0080", "adr:ADR-0082"]
 tags: ["visualiser", "server", "frontend", "set-model", "corpus", "architecture"]
-last_updated: "2026-12-13T09:02:11+00:00"
+last_updated: "2026-12-13T09:40:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -54,8 +54,10 @@ name.
 
 ## Decision Drivers
 
-- The visualiser, server and frontend, stays doc-type-agnostic. It holds
-  no route, model, component or label of any one set type.
+- The visualiser's server, and the set page in its frontend, stay
+  doc-type-agnostic: they hold no route, model, component or label of any
+  one set type. The frontend's static list of doc types, which ADR-0078
+  allows for glyphs and status chips, is not widened.
 - The domain that owns a set's rules owns how the set is presented,
   wording included.
 - Adding a view for another set type needs no change to the visualiser.
@@ -73,7 +75,12 @@ name.
    server to interpret. Only member recognition is close to data. Question
    folding, the outline grammar, pair states and staleness would become a
    rule language in the corpus, with an interpreter in the server.
-4. **A set page document, presented by the owning context and rendered
+4. **Markup rendered by the owning context**, as HTML or markdown that the
+   frontend inserts. The frontend would stay agnostic, but the owner would
+   own markup and styling, the page's interactions (the open member, links
+   revealed under it, live update) would have no structure to act on, and
+   the frontend would have to sanitise what it inserts.
+5. **A set page document, presented by the owning context and rendered
    generically** (chosen).
 
 The rejected `GET /api/sets/{type}/{setId}/derived` would have served one
