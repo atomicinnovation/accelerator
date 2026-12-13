@@ -12,6 +12,7 @@ pub mod evidence;
 pub mod frontmatter_key;
 pub mod layout;
 pub mod lifecycle;
+pub mod member;
 pub mod outline;
 pub mod plan;
 pub mod question;
