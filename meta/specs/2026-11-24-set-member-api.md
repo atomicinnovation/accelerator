@@ -83,7 +83,9 @@ This document is the visualiser's contract.
 - `set.views` is `{ name: string; href: string }[]`: the views the set's
   owning context presents of it, ordered by `name`. It is always present,
   and `[]` for a set type with no registered view. An `href` carries the
-  `setId` percent-encoded as one path segment.
+  `setId` percent-encoded as one path segment. A set type presents at most
+  one view, and the set page renders it; a second view needs a decision on
+  which one the set page renders.
 - A document's `frontmatterState` is `parsed`, `malformed` or `absent`.
   The root is served whatever its state, and so are its members.
 - An asset carries its byte `size` and `mtimeMs`, and no `etag`.

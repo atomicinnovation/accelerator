@@ -196,7 +196,7 @@ and the author approves. Its views are listed in that task's Requirements.
 
 ### The renderer
 
-- Render the set page document a set's first view serves, as the spec's
+- Render the set page document the set's view serves, as the spec's
   "Set views" section describes it
   (`meta/specs/2026-11-24-set-member-api.md`): the header, the banner, the
   default member, the sections with their groups and entries, each
