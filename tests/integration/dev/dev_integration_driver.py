@@ -21,6 +21,7 @@ import os
 import signal
 import sys
 import time
+from collections.abc import Mapping
 from pathlib import Path
 
 # Make ``tasks`` importable when run as a bare script (cwd is the repo root).
@@ -34,6 +35,7 @@ from tasks.shared.dev.circus import (
 )
 from tasks.shared.dev.lifecycle import (
     DevDeps,
+    DevProcessOps,
     UpResult,
     bring_up,
     do_restart,
@@ -41,11 +43,7 @@ from tasks.shared.dev.lifecycle import (
     do_stop,
 )
 from tasks.shared.ports import free_port
-from tasks.shared.processes import (
-    START_TIME_TOLERANCE,
-    ProcessGroupOps,
-    PsutilProcessOps,
-)
+from tasks.shared.processes import START_TIME_TOLERANCE, PsutilProcessOps
 from tests.integration.dev.fake_process import ESCALATIONS_LOG, EVENTS_LOG
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -192,7 +190,7 @@ class EscalationRecorder:
     watcher has died, while the group it led lives on.
     """
 
-    def __init__(self, inner: ProcessGroupOps, record: Path) -> None:
+    def __init__(self, inner: DevProcessOps, record: Path) -> None:
         self._inner = inner
         self._record = record
         record.touch()
@@ -220,6 +218,12 @@ class EscalationRecorder:
 
     def group_members(self, pgid: int) -> tuple[tuple[int, str], ...]:
         return self._inner.group_members(pgid)
+
+    def group_member_pids(self, pgid: int) -> list[int]:
+        return self._inner.group_member_pids(pgid)
+
+    def environment_of(self, pid: int) -> Mapping[str, str] | None:
+        return self._inner.environment_of(pid)
 
     def signal_group(self, pgid: int, number: int) -> None:
         if self._inner.group_alive(pgid):
