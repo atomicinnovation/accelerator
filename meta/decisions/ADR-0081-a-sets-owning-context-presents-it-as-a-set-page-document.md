@@ -47,7 +47,7 @@ platform contexts, but never on a composition root. The `corpus` crate is
 a pure platform domain, with no serde.
 
 Planning first put a research module inside the server, serving the
-research domain's view of a set as JSON at its own route, for a
+research domain's reading of a set as JSON at its own route, for a
 research-specific page in the frontend. That kept the rules in research,
 but the server and the frontend would both have known topic research by
 name.

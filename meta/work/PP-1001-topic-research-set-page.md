@@ -159,8 +159,9 @@ and the author approves. Its views are listed in that task's Requirements.
 - When the topic page marks the outline unrecognised, show the
   unrecognised-outline state in place of the outline, naming its path and
   its reason, and list every finding unmatched.
-- When the topic page marks the brief unrecognised, note beside the brief's
-  navigation entry, naming its reason, that only `web` is in the brief.
+- When the topic page marks the brief unrecognised, show in the brief's
+  place in the Set section the note naming its reason, that only `web`
+  is in the brief.
 - Show each note entry the document gives in a place of a section as the
   approved export shows its empty states, its label as a title above its
   notes: the topic page uses them for "No outline yet", "No synthesis
@@ -219,10 +220,9 @@ and the author approves. Its views are listed in that task's Requirements.
 - Apply a member's line replacements to the body fetched from
   `/api/docs`, rendering the rest as markdown, and drop a replacement
   whose lines the body no longer holds.
-- Follow the spec's tolerance rules: an unknown tone renders `neutral`, an
-  unknown pip none, an unknown style plain, and a replacement with an
-  unknown block the lines it would replace. Ignore keys it does not
-  know.
+- Follow every rule of the spec's Tolerance convention, for an unknown
+  mark or notice tone, pip, style, reveal, span or block, and a section
+  holding neither groups nor entries. Ignore keys it does not know.
 - Render a set-page type with no view as its plain member listing.
 - Derive nothing and decide nothing. The rules stated in the other
   sections describe what topic research's document shows; PP-1002 owns
@@ -435,8 +435,9 @@ and the author approves. Its views are listed in that task's Requirements.
       disk through the real server, and so also exercises PP-1002.
 - [ ] Given a supplied document holding every element of the spec's set
       page document, then the page renders each; given one with an unknown
-      tone, pip, style or block, then the page renders it by the tolerance
-      rules.
+      mark or notice tone, pip, style, reveal, span or block, or a section
+      with neither groups nor entries, then the page renders it by the
+      tolerance rules.
 - [ ] Given a supplied document whose outline member replaces lines 5 to
       9 with a checklist, then the page renders the checklist in their
       place and the other lines as markdown; given a body that no longer
