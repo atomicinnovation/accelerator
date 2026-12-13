@@ -1696,8 +1696,23 @@ def _report_groups_left_running(
 
 #### Manual Verification:
 
-- [ ] With a real `mise run dev` stack, SIGKILL the frontend's npm process alone, then run `mise run dev:stop`. Confirm that `pgrep -g <frontend_pid>` prints nothing, and that `.accelerator/tmp/dev/dev.log` records the reaped group and its members.
-- [ ] Diff review: no new function in the dev stop path calls `os.killpg` or `signal_group` directly. Group signals go through `reap_session`.
+- [x] With a real `mise run dev` stack, SIGKILL the frontend's npm process alone, then run `mise run dev:stop`. Confirm that `pgrep -g <frontend_pid>` prints nothing, and that `.accelerator/tmp/dev/dev.log` records the reaped group and its members.
+  - 2026-12-13, macOS: frontend npm 94554 led group 94554 with vite 94606
+    and esbuild 94607. After `kill -KILL 94554`, vite was reparented to
+    PID 1 and both stayed in the group. `dev:stop` logged `reaping process
+    group 94554, which outlived its watcher` with both members; afterwards
+    `pgrep -g 94554` printed nothing (exit 1), and no arbiter, server,
+    vite or esbuild process or listener remained.
+- [x] Diff review: no new function in the dev stop path calls `os.killpg` or `signal_group` directly. Group signals go through `reap_session`.
+  - Reviewed `reap_watcher_groups`, `_reap_watcher_group`,
+    `_survey_orphaned_group`, `_carries`, `teardown`, `reuse_or_teardown`,
+    `bring_up`, `_bring_up_locked`, `_launch_after_teardown`,
+    `snapshot_targets`, `do_restart`, `dev_stack_marker`,
+    `render_circus_ini`, `_report_groups_left_running`, `up`, `stop`,
+    `restart`, `PsutilProcessOps.group_member_pids` and
+    `PsutilProcessOps.environment_of`. The only new signalling calls are
+    the two `reap_session` calls in `_reap_watcher_group`; the per-PID
+    `terminate`/`kill` calls in the stop path are unchanged.
 
 ---
 
