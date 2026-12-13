@@ -14,7 +14,7 @@ pr_number: 294
 tags: ["build-system", "dev-task", "teardown", "processes", "reap-session"]
 revision: "14f32b5141ba68c93d27dfb8f8182d0ce25a812f"
 repository: "accelerator"
-last_updated: "2026-12-13T09:11:57+00:00"
+last_updated: "2026-12-13T09:15:23+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -28,10 +28,11 @@ recorded PID. Once a watcher is dead its children are reparented to init,
 so they survive the stop. This PR will switch the stop path to reaping
 each watcher's process group with the existing `reap_session` helper.
 
-**This draft holds Phase 1 of the plan only.** Phase 1 makes
-`reap_session` safe to use where a stop must be clean. Phases 2–4 (the dev
-suite's group-signal record, reaping watcher groups in `teardown`, and the
-lost-`dev.json` path) will follow on this branch.
+**This draft holds Phases 1 and 2 of the plan.** Phase 1 makes
+`reap_session` safe to use where a stop must be clean. Phase 2 lets the
+dev integration suite see the group signals the stop will send. Phases 3
+and 4 (reaping watcher groups in `teardown`, and the lost-`dev.json` path)
+will follow on this branch.
 
 ## Changes
 
@@ -59,6 +60,23 @@ lost-`dev.json` path) will follow on this branch.
   be a zombie. `FakeProcs` can follow Linux or macOS zombie group
   semantics, and records timed group signals when given a clock.
 
+### Phase 2: the dev suite sees group signals
+
+- **Group entries in the escalation record**
+  (`tests/integration/dev/test_dev_integration.py`). A group signal is
+  written as `<signal> group <pgid>`, and `escalations()` parses it into
+  an `Escalation` with `group=True`. A line of any other shape now raises.
+  `assert_stopped_cleanly` is unchanged: it filters on the signal name, so
+  it already covers group entries, and a group's ID is its watcher fake's
+  PID because circus starts every watcher with `setsid`.
+- **`EscalationRecorder` is a full `ProcessGroupOps`**
+  (`tests/integration/dev/dev_integration_driver.py`). It passes the group
+  queries through, and notes a group signal only while the group is
+  alive. It cannot ask whether the leader is alive: a dead watcher's PID
+  reads as dead while the group it led lives on.
+- Nothing in the stop path signals a group yet, so the suite behaves
+  exactly as before.
+
 ### Unrelated planning housekeeping in this branch
 
 The five oldest commits are planning housekeeping for other work items.
@@ -78,7 +96,7 @@ were kept rather than rewritten.
 
 - Work item: `meta/work/PP-942-dev-stack-teardown-orphans-watcher-children.md`
 - Plan: `meta/plans/2026-12-12-PP-942-dev-stack-teardown-orphans-watcher-children.md`.
-  Its Decision Log (D1–D5) records the choices this phase enforces.
+  Its Decision Log (D1–D7) records the choices these phases enforce.
 - Research: `meta/research/codebase/2026-12-12-PP-942-dev-stack-teardown-orphans-watcher-children.md`
 
 ### Deviations from the work item (so far)
@@ -123,12 +141,17 @@ those phases land.
   `group_alive` change (it passes on macOS either way). Afterwards it and
   every `TestPsutilProcessGroups` and `TestReapSession` test passed.
 - [x] The `build_runner` and `build_group` tests pass unchanged.
-- [x] CI unit and integration legs pass on ubuntu and macOS.
+- [x] CI unit and integration legs pass on ubuntu and macOS (Phase 1).
+- [x] Phase 2: the three new harness self-tests were red before their
+  change (a `ValueError` from the two-token parse, and no
+  `EscalationRecorder.signal_group`) and pass after it. The existing
+  `assert_stopped_cleanly` self-tests and the whole dev lane
+  (`mise run test:integration:dev`, 24 tests) pass.
 
 ## Notes for Reviewers
 
 - The dev stop path does not call `reap_session` yet. That starts in
-  Phase 3, so this phase does not change `dev:stop`'s behaviour.
+  Phase 3, so neither phase changes `dev:stop`'s behaviour.
 - `group_alive` now scans the process table whenever `killpg` finds the
   group, once per 0.1 s poll while a reap waits. That costs a few
   milliseconds.
