@@ -13,7 +13,7 @@ from invoke import Context as _Context
 from tasks.shared.dev.health import Health
 from tasks.shared.dev.lifecycle import OrphanedGroup, StopResult, UpResult
 
-LEFT_RUNNING = (OrphanedGroup(9002, (), (9004,)),)
+LEFT_RUNNING = (OrphanedGroup(9002, (), (9004,), ()),)
 
 
 def _names_the_group_left_running(out: str) -> bool:
@@ -141,6 +141,38 @@ class TestStopAdapter:
         out = capsys.readouterr().out
         assert "Dev stack stopped." in out
         assert _names_the_group_left_running(out)
+
+    def test_a_stranger_is_reported_as_from_outside_the_stack(
+        self, mocker, capsys
+    ):
+        from tasks import dev
+
+        mocker.patch.object(dev, "_dev_deps", return_value=object())
+        mocker.patch(
+            "tasks.dev.do_stop",
+            return_value=StopResult("clean", left_running=LEFT_RUNNING),
+        )
+        dev.stop(_Context())
+        out = capsys.readouterr().out
+        assert "outside this dev stack [9004]" in out
+        assert "could not be read" not in out
+
+    def test_an_unreadable_member_is_reported_as_unreadable(
+        self, mocker, capsys
+    ):
+        from tasks import dev
+
+        mocker.patch.object(dev, "_dev_deps", return_value=object())
+        unreadable = (OrphanedGroup(9002, (9003,), (), (9005,)),)
+        mocker.patch(
+            "tasks.dev.do_stop",
+            return_value=StopResult("clean", left_running=unreadable),
+        )
+        dev.stop(_Context())
+        out = capsys.readouterr().out
+        assert "could not be read" in out
+        assert "[9005]" in out
+        assert "outside this dev stack" not in out
 
 
 class TestRestartAdapter:

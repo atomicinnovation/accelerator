@@ -9,6 +9,7 @@ modules (state, circus, endpoints, health) with the reusable shared helpers
 import contextlib
 import dataclasses
 import datetime
+import enum
 import json
 import sys
 from collections.abc import Callable, Mapping
@@ -107,10 +108,36 @@ class WatcherIdentity(NamedTuple):
     start_time: float
 
 
+class MemberOwnership(enum.Enum):
+    OURS = enum.auto()
+    FOREIGN = enum.auto()
+    UNREADABLE = enum.auto()
+    GONE = enum.auto()
+
+
 class OrphanedGroup(NamedTuple):
     pgid: int
     ours: tuple[int, ...]
     strangers: tuple[int, ...]
+    unreadable: tuple[int, ...]
+
+    @property
+    def holds_unproven_members(self) -> bool:
+        return bool(self.strangers or self.unreadable)
+
+    def why_left_running(self) -> str:
+        reasons: list[str] = []
+        if self.strangers:
+            reasons.append(
+                "holds processes from outside this dev stack "
+                f"{list(self.strangers)}"
+            )
+        if self.unreadable:
+            reasons.append(
+                "holds processes whose environment could not be read to "
+                f"prove they belong to this dev stack {list(self.unreadable)}"
+            )
+        return " and ".join(reasons)
 
 
 @dataclasses.dataclass
@@ -825,12 +852,12 @@ def _reap_watcher_group(
     if killer.is_alive(watcher.pid) or not killer.group_alive(watcher.pid):
         return None
     group = _survey_orphaned_group(watcher.pid, marker, killer)
-    if group.strangers:
+    if group.holds_unproven_members:
         log_diagnostic(
             deps,
             f"left process group {group.pgid} running: it outlived its "
-            f"watcher but holds processes from outside this dev stack "
-            f"{group.strangers}; members {killer.group_members(group.pgid)}",
+            f"watcher but {group.why_left_running()}; members "
+            f"{killer.group_members(group.pgid)}",
         )
         return group
     if group.ours:
@@ -846,27 +873,40 @@ def _reap_watcher_group(
 def _survey_orphaned_group(
     pgid: int, marker: StackMarker, killer: DevProcessOps
 ) -> OrphanedGroup:
-    """Sort a group that outlived its watcher into this stack and strangers.
+    """Sort a group that outlived its watcher by who owns each member.
 
     A live group's ID cannot be reused, but nothing shows the group has been
     live without a break since the watcher died. If it ever emptied, the ID
     may now belong to an unrelated group, so each member must prove it is
     ours. A member that exits during the survey is neither.
     """
-    ours: list[int] = []
-    strangers: list[int] = []
+    members: dict[MemberOwnership, list[int]] = {
+        ownership: [] for ownership in MemberOwnership
+    }
     for pid in killer.group_member_pids(pgid):
-        if _carries(marker, pid, killer):
-            ours.append(pid)
-        elif killer.is_alive(pid):
-            strangers.append(pid)
-    return OrphanedGroup(pgid, tuple(ours), tuple(strangers))
+        members[_ownership_of(pid, marker, killer)].append(pid)
+    return OrphanedGroup(
+        pgid,
+        ours=tuple(members[MemberOwnership.OURS]),
+        strangers=tuple(members[MemberOwnership.FOREIGN]),
+        unreadable=tuple(members[MemberOwnership.UNREADABLE]),
+    )
 
 
-def _carries(marker: StackMarker, pid: int, killer: DevProcessOps) -> bool:
+def _ownership_of(
+    pid: int, marker: StackMarker, killer: DevProcessOps
+) -> MemberOwnership:
     environment = killer.environment_of(pid)
-    if environment is None:
-        return False
+    if not environment:
+        if killer.is_alive(pid):
+            return MemberOwnership.UNREADABLE
+        return MemberOwnership.GONE
+    if _carries(marker, environment):
+        return MemberOwnership.OURS
+    return MemberOwnership.FOREIGN
+
+
+def _carries(marker: StackMarker, environment: Mapping[str, str]) -> bool:
     return environment.get(marker.name) == marker.value
 
 

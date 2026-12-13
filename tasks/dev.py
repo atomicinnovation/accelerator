@@ -94,8 +94,8 @@ def _report_groups_left_running(
     for group in left_running:
         print(
             f"Left process group {group.pgid} running: it outlived its "
-            f"watcher but holds processes from outside this dev stack "
-            f"{list(group.strangers)}. See the dev diagnostic log, dev.log."
+            f"watcher but {group.why_left_running()}. See the dev "
+            "diagnostic log, dev.log."
         )
 
 

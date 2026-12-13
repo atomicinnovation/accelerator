@@ -306,7 +306,7 @@ class TestBringUp:
             state_path=deps.state_path,
         )
         deps = dataclasses_replace(deps, launcher=launcher)
-        left = (OrphanedGroup(9002, (), (9004,)),)
+        left = (OrphanedGroup(9002, (), (9004,), ()),)
         mocker.patch(
             "tasks.shared.dev.lifecycle.reuse_or_teardown",
             return_value=ReuseOutcome(
@@ -957,7 +957,14 @@ class TestTeardown:
         procs.add(
             9003, 6000.0, parent=1, pgid=9002, env=_stack_env(tmp_path / "dev")
         )
-        procs.add(9004, 7000.0, parent=1, pgid=9002, command="daemon")
+        procs.add(
+            9004,
+            7000.0,
+            parent=1,
+            pgid=9002,
+            command="daemon",
+            env={"HOME": "/var/daemon"},
+        )
         world = FakeWorld(procs, reachable=False)
         deps = _orch_deps(tmp_path, procs=procs, world=world)
         write_dev_state(deps.state_path, _healthy_state(deps))
@@ -968,8 +975,58 @@ class TestTeardown:
         assert procs.is_alive(9004)
         assert result.kind == "clean"
         (left,) = result.left_running
-        assert (left.pgid, left.strangers) == (9002, (9004,))
-        assert "9004" in deps.diagnostic_log.read_text()
+        assert (left.pgid, left.strangers, left.unreadable) == (
+            9002,
+            (9004,),
+            (),
+        )
+        log = deps.diagnostic_log.read_text()
+        assert "outside this dev stack [9004]" in log
+        assert "could not be read" not in log
+
+    @pytest.mark.parametrize(
+        "environment", [None, {}], ids=["refused", "empty"]
+    )
+    def test_a_member_whose_environment_cannot_be_read_is_unreadable(
+        self, tmp_path, environment
+    ):
+        procs = FakeProcs()
+        procs.add(
+            9003, 6000.0, parent=1, pgid=9002, env=_stack_env(tmp_path / "dev")
+        )
+        procs.add(9005, 6000.0, parent=1, pgid=9002, env=environment)
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        result = do_stop(deps)
+
+        assert procs.group_signals == []
+        assert procs.is_alive(9005)
+        (left,) = result.left_running
+        assert (left.pgid, left.strangers, left.unreadable) == (
+            9002,
+            (),
+            (9005,),
+        )
+        log = deps.diagnostic_log.read_text()
+        assert "could not be read" in log
+        assert "[9005]" in log
+        assert "outside this dev stack" not in log
+
+    def test_a_group_of_only_unreadable_members_is_left_running(self, tmp_path):
+        procs = FakeProcs()
+        procs.add(9005, 6000.0, parent=1, pgid=9002, env=None)
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        result = do_stop(deps)
+
+        assert procs.group_signals == []
+        assert procs.is_alive(9005)
+        (left,) = result.left_running
+        assert left.unreadable == (9005,)
 
     def test_a_member_marked_by_another_workspace_is_a_stranger(self, tmp_path):
         procs = FakeProcs()
@@ -1131,7 +1188,7 @@ class TestDoRestart:
     ):
         procs = FakeProcs()
         deps = _orch_deps(tmp_path, procs=procs, world=FakeWorld(procs))
-        left = (OrphanedGroup(9002, (), (9004,)),)
+        left = (OrphanedGroup(9002, (), (9004,), ()),)
         mocker.patch(
             "tasks.shared.dev.lifecycle.do_stop",
             return_value=StopResult("clean", left_running=left),
