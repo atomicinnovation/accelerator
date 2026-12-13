@@ -906,10 +906,11 @@ The export's labels are the wording `research-views` reproduces.
 - [x] The author accepts ADR-0081 and ADR-0082, or asks for changes, before Phase 10 merges.
   - 2026-12-13: both are written as `proposed` and were revised under `review-adr`; acceptance waits on the author.
   - 2026-12-13: the author accepted both; each moved to `accepted` under `review-adr`, unchanged in content.
-- [ ] The export's design index, and views 7 and 9, render every label with no `undefined`, and the author approves the new wording.
+- [x] The export's design index, and views 7 and 9, render every label with no `undefined`, and the author approves the new wording.
   - 2026-12-13, verified: rendered headlessly in Chromium, the design index, views 7 and 9 and the three new fixture states (`brief-unrecognised`, `outline-unrecognised`, `outline-unreadable`) show no `undefined`, `NaN` or `[object`, and no console or page error; view 7 shows the six reasons and both groups.
   - Waiting on the author: approving the new wording.
   - 2026-12-13: review 2 added two labels to the export for this approval: `empty.outlineMissing` ("No outline.md") and `empty.briefMissing` ("No brief.md").
+  - 2026-12-13: the author approved the wording, including the labels review 2 added ("No outline.md", "No brief.md" and the misnamed remedy's cause).
 - [x] Outside their drafting notes, PP-1002 and PP-1001 read consistently with this plan.
   - 2026-12-13: an independent read found leftovers of the first design (a server dependency on `research`, the page reading `primary` and `depth`, a status-keyed chip ramp, the derived set response's name, missing orders and counting rules); each was fixed.
   - 2026-12-13: re-read after review 2's decisions D10 to D14; the leftover "view" for the topic reading, the rule count, the on-disk contract and the labels criterion were brought into line.
