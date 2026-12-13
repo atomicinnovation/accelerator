@@ -1958,7 +1958,8 @@ that says it is done. Update `last_updated`.
 - [x] All of `TestTeardown` and `TestBringUp` pass after it: `mise run test:unit:tasks --filter "TestTeardown or TestBringUp"`
 - [x] Green: 5 consecutive passing runs of the whole dev lane: `mise run test:integration:dev`
 - [x] Every edited work item's frontmatter is valid: `accelerator corpus frontmatter validate --file <path>` for PP-123, PP-942 and PP-962
-- [ ] The pushed branch's unit and integration legs pass on both the ubuntu and the macOS CI runners
+- [x] The pushed branch's unit and integration legs pass on both the ubuntu and the macOS CI runners
+  - CI run 49140622888 on `2ebae4f5` passed, every job green or skipped.
 - [x] Done: `mise run` exits 0 end to end
 
 #### Manual Verification:

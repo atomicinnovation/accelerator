@@ -261,7 +261,8 @@ were kept rather than rewritten.
 - [x] Phase 4, by hand on macOS: with `dev.json` deleted from a real
   `mise run dev` stack, `dev:stop` left both watcher groups empty
   (`pgrep -g` printed nothing for either).
-- [ ] CI unit and integration legs pass on ubuntu and macOS (Phase 4).
+- [x] CI unit and integration legs pass on ubuntu and macOS (Phase 4),
+  along with every other job in the run.
 
 ## Notes for Reviewers
 
