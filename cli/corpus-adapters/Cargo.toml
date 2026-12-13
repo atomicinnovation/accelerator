@@ -27,3 +27,5 @@ serde_json = { workspace = true }
 corpus = { path = "../corpus", features = ["test-support"] }
 declarations = { path = "../declarations" }
 cli-test-support = { path = "../cli-test-support" }
+regex = { workspace = true }
+toml = { workspace = true }
