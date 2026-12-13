@@ -119,8 +119,13 @@ and the author approves. Its views are listed in that task's Requirements.
   status and no stale or reopened mark. The document's banner shows the
   error state, above whichever member is open. A member URL loaded
   directly still shows that member, with the error state beside it.
-- Show every mark and state with the text the document gives. PP-1002
-  words it as the approved export does; the page composes no label.
+- Show every mark and state of the set's content with the text the
+  document gives. PP-1002 words it as the approved export does; the page
+  composes no such label. The page's own chrome, as the spec's Wording
+  convention lists it (the removed and not-found states, the deletion
+  toast, the link back to the set, and a checklist item's ticked and
+  unticked text), is the renderer's, worded as the approved export words
+  it.
 
 ### Outline and focus areas
 
@@ -156,6 +161,11 @@ and the author approves. Its views are listed in that task's Requirements.
   its reason, and list every finding unmatched.
 - When the topic page marks the brief unrecognised, note beside the brief's
   navigation entry, naming its reason, that only `web` is in the brief.
+- Show each note entry the document gives in a place of a section as the
+  approved export shows its empty states, its label as a title above its
+  notes: the topic page uses them for "No outline yet", "No synthesis
+  yet", "No outline.md" beside findings, "No brief.md", and the notes of
+  an unrecognised brief or outline.
 - Show each finding's depth as the document gives it. PP-1002 reads an
   unstamped `depth` as 1.
 - Show a finding whose frontmatter carries a field or value the page does
@@ -364,6 +374,10 @@ and the author approves. Its views are listed in that task's Requirements.
       its reason, and lists every finding in the unmatched group.
 - [ ] Given a topic page marking the brief unrecognised, then the page
       notes, naming its reason, that only `web` is in the brief.
+- [ ] Given a set with findings and no `outline.md`, then the page shows
+      "No outline.md", noting that every finding is unmatched; given a set
+      with no `brief.md`, then it shows "No brief.md", noting that only
+      `web` is researched.
 - [ ] Given the document being read changes on disk, then the new content
       appears without a reload, the "External edit detected" toast appears
       naming that document's path, and the reader's place is kept: given
@@ -437,8 +451,12 @@ and the author approves. Its views are listed in that task's Requirements.
 - [ ] The page's marks and states each carry the text the document gives,
       which for topic research equals the approved export's: the five statuses, stale, the reopened mark,
       researched, outstanding, skipped, unrecognised and its six reasons,
-      unmatched, removed, not-found, the set-level error, the unreadable
-      outline, the unrecognised outline, and the unrecognised brief.
+      unmatched, the set-level error, the unreadable outline, the
+      unrecognised outline, the unrecognised brief, the missing outline
+      beside findings and the missing brief. The removed and not-found
+      states, the deletion toast, the link back to the set and a checklist
+      item's ticked and unticked text are the renderer's own wording, and
+      equal the approved export's.
 - [ ] Given a set of 60 findings, 600 level notes, and 10 reports, when the
       set page opens, then it requests no level note's body until that
       note is opened, and it makes the same number of requests as it does

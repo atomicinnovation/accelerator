@@ -578,6 +578,14 @@ the export's wording, and `conduct` and the gate moved onto recognition.
   the stored-value translator and the member builder moved into
   `research`, which now depends on `corpus` for its value types, so the
   CLI's adapter and `research-views` no longer each keep a copy.
+- On 2026-12-13, at the author's decisions on the plan's second review:
+  the domain value is the topic reading, and "view" names only the served
+  set view; a set type presents at most one view; and the page's empty
+  states are note entries, a notice may have no title, and the page's
+  chrome (removed, not-found, back to the set, the deletion toast and
+  checkbox text) is the renderer's wording. The export gained "No
+  outline.md" beside findings and "No brief.md", under the wording
+  approval still owed.
 
 ## References
 

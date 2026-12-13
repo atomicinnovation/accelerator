@@ -146,6 +146,8 @@ function researchLabelRows() {
     ["Empty state: no findings", `${L.empty.findings.title} — ${L.empty.findings.body}`, "1, 2"],
     ["Empty state: no synthesis", `${L.empty.synthesis.title} — ${L.empty.synthesis.body}`, "1, 2, 3"],
     ["Empty state: no reports", `${L.empty.reports.title} — ${L.empty.reports.body}`, "1, 2, 3"],
+    ["Empty state: no outline, with findings", `${L.empty.outlineMissing.title} — ${L.empty.outlineMissing.body}`, "—"],
+    ["Empty state: no brief", `${L.empty.briefMissing.title} — ${L.empty.briefMissing.body}`, "—"],
     ["Removed state title", L.removedTitle, "8a"],
     ["Removed state body", L.removedBody("<path>"), "8a"],
     ["Link back to the set", L.backToSet("<set title>"), "8a, 8b"],
