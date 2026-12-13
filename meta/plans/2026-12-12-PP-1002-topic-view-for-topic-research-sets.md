@@ -811,8 +811,8 @@ The export's labels are the wording `research-views` reproduces.
 
 #### Automated Verification:
 
-- [ ] Each document's frontmatter validates with `accelerator corpus frontmatter validate --file`: ADR-0081, ADR-0082, PP-1002 and PP-1001. The spec is out of scope: specs have no frontmatter schema, and `type: spec` is reported as `INVALID-TYPE` for every spec under `meta/specs/`.
-- [ ] `mise run check` exits 0
+- [x] Each document's frontmatter validates with `accelerator corpus frontmatter validate --file`: ADR-0081, ADR-0082, PP-1002 and PP-1001. The spec is out of scope: specs have no frontmatter schema, and `type: spec` is reported as `INVALID-TYPE` for every spec under `meta/specs/`.
+- [x] `mise run check` exits 0
 
 #### Manual Verification:
 
