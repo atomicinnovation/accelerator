@@ -2922,7 +2922,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the export's labels are kept in Rust, and checked against the
   export by a table copied from its label index.
 - **Enforced at**:
-  - `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `These were PP-1001's, decided on the page. They now live in `research`,`
+  - `meta/work/PP-1002-derived-set-response-for-topic-research.md` — ``These were PP-1001's, decided on the page. They now live in `research`,``
   - `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `- Give every mark, state and note the export's wording, chosen in`
 - **Pinned by**: not yet; Phase 9's opening-member, depth and label tests
   will pin it.
