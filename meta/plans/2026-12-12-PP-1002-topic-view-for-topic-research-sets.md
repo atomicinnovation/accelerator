@@ -2877,3 +2877,52 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: no code; it scopes Phase 1's frontmatter check, as
   the note beside that checkbox says.
 - **Pinned by**: none
+
+### D6: A `views` assembly crate hands every context's presenters to the server
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - the server's `compose.rs` naming `research_views` itself, with the
+    fence exempting that one file
+  - splitting the server into an agnostic library and a thin root, which
+    the crate lint forbids, since a root may not depend on a root
+- **Why**: with an assembly the server's source names nothing from
+  research, and the fence needs no exemption. It repeats the
+  `declarations` assembly's pattern from ADR-0080.
+- **Cost**: a new crate role in the crate lint, with its rules and tests,
+  and one more crate to register.
+- **Enforced at**: `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `` `views` assembly, a crate with its own `views-assembly` role, hands ``
+- **Pinned by**: not yet; Phase 10's crate lint tests and
+  `every_built_in_set_page_type_has_a_presenter` will pin it.
+
+### D7: The research naming rule is its own decision record
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a consequence inside ADR-0081, as first drafted
+- **Why**: recognition, `conduct` and the gate are internal to research,
+  and stand however the visualiser presents a set. Kept apart, each ADR
+  records one decision.
+- **Cost**: two ADRs to review and accept instead of one.
+- **Enforced at**: `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `recorded in its own decision, ADR-0082.`
+- **Pinned by**: none; a decision record.
+
+### D8: The page's own decisions and its wording move into research
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: PP-1001's page deciding the member the set opens on,
+  its override under a set-level error, and the unstamped depth, and
+  holding the export's labels
+- **Why**: a generic renderer cannot decide anything about topic
+  research. The opening member and the depth are domain rules, so they
+  live in `research`; the wording is presentation, so it lives in
+  `research-views`.
+- **Cost**: the export's labels are kept in Rust, and checked against the
+  export by a table copied from its label index.
+- **Enforced at**:
+  - `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `These were PP-1001's, decided on the page. They now live in `research`,`
+  - `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `- Give every mark, state and note the export's wording, chosen in`
+- **Pinned by**: not yet; Phase 9's opening-member, depth and label tests
+  will pin it.
