@@ -2194,3 +2194,23 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/integration/dev/test_dev_integration.py::test_the_escalation_record_notes_a_signal_to_a_live_group`
   - `tests/integration/dev/test_dev_integration.py::test_the_escalation_record_ignores_a_signal_to_a_vanished_group`
+
+### D8: Circus gives both watchers an environment marker naming this workspace's dev directory
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - trust a dead watcher's group ID alone, because the kernel will not
+    reuse it while the group is live
+  - compare members' start times or command lines with the watcher's
+- **Why**: once a watcher is dead its group ID carries no history: the
+  group may have emptied and the ID been reused, for example by a
+  daemon after a reboot left `dev.json` stale. Only something the stack's
+  own processes carry, and pass on to what they start, can prove an
+  orphaned group is ours. One function owns the marker's name and value,
+  so the ini that sets it and the stop that checks it cannot drift.
+- **Cost**: a stack started before this change carries no marker, so an
+  orphaned group of its own is left running until it is restarted once.
+- **Enforced at**: `tasks/shared/dev/circus.py` —
+  `def dev_stack_marker(dev_dir: str | Path) -> StackMarker:`
+- **Pinned by**: `tests/unit/tasks/shared/dev/test_circus.py::TestRenderCircusIni::test_both_watchers_carry_the_dev_stack_marker`

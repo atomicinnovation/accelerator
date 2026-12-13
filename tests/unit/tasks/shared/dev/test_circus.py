@@ -97,6 +97,14 @@ class TestRenderCircusIni:
         ini = render_circus_ini(spec)
         assert f"VISUALISER_INFO_PATH = {spec.server_info_path}" in ini
 
+    def test_both_watchers_carry_the_dev_stack_marker(self):
+        spec = _spec()
+        ini = render_circus_ini(spec)
+        for watcher in ("server", "frontend"):
+            assert f"[env:{watcher}]" in ini
+            section = ini.split(f"[env:{watcher}]")[1].split("\n[")[0]
+            assert f"ACCELERATOR_DEV_STACK = {spec.dev_dir}" in section
+
 
 class _StubClient:
     """Stands in for circus's `CircusClient`: records calls, replays replies."""

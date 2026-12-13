@@ -8,7 +8,7 @@ import contextlib
 import dataclasses
 import subprocess
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, NamedTuple, Protocol
 
 
 @dataclasses.dataclass(frozen=True)
@@ -27,6 +27,15 @@ class ArbiterSpec:
     server_info_path: str
 
 
+class StackMarker(NamedTuple):
+    name: str
+    value: str
+
+
+def dev_stack_marker(dev_dir: str | Path) -> StackMarker:
+    return StackMarker("ACCELERATOR_DEV_STACK", str(dev_dir))
+
+
 def render_circus_ini(spec: ArbiterSpec) -> str:
     """Render the circus INI for the two-watcher dev arbiter.
 
@@ -42,7 +51,9 @@ def render_circus_ini(spec: ArbiterSpec) -> str:
     the Model-1 server discovers ``.accelerator/`` and reads config directly;
     ``copy_env`` propagates ``ACCELERATOR_PLUGIN_ROOT`` (and the resolved PATH
     so npm finds node) from the arbiter env. ``--owner-pid 0`` disables
-    owner-based auto-shutdown for the dev path.
+    owner-based auto-shutdown for the dev path. Both watchers also carry the
+    dev stack marker, which everything they start inherits, so a stop can
+    prove that a group outliving its watcher belongs to this stack.
 
     Logging note (forced by the server binary): the Rust server initialises
     ``tracing`` to its composed log path (``<project>/.accelerator/tmp/
@@ -57,6 +68,7 @@ def render_circus_ini(spec: ArbiterSpec) -> str:
         f"{spec.npm_bin} --prefix {spec.frontend} run dev "
         f"-- --port {spec.frontend_port} --strictPort --host 127.0.0.1"
     )
+    marker = dev_stack_marker(spec.dev_dir)
     return f"""\
 [circus]
 endpoint = ipc://{spec.endpoint_socket}
@@ -91,8 +103,12 @@ stdout_stream.filename = {spec.dev_dir}/frontend.log
 stderr_stream.class = FileStream
 stderr_stream.filename = {spec.dev_dir}/frontend.log
 
+[env:server]
+{marker.name} = {marker.value}
+
 [env:frontend]
 VISUALISER_INFO_PATH = {spec.server_info_path}
+{marker.name} = {marker.value}
 """
 
 
