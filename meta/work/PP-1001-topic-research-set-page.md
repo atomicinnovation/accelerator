@@ -13,7 +13,7 @@ priority: "high"
 parent: "work-item:PP-868"
 blocked_by: ["work-item:PP-994", "work-item:PP-999", "work-item:PP-998", "work-item:PP-1002"]
 tags: ["research", "visualiser"]
-last_updated: "2026-12-12T21:28:04+00:00"
+last_updated: "2026-12-13T09:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 blocks: ["work-item:PP-1000"]
@@ -35,9 +35,12 @@ its brief to its reports without leaving the visualiser.
 A set-level page represents a whole research set — the manifest, the brief,
 the outline, its findings and their level notes, the synthesis, and any
 reports — and navigates into each, replacing the shared `LibraryDocView` for
-topic-research entries. The page renders the derived set response, which
-the server builds through the `research` crate in a separate story,
-PP-1002. It is the visible work that closes PP-22.
+topic-research entries. The page is a generic set page renderer: it renders
+a set page document, the page's layout and presentation as data, which the
+set's owning context presents and the server serves without knowing the
+set's type (ADR-0081). Topic research's `topic` view, which PP-1002 lays
+out and words, is its first document. It is the visible work that closes
+PP-22.
 
 ## Context
 
@@ -93,10 +96,10 @@ and the author approves. Its views are listed in that task's Requirements.
   and each report. A finding's level notes are linked beneath that
   finding's navigation entry while it, or one of its level notes, is the
   open document; no other finding's level notes are shown.
-- Default to the member named by `manifest.md`'s `primary` (`brief.md`
-  before a synthesis exists, `synthesis.md` after). When `primary` is absent
-  or names a missing file, default to `brief.md`; when `brief.md` is missing
-  too, default to the manifest.
+- Open the set's own URL on the document's default member, or on no
+  member when it names none. PP-1002 decides it: the member `primary`
+  names, then `brief.md`, then the manifest, and under a set-level error
+  the brief or none.
 - Show any document of the set when its URL is loaded directly, with the set
   navigation present.
 - Show a not-found state, with the set navigation present, for a member URL
@@ -111,12 +114,12 @@ and the author approves. Its views are listed in that task's Requirements.
   `round_count`, or when the set is reopened.
 - Show a set-level error state when `manifest.md` has unparseable
   frontmatter or a `status` outside the five, with the set's members still
-  listed. The topic view then carries an untrusted manifest standing, with
-  no status, no reopened mark and no staleness, and the page shows no
-  status and no stale or reopened mark. At the set's own URL the error state overrides `primary`: the
-  brief is the open document, or none when there is no brief. A member URL
-  loaded directly still shows that member, with the error state beside it.
-- Give every mark and state a text label, worded as in the approved export.
+  listed. The manifest is then untrusted, and the topic page shows no
+  status and no stale or reopened mark. The document's banner shows the
+  error state, above whichever member is open. A member URL loaded
+  directly still shows that member, with the error state beside it.
+- Show every mark and state with the text the document gives. PP-1002
+  words it as the approved export does; the page composes no label.
 
 ### Outline and focus areas
 
@@ -130,7 +133,7 @@ and the author approves. Its views are listed in that task's Requirements.
   skipped (not in the brief's `source_profiles`). A finding wins: a profile
   the brief omits but that has a finding is researched. A brief with no
   `source_profiles` lists only `web`.
-- Place findings as the derived set response places them, through the
+- Place findings as the topic page places them, through the
   planner's rule in `cli/research` and not a rule of the visualiser's own,
   at two levels. A finding **belongs to a focus area**
   when its question equals the focus area's after Unicode compatibility
@@ -144,15 +147,16 @@ and the author approves. Its views are listed in that task's Requirements.
 - List a finding that belongs to no focus area in an unmatched group. When
   `outline.md` is missing, unreadable or unrecognised, every finding is
   unmatched.
-- When the topic view marks the outline unreadable, show the
+- When the topic page marks the outline unreadable, show the
   unreadable-outline state in place of the outline, and list every finding
   unmatched.
-- When the topic view marks the outline unrecognised, show the
+- When the topic page marks the outline unrecognised, show the
   unrecognised-outline state in place of the outline, naming its path and
   its reason, and list every finding unmatched.
-- When the topic view marks the brief unrecognised, note beside the brief's
+- When the topic page marks the brief unrecognised, note beside the brief's
   navigation entry, naming its reason, that only `web` is in the brief.
-- Show each finding's `depth` (an unstamped `depth` reads as 1).
+- Show each finding's depth as the document gives it. PP-1002 reads an
+  unstamped `depth` as 1.
 - Show a finding whose frontmatter carries a field or value the page does
   not know, other than `kind`, as readable.
 
@@ -189,28 +193,35 @@ and the author approves. Its views are listed in that task's Requirements.
   this page, adds its Sources component to this page's member view, and
   PP-1000's own criteria cover that.
 
-### What the page takes from the response
+### The renderer
 
-- Render what the derived set response (PP-1002) returns, and derive
-  none of it on the page: the outline's rounds and items, focus areas with
-  the findings that belong to them, each pair's state, the unmatched
-  findings, the unrecognised members with each one's reason, each
-  finding's level notes in lineage order, the manifest's standing with the
-  set's status and the reopened mark, the brief's and the outline's
-  standing, and the stale mark on the synthesis and on each report. The rules stated in
-  the other sections for those items describe what that response returns;
-  PP-1002 owns them, and the page shows the result.
-- Decide three things on the page, and no others: the default open
-  document, from `primary` and its fallbacks; the override of `primary`
-  under a set-level error; and reading an unstamped `depth` as 1.
-- Show the reopened mark where the reference design puts it: as the
-  per-report text, and beside the set's status.
+- Render the set page document a set's first view serves, as the spec's
+  "Set views" section describes it
+  (`meta/specs/2026-11-24-set-member-api.md`): the header, the banner, the
+  default member, the sections with their groups and entries, each
+  member's marks, notes, line replacements and unreadable notice, the
+  checklist block, marks with their tones, pips, details and links,
+  notices, and text with each span.
+- Reveal an entry's `while-open` children only while it, or one of its
+  descendants, is the open member, and mark the entry whose `href` is the
+  open member as active.
+- Apply a member's line replacements to the body fetched from
+  `/api/docs`, rendering the rest as markdown, and drop a replacement
+  whose lines the body no longer holds.
+- Follow the spec's tolerance rules: an unknown tone renders `neutral`, an
+  unknown pip none, an unknown style plain, and a replacement with an
+  unknown block the lines it would replace.
+- Render a set-page type with no view as its plain member listing.
+- Derive nothing and decide nothing. The rules stated in the other
+  sections describe what topic research's document shows; PP-1002 owns
+  them, and the page shows the result.
 - Choose the set page for a doc type by reading its presentation
-  declaration, never its name.
+  declaration, never its name. No renderer code names a doc type, a
+  research status or a research label.
 
 ### Unrecognised members
 
-- List a member the topic view does not recognise in an **unrecognised**
+- List a member the topic page does not recognise in an **unrecognised**
   group with its path and its reason, one of six:
   - `unparseable`: its frontmatter could not be parsed;
   - `not-member-kind`: its `kind` is not one of the six member kinds,
@@ -233,7 +244,7 @@ and the author approves. Its views are listed in that task's Requirements.
 
 - Update the navigation without a reload as members are added or removed,
   raising no toast.
-- Update what the page shows from the derived set response without a
+- Update what the page shows from the set page document without a
   reload, by re-requesting it when a change event arrives: the status
   and stale marks when the manifest changes, checkbox states when the
   outline changes, and a profile's state when its finding arrives.
@@ -341,15 +352,15 @@ and the author approves. Its views are listed in that task's Requirements.
       `kind: finding` document under `reports/`, with the misplaced
       reason; given a `reports/cost.MD`, with the misnamed reason; given a
       level note whose finding is absent, with the orphaned reason. The six
-      reasons read differently, and each reason is the one the topic view
+      reasons read differently, and each reason is the one the topic page
       gives.
-- [ ] Given a topic view marking the outline unreadable, then the page
+- [ ] Given a topic page marking the outline unreadable, then the page
       shows the unreadable-outline state and lists every finding in the
       unmatched group.
-- [ ] Given a topic view marking the outline unrecognised, then the page
+- [ ] Given a topic page marking the outline unrecognised, then the page
       shows the unrecognised-outline state naming the outline's path and
       its reason, and lists every finding in the unmatched group.
-- [ ] Given a topic view marking the brief unrecognised, then the page
+- [ ] Given a topic page marking the brief unrecognised, then the page
       notes, naming its reason, that only `web` is in the brief.
 - [ ] Given the document being read changes on disk, then the new content
       appears without a reload, the "External edit detected" toast appears
@@ -394,24 +405,35 @@ and the author approves. Its views are listed in that task's Requirements.
 - [ ] Given a finding whose Sources hold `— tier-2 — blog.example`, open in
       the set page, then its Sources section renders as a markdown list
       with that entry text as written.
-- [ ] Given a derived set response a test supplies that contradicts the
+- [ ] Given a set page document a test supplies that contradicts the
       set's files on each derived item (a pair skipped, a finding unmatched,
       a finding under a focus area whose question it does not match, a
       member unrecognised, level notes out of lineage order, a status other
       than the manifest's, a synthesis and a report stale where the counts
-      are equal, and a `synthesised` set marked reopened), then the page
-      shows the response's version of each.
-- [ ] Test level: a criterion whose Given names a response is verified with
-      a supplied response. A criterion whose Given names files or
-      frontmatter is verified end to end, against a fixture set on disk
-      through the real server, and so also exercises PP-1002.
+      are equal, a `synthesised` set marked reopened, and a default member
+      other than `primary` names), then the page shows the document's
+      version of each.
+- [ ] Test level: a criterion whose Given names a document is verified
+      with a supplied set page document. A criterion whose Given names
+      files or frontmatter is verified end to end, against a fixture set on
+      disk through the real server, and so also exercises PP-1002.
+- [ ] Given a supplied document holding every element of the spec's set
+      page document, then the page renders each; given one with an unknown
+      tone, pip, style or block, then the page renders it by the tolerance
+      rules.
+- [ ] Given a supplied document whose outline member replaces lines 5 to
+      9 with a checklist, then the page renders the checklist in their
+      place and the other lines as markdown; given a body that no longer
+      holds line 9, then the page renders the body plainly.
 - [ ] Given a doc type declared only in test code with the set-page
-      presentation, then its library entry opens the set page; given one
-      declared with the entry-point presentation, then it does not. Outside
-      tests, the code that chooses the page contains neither `TopicResearch`
-      nor `topic-research`.
-- [ ] The page's marks and states each carry a text label equal to the
-      approved export's: the five statuses, stale, the reopened mark,
+      presentation and a view a test presents, then its library entry opens
+      the set page and renders that view; given such a type with no view,
+      then the page lists its members plainly; given one declared with the
+      entry-point presentation, then it does not open the set page. Outside
+      tests, no renderer code contains a doc type token, a research status
+      or a research label.
+- [ ] The page's marks and states each carry the text the document gives,
+      which for topic research equals the approved export's: the five statuses, stale, the reopened mark,
       researched, outstanding, skipped, unrecognised and its six reasons,
       unmatched, removed, not-found, the set-level error, the unreadable
       outline, the unrecognised outline, and the unrecognised brief.
@@ -430,8 +452,8 @@ and the author approves. Its views are listed in that task's Requirements.
 - It inherits three more, each owned elsewhere: the
   member API shape (PP-994), the member route shape (PP-998), and the
   shape of the derived set response (PP-1002). The last is resolved: it is
-  the topic view, specified in `meta/specs/2026-11-24-set-member-api.md`
-  under "Topic view".
+  a set page document, specified in
+  `meta/specs/2026-11-24-set-member-api.md` under "Set views".
 
 ## Dependencies
 
@@ -492,15 +514,16 @@ and the author approves. Its views are listed in that task's Requirements.
 
 ## Technical Notes
 
-**Size**: L — a new page covering twelve of the design's fourteen
-renderings, with live update and a visual-regression baseline for each of
-the twelve. The server and `research`-crate work it once held is
-PP-1002.
+**Size**: L — a generic set page renderer, which renders twelve of the
+design's fourteen renderings from topic research's documents, with live
+update and a visual-regression baseline for each of the twelve. The
+server and `research`-crate work it once held, and the topic page's
+layout and wording, are PP-1002.
 
-- Delivery order: the page shell first (navigation, default member,
-  status, staleness, reports, level notes, unrecognised members, removed
-  and error states, live update); then the outline (rounds, focus areas,
-  profile states, the unmatched group).
+- Delivery order: the renderer's shell first (navigation from the
+  document's sections, the default member, the banner, member marks and
+  notes, `while-open` children, removed and not-found states, live
+  update); then line replacements and the checklist, for the outline.
 
 - `LibraryDocView` resolves a document from the type listing by `type` and
   `fileSlug` (`frontend/src/routes/library/LibraryDocView.tsx:62-85`); the
@@ -592,6 +615,14 @@ PP-1002.
   members became unrecognised, with six reasons; and the unreadable
   outline, the unrecognised outline and the unrecognised brief each gained
   a requirement and a criterion. Earlier notes keep their old terms.
+- On 2026-12-13, at the author's direction, so that the visualiser stays
+  doc-type-agnostic: the page became a generic renderer of set page
+  documents (ADR-0081), with topic research's `topic` view as its first
+  document, served at `GET /api/sets/{type}/{setId}/views/{name}`. The
+  three things the page decided (the default member, its override under a
+  set-level error, and the unstamped depth) and every label's wording
+  moved to PP-1002. The domain requirements stay as what a reader sees on
+  topic research's page, verified end to end.
 
 ## References
 
@@ -603,3 +634,6 @@ PP-1002.
 - Related: PP-995 (Sources
   parser), PP-862, PP-863, PP-864, PP-865, PP-867, PP-892, PP-936, PP-923
 - Set contract: `skills/research/research-topic/SKILL.md`
+- Spec: `meta/specs/2026-11-24-set-member-api.md`, "Set views"
+- Decision: ADR-0081, a set's owning context presents it as a set page
+  document
