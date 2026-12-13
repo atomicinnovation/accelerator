@@ -282,10 +282,21 @@ JSON at `/api/research/topics/{setId}` (D1).
 - **Wording only.** An unrecognised brief's or outline's note words its
   remedy, which the topic reading carries; the page decides none.
 - **`sections`**, in order:
-  - **Set**: the manifest; the brief, or an unrecognised brief's note; the
-    outline, an unrecognised outline's note, or the outline with an
-    unreadable note; the synthesis with its stale mark, or the
-    synthesis's empty state.
+  - **Set**: the manifest; then one place each for the brief, the outline
+    and the synthesis. A place holds the document's link entry, or a note
+    entry (`href: null`) in its place, which the renderer draws as the
+    export draws its empty states:
+    - the brief: its link; an unrecognised brief's note; or, with no
+      brief, the note "No brief.md", noting that only web is researched;
+    - the outline: its link; its link followed by an unreadable note; an
+      unrecognised outline's note; with no outline but findings, the note
+      "No outline.md", noting that every finding is unmatched; or, with
+      neither, the export's "No outline yet";
+    - the synthesis: its link with its stale mark, or "No synthesis yet".
+
+    A note entry for an empty state has the state's title as its `label`
+    and its body as its `notes`. A note for a document has no `label`, and
+    its path in a `code` span.
   - **Findings**: a group per focus area, tagged `Q1`, `Q2`…, headed by
     its question and subheaded by its rounds. A finding's entry has the
     tokens profile (`emphasis`), depth and round (`muted`); the
@@ -319,7 +330,8 @@ JSON at `/api/research/topics/{setId}` (D1).
     pip when
     researched, linking to its first finding; `neutral` with a `hollow`
     pip when outstanding; `quiet` with a `faded` pip when skipped;
-  - an unreadable outline, with its unreadable notice.
+  - an unreadable outline, with its unreadable notice, which has no
+    title.
 
 ### Key Discoveries:
 
@@ -857,6 +869,7 @@ The export's labels are the wording `research-views` reproduces.
 - [ ] The export's design index, and views 7 and 9, render every label with no `undefined`, and the author approves the new wording.
   - 2026-12-13, verified: rendered headlessly in Chromium, the design index, views 7 and 9 and the three new fixture states (`brief-unrecognised`, `outline-unrecognised`, `outline-unreadable`) show no `undefined`, `NaN` or `[object`, and no console or page error; view 7 shows the six reasons and both groups.
   - Waiting on the author: approving the new wording.
+  - 2026-12-13: review 2 added two labels to the export for this approval: `empty.outlineMissing` ("No outline.md") and `empty.briefMissing` ("No brief.md").
 - [x] Outside their drafting notes, PP-1002 and PP-1001 read consistently with this plan.
   - 2026-12-13: an independent read found leftovers of the first design (a server dependency on `research`, the page reading `primary` and `depth`, a status-keyed chip ramp, the derived set response's name, missing orders and counting rules); each was fixed.
 
@@ -2570,7 +2583,7 @@ pub struct ChecklistItem { pub checked: bool, pub tag: Option<String>, pub text:
 pub struct Mark { pub tone: Tone, pub pip: Option<Pip>, pub text: String, pub detail: Option<String>, pub href: Option<String> }
 pub enum Tone { Neutral, Quiet, Strong, Accent, Green, Amber, Red, Stage(Stage) }
 pub enum Pip { Filled, Hollow, Faded }
-pub struct Notice { pub tone: NoticeTone, pub title: String, pub body: Text, pub link: Option<Link> }
+pub struct Notice { pub tone: NoticeTone, pub title: Option<String>, pub body: Text, pub link: Option<Link> }
 pub enum NoticeTone { Neutral, Warn, Error }
 pub struct Text(pub Vec<Span>);
 pub enum Span { Plain(String), Code(String), Link(Link) }
@@ -2656,6 +2669,11 @@ nothing.
   a row-count guard
 - `the_presenter_asks_for_the_recognised_outline_only`
 
+`labels.tsv` gains rows for the two notes the export now words for an
+absent brief and an outline absent beside findings (`empty.briefMissing`
+and `empty.outlineMissing`). Their wording falls under the author's
+approval of the export's wording in Phase 1.
+
 Each whole-page expectation is written inline as Rust, before the code
 it tests, transcribed from the named export fixture and rendering
 (`data-research-sets.jsx` and `view-research-renderings.jsx`). None is
@@ -2666,7 +2684,10 @@ captured from the code's own output, and none has a refresh switch.
 - `each_stale_cause_has_its_detail`
 - `a_skipped_pair_shows_a_quiet_chip_with_a_faded_pip` (7)
 - `an_item_asked_in_two_rounds_notes_the_other_round` (8)
-- `a_set_without_an_outline_shows_the_outline_s_absence` (9)
+- `a_set_without_an_outline_or_findings_shows_no_outline_yet` (9)
+- `a_set_with_findings_but_no_outline_notes_that_every_finding_is_unmatched`
+- `a_set_without_a_brief_notes_that_only_web_is_researched`
+- `an_unreadable_outline_s_notice_has_no_title`
 - `a_finding_stamped_depth_three_shows_depth_3` (21)
 - `a_partial_report_shows_an_amber_coverage_mark`
 - `an_unrecognised_coverage_shows_a_neutral_mark_with_its_text`
@@ -2929,7 +2950,8 @@ inline `#[cfg(test)] mod tests`, as the server's other modules have:
 - **Tests.** Each uses whole-object `json!` equality. Together they cover
   every element, every tone, pip, style, reveal and notice tone, a section
   of groups and one of entries, a note entry, nested `while-open`
-  children, a replacement, an unreadable member, and text with each span.
+  children, a replacement, an unreadable member, a notice with a title
+  and one without (`"title": null`), and text with each span.
   `the_spec_example_serialises_as_written` builds the spec's example
   document and compares it with the example, transcribed inline.
 
@@ -3415,3 +3437,29 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `meta/specs/2026-11-24-set-member-api.md` — `one view, and the set page renders it; a second view needs a decision on`
 - **Pinned by**: not yet; Phase 10's `each_set_type_presents_at_most_one_view`
   will pin it.
+
+### D14: Empty states are note entries, and the page's chrome is the renderer's
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**:
+  - first-class slots: an `Entry.empty`, and a `chrome` block of generic
+    labels on every document, which each presenter fills
+  - the vocabulary as first planned, with invented notice titles and a
+    renderer composing chrome against the Wording convention
+- **Why**: review 2 found that the export's in-section empty states, its
+  untitled unreadable-outline notice and the page's chrome had no
+  element. The export draws an empty state and an unrecognised
+  document's note in one box, `ac-rset__empty`, differing only in
+  whether a title line is filled, so a note entry with an optional
+  `label` reproduces both. `Notice.title` became optional. The removed and
+  not-found states, the deletion toast, the link back to the set and the
+  checkbox text belong to the page shell, not to any set's content, so
+  the renderer words them as the export does. A missing outline beside
+  findings and a missing brief got their own notes, so a case-variant
+  `Outline.md` no longer reads as "No outline yet".
+- **Cost**: the Wording convention no longer covers every label on the
+  page; two new labels await the author's wording approval.
+- **Enforced at**: `meta/specs/2026-11-24-set-member-api.md` — `approved export words it, from the set's title and the member's path:`
+- **Pinned by**: not yet; Phase 9's empty-state and notice tests, and
+  `labels.tsv`'s rows for the two notes, will pin it.

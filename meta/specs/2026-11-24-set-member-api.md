@@ -233,8 +233,10 @@ topic reading itself is never served.
   `subheading` (or `null`), `empty` (text shown when it holds no entry, or
   `null`) and `entries`.
 - **An entry** is a link to a member when `href` holds that member's
-  set-relative path, and a note in its place when `href` is `null`. It
-  carries:
+  set-relative path, and a note in its place when `href` is `null`. A note
+  entry is drawn as a boxed note, its `label`, if any, as a title above
+  its `notes`; it is how a place in a section shows an empty state or a
+  document it cannot link. It carries:
   - `label`, its main text, or `null`; `path`, a path shown in monospace,
     or `null`; and `tag`, a short code, or `null`;
   - `tokens`, short styled words (`emphasis`, `muted` or `mono`);
@@ -267,8 +269,9 @@ topic reading itself is never served.
   - `detail` is a second part, shown split from `text`, or `null`;
   - `href` links the mark to a member, or is `null`.
 - **A notice** is `{ tone, title, body, link }`: `tone` is `neutral`,
-  `warn` or `error`, `body` is text, and `link` is `{ href, text }` to a
-  member, or `null`. An `error` notice is announced as an alert.
+  `warn` or `error`, `title` is a heading or `null`, `body` is text, and
+  `link` is `{ href, text }` to a member, or `null`. An `error` notice is
+  announced as an alert.
 - **Text** is a list of spans: `{ "plain": "…" }`, `{ "code": "…" }`, shown
   in monospace, and `{ "link": { "href": "…", "text": "…" } }` to a member.
 
@@ -276,8 +279,14 @@ Conventions:
 
 - **Absence.** Every key of a shape is always present. An absent value is
   `null`.
-- **Wording.** Every label and line of text is finished wording, chosen by
-  the owning context. The frontend composes no label of its own.
+- **Wording.** Every label and line of text about the set's content is
+  finished wording, chosen by the owning context. The frontend composes no
+  such label. The page's own chrome is the renderer's, worded as the
+  approved export words it, from the set's title and the member's path:
+  - the removed state, and the toast that says a document was deleted;
+  - the not-found state;
+  - the link back to the set;
+  - a checklist item's ticked and unticked text.
 - **Paths.** Every `href` and `path` in a document is set-relative and
   never percent-encoded. It joins onto `root.setRelativePath` or
   `members[].setRelativePath` in the set response. This differs from
