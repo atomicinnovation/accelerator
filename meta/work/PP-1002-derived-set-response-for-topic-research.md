@@ -15,7 +15,7 @@ blocks: ["work-item:PP-1001", "work-item:PP-1000"]
 blocked_by: ["work-item:PP-994"]
 relates_to: ["work-item:PP-995", "work-item:PP-997", "work-item:PP-923"]
 tags: ["research", "visualiser"]
-last_updated: "2026-12-13T10:30:00+00:00"
+last_updated: "2026-12-13T11:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -37,8 +37,8 @@ The story adds the rules the response needs (four rules reused, fifteen
 written new in the `research` crate), and one response: the **topic
 page**, the set page document topic research presents as its `topic`
 view, called the derived set response in PP-868's work items.
-`TopicView::of` composes the topic view, the research domain's reading
-of the set, which stays in Rust. `TopicPage::of`, in the new
+`TopicReading::of` composes the topic reading: the research domain's
+reading of the set, which stays in Rust. `topic_page`, in the new
 `research-views` adapter, lays it out as the page, with the approved
 export's wording. The visualiser serves it at
 `GET /api/sets/{type}/{setId}/views/{name}` and links it from
@@ -77,7 +77,9 @@ recognised only at its exact name, with a lower-case `.md` extension. A
 level note's **lineage** is its filename stem:
 its level, then its position under each ancestor, such as `3-2-1` for
 the first follow-up of `2-2`. A **reopened** set reads
-`status: researching` with `primary: synthesis.md`.
+`status: researching` with `primary: synthesis.md`. The **topic reading**
+is the research domain's reading of a set, kept in Rust; the served
+`topic` **view** is the topic page laid out from it.
 
 ## Requirements
 
@@ -86,7 +88,7 @@ the first follow-up of `2-2`. A **reopened** set reads
 - Serve, for one topic-research set, the topic page beside the member
   listing, as its `topic` view at
   `GET /api/sets/{type}/{setId}/views/{name}`, and link to it from the set
-  response's `set.views`. The topic view it lays out holds:
+  response's `set.views`. The topic reading it lays out holds:
   - the outline's rounds, each with its outline items in written order, and
     each item's question, checkbox state, assigned profiles and focus-area
     index;
@@ -107,7 +109,7 @@ the first follow-up of `2-2`. A **reopened** set reads
   - the stale mark on the synthesis and on each report, with its causes;
   - the member the set opens on;
   - every list in the order the rules below state.
-- Lay the topic view out as the approved export lays out the set page:
+- Lay the topic reading out as the approved export lays out the set page:
   the header with the status and reopened marks, the set-level error
   banner, the navigation's Set, Findings, Unmatched findings, Reports and
   Unrecognised documents sections, each member's marks and notes, and
@@ -261,9 +263,9 @@ so the page decides nothing:
 ### Where the rules live
 
 Every rule above lives in the `research` crate. `research-views` calls
-`TopicView::of`, lays its result out with `TopicPage::of`, and chooses
+`TopicReading::of`, lays its result out with `topic_page`, and chooses
 only wording and tone. It reads nothing from the members but their titles
-and dates: the topic view carries every other fact the page shows,
+and dates: the topic reading carries every other fact the page shows,
 including each report's coverage, each level note's level and follow-ups,
 and the remedy for an unread brief or outline. The visualiser serves the
 document without knowing whose it is.
@@ -275,7 +277,7 @@ document without knowing whose it is.
   areas and finding places, pair states, the summary, the reading order,
   the member the set opens on, depth, a level note's level, coverage, the
   set's title, and the remedy for an unread document.
-- `TopicView::of` and `RoundDocuments::of` compose them.
+- `TopicReading::of` and `RoundDocuments::of` compose them.
 - The stored-value translator and the member builder live once in
   `research`, and every adapter that reads a member calls them.
 - Recognition decides the brief and the outline for the view, `conduct`
@@ -303,21 +305,21 @@ document without knowing whose it is.
 
 ## Acceptance Criteria
 
-Criteria 1–12 are verified on `TopicView::of`, and through
-`TopicPage::of` on what the topic page shows.
+Criteria 1–12 are verified on `TopicReading::of`, and through
+`topic_page` on what the topic page shows.
 
 - [ ] Given a `researching` set with `primary: synthesis.md`,
       `round_count: 2`, one round of two outline items each assigning `web`
       and `openalex`, a `web` and an `openalex` finding for the first
       item's question, one finding whose question no item asks, a synthesis
-      and one report each with `rounds_covered: 1`, then the topic view holds
+      and one report each with `rounds_covered: 1`, then the topic reading holds
       the round; both items with their checkbox states; `web` and
       `openalex` researched on the first item and outstanding on the
       second; the two findings under the first item's focus area; the third
       finding as unmatched; the set's status; the set as reopened; and the
       synthesis and the report each as stale.
 - [ ] Given that set with `status: synthesised` and every `rounds_covered`
-      equal to `round_count`, then the topic view marks nothing stale and
+      equal to `round_count`, then the topic reading marks nothing stale and
       does not mark the set reopened.
 - [ ] Given a reopened set whose synthesis and report each have
       `rounds_covered` equal to `round_count`, then the synthesis is stale,
@@ -325,7 +327,7 @@ Criteria 1–12 are verified on `TopicView::of`, and through
       with `round_count: 3` whose synthesis and report each have
       `rounds_covered: 2`, then both are stale and the set is not reopened.
 - [ ] Given an `openalex` finding whose question matches an outline item
-      assigning only `web`, then the topic view holds it under that focus
+      assigning only `web`, then the topic reading holds it under that focus
       area, not as unmatched, and `web` is outstanding; given two `web`
       findings for one question, then both are held under the focus area.
 - [ ] Given a finding with an extra field `state: superseded`, then it is
@@ -340,7 +342,7 @@ Criteria 1–12 are verified on `TopicView::of`, and through
       given that set also holds an `arxiv` finding for the question, then
       researched; given a brief with no `source_profiles`, then only `web`
       is in the brief.
-- [ ] Given the same question asked in rounds 1 and 3, then the topic view
+- [ ] Given the same question asked in rounds 1 and 3, then the topic reading
       holds one focus area naming both outline items, and a round-1 `web`
       finding makes `web` researched on both.
 - [ ] Given a set with findings and no `outline.md`, then every finding is
@@ -357,12 +359,12 @@ Criteria 1–12 are verified on `TopicView::of`, and through
       `misnamed` and `orphaned` — and none of the six well-placed members
       is.
 - [ ] Given a finding with level notes `1`, `2-1`, `2-2`, `3-1-1`, and
-      `3-2-1`, then the topic view lists them in that order, every level-2
+      `3-2-1`, then the topic reading lists them in that order, every level-2
       note before any level-3 note; given a finding with no
       `<name>.levels/` directory, then it lists none.
 - [ ] Given a set whose `manifest.md` has unclosed frontmatter, or a
       `status: bogus` beside `round_count: 3` and a synthesis with
-      `rounds_covered: 2`, then in each case the topic view's manifest is
+      `rounds_covered: 2`, then in each case the topic reading's manifest is
       untrusted, naming its fault and the status it recorded, with no
       staleness on the synthesis or any report; the topic page shows the
       set-level error banner naming the manifest, and no status, stale or
@@ -380,7 +382,7 @@ Criteria 1–12 are verified on `TopicView::of`, and through
       both read that one file and assert its stated values, and the topic
       page places a finding under a focus area exactly when the row says
       its question and the focus area's compare equal.
-- [ ] `research-views` calls `TopicView::of`; each rule it composes is
+- [ ] `research-views` calls `TopicReading::of`; each rule it composes is
       public in `research` and tested there, and that crate's public-API
       snapshot diff holds additions only. The dependency lint passes with
       the `views` assembly between the visualiser server and
@@ -468,7 +470,7 @@ Criteria 1–12 are verified on `TopicView::of`, and through
 ## Assumptions
 
 - "Skipped" is a profile the brief's `source_profiles` omits. The planner
-  also skips a profile that is not installed; the topic view cannot see
+  also skips a profile that is not installed; the topic reading cannot see
   that.
 - A reworded outline question leaves its earlier findings unmatched, as
   `conduct` sees them, until focus areas carry identifiers.

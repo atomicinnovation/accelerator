@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1001", "work-item:PP-1000", "work-item:PP-994"]
 tags: ["research", "visualiser", "research-crate", "topic-research"]
 revision: "42d0013cb34816222f18c5fbf4dbdf55ed92fd72"
 repository: "accelerator"
-last_updated: "2026-12-13T10:30:00+00:00"
+last_updated: "2026-12-13T11:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -22,7 +22,7 @@ schema_version: 1
 
 ## Overview
 
-The `research` crate gains a **topic view**: the research domain's reading
+The `research` crate gains a **topic reading**: the research domain's reading
 of a topic-research set. It holds:
 - the outline's rounds and items;
 - the focus areas with their findings;
@@ -34,7 +34,7 @@ of a topic-research set. It holds:
 - the manifest's standing, with the stale and reopened marks;
 - the member the set opens on.
 
-`research::topic::view::TopicView::of` composes the view from small public
+`research::topic::reading::TopicReading::of` composes the reading from small public
 rules, and is tested directly against domain states. It stays in Rust and
 never goes on the wire.
 
@@ -42,7 +42,7 @@ What the visualiser serves is a **set page document**: a set page's layout
 and presentation as data, modelled in `corpus::set::page`. Topic research
 presents its `topic` view, the **topic page**, which PP-868's work items
 call the *derived set response*, through `research-views`, an adapter of the
-research context, whose `TopicPage::of` turns the topic view into a
+research context, whose `topic_page` turns the topic reading into a
 document with the approved export's wording. The visualiser serves any
 set's views at `GET /api/sets/{type}/{setId}/views/{name}`, links them from
 `set.views`, and the frontend renders every document with one generic
@@ -51,7 +51,7 @@ assembly, like the `declarations` assembly, hands it every context's
 presenters.
 
 One naming strategy holds for every document: a document is recognised
-only at its exact name, with a lower-case `.md` extension. The view
+only at its exact name, with a lower-case `.md` extension. The reading
 recognises every member by it. `conduct` and the `ask`/`report` gate take
 the brief and the outline through the same recognition. They judge
 findings, level notes and reports by the same exact-name entry rules.
@@ -59,7 +59,7 @@ findings, level notes and reports by the same exact-name entry rules.
 This replaces the work item's `GET /api/sets/{type}/{setId}/derived`. That
 URL hung a research concept off a generic corpus resource, and it would
 have worked for one set type only. It also replaces this plan's first
-design, a research context inside the server serving the topic view as
+design, a research context inside the server serving the topic reading as
 JSON at `/api/research/topics/{setId}` (D1).
 
 ## Current State Analysis
@@ -172,13 +172,13 @@ JSON at `/api/research/topics/{setId}` (D1).
   research's view is `topic`.
 - **The link.** `GET /api/sets/{type}/{setId}` carries `set.views`.
 - **Where the rules live.** Every rule lives in `research`.
-  `research-views` turns the topic view into a document, and chooses only
+  `research-views` turns the topic reading into a document, and chooses only
   wording and tone. The visualiser serves documents without knowing whose
   they are. `research-adapters` shares stored counts, the brief's
   profiles, the frontmatter keys, the entry rules and the choice of the
   brief and outline (`RoundDocuments`).
 - **One naming strategy.** Every document name is judged at its exact
-  name with a lower-case `.md` extension. The view applies it to every
+  name with a lower-case `.md` extension. The reading applies it to every
   member. `conduct` and the gate apply it to the brief and the outline
   through recognition, and to findings, level notes and reports through
   the entry rules.
@@ -214,9 +214,9 @@ JSON at `/api/research/topics/{setId}` (D1).
   - the CHANGELOG.
 - `mise run` exits 0.
 
-### The topic view
+### The topic reading
 
-`TopicView` is a Rust value, never serialised. Its conventions:
+`TopicReading` is a Rust value, never serialised. Its conventions:
 - **Absence.** A brief or outline with no member present at its name is
   `None`. The synthesis is `None` unless a member is recognised as it, so
   a `synthesis.md` without `kind` is `None`. A missing or unreadable round
@@ -226,7 +226,7 @@ JSON at `/api/research/topics/{setId}` (D1).
   recorded. The brief and the outline are recognised or unrecognised; an
   unrecognised one carries its reason and its remedy; a recognised outline
   may be unreadable.
-- **Every fact the page shows.** The view carries each fact the topic page
+- **Every fact the page shows.** The reading carries each fact the topic page
   shows, read through `research`'s rules: the set's title, each report's
   coverage, and each level note's lineage, level, question and follow-ups.
   The page reads nothing else from the members but their titles and
@@ -245,7 +245,7 @@ JSON at `/api/research/topics/{setId}` (D1).
   A cause's manifest round count is the manifest's stored `round_count`.
 - **Rounds.** A leading group with no round appears only when items come
   before the first heading.
-- **A focus-area index** is zero-based, valid within one view.
+- **A focus-area index** is zero-based, valid within one reading.
 - **Unmatched findings** carry a question and no unassigned mark.
 - **Depth.** A finding with no `depth` has depth 1.
 - **The member the set opens on** is the one `primary` names. When
@@ -265,10 +265,10 @@ JSON at `/api/research/topics/{setId}` (D1).
 
 ### The topic page
 
-`TopicPage::of` lays the topic view out as the approved export does
+`topic_page` lays the topic reading out as the approved export does
 (`view-research-set.jsx`), with the export's `RSET_LABELS` wording:
 
-- **`header`**: the topic view's title; the status as a `stage-1` to
+- **`header`**: the topic reading's title; the status as a `stage-1` to
   `stage-5` mark in lifecycle order, or the set-error mark under an
   untrusted manifest; the reopened mark (`strong`); and "N rounds · M
   findings", omitted under an untrusted manifest. N is the trusted
@@ -277,9 +277,9 @@ JSON at `/api/research/topics/{setId}` (D1).
 - **`banner`**: under an untrusted manifest, an `error` notice titled "Set
   manifest unreadable", its body by fault and recorded status, linking to
   `manifest.md`. Otherwise `null`.
-- **`defaultMember`**: the topic view's member the set opens on.
+- **`defaultMember`**: the topic reading's member the set opens on.
 - **Wording only.** An unrecognised brief's or outline's note words its
-  remedy, which the topic view carries; the page decides none.
+  remedy, which the topic reading carries; the page decides none.
 - **`sections`**, in order:
   - **Set**: the manifest; the brief, or an unrecognised brief's note; the
     outline, an unrecognised outline's note, or the outline with an
@@ -329,8 +329,10 @@ JSON at `/api/research/topics/{setId}` (D1).
   `DocTypeCatalogue::new` (`cli/corpus/src/doc_type/catalogue.rs:119-142`)
   refuses structural conflicts. `cli/corpus/src/doc_type.rs:53-71` pairs
   one stand-in declaration with two types.
-- **Naming.** `doc_type_view::SetView` already exists in the server, so
-  the port is `SetPresenter` and the document `SetPage`.
+- **Naming.** "View" names only the served set view. The server already
+  has `doc_type_view::SetView`, so the port is `SetPresenter` and the
+  document `SetPageDocument`. The research domain's value is the topic
+  *reading*, and `corpus::set::Presentation::SetPage` keeps its name.
 - **`FakeUnicode`** folds `？` and `Ａ`.
 - **The two `UnicodeTables` delegates**, in `research-adapters` and
   `research-views`, are duplicated deliberately. A technical library may
@@ -349,7 +351,7 @@ JSON at `/api/research/topics/{setId}` (D1).
 
 - **No frontend renderer.** PP-1001 builds the generic set page
   renderer.
-- **No topic view on the wire.** Only the set page document is served. A
+- **No topic reading on the wire.** Only the set page document is served. A
   consumer of the structured facts would be a separately named view, with
   a deliberate decision to widen the port.
 - **`RoundPlan::of` changes only to carry the unread documents.** The
@@ -357,7 +359,7 @@ JSON at `/api/research/topics/{setId}` (D1).
   - its own skip rule, which covers uninstalled profiles too;
   - its own readers for the manifest's `status` and a finding's fields.
 - **No reading of installed profiles.**
-- **No validation of findings** in the view.
+- **No validation of findings** in the reading.
 - **No change to the planner's level-note grammar**, beyond the exact
   `.md` rule.
 - **No change to the corpus set shape.** It still admits any extension
@@ -365,7 +367,7 @@ JSON at `/api/research/topics/{setId}` (D1).
 - **No change to how the gate reads the manifest and synthesis.** The
   gate's freshness check reads `manifest.md` and `synthesis.md` by path,
   whatever their `kind`. So a `synthesis.md` without `kind` is null in the
-  view but still counted for freshness. This is a known divergence, left
+  reading but still counted for freshness. This is a known divergence, left
   for a follow-up.
 - **No change to `synthesise`'s freshness.** It has no freshness check; it
   re-stamps the counts. The skill tells it to cite only findings with a
@@ -393,8 +395,8 @@ mergeable on its own:
 - **Phases 5–7** grow the research rules.
 - **Phase 8** moves `conduct` and the gate onto them. This is
   user-visible, and has its own CHANGELOG entry.
-- **Phase 9** composes the view, adds the set page document, and lays
-  the view out as the topic page.
+- **Phase 9** composes the reading, adds the set page document, and lays
+  the reading out as the topic page.
 - **Phase 10** serves every set's views.
 
 Every pinned-surface change ends with `mise run public-api:update`. The
@@ -451,7 +453,7 @@ The rules for the edges, as settled during planning and review:
      equals its name in any letter case, so `outline.MD`, `Outline.md` and
      `OUTLINE.MD` are all present as the outline (D9). A missing document
      is never warned about or refused. `conduct` and the gate judge the
-     top-level directory entries. The view judges the set's indexed
+     top-level directory entries. The reading judges the set's indexed
      members, and the set shape does not admit a stem in another case, so
      there an `Outline.md` is absent.
    - **Several present members.** A document is unrecognised only when no
@@ -460,13 +462,13 @@ The rules for the edges, as settled during planning and review:
      holds the document's exact name, it records that the exact name is
      taken, and its remedy is then to remove or merge, never to rename.
    - **Unrecognised documents.** A present but unrecognised document reads
-     as absent, and the view shows its standing as `unrecognised`.
+     as absent, and the reading shows its standing as `unrecognised`.
    - **`conduct`.** It warns about an unrecognised brief, and exits with
      `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` on an unrecognised outline before
      any spawn or manifest edit.
    - **The gate.** It refuses on either.
    - **Unreadable outlines.** A recognised outline that cannot be read
-     leaves the rounds empty, and the view marks it unreadable.
+     leaves the rounds empty, and the reading marks it unreadable.
 10. **Misnamed extensions stop `conduct`.** `MisnamedExtension::of` in
     `research` judges an entry that would be a finding, level note or
     report but for its extension's case:
@@ -481,7 +483,7 @@ The rules for the edges, as settled during planning and review:
       entry or merge it into the taken one, never to rename over it.
     - `conduct` finds level notes by the planner's grammar, which is
       enough, because a writer only writes under allocated stems.
-    - The view lists each entry as unrecognised: `misnamed` when its
+    - The reading lists each entry as unrecognised: `misnamed` when its
       `kind` is the one its name implies, otherwise by its own reason.
     - The consultation gate reads around these entries. Only a `.MD`
       finding counted under the old rule surfaces, as a stale count.
@@ -539,7 +541,7 @@ It states:
   - a generic `/derived` URL;
   - an optional field on the set response;
   - facts spread onto members;
-  - a research context inside the server, serving the topic view as JSON
+  - a research context inside the server, serving the topic reading as JSON
     at its own route;
   - a semantic view rendered by research-specific frontend components
     behind a generic slot;
@@ -553,7 +555,7 @@ It states:
 `relates_to: ["adr:ADR-0078", "adr:ADR-0081"]`. It states:
 - **The rule.** The research domain recognises a document only at its
   exact name with a lower-case `.md` extension. Recognition is shared by
-  the topic view, by `conduct` and by the consultation gate.
+  the topic reading, by `conduct` and by the consultation gate.
 - **`conduct`** warns about an unrecognised brief. It stops on an
   unrecognised outline, and on a finding, level note or report whose
   extension is the wrong case, rather than read around it or overwrite
@@ -596,8 +598,8 @@ It states:
 and title. Earlier drafting notes stay as written.
 - **Summary:**
   - The response is now the topic page: the set page document topic
-    research presents as its `topic` view. `TopicView::of` composes the
-    topic view, and `research-views`' `TopicPage::of` lays it out.
+    research presents as its `topic` view. `TopicReading::of` composes the
+    topic reading, and `research-views`' `topic_page` lays it out.
   - "Five exported as they are, three written new" becomes "four rules
     reused, eleven written new".
   - The story also moves `conduct` and the `ask`/`report` gate onto the
@@ -610,7 +612,7 @@ and title. Earlier drafting notes stay as written.
     for findings in focus areas.
   - Every document is recognised only at its exact name, with a
     lower-case `.md` extension.
-- **The response.** The topic view holds what the old response held, and
+- **The response.** The topic reading holds what the old response held, and
   also:
   - the manifest's standing: trusted, with its status and the reopened
     mark; or untrusted, naming the manifest, its fault and the status it
@@ -653,9 +655,9 @@ and title. Earlier drafting notes stay as written.
     standing, staleness, recognition, focus areas and finding places,
     pair states, the summary, the reading order, the member the set opens
     on, and depth.
-  - `TopicView::of` and `RoundDocuments::of` compose them.
-  - `research-views` lays the view out, choosing only wording and tone.
-  - Recognition decides the brief and the outline for the view, `conduct`
+  - `TopicReading::of` and `RoundDocuments::of` compose them.
+  - `research-views` lays the reading out, choosing only wording and tone.
+  - Recognition decides the brief and the outline for the reading, `conduct`
     and the gate. `conduct` and the gate judge findings, level notes and
     reports by the same exact-name entry rules. The gate's freshness check
     still reads the manifest and synthesis by path.
@@ -667,8 +669,8 @@ and title. Earlier drafting notes stay as written.
   - The contract test is `cli/research/tests/topic_set_shape.rs`.
   - The shape is `research_declarations::topic::SET`.
 - **Acceptance criteria:**
-  - Criteria 1–12 are verified on `TopicView::of`, and through
-    `TopicPage::of` on what the topic page shows.
+  - Criteria 1–12 are verified on `TopicReading::of`, and through
+    `topic_page` on what the topic page shows.
   - **Criterion 7's last clause** becomes "given a brief with no
     `source_profiles`, then only `web` is in the brief".
   - **Criterion 10** is restated in full. A set holds one well-placed
@@ -684,13 +686,13 @@ and title. Earlier drafting notes stay as written.
     - `reports/cost.MD`: `misnamed`;
     - a level note whose finding is absent: `orphaned`.
   - **Criterion 11** uses `<name>.levels/`.
-  - **Criterion 12** becomes "the topic view's manifest is untrusted,
+  - **Criterion 12** becomes "the topic reading's manifest is untrusted,
     naming its fault and the status it recorded, with no staleness on the
     synthesis or any report; the topic page shows the set-level error
     banner and no status, stale or reopened mark".
   - **Criterion 13** is checked on the topic page.
   - **"Compiles each of the eight rules"** becomes "`research-views`
-    calls `TopicView::of`; each rule it composes is public in `research`
+    calls `TopicReading::of`; each rule it composes is public in `research`
     and tested there".
   - **The contract-test criterion** names the research test and uses
     `<name>`.
@@ -714,7 +716,7 @@ and title. Earlier drafting notes stay as written.
     for the fixtures of views 7 and 9 show what those renderings show.
 - **Dependencies:** add `round` and `depth` to the on-disk fields, and
   change `<stem>.levels/<lineage>.md` to `<name>.levels/<lineage>.md`.
-- **Assumptions:** the view counts a finding without validating its
+- **Assumptions:** the reading counts a finding without validating its
   schema.
 - **Technical Notes:** the size line becomes "one new utility crate, two
   new crates for presenting sets, four rules reused and eleven written
@@ -1039,7 +1041,7 @@ Follow `tasks/README.md` § "Registering a library crate":
   least `lib.rs`, `server.rs` and `api/mod.rs`.
 - `the_set_owning_context_scan_flags_a_seeded_path`. A seeded
   `use research_views::unicode_tables;`, a seeded
-  `research::topic::view::TopicView::of`, a seeded
+  `research::topic::reading::TopicReading::of`, a seeded
   `use research_views as presenting;` and a seeded
   `extern crate design_adapters;` are each flagged, and
   `work::id_scheme` is not.
@@ -1316,7 +1318,7 @@ Green: the types below.
 - `ManifestStanding` and `ManifestFault` each have a `const fn name`.
 - `ManifestFault` has a `recorded_status()`.
 
-The manifest's path sits on `ManifestView`, outside the standing, because
+The manifest's path sits on `ManifestReading`, outside the standing, because
 the root is always present. The brief's and the outline's paths sit inside
 their standings, because either may be absent.
 
@@ -1729,7 +1731,7 @@ caller can pair the items with a different outline.
 **File**: `cli/research/src/topic/pair_state.rs` (new, `pub mod pair_state;`)
 
 `outline::Pair` stays the planner's pair, keyed on the raw question.
-`FocusAreaPair` is the view's pair, keyed on the focus area.
+`FocusAreaPair` is the reading's pair, keyed on the focus area.
 
 **Tests first**:
 - `an_answered_pair_is_researched_even_when_the_brief_omits_its_profile`
@@ -2098,7 +2100,7 @@ Each unread entry carries five fields:
 - `path` is absolute, as the verdict's other paths are;
 - `document` is `brief` or `outline`;
 - `code` is the domain reason's `name()`. Reason codes keep the research
-  domain's kebab-case names, which the view and the CLI share, and the
+  domain's kebab-case names, which the reading and the CLI share, and the
   docs-site reference says so;
 - `message` holds the prose, naming the document set-relatively;
 - `recovery` holds the remedy as a lower-case clause, with values in
@@ -2297,23 +2299,23 @@ gates.
 
 ---
 
-## Phase 9: The Topic View, the Set Page Document and the Topic Page
+## Phase 9: The Topic Reading, the Set Page Document and the Topic Page
 
 ### Overview
 
-`TopicView::of` composes the rules from Phases 5–8 and adds the summary,
+`TopicReading::of` composes the rules from Phases 5–8 and adds the summary,
 the member the set opens on, each finding's depth, each level note's
 level, each report's coverage and the set's title, so that it carries
 every fact the topic page shows. `corpus` gains the
 set page document and the `SetPresenter` port. `research-views` lays the
-topic view out as the topic page, with the export's wording.
+topic reading out as the topic page, with the export's wording.
 
 ### Changes Required:
 
 #### 1. The summary
 
-**File**: `cli/research/src/topic/view/summary.rs` (new, `pub mod summary;`
-in `view.rs`)
+**File**: `cli/research/src/topic/reading/summary.rs` (new, `pub mod summary;`
+in `reading.rs`)
 
 **Tests first**:
 - `the_summary_counts_a_pair_asked_in_two_rounds_once`
@@ -2335,7 +2337,7 @@ researched_pair_count }`, with `of(&Outline, &PairStates)`.
 - `an_unrecognised_brief_md_is_still_opened_on`, under a trusted and
   under an untrusted manifest
 
-**Green**: `OpeningMember::of(&ManifestStanding, primary: Option<&str>,
+**Green**: `opening_member(&ManifestStanding, primary: Option<&str>,
 members: &[Member], root_path: &str) -> Option<String>`. It opens on the
 member at `brief.md` whatever its recognition, as PP-1002's rule says.
 
@@ -2348,8 +2350,9 @@ member at `brief.md` whatever its recognition, as PP-1002's rule says.
 - `a_stamped_level_is_its_count`, for a note whose stamp and lineage
   disagree
 
-**Green**: `Depth::of(StoredCount) -> u32` and
-`NoteLevel::of(StoredCount, &Lineage) -> u32`. A missing or unreadable
+**Green**: the domain newtypes `Depth` and `Level`, each read through
+`get()`, with `Depth::of(StoredCount) -> Depth` and
+`Level::of(StoredCount, &Lineage) -> Level`. A missing or unreadable
 stamp falls back.
 
 **File**: `cli/research/src/topic/coverage.rs` (new, `pub mod coverage;`)
@@ -2371,7 +2374,7 @@ stamp falls back.
 - `a_trusted_manifest_without_a_title_is_titled_by_the_set_id`
 - `an_untrusted_manifest_is_titled_by_the_set_id_whatever_its_title`
 
-**Green**: `SetTitle::of(&ManifestStanding, title: Option<&str>,
+**Green**: `set_title(&ManifestStanding, title: Option<&str>,
 set_id: &str) -> String`.
 
 **Files**: `cli/research/src/topic/frontmatter_key.rs` gains `DEPTH`,
@@ -2402,41 +2405,41 @@ from the first line of the earliest group (its first leading item, or
 else its first round heading) to its last item, counted from 1 in the
 text it was given. It is `Some` whenever any group holds an item.
 
-#### 4. The view
+#### 4. The reading
 
-**File**: `cli/research/src/topic/view.rs` (new, `pub mod view;`)
+**File**: `cli/research/src/topic/reading.rs` (new, `pub mod reading;`)
 
 ```rust
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TopicView {
+pub struct TopicReading {
     pub title: String,
-    pub manifest: ManifestView,
+    pub manifest: ManifestReading,
     pub brief: Option<BriefStanding>,
     pub outline: Option<OutlineStanding>,
     pub summary: OutlineSummary,
-    pub rounds: Vec<RoundView>,
+    pub rounds: Vec<RoundReading>,
     pub round_lines: Option<RangeInclusive<usize>>,
-    pub focus_areas: Vec<FocusAreaView>,
-    pub unmatched_findings: Vec<UnmatchedFindingView>,
-    pub unrecognised_members: Vec<UnrecognisedMemberView>,
-    pub synthesis: Option<DocumentView>,
-    pub reports: Vec<DocumentView>,
+    pub focus_areas: Vec<FocusAreaReading>,
+    pub unmatched_findings: Vec<UnmatchedFindingReading>,
+    pub unrecognised_members: Vec<UnrecognisedMemberReading>,
+    pub synthesis: Option<DocumentReading>,
+    pub reports: Vec<DocumentReading>,
     pub opening_member: Option<String>,
 }
 
-pub struct ManifestView { pub path: String, pub standing: ManifestStanding }
-pub struct RoundView { pub number: Option<u32>, pub items: Vec<ItemView> }
-pub struct ItemView { pub question: String, pub ticked: bool, pub focus_area: FocusAreaIndex, pub pairs: Vec<PairView> }
-pub struct PairView { pub profile: String, pub state: PairState, pub finding_paths: Vec<String> }
-pub struct FocusAreaView { pub question: String, pub rounds: Vec<u32>, pub findings: Vec<FindingView> }
-pub struct FindingFacts { pub path: String, pub round: Option<u32>, pub profile: Option<String>, pub depth: u32, pub level_notes: Vec<LevelNoteView> }
-pub struct FindingView { pub facts: FindingFacts, pub unassigned_profile: bool }
-pub struct UnmatchedFindingView { pub facts: FindingFacts, pub question: Option<String> }
-pub struct LevelNoteView { pub path: String, pub lineage: Lineage, pub level: u32, pub question: Option<String>, pub follow_ups: Vec<String> }
-pub struct UnrecognisedMemberView { pub path: String, pub reason: UnrecognisedReason }
-pub struct DocumentView { pub path: String, pub staleness: Option<Staleness>, pub coverage: Option<Coverage> }
+pub struct ManifestReading { pub path: String, pub standing: ManifestStanding }
+pub struct RoundReading { pub number: Option<u32>, pub items: Vec<ItemReading> }
+pub struct ItemReading { pub question: String, pub ticked: bool, pub focus_area: FocusAreaIndex, pub pairs: Vec<PairReading> }
+pub struct PairReading { pub profile: String, pub state: PairState, pub finding_paths: Vec<String> }
+pub struct FocusAreaReading { pub question: String, pub rounds: Vec<u32>, pub findings: Vec<FindingReading> }
+pub struct FindingFacts { pub path: String, pub round: Option<u32>, pub profile: Option<String>, pub depth: Depth, pub level_notes: Vec<LevelNoteReading> }
+pub struct FindingReading { pub facts: FindingFacts, pub unassigned_profile: bool }
+pub struct UnmatchedFindingReading { pub facts: FindingFacts, pub question: Option<String> }
+pub struct LevelNoteReading { pub path: String, pub lineage: Lineage, pub level: Level, pub question: Option<String>, pub follow_ups: Vec<String> }
+pub struct UnrecognisedMemberReading { pub path: String, pub reason: UnrecognisedReason }
+pub struct DocumentReading { pub path: String, pub staleness: Option<Staleness>, pub coverage: Option<Coverage> }
 
-impl TopicView {
+impl TopicReading {
     #[must_use]
     pub fn of(
         set_id: &str,
@@ -2452,26 +2455,26 @@ A level note's `follow_ups` is empty when it names none, or names them as
 anything but a list of text. The synthesis's `coverage` is always `None`.
 
 `of` is a sequence of calls:
-1. `ManifestStanding::read`, with the root's path, and `SetTitle::of`.
+1. `ManifestStanding::read`, with the root's path, and `set_title`.
 2. `RoundDocuments::of(recognitions, outline)`.
 3. `FocusAreas::of`, then `FocusAreas::rounds`.
 4. `FocusAreas::place` for each recognised finding.
 5. `Recognitions::level_notes_of`, with `LevelNoteEntry::parse` for each
-   note's lineage and `NoteLevel::of` for its level.
+   note's lineage and `Level::of` for its level.
 6. `PairStates::of`.
 7. `OutlineSummary::of`, and `Outline::round_lines`.
 8. `Staleness`, under a trusted manifest only, and each report's
    `coverage`.
 9. `Depth::of` for each finding.
-10. `OpeningMember::of`.
+10. `opening_member`.
 11. `reading_order`, and path order.
 
 **File**: `cli/research/src/lib.rs`: extend the crate summary by one
-clause, "…and reading a topic-research set as its topic view". Soften the
+clause, "…and reading a topic-research set as its topic reading". Soften the
 ports sentence to "implemented by adapters such as `research-adapters`".
 
 **File**: `cli/research/src/topic.rs`: the module doc's derive sentence
-gains "which kind each member is, and the set's topic view".
+gains "which kind each member is, and the set's topic reading".
 
 **Tests first.** Each is a criterion at domain level:
 - `a_reopened_set_mid_round_reads_as_criterion_one` (1)
@@ -2529,7 +2532,7 @@ pub trait SetPresenter: Send + Sync {
     fn declaration(&self) -> &'static SetDeclaration;
     fn name(&self) -> &'static str;
     fn bodies_needed(&self, set: &SetSnapshot) -> Vec<String>;
-    fn present(&self, set: &SetSnapshot, bodies: &Bodies) -> SetPage;
+    fn present(&self, set: &SetSnapshot, bodies: &Bodies) -> SetPageDocument;
 }
 
 pub struct SetSnapshot { pub set_id: String, pub root: MemberRecord, pub members: Vec<MemberRecord> }
@@ -2537,12 +2540,12 @@ pub struct MemberRecord { pub path: String, pub title: String, pub frontmatter: 
 pub struct Bodies(Vec<(String, BodyRead)>);
 pub enum BodyRead { Read(String), Unreadable }
 
-pub struct SetPage {
+pub struct SetPageDocument {
     pub header: PageHeader,
     pub banner: Option<Notice>,
     pub default_member: Option<String>,
     pub sections: Vec<Section>,
-    pub members: Vec<MemberPage>,
+    pub members: Vec<MemberPresentation>,
 }
 pub struct PageHeader { pub title: String, pub marks: Vec<Mark>, pub meta: Option<Text> }
 pub struct Section { pub title: String, pub count: Option<u32>, pub note: Option<Text>, pub empty: Option<EmptyState>, pub content: SectionContent }
@@ -2554,7 +2557,7 @@ pub struct Token { pub style: TokenStyle, pub text: String }
 pub enum TokenStyle { Emphasis, Muted, Mono }
 pub struct Details { pub heading: String, pub items: Vec<Text> }
 pub enum Reveal { WhileOpen, Always }
-pub struct MemberPage { pub path: String, pub title: Option<String>, pub marks: Vec<Mark>, pub notes: Vec<Text>, pub body: MemberBody }
+pub struct MemberPresentation { pub path: String, pub title: Option<String>, pub marks: Vec<Mark>, pub notes: Vec<Text>, pub body: MemberBody }
 pub struct MemberBody { pub replacements: Vec<Replacement>, pub unreadable: Option<Notice> }
 pub struct Replacement { pub first_line: usize, pub last_line: usize, pub block: Block }
 pub enum Block { Checklist(Checklist) }
@@ -2617,8 +2620,8 @@ of label names in the table equals the set the dispatcher knows, so no
 label goes without a row.
 
 **File**: `cli/research-views/src/topic_page.rs`:
-`TopicPage::of(&TopicView, &SetSnapshot) -> SetPage`, laid out as "The
-topic page" describes. Every fact it shows comes from the topic view. From
+`topic_page(&TopicReading, &SetSnapshot) -> SetPageDocument`, laid out as "The
+topic page" describes. Every fact it shows comes from the topic reading. From
 the snapshot it reads only each member's title and `date`, and it decides
 nothing.
 
@@ -2628,12 +2631,12 @@ nothing.
   `topic`;
 - `bodies_needed` names the recognised outline, if any;
 - `present` builds the members, `Recognitions::of`, the outline text from
-  `bodies`, `TopicView::of` with the snapshot's `set_id` and
-  `UnicodeTables`, and `TopicPage::of`;
+  `bodies`, `TopicReading::of` with the snapshot's `set_id` and
+  `UnicodeTables`, and `topic_page`;
 - both methods take the members and their recognitions from one private
   helper, so they cannot judge the outline differently.
 
-**Tests first**, each on the whole `SetPage`:
+**Tests first**, each on the whole `SetPageDocument`:
 - `criterion_one_lays_out_as_the_reference_design` (1)
 - `an_untrusted_manifest_shows_the_banner_and_no_status_or_marks` (12),
   over both of the criterion's inputs, asserting the banner body for an
@@ -2674,7 +2677,7 @@ captured from the code's own output, and none has a refresh switch.
 through `TopicPresenter::present`, with the outline's body supplied in
 `Bodies`. Unique markers sit in the outline's prose outside its items
 (before the first heading, between rounds and after the last item) and in
-every other member's body. None appears in the `SetPage`'s `Debug`
+every other member's body. None appears in the `SetPageDocument`'s `Debug`
 rendering. An item's question is shown by design, so no marker sits in an
 item line.
 
@@ -2696,7 +2699,7 @@ item line.
   with a token inside a longer literal and a `format!` that splits a
   token.
 - The scan is a tripwire. That `research-views` decides nothing rests on
-  the topic view carrying every fact the page shows.
+  the topic reading carrying every fact the page shows.
 
 ### Success Criteria:
 
@@ -2710,7 +2713,7 @@ item line.
 #### Manual Verification:
 
 - [ ] The snapshot diff was read and holds no removed or changed line.
-- [ ] `TopicView::of` holds no rule of its own, and `TopicPage::of` decides nothing but wording and tone.
+- [ ] `TopicReading::of` holds no rule of its own, and `topic_page` decides nothing but wording and tone.
 
 ---
 
@@ -2887,7 +2890,7 @@ pub fn path_segment(text: &str) -> String { … }
 
 **File**: `cli/visualiser/server/src/api/set_views.rs` (new).
 `set_view_get` serves `GET /api/sets/:type/:set_id/views/:name`, returning
-`Result<Json<SetPageResponse>, ApiError>`. It:
+`Result<Json<SetPageDocumentResponse>, ApiError>`. It:
 1. finds the set through `find_set(state, type_token, set_id)`, a helper
    extracted from `set_get` and shared by both handlers. It returns
    `ApiError::InvalidDocType` for an unknown wire token, and
@@ -2898,7 +2901,7 @@ pub fn path_segment(text: &str) -> String { … }
 3. builds the `SetSnapshot`;
 4. reads each body the presenter needs through `state.file_driver.read`.
    A failed read is `Unreadable`, logged with `tracing::warn!`;
-5. returns `Json(SetPageResponse::from(presenter.present(&snapshot, &bodies)))`.
+5. returns `Json(SetPageDocumentResponse::from(presenter.present(&snapshot, &bodies)))`.
 
 Extracting `find_set` is a refactor under `api_sets.rs`, which stays
 green.
@@ -2907,7 +2910,7 @@ green.
 inline `#[cfg(test)] mod tests`, as the server's other modules have:
 - **Serialisation.** Serde structs with
   `#[serde(rename_all = "camelCase")]`, one per element of the document.
-  The top level is `SetPageResponse`. Every `Option` serialises as
+  The top level is `SetPageDocumentResponse`. Every `Option` serialises as
   `null`.
 - **Mappings the spec fixes:**
   - a section writes both `groups` and `entries`, the one its
@@ -3059,7 +3062,7 @@ divergence from what they decide needs the author, not an edit.
 
 - **`unicode-text`:** folding and the hidden classes.
 - **`research`:** each rule in its own module, with the spelling of its
-  names, and each criterion through `TopicView::of`. Further tests cover:
+  names, and each criterion through `TopicReading::of`. Further tests cover:
   - the planner and the focus areas, against the comparison table;
   - recognition against the path builders and the shape;
   - the exact `.md` rule.
@@ -3364,3 +3367,26 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `` `research`, and every adapter that reads a member calls them. ``
 - **Pinned by**: not yet; Phase 5's `every_stored_value_row_translates_as_its_table_says`
   in `research` and its `Member::of` tests will pin it.
+
+### D12: "View" names only the served set view
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**:
+  - keeping `TopicView` and its `*View` parts, and disambiguating in prose
+  - keeping every name as first planned
+- **Why**: review 2 found that "view" named the research domain's value,
+  the served set view and the server's `SetView`, and that `SetPage`
+  collided with `Presentation::SetPage`. The domain value is what the
+  plan already called it, a reading: `TopicReading`, with `*Reading`
+  parts. The document takes the spec's term, `SetPageDocument`, and an
+  open member's presentation is `MemberPresentation`. A constructor
+  `X::of` returns `X`, so `Depth` and `Level` became domain newtypes, and
+  the rest became the free functions `opening_member`, `set_title` and
+  `topic_page`. Renaming cost only prose before Phase 5.
+- **Cost**: ADR-0081's and ADR-0082's prose was reworded to the new term,
+  with neither decision changed. D1 to D11 keep the names they were
+  written with.
+- **Enforced at**: `meta/specs/2026-11-24-set-member-api.md` — `topic reading itself is never served.`
+- **Pinned by**: not yet; Phase 9's `research::topic::reading` module and
+  its tests will pin it.

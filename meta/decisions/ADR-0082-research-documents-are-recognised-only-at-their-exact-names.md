@@ -9,7 +9,7 @@ status: "accepted"
 parent: "work-item:PP-1002"
 relates_to: ["adr:ADR-0077", "adr:ADR-0078", "adr:ADR-0081"]
 tags: ["research", "topic-research", "naming", "conduct"]
-last_updated: "2026-12-13T09:40:00+00:00"
+last_updated: "2026-12-13T11:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -24,7 +24,7 @@ schema_version: 1
 
 A topic-research set's documents are read by three parts of the research
 domain:
-- the topic view, which the visualiser's topic page presents (ADR-0081);
+- the topic reading, which the visualiser's topic page presents (ADR-0081);
 - `conduct`'s planner, which decides what to research next;
 - the consultation gate, which decides whether `ask` and `report` may
   answer from the set.
@@ -74,7 +74,7 @@ names with a `kind`, so only hand-made or hand-renamed documents differ.
 
 We will recognise a research document only at its exact name, with a
 lower-case `.md` extension, through one recognition in the `research`
-crate that the topic view, `conduct` and the consultation gate share.
+crate that the topic reading, `conduct` and the consultation gate share.
 
 - **Where each kind lives:**
   - the brief, the outline and the synthesis at `brief.md`, `outline.md`
@@ -83,7 +83,7 @@ crate that the topic view, `conduct` and the consultation gate share.
     finding entry;
   - a level note at `findings/<name>.levels/<lineage>.md`;
   - a report at any visible `<name>.md` directly in `reports/`.
-- **The topic view** lists every other member as unrecognised, with one
+- **The topic reading** lists every other member as unrecognised, with one
   of six reasons:
   - `unparseable`;
   - `not-member-kind`;
