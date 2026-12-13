@@ -12,7 +12,7 @@ kind: "task"
 priority: "medium"
 parent: "work-item:PP-953"
 blocked_by: ["work-item:PP-959"]
-relates_to: ["work-item:PP-958", "work-item:PP-962"]
+relates_to: ["work-item:PP-958", "work-item:PP-960", "work-item:PP-962"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "frontend", "reliability"]
 last_updated: "2026-12-12T15:14:57+00:00"
@@ -28,16 +28,26 @@ schema_version: 1
 
 ## Summary
 
-On a run with a frontend change, every clippy and pup compile now waits
-for the Vite build, about 16 s, because a real `build:frontend` empties
-`dist/` before writing the new build. This item has the build write
-beside `dist/` and swap the result in atomically, so `dist/index.html`
-never goes missing, and the compiles can stop waiting.
+On a run with a frontend change, every stub-gated compile (the clippy,
+cargo-pup and integration-test compiles listed in Technical Notes) now
+waits for the Vite build, about 16 s. PP-959 made the stub wait for
+`build:frontend` because a real build empties `dist/` before writing
+the new one. This item has the build write beside `dist/` and swap the
+result in atomically, so `dist/index.html` never goes missing and the
+wait can go. That gives back the wait inside a run, and protects
+readers outside the run, such as rust-analyzer or a second `mise run`,
+which no task ordering can reach. In exchange, frontend builds are no
+longer supported on filesystems that cannot swap atomically (see
+Assumptions).
 
 ## Context
 
-In this item, a path that does not start at the repository root is
-relative to `cli/visualiser/frontend/`.
+In this item, `dist/`, `src/` and the swap directory are relative to
+`cli/visualiser/frontend/`. Every other path is relative to the
+repository root.
+
+This item serves PP-953, which speeds up the full build without
+weakening any check.
 
 The visualiser's `embed-dist` feature is on by default. Its `build.rs`
 asserts that `dist/index.html` exists. A release build embeds the whole
@@ -45,25 +55,27 @@ of `dist/` at compile time and watches it. A debug build, which covers
 clippy, pup and the dev builds, reads `dist/` at runtime, so while it
 compiles only the assert touches `dist/`.
 
-Lint-only compiles depend on `build:frontend:stub`, not on
+Stub-gated compiles depend on `build:frontend:stub`, not on
 `build:frontend`. The stub writes a placeholder `dist/index.html` only
 when none exists.
 
 Vite's default `emptyOutDir` deletes the contents of `dist/` when a build
 starts. Until Vite writes the new `index.html`, the assert fails for any
-compile that checks it.
+compile that checks it. This item calls that window the gap, and calls
+any process that checks or reads `dist/` a reader.
 
 PP-959 closed that race inside a single `mise run`. It gave
 `build:frontend:stub` `wait_for = ["build:frontend"]`, so a stub-gated
 compile waits for a real build in the same run. That ordering is the cost
-this item removes: on frontend-change runs, clippy and pup sit idle
+this item removes: on frontend-change runs, stub-gated compiles sit idle
 behind Vite. The gap itself still hurts readers outside the run, such as
 a second `mise run`, a direct `cargo` call, or rust-analyzer running
 `build.rs`.
 
-A later change dropped Vite's manifest. `build:frontend` is now judged by
-`dist/.build-complete`, a stamp written only once a build succeeds and
-dated to when it started.
+After PP-959, the change "Judge the frontend build by a stamp dated to
+when it started" (`d4ccd7d9ae04`) dropped Vite's manifest.
+`build:frontend` is now judged by `dist/.build-complete`, a stamp written
+only once a build succeeds and dated to when it started.
 
 `emptyOutDir: false` is not an option. Vite would then never delete old
 hashed assets, so they would collect in `dist/` and be embedded in the
@@ -71,46 +83,243 @@ binary.
 
 ## Requirements
 
-1. A real `build:frontend` builds into a staging directory beside
-   `dist/` and puts it in place with one atomic exchange. At every moment
-   `dist/index.html` exists and belongs wholly to either the previous
-   build or the new one.
-2. After a build, `dist/` holds only that build's files. No hashed asset
-   from an earlier build stays behind.
-3. Stub-gated compiles no longer wait for a real `build:frontend` in the
-   same run: `build:frontend:stub` drops `build:frontend` from its
-   `wait_for`.
+In this item, `build:frontend` is the task, the build step is the
+`npm run build` it runs (or a test's fake stand-in), and an output is
+the tree of files a build step writes. A run is one `build:frontend`
+execution that runs its build step; an invocation mise skips as up to
+date is not a run. A whole invocation of mise is a `mise run`.
+
+1. `build:frontend` has its build step write into the swap directory,
+   one fixed directory beside `dist/`. The swap directory's contents
+   before the exchange are the staged output. Once the build step has
+   succeeded, and immediately before the exchange, `build:frontend`
+   makes sure `dist/` exists, creating it empty if it is missing. It
+   then exchanges the two in one atomic exchange, on every run. Afterwards
+   the swap directory holds the swapped-out tree: whatever `dist/` held
+   at the moment of the exchange, whether a previous output, the stub's
+   placeholder or an empty directory. No run makes `dist/index.html`
+   absent: once it exists, it stays present, and at each moment it
+   belongs wholly to either the tree `dist/` held before the exchange or
+   the new output. Only a deliberate delete, such as `measure:build`'s
+   cold state, removes it.
+2. After a run, `dist/` holds only that run's output. No hashed asset
+   from an earlier output stays behind.
+3. Stub-gated compiles no longer wait for `build:frontend` in the same
+   run: `build:frontend:stub` drops `build:frontend` from its
+   `wait_for`. Tasks that read the real output keep depending on
+   `build:frontend` directly. `types:frontend:check` keeps its own
+   `wait_for` on `build:frontend`, because `npm run build` also runs
+   `tsc -b`, and two `tsc -b` runs sharing build info must not overlap.
 4. The exchange works on macOS (APFS) and on Linux under the CI runners'
-   filesystems. Where the filesystem cannot exchange, the build fails
-   with an error naming the cause and leaves the previous `dist/` intact.
+   filesystems. Where the exchange fails, `build:frontend` fails, and:
+   - when the exchange is unsupported, whether the filesystem refuses it
+     (`EINVAL`, `ENOTSUP`, `ENOSYS`) or the C library lacks the call,
+     the error contains `atomic directory exchange is unsupported` and
+     names the errno or the missing function. Any other exchange error
+     is reported with its errno name, without that phrase;
+   - it removes the staged output;
+   - if `build:frontend` created `dist/`, it removes it if it is empty,
+     and keeps it if the stub has written its placeholder there;
+   - if it did not create `dist/`, because one existed or appeared
+     before it could create it, it leaves that `dist/` intact,
+     `.build-complete` included;
+   - a failed exchange never makes mise treat `build:frontend` as up to
+     date: the old stamp predates the sources that triggered the run,
+     and no new stamp reaches `dist/`.
+
+   Because every run exchanges, an unsupported checkout fails on its
+   first `build:frontend` run, whether or not `dist/` exists.
+   `tasks/README.md` names the prerequisite and the environments it
+   rules out.
 5. Keep the freshness design: `dist/.build-complete` stays the only
-   `outputs` entry of `build:frontend`, dated to the build's start, and
-   `build:frontend:stub` keeps its behaviour.
+   `outputs` entry of `build:frontend`, dated to the run's start. The
+   new stamp is written into the staged output, so the live `dist/`
+   keeps its stamp until the exchange replaces the whole tree.
+   `build:frontend:stub` keeps what it writes and when: a placeholder
+   `dist/index.html` only when none exists, treating a zero-byte file as
+   absent.
+6. Whatever `dist/` holds when `build:frontend` exchanges, an empty
+   directory it created, the stub's placeholder or a previous output, is
+   swapped out the same way. A stub that runs after `build:frontend`
+   created an empty `dist/` writes its placeholder there, and the
+   exchange swaps it out.
+7. The swapped-out tree stays in the swap directory until the next
+   `build:frontend` run starts, which deletes it. A reader already
+   walking it, such as an out-of-run release build embedding it, can
+   finish if it does so before that next run starts.
+8. `measure:build`'s cold state deletes the swap directory along with
+   `dist/`, so a cold run starts with neither.
+9. If the build step fails, `build:frontend` fails without exchanging.
+   It has not yet created `dist/`, so it removes the staged output and
+   leaves any `dist/` intact, `.build-complete` included. If the run is
+   interrupted instead, the staged output may stay in the swap
+   directory, and the next run deletes it as Requirement 7 says.
+   Either way no new stamp reaches `dist/`, so the next `mise run`
+   still runs the build step.
+10. git (through `cli/visualiser/frontend/.gitignore`) and Biome
+    (through `cli/visualiser/frontend/biome.jsonc`) both ignore the swap
+    directory.
 
 ## Acceptance Criteria
 
-- [ ] Given a completed build and a change to a file under `src/`, when
-      `mise run build:frontend` runs, then a watcher that checks
-      `dist/index.html` every 10 ms during the run never finds it absent,
-      on macOS and on Linux.
-- [ ] Given a change to a file under `src/`, when `mise run` runs
-      `build:frontend`, `lint:server:check` and `pup:check`, then
-      `lint:server:check` and `pup:check` start before `build:frontend`
-      finishes, and no compile fails on the `dist/index.html` assert.
-- [ ] Given a completed build, followed by a change under `src/` and a
-      second build, when `dist/assets/` is listed, then it holds exactly
-      the files that a build of the same sources into an empty directory
-      produces.
-- [ ] Given no `dist/`, when `mise run build:frontend` runs, then `dist/`
-      exists afterwards with the new build's `index.html`.
-- [ ] Given a filesystem that cannot exchange directories, when
-      `build:frontend` runs, then it fails with an error naming the
-      unsupported exchange, and the previous `dist/` is unchanged.
-- [ ] Given no `dist/`, when a lint-only compile runs, then
-      `build:frontend:stub` still satisfies the `dist/index.html` assert.
+Unless marked as verified by hand, each criterion is met by an
+automated test in `test:unit:tasks`, or in the lane it names, running
+`build:frontend` over a fake build step. The fake build step names each
+asset by a hash of the sources it was built from, as Vite does, so a
+change under `src/` changes the asset names.
+
+- [ ] Verified by hand once on each platform, with real Vite: given a
+      completed run and a change to a file under `src/`, when
+      `mise run build:frontend` runs, then a watcher sampling every
+      10 ms, during the run and for 1 s after it exits, never finds
+      `dist/index.html` absent. On every sample it opens `dist/` once
+      and, through that handle, reads an `index.html` that matches the
+      previous or the new output byte for byte, and finds every asset
+      that `index.html` references. At least one sample matches the
+      previous output and at least one the new output. Afterwards
+      `dist/assets/` holds exactly the files that a real build of the
+      same sources into an empty directory produces. The results go
+      under Verification Results.
+- [ ] Verified by hand once on each platform: given a change to a file
+      under `src/`, and the other dependencies of `lint:server:check`
+      and `pup:check` already satisfied by an earlier run, when
+      `mise run build:frontend lint:server:check pup:check` runs with
+      mise's default job count, then in its task-prefixed output a line
+      from each of `lint:server:check` and `pup:check` appears before
+      the last line from `build:frontend`, and no compile fails on the
+      `dist/index.html` assert. Neither task declares `sources`, so both
+      run every time. The results go under Verification Results.
+- [ ] Verified by hand once: the "System prerequisites" section of
+      `tasks/README.md` names the exchange requirement (`renameat2` with
+      `RENAME_EXCHANGE`, or `renamex_np` with `RENAME_SWAP`) and the
+      environments that Assumptions rules out.
+- [ ] Given this item's change, when CI's `test-unit` job runs
+      `mise run test:unit`, which includes `test:unit:tasks`, on
+      `ubuntu-latest` and `macos-latest`, then the criteria for
+      Requirements 1, 2, 6 and 7 run on both legs with the real exchange
+      call. They have no skip condition: an unavailable exchange makes
+      them fail, not skip. A test wraps the platform's exchange function
+      (`renameat2` or `renamex_np`), still calling through to it, and
+      confirms each run calls it exactly once, with the swap directory
+      and `dist/` as its two paths. A swap made of two renames would
+      fail this test, though it would pass the inode test below.
+- [ ] Given a completed run whose `dist/` directory inode is recorded,
+      and a change to a file under `src/`, when `build:frontend` runs,
+      then afterwards the swap directory has that inode and still holds
+      the previous output (Requirement 1).
+- [ ] Given a completed run and a change under `src/`, when
+      `build:frontend` runs while a reader thread samples `dist/`, the
+      fake build step waiting mid-build until the reader has recorded a
+      sample of the previous output, and the reader sampling until after
+      the run, then on every sample, which opens `dist/` afresh, the
+      reader reads through that handle an `index.html` matching the
+      previous or the new output byte for byte, and finds every asset it
+      references. At least one sample matches each output
+      (Requirement 1).
+- [ ] Given a completed run, followed by a change under `src/` and a
+      second run, when `dist/` is listed recursively, then no asset
+      named by the first run's sources remains, and apart from
+      `.build-complete` it holds exactly what the fake build step writes
+      into an empty directory from the same sources (Requirement 2).
+- [ ] Given this item's change, when `tests/unit/tasks/test_mise.py` runs,
+      then it asserts that `build:frontend:stub` has no `wait_for` on
+      `build:frontend`, that `types:frontend:check` keeps its own, and
+      that each task listed in Technical Notes as reading the real output
+      still has `build:frontend` in its `depends` (Requirement 3).
+- [ ] Given a completed run and a test that substitutes the exchange
+      call so it reports, in turn, `EINVAL`, `ENOTSUP`, `ENOSYS`, a
+      missing symbol and `EACCES`, when `build:frontend` runs, then each
+      time it fails with an error naming that errno or the missing
+      function (`renameat2` or `renamex_np`). Every error but the
+      `EACCES` one contains `atomic directory exchange is unsupported`,
+      and the `EACCES` one does not. The staged output is gone, and
+      `dist/` holds the same files with the same contents and the same
+      `.build-complete` mtime as before. A following
+      `mise run build:frontend`, with the exchange no longer substituted
+      and no source change, runs the build step rather than skipping it
+      (Requirement 4).
+- [ ] Given no `dist/` and a substituted exchange that fails, when
+      `build:frontend` runs, then `dist/` is absent afterwards; and when
+      the test, imitating a stub running alongside, writes the stub's
+      placeholder into the `dist/` that `build:frontend` created, after
+      it creates it and before it calls the exchange, then that `dist/`
+      and its placeholder remain afterwards (Requirement 4).
+- [ ] Given no `dist/`, a substituted creation of `dist/` that writes
+      `dist/` with a marker file and reports `EEXIST`, and a substituted
+      exchange that fails, when `build:frontend` runs, then `dist/` and
+      its marker remain unchanged and the staged output is gone
+      (Requirement 4).
+- [ ] Given no `dist/` and no swap directory, when `build:frontend` runs,
+      then `dist/` holds the new output and the swap directory holds an
+      empty directory (Requirements 1 and 6).
+- [ ] Given `dist/` holding only the stub's placeholder before the run,
+      when `build:frontend` runs, then `dist/` holds the new output and
+      the swap directory holds the placeholder (Requirement 6).
+- [ ] Given no `dist/`, when the test, imitating a stub running
+      alongside, writes the stub's placeholder into the `dist/` that
+      `build:frontend` created, after it creates it and before it calls
+      the exchange, then afterwards `dist/` holds the new output and the swap
+      directory holds the placeholder (Requirement 6).
+- [ ] Given no `dist/` and a test that substitutes the creation of
+      `dist/` so it first creates `dist/` holding a marker file and then
+      reports `EEXIST`, when `build:frontend` runs, then afterwards
+      `dist/` holds the new output and the swap directory holds the
+      marker (Requirement 6).
+- [ ] Given a completed run, followed by a distinct change under `src/`
+      before each of two further runs, when the entries of
+      `cli/visualiser/frontend/` are compared with those before the
+      first run, then the only additions are `dist/` and the swap
+      directory, and the swap directory holds exactly the first further
+      run's assets and none of the original run's (Requirement 7).
+- [ ] Given `cache_state` cold, when `measure:build` prepares a timed
+      run, then neither `dist/` nor the swap directory exists before the
+      run starts (Requirement 8).
+- [ ] Given a completed run, when `dist/.build-complete` is checked,
+      then its mtime is no later than the earliest mtime of any other
+      file in `dist/`, and `mise run build:frontend` with no source
+      change skips the build step (Requirement 5).
+- [ ] Given a file under `src/` touched after a run starts and before it
+      finishes, when `mise run build:frontend` follows, then it runs the
+      build step (Requirement 5).
+- [ ] Given a completed run and a change under `src/`, when the fake
+      build step writes part of an output and then exits non-zero, then
+      `build:frontend` fails without calling the exchange; the staged
+      output is gone; `dist/` holds the same files, contents and
+      `.build-complete` mtime as before; and a following
+      `mise run build:frontend` with no further source change runs the
+      build step (Requirement 9).
+- [ ] Given a completed run and a change under `src/`, when the
+      `build:frontend` process is sent `SIGKILL` while the fake build
+      step is writing, then the partial staged output is still in the
+      swap directory, and `dist/` holds the same files, contents and
+      `.build-complete` mtime as before. The next run succeeds, and
+      afterwards `dist/`, apart from `.build-complete`, holds exactly
+      what the fake build step writes into an empty directory from the
+      same sources (Requirement 9).
+- [ ] Given this item's change, when `git check-ignore` is asked about
+      the swap directory, then it reports it ignored, and the ignore
+      patterns in `cli/visualiser/frontend/biome.jsonc` match its path
+      (Requirement 10).
+- [ ] Given no `dist/`, when `build:frontend:stub` runs, then
+      `dist/index.html` exists and is non-empty, which satisfies the
+      `embed-dist` assert (Requirement 5).
+- [ ] Given a zero-byte `dist/index.html`, when `build:frontend:stub`
+      runs, then it replaces the file with its placeholder
+      (Requirement 5).
 - [ ] Given this item's change, when the `build:frontend` freshness tests
       in `tests/unit/tasks/test_task_freshness.py` run, then they still
       pass.
+
+## Verification Results
+
+Hand-verified criteria, one entry per platform: date, platform and
+filesystem, outcome.
+
+- Real-Vite watcher, macOS: not yet run.
+- Real-Vite watcher, Linux: not yet run.
+- Concurrency under `mise run`, macOS: not yet run.
+- Concurrency under `mise run`, Linux: not yet run.
+- `tasks/README.md` prerequisite: not yet checked.
 
 ## Open Questions
 
@@ -120,16 +329,51 @@ binary.
 
 - Blocked by: PP-959 (done), which added the `wait_for` ordering, the
   `sources` and the freshness setup this item builds on.
-- Related: PP-958, which changes the clippy feature passes that wait.
+- Builds on: the change "Judge the frontend build by a stamp dated to
+  when it started" (`d4ccd7d9ae04`, landed), which introduced
+  `dist/.build-complete` and `stamped_build`.
+- Consumers: the CI `prerelease` and `release` jobs, which run
+  `build:server:release` and `build:server:cross-compile` and so
+  `build:frontend`. Both run on `macos-latest` (APFS), which supports the
+  exchange, so Requirement 4's failure cannot reach a release from
+  there.
+- Consumers: the CI jobs that reach `build:frontend` through the Linux
+  exchange path: `test-unit` (`test:unit:visualiser`, on
+  `ubuntu-latest`), `test-e2e` (`test:e2e`, on `ubuntu-24.04`) and
+  `test-visual-regression` (`test:e2e:visualiser:docker`, which builds
+  on the `ubuntu-latest` host). A runner image that drops
+  `RENAME_EXCHANGE` fails these first. The `macos-latest` legs of
+  `test-unit` and `test-e2e` use `renamex_np`, as the release jobs do.
+- External: GitHub-hosted runner images (`ubuntu-latest` and
+  `ubuntu-24.04` on ext4 with glibc 2.28+, `macos-latest` on APFS),
+  which must keep supporting
+  `renameat2` with `RENAME_EXCHANGE` or `renamex_np` with `RENAME_SWAP`.
+  A runner image change that drops it fails CI on the first
+  frontend-change run.
+- Related: PP-958 (done), which changed the clippy feature passes that
+  wait. The stub-gated compiles in Technical Notes are the tasks as they
+  stand after it.
 - Related: PP-962, which does not wait for this item. Its records are all
-  warm no-op runs, which skip `build:frontend`, so this item changes
-  nothing they measure.
+  warm no-op runs, repeat runs with every task's sources unchanged, which
+  skip `build:frontend`, so this item changes nothing they measure.
+- Related: PP-960 (done), whose `measure:build` deletes `dist/` for a
+  cold run. It must also delete the swap directory (Requirement 8).
+- No other open child of PP-953 touches the tasks listed in Technical
+  Notes. PP-962, the only other open child, only measures.
 
 ## Assumptions
 
 - The wait for Vite is on the slowest chain of a frontend-change
   `mise run` often enough to matter. If not, the item still protects
   readers outside the run, but saves no wall-clock time.
+- The environments the project supports for frontend builds all support
+  the exchange: the CI runners named in Dependencies and developers'
+  macOS (APFS) and Linux (ext4, btrfs, xfs, with glibc 2.28+ or musl
+  1.2.6+) machines.
+  Frontend builds on a filesystem that cannot exchange, such as a
+  network mount or a Docker Desktop bind mount, or with a C library
+  older than glibc 2.28 or musl 1.2.6, are knowingly no longer
+  supported.
 
 ## Technical Notes
 
@@ -139,10 +383,31 @@ binary.
 - `build:frontend:stub`: `mise.toml:715` (its `wait_for` at `:718`) and
   `tasks/build.py:285`. It treats a zero-byte `index.html` as absent.
 - `tests/unit/tasks/test_mise.py:425` pins the `wait_for` on the stub and
-  on `types:frontend:check`. Only the stub's changes;
+  on `types:frontend:check`. Only the stub's `wait_for` changes;
   `types:frontend:check` keeps its own.
-- Stub-gated compiles: `mise.toml:495`, `:503`, `:722`, `:727`, `:736`,
-  `:741` and `:794`.
+- Stub-gated compiles: `test:integration:pup` (`mise.toml:495`),
+  `test:integration:tracker-contract` (`:503`), `lint:server:check`
+  (`:722`), `lint:server:fix` (`:727`), `lint:cli:check` (`:736`),
+  `lint:cli:fix` (`:741`) and `pup:check` (`:794`).
+- Tasks that read the real output depend on `build:frontend` directly, so
+  Requirement 3 cannot reorder them: `build:server:release`
+  (`mise.toml:237`), `build:server:cross-compile` (`:242`),
+  `test:unit:visualiser` (`:291`) and the `test:e2e:visualiser` tasks
+  (`:573`, `:581`, `:589`).
+- `build:server:dev`, and `dev`, `dev:server` and
+  `test:integration:visualiser` that use it, depend on neither
+  `build:frontend` nor the stub, so Requirement 3 does not change their
+  ordering.
+- CI's `test-unit` job runs `mise run test:unit` on both
+  `ubuntu-latest` and `macos-latest`, and `test:unit` includes
+  `test:unit:tasks`, so the swap tests need no CI change.
+- `stamped_build` deletes the stamp before building and writes it after.
+  It must now be given the staged output's stamp path, so the live
+  `dist/` keeps its stamp until the exchange (Requirement 5).
+- `npm run build` is `tsc -b && vite build`. Vite's `outDir` must point
+  at the swap directory when `build:frontend` runs it.
+- `measure:build`'s cold delete is in `tasks/measure.py` (`cache_state`
+  cold).
 - The assert is in `cli/visualiser/server/build.rs`; the
   `rerun-if-changed` and the release-only embedding choice are in
   `cli/visualiser/server/build/frontend_dist.rs`. `rust-embed` excludes
@@ -152,16 +417,24 @@ binary.
   `renamex_np(new, dist, RENAME_SWAP)` on macOS 10.12+
   (`RENAME_SWAP = 0x2`). Python's standard library exposes neither, so
   this goes through `ctypes`. `EINVAL`, `ENOTSUP` and `ENOSYS`, or a
-  missing symbol, mean the filesystem cannot exchange.
-- On the first build there is no `dist/` to exchange with, so a plain
-  rename puts the staging directory in place.
+  missing symbol, mean the exchange is unsupported.
+- Creating `dist/` if missing tolerates `EEXIST`, so a stub that got
+  there first is simply swapped out.
 - A reader already walking the old tree keeps walking it under its new
-  name. Delete the previous tree at the start of the next build, not
-  straight after the exchange, so an out-of-run release build that is
-  embedding it still finishes.
-- The staging directory sits under `cli/visualiser/frontend/`, where
-  `.gitignore` and `biome.jsonc` ignore only `dist`. Either name it so
-  both already ignore it, or add it to both.
+  name, which is why Requirement 7 delays deleting it.
+- The swap directory sits under `cli/visualiser/frontend/`, where
+  `cli/visualiser/frontend/.gitignore` (`dist/`) and
+  `cli/visualiser/frontend/biome.jsonc` (`!**/dist`) ignore only `dist`.
+  Either name it so both already ignore it, or add it to both.
+- Requirement 4's prerequisite and the unsupported environments go in
+  the "System prerequisites" section of `tasks/README.md`, so a
+  contributor can learn of them before the error.
+- The Linux hand checks run on a local ext4 machine with glibc 2.28+.
+  Failing one, a temporary `workflow_dispatch` workflow on
+  `ubuntu-latest` runs them. GitHub dispatches only workflows present on
+  the default branch, so this means landing it on `main`, dispatching it
+  against the change's ref, and removing it once the results are
+  recorded.
 - An exchange keeps file times, so mise's view of the stamp's freshness
   does not change.
 
@@ -174,21 +447,52 @@ binary.
   runs, where `build:frontend` is skipped and nothing here runs, so it
   owes those records nothing. Agreed in conversation.
 - Chose an atomic exchange over a symlink swap so `dist/` stays a plain
-  directory, and the stub, the stamp, `.gitignore` and `measure:build`'s
-  cold delete need no change. Agreed in conversation.
-- Chose to fail loudly where the filesystem cannot exchange, rather than
-  fall back to delete-then-rename, which would bring the gap back. A
-  reviewer may prefer falling back to PP-959's ordering instead.
-- Criterion 3 compares against a clean build because Vite's hashes are
-  deterministic for the same sources, and the manifest it used to compare
-  against no longer exists.
-- The watcher criterion makes the gap checkable without luck. A run that
-  merely does not fail can pass by chance.
+  directory, and the stub and the stamp need no change.
+  `cli/visualiser/frontend/.gitignore`,
+  `cli/visualiser/frontend/biome.jsonc` and `measure:build`'s cold
+  delete each gain only the swap directory. Agreed in conversation.
+- Chose to make sure `dist/` exists and always exchange, rather than
+  rename into place on a first build. One path instead of two, no
+  narrow race between the stub and a first build to reproduce in a
+  test, and an unsupported filesystem fails on its first build. Agreed
+  in review.
+- Chose to create `dist/` immediately before the exchange, not before
+  the build step. No reader needs it earlier, since the stub creates
+  `dist/` itself, and a failed build step then has no `dist/` of its
+  own to clean up. Agreed in review.
+- Chose to guard the swap step with automated tests over a fake build
+  step, and to verify the real-Vite watcher and the concurrency under
+  `mise run` by hand once per platform. The property protected belongs
+  to the swap step, not to Vite, so a fake build tests it in
+  milliseconds on every change. A real-Vite lane would be slow and need
+  `node_modules`. Agreed in review.
+- Chose to fail loudly where the exchange is unsupported. Falling back
+  to delete-then-rename would bring the gap back inside the run, where a
+  stub-gated compile no longer waits. Falling back to PP-959's ordering
+  is not possible as such, because `wait_for` is fixed config and cannot
+  switch on the filesystem. A lock the stub waits on would work, but
+  would roughly double the item. Agreed in review.
+- The leftover-file criteria compare against a build of the same
+  sources into an empty directory, because Vite's hashes are
+  deterministic for the same sources and the manifest they used to
+  compare against no longer exists. The fake build step names assets by
+  a source hash for the same reason, so the automated check can fail.
+- The watcher criterion makes today's gap, which lasts most of the Vite
+  build, checkable without luck. A run
+  that merely does not fail can pass by chance. It cannot tell an
+  exchange from a fast delete-then-rename, whose gap is far shorter than
+  10 ms. The inode criterion rules out delete-then-rename, and the
+  wrapped exchange call rules out a swap made of two renames, which
+  keeps the old inode yet leaves `dist/` missing between them.
+- The watcher reads through a handle opened on `dist/` because, after an
+  exchange, the previous build's assets live in the swap directory. A
+  reader that looked each path up afresh could read the old `index.html`
+  and then miss its assets, though the swap was atomic.
 
 ## References
 
 - Source: `meta/research/codebase/2026-10-28-full-build-duration-contention-and-slowness.md`
-- Related: PP-953, PP-958, PP-959, PP-962
+- Related: PP-953, PP-958, PP-959, PP-960, PP-962
 - rename(2), `RENAME_EXCHANGE`: https://man7.org/linux/man-pages/man2/rename.2.html
 - renamex_np(2), `RENAME_SWAP`: https://keith.github.io/xcode-man-pages/rename.2.html
 - Stalled CPython proposal for a swapping rename: https://discuss.python.org/t/extending-os-rename-to-support-file-swapping-and-whiteout/22257
