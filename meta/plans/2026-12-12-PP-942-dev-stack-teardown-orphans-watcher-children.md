@@ -758,11 +758,11 @@ class EscalationRecorder:
 
 #### Automated Verification:
 
-- [ ] The three new self-tests fail before the green changes: `mise run test:integration:dev --filter "group"`
-- [ ] They pass after them: `mise run test:integration:dev --filter "group"`
-- [ ] The existing `assert_stopped_cleanly` self-tests pass unchanged: `mise run test:integration:dev --filter "the_clean_stop_check"`
-- [ ] The whole dev suite passes: `mise run test:integration:dev`
-- [ ] Format, lint and types pass: `mise run build-system:check`
+- [x] The three new self-tests fail before the green changes: `mise run test:integration:dev --filter "group"`
+- [x] They pass after them: `mise run test:integration:dev --filter "group"`
+- [x] The existing `assert_stopped_cleanly` self-tests pass unchanged: `mise run test:integration:dev --filter "the_clean_stop_check"`
+- [x] The whole dev suite passes: `mise run test:integration:dev`
+- [x] Format, lint and types pass: `mise run build-system:check`
 
 #### Manual Verification:
 
