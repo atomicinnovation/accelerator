@@ -804,7 +804,6 @@ def kill_arbiter(
 def reap_watcher_groups(
     targets: TargetSet, deps: DevDeps
 ) -> list[OrphanedGroup]:
-    """Reap each recorded watcher's group; return the groups left running."""
     marker = dev_stack_marker(deps.dev_dir)
     left_running: list[OrphanedGroup] = []
     for watcher in targets.watcher_identities:
