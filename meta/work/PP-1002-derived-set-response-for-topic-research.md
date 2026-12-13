@@ -33,8 +33,8 @@ a topic-research set page shows beyond its member listing, through the
 `research` crate, so that the visualiser serves and renders it without
 knowing the set's type and writes no rule of its own.
 
-The story adds the rules the response needs (four rules reused, fifteen
-written new in the `research` crate), and one response: the **topic
+The story adds the rules the response needs (five rules reused,
+fourteen written new in the `research` crate), and one response: the **topic
 page**, the set page document topic research presents as its `topic`
 view, called the derived set response in PP-868's work items.
 `TopicReading::of` composes the topic reading: the research domain's
@@ -225,19 +225,19 @@ is the research domain's reading of a set, kept in Rust; the served
     path is named. If another present member holds the document's exact
     name, the exact name is taken, and the remedy is to remove or merge,
     never to rename.
-  - A present but unrecognised document reads as absent, and the view
+  - A present but unrecognised document reads as absent, and the reading
     shows its standing as unrecognised.
   - `conduct` warns about an unrecognised brief, and exits with
     `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` on an unrecognised outline before
     any spawn or manifest edit. The `ask`/`report` gate refuses on either.
   - A recognised outline that cannot be read leaves the rounds empty, and
-    the view marks it unreadable.
+    the reading marks it unreadable.
 - **Misnamed extensions stop `conduct`.** An entry that would be a finding,
   level note or report but for its extension's case is never read and
   never written over. Before any spawn, `conduct` exits with
   `E_TOPIC_RESEARCH_MISNAMED_EXTENSION`, naming each entry and its remedy:
   rename it, or, when another entry in the same directory listing already
-  lower-cases to its name, remove it or merge it into that one. The view
+  lower-cases to its name, remove it or merge it into that one. The reading
   lists each such entry as unrecognised: `misnamed` when its `kind` is the
   one its name implies, otherwise by its own reason. The consultation gate
   reads around these entries: only a `.MD` finding the old rule counted
@@ -270,17 +270,20 @@ including each report's coverage, each level note's level and follow-ups,
 and the remedy for an unread brief or outline. The visualiser serves the
 document without knowing whose it is.
 
-- Reuse four rules that exist: the planner's question comparison, the
-  outline grammar, `SetStatus`, and lineage ordering.
-- Write fifteen rules new in `research`, and make them public: stored
+- Reuse five rules that exist: the planner's question comparison, the
+  outline grammar, `SetStatus`, lineage ordering, and an unstamped
+  finding's depth of 1 (`tree::Depth`).
+- Write fourteen rules new in `research`, and make them public: stored
   values, brief profiles, manifest standing, staleness, recognition, focus
-  areas and finding places, pair states, the summary, the reading order,
-  the member the set opens on, depth, a level note's level, coverage, the
+  areas and finding places, pair states, the summary, the finding order,
+  the member the set opens on, a level note's level, coverage, the
   set's title, and the remedy for an unread document.
 - `TopicReading::of` and `RoundDocuments::of` compose them.
 - The stored-value translator and the member builder live once in
-  `research`, and every adapter that reads a member calls them.
-- Recognition decides the brief and the outline for the view, `conduct`
+  `research`. The topic reading, `conduct`'s round documents and every
+  count go through them; the planner's finding and level-note readers
+  keep their own.
+- Recognition decides the brief and the outline for the reading, `conduct`
   and the gate. `conduct` and the gate judge findings, level notes and
   reports by the same exact-name entry rules. The gate's freshness check
   still reads the manifest and synthesis by path.
@@ -421,7 +424,8 @@ Criteria 1–12 are verified on `TopicReading::of`, and through
       export words it: the five statuses, stale and its causes, the
       reopened mark, researched, outstanding, skipped, unrecognised and its
       six reasons, unmatched, the set-level error, the unreadable outline,
-      the unrecognised outline, and the unrecognised brief.
+      the unrecognised outline, the unrecognised brief, "No outline.md"
+      beside findings, and "No brief.md".
 - [ ] Given the fixture sets of the export's views 7 and 9, then the topic
       page shows what those renderings show.
 
@@ -458,8 +462,9 @@ Criteria 1–12 are verified on `TopicReading::of`, and through
   `<name>.levels/<lineage>.md` level notes, and the frontmatter fields
   `kind`, `status`, `primary`, `round_count`, `rounds_covered`,
   `source_profiles`, `source_profile`, `question`, `round`, `depth`,
-  `coverage`, `level`, and `follow_ups`. A change to any of them must be
-  matched here.
+  `coverage`, `level`, `follow_ups`, and the manifest's `title`. The page
+  also shows each member's `title` and `date` as the member index holds
+  them. A change to any of them must be matched here.
 - Follow-up, not a blocker: PP-997 (stable focus-area identifiers) replaces
   the question-text join with an explicit identifier, and with it retires
   or rewrites the table of question comparisons and its criterion.
@@ -476,12 +481,12 @@ Criteria 1–12 are verified on `TopicReading::of`, and through
   `conduct` sees them, until focus areas carry identifiers.
 - Quarantined files and the run ledger are dot-prefixed, so the set model
   never indexes them and this response never names them.
-- The view counts a finding without validating its schema.
+- The reading counts a finding without validating its schema.
 
 ## Technical Notes
 
 **Size**: L — one new utility crate, two new crates for presenting sets,
-four rules reused and fifteen written new, the topic page laid out with
+five rules reused and fourteen written new, the topic page laid out with
 the export's wording, and `conduct` and the gate moved onto recognition.
 
 - Lineage ordering is in `cli/research/src/topic/layout/lineage.rs`, and

@@ -83,7 +83,7 @@ const RSET_LABELS = {
     synthesis: { title: "No synthesis yet", body: "synthesis.md is written once the findings are in." },
     reports:   { title: "No reports yet",   body: "Reports answer questions from the corpus once there is one." },
     outlineMissing: { title: "No outline.md", body: "Every finding is unmatched; the outline must be named exactly outline.md." },
-    briefMissing:   { title: "No brief.md",   body: "Only web is researched." },
+    briefMissing:   { title: "No brief.md",   body: "Only web is researched; the brief must be named exactly brief.md." },
     outlineUnreadable: (path) => `${path} could not be read, so no finding can be matched to a question`,
     outlineUnrecognised: (path, remedyLabel) => `${path} is not recognised (${remedyLabel}), so no finding can be matched to a question`,
   },
