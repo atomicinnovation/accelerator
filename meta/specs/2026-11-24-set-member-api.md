@@ -221,7 +221,8 @@ contents are PP-1002's.
 - **`defaultMember`**: the member the set's own URL opens, or `null` to
   open none and show the banner alone.
 - **`sections[]`**: the set navigation, in order. A section has `title`,
-  `count` (or `null`), `note` (text, or `null`) and `empty` (an empty state
+  `count` (a number shown beside the title, or `null`), `note` (text, or
+  `null`) and `empty` (an empty state
   `{ title, body }` shown when it holds nothing, or `null`). It holds either
   `groups` or `entries`; the other is `null`.
 - **A group** has `tag` (a short code, or `null`), `heading`,
@@ -245,14 +246,16 @@ contents are PP-1002's.
   - `marks` beside the title, and `notes` under it;
   - `body`: `replacements`, each `{ firstLine, lastLine, block }`, puts a
     block in place of the member's own lines from `firstLine` to
-    `lastLine` inclusive, counted from 1 in the file `/api/docs` serves;
-    the rest of the body renders as markdown, as in the plain member view.
+    `lastLine` inclusive, counted from 1 in the file `/api/docs` serves,
+    frontmatter included. A line ends at `\n`, and a `\r` just before it
+    belongs to the line ending. The rest of the body renders as markdown,
+    as in the plain member view.
     `unreadable`, when not `null`, is a notice shown in place of the whole
     body. Replacements never overlap, and are ordered by `firstLine`.
 - **A block** is `{ "checklist": { summary, groups } }`. `summary` is text
   or `null`. Each group has a `heading` (or `null`) and `items`. An item
-  has `checked`, `tag` (or `null`), `text`, `meta` (a list of text) and
-  `chips` (marks, which may link).
+  has `checked`, `tag` (or `null`), `text` (text), `meta` (a list of
+  text) and `chips` (marks, which may link).
 - **A mark** is `{ tone, pip, text, detail, href }`:
   - `tone` is `neutral`, `quiet`, `strong`, `accent`, `green`, `amber`,
     `red`, or `stage-1` to `stage-5`, an ordinal ramp;
@@ -271,13 +274,24 @@ Conventions:
   `null`.
 - **Wording.** Every label and line of text is finished wording, chosen by
   the owning context. The frontend composes no label of its own.
-- **Paths.** Every `href` and `path` is set-relative and never
-  percent-encoded. It joins onto `root.setRelativePath` or
-  `members[].setRelativePath` in the set response.
-- **Tolerance.** A renderer shows an unknown `tone` as `neutral`, an
-  unknown `pip` as none, an unknown `style` as plain text, and a
-  replacement with an unknown block as the lines it would replace. It
-  ignores keys it does not know.
+- **Paths.** Every `href` and `path` in a document is set-relative and
+  never percent-encoded. It joins onto `root.setRelativePath` or
+  `members[].setRelativePath` in the set response. This differs from
+  `set.views[].href`, which is an API path with the `setId`
+  percent-encoded.
+- **Tolerance.** A renderer shows:
+  - an unknown mark or notice `tone` as `neutral`;
+  - an unknown `pip` as none;
+  - an unknown `style` as plain text;
+  - an unknown `reveal` as `always`;
+  - an unknown span by its `text` if it has one, and otherwise as
+    nothing;
+  - a section holding neither `groups` nor `entries` as its `empty`
+    state;
+  - a replacement with an unknown block as the lines it would replace.
+
+  It ignores keys it does not know. The vocabulary only widens, and each
+  value it gains has a fallback here.
 - **No body.** The document holds no member body. A replacement names
   lines of the body instead, so the body is fetched, as for any member,
   from `/api/docs/{directory}/{setRelativePath}`. A replacement whose
