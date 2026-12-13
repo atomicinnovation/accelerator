@@ -647,6 +647,13 @@ layout and wording, are PP-1002.
   moved to PP-1002. The domain requirements stay as what a reader sees on
   topic research's page, verified end to end.
 
+- On 2026-12-13, after PP-1002's plan review: the renderer renders the
+  set's one view, since a set type presents at most one; it draws a note
+  entry as the export draws an empty state; the page's chrome (removed,
+  not-found, back to the set, the deletion toast and checkbox text) is the
+  renderer's wording; it follows every tolerance rule of the spec; and
+  criteria cover "No outline.md" beside findings and "No brief.md".
+
 ## References
 
 - Parent: PP-868, under the epic PP-22 (the topic-research skillset)

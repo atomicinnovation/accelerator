@@ -226,8 +226,9 @@ topic reading itself is never served.
   open none and show the banner alone.
 - **`sections[]`**: the set navigation, in order. A section has `title`,
   `count` (a number shown beside the title, or `null`), `note` (text, or
-  `null`) and `empty` (an empty state
-  `{ title, body }` shown when it holds nothing, or `null`). It holds either
+  `null`) and `empty` (an empty state `{ title, body }`, its `title` a
+  string and its `body` text, shown when it holds nothing, or `null`). It
+  holds either
   `groups` or `entries`; the other is `null`.
 - **A group** has `tag` (a short code, or `null`), `heading`,
   `subheading` (or `null`), `empty` (text shown when it holds no entry, or
