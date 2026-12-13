@@ -145,17 +145,22 @@ def descendants(pid: int | None) -> list[int]:
 class Escalation:
     signal: str
     pid: int
+    group: bool = False
 
 
 def escalations(workspace: Path) -> list[Escalation]:
     record = workspace / ESCALATIONS_LOG
     assert record.exists(), f"no escalation record at {record}"
-    return [
-        Escalation(signal_name, int(pid))
-        for signal_name, pid in (
-            line.split() for line in record.read_text().splitlines()
-        )
-    ]
+    return [_escalation(line) for line in record.read_text().splitlines()]
+
+
+def _escalation(line: str) -> Escalation:
+    match line.split():
+        case [signal_name, "group", pgid]:
+            return Escalation(signal_name, int(pgid), group=True)
+        case [signal_name, pid]:
+            return Escalation(signal_name, int(pid))
+    raise ValueError(f"unreadable escalation record line: {line!r}")
 
 
 def kill_out_of_band(workspace: Path, pid: int) -> None:
@@ -630,6 +635,20 @@ def test_the_clean_stop_check_sees_a_sigterm_of_a_non_fake(tmp_path):
         f"started {dead_fake}\nsigterm {dead_fake}\n"
     )
     (tmp_path / ESCALATIONS_LOG).write_text(f"terminate {unrecorded_pid}\n")
+
+    with pytest.raises(AssertionError, match="our code SIGTERMed a non-fake"):
+        assert_stopped_cleanly(tmp_path)
+
+
+def test_the_clean_stop_check_sees_a_group_sigterm_of_a_non_fake(tmp_path):
+    unrecorded_pgid = 4242
+    dead_fake = f"server {2**31 - 1} 1.0"
+    (tmp_path / EVENTS_LOG).write_text(
+        f"started {dead_fake}\nsigterm {dead_fake}\n"
+    )
+    (tmp_path / ESCALATIONS_LOG).write_text(
+        f"terminate group {unrecorded_pgid}\n"
+    )
 
     with pytest.raises(AssertionError, match="our code SIGTERMed a non-fake"):
         assert_stopped_cleanly(tmp_path)

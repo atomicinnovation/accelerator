@@ -2161,3 +2161,19 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/shared/test_processes.py::TestReapSession::test_a_reserved_leader_is_never_signalled`
   - `tests/unit/tasks/shared/test_processes.py::TestReapSession::test_the_callers_own_group_is_never_signalled_without_its_leader`
+
+### D6: The escalation record writes a group signal as its own entry, `<signal> group <pgid>`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: record a group signal as `<signal> <pgid>`, the same
+  shape as a per-process signal
+- **Why**: the self-tests must tell a group signal from a signal to the
+  leader's PID alone. The clean-stop check still covers group entries
+  without change, because it filters on the signal name and a group's ID is
+  its watcher fake's PID.
+- **Cost**: the parser rejects any record line of another shape, so a new
+  entry kind needs a new case.
+- **Enforced at**: `tests/integration/dev/test_dev_integration.py` —
+  `case [signal_name, "group", pgid]:`
+- **Pinned by**: `tests/integration/dev/test_dev_integration.py::test_the_clean_stop_check_sees_a_group_sigterm_of_a_non_fake`
