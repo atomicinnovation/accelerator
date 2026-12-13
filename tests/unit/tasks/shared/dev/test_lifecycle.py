@@ -15,6 +15,7 @@ from tasks.shared.dev.lifecycle import (
     do_restart,
     do_status,
     do_stop,
+    log_diagnostic,
 )
 from tasks.shared.dev.state import DevState, read_dev_state, write_dev_state
 from tasks.shared.locking import workspace_lock
@@ -1031,6 +1032,30 @@ class TestDoRestart:
         result = do_restart(deps)
         assert result.kind == "failed"
         bu.assert_not_called()
+
+    def test_the_stops_diagnostics_survive_the_restart(self, tmp_path, mocker):
+        procs = FakeProcs()
+        deps = _orch_deps(tmp_path, procs=procs, world=FakeWorld(procs))
+        deps.diagnostic_log.write_text("from an earlier run\n")
+
+        def stop_that_logs(deps):
+            log_diagnostic(deps, "left process group 9002 running")
+            return StopResult("clean")
+
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.do_stop", side_effect=stop_that_logs
+        )
+        bring_up = mocker.patch(
+            "tasks.shared.dev.lifecycle.bring_up",
+            return_value=UpResult("started"),
+        )
+
+        do_restart(deps)
+
+        log = deps.diagnostic_log.read_text()
+        assert "from an earlier run" not in log
+        assert "left process group 9002 running" in log
+        bring_up.assert_called_once_with(deps, fresh_log=False)
 
 
 # ─── do_status ───────────────────────────────────────────────

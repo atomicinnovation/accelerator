@@ -2337,3 +2337,19 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_the_callers_own_group_is_never_signalled`
   - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_a_watcher_recorded_as_a_reserved_pid_is_never_signalled`
+
+### D15: `dev:restart` clears `dev.log` once, before its stop
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: let the start clear the log, as `bring_up` always had
+- **Why**: the stop now logs a group it reaped or left running. A restart
+  whose start cleared the log would erase that record moments after
+  reporting it.
+- **Cost**: `bring_up` gains a `fresh_log` flag that only `do_restart`
+  turns off.
+- **Enforced at**:
+  - `tasks/shared/dev/lifecycle.py` —
+    `return bring_up(deps, fresh_log=False)`
+  - `tasks/shared/dev/lifecycle.py` — `if fresh_log:`
+- **Pinned by**: `tests/unit/tasks/shared/dev/test_lifecycle.py::TestDoRestart::test_the_stops_diagnostics_survive_the_restart`

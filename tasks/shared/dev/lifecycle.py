@@ -240,7 +240,7 @@ def reuse_or_teardown(state: DevState | None, deps: DevDeps) -> ReuseOutcome:
 # ─── bring up ────────────────────────────────────────────────
 
 
-def bring_up(deps: DevDeps) -> UpResult:
+def bring_up(deps: DevDeps, *, fresh_log: bool = True) -> UpResult:
     """Start (or reuse) the supervised dev stack.
 
     The orchestrator entry point.
@@ -269,11 +269,12 @@ def bring_up(deps: DevDeps) -> UpResult:
                     "`mise run dev:stop` if this persists"
                 ),
             )
-        return _bring_up_locked(deps)
+        return _bring_up_locked(deps, fresh_log=fresh_log)
 
 
-def _bring_up_locked(deps: DevDeps) -> UpResult:
-    _truncate_diagnostic_log(deps)
+def _bring_up_locked(deps: DevDeps, *, fresh_log: bool) -> UpResult:
+    if fresh_log:
+        _truncate_diagnostic_log(deps)
     state = read_dev_state(deps.state_path)
     outcome = reuse_or_teardown(state, deps)
     if outcome.action == "reuse" and outcome.state is not None:
@@ -1024,9 +1025,10 @@ def do_restart(deps: DevDeps) -> UpResult:
     reuse/stale gate. (``bring_up``'s gate is still authoritative, so even a
     clean-but-not-really slate would be reconciled, not double-launched.)
     """
+    _truncate_diagnostic_log(deps)
     result = do_stop(deps)
     if result.kind == "clean":
-        return bring_up(deps)
+        return bring_up(deps, fresh_log=False)
     return UpResult(
         "failed",
         message=(
