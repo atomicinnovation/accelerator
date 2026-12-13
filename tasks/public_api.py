@@ -54,6 +54,7 @@ _EXEMPT_MEMBERS = {
     "config-adapters": _ADAPTER,
     "design-adapters": _ADAPTER,
     "research-adapters": _ADAPTER,
+    "research-views": _ADAPTER,
     "corpus-adapters": _ADAPTER,
     "migrate-adapters": _ADAPTER,
     "vcs-adapters": _ADAPTER,

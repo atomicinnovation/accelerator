@@ -4273,6 +4273,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "research-views"
+version = "1.24.0-pre.123"
+dependencies = [
+ "research",
+ "unicode-text",
+]
+
+[[package]]
 name = "resolv-conf"
 version = "0.7.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
