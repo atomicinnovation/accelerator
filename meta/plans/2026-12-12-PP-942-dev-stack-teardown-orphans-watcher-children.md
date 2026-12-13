@@ -2278,7 +2278,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D12: A dead watcher's group is reaped whenever it is still alive
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D13
 - **Alternatives**: require proof that the group still belongs to this
   stack
 - **Why**: the first step towards reaping the group a watcher killed out
@@ -2288,3 +2288,52 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tasks/shared/dev/lifecycle.py` —
   `return killer.group_alive(watcher.pid)`
 - **Pinned by**: `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_a_dead_watcher_with_an_empty_group_is_never_signalled`
+
+### D13: A dead watcher's group is reaped only when its live members all carry this stack's marker
+
+- **Decided in**: plan
+- **Status**: active
+- **Supersedes**: D12
+- **Alternatives**:
+  - reap a dead watcher's group whenever it is alive, as D12 did
+  - reap only the members that carry the marker, by PID
+- **Why**: nothing shows a dead watcher's group has been live without a
+  break since the watcher died, so its ID may now belong to an unrelated
+  group. A member proves it is ours by carrying `ACCELERATOR_DEV_STACK`
+  set to this workspace's dev directory. A member that exits during the
+  survey is neither ours nor a stranger, and a group with no member
+  proven ours is never reaped. A group holding a stranger is logged with
+  its members, left running, and returned as `left_running`.
+- **Cost**: a group holding a live process the stop cannot prove is ours,
+  including one whose environment it may not read, keeps running and must
+  be stopped by hand.
+- **Enforced at**:
+  - `tasks/shared/dev/lifecycle.py` —
+    `group = _survey_orphaned_group(watcher.pid, marker, killer)`
+  - `tasks/shared/dev/lifecycle.py` —
+    `return environment.get(marker.name) == marker.value`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_a_watcher_group_outliving_its_watcher_is_terminated_not_killed`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_an_orphaned_group_holding_a_stranger_is_left_running_and_named`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_a_member_marked_by_another_workspace_is_a_stranger`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_a_group_whose_members_all_exit_while_inspected_is_left_alone`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_a_member_exiting_while_inspected_is_no_stranger`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_a_dead_watcher_with_an_empty_group_is_never_signalled`
+
+### D14: The dev stop path refuses an unsafe group target before it looks at the group
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: rely on `reap_session`'s own guard alone
+- **Why**: `reap_session` refuses a reserved PID and the caller's own
+  leaderless group, but the dev stop path would still survey such a
+  group, log it and report it as left running, or fall back to a tree
+  reap of the dead watcher's PID. Checking `is_safe_group_target` first
+  keeps a reserved PID or the caller's group out of the survey and the
+  log altogether.
+- **Cost**: one comparison per recorded watcher.
+- **Enforced at**: `tasks/shared/dev/lifecycle.py` —
+  `if not is_safe_group_target(watcher.pid, killer):`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_the_callers_own_group_is_never_signalled`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_a_watcher_recorded_as_a_reserved_pid_is_never_signalled`

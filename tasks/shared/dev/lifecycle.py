@@ -19,8 +19,10 @@ from tasks.shared.clock import Clock
 from tasks.shared.dev.circus import (
     ArbiterSpec,
     LaunchHandle,
+    StackMarker,
     Supervisor,
     SupervisorUnreachableError,
+    dev_stack_marker,
     render_circus_ini,
 )
 from tasks.shared.dev.endpoints import ipc_socket_paths
@@ -29,7 +31,11 @@ from tasks.shared.dev.state import DevState, read_dev_state, write_dev_state
 from tasks.shared.locking import workspace_lock
 from tasks.shared.polling import wait_for_file
 from tasks.shared.ports import free_port
-from tasks.shared.processes import ProcessGroupOps, reap_session
+from tasks.shared.processes import (
+    ProcessGroupOps,
+    is_safe_group_target,
+    reap_session,
+)
 
 
 def _maybe_close(sup: Supervisor) -> None:
@@ -103,11 +109,18 @@ class UpResult:
     artifact: str | None = None
 
 
+class OrphanedGroup(NamedTuple):
+    pgid: int
+    ours: tuple[int, ...]
+    strangers: tuple[int, ...]
+
+
 @dataclasses.dataclass
 class StopResult:
     kind: str  # "clean" | "refused" | "survivor"
     pid: int | None = None
     message: str | None = None
+    left_running: tuple[OrphanedGroup, ...] = ()
 
 
 @dataclasses.dataclass
@@ -709,10 +722,10 @@ def teardown(
             state, deps, result, lock_held=lock_held
         )  # keeps sockets
         return result
-    reap_watcher_groups(targets, deps)
+    left_running = reap_watcher_groups(targets, deps)
     reap_descendants(state, targets, deps)
     remove_artifacts(state, deps, result, lock_held=lock_held)
-    return result
+    return dataclasses.replace(result, left_running=tuple(left_running))
 
 
 def kill_arbiter(
@@ -761,20 +774,74 @@ def kill_arbiter(
     return StopResult("survivor", pid=state.arbiter_pid, message=msg)
 
 
-def reap_watcher_groups(targets: TargetSet, deps: DevDeps) -> None:
+def reap_watcher_groups(
+    targets: TargetSet, deps: DevDeps
+) -> list[OrphanedGroup]:
+    """Reap each recorded watcher's group; return the groups left running."""
+    marker = dev_stack_marker(deps.dev_dir)
+    left_running: list[OrphanedGroup] = []
     for watcher in targets.watcher_identities:
-        if _addresses_our_watcher_group(watcher, deps.killer):
-            reap_session(watcher.pid, deps.killer, deps.clock, deps.grace_kill)
+        unreaped = _reap_watcher_group(watcher, marker, deps)
+        if unreaped is not None:
+            left_running.append(unreaped)
+    return left_running
 
 
-def _addresses_our_watcher_group(
-    watcher: WatcherIdentity, killer: DevProcessOps
-) -> bool:
+def _reap_watcher_group(
+    watcher: WatcherIdentity, marker: StackMarker, deps: DevDeps
+) -> OrphanedGroup | None:
+    killer = deps.killer
+    if not is_safe_group_target(watcher.pid, killer):
+        return None
     if killer.identity_matches(watcher.pid, watcher.start_time):
-        return True
-    if killer.is_alive(watcher.pid):
+        reap_session(watcher.pid, killer, deps.clock, deps.grace_kill)
+        return None
+    if killer.is_alive(watcher.pid) or not killer.group_alive(watcher.pid):
+        return None
+    group = _survey_orphaned_group(watcher.pid, marker, killer)
+    if group.strangers:
+        log_diagnostic(
+            deps,
+            f"left process group {group.pgid} running: it outlived its "
+            f"watcher but holds processes from outside this dev stack "
+            f"{group.strangers}; members {killer.group_members(group.pgid)}",
+        )
+        return group
+    if group.ours:
+        log_diagnostic(
+            deps,
+            f"reaping process group {group.pgid}, which outlived its "
+            f"watcher: {killer.group_members(group.pgid)}",
+        )
+        reap_session(group.pgid, killer, deps.clock, deps.grace_kill)
+    return None
+
+
+def _survey_orphaned_group(
+    pgid: int, marker: StackMarker, killer: DevProcessOps
+) -> OrphanedGroup:
+    """Sort a group that outlived its watcher into this stack and strangers.
+
+    A live group's ID cannot be reused, but nothing shows the group has been
+    live without a break since the watcher died. If it ever emptied, the ID
+    may now belong to an unrelated group, so each member must prove it is
+    ours. A member that exits during the survey is neither.
+    """
+    ours: list[int] = []
+    strangers: list[int] = []
+    for pid in killer.group_member_pids(pgid):
+        if _carries(marker, pid, killer):
+            ours.append(pid)
+        elif killer.is_alive(pid):
+            strangers.append(pid)
+    return OrphanedGroup(pgid, tuple(ours), tuple(strangers))
+
+
+def _carries(marker: StackMarker, pid: int, killer: DevProcessOps) -> bool:
+    environment = killer.environment_of(pid)
+    if environment is None:
         return False
-    return killer.group_alive(watcher.pid)
+    return environment.get(marker.name) == marker.value
 
 
 def reap_descendants(

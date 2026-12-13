@@ -782,6 +782,9 @@ class TestTeardown:
         assert procs.group_signals == [(9002, signal.SIGTERM)]
         assert procs.killed == []
         assert not procs.is_alive(9003)
+        log = deps.diagnostic_log.read_text()
+        assert "reaping process group 9002" in log
+        assert "9003" in log
 
     def test_a_watcher_group_member_ignoring_sigterm_is_killed_after_grace(
         self, tmp_path
@@ -871,6 +874,113 @@ class TestTeardown:
         assert procs.is_alive(9003)
         log = deps.diagnostic_log
         assert not log.exists() or "process group 9002" not in log.read_text()
+
+    def test_an_orphaned_group_holding_a_stranger_is_left_running_and_named(
+        self, tmp_path
+    ):
+        procs = FakeProcs()
+        procs.add(
+            9003, 6000.0, parent=1, pgid=9002, env=_stack_env(tmp_path / "dev")
+        )
+        procs.add(9004, 7000.0, parent=1, pgid=9002, command="daemon")
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        result = do_stop(deps)
+
+        assert procs.group_signals == []
+        assert procs.is_alive(9004)
+        assert result.kind == "clean"
+        (left,) = result.left_running
+        assert (left.pgid, left.strangers) == (9002, (9004,))
+        assert "9004" in deps.diagnostic_log.read_text()
+
+    def test_a_member_marked_by_another_workspace_is_a_stranger(self, tmp_path):
+        procs = FakeProcs()
+        elsewhere = _stack_env(tmp_path / "elsewhere" / "dev")
+        procs.add(9003, 6000.0, parent=1, pgid=9002, env=elsewhere)
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        do_stop(deps)
+
+        assert procs.group_signals == []
+        assert procs.is_alive(9003)
+
+    def test_a_group_whose_members_all_exit_while_inspected_is_left_alone(
+        self, tmp_path
+    ):
+        procs = FakeProcs()
+        procs.add(9003, 6000.0, parent=1, pgid=9002, exits_when_inspected=True)
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        do_stop(deps)
+
+        assert procs.group_signals == []
+        assert procs.terminated == []
+        log = deps.diagnostic_log
+        assert not log.exists() or "reaping" not in log.read_text()
+
+    def test_a_member_exiting_while_inspected_is_no_stranger(self, tmp_path):
+        procs = FakeProcs()
+        procs.add(
+            9003, 6000.0, parent=1, pgid=9002, env=_stack_env(tmp_path / "dev")
+        )
+        procs.add(9004, 6000.0, parent=1, pgid=9002, exits_when_inspected=True)
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        do_stop(deps)
+
+        assert procs.group_signals == [(9002, signal.SIGTERM)]
+        assert not procs.is_alive(9003)
+
+    def test_the_callers_own_group_is_never_signalled(self, tmp_path):
+        procs = FakeProcs()
+        procs.caller_group = 9002
+        procs.add(
+            9003, 6000.0, parent=1, pgid=9002, env=_stack_env(tmp_path / "dev")
+        )
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        do_stop(deps)
+
+        assert procs.group_signals == []
+        assert procs.is_alive(9003)
+        assert 9002 not in procs.terminated
+
+    @pytest.mark.parametrize("reserved", [0, 1])
+    def test_a_watcher_recorded_as_a_reserved_pid_is_never_signalled(
+        self, tmp_path, reserved
+    ):
+        procs = FakeProcs()
+        procs.caller_group = 4242
+        procs.add(
+            9003,
+            6000.0,
+            parent=1,
+            pgid=reserved,
+            env=_stack_env(tmp_path / "dev"),
+        )
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        state = dataclasses_replace(_healthy_state(deps), frontend_pid=reserved)
+        write_dev_state(deps.state_path, state)
+
+        do_stop(deps)
+
+        assert procs.group_signals == []
+        assert procs.is_alive(9003)
+        assert reserved not in procs.terminated
+        log = deps.diagnostic_log
+        assert not log.exists() or "process group" not in log.read_text()
 
 
 # ─── do_restart seam ─────────────────────────────────────────
