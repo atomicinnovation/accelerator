@@ -9,6 +9,8 @@ from tasks.shared.clock import Clock
 from tasks.shared.dev.circus import SupervisorUnreachableError, dev_stack_marker
 from tasks.shared.dev.lifecycle import (
     DevDeps,
+    OrphanedGroup,
+    ReuseOutcome,
     StopResult,
     UpResult,
     bring_up,
@@ -260,6 +262,36 @@ class TestBringUp:
         assert state.server_pid == 9001
         assert state.frontend_pid == 9002
         assert "frontend" in world.started
+
+    def test_groups_a_stale_teardown_left_running_are_reported(
+        self, tmp_path, mocker
+    ):
+        procs = FakeProcs()
+        world = FakeWorld(
+            procs,
+            statuses={"server": "active", "frontend": "stopped"},
+            pids={"server": [9001], "frontend": [9002]},
+        )
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        launcher = FakeLauncher(
+            procs,
+            pidfile=deps.pidfile,
+            server_info_path=deps.server_info_path,
+            state_path=deps.state_path,
+        )
+        deps = dataclasses_replace(deps, launcher=launcher)
+        left = (OrphanedGroup(9002, (), (9004,)),)
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.reuse_or_teardown",
+            return_value=ReuseOutcome(
+                "proceed", stop_result=StopResult("clean", left_running=left)
+            ),
+        )
+
+        result = bring_up(deps)
+
+        assert result.kind == "started"
+        assert result.left_running == left
 
     def test_provisional_state_and_clean_info_before_launch(self, tmp_path):
         procs = FakeProcs()
@@ -1002,6 +1034,22 @@ class TestDoRestart:
         )
         result = do_restart(deps)
         assert result.kind == "started"
+
+    def test_groups_the_stop_left_running_are_carried_into_the_result(
+        self, tmp_path, mocker
+    ):
+        procs = FakeProcs()
+        deps = _orch_deps(tmp_path, procs=procs, world=FakeWorld(procs))
+        left = (OrphanedGroup(9002, (), (9004,)),)
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.do_stop",
+            return_value=StopResult("clean", left_running=left),
+        )
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.bring_up",
+            return_value=UpResult("started"),
+        )
+        assert do_restart(deps).left_running == left
 
     def test_survivor_aborts_without_relaunch(self, tmp_path, mocker):
         procs = FakeProcs()

@@ -2353,3 +2353,26 @@ append-only; a changed decision is a new entry that supersedes the old.
     `return bring_up(deps, fresh_log=False)`
   - `tasks/shared/dev/lifecycle.py` — `if fresh_log:`
 - **Pinned by**: `tests/unit/tasks/shared/dev/test_lifecycle.py::TestDoRestart::test_the_stops_diagnostics_survive_the_restart`
+
+### D16: Groups a stop left running travel on the result of every command that stops the stack
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: record them only in `dev.log`
+- **Why**: a group left running is a process the user must stop by hand,
+  so the command that left it must be able to say so. `dev` tears a stale
+  stack down before it starts, and `dev:restart` stops before it starts,
+  so `UpResult` carries the stop's `left_running` as `StopResult` does,
+  even when the launch that follows fails.
+- **Cost**: two result types gain a field, and `bring_up` copies it onto
+  every result it returns after a stale teardown.
+- **Enforced at**:
+  - `tasks/shared/dev/lifecycle.py` —
+    `return ReuseOutcome("proceed", stop_result=result)`
+  - `tasks/shared/dev/lifecycle.py` —
+    `result, left_running=stale_teardown.left_running`
+  - `tasks/shared/dev/lifecycle.py` —
+    `return dataclasses.replace(started, left_running=result.left_running)`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestBringUp::test_groups_a_stale_teardown_left_running_are_reported`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestDoRestart::test_groups_the_stop_left_running_are_carried_into_the_result`

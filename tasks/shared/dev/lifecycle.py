@@ -98,6 +98,12 @@ class DevDeps:
     grace_kill: float = 2.0  # our SIGTERM grace before SIGKILL
 
 
+class OrphanedGroup(NamedTuple):
+    pgid: int
+    ours: tuple[int, ...]
+    strangers: tuple[int, ...]
+
+
 @dataclasses.dataclass
 class UpResult:
     kind: str  # "started" | "reused" | "failed"
@@ -107,12 +113,7 @@ class UpResult:
     dev_dir: str | None = None
     message: str | None = None
     artifact: str | None = None
-
-
-class OrphanedGroup(NamedTuple):
-    pgid: int
-    ours: tuple[int, ...]
-    strangers: tuple[int, ...]
+    left_running: tuple[OrphanedGroup, ...] = ()
 
 
 @dataclasses.dataclass
@@ -234,7 +235,7 @@ def reuse_or_teardown(state: DevState | None, deps: DevDeps) -> ReuseOutcome:
     result = teardown(state, deps, lock_held=True)
     if result.kind in ("survivor", "refused"):
         return ReuseOutcome("abort", stop_result=result)
-    return ReuseOutcome("proceed")
+    return ReuseOutcome("proceed", stop_result=result)
 
 
 # ─── bring up ────────────────────────────────────────────────
@@ -279,6 +280,14 @@ def _bring_up_locked(deps: DevDeps, *, fresh_log: bool) -> UpResult:
     outcome = reuse_or_teardown(state, deps)
     if outcome.action == "reuse" and outcome.state is not None:
         return _reused_result(outcome.state, deps)
+    result = _launch_after_teardown(outcome, deps)
+    stale_teardown = outcome.stop_result
+    if stale_teardown is None:
+        return result
+    return dataclasses.replace(result, left_running=stale_teardown.left_running)
+
+
+def _launch_after_teardown(outcome: ReuseOutcome, deps: DevDeps) -> UpResult:
     if outcome.action == "abort" and outcome.stop_result is not None:
         sr = outcome.stop_result
         return UpResult(
@@ -1028,7 +1037,8 @@ def do_restart(deps: DevDeps) -> UpResult:
     _truncate_diagnostic_log(deps)
     result = do_stop(deps)
     if result.kind == "clean":
-        return bring_up(deps, fresh_log=False)
+        started = bring_up(deps, fresh_log=False)
+        return dataclasses.replace(started, left_running=result.left_running)
     return UpResult(
         "failed",
         message=(
