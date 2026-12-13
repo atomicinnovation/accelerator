@@ -15,7 +15,7 @@ blocks: ["work-item:PP-1001", "work-item:PP-1000"]
 blocked_by: ["work-item:PP-994"]
 relates_to: ["work-item:PP-995", "work-item:PP-997", "work-item:PP-923"]
 tags: ["research", "visualiser"]
-last_updated: "2026-12-13T09:00:00+00:00"
+last_updated: "2026-12-13T09:40:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -202,9 +202,11 @@ the first follow-up of `2-2`. A **reopened** set reads
   focus area, answers no pair, and is marked unassigned. A finding with no
   `question` is unmatched.
 - **The brief and the outline.**
-  - A document is *present* when a top-level member's stem equals its stem
-    and its extension is `.md` in any case. A missing document is never
-    warned about or refused.
+  - A document is *present* when a top-level member's name equals its
+    name in any letter case, so an `Outline.md` is present as the outline,
+    and misnamed. A missing document is never warned about or refused.
+    The set shape does not admit a stem in another case, so the topic page,
+    which sees only the set's members, shows such a document as absent.
   - A document is unrecognised only when no present member is recognised
     as it. When several present members are unrecognised, the first by
     path is named. If another present member holds the document's exact
@@ -376,7 +378,10 @@ Criteria 1–12 are verified on `TopicView::of`, and through
       only `web`. Given an outline without `kind`, then `conduct` exits
       with `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` before any spawn or
       manifest edit. Given either, then `ask` and `report` are refused at
-      the documents gate, naming the document and its reason.
+      the documents gate, naming the document and its reason. Given an
+      `Outline.md` with `kind: outline` and no `outline.md`, then `conduct`
+      exits with `E_TOPIC_RESEARCH_OUTLINE_NOT_READ`, naming the rename to
+      `outline.md`.
 - [ ] Given a finding, level note or report whose extension is not
       lower-case `.md`, then `conduct` exits with
       `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` before any spawn, naming the
