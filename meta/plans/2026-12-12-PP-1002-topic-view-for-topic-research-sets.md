@@ -968,7 +968,9 @@ server gains no dependency.
 **Changes**: A new member with:
 - the inherited fields, and `[lints] workspace = true`;
 - `role = "adapter"` and `context = "research"`;
-- `research`, `research-declarations`, `corpus` and `unicode-text`.
+- `research` and `unicode-text`, which the delegate's tests demand.
+  `research-declarations` and `corpus` join in Phase 9, with the tests
+  that first need them.
 
 Follow `tasks/README.md` § "Registering a library crate":
 - **Workspace.** Add the crate to `[workspace].members`, then run
@@ -977,14 +979,21 @@ Follow `tasks/README.md` § "Registering a library crate":
   `"research-views": ("adapter", "research", None, None)` to
   `_EXPECTED_DECLARATIONS`.
 - **Import rule.** Add a `cli/pup.ron` rule,
-  `research_views_reads_no_world`. It allows only `std`, `core`, `alloc`,
-  `corpus`, `research`, `research_declarations`, `unicode_text` and
-  `crate`, so the crate reads no file, network or process, and holds no
-  serde.
+  `research_views_reads_no_world`, modelled on
+  `config_domain_imports_only_permitted`:
+  - `allowed_only` permits `std`, `core`, `alloc`, `research`,
+    `unicode_text` and `crate`, so the crate holds no serde;
+  - `denied` holds `^std::(fs|process|net|env)(::|$)`, because the
+    permitted `std` would otherwise admit them;
+  - the crate writes one single-item `use` per import, since cargo-pup
+    resolves a grouped import to an empty module name.
+- **Command runner.** Add `research_views` to the alternation of
+  `only_the_consent_policy_names_the_command_runner` (`cli/pup.ron:658`).
 - **Probe pair.** Add a probe pair to
-  `tests/integration/pup/test_import_rule.py`.
-- **Public API.** Add `"research-views"` to `_PINNED_CRATES`, then run
-  `mise run public-api:update`.
+  `tests/integration/pup/test_import_rule.py`. Its violating probe imports
+  `std::fs`.
+- **Public API.** Classify `"research-views"` in `tasks/public_api.py`'s
+  `_EXEMPT_MEMBERS` with the `_ADAPTER` reason, as every adapter is.
 
 #### 2. The delegate
 
@@ -1002,14 +1011,21 @@ Follow `tasks/README.md` § "Registering a library crate":
 
 **Tests first**:
 - `visualiser_server_names_no_set_owning_context`. No `.rs` file under
-  `cli/visualiser/server/src` matches
-  `(^|[^A-Za-z0-9_])(research|design)(_declarations|_adapters|_views)?::`.
-  There is no exemption. The scan read at least `lib.rs`, `server.rs` and
-  `api/mod.rs`.
+  `cli/visualiser/server/src` names a crate of a set-owning context: it
+  matches neither
+  `(^|[^A-Za-z0-9_])(research|design)(_declarations|_adapters|_views)?::`
+  nor `(research|design)(_declarations|_adapters|_views)?\s+as\b`, nor
+  `extern crate` of such a crate. There is no exemption. The scan read at
+  least `lib.rs`, `server.rs` and `api/mod.rs`.
 - `the_set_owning_context_scan_flags_a_seeded_path`. A seeded
-  `use research_views::unicode_tables;` and a seeded
-  `research::topic::view::TopicView::of` are each flagged, and
+  `use research_views::unicode_tables;`, a seeded
+  `research::topic::view::TopicView::of`, a seeded
+  `use research_views as presenting;` and a seeded
+  `extern crate design_adapters;` are each flagged, and
   `work::id_scheme` is not.
+- `visualiser_server_depends_on_no_set_owning_context`. The `[dependencies]`
+  of `cli/visualiser/server/Cargo.toml` name no `research*` or `design*`
+  crate. A self-check flags a seeded `research-views = { path = … }`.
 
 ### Success Criteria:
 
@@ -1018,12 +1034,8 @@ Follow `tasks/README.md` § "Registering a library crate":
 - [ ] `mise run test:unit:cli --filter 'package(research-views)'` passes
 - [ ] `mise run test:unit:cli --filter 'package(corpus-adapters) & binary(doc_type_declarations_are_single_source)'` passes
 - [ ] `mise run lint:crate-dependencies:check`, `mise run pup:check`, `mise run test:integration:pup` and `mise run deny:check` pass
-- [ ] `mise run public-api:check` passes
+- [ ] `mise run test:unit:tasks` and `mise run public-api:check` pass
 - [ ] `mise run` exits 0
-
-#### Manual Verification:
-
-- [ ] `cli/visualiser/server/Cargo.toml` is unchanged.
 
 ---
 
@@ -2398,6 +2410,11 @@ Run `mise run public-api:update` for `corpus`.
 
 #### 6. The topic page
 
+**File**: `cli/research-views/Cargo.toml` gains `research-declarations`
+and `corpus`, which `member_record` and `TopicPresenter` first need.
+`research_views_reads_no_world` permits `corpus` and
+`research_declarations` too.
+
 **File**: `cli/research-views/src/member_record.rs`, with tests in
 `member_record/tests.rs`:
 - `stored_value(&FrontmatterValue) -> StoredValue` maps:
@@ -2469,6 +2486,7 @@ nothing.
 #### Automated Verification:
 
 - [ ] `mise run test:unit:cli --filter 'package(research) | package(research-views) | package(corpus)'` passes
+- [ ] `mise run lint:crate-dependencies:check`, `mise run pup:check` and `mise run test:integration:pup` pass
 - [ ] `mise run public-api:update`, and the diff holds additions only
 - [ ] `mise run` exits 0
 
@@ -2514,32 +2532,67 @@ Green:
 
 **File**: `tasks/lint/crate_dependencies.py`
 
-**Tests first**, in the crate lint's unit tests:
-- `the_views_assembly_may_depend_on_platform_domains_and_adapters`
-- `the_views_assembly_may_not_depend_on_a_composition_root_or_a_product_domain`
-- `only_composition_roots_may_depend_on_the_views_assembly`
-- `the_views_assembly_carries_no_context`
+**Tests first**, in `tests/unit/tasks/test_crate_dependencies.py`:
+- `test_the_views_assembly_may_depend_on_platform_domains_and_adapters`
+- `test_the_views_assembly_may_not_depend_on_a_composition_root_or_a_product_domain`
+- `test_only_composition_roots_may_depend_on_the_views_assembly`
+- `test_the_launcher_may_not_depend_on_the_views_assembly`
+- `test_a_dev_dependency_on_the_views_assembly_is_not_judged`
+- `test_the_views_assembly_carries_no_context`
 
 Green: `Role.VIEWS_ASSEMBLY = "views-assembly"`, with the rules
 `VIEWS_ASSEMBLY` ("the views assembly depends only on platform domains and
 adapters") and `VIEWS_ASSEMBLY_REACH` ("only composition roots depend on
-the views assembly"). Update the role table in `tasks/README.md`.
+the views assembly"). `VIEWS_ASSEMBLY_REACH` tests
+`source.role is Role.COMPOSITION_ROOT`, not `is_composition_root`, which
+also admits the launcher.
+
+**File**: `tasks/README.md`, § "Registering a library crate":
+- The "A role declaration" bullet says that the views assembly carries no
+  `context`, and only composition roots depend on it.
+- A short "Presenting a set as a view" note sits beside the
+  declarations-crate note. It names the steps for a context's presenter:
+  - a `<context>-views` adapter crate, registered as above;
+  - a dependency of `views` on it;
+  - an entry in `views::presenters()`;
+  - its crate in the `views_assembles_only` permit list;
+  - the tests that fail when a step is missed.
 
 **File**: `cli/views/Cargo.toml` (new), with `role = "views-assembly"`,
-depending on `corpus` and `research-views`. Register it as a library
-crate, as in Phase 3, with the role
-`"views": ("views-assembly", None, None, None)` and a pup rule,
-`views_assembles_only`.
+depending on `corpus` and `research-views`, and on `declarations` as a
+`[dev-dependencies]` entry, which the crate lint does not judge. Register
+it by every step of "Registering a library crate":
+- the inherited fields and `[lints] workspace = true`;
+- `[workspace].members`, then `cargo metadata`;
+- the role `"views": ("views-assembly", None, None, None)` in
+  `_EXPECTED_DECLARATIONS`;
+- a pup rule, `views_assembles_only`, permitting `std`, `core`, `alloc`,
+  `corpus`, `research_views` and `crate`, and denying
+  `^std::(fs|process|net|env)(::|$)`;
+- `views` in the command-runner alternation;
+- a probe pair in `tests/integration/pup/test_import_rule.py`;
+- `"views"` in `_PINNED_CRATES`, as the `declarations` assembly is, so its
+  surface stays `presenters()`;
+- `mise run deny:check`.
 
 **File**: `cli/views/src/lib.rs`: `pub fn presenters() -> Vec<Arc<dyn SetPresenter>>`.
 
 **Tests first**:
 - `every_built_in_set_page_type_has_a_presenter`: at least one type, topic
-  research among them. On failure it names the type and where to register
-  its presenter.
+  research among them. On failure it names the type and the "Presenting a
+  set as a view" note, and says that a type may be declared
+  `entry-point` until it has a presenter.
 - `each_presenter_pairs_with_one_catalogued_set_type`, through
-  `declarations::catalogue()` and `from_set_declaration`.
+  `declarations::catalogue()` and `from_set_declaration`. On failure it
+  names the presenter, and says that `declaration()` must return the same
+  `static` the declarations assembly registers, compared by address, as
+  `research_declarations::topic::SET` is.
 - `presenter_names_are_unique_within_a_set_type`
+- `presenter_names_are_dispatch_tokens`: each name matches
+  `^[a-z][a-z0-9-]*$`, so it is a path segment as it stands. On failure it
+  names the presenter.
+
+`SetPresenter::declaration`'s rustdoc states the address identity once.
 
 #### 3. The index keeps the parsed frontmatter
 
@@ -2715,6 +2768,7 @@ divergence from what they decide needs the author, not an edit.
 
 - [ ] `mise run test:unit:cli --filter 'package(corpus) | package(views)'` and `mise run public-api:check` pass
 - [ ] `mise run test:unit:tasks` and `mise run lint:crate-dependencies:check` pass
+- [ ] `mise run pup:check`, `mise run test:integration:pup` and `mise run deny:check` pass
 - [ ] `mise run test:unit:visualiser` and `mise run test:integration:visualiser` pass
 - [ ] `mise run test:unit:cli --filter 'package(corpus-adapters) & binary(doc_type_declarations_are_single_source)'` passes
 - [ ] `mise run test:unit:frontend`, `mise run server:check` and `mise run frontend:check` pass
