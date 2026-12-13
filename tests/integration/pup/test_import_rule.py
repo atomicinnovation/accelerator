@@ -1114,6 +1114,25 @@ _FILESYSTEM_VIOLATION = (
 )
 
 
+def test_unicode_text_rule_rejects_reading_the_filesystem(
+    tmp_path: Path,
+) -> None:
+    _require_tools()
+    _write_shared_crate_probe(tmp_path, "unicode-text", _FILESYSTEM_VIOLATION)
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    output = _ANSI.sub("", result.stdout + result.stderr)
+    assert result.returncode != 0, output
+    assert "is denied" in output, output
+    assert "unicode_text_reads_no_world" in output, output
+
+
+def test_unicode_text_rule_permits_text_facts(tmp_path: Path) -> None:
+    _require_tools()
+    _write_shared_crate_probe(tmp_path, "unicode-text", _MARKDOWN_COMPLIANT)
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    assert result.returncode == 0, _ANSI.sub("", result.stdout + result.stderr)
+
+
 def test_adf_rule_rejects_reading_the_filesystem(tmp_path: Path) -> None:
     _require_tools()
     _write_shared_crate_probe(tmp_path, "adf", _FILESYSTEM_VIOLATION)
