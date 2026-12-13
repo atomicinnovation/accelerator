@@ -3665,3 +3665,52 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/integration/pup/test_import_rule.py::test_research_views_rule_rejects_reading_the_filesystem`
   - `tests/integration/pup/test_import_rule.py::test_research_views_rule_rejects_a_crate_it_does_not_present_with`
   - `tests/unit/tasks/test_crate_dependencies.py::test_the_shipped_declarations_match_the_expected_table`
+
+### D17: The visualiser server names no set-owning context, with no exemption
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - exempting the one file that composes the presenters, as D6's first
+    alternative would have needed
+  - fencing the server's `[dependencies]` only, which a dev-dependency or
+    a renamed path could slip past in the source
+- **Why**: ADR-0081 keeps ADR-0078's consequence that the visualiser holds
+  no knowledge of any named doc type. With the `views` assembly handing
+  it every presenter, nothing in the server needs to name a research or
+  design crate, so a fence with no exemption can say so outright, in the
+  source and in the manifest.
+- **Cost**: a server change that wants a research type must go through
+  the `views` assembly or `corpus::set::page`, never a direct import.
+- **Enforced at**:
+  - `cli/corpus-adapters/tests/doc_type_declarations_are_single_source.rs` — `fn visualiser_server_names_no_set_owning_context() {`
+  - `cli/corpus-adapters/tests/doc_type_declarations_are_single_source.rs` — `fn visualiser_server_depends_on_no_set_owning_context() {`
+- **Pinned by**:
+  - `cli/corpus-adapters/tests/doc_type_declarations_are_single_source.rs::visualiser_server_names_no_set_owning_context`
+  - `cli/corpus-adapters/tests/doc_type_declarations_are_single_source.rs::the_set_owning_context_scan_flags_a_seeded_path`
+  - `cli/corpus-adapters/tests/doc_type_declarations_are_single_source.rs::visualiser_server_depends_on_no_set_owning_context`
+
+### D18: The fence reads code outside comments and literals, test modules included
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - matching the plan's patterns against the raw text, which would flag a
+    comment such as "the design as exported"
+  - reading only production code, as the doc-type scans do, which would
+    let a test module name a research crate
+- **Why**: a crate is named in code, not in prose or a string, and the
+  fence has no exemption, so a server test module is held to it too. The
+  alias pattern gained the identifier boundary the path pattern has, so
+  `redesign as` is not read as `design as`. The manifest check also reads
+  a dependency's `package`, so a renamed dependency is caught.
+- **Cost**: `cli-test-support` gains another reading of a source,
+  `code_outside_comments_and_literals`, beside `production_code`.
+- **Enforced at**:
+  - `cli/cli-test-support/src/source_scan.rs` — `pub fn code_outside_comments_and_literals(source: &str) -> String {`
+  - `cli/corpus-adapters/tests/doc_type_declarations_are_single_source.rs` — `code_outside_comments_and_literals(source)`
+  - `cli/corpus-adapters/tests/doc_type_declarations_are_single_source.rs` — `.get("package")`
+- **Pinned by**:
+  - `cli/cli-test-support/tests/source_scan.rs::code_keeps_test_gated_items_and_blanks_comments_and_literals`
+  - `cli/corpus-adapters/tests/doc_type_declarations_are_single_source.rs::the_set_owning_context_scan_flags_a_seeded_path`
+  - `cli/corpus-adapters/tests/doc_type_declarations_are_single_source.rs::visualiser_server_depends_on_no_set_owning_context`

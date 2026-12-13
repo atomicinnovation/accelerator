@@ -939,10 +939,12 @@ dependencies = [
  "declarations",
  "document",
  "kernel",
+ "regex",
  "serde_json",
  "store",
  "tempfile",
  "time",
+ "toml",
  "vcs",
 ]
 
