@@ -334,8 +334,9 @@ JSON at `/api/research/topics/{setId}` (D1).
 - **`FakeUnicode`** folds `？` and `Ａ`.
 - **The two `UnicodeTables` delegates**, in `research-adapters` and
   `research-views`, are duplicated deliberately. A technical library may
-  not implement a domain port, and `research-views` must not pull in
-  `research-adapters`' network stack.
+  not implement a domain port, and an edge between the two adapters is not
+  worth two one-line methods. Everything else they share, the stored-value
+  translator and the member builder, lives once in `research` (D11).
 - **Test helpers.** The visualiser's shared test helpers live in
   `tests/common/mod.rs` with `#[allow(dead_code)]`. `research-cli`'s live
   in `tests/topic_project/mod.rs`.
@@ -1189,16 +1190,14 @@ In `cli/research/src/topic/counts.rs`, `StoredCount` gains
 `#[derive(Default)]` with `#[default] Missing`, and
 `pub fn read(value: &StoredValue) -> Self`.
 
-#### 2. `research-adapters` delegates
+#### 2. The translator, once, in `research`
 
-**File**: `cli/research-adapters/src/topic.rs`
-**Changes**:
-- `stored_count` maps a `FrontmatterValue` to a `StoredValue`, and
-  returns `StoredCount::read`.
-- Every key comes from `frontmatter_key`.
-- The existing tests stay green.
+The corpus's frontmatter values are translated into stored values in one
+place, the research domain, for every adapter that reads a member.
 
-#### 3. One table, two translators
+**File**: `cli/research/Cargo.toml` gains `corpus`, a platform domain the
+crate lint lets a domain depend on. `research_domain_imports_only_permitted`
+in `cli/pup.ron` permits `^corpus::(value|frontmatter)(::|$)`.
 
 **File**: `cli/research/tests/fixtures/stored-values.tsv` (new). It has `#`
 lines, then a `yaml	stored` header, then rows for:
@@ -1210,7 +1209,30 @@ lines, then a `yaml	stored` header, then rows for:
 - a mapping.
 
 **Test first**: `every_stored_value_row_translates_as_its_table_says`, in
-the `research-adapters` tests, with a row-count guard.
+`cli/research/tests/stored_values.rs`, with a row-count guard. It parses
+each row's YAML with `document::parse` and
+`corpus_adapters::document::to_value`, both `[dev-dependencies]`, which
+the crate lint does not judge.
+
+**Green**: `impl From<&FrontmatterValue> for StoredValue` in `stored.rs`:
+- `Null` is `Null`;
+- an integer is `Integer`;
+- a string is `Text`;
+- a float or a boolean is `Scalar`;
+- a sequence of strings, empty included, is `TextList`;
+- any other sequence is `Structure(List)`;
+- a mapping is `Structure(Mapping)`.
+
+A missing key is `Absent`, decided where the key is looked up.
+
+#### 3. `research-adapters` delegates
+
+**File**: `cli/research-adapters/src/topic.rs`
+**Changes**:
+- `stored_count` reads through `StoredValue::from`, and returns
+  `StoredCount::read`.
+- Every key comes from `frontmatter_key`.
+- The existing tests stay green.
 
 #### 4. A member
 
@@ -1224,6 +1246,8 @@ the `research-adapters` tests, with a row-count guard.
 - `source_profiles_are_read_only_from_a_list_of_text`
 - `a_member_with_parsed_frontmatter_has_fields`, and the same for
   `Malformed` and `Absent`
+- `a_member_of_parsed_frontmatter_reads_each_key_and_a_missing_key_as_absent`
+- `a_member_of_malformed_or_absent_frontmatter_has_no_fields`
 
 Green:
 
@@ -1235,6 +1259,9 @@ pub struct Member {
 }
 
 impl Member {
+    #[must_use]
+    pub fn of(path: &str, frontmatter: &FrontmatterState) -> Self { … }
+
     #[must_use]
     pub fn fields(&self) -> Option<&Fields> { … }
 }
@@ -1264,6 +1291,10 @@ impl Fields {
     pub fn read(value_at: impl Fn(&str) -> StoredValue) -> Self { … }
 }
 ```
+
+`Member::of` is the one builder of a member from the corpus's
+`FrontmatterState`. It reads each key through `StoredValue::from`, with
+a missing key as `Absent`. Every adapter builds its members through it.
 
 #### 5. Manifest standing and the reopened mark
 
@@ -1341,7 +1372,7 @@ Green:
 
 - [ ] `mise run test:unit:cli --filter 'package(research) | package(research-adapters)'` passes
 - [ ] `mise run public-api:update`, and the diff holds additions only
-- [ ] `mise run public-api:check` and `mise run pup:check` pass
+- [ ] `mise run public-api:check`, `mise run pup:check` and `mise run lint:crate-dependencies:check` pass
 - [ ] `mise run` exits 0
 
 #### Manual Verification:
@@ -1969,7 +2000,7 @@ wherever nothing is wrong.
 Green:
 - **The brief and the outline.** `read_round_inputs` lists the top-level
   entries and reads only those for which `RoundDocument::is_present_as`
-  holds. It builds `Member`s through `Fields::read`, forms
+  holds. It builds `Member`s through `Member::of`, forms
   `Recognitions::of`, keeps the whole text of the recognised outline, and
   takes `RoundDocuments::of`.
 - **Misnamed extensions.** `read_findings`, the planner's level-note walk
@@ -2562,27 +2593,13 @@ Run `mise run public-api:update` for `corpus`.
 #### 6. The topic page
 
 **File**: `cli/research-views/Cargo.toml` gains `research-declarations`
-and `corpus`, which `member_record` and `TopicPresenter` first need.
+and `corpus`, which `TopicPresenter` first needs.
 `research_views_reads_no_world` permits `corpus` and
 `research_declarations` too.
 
-**File**: `cli/research-views/src/member_record.rs`, with tests in
-`member_record/tests.rs`:
-- `stored_value(&FrontmatterValue) -> StoredValue` maps:
-  - a missing key to `Absent`, and `Null` to `Null`;
-  - an `Int` to `Integer`;
-  - a `String` to `Text`;
-  - a `Float` or a `Bool` to `Scalar`;
-  - a sequence of strings, empty included, to `TextList`;
-  - any other sequence to `Structure(List)`;
-  - a mapping to `Structure(Mapping)`.
-- `member_of(&MemberRecord) -> Member` builds the fields through
-  `Fields::read`, from the record's `FrontmatterState`.
-- Tests first:
-  - `every_stored_value_row_translates_as_its_table_says`, reading
-    `cli/research/tests/fixtures/stored-values.tsv`, with a row-count
-    guard. It is that table's second translator.
-  - one test per frontmatter state.
+`TopicPresenter` builds each member from its `MemberRecord` with
+`research`'s `Member::of(&record.path, &record.frontmatter)`, so
+`research-views` translates no frontmatter itself.
 
 **File**: `cli/research-views/src/wording.rs`: the export's `RSET_LABELS`,
 each a function of the domain value it words. Names of documents and
@@ -2663,8 +2680,8 @@ item line.
 
 **File**: `cli/research-views/tests/presents_without_rules.rs` (new):
 - It reads every non-`tests.rs` file under `cli/research-views/src/`, and
-  asserts that `topic_page.rs`, `wording.rs` and `member_record.rs` were
-  among them.
+  asserts that `topic_page.rs`, `wording.rs` and `topic_presenter.rs`
+  were among them.
 - No string literal in those files may contain the layout's text:
   `## Round`, `profiles:`, `findings/`, `reports/`, `.levels`,
   `manifest.md`, `brief.md`, `outline.md`, `synthesis.md` or `.md`. Nor
@@ -3046,15 +3063,15 @@ divergence from what they decide needs the author, not an edit.
   - the planner and the focus areas, against the comparison table;
   - recognition against the path builders and the shape;
   - the exact `.md` rule.
-- **`research-adapters` and `research-views`:** one stored-value table
-  for both translators.
+- **`research`:** one stored-value table for its one translator, and
+  `Member::of` for every frontmatter state.
 - **`research-adapters` and `research-cli`:**
   - `conduct` warns about the brief, stops on the outline, and stops with
     `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` on a wrong-case finding, level
     note or report, naming each entry and its remedy;
   - the documents gate, with its whole verdict;
   - the wording, by document and reason.
-- **`research-views`:** the delegate, the member translation, the
+- **`research-views`:** the delegate, the
   wording against the export's labels, and the topic page for each
   criterion and for views 7 and 9.
 - **`corpus`:** the declaration lookup, the refusal of a declaration
@@ -3327,3 +3344,23 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**: not yet; Phase 8's `each_reason_gives_its_document_remedy`,
   Phase 9's coverage, level and title tests, and the frontmatter-key
   check of `presents_without_rules.rs` will pin it.
+
+### D11: The stored-value translator and the member builder live once in `research`
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**:
+  - a copy in each of `research-adapters` and `research-views`, kept in
+    step by a shared table, as this plan first had it
+  - `research-adapters` depending on `research-views` and reusing its copy
+  - a new network-free research adapter holding both
+- **Why**: review 2 found that the copies rested on a false premise: the
+  crate lint lets an adapter depend on another adapter of its context.
+  D10 made each copy read five more keys. The translator is a pure
+  mapping, and `corpus` is a platform domain a domain may depend on, so
+  `research` holds it once, tested by one table with one translator.
+- **Cost**: `research` gains a dependency on `corpus` and a widened pup
+  permit; the two-method `UnicodeTables` delegate is still kept twice.
+- **Enforced at**: `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `` `research`, and every adapter that reads a member calls them. ``
+- **Pinned by**: not yet; Phase 5's `every_stored_value_row_translates_as_its_table_says`
+  in `research` and its `Member::of` tests will pin it.
