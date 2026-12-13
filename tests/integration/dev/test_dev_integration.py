@@ -477,14 +477,11 @@ def test_daemon_startup_failure_reaps_handle_no_retry(
 
 
 def test_discovery_survives_lost_state_file(workspace):
-    # Without recorded watcher PIDs nothing reaches a watcher's children:
-    # circus lists them only after the watcher has already exited.
-    childless_watchers = {"server_spawn_child": False, "fe_spawn_child": False}
-    assert_ok(run_driver(workspace, "up", childless_watchers))
+    assert_ok(run_driver(workspace, "up"))
     arbiter = read_state(workspace)["arbiter_pid"]
-    (workspace / ".accelerator/tmp/dev/dev.json").unlink()  # lose the cache
+    (workspace / ".accelerator/tmp/dev/dev.json").unlink()
     stop_cleanly(workspace)
-    assert not alive(arbiter)  # found via recomputed deterministic ipc paths
+    assert not alive(arbiter)
 
 
 def test_stale_cleanup_after_out_of_band_kill(workspace):

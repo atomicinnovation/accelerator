@@ -2422,3 +2422,25 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tasks/shared/dev/lifecycle.py` —
   `WatcherName = Literal["server", "frontend"]`
 - **Pinned by**: `tests/unit/tasks/shared/dev/test_lifecycle.py::TestBringUp::test_happy_path_starts_records_pids_and_returns_started`
+
+### D19: With `dev.json` lost, the stop reads each watcher's identity from the arbiter before `quit`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - leave the lost-state stop to circus's own `quit`, as before
+  - survey every process carrying the stack marker, without the arbiter
+- **Why**: circus re-lists a watcher's children only after signalling the
+  watcher, and finds none once it has exited, so its children were never
+  signalled. Read before `quit`, the arbiter gives the same watcher
+  identities `dev.json` would have held, and `reap_watcher_groups` then
+  reaps both paths the same way. A watcher the arbiter cannot name is
+  logged.
+- **Cost**: a watcher that died out of band before a lost-state stop is
+  not listed by circus, so its orphaned group is not found.
+- **Enforced at**: `tasks/shared/dev/lifecycle.py` —
+  `_identify_running_watchers(synthetic, deps)`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_lost_state_reaps_the_groups_of_watchers_the_arbiter_names`
+  - `tests/unit/tasks/shared/dev/test_lifecycle.py::TestTeardown::test_lost_state_reaps_only_the_watchers_the_arbiter_names`
+  - `tests/integration/dev/test_dev_integration.py::test_discovery_survives_lost_state_file`

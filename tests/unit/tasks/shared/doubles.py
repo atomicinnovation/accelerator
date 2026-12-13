@@ -104,6 +104,11 @@ class FakeProcs:
         rec(pid)
         return out
 
+    def orphan_children_of(self, pid):
+        for proc in self.procs.values():
+            if proc.parent == pid:
+                proc.parent = 1
+
     def terminate(self, pid):
         self.terminated.append(pid)
         p = self.procs.get(pid)

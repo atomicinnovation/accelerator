@@ -35,6 +35,7 @@ class FakeWorld:
         pids=None,
         reachable=True,
         quit_kills=(),
+        quit_orphans_children=False,
         activate_on_start=True,
         status_hook=None,
         refuse_starts=0,
@@ -44,6 +45,7 @@ class FakeWorld:
         self.pid_map = dict(pids or {})
         self.reachable = reachable
         self.quit_kills = list(quit_kills)
+        self.quit_orphans_children = quit_orphans_children
         self.quit_called = 0
         self.started: list[str] = []
         # How many `start` calls to reject before accepting one, and what got
@@ -62,8 +64,11 @@ class FakeWorld:
         self.quit_called += 1
         self.reachable = False
         for pid in self.quit_kills:
-            for cp, _ in self.procs.children(pid):
-                self.procs.kill(cp)
+            if self.quit_orphans_children:
+                self.procs.orphan_children_of(pid)
+            else:
+                for cp, _ in self.procs.children(pid):
+                    self.procs.kill(cp)
             self.procs.kill(pid)
 
 
@@ -1018,6 +1023,55 @@ class TestTeardown:
         assert reserved not in procs.terminated
         log = deps.diagnostic_log
         assert not log.exists() or "process group" not in log.read_text()
+
+    def test_lost_state_reaps_the_groups_of_watchers_the_arbiter_names(
+        self, tmp_path
+    ):
+        procs = FakeProcs()
+        stack = _stack_env(tmp_path / "dev")
+        procs.add(9001, 6000.0, pgid=9001)
+        procs.add(9002, 6000.0, pgid=9002)
+        procs.add(9003, 6000.0, parent=9001, pgid=9001, env=stack)
+        procs.add(9004, 6000.0, parent=9002, pgid=9002, env=stack)
+        world = FakeWorld(
+            procs,
+            statuses={"server": "active", "frontend": "active"},
+            pids={"server": [9001], "frontend": [9002]},
+            quit_kills=[9001, 9002],
+            quit_orphans_children=True,
+        )
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+
+        assert do_stop(deps).kind == "clean"
+
+        assert procs.group_signals == [
+            (9001, signal.SIGTERM),
+            (9002, signal.SIGTERM),
+        ]
+        assert not procs.is_alive(9003)
+        assert not procs.is_alive(9004)
+
+    def test_lost_state_reaps_only_the_watchers_the_arbiter_names(
+        self, tmp_path
+    ):
+        procs = FakeProcs()
+        stack = _stack_env(tmp_path / "dev")
+        procs.add(9001, 6000.0, pgid=9001)
+        procs.add(9003, 6000.0, parent=9001, pgid=9001, env=stack)
+        world = FakeWorld(
+            procs,
+            statuses={"server": "active", "frontend": "stopped"},
+            pids={"server": [9001]},
+            quit_kills=[9001],
+            quit_orphans_children=True,
+        )
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+
+        assert do_stop(deps).kind == "clean"
+
+        assert procs.group_signals == [(9001, signal.SIGTERM)]
+        assert not procs.is_alive(9003)
+        assert "frontend" in deps.diagnostic_log.read_text()
 
 
 # ─── do_restart seam ─────────────────────────────────────────

@@ -99,6 +99,7 @@ class DevDeps:
 
 
 WatcherName = Literal["server", "frontend"]
+WATCHERS: tuple[WatcherName, ...] = ("server", "frontend")
 
 
 class WatcherIdentity(NamedTuple):
@@ -989,7 +990,23 @@ def _stop_without_state(deps: DevDeps) -> StopResult:
     if _probe_status(synthetic, deps, timeout=deps.probe_timeout) is None:
         remove_artifacts(synthetic, deps, StopResult("clean"), lock_held=False)
         return StopResult("clean", message="Dev stack not running.")
+    _identify_running_watchers(synthetic, deps)
     return teardown(synthetic, deps, lock_held=False)
+
+
+def _identify_running_watchers(state: DevState, deps: DevDeps) -> None:
+    for name in WATCHERS:
+        identity = _running_watcher(state.endpoint, deps, name)
+        if identity is None:
+            log_diagnostic(
+                deps,
+                f"dev-state lost and the running {name} watcher could not be "
+                f"identified (the arbiter was unreachable or listed none, or "
+                f"the watcher exited first), so its process group cannot be "
+                f"reaped",
+            )
+        else:
+            _note_watcher(state, name, identity)
 
 
 def do_status(deps: DevDeps) -> StatusResult:
