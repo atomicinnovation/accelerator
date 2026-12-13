@@ -14,7 +14,7 @@ pr_number: 294
 tags: ["build-system", "dev-task", "teardown", "processes", "reap-session"]
 revision: "14f32b5141ba68c93d27dfb8f8182d0ce25a812f"
 repository: "accelerator"
-last_updated: "2026-12-13T08:40:52+00:00"
+last_updated: "2026-12-13T09:11:57+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -123,7 +123,7 @@ those phases land.
   `group_alive` change (it passes on macOS either way). Afterwards it and
   every `TestPsutilProcessGroups` and `TestReapSession` test passed.
 - [x] The `build_runner` and `build_group` tests pass unchanged.
-- [ ] CI unit and integration legs on ubuntu and macOS.
+- [x] CI unit and integration legs pass on ubuntu and macOS.
 
 ## Notes for Reviewers
 
