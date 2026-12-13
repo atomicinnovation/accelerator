@@ -1,6 +1,9 @@
 //! A value as a set's document stores it under one frontmatter key, read
 //! before any rule judges it.
 
+use corpus::value::FrontmatterValue;
+use corpus::value::Scalar;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StructureKind {
     List,
@@ -56,6 +59,43 @@ impl StoredValue {
             _ => None,
         }
     }
+}
+
+impl From<&FrontmatterValue> for StoredValue {
+    fn from(value: &FrontmatterValue) -> Self {
+        match value {
+            FrontmatterValue::Scalar(Scalar::Null) => Self::Null,
+            FrontmatterValue::Scalar(Scalar::Int(number)) => {
+                Self::Integer(*number)
+            }
+            FrontmatterValue::Scalar(Scalar::String(text)) => {
+                Self::Text(text.clone())
+            }
+            FrontmatterValue::Scalar(Scalar::Float(number)) => {
+                Self::Scalar(format!("{number:?}"))
+            }
+            FrontmatterValue::Scalar(Scalar::Bool(flag)) => {
+                Self::Scalar(flag.to_string())
+            }
+            FrontmatterValue::Sequence(items) => text_list(items)
+                .map_or(Self::Structure(StructureKind::List), Self::TextList),
+            FrontmatterValue::Mapping(_) => {
+                Self::Structure(StructureKind::Mapping)
+            }
+        }
+    }
+}
+
+fn text_list(items: &[FrontmatterValue]) -> Option<Vec<String>> {
+    items
+        .iter()
+        .map(|item| match item {
+            FrontmatterValue::Scalar(Scalar::String(text)) => {
+                Some(text.clone())
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 #[cfg(test)]

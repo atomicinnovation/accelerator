@@ -1,0 +1,16 @@
+# How each YAML value stored under a frontmatter key translates into the
+# research domain's stored value. The stored column names the variant, then
+# its text: integer, text and scalar carry one, a text list carries its items
+# split by |, and null, list and mapping carry none.
+yaml	stored
+3	integer 3
+"3"	text 3
+-1	integer -1
+4294967296	integer 4294967296
+1.5	scalar 1.5
+true	scalar true
+null	null
+[]	text-list
+["a", "b c"]	text-list a|b c
+["a", 1]	list
+{a: 1}	mapping

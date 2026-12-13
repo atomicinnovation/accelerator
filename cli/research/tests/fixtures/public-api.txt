@@ -3145,6 +3145,8 @@ pub fn research::topic::stored::StoredValue::clone(&self) -> research::topic::st
 impl core::cmp::Eq for research::topic::stored::StoredValue
 impl core::cmp::PartialEq for research::topic::stored::StoredValue
 pub fn research::topic::stored::StoredValue::eq(&self, other: &research::topic::stored::StoredValue) -> bool
+impl core::convert::From<&corpus::value::FrontmatterValue> for research::topic::stored::StoredValue
+pub fn research::topic::stored::StoredValue::from(value: &corpus::value::FrontmatterValue) -> Self
 impl core::fmt::Debug for research::topic::stored::StoredValue
 pub fn research::topic::stored::StoredValue::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::stored::StoredValue
