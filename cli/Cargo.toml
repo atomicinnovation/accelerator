@@ -55,7 +55,8 @@ members = [
     "process",
     "lease",
     "test-loopback-seam",
-    "test-loopback-canary"
+    "test-loopback-canary",
+    "unicode-text"
 ]
 
 [workspace.package]

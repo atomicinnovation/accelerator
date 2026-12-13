@@ -3615,3 +3615,27 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `meta/specs/2026-11-24-set-member-api.md` — `approved export words it, from the set's title and the member's path:`
 - **Pinned by**: not yet; Phase 9's empty-state and notice tests, and
   `labels.tsv`'s rows for the two notes, will pin it.
+
+### D15: The Unicode facts live in a network-free technical library
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - `research-views` depending on `research-adapters` for its
+    `UnicodeTables`, which the crate lint allows, but which brings
+    reqwest, rustls, hickory-resolver, tokio and html5gum into the
+    visualiser's binary
+  - `research-views` folding over ICU itself, a second copy of the
+    category set
+- **Why**: the visualiser must compare questions exactly as `conduct`
+  does, without a network stack. One library holds the fold and the
+  hidden-character test once, and each adapter's `UnicodeTables` only
+  delegates, since a technical library may not implement a domain port.
+- **Cost**: one more crate to register, and the two-method delegate is
+  kept in each adapter that needs it.
+- **Enforced at**:
+  - `cli/unicode-text/Cargo.toml` — `role = "technical-library"`
+  - `cli/research-adapters/src/unicode_text.rs` — `unicode_text::nfkc(text)`
+- **Pinned by**:
+  - `cli/unicode-text/src/lib.rs::tests::compatibility_forms_fold_to_their_plain_form`
+  - `tests/unit/tasks/test_crate_dependencies.py::test_the_shipped_declarations_match_the_expected_table`

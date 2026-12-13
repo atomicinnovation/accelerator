@@ -613,6 +613,7 @@ _EXPECTED_DECLARATIONS = {
     "http-client": ("technical-library", None, None, None),
     "test-loopback-seam": ("technical-library", None, None, None),
     "test-loopback-canary": ("test-support", None, None, None),
+    "unicode-text": ("technical-library", None, None, None),
     "accelerator-corpus": ("composition-root", None, None, None),
     "accelerator-vcs": ("composition-root", None, None, None),
     "accelerator-work": ("composition-root", None, None, None),
