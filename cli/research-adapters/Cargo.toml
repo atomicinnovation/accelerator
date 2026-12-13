@@ -33,10 +33,9 @@ serde_json = { workspace = true }
 rand = { workspace = true }
 rustix = { workspace = true }
 sha2 = { workspace = true }
-icu_normalizer = { workspace = true }
-icu_properties = { workspace = true }
 psl = { workspace = true }
 store = { path = "../store" }
+unicode-text = { path = "../unicode-text" }
 
 [dev-dependencies]
 corpus-adapters = { path = "../corpus-adapters" }

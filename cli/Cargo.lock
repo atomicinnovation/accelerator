@@ -4251,8 +4251,6 @@ dependencies = [
  "hickory-resolver",
  "html5gum",
  "http-test-support",
- "icu_normalizer",
- "icu_properties",
  "kernel",
  "network",
  "psl",
@@ -4268,6 +4266,7 @@ dependencies = [
  "store",
  "tempfile",
  "tokio",
+ "unicode-text",
  "url",
  "webpki-root-certs",
 ]
@@ -5444,6 +5443,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5fd4f6878c9cb28d874b009da9e8d183b5abc80117c40bbd187a1fde336be6e8"
 dependencies = [
  "tinyvec",
+]
+
+[[package]]
+name = "unicode-text"
+version = "1.24.0-pre.123"
+dependencies = [
+ "icu_normalizer",
+ "icu_properties",
 ]
 
 [[package]]
