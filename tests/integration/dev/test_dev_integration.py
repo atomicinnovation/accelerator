@@ -28,7 +28,10 @@ import pytest
 
 from tasks.shared.dev.endpoints import ipc_socket_paths
 from tasks.shared.processes import PsutilProcessOps
-from tests.integration.dev.dev_integration_driver import recorded_fakes
+from tests.integration.dev.dev_integration_driver import (
+    EscalationRecorder,
+    recorded_fakes,
+)
 from tests.integration.dev.fake_process import (
     ESCALATIONS_LOG,
     EVENTS_LOG,
@@ -652,6 +655,36 @@ def test_the_clean_stop_check_sees_a_group_sigterm_of_a_non_fake(tmp_path):
 
     with pytest.raises(AssertionError, match="our code SIGTERMed a non-fake"):
         assert_stopped_cleanly(tmp_path)
+
+
+def test_the_escalation_record_notes_a_signal_to_a_live_group(tmp_path):
+    leader = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(30)"],
+        start_new_session=True,
+    )
+    try:
+        recorder = EscalationRecorder(
+            PsutilProcessOps(), tmp_path / ESCALATIONS_LOG
+        )
+        recorder.signal_group(leader.pid, signal.SIGTERM)
+        assert escalations(tmp_path) == [
+            Escalation("terminate", leader.pid, group=True)
+        ]
+    finally:
+        leader.kill()
+        leader.wait()
+
+
+def test_the_escalation_record_ignores_a_signal_to_a_vanished_group(tmp_path):
+    leader = subprocess.Popen(
+        [sys.executable, "-c", "pass"], start_new_session=True
+    )
+    leader.wait()
+    recorder = EscalationRecorder(
+        PsutilProcessOps(), tmp_path / ESCALATIONS_LOG
+    )
+    recorder.signal_group(leader.pid, signal.SIGKILL)
+    assert escalations(tmp_path) == []
 
 
 def test_the_clean_stop_check_sees_a_survivor(tmp_path):

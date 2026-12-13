@@ -18,6 +18,7 @@ import argparse
 import dataclasses
 import json
 import os
+import signal
 import sys
 import time
 from pathlib import Path
@@ -42,7 +43,7 @@ from tasks.shared.dev.lifecycle import (
 from tasks.shared.ports import free_port
 from tasks.shared.processes import (
     START_TIME_TOLERANCE,
-    ProcessOps,
+    ProcessGroupOps,
     PsutilProcessOps,
 )
 from tests.integration.dev.fake_process import ESCALATIONS_LOG, EVENTS_LOG
@@ -179,14 +180,19 @@ def unrecorded_roles(workspace: Path, opts: dict) -> set[str]:
         time.sleep(0.05)
 
 
+_SIGNAL_NAMES = {signal.SIGTERM: "terminate", signal.SIGKILL: "kill"}
+
+
 class EscalationRecorder:
-    """Records every signal our code sends to a process that is still alive.
+    """Records every signal our code sends to a live process or live group.
 
     Liveness is checked first because ``identity_matches`` accepts zombies,
     so teardown routinely signals fakes that have exited but not been reaped.
+    A group is checked as a group: its leader's PID reads as dead once the
+    watcher has died, while the group it led lives on.
     """
 
-    def __init__(self, inner: ProcessOps, record: Path) -> None:
+    def __init__(self, inner: ProcessGroupOps, record: Path) -> None:
         self._inner = inner
         self._record = record
         record.touch()
@@ -203,6 +209,23 @@ class EscalationRecorder:
     def children(self, pid: int) -> list[tuple[int, float]]:
         return self._inner.children(pid)
 
+    def group_of(self, pid: int) -> int | None:
+        return self._inner.group_of(pid)
+
+    def own_group(self) -> int:
+        return self._inner.own_group()
+
+    def group_alive(self, pgid: int) -> bool:
+        return self._inner.group_alive(pgid)
+
+    def group_members(self, pgid: int) -> tuple[tuple[int, str], ...]:
+        return self._inner.group_members(pgid)
+
+    def signal_group(self, pgid: int, number: int) -> None:
+        if self._inner.group_alive(pgid):
+            self._note(f"{_SIGNAL_NAMES[number]} group {pgid}")
+        self._inner.signal_group(pgid, number)
+
     def terminate(self, pid: int) -> None:
         self._note_if_alive("terminate", pid)
         self._inner.terminate(pid)
@@ -213,8 +236,11 @@ class EscalationRecorder:
 
     def _note_if_alive(self, signal_name: str, pid: int) -> None:
         if self._inner.is_alive(pid):
-            with self._record.open("a") as record:
-                record.write(f"{signal_name} {pid}\n")
+            self._note(f"{signal_name} {pid}")
+
+    def _note(self, entry: str) -> None:
+        with self._record.open("a") as record:
+            record.write(f"{entry}\n")
 
 
 def _failing_launcher(argv, *, env, cwd):

@@ -2177,3 +2177,20 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tests/integration/dev/test_dev_integration.py` —
   `case [signal_name, "group", pgid]:`
 - **Pinned by**: `tests/integration/dev/test_dev_integration.py::test_the_clean_stop_check_sees_a_group_sigterm_of_a_non_fake`
+
+### D7: The recorder notes a group signal only while the group is alive
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: note it only while the leader's PID is alive, as the
+  recorder does for a per-process signal
+- **Why**: once a watcher has died its PID reads as dead, while the group
+  it led can live on. Checking the leader would hide exactly the group
+  signals the dev suite must see; noting every group signal would count a
+  signal to a group that had already emptied.
+- **Cost**: none beyond one group-liveness check per group signal.
+- **Enforced at**: `tests/integration/dev/dev_integration_driver.py` —
+  `if self._inner.group_alive(pgid):`
+- **Pinned by**:
+  - `tests/integration/dev/test_dev_integration.py::test_the_escalation_record_notes_a_signal_to_a_live_group`
+  - `tests/integration/dev/test_dev_integration.py::test_the_escalation_record_ignores_a_signal_to_a_vanished_group`
