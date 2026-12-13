@@ -169,7 +169,8 @@ JSON at `/api/research/topics/{setId}` (D1).
 
 - **Set views.** `GET /api/sets/{type}/{setId}/views/{name}` returns a set
   page document, with no member body, derived per request. Topic
-  research's view is `topic`.
+  research's view is `topic`. A set type presents at most one view, and the
+  set page renders it.
 - **The link.** `GET /api/sets/{type}/{setId}` carries `set.views`.
 - **Where the rules live.** Every rule lives in `research`.
   `research-views` turns the topic reading into a document, and chooses only
@@ -447,7 +448,9 @@ The rules for the edges, as settled during planning and review:
    focus area, answers no pair, and is marked unassigned. A finding with no
    `question` is unmatched.
 7. **The comparison table** is `cli/research/tests/fixtures/question-comparisons.tsv`.
-8. **`set.views` entries** come from the registered presenters.
+8. **`set.views` entries** come from the registered presenters. A set
+   type presents at most one view for now, and the set page renders it
+   (D13).
 9. **The brief and the outline.**
    - **Presence.** A document is *present* when a top-level member's name
      equals its name in any letter case, so `outline.MD`, `Outline.md` and
@@ -2808,7 +2811,9 @@ it by every step of "Registering a library crate":
   names the presenter, and says that `declaration()` must return the same
   `static` the declarations assembly registers, compared by address, as
   `research_declarations::topic::SET` is.
-- `presenter_names_are_unique_within_a_set_type`
+- `each_set_type_presents_at_most_one_view`. On failure it names the set
+  type and its views, and says that a second view needs a decision on
+  which view the set page renders.
 - `presenter_names_are_dispatch_tokens`: each name matches
   `^[a-z][a-z0-9-]*$`, so it is a path segment as it stands. On failure it
   names the presenter.
@@ -3044,7 +3049,7 @@ divergence from what they decide needs the author, not an edit.
 
 #### Manual Verification:
 
-- [ ] Against the eval sample, follow `set.views[0].href` and check:
+- [ ] Against the eval sample, follow the `href` of the set's view and check:
   - ten findings under their focus areas;
   - the level notes `1.md` and `2-1.md`, in that order, revealed under
     their finding;
@@ -3101,7 +3106,7 @@ divergence from what they decide needs the author, not an edit.
 ### Manual Testing Steps:
 
 1. Run the dev server over a project holding the eval sample.
-2. Follow `set.views[0].href` from the set response.
+2. Follow the `href` of the set's view from the set response.
 3. Break the manifest's frontmatter. Expect the set-level error banner,
    and no status or stale mark.
 4. Move a finding into `reports/`. Expect it under "Unrecognised
@@ -3390,3 +3395,23 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `meta/specs/2026-11-24-set-member-api.md` — `topic reading itself is never served.`
 - **Pinned by**: not yet; Phase 9's `research::topic::reading` module and
   its tests will pin it.
+
+### D13: A set type presents at most one view, for now
+
+- **Decided in**: review
+- **Status**: active
+- **Alternatives**:
+  - `ViewLink` gaining `page: boolean`, declared by the presenter, which
+    would amend ADR-0081's `set.views: [{ name, href }]`
+  - a separate `set.page` naming the page's view, also an amendment
+  - the set page rendering the first view by name, as first planned
+- **Why**: review 2 found that, with views ordered by name, a later view
+  whose name sorted first would silently become the set page. With one
+  view per set type, enforced by a test, no view can take the page's place
+  unannounced. A second view becomes the deliberate decision ADR-0081
+  already anticipates, which can designate the page as it widens the
+  port. Nothing changes on the wire, and no ADR changes.
+- **Cost**: a second view for a set type needs that decision first.
+- **Enforced at**: `meta/specs/2026-11-24-set-member-api.md` — `one view, and the set page renders it; a second view needs a decision on`
+- **Pinned by**: not yet; Phase 10's `each_set_type_presents_at_most_one_view`
+  will pin it.
