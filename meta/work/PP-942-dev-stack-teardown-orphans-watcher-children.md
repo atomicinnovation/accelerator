@@ -5,7 +5,7 @@ title: "Dev-Stack Teardown Orphans Watcher Children"
 date: "2026-11-15T23:06:54+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "bug"
 priority: "low"
 parent: "work-item:PP-953"
@@ -22,7 +22,7 @@ schema_version: 1
 # PP-942: Dev-Stack Teardown Orphans Watcher Children
 
 **Kind**: Bug
-**Status**: Ready
+**Status**: Done
 **Priority**: Low
 **Author**: Toby Clemson
 
