@@ -2214,3 +2214,21 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tasks/shared/dev/circus.py` —
   `def dev_stack_marker(dev_dir: str | Path) -> StackMarker:`
 - **Pinned by**: `tests/unit/tasks/shared/dev/test_circus.py::TestRenderCircusIni::test_both_watchers_carry_the_dev_stack_marker`
+
+### D9: The dev stop path's extra process capabilities live in its own protocol
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: add `group_member_pids` and `environment_of` to
+  `ProcessGroupOps` in `tasks/shared/processes.py`
+- **Why**: only the dev stop path needs to list a group's members without
+  their command lines, or read a member's environment. Declaring
+  `DevProcessOps` where it is used keeps `ProcessGroupOps`, which
+  `build_runner` depends on, free of them.
+- **Cost**: the dev suite's recorder and the unit double implement two more
+  pass-through methods.
+- **Enforced at**: `tasks/shared/dev/lifecycle.py` —
+  `class DevProcessOps(ProcessGroupOps, Protocol):`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_processes.py::TestPsutilProcessInspection::test_a_live_childs_environment_is_readable`
+  - `tests/unit/tasks/shared/test_processes.py::TestPsutilProcessGroups::test_a_live_childs_group_lists_its_member_pids`

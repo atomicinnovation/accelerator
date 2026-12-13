@@ -130,6 +130,15 @@ class PsutilProcessOps:
                 continue
         return tuple(members)
 
+    def group_member_pids(self, pgid: int) -> list[int]:
+        return _member_pids(pgid)
+
+    def environment_of(self, pid: int) -> dict[str, str] | None:
+        try:
+            return psutil.Process(pid).environ()
+        except psutil.NoSuchProcess, psutil.AccessDenied:
+            return None
+
 
 def _member_pids(pgid: int) -> list[int]:
     members: list[int] = []

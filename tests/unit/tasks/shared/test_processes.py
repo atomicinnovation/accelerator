@@ -380,7 +380,44 @@ class TestPsutilProcessGroups:
             grouped_child.pid
         ]
 
+    def test_a_live_childs_group_lists_its_member_pids(self, grouped_child):
+        assert _deadline_wait(
+            lambda: (
+                PsutilProcessOps().group_member_pids(grouped_child.pid)
+                == [grouped_child.pid]
+            )
+        )
+
     def test_a_live_childs_group_is_its_pid(self, grouped_child):
         ops = PsutilProcessOps()
         assert ops.group_of(grouped_child.pid) == grouped_child.pid
         assert ops.own_group() == os.getpgrp()
+
+
+class TestPsutilProcessInspection:
+    def test_a_live_childs_environment_is_readable(self):
+        child = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(30)"],
+            env={**os.environ, "PROBE": "present"},
+        )
+
+        def probe():
+            environment = PsutilProcessOps().environment_of(child.pid)
+            return (environment or {}).get("PROBE")
+
+        try:
+            assert _deadline_wait(lambda: probe() == "present")
+        finally:
+            child.kill()
+            child.wait(timeout=5)
+
+    def test_a_vanished_process_has_no_environment(self):
+        child = subprocess.Popen([sys.executable, "-c", "pass"])
+        child.wait(timeout=5)
+        assert PsutilProcessOps().environment_of(child.pid) is None
+
+    def test_an_environment_this_user_may_not_read_is_none(self, mocker):
+        mocker.patch.object(
+            psutil.Process, "environ", side_effect=psutil.AccessDenied
+        )
+        assert PsutilProcessOps().environment_of(os.getpid()) is None

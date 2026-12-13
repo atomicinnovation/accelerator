@@ -34,6 +34,8 @@ class FakeProc:
         pgid=None,
         command="",
         zombie=False,
+        env=None,
+        exits_when_inspected=False,
     ):
         self.ct = ct
         self.alive = not zombie
@@ -43,6 +45,8 @@ class FakeProc:
         self.unkillable = unkillable
         self.pgid = pgid
         self.command = command
+        self.env = env
+        self.exits_when_inspected = exits_when_inspected
 
 
 class TimedGroupSignal(NamedTuple):
@@ -52,7 +56,7 @@ class TimedGroupSignal(NamedTuple):
 
 
 class FakeProcs:
-    """In-memory process tree implementing the ProcessGroupOps protocol.
+    """In-memory process tree implementing the DevProcessOps protocol.
 
     ``zombies_keep_their_group`` models Linux, where a zombie stays in its
     process group until reaped; ``False`` models macOS, where ``getpgid`` on
@@ -133,6 +137,15 @@ class FakeProcs:
 
     def group_members(self, pgid):
         return tuple((pid, p.command) for pid, p in self._members(pgid))
+
+    def group_member_pids(self, pgid):
+        return [pid for pid, _ in self._members(pgid)]
+
+    def environment_of(self, pid):
+        p = self.procs.get(pid)
+        if p and p.exits_when_inspected:
+            p.alive = False
+        return p.env if p and p.alive else None
 
     def signal_group(self, pgid, number):
         self.group_signals.append((pgid, number))

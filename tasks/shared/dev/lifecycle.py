@@ -11,9 +11,9 @@ import dataclasses
 import datetime
 import json
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any, NoReturn, Protocol
 
 from tasks.shared.clock import Clock
 from tasks.shared.dev.circus import (
@@ -29,7 +29,7 @@ from tasks.shared.dev.state import DevState, read_dev_state, write_dev_state
 from tasks.shared.locking import workspace_lock
 from tasks.shared.polling import wait_for_file
 from tasks.shared.ports import free_port
-from tasks.shared.processes import ProcessOps
+from tasks.shared.processes import ProcessGroupOps
 
 
 def _maybe_close(sup: Supervisor) -> None:
@@ -40,6 +40,12 @@ def _maybe_close(sup: Supervisor) -> None:
 
 
 # ─── injected dependencies + result types ────────────────────
+
+
+class DevProcessOps(ProcessGroupOps, Protocol):
+    def group_member_pids(self, pgid: int) -> list[int]: ...
+
+    def environment_of(self, pid: int) -> Mapping[str, str] | None: ...
 
 
 @dataclasses.dataclass(frozen=True)
@@ -55,7 +61,7 @@ class DevDeps:
 
     client_factory: Callable[..., Supervisor]
     launcher: Callable[..., LaunchHandle]
-    killer: ProcessOps
+    killer: DevProcessOps
     clock: Clock
     project_root: Path
     workspace_root: Path
