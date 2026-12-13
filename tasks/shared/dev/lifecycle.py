@@ -478,20 +478,17 @@ def _readiness_gate(launched: LaunchedArbiter, deps: DevDeps) -> None:
         sleep=deps.clock.sleep,
         now=deps.clock.now,
     ):
-        stop = teardown(launched.state, deps, lock_held=True)
-        log_diagnostic(
-            deps, "server-info.json did not appear before the readiness timeout"
-        )
-        raise _UpAbortError(
-            UpResult(
-                "failed",
-                message=(
-                    f"server did not write {deps.server_info_path} in time; "
-                    f"see {deps.dev_dir}/server.log"
-                ),
-                artifact=f"{deps.dev_dir}/server.log",
-                left_running=stop.left_running,
-            )
+        raise _tear_down_failed_launch(
+            launched,
+            deps,
+            diagnostic=(
+                "server-info.json did not appear before the readiness timeout"
+            ),
+            message=(
+                f"server did not write {deps.server_info_path} in time; "
+                f"see {deps.dev_dir}/server.log"
+            ),
+            artifact=f"{deps.dev_dir}/server.log",
         )
     _record_watcher_pid(launched, deps, "server")
 
@@ -502,17 +499,14 @@ def start_frontend(launched: LaunchedArbiter, deps: DevDeps) -> None:
         try:
             _request_frontend_start(sup, deps)
         except SupervisorUnreachableError as exc:
-            stop = teardown(launched.state, deps, lock_held=True)
-            raise _UpAbortError(
-                UpResult(
-                    "failed",
-                    message=(
-                        f"could not start the frontend watcher: {exc}; see "
-                        f"{deps.dev_dir}/frontend.log"
-                    ),
-                    artifact=f"{deps.dev_dir}/frontend.log",
-                    left_running=stop.left_running,
-                )
+            raise _tear_down_failed_launch(
+                launched,
+                deps,
+                message=(
+                    f"could not start the frontend watcher: {exc}; see "
+                    f"{deps.dev_dir}/frontend.log"
+                ),
+                artifact=f"{deps.dev_dir}/frontend.log",
             ) from exc
         # send "start" only confirms acceptance; with respawn=false a frontend
         # that starts then dies goes active->stopped silently. So wait for the
@@ -640,16 +634,34 @@ def _abort_frontend(
     # status it would report afterwards is "stopped" regardless of why we got
     # here, which is exactly the distinction the message needs to preserve.
     evidence = _frontend_evidence(deps, sup)
+    raise _tear_down_failed_launch(
+        launched,
+        deps,
+        diagnostic=f"frontend watcher {reason} ({evidence})",
+        message=(
+            f"the frontend watcher {reason} ({evidence}); see "
+            f"{deps.dev_dir}/frontend.log"
+        ),
+        artifact=f"{deps.dev_dir}/frontend.log",
+    )
+
+
+def _tear_down_failed_launch(
+    launched: LaunchedArbiter,
+    deps: DevDeps,
+    *,
+    message: str,
+    artifact: str,
+    diagnostic: str | None = None,
+) -> _UpAbortError:
     stop = teardown(launched.state, deps, lock_held=True)
-    log_diagnostic(deps, f"frontend watcher {reason} ({evidence})")
-    raise _UpAbortError(
+    if diagnostic is not None:
+        log_diagnostic(deps, diagnostic)
+    return _UpAbortError(
         UpResult(
             "failed",
-            message=(
-                f"the frontend watcher {reason} ({evidence}); see "
-                f"{deps.dev_dir}/frontend.log"
-            ),
-            artifact=f"{deps.dev_dir}/frontend.log",
+            message=message,
+            artifact=artifact,
             left_running=stop.left_running,
         )
     )
