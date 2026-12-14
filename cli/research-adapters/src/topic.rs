@@ -201,10 +201,11 @@ fn misnamed_reports<F: DirReader + DirectoryProbe>(
     set_root: &Path,
     fs: &F,
 ) -> Result<Vec<MisnamedExtension>, kernel::Error> {
-    let files = files_in(&set_root.join(REPORTS), fs)?;
-    Ok(files
+    let entries = DirectoryEntries::of(&set_root.join(REPORTS), fs)?;
+    Ok(entries
+        .files
         .iter()
-        .filter_map(|name| MisnamedExtension::of(REPORTS, name, &files))
+        .filter_map(|name| MisnamedExtension::of(REPORTS, name, &entries.names))
         .collect())
 }
 
@@ -1728,6 +1729,25 @@ mod tests {
             [(
                 "findings/07-a-web.MD",
                 &ExtensionRemedy::RemoveOrMergeInto("07-a-web.md".to_owned())
+            )]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_misnamed_report_whose_lower_case_name_is_a_directory_is_to_be_removed_or_merged(
+    ) -> Result<(), TestError> {
+        let fs = set_with(StubFs::default())
+            .with_file("/set/reports/cost.MD", "")
+            .with_dir("/set/reports/cost.md");
+
+        let inputs = inputs_of(&fs)?;
+
+        assert_eq!(
+            misnamed(&inputs),
+            [(
+                "reports/cost.MD",
+                &ExtensionRemedy::RemoveOrMergeInto("cost.md".to_owned())
             )]
         );
         Ok(())
