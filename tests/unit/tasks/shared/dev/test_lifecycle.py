@@ -2,6 +2,7 @@ import json
 import signal
 from dataclasses import replace as dataclasses_replace
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -234,21 +235,34 @@ def _healthy_state(deps, *, arbiter_pid=9000, arbiter_ct=5000.0):
     )
 
 
-def _launchable_deps(tmp_path):
+class LaunchableStack(NamedTuple):
+    deps: DevDeps
+    world: FakeWorld
+    procs: FakeProcs
+
+
+def _launchable_stack(tmp_path, *, world=None, launcher=None):
     procs = FakeProcs()
-    world = FakeWorld(
+    fake_world = FakeWorld(
         procs,
         statuses={"server": "active", "frontend": "stopped"},
         pids={"server": [9001], "frontend": [9002]},
+        **(world or {}),
     )
-    deps = _orch_deps(tmp_path, procs=procs, world=world)
-    launcher = FakeLauncher(
+    deps = _orch_deps(tmp_path, procs=procs, world=fake_world)
+    fake_launcher = FakeLauncher(
         procs,
         pidfile=deps.pidfile,
         server_info_path=deps.server_info_path,
         state_path=deps.state_path,
+        **(launcher or {}),
     )
-    return dataclasses_replace(deps, launcher=launcher)
+    deps = dataclasses_replace(deps, launcher=fake_launcher)
+    return LaunchableStack(deps, fake_world, procs)
+
+
+def _launchable_deps(tmp_path, **overrides):
+    return _launchable_stack(tmp_path, **overrides).deps
 
 
 def _stack_env(dev_dir):
@@ -292,20 +306,7 @@ class TestBringUp:
     def test_groups_a_stale_teardown_left_running_are_reported(
         self, tmp_path, mocker
     ):
-        procs = FakeProcs()
-        world = FakeWorld(
-            procs,
-            statuses={"server": "active", "frontend": "stopped"},
-            pids={"server": [9001], "frontend": [9002]},
-        )
-        deps = _orch_deps(tmp_path, procs=procs, world=world)
-        launcher = FakeLauncher(
-            procs,
-            pidfile=deps.pidfile,
-            server_info_path=deps.server_info_path,
-            state_path=deps.state_path,
-        )
-        deps = dataclasses_replace(deps, launcher=launcher)
+        deps = _launchable_deps(tmp_path)
         left = (OrphanedGroup(9002, (), (9004,), ()),)
         mocker.patch(
             "tasks.shared.dev.lifecycle.reuse_or_teardown",
@@ -331,22 +332,7 @@ class TestBringUp:
     def test_groups_a_failed_launchs_teardown_left_running_are_reported(
         self, tmp_path, mocker, failure
     ):
-        procs = FakeProcs()
-        world = FakeWorld(
-            procs,
-            statuses={"server": "active", "frontend": "stopped"},
-            pids={"server": [9001], "frontend": [9002]},
-            **failure.get("world", {}),
-        )
-        deps = _orch_deps(tmp_path, procs=procs, world=world)
-        launcher = FakeLauncher(
-            procs,
-            pidfile=deps.pidfile,
-            server_info_path=deps.server_info_path,
-            state_path=deps.state_path,
-            **failure.get("launcher", {}),
-        )
-        deps = dataclasses_replace(deps, launcher=launcher)
+        deps = _launchable_deps(tmp_path, **failure)
         left = (OrphanedGroup(9001, (), (9005,), ()),)
         mocker.patch(
             "tasks.shared.dev.lifecycle.teardown",
@@ -361,21 +347,7 @@ class TestBringUp:
     def test_groups_left_running_by_the_stale_teardown_and_the_launch_add_up(
         self, tmp_path, mocker
     ):
-        procs = FakeProcs()
-        world = FakeWorld(
-            procs,
-            statuses={"server": "active", "frontend": "stopped"},
-            pids={"server": [9001], "frontend": [9002]},
-            activate_on_start=False,
-        )
-        deps = _orch_deps(tmp_path, procs=procs, world=world)
-        launcher = FakeLauncher(
-            procs,
-            pidfile=deps.pidfile,
-            server_info_path=deps.server_info_path,
-            state_path=deps.state_path,
-        )
-        deps = dataclasses_replace(deps, launcher=launcher)
+        deps = _launchable_deps(tmp_path, world={"activate_on_start": False})
         stale = OrphanedGroup(8002, (), (8004,), ())
         launch = OrphanedGroup(9001, (), (9005,), ())
         mocker.patch(
@@ -1368,20 +1340,8 @@ class TestDoRestart:
         assert "from the launch in progress" in deps.diagnostic_log.read_text()
 
     def test_a_restart_clears_the_log_and_still_launches(self, tmp_path):
-        procs = FakeProcs()
-        world = FakeWorld(
-            procs,
-            reachable=False,
-            statuses={"server": "active", "frontend": "stopped"},
-            pids={"server": [9001], "frontend": [9002]},
-        )
-        deps = _orch_deps(tmp_path, procs=procs, world=world)
-        launcher = FakeLauncher(
-            procs,
-            pidfile=deps.pidfile,
-            server_info_path=deps.server_info_path,
-            state_path=deps.state_path,
-        )
+        deps, world, _ = _launchable_stack(tmp_path, world={"reachable": False})
+        launcher = deps.launcher
 
         def launch_a_reachable_arbiter(argv, *, env, cwd):
             world.reachable = True
