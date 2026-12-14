@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-14-PP-1011-let-compiles-run-alongside-
 tags: ["build-system", "frontend", "reliability"]
 revision: "240149f5da5a72fded3eaa0d4c6851ec5477aaa9"
 repository: "accelerator"
-last_updated: "2026-12-14T16:30:19+00:00"
+last_updated: "2026-12-14T17:17:01+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -131,9 +131,12 @@ root.
   Assumptions accept these.
 - No exchange lock for the tasks that depend on `build:frontend`
   directly (`build:server:release`, `build:server:cross-compile`,
-  `test:unit:visualiser`). Inside one `mise run` they start only after
-  the exchange. An exchange from a second, concurrent `mise run` can
-  still land while one of them expands `rust-embed`. The work item's
+  `test:unit:visualiser`, and the e2e lanes `test:e2e:visualiser`,
+  `test:e2e:visualiser:docker` and `test:e2e:visualiser:docker:update`).
+  Inside one `mise run` they start only after the exchange. An exchange
+  from a second, concurrent `mise run` can still land while one of them
+  expands `rust-embed`, or, for the e2e lanes, while the dev-frontend
+  server serves `dist/` for the whole suite. The work item's
   Assumptions accept this along with the readers outside `tasks/`.
 - No new `measure:build` cache state for a frontend change. The warm
   measurement in Phase 6 is timed by a scratchpad script.
@@ -145,6 +148,10 @@ root.
   on `build:frontend` directly.
 - No real-Vite automated lane. The watcher and the concurrency checks
   are done by hand, once per platform.
+- No retry in the stub when `dist/` is removed under it, by a failed
+  exchange's cleanup of a `dist/` it created or by a concurrent run's
+  discard of the swapped-out tree. The stub then fails with `ENOENT` and
+  a rerun passes; it never leaves a wrong `dist/`.
 
 ## Implementation Approach
 
@@ -200,8 +207,9 @@ condition:
   phrase.
 - `of_this_platform(load_libc=…)` given a stand-in C library that lacks
   the platform's function returns an exchange that raises the
-  unsupported phrase naming the function. A loader that raises `OSError`
-  does the same.
+  unsupported phrase naming the function. Given a loader that raises
+  `OSError`, the unsupported error says the C library could not be
+  loaded and carries the loader's error.
 - `of_this_platform(load_libc=…)` given a proxy whose platform function
   records each call and calls through to the real one exchanges two
   directories with exactly one call.
@@ -242,7 +250,7 @@ class UnsupportedDirectoryExchangeError(DirectoryExchangeError):
 @dataclass(frozen=True)
 class DirectoryExchange:
     function_name: str
-    call: ExchangeCall | None
+    call: ExchangeCall | Unavailable
 
     @classmethod
     def of_this_platform(
@@ -253,8 +261,8 @@ class DirectoryExchange:
         return cls("renameat2", _renameat2(load_libc))
 
     def __call__(self, first: Path, second: Path) -> None:
-        if self.call is None:
-            raise _unsupported(f"the C library lacks {self.function_name}")
+        if isinstance(self.call, Unavailable):
+            raise _unsupported(self.call.reason)
         if self.call(os.fsencode(first), os.fsencode(second)) == 0:
             return
         code = ctypes.get_errno()
@@ -271,9 +279,11 @@ class DirectoryExchange:
 ```
 
 `_load_this_process_libc()` is `ctypes.CDLL(None, use_errno=True)`.
-`_renamex_np(load_libc)` and `_renameat2(load_libc)` return `None` when
-loading raises `OSError` or `getattr(libc, name)` raises
-`AttributeError`. Otherwise they set `argtypes`/`restype` and return a
+`Unavailable` is a frozen dataclass holding a `reason`.
+`_renamex_np(load_libc)` and `_renameat2(load_libc)` return
+`Unavailable("could not load the C library: <error>")` when loading
+raises `OSError`, and `Unavailable("the C library lacks <function>")`
+when `getattr(libc, name)` raises `AttributeError`. Otherwise they set `argtypes`/`restype` and return a
 closure that passes `_RENAME_SWAP`, or `_AT_FDCWD … _RENAME_EXCHANGE`.
 `_described(code)` gives `NAME (strerror)`, and `_unsupported` prefixes
 `atomic directory exchange is unsupported: `, so all three errors share
@@ -325,9 +335,11 @@ the directory yet.
 #### 2. Implementation
 
 - `tasks/shared/paths.py`: `FRONTEND_DIST_DIR = FRONTEND / "dist"` and
-  `FRONTEND_DIST_SWAP_DIR = FRONTEND / "dist.swap"`. Express
-  `FRONTEND_BUILD_STAMP` as `FRONTEND_DIST_DIR / ".build-complete"`.
-  `FRONTEND_DIST` is kept for the domain value Phase 3 adds.
+  `FRONTEND_DIST_SWAP_DIR`, derived from it as
+  `FRONTEND_DIST_DIR.with_name(f"{FRONTEND_DIST_DIR.name}.swap")`.
+  Express `FRONTEND_BUILD_STAMP` as `FRONTEND_DIST_DIR /
+  ".build-complete"`. The name `FRONTEND_DIST` is left free for the
+  domain value Phase 3 adds.
 - `cli/visualiser/frontend/.gitignore`: add `dist.swap/`.
 - `cli/visualiser/frontend/biome.jsonc`: add `"!**/dist.swap"` next to
   `"!**/dist"`.
@@ -380,11 +392,15 @@ this phase is safe on its own.
   through to the real write. Afterwards `dist/index.html` is the real
   output's, byte for byte, and the placeholder is in the swapped-out
   directory.
-- A failure during the write leaves no `index.html.tmp` behind and
-  re-raises the original error. A stale `index.html.tmp` from an earlier
-  crash does not stop the write.
-- `FRONTEND_DIST.swap` is `paths.FRONTEND_DIST_SWAP_DIR`: the swap
-  directory is derived from `live`, never given separately.
+- `FrontendDist.of_checkout().swap == paths.FRONTEND_DIST_SWAP_DIR`.
+  It reads the checkout's value through the factory, because the
+  autouse fixture below replaces the module's `FRONTEND_DIST`.
+
+**File**: `tests/unit/tasks/shared/test_files.py`: a `TestAtomicWriteAt`
+class beside `TestAtomicWriteText`. A write through a directory handle
+lands the file. A failure during the write leaves no `index.html.tmp`
+behind and re-raises the original error. A stale `index.html.tmp` from an
+earlier crash does not stop the write.
 
 **File**: `tests/unit/tasks/test_build.py`: a `TestFrontendStub` test runs
 `frontend_stub` over a `MagicMock(spec=Context)` and finds a non-empty
@@ -394,8 +410,10 @@ placeholder `dist/index.html` under the fixture's `tmp_path`.
 `frontend_dist_in_tmp`, points `frontend_dist.FRONTEND_DIST` at a
 `FrontendDist` under `tmp_path` with `monkeypatch.setattr`, as
 `shared_fixture_roots` does. No unit test then touches the checkout's
-`dist/` or lock, and every task reaches the value through this one patch
-point. Tests that need the instance take the fixture.
+`dist/` or locks, and every task reaches the value through this one
+patch point. Tests that need the instance take the fixture. Tests about
+the checkout's real paths use `FrontendDist.of_checkout()` and compare
+paths with `==`.
 
 #### 2. Implementation
 
@@ -416,26 +434,30 @@ class FrontendDist:
     def swap(self) -> Path:
         return self.live.with_name(f"{self.live.name}.swap")
 
+    @classmethod
+    def of_checkout(cls) -> FrontendDist:
+        return cls(
+            live=paths.FRONTEND_DIST_DIR,
+            exchange_lock=paths.FRONTEND_DIST_EXCHANGE_LOCK,
+            publish_lock=paths.FRONTEND_DIST_PUBLISH_LOCK,
+        )
+
     def ensure_placeholder(
         self, *, write: WriteAt = atomic_write_at
     ) -> None:
         self.live.mkdir(parents=True, exist_ok=True)
-        live = os.open(self.live, os.O_RDONLY | os.O_DIRECTORY)
+        live_handle = os.open(self.live, os.O_RDONLY | os.O_DIRECTORY)
         try:
-            if not _holds_non_empty_file(live, _INDEX):
-                write(live, _INDEX, PLACEHOLDER)
+            if not _holds_non_empty_file(live_handle, _INDEX):
+                write(live_handle, _INDEX, PLACEHOLDER)
         finally:
-            os.close(live)
+            os.close(live_handle)
 
 
-FRONTEND_DIST = FrontendDist(
-    live=paths.FRONTEND_DIST_DIR,
-    exchange_lock=paths.FRONTEND_DIST_EXCHANGE_LOCK_FILE,
-    publish_lock=paths.FRONTEND_DIST_PUBLISH_LOCK_FILE,
-)
+FRONTEND_DIST = FrontendDist.of_checkout()
 ```
 
-`FRONTEND_DIST_EXCHANGE_LOCK_FILE` and `FRONTEND_DIST_PUBLISH_LOCK_FILE`,
+`FRONTEND_DIST_EXCHANGE_LOCK` and `FRONTEND_DIST_PUBLISH_LOCK`,
 `frontend-dist-exchange.lock` and `frontend-dist-publish.lock` under
 `REPO_ROOT / ".accelerator/tmp/build"`, go into `tasks/shared/paths.py`
 now, so the value is complete, but nothing locks them until Phases 4 and
@@ -489,30 +511,35 @@ this changes no timing.
   non-blocking exclusive attempt. An exclusive holder refuses a
   non-blocking shared attempt. A blocked shared acquirer proceeds once
   the exclusive holder leaves (barrier pattern, `test_locking.py:87-116`).
-  `held_exclusive_flock` calls `on_wait` once when a shared holder makes
-  it wait, and not at all when the lock is free. The lock is released
-  when the body raises. The parent directory is created. Every
-  handshake waits with a timeout and every thread is joined with one,
-  so a regression fails instead of hanging.
+  Each calls `on_wait` once when another holder makes it wait, and not
+  at all when the lock is free. The lock is released when the body
+  raises. The parent directory is created. Given a `flock` seam that
+  raises `OSError` with `ENOLCK`, `ENOTSUP` or `EOPNOTSUPP`
+  (parametrised over all three), each raises `UnsupportedFlockError`
+  naming the lock file and the errno; given `EACCES`, the `OSError`
+  propagates as it is. Every handshake waits with a timeout and every
+  thread is joined with one, so a regression fails instead of hanging.
 - `tests/unit/tasks/shared/test_frontend_dist.py`:
   - `held_for_compiling()` holds the lock shared for its body and
     releases it afterwards.
-  - Given a `take_lock` seam that raises `OSError` with `ENOLCK` or
-    `ENOTSUP`, it prints a warning naming the lock file and the errno,
-    and runs the body unlocked.
+  - Given a `take_shared_lock` seam that raises
+    `UnsupportedFlockError`, it prints a warning naming the lock file
+    and the errno, and runs the body unlocked.
   - Given one that raises `OSError` with `EACCES`, the error propagates
     and the body does not run.
   - An `OSError` raised by the body propagates unchanged.
-  - Both lock files lie outside `live` and `swap`, and the
-    `.accelerator/tmp/.gitignore` patterns, matched with
-    `pathspec.GitIgnoreSpec`, ignore them.
-- `tests/unit/tasks/test_stub_gated_tasks_hold_the_dist_lock.py` (new):
+  - Both of `FrontendDist.of_checkout()`'s lock files lie outside `live`
+    and `swap`, and the `.accelerator/tmp/.gitignore` patterns, matched
+    with `pathspec.GitIgnoreSpec`, ignore them.
+- `tests/unit/tasks/test_stub_gated_tasks_hold_the_exchange_lock.py`
+  (new):
   a table maps each stub-gated mise task to its invoke name and
   callable, with `lint:server:check` → (`lint.server.check`,
   `tasks.lint.server.check`), `pup:check` → (`pup.check`,
   `tasks.pup.check`), `test:integration:tracker-contract` →
   (`test.integration.tracker-contract`,
-  `tasks.test.integration.tracker_contract`), and so on.
+  `tasks.test.integration.tracker_contract`), and so on. Its tests are
+named for behaviour, in the repo's sentence style.
   - One test asserts the table's keys equal the set of `mise.toml` tasks
     whose `depends` name `build:frontend:stub`, and that each task's
     `run` starts with `invoke <name>`, as `test_mise.py`'s
@@ -533,37 +560,53 @@ this changes no timing.
 **File**: `tasks/shared/locking.py`
 
 ```python
+class UnsupportedFlockError(OSError):
+    pass
+
+
+class TakeLock(Protocol):
+    def __call__(
+        self, path: Path, *, on_wait: Callable[[], None] = ...
+    ) -> AbstractContextManager[None]: ...
+
+
 @contextlib.contextmanager
-def held_shared_flock(path: Path) -> Iterator[None]:
-    with _held_flock(path, fcntl.LOCK_SH):
+def held_shared_flock(
+    path: Path, *, on_wait: Callable[[], None] = _nothing
+) -> Iterator[None]:
+    with _held_flock(path, _Mode.SHARED, on_wait=on_wait):
         yield
 
 
 @contextlib.contextmanager
 def held_exclusive_flock(
-    path: Path, *, on_wait: Callable[[], None] = lambda: None
+    path: Path, *, on_wait: Callable[[], None] = _nothing
 ) -> Iterator[None]:
-    with _held_flock(path, fcntl.LOCK_EX, on_wait=on_wait):
+    with _held_flock(path, _Mode.EXCLUSIVE, on_wait=on_wait):
         yield
 ```
 
-`_held_flock` creates the parent directory, opens the file with
-`O_CREAT | O_RDWR` and mode `0o600`, and tries the mode with `LOCK_NB`.
-On `BlockingIOError` it calls `on_wait` and then blocks. It closes the
-descriptor on the way out. It has no `mkdir` fallback, since a `mkdir`
-lock cannot be shared, and raises `OSError` where `flock` is
-unsupported. Rewrite the module docstring so it describes both the
+`_held_flock` imports `fcntl` lazily, as the module does today, so the
+task tree still loads where it is missing. It creates the parent
+directory, opens the file with `O_CREAT | O_RDWR` and mode `0o600`, and
+tries the mode with `LOCK_NB`. On `BlockingIOError` it calls `on_wait`
+and then blocks. It closes the descriptor on the way out. It has no
+`mkdir` fallback, since a `mkdir` lock cannot be shared. A missing
+`fcntl`, or a `flock` failing with `ENOLCK`, `ENOTSUP` or `EOPNOTSUPP`,
+raises `UnsupportedFlockError`, whose message names `flock` on a local
+filesystem as the prerequisite and the lock file. That set lives here
+only. Rewrite the module docstring so it describes both the
 non-blocking `workspace_lock` with its fallback and the blocking
 shared/exclusive holds.
 
 **File**: `tasks/shared/frontend_dist.py`: add
-`held_for_compiling(*, take_lock=held_shared_flock)`. It enters
-`take_lock(self.exchange_lock)` through an `ExitStack`. If entering raises
-`OSError` with `ENOLCK`, `ENOTSUP` or `EOPNOTSUPP`, it prints a warning
-naming the lock file and the errno, then runs the body unlocked: a
-filesystem without `flock` cannot exchange either, so no exchange can
-land there. Any other `OSError` propagates. The `OSError` is caught
-around the entry only, never around the body.
+`held_for_compiling(*, take_shared_lock: TakeLock = held_shared_flock)`.
+It enters `take_shared_lock(self.exchange_lock)` through an `ExitStack`.
+If entering raises `UnsupportedFlockError`, it prints the error as a
+warning, then runs the body unlocked: a filesystem without `flock`
+cannot publish either, since the writer fails with the same error, so
+no exchange can land there. Any other `OSError` propagates. The error is
+caught around the entry only, never around the body.
 
 **Files**: `tasks/lint/server.py` (`check`, `fix`), `tasks/lint/cli.py`
 (`check`, `fix`), `tasks/pup.py` (`check`), and `tasks/test/integration.py`
@@ -608,8 +651,8 @@ a second `build:frontend` waits for the first.
 #### 1. A fake build step shared by the tests
 
 **File**: `tests/support/fake_frontend_build.py` (new). A `FakeViteBuild`
-over a sources directory. Its `__call__(out)` empties `out`, like Vite's
-`emptyOutDir`, waits 20 ms so every file it writes is dated past one
+over a sources directory. Its `__call__(out)` hashes the sources once,
+empties `out`, like Vite's `emptyOutDir`, waits 20 ms so every file it writes is dated past one
 coarse filesystem tick after the stamp's start, and writes:
 
 - `index.html` naming `assets/index-<hash>.js` and
@@ -632,8 +675,10 @@ out a fake frontend under `tmp_path / "frontend"` with `src/`. It puts the
 two lock files under `tmp_path / "locks"` so the frontend directory's
 entries stay clean, and creates a `FrontendDist`. Every handshake between the test, a
 paused build and a thread waits with one shared timeout, and every thread
-is joined with it and checked not alive. Each test below cites the
-Requirement whose criterion it meets.
+is joined with it and checked not alive. The R-tags below trace each
+test to the Requirement whose criterion it meets, in this plan only:
+test names describe behaviour in the repo's sentence style and cite no
+requirement.
 
 - **Exchange called once (R1)**: pass
   `exchange=DirectoryExchange.of_this_platform(load_libc=…)` with a
@@ -685,10 +730,11 @@ Requirement whose criterion it meets.
   marker and raises `FileExistsError`, `dist/` and its marker remain and
   `dist.swap/` is gone.
 - **Other failures after the build step (R4)**: a `create_live` that
-  raises `PermissionError`, and a `take_lock` that raises `OSError`,
-  each fail the run. `dist.swap/` is gone and `dist/` is unchanged. A
-  `take_lock` raising `ENOLCK` fails with an error naming `flock` and
-  the lock file.
+  raises `PermissionError`, and a `take_exclusive_lock` that raises
+  `OSError` for the exchange lock only, each fail the run. `dist.swap/`
+  is gone and `dist/` is unchanged. A `take_exclusive_lock` raising
+  `UnsupportedFlockError` for either lock fails the run with that
+  error.
 - **Failed build step (R9)**: the build's hook writes part of an output
   and raises `FakeBuildFailed`. The exchange is never called,
   `dist.swap/` is gone, `dist/` is unchanged with the same stamp mtime,
@@ -704,8 +750,8 @@ Requirement whose criterion it meets.
   `held_shared_flock(exchange_lock)` and runs `publish` in a thread. The build's
   hook sets a `built` event. After `built`, plus a bounded 200 ms wait,
   the spy exchange has not been called and `dist/` is unchanged. The
-  run has printed one line naming the lock file. Release, join, and the
-  exchange has been called once.
+  run has printed one line naming the exchange lock file. Release,
+  join, and the exchange has been called once.
 - **Lock, no announcement when free (R11)**: a run with nothing holding
   the lock prints no waiting line.
 - **Lock, compiles never wait for the build (R11)**: with the build
@@ -714,21 +760,34 @@ Requirement whose criterion it meets.
   `create_live` that calls through to `os.mkdir` and a spy exchange
   that calls through each try a non-blocking shared `flock`, and each
   is refused. After the run, it is granted.
-- **Publishes never overlap (R12)**: a first `publish` runs in a thread
-  with its build paused in its hook. A second `publish`, over a changed
-  `src/`, starts in another thread with a build step that records when
-  it is called. After a bounded 200 ms wait, the second build step has
-  not been called and `dist.swap/` holds only the first run's partial
-  output. Resume the first, join both. The second build step was called
-  only after the first `publish` returned. `dist/` equals the second
-  sources' `expected_output` apart from `.build-complete`, and
-  `dist.swap/` holds the first run's output.
+- **Publishes never overlap (R12)**: a first `publish` over sources A
+  runs in a thread with its build paused in its hook. A second
+  `publish` over sources B, a separate directory, starts in another
+  thread with a build step that records what `dist/` holds when it is
+  called. After a bounded 200 ms wait, the second build step has not
+  been called and `dist.swap/` holds only the first run's partial
+  output. The second run has printed one line naming the publish lock
+  file. Resume the first, join both. When the second build step was
+  called, `dist/` already held A's `expected_output` apart from
+  `.build-complete`. Afterwards `dist/` holds B's and `dist.swap/` A's.
+- **The publish lock spans the exchange (R12)**: as above, but the first
+  run's build finishes and its spy exchange, which calls through, blocks
+  on an event. After a bounded 200 ms wait the second build step has not
+  been called. Release, join both, and the second build step saw A's
+  output in `dist/`. Repeated with a first exchange that blocks and then
+  fails: the second build step saw `dist/` as it was before either run.
 - **The publish lock never holds up compiles (R12)**: with the build
   paused in its hook, which runs inside the publish lock, a non-blocking
   shared `flock` on the exchange lock is granted.
 - **The publish lock is released on failure (R12)**: after a failed
   build step and after a failed exchange, a non-blocking exclusive
   `flock` on the publish lock is granted.
+
+**File**: `tests/unit/tasks/test_frontend_dist.py`: `_NEEDS_REAL_BUILD`
+gains `test:e2e:visualiser:docker` and
+`test:e2e:visualiser:docker:update`, so every task that reads the real
+output is pinned to depend on `build:frontend`, whatever Phase 6
+decides.
 
 **File**: `tests/unit/tasks/test_build.py`, `TestFrontendBuild`, using the
 autouse fixture's `FrontendDist`:
@@ -766,17 +825,19 @@ source mid-build. Tests:
         *,
         exchange: Exchange | None = None,
         create_live: Callable[[Path], None] = os.mkdir,
-        take_lock: TakeExclusiveLock = held_exclusive_flock,
+        take_exclusive_lock: TakeLock = held_exclusive_flock,
     ) -> None:
         exchange = exchange or DirectoryExchange.of_this_platform()
-        with _exclusively(held_exclusive_flock, self.publish_lock):
+        with take_exclusive_lock(
+            self.publish_lock, on_wait=self._announce_publish_wait
+        ):
             self._discard_staged_output()
             try:
                 stamped_build(
                     self.swap / STAMP_NAME, lambda: build_into(self.swap)
                 )
-                with _exclusively(
-                    take_lock, self.exchange_lock, on_wait=self._announce_wait
+                with take_exclusive_lock(
+                    self.exchange_lock, on_wait=self._announce_exchange_wait
                 ):
                     self._exchange_into_live(exchange, create_live)
             except BaseException:
@@ -803,13 +864,13 @@ source mid-build. Tests:
   ignore_errors=True)`. A failed exchange discards inside the lock, as
   Requirement 11 asks; the outer discard catches failures before or
   around the lock and is a no-op otherwise.
-- `_exclusively(take_lock, lock, *, on_wait=…)` enters
-  `take_lock(lock, on_wait=on_wait)`. An `OSError` with `ENOLCK`,
-  `ENOTSUP` or `EOPNOTSUPP` from entering is re-raised naming `flock` on
-  a local filesystem as the prerequisite and the lock file.
-  `_announce_wait` prints one line saying the exchange is waiting for
-  stub-gated tasks to release the exchange lock file. The publish lock
-  waits silently: only a second `build:frontend` can hold it.
+- `_announce_exchange_wait` prints one line saying the exchange is
+  waiting for stub-gated tasks to release the exchange lock file.
+  `_announce_publish_wait` prints one line saying another
+  `build:frontend` in this checkout is publishing and naming the
+  publish lock file.
+- An `UnsupportedFlockError` from either lock propagates as it is: its
+  message already names the prerequisite and the lock file.
 - The publish lock is always taken before the exchange lock and never
   while holding it, and no reader takes it, so no wait cycle can form.
 - `_ensure_live_exists(create_live)` returns `False` on
@@ -817,7 +878,6 @@ source mid-build. Tests:
 - `_remove_if_empty` calls `os.rmdir` and suppresses `OSError` with
   `ENOTEMPTY`, `EEXIST` or `ENOENT`, so a placeholder the stub wrote in
   the meantime survives without a check-then-act race.
-- `type TakeExclusiveLock` matches `held_exclusive_flock`'s signature.
 
 **File**: `tasks/build.py`:
 
@@ -847,21 +907,26 @@ into `dist.swap/` and swaps it into `dist/`.
   publish.
 - A short subsection, "The frontend build's exchange", under
   "Conventions": `dist.swap/`, the exchange, the lock and who holds it,
-  the waiting line, the readers the lock does not reach (outside
-  `tasks/`, and the tasks that depend on `build:frontend` across
-  concurrent runs), the publish lock that makes a second
-  `build:frontend` in the same checkout wait for the first, and the
-  exchange delay trade-off.
-- "System prerequisites": `renameat2` with `RENAME_EXCHANGE` (Linux
-  3.15+, glibc 2.28+ or musl 1.2.6+), or `renamex_np` with `RENAME_SWAP`
-  (macOS 10.12+), on a local filesystem that supports the exchange and
-  `flock`: APFS, ext4, xfs, btrfs and tmpfs. Name the environments
-  ruled out: network mounts (NFS, SMB), Docker Desktop bind mounts
-  (virtiofs, gRPC-FUSE), eCryptfs, a `dist/` inherited from a lower
+  the two waiting lines, the readers the lock does not reach (outside
+  `tasks/`, and, across concurrent runs, the tasks that depend on
+  `build:frontend`, including the e2e lanes, which read `dist/` for the
+  whole suite), the publish lock that makes a second `build:frontend`
+  in the same checkout wait for the first, and the exchange delay
+  trade-off.
+- "System prerequisites": `renameat2` with `RENAME_EXCHANGE` (glibc
+  2.28+ or musl 1.2.6+), or `renamex_np` with `RENAME_SWAP` (macOS
+  10.12+), on a local filesystem that supports the exchange and
+  `flock`: APFS, and on Linux ext4 (kernel 3.15+) or a recent xfs,
+  btrfs or tmpfs, each of which gained the exchange in a later kernel.
+  Name the environments ruled out: network mounts (NFS, SMB), Docker
+  Desktop bind mounts (virtiofs, gRPC-FUSE), WSL2 checkouts under
+  `/mnt/<drive>` (drvfs), eCryptfs, a `dist/` inherited from a lower
   overlayfs layer (it fails with `EXDEV`), and distributions whose C
-  library is older (Ubuntu 18.04, Amazon Linux 2, RHEL 7). Check the
-  musl floor against musl's release notes before writing it, and
-  correct the work item if it differs.
+  library is older (Ubuntu 18.04, Amazon Linux 2, RHEL 7). Write the
+  musl floor only once it is confirmed against musl's release notes
+  and, through `ctypes.CDLL(None)` in the mise-provisioned Python, on a
+  musl host; otherwise say musl is unverified, and correct the work item
+  to match.
 
 ### Success Criteria:
 
@@ -896,19 +961,29 @@ locks and the stub still protect readers outside the run.
 
 #### 1. Baseline measurements, on the tree Phases 1 to 5 left
 
-Both on the same macOS host, idle, with the same host settings label.
-Record the outcome under the work item's Verification Results.
+Both on the same macOS host, idle, with the same host settings label,
+following the retake rules in `tasks/README.md`'s "Build timing". Record
+the outcome under the work item's Verification Results.
 
 - **Cold**: `mise run measure:build --cache-state cold --runs 3 --keep
   --host-settings <label>`. The cold state deletes `dist/` and
   `dist.swap/`, so every timed run builds the frontend while the
-  stub-gated compiles start.
+  stub-gated compiles start. Compare it with the latest kept cold record
+  of the same host settings in `meta/measurements/` through
+  `measure:compare-builds`, record the wall-clock line, and look into
+  any change beyond noise before going on: that is the cost of Phases 1
+  to 5, which land whatever the gate decides.
 - **Warm, with a frontend change**: `measure:build` has no cache state
   that changes the frontend: `warm-no-op` skips `build:frontend` and
   `incremental` touches a Rust file. A throwaway script in the
   scratchpad, not committed, runs one priming bare `mise run`, then
   three times touches a file under `cli/visualiser/frontend/src/` and
-  times a bare `mise run`, keeping each wall clock and each run's log.
+  times a bare `mise run`. For each run it keeps the wall clock, the
+  exit status, the one-minute load average before the run, and the log.
+- From each cold run's timeline and each warm log, note when
+  `build:frontend:stub` started against when `build:frontend` ended,
+  so the report can say whether the `wait_for` was ever what held the
+  stub back.
 
 #### 2. Tests first
 
@@ -918,12 +993,10 @@ Record the outcome under the work item's Verification Results.
 - `test_the_dist_stub_does_not_wait_for_the_frontend_build`, which
   asserts `build:frontend:stub` has no `wait_for` on `build:frontend`;
 - `test_the_frontend_type_check_waits_for_the_frontend_build`, which
-  keeps the `tsc -b` reason;
-- a parametrised test that each of `build:server:release`,
-  `build:server:cross-compile`, `test:unit:visualiser`,
-  `test:e2e:visualiser`, `test:e2e:visualiser:docker` and
-  `test:e2e:visualiser:docker:update` has `build:frontend` in its
-  `depends`.
+  keeps the `tsc -b` reason.
+
+The tasks that read the real output are already pinned by Phase 5's
+`_NEEDS_REAL_BUILD`.
 
 #### 3. The candidate
 
@@ -933,19 +1006,33 @@ out by the next real build rather than overwritten.
 
 #### 4. Candidate measurements and the gate
 
-Repeat both measurements of step 1 on the candidate tree, under the same
-conditions. The gate passes only if both of these hold:
+Repeat both measurements of step 1 on the candidate tree, straight after
+the baseline and under the same conditions.
 
-- `mise run measure:compare-builds <cold baseline> <cold candidate>`
-  says `conditions match`, and the candidate's wall-clock median is
-  lower than the baseline's and not within noise;
+The measurements are valid only if every timed run in all four sets
+exited 0, every kept cold record has `contains_failure: false`, and
+`mise run measure:compare-builds <cold baseline> <cold candidate>` says
+`conditions match`. Retake a set whose run failed for a reason unrelated
+to the change, or whose conditions differ. A candidate run that fails on
+the `dist/index.html` assert or on "File should be readable" fails the
+gate outright. Before trusting the wall clocks, compare the two cold
+records' idle load and process CPU, and the warm runs' load averages,
+and note them.
+
+With valid measurements, the gate passes only if both of these hold:
+
+- the cold candidate's wall-clock median is lower than the baseline's
+  and not within noise, by `measure:compare-builds`;
 - the warm candidate's median wall clock is below the warm baseline's
   fastest run, the same noise rule `measure:compare-builds` applies.
 
 If the gate passes, steps 2 and 3 land with the kept cold records. If it
 fails, revert steps 2 and 3, keep the cold records and the warm figures
-in the work item, and stop: report the records and the comparison back
-rather than landing the drop.
+in the work item, and stop: report back the records, the comparison,
+whether the `wait_for` ever held the stub back, and for each candidate
+run whether `build:frontend` printed its exchange waiting line and how
+long the exchange waited (from the run logs, the gap between Vite's last
+line and the end of `build:frontend`), rather than landing the drop.
 
 #### 5. Hand verification (results go under the work item's Verification Results)
 
@@ -974,8 +1061,9 @@ rather than landing the drop.
 
 #### Automated Verification:
 
-- [ ] The baseline and candidate cold records exist, and
-      `measure:compare-builds` over them says `conditions match`
+- [ ] The baseline and candidate cold records exist, every run in them
+      succeeded, and `measure:compare-builds` over them says
+      `conditions match`
 - [ ] If the gate passed: `mise run test:unit:tasks --filter test_mise`
       passes and `mise run` (the bare default task) exits 0 with the
       `wait_for` gone
@@ -985,8 +1073,10 @@ rather than landing the drop.
 #### Manual Verification:
 
 - [ ] The gate's outcome is recorded in the work item: both cold run
-      ids, the comparison's wall-clock line, the six warm wall clocks
-      and their medians, and whether the `wait_for` was dropped
+      ids, the comparison against the earlier kept cold record, the
+      baseline-to-candidate wall-clock line, the six warm wall clocks
+      with their exit statuses, load averages and medians, whether the
+      `wait_for` ever held the stub back, and whether it was dropped
 - [ ] If the gate failed, the implementer has stopped and reported back
 - [ ] The watcher checks on both platforms and the README check are
       recorded in the work item, and so are the concurrency checks if

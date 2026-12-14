@@ -15,7 +15,7 @@ blocked_by: ["work-item:PP-959"]
 relates_to: ["work-item:PP-958", "work-item:PP-960", "work-item:PP-962"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "frontend", "reliability"]
-last_updated: "2026-12-14T16:30:19+00:00"
+last_updated: "2026-12-14T17:17:01+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -241,12 +241,15 @@ change under `src/` changes the asset names.
       with `measure:build --cache-state cold --runs 3 --keep`, and warm,
       as the median of three bare `mise run`s each after a change under
       `src/`, both with and without `build:frontend` in
-      `build:frontend:stub`'s `wait_for`, then the `wait_for` is dropped
-      only if `measure:compare-builds` finds the cold records' conditions
-      matching and the wall clock faster beyond noise, and the warm
-      median without the `wait_for` is below the fastest warm run with
-      it. Otherwise the `wait_for` stays and the implementer reports the
-      results back. The records, the figures and the outcome go under
+      `build:frontend:stub`'s `wait_for`, then the measurements count
+      only if every timed run succeeded and `measure:compare-builds`
+      finds the cold records' conditions matching; a run without the
+      `wait_for` that fails on the `dist/index.html` assert or on "File
+      should be readable" keeps the `wait_for`. The `wait_for` is
+      dropped only if the cold wall clock is faster beyond noise, and
+      the warm median without the `wait_for` is below the fastest warm
+      run with it. Otherwise the `wait_for` stays and the implementer
+      reports the results back. The records, the figures and the outcome go under
       Verification Results (Requirement 3).
 - [ ] Verified by hand once: the "System prerequisites" section of
       `tasks/README.md` names the exchange requirement (`renameat2` with
@@ -280,12 +283,13 @@ change under `src/` changes the asset names.
       named by the first run's sources remains, and apart from
       `.build-complete` it holds exactly what the fake build step writes
       into an empty directory from the same sources (Requirement 2).
-- [ ] Given this item's change, when `tests/unit/tasks/test_mise.py` runs,
-      then it asserts that `types:frontend:check` keeps its own
-      `wait_for`, that each task listed in Technical Notes as reading the
-      real output still has `build:frontend` in its `depends`, and, if
-      the measurement passed, that `build:frontend:stub` has no
-      `wait_for` on `build:frontend` (Requirement 3).
+- [ ] Given this item's change, when `tests/unit/tasks/test_mise.py` and
+      `tests/unit/tasks/test_frontend_dist.py` run, then they assert that
+      `types:frontend:check` keeps its own `wait_for`, that each task
+      listed in Technical Notes as reading the real output still has
+      `build:frontend` in its `depends`, and, if the measurement passed,
+      that `build:frontend:stub` has no `wait_for` on `build:frontend`
+      (Requirement 3).
 - [ ] Given a completed run, a change under `src/`, and a test that
       substitutes the exchange call so it reports, in turn, `EINVAL`, `ENOTSUP`, `ENOSYS`, a
       missing symbol and `EACCES`, when `build:frontend` runs, then each
@@ -493,11 +497,13 @@ filesystem, outcome.
   outside `mise` can embed a mix of the two trees. The lock cannot reach
   them. Both windows last the few milliseconds of `rust-embed`'s reads,
   against today's gap of most of the Vite build, and a rerun clears
-  them. The same holds for the tasks that depend on `build:frontend`
-  directly (`build:server:release`, `build:server:cross-compile`,
-  `test:unit:visualiser`) when an exchange from a second, concurrent
-  `mise run` lands while they compile; inside one `mise run` they start
-  only after the exchange. This is knowingly accepted.
+  them. The lock does not reach the tasks that depend on `build:frontend`
+  directly either (`build:server:release`, `build:server:cross-compile`,
+  `test:unit:visualiser` and the `test:e2e:visualiser` tasks) when an
+  exchange from a second, concurrent `mise run` lands while they compile
+  or, for the e2e lanes, at any point while their server serves `dist/`
+  for the suite; inside one `mise run` they start only after the
+  exchange. This is knowingly accepted.
 - Holding the shared lock for a stub-gated task's whole command, rather
   than only while `rust-embed` expands, delays the exchange, and the
   tasks that depend on `build:frontend`, until the stub-gated tasks
