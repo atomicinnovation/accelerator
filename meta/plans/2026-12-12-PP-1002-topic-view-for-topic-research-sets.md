@@ -5359,3 +5359,28 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/visualiser/server/src/api/set_page_wire.rs::tests::the_spec_example_serialises_as_written`
   - `cli/visualiser/server/src/api/set_page_wire.rs::tests::a_section_of_entries_writes_its_groups_as_null_and_a_note_entry`
+
+### D92: The frontend types every enumerated value as an open union, and the contract pins every element's keys from served documents
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - closed unions of the values served today, which would let a renderer
+    skip the tolerance rules
+  - typing only the elements the topic page emits
+- **Why**: the vocabulary only widens, and the spec gives each new value
+  a fallback, so the type makes a renderer handle a value it does not
+  know. The fixture serves a rich and an untrusted topic page, and a
+  document from a test presenter holding every element, span kind, tone,
+  pip, style, reveal and notice tone, so each element's keys are pinned
+  from what the server serves. The text type is `PageText`, and the
+  section, group and entry types carry a `Page` prefix, so none shadows
+  the DOM's `Text` or reads as a generic component.
+- **Cost**: the fixture grows by three documents, regenerated whenever
+  the topic page's output changes.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/api/types.ts` — `export type Span = PlainSpan | CodeSpan | LinkSpan | Record<string, unknown>;`
+  - `cli/visualiser/server/tests/frontend_contract.rs` — `struct Showcase;`
+- **Pinned by**:
+  - `cli/visualiser/frontend/src/api/testing/server-contract.test.ts::serves marks`
+  - `cli/visualiser/server/tests/frontend_contract.rs::the_frontend_contract_fixture_matches_what_the_server_serves`
