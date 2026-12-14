@@ -15,7 +15,7 @@ blocked_by: ["work-item:PP-959"]
 relates_to: ["work-item:PP-958", "work-item:PP-960", "work-item:PP-962"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "frontend", "reliability"]
-last_updated: "2026-12-14T16:15:25+00:00"
+last_updated: "2026-12-14T16:30:19+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -429,19 +429,27 @@ filesystem, outcome.
   readers outside the run, but saves no wall-clock time.
 - The environments the project supports for frontend builds all support
   the exchange: the CI runners named in Dependencies and developers'
-  macOS (APFS) and Linux (ext4, btrfs, xfs, with glibc 2.28+ or musl
-  1.2.6+) machines.
+  macOS (APFS) and Linux (kernel 3.15+; ext4, btrfs, xfs or tmpfs; glibc
+  2.28+ or musl 1.2.6+) machines.
   Frontend builds on a filesystem that cannot exchange, such as a
-  network mount or a Docker Desktop bind mount, or with a C library
-  older than glibc 2.28 or musl 1.2.6, are knowingly no longer
-  supported.
+  network mount, a Docker Desktop bind mount, eCryptfs or a `dist/`
+  inherited from a lower overlayfs layer, or with a C library older
+  than glibc 2.28 or musl 1.2.6, are knowingly no longer supported.
 - A direct `cargo` call, or rust-analyzer, that compiles the visualiser
   crate while a `build:frontend` exchange lands can fail once with
   `rust-embed`'s "File should be readable" panic, and a release build
   outside `mise` can embed a mix of the two trees. The lock cannot reach
   them. Both windows last the few milliseconds of `rust-embed`'s reads,
   against today's gap of most of the Vite build, and a rerun clears
-  them. This is knowingly accepted.
+  them. The same holds for the tasks that depend on `build:frontend`
+  directly (`build:server:release`, `build:server:cross-compile`,
+  `test:unit:visualiser`) when an exchange from a second, concurrent
+  `mise run` lands while they compile; inside one `mise run` they start
+  only after the exchange. This is knowingly accepted.
+- One `build:frontend` runs at a time in a checkout. Two concurrent runs
+  would delete and build into the one swap directory, as two Vite
+  builds into `dist/` tear it today, and could leave a torn `dist/`
+  with a fresh stamp. This item does not add protection against that.
 - Holding the shared lock for a stub-gated task's whole command, rather
   than only while `rust-embed` expands, delays the exchange, and the
   tasks that depend on `build:frontend`, until the stub-gated tasks
