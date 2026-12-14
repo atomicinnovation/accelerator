@@ -6,6 +6,7 @@ INI generation, the ``Supervisor`` control adapter, and the self-detaching
 
 import contextlib
 import dataclasses
+import hashlib
 import subprocess
 from pathlib import Path
 from typing import Any, NamedTuple, Protocol
@@ -33,7 +34,10 @@ class StackMarker(NamedTuple):
 
 
 def dev_stack_marker(dev_dir: str | Path) -> StackMarker:
-    return StackMarker("ACCELERATOR_DEV_STACK", str(dev_dir))
+    # circus substitutes $VARIABLES in, and trims, every environment value it
+    # loads, so a raw path could reach the watchers altered.
+    digest = hashlib.sha256(str(dev_dir).encode()).hexdigest()
+    return StackMarker("ACCELERATOR_DEV_STACK", digest)
 
 
 def render_circus_ini(spec: ArbiterSpec) -> str:
