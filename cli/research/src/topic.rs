@@ -10,6 +10,7 @@ pub mod claims;
 pub mod consultation;
 pub mod counts;
 pub mod evidence;
+pub mod finding_order;
 pub mod focus_area;
 pub mod frontmatter_key;
 pub mod layout;

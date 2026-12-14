@@ -4193,3 +4193,22 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/research/src/topic/brief.rs::tests::a_brief_naming_no_profiles_lists_only_the_default_profile`
   - `cli/research/src/topic/brief.rs::tests::an_empty_profile_list_lists_no_profile`
+
+### D41: Findings read by round, then path, with an unreadable round last
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - by path alone, which follows the allocated index rather than the
+    round a finding was researched in
+  - an unreadable round read as round 0, first
+- **Why**: a focus area asked across rounds shows its findings in the
+  order the rounds researched them, and path breaks a tie the same way
+  every time. A finding whose round cannot be read has no place among the
+  rounds, so it follows them rather than claiming the first.
+- **Cost**: a finding whose `round` was lost moves to the end of its
+  focus area.
+- **Enforced at**: `cli/research/src/topic/finding_order.rs` — `enum RoundRank {`
+- **Pinned by**:
+  - `cli/research/src/topic/finding_order.rs::tests::findings_read_by_round_then_path`
+  - `cli/research/src/topic/finding_order.rs::tests::a_finding_without_a_readable_round_reads_last`
