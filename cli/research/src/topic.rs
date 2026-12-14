@@ -2,8 +2,9 @@
 //! each pair's research tree, and the Sources section a finding or note
 //! carries.
 //!
-//! From them derive the round plan, the counts the set's files give, and
-//! whether `ask` and `report` may consult the set.
+//! From them derive the round plan, the counts the set's files give,
+//! whether `ask` and `report` may consult the set, which kind each member
+//! is, and the set's topic reading.
 
 pub mod brief;
 pub mod claims;
