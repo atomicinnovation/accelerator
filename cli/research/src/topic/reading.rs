@@ -1,6 +1,7 @@
 //! The research domain's reading of a topic-research set: every fact its
 //! topic page shows.
 
+pub mod outline_presence;
 pub mod summary;
 
 use std::collections::BTreeMap;
@@ -26,6 +27,7 @@ use crate::topic::pair_state::FocusAreaPair;
 use crate::topic::pair_state::PairState;
 use crate::topic::pair_state::PairStates;
 use crate::topic::question::UnicodeText;
+use crate::topic::reading::outline_presence::OutlinePresence;
 use crate::topic::reading::summary::OutlineSummary;
 use crate::topic::recognition::Recognitions;
 use crate::topic::recognition::UnrecognisedReason;
@@ -43,6 +45,7 @@ pub struct TopicReading {
     pub manifest: ManifestReading,
     pub brief: Option<BriefStanding>,
     pub outline: Option<OutlineStanding>,
+    pub outline_presence: OutlinePresence,
     pub summary: OutlineSummary,
     pub rounds: Vec<RoundReading>,
     pub round_lines: Option<RangeInclusive<usize>>,
@@ -170,16 +173,21 @@ impl TopicReading {
         let pair_states =
             PairStates::of(&focus_areas, &placed, documents.brief_profiles());
         let finding = |member: &Member| finding_reading(member, recognitions);
+        let finding_count = placed.len();
         Self {
             title: set_title(&standing, set_id),
             brief: documents.brief_standing().cloned(),
             outline: documents.outline_standing().cloned(),
+            outline_presence: OutlinePresence::of(
+                documents.outline_standing(),
+                finding_count,
+            ),
             summary: OutlineSummary::of(documents.outline(), &pair_states),
             rounds: round_readings(&focus_areas, &pair_states),
             round_lines: documents.outline().round_lines(),
             focus_areas: focus_area_readings(&focus_areas, &placed, &finding),
             unmatched_findings: unmatched_finding_readings(&placed, &finding),
-            finding_count: placed.len(),
+            finding_count,
             unrecognised_members: recognitions
                 .unrecognised()
                 .into_iter()
