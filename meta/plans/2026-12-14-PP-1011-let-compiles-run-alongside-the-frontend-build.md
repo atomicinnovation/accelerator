@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-14-PP-1011-let-compiles-run-alongside-
 tags: ["build-system", "frontend", "reliability"]
 revision: "240149f5da5a72fded3eaa0d4c6851ec5477aaa9"
 repository: "accelerator"
-last_updated: "2026-12-14T17:24:09+00:00"
+last_updated: "2026-12-14T17:46:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -483,12 +483,12 @@ placeholder's purpose and drop the restated self-heal detail.
 
 #### Automated Verification:
 
-- [ ] Stub tests pass: `mise run test:unit:tasks --filter frontend_dist`
-- [ ] `mise run build-system:check` exits 0
+- [x] Stub tests pass: `mise run test:unit:tasks --filter frontend_dist`
+- [x] `mise run build-system:check` exits 0
 
 #### Manual Verification:
 
-- [ ] On a checkout with `dist/` removed, `mise run lint:server:check` passes
+- [x] On a checkout with `dist/` removed, `mise run lint:server:check` passes
 
 ---
 
