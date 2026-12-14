@@ -57,7 +57,8 @@ members = [
     "test-loopback-seam",
     "test-loopback-canary",
     "unicode-text",
-    "research-views"
+    "research-views",
+    "views"
 ]
 
 [workspace.package]

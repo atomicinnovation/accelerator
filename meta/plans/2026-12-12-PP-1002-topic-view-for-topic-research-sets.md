@@ -3583,10 +3583,12 @@ append-only; a changed decision is a new entry that supersedes the old.
   `declarations` assembly's pattern from ADR-0080.
 - **Cost**: a new crate role in the crate lint, with its rules and tests,
   and one more crate to register.
-- **Enforced at**: `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `` `views` assembly, a crate with its own `views-assembly` role, hands ``
+- **Enforced at**:
+  - `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `` `views` assembly, a crate with its own `views-assembly` role, hands ``
+  - `cli/views/src/lib.rs` — `pub fn presenters() -> Vec<Arc<dyn SetPresenter>> {`
 - **Pinned by**:
   - `tests/unit/tasks/test_crate_dependencies.py::test_only_composition_roots_may_depend_on_the_views_assembly`
-  - not yet; `every_built_in_set_page_type_has_a_presenter` will pin it.
+  - `cli/views/tests/presenters.rs::every_built_in_set_page_type_has_a_presenter`
 
 ### D7: The research naming rule is its own decision record
 
@@ -3739,9 +3741,10 @@ append-only; a changed decision is a new entry that supersedes the old.
   already anticipates, which can designate the page as it widens the
   port. Nothing changes on the wire, and no ADR changes.
 - **Cost**: a second view for a set type needs that decision first.
-- **Enforced at**: `meta/specs/2026-11-24-set-member-api.md` — `one view, and the set page renders it; a second view needs a decision on`
-- **Pinned by**: not yet; Phase 10's `each_set_type_presents_at_most_one_view`
-  will pin it.
+- **Enforced at**:
+  - `meta/specs/2026-11-24-set-member-api.md` — `one view, and the set page renders it; a second view needs a decision on`
+  - `cli/views/tests/presenters.rs` — `names.len() <= 1,`
+- **Pinned by**: `cli/views/tests/presenters.rs::each_set_type_presents_at_most_one_view`
 
 ### D14: Empty states are note entries, and the page's chrome is the renderer's
 

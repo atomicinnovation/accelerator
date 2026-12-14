@@ -1,0 +1,2 @@
+pub mod views
+pub fn views::presenters() -> alloc::vec::Vec<alloc::sync::Arc<dyn corpus::set::page::SetPresenter>>
