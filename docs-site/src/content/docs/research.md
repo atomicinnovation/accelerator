@@ -856,6 +856,16 @@ It reads the installed profiles from `skills/research/profiles` under
 `ACCELERATOR_PLUGIN_ROOT`, which the `accelerator` launcher sets, as
 `consultable` does.
 
+It reads `brief.md` and `outline.md` only when each is recognised: named
+exactly so, with a lower-case `.md` extension, and naming its own `kind`. A
+brief or outline that is present, in any letter case of its name, but not
+recognised is not read. An unread brief is reported in `warnings` and on
+stderr, naming its fix, and only `web` is then researched; an unread
+outline stops the plan with `E_TOPIC_RESEARCH_OUTLINE_NOT_READ`. A finding,
+level note or report named right but for its extension's case stops it with
+`E_TOPIC_RESEARCH_MISNAMED_EXTENSION`. Either stop comes before the run's
+ledger is written, so nothing is spawned and the set is left as it was.
+
 A question asked again in a later round is planned once, under the index
 its first asking holds: a profile only the later asking names becomes one
 more pair of that focus area, and a skip only it names is reported too.
@@ -1015,6 +1025,8 @@ Each exit code below exits `1`:
 | `E_TOPIC_RESEARCH_WITHHOLD_PROFILE` | an empty `--withhold-profile`, or one without `--run` | pass a profile name, with `--run` |
 | `E_TOPIC_RESEARCH_RUN_SUPERSEDED` | another run owns the set's ledger | let that run finish |
 | `E_TOPIC_RESEARCH_RUN_LEDGER` | the ledger is missing or corrupt, or cannot be read or written | re-run `conduct` to start a fresh run |
+| `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` | `outline.md` is present but not recognised: it names no `kind` or another one, its frontmatter cannot be parsed, or it is not named exactly `outline.md` | follow the fix the line names, then re-run `conduct` |
+| `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` | a finding, level note or report has an extension that is not lower-case `.md` | rename each entry the line names, or remove it or merge it into the lower-case name it says is taken, then re-run `conduct` |
 | `E_TOPIC_RESEARCH_QUARANTINE_OWED` | a finding the run's `--start` listed in `replaced_run.quarantine` is still on disk | rename each path the error names to `.<name>.invalid` beside it, then re-run `conduct` |
 | `E_TOPIC_RESEARCH_PLUGIN_ROOT` | `ACCELERATOR_PLUGIN_ROOT` is not set | run `accelerator` through its launcher, which sets it |
 | `E_TOPIC_RESEARCH_PROFILES` | the plugin root holds no `skills/research/profiles` | reinstall the plugin |
@@ -1116,12 +1128,13 @@ accelerator research topic counts SLUG
 The counts derive from disk by one rule:
 
 - `finding_count` counts each visible `<nn>-*.md` file directly in
-  `findings/`, the extension in any case. A directory, whatever its name, a
+  `findings/`, with a lower-case `.md` extension. A directory, whatever its name, a
   dot-prefixed `.invalid` quarantine marker and an unnumbered name never
   count.
 - `round_count` is the highest `round` those findings record, or `0` when
   none does.
-- `report_count` counts each visible `*.md` file directly in `reports/`.
+- `report_count` counts each visible `*.md` file directly in `reports/`,
+  with a lower-case `.md` extension.
 
 It prints JSON beside the values the set records:
 
@@ -1185,12 +1198,14 @@ which documents to read, rather than judging the gates themselves:
 accelerator research topic consultable SLUG
 ```
 
-It applies three gates in order and stops at the first that fails:
+It applies four gates in order and stops at the first that fails:
 
 1. `status`: the manifest's `status` is `synthesised` or `complete`.
 2. `freshness`: the set is `fresh`, as [`counts`](#research-topic-counts)
    judges it.
-3. `conducted`: no outline pair is unanswered, and no item is held back:
+3. `documents`: the brief and the outline were read, as
+   [`outstanding`](#research-topic-outstanding) reads them.
+4. `conducted`: no outline pair is unanswered, and no item is held back:
    none asks a question whose every pair is skipped, and none is left
    without a finding index.
 
@@ -1212,6 +1227,19 @@ It prints one of:
 { "consultable": false, "gate": "freshness", "mismatches": ["…"] }
 {
   "consultable": false,
+  "gate": "documents",
+  "unread": [
+    {
+      "path": "<set>/outline.md",
+      "document": "outline",
+      "code": "no-kind",
+      "message": "outline.md was not read: it names no kind",
+      "recovery": "add 'kind: outline' to its frontmatter"
+    }
+  ]
+}
+{
+  "consultable": false,
   "gate": "conducted",
   "unanswered": [{ "question": "…", "profile": "openalex" }],
   "held_back": [{ "question": "…", "reasons": ["…"], "recoveries": ["…"] }],
@@ -1219,7 +1247,7 @@ It prints one of:
 }
 ```
 
-`gate` is one of `status`, `freshness` and `conducted`. An open set lists the
+`gate` is one of `status`, `freshness`, `documents` and `conducted`. An open set lists the
 absolute paths of the findings `counts` counts and of the reports it counts,
 as `outstanding` prints its paths, and `level_notes` maps each finding
 composed from a `.levels/` tree to its notes in lineage order: `ask` and
@@ -1234,14 +1262,26 @@ changed knows another session appended a round. `mismatches` reads as
 brief, install its skill, or renumber what claims the highest index.
 `warnings` reads as `outstanding` prints its warnings, and gates nothing.
 
+Each `unread` entry names the brief or the outline, brief first, by its
+absolute `path` and its `document`. Its `code` is the research domain's
+kebab-case name for why it was not read: `unparseable`, `not-member-kind`,
+`no-kind`, `misplaced`, `misnamed` or `orphaned`. `message` names the
+document set-relatively, and `recovery` is the fix as a lower-case clause
+that follows the message after a `; `, with values in single quotes, unlike
+`held_back`'s `recoveries`, which are sentences of their own.
+
 The command fails before any gate when the plugin holds no profiles
 directory. It reads `synthesis.md`, `findings/` and `reports/` only past the
-status gate, the outline and profiles only past the freshness gate, and the
-listed findings' `.levels/` trees only for an open set. It reads no
+status gate, and the brief, the outline and the profiles only past the
+freshness gate, where the documents gate judges the brief and the outline
+before the conducted gate. It reads the listed findings' `.levels/` trees
+only for an open set. It reads no
 concurrency, depth or search cap, so a bad `research.topic.concurrency` never
 refuses it.
 
-The command writes nothing, and its JSON only ever gains fields. It exits
+The command writes nothing, and its JSON only ever gains fields. `gate` may
+gain values, each with its own fields, so a consumer treats a gate it does
+not know as a refusal. It exits
 `0` for any verdict.
 
 #### Exit codes
