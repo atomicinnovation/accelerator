@@ -10,6 +10,10 @@ type Tree = dict[str, bytes]
 _PAST_A_COARSE_FILESYSTEM_TICK = 0.02
 
 
+class FakeBuildError(Exception):
+    pass
+
+
 def _nothing(_out: Path) -> None:
     pass
 

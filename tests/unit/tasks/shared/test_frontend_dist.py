@@ -1,6 +1,10 @@
 import errno
 import fcntl
 import os
+import select
+import signal
+import subprocess
+import sys
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -10,12 +14,22 @@ import pathspec
 import pytest
 
 from tasks.shared import paths
-from tasks.shared.directory_exchange import DirectoryExchange
+from tasks.shared.directory_exchange import (
+    DirectoryExchange,
+    DirectoryExchangeError,
+    UnsupportedDirectoryExchangeError,
+)
 from tasks.shared.files import atomic_write_at
 from tasks.shared.frontend_dist import PLACEHOLDER, FrontendDist
 from tasks.shared.locking import UnsupportedFlockError, held_shared_flock
-from tests.support.c_library_doubles import LibcRecordingTheExchangeCall
+from tests.support.c_library_doubles import (
+    EXCHANGE_CALL_OF_THIS_PLATFORM,
+    LibcLackingEveryFunction,
+    LibcRecordingTheExchangeCall,
+    exchange_call_failing_with,
+)
 from tests.support.fake_frontend_build import (
+    FakeBuildError,
     FakeViteBuild,
     Tree,
     expected_output,
@@ -389,6 +403,231 @@ class TestPublishing:
         )
 
         assert during == [before]
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    tree: Tree
+    stamp_mtime_ns: int
+
+    @classmethod
+    def of(cls, live: Path) -> Snapshot:
+        return cls(tree_of(live), (live / STAMP).stat().st_mtime_ns)
+
+
+UNSUPPORTED = "atomic directory exchange is unsupported"
+_FAILED_EXCHANGES = {
+    "EINVAL": (
+        DirectoryExchange(
+            "renameat2", exchange_call_failing_with(errno.EINVAL)
+        ),
+        UnsupportedDirectoryExchangeError,
+        [UNSUPPORTED, "EINVAL"],
+    ),
+    "ENOTSUP": (
+        DirectoryExchange(
+            "renameat2", exchange_call_failing_with(errno.ENOTSUP)
+        ),
+        UnsupportedDirectoryExchangeError,
+        [UNSUPPORTED, "ENOTSUP"],
+    ),
+    "ENOSYS": (
+        DirectoryExchange(
+            "renameat2", exchange_call_failing_with(errno.ENOSYS)
+        ),
+        UnsupportedDirectoryExchangeError,
+        [UNSUPPORTED, "ENOSYS"],
+    ),
+    "EACCES": (
+        DirectoryExchange(
+            "renameat2", exchange_call_failing_with(errno.EACCES)
+        ),
+        DirectoryExchangeError,
+        ["EACCES"],
+    ),
+    "a C library lacking the call": (
+        DirectoryExchange.of_this_platform(load_libc=LibcLackingEveryFunction),
+        UnsupportedDirectoryExchangeError,
+        [UNSUPPORTED, EXCHANGE_CALL_OF_THIS_PLATFORM],
+    ),
+}
+_FAILING_WITH_EACCES = _FAILED_EXCHANGES["EACCES"][0]
+
+
+def _fail_the_build(_out: Path) -> None:
+    raise FakeBuildError("vite failed")
+
+
+class TestAFailedPublish:
+    @pytest.mark.parametrize(
+        ("exchange", "error", "phrases"),
+        _FAILED_EXCHANGES.values(),
+        ids=_FAILED_EXCHANGES.keys(),
+    )
+    def test_a_failed_exchange_leaves_dist_as_it_was(
+        self, frontend: FakeFrontend, exchange, error, phrases
+    ):
+        frontend.publish()
+        before = Snapshot.of(frontend.dist.live)
+        frontend.change_sources("changed")
+
+        with pytest.raises(error) as raised:
+            frontend.publish(exchange=exchange)
+
+        for phrase in phrases:
+            assert phrase in str(raised.value)
+        if error is DirectoryExchangeError:
+            assert UNSUPPORTED not in str(raised.value)
+        assert not frontend.dist.swap.exists()
+        assert Snapshot.of(frontend.dist.live) == before
+
+    def test_a_failed_exchange_removes_the_dist_it_made(
+        self, frontend: FakeFrontend
+    ):
+        with pytest.raises(DirectoryExchangeError):
+            frontend.publish(exchange=_FAILING_WITH_EACCES)
+
+        assert not frontend.dist.live.exists()
+        assert not frontend.dist.swap.exists()
+
+    def test_a_failed_exchange_keeps_a_placeholder_written_into_its_dist(
+        self, frontend: FakeFrontend
+    ):
+        def make_dist_as_the_stub_writes_into_it(live: Path) -> None:
+            live.mkdir()
+            frontend.dist.ensure_placeholder()
+
+        with pytest.raises(DirectoryExchangeError):
+            frontend.publish(
+                exchange=_FAILING_WITH_EACCES,
+                create_live=make_dist_as_the_stub_writes_into_it,
+            )
+
+        assert tree_of(frontend.dist.live) == {
+            "index.html": PLACEHOLDER.encode()
+        }
+        assert not frontend.dist.swap.exists()
+
+    def test_a_failed_exchange_keeps_a_dist_another_creator_made_first(
+        self, frontend: FakeFrontend
+    ):
+        with pytest.raises(DirectoryExchangeError):
+            frontend.publish(
+                exchange=_FAILING_WITH_EACCES,
+                create_live=_made_first_by_another_creator,
+            )
+
+        assert tree_of(frontend.dist.live) == {"marker": b"made first"}
+        assert not frontend.dist.swap.exists()
+
+    def test_a_dist_that_cannot_be_made_leaves_dist_as_it_was(
+        self, frontend: FakeFrontend
+    ):
+        def refuse(live: Path) -> None:
+            raise PermissionError(errno.EACCES, "refused", str(live))
+
+        with pytest.raises(PermissionError):
+            frontend.publish(create_live=refuse)
+
+        assert not frontend.dist.live.exists()
+        assert not frontend.dist.swap.exists()
+
+    def test_a_failed_build_step_leaves_dist_as_it_was(
+        self, frontend: FakeFrontend
+    ):
+        libc = LibcRecordingTheExchangeCall()
+        exchange = DirectoryExchange.of_this_platform(load_libc=lambda: libc)
+        frontend.publish()
+        before = Snapshot.of(frontend.dist.live)
+        frontend.change_sources("changed")
+
+        with pytest.raises(FakeBuildError):
+            frontend.dist.publish(
+                frontend.build(on_partial_write=_fail_the_build),
+                exchange=exchange,
+            )
+
+        assert libc.paths_exchanged() == []
+        assert not frontend.dist.swap.exists()
+        assert Snapshot.of(frontend.dist.live) == before
+
+    def test_a_failed_first_build_step_makes_no_dist(
+        self, frontend: FakeFrontend
+    ):
+        with pytest.raises(FakeBuildError):
+            frontend.dist.publish(
+                frontend.build(on_partial_write=_fail_the_build)
+            )
+
+        assert not frontend.dist.live.exists()
+        assert not frontend.dist.swap.exists()
+
+    def test_a_killed_build_leaves_dist_as_it_was_for_the_next_run(
+        self, frontend: FakeFrontend
+    ):
+        frontend.publish()
+        before = Snapshot.of(frontend.dist.live)
+        frontend.change_sources("changed")
+        child = _PublishingChild(frontend)
+
+        child.kill()
+
+        assert set(tree_of(frontend.dist.swap)) == {"index.html"}
+        assert Snapshot.of(frontend.dist.live) == before
+        frontend.publish()
+        assert _without_stamp(tree_of(frontend.dist.live)) == (
+            frontend.expected()
+        )
+
+
+_PUBLISHING_CHILD = """
+import sys
+from pathlib import Path
+
+from tasks.shared.frontend_dist import FrontendDist
+from tests.support.fake_frontend_build import FakeViteBuild
+
+
+def say_ready_then_block(_out):
+    print("ready", flush=True)
+    sys.stdin.read()
+
+
+live, exchange_lock, publish_lock, sources = map(Path, sys.argv[1:])
+FrontendDist(live, exchange_lock, publish_lock).publish(
+    FakeViteBuild(sources, on_partial_write=say_ready_then_block)
+)
+"""
+
+
+class _PublishingChild:
+    def __init__(self, frontend: FakeFrontend) -> None:
+        dist = frontend.dist
+        self.process = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                _PUBLISHING_CHILD,
+                str(dist.live),
+                str(dist.exchange_lock),
+                str(dist.publish_lock),
+                str(frontend.sources),
+            ],
+            cwd=paths.REPO_ROOT,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        assert self.process.stdout is not None
+        ready, _, _ = select.select(
+            [self.process.stdout], [], [], HANDSHAKE_TIMEOUT
+        )
+        assert ready, "the child never reported its build under way"
+        assert self.process.stdout.readline().strip() == "ready"
+
+    def kill(self) -> None:
+        self.process.send_signal(signal.SIGKILL)
+        self.process.communicate(timeout=HANDSHAKE_TIMEOUT)
 
 
 def _made_first_by_another_creator(live: Path) -> None:

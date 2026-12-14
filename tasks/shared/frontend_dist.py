@@ -1,4 +1,5 @@
 import contextlib
+import errno
 import os
 import shutil
 import sys
@@ -72,9 +73,24 @@ class FrontendDist:
     ) -> None:
         exchange = exchange or DirectoryExchange.of_this_platform()
         self._discard_staged_output()
-        stamped_build(self.swap / STAMP_NAME, lambda: build_into(self.swap))
-        self._ensure_live_exists(create_live)
-        exchange(self.swap, self.live)
+        try:
+            stamped_build(self.swap / STAMP_NAME, lambda: build_into(self.swap))
+            self._exchange_into_live(exchange, create_live)
+        except BaseException:
+            self._discard_staged_output()
+            raise
+
+    def _exchange_into_live(
+        self, exchange: Exchange, create_live: Callable[[Path], None]
+    ) -> None:
+        created_live = self._ensure_live_exists(create_live)
+        try:
+            exchange(self.swap, self.live)
+        except BaseException:
+            self._discard_staged_output()
+            if created_live:
+                _remove_if_empty(self.live)
+            raise
 
     def _discard_staged_output(self) -> None:
         shutil.rmtree(self.swap, ignore_errors=True)
@@ -85,6 +101,17 @@ class FrontendDist:
         except FileExistsError:
             return False
         return True
+
+
+_LEFT_IN_PLACE = frozenset({errno.ENOTEMPTY, errno.EEXIST, errno.ENOENT})
+
+
+def _remove_if_empty(directory: Path) -> None:
+    try:
+        directory.rmdir()
+    except OSError as refusal:
+        if refusal.errno not in _LEFT_IN_PLACE:
+            raise
 
 
 def _holds_non_empty_file(directory: int, name: str) -> bool:

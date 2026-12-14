@@ -1480,3 +1480,27 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/shared/test_frontend_dist.py::TestPublishing::test_a_first_run_leaves_an_empty_swap_directory`
   - `tests/unit/tasks/shared/test_frontend_dist.py::TestPublishing::test_a_stub_making_dist_alongside_has_its_placeholder_swapped_out`
   - `tests/unit/tasks/shared/test_frontend_dist.py::TestPublishing::test_a_dist_another_creator_made_first_is_swapped_out`
+
+### D14: On any failure after staging begins, discard the staged build and leave `dist/` as it was
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - keep the staged output for inspection after a failure
+  - fall back to copying the build into `dist/` when the exchange fails
+  - remove a `dist/` the run made whatever it then holds
+- **Why**: a failed run must never leave `dist/` holding anything but a
+  whole earlier build, or nothing where there was nothing, so mise's
+  freshness check, judging the live stamp, reruns the build once a
+  source changes. A `dist/` the run made is removed only while it is
+  still empty, so a placeholder the stub wrote into it meanwhile
+  survives without a check-then-act race. A run killed outright leaves
+  only `dist.swap/`, which the next run discards first.
+- **Cost**: a failed build's partial output is gone, so its only trace
+  is the error it printed.
+- **Enforced at**: `tasks/shared/frontend_dist.py` — `_LEFT_IN_PLACE = frozenset({errno.ENOTEMPTY, errno.EEXIST, errno.ENOENT})`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestAFailedPublish::test_a_failed_exchange_leaves_dist_as_it_was`
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestAFailedPublish::test_a_failed_exchange_keeps_a_placeholder_written_into_its_dist`
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestAFailedPublish::test_a_failed_build_step_leaves_dist_as_it_was`
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestAFailedPublish::test_a_killed_build_leaves_dist_as_it_was_for_the_next_run`
