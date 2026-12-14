@@ -1367,3 +1367,21 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/shared/test_locking.py::TestBlockingFlockHolds::test_a_waiting_acquirer_says_so_once_and_proceeds_once_free`
   - `tests/unit/tasks/shared/test_locking.py::TestAFilesystemWithoutFlock::test_says_flock_is_unsupported_naming_the_lock_file_and_errno`
+
+### D9: Keep the frontend dist's lock files under `.accelerator/tmp/build`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - put them inside `cli/visualiser/frontend/`, beside `dist/`, where
+    they would need ignore rules of their own and could be caught up in
+    the exchange or a cold deletion
+  - share `tasks/dev.py`'s `.accelerator/tmp/dev/` directory
+- **Why**: a lock file must outlive every exchange and deletion of
+  `dist/` and `dist.swap/`, so it lies outside both; `.accelerator/tmp/`
+  already ignores everything in it, and a build-owned subdirectory keeps
+  the build's locks apart from the dev server's.
+- **Cost**: the locks live away from the directories they guard, so a
+  reader finds them only through `FrontendDist`.
+- **Enforced at**: `tasks/shared/paths.py` — `BUILD_LOCKS_DIR = REPO_ROOT / ".accelerator/tmp/build"`
+- **Pinned by**: `tests/unit/tasks/shared/test_frontend_dist.py::TestTheCheckoutsFrontendDist::test_its_lock_files_lie_outside_its_directories_and_are_ignored`

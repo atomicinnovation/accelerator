@@ -1,3 +1,5 @@
+import pathspec
+
 from tasks.shared import paths
 from tasks.shared.directory_exchange import DirectoryExchange
 from tasks.shared.files import atomic_write_at
@@ -67,3 +69,15 @@ class TestTheCheckoutsFrontendDist:
 
     def test_its_live_directory_is_the_checkouts(self):
         assert FrontendDist.of_checkout().live == paths.FRONTEND_DIST_DIR
+
+    def test_its_lock_files_lie_outside_its_directories_and_are_ignored(self):
+        checkout = FrontendDist.of_checkout()
+        scratch = paths.REPO_ROOT / ".accelerator/tmp"
+        ignored = pathspec.GitIgnoreSpec.from_lines(
+            (scratch / ".gitignore").read_text().splitlines()
+        )
+
+        for lock in (checkout.exchange_lock, checkout.publish_lock):
+            assert not lock.is_relative_to(checkout.live)
+            assert not lock.is_relative_to(checkout.swap)
+            assert ignored.match_file(str(lock.relative_to(scratch)))
