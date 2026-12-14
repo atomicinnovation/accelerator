@@ -3171,6 +3171,17 @@ pub fn research::topic::pair_state::PairStates<'m>::clone(&self) -> research::to
 impl<'m> core::fmt::Debug for research::topic::pair_state::PairStates<'m>
 pub fn research::topic::pair_state::PairStates<'m>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub mod research::topic::plan
+pub enum research::topic::plan::ConductStop
+pub research::topic::plan::ConductStop::MisnamedExtensions(alloc::vec::Vec<research::topic::layout::entry::MisnamedExtension>)
+pub research::topic::plan::ConductStop::OutlineNotRead(research::topic::round_documents::UnreadDocument)
+impl core::clone::Clone for research::topic::plan::ConductStop
+pub fn research::topic::plan::ConductStop::clone(&self) -> research::topic::plan::ConductStop
+impl core::cmp::Eq for research::topic::plan::ConductStop
+impl core::cmp::PartialEq for research::topic::plan::ConductStop
+pub fn research::topic::plan::ConductStop::eq(&self, other: &research::topic::plan::ConductStop) -> bool
+impl core::fmt::Debug for research::topic::plan::ConductStop
+pub fn research::topic::plan::ConductStop::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::plan::ConductStop
 pub enum research::topic::plan::HoldBack
 pub research::topic::plan::HoldBack::IndexesExhausted
 pub research::topic::plan::HoldBack::Skipped(alloc::vec::Vec<research::topic::plan::Skip>)
@@ -3244,10 +3255,14 @@ pub research::topic::plan::RoundInputs::claims: research::topic::claims::Claimed
 pub research::topic::plan::RoundInputs::depth: research::topic::tree::Depth
 pub research::topic::plan::RoundInputs::findings: alloc::vec::Vec<research::topic::evidence::Finding>
 pub research::topic::plan::RoundInputs::levels: alloc::vec::Vec<research::topic::evidence::LevelsDirectory>
+pub research::topic::plan::RoundInputs::misnamed_extensions: alloc::vec::Vec<research::topic::layout::entry::MisnamedExtension>
 pub research::topic::plan::RoundInputs::outline: research::topic::outline::Outline
 pub research::topic::plan::RoundInputs::quarantined: alloc::vec::Vec<research::topic::claims::IndexClaim>
 pub research::topic::plan::RoundInputs::source_profiles: alloc::vec::Vec<alloc::string::String>
 pub research::topic::plan::RoundInputs::unallocatable_profiles: alloc::vec::Vec<alloc::string::String>
+pub research::topic::plan::RoundInputs::unread: alloc::vec::Vec<research::topic::round_documents::UnreadDocument>
+impl research::topic::plan::RoundInputs
+pub fn research::topic::plan::RoundInputs::stop(&self) -> core::option::Option<research::topic::plan::ConductStop>
 impl core::clone::Clone for research::topic::plan::RoundInputs
 pub fn research::topic::plan::RoundInputs::clone(&self) -> research::topic::plan::RoundInputs
 impl core::default::Default for research::topic::plan::RoundInputs
@@ -3262,6 +3277,7 @@ pub research::topic::plan::RoundPlan::pairs: alloc::vec::Vec<research::topic::pl
 pub research::topic::plan::RoundPlan::shallow: alloc::vec::Vec<research::topic::plan::ShallowFinding>
 pub research::topic::plan::RoundPlan::skipped: alloc::vec::Vec<research::topic::plan::Skip>
 pub research::topic::plan::RoundPlan::trims: alloc::vec::Vec<research::topic::tree::Trim>
+pub research::topic::plan::RoundPlan::unread: alloc::vec::Vec<research::topic::round_documents::UnreadDocument>
 pub research::topic::plan::RoundPlan::warnings: alloc::vec::Vec<research::topic::plan::Warning>
 impl research::topic::plan::RoundPlan
 pub fn research::topic::plan::RoundPlan::of(inputs: &research::topic::plan::RoundInputs, unicode: &dyn research::topic::question::UnicodeText) -> Self

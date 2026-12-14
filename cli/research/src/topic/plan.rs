@@ -9,6 +9,8 @@ use crate::topic::claims::ClaimedIndexes;
 use crate::topic::claims::IndexClaim;
 use crate::topic::evidence::Finding;
 use crate::topic::evidence::LevelsDirectory;
+use crate::topic::layout::entry::MisnamedExtension;
+use crate::topic::layout::kind::RoundDocument;
 use crate::topic::layout::note_ref::NoteRef;
 use crate::topic::layout::stem::Stem;
 use crate::topic::outline::Outline;
@@ -16,6 +18,7 @@ use crate::topic::outline::OutlineItem;
 use crate::topic::outline::Pair;
 use crate::topic::question::NormalisedQuestion;
 use crate::topic::question::UnicodeText;
+use crate::topic::round_documents::UnreadDocument;
 use crate::topic::tree::derive;
 use crate::topic::tree::Depth;
 use crate::topic::tree::Derivation;
@@ -39,6 +42,8 @@ pub struct RoundInputs {
     pub depth: Depth,
     /// The indexes the run planning this round has already claimed.
     pub claims: ClaimedIndexes,
+    pub unread: Vec<UnreadDocument>,
+    pub misnamed_extensions: Vec<MisnamedExtension>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +57,7 @@ pub struct RoundPlan {
     /// The index each focus area with an outstanding pair was planned at.
     pub claims: ClaimedIndexes,
     pub highest_round: Option<u32>,
+    pub unread: Vec<UnreadDocument>,
 }
 
 /// Whether an outline item is complete: it has at least one eligible pair,
@@ -106,6 +112,12 @@ pub enum SkipReason {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConductStop {
+    OutlineNotRead(UnreadDocument),
+    MisnamedExtensions(Vec<MisnamedExtension>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Warning {
     UnseparatedProfiles { line: usize },
     UnmatchedFinding { name: String, question: String },
@@ -133,6 +145,24 @@ impl RoundPlan {
 }
 
 impl RoundInputs {
+    #[must_use]
+    pub fn stop(&self) -> Option<ConductStop> {
+        if !self.misnamed_extensions.is_empty() {
+            let mut misnamed = self.misnamed_extensions.clone();
+            misnamed.sort_by(|a, b| a.path().cmp(b.path()));
+            return Some(ConductStop::MisnamedExtensions(misnamed));
+        }
+        self.unread_outline()
+            .cloned()
+            .map(ConductStop::OutlineNotRead)
+    }
+
+    fn unread_outline(&self) -> Option<&UnreadDocument> {
+        self.unread
+            .iter()
+            .find(|unread| unread.document == RoundDocument::Outline)
+    }
+
     pub(crate) fn with_findings_quarantined(
         mut self,
         stems: &[Stem],
@@ -267,6 +297,7 @@ impl<'a> Planner<'a> {
             trims: Vec::new(),
             claims: ClaimedIndexes::default(),
             highest_round: self.inputs.outline.highest_round(),
+            unread: self.inputs.unread.clone(),
         };
         let mut planned = Vec::new();
         for item in &self.inputs.outline.items {
@@ -277,7 +308,9 @@ impl<'a> Planner<'a> {
             planned.push((item, self.plan_item(item, &mut plan)));
         }
         plan.items = item_statuses(planned);
-        plan.warnings.extend(self.unmatched_findings());
+        if self.inputs.unread_outline().is_none() {
+            plan.warnings.extend(self.unmatched_findings());
+        }
         plan.warnings.extend(
             self.inputs.unallocatable_profiles.iter().map(|name| {
                 Warning::UnallocatableProfile { name: name.clone() }
@@ -489,6 +522,7 @@ impl<'a> Planner<'a> {
 mod tests {
     use std::collections::BTreeMap;
 
+    use super::ConductStop;
     use super::HoldBack;
     use super::OutstandingPair;
     use super::RoundInputs;
@@ -504,6 +538,8 @@ mod tests {
     use crate::topic::evidence::LevelNote;
     use crate::topic::evidence::LevelsDirectory;
     use crate::topic::evidence::NoteRejection;
+    use crate::topic::layout::entry::MisnamedExtension;
+    use crate::topic::layout::kind::RoundDocument;
     use crate::topic::layout::lineage::Lineage;
     use crate::topic::layout::note_ref::NoteRef;
     use crate::topic::layout::stem::Stem;
@@ -513,6 +549,9 @@ mod tests {
     use crate::topic::question::FakeUnicode;
     use crate::topic::question::NormalisedQuestion;
     use crate::topic::question::QUESTION_COMPARISON_ROWS;
+    use crate::topic::recognition::UnrecognisedReason;
+    use crate::topic::round_documents::DocumentRemedy;
+    use crate::topic::round_documents::UnreadDocument;
     use crate::topic::tree::Depth;
     use crate::topic::tree::Stage;
     use crate::topic::tree::Trim;
@@ -628,6 +667,8 @@ mod tests {
             levels: Vec::new(),
             depth: Depth::default(),
             claims: ClaimedIndexes::default(),
+            unread: Vec::new(),
+            misnamed_extensions: Vec::new(),
         }
     }
 
@@ -1564,5 +1605,126 @@ mod tests {
             &FakeUnicode,
         );
         assert_eq!(inputs.findings, kept);
+    }
+
+    fn unread(document: RoundDocument) -> UnreadDocument {
+        UnreadDocument {
+            document,
+            path: document.file_name().to_owned(),
+            reason: UnrecognisedReason::NoKind,
+            remedy: DocumentRemedy::AddKind,
+        }
+    }
+
+    fn misnamed(directory: &str, name: &str) -> Option<MisnamedExtension> {
+        MisnamedExtension::of(directory, name, &[name.to_owned()])
+    }
+
+    fn with_an_unmatched_finding(outline: Outline) -> RoundInputs {
+        let mut inputs = inputs(outline);
+        inputs.findings = vec![retained("01-x.md", "Why?", "web")];
+        inputs
+    }
+
+    #[test]
+    fn an_unread_outline_raises_no_unmatched_finding() {
+        let mut inputs = with_an_unmatched_finding(Outline::default());
+        inputs.unread = vec![unread(RoundDocument::Outline)];
+
+        assert_eq!(plan(&inputs).warnings, Vec::new());
+    }
+
+    #[test]
+    fn an_unread_brief_still_warns_unmatched_findings() {
+        let mut inputs = with_an_unmatched_finding(outline(&["- [ ] A?"]));
+        inputs.unread = vec![unread(RoundDocument::Brief)];
+
+        assert_eq!(
+            plan(&inputs).warnings,
+            vec![Warning::UnmatchedFinding {
+                name: "01-x.md".into(),
+                question: "Why?".into(),
+            }]
+        );
+    }
+
+    #[test]
+    fn the_plan_carries_its_unread_documents() {
+        let mut inputs = inputs(Outline::default());
+        inputs.unread =
+            vec![unread(RoundDocument::Brief), unread(RoundDocument::Outline)];
+
+        assert_eq!(plan(&inputs).unread, inputs.unread);
+    }
+
+    #[test]
+    fn an_unread_outline_stops_conduct() {
+        let mut inputs = inputs(Outline::default());
+        inputs.unread =
+            vec![unread(RoundDocument::Brief), unread(RoundDocument::Outline)];
+
+        assert_eq!(
+            inputs.stop(),
+            Some(ConductStop::OutlineNotRead(unread(RoundDocument::Outline)))
+        );
+    }
+
+    #[test]
+    fn an_unread_brief_does_not_stop_conduct() {
+        let mut inputs = inputs(outline(&["- [ ] A?"]));
+        inputs.unread = vec![unread(RoundDocument::Brief)];
+
+        assert_eq!(inputs.stop(), None);
+    }
+
+    #[test]
+    fn a_misnamed_extension_stops_conduct_naming_each_rename() {
+        let renamed: Vec<MisnamedExtension> =
+            misnamed("findings", "07-a-web.MD").into_iter().collect();
+        let mut inputs = inputs(outline(&["- [ ] A?"]));
+        inputs.misnamed_extensions.clone_from(&renamed);
+
+        assert_eq!(
+            inputs.stop(),
+            Some(ConductStop::MisnamedExtensions(renamed))
+        );
+    }
+
+    #[test]
+    fn misnamed_extensions_stop_conduct_before_an_unread_outline() {
+        let mut inputs = inputs(Outline::default());
+        inputs.unread = vec![unread(RoundDocument::Outline)];
+        inputs.misnamed_extensions =
+            misnamed("reports", "cost.MD").into_iter().collect();
+
+        assert!(matches!(
+            inputs.stop(),
+            Some(ConductStop::MisnamedExtensions(_))
+        ));
+    }
+
+    #[test]
+    fn misnamed_extensions_are_stopped_in_set_relative_path_order() {
+        let mut inputs = inputs(outline(&["- [ ] A?"]));
+        let finding = misnamed("findings", "01-a-web.MD");
+        let level_note = misnamed("findings/07-b-web.levels", "1.MD");
+        inputs.misnamed_extensions = [level_note.clone(), finding.clone()]
+            .into_iter()
+            .flatten()
+            .collect();
+
+        assert_eq!(
+            inputs.stop(),
+            Some(ConductStop::MisnamedExtensions(
+                [finding, level_note].into_iter().flatten().collect()
+            ))
+        );
+    }
+
+    #[test]
+    fn nothing_stops_conduct_when_every_document_is_read() {
+        let inputs = inputs(outline(&["- [ ] A?"]));
+
+        assert_eq!(inputs.stop(), None);
     }
 }

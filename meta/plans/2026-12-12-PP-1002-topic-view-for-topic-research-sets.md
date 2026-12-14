@@ -4323,3 +4323,44 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research/src/topic/round_documents.rs::tests::an_unrecognised_outline_plans_no_item_even_with_text_and_is_unread_as_the_outline`
   - `cli/research/src/topic/round_documents.rs::tests::outline_text_without_a_recognised_outline_is_ignored`
   - `cli/research/src/topic/round_documents.rs::tests::a_recognised_outline_without_text_is_unreadable`
+
+### D47: `conduct` stops on misnamed extensions first, in path order, then on an unread outline, never on an unread brief
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - stopping on an unread brief too
+  - naming only the first misnamed extension, or naming them in the order
+    they were read
+  - planning around an unread outline, as an outline with no items
+- **Why**: edge rules 9 and 10. A misnamed finding, level note or report
+  could be written over by a writer that allocates its lower-case name, so
+  it stops `conduct` whatever else holds, and every such entry is named in
+  one stable order so one pass fixes them all. An unread outline leaves
+  nothing to plan, so `conduct` stops rather than finish a round that
+  researched nothing. An unread brief still leaves `web` to research, so it
+  is warned about.
+- **Cost**: a set with a misnamed extension and an unread outline names
+  the outline only once the extensions are fixed.
+- **Enforced at**: `cli/research/src/topic/plan.rs` — `misnamed.sort_by(|a, b| a.path().cmp(b.path()));`
+- **Pinned by**:
+  - `cli/research/src/topic/plan.rs::tests::misnamed_extensions_stop_conduct_before_an_unread_outline`
+  - `cli/research/src/topic/plan.rs::tests::misnamed_extensions_are_stopped_in_set_relative_path_order`
+  - `cli/research/src/topic/plan.rs::tests::an_unread_outline_stops_conduct`
+  - `cli/research/src/topic/plan.rs::tests::an_unread_brief_does_not_stop_conduct`
+
+### D48: An unread outline raises no unmatched finding
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: warning of every finding as unmatched against the
+  empty outline an unread one reads as
+- **Why**: with the outline unread, no finding could match, so the warnings
+  would only repeat the unread outline once per finding. An unread brief
+  leaves the outline's items intact, so its unmatched findings are still
+  warned of.
+- **Cost**: none known; the outline is named by the stop.
+- **Enforced at**: `cli/research/src/topic/plan.rs` — `if self.inputs.unread_outline().is_none() {`
+- **Pinned by**:
+  - `cli/research/src/topic/plan.rs::tests::an_unread_outline_raises_no_unmatched_finding`
+  - `cli/research/src/topic/plan.rs::tests::an_unread_brief_still_warns_unmatched_findings`

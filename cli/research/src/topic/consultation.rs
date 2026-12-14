@@ -270,6 +270,7 @@ mod tests {
             trims: Vec::new(),
             claims: ClaimedIndexes::default(),
             highest_round: Some(1),
+            unread: Vec::new(),
         }
     }
 
