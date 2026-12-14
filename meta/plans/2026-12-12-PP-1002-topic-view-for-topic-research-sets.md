@@ -5,7 +5,7 @@ title: "Topic View for Topic-Research Sets Implementation Plan"
 date: "2026-12-12T15:22:47+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "done"
 work_item_id: "work-item:PP-1002"
 parent: "work-item:PP-1002"
 derived_from: ["codebase-research:2026-12-12-PP-1002-derived-set-response-for-topic-research"]
@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1001", "work-item:PP-1000", "work-item:PP-994"]
 tags: ["research", "visualiser", "research-crate", "topic-research"]
 revision: "42d0013cb34816222f18c5fbf4dbdf55ed92fd72"
 repository: "accelerator"
-last_updated: "2026-12-14T18:32:00+00:00"
+last_updated: "2026-12-14T21:36:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -148,7 +148,9 @@ JSON at `/api/research/topics/{setId}` (D1).
   (`cli/visualiser/server/src/frontmatter.rs:54`). Converting it back to a
   `FrontmatterValue` is lossy in two ways: a non-finite float (`.inf`,
   `.nan`) has become `null`, and a mapping has lost its order, because
-  `serde_json` runs without `preserve_order`. Duplicate keys cannot arise:
+  `serde_json` runs without `preserve_order`. (2026-12-14, Phase 10:
+  only the order is lost; the corpus parser reads `.inf`, `.nan` and
+  `1e999` as text, so no non-finite float arises.) Duplicate keys cannot arise:
   serde-saphyr's default duplicate-key policy is an error, so such a
   document reads as malformed.
 - **Chip tones.** The frontend's `ChipVariant`
@@ -3387,37 +3389,52 @@ divergence from what they decide needs the author, not an edit.
 
 #### Manual Verification:
 
-- [ ] Against the eval sample, follow the `href` of the set's view and check:
+- [x] Against the eval sample, follow the `href` of the set's view and check:
   - ten findings under their focus areas;
   - the level notes `1.md` and `2-1.md`, in that order, revealed under
     their finding;
   - the `synthesised` status mark;
   - no stale mark.
-- [ ] A design inventory's set response has `"views": []`.
-- [ ] After editing a finding's `question`, the finding moves to the unmatched findings.
-  - 2026-12-14, pre-checked by the implementer, for the author to
-    confirm: on a copy of the eval project, the dev server's set response
-    linked `/api/sets/topic-research/llm-agent-planning/views/topic`,
-    whose document held ten findings under six focus areas, the level
-    notes `1.md` and `2-1.md` in that order as `always` children of the
-    `while-open` web finding, a `stage-4` "Synthesised" mark, and no stale
-    mark. After the round-1 frameworks finding's `question` was edited,
-    the next request listed it under the unmatched findings and its focus
-    area as "not yet researched". An inventory's `"views": []` is pinned
-    by `api_sets.rs::set_ids_name_the_set_by_its_roots_id`.
-- [ ] The spec's example matches a served document's shape.
-- [ ] Outside their drafting notes, the spec, PP-1002 and PP-1001 describe the served document and the built page, and any divergence from ADR-0081 or ADR-0082 was raised with the author.
-  - 2026-12-14, for the author: the spec's example, with its status mark
-    worded "Researching" (D70), is the text
+- [x] A design inventory's set response has `"views": []`.
+- [x] After editing a finding's `question`, the finding moves to the unmatched findings.
+  - 2026-12-14, verified by the implementer: the tip's dev server
+    (`accelerator-visualiser serve`) ran on a copy of the eval project
+    with a design inventory added, and was stopped afterwards.
+    - The topic set's response linked
+      `/api/sets/topic-research/llm-agent-planning/views/topic`. Following
+      it served ten findings under six focus areas (Q1–Q6), the level
+      notes `1.md` (level 1) then `2-1.md` (level 2) as `always` children
+      of the `while-open` web finding of Q1, a `stage-4` "Synthesised"
+      header mark, and no stale mark on any entry or member.
+    - The inventory's set response carried `"views": []`, and
+      `/api/sets/design-inventories/<id>/views/topic` answered 404 with
+      `{"error":"design-inventories has no view topic"}`.
+    - Editing the round-1 frameworks finding's `question` on disk moved it,
+      on the next request, to the unmatched findings, labelled by its new
+      question; Q2 showed "not yet researched", and its `web` chip turned
+      outstanding.
+    - No browser check was possible: the rendered set page is PP-1001's
+      renderer, which is not built yet.
+- [x] The spec's example matches a served document's shape.
+- [x] Outside their drafting notes, the spec, PP-1002 and PP-1001 describe the served document and the built page, and any divergence from ADR-0081 or ADR-0082 was raised with the author.
+  - 2026-12-14, verified by the implementer: the spec's example document
+    was parsed from the spec and walked beside three served documents
+    (the eval sample's topic view, and the contract fixture's rich and
+    untrusted topic pages). Every object in the example (header, mark,
+    section, group, entry and its children, token, details, member, body)
+    has exactly the keys, and values of the types, the served objects
+    have; the example's status mark reads "Researching" (D70), and
     `set_page_wire.rs::tests::the_spec_example_serialises_as_written`
-    parses and compares whole. PP-1002 now lists the reading's finding
-    count and outline presence (D83, D84), and words a level note's label
-    fallback (D76) and the neutral, untitled unreadable-outline notice
-    (D77); PP-1001 needed no change. Nothing built departs from ADR-0081 or
-    ADR-0082.
-
----
-
+    compares it whole.
+  - 2026-12-14, verified by the implementer: the spec's "Set views"
+    section, PP-1002 and PP-1001 were read against the code. PP-1002 now
+    lists the reading's finding count and outline presence (D83, D84),
+    words the level-note label fallback (D76) and the neutral, untitled
+    unreadable-outline notice (D77), and names its code by symbol rather
+    than drifted line numbers. PP-1001 describes the renderer it will
+    build, against the served document, and needed no change. Nothing
+    built departs from ADR-0081 or ADR-0082, so there was nothing to
+    raise with the author.
 ## Testing Strategy
 
 ### Unit Tests:
@@ -5292,6 +5309,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   disagree, and the entry shares the same `Arc`.
 - **Cost**: each parsed entry holds its frontmatter twice, as a `Mapping`
   and as JSON; frontmatter is small.
+- **Confirmed**: by the author on 2026-12-14: the entry shares the parsed mapping as `Option<Arc<Mapping>>`.
 - **Enforced at**:
   - `cli/visualiser/server/src/frontmatter.rs` — `pub struct ParsedFrontmatter {`
   - `cli/visualiser/server/src/indexer.rs` — `pub parsed_frontmatter: Option<Arc<corpus::value::Mapping>>,`
@@ -5317,6 +5335,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   at runtime the server serves the rest, and warns.
 - **Cost**: an `href` escapes characters a browser would accept as they
   are, so it reads less plainly.
+- **Confirmed**: by the author on 2026-12-14: a view link escapes every byte but `A–Z a–z 0–9 - . _ ~`.
 - **Enforced at**:
   - `cli/visualiser/server/src/set_presenters.rs` — `pub fn of(`
   - `cli/visualiser/server/src/set_presenters.rs` — `if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {`
@@ -5364,6 +5383,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   404 names the type and the view, as "`<type>` has no view `<name>`".
 - **Cost**: a presenter cannot read a file outside its set's documents,
   and a failed read is only logged.
+- **Confirmed**: by the author on 2026-12-14: an unknown view is a 404 with `{"error": "<type> has no view <name>"}`, and only the set's root and member document bodies are handed to a presenter.
 - **Enforced at**:
   - `cli/visualiser/server/src/api/set_views.rs` — `if let Some(document) = documents.get(path.as_str()) {`
   - `cli/visualiser/server/src/api/set_views.rs` — `ApiError::NotFound(format!("{type_token} has no view {name}"))`
@@ -5413,8 +5433,11 @@ append-only; a changed decision is a new entry that supersedes the old.
   the DOM's `Text` or reads as a generic component.
 - **Cost**: the fixture grows by three documents, regenerated whenever
   the topic page's output changes.
+- **Confirmed**: by the author on 2026-12-14: the frontend names the text, section, group and entry types `PageText`, `PageSection`, `PageGroup` and `PageEntry`.
 - **Enforced at**:
   - `cli/visualiser/frontend/src/api/types.ts` — `export type Span = PlainSpan | CodeSpan | LinkSpan | Record<string, unknown>;`
+  - `cli/visualiser/frontend/src/api/types.ts` — `export type PageText = Span[];`
+  - `cli/visualiser/frontend/src/api/types.ts` — `export interface PageSection {`
   - `cli/visualiser/server/tests/frontend_contract.rs` — `struct Showcase;`
 - **Pinned by**:
   - `cli/visualiser/frontend/src/api/testing/server-contract.test.ts::serves marks`

@@ -508,11 +508,11 @@ the export's wording, and `conduct` and the gate moved onto recognition.
   the server.
 - The planner's join: `NormalisedQuestion::of` in
   `cli/research/src/topic/question.rs`, `Finding::answers` in
-  `cli/research/src/topic/evidence.rs:102`, and `Warning::UnmatchedFinding`
-  in `cli/research/src/topic/plan.rs:111`.
+  `cli/research/src/topic/evidence.rs`, and `Warning::UnmatchedFinding`
+  in `cli/research/src/topic/plan.rs`.
 - The outline grammar is parsed in `cli/research/src/topic/outline.rs`; set
   status is `SetStatus` in `cli/research/src/topic/lifecycle.rs`; freshness
-  is derived in `cli/research/src/topic/counts.rs:154-180`.
+  is derived by `Freshness::assess` in `cli/research/src/topic/counts.rs`.
 - The public-API snapshot is `cli/research/tests/fixtures/public-api.txt`.
 - A full sample set with level notes and reports is at
   `skills/research/research-topic/evals/project/meta/research/topics/llm-agent-planning/`.
