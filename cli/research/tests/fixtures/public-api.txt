@@ -2539,6 +2539,22 @@ pub fn research::topic::counts::StoredCounts::eq(&self, other: &research::topic:
 impl core::fmt::Debug for research::topic::counts::StoredCounts
 pub fn research::topic::counts::StoredCounts::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::counts::StoredCounts
+pub mod research::topic::coverage
+pub enum research::topic::coverage::Coverage
+pub research::topic::coverage::Coverage::Answered
+pub research::topic::coverage::Coverage::Partial
+pub research::topic::coverage::Coverage::Unrecognised(alloc::string::String)
+impl research::topic::coverage::Coverage
+pub const fn research::topic::coverage::Coverage::name(&self) -> &'static str
+pub fn research::topic::coverage::Coverage::read(value: &research::topic::stored::StoredValue) -> core::option::Option<Self>
+impl core::clone::Clone for research::topic::coverage::Coverage
+pub fn research::topic::coverage::Coverage::clone(&self) -> research::topic::coverage::Coverage
+impl core::cmp::Eq for research::topic::coverage::Coverage
+impl core::cmp::PartialEq for research::topic::coverage::Coverage
+pub fn research::topic::coverage::Coverage::eq(&self, other: &research::topic::coverage::Coverage) -> bool
+impl core::fmt::Debug for research::topic::coverage::Coverage
+pub fn research::topic::coverage::Coverage::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::coverage::Coverage
 pub mod research::topic::evidence
 pub enum research::topic::evidence::NoteRejection
 pub research::topic::evidence::NoteRejection::FailsValidation

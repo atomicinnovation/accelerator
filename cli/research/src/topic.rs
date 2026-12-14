@@ -9,6 +9,7 @@ pub mod brief;
 pub mod claims;
 pub mod consultation;
 pub mod counts;
+pub mod coverage;
 pub mod evidence;
 pub mod finding_order;
 pub mod focus_area;
