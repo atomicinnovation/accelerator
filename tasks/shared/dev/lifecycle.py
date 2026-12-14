@@ -493,7 +493,7 @@ def _readiness_gate(launched: LaunchedArbiter, deps: DevDeps) -> None:
         sleep=deps.clock.sleep,
         now=deps.clock.now,
     ):
-        raise _tear_down_failed_launch(
+        _abort_failed_launch(
             launched,
             deps,
             diagnostic=(
@@ -514,7 +514,7 @@ def start_frontend(launched: LaunchedArbiter, deps: DevDeps) -> None:
         try:
             _request_frontend_start(sup, deps)
         except SupervisorUnreachableError as exc:
-            raise _tear_down_failed_launch(
+            _abort_failed_launch(
                 launched,
                 deps,
                 message=(
@@ -522,7 +522,7 @@ def start_frontend(launched: LaunchedArbiter, deps: DevDeps) -> None:
                     f"{deps.dev_dir}/frontend.log"
                 ),
                 artifact=f"{deps.dev_dir}/frontend.log",
-            ) from exc
+            )
         # send "start" only confirms acceptance; with respawn=false a frontend
         # that starts then dies goes active->stopped silently. So wait for the
         # watcher to report active, then confirm it is *still* active after a
@@ -649,7 +649,7 @@ def _abort_frontend(
     # status it would report afterwards is "stopped" regardless of why we got
     # here, which is exactly the distinction the message needs to preserve.
     evidence = _frontend_evidence(deps, sup)
-    raise _tear_down_failed_launch(
+    _abort_failed_launch(
         launched,
         deps,
         diagnostic=f"frontend watcher {reason} ({evidence})",
@@ -661,19 +661,19 @@ def _abort_frontend(
     )
 
 
-def _tear_down_failed_launch(
+def _abort_failed_launch(
     launched: LaunchedArbiter,
     deps: DevDeps,
     *,
     message: str,
     artifact: str,
     diagnostic: str | None = None,
-) -> _UpAbortError:
+) -> NoReturn:
     _record_watchers_not_yet_recorded(launched, deps)
     stop = teardown(launched.state, deps, lock_held=True)
     if diagnostic is not None:
         log_diagnostic(deps, diagnostic)
-    return _UpAbortError(
+    raise _UpAbortError(
         UpResult(
             "failed",
             message=message,
@@ -912,7 +912,7 @@ def _reap_watcher_group(
     if killer.identity_matches(watcher.pid, watcher.start_time):
         reap_session(watcher.pid, killer, deps.clock, deps.grace_kill)
         return None
-    if killer.is_alive(watcher.pid) or not killer.group_alive(watcher.pid):
+    if not _group_outlived_its_watcher(watcher, killer):
         return None
     group = _survey_orphaned_group(watcher.pid, marker, killer)
     if group.holds_unproven_members:
@@ -930,6 +930,12 @@ def _reap_watcher_group(
         )
         reap_orphaned_group(group.pgid, killer, deps.clock, deps.grace_kill)
     return None
+
+
+def _group_outlived_its_watcher(
+    watcher: WatcherIdentity, killer: DevProcessOps
+) -> bool:
+    return not killer.is_alive(watcher.pid) and killer.group_alive(watcher.pid)
 
 
 def _survey_orphaned_group(
