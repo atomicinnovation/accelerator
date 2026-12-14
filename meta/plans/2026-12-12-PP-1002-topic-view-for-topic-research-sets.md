@@ -5263,3 +5263,29 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/visualiser/server/src/indexer.rs::document_id_tests::an_entry_keeps_its_frontmatter_as_parsed`
   - `cli/visualiser/server/src/indexer.rs::document_id_tests::a_malformed_or_absent_entry_keeps_no_parsed_frontmatter`
+
+### D88: Set presenters are paired with their set types once, at composition, and a view link escapes every byte but an unreserved one
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - finding each request's presenter by declaration, every time
+  - escaping only the characters a path segment cannot hold, leaving
+    `:`, `@` and the sub-delimiters as they are
+  - failing composition on a presenter whose declaration is not
+    catalogued
+- **Why**: the catalogue does not change while the server runs, so the
+  registry pairs each presenter with its type once and answers by type.
+  Escaping all but `A–Z a–z 0–9 - . _ ~` keeps any set id, `/`, `?`, `#`
+  and `%` included, one segment that the router decodes once. A presenter
+  the catalogue lacks is a composition mistake the `views` tests catch;
+  at runtime the server serves the rest, and warns.
+- **Cost**: an `href` escapes characters a browser would accept as they
+  are, so it reads less plainly.
+- **Enforced at**:
+  - `cli/visualiser/server/src/set_presenters.rs` — `pub fn of(`
+  - `cli/visualiser/server/src/set_presenters.rs` — `if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {`
+- **Pinned by**:
+  - `cli/visualiser/server/src/set_presenters.rs::tests::a_set_id_is_encoded_as_one_path_segment`
+  - `cli/visualiser/server/src/set_presenters.rs::tests::links_are_ordered_by_name`
+  - `cli/visualiser/server/src/set_presenters.rs::tests::a_presenter_whose_declaration_is_not_catalogued_is_left_out`
