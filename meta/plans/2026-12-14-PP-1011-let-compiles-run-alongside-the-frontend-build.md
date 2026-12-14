@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-14-PP-1011-let-compiles-run-alongside-
 tags: ["build-system", "frontend", "reliability"]
 revision: "240149f5da5a72fded3eaa0d4c6851ec5477aaa9"
 repository: "accelerator"
-last_updated: "2026-12-14T17:46:00+00:00"
+last_updated: "2026-12-14T18:35:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -966,18 +966,26 @@ the `wait_for`'s remaining reason, the in-run ordering Phase 6 measures.
 
 #### Automated Verification:
 
-- [ ] Unit tests pass: `mise run test:unit:tasks`
-- [ ] Real-mise tests pass: `mise run test:integration:tasks --filter frontend_dist`
-- [ ] Freshness pins still pass: `mise run test:unit:tasks --filter task_freshness`
-- [ ] A real build works: `mise run build:frontend test:unit:visualiser`
-- [ ] `mise run check` exits 0
+- [x] Unit tests pass: `mise run test:unit:tasks`
+- [x] Real-mise tests pass: `mise run test:integration:tasks --filter frontend_dist`
+- [x] Freshness pins still pass: `mise run test:unit:tasks --filter task_freshness`
+- [x] A real build works: `mise run build:frontend ::: test:unit:visualiser`
+- [x] `mise run check` exits 0
 
 #### Manual Verification:
 
-- [ ] After `mise run build:frontend` with a `src/` change,
+- [x] After `mise run build:frontend` with a `src/` change,
       `cli/visualiser/frontend/dist.swap/` holds the previous build and
       `dist/` the new one
-- [ ] `mise run build:server:release` serves the real SPA
+  - macOS (APFS): with a throwaway `console.debug` line appended to
+    `src/main.tsx`, `dist/index.html` named the new
+    `assets/index-B6zELE2X.js`, which held the line, and `dist.swap/`
+    held the previous `assets/index-qPy-0Bz1.js` without it. The line
+    was then removed and the frontend rebuilt.
+- [x] `mise run build:server:release` serves the real SPA
+  - The release binary, started with `accelerator-visualiser start`,
+    served an `index.html` and a hashed JS asset byte-identical to
+    `dist/`'s.
 
 ---
 
@@ -1084,8 +1092,8 @@ line and the end of `build:frontend`), rather than landing the drop.
   work item's criterion, then compare `dist/assets/` with `vite build
   --outDir <tmp> --emptyOutDir` of the same sources.
 - **Concurrency, per platform**, only once the gate has passed: after a
-  `src/` change, run `mise run build:frontend lint:server:check
-  pup:check` with mise's default job count. In the prefixed output,
+  `src/` change, run `mise run build:frontend ::: lint:server:check
+  ::: pup:check` with mise's default job count. In the prefixed output,
   lines from both stub-gated tasks precede `build:frontend`'s last line,
   and no compile fails on the assert or on "File should be readable".
   Note whether `build:frontend` printed its waiting line, and how long
@@ -1150,7 +1158,7 @@ line and the end of `build:frontend`), rather than landing the drop.
 2. The Phase 6 gate: cold `measure:build` records and warm
    frontend-change timings, with and without the stub's `wait_for`,
    macOS.
-3. Concurrent `mise run build:frontend lint:server:check pup:check`,
+3. Concurrent `mise run build:frontend ::: lint:server:check ::: pup:check`,
    macOS and Linux, if the gate passed.
 4. README prerequisites read-through.
 
