@@ -3126,6 +3126,7 @@ pub research::topic::outline::Outline::items: alloc::vec::Vec<research::topic::o
 impl research::topic::outline::Outline
 pub const fn research::topic::outline::Outline::highest_round(&self) -> core::option::Option<u32>
 pub fn research::topic::outline::Outline::parse(text: &str) -> Self
+pub fn research::topic::outline::Outline::round_lines(&self) -> core::option::Option<core::ops::range::RangeInclusive<usize>>
 pub fn research::topic::outline::Outline::rounds(&self) -> impl core::iter::traits::iterator::Iterator<Item = research::topic::outline::OutlineRound<'_>>
 impl core::clone::Clone for research::topic::outline::Outline
 pub fn research::topic::outline::Outline::clone(&self) -> research::topic::outline::Outline
