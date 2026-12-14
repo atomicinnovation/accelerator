@@ -1,4 +1,9 @@
+import contextlib
+import os
+from collections.abc import Callable
 from pathlib import Path
+
+type WriteAt = Callable[[int, str, str], None]
 
 
 def atomic_write_text(path: Path, content: str) -> None:
@@ -8,4 +13,22 @@ def atomic_write_text(path: Path, content: str) -> None:
         tmp.replace(path)
     except BaseException:
         tmp.unlink(missing_ok=True)
+        raise
+
+
+def atomic_write_at(directory: int, name: str, content: str) -> None:
+    tmp = f"{name}.tmp"
+    try:
+        descriptor = os.open(
+            tmp,
+            os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+            0o666,
+            dir_fd=directory,
+        )
+        with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+            file.write(content)
+        os.replace(tmp, name, src_dir_fd=directory, dst_dir_fd=directory)
+    except BaseException:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(tmp, dir_fd=directory)
         raise
