@@ -99,6 +99,7 @@ pub fn load(params: Params) -> Result<Config, ComposeError> {
         log_path,
         doc_paths,
         doc_types: None,
+        set_presenters: None,
         templates,
         work_item,
         kanban_columns,

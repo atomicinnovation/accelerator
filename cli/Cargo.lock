@@ -220,6 +220,7 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "tracker",
+ "views",
  "work",
  "work-adapters",
 ]

@@ -24,7 +24,8 @@
       "directory": "meta/research/design-inventories/i",
       "id": "i",
       "presentation": "entry-point",
-      "type": "design-inventories"
+      "type": "design-inventories",
+      "views": []
     }
   },
   "documentSet": {
@@ -57,7 +58,13 @@
       "directory": "meta/research/topics/s",
       "id": "s",
       "presentation": "set-page",
-      "type": "topic-research"
+      "type": "topic-research",
+      "views": [
+        {
+          "href": "/api/sets/topic-research/s/views/topic",
+          "name": "topic"
+        }
+      ]
     }
   },
   "types": {

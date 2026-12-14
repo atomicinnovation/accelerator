@@ -55,6 +55,7 @@ mod tests {
             log_path: tmp.join("server.log"),
             doc_paths: HashMap::new(),
             doc_types: Some(crate::test_support::assembled_catalogue()),
+            set_presenters: None,
             templates: HashMap::new(),
             work_item: crate::config::WorkItemScheme::Default,
             kanban_columns: None,
