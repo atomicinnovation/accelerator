@@ -4289,6 +4289,7 @@ dependencies = [
  "corpus",
  "corpus-adapters",
  "research",
+ "research-declarations",
  "unicode-text",
 ]
 

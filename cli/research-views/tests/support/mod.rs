@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod lap;
+
 use corpus::set::page::Bodies;
 use corpus::set::page::BodyRead;
 use corpus::set::page::Entry;
