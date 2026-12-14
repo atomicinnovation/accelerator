@@ -2975,6 +2975,24 @@ pub fn research::topic::layout::stem::Stem::fmt(&self, formatter: &mut core::fmt
 impl core::hash::Hash for research::topic::layout::stem::Stem
 pub fn research::topic::layout::stem::Stem::hash<__H: core::hash::Hasher>(&self, state: &mut __H)
 impl core::marker::StructuralPartialEq for research::topic::layout::stem::Stem
+pub mod research::topic::level
+pub struct research::topic::level::Level(_)
+impl research::topic::level::Level
+pub const fn research::topic::level::Level::get(self) -> u32
+pub const fn research::topic::level::Level::of(stamp: &research::topic::counts::StoredCount, lineage: &research::topic::layout::lineage::Lineage) -> Self
+impl core::clone::Clone for research::topic::level::Level
+pub fn research::topic::level::Level::clone(&self) -> research::topic::level::Level
+impl core::cmp::Eq for research::topic::level::Level
+impl core::cmp::Ord for research::topic::level::Level
+pub fn research::topic::level::Level::cmp(&self, other: &research::topic::level::Level) -> core::cmp::Ordering
+impl core::cmp::PartialEq for research::topic::level::Level
+pub fn research::topic::level::Level::eq(&self, other: &research::topic::level::Level) -> bool
+impl core::cmp::PartialOrd for research::topic::level::Level
+pub fn research::topic::level::Level::partial_cmp(&self, other: &research::topic::level::Level) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for research::topic::level::Level
+pub fn research::topic::level::Level::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for research::topic::level::Level
+impl core::marker::StructuralPartialEq for research::topic::level::Level
 pub mod research::topic::lifecycle
 pub enum research::topic::lifecycle::ManifestFault
 pub research::topic::lifecycle::ManifestFault::BadStatus(core::option::Option<alloc::string::String>)

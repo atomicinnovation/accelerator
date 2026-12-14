@@ -4625,3 +4625,22 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research/src/topic/coverage.rs::tests::answered_and_partial_are_coverage`
   - `cli/research/src/topic/coverage.rs::tests::any_other_value_is_unrecognised_keeping_its_text`
   - `cli/research/src/topic/coverage.rs::tests::absent_or_null_coverage_is_none`
+
+### D60: A level note's level is its stamp, or else its lineage's level
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - always the lineage's level, ignoring the stamp
+  - refusing a note whose stamp and lineage disagree, as the planner does
+- **Why**: the export shows a note at its stamped level, falling back to
+  the lineage's first segment. Showing a disagreeing note at its stamp
+  keeps it visible rather than hidden; the planner keeps its stricter
+  reading, a known divergence.
+- **Cost**: a note whose stamp disagrees with its lineage is shown at a
+  level the planner would reject.
+- **Enforced at**: `cli/research/src/topic/level.rs` — `StoredCount::Count(level) if *level > 0 => Self(*level),`
+- **Pinned by**:
+  - `cli/research/src/topic/level.rs::tests::an_unstamped_level_is_its_lineage_s_level`
+  - `cli/research/src/topic/level.rs::tests::a_stamped_level_is_its_count`
+  - `cli/research/src/topic/level.rs::tests::an_unreadable_or_zero_level_stamp_is_its_lineage_s_level`
