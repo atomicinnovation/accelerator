@@ -146,10 +146,7 @@ fn is_entry_in(directory: &str, name: &str) -> bool {
 }
 
 fn is_visible_markdown(name: &str) -> bool {
-    !name.starts_with('.')
-        && Path::new(name)
-            .extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("md"))
+    !name.starts_with('.') && is_markdown_name(name)
 }
 
 #[cfg(test)]
@@ -167,7 +164,13 @@ mod tests {
     #[test]
     fn a_numbered_visible_markdown_entry_is_a_finding() {
         assert!(is_finding_entry("01-a-web.md"));
-        assert!(is_finding_entry("07-a-web.MD"));
+    }
+
+    #[test]
+    fn a_finding_entry_needs_a_lower_case_md_extension() {
+        for name in ["07-a-web.MD", "07-a-web.Md"] {
+            assert!(!is_finding_entry(name), "{name:?}");
+        }
     }
 
     #[test]
@@ -185,9 +188,21 @@ mod tests {
     }
 
     #[test]
-    fn a_finding_entry_names_its_stem_whatever_its_extension_s_case() {
-        for name in ["07-a-web.md", "07-a-web.MD"] {
-            assert_eq!(finding_stem(name), Stem::parse("07-a-web"), "{name:?}");
+    fn a_report_entry_needs_a_lower_case_md_extension() {
+        for name in ["cost.MD", "cost.Md"] {
+            assert!(!is_report_entry(name), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn a_finding_entry_names_its_stem() {
+        assert_eq!(finding_stem("07-a-web.md"), Stem::parse("07-a-web"));
+    }
+
+    #[test]
+    fn a_finding_entry_with_an_upper_case_extension_names_no_stem() {
+        for name in ["07-a-web.MD", "07-a-web.Md"] {
+            assert_eq!(finding_stem(name), None, "{name:?}");
         }
     }
 

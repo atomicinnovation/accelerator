@@ -4,7 +4,6 @@
 use std::collections::BTreeSet;
 
 use crate::topic::layout::entry::is_finding_entry;
-use crate::topic::layout::entry::is_markdown_name;
 use crate::topic::layout::entry::is_report_entry;
 use crate::topic::layout::entry::LevelNoteEntry;
 use crate::topic::layout::kind::RoundDocument;
@@ -195,15 +194,11 @@ fn belongs_at(kind: TopicMemberKind, path: &str) -> bool {
         TopicMemberKind::Outline => path == OUTLINE,
         TopicMemberKind::Synthesis => path == SYNTHESIS,
         TopicMemberKind::Finding => {
-            entry_in(FINDINGS, path).is_some_and(|name| {
-                is_markdown_name(name) && is_finding_entry(name)
-            })
+            entry_in(FINDINGS, path).is_some_and(is_finding_entry)
         }
         TopicMemberKind::LevelNote => level_note_entry(path).is_some(),
         TopicMemberKind::Report => {
-            entry_in(REPORTS, path).is_some_and(|name| {
-                is_markdown_name(name) && is_report_entry(name)
-            })
+            entry_in(REPORTS, path).is_some_and(is_report_entry)
         }
     }
 }

@@ -4244,3 +4244,23 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research/src/topic/pair_state.rs::tests::an_answered_pair_is_researched_even_when_the_brief_omits_its_profile`
   - `cli/research/src/topic/pair_state.rs::tests::an_unanswered_pair_whose_profile_the_brief_omits_is_skipped`
   - `cli/research/src/topic/pair_state.rs::tests::an_unanswered_pair_whose_profile_the_brief_lists_is_outstanding`
+
+### D43: The entry rules, and so the counts, take only a lower-case `.md` extension
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - keeping a `.md` extension in any case for the planner and the counts,
+    while recognition alone is exact
+- **Why**: ADR-0082 has every reader in the research domain read a set
+  alike. With the entry rules on `is_markdown_name`, `conduct`,
+  `research topic counts` and recognition agree on which files are
+  findings and reports, and recognition no longer applies the rule itself.
+- **Cost**: a manifest count that included a `.MD` finding reads as stale
+  until `synthesise` re-stamps it.
+- **Enforced at**: `cli/research/src/topic/layout/entry.rs` — `!name.starts_with('.') && is_markdown_name(name)`
+- **Pinned by**:
+  - `cli/research/src/topic/layout/entry.rs::tests::a_finding_entry_needs_a_lower_case_md_extension`
+  - `cli/research/src/topic/layout/entry.rs::tests::a_report_entry_needs_a_lower_case_md_extension`
+  - `cli/research/src/topic/layout/entry.rs::tests::a_finding_entry_with_an_upper_case_extension_names_no_stem`
+  - `cli/research/src/topic/counts.rs::tests::an_upper_case_extension_is_not_counted`
