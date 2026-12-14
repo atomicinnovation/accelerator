@@ -268,6 +268,9 @@ pub mod corpus::doc_type
 pub mod corpus::doc_type::built_in
 pub fn corpus::doc_type::built_in::doc_types() -> &'static [corpus::DocTypeKey]
 pub enum corpus::doc_type::CatalogueError
+pub corpus::doc_type::CatalogueError::DeclarationPairedTwice
+pub corpus::doc_type::CatalogueError::DeclarationPairedTwice::first: corpus::DocTypeKey
+pub corpus::doc_type::CatalogueError::DeclarationPairedTwice::second: corpus::DocTypeKey
 pub corpus::doc_type::CatalogueError::KanbanSet
 pub corpus::doc_type::CatalogueError::KanbanSet::kind: corpus::DocTypeKey
 pub corpus::doc_type::CatalogueError::MissingSetDeclaration
@@ -397,6 +400,7 @@ impl corpus::DocTypeCatalogue
 pub fn corpus::DocTypeCatalogue::doc_types(&self) -> &[corpus::DocTypeKey]
 pub fn corpus::DocTypeCatalogue::from_config_path_key(&self, key: &str) -> core::option::Option<corpus::DocTypeKey>
 pub fn corpus::DocTypeCatalogue::from_linkage_type_name(&self, name: &str) -> core::option::Option<corpus::DocTypeKey>
+pub fn corpus::DocTypeCatalogue::from_set_declaration(&self, declaration: &corpus::set::SetDeclaration) -> core::option::Option<corpus::DocTypeKey>
 pub fn corpus::DocTypeCatalogue::from_wire_token(&self, token: &str) -> core::option::Option<corpus::DocTypeKey>
 pub fn corpus::DocTypeCatalogue::new(doc_types: &[corpus::DocTypeKey], set_declarations: &[corpus::doc_type::DeclaredSet]) -> core::result::Result<Self, corpus::doc_type::CatalogueError>
 pub fn corpus::DocTypeCatalogue::set_matcher(&self, kind: corpus::DocTypeKey) -> core::option::Option<&corpus::set::SetMatcher>
@@ -1973,6 +1977,7 @@ impl corpus::DocTypeCatalogue
 pub fn corpus::DocTypeCatalogue::doc_types(&self) -> &[corpus::DocTypeKey]
 pub fn corpus::DocTypeCatalogue::from_config_path_key(&self, key: &str) -> core::option::Option<corpus::DocTypeKey>
 pub fn corpus::DocTypeCatalogue::from_linkage_type_name(&self, name: &str) -> core::option::Option<corpus::DocTypeKey>
+pub fn corpus::DocTypeCatalogue::from_set_declaration(&self, declaration: &corpus::set::SetDeclaration) -> core::option::Option<corpus::DocTypeKey>
 pub fn corpus::DocTypeCatalogue::from_wire_token(&self, token: &str) -> core::option::Option<corpus::DocTypeKey>
 pub fn corpus::DocTypeCatalogue::new(doc_types: &[corpus::DocTypeKey], set_declarations: &[corpus::doc_type::DeclaredSet]) -> core::result::Result<Self, corpus::doc_type::CatalogueError>
 pub fn corpus::DocTypeCatalogue::set_matcher(&self, kind: corpus::DocTypeKey) -> core::option::Option<&corpus::set::SetMatcher>
