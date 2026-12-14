@@ -74,6 +74,7 @@ impl ManifestStanding {
             reopened: is_reopened(status, fields.primary.as_deref()),
             round_count: fields.round_count.or_zero(),
             primary: fields.primary.clone(),
+            title: fields.title.clone(),
         })
     }
 
@@ -92,6 +93,7 @@ pub struct Manifest {
     pub reopened: bool,
     pub round_count: u32,
     pub primary: Option<String>,
+    pub title: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -196,6 +198,7 @@ mod tests {
                 reopened: true,
                 round_count: 2,
                 primary: Some("synthesis.md".to_owned()),
+                title: None,
             })
         );
     }
@@ -289,6 +292,7 @@ mod tests {
                     reopened: false,
                     round_count: 0,
                     primary: None,
+                    title: None,
                 }),
                 "{round_count:?}"
             );
@@ -307,6 +311,21 @@ mod tests {
             ManifestStanding::Untrusted(_) => None,
         };
         assert_eq!(primary.as_deref(), Some("synthesis.md"));
+    }
+
+    #[test]
+    fn a_trusted_manifest_carries_its_title() {
+        let standing = ManifestStanding::read(&manifest_of(Fields {
+            status: Some("briefed".to_owned()),
+            title: Some("Caching costs".to_owned()),
+            ..Fields::default()
+        }));
+
+        let title = match standing {
+            ManifestStanding::Trusted(manifest) => manifest.title,
+            ManifestStanding::Untrusted(_) => None,
+        };
+        assert_eq!(title.as_deref(), Some("Caching costs"));
     }
 
     #[test]

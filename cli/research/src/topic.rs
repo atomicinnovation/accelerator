@@ -27,4 +27,5 @@ pub mod round_documents;
 pub mod sources_section;
 pub mod staleness;
 pub mod stored;
+pub mod title;
 pub mod tree;
