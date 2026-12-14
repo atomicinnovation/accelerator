@@ -1124,3 +1124,16 @@ fn the_reading_opens_on_the_member_its_opening_rule_gives() {
     let [(unclosed, _), _] = untrusted_sets();
     assert_eq!(read(&unclosed).opening_member.as_deref(), Some("brief.md"));
 }
+
+#[test]
+fn the_reading_counts_every_recognised_finding_matched_and_unmatched() {
+    let mut files = well_placed();
+    files.extend([
+        ("findings/02-x-web.md", finding("X?", "web", 1)),
+        ("findings/03-a-openalex.MD", finding("A?", "openalex", 1)),
+    ]);
+
+    let reading = read(&files);
+
+    assert_eq!(reading.finding_count, 2);
+}
