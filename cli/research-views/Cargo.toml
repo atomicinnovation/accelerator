@@ -17,3 +17,6 @@ workspace = true
 corpus = { path = "../corpus" }
 research = { path = "../research" }
 unicode-text = { path = "../unicode-text" }
+
+[dev-dependencies]
+corpus-adapters = { path = "../corpus-adapters" }

@@ -3541,8 +3541,10 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**:
   - `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `depth now live in`
   - `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `- Give every mark, state and note the export's wording, chosen in`
-- **Pinned by**: not yet; Phase 9's opening-member, depth and label tests
-  will pin it.
+- **Pinned by**:
+  - `cli/research/src/topic/opening.rs::tests::a_set_opens_on_the_member_its_primary_names`
+  - `cli/research/src/topic/tree.rs::tests::an_unstamped_depth_is_one`
+  - `cli/research-views/tests/wording.rs::every_label_reads_as_the_export_words_it`
 
 ### D9: A brief or outline named in another letter case is present, and misnamed
 
@@ -3690,8 +3692,11 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the Wording convention no longer covers every label on the
   page; two new labels await the author's wording approval.
 - **Enforced at**: `meta/specs/2026-11-24-set-member-api.md` — `approved export words it, from the set's title and the member's path:`
-- **Pinned by**: not yet; Phase 9's empty-state and notice tests, and
-  `labels.tsv`'s rows for the two notes, will pin it.
+- **Pinned by**:
+  - `cli/research-views/tests/topic_page.rs::a_set_with_findings_but_no_outline_notes_that_every_finding_is_unmatched`
+  - `cli/research-views/tests/topic_page.rs::a_set_without_a_brief_notes_that_only_web_is_researched`
+  - `cli/research-views/tests/topic_page.rs::an_unreadable_outline_s_notice_has_no_title`
+  - `cli/research-views/tests/wording.rs::every_label_reads_as_the_export_words_it`
 
 ### D15: The Unicode facts live in a network-free technical library
 
@@ -4907,3 +4912,105 @@ append-only; a changed decision is a new entry that supersedes the old.
   index alone.
 - **Enforced at**: `cli/research-views/src/wording.rs` — `pub const MANIFEST_LABEL: &str = "Manifest";`
 - **Pinned by**: `cli/research-views/tests/wording.rs::every_label_reads_as_the_export_words_it`
+
+### D75: The manifest's kind mark is worded from research's manifest kind, on the member at the manifest's path
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: widening `MemberReading.kind` to a kind with a
+  manifest variant
+- **Why**: the page shows every recognised member's kind, the manifest's
+  included, but the manifest is the set's root and no member kind, so
+  `TopicMemberKind` has no place for it. Research names the token once, as
+  `MANIFEST_KIND`, and the reading already says which member is the
+  manifest; the page only words it. The author chose this over a wider
+  reading.
+- **Cost**: one more public constant in `research`, used only by the page.
+- **Enforced at**:
+  - `cli/research/src/topic/layout/kind.rs` — `pub const MANIFEST_KIND: &str = "manifest";`
+  - `cli/research-views/src/topic_page.rs` — `Some(MANIFEST_KIND)`
+- **Pinned by**:
+  - `cli/research/src/topic/layout/kind.rs::tests::the_manifest_and_any_other_name_are_no_member_kind`
+  - `cli/research-views/tests/topic_page.rs::criterion_one_lays_out_as_the_reference_design`
+
+### D76: A level note is labelled by its question, else its title, else its file name
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - no label for a note without a question, as an unmatched finding has
+  - the export's own label, the note's title or file name, never its
+    question
+- **Why**: the plan labels a note by its question, which the composer
+  always writes. The author chose the export's own fallbacks after it, so
+  a hand-written note still reads as something: its `title`, one of the
+  fields the reading carries for the page (D10), then the last segment of
+  its path, as the export titles an open member. A report falls back the
+  same way.
+- **Cost**: a note's label may come from three places.
+- **Enforced at**: `cli/research-views/src/topic_page.rs` — `.unwrap_or_else(|| self.title_of(&note.path));`
+- **Pinned by**:
+  - `cli/research-views/tests/topic_page.rs::a_level_note_is_labelled_by_its_question`
+  - `cli/research-views/tests/topic_page.rs::a_level_note_without_a_question_is_labelled_by_its_title`
+  - `cli/research-views/tests/topic_page.rs::a_level_note_without_a_question_or_title_is_labelled_by_its_file_name`
+
+### D77: The unreadable outline's notice is neutral and untitled
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a `warn` or `error` notice, or a title invented for it
+- **Why**: the export draws it in the same muted, dashed box as its empty
+  states, with no title line (D14). The author chose `neutral`.
+- **Cost**: an unreadable outline reads no louder than an empty state.
+- **Enforced at**: `cli/research-views/src/topic_page.rs` — `tone: NoticeTone::Neutral,`
+- **Pinned by**:
+  - `cli/research-views/tests/topic_page.rs::an_unreadable_outline_shows_its_notice`
+  - `cli/research-views/tests/topic_page.rs::an_unreadable_outline_s_notice_has_no_title`
+
+### D78: A pair chip is its profile, with its state word as the mark's detail
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the profile alone, leaving the state to the tone and
+  pip
+- **Why**: the export's pair shows its profile, then its state, as two
+  parts of one chip, and PP-1002 asks for the state words as the export
+  words them. A mark's `detail` is the spec's second part. The author
+  accepted it.
+- **Cost**: none known.
+- **Enforced at**: `cli/research-views/src/topic_page.rs` — `detail: Some(wording::pair_state(pair.state).to_owned()),`
+- **Pinned by**:
+  - `cli/research-views/tests/topic_page.rs::criterion_one_lays_out_as_the_reference_design`
+  - `cli/research-views/tests/topic_page.rs::a_skipped_pair_shows_a_quiet_chip_with_a_faded_pip`
+
+### D79: The Findings and Reports counts are null when there are none, and a member's marks follow the export's order
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - a count of 0 beside an empty section
+  - a member's marks in the order the plan lists them
+- **Why**: the export passes `count || null`, so an empty section shows
+  its empty state and no count, and its member header draws the
+  unrecognised mark, the kind, the status, coverage, staleness and the
+  date in that order. The author accepted both.
+- **Cost**: none known.
+- **Enforced at**:
+  - `cli/research-views/src/topic_page.rs` — `fn counted(count: usize) -> Option<u32> {`
+  - `cli/research-views/src/topic_page.rs` — `[unrecognised, kind, status]`
+- **Pinned by**:
+  - `cli/research-views/tests/topic_page.rs::a_set_without_findings_or_reports_shows_their_empty_sections`
+  - `cli/research-views/tests/topic_page.rs::criterion_one_lays_out_as_the_reference_design`
+
+### D80: A set status is toned by its place in the lifecycle, and any other member status is neutral
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: one tone for every status
+- **Why**: the export's status badge puts the five set statuses on its
+  lifecycle ramp, in lifecycle order, and shows any other status as a
+  neutral chip with its own text. `stage-1` to `stage-5` follow
+  `SetStatus::ALL`. The author accepted it.
+- **Cost**: none known.
+- **Enforced at**: `cli/research-views/src/topic_page.rs` — `.and_then(|at| Stage::at(at + 1));`
+- **Pinned by**: `cli/research-views/tests/topic_page.rs::a_member_s_own_status_shows_only_under_a_trusted_manifest`
