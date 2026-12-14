@@ -3380,6 +3380,23 @@ impl<'a> core::fmt::Debug for research::topic::recognition::UnrecognisedMember<'
 pub fn research::topic::recognition::UnrecognisedMember<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::StructuralPartialEq for research::topic::recognition::UnrecognisedMember<'a>
 pub mod research::topic::round_documents
+pub enum research::topic::round_documents::BriefStanding
+pub research::topic::round_documents::BriefStanding::Recognised
+pub research::topic::round_documents::BriefStanding::Recognised::path: alloc::string::String
+pub research::topic::round_documents::BriefStanding::Unrecognised
+pub research::topic::round_documents::BriefStanding::Unrecognised::path: alloc::string::String
+pub research::topic::round_documents::BriefStanding::Unrecognised::reason: research::topic::recognition::UnrecognisedReason
+pub research::topic::round_documents::BriefStanding::Unrecognised::remedy: research::topic::round_documents::DocumentRemedy
+impl research::topic::round_documents::BriefStanding
+pub const fn research::topic::round_documents::BriefStanding::name(&self) -> &'static str
+impl core::clone::Clone for research::topic::round_documents::BriefStanding
+pub fn research::topic::round_documents::BriefStanding::clone(&self) -> research::topic::round_documents::BriefStanding
+impl core::cmp::Eq for research::topic::round_documents::BriefStanding
+impl core::cmp::PartialEq for research::topic::round_documents::BriefStanding
+pub fn research::topic::round_documents::BriefStanding::eq(&self, other: &research::topic::round_documents::BriefStanding) -> bool
+impl core::fmt::Debug for research::topic::round_documents::BriefStanding
+pub fn research::topic::round_documents::BriefStanding::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::round_documents::BriefStanding
 pub enum research::topic::round_documents::DocumentRemedy
 pub research::topic::round_documents::DocumentRemedy::AddKind
 pub research::topic::round_documents::DocumentRemedy::FixFrontmatter
@@ -3397,6 +3414,65 @@ pub fn research::topic::round_documents::DocumentRemedy::eq(&self, other: &resea
 impl core::fmt::Debug for research::topic::round_documents::DocumentRemedy
 pub fn research::topic::round_documents::DocumentRemedy::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::round_documents::DocumentRemedy
+pub enum research::topic::round_documents::OutlineStanding
+pub research::topic::round_documents::OutlineStanding::Recognised
+pub research::topic::round_documents::OutlineStanding::Recognised::path: alloc::string::String
+pub research::topic::round_documents::OutlineStanding::Recognised::readable: bool
+pub research::topic::round_documents::OutlineStanding::Unrecognised
+pub research::topic::round_documents::OutlineStanding::Unrecognised::path: alloc::string::String
+pub research::topic::round_documents::OutlineStanding::Unrecognised::reason: research::topic::recognition::UnrecognisedReason
+pub research::topic::round_documents::OutlineStanding::Unrecognised::remedy: research::topic::round_documents::DocumentRemedy
+impl research::topic::round_documents::OutlineStanding
+pub const fn research::topic::round_documents::OutlineStanding::name(&self) -> &'static str
+impl core::clone::Clone for research::topic::round_documents::OutlineStanding
+pub fn research::topic::round_documents::OutlineStanding::clone(&self) -> research::topic::round_documents::OutlineStanding
+impl core::cmp::Eq for research::topic::round_documents::OutlineStanding
+impl core::cmp::PartialEq for research::topic::round_documents::OutlineStanding
+pub fn research::topic::round_documents::OutlineStanding::eq(&self, other: &research::topic::round_documents::OutlineStanding) -> bool
+impl core::fmt::Debug for research::topic::round_documents::OutlineStanding
+pub fn research::topic::round_documents::OutlineStanding::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::round_documents::OutlineStanding
+pub enum research::topic::round_documents::OutlineText
+pub research::topic::round_documents::OutlineText::Absent
+pub research::topic::round_documents::OutlineText::Read(alloc::string::String)
+pub research::topic::round_documents::OutlineText::Unreadable
+impl core::clone::Clone for research::topic::round_documents::OutlineText
+pub fn research::topic::round_documents::OutlineText::clone(&self) -> research::topic::round_documents::OutlineText
+impl core::cmp::Eq for research::topic::round_documents::OutlineText
+impl core::cmp::PartialEq for research::topic::round_documents::OutlineText
+pub fn research::topic::round_documents::OutlineText::eq(&self, other: &research::topic::round_documents::OutlineText) -> bool
+impl core::fmt::Debug for research::topic::round_documents::OutlineText
+pub fn research::topic::round_documents::OutlineText::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::round_documents::OutlineText
+pub struct research::topic::round_documents::RoundDocuments
+impl research::topic::round_documents::RoundDocuments
+pub const fn research::topic::round_documents::RoundDocuments::brief_profiles(&self) -> &research::topic::brief::BriefProfiles
+pub const fn research::topic::round_documents::RoundDocuments::brief_standing(&self) -> core::option::Option<&research::topic::round_documents::BriefStanding>
+pub fn research::topic::round_documents::RoundDocuments::of(recognitions: &research::topic::recognition::Recognitions, outline: research::topic::round_documents::OutlineText) -> Self
+pub const fn research::topic::round_documents::RoundDocuments::outline(&self) -> &research::topic::outline::Outline
+pub const fn research::topic::round_documents::RoundDocuments::outline_standing(&self) -> core::option::Option<&research::topic::round_documents::OutlineStanding>
+pub fn research::topic::round_documents::RoundDocuments::unread(&self) -> alloc::vec::Vec<research::topic::round_documents::UnreadDocument>
+impl core::clone::Clone for research::topic::round_documents::RoundDocuments
+pub fn research::topic::round_documents::RoundDocuments::clone(&self) -> research::topic::round_documents::RoundDocuments
+impl core::cmp::Eq for research::topic::round_documents::RoundDocuments
+impl core::cmp::PartialEq for research::topic::round_documents::RoundDocuments
+pub fn research::topic::round_documents::RoundDocuments::eq(&self, other: &research::topic::round_documents::RoundDocuments) -> bool
+impl core::fmt::Debug for research::topic::round_documents::RoundDocuments
+pub fn research::topic::round_documents::RoundDocuments::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::round_documents::RoundDocuments
+pub struct research::topic::round_documents::UnreadDocument
+pub research::topic::round_documents::UnreadDocument::document: research::topic::layout::kind::RoundDocument
+pub research::topic::round_documents::UnreadDocument::path: alloc::string::String
+pub research::topic::round_documents::UnreadDocument::reason: research::topic::recognition::UnrecognisedReason
+pub research::topic::round_documents::UnreadDocument::remedy: research::topic::round_documents::DocumentRemedy
+impl core::clone::Clone for research::topic::round_documents::UnreadDocument
+pub fn research::topic::round_documents::UnreadDocument::clone(&self) -> research::topic::round_documents::UnreadDocument
+impl core::cmp::Eq for research::topic::round_documents::UnreadDocument
+impl core::cmp::PartialEq for research::topic::round_documents::UnreadDocument
+pub fn research::topic::round_documents::UnreadDocument::eq(&self, other: &research::topic::round_documents::UnreadDocument) -> bool
+impl core::fmt::Debug for research::topic::round_documents::UnreadDocument
+pub fn research::topic::round_documents::UnreadDocument::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::round_documents::UnreadDocument
 pub mod research::topic::sources_section
 pub mod research::topic::sources_section::tier_text
 pub struct research::topic::sources_section::tier_text::NotTierText(_)

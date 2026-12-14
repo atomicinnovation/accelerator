@@ -4286,3 +4286,40 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/research/src/topic/round_documents.rs::tests::each_reason_gives_its_document_remedy`
   - `cli/research/src/topic/round_documents.rs::tests::a_remedy_other_than_a_rename_is_the_same_whether_the_exact_name_is_taken`
+
+### D45: A brief's or outline's exact name is taken only by a member named exactly so
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: comparing the other present members' names to the exact
+  name in any letter case, as a misnamed extension's target is compared
+  (D30)
+- **Why**: two members present as the same document can coexist only on a
+  case-sensitive filesystem, since present means equal to the name in any
+  letter case, and there only a member at exactly `outline.md` or
+  `brief.md` blocks a rename onto it. D30 compares in any case because a
+  hand-named finding's target may itself hold capitals; the exact name of
+  a brief or outline never does.
+- **Cost**: none known; on a case-insensitive filesystem only one member
+  is ever present, so the comparison is never reached there.
+- **Enforced at**: `cli/research/src/topic/round_documents.rs` — `.any(|member| member.path == exact_name && member.path != path);`
+- **Pinned by**: `cli/research/src/topic/round_documents.rs::tests::an_unread_document_whose_exact_name_is_taken_is_to_be_removed_or_merged`
+
+### D46: Only a recognised outline's text is planned from, and a recognised outline without text is unreadable
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - parsing `outline.md`'s text whatever its recognition, as
+    `research-adapters` read it before
+  - reading a recognised outline with no text as an empty outline
+- **Why**: rule 9 reads an unrecognised document as absent, so its items
+  are never planned, and `conduct` stops on it rather than plan around it.
+  A recognised outline whose text cannot be had is not the same as one
+  with no items, so the reading can mark it unreadable.
+- **Cost**: the outline's text is read even when it is then ignored.
+- **Enforced at**: `cli/research/src/topic/round_documents.rs` — `|| (Outline::default(), false),`
+- **Pinned by**:
+  - `cli/research/src/topic/round_documents.rs::tests::an_unrecognised_outline_plans_no_item_even_with_text_and_is_unread_as_the_outline`
+  - `cli/research/src/topic/round_documents.rs::tests::outline_text_without_a_recognised_outline_is_ignored`
+  - `cli/research/src/topic/round_documents.rs::tests::a_recognised_outline_without_text_is_unreadable`
