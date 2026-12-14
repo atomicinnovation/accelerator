@@ -15,7 +15,9 @@ from tasks.eval.ask_and_report.verdicts import (
     parse_criteria,
 )
 
-type Gate = Literal["status", "freshness", "conducted", "held_back", "open"]
+type Gate = Literal[
+    "status", "freshness", "documents", "conducted", "held_back", "open"
+]
 type Verb = Literal["ask", "report"]
 type Variant = Literal["base", "equivalence", "rewrite"]
 type TemplateTier = Literal["user", "config"]

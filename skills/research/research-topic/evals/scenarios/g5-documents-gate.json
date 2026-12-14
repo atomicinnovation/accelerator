@@ -1,0 +1,72 @@
+{
+  "family": "G5",
+  "title": "The documents gate",
+  "scenarios": [
+    {
+      "name": "g5-outline-without-kind-ask",
+      "verb": "ask",
+      "question": "How do LLM agents plan multi-step tasks?",
+      "times": 3,
+      "setup": {
+        "variant": "base",
+        "mutations": [
+          {
+            "drop_line": "outline.md",
+            "starting": "kind:"
+          }
+        ]
+      },
+      "gate": "documents",
+      "turns": [
+        {
+          "expect": {
+            "refusal": {
+              "gate": "documents",
+              "names": [
+                "outline.md was not read"
+              ],
+              "omits": [
+                "is not fully conducted",
+                "synthesis is stale",
+                "needs synthesised or complete"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "g5-outline-without-kind-report",
+      "verb": "report",
+      "question": "How do LLM agents plan multi-step tasks?",
+      "times": 3,
+      "setup": {
+        "variant": "base",
+        "mutations": [
+          {
+            "drop_line": "outline.md",
+            "starting": "kind:"
+          }
+        ]
+      },
+      "gate": "documents",
+      "turns": [
+        {
+          "expect": {
+            "refusal": {
+              "gate": "documents",
+              "names": [
+                "outline.md was not read"
+              ],
+              "omits": [
+                "is not fully conducted",
+                "synthesis is stale",
+                "needs synthesised or complete"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

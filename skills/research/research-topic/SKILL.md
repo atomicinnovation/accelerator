@@ -147,9 +147,9 @@ edges from `synthesised` or `complete` back to `researching`:
 - `finalise` requires `synthesised` **and** a manifest consistent with disk —
   see the finalise section for the corroborating freshness gate that can refuse
   even a `synthesised` set.
-- `ask` and `report` require `synthesised` or `complete`, a fresh synthesis
-  and a fully conducted outline — see **Consulting the corpus** for their
-  three gates.
+- `ask` and `report` require `synthesised` or `complete`, a fresh synthesis,
+  a brief and outline that were read, and a fully conducted outline — see
+  **Consulting the corpus** for their four gates.
 
 If the precondition fails, refuse with a message naming every accepted prior
 state for that verb, and stop. `finalise`, `ask` and `report` are the
@@ -905,10 +905,10 @@ anything, take the verdict:
 accelerator research topic consultable SLUG
 ```
 
-If it exits non-zero, report its error and stop. It applies three gates in
-order (the set's status, the freshness of its synthesis, and whether its
-outline is fully conducted) and prints `"consultable": true`, or the first
-gate that fails as `gate`. On a failed gate, refuse with that gate's message:
+If it exits non-zero, report its error and stop. It applies four gates in
+order (the set's status, the freshness of its synthesis, whether its brief
+and outline were read, and whether its outline is fully conducted) and
+prints `"consultable": true`, or the first gate that fails as `gate`. On a failed gate, refuse with that gate's message:
 print its lines exactly as the template below reads, with only the braces
 filled, each on a line of its own with nothing before or after it on that
 line. The message is never reworded, shortened or explained in other words. A
@@ -936,6 +936,23 @@ refusal writes nothing and ends the verb.
   ```
 
   with the verdict's `mismatches`, each as printed, separated by `; `.
+
+- **`documents`** — `unread` lists the brief or the outline, or both, that
+  is present but was not read: it names no `kind`, the wrong `kind`, has
+  frontmatter that cannot be parsed, or is not named exactly `brief.md` or
+  `outline.md`. Each entry carries its `message` and the `recovery` that
+  fixes it.
+
+  ```text
+  {verb} refused: {slug}'s {brief was|outline was|brief and outline were} not read.
+  - {message}; {recovery}.
+  Fix {it|them} as above, then {verb} {slug} {question} again.
+  ```
+
+  There is one item line per `unread` entry, filled from that entry's own
+  `message` and `recovery`, with the brief before the outline. The headline
+  names exactly the documents the item lines list, and the closing line
+  says `it` for one and `them` for two; the judge checks that they agree.
 
 - **`conducted`** — `unanswered` lists each pair still to research: a
   straggler, a quarantined or invalid finding, a focus area never
