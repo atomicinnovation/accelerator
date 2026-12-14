@@ -3584,8 +3584,9 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a new crate role in the crate lint, with its rules and tests,
   and one more crate to register.
 - **Enforced at**: `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `` `views` assembly, a crate with its own `views-assembly` role, hands ``
-- **Pinned by**: not yet; Phase 10's crate lint tests and
-  `every_built_in_set_page_type_has_a_presenter` will pin it.
+- **Pinned by**:
+  - `tests/unit/tasks/test_crate_dependencies.py::test_only_composition_roots_may_depend_on_the_views_assembly`
+  - not yet; `every_built_in_set_page_type_has_a_presenter` will pin it.
 
 ### D7: The research naming rule is its own decision record
 
@@ -5206,3 +5207,27 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/corpus/src/doc_type/catalogue.rs::tests::an_equal_but_distinct_declaration_finds_none`
   - `cli/corpus/src/doc_type/catalogue.rs::tests::a_declaration_paired_with_two_set_types_is_refused`
   - `cli/corpus/src/doc_type/catalogue.rs::tests::a_set_declared_twice_is_refused_before_a_declaration_paired_twice`
+
+### D86: The views assembly reaches platform domains and adapters, and only composition roots reach it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - the declarations assembly's reach, which admits the launcher too
+  - letting the views assembly reach declarations crates, so it could
+    pair presenters with types itself
+- **Why**: the assembly hands presenters to the one server that serves
+  them; the launcher serves nothing, and keeping it out keeps every
+  presenter's dependencies out of the launcher's binary. A presenter is
+  an adapter of its context, and `corpus` holds the port, so nothing else
+  is needed; the declarations assembly is a dev-dependency, which the
+  lint does not judge, for the tests that pair each presenter with its
+  catalogued type.
+- **Cost**: a new role, with two rules, in the crate lint; the reach rule
+  tests the role itself, since `is_composition_root` also admits the
+  launcher.
+- **Enforced at**: `tasks/lint/crate_dependencies.py` — `if source.role is Role.COMPOSITION_ROOT`
+- **Pinned by**:
+  - `tests/unit/tasks/test_crate_dependencies.py::test_the_views_assembly_may_depend_on_platform_domains_and_adapters`
+  - `tests/unit/tasks/test_crate_dependencies.py::test_the_views_assembly_may_not_depend_on_a_root_or_a_product_domain`
+  - `tests/unit/tasks/test_crate_dependencies.py::test_the_launcher_may_not_depend_on_the_views_assembly`
