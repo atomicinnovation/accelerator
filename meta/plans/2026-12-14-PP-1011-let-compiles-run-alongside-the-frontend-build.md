@@ -1244,3 +1244,20 @@ append-only; a changed decision is a new entry that supersedes the old.
   is reported as an ordinary failure rather than as unsupported.
 - **Enforced at**: `tasks/shared/directory_exchange.py` — `_UNSUPPORTED_ERRNOS = frozenset({errno.EINVAL, errno.ENOTSUP, errno.ENOSYS})`
 - **Pinned by**: `tests/unit/tasks/shared/test_directory_exchange.py::TestAFailedExchange::test_an_errno_meaning_no_support_says_the_exchange_is_unsupported`
+
+### D3: Report a missing C library or exchange call when exchanging, not when building the exchange
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - raise from `DirectoryExchange.of_this_platform()` as soon as the
+    library or call is missing
+  - fall back to a non-atomic swap where the call is missing
+- **Why**: the exchange then fails in one place, with the same
+  `atomic directory exchange is unsupported` phrase as an errno that
+  means no support, naming the missing call or the loader's error; and
+  building the exchange never fails on its own.
+- **Cost**: a host that can never exchange learns so only when
+  `build:frontend` reaches its exchange.
+- **Enforced at**: `tasks/shared/directory_exchange.py` — `raise _unsupported(self.call.reason)`
+- **Pinned by**: `tests/unit/tasks/shared/test_directory_exchange.py::TestAnExchangeTheCLibraryCannotOffer::test_a_c_library_lacking_the_call_says_the_exchange_is_unsupported`

@@ -13,6 +13,7 @@ _RENAME_SWAP = 0x2
 
 type ExchangeCall = Callable[[bytes, bytes], int]
 type LoadLibc = Callable[[], ctypes.CDLL]
+type CArgument = ctypes.c_int | ctypes.c_uint | ctypes.c_char_p
 
 
 class DirectoryExchangeError(OSError):
@@ -27,48 +28,27 @@ def _load_this_process_libc() -> ctypes.CDLL:
     return ctypes.CDLL(None, use_errno=True)
 
 
-def _renamex_np(load_libc: LoadLibc) -> ExchangeCall:
-    function = load_libc().renamex_np
-    function.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
-    function.restype = ctypes.c_int
-
-    def call(first: bytes, second: bytes) -> int:
-        return function(first, second, _RENAME_SWAP)
-
-    return call
-
-
-def _renameat2(load_libc: LoadLibc) -> ExchangeCall:
-    function = load_libc().renameat2
-    function.argtypes = [
-        ctypes.c_int,
-        ctypes.c_char_p,
-        ctypes.c_int,
-        ctypes.c_char_p,
-        ctypes.c_uint,
-    ]
-    function.restype = ctypes.c_int
-
-    def call(first: bytes, second: bytes) -> int:
-        return function(_AT_FDCWD, first, _AT_FDCWD, second, _RENAME_EXCHANGE)
-
-    return call
+@dataclass(frozen=True)
+class Unavailable:
+    reason: str
 
 
 @dataclass(frozen=True)
 class DirectoryExchange:
     function_name: str
-    call: ExchangeCall
+    call: ExchangeCall | Unavailable
 
     @classmethod
     def of_this_platform(
         cls, *, load_libc: LoadLibc = _load_this_process_libc
     ) -> DirectoryExchange:
         if platform.system() == "Darwin":
-            return cls("renamex_np", _renamex_np(load_libc))
-        return cls("renameat2", _renameat2(load_libc))
+            return _renamex_np(load_libc)
+        return _renameat2(load_libc)
 
     def __call__(self, first: Path, second: Path) -> None:
+        if isinstance(self.call, Unavailable):
+            raise _unsupported(self.call.reason)
         if self.call(os.fsencode(first), os.fsencode(second)) == 0:
             return
         code = ctypes.get_errno()
@@ -83,11 +63,66 @@ class DirectoryExchange:
         )
 
 
+def _renamex_np(load_libc: LoadLibc) -> DirectoryExchange:
+    name = "renamex_np"
+    function = _c_library_function(
+        load_libc, name, [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
+    )
+    if isinstance(function, Unavailable):
+        return DirectoryExchange(name, function)
+
+    def swap(first: bytes, second: bytes) -> int:
+        return function(first, second, _RENAME_SWAP)
+
+    return DirectoryExchange(name, swap)
+
+
+def _renameat2(load_libc: LoadLibc) -> DirectoryExchange:
+    name = "renameat2"
+    function = _c_library_function(
+        load_libc,
+        name,
+        [
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_uint,
+        ],
+    )
+    if isinstance(function, Unavailable):
+        return DirectoryExchange(name, function)
+
+    def exchange(first: bytes, second: bytes) -> int:
+        return function(_AT_FDCWD, first, _AT_FDCWD, second, _RENAME_EXCHANGE)
+
+    return DirectoryExchange(name, exchange)
+
+
+def _c_library_function(
+    load_libc: LoadLibc, name: str, argtypes: list[type[CArgument]]
+) -> Callable[..., int] | Unavailable:
+    try:
+        libc = load_libc()
+    except OSError as error:
+        return Unavailable(f"could not load the C library: {error}")
+    try:
+        function = getattr(libc, name)
+    except AttributeError:
+        return Unavailable(f"the C library lacks {name}")
+    function.argtypes = argtypes
+    function.restype = ctypes.c_int
+    return function
+
+
 def _described(code: int) -> str:
     return f"{errno.errorcode[code]} ({os.strerror(code)})"
 
 
-def _unsupported(reason: str, code: int) -> UnsupportedDirectoryExchangeError:
-    return UnsupportedDirectoryExchangeError(
-        code, f"atomic directory exchange is unsupported: {reason}"
-    )
+def _unsupported(
+    reason: str, code: int | None = None
+) -> UnsupportedDirectoryExchangeError:
+    message = f"atomic directory exchange is unsupported: {reason}"
+    if code is None:
+        return UnsupportedDirectoryExchangeError(message)
+    return UnsupportedDirectoryExchangeError(code, message)
