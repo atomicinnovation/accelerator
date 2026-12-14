@@ -15,6 +15,7 @@ pub mod finding_order;
 pub mod focus_area;
 pub mod frontmatter_key;
 pub mod layout;
+pub mod level;
 pub mod lifecycle;
 pub mod member;
 pub mod outline;
