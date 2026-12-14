@@ -25,6 +25,7 @@ from tasks.shared.paths import (
     DISPATCHED_SUBBINARIES,
     FRONTEND,
     FRONTEND_BUILD_STAMP,
+    FRONTEND_DIST_DIR,
     PLUGIN_JSON,
     RELEASE_STAGING,
     REPO_ROOT,
@@ -290,7 +291,7 @@ def frontend_stub(context: Context) -> None:
     real `build.frontend` overwrites it. A zero-byte file is treated as absent
     so a torn prior write self-heals rather than being embedded.
     """
-    index = FRONTEND / "dist" / "index.html"
+    index = FRONTEND_DIST_DIR / "index.html"
     if index.is_file() and index.stat().st_size > 0:
         return
     index.parent.mkdir(parents=True, exist_ok=True)
