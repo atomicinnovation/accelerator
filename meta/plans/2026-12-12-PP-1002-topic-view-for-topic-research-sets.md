@@ -2096,6 +2096,11 @@ impl RoundInputs {
 - `an_outline_without_its_kind_is_not_read`
 - `an_upper_case_outline_extension_is_unread_as_misnamed`
 - `an_outline_whose_stem_differs_in_case_is_absent`
+  - 2026-12-14: built as
+    `an_outline_whose_stem_differs_in_case_is_unread_as_misnamed`. Under
+    D9 and ADR-0082 an `Outline.md` is present as the outline, and §5's
+    `an_outline_whose_stem_differs_in_case_stops_conduct_naming_the_rename`
+    stops `conduct` on it, so the name above predates D9.
 - `a_stray_unreadable_top_level_file_is_not_read`
 - `a_finding_with_an_upper_case_extension_is_a_misnamed_extension`
 - `a_level_note_or_report_with_an_upper_case_extension_is_a_misnamed_extension`
@@ -4364,3 +4369,31 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/research/src/topic/plan.rs::tests::an_unread_outline_raises_no_unmatched_finding`
   - `cli/research/src/topic/plan.rs::tests::an_unread_brief_still_warns_unmatched_findings`
+
+### D49: `conduct` lists the set's top level and reads only the entries present as the brief or the outline
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - reading `brief.md` and `outline.md` by path, as before, which on macOS
+    also opens an `Outline.md` and can never see an `outline.MD` beside
+    `outline.md`
+  - reading every top-level file and recognising them all
+- **Why**: rule 9 judges presence by the directory's own entries, so every
+  filesystem gives the same answer, and reading only what is present as a
+  round document keeps a stray or unreadable file from failing the plan.
+  Misnamed extensions are found the same way, each against its own
+  directory's listing (D29): `findings/`, each `.levels/` tree the
+  planner's grammar admits, and the files in `reports/`.
+- **Cost**: `conduct` lists the set's top level on every plan.
+- **Enforced at**:
+  - `cli/research-adapters/src/topic.rs` — `if !RoundDocument::ALL`
+  - `cli/research-adapters/src/topic.rs` — `MisnamedExtension::of(FINDINGS, name, &entries.names)`
+  - `cli/research-adapters/src/topic.rs` — `misnamed.extend(MisnamedExtension::of(&levels, name, &names));`
+  - `cli/research-adapters/src/topic.rs` — `.filter_map(|name| MisnamedExtension::of(REPORTS, name, &files))`
+- **Pinned by**:
+  - `cli/research-adapters/src/topic.rs::tests::a_stray_unreadable_top_level_file_is_not_read`
+  - `cli/research-adapters/src/topic.rs::tests::an_outline_whose_stem_differs_in_case_is_unread_as_misnamed`
+  - `cli/research-adapters/src/topic.rs::tests::a_case_variant_outline_beside_a_taken_exact_name_is_to_be_removed_or_merged`
+  - `cli/research-adapters/src/topic.rs::tests::a_level_note_or_report_with_an_upper_case_extension_is_a_misnamed_extension`
+  - `cli/research-adapters/src/topic.rs::tests::a_misnamed_extension_whose_lower_case_twin_is_listed_is_to_be_removed_or_merged`
