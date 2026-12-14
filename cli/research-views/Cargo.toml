@@ -20,4 +20,5 @@ research-declarations = { path = "../research-declarations" }
 unicode-text = { path = "../unicode-text" }
 
 [dev-dependencies]
+cli-test-support = { path = "../cli-test-support" }
 corpus-adapters = { path = "../corpus-adapters" }
