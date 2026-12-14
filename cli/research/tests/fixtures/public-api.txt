@@ -2752,8 +2752,13 @@ impl<'a> core::fmt::Debug for research::topic::focus_area::PlacedRound<'a>
 pub fn research::topic::focus_area::PlacedRound<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::StructuralPartialEq for research::topic::focus_area::PlacedRound<'a>
 pub mod research::topic::frontmatter_key
+pub const research::topic::frontmatter_key::COVERAGE: &str
+pub const research::topic::frontmatter_key::DATE: &str
+pub const research::topic::frontmatter_key::DEPTH: &str
 pub const research::topic::frontmatter_key::FINDING_COUNT: &str
+pub const research::topic::frontmatter_key::FOLLOW_UPS: &str
 pub const research::topic::frontmatter_key::KIND: &str
+pub const research::topic::frontmatter_key::LEVEL: &str
 pub const research::topic::frontmatter_key::PRIMARY: &str
 pub const research::topic::frontmatter_key::QUESTION: &str
 pub const research::topic::frontmatter_key::REPORT_COUNT: &str
@@ -2763,6 +2768,7 @@ pub const research::topic::frontmatter_key::ROUND_COUNT: &str
 pub const research::topic::frontmatter_key::SOURCE_PROFILE: &str
 pub const research::topic::frontmatter_key::SOURCE_PROFILES: &str
 pub const research::topic::frontmatter_key::STATUS: &str
+pub const research::topic::frontmatter_key::TITLE: &str
 pub mod research::topic::layout
 pub use research::topic::layout::BRIEF
 pub use research::topic::layout::FINDINGS
@@ -3070,7 +3076,12 @@ impl core::fmt::Debug for research::topic::member::Frontmatter
 pub fn research::topic::member::Frontmatter::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::member::Frontmatter
 pub struct research::topic::member::Fields
+pub research::topic::member::Fields::coverage: core::option::Option<research::topic::coverage::Coverage>
+pub research::topic::member::Fields::date: core::option::Option<alloc::string::String>
+pub research::topic::member::Fields::depth: research::topic::tree::Depth
+pub research::topic::member::Fields::follow_ups: core::option::Option<alloc::vec::Vec<alloc::string::String>>
 pub research::topic::member::Fields::kind: core::option::Option<alloc::string::String>
+pub research::topic::member::Fields::level: research::topic::counts::StoredCount
 pub research::topic::member::Fields::primary: core::option::Option<alloc::string::String>
 pub research::topic::member::Fields::question: core::option::Option<alloc::string::String>
 pub research::topic::member::Fields::round: research::topic::counts::StoredCount
@@ -3079,6 +3090,7 @@ pub research::topic::member::Fields::rounds_covered: research::topic::counts::St
 pub research::topic::member::Fields::source_profile: core::option::Option<alloc::string::String>
 pub research::topic::member::Fields::source_profiles: core::option::Option<alloc::vec::Vec<alloc::string::String>>
 pub research::topic::member::Fields::status: core::option::Option<alloc::string::String>
+pub research::topic::member::Fields::title: core::option::Option<alloc::string::String>
 impl research::topic::member::Fields
 pub fn research::topic::member::Fields::read(value_at: impl core::ops::function::Fn(&str) -> research::topic::stored::StoredValue) -> Self
 impl core::clone::Clone for research::topic::member::Fields
