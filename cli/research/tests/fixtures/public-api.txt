@@ -2654,6 +2654,8 @@ pub fn research::topic::evidence::LevelsDirectory::eq(&self, other: &research::t
 impl core::fmt::Debug for research::topic::evidence::LevelsDirectory
 pub fn research::topic::evidence::LevelsDirectory::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::evidence::LevelsDirectory
+pub mod research::topic::finding_order
+pub fn research::topic::finding_order::finding_order(a: &research::topic::member::Member, b: &research::topic::member::Member) -> core::cmp::Ordering
 pub mod research::topic::focus_area
 pub enum research::topic::focus_area::FindingPlace
 pub research::topic::focus_area::FindingPlace::InFocusArea
