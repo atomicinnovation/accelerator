@@ -66,6 +66,7 @@ fn cfg_with_only(
         log_path: tmp.join("server.log"),
         doc_paths,
         doc_types: Some(declarations::catalogue().unwrap()),
+        set_presenters: None,
         templates,
         work_item: accelerator_visualiser::config::WorkItemScheme::Default,
         kanban_columns: None,

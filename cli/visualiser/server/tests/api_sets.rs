@@ -117,6 +117,10 @@ async fn set_returns_its_root_and_ten_members() {
             "id": "ten",
             "directory": "meta/research/topics/ten",
             "presentation": "set-page",
+            "views": [{
+                "name": "topic",
+                "href": "/api/sets/topic-research/ten/views/topic",
+            }],
         })
     );
     assert_eq!(set["root"]["kind"], "document");
@@ -255,6 +259,7 @@ async fn set_ids_name_the_set_by_its_roots_id() {
     );
     assert_eq!(inventory["set"]["id"], "y");
     assert_eq!(inventory["set"]["presentation"], "entry-point");
+    assert_eq!(inventory["set"]["views"], serde_json::json!([]));
     assert_eq!(inventory["root"]["setRelativePath"], "inventory.md");
 }
 

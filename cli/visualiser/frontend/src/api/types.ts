@@ -198,6 +198,16 @@ export interface SetSummary {
   id: string;
   directory: string;
   presentation: DocTypeSet["presentation"];
+  /** Ordered by `name`; `[]` for a set type with no view. A set type
+   *  presents at most one view, which the set page renders. */
+  views: ViewLink[];
+}
+
+/** `href` is an API path carrying the `setId` percent-encoded as one
+ *  segment, unlike a set page document's set-relative paths. */
+export interface ViewLink {
+  name: string;
+  href: string;
 }
 
 export type SetMember = DocumentInSet | AssetInSet;
