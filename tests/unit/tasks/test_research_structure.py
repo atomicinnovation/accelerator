@@ -4044,9 +4044,18 @@ def _failure_row_index(prefix: str) -> int:
     return index
 
 
+STOPPED_BEFORE_THE_MANIFEST = (
+    "Nothing further was spawned and the manifest was not edited"
+)
+
+
 def test_an_outline_not_read_has_its_own_row() -> None:
     (row,) = _rows_starting("| `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` |")
-    for step in ("the line verbatim", "then re-run `conduct`"):
+    for step in (
+        "the line verbatim",
+        "then re-run `conduct`",
+        STOPPED_BEFORE_THE_MANIFEST,
+    ):
         assert step in row, f"the outline row must state {step!r}"
     assert _failure_row_index(
         "| `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` |"
@@ -4057,9 +4066,10 @@ def test_a_misnamed_extension_has_its_own_row() -> None:
     (row,) = _rows_starting("| `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` |")
     for step in (
         "the line verbatim",
-        "rename",
+        "rename it to",
         "remove it or merge it into",
         "then re-run `conduct`",
+        STOPPED_BEFORE_THE_MANIFEST,
     ):
         assert step in row, f"the misnamed-extension row must state {step!r}"
     assert _failure_row_index(
