@@ -1407,3 +1407,24 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/shared/test_frontend_dist.py::TestCompilingAgainstTheFrontendDist::test_a_filesystem_without_flock_compiles_unlocked_with_a_warning`
   - `tests/unit/tasks/shared/test_frontend_dist.py::TestCompilingAgainstTheFrontendDist::test_any_other_failure_to_lock_stops_the_compile`
   - `tests/unit/tasks/shared/test_frontend_dist.py::TestCompilingAgainstTheFrontendDist::test_a_failure_while_compiling_propagates_unchanged`
+
+### D11: Hold the exchange lock shared for a stub-gated task's whole command
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - hold it around the visualiser crate's compile only, which `tasks/`
+    cannot see inside a single `cargo` invocation
+  - take it in each task's mise `run` line through a wrapper script
+- **Why**: the `rust-embed` derive runs somewhere inside the command, so
+  only a hold over the whole command is sure to cover it; and every
+  stub-gated task, found from `mise.toml`'s `depends`, is pinned to hold
+  it, so a new one cannot slip through. Exit codes are judged after the
+  block, so findings are reported once the lock is released.
+- **Cost**: the hold also covers time spent queued on cargo's
+  build-directory lock and compiling other crates, so an exchange can
+  wait far longer than the `rust-embed` read itself.
+- **Enforced at**: `tasks/shared/frontend_dist.py` — `def held_for_compiling(`
+- **Pinned by**:
+  - `tests/unit/tasks/test_stub_gated_tasks_hold_the_exchange_lock.py::test_every_task_gated_on_the_dist_stub_is_one_that_holds_the_lock`
+  - `tests/unit/tasks/test_stub_gated_tasks_hold_the_exchange_lock.py::test_a_stub_gated_task_holds_the_exchange_lock_while_its_command_runs`

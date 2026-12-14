@@ -51,6 +51,7 @@ _NEEDS_DIST_STUB = [
     "test:integration:pup",
     "lint:server:check",
     "lint:server:fix",
+    "test:integration:tracker-contract",
 ]
 
 
