@@ -4477,3 +4477,19 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research/src/topic/consultation.rs::tests::an_unread_document_is_refused_before_the_conducted_check`
   - `cli/research-cli/tests/topic_consultable.rs::an_outline_without_its_kind_refuses_consultation`
   - `cli/research-cli/tests/topic_consultable.rs::a_brief_and_outline_without_their_kind_refuse_with_both_in_order`
+
+### D54: The eval harness takes a finding only with a lower-case `.md` extension, as the CLI does
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keeping the harness's any-case rule, so `--check-only`
+  would judge a `.MD` file a finding the CLI no longer reads
+- **Why**: the harness copies the CLI's finding rule so it can judge a
+  session's snapshots without running the CLI, and an integration test pins
+  the two together; planting a `.MD` finding there lets that test fail when
+  they drift.
+- **Cost**: none known.
+- **Enforced at**: `tasks/eval/ask_and_report/layout.py` — `and name.endswith(".md")`
+- **Pinned by**:
+  - `tests/unit/tasks/test_ask_and_report_layout.py::test_anything_else_is_no_finding`
+  - `tests/integration/eval-fixtures/test_reference_corpus.py::test_the_harness_takes_as_findings_what_the_cli_does`
