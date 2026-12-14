@@ -48,6 +48,7 @@ pub struct TopicReading {
     pub round_lines: Option<RangeInclusive<usize>>,
     pub focus_areas: Vec<FocusAreaReading>,
     pub unmatched_findings: Vec<UnmatchedFindingReading>,
+    pub finding_count: usize,
     pub unrecognised_members: Vec<UnrecognisedMemberReading>,
     pub synthesis: Option<SynthesisReading>,
     pub reports: Vec<ReportReading>,
@@ -178,6 +179,7 @@ impl TopicReading {
             round_lines: documents.outline().round_lines(),
             focus_areas: focus_area_readings(&focus_areas, &placed, &finding),
             unmatched_findings: unmatched_finding_readings(&placed, &finding),
+            finding_count: placed.len(),
             unrecognised_members: recognitions
                 .unrecognised()
                 .into_iter()

@@ -5106,3 +5106,19 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research-views/tests/presents_without_rules.rs::every_layout_token_and_bare_token_is_flagged`
   - `cli/research-views/tests/presents_without_rules.rs::a_format_that_splits_a_token_is_flagged`
   - `cli/research-views/tests/presents_without_rules.rs::a_literal_inside_a_test_module_is_not_flagged`
+
+### D83: The reading carries the set's finding count, and the page only words it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `topic_page` adding the focus areas' findings to the
+  unmatched ones itself, as it first did
+- **Why**: the author ruled that presentation may choose how to show a
+  fact the reading carries, but never work out a new one. How many
+  findings the set holds is a fact, every recognised finding counted
+  once, matched or unmatched, so `research` counts it and tests it; the
+  header and the Findings section only word it.
+- **Cost**: one more field on the reading, which its finding lists could
+  also give.
+- **Enforced at**: `cli/research/src/topic/reading.rs` — `finding_count: placed.len(),`
+- **Pinned by**: `cli/research/tests/topic_reading.rs::the_reading_counts_every_recognised_finding_matched_and_unmatched`
