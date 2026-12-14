@@ -71,7 +71,8 @@ impl RoundDocument {
         entry_name.eq_ignore_ascii_case(self.file_name())
     }
 
-    const fn file_name(self) -> &'static str {
+    #[must_use]
+    pub const fn file_name(self) -> &'static str {
         match self {
             Self::Brief => BRIEF,
             Self::Outline => OUTLINE,

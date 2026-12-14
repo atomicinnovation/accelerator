@@ -21,6 +21,7 @@ pub mod pair_state;
 pub mod plan;
 pub mod question;
 pub mod recognition;
+pub mod round_documents;
 pub mod sources_section;
 pub mod staleness;
 pub mod stored;
