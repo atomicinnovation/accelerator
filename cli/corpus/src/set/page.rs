@@ -1,0 +1,486 @@
+//! A set page as a set's owning context presents it: the page's layout
+//! and presentation as data, and the port through which a context presents
+//! a set.
+
+use crate::frontmatter::FrontmatterState;
+use crate::set::SetDeclaration;
+
+pub trait SetPresenter: Send + Sync {
+    fn declaration(&self) -> &'static SetDeclaration;
+    fn name(&self) -> &'static str;
+    fn bodies_needed(&self, set: &SetSnapshot) -> Vec<String>;
+    fn present(&self, set: &SetSnapshot, bodies: &Bodies) -> SetPageDocument;
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SetSnapshot {
+    pub set_id: String,
+    pub root: MemberRecord,
+    pub members: Vec<MemberRecord>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MemberRecord {
+    pub path: String,
+    pub title: String,
+    pub frontmatter: FrontmatterState,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Bodies(Vec<(String, BodyRead)>);
+
+impl Bodies {
+    #[must_use]
+    pub fn body(&self, path: &str) -> Option<&BodyRead> {
+        self.0
+            .iter()
+            .find(|(read_at, _)| read_at == path)
+            .map(|(_, body)| body)
+    }
+}
+
+impl FromIterator<(String, BodyRead)> for Bodies {
+    fn from_iter<I: IntoIterator<Item = (String, BodyRead)>>(iter: I) -> Self {
+        Self(iter.into_iter().collect())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BodyRead {
+    Read(String),
+    Unreadable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SetPageDocument {
+    pub header: PageHeader,
+    pub banner: Option<Notice>,
+    pub default_member: Option<String>,
+    pub sections: Vec<Section>,
+    pub members: Vec<MemberPresentation>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageHeader {
+    pub title: String,
+    pub marks: Vec<Mark>,
+    pub meta: Option<Text>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Section {
+    pub title: String,
+    pub count: Option<u32>,
+    pub note: Option<Text>,
+    pub empty: Option<EmptyState>,
+    pub content: SectionContent,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SectionContent {
+    Groups(Vec<Group>),
+    Entries(Vec<Entry>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmptyState {
+    pub title: String,
+    pub body: Text,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Group {
+    pub tag: Option<String>,
+    pub heading: String,
+    pub subheading: Option<String>,
+    pub empty: Option<Text>,
+    pub entries: Vec<Entry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    pub href: Option<String>,
+    pub label: Option<Text>,
+    pub path: Option<String>,
+    pub tag: Option<String>,
+    pub tokens: Vec<Token>,
+    pub marks: Vec<Mark>,
+    pub notes: Vec<Text>,
+    pub details: Option<Details>,
+    pub reveal: Reveal,
+    pub children: Vec<Entry>,
+}
+
+impl Entry {
+    #[must_use]
+    pub fn link(href: &str) -> Self {
+        Self {
+            href: Some(href.to_owned()),
+            ..Self::bare()
+        }
+    }
+
+    #[must_use]
+    pub fn note(notes: Vec<Text>) -> Self {
+        Self {
+            notes,
+            ..Self::bare()
+        }
+    }
+
+    const fn bare() -> Self {
+        Self {
+            href: None,
+            label: None,
+            path: None,
+            tag: None,
+            tokens: Vec::new(),
+            marks: Vec::new(),
+            notes: Vec::new(),
+            details: None,
+            reveal: Reveal::Always,
+            children: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Token {
+    pub style: TokenStyle,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenStyle {
+    Emphasis,
+    Muted,
+    Mono,
+}
+
+impl TokenStyle {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Emphasis => "emphasis",
+            Self::Muted => "muted",
+            Self::Mono => "mono",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Details {
+    pub heading: String,
+    pub items: Vec<Text>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reveal {
+    WhileOpen,
+    Always,
+}
+
+impl Reveal {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::WhileOpen => "while-open",
+            Self::Always => "always",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemberPresentation {
+    pub path: String,
+    pub title: Option<String>,
+    pub marks: Vec<Mark>,
+    pub notes: Vec<Text>,
+    pub body: MemberBody,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MemberBody {
+    pub replacements: Vec<Replacement>,
+    pub unreadable: Option<Notice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Replacement {
+    pub first_line: usize,
+    pub last_line: usize,
+    pub block: Block,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Block {
+    Checklist(Checklist),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Checklist {
+    pub summary: Option<Text>,
+    pub groups: Vec<ChecklistGroup>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChecklistGroup {
+    pub heading: Option<String>,
+    pub items: Vec<ChecklistItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChecklistItem {
+    pub checked: bool,
+    pub tag: Option<String>,
+    pub text: Text,
+    pub meta: Vec<Text>,
+    pub chips: Vec<Mark>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mark {
+    pub tone: Tone,
+    pub pip: Option<Pip>,
+    pub text: String,
+    pub detail: Option<String>,
+    pub href: Option<String>,
+}
+
+impl Mark {
+    #[must_use]
+    pub fn new(tone: Tone, text: &str) -> Self {
+        Self {
+            tone,
+            pip: None,
+            text: text.to_owned(),
+            detail: None,
+            href: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    Neutral,
+    Quiet,
+    Strong,
+    Accent,
+    Green,
+    Amber,
+    Red,
+    Stage(Stage),
+}
+
+impl Tone {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Neutral => "neutral",
+            Self::Quiet => "quiet",
+            Self::Strong => "strong",
+            Self::Accent => "accent",
+            Self::Green => "green",
+            Self::Amber => "amber",
+            Self::Red => "red",
+            Self::Stage(stage) => stage.name(),
+        }
+    }
+}
+
+/// A step of the renderer's five-step ordinal palette.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Stage {
+    First,
+    Second,
+    Third,
+    Fourth,
+    Fifth,
+}
+
+impl Stage {
+    pub const ALL: [Self; 5] = [
+        Self::First,
+        Self::Second,
+        Self::Third,
+        Self::Fourth,
+        Self::Fifth,
+    ];
+
+    /// The stage at `ordinal`, counted from 1.
+    #[must_use]
+    pub fn at(ordinal: usize) -> Option<Self> {
+        Self::ALL.get(ordinal.checked_sub(1)?).copied()
+    }
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::First => "stage-1",
+            Self::Second => "stage-2",
+            Self::Third => "stage-3",
+            Self::Fourth => "stage-4",
+            Self::Fifth => "stage-5",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pip {
+    Filled,
+    Hollow,
+    Faded,
+}
+
+impl Pip {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Filled => "filled",
+            Self::Hollow => "hollow",
+            Self::Faded => "faded",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Notice {
+    pub tone: NoticeTone,
+    pub title: Option<String>,
+    pub body: Text,
+    pub link: Option<Link>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticeTone {
+    Neutral,
+    Warn,
+    Error,
+}
+
+impl NoticeTone {
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Neutral => "neutral",
+            Self::Warn => "warn",
+            Self::Error => "error",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Text(pub Vec<Span>);
+
+impl Text {
+    #[must_use]
+    pub fn plain(text: &str) -> Self {
+        Self(vec![Span::Plain(text.to_owned())])
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Span {
+    Plain(String),
+    Code(String),
+    Link(Link),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Link {
+    pub href: String,
+    pub text: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Bodies;
+    use super::BodyRead;
+    use super::NoticeTone;
+    use super::Pip;
+    use super::Reveal;
+    use super::Stage;
+    use super::TokenStyle;
+    use super::Tone;
+
+    #[test]
+    fn each_tone_pip_style_reveal_and_notice_tone_has_its_name() {
+        let tones = [
+            Tone::Neutral,
+            Tone::Quiet,
+            Tone::Strong,
+            Tone::Accent,
+            Tone::Green,
+            Tone::Amber,
+            Tone::Red,
+            Tone::Stage(Stage::First),
+            Tone::Stage(Stage::Fifth),
+        ]
+        .map(Tone::name);
+        assert_eq!(
+            tones,
+            [
+                "neutral", "quiet", "strong", "accent", "green", "amber",
+                "red", "stage-1", "stage-5"
+            ]
+        );
+        assert_eq!(
+            [Pip::Filled, Pip::Hollow, Pip::Faded].map(Pip::name),
+            ["filled", "hollow", "faded"]
+        );
+        assert_eq!(
+            [TokenStyle::Emphasis, TokenStyle::Muted, TokenStyle::Mono]
+                .map(TokenStyle::name),
+            ["emphasis", "muted", "mono"]
+        );
+        assert_eq!(
+            [Reveal::WhileOpen, Reveal::Always].map(Reveal::name),
+            ["while-open", "always"]
+        );
+        assert_eq!(
+            [NoticeTone::Neutral, NoticeTone::Warn, NoticeTone::Error]
+                .map(NoticeTone::name),
+            ["neutral", "warn", "error"]
+        );
+    }
+
+    #[test]
+    fn a_stage_admits_one_to_five_only() {
+        assert_eq!(Stage::at(0), None);
+        assert_eq!(Stage::at(6), None);
+        let named: Vec<&str> =
+            (1..=5).filter_map(Stage::at).map(Stage::name).collect();
+        assert_eq!(
+            named,
+            ["stage-1", "stage-2", "stage-3", "stage-4", "stage-5"]
+        );
+    }
+
+    #[test]
+    fn bodies_find_a_read_body_by_path() {
+        let bodies: Bodies = [
+            (
+                "outline.md".to_owned(),
+                BodyRead::Read("# Rounds".to_owned()),
+            ),
+            ("brief.md".to_owned(), BodyRead::Read("# Brief".to_owned())),
+        ]
+        .into_iter()
+        .collect();
+
+        assert_eq!(
+            bodies.body("outline.md"),
+            Some(&BodyRead::Read("# Rounds".to_owned()))
+        );
+    }
+
+    #[test]
+    fn bodies_tell_a_path_not_asked_for_from_an_unreadable_one() {
+        let bodies: Bodies =
+            std::iter::once(("outline.md".to_owned(), BodyRead::Unreadable))
+                .collect();
+
+        assert_eq!(bodies.body("outline.md"), Some(&BodyRead::Unreadable));
+        assert_eq!(bodies.body("brief.md"), None);
+    }
+}

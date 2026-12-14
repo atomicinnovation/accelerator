@@ -3448,7 +3448,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: `corpus` grows a presentation vocabulary that only the
   visualiser renders.
 - **Enforced at**: `meta/specs/2026-11-24-set-member-api.md` — `document's model and the port a context implements live in`
-- **Pinned by**: not yet; Phase 9's `corpus::set::page` tests will pin it.
+- **Pinned by**: `cli/corpus/src/set/page.rs::tests::each_tone_pip_style_reveal_and_notice_tone_has_its_name`
 
 ### D3: Only the set page document goes on the wire
 
@@ -4805,3 +4805,25 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/research/tests/topic_reading.rs::an_untrusted_manifest_drops_status_and_marks_and_keeps_everything_else`
   - `cli/research/tests/topic_reading.rs::a_level_note_carries_its_lineage_level_question_and_follow_ups`
+
+### D69: A tone's stage is one of five ordinal steps, and bodies tell a path not asked for from an unreadable one
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - a stage holding any number, checked when it is served
+  - one "no body" answer for a path never asked for and for one that could
+    not be read
+- **Why**: the renderer's ordinal palette has five steps, so the model
+  admits no sixth. A presenter must tell an outline the route could not
+  read, which the page marks unreadable, from a path it never asked for.
+  The model stays plain Rust with no serde, beside `Presentation` (D2).
+- **Cost**: a set type with more than five lifecycle steps needs the
+  palette, and this type, widened.
+- **Enforced at**:
+  - `cli/corpus/src/set/page.rs` — `pub fn at(ordinal: usize) -> Option<Self> {`
+  - `cli/corpus/src/set/page.rs` — `pub fn body(&self, path: &str) -> Option<&BodyRead> {`
+- **Pinned by**:
+  - `cli/corpus/src/set/page.rs::tests::a_stage_admits_one_to_five_only`
+  - `cli/corpus/src/set/page.rs::tests::bodies_find_a_read_body_by_path`
+  - `cli/corpus/src/set/page.rs::tests::bodies_tell_a_path_not_asked_for_from_an_unreadable_one`
