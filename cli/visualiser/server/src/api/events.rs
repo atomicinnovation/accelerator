@@ -65,6 +65,7 @@ mod tests {
             log_path: tmp.path().join("server.log"),
             doc_paths: std::collections::HashMap::default(),
             doc_types: Some(crate::test_support::assembled_catalogue()),
+            set_presenters: None,
             templates: std::collections::HashMap::default(),
             work_item: crate::config::WorkItemScheme::Default,
             kanban_columns: None,

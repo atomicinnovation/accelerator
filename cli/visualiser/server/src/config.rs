@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use corpus::set::page::SetPresenter;
 use corpus::DocTypeCatalogue;
 use serde::Deserialize;
 use work::id_scheme::IdScheme;
@@ -28,6 +29,10 @@ pub struct Config {
     pub doc_paths: HashMap<String, PathBuf>,
     #[serde(skip)]
     pub doc_types: Option<Arc<DocTypeCatalogue>>,
+    /// The set presenters to serve views of; `None` serves every
+    /// context's, as the views assembly hands them over.
+    #[serde(skip)]
+    pub set_presenters: Option<Vec<Arc<dyn SetPresenter>>>,
     pub templates: HashMap<String, TemplateTiers>,
     /// The work-item ID scheme composed in-process; never deserialised.
     #[serde(skip)]

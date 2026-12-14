@@ -12,6 +12,7 @@ use super::ApiError;
 use crate::doc_type_view::PresentationView;
 use crate::indexer::{served_path, AssetRecord, IndexEntry, IndexedSet};
 use crate::server::AppState;
+use crate::set_presenters::ViewLink;
 
 #[derive(Serialize)]
 pub(crate) struct SetResponse {
@@ -27,6 +28,7 @@ struct SetSummary {
     id: String,
     directory: String,
     presentation: PresentationView,
+    views: Vec<ViewLink>,
 }
 
 #[derive(Serialize)]
@@ -124,6 +126,7 @@ pub(crate) async fn set_get(
             id: context.set_id.clone(),
             directory,
             presentation: matcher.presentation().into(),
+            views: state.set_presenters.links_for(kind, &context.set_id),
         },
         root,
         members,

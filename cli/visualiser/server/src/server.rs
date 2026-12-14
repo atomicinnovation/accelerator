@@ -41,6 +41,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 pub struct AppState {
     pub cfg: Arc<Config>,
     pub doc_types: Arc<DocTypeCatalogue>,
+    pub set_presenters: Arc<crate::set_presenters::SetPresenters>,
     pub kanban_columns: Arc<Vec<crate::config::KanbanColumn>>,
     /// Resolved idle auto-shutdown window in milliseconds, or
     /// `config::DISABLED_IDLE_LIMIT_MS` when idle shutdown is disabled.
@@ -87,6 +88,11 @@ impl AppState {
             &doc_types,
             &cfg.doc_paths,
         )?;
+        let set_presenters =
+            Arc::new(crate::set_presenters::SetPresenters::of(
+                cfg.set_presenters.clone().unwrap_or_else(views::presenters),
+                &doc_types,
+            ));
         let cfg = Arc::new(cfg);
         let template_roots =
             crate::file_driver::template_extra_roots(&cfg.templates);
@@ -151,6 +157,7 @@ impl AppState {
         Ok(Arc::new(Self {
             cfg,
             doc_types,
+            set_presenters,
             kanban_columns,
             idle_limit_ms,
             file_driver: driver,
@@ -675,6 +682,7 @@ mod tests {
             log_path: tmp.join("server.log"),
             doc_paths: HashMap::new(),
             doc_types: Some(crate::test_support::assembled_catalogue()),
+            set_presenters: None,
             templates: HashMap::new(),
             work_item: crate::config::WorkItemScheme::Default,
             kanban_columns: None,

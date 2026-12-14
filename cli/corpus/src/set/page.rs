@@ -2,6 +2,8 @@
 //! and presentation as data, and the port through which a context presents
 //! a set.
 
+use std::fmt;
+
 use crate::frontmatter::FrontmatterState;
 use crate::set::SetDeclaration;
 
@@ -13,6 +15,15 @@ pub trait SetPresenter: Send + Sync {
     fn name(&self) -> &'static str;
     fn bodies_needed(&self, set: &SetSnapshot) -> Vec<String>;
     fn present(&self, set: &SetSnapshot, bodies: &Bodies) -> SetPageDocument;
+}
+
+impl fmt::Debug for dyn SetPresenter {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("SetPresenter")
+            .field("name", &self.name())
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -400,11 +411,18 @@ mod tests {
     use super::Bodies;
     use super::BodyRead;
     use super::NoticeTone;
+    use super::PageHeader;
     use super::Pip;
     use super::Reveal;
+    use super::SetPageDocument;
+    use super::SetPresenter;
+    use super::SetSnapshot;
     use super::Stage;
     use super::TokenStyle;
     use super::Tone;
+    use crate::set::Presentation;
+    use crate::set::SetDeclaration;
+    use crate::set::SetShape;
 
     #[test]
     fn each_tone_pip_style_reveal_and_notice_tone_has_its_name() {
@@ -456,6 +474,59 @@ mod tests {
         assert_eq!(
             named,
             ["stage-1", "stage-2", "stage-3", "stage-4", "stage-5"]
+        );
+    }
+
+    #[test]
+    fn a_presenter_debugs_as_the_view_it_presents() {
+        struct Digest;
+
+        impl SetPresenter for Digest {
+            fn declaration(&self) -> &'static SetDeclaration {
+                &DIGESTED
+            }
+
+            fn name(&self) -> &'static str {
+                "digest"
+            }
+
+            fn bodies_needed(&self, _set: &SetSnapshot) -> Vec<String> {
+                Vec::new()
+            }
+
+            fn present(
+                &self,
+                set: &SetSnapshot,
+                _bodies: &Bodies,
+            ) -> SetPageDocument {
+                SetPageDocument {
+                    header: PageHeader {
+                        title: set.set_id.clone(),
+                        marks: Vec::new(),
+                        meta: None,
+                    },
+                    banner: None,
+                    default_member: None,
+                    sections: Vec::new(),
+                    members: Vec::new(),
+                }
+            }
+        }
+
+        static DIGESTED: SetDeclaration = SetDeclaration {
+            shape: SetShape {
+                root: "index.md",
+                member_slots: &[],
+            },
+            presentation: Presentation::SetPage,
+        };
+
+        let presenter: std::sync::Arc<dyn SetPresenter> =
+            std::sync::Arc::new(Digest);
+
+        assert_eq!(
+            format!("{presenter:?}"),
+            "SetPresenter { name: \"digest\" }"
         );
     }
 

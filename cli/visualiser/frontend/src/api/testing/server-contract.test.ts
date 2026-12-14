@@ -6,6 +6,7 @@ import type {
   DocumentInSet,
   SetResponse,
   SetSummary,
+  ViewLink,
 } from "../types";
 import contract from "./server-contract.json";
 
@@ -19,6 +20,11 @@ const setSummaryKeys: Record<keyof SetSummary, true> = {
   id: true,
   directory: true,
   presentation: true,
+  views: true,
+};
+const viewLinkKeys: Record<keyof ViewLink, true> = {
+  name: true,
+  href: true,
 };
 const documentKeys: Record<keyof DocumentInSet, true> = {
   kind: true,
@@ -69,6 +75,13 @@ describe("the server contract fixture", () => {
     expect(contract.assetSet.members.map((member) => member.kind)).toEqual([
       "asset",
     ]);
+  });
+
+  it("links a set to its views", () => {
+    expect(contract.documentSet.set.views.map(keysOf)).toEqual([
+      keysOf(viewLinkKeys),
+    ]);
+    expect(contract.assetSet.set.views).toEqual([]);
   });
 
   it("serves doc types in the frontend's doc type types", () => {

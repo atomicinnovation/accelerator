@@ -5289,3 +5289,25 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/visualiser/server/src/set_presenters.rs::tests::a_set_id_is_encoded_as_one_path_segment`
   - `cli/visualiser/server/src/set_presenters.rs::tests::links_are_ordered_by_name`
   - `cli/visualiser/server/src/set_presenters.rs::tests::a_presenter_whose_declaration_is_not_catalogued_is_left_out`
+
+### D89: A set response always links the set's views, from every context's presenters unless a test names its own
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - omitting `views` for a set type with no presenter
+  - the server composing presenters itself, which would name a context
+- **Why**: a consumer reads `set.views` without guarding its absence, and
+  a set type with no view says so with `[]`. The server takes every
+  presenter from the `views` assembly, so it names no context; a test
+  seam on `Config`, as `doc_types` is, lets the suites serve a set type
+  and presenter only they declare. `Config` derives `Debug`, so `corpus`
+  gives `dyn SetPresenter` a `Debug` naming the view.
+- **Cost**: every `Config` built by literal names `set_presenters`.
+- **Enforced at**:
+  - `cli/visualiser/server/src/api/sets.rs` — `views: state.set_presenters.links_for(kind, &context.set_id),`
+  - `cli/visualiser/server/src/server.rs` — `cfg.set_presenters.clone().unwrap_or_else(views::presenters),`
+- **Pinned by**:
+  - `cli/visualiser/server/tests/api_sets.rs::set_returns_its_root_and_ten_members`
+  - `cli/visualiser/server/tests/api_sets.rs::set_ids_name_the_set_by_its_roots_id`
+  - `cli/corpus/src/set/page.rs::tests::a_presenter_debugs_as_the_view_it_presents`
