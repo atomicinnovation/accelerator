@@ -102,9 +102,7 @@ impl MisnamedExtension {
         if !is_entry_in(directory, &target) {
             return None;
         }
-        let taken = siblings.iter().any(|sibling| {
-            sibling != name && sibling.to_lowercase() == target.to_lowercase()
-        });
+        let taken = siblings.contains(&target);
         let remedy = if taken {
             ExtensionRemedy::RemoveOrMergeInto(target)
         } else {
@@ -354,22 +352,35 @@ mod tests {
             judged("findings", "07-a-web.MD", &["07-a-web.MD", "07-a-web.md"]),
             merged("findings/07-a-web.MD", "07-a-web.md")
         );
-        for name in ["07-a-web.MD", "07-a-web.Md"] {
-            assert_eq!(
-                judged("findings", name, &["07-a-web.MD", "07-a-web.Md"]),
-                merged(&format!("findings/{name}"), "07-a-web.md"),
-                "{name:?}"
-            );
-        }
     }
 
     #[test]
-    fn a_hand_named_entry_s_lower_case_name_is_taken_in_any_case() {
+    fn a_misnamed_extension_s_lower_case_name_is_taken_only_by_an_exact_match()
+    {
+        for name in ["07-a-web.MD", "07-a-web.Md"] {
+            assert_eq!(
+                judged("findings", name, &["07-a-web.MD", "07-a-web.Md"]),
+                Some(renamed(&format!("findings/{name}"), "07-a-web.md")),
+                "{name:?}"
+            );
+        }
         assert_eq!(
             judged(
                 "findings",
                 "07-Hand Named.MD",
                 &["07-Hand Named.MD", "07-hand named.md"]
+            ),
+            Some(renamed("findings/07-Hand Named.MD", "07-Hand Named.md"))
+        );
+    }
+
+    #[test]
+    fn a_hand_named_entry_s_lower_case_name_is_taken_by_its_exact_twin() {
+        assert_eq!(
+            judged(
+                "findings",
+                "07-Hand Named.MD",
+                &["07-Hand Named.MD", "07-Hand Named.md"]
             ),
             Some((
                 "findings/07-Hand Named.MD".to_owned(),
