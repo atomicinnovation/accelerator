@@ -1457,14 +1457,18 @@ Green:
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:cli --filter 'package(research) | package(research-adapters)'` passes
-- [ ] `mise run public-api:update`, and the diff holds additions only
-- [ ] `mise run public-api:check`, `mise run pup:check`, `mise run test:integration:pup` and `mise run lint:crate-dependencies:check` pass
-- [ ] `mise run` exits 0
+- [x] `mise run test:unit:cli --filter 'package(research) | package(research-adapters)'` passes
+- [x] `mise run public-api:update`, and the diff holds additions only
+  - 2026-12-14: `public-api:update` ran once for the first commit; each later commit regenerated research's snapshot with the task's own `cargo public-api` command for that crate alone. Only `research`'s snapshot changed, by 176 added lines.
+- [x] `mise run public-api:check`, `mise run pup:check`, `mise run test:integration:pup` and `mise run lint:crate-dependencies:check` pass
+  - 2026-12-14: `test:integration:pup` is not part of the default task, so it was run on its own: 172 passed.
+- [x] `mise run` exits 0
+  - 2026-12-14: exited 0 in 1250 s, with no other cargo process sharing `cli/target`; no coverage clean was needed.
 
 #### Manual Verification:
 
-- [ ] The snapshot diff was read and holds no removed or changed line.
+- [x] The snapshot diff was read and holds no removed or changed line.
+  - 2026-12-14: read at each commit and across the phase: 176 added lines, none removed or changed.
 
 ---
 
