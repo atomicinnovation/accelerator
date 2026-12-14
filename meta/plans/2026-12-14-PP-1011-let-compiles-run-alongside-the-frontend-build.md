@@ -1306,3 +1306,23 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/shared/build_measurement/test_cache_states.py::test_each_state_names_what_it_touches_and_deletes`
   - `tests/unit/tasks/shared/build_measurement/test_workspace.py::TestPreparation::test_cold_deletes_the_target_and_the_frontend_install_and_build`
+
+### D6: Check and write the placeholder through one handle on `dist/`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - keep the check and the write by path, so a stub that races an
+    exchange writes its placeholder into the freshly published `dist/`
+  - retry the stub when it sees `dist/` change under it
+- **Why**: a handle names the directory the stub opened, wherever it is
+  renamed to, so a stub that loses a race with an exchange writes into
+  the swapped-out tree and never over a real build.
+- **Cost**: a stub whose `dist/` is removed under it fails with `ENOENT`
+  and needs a rerun.
+- **Enforced at**:
+  - `tasks/shared/frontend_dist.py` — `live_handle = os.open(self.live, os.O_RDONLY | os.O_DIRECTORY)`
+  - `tasks/shared/files.py` — `os.replace(tmp, name, src_dir_fd=directory, dst_dir_fd=directory)`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestThePlaceholder::test_one_racing_an_exchange_lands_in_the_swapped_out_tree`
+  - `tests/unit/tasks/shared/test_files.py::TestAtomicWriteAt::test_the_file_lands_where_the_directory_now_is`

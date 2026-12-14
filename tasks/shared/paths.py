@@ -28,6 +28,9 @@ FRONTEND_DIST_SWAP_DIR = FRONTEND_DIST_DIR.with_name(
     f"{FRONTEND_DIST_DIR.name}.swap"
 )
 FRONTEND_BUILD_STAMP = FRONTEND_DIST_DIR / ".build-complete"
+BUILD_LOCKS_DIR = REPO_ROOT / ".accelerator/tmp/build"
+FRONTEND_DIST_EXCHANGE_LOCK = BUILD_LOCKS_DIR / "frontend-dist-exchange.lock"
+FRONTEND_DIST_PUBLISH_LOCK = BUILD_LOCKS_DIR / "frontend-dist-publish.lock"
 CLI_WORKSPACE_CARGO_TOML = CLI_DIR / "Cargo.toml"
 RELEASE_STAGING = REPO_ROOT / "dist" / "release"
 RELEASE_MANIFEST = RELEASE_STAGING / "manifest.json"
