@@ -1385,3 +1385,25 @@ append-only; a changed decision is a new entry that supersedes the old.
   reader finds them only through `FrontendDist`.
 - **Enforced at**: `tasks/shared/paths.py` — `BUILD_LOCKS_DIR = REPO_ROOT / ".accelerator/tmp/build"`
 - **Pinned by**: `tests/unit/tasks/shared/test_frontend_dist.py::TestTheCheckoutsFrontendDist::test_its_lock_files_lie_outside_its_directories_and_are_ignored`
+
+### D10: Compile unlocked, with a warning, where `flock` is unsupported
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - fail every stub-gated task on a filesystem without `flock`
+  - compile unlocked silently
+- **Why**: a filesystem without `flock` cannot publish either, since
+  `build:frontend` fails there on the same error, so no exchange can
+  land under the compile; failing the compile too would block lint on
+  such a checkout for no protection. The warning names the lock file and
+  the errno, so the gap is visible. Any other failure to lock stops the
+  compile, and the error is caught around taking the lock only, never
+  around the compile.
+- **Cost**: on such a filesystem, a compile is unprotected against an
+  exchange made by some other means than `build:frontend`.
+- **Enforced at**: `tasks/shared/frontend_dist.py` — `except UnsupportedFlockError as unsupported:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestCompilingAgainstTheFrontendDist::test_a_filesystem_without_flock_compiles_unlocked_with_a_warning`
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestCompilingAgainstTheFrontendDist::test_any_other_failure_to_lock_stops_the_compile`
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestCompilingAgainstTheFrontendDist::test_a_failure_while_compiling_propagates_unchanged`

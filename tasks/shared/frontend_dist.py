@@ -1,9 +1,17 @@
+import contextlib
 import os
+import sys
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 from tasks.shared import paths
 from tasks.shared.files import WriteAt, atomic_write_at
+from tasks.shared.locking import (
+    TakeLock,
+    UnsupportedFlockError,
+    held_shared_flock,
+)
 
 PLACEHOLDER = "<!-- accelerator lint stub — not a real build -->\n"
 _INDEX = "index.html"
@@ -35,6 +43,21 @@ class FrontendDist:
                 write(live_handle, _INDEX, PLACEHOLDER)
         finally:
             os.close(live_handle)
+
+    @contextlib.contextmanager
+    def held_for_compiling(
+        self, *, take_shared_lock: TakeLock = held_shared_flock
+    ) -> Iterator[None]:
+        with contextlib.ExitStack() as held:
+            try:
+                held.enter_context(take_shared_lock(self.exchange_lock))
+            except UnsupportedFlockError as unsupported:
+                print(
+                    f"warning: compiling without the frontend dist's "
+                    f"exchange lock: {unsupported}",
+                    file=sys.stderr,
+                )
+            yield
 
 
 def _holds_non_empty_file(directory: int, name: str) -> bool:
