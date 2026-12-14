@@ -1285,3 +1285,24 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/test_frontend_dist.py::test_the_built_spa_is_gitignored`
   - `tests/unit/tasks/test_frontend_dist.py::test_biome_skips_both_built_spa_directories`
   - `tests/unit/tasks/shared/test_sources.py::TestWalkFiles::test_prunes_the_swapped_out_frontend_bundle_at_its_real_depth`
+
+### D5: Derive the swap directory from `dist` and delete both in the cold state
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - spell `dist.swap` as a second literal path beside `dist`
+  - leave `dist.swap/` in place for cold runs, since the next build
+    deletes it anyway
+- **Why**: deriving the name from `FRONTEND_DIST_DIR` keeps the swap
+  directory a sibling of `dist/` by construction; and a cold run should
+  start with no frontend build output at all, so the measured
+  `build:frontend` pays the whole cost of staging into an absent
+  directory.
+- **Cost**: each cold run moves one more directory through its trash.
+- **Enforced at**:
+  - `tasks/shared/paths.py` — `FRONTEND_DIST_SWAP_DIR = FRONTEND_DIST_DIR.with_name(`
+  - `tasks/shared/build_measurement/locations.py` — `FRONTEND_DIST_SWAP_DIR.relative_to(REPO_ROOT),`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/build_measurement/test_cache_states.py::test_each_state_names_what_it_touches_and_deletes`
+  - `tests/unit/tasks/shared/build_measurement/test_workspace.py::TestPreparation::test_cold_deletes_the_target_and_the_frontend_install_and_build`

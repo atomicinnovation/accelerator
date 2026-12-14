@@ -24,6 +24,9 @@ SERVER = CLI_DIR / "visualiser/server"
 CARGO_TOML = SERVER / "Cargo.toml"
 FRONTEND = CLI_DIR / "visualiser/frontend"
 FRONTEND_DIST_DIR = FRONTEND / "dist"
+FRONTEND_DIST_SWAP_DIR = FRONTEND_DIST_DIR.with_name(
+    f"{FRONTEND_DIST_DIR.name}.swap"
+)
 FRONTEND_BUILD_STAMP = FRONTEND_DIST_DIR / ".build-complete"
 CLI_WORKSPACE_CARGO_TOML = CLI_DIR / "Cargo.toml"
 RELEASE_STAGING = REPO_ROOT / "dist" / "release"

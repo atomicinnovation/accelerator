@@ -21,6 +21,7 @@ KERNEL = "cli/kernel/src/lib.rs"
 TARGET = "cli/target"
 FRONTEND_MODULES = "cli/visualiser/frontend/node_modules"
 FRONTEND_DIST = "cli/visualiser/frontend/dist"
+FRONTEND_DIST_SWAP = "cli/visualiser/frontend/dist.swap"
 DOCS_MODULES = "docs-site/node_modules"
 
 
@@ -37,6 +38,7 @@ def _checkout(root):
     _sentinel(root, TARGET)
     _sentinel(root, FRONTEND_MODULES, "react/index.js")
     _sentinel(root, FRONTEND_DIST, "index.html")
+    _sentinel(root, FRONTEND_DIST_SWAP, "index.html")
     _sentinel(root, DOCS_MODULES, "astro/index.js")
 
 
@@ -182,6 +184,7 @@ class TestPreparation:
         assert not (tmp_path / TARGET).exists()
         assert not (tmp_path / FRONTEND_MODULES).exists()
         assert not (tmp_path / FRONTEND_DIST).exists()
+        assert not (tmp_path / FRONTEND_DIST_SWAP).exists()
         assert (tmp_path / DOCS_MODULES / "astro/index.js").exists()
         assert not trash.exists()
 
