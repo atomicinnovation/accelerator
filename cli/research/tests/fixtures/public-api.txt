@@ -3053,6 +3053,7 @@ pub research::topic::lifecycle::Manifest::primary: core::option::Option<alloc::s
 pub research::topic::lifecycle::Manifest::reopened: bool
 pub research::topic::lifecycle::Manifest::round_count: u32
 pub research::topic::lifecycle::Manifest::status: research::topic::lifecycle::SetStatus
+pub research::topic::lifecycle::Manifest::title: core::option::Option<alloc::string::String>
 impl core::clone::Clone for research::topic::lifecycle::Manifest
 pub fn research::topic::lifecycle::Manifest::clone(&self) -> research::topic::lifecycle::Manifest
 impl core::cmp::Eq for research::topic::lifecycle::Manifest
@@ -3724,6 +3725,8 @@ impl core::fmt::Debug for research::topic::stored::StructureKind
 pub fn research::topic::stored::StructureKind::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for research::topic::stored::StructureKind
 impl core::marker::StructuralPartialEq for research::topic::stored::StructureKind
+pub mod research::topic::title
+pub fn research::topic::title::set_title(standing: &research::topic::lifecycle::ManifestStanding, set_id: &str) -> alloc::string::String
 pub mod research::topic::tree
 pub enum research::topic::tree::Stage
 pub research::topic::tree::Stage::Compose(alloc::vec::Vec<research::topic::layout::lineage::Lineage>)

@@ -4668,3 +4668,24 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research/src/topic/member.rs::tests::a_follow_up_list_is_read_only_as_a_list_of_text`
   - `cli/research/src/topic/member.rs::tests::a_blank_title_question_or_coverage_is_none_and_a_scalar_title_is_its_text`
   - `cli/research/src/topic/member.rs::tests::a_date_is_read_only_from_text`
+
+### D62: A set is titled by its trusted manifest's title, or else its id
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - an untrusted manifest's title, when its frontmatter still parses
+  - the set's id always, as the server's member listing shows it
+- **Why**: PP-1002 moved the title rule from the page into `research`. A
+  manifest that cannot be trusted for its status is not trusted for its
+  title either (D23), and the id always names the set.
+- **Cost**: a set whose manifest records a mistyped status loses its title
+  on the page until it is fixed.
+- **Enforced at**:
+  - `cli/research/src/topic/title.rs` — `pub fn set_title(standing: &ManifestStanding, set_id: &str) -> String {`
+  - `cli/research/src/topic/lifecycle.rs` — `title: fields.title.clone(),`
+- **Pinned by**:
+  - `cli/research/src/topic/title.rs::tests::a_trusted_manifest_with_a_title_titles_the_set`
+  - `cli/research/src/topic/title.rs::tests::a_trusted_manifest_without_a_title_is_titled_by_the_set_id`
+  - `cli/research/src/topic/title.rs::tests::an_untrusted_manifest_is_titled_by_the_set_id_whatever_its_title`
+  - `cli/research/src/topic/lifecycle.rs::tests::a_trusted_manifest_carries_its_title`
