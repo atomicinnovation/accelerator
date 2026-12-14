@@ -1227,3 +1227,20 @@ append-only; a changed decision is a new entry that supersedes the old.
   and Linux are served.
 - **Enforced at**: `tasks/shared/directory_exchange.py` — `def of_this_platform(`
 - **Pinned by**: `tests/unit/tasks/shared/test_directory_exchange.py::TestTheExchangeOfThisPlatform::test_each_directory_takes_the_others_place`
+
+### D2: Read EINVAL, ENOTSUP and ENOSYS as an unsupported exchange
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - one error type for every failure, leaving the reader to decode the
+    errno
+  - probe for support up front, before the first exchange
+- **Why**: those are the errnos a kernel, C library or filesystem gives
+  when it lacks the exchange, and the person who meets one needs to hear
+  that the checkout's environment is the problem, not the build; any
+  other errno is an ordinary failure and is named as it is.
+- **Cost**: a filesystem that refuses the exchange with some other errno
+  is reported as an ordinary failure rather than as unsupported.
+- **Enforced at**: `tasks/shared/directory_exchange.py` — `_UNSUPPORTED_ERRNOS = frozenset({errno.EINVAL, errno.ENOTSUP, errno.ENOSYS})`
+- **Pinned by**: `tests/unit/tasks/shared/test_directory_exchange.py::TestAFailedExchange::test_an_errno_meaning_no_support_says_the_exchange_is_unsupported`
