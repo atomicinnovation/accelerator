@@ -1,5 +1,5 @@
-//! Whether `ask` and `report` may consult a set: three gates, applied in
-//! order.
+//! Whether `ask` and `report` may consult a set: four gates, applied in
+//! order: status, freshness, documents and conducted.
 
 use crate::topic::counts::CountsReading;
 use crate::topic::counts::Mismatch;
@@ -13,6 +13,7 @@ use crate::topic::outline::Pair;
 use crate::topic::plan::HoldBack;
 use crate::topic::plan::RoundPlan;
 use crate::topic::plan::Warning;
+use crate::topic::round_documents::UnreadDocument;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Consultation {
@@ -46,6 +47,9 @@ pub enum Refusal {
     },
     Freshness {
         mismatches: Vec<Mismatch>,
+    },
+    DocumentsNotRead {
+        unread: Vec<UnreadDocument>,
     },
     Conducted {
         unanswered: Vec<Pair>,
@@ -82,6 +86,11 @@ impl Consultation {
             }));
         }
         let plan = read_plan()?;
+        if !plan.unread.is_empty() {
+            return Ok(Self::Refused(Refusal::DocumentsNotRead {
+                unread: plan.unread,
+            }));
+        }
         if let Some(refusal) = Refusal::conducted(&plan) {
             return Ok(Self::Refused(refusal));
         }
@@ -207,6 +216,7 @@ mod tests {
     use crate::topic::counts::Mismatch;
     use crate::topic::counts::StoredCount;
     use crate::topic::counts::StoredCounts;
+    use crate::topic::layout::kind::RoundDocument;
     use crate::topic::layout::lineage::Lineage;
     use crate::topic::layout::note_ref::NoteRef;
     use crate::topic::layout::stem::Stem;
@@ -219,6 +229,9 @@ mod tests {
     use crate::topic::plan::Skip;
     use crate::topic::plan::SkipReason;
     use crate::topic::plan::Warning;
+    use crate::topic::recognition::UnrecognisedReason;
+    use crate::topic::round_documents::DocumentRemedy;
+    use crate::topic::round_documents::UnreadDocument;
     use crate::topic::tree::Stage;
     use crate::topic::tree::WorstCaseTree;
 
@@ -576,5 +589,38 @@ mod tests {
 
         assert_eq!(counts_failed, Err("counts read"));
         assert_eq!(plan_failed, Err("plan read"));
+    }
+
+    fn unread_outline() -> UnreadDocument {
+        UnreadDocument {
+            document: RoundDocument::Outline,
+            path: "outline.md".to_owned(),
+            reason: UnrecognisedReason::NoKind,
+            remedy: DocumentRemedy::AddKind,
+        }
+    }
+
+    #[test]
+    fn a_plan_with_an_unread_document_is_refused_naming_it() {
+        let mut planned = plan(true);
+        planned.unread = vec![unread_outline()];
+
+        assert_eq!(
+            judged(SetStatus::Synthesised, fresh(), planned),
+            Ok(Consultation::Refused(Refusal::DocumentsNotRead {
+                unread: vec![unread_outline()],
+            }))
+        );
+    }
+
+    #[test]
+    fn an_unread_document_is_refused_before_the_conducted_check() {
+        let mut planned = with_unanswered_pair(plan(false));
+        planned.unread = vec![unread_outline()];
+
+        assert!(matches!(
+            judged(SetStatus::Synthesised, fresh(), planned),
+            Ok(Consultation::Refused(Refusal::DocumentsNotRead { .. }))
+        ));
     }
 }
