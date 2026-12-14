@@ -97,10 +97,10 @@
         // research-adapters, injected through ports.
         // network supplies the shared host vocabulary, and
         // research_declarations the set layout the domain shares with the
-        // platform crates. corpus's value and frontmatter modules give the
-        // frontmatter a set member records, which the domain translates once
-        // into its own stored values for every adapter that reads a member;
-        // the rest of corpus, the crate-root re-exports included, stays out.
+        // platform crates. corpus's value and frontmatter modules carry a
+        // member's frontmatter, which the domain translates once for every
+        // adapter; the rest of corpus, crate-root re-exports included, stays
+        // out.
         Module((
             name: "research_domain_imports_only_permitted",
             matches: Module("^research($|::)"),
