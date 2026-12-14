@@ -15,7 +15,7 @@ blocked_by: ["work-item:PP-959"]
 relates_to: ["work-item:PP-958", "work-item:PP-960", "work-item:PP-962"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "frontend", "reliability"]
-last_updated: "2026-12-12T15:14:57+00:00"
+last_updated: "2026-12-14T16:15:25+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -34,8 +34,10 @@ waits for the Vite build, about 16 s. PP-959 made the stub wait for
 `build:frontend` because a real build empties `dist/` before writing
 the new one. This item has the build write beside `dist/` and swap the
 result in atomically, so `dist/index.html` never goes missing and the
-wait can go. That gives back the wait inside a run, and protects
-readers outside the run, such as rust-analyzer or a second `mise run`,
+wait can go. A shared lock keeps the swap itself from landing while a
+stub-gated compile is reading `dist/`; the Vite build runs outside it.
+That gives back the wait inside a run, and protects readers outside the
+run, such as rust-analyzer's `build.rs` assert or a second `mise run`,
 which no task ordering can reach. In exchange, frontend builds are no
 longer supported on filesystems that cannot swap atomically (see
 Assumptions).
@@ -50,10 +52,14 @@ This item serves PP-953, which speeds up the full build without
 weakening any check.
 
 The visualiser's `embed-dist` feature is on by default. Its `build.rs`
-asserts that `dist/index.html` exists. A release build embeds the whole
-of `dist/` at compile time and watches it. A debug build, which covers
-clippy, pup and the dev builds, reads `dist/` at runtime, so while it
-compiles only the assert touches `dist/`.
+asserts that `dist/index.html` exists. The crate's `rust-embed` derive
+walks `dist/` and reads every file in it, by path, whenever the crate
+compiles, in every profile: the debug builds, which cover clippy and
+pup, compile the embedding code out but still run the walk and the
+reads. A release build embeds what it read and watches `dist/`; a
+debug build serves `dist/` from disk at runtime. A file that vanishes
+between the walk listing it and the read panics the compile with "File
+should be readable".
 
 Stub-gated compiles depend on `build:frontend:stub`, not on
 `build:frontend`. The stub writes a placeholder `dist/index.html` only
@@ -137,16 +143,23 @@ date is not a run. A whole invocation of mise is a `mise run`.
    keeps its stamp until the exchange replaces the whole tree.
    `build:frontend:stub` keeps what it writes and when: a placeholder
    `dist/index.html` only when none exists, treating a zero-byte file as
-   absent.
+   absent. It opens `dist/` once and makes its check, its temporary
+   write and its replace all through that one handle, so a stub that
+   checks before an exchange and writes after it writes into the
+   swapped-out tree, never over the new output's `index.html`.
 6. Whatever `dist/` holds when `build:frontend` exchanges, an empty
    directory it created, the stub's placeholder or a previous output, is
    swapped out the same way. A stub that runs after `build:frontend`
    created an empty `dist/` writes its placeholder there, and the
    exchange swaps it out.
 7. The swapped-out tree stays in the swap directory until the next
-   `build:frontend` run starts, which deletes it. A reader already
-   walking it, such as an out-of-run release build embedding it, can
-   finish if it does so before that next run starts.
+   `build:frontend` run starts, which deletes it. Only a reader that
+   holds a handle on the old tree, such as the watcher in the
+   criteria, keeps reading it under its new name. Readers that look up
+   each file by a path through `dist/`, such as `rust-embed`, the
+   dev-frontend server and a browser it serves, follow `dist/` to the
+   new output; Requirement 11 protects the stub-gated compiles among
+   them.
 8. `measure:build`'s cold state deletes the swap directory along with
    `dist/`, so a cold run starts with neither.
 9. If the build step fails, `build:frontend` fails without exchanging.
@@ -159,12 +172,29 @@ date is not a run. A whole invocation of mise is a `mise run`.
 10. git (through `cli/visualiser/frontend/.gitignore`) and Biome
     (through `cli/visualiser/frontend/biome.jsonc`) both ignore the swap
     directory.
+11. The exchange never lands while a stub-gated compile may be walking
+    `dist/`. Every stub-gated task holds a shared lock on one lock file
+    for as long as its command runs; `build:frontend` holds the same
+    lock exclusively only from making sure `dist/` exists until the
+    exchange and any cleanup after a failed exchange are done. The build
+    step runs outside the lock, so a stub-gated compile waits at most
+    for an exchange in progress, never for the build step. The exchange
+    in turn waits until no stub-gated task holds the lock, in this
+    `mise run` or any other in the same checkout. The lock file lives
+    outside `dist/` and the swap directory, in a directory git already
+    ignores. The lock reaches only tasks run through `tasks/`: a direct
+    `cargo` call or rust-analyzer expanding `rust-embed` takes no lock
+    (see Assumptions).
 
 ## Acceptance Criteria
 
 Unless marked as verified by hand, each criterion is met by an
 automated test in `test:unit:tasks`, or in the lane it names, running
-`build:frontend` over a fake build step. The fake build step names each
+`build:frontend` over a fake build step. The parts of a criterion that
+call a real `mise run build:frontend` are met in
+`test:integration:tasks`, beside the existing real-mise freshness tests
+in `tests/integration/tasks/test_mise_freshness.py`; that lane runs on
+`ubuntu-latest` and `macos-latest` too. The fake build step names each
 asset by a hash of the sources it was built from, as Vite does, so a
 change under `src/` changes the asset names.
 
@@ -226,8 +256,8 @@ change under `src/` changes the asset names.
       `build:frontend`, that `types:frontend:check` keeps its own, and
       that each task listed in Technical Notes as reading the real output
       still has `build:frontend` in its `depends` (Requirement 3).
-- [ ] Given a completed run and a test that substitutes the exchange
-      call so it reports, in turn, `EINVAL`, `ENOTSUP`, `ENOSYS`, a
+- [ ] Given a completed run, a change under `src/`, and a test that
+      substitutes the exchange call so it reports, in turn, `EINVAL`, `ENOTSUP`, `ENOSYS`, a
       missing symbol and `EACCES`, when `build:frontend` runs, then each
       time it fails with an error naming that errno or the missing
       function (`renameat2` or `renamex_np`). Every error but the
@@ -236,8 +266,8 @@ change under `src/` changes the asset names.
       `dist/` holds the same files with the same contents and the same
       `.build-complete` mtime as before. A following
       `mise run build:frontend`, with the exchange no longer substituted
-      and no source change, runs the build step rather than skipping it
-      (Requirement 4).
+      and no further source change, runs the build step rather than
+      skipping it (Requirement 4).
 - [ ] Given no `dist/` and a substituted exchange that fails, when
       `build:frontend` runs, then `dist/` is absent afterwards; and when
       the test, imitating a stub running alongside, writes the stub's
@@ -296,16 +326,47 @@ change under `src/` changes the asset names.
       afterwards `dist/`, apart from `.build-complete`, holds exactly
       what the fake build step writes into an empty directory from the
       same sources (Requirement 9).
-- [ ] Given this item's change, when `git check-ignore` is asked about
-      the swap directory, then it reports it ignored, and the ignore
-      patterns in `cli/visualiser/frontend/biome.jsonc` match its path
-      (Requirement 10).
+- [ ] Given this item's change, when the patterns of
+      `cli/visualiser/frontend/.gitignore` are matched against a file
+      under the swap directory with `pathspec`'s git-ignore rules, as
+      the repo's other ignore tests do (`git check-ignore` sees nothing
+      in a jj workspace), then the file is ignored; and the
+      `files.includes` of `cli/visualiser/frontend/biome.jsonc`, read
+      as JSONC, exclude the swap directory (Requirement 10).
 - [ ] Given no `dist/`, when `build:frontend:stub` runs, then
       `dist/index.html` exists and is non-empty, which satisfies the
       `embed-dist` assert (Requirement 5).
 - [ ] Given a zero-byte `dist/index.html`, when `build:frontend:stub`
       runs, then it replaces the file with its placeholder
       (Requirement 5).
+- [ ] Given no `dist/index.html`, when the stub has found it absent and
+      the test then exchanges `dist/` with a directory holding a real
+      output before the stub writes, then afterwards `dist/index.html`
+      is the real output's, byte for byte, and the placeholder is in the
+      swapped-out tree (Requirement 5).
+- [ ] Given a test holding the shared lock as a stub-gated task does,
+      when `build:frontend` runs and its fake build step finishes, then
+      the exchange is not called and `dist/` keeps the same files and
+      contents until the test releases the lock, after which the run
+      calls the exchange once and `dist/` holds the new output
+      (Requirement 11).
+- [ ] Given `build:frontend`'s fake build step paused mid-build, when the
+      test takes the shared lock as a stub-gated task does, then it is
+      granted without waiting (Requirement 11).
+- [ ] Given a substituted exchange that still calls through, when the
+      test tries the shared lock without waiting from inside that
+      exchange, then it is refused; and once the run has finished, it is
+      granted (Requirement 11).
+- [ ] Given each task whose `depends` in `mise.toml` names
+      `build:frontend:stub`, when it runs with its command substituted,
+      then throughout the command an exclusive attempt on the lock
+      without waiting is refused, and once the task has finished,
+      whether its command succeeded or failed, the attempt is granted.
+      The tasks that hold the lock are exactly those tasks
+      (Requirement 11).
+- [ ] Given this item's change, then the lock file lies outside `dist/`
+      and the swap directory, and the ignore rules of the directory that
+      holds it, matched with `pathspec`, ignore it (Requirement 11).
 - [ ] Given this item's change, when the `build:frontend` freshness tests
       in `tests/unit/tasks/test_task_freshness.py` run, then they still
       pass.
@@ -374,6 +435,20 @@ filesystem, outcome.
   network mount or a Docker Desktop bind mount, or with a C library
   older than glibc 2.28 or musl 1.2.6, are knowingly no longer
   supported.
+- A direct `cargo` call, or rust-analyzer, that compiles the visualiser
+  crate while a `build:frontend` exchange lands can fail once with
+  `rust-embed`'s "File should be readable" panic, and a release build
+  outside `mise` can embed a mix of the two trees. The lock cannot reach
+  them. Both windows last the few milliseconds of `rust-embed`'s reads,
+  against today's gap of most of the Vite build, and a rerun clears
+  them. This is knowingly accepted.
+- Holding the shared lock for a stub-gated task's whole command, rather
+  than only while `rust-embed` expands, delays the exchange, and the
+  tasks that depend on `build:frontend`, until the stub-gated tasks
+  running at that moment finish. On a frontend-only change their
+  compiles are mostly fresh, since debug builds do not watch `dist/`.
+  The lock gives a waiting exchange no priority, so stub-gated tasks
+  that keep starting can hold it off for as long as they overlap.
 
 ## Technical Notes
 
@@ -420,12 +495,28 @@ filesystem, outcome.
   missing symbol, mean the exchange is unsupported.
 - Creating `dist/` if missing tolerates `EEXIST`, so a stub that got
   there first is simply swapped out.
-- A reader already walking the old tree keeps walking it under its new
-  name, which is why Requirement 7 delays deleting it.
+- Only a reader holding a handle on the old tree keeps reading it under
+  its new name after an exchange. Every real reader of `dist/` resolves
+  it by path: the `build.rs` assert, `rust-embed`
+  (`rust-embed-impl` 8.12 walks with `walkdir`, canonicalises each
+  entry, then reads it with `.expect("File should be readable")`), the
+  dev-frontend `ServeDir`, the Vitest suite and the stub. Requirement 7
+  therefore buys little beyond a well-defined moment to delete the old
+  tree; Requirement 11 is what protects the stub-gated compiles.
+- The lock reuses the `fcntl.flock` mechanism of
+  `tasks/shared/locking.py`, held blocking: shared by each stub-gated
+  task around its `context.run`, exclusive by `build:frontend` around
+  the exchange. `flock` is released when its holder exits, however it
+  exits, so a killed task leaves no stale lock. The stub-gated tasks
+  are in `tasks/lint/server.py`, `tasks/lint/cli.py`, `tasks/pup.py`
+  and `tasks/test/integration.py` (`pup`, `tracker_contract`).
 - The swap directory sits under `cli/visualiser/frontend/`, where
   `cli/visualiser/frontend/.gitignore` (`dist/`) and
   `cli/visualiser/frontend/biome.jsonc` (`!**/dist`) ignore only `dist`.
-  Either name it so both already ignore it, or add it to both.
+  So do two more exact-name lists: `_BUILD_OUTPUT` in
+  `tasks/shared/sources.py`, which prunes the format and lint walkers,
+  and `COLD_DELETIONS` in `tasks/shared/build_measurement/locations.py`.
+  A sibling swap directory is added to all four.
 - Requirement 4's prerequisite and the unsupported environments go in
   the "System prerequisites" section of `tasks/README.md`, so a
   contributor can learn of them before the error.
@@ -470,8 +561,19 @@ filesystem, outcome.
   to delete-then-rename would bring the gap back inside the run, where a
   stub-gated compile no longer waits. Falling back to PP-959's ordering
   is not possible as such, because `wait_for` is fixed config and cannot
-  switch on the filesystem. A lock the stub waits on would work, but
-  would roughly double the item. Agreed in review.
+  switch on the filesystem. Agreed in review.
+- Added a lock shared by the exchange and the stub-gated tasks
+  (Requirement 11), reversing the earlier choice to do without one.
+  Planning found that `rust-embed` walks and reads `dist/` in debug
+  compiles too, so dropping the stub's `wait_for` would let an exchange
+  panic a stub-gated compile inside a run. The lock is held exclusively
+  only around the exchange, so the compiles still never wait for the
+  build step. Agreed in planning.
+- Chose to have the stub check and write through one handle on `dist/`
+  (Requirement 5). Without it, a stub that found `index.html` absent
+  before an exchange and wrote after it would replace the new output's
+  `index.html` with its placeholder, and the fresh stamp would keep
+  that state. Agreed in planning.
 - The leftover-file criteria compare against a build of the same
   sources into an empty directory, because Vite's hashes are
   deterministic for the same sources and the manifest they used to
