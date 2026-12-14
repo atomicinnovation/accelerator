@@ -1,6 +1,8 @@
 //! Which kind each member of a topic-research set is, judged by where it
 //! sits and the kind it names, or why it is unrecognised.
 
+use std::collections::BTreeSet;
+
 use crate::topic::layout::entry::is_finding_entry;
 use crate::topic::layout::entry::is_markdown_name;
 use crate::topic::layout::entry::is_report_entry;
@@ -64,9 +66,26 @@ pub struct Recognitions {
 impl Recognitions {
     #[must_use]
     pub fn of(members: &[Member]) -> Self {
+        let mut recognitions: Vec<Recognition> =
+            members.iter().map(recognise).collect();
+        let findings: BTreeSet<&str> = members
+            .iter()
+            .zip(&recognitions)
+            .filter(|(_, recognition)| {
+                **recognition == Ok(TopicMemberKind::Finding)
+            })
+            .map(|(member, _)| member.path.as_str())
+            .collect();
+        for (member, recognition) in members.iter().zip(&mut recognitions) {
+            if *recognition == Ok(TopicMemberKind::LevelNote) {
+                if let Some(orphaned) = orphaned(member, &findings) {
+                    *recognition = Err(orphaned);
+                }
+            }
+        }
         Self {
             members: members.to_vec(),
-            recognitions: members.iter().map(recognise).collect(),
+            recognitions,
         }
     }
 
@@ -77,6 +96,17 @@ impl Recognitions {
         self.judged().filter_map(move |(member, recognition)| {
             (*recognition == Ok(kind)).then_some(member)
         })
+    }
+
+    #[must_use]
+    pub fn level_notes_of(&self, finding: &Member) -> Vec<&Member> {
+        let mut notes: Vec<(LevelNoteEntry, &Member)> = self
+            .recognised(TopicMemberKind::LevelNote)
+            .filter_map(|note| Some((level_note_entry(&note.path)?, note)))
+            .filter(|(entry, _)| entry.finding_path() == finding.path)
+            .collect();
+        notes.sort_by(|(a, _), (b, _)| a.lineage.cmp(&b.lineage));
+        notes.into_iter().map(|(_, note)| note).collect()
     }
 
     #[must_use]
@@ -128,6 +158,15 @@ fn recognise(member: &Member) -> Recognition {
     }
 }
 
+fn orphaned(
+    level_note: &Member,
+    findings: &BTreeSet<&str>,
+) -> Option<UnrecognisedReason> {
+    let finding_path = level_note_entry(&level_note.path)?.finding_path();
+    (!findings.contains(finding_path.as_str()))
+        .then_some(UnrecognisedReason::Orphaned { finding_path })
+}
+
 fn belongs_at(kind: TopicMemberKind, path: &str) -> bool {
     match kind {
         TopicMemberKind::Brief => path == BRIEF,
@@ -138,9 +177,7 @@ fn belongs_at(kind: TopicMemberKind, path: &str) -> bool {
                 is_markdown_name(name) && is_finding_entry(name)
             })
         }
-        TopicMemberKind::LevelNote => below(FINDINGS, path)
-            .and_then(LevelNoteEntry::parse)
-            .is_some(),
+        TopicMemberKind::LevelNote => level_note_entry(path).is_some(),
         TopicMemberKind::Report => {
             entry_in(REPORTS, path).is_some_and(|name| {
                 is_markdown_name(name) && is_report_entry(name)
@@ -157,6 +194,10 @@ const fn home_of(kind: TopicMemberKind) -> Option<&'static str> {
         TopicMemberKind::Finding | TopicMemberKind::LevelNote => Some(FINDINGS),
         TopicMemberKind::Report => Some(REPORTS),
     }
+}
+
+fn level_note_entry(path: &str) -> Option<LevelNoteEntry> {
+    below(FINDINGS, path).and_then(LevelNoteEntry::parse)
 }
 
 fn below<'a>(directory: &str, path: &'a str) -> Option<&'a str> {
@@ -388,6 +429,82 @@ mod tests {
                 "misplaced",
                 "misnamed",
                 "orphaned"
+            ]
+        );
+    }
+
+    fn orphaned_from(finding_path: &str) -> UnrecognisedReason {
+        UnrecognisedReason::Orphaned {
+            finding_path: finding_path.to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_level_note_whose_finding_is_absent_is_orphaned() {
+        let members = [member("findings/01-a-web.levels/1.md", "level-note")];
+
+        assert_eq!(
+            reason_of(&members, "findings/01-a-web.levels/1.md"),
+            Some(orphaned_from("findings/01-a-web.md"))
+        );
+        assert_eq!(
+            Recognitions::of(&members)
+                .recognised(TopicMemberKind::LevelNote)
+                .count(),
+            0
+        );
+    }
+
+    #[test]
+    fn a_level_note_whose_finding_is_unrecognised_is_orphaned() {
+        let members = [
+            with_frontmatter("findings/01-a-web.md", Frontmatter::Absent),
+            member("findings/01-a-web.levels/1.md", "level-note"),
+        ];
+
+        assert_eq!(
+            reason_of(&members, "findings/01-a-web.levels/1.md"),
+            Some(orphaned_from("findings/01-a-web.md"))
+        );
+    }
+
+    #[test]
+    fn a_level_note_joins_a_finding_with_a_hand_written_name() {
+        let finding = member("findings/07-Hand Named.md", "finding");
+        let members = [
+            finding.clone(),
+            member("findings/07-Hand Named.levels/1.md", "level-note"),
+        ];
+        let recognitions = Recognitions::of(&members);
+
+        assert_eq!(
+            paths(recognitions.level_notes_of(&finding)),
+            ["findings/07-Hand Named.levels/1.md"]
+        );
+        assert!(recognitions.unrecognised().is_empty());
+    }
+
+    #[test]
+    fn level_notes_of_a_finding_are_in_lineage_order() {
+        let finding = member("findings/01-a-web.md", "finding");
+        let note = |path: &str| member(path, "level-note");
+        let members = [
+            note("findings/01-a-web.levels/2-10.md"),
+            note("findings/02-b-web.levels/1.md"),
+            note("findings/01-a-web.levels/3-2-1.md"),
+            note("findings/01-a-web.levels/1.md"),
+            finding.clone(),
+            member("findings/02-b-web.md", "finding"),
+            note("findings/01-a-web.levels/2-2.md"),
+        ];
+
+        assert_eq!(
+            paths(Recognitions::of(&members).level_notes_of(&finding)),
+            [
+                "findings/01-a-web.levels/1.md",
+                "findings/01-a-web.levels/2-2.md",
+                "findings/01-a-web.levels/2-10.md",
+                "findings/01-a-web.levels/3-2-1.md",
             ]
         );
     }
