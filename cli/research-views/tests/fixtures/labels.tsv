@@ -1,0 +1,96 @@
+# Every label the topic page words, with the approved export's text for
+# it. Copied from the export's label index (view-research-renderings.jsx)
+# and, for the labels it words inline, from view-research-set.jsx. Inputs
+# are `key=value` pairs joined by `|`.
+label	inputs	text
+reopened		reopened
+set-error-mark		set error in manifest.md
+stale		stale
+stale-detail	cause=behind-rounds|covered=2|of=3	covers 2 of 3 rounds
+stale-detail	cause=written-before-reopening	written before reopening
+report-reopened		may be out of date: the set has been reopened
+coverage	coverage=answered	answered
+coverage	coverage=partial	partial
+coverage	coverage=bogus	bogus
+depth	n=3	depth 3
+round	n=2	round 2
+unassigned		unassigned profile
+level	n=2	level 2
+follow-ups		follow-ups
+no-follow-ups		no follow-ups
+unmatched-group		Unmatched findings
+unmatched-note		question not in the outline
+unrecognised-group		Unrecognised documents
+unrecognised-mark		unrecognised
+kind-phrase	kind=brief	a brief
+kind-phrase	kind=outline	an outline
+kind-phrase	kind=synthesis	a synthesis
+kind-phrase	kind=finding	a finding
+kind-phrase	kind=level-note	a level note
+kind-phrase	kind=report	a report
+expected-directory	kind=brief	the set's top level
+expected-directory	kind=outline	the set's top level
+expected-directory	kind=synthesis	the set's top level
+expected-directory	kind=finding	findings/
+expected-directory	kind=level-note	findings/
+expected-directory	kind=report	reports/
+expected-name	kind=brief	brief.md
+expected-name	kind=outline	outline.md
+expected-name	kind=synthesis	synthesis.md
+expected-name	kind=finding	NN-question-profile.md
+expected-name	kind=level-note	<finding>.levels/<lineage>.md
+expected-name	kind=report	a visible name ending in lower-case .md, directly in reports/
+reason	reason=unparseable	frontmatter could not be parsed
+reason	reason=not-member-kind|kind=manifest	kind “manifest” is not a member kind
+reason	reason=no-kind	no kind declared
+reason	reason=misplaced|kind=finding|directory=reports	a finding belongs in findings/
+reason	reason=misnamed|kind=report	name not accepted for a report: expected a visible name ending in lower-case .md, directly in reports/
+reason	reason=orphaned|finding=findings/09-gone-web.md	no recognised finding at findings/09-gone-web.md
+document-remedy	document=brief|reason=unparseable|remedy=fix-frontmatter	its frontmatter cannot be parsed; fix its frontmatter
+document-remedy	document=outline|reason=no-kind|remedy=add-kind	names no kind; add 'kind: outline' to its frontmatter
+document-remedy	document=brief|reason=not-member-kind|kind=bogus|remedy=set-kind	has kind 'bogus'; set 'kind' to 'brief'
+document-remedy	document=brief|reason=misplaced|kind=report|remedy=set-kind	has kind 'report'; set 'kind' to 'brief'
+document-remedy	document=outline|reason=misnamed|kind=report|remedy=set-kind	has kind 'report'; set 'kind' to 'outline'
+document-remedy	document=outline|reason=misnamed|kind=outline|remedy=rename-to	is not named exactly outline.md; rename it to outline.md
+document-remedy	document=outline|reason=misnamed|kind=outline|remedy=remove-or-merge-into	is not named exactly outline.md; remove it or merge it into outline.md
+document-remedy	document=brief|reason=orphaned|finding=findings/01-a-web.md|remedy=set-kind	has kind 'level-note'; set 'kind' to 'brief'
+brief-unrecognised	path=brief.md|remedy=has kind 'report'; set 'kind' to 'brief'	brief.md is not recognised (has kind 'report'; set 'kind' to 'brief'), so only web is researched
+outline-unreadable	path=outline.md	outline.md could not be read, so no finding can be matched to a question
+outline-unrecognised	path=outline.md|remedy=names no kind; add 'kind: outline' to its frontmatter	outline.md is not recognised (names no kind; add 'kind: outline' to its frontmatter), so no finding can be matched to a question
+empty-outline		No outline yet — Research rounds are planned in outline.md once the brief is settled.
+empty-findings		No findings yet — Findings appear here as each round is researched.
+empty-synthesis		No synthesis yet — synthesis.md is written once the findings are in.
+empty-reports		No reports yet — Reports answer questions from the corpus once there is one.
+outline-missing		No outline.md — Every finding is unmatched; the outline must be named exactly outline.md.
+brief-missing		No brief.md — Only web is researched; the brief must be named exactly brief.md.
+set-error-title		Set manifest unreadable
+set-error-body	fault=unparseable	manifest.md has frontmatter that could not be parsed, so this set has no status. Every member is still listed.
+set-error-body	fault=bad-status|status=drafted	manifest.md has status “drafted”, which is not a set status, so this set has no status. Every member is still listed.
+set-error-body	fault=bad-status	manifest.md names no status, so this set has no status. Every member is still listed.
+set-error-link		Open manifest.md
+focus-no-findings		not yet researched
+outline-summary	rounds=2|items=4|researched=5|pairs=9	2 rounds · 4 outline items · 5 of 9 pairs researched
+outline-summary	rounds=1|items=1|researched=0|pairs=1	1 round · 1 outline item · 0 of 1 pairs researched
+also-asked	rounds=2	also asked in round 2
+also-asked	rounds=1,3	also asked in rounds 1, 3
+pair-state	state=researched	researched
+pair-state	state=outstanding	outstanding
+pair-state	state=skipped	skipped
+status	status=briefed	Briefed
+status	status=outlined	Outlined
+status	status=researching	Researching
+status	status=synthesised	Synthesised
+status	status=complete	Complete
+header-meta	rounds=2|findings=10	2 rounds · 10 findings
+header-meta	rounds=1|findings=1	1 round · 1 finding
+section	section=set	Set
+section	section=findings	Findings
+section	section=reports	Reports
+set-entry	document=manifest	Manifest
+set-entry	document=brief	Brief
+set-entry	document=outline	Outline
+set-entry	document=synthesis	Synthesis
+focus-area-tag	index=0	Q1
+focus-area-rounds	rounds=1	round 1
+focus-area-rounds	rounds=1,3	rounds 1, 3
+checklist-heading	n=4	Round 4

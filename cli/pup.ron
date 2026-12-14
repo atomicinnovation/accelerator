@@ -428,6 +428,8 @@
                     allowed_only: Some([
                         "^(std|core|alloc)(::|$)",
                         "^research(::|$)",
+                        "^research_declarations(::|$)",
+                        "^corpus(::|$)",
                         "^unicode_text(::|$)",
                         "^crate(::|$)",
                     ]),

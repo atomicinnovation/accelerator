@@ -4827,3 +4827,83 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/corpus/src/set/page.rs::tests::a_stage_admits_one_to_five_only`
   - `cli/corpus/src/set/page.rs::tests::bodies_find_a_read_body_by_path`
   - `cli/corpus/src/set/page.rs::tests::bodies_tell_a_path_not_asked_for_from_an_unreadable_one`
+
+### D70: A set status is worded with the export's capitalised label
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the lower-case status name, as the spec's example
+  document shows it
+- **Why**: the export's `StatusBadge` and its label index ("Briefed,
+  Outlined, Researching, Synthesised, Complete") capitalise it, and
+  PP-1002 asks for the five statuses as the export words them. The author
+  chose the export's labels; the spec's example is brought into line in
+  Phase 10.
+- **Cost**: the status text differs from the domain's status name, so a
+  consumer reading the text cannot match it against `SetStatus::name`.
+- **Enforced at**: `cli/research-views/src/wording.rs` — `SetStatus::Researching => "Researching",`
+- **Pinned by**: `cli/research-views/tests/wording.rs::every_label_reads_as_the_export_words_it`
+
+### D71: The label table holds no row for the export's fallbacks
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: wording functions taking reason, kind and remedy codes
+  as text, so each of the export's fallbacks could be reached and tabled
+- **Why**: the reason, kind and remedy types are exhaustive, so no unknown
+  value can reach the wording, and the export's fallbacks (an unknown
+  reason, kind, directory, name or remedy) are unreachable. Tolerating
+  unknown values is the frontend renderer's concern, under the spec's
+  tolerance rules. The author agreed.
+- **Cost**: the plan's "a row for each fallback" is not met; the export's
+  fallback labels are not reproduced.
+- **Enforced at**: `cli/research-views/tests/wording.rs` — `const LABEL_ROWS: usize = 91;`
+- **Pinned by**: `cli/research-views/tests/wording.rs::every_label_reads_as_the_export_words_it`
+
+### D72: An orphaned brief or outline is worded as having kind 'level-note'
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the export's actual output, its fallback
+  `code orphaned`, since it has no `orphaned` remedy
+- **Why**: `DocumentRemedy::of` gives `orphaned` the set-kind remedy, and
+  `plan_wording` and D44 word its cause as "has kind 'level-note'". A
+  top-level brief or outline can never be orphaned, so the row only keeps
+  the exhaustive match worded alike; the author chose this wording.
+- **Cost**: the row's text is not the export's, for a case no set reaches.
+- **Enforced at**: `cli/research-views/src/wording.rs` — `UnrecognisedReason::Orphaned { .. } => {`
+- **Pinned by**: `cli/research-views/tests/wording.rs::every_label_reads_as_the_export_words_it`
+
+### D73: An unread document's remedy label words its cause from the reason and its fix from research's remedy
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - reusing `plan_wording`, which lives in a composition root
+    `research-views` may not depend on
+  - choosing the fix from the reason in `research-views`
+- **Why**: research chooses the fix once (D44), so the page and the CLI
+  give one remedy; the page only words it, as "{cause}; {fix}" in the
+  export's phrasing. The cause for `misnamed` compares the reason's kind
+  with the document's, the comparison `DocumentRemedy::of` makes.
+- **Cost**: the cause's wording is kept twice, here and in
+  `plan_wording`, in the two phrasings the export and the CLI use.
+- **Enforced at**: `cli/research-views/src/wording.rs` — `fn cause(document: RoundDocument, reason: &UnrecognisedReason) -> String {`
+- **Pinned by**: `cli/research-views/tests/wording.rs::every_label_reads_as_the_export_words_it`
+
+### D74: The labels the export words inline are reproduced as the export shows them
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: leaving the section titles, the Set section's link
+  labels, the focus-area tag and rounds, and the checklist heading to the
+  renderer, or inventing wording for them
+- **Why**: the export words these in `view-research-set.jsx` itself rather
+  than in `RSET_LABELS`: "Set", "Findings", "Reports"; "Manifest",
+  "Brief", "Outline", "Synthesis"; "Q1"; "round N" or "rounds a, b";
+  "Round N"; and "N rounds · M findings". They describe the set's content,
+  so the presenter words them; the author accepted them.
+- **Cost**: the label table cites two export files rather than its label
+  index alone.
+- **Enforced at**: `cli/research-views/src/wording.rs` — `pub const MANIFEST_LABEL: &str = "Manifest";`
+- **Pinned by**: `cli/research-views/tests/wording.rs::every_label_reads_as_the_export_words_it`
