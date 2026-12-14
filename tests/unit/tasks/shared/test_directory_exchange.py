@@ -1,6 +1,4 @@
-import ctypes
 import errno
-import platform
 from pathlib import Path
 
 import pytest
@@ -10,60 +8,21 @@ from tasks.shared.directory_exchange import (
     DirectoryExchangeError,
     UnsupportedDirectoryExchangeError,
 )
+from tests.support.c_library_doubles import (
+    EXCHANGE_CALL_OF_THIS_PLATFORM,
+    LibcLackingEveryFunction,
+    LibcRecordingTheExchangeCall,
+    exchange_call_failing_with,
+    libc_that_cannot_be_loaded,
+)
 
 UNSUPPORTED = "atomic directory exchange is unsupported"
-EXCHANGE_CALL_OF_THIS_PLATFORM = {
-    "Darwin": "renamex_np",
-    "Linux": "renameat2",
-}[platform.system()]
 
 
 def _directory_holding(path: Path, name: str, text: str) -> Path:
     path.mkdir()
     (path / name).write_text(text)
     return path
-
-
-def _failing_with(code: int):
-    def call(first: bytes, second: bytes) -> int:
-        ctypes.set_errno(code)
-        return -1
-
-    return call
-
-
-class _LibcLackingEveryFunction:
-    pass
-
-
-def _libc_that_cannot_be_loaded() -> ctypes.CDLL:
-    raise OSError("libc.so.6: cannot open shared object file")
-
-
-class _RecordingFunction:
-    def __init__(self, real):
-        object.__setattr__(self, "_real", real)
-        object.__setattr__(self, "calls", [])
-
-    def __setattr__(self, name, value):
-        setattr(self._real, name, value)
-
-    def __call__(self, *arguments):
-        self.calls.append(arguments)
-        return self._real(*arguments)
-
-
-class _LibcRecordingTheExchangeCall:
-    def __init__(self):
-        real = ctypes.CDLL(None, use_errno=True)
-        self.exchange_call = _RecordingFunction(
-            getattr(real, EXCHANGE_CALL_OF_THIS_PLATFORM)
-        )
-
-    def __getattr__(self, name):
-        if name == EXCHANGE_CALL_OF_THIS_PLATFORM:
-            return self.exchange_call
-        raise AttributeError(name)
 
 
 class TestTheExchangeOfThisPlatform:
@@ -88,7 +47,7 @@ class TestTheExchangeOfThisPlatform:
     def test_it_exchanges_with_exactly_one_call(self, tmp_path: Path):
         staged = _directory_holding(tmp_path / "staged", "new.txt", "new")
         live = _directory_holding(tmp_path / "live", "old.txt", "old")
-        libc = _LibcRecordingTheExchangeCall()
+        libc = LibcRecordingTheExchangeCall()
 
         DirectoryExchange.of_this_platform(load_libc=lambda: libc)(staged, live)
 
@@ -118,7 +77,9 @@ class TestAFailedExchange:
     def test_an_errno_meaning_no_support_says_the_exchange_is_unsupported(
         self, tmp_path: Path, code
     ):
-        exchange = DirectoryExchange("renameat2", _failing_with(code))
+        exchange = DirectoryExchange(
+            "renameat2", exchange_call_failing_with(code)
+        )
 
         with pytest.raises(UnsupportedDirectoryExchangeError) as raised:
             exchange(tmp_path / "staged", tmp_path / "live")
@@ -130,7 +91,9 @@ class TestAFailedExchange:
     def test_any_other_errno_is_named_without_calling_it_unsupported(
         self, tmp_path: Path
     ):
-        exchange = DirectoryExchange("renameat2", _failing_with(errno.EACCES))
+        exchange = DirectoryExchange(
+            "renameat2", exchange_call_failing_with(errno.EACCES)
+        )
 
         with pytest.raises(DirectoryExchangeError) as raised:
             exchange(tmp_path / "staged", tmp_path / "live")
@@ -146,7 +109,7 @@ class TestAnExchangeTheCLibraryCannotOffer:
         self, tmp_path: Path
     ):
         exchange = DirectoryExchange.of_this_platform(
-            load_libc=_LibcLackingEveryFunction
+            load_libc=LibcLackingEveryFunction
         )
 
         with pytest.raises(UnsupportedDirectoryExchangeError) as raised:
@@ -157,7 +120,7 @@ class TestAnExchangeTheCLibraryCannotOffer:
 
     def test_a_c_library_that_cannot_be_loaded_says_why(self, tmp_path: Path):
         exchange = DirectoryExchange.of_this_platform(
-            load_libc=_libc_that_cannot_be_loaded
+            load_libc=libc_that_cannot_be_loaded
         )
 
         with pytest.raises(UnsupportedDirectoryExchangeError) as raised:
