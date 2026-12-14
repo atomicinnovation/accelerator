@@ -4734,3 +4734,22 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research/src/topic/outline.rs::tests::leading_items_before_an_empty_round_heading_run_to_that_heading`
   - `cli/research/src/topic/outline.rs::tests::a_trailing_empty_round_heading_is_inside_the_round_lines`
   - `cli/research/src/topic/outline.rs::tests::an_outline_without_items_has_no_round_lines`
+
+### D65: An outline's summary counts distinct round numbers, every item, and every pair once
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - counting round headings, as the export first did, so two headings
+    naming one round count twice
+  - counting a pair once per item that asks it, as the export first did
+- **Why**: review 2 corrected the export to count each pair once, since a
+  focus area asked in two rounds is researched once per profile, and the
+  round count names how many rounds the outline plans, an empty one
+  included.
+- **Cost**: an outline repeating a round heading shows fewer rounds than
+  headings.
+- **Enforced at**: `cli/research/src/topic/reading/summary.rs` — `outline.rounds().filter_map(|round| round.number).collect();`
+- **Pinned by**:
+  - `cli/research/src/topic/reading/summary.rs::tests::the_summary_counts_a_pair_asked_in_two_rounds_once`
+  - `cli/research/src/topic/reading/summary.rs::tests::the_summary_counts_distinct_round_numbers_and_every_item`
