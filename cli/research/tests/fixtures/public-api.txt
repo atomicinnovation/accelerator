@@ -3558,6 +3558,7 @@ pub fn research::topic::reading::SynthesisReading::fmt(&self, f: &mut core::fmt:
 impl core::marker::StructuralPartialEq for research::topic::reading::SynthesisReading
 pub struct research::topic::reading::TopicReading
 pub research::topic::reading::TopicReading::brief: core::option::Option<research::topic::round_documents::BriefStanding>
+pub research::topic::reading::TopicReading::finding_count: usize
 pub research::topic::reading::TopicReading::focus_areas: alloc::vec::Vec<research::topic::reading::FocusAreaReading>
 pub research::topic::reading::TopicReading::manifest: research::topic::reading::ManifestReading
 pub research::topic::reading::TopicReading::members: alloc::vec::Vec<research::topic::reading::MemberReading>
