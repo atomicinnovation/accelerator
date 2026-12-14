@@ -1,6 +1,6 @@
 use cli_test_support::source_scan::{
     built_in_doc_type_references, code_outside_comments_and_literals,
-    production_code, string_literals_naming,
+    production_code, production_code_and_literals, string_literals_naming,
 };
 
 #[test]
@@ -145,5 +145,19 @@ fn code_keeps_test_gated_items_and_blanks_comments_and_literals() {
     assert!(code.contains("use research::d;"), "{code}");
     assert!(!code.contains("research::b"), "{code}");
     assert!(!code.contains("research::c"), "{code}");
+    assert_eq!(code.lines().count(), source.lines().count());
+}
+
+#[test]
+fn production_code_and_literals_keeps_literals_and_blanks_comments_and_tests() {
+    let source = "const NAME: &str = \"findings/\"; // \"reports/\"\n\
+                  #[cfg(test)]\n\
+                  mod tests {\n    \
+                  const T: &str = \"outline.md\";\n\
+                  }\n";
+    let code = production_code_and_literals(source);
+    assert!(code.contains("const NAME: &str = \"findings/\";"), "{code}");
+    assert!(!code.contains("reports/"), "{code}");
+    assert!(!code.contains("outline.md"), "{code}");
     assert_eq!(code.lines().count(), source.lines().count());
 }
