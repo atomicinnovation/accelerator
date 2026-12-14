@@ -3891,3 +3891,40 @@ append-only; a changed decision is a new entry that supersedes the old.
   recorded.
 - **Enforced at**: `cli/research/src/topic/staleness.rs` — `let causes = behind_rounds(manifest, rounds_covered)`
 - **Pinned by**: `cli/research/src/topic/staleness.rs::tests::a_report_is_stale_only_for_rounds`
+
+### D27: A document name is exact only with a lower-case `.md` extension
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - a `.md` extension in any case, as the entry rules accept today
+  - a case-insensitive whole name, so `Outline.md` would be the outline
+- **Why**: ADR-0082 recognises a research document only at its exact name.
+  The skill's templates write lower-case names, and on a case-sensitive
+  filesystem `a.md` and `a.MD` are two files, so accepting both would make
+  what is read depend on the platform. One predicate holds the rule, for
+  recognition now and for the entry rules in Phase 8.
+- **Cost**: a hand-renamed `.MD` file stops being read, and is named as
+  misnamed rather than silently counted.
+- **Enforced at**: `cli/research/src/topic/layout/entry.rs` — `pub fn is_markdown_name(name: &str) -> bool {`
+- **Pinned by**:
+  - `cli/research/src/topic/layout/entry.rs::tests::a_markdown_name_has_a_lower_case_md_extension`
+  - `cli/research/src/topic/layout/entry.rs::tests::a_level_note_entry_needs_a_lower_case_md_extension`
+
+### D28: A level note joins any finding entry, not only an allocated stem
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: the planner's level-note grammar, which admits only the
+  trees under a stem a writer could have allocated
+- **Why**: rule 4 recognises a level note at
+  `findings/<name>.levels/<lineage>.md` whenever `<name>.md` is a finding
+  entry, so a hand-named finding's tree is shown with it rather than listed
+  as unrecognised. The planner keeps its stricter grammar, since a writer
+  only writes under allocated stems.
+- **Cost**: the reading and the planner admit different level-note paths;
+  a note under a hand-named finding is shown but never planned from.
+- **Enforced at**: `cli/research/src/topic/layout/entry.rs` — `if !is_finding_entry(&format!("{finding_basename}.md"))`
+- **Pinned by**:
+  - `cli/research/src/topic/layout/entry.rs::tests::a_level_note_entry_joins_a_hand_named_finding`
+  - `cli/research/src/topic/layout/entry.rs::tests::a_level_note_entry_needs_a_finding_entry_name_and_a_lineage`
