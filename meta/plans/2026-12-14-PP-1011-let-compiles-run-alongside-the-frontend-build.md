@@ -631,17 +631,24 @@ released.
 
 #### Automated Verification:
 
-- [ ] New tests pass: `mise run test:unit:tasks`
-- [ ] `mise run check` exits 0
-- [ ] `mise run lint:server:check pup:check` exits 0
+- [x] New tests pass: `mise run test:unit:tasks`
+- [x] `mise run check` exits 0
+- [x] `mise run lint:server:check ::: pup:check` exits 0
 
 #### Manual Verification:
 
-- [ ] While `mise run lint:cli:check` runs, a Python one-liner that opens
+- [x] While `mise run lint:cli:check` runs, a Python one-liner that opens
       `.accelerator/tmp/build/frontend-dist-exchange.lock` and tries
       `fcntl.flock(fd, LOCK_EX | LOCK_NB)` gets `BlockingIOError`. Once
       the task has finished, the same attempt succeeds. Do this on
       macOS and Linux.
+  - macOS (APFS): the real `mise run lint:cli:check`, probed every
+    50 ms, was refused while its command ran and granted before and
+    after.
+  - Linux (kernel 6.8, a container's local overlayfs): the real
+    `invoke lint.cli.check` with a stand-in `cargo` that sleeps 3 s, as
+    no Rust toolchain was provisioned there, was refused while it ran
+    and granted before and after.
 
 ---
 
