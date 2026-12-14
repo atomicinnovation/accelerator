@@ -4,6 +4,7 @@
 use crate::confinement::PermittedCommand;
 use crate::confinement::FINDING_TEMPLATE;
 use crate::confinement::LEVEL_NOTE_TEMPLATE;
+use crate::topic::layout::kind::TopicMemberKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConductTemplate {
@@ -19,8 +20,8 @@ impl ConductTemplate {
     #[must_use]
     pub const fn kind(self) -> &'static str {
         match self {
-            Self::Finding => "finding",
-            Self::LevelNote => "level-note",
+            Self::Finding => TopicMemberKind::Finding.name(),
+            Self::LevelNote => TopicMemberKind::LevelNote.name(),
         }
     }
 

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 
 use crate::topic::claims::IndexClaim;
+use crate::topic::layout::kind::TopicMemberKind;
 use crate::topic::layout::lineage::Lineage;
 use crate::topic::layout::stem::Stem;
 use crate::topic::outline::Pair;
@@ -13,8 +14,6 @@ use crate::topic::question::NormalisedQuestion;
 use crate::topic::question::PlainQuestionRule;
 use crate::topic::question::UnicodeText;
 use crate::topic::tree::Depth;
-
-const LEVEL_NOTE_KIND: &str = "level-note";
 
 /// A visible numbered `findings/*.md` file: retained when it validates, in
 /// which case it answers one pair.
@@ -183,7 +182,7 @@ impl LevelNote {
         fields: LevelNoteFields<'_>,
         unicode: &dyn UnicodeText,
     ) -> Result<Self, NoteRejection> {
-        if fields.kind != Some(LEVEL_NOTE_KIND) {
+        if fields.kind != Some(TopicMemberKind::LevelNote.name()) {
             return Err(NoteRejection::WrongKind);
         }
         let level = fields.level.and_then(|level| level.parse::<u32>().ok());
