@@ -161,6 +161,8 @@ pub fn read_round_inputs<F: DirReader + FileReader + DirectoryProbe>(
         levels: listing.levels,
         depth,
         claims,
+        unread: Vec::new(),
+        misnamed_extensions: Vec::new(),
     })
 }
 
