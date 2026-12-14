@@ -212,6 +212,177 @@ export interface ViewLink {
 
 export type SetMember = DocumentInSet | AssetInSet;
 
+/** A set view, served at `GET /api/sets/{type}/{setId}/views/{name}`: the
+ *  set page's layout and presentation as data, which the set's owning
+ *  context presents. Every key is present and an absent value is `null`.
+ *  Each enumerated value is open, so a renderer must fall back on one it
+ *  does not know, and every `href` and `path` is set-relative. */
+export interface SetPageDocument {
+  header: PageHeader;
+  banner: Notice | null;
+  defaultMember: string | null;
+  sections: PageSection[];
+  members: MemberPresentation[];
+}
+
+export interface PageHeader {
+  title: string;
+  marks: Mark[];
+  meta: PageText | null;
+}
+
+/** Holds either `groups` or `entries`; the other is `null`. */
+export interface PageSection {
+  title: string;
+  count: number | null;
+  note: PageText | null;
+  empty: EmptyState | null;
+  groups: PageGroup[] | null;
+  entries: PageEntry[] | null;
+}
+
+export interface EmptyState {
+  title: string;
+  body: PageText;
+}
+
+export interface PageGroup {
+  tag: string | null;
+  heading: string;
+  subheading: string | null;
+  empty: PageText | null;
+  entries: PageEntry[];
+}
+
+/** A link to a member when `href` holds its path, and a note in its place
+ *  when `href` is `null`. */
+export interface PageEntry {
+  href: string | null;
+  label: PageText | null;
+  path: string | null;
+  tag: string | null;
+  tokens: Token[];
+  marks: Mark[];
+  notes: PageText[];
+  details: Details | null;
+  reveal: Reveal;
+  children: PageEntry[];
+}
+
+export type Reveal = "while-open" | "always" | (string & {});
+
+export interface Token {
+  style: TokenStyle;
+  text: string;
+}
+
+export type TokenStyle = "emphasis" | "muted" | "mono" | (string & {});
+
+export interface Details {
+  heading: string;
+  items: PageText[];
+}
+
+export interface MemberPresentation {
+  path: string;
+  title: string | null;
+  marks: Mark[];
+  notes: PageText[];
+  body: MemberBody;
+}
+
+export interface MemberBody {
+  replacements: Replacement[];
+  unreadable: Notice | null;
+}
+
+/** Lines counted from 1 in the file `/api/docs` serves, frontmatter
+ *  included, from `firstLine` to `lastLine` inclusive. */
+export interface Replacement {
+  firstLine: number;
+  lastLine: number;
+  block: Block;
+}
+
+export type Block = ChecklistBlock | Record<string, unknown>;
+
+export interface ChecklistBlock {
+  checklist: Checklist;
+}
+
+export interface Checklist {
+  summary: PageText | null;
+  groups: ChecklistGroup[];
+}
+
+export interface ChecklistGroup {
+  heading: string | null;
+  items: ChecklistItem[];
+}
+
+export interface ChecklistItem {
+  checked: boolean;
+  tag: string | null;
+  text: PageText;
+  meta: PageText[];
+  chips: Mark[];
+}
+
+export interface Mark {
+  tone: Tone;
+  pip: Pip | null;
+  text: string;
+  detail: string | null;
+  href: string | null;
+}
+
+export type Tone =
+  | "neutral"
+  | "quiet"
+  | "strong"
+  | "accent"
+  | "green"
+  | "amber"
+  | "red"
+  | "stage-1"
+  | "stage-2"
+  | "stage-3"
+  | "stage-4"
+  | "stage-5"
+  | (string & {});
+
+export type Pip = "filled" | "hollow" | "faded" | (string & {});
+
+export interface Notice {
+  tone: NoticeTone;
+  title: string | null;
+  body: PageText;
+  link: Link | null;
+}
+
+export type NoticeTone = "neutral" | "warn" | "error" | (string & {});
+
+export type PageText = Span[];
+
+export type Span = PlainSpan | CodeSpan | LinkSpan | Record<string, unknown>;
+
+export interface PlainSpan {
+  plain: string;
+}
+
+export interface CodeSpan {
+  code: string;
+}
+
+export interface LinkSpan {
+  link: Link;
+}
+
+export interface Link {
+  href: string;
+  text: string;
+}
+
 /** `setRelativePath` is never percent-encoded; a consumer building a
  *  `/api/docs` URL from it encodes each segment. */
 export interface DocumentInSet {
