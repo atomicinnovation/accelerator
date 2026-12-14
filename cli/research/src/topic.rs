@@ -23,6 +23,7 @@ pub mod outline;
 pub mod pair_state;
 pub mod plan;
 pub mod question;
+pub mod reading;
 pub mod recognition;
 pub mod round_documents;
 pub mod sources_section;

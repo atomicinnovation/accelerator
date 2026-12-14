@@ -3400,6 +3400,24 @@ pub trait research::topic::question::UnicodeText
 pub fn research::topic::question::UnicodeText::fold(&self, text: &str) -> alloc::string::String
 pub fn research::topic::question::UnicodeText::is_hidden(&self, character: char) -> bool
 pub fn research::topic::question::plain_question_breach(text: &str, unicode: &dyn research::topic::question::UnicodeText) -> core::option::Option<research::topic::question::PlainQuestionRule>
+pub mod research::topic::reading
+pub mod research::topic::reading::summary
+pub struct research::topic::reading::summary::OutlineSummary
+pub research::topic::reading::summary::OutlineSummary::item_count: usize
+pub research::topic::reading::summary::OutlineSummary::pair_count: usize
+pub research::topic::reading::summary::OutlineSummary::researched_pair_count: usize
+pub research::topic::reading::summary::OutlineSummary::round_count: usize
+impl research::topic::reading::summary::OutlineSummary
+pub fn research::topic::reading::summary::OutlineSummary::of(outline: &research::topic::outline::Outline, pair_states: &research::topic::pair_state::PairStates<'_>) -> Self
+impl core::clone::Clone for research::topic::reading::summary::OutlineSummary
+pub fn research::topic::reading::summary::OutlineSummary::clone(&self) -> research::topic::reading::summary::OutlineSummary
+impl core::cmp::Eq for research::topic::reading::summary::OutlineSummary
+impl core::cmp::PartialEq for research::topic::reading::summary::OutlineSummary
+pub fn research::topic::reading::summary::OutlineSummary::eq(&self, other: &research::topic::reading::summary::OutlineSummary) -> bool
+impl core::fmt::Debug for research::topic::reading::summary::OutlineSummary
+pub fn research::topic::reading::summary::OutlineSummary::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for research::topic::reading::summary::OutlineSummary
+impl core::marker::StructuralPartialEq for research::topic::reading::summary::OutlineSummary
 pub mod research::topic::recognition
 pub enum research::topic::recognition::UnrecognisedReason
 pub research::topic::recognition::UnrecognisedReason::Misnamed
