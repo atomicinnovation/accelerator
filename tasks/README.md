@@ -1543,9 +1543,10 @@ owes seven things. `cli/tracker/` is the worked example.
   crate's `role`, plus its `context` for a domain, adapter or declarations
   crate, and the context's `kind` and `downstreams` where the context is new.
   A declarations crate never carries a `kind`, which its context's domain
-  crate declares, and the declarations assembly carries no `context`. Add the
-  same row to `_EXPECTED_DECLARATIONS` in
-  `tests/unit/tasks/test_crate_dependencies.py`.
+  crate declares, and neither the declarations assembly nor the views
+  assembly carries a `context`. Only composition roots depend on the views
+  assembly, never the launcher. Add the same row to `_EXPECTED_DECLARATIONS`
+  in `tests/unit/tasks/test_crate_dependencies.py`.
   A context's declarations crate is named `<context>-declarations`, and is
   also added as a dependency of the `declarations` assembly, which combines
   every context's declarations.
