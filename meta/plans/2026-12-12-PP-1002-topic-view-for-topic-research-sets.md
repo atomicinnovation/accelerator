@@ -3546,7 +3546,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a future consumer of the facts needs that port widening
   first.
 - **Enforced at**: `meta/specs/2026-11-24-set-member-api.md` — `topic reading itself is never served.`
-- **Pinned by**: not yet; Phase 10's `api_topic_page.rs` will pin it.
+- **Pinned by**: `cli/visualiser/server/tests/api_topic_page.rs::a_reopened_set_mid_round_serves_its_topic_page`
 
 ### D4: A set page document names lines of a body rather than carry it
 
