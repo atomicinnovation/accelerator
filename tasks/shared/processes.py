@@ -143,8 +143,11 @@ class PsutilProcessOps:
         return _member_pids(pgid)
 
     def environment_of(self, pid: int) -> dict[str, str] | None:
+        # On macOS psutil reads the environment from the argv block, which a
+        # process that rewrites its title (npm does, through libuv) empties.
+        # Every process has some environment, so an empty one went unread.
         try:
-            return psutil.Process(pid).environ()
+            return psutil.Process(pid).environ() or None
         except psutil.NoSuchProcess, psutil.AccessDenied:
             return None
 

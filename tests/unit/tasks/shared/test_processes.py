@@ -435,3 +435,7 @@ class TestPsutilProcessInspection:
             psutil.Process, "environ", side_effect=psutil.AccessDenied
         )
         assert PsutilProcessOps().environment_of(os.getpid()) is None
+
+    def test_an_empty_environment_is_none(self, mocker):
+        mocker.patch.object(psutil.Process, "environ", return_value={})
+        assert PsutilProcessOps().environment_of(os.getpid()) is None

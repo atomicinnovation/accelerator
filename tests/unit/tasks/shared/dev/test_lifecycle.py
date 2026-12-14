@@ -1114,17 +1114,14 @@ class TestTeardown:
         assert "could not be read" not in log
         assert "`kill -TERM -9002`" in log
 
-    @pytest.mark.parametrize(
-        "environment", [None, {}], ids=["refused", "empty"]
-    )
     def test_a_member_whose_environment_cannot_be_read_is_unreadable(
-        self, tmp_path, environment
+        self, tmp_path
     ):
         procs = FakeProcs()
         procs.add(
             9003, 6000.0, parent=1, pgid=9002, env=_stack_env(tmp_path / "dev")
         )
-        procs.add(9005, 6000.0, parent=1, pgid=9002, env=environment)
+        procs.add(9005, 6000.0, parent=1, pgid=9002, env=None)
         world = FakeWorld(procs, reachable=False)
         deps = _orch_deps(tmp_path, procs=procs, world=world)
         write_dev_state(deps.state_path, _healthy_state(deps))

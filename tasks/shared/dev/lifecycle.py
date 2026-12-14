@@ -950,7 +950,7 @@ def _ownership_of(
     pid: int, marker: StackMarker, killer: DevProcessOps
 ) -> MemberOwnership:
     environment = killer.environment_of(pid)
-    if not environment:
+    if environment is None:
         if killer.is_alive(pid):
             return MemberOwnership.UNREADABLE
         return MemberOwnership.GONE
