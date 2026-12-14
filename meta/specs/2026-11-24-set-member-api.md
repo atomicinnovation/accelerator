@@ -3,7 +3,7 @@ title: Set member API
 type: spec
 status: draft
 date: "2026-11-24"
-last_updated: "2026-12-13"
+last_updated: "2026-12-14"
 author: Toby Clemson
 slug: set-member-api
 ---
@@ -174,7 +174,7 @@ topic reading itself is never served.
   "header": {
     "title": "LLM agent planning",
     "marks": [
-      { "tone": "stage-3", "pip": null, "text": "researching",
+      { "tone": "stage-3", "pip": null, "text": "Researching",
         "detail": null, "href": null },
       { "tone": "strong", "pip": null, "text": "reopened",
         "detail": null, "href": null }
