@@ -399,6 +399,27 @@
   a link (`crates.io`, `server.pid`) or as an ordered-list marker (a wrapped
   line holding only `0160.`), and Linear stores the text without it. Pass
   `--verbatim` to send the description exactly as given.
+- **Research documents are read only at their exact name, with a lower-case
+  `.md` extension, and the brief and the outline only when each is
+  recognised.**
+  - `/accelerator:research-topic conduct` stops with
+    `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` when a finding, level note or
+    report has another extension case, naming each entry and its remedy.
+  - `accelerator research topic counts` no longer counts such a file, so a
+    manifest count that included one reads as stale at the freshness checks
+    of `/accelerator:research-topic finalise`, `ask` and `report`;
+    `/accelerator:research-topic synthesise` re-stamps the counts without
+    it.
+  - For an unrecognised brief, `/accelerator:research-topic conduct` warns;
+    for an unrecognised outline, it stops with
+    `E_TOPIC_RESEARCH_OUTLINE_NOT_READ`; and
+    `/accelerator:research-topic ask` and `report` are refused at a new
+    documents gate.
+  - A brief or outline whose stem differs in case (for example
+    `Outline.md`), formerly read on macOS, is now misnamed:
+    `/accelerator:research-topic conduct` warns or stops, and `ask` and
+    `report` are refused, each naming the rename. On a case-sensitive
+    filesystem the skill finds no `outline.md` and refuses `conduct` itself.
 
 ### Added
 
@@ -780,8 +801,8 @@
   report counts a set's files give beside those its manifest and synthesis
   record, whether they agree, and a fixed sentence for each disagreement.
 - **`accelerator research topic consultable SLUG`** judges whether a set may be
-  consulted: its status, its freshness and whether every outline pair is
-  answered, in that order. It prints the first gate that fails, or the findings
+  consulted: its status, its freshness, whether its brief and outline were
+  read and whether every outline pair is answered, in that order. It prints the first gate that fails, or the findings
   and reports to read and the outline's highest round.
 - **`accelerator research topic node` answers an offered node's context.**
   `accelerator research topic node SLUG --run RUN --node STEM:LINEAGE` prints
