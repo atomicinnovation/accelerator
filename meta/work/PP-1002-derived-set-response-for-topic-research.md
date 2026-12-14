@@ -236,8 +236,9 @@ is the research domain's reading of a set, kept in Rust; the served
   level note or report but for its extension's case is never read and
   never written over. Before any spawn, `conduct` exits with
   `E_TOPIC_RESEARCH_MISNAMED_EXTENSION`, naming each entry and its remedy:
-  rename it, or, when another entry in the same directory listing already
-  lower-cases to its name, remove it or merge it into that one. The reading
+  rename it, or, when another entry in the same directory listing is
+  already named exactly its lower-case name, remove it or merge it into
+  that one. The reading
   lists each such entry as unrecognised: `misnamed` when its `kind` is the
   one its name implies, otherwise by its own reason. The consultation gate
   reads around these entries: only a `.MD` finding the old rule counted
