@@ -244,6 +244,11 @@ JSON at `/api/research/topics/{setId}` (D1).
   once.
 - **Counts.** The summary's round count counts the distinct round numbers.
   A cause's manifest round count is the manifest's stored `round_count`.
+  The set's finding count counts every recognised finding once, matched
+  or unmatched (D83).
+- **The outline's presence.** The outline is present (recognised or
+  not), not yet outlined (absent, with no recognised finding), or
+  missing beside findings (absent, with some) (D84).
 - **Rounds.** A leading group with no round appears only when items come
   before the first heading.
 - **A focus-area index** is zero-based, valid within one reading.
@@ -273,8 +278,8 @@ JSON at `/api/research/topics/{setId}` (D1).
   `stage-5` mark in lifecycle order, or the set-error mark under an
   untrusted manifest; the reopened mark (`strong`); and "N rounds · M
   findings", omitted under an untrusted manifest. N is the trusted
-  manifest's `round_count`, and M counts every recognised finding,
-  matched and unmatched.
+  manifest's `round_count`, and M is the topic reading's finding count,
+  which counts every recognised finding, matched and unmatched (D83).
 - **`banner`**: under an untrusted manifest, an `error` notice titled "Set
   manifest unreadable", its body by fault and recorded status, linking to
   `manifest.md`. Otherwise `null`.
@@ -290,9 +295,10 @@ JSON at `/api/research/topics/{setId}` (D1).
       brief, the note "No brief.md", noting that only web is researched
       and that the brief must be named exactly `brief.md`;
     - the outline: its link; its link followed by an unreadable note; an
-      unrecognised outline's note; with no outline but findings, the note
-      "No outline.md", noting that every finding is unmatched; or, with
-      neither, the export's "No outline yet";
+      unrecognised outline's note; when the topic reading says the outline
+      is missing beside findings, the note "No outline.md", noting that
+      every finding is unmatched; or, when it says the set is not yet
+      outlined, the export's "No outline yet" (D84);
     - the synthesis: its link with its stale mark, or "No synthesis yet".
 
     A note entry for an empty state has the state's title as its `label`
@@ -2593,11 +2599,13 @@ pub struct TopicReading {
     pub manifest: ManifestReading,
     pub brief: Option<BriefStanding>,
     pub outline: Option<OutlineStanding>,
+    pub outline_presence: OutlinePresence,
     pub summary: OutlineSummary,
     pub rounds: Vec<RoundReading>,
     pub round_lines: Option<RangeInclusive<usize>>,
     pub focus_areas: Vec<FocusAreaReading>,
     pub unmatched_findings: Vec<UnmatchedFindingReading>,
+    pub finding_count: usize,
     pub unrecognised_members: Vec<UnrecognisedMemberReading>,
     pub synthesis: Option<SynthesisReading>,
     pub reports: Vec<ReportReading>,
@@ -2643,7 +2651,8 @@ group.
 1. `ManifestStanding::read`, with the root's path, and `set_title`.
 2. `RoundDocuments::of(recognitions, outline)`.
 3. `FocusAreas::of`, then `FocusAreas::rounds`.
-4. `FocusAreas::place` for each recognised finding.
+4. `FocusAreas::place` for each recognised finding, their count, and
+   `OutlinePresence::of` from the outline's standing and that count.
 5. `Recognitions::level_notes_of`, with `LevelNoteEntry::parse` of each
    note's path below `findings/` for its lineage, and `Level::of` for its
    level.
@@ -2961,8 +2970,14 @@ item line.
     task's own `cargo public-api` command for that crate alone;
     `public-api:check` passed at the tip. `research` gained 256 lines and
     `corpus` 424, none removed or changed.
+  - 2026-12-14, after the manual check moved two facts into the reading:
+    `research` gained 19 more lines (`finding_count`, `outline_presence`
+    and `OutlinePresence`), 275 in all, still none removed or changed.
 - [x] `mise run` exits 0
   - 2026-12-14: the first full run failed only at `lint:cli:check`, on one `iter_on_single_items` finding in a `corpus::set::page` test, whose per-crate clippy output had been missed; the fix was folded into the commit that introduced it. The second run exited 0 in 1682 s, changing no file, with all 9324 `test:unit:cli` tests passing and lines at 94.69%; no coverage clean was needed. A rust-analyzer `cargo check --workspace` shared `cli/target` early in the phase, not during these runs.
+  - 2026-12-14, after the move: `mise run` exited 0 again in 912 s,
+    changing no file, with all 9332 `test:unit:cli` tests passing and
+    lines at 94.69%; no rust-analyzer process was running.
 
 #### Manual Verification:
 
@@ -2971,13 +2986,28 @@ item line.
     added lines and `corpus` 424, none removed or changed. `Manifest`
     gained `title` and `Fields` six fields; their literal construction
     sites, all in `research`'s own tests, were updated.
-- [ ] `TopicReading::of` holds no rule of its own, and `topic_page` decides nothing but wording and tone.
+  - 2026-12-14: the move of two facts into the reading added 19 lines to
+    `research`'s snapshot, none removed or changed. `TopicReading` is
+    built by literal only in `reading.rs`.
+- [x] `TopicReading::of` holds no rule of its own, and `topic_page` decides nothing but wording and tone.
   - 2026-12-14, for the author: `TopicReading::of` only calls the rules
     of Phases 5–9 and orders their results; `topic_page` words the
     reading, choosing tones and the export's empty states. It counts the
     findings for the header (focus areas' plus unmatched), and picks "No
     outline.md" over "No outline yet" when findings exist, both as the
     plan words them.
+  - 2026-12-14: the author ruled that presentation may choose how to show
+    a fact the reading carries but never work out a new one, and that
+    both of these are facts. The reading now carries the set's
+    `finding_count` (D83) and its `outline_presence`, one of `Present`,
+    `NotYetOutlined` and `MissingBesideFindings` (D84), each decided and
+    tested in `research`; `topic_page` only words them, and its output is
+    unchanged, the fixtures of views 7 and 9 included. Two page tests
+    hand it a reading whose count and presence disagree with its finding
+    lists, so neither decision can return to the page unnoticed; a source
+    scan for counting was judged too fragile to be worth having. With
+    that, the reading holds no rule of its own beyond composing
+    research's, and the page decides nothing but wording and tone.
 
 ---
 
