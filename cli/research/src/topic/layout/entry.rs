@@ -12,6 +12,7 @@ use crate::topic::layout::lineage::Lineage;
 use crate::topic::layout::stem::Stem;
 use crate::topic::layout::FINDINGS;
 use crate::topic::layout::LEVELS_SUFFIX;
+use crate::topic::layout::REPORTS;
 
 #[must_use]
 pub fn is_markdown_name(name: &str) -> bool {
@@ -72,6 +73,78 @@ impl LevelNoteEntry {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExtensionRemedy {
+    RenameTo(String),
+    RemoveOrMergeInto(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MisnamedExtension {
+    path: String,
+    remedy: ExtensionRemedy,
+}
+
+impl MisnamedExtension {
+    /// Judges `name` against the other names of its own directory listing,
+    /// never a path probe, which a case-insensitive filesystem would answer
+    /// with the entry itself.
+    #[must_use]
+    pub fn of(
+        directory: &str,
+        name: &str,
+        siblings: &[String],
+    ) -> Option<Self> {
+        if is_markdown_name(name) {
+            return None;
+        }
+        let target = with_lower_case_extension(name)?;
+        if !is_entry_in(directory, &target) {
+            return None;
+        }
+        let taken = siblings.iter().any(|sibling| {
+            sibling != name && sibling.to_lowercase() == target.to_lowercase()
+        });
+        let remedy = if taken {
+            ExtensionRemedy::RemoveOrMergeInto(target)
+        } else {
+            ExtensionRemedy::RenameTo(target)
+        };
+        Some(Self {
+            path: format!("{directory}/{name}"),
+            remedy,
+        })
+    }
+
+    #[must_use]
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
+    #[must_use]
+    pub const fn remedy(&self) -> &ExtensionRemedy {
+        &self.remedy
+    }
+}
+
+fn with_lower_case_extension(name: &str) -> Option<String> {
+    let (stem, extension) = name.rsplit_once('.')?;
+    Some(format!("{stem}.{}", extension.to_ascii_lowercase()))
+}
+
+fn is_entry_in(directory: &str, name: &str) -> bool {
+    match directory {
+        FINDINGS => is_finding_entry(name),
+        REPORTS => is_report_entry(name),
+        _ => directory
+            .strip_prefix(FINDINGS)
+            .and_then(|below| below.strip_prefix('/'))
+            .is_some_and(|levels| {
+                LevelNoteEntry::parse(&format!("{levels}/{name}")).is_some()
+            }),
+    }
+}
+
 fn is_visible_markdown(name: &str) -> bool {
     !name.starts_with('.')
         && Path::new(name)
@@ -85,7 +158,9 @@ mod tests {
     use super::is_finding_entry;
     use super::is_markdown_name;
     use super::is_report_entry;
+    use super::ExtensionRemedy;
     use super::LevelNoteEntry;
+    use super::MisnamedExtension;
     use crate::topic::layout::lineage::Lineage;
     use crate::topic::layout::stem::Stem;
 
@@ -181,5 +256,112 @@ mod tests {
         ] {
             assert_eq!(LevelNoteEntry::parse(path), None, "{path:?}");
         }
+    }
+
+    fn listing(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    fn judged(
+        directory: &str,
+        name: &str,
+        siblings: &[&str],
+    ) -> Option<(String, ExtensionRemedy)> {
+        MisnamedExtension::of(directory, name, &listing(siblings)).map(
+            |misnamed| (misnamed.path().to_owned(), misnamed.remedy().clone()),
+        )
+    }
+
+    fn renamed(path: &str, to: &str) -> (String, ExtensionRemedy) {
+        (path.to_owned(), ExtensionRemedy::RenameTo(to.to_owned()))
+    }
+
+    #[test]
+    fn an_entry_right_but_for_its_extension_case_is_a_misnamed_extension() {
+        for (directory, name, path, to) in [
+            (
+                "findings",
+                "07-a-web.MD",
+                "findings/07-a-web.MD",
+                "07-a-web.md",
+            ),
+            (
+                "findings",
+                "07-a-web.Md",
+                "findings/07-a-web.Md",
+                "07-a-web.md",
+            ),
+            (
+                "findings/07-a-web.levels",
+                "1.MD",
+                "findings/07-a-web.levels/1.MD",
+                "1.md",
+            ),
+            ("reports", "cost.MD", "reports/cost.MD", "cost.md"),
+        ] {
+            assert_eq!(
+                judged(directory, name, &[name]),
+                Some(renamed(path, to)),
+                "{path:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_name_that_would_not_be_an_entry_in_any_case_is_no_misnamed_extension()
+    {
+        for (directory, name) in [
+            ("findings", "notes.MD"),
+            ("findings", ".07-a-web.MD"),
+            ("findings", "07-a-web.md.invalid"),
+            ("findings", "07-a-web.md"),
+            ("reports", ".c.MD"),
+            ("reports", "cost.md"),
+            ("reports", "cost.txt"),
+            ("findings/07-a-web.levels", "2-0.MD"),
+            ("findings/07-a-web.levels", "1.md"),
+            ("notes", "07-a-web.MD"),
+        ] {
+            assert_eq!(judged(directory, name, &[name]), None, "{name:?}");
+        }
+    }
+
+    #[test]
+    fn a_misnamed_extension_whose_lower_case_name_is_taken_is_removed_or_merged(
+    ) {
+        let merged = |path: &str, into: &str| {
+            Some((
+                path.to_owned(),
+                ExtensionRemedy::RemoveOrMergeInto(into.to_owned()),
+            ))
+        };
+        assert_eq!(
+            judged("findings", "07-a-web.MD", &["07-a-web.MD", "07-a-web.md"]),
+            merged("findings/07-a-web.MD", "07-a-web.md")
+        );
+        for name in ["07-a-web.MD", "07-a-web.Md"] {
+            assert_eq!(
+                judged("findings", name, &["07-a-web.MD", "07-a-web.Md"]),
+                merged(&format!("findings/{name}"), "07-a-web.md"),
+                "{name:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_hand_named_entry_s_lower_case_name_is_taken_in_any_case() {
+        assert_eq!(
+            judged(
+                "findings",
+                "07-Hand Named.MD",
+                &["07-Hand Named.MD", "07-hand named.md"]
+            ),
+            Some((
+                "findings/07-Hand Named.MD".to_owned(),
+                ExtensionRemedy::RemoveOrMergeInto(
+                    "07-Hand Named.md".to_owned()
+                ),
+            ))
+        );
     }
 }
