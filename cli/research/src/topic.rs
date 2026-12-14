@@ -5,6 +5,7 @@
 //! From them derive the round plan, the counts the set's files give, and
 //! whether `ask` and `report` may consult the set.
 
+pub mod brief;
 pub mod claims;
 pub mod consultation;
 pub mod counts;
