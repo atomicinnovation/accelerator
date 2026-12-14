@@ -23,14 +23,21 @@ pub fn code_outside_comments_and_literals(source: &str) -> String {
     kept(source, |segment| segment == Segment::Code)
 }
 
+/// `source` with its comments and test-gated items blanked out and its
+/// literals kept, keeping its line breaks so line numbers still point into
+/// the file.
+#[must_use]
+pub fn production_code_and_literals(source: &str) -> String {
+    let code = kept(source, |segment| segment == Segment::Code);
+    let code_and_literals = kept(source, |segment| segment != Segment::Comment);
+    without_test_gated_items(&code, &code_and_literals)
+}
+
 /// The lines of `source`'s production code holding a string literal whose
 /// whole text is one of `names`, each as `<line number>: <line>`.
 #[must_use]
 pub fn string_literals_naming(source: &str, names: &[&str]) -> Vec<String> {
-    let code = kept(source, |segment| segment == Segment::Code);
-    let code_and_literals = kept(source, |segment| segment != Segment::Comment);
-    let production = without_test_gated_items(&code, &code_and_literals);
-    production
+    production_code_and_literals(source)
         .lines()
         .enumerate()
         .filter(|(_, line)| {
