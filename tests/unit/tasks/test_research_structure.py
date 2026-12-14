@@ -2409,11 +2409,11 @@ def test_consulting_takes_its_verdict_from_consultable() -> None:
     consult = _consult()
     assert CONSULTABLE in consult
     assert consult.index(CONSULTABLE) < consult.index("**Read.**")
-    for gate in ("status", "freshness", "conducted"):
+    for gate in ("status", "freshness", "documents", "conducted"):
         assert f"**`{gate}`**" in consult, (
             f"consulting must key the {gate} gate"
         )
-    assert consult.count("{verb} refused:") == 3, "one refusal per gate"
+    assert consult.count("{verb} refused:") == 4, "one refusal per gate"
     for restated in (
         "topic outstanding",
         "--start",
@@ -2671,6 +2671,8 @@ ASK_FORMATS = (
     formats.PLAN_WARNINGS,
     formats.PLAN_WARNING_ITEM,
     formats.CONDUCT_SYNTHESISE_AGAIN,
+    formats.DOCUMENTS_ITEM,
+    formats.DOCUMENTS_AGAIN,
     formats.COVERAGE,
     formats.COVERED,
     formats.GAPS,

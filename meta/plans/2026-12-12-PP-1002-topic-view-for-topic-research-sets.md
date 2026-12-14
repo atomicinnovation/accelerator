@@ -4493,3 +4493,27 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/test_ask_and_report_layout.py::test_anything_else_is_no_finding`
   - `tests/integration/eval-fixtures/test_reference_corpus.py::test_the_harness_takes_as_findings_what_the_cli_does`
+
+### D55: The documents gate's refusal is a headline, one item line per unread document, and a closing line
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - one line naming every unread document and its fix
+  - the skill wording each document's fix itself from the reason code
+- **Why**: it follows the conducted gate's split, so the eval harness
+  matches it a line at a time, and each item line is the verdict's own
+  `message` and `recovery`, so the skill rewords nothing. The headline's
+  alternation names the documents listed; agreement between the headline
+  and its items is left to the judge.
+- **Cost**: three more fixed lines in the skill, and six more eval sessions
+  in a new G5 family.
+- **Enforced at**:
+  - `tasks/eval/ask_and_report/formats.py` — `DOCUMENTS_ITEM = "- {message}; {recovery}."`
+  - `skills/research/research-topic/SKILL.md` — `{verb} refused: {slug}'s {brief was|outline was|brief and outline were} not read.`
+- **Pinned by**:
+  - `tests/unit/tasks/test_research_structure.py::test_consulting_takes_its_verdict_from_consultable`
+  - `tests/unit/tasks/test_research_structure.py::test_every_judged_ask_format_appears_in_the_skill`
+  - `tests/unit/tasks/test_ask_and_report_eval.py::test_the_documents_refusal_names_each_document_it_did_not_read`
+  - `tests/unit/tasks/test_ask_and_report_eval.py::test_the_documents_refusal_rejects_a_headline_that_does_not_agree`
+  - `tests/unit/tasks/test_ask_and_report_corpus.py::test_the_shipped_scenarios_plan_every_acceptance_session`

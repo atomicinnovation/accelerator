@@ -38,7 +38,7 @@ def gate_of(verdict: Mapping[str, object]) -> Gate:
     if verdict["consultable"]:
         return "open"
     match verdict["gate"]:
-        case "status" | "freshness" as gate:
+        case "status" | "freshness" | "documents" as gate:
             return gate
         case "conducted" if verdict["unanswered"]:
             return "conducted"
