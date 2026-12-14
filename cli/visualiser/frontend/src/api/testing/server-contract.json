@@ -67,6 +67,1261 @@
       ]
     }
   },
+  "everyElement": {
+    "banner": {
+      "body": [
+        {
+          "plain": "plain "
+        },
+        {
+          "code": "code"
+        },
+        {
+          "link": {
+            "href": "entries/monday.md",
+            "text": "a link"
+          }
+        }
+      ],
+      "link": {
+        "href": "journal.md",
+        "text": "Open journal.md"
+      },
+      "title": "Banner",
+      "tone": "error"
+    },
+    "defaultMember": "entries/monday.md",
+    "header": {
+      "marks": [
+        {
+          "detail": "detail",
+          "href": "entries/monday.md",
+          "pip": null,
+          "text": "neutral",
+          "tone": "neutral"
+        },
+        {
+          "detail": "detail",
+          "href": "entries/monday.md",
+          "pip": "filled",
+          "text": "quiet",
+          "tone": "quiet"
+        },
+        {
+          "detail": "detail",
+          "href": "entries/monday.md",
+          "pip": "hollow",
+          "text": "strong",
+          "tone": "strong"
+        },
+        {
+          "detail": "detail",
+          "href": "entries/monday.md",
+          "pip": "faded",
+          "text": "accent",
+          "tone": "accent"
+        },
+        {
+          "detail": "detail",
+          "href": "entries/monday.md",
+          "pip": null,
+          "text": "green",
+          "tone": "green"
+        },
+        {
+          "detail": "detail",
+          "href": "entries/monday.md",
+          "pip": "filled",
+          "text": "amber",
+          "tone": "amber"
+        },
+        {
+          "detail": "detail",
+          "href": "entries/monday.md",
+          "pip": "hollow",
+          "text": "red",
+          "tone": "red"
+        },
+        {
+          "detail": "detail",
+          "href": "entries/monday.md",
+          "pip": "faded",
+          "text": "stage-1",
+          "tone": "stage-1"
+        },
+        {
+          "detail": "detail",
+          "href": "entries/monday.md",
+          "pip": null,
+          "text": "stage-2",
+          "tone": "stage-2"
+        },
+        {
+          "detail": "detail",
+          "href": "entries/monday.md",
+          "pip": "filled",
+          "text": "stage-3",
+          "tone": "stage-3"
+        },
+        {
+          "detail": "detail",
+          "href": "entries/monday.md",
+          "pip": "hollow",
+          "text": "stage-4",
+          "tone": "stage-4"
+        },
+        {
+          "detail": "detail",
+          "href": "entries/monday.md",
+          "pip": "faded",
+          "text": "stage-5",
+          "tone": "stage-5"
+        }
+      ],
+      "meta": [
+        {
+          "plain": "plain "
+        },
+        {
+          "code": "code"
+        },
+        {
+          "link": {
+            "href": "entries/monday.md",
+            "text": "a link"
+          }
+        }
+      ],
+      "title": "week"
+    },
+    "members": [
+      {
+        "body": {
+          "replacements": [
+            {
+              "block": {
+                "checklist": {
+                  "groups": [
+                    {
+                      "heading": null,
+                      "items": []
+                    },
+                    {
+                      "heading": "Round 1",
+                      "items": [
+                        {
+                          "checked": true,
+                          "chips": [
+                            {
+                              "detail": "detail",
+                              "href": "entries/monday.md",
+                              "pip": null,
+                              "text": "neutral",
+                              "tone": "neutral"
+                            },
+                            {
+                              "detail": "detail",
+                              "href": "entries/monday.md",
+                              "pip": "filled",
+                              "text": "quiet",
+                              "tone": "quiet"
+                            },
+                            {
+                              "detail": "detail",
+                              "href": "entries/monday.md",
+                              "pip": "hollow",
+                              "text": "strong",
+                              "tone": "strong"
+                            },
+                            {
+                              "detail": "detail",
+                              "href": "entries/monday.md",
+                              "pip": "faded",
+                              "text": "accent",
+                              "tone": "accent"
+                            },
+                            {
+                              "detail": "detail",
+                              "href": "entries/monday.md",
+                              "pip": null,
+                              "text": "green",
+                              "tone": "green"
+                            },
+                            {
+                              "detail": "detail",
+                              "href": "entries/monday.md",
+                              "pip": "filled",
+                              "text": "amber",
+                              "tone": "amber"
+                            },
+                            {
+                              "detail": "detail",
+                              "href": "entries/monday.md",
+                              "pip": "hollow",
+                              "text": "red",
+                              "tone": "red"
+                            },
+                            {
+                              "detail": "detail",
+                              "href": "entries/monday.md",
+                              "pip": "faded",
+                              "text": "stage-1",
+                              "tone": "stage-1"
+                            },
+                            {
+                              "detail": "detail",
+                              "href": "entries/monday.md",
+                              "pip": null,
+                              "text": "stage-2",
+                              "tone": "stage-2"
+                            },
+                            {
+                              "detail": "detail",
+                              "href": "entries/monday.md",
+                              "pip": "filled",
+                              "text": "stage-3",
+                              "tone": "stage-3"
+                            },
+                            {
+                              "detail": "detail",
+                              "href": "entries/monday.md",
+                              "pip": "hollow",
+                              "text": "stage-4",
+                              "tone": "stage-4"
+                            },
+                            {
+                              "detail": "detail",
+                              "href": "entries/monday.md",
+                              "pip": "faded",
+                              "text": "stage-5",
+                              "tone": "stage-5"
+                            }
+                          ],
+                          "meta": [
+                            [
+                              {
+                                "plain": "plain "
+                              },
+                              {
+                                "code": "code"
+                              },
+                              {
+                                "link": {
+                                  "href": "entries/monday.md",
+                                  "text": "a link"
+                                }
+                              }
+                            ]
+                          ],
+                          "tag": "Q1",
+                          "text": [
+                            {
+                              "plain": "plain "
+                            },
+                            {
+                              "code": "code"
+                            },
+                            {
+                              "link": {
+                                "href": "entries/monday.md",
+                                "text": "a link"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "summary": [
+                    {
+                      "plain": "plain "
+                    },
+                    {
+                      "code": "code"
+                    },
+                    {
+                      "link": {
+                        "href": "entries/monday.md",
+                        "text": "a link"
+                      }
+                    }
+                  ]
+                }
+              },
+              "firstLine": 4,
+              "lastLine": 6
+            }
+          ],
+          "unreadable": null
+        },
+        "marks": [
+          {
+            "detail": "detail",
+            "href": "entries/monday.md",
+            "pip": null,
+            "text": "neutral",
+            "tone": "neutral"
+          },
+          {
+            "detail": "detail",
+            "href": "entries/monday.md",
+            "pip": "filled",
+            "text": "quiet",
+            "tone": "quiet"
+          },
+          {
+            "detail": "detail",
+            "href": "entries/monday.md",
+            "pip": "hollow",
+            "text": "strong",
+            "tone": "strong"
+          },
+          {
+            "detail": "detail",
+            "href": "entries/monday.md",
+            "pip": "faded",
+            "text": "accent",
+            "tone": "accent"
+          },
+          {
+            "detail": "detail",
+            "href": "entries/monday.md",
+            "pip": null,
+            "text": "green",
+            "tone": "green"
+          },
+          {
+            "detail": "detail",
+            "href": "entries/monday.md",
+            "pip": "filled",
+            "text": "amber",
+            "tone": "amber"
+          },
+          {
+            "detail": "detail",
+            "href": "entries/monday.md",
+            "pip": "hollow",
+            "text": "red",
+            "tone": "red"
+          },
+          {
+            "detail": "detail",
+            "href": "entries/monday.md",
+            "pip": "faded",
+            "text": "stage-1",
+            "tone": "stage-1"
+          },
+          {
+            "detail": "detail",
+            "href": "entries/monday.md",
+            "pip": null,
+            "text": "stage-2",
+            "tone": "stage-2"
+          },
+          {
+            "detail": "detail",
+            "href": "entries/monday.md",
+            "pip": "filled",
+            "text": "stage-3",
+            "tone": "stage-3"
+          },
+          {
+            "detail": "detail",
+            "href": "entries/monday.md",
+            "pip": "hollow",
+            "text": "stage-4",
+            "tone": "stage-4"
+          },
+          {
+            "detail": "detail",
+            "href": "entries/monday.md",
+            "pip": "faded",
+            "text": "stage-5",
+            "tone": "stage-5"
+          }
+        ],
+        "notes": [
+          [
+            {
+              "plain": "plain "
+            },
+            {
+              "code": "code"
+            },
+            {
+              "link": {
+                "href": "entries/monday.md",
+                "text": "a link"
+              }
+            }
+          ]
+        ],
+        "path": "entries/monday.md",
+        "title": "Monday"
+      },
+      {
+        "body": {
+          "replacements": [],
+          "unreadable": {
+            "body": [
+              {
+                "plain": "could not be read"
+              }
+            ],
+            "link": null,
+            "title": null,
+            "tone": "neutral"
+          }
+        },
+        "marks": [],
+        "notes": [],
+        "path": "entries/tuesday.md",
+        "title": null
+      },
+      {
+        "body": {
+          "replacements": [],
+          "unreadable": {
+            "body": [
+              {
+                "plain": "could not be read"
+              }
+            ],
+            "link": null,
+            "title": null,
+            "tone": "warn"
+          }
+        },
+        "marks": [],
+        "notes": [],
+        "path": "entries/wednesday.md",
+        "title": null
+      }
+    ],
+    "sections": [
+      {
+        "count": 1,
+        "empty": null,
+        "entries": null,
+        "groups": [
+          {
+            "empty": [
+              {
+                "plain": "plain "
+              },
+              {
+                "code": "code"
+              },
+              {
+                "link": {
+                  "href": "entries/monday.md",
+                  "text": "a link"
+                }
+              }
+            ],
+            "entries": [
+              {
+                "children": [
+                  {
+                    "children": [],
+                    "details": {
+                      "heading": "follow-ups",
+                      "items": [
+                        [
+                          {
+                            "plain": "plain "
+                          },
+                          {
+                            "code": "code"
+                          },
+                          {
+                            "link": {
+                              "href": "entries/monday.md",
+                              "text": "a link"
+                            }
+                          }
+                        ]
+                      ]
+                    },
+                    "href": "entries/monday.md",
+                    "label": [
+                      {
+                        "plain": "Child"
+                      }
+                    ],
+                    "marks": [],
+                    "notes": [],
+                    "path": null,
+                    "reveal": "always",
+                    "tag": "1",
+                    "tokens": []
+                  }
+                ],
+                "details": null,
+                "href": "entries/monday.md",
+                "label": [
+                  {
+                    "plain": "plain "
+                  },
+                  {
+                    "code": "code"
+                  },
+                  {
+                    "link": {
+                      "href": "entries/monday.md",
+                      "text": "a link"
+                    }
+                  }
+                ],
+                "marks": [
+                  {
+                    "detail": "detail",
+                    "href": "entries/monday.md",
+                    "pip": null,
+                    "text": "neutral",
+                    "tone": "neutral"
+                  },
+                  {
+                    "detail": "detail",
+                    "href": "entries/monday.md",
+                    "pip": "filled",
+                    "text": "quiet",
+                    "tone": "quiet"
+                  },
+                  {
+                    "detail": "detail",
+                    "href": "entries/monday.md",
+                    "pip": "hollow",
+                    "text": "strong",
+                    "tone": "strong"
+                  },
+                  {
+                    "detail": "detail",
+                    "href": "entries/monday.md",
+                    "pip": "faded",
+                    "text": "accent",
+                    "tone": "accent"
+                  },
+                  {
+                    "detail": "detail",
+                    "href": "entries/monday.md",
+                    "pip": null,
+                    "text": "green",
+                    "tone": "green"
+                  },
+                  {
+                    "detail": "detail",
+                    "href": "entries/monday.md",
+                    "pip": "filled",
+                    "text": "amber",
+                    "tone": "amber"
+                  },
+                  {
+                    "detail": "detail",
+                    "href": "entries/monday.md",
+                    "pip": "hollow",
+                    "text": "red",
+                    "tone": "red"
+                  },
+                  {
+                    "detail": "detail",
+                    "href": "entries/monday.md",
+                    "pip": "faded",
+                    "text": "stage-1",
+                    "tone": "stage-1"
+                  },
+                  {
+                    "detail": "detail",
+                    "href": "entries/monday.md",
+                    "pip": null,
+                    "text": "stage-2",
+                    "tone": "stage-2"
+                  },
+                  {
+                    "detail": "detail",
+                    "href": "entries/monday.md",
+                    "pip": "filled",
+                    "text": "stage-3",
+                    "tone": "stage-3"
+                  },
+                  {
+                    "detail": "detail",
+                    "href": "entries/monday.md",
+                    "pip": "hollow",
+                    "text": "stage-4",
+                    "tone": "stage-4"
+                  },
+                  {
+                    "detail": "detail",
+                    "href": "entries/monday.md",
+                    "pip": "faded",
+                    "text": "stage-5",
+                    "tone": "stage-5"
+                  }
+                ],
+                "notes": [
+                  [
+                    {
+                      "plain": "plain "
+                    },
+                    {
+                      "code": "code"
+                    },
+                    {
+                      "link": {
+                        "href": "entries/monday.md",
+                        "text": "a link"
+                      }
+                    }
+                  ]
+                ],
+                "path": "entries/monday.md",
+                "reveal": "while-open",
+                "tag": "P",
+                "tokens": [
+                  {
+                    "style": "emphasis",
+                    "text": "emphasis"
+                  },
+                  {
+                    "style": "muted",
+                    "text": "muted"
+                  },
+                  {
+                    "style": "mono",
+                    "text": "mono"
+                  }
+                ]
+              }
+            ],
+            "heading": "Group",
+            "subheading": "round 1",
+            "tag": "Q1"
+          }
+        ],
+        "note": [
+          {
+            "plain": "plain "
+          },
+          {
+            "code": "code"
+          },
+          {
+            "link": {
+              "href": "entries/monday.md",
+              "text": "a link"
+            }
+          }
+        ],
+        "title": "Groups"
+      },
+      {
+        "count": null,
+        "empty": {
+          "body": [
+            {
+              "plain": "plain "
+            },
+            {
+              "code": "code"
+            },
+            {
+              "link": {
+                "href": "entries/monday.md",
+                "text": "a link"
+              }
+            }
+          ],
+          "title": "Nothing yet"
+        },
+        "entries": [
+          {
+            "children": [],
+            "details": null,
+            "href": null,
+            "label": [
+              {
+                "plain": "A note"
+              }
+            ],
+            "marks": [],
+            "notes": [
+              [
+                {
+                  "plain": "plain "
+                },
+                {
+                  "code": "code"
+                },
+                {
+                  "link": {
+                    "href": "entries/monday.md",
+                    "text": "a link"
+                  }
+                }
+              ]
+            ],
+            "path": null,
+            "reveal": "always",
+            "tag": null,
+            "tokens": []
+          }
+        ],
+        "groups": null,
+        "note": null,
+        "title": "Entries"
+      }
+    ]
+  },
+  "topicPage": {
+    "banner": null,
+    "defaultMember": "synthesis.md",
+    "header": {
+      "marks": [
+        {
+          "detail": null,
+          "href": null,
+          "pip": null,
+          "text": "Researching",
+          "tone": "stage-3"
+        },
+        {
+          "detail": null,
+          "href": null,
+          "pip": null,
+          "text": "reopened",
+          "tone": "strong"
+        }
+      ],
+      "meta": [
+        {
+          "plain": "2 rounds · 1 finding"
+        }
+      ],
+      "title": "Rich topic"
+    },
+    "members": [
+      {
+        "body": {
+          "replacements": [],
+          "unreadable": null
+        },
+        "marks": [
+          {
+            "detail": null,
+            "href": null,
+            "pip": null,
+            "text": "brief",
+            "tone": "neutral"
+          }
+        ],
+        "notes": [],
+        "path": "brief.md",
+        "title": "brief.md"
+      },
+      {
+        "body": {
+          "replacements": [],
+          "unreadable": null
+        },
+        "marks": [
+          {
+            "detail": "name not accepted for a level note: expected <finding>.levels/<lineage>.md",
+            "href": null,
+            "pip": null,
+            "text": "unrecognised",
+            "tone": "red"
+          }
+        ],
+        "notes": [],
+        "path": "findings/01-how-do-agents-plan-web.levels/1-1.md",
+        "title": "1-1.md"
+      },
+      {
+        "body": {
+          "replacements": [],
+          "unreadable": null
+        },
+        "marks": [
+          {
+            "detail": null,
+            "href": null,
+            "pip": null,
+            "text": "level-note",
+            "tone": "neutral"
+          }
+        ],
+        "notes": [],
+        "path": "findings/01-how-do-agents-plan-web.levels/1.md",
+        "title": "1.md"
+      },
+      {
+        "body": {
+          "replacements": [],
+          "unreadable": null
+        },
+        "marks": [
+          {
+            "detail": null,
+            "href": null,
+            "pip": null,
+            "text": "finding",
+            "tone": "neutral"
+          },
+          {
+            "detail": null,
+            "href": null,
+            "pip": null,
+            "text": "2026-05-05",
+            "tone": "neutral"
+          }
+        ],
+        "notes": [],
+        "path": "findings/01-how-do-agents-plan-web.md",
+        "title": "01-how-do-agents-plan-web.md"
+      },
+      {
+        "body": {
+          "replacements": [],
+          "unreadable": null
+        },
+        "marks": [
+          {
+            "detail": "kind “bogus” is not a member kind",
+            "href": null,
+            "pip": null,
+            "text": "unrecognised",
+            "tone": "red"
+          }
+        ],
+        "notes": [],
+        "path": "findings/02-stray-web.md",
+        "title": "02-stray-web.md"
+      },
+      {
+        "body": {
+          "replacements": [],
+          "unreadable": null
+        },
+        "marks": [
+          {
+            "detail": null,
+            "href": null,
+            "pip": null,
+            "text": "manifest",
+            "tone": "neutral"
+          },
+          {
+            "detail": null,
+            "href": null,
+            "pip": null,
+            "text": "Researching",
+            "tone": "stage-3"
+          }
+        ],
+        "notes": [],
+        "path": "manifest.md",
+        "title": "Rich topic"
+      },
+      {
+        "body": {
+          "replacements": [
+            {
+              "block": {
+                "checklist": {
+                  "groups": [
+                    {
+                      "heading": "Round 1",
+                      "items": [
+                        {
+                          "checked": true,
+                          "chips": [
+                            {
+                              "detail": "researched",
+                              "href": "findings/01-how-do-agents-plan-web.md",
+                              "pip": "filled",
+                              "text": "web",
+                              "tone": "accent"
+                            },
+                            {
+                              "detail": "outstanding",
+                              "href": null,
+                              "pip": "hollow",
+                              "text": "openalex",
+                              "tone": "neutral"
+                            }
+                          ],
+                          "meta": [
+                            [
+                              {
+                                "plain": "also asked in round 2"
+                              }
+                            ]
+                          ],
+                          "tag": "Q1",
+                          "text": [
+                            {
+                              "plain": "How do agents plan?"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "heading": "Round 2",
+                      "items": [
+                        {
+                          "checked": false,
+                          "chips": [
+                            {
+                              "detail": "researched",
+                              "href": "findings/01-how-do-agents-plan-web.md",
+                              "pip": "filled",
+                              "text": "web",
+                              "tone": "accent"
+                            }
+                          ],
+                          "meta": [
+                            [
+                              {
+                                "plain": "also asked in round 1"
+                              }
+                            ]
+                          ],
+                          "tag": "Q1",
+                          "text": [
+                            {
+                              "plain": "How do agents plan?"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "summary": [
+                    {
+                      "plain": "2 rounds · 2 outline items · 1 of 2 pairs researched"
+                    }
+                  ]
+                }
+              },
+              "firstLine": 5,
+              "lastLine": 8
+            }
+          ],
+          "unreadable": null
+        },
+        "marks": [
+          {
+            "detail": null,
+            "href": null,
+            "pip": null,
+            "text": "outline",
+            "tone": "neutral"
+          }
+        ],
+        "notes": [],
+        "path": "outline.md",
+        "title": "outline.md"
+      },
+      {
+        "body": {
+          "replacements": [],
+          "unreadable": null
+        },
+        "marks": [
+          {
+            "detail": null,
+            "href": null,
+            "pip": null,
+            "text": "report",
+            "tone": "neutral"
+          },
+          {
+            "detail": null,
+            "href": null,
+            "pip": null,
+            "text": "partial",
+            "tone": "amber"
+          }
+        ],
+        "notes": [
+          [
+            {
+              "plain": "may be out of date: the set has been reopened"
+            }
+          ]
+        ],
+        "path": "reports/how-do-agents-plan.md",
+        "title": "how-do-agents-plan.md"
+      },
+      {
+        "body": {
+          "replacements": [],
+          "unreadable": null
+        },
+        "marks": [
+          {
+            "detail": null,
+            "href": null,
+            "pip": null,
+            "text": "synthesis",
+            "tone": "neutral"
+          },
+          {
+            "detail": "covers 1 of 2 rounds",
+            "href": null,
+            "pip": null,
+            "text": "stale",
+            "tone": "amber"
+          }
+        ],
+        "notes": [],
+        "path": "synthesis.md",
+        "title": "synthesis.md"
+      }
+    ],
+    "sections": [
+      {
+        "count": null,
+        "empty": null,
+        "entries": [
+          {
+            "children": [],
+            "details": null,
+            "href": "manifest.md",
+            "label": [
+              {
+                "plain": "Manifest"
+              }
+            ],
+            "marks": [],
+            "notes": [],
+            "path": "manifest.md",
+            "reveal": "always",
+            "tag": null,
+            "tokens": []
+          },
+          {
+            "children": [],
+            "details": null,
+            "href": "brief.md",
+            "label": [
+              {
+                "plain": "Brief"
+              }
+            ],
+            "marks": [],
+            "notes": [],
+            "path": "brief.md",
+            "reveal": "always",
+            "tag": null,
+            "tokens": []
+          },
+          {
+            "children": [],
+            "details": null,
+            "href": "outline.md",
+            "label": [
+              {
+                "plain": "Outline"
+              }
+            ],
+            "marks": [],
+            "notes": [],
+            "path": "outline.md",
+            "reveal": "always",
+            "tag": null,
+            "tokens": []
+          },
+          {
+            "children": [],
+            "details": null,
+            "href": "synthesis.md",
+            "label": [
+              {
+                "plain": "Synthesis"
+              }
+            ],
+            "marks": [
+              {
+                "detail": "covers 1 of 2 rounds",
+                "href": null,
+                "pip": null,
+                "text": "stale",
+                "tone": "amber"
+              }
+            ],
+            "notes": [],
+            "path": "synthesis.md",
+            "reveal": "always",
+            "tag": null,
+            "tokens": []
+          }
+        ],
+        "groups": null,
+        "note": null,
+        "title": "Set"
+      },
+      {
+        "count": 1,
+        "empty": null,
+        "entries": null,
+        "groups": [
+          {
+            "empty": null,
+            "entries": [
+              {
+                "children": [
+                  {
+                    "children": [],
+                    "details": {
+                      "heading": "follow-ups",
+                      "items": [
+                        [
+                          {
+                            "plain": "How deep do plans go?"
+                          }
+                        ]
+                      ]
+                    },
+                    "href": "findings/01-how-do-agents-plan-web.levels/1.md",
+                    "label": [
+                      {
+                        "plain": "What is a plan?"
+                      }
+                    ],
+                    "marks": [],
+                    "notes": [],
+                    "path": null,
+                    "reveal": "always",
+                    "tag": "1",
+                    "tokens": [
+                      {
+                        "style": "muted",
+                        "text": "level 1"
+                      }
+                    ]
+                  }
+                ],
+                "details": null,
+                "href": "findings/01-how-do-agents-plan-web.md",
+                "label": null,
+                "marks": [],
+                "notes": [],
+                "path": null,
+                "reveal": "while-open",
+                "tag": null,
+                "tokens": [
+                  {
+                    "style": "emphasis",
+                    "text": "web"
+                  },
+                  {
+                    "style": "muted",
+                    "text": "depth 2"
+                  },
+                  {
+                    "style": "muted",
+                    "text": "round 1"
+                  }
+                ]
+              }
+            ],
+            "heading": "How do agents plan?",
+            "subheading": "rounds 1, 2",
+            "tag": "Q1"
+          }
+        ],
+        "note": null,
+        "title": "Findings"
+      },
+      {
+        "count": 1,
+        "empty": null,
+        "entries": [
+          {
+            "children": [],
+            "details": null,
+            "href": "reports/how-do-agents-plan.md",
+            "label": [
+              {
+                "plain": "How do agents plan?"
+              }
+            ],
+            "marks": [
+              {
+                "detail": null,
+                "href": null,
+                "pip": null,
+                "text": "partial",
+                "tone": "amber"
+              }
+            ],
+            "notes": [
+              [
+                {
+                  "plain": "may be out of date: the set has been reopened"
+                }
+              ]
+            ],
+            "path": null,
+            "reveal": "always",
+            "tag": null,
+            "tokens": []
+          }
+        ],
+        "groups": null,
+        "note": null,
+        "title": "Reports"
+      },
+      {
+        "count": 2,
+        "empty": null,
+        "entries": [
+          {
+            "children": [],
+            "details": null,
+            "href": "findings/01-how-do-agents-plan-web.levels/1-1.md",
+            "label": null,
+            "marks": [],
+            "notes": [
+              [
+                {
+                  "plain": "name not accepted for a level note: expected <finding>.levels/<lineage>.md"
+                }
+              ]
+            ],
+            "path": "findings/01-how-do-agents-plan-web.levels/1-1.md",
+            "reveal": "always",
+            "tag": null,
+            "tokens": []
+          },
+          {
+            "children": [],
+            "details": null,
+            "href": "findings/02-stray-web.md",
+            "label": null,
+            "marks": [],
+            "notes": [
+              [
+                {
+                  "plain": "kind “bogus” is not a member kind"
+                }
+              ]
+            ],
+            "path": "findings/02-stray-web.md",
+            "reveal": "always",
+            "tag": null,
+            "tokens": []
+          }
+        ],
+        "groups": null,
+        "note": null,
+        "title": "Unrecognised documents"
+      }
+    ]
+  },
   "types": {
     "types": [
       {
@@ -195,7 +1450,7 @@
         "virtual": false
       },
       {
-        "count": 1,
+        "count": 3,
         "dirPath": "<project>/meta/research/topics",
         "inKanban": false,
         "inLifecycle": true,
@@ -235,6 +1490,288 @@
         "label": "Templates",
         "set": null,
         "virtual": true
+      }
+    ]
+  },
+  "untrustedTopicPage": {
+    "banner": {
+      "body": [
+        {
+          "plain": "manifest.md has frontmatter that could not be parsed, so this set has no status. Every member is still listed."
+        }
+      ],
+      "link": {
+        "href": "manifest.md",
+        "text": "Open manifest.md"
+      },
+      "title": "Set manifest unreadable",
+      "tone": "error"
+    },
+    "defaultMember": "brief.md",
+    "header": {
+      "marks": [
+        {
+          "detail": null,
+          "href": null,
+          "pip": null,
+          "text": "set error in manifest.md",
+          "tone": "red"
+        }
+      ],
+      "meta": null,
+      "title": "untrusted"
+    },
+    "members": [
+      {
+        "body": {
+          "replacements": [],
+          "unreadable": null
+        },
+        "marks": [
+          {
+            "detail": null,
+            "href": null,
+            "pip": null,
+            "text": "brief",
+            "tone": "neutral"
+          }
+        ],
+        "notes": [],
+        "path": "brief.md",
+        "title": "brief.md"
+      },
+      {
+        "body": {
+          "replacements": [],
+          "unreadable": null
+        },
+        "marks": [
+          {
+            "detail": null,
+            "href": null,
+            "pip": null,
+            "text": "finding",
+            "tone": "neutral"
+          }
+        ],
+        "notes": [],
+        "path": "findings/01-a-web.md",
+        "title": "01-a-web.md"
+      },
+      {
+        "body": {
+          "replacements": [],
+          "unreadable": null
+        },
+        "marks": [
+          {
+            "detail": null,
+            "href": null,
+            "pip": null,
+            "text": "manifest",
+            "tone": "neutral"
+          }
+        ],
+        "notes": [],
+        "path": "manifest.md",
+        "title": "manifest.md"
+      },
+      {
+        "body": {
+          "replacements": [],
+          "unreadable": {
+            "body": [
+              {
+                "code": "outline.md"
+              },
+              {
+                "plain": " could not be read, so no finding can be matched to a question"
+              }
+            ],
+            "link": null,
+            "title": null,
+            "tone": "neutral"
+          }
+        },
+        "marks": [
+          {
+            "detail": null,
+            "href": null,
+            "pip": null,
+            "text": "outline",
+            "tone": "neutral"
+          }
+        ],
+        "notes": [],
+        "path": "outline.md",
+        "title": "outline.md"
+      }
+    ],
+    "sections": [
+      {
+        "count": null,
+        "empty": null,
+        "entries": [
+          {
+            "children": [],
+            "details": null,
+            "href": "manifest.md",
+            "label": [
+              {
+                "plain": "Manifest"
+              }
+            ],
+            "marks": [],
+            "notes": [],
+            "path": "manifest.md",
+            "reveal": "always",
+            "tag": null,
+            "tokens": []
+          },
+          {
+            "children": [],
+            "details": null,
+            "href": "brief.md",
+            "label": [
+              {
+                "plain": "Brief"
+              }
+            ],
+            "marks": [],
+            "notes": [],
+            "path": "brief.md",
+            "reveal": "always",
+            "tag": null,
+            "tokens": []
+          },
+          {
+            "children": [],
+            "details": null,
+            "href": "outline.md",
+            "label": [
+              {
+                "plain": "Outline"
+              }
+            ],
+            "marks": [],
+            "notes": [],
+            "path": "outline.md",
+            "reveal": "always",
+            "tag": null,
+            "tokens": []
+          },
+          {
+            "children": [],
+            "details": null,
+            "href": null,
+            "label": null,
+            "marks": [],
+            "notes": [
+              [
+                {
+                  "code": "outline.md"
+                },
+                {
+                  "plain": " could not be read, so no finding can be matched to a question"
+                }
+              ]
+            ],
+            "path": null,
+            "reveal": "always",
+            "tag": null,
+            "tokens": []
+          },
+          {
+            "children": [],
+            "details": null,
+            "href": null,
+            "label": [
+              {
+                "plain": "No synthesis yet"
+              }
+            ],
+            "marks": [],
+            "notes": [
+              [
+                {
+                  "plain": "synthesis.md is written once the findings are in."
+                }
+              ]
+            ],
+            "path": null,
+            "reveal": "always",
+            "tag": null,
+            "tokens": []
+          }
+        ],
+        "groups": null,
+        "note": null,
+        "title": "Set"
+      },
+      {
+        "count": 1,
+        "empty": null,
+        "entries": null,
+        "groups": [],
+        "note": null,
+        "title": "Findings"
+      },
+      {
+        "count": 1,
+        "empty": null,
+        "entries": [
+          {
+            "children": [],
+            "details": null,
+            "href": "findings/01-a-web.md",
+            "label": [
+              {
+                "plain": "A?"
+              }
+            ],
+            "marks": [],
+            "notes": [],
+            "path": null,
+            "reveal": "while-open",
+            "tag": null,
+            "tokens": [
+              {
+                "style": "emphasis",
+                "text": "web"
+              },
+              {
+                "style": "muted",
+                "text": "depth 1"
+              },
+              {
+                "style": "muted",
+                "text": "round 1"
+              }
+            ]
+          }
+        ],
+        "groups": null,
+        "note": [
+          {
+            "plain": "question not in the outline"
+          }
+        ],
+        "title": "Unmatched findings"
+      },
+      {
+        "count": null,
+        "empty": {
+          "body": [
+            {
+              "plain": "Reports answer questions from the corpus once there is one."
+            }
+          ],
+          "title": "No reports yet"
+        },
+        "entries": [],
+        "groups": null,
+        "note": null,
+        "title": "Reports"
       }
     ]
   }
