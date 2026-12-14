@@ -366,6 +366,57 @@ class TestBringUp:
 
         assert result.left_running == (stale, launch)
 
+    @pytest.mark.parametrize(
+        ("failure", "watcher"),
+        [
+            ({"launcher": {"write_info": False}}, 9001),
+            ({"world": {"activate_on_start": False}}, 9002),
+        ],
+        ids=["server-not-ready", "frontend-never-active"],
+    )
+    def test_a_failed_launch_reaps_the_group_of_a_watcher_not_yet_recorded(
+        self, tmp_path, failure, watcher
+    ):
+        deps, _, procs = _launchable_stack(
+            tmp_path,
+            world={"quit_kills": [9000], **failure.get("world", {})},
+            launcher=failure.get("launcher"),
+        )
+        procs.add(
+            9003, 6000.0, parent=1, pgid=watcher, env=_stack_env(deps.dev_dir)
+        )
+
+        assert bring_up(deps).kind == "failed"
+
+        assert not procs.is_alive(9003)
+
+    def test_a_frontend_that_stops_after_going_active_has_its_group_reaped(
+        self, tmp_path
+    ):
+        def the_watcher_dies_after_going_active(world, poll):
+            if poll >= 2:
+                world.statuses["frontend"] = "stopped"
+                world.pid_map["frontend"] = []
+                world.procs.kill(9002)
+
+        deps, _, procs = _launchable_stack(
+            tmp_path,
+            world={
+                "quit_kills": [9000],
+                "status_hook": _after_start(
+                    the_watcher_dies_after_going_active
+                ),
+            },
+        )
+        procs.add(
+            9004, 6000.0, parent=1, pgid=9002, env=_stack_env(deps.dev_dir)
+        )
+
+        result = bring_up(deps)
+
+        assert "became active then stopped" in result.message
+        assert not procs.is_alive(9004)
+
     def test_a_launch_starts_a_fresh_diagnostic_log(self, tmp_path):
         deps = _launchable_deps(tmp_path)
         deps.diagnostic_log.write_text("from an earlier run\n")

@@ -523,6 +523,7 @@ def start_frontend(launched: LaunchedArbiter, deps: DevDeps) -> None:
         deadline = deps.clock.now() + deps.frontend_active_timeout
         if not _await_frontend_active(sup, deps, deadline):
             _abort_frontend(launched, deps, "did not become active", sup=sup)
+        _record_watcher_pid(launched, deps, "frontend")
         # The settle window sits outside the activation deadline on purpose:
         # clamping it would silently skip the check for a watcher that became
         # active just before the deadline — exactly the slow case it is for.
@@ -533,7 +534,6 @@ def start_frontend(launched: LaunchedArbiter, deps: DevDeps) -> None:
             )
     finally:
         _maybe_close(sup)
-    _record_watcher_pid(launched, deps, "frontend")
 
 
 def _request_frontend_start(sup: Supervisor, deps: DevDeps) -> None:
@@ -654,6 +654,7 @@ def _tear_down_failed_launch(
     artifact: str,
     diagnostic: str | None = None,
 ) -> _UpAbortError:
+    _record_watchers_not_yet_recorded(launched, deps)
     stop = teardown(launched.state, deps, lock_held=True)
     if diagnostic is not None:
         log_diagnostic(deps, diagnostic)
@@ -665,6 +666,14 @@ def _tear_down_failed_launch(
             left_running=stop.left_running,
         )
     )
+
+
+def _record_watchers_not_yet_recorded(
+    launched: LaunchedArbiter, deps: DevDeps
+) -> None:
+    for name in WATCHERS:
+        if _recorded_watcher(launched.state, name) is None:
+            _record_watcher_pid(launched, deps, name)
 
 
 def _record_watcher_pid(
@@ -697,6 +706,21 @@ def _running_watcher(
         return None
     start = deps.killer.create_time(pids[0])
     return None if start is None else WatcherIdentity(pids[0], start)
+
+
+def _recorded_watcher(
+    state: DevState, name: WatcherName
+) -> WatcherIdentity | None:
+    match name:
+        case "server":
+            pid, start_time = state.server_pid, state.server_start_time
+        case "frontend":
+            pid, start_time = state.frontend_pid, state.frontend_start_time
+        case _:
+            assert_never(name)
+    if pid is None or start_time is None:
+        return None
+    return WatcherIdentity(pid, start_time)
 
 
 def _note_watcher(
@@ -761,15 +785,11 @@ def snapshot_targets(state: DevState, deps: DevDeps) -> TargetSet:
         else:
             arbiter_alive = True
             descendants = deps.killer.children(pid)
-    watcher_identities: list[WatcherIdentity] = []
-    if state.server_pid is not None and state.server_start_time is not None:
-        watcher_identities.append(
-            WatcherIdentity(state.server_pid, state.server_start_time)
-        )
-    if state.frontend_pid is not None and state.frontend_start_time is not None:
-        watcher_identities.append(
-            WatcherIdentity(state.frontend_pid, state.frontend_start_time)
-        )
+    watcher_identities = [
+        identity
+        for name in WATCHERS
+        if (identity := _recorded_watcher(state, name)) is not None
+    ]
     return TargetSet(refused, arbiter_alive, descendants, watcher_identities)
 
 
