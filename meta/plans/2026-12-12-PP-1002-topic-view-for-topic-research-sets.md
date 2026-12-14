@@ -4517,3 +4517,31 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/test_ask_and_report_eval.py::test_the_documents_refusal_names_each_document_it_did_not_read`
   - `tests/unit/tasks/test_ask_and_report_eval.py::test_the_documents_refusal_rejects_a_headline_that_does_not_agree`
   - `tests/unit/tasks/test_ask_and_report_corpus.py::test_the_shipped_scenarios_plan_every_acceptance_session`
+
+### D56: The skill relays both coded stops and the unread-brief warning through rows of their own
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - leaving both codes to the generic `E_*` row and the warning to the
+    catch-all
+  - adding the stops to **Halting failures**, which is only for halts that
+    withhold profiles
+- **Why**: each needs its own next step: the outline's fix, both remedies
+  for a misnamed extension, and, for the brief, re-running `conduct` once
+  it is fixed so its profiles' pairs are researched. The warning's row is
+  keyed on two phrases every unread-brief warning holds, so it matches a
+  `Brief.md` warning, which names the member's own path. The `conduct`
+  precondition leaves recognition to the CLI, so the skill never judges a
+  `kind` itself.
+- **Cost**: the warning row depends on the CLI's wording of the warning.
+- **Enforced at**:
+  - `skills/research/research-topic/SKILL.md` — `` | `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` | the line verbatim; ``
+  - `skills/research/research-topic/SKILL.md` — `` | `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` | the line verbatim; ``
+  - `skills/research/research-topic/SKILL.md` — `` | a warning holding both `was not read:` and `so only web is researched` | ``
+- **Pinned by**:
+  - `tests/unit/tasks/test_research_structure.py::test_an_outline_not_read_has_its_own_row`
+  - `tests/unit/tasks/test_research_structure.py::test_a_misnamed_extension_has_its_own_row`
+  - `tests/unit/tasks/test_research_structure.py::test_a_document_not_read_has_its_own_row`
+  - `tests/unit/tasks/test_research_structure.py::test_the_unread_brief_row_matches_a_case_variant_brief`
+  - `tests/unit/tasks/test_research_structure.py::test_the_conduct_precondition_leaves_recognition_to_conduct`

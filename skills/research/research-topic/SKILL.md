@@ -140,8 +140,11 @@ edges from `synthesised` or `complete` back to `researching`:
   regresses `status` to `researching` — the reopen — as part of its final
   manifest edit, never a separate first step.
 - `conduct` requires `outlined`, `researching`, `synthesised`, or `complete`,
-  and an `outline.md` with at least one focus area. On a `synthesised` or
-  `complete` set it likewise lands `researching` on its final manifest edit.
+  and an `outline.md` with at least one focus area. Whether that outline is
+  recognised is `conduct`'s to judge: its plan exits with
+  `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` when it is not, and that line is
+  relayed verbatim. On a `synthesised` or `complete` set it likewise lands
+  `researching` on its final manifest edit.
 - `synthesise` requires `researching` or `synthesised`, and at least one
   finding under `findings/`.
 - `finalise` requires `synthesised` **and** a manifest consistent with disk —
@@ -708,6 +711,8 @@ allocate a finding or note path yourself.
    | "web search quota exhausted" | the session's `WebSearch` quota ran out; follow its Recovery in **Halting failures** |
    | `rate_limited` with `cause: lock_contention` | an arXiv or DOI fetch waited past its 900 s cap behind this and any concurrent `conduct` run's requests, or its service's queue was unusable; re-run `conduct`, which researches only the missing nodes; if it recurs, check the service's log, `<paths.tmp>/research/services/arxiv/contention.log`, `<paths.tmp>/research/services/crossref-public/contention.log` or `<paths.tmp>/research/services/crossref-polite/contention.log`, whose lines name `ticket_past_cap` or `queue_unusable`, and follow that kind's next step in the Pacing docs |
    | `waiting` never re-presented | the researcher ended before its arXiv or DOI ticket was served; re-run `conduct`; a custom researcher must follow the profile's Waiting rule |
+   | `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` | the line verbatim; fix `outline.md` as it says, then re-run `conduct`. Nothing was researched and the manifest was not edited |
+   | `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` | the line verbatim; rename each entry it names to its lower-case `.md` name, or, where it says that name is taken, remove it or merge it into the taken one, then re-run `conduct`. Nothing was researched |
    | a failed call (`E_*` line) | the line verbatim; for a credential code, point to `/accelerator:configure` |
    | `E_RESEARCH_GUARD_COMMAND` from a composer | the configured `agents.composer` tried to run a command; composers may only Read and Write |
    | "fetch denied by permissions" | either no allow rule reached the researcher, so add `Bash(accelerator research fetch *)` to the project's allow rules, or a `deny` or `ask` rule covers `accelerator research fetch`, so adjust it |
@@ -730,8 +735,9 @@ allocate a finding or note path yourself.
    | a refused note, or "wrote no note" | re-run `conduct`, which researches the node afresh |
    | "refused by the concurrent subagent limit — other subagents held the slots, or the harness cap is below the resolved concurrency" | re-run `conduct` once other subagents have finished; the new run offers the spawn again. If it recurs with no other subagents running, check in turn: (1) `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS` is set where both Claude Code and its Bash tool see it; (2) any `ACCELERATOR_SUBAGENT_CAP` is no higher than Claude Code's cap; (3) failing both, lower the concurrency below the `concurrency` the summary reports, with a smaller `--concurrency` or `research.topic.concurrency` |
    | a run that did not end | re-run `conduct <slug>`, which offers what the earlier run left unfinished; when the earlier session showed an agent usage limit, first wait: re-run after the reset time in the message, or after raising the limit when it gives none |
-   | a skipped pair | add the profile to the brief's `source_profiles`, or fix its name in the outline |
+   | a skipped pair | add the profile to the brief's `source_profiles`, or fix its name in the outline; or, when `brief.md` was not read, fix the brief first |
    | a warning beginning `warning: crossref.mailto` | the warning verbatim; correct or unset `crossref.mailto` in `/accelerator:configure`'s `crossref` section |
+   | a warning holding both `was not read:` and `so only web is researched` | the warning verbatim; fix the brief as it says, then re-run `conduct` to research the pairs of the profiles it lists |
    | a warning | the warning verbatim |
 
 #### Halting failures
@@ -753,7 +759,8 @@ halt again.
 Read the citing-once rule with the Read tool at
 `${CLAUDE_PLUGIN_ROOT}/skills/research/outputters/citing-once/SKILL.md`, then
 the top-level findings directly in `findings/`, never `.levels/`, and write
-`synthesis.md` inline (spawning nothing). Cite only sources that appear in
+`synthesis.md` inline (spawning nothing). Cite only findings named with a
+lower-case `.md` extension, the ones the research CLI counts. Cite only sources that appear in
 the findings, each once, by applying the citing-once rule to every citation
 across the findings, including two citations of one source in one finding.
 Never add a source. Every tier in a merged tier text comes from a finding, and
