@@ -3515,10 +3515,12 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**:
   - `meta/work/PP-1002-derived-set-response-for-topic-research.md` — ``name in any letter case, so an `Outline.md` is present as the outline,``
   - `meta/decisions/ADR-0082-research-documents-are-recognised-only-at-their-exact-names.md` — ``top-level entry is named as it in any letter case, so `outline.MD` and``
-- **Pinned by**: not yet; Phase 6's
-  `a_round_document_is_present_at_its_name_in_any_letter_case` and Phase
-  8's `an_outline_whose_stem_differs_in_case_stops_conduct_naming_the_rename`
-  will pin it.
+  - `cli/research/src/topic/layout/kind.rs` — `entry_name.eq_ignore_ascii_case(self.file_name())`
+- **Pinned by**:
+  - `cli/research/src/topic/layout/kind.rs::tests::a_round_document_is_present_at_its_name_in_any_letter_case`
+  - not yet; Phase 8's
+    `an_outline_whose_stem_differs_in_case_stops_conduct_naming_the_rename`
+    will pin it.
 
 ### D10: The topic view carries every fact the topic page shows
 
