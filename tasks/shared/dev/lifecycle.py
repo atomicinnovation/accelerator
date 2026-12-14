@@ -108,6 +108,12 @@ class WatcherIdentity(NamedTuple):
     start_time: float
 
 
+class UnidentifiedWatcher(enum.Enum):
+    ARBITER_UNREACHABLE = "the arbiter could not be reached"
+    NONE_LISTED = "the arbiter listed no process for it"
+    EXITED = "it exited before it could be identified"
+
+
 class MemberOwnership(enum.Enum):
     OURS = enum.auto()
     STRANGER = enum.auto()
@@ -693,27 +699,29 @@ def _record_watcher_pid(
     is live but unrecorded — teardown can then reach reparented orphans by
     identity even if the arbiter dies.
     """
-    identity = _running_watcher(launched.endpoint, deps, name)
-    if identity is None:
+    identity = _identify_running_watcher(launched.endpoint, deps, name)
+    if isinstance(identity, UnidentifiedWatcher):
         return
     _note_watcher(launched.state, name, identity)
     write_dev_state(deps.state_path, launched.state)
 
 
-def _running_watcher(
+def _identify_running_watcher(
     endpoint: str, deps: DevDeps, name: WatcherName
-) -> WatcherIdentity | None:
+) -> WatcherIdentity | UnidentifiedWatcher:
     sup = deps.client_factory(endpoint, timeout=deps.probe_timeout)
     try:
         pids: list[int] = sup.pids(name)
     except SupervisorUnreachableError:
-        pids = []
+        return UnidentifiedWatcher.ARBITER_UNREACHABLE
     finally:
         _maybe_close(sup)
     if not pids:
-        return None
+        return UnidentifiedWatcher.NONE_LISTED
     start = deps.killer.create_time(pids[0])
-    return None if start is None else WatcherIdentity(pids[0], start)
+    if start is None:
+        return UnidentifiedWatcher.EXITED
+    return WatcherIdentity(pids[0], start)
 
 
 def _recorded_watcher(
@@ -1088,17 +1096,18 @@ def _stop_without_state(deps: DevDeps) -> StopResult:
 
 def _identify_running_watchers(state: DevState, deps: DevDeps) -> None:
     for name in WATCHERS:
-        identity = _running_watcher(state.endpoint, deps, name)
-        if identity is None:
-            log_diagnostic(
-                deps,
-                f"dev-state lost and the running {name} watcher could not be "
-                f"identified (the arbiter was unreachable or listed none, or "
-                f"the watcher exited first), so its process group cannot be "
-                f"reaped",
-            )
-        else:
-            _note_watcher(state, name, identity)
+        match _identify_running_watcher(state.endpoint, deps, name):
+            case WatcherIdentity() as identity:
+                _note_watcher(state, name, identity)
+            case UnidentifiedWatcher.NONE_LISTED:
+                pass
+            case UnidentifiedWatcher() as unidentified:
+                log_diagnostic(
+                    deps,
+                    f"dev-state lost and the {name} watcher could not be "
+                    f"identified: {unidentified.value}, so its process group "
+                    f"cannot be reaped",
+                )
 
 
 def do_status(deps: DevDeps) -> StatusResult:

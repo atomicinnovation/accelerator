@@ -37,6 +37,7 @@ class FakeWorld:
         reachable=True,
         quit_kills=(),
         quit_orphans_children=False,
+        lists_pids=True,
         activate_on_start=True,
         status_hook=None,
         refuse_starts=0,
@@ -47,6 +48,7 @@ class FakeWorld:
         self.reachable = reachable
         self.quit_kills = list(quit_kills)
         self.quit_orphans_children = quit_orphans_children
+        self.lists_pids = lists_pids
         self.quit_called = 0
         self.started: list[str] = []
         # How many `start` calls to reject before accepting one, and what got
@@ -85,7 +87,7 @@ class FakeSupervisor:
         return dict(self.world.statuses)
 
     def pids(self, name):
-        if not self.world.reachable:
+        if not (self.world.reachable and self.world.lists_pids):
             raise SupervisorUnreachableError("unreachable")
         return list(self.world.pid_map.get(name, []))
 
@@ -1288,7 +1290,35 @@ class TestTeardown:
 
         assert procs.group_signals == [(9001, signal.SIGTERM)]
         assert not procs.is_alive(9003)
-        assert "frontend" in deps.diagnostic_log.read_text()
+        assert "could not be identified" not in deps.diagnostic_log.read_text()
+
+    @pytest.mark.parametrize(
+        ("world", "reason"),
+        [
+            ({"lists_pids": False}, "the arbiter could not be reached"),
+            (
+                {"pids": {"server": [9001], "frontend": [9002]}},
+                "it exited before it could be identified",
+            ),
+        ],
+        ids=["arbiter-unreachable", "watcher-exited"],
+    )
+    def test_lost_state_says_why_a_running_watcher_was_not_identified(
+        self, tmp_path, world, reason
+    ):
+        procs = FakeProcs()
+        procs.add(9001, 6000.0, pgid=9001)
+        fake_world = FakeWorld(
+            procs,
+            statuses={"server": "active", "frontend": "active"},
+            **{"pids": {"server": [9001]}, **world},
+        )
+        deps = _orch_deps(tmp_path, procs=procs, world=fake_world)
+
+        do_stop(deps)
+
+        log = deps.diagnostic_log.read_text()
+        assert f"frontend watcher could not be identified: {reason}" in log
 
 
 class TestOrphanedGroup:
