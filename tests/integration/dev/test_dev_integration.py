@@ -372,6 +372,13 @@ def test_clean_teardown_leaves_no_orphans(workspace):
     assert read_state(workspace) is None
 
 
+def test_circus_starts_each_watcher_leading_its_own_process_group(workspace):
+    assert_ok(run_driver(workspace, "up"))
+    state = read_state(workspace)
+    for watcher in (state["server_pid"], state["frontend_pid"]):
+        assert os.getpgid(watcher) == watcher
+
+
 def test_orphan_reach_when_arbiter_already_dead(workspace):
     assert_ok(run_driver(workspace, "up"))
     state = read_state(workspace)
