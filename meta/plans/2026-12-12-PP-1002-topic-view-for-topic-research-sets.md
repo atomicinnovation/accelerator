@@ -3593,8 +3593,12 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `set's title, and the remedy for an unread document.`
 - **Pinned by**:
   - `cli/research/src/topic/round_documents.rs::tests::each_reason_gives_its_document_remedy`
-  - not yet; Phase 9's coverage, level and title tests, and the
-    frontmatter-key check of `presents_without_rules.rs` will pin it.
+  - `cli/research/src/topic/coverage.rs::tests::any_other_value_is_unrecognised_keeping_its_text`
+  - `cli/research/src/topic/level.rs::tests::an_unstamped_level_is_its_lineage_s_level`
+  - `cli/research/src/topic/title.rs::tests::a_trusted_manifest_without_a_title_is_titled_by_the_set_id`
+  - `cli/research/tests/topic_reading.rs::every_member_is_listed_in_path_order_with_its_kind_title_date_and_status`
+  - not yet; the frontmatter-key check of `presents_without_rules.rs`
+    will pin it.
 
 ### D11: The stored-value translator and the member builder live once in `research`
 
@@ -3641,8 +3645,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   with neither decision changed. D1 to D11 keep the names they were
   written with.
 - **Enforced at**: `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `` `status: researching` with `primary: synthesis.md`. The **topic reading** ``
-- **Pinned by**: not yet; Phase 9's `research::topic::reading` module and
-  its tests will pin it.
+- **Pinned by**: `cli/research/tests/topic_reading.rs::a_reopened_set_mid_round_reads_as_criterion_one`
 
 ### D13: A set type presents at most one view, for now
 
@@ -4753,3 +4756,52 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/research/src/topic/reading/summary.rs::tests::the_summary_counts_a_pair_asked_in_two_rounds_once`
   - `cli/research/src/topic/reading/summary.rs::tests::the_summary_counts_distinct_round_numbers_and_every_item`
+
+### D66: The reading lists every member, the root included, with its own title, date and status
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - the page reading each member's title, date and status from the
+    snapshot itself
+  - listing only the recognised members
+- **Why**: D10 has the reading carry every fact the page shows, so each
+  open member's header is worded from the reading, never from the
+  snapshot. Every member is listed, recognised or not, since the page
+  opens on any of them, and a member's kind is the one recognition gives
+  it, never one inferred from where its path sits.
+- **Cost**: the root carries no kind in the reading, since the manifest is
+  no member kind; the page words its kind mark itself.
+- **Enforced at**: `cli/research/src/topic/reading.rs` — `kind: kinds.get(member.path.as_str()).copied(),`
+- **Pinned by**: `cli/research/tests/topic_reading.rs::every_member_is_listed_in_path_order_with_its_kind_title_date_and_status`
+
+### D67: An outline item names the other rounds its focus area is asked in, all of them for a leading item
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - the page working the other rounds out from the focus areas
+  - leaving a leading item with no other rounds
+- **Why**: the export notes under an item the other rounds its question is
+  asked in. An item before any heading belongs to no round, so every round
+  its focus area is asked in is another.
+- **Cost**: none known.
+- **Enforced at**: `cli/research/src/topic/reading.rs` — `.filter(|asked| Some(*asked) != item.round())`
+- **Pinned by**: `cli/research/tests/topic_reading.rs::an_item_lists_the_other_rounds_its_question_is_asked_in`
+
+### D68: Staleness is read under a trusted manifest only, and a level note's follow-ups only from a list of text
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - fresh staleness, with no causes, under an untrusted manifest
+  - showing a follow-up value that is not a list of text as one follow-up
+- **Why**: PP-1002's criterion 12 has an untrusted manifest leave the
+  synthesis and every report with no staleness, distinct from fresh (D25).
+  A level note's `follow_ups` is a list the composer writes; any other
+  value names none the page could show as a question.
+- **Cost**: a hand-written single follow-up shows as "no follow-ups".
+- **Enforced at**: `cli/research/src/topic/reading.rs` — `.and_then(|fields| fields.follow_ups.clone())`
+- **Pinned by**:
+  - `cli/research/tests/topic_reading.rs::an_untrusted_manifest_drops_status_and_marks_and_keeps_everything_else`
+  - `cli/research/tests/topic_reading.rs::a_level_note_carries_its_lineage_level_question_and_follow_ups`
