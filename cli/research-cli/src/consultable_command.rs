@@ -107,6 +107,21 @@ fn rendered(verdict: &Consultation, set_root: &Path) -> Value {
                 .map(counts_wording::mismatch)
                 .collect::<Vec<_>>(),
         }),
+        Consultation::Refused(Refusal::DocumentsNotRead { unread }) => json!({
+            "consultable": false,
+            "gate": "documents",
+            "unread": unread
+                .iter()
+                .map(|unread| json!({
+                    "path": absolute(&unread.path),
+                    "document": unread.document.name(),
+                    "code": unread.reason.name(),
+                    "message":
+                        plan_wording::unread_message(unread, &unread.path),
+                    "recovery": plan_wording::unread_fix(unread),
+                }))
+                .collect::<Vec<_>>(),
+        }),
         Consultation::Refused(Refusal::Conducted {
             unanswered,
             held_back,

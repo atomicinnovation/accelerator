@@ -2341,6 +2341,8 @@ pub research::topic::consultation::Refusal::Conducted
 pub research::topic::consultation::Refusal::Conducted::held_back: alloc::vec::Vec<research::topic::consultation::HeldBackItem>
 pub research::topic::consultation::Refusal::Conducted::unanswered: alloc::vec::Vec<research::topic::outline::Pair>
 pub research::topic::consultation::Refusal::Conducted::warnings: alloc::vec::Vec<research::topic::plan::Warning>
+pub research::topic::consultation::Refusal::DocumentsNotRead
+pub research::topic::consultation::Refusal::DocumentsNotRead::unread: alloc::vec::Vec<research::topic::round_documents::UnreadDocument>
 pub research::topic::consultation::Refusal::Freshness
 pub research::topic::consultation::Refusal::Freshness::mismatches: alloc::vec::Vec<research::topic::counts::Mismatch>
 pub research::topic::consultation::Refusal::Status
