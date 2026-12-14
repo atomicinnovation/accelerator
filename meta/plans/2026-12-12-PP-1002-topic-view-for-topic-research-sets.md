@@ -3928,3 +3928,42 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/research/src/topic/layout/entry.rs::tests::a_level_note_entry_joins_a_hand_named_finding`
   - `cli/research/src/topic/layout/entry.rs::tests::a_level_note_entry_needs_a_finding_entry_name_and_a_lineage`
+
+### D29: A misnamed extension is judged against its own directory listing
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - probing the lower-case path on disk, which on a case-insensitive
+    filesystem finds the entry itself
+  - renaming over a lower-case twin, which would lose one of the two files
+- **Why**: rule 10 stops `conduct` on an entry that would be a finding,
+  level note or report but for its extension's case, rather than read
+  around it or write over it. Whether its lower-case name is taken is
+  answered from the names in the same listing, so the answer is the same on
+  every filesystem, and a taken name is to be removed or merged, never
+  renamed over. The remedy names the entry's lower-case name, which is what
+  `conduct`'s message words.
+- **Cost**: the caller must pass the whole listing beside each name.
+- **Enforced at**: `cli/research/src/topic/layout/entry.rs` — `ExtensionRemedy::RemoveOrMergeInto(target)`
+- **Pinned by**:
+  - `cli/research/src/topic/layout/entry.rs::tests::an_entry_right_but_for_its_extension_case_is_a_misnamed_extension`
+  - `cli/research/src/topic/layout/entry.rs::tests::a_name_that_would_not_be_an_entry_in_any_case_is_no_misnamed_extension`
+  - `cli/research/src/topic/layout/entry.rs::tests::a_misnamed_extension_whose_lower_case_name_is_taken_is_removed_or_merged`
+
+### D30: A misnamed extension's target is taken by a sibling equal to it in any case
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: reusing `TakenNames::hold`, which lower-cases only the
+  listed names and so assumes the name it is asked about is already lower
+  case, as a report slug always is
+- **Why**: a finding entry may be hand-named with capitals, such as
+  `07-Hand Named.MD`, whose target `07-Hand Named.md` would be held by a
+  `07-hand named.md` on a case-insensitive filesystem. Lower-casing both
+  sides says so, where `hold` would call the name free and suggest a rename
+  that collides.
+- **Cost**: on a case-sensitive filesystem such a pair is reported as
+  taken although a rename would succeed.
+- **Enforced at**: `cli/research/src/topic/layout/entry.rs` — `sibling != name && sibling.to_lowercase() == target.to_lowercase()`
+- **Pinned by**: `cli/research/src/topic/layout/entry.rs::tests::a_hand_named_entry_s_lower_case_name_is_taken_in_any_case`

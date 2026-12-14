@@ -2661,6 +2661,17 @@ pub use research::topic::layout::OUTLINE
 pub use research::topic::layout::REPORTS
 pub use research::topic::layout::SYNTHESIS
 pub mod research::topic::layout::entry
+pub enum research::topic::layout::entry::ExtensionRemedy
+pub research::topic::layout::entry::ExtensionRemedy::RemoveOrMergeInto(alloc::string::String)
+pub research::topic::layout::entry::ExtensionRemedy::RenameTo(alloc::string::String)
+impl core::clone::Clone for research::topic::layout::entry::ExtensionRemedy
+pub fn research::topic::layout::entry::ExtensionRemedy::clone(&self) -> research::topic::layout::entry::ExtensionRemedy
+impl core::cmp::Eq for research::topic::layout::entry::ExtensionRemedy
+impl core::cmp::PartialEq for research::topic::layout::entry::ExtensionRemedy
+pub fn research::topic::layout::entry::ExtensionRemedy::eq(&self, other: &research::topic::layout::entry::ExtensionRemedy) -> bool
+impl core::fmt::Debug for research::topic::layout::entry::ExtensionRemedy
+pub fn research::topic::layout::entry::ExtensionRemedy::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::layout::entry::ExtensionRemedy
 pub struct research::topic::layout::entry::LevelNoteEntry
 pub research::topic::layout::entry::LevelNoteEntry::finding_basename: alloc::string::String
 pub research::topic::layout::entry::LevelNoteEntry::lineage: research::topic::layout::lineage::Lineage
@@ -2675,6 +2686,19 @@ pub fn research::topic::layout::entry::LevelNoteEntry::eq(&self, other: &researc
 impl core::fmt::Debug for research::topic::layout::entry::LevelNoteEntry
 pub fn research::topic::layout::entry::LevelNoteEntry::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::layout::entry::LevelNoteEntry
+pub struct research::topic::layout::entry::MisnamedExtension
+impl research::topic::layout::entry::MisnamedExtension
+pub fn research::topic::layout::entry::MisnamedExtension::of(directory: &str, name: &str, siblings: &[alloc::string::String]) -> core::option::Option<Self>
+pub fn research::topic::layout::entry::MisnamedExtension::path(&self) -> &str
+pub const fn research::topic::layout::entry::MisnamedExtension::remedy(&self) -> &research::topic::layout::entry::ExtensionRemedy
+impl core::clone::Clone for research::topic::layout::entry::MisnamedExtension
+pub fn research::topic::layout::entry::MisnamedExtension::clone(&self) -> research::topic::layout::entry::MisnamedExtension
+impl core::cmp::Eq for research::topic::layout::entry::MisnamedExtension
+impl core::cmp::PartialEq for research::topic::layout::entry::MisnamedExtension
+pub fn research::topic::layout::entry::MisnamedExtension::eq(&self, other: &research::topic::layout::entry::MisnamedExtension) -> bool
+impl core::fmt::Debug for research::topic::layout::entry::MisnamedExtension
+pub fn research::topic::layout::entry::MisnamedExtension::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::layout::entry::MisnamedExtension
 pub fn research::topic::layout::entry::finding_stem(name: &str) -> core::option::Option<research::topic::layout::stem::Stem>
 pub fn research::topic::layout::entry::is_finding_entry(name: &str) -> bool
 pub fn research::topic::layout::entry::is_markdown_name(name: &str) -> bool
