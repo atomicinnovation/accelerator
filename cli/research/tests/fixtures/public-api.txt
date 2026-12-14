@@ -2667,6 +2667,48 @@ pub fn research::topic::layout::entry::is_report_entry(name: &str) -> bool
 pub mod research::topic::layout::finding_path
 pub fn research::topic::layout::finding_path::is_finding_path(relative: &str) -> bool
 pub fn research::topic::layout::finding_path::is_level_note_path(relative: &str) -> bool
+pub mod research::topic::layout::kind
+pub enum research::topic::layout::kind::RoundDocument
+pub research::topic::layout::kind::RoundDocument::Brief
+pub research::topic::layout::kind::RoundDocument::Outline
+impl research::topic::layout::kind::RoundDocument
+pub const research::topic::layout::kind::RoundDocument::ALL: [Self; 2]
+pub const fn research::topic::layout::kind::RoundDocument::is_present_as(self, entry_name: &str) -> bool
+pub const fn research::topic::layout::kind::RoundDocument::kind(self) -> research::topic::layout::kind::TopicMemberKind
+pub const fn research::topic::layout::kind::RoundDocument::name(self) -> &'static str
+impl core::clone::Clone for research::topic::layout::kind::RoundDocument
+pub fn research::topic::layout::kind::RoundDocument::clone(&self) -> research::topic::layout::kind::RoundDocument
+impl core::cmp::Eq for research::topic::layout::kind::RoundDocument
+impl core::cmp::PartialEq for research::topic::layout::kind::RoundDocument
+pub fn research::topic::layout::kind::RoundDocument::eq(&self, other: &research::topic::layout::kind::RoundDocument) -> bool
+impl core::fmt::Debug for research::topic::layout::kind::RoundDocument
+pub fn research::topic::layout::kind::RoundDocument::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for research::topic::layout::kind::RoundDocument
+pub fn research::topic::layout::kind::RoundDocument::hash<__H: core::hash::Hasher>(&self, state: &mut __H)
+impl core::marker::Copy for research::topic::layout::kind::RoundDocument
+impl core::marker::StructuralPartialEq for research::topic::layout::kind::RoundDocument
+pub enum research::topic::layout::kind::TopicMemberKind
+pub research::topic::layout::kind::TopicMemberKind::Brief
+pub research::topic::layout::kind::TopicMemberKind::Finding
+pub research::topic::layout::kind::TopicMemberKind::LevelNote
+pub research::topic::layout::kind::TopicMemberKind::Outline
+pub research::topic::layout::kind::TopicMemberKind::Report
+pub research::topic::layout::kind::TopicMemberKind::Synthesis
+impl research::topic::layout::kind::TopicMemberKind
+pub const research::topic::layout::kind::TopicMemberKind::ALL: [Self; 6]
+pub const fn research::topic::layout::kind::TopicMemberKind::name(self) -> &'static str
+pub fn research::topic::layout::kind::TopicMemberKind::named(name: &str) -> core::option::Option<Self>
+impl core::clone::Clone for research::topic::layout::kind::TopicMemberKind
+pub fn research::topic::layout::kind::TopicMemberKind::clone(&self) -> research::topic::layout::kind::TopicMemberKind
+impl core::cmp::Eq for research::topic::layout::kind::TopicMemberKind
+impl core::cmp::PartialEq for research::topic::layout::kind::TopicMemberKind
+pub fn research::topic::layout::kind::TopicMemberKind::eq(&self, other: &research::topic::layout::kind::TopicMemberKind) -> bool
+impl core::fmt::Debug for research::topic::layout::kind::TopicMemberKind
+pub fn research::topic::layout::kind::TopicMemberKind::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for research::topic::layout::kind::TopicMemberKind
+pub fn research::topic::layout::kind::TopicMemberKind::hash<__H: core::hash::Hasher>(&self, state: &mut __H)
+impl core::marker::Copy for research::topic::layout::kind::TopicMemberKind
+impl core::marker::StructuralPartialEq for research::topic::layout::kind::TopicMemberKind
 pub mod research::topic::layout::lineage
 pub struct research::topic::layout::lineage::Lineage
 impl research::topic::layout::lineage::Lineage
