@@ -4153,10 +4153,12 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**:
   - `cli/research/src/topic/focus_area.rs` — `self.profiles.iter().any(|assigned| assigned == profile)`
   - `cli/research/src/topic/brief.rs` — `self.0.iter().any(|listed| listed == profile)`
+  - `cli/research/src/topic/pair_state.rs` — `== Some(pair.profile.as_str())`
 - **Pinned by**:
   - `cli/research/src/topic/focus_area.rs::tests::a_focus_area_assigns_exactly_the_profiles_its_items_name`
   - `cli/research/src/topic/focus_area.rs::tests::a_finding_naming_a_profile_its_focus_area_does_not_assign_is_unassigned`
   - `cli/research/src/topic/brief.rs::tests::a_listed_profile_is_listed`
+  - `cli/research/src/topic/pair_state.rs::tests::a_finding_naming_a_profile_in_another_letter_case_answers_no_pair`
 
 ### D39: Focus areas yield each outline item with the focus area recorded while grouping
 
@@ -4212,3 +4214,25 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/research/src/topic/finding_order.rs::tests::findings_read_by_round_then_path`
   - `cli/research/src/topic/finding_order.rs::tests::a_finding_without_a_readable_round_reads_last`
+
+### D42: A pair is researched once answered, else skipped when the brief omits its profile
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - skipping a pair whose profile the brief omits even when a finding
+    answers it
+  - judging skips by installed profiles too, as the planner does
+- **Why**: a finding on disk is research done, whatever the brief now
+  lists, so the page shows it rather than hiding it as skipped. Of the
+  planner's two skip reasons only the brief's is visible from the set, so
+  an unanswered pair whose profile the brief lists is outstanding.
+- **Cost**: a pair whose profile is listed but not installed reads as
+  outstanding on the page while `conduct` reports it skipped.
+- **Enforced at**:
+  - `cli/research/src/topic/pair_state.rs` — `let state = if !answering.is_empty() {`
+  - `cli/research/src/topic/pair_state.rs` — `} else if brief.lists(&pair.profile) {`
+- **Pinned by**:
+  - `cli/research/src/topic/pair_state.rs::tests::an_answered_pair_is_researched_even_when_the_brief_omits_its_profile`
+  - `cli/research/src/topic/pair_state.rs::tests::an_unanswered_pair_whose_profile_the_brief_omits_is_skipped`
+  - `cli/research/src/topic/pair_state.rs::tests::an_unanswered_pair_whose_profile_the_brief_lists_is_outstanding`

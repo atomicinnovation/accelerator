@@ -17,6 +17,7 @@ pub mod layout;
 pub mod lifecycle;
 pub mod member;
 pub mod outline;
+pub mod pair_state;
 pub mod plan;
 pub mod question;
 pub mod recognition;
