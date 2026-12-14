@@ -4110,4 +4110,63 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**:
   - `cli/research/src/topic/question.rs` — `.fold(question)`
   - `cli/research/tests/fixtures/question-comparisons.tsv` — `How do agents plan?	how do agents plan?	unequal`
-- **Pinned by**: `cli/research/src/topic/plan.rs::tests::a_finding_answers_an_item_exactly_when_the_comparison_table_says_their_questions_are_equal`
+- **Pinned by**:
+  - `cli/research/src/topic/plan.rs::tests::a_finding_answers_an_item_exactly_when_the_comparison_table_says_their_questions_are_equal`
+  - `cli/research/src/topic/focus_area.rs::tests::a_focus_area_places_findings_as_the_comparison_table_says`
+
+### D37: A finding asking no question is unmatched, and one naming no profile is unassigned
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - listing a finding with no `question` as unrecognised
+  - leaving a finding with no `source_profile`, or one its focus area does
+    not assign, out of its focus area
+- **Why**: rule 6 keeps every recognised finding on the page. A finding
+  that asks no question has no focus area to be shown under, so it is
+  unmatched. One that asks a focus area's question belongs to it whatever
+  profile it names, and the unassigned mark says it answers none of the
+  focus area's pairs.
+- **Cost**: a finding with a mistyped profile shows under its focus area
+  while its pair still reads as outstanding.
+- **Enforced at**:
+  - `cli/research/src/topic/focus_area.rs` — `let Some(question) = question else {`
+  - `cli/research/src/topic/focus_area.rs` — `unassigned_profile: !source_profile`
+- **Pinned by**:
+  - `cli/research/src/topic/focus_area.rs::tests::a_finding_asking_no_question_is_unmatched`
+  - `cli/research/src/topic/focus_area.rs::tests::a_finding_naming_a_profile_its_focus_area_does_not_assign_is_unassigned`
+  - `cli/research/src/topic/focus_area.rs::tests::a_finding_naming_no_profile_belongs_and_is_unassigned`
+
+### D38: Profiles compare exactly as written, letter case included
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: comparing profile names in any letter case, so a
+  finding stamped `Web` would answer a `web` pair
+- **Why**: the planner compares a finding's `source_profile`, the brief's
+  `source_profiles` and an item's profiles exactly, and a profile names a
+  `<name>-profile` skill and the stem a finding is written under, both
+  case-sensitive. Reading them any other way would show a pair as
+  researched that `conduct` still plans.
+- **Cost**: a hand-edited profile in another letter case is unassigned
+  and answers no pair.
+- **Enforced at**: `cli/research/src/topic/focus_area.rs` — `self.profiles.iter().any(|assigned| assigned == profile)`
+- **Pinned by**:
+  - `cli/research/src/topic/focus_area.rs::tests::a_focus_area_assigns_exactly_the_profiles_its_items_name`
+  - `cli/research/src/topic/focus_area.rs::tests::a_finding_naming_a_profile_its_focus_area_does_not_assign_is_unassigned`
+
+### D39: Focus areas yield each outline item with the focus area recorded while grouping
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - a caller pairing `Outline::rounds` with the focus areas by position
+  - a caller folding each item's question again to look its focus area up
+- **Why**: `FocusAreas` borrows the outline it was built from and keeps
+  each item's index as it groups them, so no caller can pair the items
+  with a different outline, or fold a question differently from the
+  grouping.
+- **Cost**: the placed rounds are held beside the focus areas for the
+  life of the outline's borrow.
+- **Enforced at**: `cli/research/src/topic/focus_area.rs` — `focus_area: asked(&mut areas, item, unicode),`
+- **Pinned by**: `cli/research/src/topic/focus_area.rs::tests::every_outline_item_is_yielded_with_its_focus_area`

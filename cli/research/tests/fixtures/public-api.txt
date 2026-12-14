@@ -2640,6 +2640,83 @@ pub fn research::topic::evidence::LevelsDirectory::eq(&self, other: &research::t
 impl core::fmt::Debug for research::topic::evidence::LevelsDirectory
 pub fn research::topic::evidence::LevelsDirectory::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::evidence::LevelsDirectory
+pub mod research::topic::focus_area
+pub enum research::topic::focus_area::FindingPlace
+pub research::topic::focus_area::FindingPlace::InFocusArea
+pub research::topic::focus_area::FindingPlace::InFocusArea::index: research::topic::focus_area::FocusAreaIndex
+pub research::topic::focus_area::FindingPlace::InFocusArea::unassigned_profile: bool
+pub research::topic::focus_area::FindingPlace::Unmatched
+impl core::clone::Clone for research::topic::focus_area::FindingPlace
+pub fn research::topic::focus_area::FindingPlace::clone(&self) -> research::topic::focus_area::FindingPlace
+impl core::cmp::Eq for research::topic::focus_area::FindingPlace
+impl core::cmp::PartialEq for research::topic::focus_area::FindingPlace
+pub fn research::topic::focus_area::FindingPlace::eq(&self, other: &research::topic::focus_area::FindingPlace) -> bool
+impl core::fmt::Debug for research::topic::focus_area::FindingPlace
+pub fn research::topic::focus_area::FindingPlace::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for research::topic::focus_area::FindingPlace
+impl core::marker::StructuralPartialEq for research::topic::focus_area::FindingPlace
+pub struct research::topic::focus_area::FocusArea
+impl research::topic::focus_area::FocusArea
+pub fn research::topic::focus_area::FocusArea::assigns(&self, profile: &str) -> bool
+pub fn research::topic::focus_area::FocusArea::profiles(&self) -> &[alloc::string::String]
+pub fn research::topic::focus_area::FocusArea::question(&self) -> &str
+pub fn research::topic::focus_area::FocusArea::rounds(&self) -> &[u32]
+impl core::clone::Clone for research::topic::focus_area::FocusArea
+pub fn research::topic::focus_area::FocusArea::clone(&self) -> research::topic::focus_area::FocusArea
+impl core::cmp::Eq for research::topic::focus_area::FocusArea
+impl core::cmp::PartialEq for research::topic::focus_area::FocusArea
+pub fn research::topic::focus_area::FocusArea::eq(&self, other: &research::topic::focus_area::FocusArea) -> bool
+impl core::fmt::Debug for research::topic::focus_area::FocusArea
+pub fn research::topic::focus_area::FocusArea::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::focus_area::FocusArea
+pub struct research::topic::focus_area::FocusAreaIndex(pub usize)
+impl core::clone::Clone for research::topic::focus_area::FocusAreaIndex
+pub fn research::topic::focus_area::FocusAreaIndex::clone(&self) -> research::topic::focus_area::FocusAreaIndex
+impl core::cmp::Eq for research::topic::focus_area::FocusAreaIndex
+impl core::cmp::Ord for research::topic::focus_area::FocusAreaIndex
+pub fn research::topic::focus_area::FocusAreaIndex::cmp(&self, other: &research::topic::focus_area::FocusAreaIndex) -> core::cmp::Ordering
+impl core::cmp::PartialEq for research::topic::focus_area::FocusAreaIndex
+pub fn research::topic::focus_area::FocusAreaIndex::eq(&self, other: &research::topic::focus_area::FocusAreaIndex) -> bool
+impl core::cmp::PartialOrd for research::topic::focus_area::FocusAreaIndex
+pub fn research::topic::focus_area::FocusAreaIndex::partial_cmp(&self, other: &research::topic::focus_area::FocusAreaIndex) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for research::topic::focus_area::FocusAreaIndex
+pub fn research::topic::focus_area::FocusAreaIndex::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for research::topic::focus_area::FocusAreaIndex
+pub fn research::topic::focus_area::FocusAreaIndex::hash<__H: core::hash::Hasher>(&self, state: &mut __H)
+impl core::marker::Copy for research::topic::focus_area::FocusAreaIndex
+impl core::marker::StructuralPartialEq for research::topic::focus_area::FocusAreaIndex
+pub struct research::topic::focus_area::FocusAreas<'a>
+impl<'a> research::topic::focus_area::FocusAreas<'a>
+pub fn research::topic::focus_area::FocusAreas<'a>::iter(&self) -> impl core::iter::traits::iterator::Iterator<Item = &research::topic::focus_area::FocusArea>
+pub fn research::topic::focus_area::FocusAreas<'a>::of(outline: &'a research::topic::outline::Outline, unicode: &dyn research::topic::question::UnicodeText) -> Self
+pub fn research::topic::focus_area::FocusAreas<'a>::place(&self, question: core::option::Option<&str>, source_profile: core::option::Option<&str>, unicode: &dyn research::topic::question::UnicodeText) -> research::topic::focus_area::FindingPlace
+pub fn research::topic::focus_area::FocusAreas<'a>::rounds(&self) -> impl core::iter::traits::iterator::Iterator<Item = research::topic::focus_area::PlacedRound<'a>> + '_
+impl<'a> core::clone::Clone for research::topic::focus_area::FocusAreas<'a>
+pub fn research::topic::focus_area::FocusAreas<'a>::clone(&self) -> research::topic::focus_area::FocusAreas<'a>
+impl<'a> core::fmt::Debug for research::topic::focus_area::FocusAreas<'a>
+pub fn research::topic::focus_area::FocusAreas<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct research::topic::focus_area::PlacedItem<'a>
+pub research::topic::focus_area::PlacedItem::focus_area: research::topic::focus_area::FocusAreaIndex
+pub research::topic::focus_area::PlacedItem::item: &'a research::topic::outline::OutlineItem
+impl<'a> core::clone::Clone for research::topic::focus_area::PlacedItem<'a>
+pub fn research::topic::focus_area::PlacedItem<'a>::clone(&self) -> research::topic::focus_area::PlacedItem<'a>
+impl<'a> core::cmp::Eq for research::topic::focus_area::PlacedItem<'a>
+impl<'a> core::cmp::PartialEq for research::topic::focus_area::PlacedItem<'a>
+pub fn research::topic::focus_area::PlacedItem<'a>::eq(&self, other: &research::topic::focus_area::PlacedItem<'a>) -> bool
+impl<'a> core::fmt::Debug for research::topic::focus_area::PlacedItem<'a>
+pub fn research::topic::focus_area::PlacedItem<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::StructuralPartialEq for research::topic::focus_area::PlacedItem<'a>
+pub struct research::topic::focus_area::PlacedRound<'a>
+pub research::topic::focus_area::PlacedRound::items: alloc::vec::Vec<research::topic::focus_area::PlacedItem<'a>>
+pub research::topic::focus_area::PlacedRound::number: core::option::Option<u32>
+impl<'a> core::clone::Clone for research::topic::focus_area::PlacedRound<'a>
+pub fn research::topic::focus_area::PlacedRound<'a>::clone(&self) -> research::topic::focus_area::PlacedRound<'a>
+impl<'a> core::cmp::Eq for research::topic::focus_area::PlacedRound<'a>
+impl<'a> core::cmp::PartialEq for research::topic::focus_area::PlacedRound<'a>
+pub fn research::topic::focus_area::PlacedRound<'a>::eq(&self, other: &research::topic::focus_area::PlacedRound<'a>) -> bool
+impl<'a> core::fmt::Debug for research::topic::focus_area::PlacedRound<'a>
+pub fn research::topic::focus_area::PlacedRound<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::StructuralPartialEq for research::topic::focus_area::PlacedRound<'a>
 pub mod research::topic::frontmatter_key
 pub const research::topic::frontmatter_key::FINDING_COUNT: &str
 pub const research::topic::frontmatter_key::KIND: &str
