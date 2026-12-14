@@ -293,8 +293,8 @@ one format. Check the exact messages against the tests, not the sketch.
 
 #### Automated Verification:
 
-- [ ] New tests pass on this host: `mise run test:unit:tasks --filter directory_exchange`
-- [ ] Build-system checks pass: `mise run build-system:check`
+- [x] New tests pass on this host: `mise run test:unit:tasks --filter directory_exchange`
+- [x] Build-system checks pass: `mise run build-system:check`
 
 #### Manual Verification:
 
