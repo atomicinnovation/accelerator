@@ -3518,6 +3518,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research/src/topic/layout/kind.rs` — `entry_name.eq_ignore_ascii_case(self.file_name())`
 - **Pinned by**:
   - `cli/research/src/topic/layout/kind.rs::tests::a_round_document_is_present_at_its_name_in_any_letter_case`
+  - `cli/research/tests/topic_set_shape.rs::a_stem_in_another_case_is_present_but_outside_the_shape`
   - not yet; Phase 8's
     `an_outline_whose_stem_differs_in_case_stops_conduct_naming_the_rename`
     will pin it.
