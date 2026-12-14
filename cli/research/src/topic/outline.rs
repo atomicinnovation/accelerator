@@ -1,6 +1,8 @@
 //! The focus areas an `outline.md` asks for, and the profiles each is
 //! researched through.
 
+use std::ops::RangeInclusive;
+
 use crate::topic::layout::slug::QuestionSlug;
 use crate::topic::layout::stem::Stem;
 
@@ -28,6 +30,7 @@ pub struct Outline {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct RoundGroup {
     number: Option<u32>,
+    heading_line: Option<usize>,
     first_item: usize,
 }
 
@@ -46,6 +49,7 @@ impl Outline {
         let mut items = Vec::new();
         let mut groups = vec![RoundGroup {
             number: None,
+            heading_line: None,
             first_item: 0,
         }];
         let mut round = None;
@@ -54,6 +58,7 @@ impl Outline {
                 round = Some(number);
                 groups.push(RoundGroup {
                     number: round,
+                    heading_line: Some(index + 1),
                     first_item: items.len(),
                 });
             } else if let Some(item) =
@@ -74,6 +79,22 @@ impl Outline {
     #[must_use]
     pub const fn highest_round(&self) -> Option<u32> {
         self.highest_round
+    }
+
+    #[must_use]
+    pub fn round_lines(&self) -> Option<RangeInclusive<usize>> {
+        let first_item = self.items.first()?.line;
+        let last_item = self.items.last()?.line;
+        let headings =
+            self.groups.iter().filter_map(|group| group.heading_line);
+        let first = headings
+            .clone()
+            .min()
+            .map_or(first_item, |heading| heading.min(first_item));
+        let last = headings
+            .max()
+            .map_or(last_item, |heading| heading.max(last_item));
+        Some(first..=last)
     }
 
     /// The leading group, when it holds items, then one group per round
@@ -270,6 +291,60 @@ mod tests {
         for line in ["## Round 1", "- plain bullet", "- [y] Why?", ""] {
             assert!(only_item(line).is_none(), "{line:?}");
         }
+    }
+
+    #[test]
+    fn the_round_lines_run_from_the_first_round_heading_to_the_last_item() {
+        let outline = Outline::parse(
+            "# Outline\n\nProse.\n## Round 1\n- [x] A?\n\n\
+             ## Round 2\n- [ ] B?\n\n## Notes\n\nMore prose.\n",
+        );
+
+        assert_eq!(outline.round_lines(), Some(4..=8));
+    }
+
+    #[test]
+    fn the_round_lines_start_at_a_leading_item() {
+        let outline =
+            Outline::parse("Prose.\n- [ ] A?\n## Round 1\n- [ ] B?\n");
+
+        assert_eq!(outline.round_lines(), Some(2..=4));
+    }
+
+    #[test]
+    fn an_outline_with_only_leading_items_has_round_lines() {
+        let outline = Outline::parse("Prose.\n- [ ] A?\n- [x] B?\nEnd.\n");
+
+        assert_eq!(outline.round_lines(), Some(2..=3));
+    }
+
+    #[test]
+    fn leading_items_before_an_empty_round_heading_run_to_that_heading() {
+        let outline = Outline::parse("- [ ] A?\n- [ ] B?\n\n## Round 1\n");
+
+        assert_eq!(outline.round_lines(), Some(1..=4));
+    }
+
+    #[test]
+    fn an_outline_without_items_has_no_round_lines() {
+        let outline = Outline::parse("Prose.\n## Round 1\n## Round 2\n");
+
+        assert_eq!(outline.round_lines(), None);
+    }
+
+    #[test]
+    fn a_trailing_empty_round_heading_is_inside_the_round_lines() {
+        let outline =
+            Outline::parse("## Round 1\n- [x] A?\n## Round 2\n\nEnd.\n");
+
+        assert_eq!(outline.round_lines(), Some(1..=3));
+    }
+
+    #[test]
+    fn round_lines_count_a_crlf_line_once() {
+        let outline = Outline::parse("Prose.\r\n## Round 1\r\n- [ ] A?\r\n");
+
+        assert_eq!(outline.round_lines(), Some(2..=3));
     }
 
     #[test]
