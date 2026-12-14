@@ -12,6 +12,7 @@ _RENAME_EXCHANGE = 2
 _RENAME_SWAP = 0x2
 
 type ExchangeCall = Callable[[bytes, bytes], int]
+type Exchange = Callable[[Path, Path], None]
 type LoadLibc = Callable[[], ctypes.CDLL]
 type CArgument = ctypes.c_int | ctypes.c_uint | ctypes.c_char_p
 

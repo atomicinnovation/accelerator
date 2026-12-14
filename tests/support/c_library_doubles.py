@@ -49,3 +49,9 @@ class LibcRecordingTheExchangeCall:
         if name == EXCHANGE_CALL_OF_THIS_PLATFORM:
             return self.exchange_call
         raise AttributeError(name)
+
+    def paths_exchanged(self) -> list[list[bytes]]:
+        return [
+            [argument for argument in call if isinstance(argument, bytes)]
+            for call in self.exchange_call.calls
+        ]

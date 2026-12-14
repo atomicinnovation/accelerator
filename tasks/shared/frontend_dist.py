@@ -1,11 +1,14 @@
 import contextlib
 import os
+import shutil
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 from tasks.shared import paths
+from tasks.shared.build_stamp import stamped_build
+from tasks.shared.directory_exchange import DirectoryExchange, Exchange
 from tasks.shared.files import WriteAt, atomic_write_at
 from tasks.shared.locking import (
     TakeLock,
@@ -14,6 +17,7 @@ from tasks.shared.locking import (
 )
 
 PLACEHOLDER = "<!-- accelerator lint stub — not a real build -->\n"
+STAMP_NAME = paths.FRONTEND_BUILD_STAMP.name
 _INDEX = "index.html"
 
 
@@ -58,6 +62,29 @@ class FrontendDist:
                     file=sys.stderr,
                 )
             yield
+
+    def publish(
+        self,
+        build_into: Callable[[Path], object],
+        *,
+        exchange: Exchange | None = None,
+        create_live: Callable[[Path], None] = os.mkdir,
+    ) -> None:
+        exchange = exchange or DirectoryExchange.of_this_platform()
+        self._discard_staged_output()
+        stamped_build(self.swap / STAMP_NAME, lambda: build_into(self.swap))
+        self._ensure_live_exists(create_live)
+        exchange(self.swap, self.live)
+
+    def _discard_staged_output(self) -> None:
+        shutil.rmtree(self.swap, ignore_errors=True)
+
+    def _ensure_live_exists(self, create_live: Callable[[Path], None]) -> bool:
+        try:
+            create_live(self.live)
+        except FileExistsError:
+            return False
+        return True
 
 
 def _holds_non_empty_file(directory: int, name: str) -> bool:

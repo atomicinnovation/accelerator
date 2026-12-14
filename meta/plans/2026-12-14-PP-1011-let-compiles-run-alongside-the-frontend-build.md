@@ -1435,3 +1435,48 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/test_stub_gated_tasks_hold_the_exchange_lock.py::test_every_task_gated_on_the_dist_stub_is_one_that_holds_the_lock`
   - `tests/unit/tasks/test_stub_gated_tasks_hold_the_exchange_lock.py::test_a_stub_gated_task_holds_the_exchange_lock_while_its_command_runs`
+
+### D12: Build into `dist.swap/` and exchange it with `dist/`, stamp included
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - keep building into `dist/` and only shorten the gap Vite's
+    `emptyOutDir` leaves
+  - build into a fresh temporary directory per run and discard the old
+    `dist/` after the exchange
+  - write the stamp into `dist/` after the exchange
+- **Why**: the exchange swaps two whole trees in one step, so `dist/`
+  always holds one complete build; staging beside `dist/` keeps both on
+  one filesystem, and keeping the swapped-out tree as the next run's
+  staging directory leaves the frontend directory only ever gaining
+  `dist/` and `dist.swap/`. The stamp is written into the staged tree,
+  dated to the build's start, so it arrives with the build it marks and
+  never before it.
+- **Cost**: the swapped-out build stays on disk until the next run
+  discards it.
+- **Enforced at**: `tasks/shared/frontend_dist.py` — `stamped_build(self.swap / STAMP_NAME, lambda: build_into(self.swap))`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestPublishing::test_each_run_exchanges_the_staged_build_into_dist_with_one_call`
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestPublishing::test_a_reader_sees_one_whole_build_or_the_other_throughout`
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestPublishing::test_the_frontend_gains_only_dist_and_its_swap_directory`
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestPublishing::test_the_live_stamp_is_untouched_until_the_exchange`
+
+### D13: Make `dist/` just before the exchange, and swap out whatever made it first
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - rename `dist.swap/` to `dist/` when there is no `dist/`, a second
+    code path with its own race against the stub
+  - check whether `dist/` exists before making it
+- **Why**: one exchange then serves every run, first or not; and a
+  `dist/` that the stub or anything else made first, seen as
+  `FileExistsError`, is swapped out like any earlier build rather than
+  overwritten.
+- **Cost**: a first run leaves an empty `dist.swap/` behind.
+- **Enforced at**: `tasks/shared/frontend_dist.py` — `def _ensure_live_exists(self, create_live: Callable[[Path], None]) -> bool:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestPublishing::test_a_first_run_leaves_an_empty_swap_directory`
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestPublishing::test_a_stub_making_dist_alongside_has_its_placeholder_swapped_out`
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestPublishing::test_a_dist_another_creator_made_first_is_swapped_out`

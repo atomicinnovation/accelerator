@@ -1,6 +1,9 @@
 import errno
 import fcntl
 import os
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 import pathspec
@@ -11,8 +14,17 @@ from tasks.shared.directory_exchange import DirectoryExchange
 from tasks.shared.files import atomic_write_at
 from tasks.shared.frontend_dist import PLACEHOLDER, FrontendDist
 from tasks.shared.locking import UnsupportedFlockError, held_shared_flock
+from tests.support.c_library_doubles import LibcRecordingTheExchangeCall
+from tests.support.fake_frontend_build import (
+    FakeViteBuild,
+    Tree,
+    expected_output,
+    tree_of,
+)
 
 REAL_INDEX = "<!doctype html><script src=assets/index-abc123.js></script>\n"
+HANDSHAKE_TIMEOUT = 5.0
+STAMP = ".build-complete"
 
 
 class TestThePlaceholder:
@@ -168,3 +180,276 @@ class TestCompilingAgainstTheFrontendDist:
             raise failure
 
         assert raised.value is failure
+
+
+@dataclass(frozen=True)
+class FakeFrontend:
+    dist: FrontendDist
+    sources: Path
+
+    @property
+    def directory(self) -> Path:
+        return self.dist.live.parent
+
+    def change_sources(self, change: str) -> None:
+        (self.sources / "App.tsx").write_text(change)
+
+    def build(
+        self, *, on_partial_write: Callable[[Path], None] | None = None
+    ) -> FakeViteBuild:
+        if on_partial_write is None:
+            return FakeViteBuild(self.sources)
+        return FakeViteBuild(self.sources, on_partial_write=on_partial_write)
+
+    def publish(self, **seams) -> None:
+        self.dist.publish(self.build(), **seams)
+
+    def expected(self) -> Tree:
+        return expected_output(self.sources)
+
+
+@pytest.fixture
+def frontend(frontend_dist_in_tmp: FrontendDist) -> FakeFrontend:
+    sources = frontend_dist_in_tmp.live.parent / "src"
+    sources.mkdir(parents=True)
+    (sources / "main.tsx").write_text("render(<App />)")
+    built = FakeFrontend(frontend_dist_in_tmp, sources)
+    built.change_sources("original")
+    return built
+
+
+def _without_stamp(tree: Tree) -> Tree:
+    return {name: content for name, content in tree.items() if name != STAMP}
+
+
+def _join(thread: threading.Thread) -> None:
+    thread.join(HANDSHAKE_TIMEOUT)
+    assert not thread.is_alive()
+
+
+class TestPublishing:
+    def test_each_run_exchanges_the_staged_build_into_dist_with_one_call(
+        self, frontend: FakeFrontend
+    ):
+        libc = LibcRecordingTheExchangeCall()
+        exchange = DirectoryExchange.of_this_platform(load_libc=lambda: libc)
+        expected_paths = [
+            os.fsencode(frontend.dist.swap),
+            os.fsencode(frontend.dist.live),
+        ]
+
+        frontend.publish(exchange=exchange)
+        frontend.change_sources("changed")
+        frontend.publish(exchange=exchange)
+
+        assert libc.paths_exchanged() == [expected_paths, expected_paths]
+
+    def test_the_previous_dist_is_swapped_out_whole(
+        self, frontend: FakeFrontend
+    ):
+        frontend.publish()
+        previous_inode = frontend.dist.live.stat().st_ino
+        previous = tree_of(frontend.dist.live)
+        frontend.change_sources("changed")
+
+        frontend.publish()
+
+        assert frontend.dist.swap.stat().st_ino == previous_inode
+        assert tree_of(frontend.dist.swap) == previous
+
+    def test_a_reader_sees_one_whole_build_or_the_other_throughout(
+        self, frontend: FakeFrontend
+    ):
+        frontend.publish()
+        previous = _without_stamp(tree_of(frontend.dist.live))
+        frontend.change_sources("changed")
+        new = frontend.expected()
+        reader = _Reader(frontend.dist.live, previous=previous, new=new)
+
+        def pause_until_the_reader_saw_the_previous_build(_out: Path):
+            assert reader.saw_previous.wait(HANDSHAKE_TIMEOUT)
+
+        reader.start()
+        try:
+            frontend.dist.publish(
+                frontend.build(
+                    on_partial_write=pause_until_the_reader_saw_the_previous_build
+                )
+            )
+        finally:
+            reader.stop()
+
+        assert reader.failures == []
+        assert reader.saw_previous.is_set()
+        assert reader.saw_new
+
+    def test_nothing_of_an_earlier_build_lingers_in_dist(
+        self, frontend: FakeFrontend
+    ):
+        frontend.publish()
+        first_assets = {
+            name for name in tree_of(frontend.dist.live) if "assets/" in name
+        }
+        frontend.change_sources("changed")
+
+        frontend.publish()
+
+        published = tree_of(frontend.dist.live)
+        assert first_assets.isdisjoint(published)
+        assert _without_stamp(published) == frontend.expected()
+
+    def test_a_first_run_leaves_an_empty_swap_directory(
+        self, frontend: FakeFrontend
+    ):
+        frontend.publish()
+
+        assert _without_stamp(tree_of(frontend.dist.live)) == (
+            frontend.expected()
+        )
+        assert list(frontend.dist.swap.iterdir()) == []
+
+    def test_the_stubs_placeholder_is_swapped_out(self, frontend: FakeFrontend):
+        frontend.dist.ensure_placeholder()
+
+        frontend.publish()
+
+        assert tree_of(frontend.dist.swap) == {
+            "index.html": PLACEHOLDER.encode()
+        }
+
+    def test_a_stub_making_dist_alongside_has_its_placeholder_swapped_out(
+        self, frontend: FakeFrontend
+    ):
+        def make_dist_as_the_stub_writes_into_it(live: Path) -> None:
+            live.mkdir()
+            frontend.dist.ensure_placeholder()
+
+        frontend.publish(create_live=make_dist_as_the_stub_writes_into_it)
+
+        assert _without_stamp(tree_of(frontend.dist.live)) == (
+            frontend.expected()
+        )
+        assert tree_of(frontend.dist.swap) == {
+            "index.html": PLACEHOLDER.encode()
+        }
+
+    def test_a_dist_another_creator_made_first_is_swapped_out(
+        self, frontend: FakeFrontend
+    ):
+        frontend.publish(create_live=_made_first_by_another_creator)
+
+        assert tree_of(frontend.dist.swap) == {"marker": b"made first"}
+
+    def test_the_frontend_gains_only_dist_and_its_swap_directory(
+        self, frontend: FakeFrontend
+    ):
+        original = set(frontend.directory.iterdir())
+        frontend.publish()
+        frontend.change_sources("first change")
+        frontend.publish()
+        assets_of_the_first_change = {
+            name for name in tree_of(frontend.dist.live) if "assets/" in name
+        }
+        frontend.change_sources("second change")
+
+        frontend.publish()
+
+        assert set(frontend.directory.iterdir()) - original == {
+            frontend.dist.live,
+            frontend.dist.swap,
+        }
+        assert {
+            name for name in tree_of(frontend.dist.swap) if "assets/" in name
+        } == assets_of_the_first_change
+
+    def test_the_stamp_is_no_newer_than_the_build_it_marks(
+        self, frontend: FakeFrontend
+    ):
+        frontend.publish()
+
+        stamp = (frontend.dist.live / STAMP).stat().st_mtime_ns
+        for built in frontend.dist.live.rglob("*"):
+            assert stamp <= built.stat().st_mtime_ns
+
+    def test_the_live_stamp_is_untouched_until_the_exchange(
+        self, frontend: FakeFrontend
+    ):
+        frontend.publish()
+        live_stamp = frontend.dist.live / STAMP
+        before = live_stamp.stat().st_mtime_ns
+        frontend.change_sources("changed")
+        during = []
+
+        frontend.dist.publish(
+            frontend.build(
+                on_partial_write=lambda _out: during.append(
+                    live_stamp.stat().st_mtime_ns
+                )
+            )
+        )
+
+        assert during == [before]
+
+
+def _made_first_by_another_creator(live: Path) -> None:
+    live.mkdir()
+    (live / "marker").write_text("made first")
+    raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(live))
+
+
+class _Reader:
+    def __init__(self, live: Path, *, previous: Tree, new: Tree) -> None:
+        self.live = live
+        self.outputs = {"previous": previous, "new": new}
+        self.saw_previous = threading.Event()
+        self.saw_new = False
+        self.failures: list[str] = []
+        self._stopping = threading.Event()
+        self._thread = threading.Thread(target=self._sample_until_stopped)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stopping.set()
+        _join(self._thread)
+
+    def _sample_until_stopped(self) -> None:
+        while True:
+            last = self._stopping.is_set()
+            self._sample()
+            if last:
+                return
+
+    def _sample(self) -> None:
+        handle = os.open(self.live, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            index = _read_at(handle, "index.html")
+            seen = next(
+                (
+                    name
+                    for name, output in self.outputs.items()
+                    if output["index.html"] == index
+                ),
+                None,
+            )
+            if seen is None:
+                self.failures.append(f"an index of neither build: {index!r}")
+                return
+            for asset in self.outputs[seen]:
+                os.stat(asset, dir_fd=handle)
+        except OSError as failure:
+            self.failures.append(repr(failure))
+            return
+        finally:
+            os.close(handle)
+        if seen == "previous":
+            self.saw_previous.set()
+        else:
+            self.saw_new = True
+
+
+def _read_at(directory: int, name: str) -> bytes:
+    descriptor = os.open(name, os.O_RDONLY, dir_fd=directory)
+    with os.fdopen(descriptor, "rb") as file:
+        return file.read()
