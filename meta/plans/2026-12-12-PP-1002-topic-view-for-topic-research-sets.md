@@ -5120,5 +5120,26 @@ append-only; a changed decision is a new entry that supersedes the old.
   header and the Findings section only word it.
 - **Cost**: one more field on the reading, which its finding lists could
   also give.
-- **Enforced at**: `cli/research/src/topic/reading.rs` — `finding_count: placed.len(),`
+- **Enforced at**: `cli/research/src/topic/reading.rs` — `let finding_count = placed.len();`
 - **Pinned by**: `cli/research/tests/topic_reading.rs::the_reading_counts_every_recognised_finding_matched_and_unmatched`
+
+### D84: The reading says whether the outline is present, not yet written, or missing beside findings
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `topic_page` choosing "No outline.md" over "No outline
+  yet" by looking for findings itself, as it first did
+- **Why**: the author ruled that the page works out no fact. A set with no
+  outline and no finding has simply not been outlined yet; one with
+  findings but no outline has lost it, or never had it named right, and
+  every finding is unmatched. That is a fact about the set, so `research`
+  decides it, beside the outline's standing, and the page maps each
+  state to its wording.
+- **Cost**: `outline_presence` repeats, as `Present`, what an
+  `outline` standing already says.
+- **Enforced at**: `cli/research/src/topic/reading/outline_presence.rs` — `(None, _) => Self::MissingBesideFindings,`
+- **Pinned by**:
+  - `cli/research/src/topic/reading/outline_presence.rs::tests::a_set_with_no_outline_and_no_finding_is_not_yet_outlined`
+  - `cli/research/src/topic/reading/outline_presence.rs::tests::a_set_with_findings_but_no_outline_is_missing_its_outline`
+  - `cli/research/src/topic/reading/outline_presence.rs::tests::a_recognised_or_unrecognised_outline_is_present_whatever_the_findings`
+  - `cli/research/tests/topic_reading.rs::the_reading_says_whether_the_outline_is_present_not_yet_written_or_missing`

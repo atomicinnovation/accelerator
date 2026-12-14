@@ -3402,6 +3402,23 @@ pub fn research::topic::question::UnicodeText::fold(&self, text: &str) -> alloc:
 pub fn research::topic::question::UnicodeText::is_hidden(&self, character: char) -> bool
 pub fn research::topic::question::plain_question_breach(text: &str, unicode: &dyn research::topic::question::UnicodeText) -> core::option::Option<research::topic::question::PlainQuestionRule>
 pub mod research::topic::reading
+pub mod research::topic::reading::outline_presence
+pub enum research::topic::reading::outline_presence::OutlinePresence
+pub research::topic::reading::outline_presence::OutlinePresence::MissingBesideFindings
+pub research::topic::reading::outline_presence::OutlinePresence::NotYetOutlined
+pub research::topic::reading::outline_presence::OutlinePresence::Present
+impl research::topic::reading::outline_presence::OutlinePresence
+pub const fn research::topic::reading::outline_presence::OutlinePresence::name(self) -> &'static str
+pub const fn research::topic::reading::outline_presence::OutlinePresence::of(standing: core::option::Option<&research::topic::round_documents::OutlineStanding>, finding_count: usize) -> Self
+impl core::clone::Clone for research::topic::reading::outline_presence::OutlinePresence
+pub fn research::topic::reading::outline_presence::OutlinePresence::clone(&self) -> research::topic::reading::outline_presence::OutlinePresence
+impl core::cmp::Eq for research::topic::reading::outline_presence::OutlinePresence
+impl core::cmp::PartialEq for research::topic::reading::outline_presence::OutlinePresence
+pub fn research::topic::reading::outline_presence::OutlinePresence::eq(&self, other: &research::topic::reading::outline_presence::OutlinePresence) -> bool
+impl core::fmt::Debug for research::topic::reading::outline_presence::OutlinePresence
+pub fn research::topic::reading::outline_presence::OutlinePresence::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for research::topic::reading::outline_presence::OutlinePresence
+impl core::marker::StructuralPartialEq for research::topic::reading::outline_presence::OutlinePresence
 pub mod research::topic::reading::summary
 pub struct research::topic::reading::summary::OutlineSummary
 pub research::topic::reading::summary::OutlineSummary::item_count: usize
@@ -3564,6 +3581,7 @@ pub research::topic::reading::TopicReading::manifest: research::topic::reading::
 pub research::topic::reading::TopicReading::members: alloc::vec::Vec<research::topic::reading::MemberReading>
 pub research::topic::reading::TopicReading::opening_member: core::option::Option<alloc::string::String>
 pub research::topic::reading::TopicReading::outline: core::option::Option<research::topic::round_documents::OutlineStanding>
+pub research::topic::reading::TopicReading::outline_presence: research::topic::reading::outline_presence::OutlinePresence
 pub research::topic::reading::TopicReading::reports: alloc::vec::Vec<research::topic::reading::ReportReading>
 pub research::topic::reading::TopicReading::round_lines: core::option::Option<core::ops::range::RangeInclusive<usize>>
 pub research::topic::reading::TopicReading::rounds: alloc::vec::Vec<research::topic::reading::RoundReading>
