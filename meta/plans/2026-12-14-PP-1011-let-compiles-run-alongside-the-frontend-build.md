@@ -1203,3 +1203,27 @@ line and the end of `build:frontend`), rather than landing the drop.
 - Lock precedent: `tasks/shared/locking.py`, `tasks/dev.py:35-37`
 - Seam precedent: `tests/unit/tasks/shared/shared_fixtures/test_runs.py:133-137,305-317`
 - Real-mise precedent: `tests/integration/tasks/test_mise_freshness.py`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Exchange directories through the C library's own call, via ctypes
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - two `os.rename` calls through a third name, which leaves a gap
+  - a symlink flipped with `os.replace`, which `rust-embed` and Vite
+    would then have to follow
+  - a compiled extension or a helper binary
+- **Why**: `renamex_np(RENAME_SWAP)` on macOS and
+  `renameat2(RENAME_EXCHANGE)` on Linux swap two names in one step, so
+  `dist/` never goes missing; `ctypes` reaches them with no new
+  dependency or build step.
+- **Cost**: platform-specific constants live in Python, and only macOS
+  and Linux are served.
+- **Enforced at**: `tasks/shared/directory_exchange.py` — `def of_this_platform(`
+- **Pinned by**: `tests/unit/tasks/shared/test_directory_exchange.py::TestTheExchangeOfThisPlatform::test_each_directory_takes_the_others_place`
