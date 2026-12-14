@@ -4712,3 +4712,25 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research/src/topic/opening.rs::tests::an_untrusted_manifest_opens_on_the_brief_whatever_its_primary`
   - `cli/research/src/topic/opening.rs::tests::an_untrusted_manifest_without_a_brief_opens_on_no_member`
   - `cli/research/src/topic/opening.rs::tests::an_unrecognised_brief_md_is_still_opened_on`
+
+### D64: The outline's round lines run from its first shown group to its last round heading or item
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - from the first round heading to the next non-round heading, as the
+    export's `splitOutlineBody` cuts it
+  - only the lines of items, leaving every heading in the body
+- **Why**: the checklist that replaces these lines draws every group the
+  reading has, the leading items and an empty round included, so the
+  range must cover each of them, and nothing the outline writes after
+  them. A checkbox under a later heading joins the last round (D35), so
+  the range ends at the last item wherever it sits. With no item there is
+  no checklist, so no range.
+- **Cost**: prose between two rounds is replaced along with them.
+- **Enforced at**: `cli/research/src/topic/outline.rs` — `pub fn round_lines(&self) -> Option<RangeInclusive<usize>> {`
+- **Pinned by**:
+  - `cli/research/src/topic/outline.rs::tests::the_round_lines_run_from_the_first_round_heading_to_the_last_item`
+  - `cli/research/src/topic/outline.rs::tests::leading_items_before_an_empty_round_heading_run_to_that_heading`
+  - `cli/research/src/topic/outline.rs::tests::a_trailing_empty_round_heading_is_inside_the_round_lines`
+  - `cli/research/src/topic/outline.rs::tests::an_outline_without_items_has_no_round_lines`
