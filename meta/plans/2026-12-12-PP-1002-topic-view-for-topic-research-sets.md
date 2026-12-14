@@ -3967,3 +3967,45 @@ append-only; a changed decision is a new entry that supersedes the old.
   taken although a rename would succeed.
 - **Enforced at**: `cli/research/src/topic/layout/entry.rs` — `sibling != name && sibling.to_lowercase() == target.to_lowercase()`
 - **Pinned by**: `cli/research/src/topic/layout/entry.rs::tests::a_hand_named_entry_s_lower_case_name_is_taken_in_any_case`
+
+### D31: A member is recognised only when the kind it names belongs at its path
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - inferring a member's kind from where it sits, as the set shape
+    classifies a path
+  - trusting the kind a member names wherever it sits
+- **Why**: ADR-0082 recognises a document only at its exact name, and the
+  skill's templates write `kind` on every document. Requiring both means a
+  stray file is never read as a document by accident of its name, and a
+  document moved or renamed by hand is named as unrecognised rather than
+  read at the wrong place. The manifest is the set's root, so its own kind
+  is no member kind.
+- **Cost**: a document whose `kind` is missing or mistyped is unrecognised
+  even at its exact name, until its frontmatter is fixed.
+- **Enforced at**: `cli/research/src/topic/recognition.rs` — `let kind = TopicMemberKind::named(named).ok_or_else(|| {`
+- **Pinned by**:
+  - `cli/research/src/topic/recognition.rs::tests::each_kind_belongs_at_its_place_in_the_layout`
+  - `cli/research/src/topic/recognition.rs::tests::every_unrecognised_member_gets_its_own_reason`
+
+### D32: Inside its kind's directory a member is misnamed, outside it misplaced
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - one reason for any member not where its kind lives
+  - judging misplacement by the directory the member's name implies
+    rather than the one its kind lives in
+- **Why**: rule 5 splits the two because their remedies differ: a
+  misplaced document is moved, or its `kind` corrected, while a misnamed
+  one is renamed within its directory. The top level, `findings/` and
+  `reports/` are the three homes, and a misplaced member carries the
+  directory it was found in, `None` for the top level.
+- **Cost**: a level note with an unparseable lineage and a finding at a
+  wrong depth both read as misnamed, though neither is fixed by a rename of
+  its extension alone.
+- **Enforced at**: `cli/research/src/topic/recognition.rs` — `if directory == home_of(kind) {`
+- **Pinned by**:
+  - `cli/research/src/topic/recognition.rs::tests::a_name_its_kind_does_not_accept_is_misnamed`
+  - `cli/research/src/topic/recognition.rs::tests::every_unrecognised_member_gets_its_own_reason`
