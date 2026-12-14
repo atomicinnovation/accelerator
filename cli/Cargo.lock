@@ -4306,6 +4306,7 @@ dependencies = [
 name = "research-views"
 version = "1.24.0-pre.169"
 dependencies = [
+ "corpus",
  "research",
  "unicode-text",
 ]

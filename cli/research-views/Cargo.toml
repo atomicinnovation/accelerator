@@ -14,5 +14,6 @@ context = "research"
 workspace = true
 
 [dependencies]
+corpus = { path = "../corpus" }
 research = { path = "../research" }
 unicode-text = { path = "../unicode-text" }
