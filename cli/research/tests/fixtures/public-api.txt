@@ -2805,6 +2805,7 @@ pub research::topic::layout::kind::RoundDocument::Brief
 pub research::topic::layout::kind::RoundDocument::Outline
 impl research::topic::layout::kind::RoundDocument
 pub const research::topic::layout::kind::RoundDocument::ALL: [Self; 2]
+pub const fn research::topic::layout::kind::RoundDocument::file_name(self) -> &'static str
 pub const fn research::topic::layout::kind::RoundDocument::is_present_as(self, entry_name: &str) -> bool
 pub const fn research::topic::layout::kind::RoundDocument::kind(self) -> research::topic::layout::kind::TopicMemberKind
 pub const fn research::topic::layout::kind::RoundDocument::name(self) -> &'static str
@@ -3378,6 +3379,24 @@ pub fn research::topic::recognition::UnrecognisedMember<'a>::eq(&self, other: &r
 impl<'a> core::fmt::Debug for research::topic::recognition::UnrecognisedMember<'a>
 pub fn research::topic::recognition::UnrecognisedMember<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<'a> core::marker::StructuralPartialEq for research::topic::recognition::UnrecognisedMember<'a>
+pub mod research::topic::round_documents
+pub enum research::topic::round_documents::DocumentRemedy
+pub research::topic::round_documents::DocumentRemedy::AddKind
+pub research::topic::round_documents::DocumentRemedy::FixFrontmatter
+pub research::topic::round_documents::DocumentRemedy::RemoveOrMergeInto(alloc::string::String)
+pub research::topic::round_documents::DocumentRemedy::RenameTo(alloc::string::String)
+pub research::topic::round_documents::DocumentRemedy::SetKind
+impl research::topic::round_documents::DocumentRemedy
+pub const fn research::topic::round_documents::DocumentRemedy::name(&self) -> &'static str
+pub fn research::topic::round_documents::DocumentRemedy::of(document: research::topic::layout::kind::RoundDocument, reason: &research::topic::recognition::UnrecognisedReason, exact_name_taken: bool) -> Self
+impl core::clone::Clone for research::topic::round_documents::DocumentRemedy
+pub fn research::topic::round_documents::DocumentRemedy::clone(&self) -> research::topic::round_documents::DocumentRemedy
+impl core::cmp::Eq for research::topic::round_documents::DocumentRemedy
+impl core::cmp::PartialEq for research::topic::round_documents::DocumentRemedy
+pub fn research::topic::round_documents::DocumentRemedy::eq(&self, other: &research::topic::round_documents::DocumentRemedy) -> bool
+impl core::fmt::Debug for research::topic::round_documents::DocumentRemedy
+pub fn research::topic::round_documents::DocumentRemedy::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::round_documents::DocumentRemedy
 pub mod research::topic::sources_section
 pub mod research::topic::sources_section::tier_text
 pub struct research::topic::sources_section::tier_text::NotTierText(_)

@@ -3561,9 +3561,10 @@ append-only; a changed decision is a new entry that supersedes the old.
   set's title and `DocumentRemedy`), more fields on `Fields` and the view,
   and the set's id on the `SetPresenter` snapshot.
 - **Enforced at**: `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `set's title, and the remedy for an unread document.`
-- **Pinned by**: not yet; Phase 8's `each_reason_gives_its_document_remedy`,
-  Phase 9's coverage, level and title tests, and the frontmatter-key
-  check of `presents_without_rules.rs` will pin it.
+- **Pinned by**:
+  - `cli/research/src/topic/round_documents.rs::tests::each_reason_gives_its_document_remedy`
+  - not yet; Phase 9's coverage, level and title tests, and the
+    frontmatter-key check of `presents_without_rules.rs` will pin it.
 
 ### D11: The stored-value translator and the member builder live once in `research`
 
@@ -4264,3 +4265,24 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research/src/topic/layout/entry.rs::tests::a_report_entry_needs_a_lower_case_md_extension`
   - `cli/research/src/topic/layout/entry.rs::tests::a_finding_entry_with_an_upper_case_extension_names_no_stem`
   - `cli/research/src/topic/counts.rs::tests::an_upper_case_extension_is_not_counted`
+
+### D44: An unread document's remedy follows from its reason, and a rename only from its own kind
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - `plan_wording` and `research-views` each choosing the fix in their own
+    wording tables
+  - renaming any misnamed document to the exact name, whatever kind it
+    names
+- **Why**: one choice in `research` keeps `conduct`, the gate and the topic
+  page from drifting (D10). Only a document that names its own kind is
+  fixed by a rename; one naming another kind is fixed by its `kind`, and a
+  rename onto an exact name another member holds would lose a file, so it
+  is to be removed or merged.
+- **Cost**: `orphaned` has a row that a top-level brief or outline cannot
+  reach.
+- **Enforced at**: `cli/research/src/topic/round_documents.rs` — `if *kind == document.kind() =>`
+- **Pinned by**:
+  - `cli/research/src/topic/round_documents.rs::tests::each_reason_gives_its_document_remedy`
+  - `cli/research/src/topic/round_documents.rs::tests::a_remedy_other_than_a_rename_is_the_same_whether_the_exact_name_is_taken`
