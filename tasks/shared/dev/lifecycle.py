@@ -12,9 +12,9 @@ import datetime
 import enum
 import json
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Literal, NamedTuple, NoReturn, Protocol, assert_never
+from typing import Any, Literal, NamedTuple, NoReturn, assert_never
 
 from tasks.shared.clock import Clock
 from tasks.shared.dev.circus import (
@@ -28,12 +28,13 @@ from tasks.shared.dev.circus import (
 )
 from tasks.shared.dev.endpoints import ipc_socket_paths
 from tasks.shared.dev.health import Health, evaluate_health, status_exit_code
+from tasks.shared.dev.ownership import OrphanedGroup, survey_orphaned_group
 from tasks.shared.dev.state import DevState, read_dev_state, write_dev_state
 from tasks.shared.locking import workspace_lock
 from tasks.shared.polling import wait_for_file
 from tasks.shared.ports import free_port
 from tasks.shared.processes import (
-    ProcessGroupOps,
+    ProcessInspectionOps,
     is_safe_group_target,
     reap_orphaned_group,
     reap_session,
@@ -50,12 +51,6 @@ def _maybe_close(sup: Supervisor) -> None:
 # ─── injected dependencies + result types ────────────────────
 
 
-class DevProcessOps(ProcessGroupOps, Protocol):
-    def group_member_pids(self, pgid: int) -> list[int]: ...
-
-    def environment_of(self, pid: int) -> Mapping[str, str] | None: ...
-
-
 @dataclasses.dataclass(frozen=True)
 class DevDeps:
     """Injected collaborators + resolved paths for the orchestrators.
@@ -69,7 +64,7 @@ class DevDeps:
 
     client_factory: Callable[..., Supervisor]
     launcher: Callable[..., LaunchHandle]
-    killer: DevProcessOps
+    killer: ProcessInspectionOps
     clock: Clock
     project_root: Path
     workspace_root: Path
@@ -113,46 +108,6 @@ class UnidentifiedWatcher(enum.Enum):
     ARBITER_UNREACHABLE = "the arbiter could not be reached"
     NONE_LISTED = "the arbiter listed no process for it"
     EXITED = "it exited before it could be identified"
-
-
-class MemberOwnership(enum.Enum):
-    OURS = enum.auto()
-    STRANGER = enum.auto()
-    UNREADABLE = enum.auto()
-    GONE = enum.auto()
-
-
-class OrphanedGroup(NamedTuple):
-    pgid: int
-    ours: tuple[int, ...]
-    strangers: tuple[int, ...]
-    unreadable: tuple[int, ...]
-
-    @property
-    def holds_unproven_members(self) -> bool:
-        return bool(self.strangers or self.unreadable)
-
-    def left_running_report(self) -> str:
-        return (
-            f"Left process group {self.pgid} running: it outlived its "
-            f"watcher but {self._why_left_running()}. Inspect it with "
-            f"`pgrep -lg {self.pgid}`; if it belongs to this dev stack, stop "
-            f"it with `kill -TERM -{self.pgid}`."
-        )
-
-    def _why_left_running(self) -> str:
-        reasons: list[str] = []
-        if self.strangers:
-            reasons.append(
-                "holds processes from outside this dev stack "
-                f"{list(self.strangers)}"
-            )
-        if self.unreadable:
-            reasons.append(
-                "holds processes whose environment could not be read to "
-                f"prove they belong to this dev stack {list(self.unreadable)}"
-            )
-        return " and ".join(reasons)
 
 
 @dataclasses.dataclass
@@ -914,7 +869,7 @@ def _reap_watcher_group(
         return None
     if not _group_outlived_its_watcher(watcher, killer):
         return None
-    group = _survey_orphaned_group(watcher.pid, marker, killer)
+    group = survey_orphaned_group(watcher.pid, marker, killer)
     if group.holds_unproven_members:
         log_diagnostic(
             deps,
@@ -933,49 +888,9 @@ def _reap_watcher_group(
 
 
 def _group_outlived_its_watcher(
-    watcher: WatcherIdentity, killer: DevProcessOps
+    watcher: WatcherIdentity, killer: ProcessInspectionOps
 ) -> bool:
     return not killer.is_alive(watcher.pid) and killer.group_alive(watcher.pid)
-
-
-def _survey_orphaned_group(
-    pgid: int, marker: StackMarker, killer: DevProcessOps
-) -> OrphanedGroup:
-    """Sort a group that outlived its watcher by who owns each member.
-
-    A live group's ID cannot be reused, but nothing shows the group has been
-    live without a break since the watcher died. If it ever emptied, the ID
-    may now belong to an unrelated group, so each member must prove it is
-    ours. A member that exits during the survey is neither.
-    """
-    members: dict[MemberOwnership, list[int]] = {
-        ownership: [] for ownership in MemberOwnership
-    }
-    for pid in killer.group_member_pids(pgid):
-        members[_ownership_of(pid, marker, killer)].append(pid)
-    return OrphanedGroup(
-        pgid,
-        ours=tuple(members[MemberOwnership.OURS]),
-        strangers=tuple(members[MemberOwnership.STRANGER]),
-        unreadable=tuple(members[MemberOwnership.UNREADABLE]),
-    )
-
-
-def _ownership_of(
-    pid: int, marker: StackMarker, killer: DevProcessOps
-) -> MemberOwnership:
-    environment = killer.environment_of(pid)
-    if environment is None:
-        if killer.is_alive(pid):
-            return MemberOwnership.UNREADABLE
-        return MemberOwnership.GONE
-    if _carries(marker, environment):
-        return MemberOwnership.OURS
-    return MemberOwnership.STRANGER
-
-
-def _carries(marker: StackMarker, environment: Mapping[str, str]) -> bool:
-    return environment.get(marker.name) == marker.value
 
 
 def reap_descendants(

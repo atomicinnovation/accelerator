@@ -56,7 +56,7 @@ class TimedGroupSignal(NamedTuple):
 
 
 class FakeProcs:
-    """In-memory process tree implementing the DevProcessOps protocol.
+    """In-memory process tree implementing the ProcessInspectionOps protocol.
 
     ``zombies_keep_their_group`` models Linux, where a zombie stays in its
     process group until reaped; ``False`` models macOS, where ``getpgid`` on

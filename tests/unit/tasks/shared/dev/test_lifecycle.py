@@ -10,7 +10,6 @@ from tasks.shared.clock import Clock
 from tasks.shared.dev.circus import SupervisorUnreachableError, dev_stack_marker
 from tasks.shared.dev.lifecycle import (
     DevDeps,
-    OrphanedGroup,
     ReuseOutcome,
     StopResult,
     UpResult,
@@ -20,6 +19,7 @@ from tasks.shared.dev.lifecycle import (
     do_stop,
     log_diagnostic,
 )
+from tasks.shared.dev.ownership import OrphanedGroup
 from tasks.shared.dev.state import DevState, read_dev_state, write_dev_state
 from tasks.shared.locking import workspace_lock
 from tests.unit.tasks.shared.doubles import FakeClock, FakeProcs
@@ -1319,21 +1319,6 @@ class TestTeardown:
 
         log = deps.diagnostic_log.read_text()
         assert f"frontend watcher could not be identified: {reason}" in log
-
-
-class TestOrphanedGroup:
-    def test_a_group_holding_strangers_and_unreadable_members_names_both(
-        self,
-    ):
-        group = OrphanedGroup(
-            9002, ours=(), strangers=(9004,), unreadable=(9005,)
-        )
-
-        report = group.left_running_report()
-
-        assert "outside this dev stack [9004] and holds processes" in report
-        assert "could not be read" in report
-        assert "[9005]" in report
 
 
 # ─── do_restart seam ─────────────────────────────────────────

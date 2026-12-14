@@ -11,7 +11,8 @@ import pytest
 from invoke import Context as _Context
 
 from tasks.shared.dev.health import Health
-from tasks.shared.dev.lifecycle import OrphanedGroup, StopResult, UpResult
+from tasks.shared.dev.lifecycle import StopResult, UpResult
+from tasks.shared.dev.ownership import OrphanedGroup
 
 LEFT_RUNNING = (OrphanedGroup(9002, (), (9004,), ()),)
 

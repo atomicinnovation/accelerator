@@ -3,7 +3,7 @@
 import contextlib
 import os
 import signal
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from typing import Protocol
 
 import psutil
@@ -64,8 +64,15 @@ class ProcessGroupOps(ProcessOps, Protocol):
     def group_members(self, pgid: int) -> tuple[tuple[int, str], ...]: ...
 
 
+class ProcessInspectionOps(ProcessGroupOps, Protocol):
+    """``ProcessGroupOps`` plus listing a group and reading environments."""
+
+    def group_member_pids(self, pgid: int) -> list[int]: ...
+    def environment_of(self, pid: int) -> Mapping[str, str] | None: ...
+
+
 class PsutilProcessOps:
-    """Real ``ProcessGroupOps`` backed by psutil + ``os.kill``."""
+    """Real ``ProcessInspectionOps`` backed by psutil + ``os.kill``."""
 
     def is_alive(self, pid: int) -> bool:
         # A killed-but-not-yet-reaped child reads as a zombie; treat it as dead

@@ -35,7 +35,6 @@ from tasks.shared.dev.circus import (
 )
 from tasks.shared.dev.lifecycle import (
     DevDeps,
-    DevProcessOps,
     UpResult,
     bring_up,
     do_restart,
@@ -43,7 +42,11 @@ from tasks.shared.dev.lifecycle import (
     do_stop,
 )
 from tasks.shared.ports import free_port
-from tasks.shared.processes import START_TIME_TOLERANCE, PsutilProcessOps
+from tasks.shared.processes import (
+    START_TIME_TOLERANCE,
+    ProcessInspectionOps,
+    PsutilProcessOps,
+)
 from tests.integration.dev.fake_process import ESCALATIONS_LOG, EVENTS_LOG
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -186,7 +189,7 @@ class EscalationRecorder:
     watcher has died, while the group it led lives on.
     """
 
-    def __init__(self, inner: DevProcessOps, record: Path) -> None:
+    def __init__(self, inner: ProcessInspectionOps, record: Path) -> None:
         self._inner = inner
         self._record = record
         record.touch()

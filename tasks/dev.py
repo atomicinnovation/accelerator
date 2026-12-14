@@ -7,13 +7,13 @@ from tasks.shared.clock import Clock
 from tasks.shared.dev.circus import default_client_factory, default_launcher
 from tasks.shared.dev.lifecycle import (
     DevDeps,
-    OrphanedGroup,
     UpResult,
     bring_up,
     do_restart,
     do_status,
     do_stop,
 )
+from tasks.shared.dev.ownership import OrphanedGroup
 from tasks.shared.paths import CLI_TARGET_DIR, FRONTEND, REPO_ROOT
 from tasks.shared.ports import free_port
 from tasks.shared.processes import PsutilProcessOps
