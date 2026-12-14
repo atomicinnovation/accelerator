@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1001", "work-item:PP-1000", "work-item:PP-994"]
 tags: ["research", "visualiser", "research-crate", "topic-research"]
 revision: "42d0013cb34816222f18c5fbf4dbdf55ed92fd72"
 repository: "accelerator"
-last_updated: "2026-12-13T22:30:00+00:00"
+last_updated: "2026-12-14T14:02:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -305,9 +305,9 @@ JSON at `/api/research/topics/{setId}` (D1).
     has no `label`, and the tokens profile (`emphasis`), depth and round
     (`muted`), each omitted when absent; the unassigned mark, a `quiet`
     mark; and its level notes as `while-open` children. A level note's
-    entry is tagged by its lineage, labelled by its question, with a
-    level token and its follow-ups as `details`, or the note "no
-    follow-ups". With no recognised finding, the section holds no groups,
+    entry is tagged by its lineage, labelled by its question, or else its
+    own title, or else its file name (D76), with a level token and its
+    follow-ups as `details`, or the note "no follow-ups". With no recognised finding, the section holds no groups,
     even under an outline, and its `empty` is the export's "No findings
     yet".
   - **Unmatched findings**, when there are any: its note, and each
@@ -327,13 +327,15 @@ JSON at `/api/research/topics/{setId}` (D1).
   - its `title`: the member's own frontmatter `title`, or else its file
     name, as the export titles an open member;
   - every recognised member, the manifest included, with its kind as a
-    `neutral` mark;
+    `neutral` mark; the manifest's is worded from research's
+    `MANIFEST_KIND` (D75);
   - every member with a date, unrecognised members included, with the
     first ten characters of its `date` text as a `neutral` mark, with no
     conversion, and none when the date is not text;
   - under a trusted manifest, every member with its own `status`, as a
     mark worded with that status and toned as the export's status badge
-    tones it;
+    tones it: a set status with its capitalised label on its `stage-N`
+    tone, any other status `neutral` with its own text (D70, D80);
   - the synthesis with its stale mark, and each report with its stale and
     coverage marks and, in a reopened set, the reopened note;
   - each unrecognised member, with the split `red` mark "unrecognised"
@@ -347,11 +349,12 @@ JSON at `/api/research/topics/{setId}` (D1).
     tagged by its focus area, checked when ticked, with "also asked in
     round…", from the item's `other_rounds`, as its meta; the renderer
     words the ticked state. Its chips
-    are its pairs: `accent` with a `filled` pip when researched, linking
+    are its pairs, each its profile with its state word as the mark's
+    `detail` (D78): `accent` with a `filled` pip when researched, linking
     to its first finding; `neutral` with a `hollow` pip when outstanding;
     `quiet` with a `faded` pip when skipped;
-  - an unreadable outline, with its unreadable notice, which has no
-    title.
+  - an unreadable outline, with its unreadable notice, which is `neutral`
+    and has no title (D77).
 
 ### Key Discoveries:
 
@@ -2497,6 +2500,8 @@ through `levels()`. The reading reuses it rather than adding a second.
 
 **Green**: `Depth::of(StoredCount) -> Depth`: a stamped count of at least
 1 is that depth, and anything else is the default.
+- 2026-12-14: built as `Depth::of(&StoredCount)`, since a stored count is
+  not `Copy`.
 
 **File**: `cli/research/src/topic/level.rs` (new, `pub mod level;`)
 
@@ -2822,6 +2827,12 @@ with a row-count guard and a row for each fallback. The test dispatches
 each row's label through an exhaustive `match`, and asserts that the set
 of label names in the table equals the set the dispatcher knows, so no
 label goes without a row.
+- 2026-12-14, decided with the author: the table holds no fallback row,
+  since the domain's reason, kind and remedy types are exhaustive and no
+  fallback can be reached (D71); the `orphaned` remedy row reads "has kind
+  'level-note'; set 'kind' to '{document}'", as `plan_wording` words it,
+  because the export has no such remedy (D72); and the table also holds
+  the labels the export words inline in `view-research-set.jsx` (D74).
 
 **File**: `cli/research-views/src/topic_page.rs`:
 `topic_page(&TopicReading) -> SetPageDocument`, laid out as "The topic
@@ -2938,15 +2949,35 @@ item line.
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:cli --filter 'package(research) | package(research-views) | package(corpus)'` passes
-- [ ] `mise run lint:crate-dependencies:check`, `mise run pup:check` and `mise run test:integration:pup` pass
-- [ ] `mise run public-api:update`, and the diff holds additions only
-- [ ] `mise run` exits 0
+- [x] `mise run test:unit:cli --filter 'package(research) | package(research-views) | package(corpus)'` passes
+  - 2026-12-14: 1490 passed.
+- [x] `mise run lint:crate-dependencies:check`, `mise run pup:check` and `mise run test:integration:pup` pass
+  - 2026-12-14: all three passed; `test:integration:pup` ran 174, with the
+    `research_views_reads_no_world` permit probes for `corpus` and
+    `research-declarations` first failing, then passing. `deny:check` also
+    passed.
+- [x] `mise run public-api:update`, and the diff holds additions only
+  - 2026-12-14: each commit regenerated its crate's snapshot with the
+    task's own `cargo public-api` command for that crate alone;
+    `public-api:check` passed at the tip. `research` gained 256 lines and
+    `corpus` 424, none removed or changed.
+- [x] `mise run` exits 0
+  - 2026-12-14: the first full run failed only at `lint:cli:check`, on one `iter_on_single_items` finding in a `corpus::set::page` test, whose per-crate clippy output had been missed; the fix was folded into the commit that introduced it. The second run exited 0 in 1682 s, changing no file, with all 9324 `test:unit:cli` tests passing and lines at 94.69%; no coverage clean was needed. A rust-analyzer `cargo check --workspace` shared `cli/target` early in the phase, not during these runs.
 
 #### Manual Verification:
 
-- [ ] The snapshot diff was read and holds no removed or changed line.
+- [x] The snapshot diff was read and holds no removed or changed line.
+  - 2026-12-14: read at each commit and across the phase: `research` 256
+    added lines and `corpus` 424, none removed or changed. `Manifest`
+    gained `title` and `Fields` six fields; their literal construction
+    sites, all in `research`'s own tests, were updated.
 - [ ] `TopicReading::of` holds no rule of its own, and `topic_page` decides nothing but wording and tone.
+  - 2026-12-14, for the author: `TopicReading::of` only calls the rules
+    of Phases 5–9 and orders their results; `topic_page` words the
+    reading, choosing tones and the export's empty states. It counts the
+    findings for the header (focus areas' plus unmatched), and picks "No
+    outline.md" over "No outline yet" when findings exist, both as the
+    plan words them.
 
 ---
 
@@ -3031,6 +3062,11 @@ it by every step of "Registering a library crate":
 - `mise run deny:check`.
 
 **File**: `cli/views/src/lib.rs`: `pub fn presenters() -> Vec<Arc<dyn SetPresenter>>`.
+- 2026-12-14, from Phase 9: topic research's presenter is
+  `research_views::topic_presenter::TopicPresenter`, a unit struct.
+  `corpus::set::page::Bodies` is built with `collect()` from
+  `(String, BodyRead)` pairs. `SetPresenter::declaration` has no rustdoc
+  yet; this phase adds it.
 
 **Tests first**:
 - `every_built_in_set_page_type_has_a_presenter`: at least one type, topic
@@ -3274,6 +3310,14 @@ Bring the spec's "Set views" section, PP-1002 and PP-1001 into line with
 the served document and the built page, wherever implementation changed
 an element, a name or a state. ADR-0081 and ADR-0082 are accepted: a
 divergence from what they decide needs the author, not an edit.
+- 2026-12-14, from Phase 9:
+  - the spec's example writes the status mark's text as `researching`;
+    the page words it with the export's capitalised label, `Researching`,
+    as the author decided (D70), so the example changes to match;
+  - an entry's level-note label falls back to the note's title, then its
+    file name (D76), and the unreadable outline's notice is `neutral`
+    (D77); neither is in the spec's example, but the spec's prose may
+    want them.
 
 ### Success Criteria:
 
