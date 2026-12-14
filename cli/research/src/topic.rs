@@ -16,6 +16,7 @@ pub mod member;
 pub mod outline;
 pub mod plan;
 pub mod question;
+pub mod recognition;
 pub mod sources_section;
 pub mod staleness;
 pub mod stored;

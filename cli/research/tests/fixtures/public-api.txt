@@ -3180,6 +3180,50 @@ pub trait research::topic::question::UnicodeText
 pub fn research::topic::question::UnicodeText::fold(&self, text: &str) -> alloc::string::String
 pub fn research::topic::question::UnicodeText::is_hidden(&self, character: char) -> bool
 pub fn research::topic::question::plain_question_breach(text: &str, unicode: &dyn research::topic::question::UnicodeText) -> core::option::Option<research::topic::question::PlainQuestionRule>
+pub mod research::topic::recognition
+pub enum research::topic::recognition::UnrecognisedReason
+pub research::topic::recognition::UnrecognisedReason::Misnamed
+pub research::topic::recognition::UnrecognisedReason::Misnamed::kind: research::topic::layout::kind::TopicMemberKind
+pub research::topic::recognition::UnrecognisedReason::Misplaced
+pub research::topic::recognition::UnrecognisedReason::Misplaced::directory: core::option::Option<alloc::string::String>
+pub research::topic::recognition::UnrecognisedReason::Misplaced::kind: research::topic::layout::kind::TopicMemberKind
+pub research::topic::recognition::UnrecognisedReason::NoKind
+pub research::topic::recognition::UnrecognisedReason::NotAMemberKind
+pub research::topic::recognition::UnrecognisedReason::NotAMemberKind::kind: alloc::string::String
+pub research::topic::recognition::UnrecognisedReason::Orphaned
+pub research::topic::recognition::UnrecognisedReason::Orphaned::finding_path: alloc::string::String
+pub research::topic::recognition::UnrecognisedReason::Unparseable
+impl research::topic::recognition::UnrecognisedReason
+pub const fn research::topic::recognition::UnrecognisedReason::name(&self) -> &'static str
+impl core::clone::Clone for research::topic::recognition::UnrecognisedReason
+pub fn research::topic::recognition::UnrecognisedReason::clone(&self) -> research::topic::recognition::UnrecognisedReason
+impl core::cmp::Eq for research::topic::recognition::UnrecognisedReason
+impl core::cmp::PartialEq for research::topic::recognition::UnrecognisedReason
+pub fn research::topic::recognition::UnrecognisedReason::eq(&self, other: &research::topic::recognition::UnrecognisedReason) -> bool
+impl core::fmt::Debug for research::topic::recognition::UnrecognisedReason
+pub fn research::topic::recognition::UnrecognisedReason::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::recognition::UnrecognisedReason
+pub struct research::topic::recognition::Recognitions
+impl research::topic::recognition::Recognitions
+pub fn research::topic::recognition::Recognitions::members(&self) -> &[research::topic::member::Member]
+pub fn research::topic::recognition::Recognitions::of(members: &[research::topic::member::Member]) -> Self
+pub fn research::topic::recognition::Recognitions::recognised(&self, kind: research::topic::layout::kind::TopicMemberKind) -> impl core::iter::traits::iterator::Iterator<Item = &research::topic::member::Member>
+pub fn research::topic::recognition::Recognitions::unrecognised(&self) -> alloc::vec::Vec<research::topic::recognition::UnrecognisedMember<'_>>
+impl core::clone::Clone for research::topic::recognition::Recognitions
+pub fn research::topic::recognition::Recognitions::clone(&self) -> research::topic::recognition::Recognitions
+impl core::fmt::Debug for research::topic::recognition::Recognitions
+pub fn research::topic::recognition::Recognitions::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct research::topic::recognition::UnrecognisedMember<'a>
+pub research::topic::recognition::UnrecognisedMember::member: &'a research::topic::member::Member
+pub research::topic::recognition::UnrecognisedMember::reason: &'a research::topic::recognition::UnrecognisedReason
+impl<'a> core::clone::Clone for research::topic::recognition::UnrecognisedMember<'a>
+pub fn research::topic::recognition::UnrecognisedMember<'a>::clone(&self) -> research::topic::recognition::UnrecognisedMember<'a>
+impl<'a> core::cmp::Eq for research::topic::recognition::UnrecognisedMember<'a>
+impl<'a> core::cmp::PartialEq for research::topic::recognition::UnrecognisedMember<'a>
+pub fn research::topic::recognition::UnrecognisedMember<'a>::eq(&self, other: &research::topic::recognition::UnrecognisedMember<'a>) -> bool
+impl<'a> core::fmt::Debug for research::topic::recognition::UnrecognisedMember<'a>
+pub fn research::topic::recognition::UnrecognisedMember<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::StructuralPartialEq for research::topic::recognition::UnrecognisedMember<'a>
 pub mod research::topic::sources_section
 pub mod research::topic::sources_section::tier_text
 pub struct research::topic::sources_section::tier_text::NotTierText(_)
