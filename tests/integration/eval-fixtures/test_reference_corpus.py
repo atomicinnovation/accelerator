@@ -83,6 +83,7 @@ def test_the_harness_takes_as_findings_what_the_cli_does(
     set_root = build_project(Setup(variant=variant), tmp_path, REPO_ROOT)
     (set_root / "findings" / "notes.md").write_text("x")
     (set_root / "findings" / ".09-hidden-web.md").write_text("x")
+    (set_root / "findings" / "10-x-web.MD").write_text("x")
 
     on_disk = sorted(
         path.relative_to(set_root).as_posix()
@@ -103,7 +104,9 @@ def test_the_harness_takes_as_findings_what_the_cli_does(
         text=True,
         check=True,
     )
-    opened = json.loads(listed.stdout).get("findings", [])
+    verdict = json.loads(listed.stdout)
+    assert verdict["consultable"] is True, verdict
+    opened = verdict["findings"]
 
     assert [str(set_root / path) for path in on_disk if is_finding(path)] == (
         sorted(opened)
