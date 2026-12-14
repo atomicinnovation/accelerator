@@ -110,7 +110,7 @@ class WatcherIdentity(NamedTuple):
 
 class MemberOwnership(enum.Enum):
     OURS = enum.auto()
-    FOREIGN = enum.auto()
+    STRANGER = enum.auto()
     UNREADABLE = enum.auto()
     GONE = enum.auto()
 
@@ -934,7 +934,7 @@ def _survey_orphaned_group(
     return OrphanedGroup(
         pgid,
         ours=tuple(members[MemberOwnership.OURS]),
-        strangers=tuple(members[MemberOwnership.FOREIGN]),
+        strangers=tuple(members[MemberOwnership.STRANGER]),
         unreadable=tuple(members[MemberOwnership.UNREADABLE]),
     )
 
@@ -949,7 +949,7 @@ def _ownership_of(
         return MemberOwnership.GONE
     if _carries(marker, environment):
         return MemberOwnership.OURS
-    return MemberOwnership.FOREIGN
+    return MemberOwnership.STRANGER
 
 
 def _carries(marker: StackMarker, environment: Mapping[str, str]) -> bool:
