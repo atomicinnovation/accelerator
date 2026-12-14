@@ -2661,8 +2661,23 @@ pub use research::topic::layout::OUTLINE
 pub use research::topic::layout::REPORTS
 pub use research::topic::layout::SYNTHESIS
 pub mod research::topic::layout::entry
+pub struct research::topic::layout::entry::LevelNoteEntry
+pub research::topic::layout::entry::LevelNoteEntry::finding_basename: alloc::string::String
+pub research::topic::layout::entry::LevelNoteEntry::lineage: research::topic::layout::lineage::Lineage
+impl research::topic::layout::entry::LevelNoteEntry
+pub fn research::topic::layout::entry::LevelNoteEntry::finding_path(&self) -> alloc::string::String
+pub fn research::topic::layout::entry::LevelNoteEntry::parse(under_findings: &str) -> core::option::Option<Self>
+impl core::clone::Clone for research::topic::layout::entry::LevelNoteEntry
+pub fn research::topic::layout::entry::LevelNoteEntry::clone(&self) -> research::topic::layout::entry::LevelNoteEntry
+impl core::cmp::Eq for research::topic::layout::entry::LevelNoteEntry
+impl core::cmp::PartialEq for research::topic::layout::entry::LevelNoteEntry
+pub fn research::topic::layout::entry::LevelNoteEntry::eq(&self, other: &research::topic::layout::entry::LevelNoteEntry) -> bool
+impl core::fmt::Debug for research::topic::layout::entry::LevelNoteEntry
+pub fn research::topic::layout::entry::LevelNoteEntry::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::layout::entry::LevelNoteEntry
 pub fn research::topic::layout::entry::finding_stem(name: &str) -> core::option::Option<research::topic::layout::stem::Stem>
 pub fn research::topic::layout::entry::is_finding_entry(name: &str) -> bool
+pub fn research::topic::layout::entry::is_markdown_name(name: &str) -> bool
 pub fn research::topic::layout::entry::is_report_entry(name: &str) -> bool
 pub mod research::topic::layout::finding_path
 pub fn research::topic::layout::finding_path::is_finding_path(relative: &str) -> bool
