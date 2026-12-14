@@ -4005,7 +4005,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D30: A misnamed extension's target is taken by a sibling equal to it in any case
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D57
 - **Alternatives**: reusing `TakenNames::hold`, which lower-cases only the
   listed names and so assumes the name it is asked about is already lower
   case, as a report slug always is
@@ -4564,3 +4564,26 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/test_research_structure.py::test_a_document_not_read_has_its_own_row`
   - `tests/unit/tasks/test_research_structure.py::test_the_unread_brief_row_matches_a_case_variant_brief`
   - `tests/unit/tasks/test_research_structure.py::test_the_conduct_precondition_leaves_recognition_to_conduct`
+
+### D57: A misnamed extension's target is taken only by a sibling named exactly so
+
+- **Decided in**: implementation
+- **Status**: active
+- **Supersedes**: D30
+- **Alternatives**:
+  - comparing the target with the other siblings in any letter case, as D30
+    did
+- **Why**: two names that differ only in letter case can coexist only on a
+  case-sensitive filesystem, and there only a sibling named exactly the
+  target blocks a rename onto it. This is the rule D45 applies to the brief
+  and the outline, so `conduct` judges every taken name alike. The author
+  approved the change.
+- **Cost**: where two case variants of one entry are both misnamed, such as
+  `07-a-web.MD` beside `07-a-web.Md`, each is told to rename to
+  `07-a-web.md`; after the first rename, `conduct` names the second as
+  taken.
+- **Enforced at**: `cli/research/src/topic/layout/entry.rs` — `let taken = siblings.contains(&target);`
+- **Pinned by**:
+  - `cli/research/src/topic/layout/entry.rs::tests::a_misnamed_extension_s_lower_case_name_is_taken_only_by_an_exact_match`
+  - `cli/research/src/topic/layout/entry.rs::tests::a_hand_named_entry_s_lower_case_name_is_taken_by_its_exact_twin`
+  - `cli/research/src/topic/layout/entry.rs::tests::a_misnamed_extension_whose_lower_case_name_is_taken_is_removed_or_merged`
