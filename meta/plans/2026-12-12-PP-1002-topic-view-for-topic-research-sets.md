@@ -4689,3 +4689,26 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research/src/topic/title.rs::tests::a_trusted_manifest_without_a_title_is_titled_by_the_set_id`
   - `cli/research/src/topic/title.rs::tests::an_untrusted_manifest_is_titled_by_the_set_id_whatever_its_title`
   - `cli/research/src/topic/lifecycle.rs::tests::a_trusted_manifest_carries_its_title`
+
+### D63: A set opens on its primary, else its brief, else its manifest, and on the brief alone when untrusted
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - opening on the recognised brief only
+  - opening on the manifest under an untrusted manifest
+- **Why**: PP-1002 moved this rule from PP-1001's page into `research`. The
+  member at `brief.md` is opened on whatever its recognition, because the
+  page shows every member, and an unrecognised brief still says what the
+  set is about. An untrusted manifest's `primary` is not trusted, and its
+  banner already names the manifest.
+- **Cost**: an untrusted set without a brief opens on no member, showing
+  the banner alone.
+- **Enforced at**: `cli/research/src/topic/opening.rs` — `ManifestStanding::Untrusted(_) => brief,`
+- **Pinned by**:
+  - `cli/research/src/topic/opening.rs::tests::a_set_opens_on_the_member_its_primary_names`
+  - `cli/research/src/topic/opening.rs::tests::a_primary_naming_no_member_or_no_primary_opens_on_the_brief`
+  - `cli/research/src/topic/opening.rs::tests::with_no_usable_primary_and_no_brief_the_set_opens_on_the_manifest`
+  - `cli/research/src/topic/opening.rs::tests::an_untrusted_manifest_opens_on_the_brief_whatever_its_primary`
+  - `cli/research/src/topic/opening.rs::tests::an_untrusted_manifest_without_a_brief_opens_on_no_member`
+  - `cli/research/src/topic/opening.rs::tests::an_unrecognised_brief_md_is_still_opened_on`

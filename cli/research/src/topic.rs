@@ -18,6 +18,7 @@ pub mod layout;
 pub mod level;
 pub mod lifecycle;
 pub mod member;
+pub mod opening;
 pub mod outline;
 pub mod pair_state;
 pub mod plan;
