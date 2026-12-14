@@ -2415,17 +2415,24 @@ gates.
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:cli --filter 'package(research) | package(research-adapters) | package(research-cli)'` passes
-- [ ] `mise run test:unit:tasks` passes
-- [ ] `mise run docs:check` passes
-- [ ] `mise run test:integration:eval-fixtures --filter test_the_harness_takes_as_findings_what_the_cli_does` passes
-- [ ] `mise run public-api:update`, and the diff holds additions only
-- [ ] `mise run` exits 0
+- [x] `mise run test:unit:cli --filter 'package(research) | package(research-adapters) | package(research-cli)'` passes
+  - 2026-12-14: `research-cli`'s package is named `accelerator-research`, so the filter was run as `package(research) | package(research-adapters) | package(accelerator-research)`: 1815 passed.
+- [x] `mise run test:unit:tasks` passes
+  - 2026-12-14: 6219 passed.
+- [x] `mise run docs:check` passes
+- [x] `mise run test:integration:eval-fixtures --filter test_the_harness_takes_as_findings_what_the_cli_does` passes
+  - 2026-12-14: 3 passed, and failed with the harness's old any-case rule restored. The whole lane, which also runs every scenario's set-up and gate, G5 included, passed: 198.
+- [x] `mise run public-api:update`, and the diff holds additions only
+  - 2026-12-14: each commit regenerated research's snapshot with the task's own `cargo public-api` command for that crate alone; `public-api:check` passed in the full run. Only `research`'s snapshot changed, by 113 added lines.
+- [x] `mise run` exits 0
+  - 2026-12-14: exited 0 in 1102 s, with no other cargo process sharing `cli/target`; it reformatted one Python test string, which was committed with two over-width lines reflowed. No coverage clean was needed.
 
 #### Manual Verification:
 
-- [ ] The snapshot diff was read and holds no removed or changed line. `Refusal::DocumentsNotRead` and the new `RoundInputs` and `RoundPlan` fields have their match and construction sites updated, and the changed meaning of `is_finding_entry` and `is_report_entry`, which the diff cannot show, is pinned by the inverted tests of §1.
+- [x] The snapshot diff was read and holds no removed or changed line. `Refusal::DocumentsNotRead` and the new `RoundInputs` and `RoundPlan` fields have their match and construction sites updated, and the changed meaning of `is_finding_entry` and `is_report_entry`, which the diff cannot show, is pinned by the inverted tests of §1.
+  - 2026-12-14: 113 added lines, none removed or changed. `consultable_command.rs` is the one match on `Refusal`; the `RoundPlan` literals in `window.rs` and `consultation.rs`'s tests, and the `RoundInputs` literals in `research-adapters` and `plan.rs`'s tests, gained the new fields.
 - [ ] On a copy of the eval sample with `kind` removed from `outline.md`, `conduct` stops with the coded error and no manifest edit, and `ask` is refused at the documents gate.
+  - 2026-12-14: checked at the CLI only: on a copy of `skills/research/research-topic/evals/project` with the `kind:` line dropped from `outline.md`, `topic outstanding --start` exited 1 with `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` and left every file byte-identical, and `topic consultable` refused at the `documents` gate. Running `/accelerator:research-topic conduct` and `ask` through the skill remains for the author.
 
 ---
 
