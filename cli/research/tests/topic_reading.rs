@@ -10,6 +10,7 @@ use research::topic::lifecycle::SetStatus;
 use research::topic::member::Member;
 use research::topic::pair_state::PairState;
 use research::topic::question::UnicodeText;
+use research::topic::reading::outline_presence::OutlinePresence;
 use research::topic::reading::FindingReading;
 use research::topic::reading::MemberReading;
 use research::topic::reading::PairReading;
@@ -1136,4 +1137,25 @@ fn the_reading_counts_every_recognised_finding_matched_and_unmatched() {
     let reading = read(&files);
 
     assert_eq!(reading.finding_count, 2);
+}
+
+#[test]
+fn the_reading_says_whether_the_outline_is_present_not_yet_written_or_missing()
+{
+    let without_outline = findings_without_an_outline();
+    let mut briefed = without_outline.clone();
+    briefed.retain(|(path, _)| !path.starts_with("findings/"));
+
+    assert_eq!(
+        read(&well_placed()).outline_presence,
+        OutlinePresence::Present
+    );
+    assert_eq!(
+        read(&briefed).outline_presence,
+        OutlinePresence::NotYetOutlined
+    );
+    assert_eq!(
+        read(&without_outline).outline_presence,
+        OutlinePresence::MissingBesideFindings
+    );
 }
