@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-953", "work-item:PP-962", "work-item:PP-1011"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/294"
 pr_number: 294
 tags: ["build-system", "dev-task", "teardown", "processes", "reap-session"]
-revision: "1057876abde5fb56447d4f1bfa79ba843988b4e4"
+revision: "e91043068e30de07eeceeda6bec2b4753b03a568"
 repository: "accelerator"
-last_updated: "2026-12-13T20:22:02+00:00"
+last_updated: "2026-12-14T13:14:28+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -34,8 +34,9 @@ suite see the group signals the stop sends. Phase 3 reaps each watcher's
 process group in `teardown`, which fixes the stop after a watcher is
 killed out of band. Phase 4 reads the watcher PIDs from the arbiter when
 `dev.json` is lost, which fixes the stop on that path too. The plan has
-been validated. Every finding from that validation worth fixing is
-fixed here too, so no follow-up work items were raised.
+been validated, and the first review has been answered. Every finding
+from both worth fixing is fixed here too, so no follow-up work items
+were raised.
 
 ## Changes
 
@@ -54,9 +55,9 @@ fixed here too, so no follow-up work items were raised.
   group SIGKILL only if the group is still alive. Before, the main path
   sent that SIGKILL unconditionally as soon as `escalate` returned.
 - **No reserved or self-targeted signals.** `reap_session` returns at once
-  for a leader of 0 or 1. It takes the leaderless path only for a safe
-  target (`is_safe_group_target`): not reserved, and not the caller's own
-  group.
+  for a leader of 0 or 1. A leaderless group is signalled only if it is a
+  safe target (`is_safe_group_target`): not reserved, and not the
+  caller's own group.
 - **`build_group`** now uses the shared `is_safe_group_target` in place of
   its own copy of the rule.
 - **Test doubles** (`tests/unit/tasks/shared/doubles.py`). `FakeProc` can
@@ -83,28 +84,29 @@ fixed here too, so no follow-up work items were raised.
 ### Phase 3: reap watcher groups when a watcher was killed out of band
 
 - **A stack marker on every process** (`tasks/shared/dev/circus.py`).
-  Circus sets `ACCELERATOR_DEV_STACK` to the workspace's dev directory on
-  both watchers, through `[env:server]` and `[env:frontend]`, and
-  everything a watcher starts inherits it. `dev_stack_marker` owns the
+  Circus sets `ACCELERATOR_DEV_STACK` to a SHA-256 digest of the
+  workspace's dev directory on both watchers, through `[env:server]` and
+  `[env:frontend]`, and everything a watcher starts inherits it. `dev_stack_marker` owns the
   name and the value, so the ini and the stop that checks it agree.
 - **The stop can inspect a group** (`tasks/shared/processes.py`,
   `tasks/shared/dev/lifecycle.py`). `PsutilProcessOps` gains
   `group_member_pids`, which reads no command line, and `environment_of`.
-  `DevDeps.killer` widens to `DevProcessOps`, declared in `lifecycle.py`
-  so that `ProcessGroupOps`, which `build_runner` depends on, is
-  unchanged. The dev suite's recorder passes both through unrecorded.
+  `DevDeps.killer` widens to `ProcessInspectionOps`, a protocol beside
+  `PsutilProcessOps` that extends `ProcessGroupOps`, so
+  `ProcessGroupOps`, which `build_runner` depends on, is unchanged. The dev suite's recorder passes both through unrecorded.
 - **`teardown` reaps each recorded watcher's group**
-  (`reap_watcher_groups`), through `reap_session`, before
-  `reap_descendants`, which stays as it was:
+  (`reap_watcher_groups`) before `reap_descendants`, which stays as it
+  was:
   - a reserved PID or the caller's own group is skipped before anything
     else;
-  - a watcher whose recorded identity still matches is reaped, zombie
-    or not;
+  - a watcher whose recorded identity still matches is reaped through
+    `reap_session`, zombie or not;
   - a live PID with another identity is skipped as recycled;
-  - a dead watcher's live group is surveyed. It is reaped only if at
-    least one member carries this workspace's marker and every other
-    live member does too. A member that exits during the survey counts
-    as neither.
+  - a dead watcher's live group is surveyed
+    (`tasks/shared/dev/ownership.py`). It is reaped, through
+    `reap_orphaned_group`, only if at least one member carries this
+    workspace's marker and every other live member does too. A member
+    that exits during the survey counts as neither.
   - Otherwise the group is logged with its members, left running, and
     returned as `left_running`.
 - **Groups left running are reported.** `StopResult` and `UpResult` carry
@@ -131,9 +133,10 @@ fixed here too, so no follow-up work items were raised.
   reachable arbiter for each watcher's PID and start time, and writes
   them into the synthetic state, before `teardown` sends `quit`. From
   there `reap_watcher_groups` reaps the groups as on the recorded path.
-  A watcher the arbiter cannot name is logged.
-- **One lookup for both paths.** `_running_watcher` and `_note_watcher`
-  are extracted from `_record_watcher_pid`, which the bring-up still
+  A watcher the arbiter lists none for is passed over quietly. One it
+  cannot identify for another reason is logged with that reason.
+- **One lookup for both paths.** `_identify_running_watcher` and
+  `_note_watcher` are extracted from `_record_watcher_pid`, which the bring-up still
   uses. Watcher names are typed as `WatcherName`, a `Literal`, and the
   match that records an identity ends in `assert_never`, so pyrefly
   rejects an unknown name.
@@ -166,11 +169,11 @@ fixed here too, so no follow-up work items were raised.
   always passes `--spawn-child` and expects all four roles.
 - **The validation report** is added and the plan is marked `done`.
 - **The left-running report gives the right reason**
-  (`tasks/shared/dev/lifecycle.py`, `tasks/dev.py`). The survey sorts
-  each member of an orphaned group as ours, foreign, unreadable or gone,
-  and `OrphanedGroup` carries `unreadable` beside `strangers`. A member
-  whose environment could not be read, or reads empty (macOS npm after
-  it rewrites its title), was reported as "from outside this dev
+  (`tasks/shared/dev/ownership.py`, `tasks/dev.py`). The survey sorts
+  each member of an orphaned group as ours, a stranger, unreadable or
+  gone, and `OrphanedGroup` carries `unreadable` beside `strangers`. A
+  member whose environment could not be read, or reads empty (macOS npm
+  after it rewrites its title), was reported as "from outside this dev
   stack". The log and the printed report now say its environment could
   not be read. The safety rule is unchanged: a group is reaped only when
   every live member proves it carries the marker (D20, D21).
@@ -180,9 +183,8 @@ fixed here too, so no follow-up work items were raised.
   `bring_up` can take it, and the stop's diagnostics still reach the
   restarted stack's log (D22).
 - **Every group a command left running reaches its result.** The three
-  teardowns inside a failed launch now share
-  `_tear_down_failed_launch`, which carries their groups onto the
-  failed `UpResult`. `UpResult.preceded_by` adds a stop's groups ahead
+  teardowns inside a failed launch now share `_abort_failed_launch`,
+  which carries their groups onto the failed `UpResult`. `UpResult.preceded_by` adds a stop's groups ahead
   of the result's own, where `bring_up` and `do_restart` used to
   replace them (D23, superseding D16).
 - **`group_alive` scans twice before calling a group empty**
@@ -202,6 +204,66 @@ fixed here too, so no follow-up work items were raised.
   watchers carry the stack marker.
 - **The Decision Log** anchors D4 to the deadline line before the group
   SIGTERM and D18 also to `assert_never`, and gains D20 to D25.
+
+### Review response
+
+The first review (`meta/reviews/prs/294-review-1.md`, verdict COMMENT)
+is answered in full. Every inline thread is resolved. Of the review
+body's general and additional findings, all but two are fixed (see Notes
+for Reviewers).
+
+- **A failed launch reaps the groups of watchers it had not recorded**
+  (`tasks/shared/dev/lifecycle.py`). Before tearing down,
+  `_abort_failed_launch` records every watcher the arbiter still names
+  that is not yet in the state (`_record_watchers_not_yet_recorded`).
+  `start_frontend` records the frontend as soon as it reports active,
+  before the settle window. So a frontend that goes active and then
+  stops, the PP-942 scenario itself, still has its group reaped.
+  Before, a readiness timeout or a frontend that never went active tore
+  down with no identity for that watcher.
+- **The stack marker is a digest** (`tasks/shared/dev/circus.py`).
+  circus's `Watcher.load_from_config` runs `parse_env_dict` on each
+  watcher's environment, which substitutes `$UPPERCASE` names and trims
+  spaces. A workspace path containing either reached the watchers
+  changed, so no orphaned group in that workspace could prove its
+  ownership. The marker is now the SHA-256 digest of the dev directory.
+- **The reap of a group whose leader is gone has its own entry point**
+  (`tasks/shared/processes.py`). `reap_orphaned_group` reaps only a live,
+  leaderless group. It refuses a reserved group, the caller's own group,
+  and a group whose leader's PID a process holds again. The dead-watcher
+  path calls it directly after its survey, so it can no longer fall
+  through to a group or tree reap of a process it never surveyed.
+  `reap_session` hands its own gone-leader case to it.
+- **A group left running says how to deal with it**
+  (`tasks/shared/dev/ownership.py`, `tasks/dev.py`).
+  `OrphanedGroup.left_running_report()` owns the whole sentence and
+  names how to inspect the group (`pgrep -lg <pgid>`) and stop it
+  (`kill -TERM -<pgid>`). The CLI names `dev.log` by its full path.
+- **Watcher identification says why it failed.**
+  `_identify_running_watcher` returns a `WatcherIdentity` or an
+  `UnidentifiedWatcher` reason: the arbiter was unreachable, it listed
+  none, or the watcher exited first.
+- **Group ownership has its own module**, `tasks/shared/dev/ownership.py`
+  (`MemberOwnership`, `OrphanedGroup`, `survey_orphaned_group`). Its
+  protocol moved beside `PsutilProcessOps` as `ProcessInspectionOps`.
+  `MemberOwnership.FOREIGN` became `STRANGER`, matching `strangers`.
+- **An empty environment is unread at the platform boundary.**
+  `PsutilProcessOps.environment_of` returns `None` for one, and notes
+  why: on macOS psutil reads it from the argv block, which a title
+  rewrite empties. `_ownership_of` checks `is None`.
+- **Smaller tidy-ups.** `ProcessGroupOps.group_alive` states its
+  "has a non-zombie member" meaning; `_is_reserved_pid` gives that rule
+  one spelling; `_group_outlived_its_watcher` names the guard;
+  `_abort_failed_launch` raises rather than returning the error for its
+  callers to raise; `snapshot_targets` reads recorded identities through
+  `_recorded_watcher`.
+- **Tests.** `_launchable_stack` takes world and launcher overrides.
+  New unmocked tests cover the stale teardown's `left_running` and the
+  restart's log. A group holding both a stranger and an unreadable member
+  names both. `OrphanedGroup` fixtures are built by keyword. A new
+  integration test pins that circus starts each watcher leading its own
+  process group (`setsid`), which reaping a watcher's group by its PID
+  rests on.
 
 ### Unrelated planning housekeeping in this branch
 
@@ -227,6 +289,8 @@ were kept rather than rewritten.
 - Research: `meta/research/codebase/2026-12-12-PP-942-dev-stack-teardown-orphans-watcher-children.md`
 - Validation: `meta/validations/2026-12-12-PP-942-dev-stack-teardown-orphans-watcher-children-validation.md`
   (result: pass)
+- Review: `meta/reviews/prs/294-review-1.md` (verdict: COMMENT, seven
+  lenses)
 
 ### Deviations from the work item
 
@@ -354,6 +418,21 @@ were kept rather than rewritten.
   the bare `mise run` exits 0.
 - [x] CI unit and integration legs pass on ubuntu and macOS (second
   round after validation).
+- [x] Review response, red before green:
+  - the three failed-launch reap tests (server not ready, frontend never
+    active, frontend active then stopped) failed with the marked orphan
+    still alive;
+  - the report, marker, empty-environment, `reap_orphaned_group` and
+    watcher-identification tests failed before their changes.
+- [x] Review response, tests of behaviour that already existed were each
+  checked by mutation. Each of these fails a new test: carrying no stop
+  result out of `reuse_or_teardown`, giving only the last reason for a
+  group left running, and letting a restart's launch start a fresh log.
+- [x] Review response, green: `mise run test:unit:tasks` (6236 tests)
+  and `mise run build-system:check` pass; `mise run test:integration:dev`
+  (26 tests) passes; the bare `mise run` exits 0.
+- [ ] CI for the review response was still running when this was
+  written.
 
 ## Notes for Reviewers
 
@@ -361,23 +440,37 @@ were kept rather than rewritten.
   reads the watcher PIDs from the arbiter before `quit`. With `dev.json`
   lost and the arbiter unreachable, nothing records them, so their groups
   cannot be found.
-- A stack started before Phase 3 carries no stack marker. If one of its
-  watchers is killed out of band, the stop logs the orphaned group and
-  leaves it running, and `dev`, `dev:stop` and `dev:restart` name it.
-  Restarting such a stack once brings it under the new behaviour.
+- A stack started before Phase 3 carries no stack marker, and one started
+  before the review response carries the raw path rather than its
+  digest. If one of its watchers is killed out of band, the stop logs
+  the orphaned group and leaves it running, and `dev`, `dev:stop` and
+  `dev:restart` name it with how to stop it. A watcher still alive is
+  reaped as before, since that needs no marker. Restarting such a stack
+  once brings it under the new behaviour.
 - `group_alive` now scans the process table whenever `killpg` finds the
   group, once per 0.1 s poll while a reap waits, and a second time when
   the first scan finds no live member. That costs a few milliseconds.
-- Look closely at the `reap_session` docstring's new precondition. A
-  caller that passes a dead leader must already know the live group is
-  its own. A group ID alone cannot prove that, because the group may have
-  emptied and the ID been reused.
+- Look closely at `reap_orphaned_group`, the only path that signals a
+  group whose leader is gone. Its caller must already know the group is
+  its own. A group ID alone cannot prove that, because the group may
+  have emptied and the ID been reused. The dev stop proves it with the
+  member survey. `build_runner` proves it by owning the child: it reaches
+  this path through `reap_session` once it has waited for that child, or
+  on macOS for a zombie child whose group cannot be read.
 - A member whose environment cannot be read still keeps its group from
   being reaped. On macOS that includes the stack's own npm once it
   rewrites its process title, so such a group is left running and
   reported, now with the right reason. Reaping it would mean taking an
   unreadable member as proof of ownership, which this PR does not do.
+- Two review findings are left as they are. Groups left running are not
+  recorded for a later `dev:stop` or `dev:status`: once a group empties
+  its ID can be reused, so a stored ID would need the survey again, and
+  the printed report already says how to inspect and stop the group.
+  Who clears `dev.log` stays split between `do_restart` and
+  `bring_up(fresh_log=...)`, because a restart must keep its stop's
+  diagnostics through the launch, and a test pins that by the log.
 - One validation finding is left as it is: a PID can be reused between
-  `_running_watcher` reading a watcher's PID and its start time. It
+  `_identify_running_watcher` reading a watcher's PID and its start
+  time. It
   predates this PR, the window is microseconds, and bring-up has the
   same one.
