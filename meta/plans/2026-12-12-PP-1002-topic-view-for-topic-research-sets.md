@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1001", "work-item:PP-1000", "work-item:PP-994"]
 tags: ["research", "visualiser", "research-crate", "topic-research"]
 revision: "42d0013cb34816222f18c5fbf4dbdf55ed92fd72"
 repository: "accelerator"
-last_updated: "2026-12-14T14:02:00+00:00"
+last_updated: "2026-12-14T18:32:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -3360,13 +3360,30 @@ divergence from what they decide needs the author, not an edit.
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:cli --filter 'package(corpus) | package(views)'` and `mise run public-api:check` pass
-- [ ] `mise run test:unit:tasks` and `mise run lint:crate-dependencies:check` pass
-- [ ] `mise run pup:check`, `mise run test:integration:pup` and `mise run deny:check` pass
-- [ ] `mise run test:unit:visualiser` and `mise run test:integration:visualiser` pass
-- [ ] `mise run test:unit:cli --filter 'package(corpus-adapters) & binary(doc_type_declarations_are_single_source)'` passes
-- [ ] `mise run test:unit:frontend`, `mise run server:check` and `mise run frontend:check` pass
-- [ ] `mise run` exits 0
+- [x] `mise run test:unit:cli --filter 'package(corpus) | package(views)'` and `mise run public-api:check` pass
+  - 2026-12-14: 360 passed; `public-api:check` passed in the full run.
+    `corpus` gained 4 snapshot lines (`from_set_declaration` and
+    `DeclarationPairedTwice`), and `views` was pinned with one function,
+    `presenters()`, none removed or changed. `CatalogueError` gained a
+    variant; nothing outside `corpus` matches it.
+- [x] `mise run test:unit:tasks` and `mise run lint:crate-dependencies:check` pass
+  - 2026-12-14: 6234 passed. The plan's
+    `test_the_views_assembly_may_not_depend_on_a_composition_root_or_a_product_domain`
+    is named `test_the_views_assembly_may_not_depend_on_a_root_or_a_product_domain`,
+    since its `def` line would pass the 80 columns.
+- [x] `mise run pup:check`, `mise run test:integration:pup` and `mise run deny:check` pass
+  - 2026-12-14: `test:integration:pup` ran 178, with the
+    `views_assembles_only` probes for a crate it does not assemble, the
+    filesystem, and the permitted `corpus` and `research-views`.
+- [x] `mise run test:unit:visualiser` and `mise run test:integration:visualiser` pass
+- [x] `mise run test:unit:cli --filter 'package(corpus-adapters) & binary(doc_type_declarations_are_single_source)'` passes
+  - 2026-12-14: 9 passed; the fence holds with no exemption.
+- [x] `mise run test:unit:frontend`, `mise run server:check` and `mise run frontend:check` pass
+  - 2026-12-14: 2812 frontend tests passed.
+- [x] `mise run` exits 0
+  - 2026-12-14: exited 0 in 2037 s, changing no file, with all 9343
+    `test:unit:cli` tests passing and lines at 94.68%; no coverage clean
+    was needed, and no rust-analyzer process was running.
 
 #### Manual Verification:
 
@@ -3378,8 +3395,26 @@ divergence from what they decide needs the author, not an edit.
   - no stale mark.
 - [ ] A design inventory's set response has `"views": []`.
 - [ ] After editing a finding's `question`, the finding moves to the unmatched findings.
+  - 2026-12-14, pre-checked by the implementer, for the author to
+    confirm: on a copy of the eval project, the dev server's set response
+    linked `/api/sets/topic-research/llm-agent-planning/views/topic`,
+    whose document held ten findings under six focus areas, the level
+    notes `1.md` and `2-1.md` in that order as `always` children of the
+    `while-open` web finding, a `stage-4` "Synthesised" mark, and no stale
+    mark. After the round-1 frameworks finding's `question` was edited,
+    the next request listed it under the unmatched findings and its focus
+    area as "not yet researched". An inventory's `"views": []` is pinned
+    by `api_sets.rs::set_ids_name_the_set_by_its_roots_id`.
 - [ ] The spec's example matches a served document's shape.
 - [ ] Outside their drafting notes, the spec, PP-1002 and PP-1001 describe the served document and the built page, and any divergence from ADR-0081 or ADR-0082 was raised with the author.
+  - 2026-12-14, for the author: the spec's example, with its status mark
+    worded "Researching" (D70), is the text
+    `set_page_wire.rs::tests::the_spec_example_serialises_as_written`
+    parses and compares whole. PP-1002 now lists the reading's finding
+    count and outline presence (D83, D84), and words a level note's label
+    fallback (D76) and the neutral, untitled unreadable-outline notice
+    (D77); PP-1001 needed no change. Nothing built departs from ADR-0081 or
+    ADR-0082.
 
 ---
 
