@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 
+use crate::topic::counts::StoredCount;
 use crate::topic::evidence::LevelNote;
 use crate::topic::evidence::LevelsDirectory;
 use crate::topic::evidence::NoteRejection;
@@ -40,6 +41,20 @@ impl Depth {
             None
         } else {
             Some(Self(levels))
+        }
+    }
+
+    /// The depth a finding was stamped with, or the default when it records
+    /// none that is a depth.
+    #[must_use]
+    pub fn of(stamp: &StoredCount) -> Self {
+        match stamp {
+            StoredCount::Count(levels) => {
+                Self::new(*levels).unwrap_or_default()
+            }
+            StoredCount::Missing | StoredCount::Unreadable(_) => {
+                Self::default()
+            }
         }
     }
 
@@ -437,6 +452,7 @@ mod tests {
     use super::MissingNode;
     use super::Stage;
     use super::WorstCaseTree;
+    use crate::topic::counts::StoredCount;
     use crate::topic::evidence::Digest;
     use crate::topic::evidence::LevelNote;
     use crate::topic::evidence::LevelsDirectory;
@@ -552,6 +568,26 @@ mod tests {
     #[test]
     fn a_recorded_depth_has_no_ceiling() {
         assert_eq!(Depth::new(12).map(Depth::levels), Some(12));
+    }
+
+    #[test]
+    fn an_unstamped_depth_is_one() {
+        assert_eq!(Depth::of(&StoredCount::Missing), Depth::default());
+    }
+
+    #[test]
+    fn a_stamped_depth_is_its_count() {
+        assert_eq!(Depth::of(&StoredCount::Count(3)).levels(), 3);
+    }
+
+    #[test]
+    fn an_unreadable_or_zero_depth_stamp_is_one() {
+        for stamp in [
+            StoredCount::Unreadable("deep".to_owned()),
+            StoredCount::Count(0),
+        ] {
+            assert_eq!(Depth::of(&stamp), Depth::default(), "{stamp:?}");
+        }
     }
 
     #[test]
