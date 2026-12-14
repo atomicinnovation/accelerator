@@ -4064,3 +4064,29 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research/src/topic/recognition.rs::tests::a_recognised_outline_beside_a_misnamed_one_leaves_nothing_unrecognised_as_the_outline`
   - `cli/research/src/topic/recognition.rs::tests::of_two_unrecognised_outlines_the_first_by_path_is_named`
   - `cli/research/src/topic/recognition.rs::tests::a_present_but_unrecognised_brief_or_outline_is_found`
+
+### D35: Only a numbered round heading starts a group, and only items show a leading group
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - ending a round at any later heading, so a checkbox under `## Notes`
+    would belong to no round
+  - grouping items by round number, which would merge two headings that
+    name the same round
+  - always showing a leading group, empty or not
+- **Why**: rule 3 keeps the planner's reading of an outline, where every
+  checkbox is an item and only a `## Round N` heading names a round. A
+  group per heading, in written order, keeps an empty round visible, and
+  the leading group exists only to hold items written before the first
+  heading.
+- **Cost**: a checkbox written under a closing heading such as `## Notes`
+  reads as an item of the last round.
+- **Enforced at**:
+  - `cli/research/src/topic/outline.rs` — `round = Some(number);`
+  - `cli/research/src/topic/outline.rs` — `(group.number.is_some() || !items.is_empty()).then_some(`
+- **Pinned by**:
+  - `cli/research/src/topic/outline.rs::tests::a_checkbox_under_a_later_heading_joins_the_last_round`
+  - `cli/research/src/topic/outline.rs::tests::a_heading_that_names_no_number_starts_no_group`
+  - `cli/research/src/topic/outline.rs::tests::each_round_heading_starts_a_group_in_written_order`
+  - `cli/research/src/topic/outline.rs::tests::no_leading_group_appears_when_no_item_precedes_the_first_heading`
