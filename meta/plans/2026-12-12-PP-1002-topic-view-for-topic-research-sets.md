@@ -2432,7 +2432,7 @@ gates.
 - [x] The snapshot diff was read and holds no removed or changed line. `Refusal::DocumentsNotRead` and the new `RoundInputs` and `RoundPlan` fields have their match and construction sites updated, and the changed meaning of `is_finding_entry` and `is_report_entry`, which the diff cannot show, is pinned by the inverted tests of §1.
   - 2026-12-14: 113 added lines, none removed or changed. `consultable_command.rs` is the one match on `Refusal`; the `RoundPlan` literals in `window.rs` and `consultation.rs`'s tests, and the `RoundInputs` literals in `research-adapters` and `plan.rs`'s tests, gained the new fields.
 - [ ] On a copy of the eval sample with `kind` removed from `outline.md`, `conduct` stops with the coded error and no manifest edit, and `ask` is refused at the documents gate.
-  - 2026-12-14: checked at the CLI only: on a copy of `skills/research/research-topic/evals/project` with the `kind:` line dropped from `outline.md`, `topic outstanding --start` exited 1 with `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` and left every file byte-identical, and `topic consultable` refused at the `documents` gate. Running `/accelerator:research-topic conduct` and `ask` through the skill remains for the author.
+  - 2026-12-14: checked at the CLI only: on a copy of `skills/research/research-topic/evals/project` with the `kind:` line dropped from `outline.md`, `topic outstanding --start` exited 1 with `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` and left every file byte-identical, and `topic consultable` refused at the `documents` gate. The eval harness's pre-flight (`test:integration:eval-fixtures`, 198 passed) also builds G5's set-up, the sample with that line dropped, and confirms both `ask` and `report` reach the `documents` gate. Still for the author: running `/accelerator:research-topic conduct` and `ask` through the skill, and the live `eval:ask-and-report` run (125 sessions, G5 included), which needs claude, the network and model usage and was not started.
 
 ---
 
@@ -2804,6 +2804,14 @@ remedy, and the reason supplies the cause and any `kind` it names.
 `labels.tsv`'s remedy rows are the seven rows of Phase 8 §7's table, plus
 an `orphaned` row the match covers, each holding the export's
 `documentRemedies` text.
+- 2026-12-14, from Phase 8: `plan_wording` lives in `accelerator-research`
+  (`cli/research-cli`), a composition root `research-views` may not depend
+  on, so `research-views` words the cause and the fix itself. The cause
+  for `misnamed` depends on whether the reason's kind is the document's
+  own, the same comparison `DocumentRemedy::of` makes: "it is not named
+  exactly {document}.md" when it is, "it has kind '{kind}'" when it is not.
+  `DocumentRemedy::name()` spells `fix-frontmatter`, `add-kind`,
+  `set-kind`, `rename-to` and `remove-or-merge-into`.
 
 **Test first**: `every_label_reads_as_the_export_words_it`, reading
 `cli/research-views/tests/fixtures/labels.tsv`. Each row holds a label,
@@ -2889,6 +2897,10 @@ captured from the code's own output, and none has a refresh switch.
 - `empty_unmatched_and_unrecognised_sections_are_omitted`
 - `a_set_without_a_synthesis_shows_the_synthesis_s_absence`
 - `an_unrecognised_brief_whose_exact_name_is_taken_shows_the_remove_or_merge_remedy`
+  - 2026-12-14, from Phase 8: the exact name is taken only by a member at
+    exactly `brief.md` (D45), so the twin differs from it only in case,
+    such as `brief.MD`. The two cannot coexist on macOS, so build the
+    members in memory, not on disk.
 
 **Test first**: `no_member_body_appears_in_the_topic_page` (13), driven
 through `TopicPresenter::present`, with the outline's body supplied in
