@@ -2113,7 +2113,9 @@ Green:
   entries and reads only those for which `RoundDocument::is_present_as`
   holds. It builds `Member`s through `Member::of`, forms
   `Recognitions::of`, keeps the whole text of the recognised outline, and
-  takes `RoundDocuments::of`.
+  takes `RoundDocuments::of`. `RoundInputs::source_profiles` takes
+  `brief_profiles().profiles()`, and `RoundInputs::outline` its
+  `outline()`.
 - **Misnamed extensions.** `read_findings`, the planner's level-note walk
   and a new files-only listing of `reports/` call
   `MisnamedExtension::of(directory, name, siblings)` on each entry, passing
@@ -2552,6 +2554,8 @@ test building parsed frontmatter by hand wraps its `Fields` in `Box::new`.
 from the first line of the earliest group (its first leading item, or
 else its first round heading) to its last round heading or item,
 whichever comes later, counted from 1 in the text it was given. It is `Some` whenever any group holds an item.
+`Outline`'s private round groups, which Phase 7 keeps by number and first
+item, gain each heading's line.
 
 #### 4. The reading
 
