@@ -265,6 +265,18 @@ def _launchable_deps(tmp_path, **overrides):
     return _launchable_stack(tmp_path, **overrides).deps
 
 
+def _launchable_after_an_unreachable_arbiter(tmp_path):
+    deps, world, procs = _launchable_stack(tmp_path, world={"reachable": False})
+    launcher = deps.launcher
+
+    def launch_a_reachable_arbiter(argv, *, env, cwd):
+        world.reachable = True
+        return launcher(argv, env=env, cwd=cwd)
+
+    deps = dataclasses_replace(deps, launcher=launch_a_reachable_arbiter)
+    return LaunchableStack(deps, world, procs)
+
+
 def _stack_env(dev_dir):
     name, value = dev_stack_marker(dev_dir)
     return {name: value}
@@ -319,6 +331,25 @@ class TestBringUp:
 
         assert result.kind == "started"
         assert result.left_running == left
+
+    def test_a_stale_stacks_group_holding_a_stranger_reaches_the_result(
+        self, tmp_path
+    ):
+        deps, _, procs = _launchable_after_an_unreachable_arbiter(tmp_path)
+        stale = dataclasses_replace(
+            _healthy_state(deps),
+            arbiter_pid=8000,
+            server_pid=8001,
+            frontend_pid=8002,
+        )
+        write_dev_state(deps.state_path, stale)
+        procs.add(8004, 7000.0, parent=1, pgid=8002, env={"HOME": "/srv"})
+
+        result = bring_up(deps)
+
+        assert result.kind == "started"
+        (left,) = result.left_running
+        assert (left.pgid, left.strangers) == (8002, (8004,))
 
     @pytest.mark.parametrize(
         "failure",
@@ -1391,14 +1422,7 @@ class TestDoRestart:
         assert "from the launch in progress" in deps.diagnostic_log.read_text()
 
     def test_a_restart_clears_the_log_and_still_launches(self, tmp_path):
-        deps, world, _ = _launchable_stack(tmp_path, world={"reachable": False})
-        launcher = deps.launcher
-
-        def launch_a_reachable_arbiter(argv, *, env, cwd):
-            world.reachable = True
-            return launcher(argv, env=env, cwd=cwd)
-
-        deps = dataclasses_replace(deps, launcher=launch_a_reachable_arbiter)
+        deps = _launchable_after_an_unreachable_arbiter(tmp_path).deps
         deps.diagnostic_log.write_text("from an earlier run\n")
 
         result = do_restart(deps)
