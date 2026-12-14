@@ -21,21 +21,52 @@ pub struct Pair {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Outline {
     pub items: Vec<OutlineItem>,
+    groups: Vec<RoundGroup>,
     highest_round: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RoundGroup {
+    number: Option<u32>,
+    first_item: usize,
+}
+
+/// The items under one `## Round N` heading, or those written before the
+/// first heading, which belong to no round.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OutlineRound<'a> {
+    pub number: Option<u32>,
+    pub items: &'a [OutlineItem],
 }
 
 impl Outline {
     /// Every `- [ ]` or `- [x]` checkbox line, ticked or not.
     #[must_use]
     pub fn parse(text: &str) -> Self {
-        let items = text
-            .lines()
-            .enumerate()
-            .filter_map(|(index, text)| OutlineItem::parse(index + 1, text))
-            .collect();
-        let highest_round = text.lines().filter_map(round_numbered).max();
+        let mut items = Vec::new();
+        let mut groups = vec![RoundGroup {
+            number: None,
+            first_item: 0,
+        }];
+        let mut round = None;
+        for (index, line) in text.lines().enumerate() {
+            if let Some(number) = round_numbered(line) {
+                round = Some(number);
+                groups.push(RoundGroup {
+                    number: round,
+                    first_item: items.len(),
+                });
+            } else if let Some(item) =
+                OutlineItem::parse(index + 1, line, round)
+            {
+                items.push(item);
+            }
+        }
+        let highest_round =
+            groups.iter().filter_map(|group| group.number).max();
         Self {
             items,
+            groups,
             highest_round,
         }
     }
@@ -43,6 +74,27 @@ impl Outline {
     #[must_use]
     pub const fn highest_round(&self) -> Option<u32> {
         self.highest_round
+    }
+
+    /// The leading group, when it holds items, then one group per round
+    /// heading in written order, empty or not.
+    pub fn rounds(&self) -> impl Iterator<Item = OutlineRound<'_>> {
+        let ends = self
+            .groups
+            .iter()
+            .skip(1)
+            .map(|group| group.first_item)
+            .chain([self.items.len()]);
+        self.groups.iter().zip(ends).filter_map(|(group, end)| {
+            let items =
+                self.items.get(group.first_item..end).unwrap_or_default();
+            (group.number.is_some() || !items.is_empty()).then_some(
+                OutlineRound {
+                    number: group.number,
+                    items,
+                },
+            )
+        })
     }
 }
 
@@ -57,6 +109,8 @@ pub struct OutlineItem {
     pub line: usize,
     pub question: String,
     suffix: ProfilesSuffix,
+    round: Option<u32>,
+    ticked: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,7 +121,7 @@ enum ProfilesSuffix {
 }
 
 impl OutlineItem {
-    fn parse(line: usize, text: &str) -> Option<Self> {
+    fn parse(line: usize, text: &str, round: Option<u32>) -> Option<Self> {
         let rest = text.trim_start().strip_prefix("- [")?;
         let (mark, text) = rest.split_at_checked(1)?;
         let text = text.strip_prefix(']')?;
@@ -79,7 +133,19 @@ impl OutlineItem {
             line,
             question,
             suffix,
+            round,
+            ticked: mark != " ",
         })
+    }
+
+    #[must_use]
+    pub const fn round(&self) -> Option<u32> {
+        self.round
+    }
+
+    #[must_use]
+    pub const fn ticked(&self) -> bool {
+        self.ticked
     }
 
     #[must_use]
@@ -225,6 +291,104 @@ mod tests {
     fn items_carry_their_one_based_line_number() {
         let outline = Outline::parse("---\nkind: outline\n---\n- [ ] A?");
         assert_eq!(outline.items[0].line, 4);
+    }
+
+    fn round_numbers(outline: &Outline) -> Vec<Option<u32>> {
+        outline.rounds().map(|round| round.number).collect()
+    }
+
+    fn questions_by_round(outline: &Outline) -> Vec<Vec<&str>> {
+        outline
+            .rounds()
+            .map(|round| {
+                round
+                    .items
+                    .iter()
+                    .map(|item| item.question.as_str())
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_item_is_ticked_by_x_in_either_case() {
+        let outline = Outline::parse("- [x] A?\n- [X] B?\n- [ ] C?");
+
+        let ticked: Vec<bool> =
+            outline.items.iter().map(OutlineItem::ticked).collect();
+
+        assert_eq!(ticked, [true, true, false]);
+    }
+
+    #[test]
+    fn an_item_belongs_to_the_round_heading_above_it() {
+        let outline =
+            Outline::parse("## Round 1\n- [ ] A?\n\n## Round 2\n- [ ] B?");
+
+        let rounds: Vec<Option<u32>> =
+            outline.items.iter().map(OutlineItem::round).collect();
+
+        assert_eq!(rounds, [Some(1), Some(2)]);
+        assert_eq!(questions_by_round(&outline), [["A?"], ["B?"]]);
+    }
+
+    #[test]
+    fn items_before_any_round_heading_belong_to_no_round() {
+        let outline = Outline::parse(
+            "# Outline\n- [ ] A?\n- [ ] B?\n## Round 1\n- [ ] C?",
+        );
+
+        assert_eq!(outline.items[0].round(), None);
+        assert_eq!(outline.items[1].round(), None);
+        assert_eq!(round_numbers(&outline), [None, Some(1)]);
+        assert_eq!(
+            questions_by_round(&outline),
+            [vec!["A?", "B?"], vec!["C?"]]
+        );
+    }
+
+    #[test]
+    fn no_leading_group_appears_when_no_item_precedes_the_first_heading() {
+        let outline = Outline::parse("# Outline\nProse.\n## Round 1\n- [ ] A?");
+
+        assert_eq!(round_numbers(&outline), [Some(1)]);
+    }
+
+    #[test]
+    fn each_round_heading_starts_a_group_in_written_order() {
+        let outline = Outline::parse(
+            "## Round 2\n- [ ] A?\n## Round 1\n## Round 2\n- [ ] B?",
+        );
+
+        assert_eq!(round_numbers(&outline), [Some(2), Some(1), Some(2)]);
+        assert_eq!(
+            questions_by_round(&outline),
+            [vec!["A?"], Vec::new(), vec!["B?"]]
+        );
+    }
+
+    #[test]
+    fn a_heading_that_names_no_number_starts_no_group() {
+        let outline = Outline::parse(
+            "## Round 1\n- [ ] A?\n## Round two\n- [ ] B?\n## Round\n- [ ] C?",
+        );
+
+        assert_eq!(round_numbers(&outline), [Some(1)]);
+        assert_eq!(questions_by_round(&outline), [["A?", "B?", "C?"]]);
+    }
+
+    #[test]
+    fn a_checkbox_under_a_later_heading_joins_the_last_round() {
+        let outline =
+            Outline::parse("## Round 1\n- [ ] A?\n## Notes\n- [ ] Follow up?");
+
+        assert_eq!(outline.items[1].round(), Some(1));
+        assert_eq!(questions_by_round(&outline), [["A?", "Follow up?"]]);
+    }
+
+    #[test]
+    fn an_outline_without_headings_or_items_has_no_rounds() {
+        assert_eq!(round_numbers(&Outline::parse("# Outline\nProse.")), []);
     }
 
     fn stem(text: &str) -> Option<Stem> {

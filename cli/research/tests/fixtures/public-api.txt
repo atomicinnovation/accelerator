@@ -2981,6 +2981,7 @@ pub research::topic::outline::Outline::items: alloc::vec::Vec<research::topic::o
 impl research::topic::outline::Outline
 pub const fn research::topic::outline::Outline::highest_round(&self) -> core::option::Option<u32>
 pub fn research::topic::outline::Outline::parse(text: &str) -> Self
+pub fn research::topic::outline::Outline::rounds(&self) -> impl core::iter::traits::iterator::Iterator<Item = research::topic::outline::OutlineRound<'_>>
 impl core::clone::Clone for research::topic::outline::Outline
 pub fn research::topic::outline::Outline::clone(&self) -> research::topic::outline::Outline
 impl core::cmp::Eq for research::topic::outline::Outline
@@ -2998,6 +2999,8 @@ impl research::topic::outline::OutlineItem
 pub fn research::topic::outline::OutlineItem::names_profiles_unseparated(&self) -> bool
 pub fn research::topic::outline::OutlineItem::pair(&self, profile: &str) -> research::topic::outline::Pair
 pub fn research::topic::outline::OutlineItem::profiles(&self) -> alloc::vec::Vec<&str>
+pub const fn research::topic::outline::OutlineItem::round(&self) -> core::option::Option<u32>
+pub const fn research::topic::outline::OutlineItem::ticked(&self) -> bool
 impl core::clone::Clone for research::topic::outline::OutlineItem
 pub fn research::topic::outline::OutlineItem::clone(&self) -> research::topic::outline::OutlineItem
 impl core::cmp::Eq for research::topic::outline::OutlineItem
@@ -3006,6 +3009,18 @@ pub fn research::topic::outline::OutlineItem::eq(&self, other: &research::topic:
 impl core::fmt::Debug for research::topic::outline::OutlineItem
 pub fn research::topic::outline::OutlineItem::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::outline::OutlineItem
+pub struct research::topic::outline::OutlineRound<'a>
+pub research::topic::outline::OutlineRound::items: &'a [research::topic::outline::OutlineItem]
+pub research::topic::outline::OutlineRound::number: core::option::Option<u32>
+impl<'a> core::clone::Clone for research::topic::outline::OutlineRound<'a>
+pub fn research::topic::outline::OutlineRound<'a>::clone(&self) -> research::topic::outline::OutlineRound<'a>
+impl<'a> core::cmp::Eq for research::topic::outline::OutlineRound<'a>
+impl<'a> core::cmp::PartialEq for research::topic::outline::OutlineRound<'a>
+pub fn research::topic::outline::OutlineRound<'a>::eq(&self, other: &research::topic::outline::OutlineRound<'a>) -> bool
+impl<'a> core::fmt::Debug for research::topic::outline::OutlineRound<'a>
+pub fn research::topic::outline::OutlineRound<'a>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Copy for research::topic::outline::OutlineRound<'a>
+impl<'a> core::marker::StructuralPartialEq for research::topic::outline::OutlineRound<'a>
 pub struct research::topic::outline::Pair
 pub research::topic::outline::Pair::profile: alloc::string::String
 pub research::topic::outline::Pair::question: alloc::string::String
