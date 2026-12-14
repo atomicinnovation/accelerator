@@ -518,10 +518,11 @@ The rules for the edges, as settled during planning and review:
       `E_TOPIC_RESEARCH_MISNAMED_EXTENSION`, naming each entry and its
       remedy.
     - An entry's lower-case name is *taken* when another entry in the
-      same directory listing lower-cases to it, as `TakenNames::hold`
-      already judges. That is never a path probe, which would find the
-      entry itself on macOS. When it is taken, the remedy is to remove the
-      entry or merge it into the taken one, never to rename over it.
+      same directory listing equals it in any letter case, both names
+      compared lower-cased (D30). That is never a path probe, which would
+      find the entry itself on macOS. When it is taken, the remedy is to
+      remove the entry or merge it into the taken one, never to rename over
+      it.
     - `conduct` finds level notes by the planner's grammar, which is
       enough, because a writer only writes under allocated stems.
     - The reading lists each entry as unrecognised: `misnamed` when its
@@ -1511,7 +1512,7 @@ Recognition sits beside `layout`, not inside it, so `layout` stays a leaf.
 Green:
 - `pub fn is_markdown_name(name: &str) -> bool` is the exact rule.
 - `LevelNoteEntry { finding_basename, lineage }`, with
-  `parse(under_findings)`, uses it.
+  `parse(under_findings)` and `finding_path()`, uses it.
 - `MisnamedExtension` is defined here, once:
 
   ```rust
@@ -1544,7 +1545,9 @@ Green:
     passes the entry rule for `directory`.
   - **`path`** is set-relative.
   - **The remedy.** It is `RemoveOrMergeInto` when any other sibling
-    lower-cases to the target, and `RenameTo` otherwise.
+    equals the target in any letter case (D30), and `RenameTo` otherwise.
+    Either names the target, the entry's name with its extension
+    lower-cased, never its path.
 
 **Tests first** for `MisnamedExtension::of`:
 - `an_entry_right_but_for_its_extension_case_is_a_misnamed_extension`
@@ -1658,6 +1661,9 @@ impl Recognitions {
 `unrecognised_document(d)` returns a present member, by
 `d.is_present_as`, only when no present member is recognised as `d`. When
 several present members are unrecognised, it returns the first by path.
+
+`members()` and `recognised(kind)` keep the order the members were given;
+`unrecognised()` is sorted by path, and `level_notes_of` by lineage.
 
 #### 3. Recognition against the path builders and the shape
 
@@ -1918,8 +1924,9 @@ This is a user-visible change in four parts:
 
 **Green**:
 - `is_finding_entry` and `is_report_entry` use `is_markdown_name`.
-- Recognition drops its own `is_markdown_name` check from Phase 6 and
-  relies on the entry rules. The Phase 6 tests stay green.
+- Recognition drops its own `is_markdown_name` check from Phase 6, in
+  `recognition.rs`'s `belongs_at` for findings and reports, and relies on
+  the entry rules. The Phase 6 tests stay green.
 
 #### 2. The round's documents
 
@@ -2604,14 +2611,16 @@ group.
 2. `RoundDocuments::of(recognitions, outline)`.
 3. `FocusAreas::of`, then `FocusAreas::rounds`.
 4. `FocusAreas::place` for each recognised finding.
-5. `Recognitions::level_notes_of`, with `LevelNoteEntry::parse` for each
-   note's lineage and `Level::of` for its level.
+5. `Recognitions::level_notes_of`, with `LevelNoteEntry::parse` of each
+   note's path below `findings/` for its lineage, and `Level::of` for its
+   level.
 6. `PairStates::of`.
 7. `OutlineSummary::of`, and `Outline::round_lines`.
 8. `Staleness`, under a trusted manifest only, and each report's
    `coverage`.
 9. `opening_member`, with `Recognitions::members`.
-10. `finding_order`, and path order.
+10. `finding_order`, and path order, since `Recognitions` keeps its members
+    in the order it was given them.
 
 **File**: `cli/research/src/lib.rs`: extend the crate summary by one
 clause, "…and reading a topic-research set as its topic reading". Soften the
