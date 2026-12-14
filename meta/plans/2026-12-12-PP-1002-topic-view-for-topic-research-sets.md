@@ -4607,3 +4607,21 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research/src/topic/tree.rs::tests::an_unstamped_depth_is_one`
   - `cli/research/src/topic/tree.rs::tests::a_stamped_depth_is_its_count`
   - `cli/research/src/topic/tree.rs::tests::an_unreadable_or_zero_depth_stamp_is_one`
+
+### D59: A report's coverage is answered, partial, or kept as the text it records
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - dropping any coverage other than the two the skill writes
+  - matching `answered` and `partial` in any letter case
+- **Why**: a report's coverage decides its mark, so it is a rule in
+  `research` (D10), not a reading the page makes. A value the skill never
+  writes is kept, so the page can show what the report recorded rather
+  than hide it; a blank or absent value records nothing.
+- **Cost**: a hand-typed `Answered` shows as an unrecognised coverage.
+- **Enforced at**: `cli/research/src/topic/coverage.rs` — `other => Self::Unrecognised(other.to_owned()),`
+- **Pinned by**:
+  - `cli/research/src/topic/coverage.rs::tests::answered_and_partial_are_coverage`
+  - `cli/research/src/topic/coverage.rs::tests::any_other_value_is_unrecognised_keeping_its_text`
+  - `cli/research/src/topic/coverage.rs::tests::absent_or_null_coverage_is_none`
