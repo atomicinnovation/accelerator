@@ -480,10 +480,11 @@ mod tests {
     }
 
     #[test]
-    fn a_markdown_extension_counts_in_any_case() {
+    fn an_upper_case_extension_is_not_counted() {
         let counted = findings(&[("07-a-web.MD", Some(1))]);
 
-        assert_eq!(counted.finding_count(), 1);
+        assert_eq!(counted.finding_count(), 0);
+        assert_eq!(counted.round_count(), 0);
     }
 
     #[test]
