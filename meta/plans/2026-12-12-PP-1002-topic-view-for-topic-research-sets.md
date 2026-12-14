@@ -3599,8 +3599,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research/src/topic/level.rs::tests::an_unstamped_level_is_its_lineage_s_level`
   - `cli/research/src/topic/title.rs::tests::a_trusted_manifest_without_a_title_is_titled_by_the_set_id`
   - `cli/research/tests/topic_reading.rs::every_member_is_listed_in_path_order_with_its_kind_title_date_and_status`
-  - not yet; the frontmatter-key check of `presents_without_rules.rs`
-    will pin it.
+  - `cli/research-views/tests/presents_without_rules.rs::reading_a_frontmatter_key_is_flagged`
 
 ### D11: The stored-value translator and the member builder live once in `research`
 
@@ -5035,3 +5034,31 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/research-views/tests/topic_presenter.rs::the_presenter_asks_for_the_recognised_outline_only`
   - `cli/research-views/tests/topic_presenter.rs::an_outline_body_the_route_could_not_read_is_unreadable`
+
+### D82: A source scan keeps layout text and frontmatter reads out of `research-views`, exempting only whole export labels
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - relying on review alone to keep rules out of the presenter
+  - a scan over every literal, test modules included
+- **Why**: PP-1002's last criterion has `research-views` hold no parser for
+  round headings or profile suffixes and no table of kinds and
+  directories. The scan reads the crate's production code, with its test
+  modules stripped, and flags any literal holding layout text or naming a
+  directory, a kind or a frontmatter key, a token split across a
+  `format!` or a line continuation, and any path through
+  `frontmatter_key::`. The only exemption is the whole label strings the
+  export spells with layout text, listed once in `wording.rs`. It is a
+  tripwire: that the page decides nothing rests on the reading carrying
+  every fact it shows (D10).
+- **Cost**: a label the export words with a file name must be composed
+  from research's layout constants or listed in the exemption.
+- **Enforced at**:
+  - `cli/research-views/tests/presents_without_rules.rs` — `fn breaches(source: &str) -> Vec<String> {`
+  - `cli/research-views/src/wording.rs` — `pub const EXPORTED_LAYOUT_LABELS: [&str; 3] =`
+- **Pinned by**:
+  - `cli/research-views/tests/presents_without_rules.rs::research_views_holds_no_layout_text_and_reads_no_frontmatter`
+  - `cli/research-views/tests/presents_without_rules.rs::every_layout_token_and_bare_token_is_flagged`
+  - `cli/research-views/tests/presents_without_rules.rs::a_format_that_splits_a_token_is_flagged`
+  - `cli/research-views/tests/presents_without_rules.rs::a_literal_inside_a_test_module_is_not_flagged`
