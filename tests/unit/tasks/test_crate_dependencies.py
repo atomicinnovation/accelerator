@@ -69,10 +69,12 @@ def _workspace() -> list[Package]:
         _crate("research", "domain", context="research", kind="product"),
         _crate("research-adapters", "adapter", context="research"),
         _crate("research-declarations", "declarations", context="research"),
+        _crate("research-views", "adapter", context="research"),
         _crate("design", "domain", context="design", kind="product"),
         _crate("design-adapters", "adapter", context="design"),
         _crate("design-declarations", "declarations", context="design"),
         _crate("declarations", "declarations-assembly"),
+        _crate("views", "views-assembly"),
         _crate("jira-client", "adapter", context="jira", kind="product"),
         _crate("document", "technical-library"),
         _crate("store", "technical-library"),
@@ -379,6 +381,56 @@ def test_only_composition_roots_and_the_launcher_depend_on_the_assembly(
 
 def test_a_dev_dependency_on_the_assembly_is_not_judged() -> None:
     assert _findings(("corpus-adapters", "declarations", "dev")) == []
+
+
+@pytest.mark.parametrize(
+    "target", ["corpus", "corpus-adapters", "research-views"]
+)
+def test_the_views_assembly_may_depend_on_platform_domains_and_adapters(
+    target,
+) -> None:
+    assert _findings(("views", target)) == []
+
+
+@pytest.mark.parametrize(
+    "target", ["work-cli", "research", "declarations", "document", "kernel"]
+)
+def test_the_views_assembly_may_not_depend_on_a_root_or_a_product_domain(
+    target,
+) -> None:
+    assert f"views -> {target}: {Rule.VIEWS_ASSEMBLY}" in _findings(
+        ("views", target)
+    )
+
+
+@pytest.mark.parametrize(
+    "source", ["corpus", "corpus-adapters", "research-views", "declarations"]
+)
+def test_only_composition_roots_may_depend_on_the_views_assembly(
+    source,
+) -> None:
+    assert _findings(("work-cli", "views")) == []
+    assert f"{source} -> views: {Rule.VIEWS_ASSEMBLY_REACH}" in _findings(
+        (source, "views")
+    )
+
+
+def test_the_launcher_may_not_depend_on_the_views_assembly() -> None:
+    assert _findings(("launcher", "views")) == [
+        f"launcher -> views: {Rule.VIEWS_ASSEMBLY_REACH}"
+    ]
+
+
+def test_a_dev_dependency_on_the_views_assembly_is_not_judged() -> None:
+    assert _findings(("corpus-adapters", "views", "dev")) == []
+
+
+def test_the_views_assembly_carries_no_context() -> None:
+    assert _declaration_findings(
+        _crate("views", "views-assembly", context="research")
+    ) == [
+        f"views: {Rule.DECLARATION} (role 'views-assembly' carries no context)"
+    ]
 
 
 def test_a_domain_may_depend_on_its_own_contexts_declarations_crate() -> None:
