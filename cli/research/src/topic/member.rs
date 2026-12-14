@@ -4,7 +4,13 @@
 use corpus::frontmatter::FrontmatterState;
 
 use crate::topic::counts::StoredCount;
+use crate::topic::coverage::Coverage;
+use crate::topic::frontmatter_key::COVERAGE;
+use crate::topic::frontmatter_key::DATE;
+use crate::topic::frontmatter_key::DEPTH;
+use crate::topic::frontmatter_key::FOLLOW_UPS;
 use crate::topic::frontmatter_key::KIND;
+use crate::topic::frontmatter_key::LEVEL;
 use crate::topic::frontmatter_key::PRIMARY;
 use crate::topic::frontmatter_key::QUESTION;
 use crate::topic::frontmatter_key::ROUND;
@@ -13,7 +19,9 @@ use crate::topic::frontmatter_key::ROUND_COUNT;
 use crate::topic::frontmatter_key::SOURCE_PROFILE;
 use crate::topic::frontmatter_key::SOURCE_PROFILES;
 use crate::topic::frontmatter_key::STATUS;
+use crate::topic::frontmatter_key::TITLE;
 use crate::topic::stored::StoredValue;
+use crate::topic::tree::Depth;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
@@ -68,6 +76,12 @@ pub struct Fields {
     pub question: Option<String>,
     pub source_profile: Option<String>,
     pub source_profiles: Option<Vec<String>>,
+    pub depth: Depth,
+    pub level: StoredCount,
+    pub coverage: Option<Coverage>,
+    pub follow_ups: Option<Vec<String>>,
+    pub title: Option<String>,
+    pub date: Option<String>,
 }
 
 impl Fields {
@@ -80,11 +94,21 @@ impl Fields {
             round_count: StoredCount::read(&value_at(ROUND_COUNT)),
             rounds_covered: StoredCount::read(&value_at(ROUNDS_COVERED)),
             round: StoredCount::read(&value_at(ROUND)),
-            question: value_at(QUESTION).text(),
+            question: unless_blank(value_at(QUESTION).text()),
             source_profile: value_at(SOURCE_PROFILE).text(),
             source_profiles: value_at(SOURCE_PROFILES).text_list(),
+            depth: Depth::of(&StoredCount::read(&value_at(DEPTH))),
+            level: StoredCount::read(&value_at(LEVEL)),
+            coverage: Coverage::read(&value_at(COVERAGE)),
+            follow_ups: value_at(FOLLOW_UPS).text_list(),
+            title: unless_blank(value_at(TITLE).rendered()),
+            date: value_at(DATE).text(),
         }
     }
+}
+
+fn unless_blank(text: Option<String>) -> Option<String> {
+    text.filter(|text| !text.trim().is_empty())
 }
 
 #[cfg(test)]
@@ -95,8 +119,10 @@ mod tests {
     use super::Frontmatter;
     use super::Member;
     use crate::topic::counts::StoredCount;
+    use crate::topic::coverage::Coverage;
     use crate::topic::stored::StoredValue;
     use crate::topic::stored::StructureKind;
+    use crate::topic::tree::Depth;
 
     fn text(text: &str) -> StoredValue {
         StoredValue::Text(text.to_owned())
@@ -133,6 +159,12 @@ mod tests {
                     "arxiv".to_owned(),
                 ]),
             ),
+            ("depth", StoredValue::Integer(3)),
+            ("level", text("2")),
+            ("coverage", text("partial")),
+            ("follow_ups", StoredValue::TextList(vec!["Why?".to_owned()])),
+            ("title", text("Caching costs")),
+            ("date", text("2026-05-06T10:00:00+00:00")),
         ]);
 
         assert_eq!(
@@ -150,7 +182,60 @@ mod tests {
                     "web".to_owned(),
                     "arxiv".to_owned()
                 ]),
+                depth: Depth::new(3).unwrap_or_default(),
+                level: StoredCount::Count(2),
+                coverage: Some(Coverage::Partial),
+                follow_ups: Some(vec!["Why?".to_owned()]),
+                title: Some("Caching costs".to_owned()),
+                date: Some("2026-05-06T10:00:00+00:00".to_owned()),
             }
+        );
+    }
+
+    #[test]
+    fn a_follow_up_list_is_read_only_as_a_list_of_text() {
+        for value in [
+            text("Why?"),
+            StoredValue::Null,
+            StoredValue::Structure(StructureKind::List),
+        ] {
+            let fields = fields_of(&[("follow_ups", value.clone())]);
+
+            assert_eq!(fields.follow_ups, None, "{value:?}");
+        }
+        let empty =
+            fields_of(&[("follow_ups", StoredValue::TextList(Vec::new()))]);
+        assert_eq!(empty.follow_ups, Some(Vec::new()));
+    }
+
+    #[test]
+    fn a_blank_title_question_or_coverage_is_none_and_a_scalar_title_is_its_text(
+    ) {
+        for blank in ["", "   "] {
+            let fields = everywhere(&text(blank));
+
+            assert_eq!(fields.title, None, "{blank:?}");
+            assert_eq!(fields.question, None, "{blank:?}");
+            assert_eq!(fields.coverage, None, "{blank:?}");
+        }
+        assert_eq!(
+            everywhere(&StoredValue::Integer(2026)).title.as_deref(),
+            Some("2026")
+        );
+    }
+
+    #[test]
+    fn a_date_is_read_only_from_text() {
+        for value in [
+            StoredValue::Integer(2026),
+            StoredValue::Scalar("true".to_owned()),
+            StoredValue::Null,
+        ] {
+            assert_eq!(everywhere(&value).date, None, "{value:?}");
+        }
+        assert_eq!(
+            everywhere(&text("2026-05-06")).date.as_deref(),
+            Some("2026-05-06")
         );
     }
 
