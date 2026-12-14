@@ -4589,3 +4589,21 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research/src/topic/layout/entry.rs::tests::a_misnamed_extension_s_lower_case_name_is_taken_only_by_an_exact_match`
   - `cli/research/src/topic/layout/entry.rs::tests::a_hand_named_entry_s_lower_case_name_is_taken_by_its_exact_twin`
   - `cli/research/src/topic/layout/entry.rs::tests::a_misnamed_extension_whose_lower_case_name_is_taken_is_removed_or_merged`
+
+### D58: A finding's depth is its stamped count, or the research context's default of 1
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - a second depth type for the reading
+  - showing an unreadable or zero stamp as a fault on the page
+- **Why**: the research context already has `tree::Depth`, which refuses 0
+  and defaults to 1, so the reading reuses it. A finding written before
+  depth was stamped was researched to depth 1, and a stamp that is no
+  depth says nothing better.
+- **Cost**: a mistyped `depth` shows as depth 1 rather than as an error.
+- **Enforced at**: `cli/research/src/topic/tree.rs` — `pub fn of(stamp: &StoredCount) -> Self {`
+- **Pinned by**:
+  - `cli/research/src/topic/tree.rs::tests::an_unstamped_depth_is_one`
+  - `cli/research/src/topic/tree.rs::tests::a_stamped_depth_is_its_count`
+  - `cli/research/src/topic/tree.rs::tests::an_unreadable_or_zero_depth_stamp_is_one`
