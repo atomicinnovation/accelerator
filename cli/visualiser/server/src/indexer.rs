@@ -72,6 +72,10 @@ pub struct IndexEntry {
     pub title: String,
     pub frontmatter: serde_json::Value,
     pub frontmatter_state: String,
+    /// The frontmatter as the corpus parsed it, which `frontmatter` serves
+    /// as JSON; `None` unless the state is parsed.
+    #[serde(skip)]
+    pub parsed_frontmatter: Option<Arc<corpus::value::Mapping>>,
     pub work_item_refs: Vec<String>,
     pub mtime_ms: i64,
     pub size: u64,
@@ -1992,7 +1996,7 @@ fn build_entry(
     let (state_str, fm_json) = match &parsed.state {
         FrontmatterState::Parsed(m) => {
             let mut o = serde_json::Map::new();
-            for (k, v) in m {
+            for (k, v) in m.json() {
                 o.insert(k.clone(), v.clone());
             }
             ("parsed".to_string(), serde_json::Value::Object(o))
@@ -2005,6 +2009,10 @@ fn build_entry(
         }
     };
 
+    let parsed_frontmatter = match &parsed.state {
+        FrontmatterState::Parsed(parsed) => Some(parsed.mapping().clone()),
+        FrontmatterState::Absent | FrontmatterState::Malformed => None,
+    };
     let frontmatter_id = document_id(&parsed.state);
     let rel_path = path
         .strip_prefix(project_root)
@@ -2043,6 +2051,7 @@ fn build_entry(
         title,
         frontmatter: fm_json,
         frontmatter_state: state_str,
+        parsed_frontmatter,
         work_item_refs,
         mtime_ms: content.mtime_ms,
         size: content.size,
@@ -2083,7 +2092,9 @@ fn publish_document_ids(entries: &mut HashMap<PathBuf, IndexEntry>) {
 
 fn raw_frontmatter_id(state: &FrontmatterState) -> Option<&str> {
     match state {
-        FrontmatterState::Parsed(map) => map.get("id").and_then(|v| v.as_str()),
+        FrontmatterState::Parsed(map) => {
+            map.json().get("id").and_then(|v| v.as_str())
+        }
         _ => None,
     }
 }
@@ -2260,6 +2271,36 @@ mod document_id_tests {
         )
         .await;
         assert_eq!(id.as_deref(), Some("2026-05-06-135214-current-app"));
+    }
+
+    #[tokio::test]
+    async fn an_entry_keeps_its_frontmatter_as_parsed() {
+        use corpus::value::{FrontmatterValue, Mapping, Scalar};
+        let entry = entry_at(
+            "meta/plans/2026-01-01-kept.md",
+            "---\nzeta: 1\nround_count: 2.5\nalpha: two\n---\nBody.\n",
+        )
+        .await;
+        let mut expected = Mapping::new();
+        expected.push("zeta".into(), FrontmatterValue::Scalar(Scalar::Int(1)));
+        expected.push(
+            "round_count".into(),
+            FrontmatterValue::Scalar(Scalar::Float(2.5)),
+        );
+        expected.push(
+            "alpha".into(),
+            FrontmatterValue::Scalar(Scalar::String("two".into())),
+        );
+        assert_eq!(entry.parsed_frontmatter.as_deref(), Some(&expected));
+    }
+
+    #[tokio::test]
+    async fn a_malformed_or_absent_entry_keeps_no_parsed_frontmatter() {
+        for content in ["---\ntitle: Unclosed\n", "No frontmatter.\n"] {
+            let entry =
+                entry_at("meta/plans/2026-01-01-none.md", content).await;
+            assert_eq!(entry.parsed_frontmatter, None, "{content:?}");
+        }
     }
 
     async fn set_wire_fields_of(
@@ -3951,6 +3992,7 @@ mod tests {
             title: "Sample".into(),
             frontmatter: serde_json::Value::Null,
             frontmatter_state: "absent".into(),
+            parsed_frontmatter: None,
             work_item_refs: vec![],
             mtime_ms: 0,
             size: 0,
@@ -3978,6 +4020,7 @@ mod tests {
             title: "Sample".into(),
             frontmatter: serde_json::Value::Null,
             frontmatter_state: "absent".into(),
+            parsed_frontmatter: None,
             work_item_refs: vec![],
             mtime_ms: 0,
             size: 0,
