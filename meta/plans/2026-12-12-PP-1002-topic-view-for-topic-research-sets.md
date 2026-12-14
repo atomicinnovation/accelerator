@@ -2512,7 +2512,10 @@ title, question or coverage is none, as the export reads them.
 `fields_read_each_key_through_its_rule` is extended first, with
 `a_follow_up_list_is_read_only_as_a_list_of_text`,
 `a_blank_title_question_or_coverage_is_none_and_a_scalar_title_is_its_text`
-and `a_date_is_read_only_from_text`.
+and `a_date_is_read_only_from_text`. `research-adapters`' `topic.rs` still
+spells `"depth"`, `"level"` and `"follow_ups"` itself, and takes them from
+the new constants. `Frontmatter::Parsed` holds a `Box<Fields>` (D21), so a
+test building parsed frontmatter by hand wraps its `Fields` in `Box::new`.
 
 #### 3. The outline's round lines
 
