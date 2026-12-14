@@ -37,6 +37,8 @@ _NEEDS_REAL_BUILD = [
     "build:server:cross-compile",
     "test:unit:visualiser",
     "test:e2e:visualiser",
+    "test:e2e:visualiser:docker",
+    "test:e2e:visualiser:docker:update",
 ]
 
 # Tasks that only *compile* the server, so the placeholder index.html is

@@ -10,7 +10,6 @@ from pathlib import Path
 from invoke import Context, task
 
 from tasks.shared import frontend_dist
-from tasks.shared.build_stamp import stamped_build
 from tasks.shared.dev_builds import DEV_BUILD, cargo_build_command
 from tasks.shared.errors import InvalidVersionError
 from tasks.shared.files import atomic_write_text
@@ -25,7 +24,6 @@ from tasks.shared.paths import (
     DEBUG_ARCHIVE_DIRS,
     DISPATCHED_SUBBINARIES,
     FRONTEND,
-    FRONTEND_BUILD_STAMP,
     PLUGIN_JSON,
     RELEASE_STAGING,
     REPO_ROOT,
@@ -275,10 +273,11 @@ def validate_version_coherence(
 
 @task
 def frontend(context: Context) -> None:
-    """Build the visualiser frontend (Vite production build into dist/)."""
-    stamped_build(
-        FRONTEND_BUILD_STAMP,
-        lambda: context.run(f"npm --prefix {FRONTEND} run build"),
+    """Build the visualiser frontend and swap it into dist/ atomically."""
+    frontend_dist.FRONTEND_DIST.publish(
+        lambda swap: context.run(
+            f"npm --prefix {FRONTEND} run build -- --outDir {swap}"
+        )
     )
 
 

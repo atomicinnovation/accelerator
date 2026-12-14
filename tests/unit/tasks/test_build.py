@@ -87,27 +87,35 @@ class TestAssertStaticElf:
 
 class TestFrontendBuild:
     @pytest.fixture
-    def stamp(self, mocker, tmp_path):
-        stamp = tmp_path / "dist" / ".build-complete"
-        mocker.patch.object(tb, "FRONTEND_BUILD_STAMP", stamp)
-        return stamp
+    def stamp(self, frontend_dist_in_tmp: FrontendDist) -> Path:
+        return frontend_dist_in_tmp.live / ".build-complete"
+
+    def test_vite_builds_into_the_swap_directory(
+        self, ctx, frontend_dist_in_tmp: FrontendDist
+    ):
+        tb.frontend(ctx)
+
+        ctx.run.assert_called_once_with(
+            f"npm --prefix {tb.FRONTEND} run build -- "
+            f"--outDir {frontend_dist_in_tmp.swap}"
+        )
 
     def test_a_successful_build_leaves_the_stamp(self, ctx, stamp):
         tb.frontend(ctx)
 
         assert stamp.is_file()
 
-    def test_a_failed_build_leaves_no_stamp_even_from_an_earlier_build(
+    def test_a_failed_build_keeps_the_live_stamp_of_the_earlier_build(
         self, ctx, stamp
     ):
-        stamp.parent.mkdir()
-        stamp.touch()
+        tb.frontend(ctx)
+        earlier = stamp.stat().st_mtime_ns
         ctx.run.side_effect = RuntimeError("vite failed")
 
         with pytest.raises(RuntimeError, match="vite failed"):
             tb.frontend(ctx)
 
-        assert not stamp.exists()
+        assert stamp.stat().st_mtime_ns == earlier
 
     def test_a_source_saved_during_the_build_is_newer_than_the_stamp(
         self, ctx, stamp, tmp_path

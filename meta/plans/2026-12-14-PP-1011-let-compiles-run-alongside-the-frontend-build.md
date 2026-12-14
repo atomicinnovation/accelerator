@@ -1556,3 +1556,20 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/shared/test_frontend_dist.py::TestThePublishLock::test_a_second_publish_waits_until_the_firsts_exchange_is_over`
   - `tests/unit/tasks/shared/test_frontend_dist.py::TestThePublishLock::test_compiles_go_ahead_while_it_is_held_for_the_build`
   - `tests/unit/tasks/shared/test_frontend_dist.py::TestThePublishLock::test_it_is_released_after_a_failed_build_step`
+
+### D17: Point Vite at `dist.swap/` from the command line, leaving `vite.config.ts` alone
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - set `build.outDir` to `dist.swap` in `vite.config.ts`, so a bare
+    `vite build` outside `tasks/` would no longer refresh `dist/`
+  - run `vite build` directly, skipping `package.json`'s `tsc -b`
+- **Why**: `npm run build -- --outDir <swap>` reaches `vite build` only,
+  since the script is `tsc -b && vite build`; `vite.config.ts` stays a
+  plain `build:frontend` source, and Vite empties an `outDir` inside its
+  root as it does `dist/` today.
+- **Cost**: the staging directory is known only to `tasks/`, so a
+  `vite build` run by hand still writes straight into `dist/`.
+- **Enforced at**: `tasks/build.py` — `f"npm --prefix {FRONTEND} run build -- --outDir {swap}"`
+- **Pinned by**: `tests/unit/tasks/test_build.py::TestFrontendBuild::test_vite_builds_into_the_swap_directory`
