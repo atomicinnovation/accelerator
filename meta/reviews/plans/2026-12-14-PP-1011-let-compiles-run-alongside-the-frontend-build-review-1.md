@@ -11,9 +11,9 @@ reviewer: "Toby Clemson"
 verdict: "COMMENT"
 lenses: ["architecture", "code-quality", "test-coverage", "correctness", "portability", "safety", "performance", "standards"]
 review_number: 1
-review_pass: 2
+review_pass: 3
 tags: ["build-system", "frontend", "reliability"]
-last_updated: "2026-12-14T17:17:01+00:00"
+last_updated: "2026-12-14T17:24:09+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -571,3 +571,42 @@ fixed after this pass except the following:
 - The stub's `ENOENT` edge case is documented and accepted.
 - An early stop when the baseline shows the `wait_for` never bound was
   not added, because the user specified before-and-after measurement.
+
+## Re-Review (Pass 3) — 2026-12-14T17:24:09+00:00
+
+**Verdict:** COMMENT
+
+### Previously Identified Issues
+- 🟡 **Performance**: The gate counted failed runs — Resolved. Every
+  timed run must succeed, and differing conditions void the pair.
+- 🔵 All pass-2 minor findings — Resolved. These covered the
+  publish-lock announcement, `FrontendDist.of_checkout()`, the R12
+  assertions, the moved `depends` pins, the typed
+  `UnsupportedFlockError`, the `TakeLock` protocol, the lazy `fcntl`
+  import, renames, the fake build's hash timing, the e2e readers, the
+  README prerequisites and the warm-leg controls.
+
+### New Issues Introduced
+All minor, and all fixed after this pass:
+- 🔵 **Code Quality / Portability / Architecture / Test Coverage /
+  Correctness**: Phase 5's failed-exchange test still used
+  `call=None`. It now uses a stand-in C library through `load_libc`.
+- 🔵 **Correctness**: The errno tests named a `flock` seam that no
+  signature had. A `flock=` keyword was added to both holds.
+- 🔵 **Test Coverage**: The waiting-line checks relied on a fixed sleep.
+  The line is now the handshake. The R11 wait test also asserts the new
+  output.
+- 🔵 **Performance**: The warm logs had no timestamps; they are now
+  stamped as `measure:build`'s are. `contains_failure` is checked per
+  run. The Phases 1 to 5 reference falls back to a re-measure from the
+  commit before Phase 1.
+- 🔵 **Standards**: The stub's `mise.toml` description and the retained
+  pin's message are now corrected in Phase 5. Calls that ruff's `PTH`
+  rules would flag now go through `Path`.
+- 🔵 **Safety**: Rollback now deletes `dist.swap/` before the ignore
+  rules are reverted.
+
+### Assessment
+Every lens reports the plan ready to implement, with no critical or
+major findings. The minors above are fixed. The items noted in the pass-2
+Assessment remain deliberately not acted on.

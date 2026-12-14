@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-14-PP-1011-let-compiles-run-alongside-
 tags: ["build-system", "frontend", "reliability"]
 revision: "240149f5da5a72fded3eaa0d4c6851ec5477aaa9"
 repository: "accelerator"
-last_updated: "2026-12-14T17:17:01+00:00"
+last_updated: "2026-12-14T17:24:09+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -513,7 +513,7 @@ this changes no timing.
   the exclusive holder leaves (barrier pattern, `test_locking.py:87-116`).
   Each calls `on_wait` once when another holder makes it wait, and not
   at all when the lock is free. The lock is released when the body
-  raises. The parent directory is created. Given a `flock` seam that
+  raises. The parent directory is created. Given a `flock=` seam that
   raises `OSError` with `ENOLCK`, `ENOTSUP` or `EOPNOTSUPP`
   (parametrised over all three), each raises `UnsupportedFlockError`
   naming the lock file and the errno; given `EACCES`, the `OSError`
@@ -570,24 +570,34 @@ class TakeLock(Protocol):
     ) -> AbstractContextManager[None]: ...
 
 
+type FlockCall = Callable[[int, int], None]
+
+
 @contextlib.contextmanager
 def held_shared_flock(
-    path: Path, *, on_wait: Callable[[], None] = _nothing
+    path: Path,
+    *,
+    on_wait: Callable[[], None] = _nothing,
+    flock: FlockCall = _system_flock,
 ) -> Iterator[None]:
-    with _held_flock(path, _Mode.SHARED, on_wait=on_wait):
+    with _held_flock(path, _Mode.SHARED, on_wait=on_wait, flock=flock):
         yield
 
 
 @contextlib.contextmanager
 def held_exclusive_flock(
-    path: Path, *, on_wait: Callable[[], None] = _nothing
+    path: Path,
+    *,
+    on_wait: Callable[[], None] = _nothing,
+    flock: FlockCall = _system_flock,
 ) -> Iterator[None]:
-    with _held_flock(path, _Mode.EXCLUSIVE, on_wait=on_wait):
+    with _held_flock(path, _Mode.EXCLUSIVE, on_wait=on_wait, flock=flock):
         yield
 ```
 
-`_held_flock` imports `fcntl` lazily, as the module does today, so the
-task tree still loads where it is missing. It creates the parent
+`_system_flock(fd, operation)` imports `fcntl` lazily, as the module does
+today, so the task tree still loads where it is missing; the `flock=`
+seam is what the errno tests substitute. It creates the parent
 directory, opens the file with `O_CREAT | O_RDWR` and mode `0o600`, and
 tries the mode with `LOCK_NB`. On `BlockingIOError` it calls `on_wait`
 and then blocks. It closes the descriptor on the way out. It has no
@@ -675,7 +685,10 @@ out a fake frontend under `tmp_path / "frontend"` with `src/`. It puts the
 two lock files under `tmp_path / "locks"` so the frontend directory's
 entries stay clean, and creates a `FrontendDist`. Every handshake between the test, a
 paused build and a thread waits with one shared timeout, and every thread
-is joined with it and checked not alive. The R-tags below trace each
+is joined with it and checked not alive. A test that expects a run to
+be blocked first waits, with that timeout, for the run's waiting line
+in its captured output, and only then opens any fixed window for a
+"has not happened" assertion. The R-tags below trace each
 test to the Requirement whose criterion it meets, in this plan only:
 test names describe behaviour in the repo's sentence style and cite no
 requirement.
@@ -702,7 +715,7 @@ requirement.
   holds the output and `dist.swap/` is an empty directory.
 - **Placeholder swapped out (R6)**: with only the stub's placeholder in
   `dist/`, `dist.swap/` holds the placeholder afterwards.
-- **Stub alongside (R6)**: a `create_live` seam calls `os.mkdir` and then
+- **Stub alongside (R6)**: a `create_live` seam calls `Path.mkdir` and then
   `ensure_placeholder()`. `dist/` holds the output and `dist.swap/` the
   placeholder.
 - **`EEXIST` from a winning creator (R6)**: a `create_live` that creates
@@ -719,8 +732,11 @@ requirement.
   the run.
 - **Failed exchange (R4)**: after a completed run and a `src/` change,
   substitute `DirectoryExchange` calls that set errno to `EINVAL`,
-  `ENOTSUP`, `ENOSYS` or `EACCES` and return -1, then `call=None`. Each
-  fails with the matching message (phrase present except for `EACCES`).
+  `ENOTSUP`, `ENOSYS` or `EACCES` and return -1, then
+  `DirectoryExchange.of_this_platform(load_libc=…)` over a stand-in C
+  library that lacks the platform's function. Each fails with the
+  matching message (phrase present except for `EACCES`; the missing one
+  names the function).
   `dist.swap/` is gone, and `dist/` keeps the same files, contents and
   `.build-complete` mtime. Afterwards a non-blocking shared `flock` is
   granted.
@@ -751,13 +767,14 @@ requirement.
   hook sets a `built` event. After `built`, plus a bounded 200 ms wait,
   the spy exchange has not been called and `dist/` is unchanged. The
   run has printed one line naming the exchange lock file. Release,
-  join, and the exchange has been called once.
+  join, and the exchange has been called once, and `dist/`, apart from
+  `.build-complete`, equals `expected_output` of the changed sources.
 - **Lock, no announcement when free (R11)**: a run with nothing holding
   the lock prints no waiting line.
 - **Lock, compiles never wait for the build (R11)**: with the build
   paused in its hook, a non-blocking shared `flock` is granted.
 - **Lock, held from making `dist/` through the exchange (R11)**: a
-  `create_live` that calls through to `os.mkdir` and a spy exchange
+  `create_live` that calls through to `Path.mkdir` and a spy exchange
   that calls through each try a non-blocking shared `flock`, and each
   is refused. After the run, it is granted.
 - **Publishes never overlap (R12)**: a first `publish` over sources A
@@ -873,9 +890,12 @@ source mid-build. Tests:
   message already names the prerequisite and the lock file.
 - The publish lock is always taken before the exchange lock and never
   while holding it, and no reader takes it, so no wait cycle can form.
+- `create_live` defaults to `os.mkdir` as a reference; every call made
+  by name goes through `Path`, and `os.*` is called directly only with
+  a `dir_fd`, so ruff's `PTH` rules hold.
 - `_ensure_live_exists(create_live)` returns `False` on
   `FileExistsError` and `True` when it created `dist/`.
-- `_remove_if_empty` calls `os.rmdir` and suppresses `OSError` with
+- `_remove_if_empty` calls `self.live.rmdir()` and suppresses `OSError` with
   `ENOTEMPTY`, `EEXIST` or `ENOENT`, so a placeholder the stub wrote in
   the meantime survives without a check-then-act race.
 
@@ -893,7 +913,14 @@ def frontend(context: Context) -> None:
 ```
 
 **File**: `mise.toml`: `build:frontend`'s description says it builds
-into `dist.swap/` and swaps it into `dist/`.
+into `dist.swap/` and swaps it into `dist/`. `build:frontend:stub`'s
+description says the placeholder is swapped out by the next real build
+rather than overwritten.
+
+**File**: `tests/unit/tasks/test_mise.py`: the assertion message of
+`test_a_task_sharing_files_with_build_frontend_waits_for_it` no longer
+says a stub can replace the real `index.html`; for the stub it gives
+the `wait_for`'s remaining reason, the in-run ordering Phase 6 measures.
 
 **File**: `tasks/README.md`:
 
@@ -968,18 +995,24 @@ the outcome under the work item's Verification Results.
 - **Cold**: `mise run measure:build --cache-state cold --runs 3 --keep
   --host-settings <label>`. The cold state deletes `dist/` and
   `dist.swap/`, so every timed run builds the frontend while the
-  stub-gated compiles start. Compare it with the latest kept cold record
-  of the same host settings in `meta/measurements/` through
-  `measure:compare-builds`, record the wall-clock line, and look into
-  any change beyond noise before going on: that is the cost of Phases 1
-  to 5, which land whatever the gate decides.
+  stub-gated compiles start. To see the cost of Phases 1 to 5, which
+  land whatever the gate decides, compare it through
+  `measure:compare-builds` with a cold reference from the commit before
+  Phase 1. Use the latest kept cold record of the same host settings in
+  `meta/measurements/` if it matches conditions and no build input has
+  changed since its commit. Otherwise re-measure cold from the commit
+  before Phase 1 without `--keep`, as "Build timing" describes. Record
+  which reference was used and the wall-clock line, and look into any
+  change beyond noise before going on.
 - **Warm, with a frontend change**: `measure:build` has no cache state
   that changes the frontend: `warm-no-op` skips `build:frontend` and
   `incremental` touches a Rust file. A throwaway script in the
   scratchpad, not committed, runs one priming bare `mise run`, then
   three times touches a file under `cli/visualiser/frontend/src/` and
   times a bare `mise run`. For each run it keeps the wall clock, the
-  exit status, the one-minute load average before the run, and the log.
+  exit status, the one-minute load average before the run, and the log,
+  each line stamped with the seconds since the run started, in the
+  `<seconds> <line>` form `measure:build`'s logs use.
 - From each cold run's timeline and each warm log, note when
   `build:frontend:stub` started against when `build:frontend` ended,
   so the report can say whether the `wait_for` was ever what held the
@@ -1001,8 +1034,7 @@ The tasks that read the real output are already pinned by Phase 5's
 #### 3. The candidate
 
 **File**: `mise.toml`: remove `wait_for = ["build:frontend"]` from
-`build:frontend:stub`. Its description says the placeholder is swapped
-out by the next real build rather than overwritten.
+`build:frontend:stub`.
 
 #### 4. Candidate measurements and the gate
 
@@ -1010,7 +1042,8 @@ Repeat both measurements of step 1 on the candidate tree, straight after
 the baseline and under the same conditions.
 
 The measurements are valid only if every timed run in all four sets
-exited 0, every kept cold record has `contains_failure: false`, and
+exited 0, both kept cold records have an empty `failed_tasks` and a
+false `contains_failure` on every entry of `runs`, and
 `mise run measure:compare-builds <cold baseline> <cold candidate>` says
 `conditions match`. Retake a set whose run failed for a reason unrelated
 to the change, or whose conditions differ. A candidate run that fails on
@@ -1157,7 +1190,10 @@ line and the end of `build:frontend`), rather than landing the drop.
   fails on its first run, with the prerequisite named in the error and in
   `tasks/README.md`.
 - Rollback is reverting the phases in reverse order. Reverting Phase 6
-  alone restores today's in-run ordering.
+  alone restores today's in-run ordering. After reverting Phase 5 and
+  before reverting Phase 2, delete `cli/visualiser/frontend/dist.swap/`,
+  so that jj and the source walkers never see it once its ignore rules
+  are gone.
 
 ## References
 
