@@ -3515,7 +3515,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `meta/specs/2026-11-24-set-member-api.md` — `GET /api/sets/{type}/{setId}/views/{name}`
 - **Pinned by**:
   - `cli/research-views/tests/topic_presenter.rs::the_fixture_of_view_7_lays_out_as_the_rendering_shows`
-  - not yet; Phase 10's `api_set_views.rs` will pin the route.
+  - `cli/visualiser/server/tests/api_set_views.rs::a_set_view_serves_the_presenters_document`
 
 ### D2: The set page document and its port live in `corpus::set::page`
 
@@ -5311,3 +5311,51 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/visualiser/server/tests/api_sets.rs::set_returns_its_root_and_ten_members`
   - `cli/visualiser/server/tests/api_sets.rs::set_ids_name_the_set_by_its_roots_id`
   - `cli/corpus/src/set/page.rs::tests::a_presenter_debugs_as_the_view_it_presents`
+
+### D90: A set view is found as its set is, reads only the set's own documents, and hands over any body it cannot read as unreadable
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - reading any path a presenter names below the set's directory
+  - failing the request when a body cannot be read
+  - a 404 body naming only the view
+- **Why**: the route shares the set endpoint's lookup, so the two answer
+  400 and 404 alike. A presenter names paths from the snapshot, and only
+  the set's root and member documents are read, so a presenter cannot
+  reach a file the set response does not list. A body removed or
+  rewritten as invalid UTF-8 after the snapshot is the presenter's to
+  show, as the topic page shows an unreadable outline. An unknown view's
+  404 names the type and the view, as "`<type>` has no view `<name>`".
+- **Cost**: a presenter cannot read a file outside its set's documents,
+  and a failed read is only logged.
+- **Enforced at**:
+  - `cli/visualiser/server/src/api/set_views.rs` — `if let Some(document) = documents.get(path.as_str()) {`
+  - `cli/visualiser/server/src/api/set_views.rs` — `ApiError::NotFound(format!("{type_token} has no view {name}"))`
+  - `cli/visualiser/server/src/api/sets.rs` — `pub(crate) async fn find_set(`
+- **Pinned by**:
+  - `cli/visualiser/server/tests/api_set_views.rs::a_set_view_serves_the_presenters_document`
+  - `cli/visualiser/server/tests/api_set_views.rs::a_body_the_presenter_needs_is_read_after_the_snapshot`
+  - `cli/visualiser/server/tests/api_set_views.rs::a_body_that_is_not_utf_8_is_handed_over_unreadable`
+  - `cli/visualiser/server/tests/api_set_views.rs::an_unknown_set_or_view_is_not_found`
+
+### D91: The set page wire writes every key, `null` for an absent value, and each enumerated value by its corpus name
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - serde derives on `corpus::set::page`, which would put serde in the
+    corpus
+  - omitting absent keys, or writing a section's unused list as `[]`
+- **Why**: the spec makes every key present and an absent value `null`,
+  so a renderer never guards a missing key; the corpus keeps its model
+  free of serde, and the server's own wire structs map it element for
+  element, writing each tone, pip, style, reveal and notice tone through
+  its `name()`, so the spellings live once.
+- **Cost**: a parallel set of wire structs to keep in step with the
+  corpus model; an exhaustive conversion makes a new element a compile
+  error here.
+- **Enforced at**: `cli/visualiser/server/src/api/set_page_wire.rs` — `pub(crate) struct SetPageDocumentResponse {`
+- **Pinned by**:
+  - `cli/visualiser/server/src/api/set_page_wire.rs::tests::the_spec_example_serialises_as_written`
+  - `cli/visualiser/server/src/api/set_page_wire.rs::tests::a_section_of_entries_writes_its_groups_as_null_and_a_note_entry`

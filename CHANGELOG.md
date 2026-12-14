@@ -821,8 +821,19 @@
   body; each asset carries its set-relative path, size and modification
   time. `setId` is the root's frontmatter `id`, or else the set directory's
   name; when two sets share an `id`, each takes its directory's name, as the
-  library does. An unknown doc type returns 400; a doc type that is not a
-  set type, or an unknown `setId`, returns 404.
+  library does. The set carries `views`, a link to each view the set's
+  owning context presents of it, as `{ name, href }`: always present,
+  ordered by name, and `[]` for a set type with no view. An unknown doc
+  type returns 400; a doc type that is not a set type, or an unknown
+  `setId`, returns 404.
+- **`GET /api/sets/{type}/{setId}/views/{name}` serves a set's view.** The
+  set's owning context presents it as a set page document: the set page's
+  header, banner, sections and open-member presentation as data, which
+  the visualiser serves without knowing the set's type. It holds no member
+  body, and is derived per request from the set as it stands. A topic
+  research set's `topic` view is its topic page. An unknown doc type
+  returns 400; a doc type that is not a set type, an unknown `setId`, or a
+  view the type does not present returns 404.
 
 ### Changed
 

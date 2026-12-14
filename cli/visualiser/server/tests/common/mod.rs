@@ -2,9 +2,23 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
+use accelerator_visualiser::activity::Activity;
 use accelerator_visualiser::config::{Config, TemplateTiers};
-use corpus::doc_type::{built_in, DeclaredSet, DocType};
+use accelerator_visualiser::server::{build_router, AppState};
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use corpus::doc_type::{built_in, DeclaredSet, DocType, Listing};
+use corpus::set::page::{
+    Bodies, BodyRead, Entry, Mark, PageHeader, Section, SectionContent,
+    SetPageDocument, SetPresenter, SetSnapshot, Text, Tone,
+};
+use corpus::set::{
+    MemberKind, MemberSlot, Presentation, SetDeclaration, SetShape,
+};
 use corpus::{DocTypeCatalogue, DocTypeKey};
+use http_body_util::BodyExt;
+use serde_json::Value;
+use tower::ServiceExt;
 
 // Shared helper compiled into every integration test binary; only some use
 // it, so binaries that don't would otherwise flag it as dead code.
@@ -32,6 +46,20 @@ pub fn catalogue_with(
     extra_types: &[&'static DocType],
     extra_sets: &[DeclaredSet],
 ) -> Arc<DocTypeCatalogue> {
+    let set_declarations: Vec<DeclaredSet> = declarations::set_declarations()
+        .iter()
+        .chain(extra_sets)
+        .copied()
+        .collect();
+    catalogue_of(extra_types, &set_declarations)
+}
+
+/// The built-in doc types and `extra_types`, paired with exactly `sets`.
+#[allow(dead_code)]
+pub fn catalogue_of(
+    extra_types: &[&'static DocType],
+    sets: &[DeclaredSet],
+) -> Arc<DocTypeCatalogue> {
     let doc_types: Vec<DocTypeKey> = built_in::doc_types()
         .iter()
         .copied()
@@ -41,12 +69,189 @@ pub fn catalogue_with(
                 .map(|declared| DocTypeKey::declared(declared)),
         )
         .collect();
-    let set_declarations: Vec<DeclaredSet> = declarations::set_declarations()
-        .iter()
-        .chain(extra_sets)
-        .copied()
-        .collect();
-    Arc::new(DocTypeCatalogue::new(&doc_types, &set_declarations).unwrap())
+    Arc::new(DocTypeCatalogue::new(&doc_types, sets).unwrap())
+}
+
+#[allow(dead_code)]
+pub fn write_files(root: &Path, files: &[(&str, &str)]) {
+    for (file, content) in files {
+        let path = root.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    }
+}
+
+#[allow(dead_code)]
+pub async fn state_for(cfg: Config) -> Arc<AppState> {
+    AppState::build(cfg, Arc::new(Activity::new()))
+        .await
+        .unwrap()
+}
+
+#[allow(dead_code)]
+pub async fn get_json(state: &Arc<AppState>, uri: &str) -> (StatusCode, Value) {
+    let res = build_router(state.clone())
+        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    (status, body)
+}
+
+#[allow(dead_code)]
+pub async fn get_text(
+    state: &Arc<AppState>,
+    uri: &str,
+) -> (StatusCode, String) {
+    let res = build_router(state.clone())
+        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = res.status();
+    let bytes = res.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8(bytes.to_vec()).unwrap())
+}
+
+#[allow(dead_code)]
+pub async fn fetch_set(state: &Arc<AppState>, uri: &str) -> Value {
+    let (status, body) = get_json(state, uri).await;
+    assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+    body
+}
+
+#[allow(dead_code)]
+pub async fn rescan(state: &Arc<AppState>) {
+    state
+        .indexer
+        .rescan_with_diff(
+            &accelerator_visualiser::change_broadcast::ChangeBroadcast::of(
+                state,
+            ),
+        )
+        .await
+        .unwrap();
+}
+
+/// A set type only the tests declare, presented as a set page by
+/// [`DigestPresenter`].
+#[allow(dead_code)]
+pub static JOURNALS: DocType = DocType {
+    wire_token: "journals",
+    config_path_key: Some("journals"),
+    label: "Journals",
+    listing: Listing::Set,
+    ..DocType::FLAT_DEFAULTS
+};
+
+#[allow(dead_code)]
+pub static JOURNAL: SetDeclaration = SetDeclaration {
+    shape: SetShape {
+        root: "journal.md",
+        member_slots: &[
+            MemberSlot {
+                pattern: "entries/*.md",
+                kind: MemberKind::Document,
+            },
+            MemberSlot {
+                pattern: "img/*.png",
+                kind: MemberKind::Asset,
+            },
+        ],
+    },
+    presentation: Presentation::SetPage,
+};
+
+#[allow(dead_code)]
+pub const JOURNALS_DIR: &str = "meta/journals";
+
+/// A path the digest asks for that no journal holds, so the route must not
+/// hand it over.
+#[allow(dead_code)]
+pub const NOT_A_MEMBER: &str = "entries/nowhere.md";
+
+/// Presents a journal as its `digest` view: one entry per member document,
+/// asking for every member's body and one path that is no member, and
+/// marking each with what the route handed over for it.
+#[allow(dead_code)]
+pub struct DigestPresenter;
+
+#[allow(dead_code)]
+impl DigestPresenter {
+    fn asked_for(set: &SetSnapshot) -> Vec<String> {
+        set.members
+            .iter()
+            .map(|member| member.path.clone())
+            .chain(std::iter::once(NOT_A_MEMBER.to_owned()))
+            .collect()
+    }
+}
+
+impl SetPresenter for DigestPresenter {
+    fn declaration(&self) -> &'static SetDeclaration {
+        &JOURNAL
+    }
+
+    fn name(&self) -> &'static str {
+        "digest"
+    }
+
+    fn bodies_needed(&self, set: &SetSnapshot) -> Vec<String> {
+        Self::asked_for(set)
+    }
+
+    fn present(&self, set: &SetSnapshot, bodies: &Bodies) -> SetPageDocument {
+        let handed_over = |path: &str| match bodies.body(path) {
+            Some(BodyRead::Read(_)) => "read",
+            Some(BodyRead::Unreadable) => "unreadable",
+            None => "not handed over",
+        };
+        SetPageDocument {
+            header: PageHeader {
+                title: set.set_id.clone(),
+                marks: Vec::new(),
+                meta: None,
+            },
+            banner: None,
+            default_member: None,
+            sections: vec![Section {
+                title: "Bodies".to_owned(),
+                count: None,
+                note: None,
+                empty: None,
+                content: SectionContent::Entries(
+                    Self::asked_for(set)
+                        .iter()
+                        .map(|path| Entry {
+                            label: Some(Text::plain(path)),
+                            marks: vec![Mark::new(
+                                Tone::Neutral,
+                                handed_over(path),
+                            )],
+                            ..Entry::note(Vec::new())
+                        })
+                        .collect(),
+                ),
+            }],
+            members: Vec::new(),
+        }
+    }
+}
+
+/// A config serving journals under `meta/journals`, with the digest as the
+/// only set presenter.
+#[allow(dead_code)]
+pub fn journal_cfg(tmp: &Path) -> Config {
+    let mut cfg = seeded_cfg(tmp);
+    cfg.doc_paths
+        .insert("journals".into(), tmp.join(JOURNALS_DIR));
+    cfg.doc_types = Some(catalogue_with(
+        &[&JOURNALS],
+        &[(DocTypeKey::declared(&JOURNALS), &JOURNAL)],
+    ));
+    cfg.set_presenters = Some(vec![Arc::new(DigestPresenter)]);
+    cfg
 }
 
 pub fn seeded_cfg(tmp: &Path) -> Config {
