@@ -518,9 +518,8 @@ The rules for the edges, as settled during planning and review:
       `E_TOPIC_RESEARCH_MISNAMED_EXTENSION`, naming each entry and its
       remedy.
     - An entry's lower-case name is *taken* when another entry in the
-      same directory listing equals it in any letter case, both names
-      compared lower-cased (D30). That is never a path probe, which would
-      find the entry itself on macOS. When it is taken, the remedy is to
+      same directory listing is named exactly it (D57). That is never a
+      path probe, which would find the entry itself on macOS. When it is taken, the remedy is to
       remove the entry or merge it into the taken one, never to rename over
       it.
     - `conduct` finds level notes by the planner's grammar, which is
@@ -1544,8 +1543,8 @@ Green:
     `is_markdown_name` *and* the name with its extension lower-cased
     passes the entry rule for `directory`.
   - **`path`** is set-relative.
-  - **The remedy.** It is `RemoveOrMergeInto` when any other sibling
-    equals the target in any letter case (D30), and `RenameTo` otherwise.
+  - **The remedy.** It is `RemoveOrMergeInto` when another sibling is
+    named exactly the target (D57), and `RenameTo` otherwise.
     Either names the target, the entry's name with its extension
     lower-cased, never its path.
 
@@ -1558,8 +1557,11 @@ Green:
   and `07-a-web.md.invalid`. It also covers the exactly named
   `07-a-web.md`, `cost.md` and level note `1.md`.
 - `a_misnamed_extension_whose_lower_case_name_is_taken_is_removed_or_merged`
-  covers `07-a-web.MD` beside `07-a-web.md`, and `07-a-web.MD` beside
-  `07-a-web.Md` (each the other's twin).
+  covers `07-a-web.MD` beside `07-a-web.md`.
+- `a_misnamed_extension_s_lower_case_name_is_taken_only_by_an_exact_match`
+  covers `07-a-web.MD` beside `07-a-web.Md`, each renamed, and
+  `07-Hand Named.MD` beside `07-hand named.md`, renamed to
+  `07-Hand Named.md` (D57).
 - `is_finding_entry` and `is_report_entry` keep their behaviour until
   Phase 8. Until then, recognition applies `is_markdown_name` itself before
   the entry rules. That makes `findings/01-a-web.MD` and `reports/cost.MD`
