@@ -94,6 +94,7 @@ mod tests {
             reopened,
             round_count,
             primary: Some("synthesis.md".to_owned()),
+            title: None,
         }
     }
 
