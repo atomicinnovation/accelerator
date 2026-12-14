@@ -4090,3 +4090,24 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research/src/topic/outline.rs::tests::a_heading_that_names_no_number_starts_no_group`
   - `cli/research/src/topic/outline.rs::tests::each_round_heading_starts_a_group_in_written_order`
   - `cli/research/src/topic/outline.rs::tests::no_leading_group_appears_when_no_item_precedes_the_first_heading`
+
+### D36: Two questions are equal after folding and collapsing, with letter case kept
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - comparing questions as written
+  - folding letter case as well, so "how do agents plan?" would ask the
+    same as "How do agents plan?"
+- **Why**: the planner already matches a finding to an outline item by
+  NFKC folding and whitespace collapsing, and the topic reading must place
+  findings exactly as `conduct` plans them. One table of comparisons,
+  read by both, keeps them in step. Letter case and punctuation are kept,
+  as `conduct` keeps them, so a finding whose question was retyped in
+  another case is shown as unmatched, as `conduct` warns of it.
+- **Cost**: a question retyped with a different letter case is a different
+  focus area.
+- **Enforced at**:
+  - `cli/research/src/topic/question.rs` — `.fold(question)`
+  - `cli/research/tests/fixtures/question-comparisons.tsv` — `How do agents plan?	how do agents plan?	unequal`
+- **Pinned by**: `cli/research/src/topic/plan.rs::tests::a_finding_answers_an_item_exactly_when_the_comparison_table_says_their_questions_are_equal`
