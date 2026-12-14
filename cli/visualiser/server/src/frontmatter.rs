@@ -11,7 +11,7 @@ pub enum FrontmatterState {
 }
 
 /// Frontmatter as the corpus parsed it, kept beside the JSON form the API
-/// serves, which loses a non-finite float and the mapping's order.
+/// serves, which loses the mapping's order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParsedFrontmatter {
     mapping: Arc<Mapping>,
