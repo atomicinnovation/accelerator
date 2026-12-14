@@ -355,12 +355,12 @@ the directory yet.
 
 #### Automated Verification:
 
-- [ ] Changed tests pass: `mise run test:unit:tasks`
-- [ ] `mise run check` exits 0, so Biome accepts the edited `biome.jsonc`
+- [x] Changed tests pass: `mise run test:unit:tasks`
+- [x] `mise run check` exits 0, so Biome accepts the edited `biome.jsonc`
 
 #### Manual Verification:
 
-- [ ] `jj st` shows nothing under `dist.swap/` after you create a file there by hand
+- [x] `jj st` shows nothing under `dist.swap/` after you create a file there by hand
 
 ---
 
