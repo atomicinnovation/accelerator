@@ -2155,6 +2155,12 @@ prior ledger, unless it says otherwise.
   taken. The line pins one remedy per entry, `; `-joined in path order,
   with absolute paths:
   `E_TOPIC_RESEARCH_MISNAMED_EXTENSION: entries whose extension is not lower-case .md were not read: {set}/findings/07-a-web.MD, rename it to 07-a-web.md; {set}/reports/cost.MD, remove it or merge it into cost.md; then re-run conduct`.
+  - 2026-12-14: built with both entries renamed. A lower-case twin beside
+    `cost.MD` cannot exist on a case-insensitive filesystem, so a CLI test
+    planting one cannot run on macOS. The joined line with one remedy of
+    each kind is pinned instead by `plan_wording`'s
+    `the_misnamed_extension_line_is_worded_in_both_remedies`, and the taken
+    name by `research-adapters`' StubFs test.
 - `an_outline_whose_stem_differs_in_case_stops_conduct_naming_the_rename`
   plants `Outline.md` with `kind: outline`. It asserts the line
   `E_TOPIC_RESEARCH_OUTLINE_NOT_READ: {set}/Outline.md was not read: it is not named exactly outline.md; rename it to outline.md, then re-run conduct`,
@@ -3545,9 +3551,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/research/src/topic/layout/kind.rs::tests::a_round_document_is_present_at_its_name_in_any_letter_case`
   - `cli/research/tests/topic_set_shape.rs::a_stem_in_another_case_is_present_but_outside_the_shape`
-  - not yet; Phase 8's
-    `an_outline_whose_stem_differs_in_case_stops_conduct_naming_the_rename`
-    will pin it.
+  - `cli/research-cli/tests/topic_outstanding.rs::an_outline_whose_stem_differs_in_case_stops_conduct_naming_the_rename`
 
 ### D10: The topic view carries every fact the topic page shows
 
@@ -4397,3 +4401,54 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research-adapters/src/topic.rs::tests::a_case_variant_outline_beside_a_taken_exact_name_is_to_be_removed_or_merged`
   - `cli/research-adapters/src/topic.rs::tests::a_level_note_or_report_with_an_upper_case_extension_is_a_misnamed_extension`
   - `cli/research-adapters/src/topic.rs::tests::a_misnamed_extension_whose_lower_case_twin_is_listed_is_to_be_removed_or_merged`
+
+### D50: An unread document is worded from its reason and its remedy, at the path its reader names it by
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - `plan_wording` choosing the fix from the reason itself
+  - one path form, absolute or set-relative, everywhere
+- **Why**: the remedy is chosen once in `research` (D44), so the wording
+  only words it. The coded error names the absolute path as the CLI's other
+  coded errors do, while the warning and the gate's `message` name the
+  document as the set knows it. Only `conduct`'s brief warning carries a
+  consequence, since only there is the run going ahead without it.
+- **Cost**: the same document reads with two path forms depending on where
+  it is reported.
+- **Enforced at**: `cli/research-cli/src/plan_wording.rs` — `pub fn unread_message(unread: &UnreadDocument, path: &str) -> String {`
+- **Pinned by**:
+  - `cli/research-cli/src/plan_wording.rs::tests::each_document_and_reason_is_worded_with_its_fix`
+  - `cli/research-cli/src/plan_wording.rs::tests::the_misnamed_extension_line_is_worded_in_both_remedies`
+
+### D51: `conduct` stops straight after reading the set, before any ledger work
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: stopping after the ledger is settled or written, as
+  other run errors do
+- **Why**: ADR-0082 has `conduct` stop before any spawn or manifest edit, and
+  a stopped round must leave the set as it found it, so a started run writes
+  no ledger and a continued one leaves its ledger byte-identical.
+- **Cost**: a continued run's ledger is not settled against the set on a
+  stopped plan.
+- **Enforced at**: `cli/research-cli/src/topic_command.rs` — `if let Some(stop) = inputs.stop() {`
+- **Pinned by**:
+  - `cli/research-cli/tests/topic_outstanding.rs::an_outline_without_its_kind_stops_conduct_before_the_run_starts`
+  - `cli/research-cli/tests/topic_outstanding.rs::a_finding_with_an_upper_case_extension_stops_conduct_before_the_run_starts`
+  - `cli/research-cli/tests/topic_outstanding.rs::an_outline_whose_stem_differs_in_case_stops_conduct_naming_the_rename`
+  - `cli/research-cli/tests/topic_outstanding.rs::a_continued_run_stops_when_its_outline_loses_its_kind`
+
+### D52: An unread brief is warned of in the plan's `warnings` and on stderr
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a typed field on the plan's JSON for the skill to word
+- **Why**: the skill already relays every warning through its failure
+  table, so the brief needs no new field, and the warning says what the
+  round does without the brief and how to fix it.
+- **Cost**: the skill matches the warning's text to give it its own row.
+- **Enforced at**: `cli/research-cli/src/topic_command.rs` — `.filter(|unread| unread.document == RoundDocument::Brief)`
+- **Pinned by**:
+  - `cli/research-cli/tests/topic_outstanding.rs::a_brief_without_its_kind_is_warned_in_the_plan`
+  - `cli/research-cli/tests/topic_outstanding.rs::a_brief_whose_stem_differs_in_case_is_warned_in_the_plan`
