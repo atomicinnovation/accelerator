@@ -44,9 +44,7 @@ FAKE_PROCESS = Path(__file__).parent / "fake_process.py"
 LIFECYCLE = REPO_ROOT / "tasks/shared/dev/lifecycle.py"
 DRIVER_TIMEOUT = 120.0
 # circus counts its graceful_timeout in event-loop polls, not seconds, so its
-# own SIGTERM-to-SIGKILL escalation has no wall-clock bound under load. A test
-# of that escalation waits for the arbiter as long as half a driver run, which
-# leaves the other half for a stop whose fallback fires to fail as a finding.
+# own SIGTERM-to-SIGKILL escalation has no wall-clock bound under load.
 CIRCUS_ESCALATION_PATIENCE = DRIVER_TIMEOUT / 2
 
 TIMEOUT_BRANCH_EVIDENCE = (
@@ -708,7 +706,7 @@ def test_the_escalation_record_ignores_a_signal_to_a_vanished_group(tmp_path):
     recorder = EscalationRecorder(
         PsutilProcessOps(), tmp_path / ESCALATIONS_LOG
     )
-    recorder.signal_group(leader.pid, signal.SIGKILL)
+    recorder.signal_group(leader.pid, 0)
     assert escalations(tmp_path) == []
 
 

@@ -321,7 +321,7 @@ class TestBringUp:
         self, tmp_path, mocker
     ):
         deps = _launchable_deps(tmp_path)
-        left = (OrphanedGroup(9002, (), (9004,), ()),)
+        left = (OrphanedGroup(9002, ours=(), strangers=(9004,), unreadable=()),)
         mocker.patch(
             "tasks.shared.dev.lifecycle.reuse_or_teardown",
             return_value=ReuseOutcome(
@@ -366,7 +366,7 @@ class TestBringUp:
         self, tmp_path, mocker, failure
     ):
         deps = _launchable_deps(tmp_path, **failure)
-        left = (OrphanedGroup(9001, (), (9005,), ()),)
+        left = (OrphanedGroup(9001, ours=(), strangers=(9005,), unreadable=()),)
         mocker.patch(
             "tasks.shared.dev.lifecycle.teardown",
             return_value=StopResult("clean", left_running=left),
@@ -381,8 +381,8 @@ class TestBringUp:
         self, tmp_path, mocker
     ):
         deps = _launchable_deps(tmp_path, world={"activate_on_start": False})
-        stale = OrphanedGroup(8002, (), (8004,), ())
-        launch = OrphanedGroup(9001, (), (9005,), ())
+        stale = OrphanedGroup(8002, ours=(), strangers=(8004,), unreadable=())
+        launch = OrphanedGroup(9001, ours=(), strangers=(9005,), unreadable=())
         mocker.patch(
             "tasks.shared.dev.lifecycle.reuse_or_teardown",
             return_value=ReuseOutcome(
@@ -1345,7 +1345,7 @@ class TestDoRestart:
     ):
         procs = FakeProcs()
         deps = _orch_deps(tmp_path, procs=procs, world=FakeWorld(procs))
-        left = (OrphanedGroup(9002, (), (9004,), ()),)
+        left = (OrphanedGroup(9002, ours=(), strangers=(9004,), unreadable=()),)
         mocker.patch(
             "tasks.shared.dev.lifecycle.do_stop",
             return_value=StopResult("clean", left_running=left),
@@ -1361,8 +1361,8 @@ class TestDoRestart:
     ):
         procs = FakeProcs()
         deps = _orch_deps(tmp_path, procs=procs, world=FakeWorld(procs))
-        stopped = OrphanedGroup(8002, (), (8004,), ())
-        started = OrphanedGroup(9001, (), (9005,), ())
+        stopped = OrphanedGroup(8002, ours=(), strangers=(8004,), unreadable=())
+        started = OrphanedGroup(9001, ours=(), strangers=(9005,), unreadable=())
         mocker.patch(
             "tasks.shared.dev.lifecycle.do_stop",
             return_value=StopResult("clean", left_running=(stopped,)),
@@ -1405,8 +1405,7 @@ class TestDoRestart:
         bu.assert_not_called()
 
     def test_the_stops_diagnostics_survive_the_restart(self, tmp_path, mocker):
-        procs = FakeProcs()
-        deps = _orch_deps(tmp_path, procs=procs, world=FakeWorld(procs))
+        deps = _launchable_deps(tmp_path)
         deps.diagnostic_log.write_text("from an earlier run\n")
 
         def stop_that_logs(deps):
@@ -1416,17 +1415,12 @@ class TestDoRestart:
         mocker.patch(
             "tasks.shared.dev.lifecycle.do_stop", side_effect=stop_that_logs
         )
-        bring_up = mocker.patch(
-            "tasks.shared.dev.lifecycle.bring_up",
-            return_value=UpResult("started"),
-        )
 
-        do_restart(deps)
+        assert do_restart(deps).kind == "started"
 
         log = deps.diagnostic_log.read_text()
         assert "from an earlier run" not in log
         assert "left process group 9002 running" in log
-        bring_up.assert_called_once_with(deps, fresh_log=False)
 
     def test_a_restart_racing_a_launch_keeps_the_launchs_log(
         self, tmp_path, mocker

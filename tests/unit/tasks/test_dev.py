@@ -14,7 +14,7 @@ from tasks.shared.dev.health import Health
 from tasks.shared.dev.lifecycle import StopResult, UpResult
 from tasks.shared.dev.ownership import OrphanedGroup
 
-LEFT_RUNNING = (OrphanedGroup(9002, (), (9004,), ()),)
+LEFT_RUNNING = (OrphanedGroup(9002, ours=(), strangers=(9004,), unreadable=()),)
 
 
 def _names_the_group_left_running(out: str) -> bool:
@@ -180,7 +180,9 @@ class TestStopAdapter:
         from tasks import dev
 
         mocker.patch.object(dev, "_dev_deps", return_value=object())
-        unreadable = (OrphanedGroup(9002, (9003,), (), (9005,)),)
+        unreadable = (
+            OrphanedGroup(9002, ours=(9003,), strangers=(), unreadable=(9005,)),
+        )
         mocker.patch(
             "tasks.dev.do_stop",
             return_value=StopResult("clean", left_running=unreadable),
