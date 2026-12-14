@@ -21,6 +21,7 @@ from tasks.build import (
     vendor_shim_marker_digest,
 )
 from tasks.shared.errors import InvalidVersionError
+from tasks.shared.frontend_dist import PLACEHOLDER, FrontendDist
 from tasks.shared.targets import TARGETS
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -122,6 +123,19 @@ class TestFrontendBuild:
         tb.frontend(ctx)
 
         assert source.stat().st_mtime_ns > stamp.stat().st_mtime_ns
+
+
+# ── frontend_stub() ──────────────────────────────────────────────────
+
+
+class TestFrontendStub:
+    def test_it_leaves_a_placeholder_index_in_the_frontend_dist(
+        self, ctx, frontend_dist_in_tmp: FrontendDist
+    ):
+        tb.frontend_stub(ctx)
+
+        index = frontend_dist_in_tmp.live / "index.html"
+        assert index.read_text() == PLACEHOLDER
 
 
 # ── assert_staged_launchers_built_from() ─────────────────────────────

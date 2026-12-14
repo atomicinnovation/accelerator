@@ -1326,3 +1326,22 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/shared/test_frontend_dist.py::TestThePlaceholder::test_one_racing_an_exchange_lands_in_the_swapped_out_tree`
   - `tests/unit/tasks/shared/test_files.py::TestAtomicWriteAt::test_the_file_lands_where_the_directory_now_is`
+
+### D7: Reach the checkout's frontend dist through one module value that unit tests replace
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - patch each path constant a task reads, test by test
+  - pass a `FrontendDist` into every task as a parameter, which invoke's
+    task signatures would expose on the command line
+- **Why**: every task reaches the value as `frontend_dist.FRONTEND_DIST`,
+  so one autouse fixture moves it under `tmp_path` for every unit test,
+  and no unit test can touch the checkout's `dist/` or its locks.
+- **Cost**: tasks must import the module rather than the name, or the
+  fixture misses them.
+- **Enforced at**:
+  - `tasks/shared/frontend_dist.py` — `FRONTEND_DIST = FrontendDist.of_checkout()`
+  - `tasks/build.py` — `frontend_dist.FRONTEND_DIST.ensure_placeholder()`
+  - `tests/unit/tasks/conftest.py` — `monkeypatch.setattr(frontend_dist, "FRONTEND_DIST", in_tmp)`
+- **Pinned by**: `tests/unit/tasks/test_build.py::TestFrontendStub::test_it_leaves_a_placeholder_index_in_the_frontend_dist`
