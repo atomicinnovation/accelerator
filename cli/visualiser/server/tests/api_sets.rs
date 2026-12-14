@@ -1,32 +1,19 @@
 use std::path::Path;
-use std::sync::Arc;
 
-use accelerator_visualiser::activity::Activity;
 use accelerator_visualiser::config::Config;
-use accelerator_visualiser::server::{build_router, AppState};
-use axum::body::Body;
-use axum::http::{Request, StatusCode};
+use axum::http::StatusCode;
+use common::{fetch_set, get_json, state_for, write_files};
 use corpus::doc_type::{DocType, Listing};
 use corpus::set::{
     MemberKind, MemberSlot, Presentation, SetDeclaration, SetShape,
 };
 use corpus::DocTypeKey;
-use http_body_util::BodyExt;
 use serde_json::Value;
-use tower::ServiceExt;
 
 mod common;
 
 const TOPICS: &str = "meta/research/topics";
 const INVENTORIES: &str = "meta/research/design-inventories";
-
-fn write_files(root: &Path, files: &[(&str, &str)]) {
-    for (file, content) in files {
-        let path = root.join(file);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, content).unwrap();
-    }
-}
 
 fn topic_cfg(tmp: &Path) -> Config {
     let mut cfg = common::seeded_cfg(tmp);
@@ -41,29 +28,6 @@ fn manifest(id: &str) -> String {
 
 fn titled(title: &str) -> String {
     format!("---\ntitle: {title}\n---\nBody of {title}.\n")
-}
-
-async fn state_for(cfg: Config) -> Arc<AppState> {
-    AppState::build(cfg, Arc::new(Activity::new()))
-        .await
-        .unwrap()
-}
-
-async fn get_json(state: &Arc<AppState>, uri: &str) -> (StatusCode, Value) {
-    let res = build_router(state.clone())
-        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-    let status = res.status();
-    let bytes = res.into_body().collect().await.unwrap().to_bytes();
-    let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    (status, body)
-}
-
-async fn fetch_set(state: &Arc<AppState>, uri: &str) -> Value {
-    let (status, body) = get_json(state, uri).await;
-    assert_eq!(status, StatusCode::OK, "{uri}: {body}");
-    body
 }
 
 fn member_paths(set: &Value) -> Vec<String> {
@@ -370,15 +334,7 @@ async fn set_whose_root_is_deleted_is_gone_with_its_members() {
 
     std::fs::remove_file(tmp.path().join(TOPICS).join("s/manifest.md"))
         .unwrap();
-    state
-        .indexer
-        .rescan_with_diff(
-            &accelerator_visualiser::change_broadcast::ChangeBroadcast::of(
-                &state,
-            ),
-        )
-        .await
-        .unwrap();
+    common::rescan(&state).await;
 
     let (set, _) = get_json(&state, "/api/sets/topic-research/s").await;
     let (member, _) =
