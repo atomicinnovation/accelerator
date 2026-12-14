@@ -12,10 +12,10 @@ unformatted scripts reach CI. A plain walk behaves identically under git
 checkouts (CI) and jj workspaces (local).
 
 Only the root `.gitignore` is honoured, not nested ones. That is why `prune`
-carries build output the root file misses: `dist/` and `playwright-report/` are
-ignored only by `cli/visualiser/frontend/.gitignore` (the root file's `/dist/`
-is root-anchored). Revisit with per-directory spec layering if a nested
-`.gitignore` ever needs to hide a source file.
+carries build output the root file misses: `dist/`, `dist.swap/` and
+`playwright-report/` are ignored only by `cli/visualiser/frontend/.gitignore`
+(the root file's `/dist/` is root-anchored). Revisit with per-directory spec
+layering if a nested `.gitignore` ever needs to hide a source file.
 
 `prune` deliberately overlaps the root file for `.venv` and `node_modules`,
 which it also lists. The walk is called with `tmp_path` roots that carry no
@@ -61,6 +61,7 @@ def _ignore_spec(repo: Path) -> pathspec.GitIgnoreSpec:
 
 _BUILD_OUTPUT = (
     "dist",
+    "dist.swap",
     ".venv",
     "node_modules",
     "playwright-report",

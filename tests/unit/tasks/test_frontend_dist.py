@@ -17,6 +17,7 @@ workspace, which would make a tracked-file assertion vacuous rather than
 failing (see `tasks/shared/sources.py`).
 """
 
+import json
 import tomllib
 from pathlib import Path
 
@@ -67,10 +68,53 @@ def test_the_built_spa_is_gitignored() -> None:
 
     nested = (REPO_ROOT / FRONTEND / ".gitignore").read_text()
     spec = pathspec.GitIgnoreSpec.from_lines(nested.splitlines())
-    for relative in ("dist/index.html", "dist/assets/index-abc123.js"):
+    for relative in (
+        "dist/index.html",
+        "dist/assets/index-abc123.js",
+        "dist.swap/index.html",
+        "dist.swap/assets/index-abc123.js",
+    ):
         assert spec.match_file(relative), (
             f"{FRONTEND}/{relative} must stay ignored — tracking generated "
             f"output here is what let a rebuild delete the committed SPA"
+        )
+
+
+def _without_line_comments(jsonc: str) -> str:
+    kept = []
+    in_string = escaped = False
+    index = 0
+    while index < len(jsonc):
+        char = jsonc[index]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif jsonc.startswith("//", index):
+            index = jsonc.find("\n", index)
+            if index == -1:
+                break
+            continue
+        kept.append(char)
+        index += 1
+    return "".join(kept)
+
+
+def test_biome_skips_both_built_spa_directories() -> None:
+    biome = json.loads(
+        _without_line_comments(
+            (REPO_ROOT / FRONTEND / "biome.jsonc").read_text()
+        )
+    )
+    for excluded in ("!**/dist", "!**/dist.swap"):
+        assert excluded in biome["files"]["includes"], (
+            f"Biome must skip {excluded[1:]} — it holds Vite's minified "
+            f"output, which no formatter or linter should judge"
         )
 
 

@@ -64,6 +64,21 @@ class TestWalkFiles:
             "cli/visualiser/frontend/src/main.ts",
         ]
 
+    def test_prunes_the_swapped_out_frontend_bundle_at_its_real_depth(
+        self, tmp_path: Path
+    ):
+        _write(tmp_path / ".gitignore", "/dist/\n")
+        _write(
+            tmp_path / "cli/visualiser/frontend/dist.swap/assets/bundle.js",
+            "x\n",
+        )
+        _write(tmp_path / "cli/visualiser/frontend/src/main.ts", "x\n")
+
+        assert sorted(walk_files(tmp_path)) == [
+            ".gitignore",
+            "cli/visualiser/frontend/src/main.ts",
+        ]
+
     def test_prune_replaces_rather_than_extends_the_defaults(
         self, tmp_path: Path
     ):

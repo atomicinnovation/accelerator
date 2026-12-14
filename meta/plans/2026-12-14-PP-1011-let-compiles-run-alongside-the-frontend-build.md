@@ -1261,3 +1261,27 @@ append-only; a changed decision is a new entry that supersedes the old.
   `build:frontend` reaches its exchange.
 - **Enforced at**: `tasks/shared/directory_exchange.py` — `raise _unsupported(self.call.reason)`
 - **Pinned by**: `tests/unit/tasks/shared/test_directory_exchange.py::TestAnExchangeTheCLibraryCannotOffer::test_a_c_library_lacking_the_call_says_the_exchange_is_unsupported`
+
+### D4: Ignore the swap directory by exact name wherever `dist` is ignored
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - widen each rule to a glob such as `dist*`, which would also hide any
+    future source whose name starts with `dist`
+  - stage the next build outside the frontend directory, where the
+    exchange could cross a filesystem boundary and fail with `EXDEV`
+- **Why**: the exchange needs `dist.swap/` beside `dist/` on the same
+  filesystem, and naming it exactly in every rule that names `dist`
+  keeps it out of jj, Biome and the source walkers without hiding
+  anything else.
+- **Cost**: a new exact-name rule for `dist` must gain its `dist.swap`
+  twin by hand; the tests pin the existing ones.
+- **Enforced at**:
+  - `cli/visualiser/frontend/.gitignore` — `dist.swap/`
+  - `cli/visualiser/frontend/biome.jsonc` — `"!**/dist.swap",`
+  - `tasks/shared/sources.py` — `    "dist.swap",`
+- **Pinned by**:
+  - `tests/unit/tasks/test_frontend_dist.py::test_the_built_spa_is_gitignored`
+  - `tests/unit/tasks/test_frontend_dist.py::test_biome_skips_both_built_spa_directories`
+  - `tests/unit/tasks/shared/test_sources.py::TestWalkFiles::test_prunes_the_swapped_out_frontend_bundle_at_its_real_depth`
