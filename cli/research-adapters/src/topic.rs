@@ -39,27 +39,28 @@ use research::topic::frontmatter_key::ROUND;
 use research::topic::frontmatter_key::ROUNDS_COVERED;
 use research::topic::frontmatter_key::ROUND_COUNT;
 use research::topic::frontmatter_key::SOURCE_PROFILE;
-use research::topic::frontmatter_key::SOURCE_PROFILES;
 use research::topic::frontmatter_key::STATUS;
 use research::topic::layout::entry::is_finding_entry;
+use research::topic::layout::entry::MisnamedExtension;
+use research::topic::layout::kind::RoundDocument;
 use research::topic::layout::lineage::Lineage;
 use research::topic::layout::note_ref::NoteRef;
 use research::topic::layout::slug::TakenNames;
 use research::topic::layout::stem::Stem;
-use research::topic::layout::BRIEF;
 use research::topic::layout::FINDINGS;
 use research::topic::layout::LEVELS_SUFFIX;
 use research::topic::layout::MANIFEST;
-use research::topic::layout::OUTLINE;
 use research::topic::layout::REPORTS;
 use research::topic::layout::SYNTHESIS;
 use research::topic::lifecycle::SetStatus;
-use research::topic::outline::Outline;
+use research::topic::member::Member;
 use research::topic::outline::Pair;
-use research::topic::outline::DEFAULT_PROFILE;
 use research::topic::plan::RoundInputs;
 use research::topic::plan::RoundPlan;
 use research::topic::question::UnicodeText;
+use research::topic::recognition::Recognitions;
+use research::topic::round_documents::OutlineText;
+use research::topic::round_documents::RoundDocuments;
 use research::topic::stored::StoredValue;
 use research::topic::tree::Depth;
 use sha2::Digest as _;
@@ -121,11 +122,13 @@ pub fn available_profiles<F: DirReader + FileReader>(
     Ok(profiles)
 }
 
-/// The outline, findings, quarantine markers, level notes and brief
-/// profiles of the set rooted at `set_root`.
+/// Everything a round of the set rooted at `set_root` is planned from.
 ///
-/// A finding is retained when it validates; an absent outline has no items,
-/// and a brief naming no profiles names `web`.
+/// It also holds the brief or outline that could not be read, and the
+/// entries named right but for their extension's case. A finding is retained
+/// when it validates. The brief and the outline are read only when
+/// recognised: an absent or unread outline has no items, and an absent,
+/// unread or silent brief names `web`.
 ///
 /// # Errors
 ///
@@ -140,30 +143,66 @@ pub fn read_round_inputs<F: DirReader + FileReader + DirectoryProbe>(
     parser: &dyn FrontmatterParser,
     unicode: &dyn UnicodeText,
 ) -> Result<RoundInputs, kernel::Error> {
-    let outline = fs
-        .read(&set_root.join(OUTLINE))?
-        .map_or_else(Outline::default, |text| Outline::parse(&text));
-    let source_profiles = fs
-        .read(&set_root.join(BRIEF))?
-        .and_then(|text| {
-            string_list(&frontmatter(&text, parser)?, SOURCE_PROFILES)
-        })
-        .unwrap_or_else(|| vec![DEFAULT_PROFILE.to_owned()]);
+    let documents = read_round_documents(set_root, fs, parser)?;
     let listing = read_findings(&set_root.join(FINDINGS), fs, parser, unicode)?;
     let profiles = available_profiles(profiles_dir, fs)?;
+    let mut misnamed_extensions = listing.misnamed;
+    misnamed_extensions.extend(misnamed_reports(set_root, fs)?);
     Ok(RoundInputs {
-        outline,
+        outline: documents.outline().clone(),
         findings: listing.findings,
         quarantined: listing.quarantined,
-        source_profiles,
+        source_profiles: documents.brief_profiles().profiles().to_vec(),
         available_profiles: profiles.names,
         unallocatable_profiles: profiles.unallocatable,
         levels: listing.levels,
         depth,
         claims,
-        unread: Vec::new(),
-        misnamed_extensions: Vec::new(),
+        unread: documents.unread(),
+        misnamed_extensions,
     })
+}
+
+/// Reads only the top-level entries present as the brief or the outline, so
+/// a stray file is never opened.
+fn read_round_documents<F: DirReader + FileReader + DirectoryProbe>(
+    set_root: &Path,
+    fs: &F,
+    parser: &dyn FrontmatterParser,
+) -> Result<RoundDocuments, kernel::Error> {
+    let mut members = Vec::new();
+    let mut texts = BTreeMap::new();
+    for name in files_in(set_root, fs)? {
+        if !RoundDocument::ALL
+            .iter()
+            .any(|document| document.is_present_as(&name))
+        {
+            continue;
+        }
+        let Some(text) = fs.read(&set_root.join(&name))? else {
+            continue;
+        };
+        members
+            .push(Member::of(&name, &parser.classify(text.as_bytes()).state));
+        texts.insert(name, text);
+    }
+    let recognitions = Recognitions::of(&members);
+    let outline = recognitions
+        .recognised_document(RoundDocument::Outline)
+        .and_then(|outline| texts.remove(&outline.path))
+        .map_or(OutlineText::Absent, OutlineText::Read);
+    Ok(RoundDocuments::of(&recognitions, outline))
+}
+
+fn misnamed_reports<F: DirReader + DirectoryProbe>(
+    set_root: &Path,
+    fs: &F,
+) -> Result<Vec<MisnamedExtension>, kernel::Error> {
+    let files = files_in(&set_root.join(REPORTS), fs)?;
+    Ok(files
+        .iter()
+        .filter_map(|name| MisnamedExtension::of(REPORTS, name, &files))
+        .collect())
 }
 
 /// The level notes in a stem's `.levels/` tree, or none when it has no
@@ -248,6 +287,7 @@ pub fn read_counts<F: DirReader + FileReader + DirectoryProbe>(
 /// The entries directly in one directory, sorted and split once into files
 /// and directories, so every reader of the directory sees the same files.
 struct DirectoryEntries {
+    names: Vec<String>,
     files: Vec<String>,
     directories: Vec<String>,
 }
@@ -260,9 +300,14 @@ impl DirectoryEntries {
         let mut names = fs.list(dir)?.unwrap_or_default();
         names.sort_unstable();
         let (directories, files) = names
-            .into_iter()
+            .iter()
+            .cloned()
             .partition(|name| fs.is_dir(&dir.join(name)));
-        Ok(Self { files, directories })
+        Ok(Self {
+            names,
+            files,
+            directories,
+        })
     }
 }
 
@@ -346,6 +391,7 @@ struct FindingsListing {
     findings: Vec<Finding>,
     quarantined: Vec<IndexClaim>,
     levels: Vec<LevelsDirectory>,
+    misnamed: Vec<MisnamedExtension>,
 }
 
 fn read_findings<F: DirReader + FileReader + DirectoryProbe>(
@@ -359,35 +405,42 @@ fn read_findings<F: DirReader + FileReader + DirectoryProbe>(
         findings: Vec::new(),
         quarantined: Vec::new(),
         levels: Vec::new(),
+        misnamed: Vec::new(),
     };
-    for name in entries.directories {
-        if let Some(stem) = levels_stem(&name) {
-            listing.levels.push(read_levels_directory(
-                &findings_dir.join(&name),
+    for name in &entries.directories {
+        if let Some(stem) = levels_stem(name) {
+            let (levels, misnamed) = read_levels_directory(
+                &findings_dir.join(name),
                 stem,
                 fs,
                 parser,
                 unicode,
-            )?);
+            )?;
+            listing.levels.push(levels);
+            listing.misnamed.extend(misnamed);
         }
     }
-    for name in entries.files {
-        let path = findings_dir.join(&name);
+    for name in &entries.files {
+        let path = findings_dir.join(name);
         if name.starts_with('.') {
             if name.ends_with(QUARANTINE_SUFFIX) {
                 let question = fs.read(&path)?.and_then(|text| {
                     string(&frontmatter(&text, parser)?, QUESTION)
                 });
                 listing.quarantined.extend(IndexClaim::quarantined(
-                    &name,
+                    name,
                     question.as_deref(),
                     unicode,
                 ));
             }
-        } else if is_finding_entry(&name) {
+        } else if is_finding_entry(name) {
             listing
                 .findings
-                .push(read_finding(&path, &name, fs, parser, unicode)?);
+                .push(read_finding(&path, name, fs, parser, unicode)?);
+        } else if let Some(misnamed) =
+            MisnamedExtension::of(FINDINGS, name, &entries.names)
+        {
+            listing.misnamed.push(misnamed);
         }
     }
     Ok(listing)
@@ -445,16 +498,18 @@ fn read_levels_directory<F: DirReader + FileReader + DirectoryProbe>(
     fs: &F,
     parser: &dyn FrontmatterParser,
     unicode: &dyn UnicodeText,
-) -> Result<LevelsDirectory, kernel::Error> {
+) -> Result<(LevelsDirectory, Vec<MisnamedExtension>), kernel::Error> {
     let mut names = fs.list(dir)?.unwrap_or_default();
     names.sort();
+    let levels = format!("{FINDINGS}/{stem}{LEVELS_SUFFIX}");
+    let mut misnamed = Vec::new();
     let mut root_question = None;
     let mut marker_question = None;
     let mut notes = Vec::new();
     let mut rejected = BTreeMap::new();
-    for name in names {
-        let path = dir.join(&name);
-        if is_root_marker(&name) {
+    for name in &names {
+        let path = dir.join(name);
+        if is_root_marker(name) {
             if marker_question.is_none() {
                 marker_question = fs.read(&path)?.and_then(|text| {
                     string(&frontmatter(&text, parser)?, QUESTION)
@@ -462,12 +517,13 @@ fn read_levels_directory<F: DirReader + FileReader + DirectoryProbe>(
             }
             continue;
         }
-        let Some(lineage) = note_lineage(&name) else {
-            continue;
-        };
         if fs.is_dir(&path) {
             continue;
         }
+        let Some(lineage) = note_lineage(name) else {
+            misnamed.extend(MisnamedExtension::of(&levels, name, &names));
+            continue;
+        };
         let Some(text) = fs.read(&path)? else {
             continue;
         };
@@ -489,11 +545,14 @@ fn read_levels_directory<F: DirReader + FileReader + DirectoryProbe>(
             }
         }
     }
-    Ok(LevelsDirectory::new(
-        stem,
-        root_question.or(marker_question),
-        notes,
-        rejected,
+    Ok((
+        LevelsDirectory::new(
+            stem,
+            root_question.or(marker_question),
+            notes,
+            rejected,
+        ),
+        misnamed,
     ))
 }
 
@@ -594,10 +653,17 @@ mod tests {
     use research::topic::evidence::LevelNote;
     use research::topic::evidence::LevelsDirectory;
     use research::topic::evidence::NoteRejection;
+    use research::topic::layout::entry::ExtensionRemedy;
+    use research::topic::layout::kind::RoundDocument;
+    use research::topic::layout::kind::TopicMemberKind;
     use research::topic::layout::lineage::Lineage;
     use research::topic::layout::note_ref::NoteRef;
     use research::topic::layout::stem::Stem;
+    use research::topic::plan::RoundInputs;
     use research::topic::plan::RoundPlan;
+    use research::topic::recognition::UnrecognisedReason;
+    use research::topic::round_documents::DocumentRemedy;
+    use research::topic::round_documents::UnreadDocument;
     use research::topic::tree::Depth;
     use sha2::Digest as _;
     use sha2::Sha256;
@@ -737,7 +803,7 @@ mod tests {
 
     fn set_with(fs: StubFs) -> StubFs {
         fs.with_web_profile()
-            .with_file(&format!("{SET}/outline.md"), "---\n---\n\n- [ ] A?\n")
+            .with_file(&format!("{SET}/outline.md"), KINDED_OUTLINE)
     }
 
     fn levels_of(fs: &StubFs) -> Result<Vec<LevelsDirectory>, TestError> {
@@ -1381,6 +1447,286 @@ mod tests {
         assert_eq!(
             taken_report_names(Path::new(SET), &fs)?.names(),
             [".draft.md", "a.md", "b.md"]
+        );
+        Ok(())
+    }
+
+    fn inputs_of(fs: &StubFs) -> Result<RoundInputs, TestError> {
+        Ok(read_round_inputs(
+            Path::new(SET),
+            Path::new(PROFILES),
+            Depth::default(),
+            ClaimedIndexes::default(),
+            fs,
+            &YamlFrontmatter,
+            &UnicodeTables,
+        )?)
+    }
+
+    fn assert_all_read(inputs: &RoundInputs) {
+        assert_eq!(inputs.unread, Vec::new());
+        assert_eq!(inputs.misnamed_extensions, Vec::new());
+    }
+
+    fn questions(inputs: &RoundInputs) -> Vec<&str> {
+        inputs
+            .outline
+            .items
+            .iter()
+            .map(|item| item.question.as_str())
+            .collect()
+    }
+
+    fn misnamed(inputs: &RoundInputs) -> Vec<(&str, &ExtensionRemedy)> {
+        inputs
+            .misnamed_extensions
+            .iter()
+            .map(|misnamed| (misnamed.path(), misnamed.remedy()))
+            .collect()
+    }
+
+    fn unread(
+        document: RoundDocument,
+        path: &str,
+        reason: UnrecognisedReason,
+        remedy: DocumentRemedy,
+    ) -> UnreadDocument {
+        UnreadDocument {
+            document,
+            path: path.to_owned(),
+            reason,
+            remedy,
+        }
+    }
+
+    const KINDED_OUTLINE: &str = "---\nkind: \"outline\"\n---\n\n- [ ] A?\n";
+
+    #[test]
+    fn a_missing_brief_lists_only_web() -> Result<(), TestError> {
+        let inputs = inputs_of(&set_with(StubFs::default()))?;
+
+        assert_eq!(inputs.source_profiles, ["web"]);
+        assert_eq!(questions(&inputs), ["A?"]);
+        assert_all_read(&inputs);
+        Ok(())
+    }
+
+    #[test]
+    fn a_brief_naming_no_profiles_lists_only_web() -> Result<(), TestError> {
+        let fs = set_with(StubFs::default())
+            .with_file("/set/brief.md", "---\nkind: \"brief\"\n---\n");
+
+        let inputs = inputs_of(&fs)?;
+
+        assert_eq!(inputs.source_profiles, ["web"]);
+        assert_all_read(&inputs);
+        Ok(())
+    }
+
+    #[test]
+    fn a_brief_listing_no_profile_lists_none() -> Result<(), TestError> {
+        let fs = set_with(StubFs::default()).with_file(
+            "/set/brief.md",
+            "---\nkind: \"brief\"\nsource_profiles: []\n---\n",
+        );
+
+        let inputs = inputs_of(&fs)?;
+
+        assert_eq!(inputs.source_profiles, Vec::<String>::new());
+        assert_all_read(&inputs);
+        Ok(())
+    }
+
+    #[test]
+    fn a_brief_without_its_kind_is_not_read_and_lists_only_web(
+    ) -> Result<(), TestError> {
+        let fs = set_with(StubFs::default()).with_file(
+            "/set/brief.md",
+            "---\nsource_profiles: [\"openalex\"]\n---\n",
+        );
+
+        let inputs = inputs_of(&fs)?;
+
+        assert_eq!(inputs.source_profiles, ["web"]);
+        assert_eq!(
+            inputs.unread,
+            [unread(
+                RoundDocument::Brief,
+                "brief.md",
+                UnrecognisedReason::NoKind,
+                DocumentRemedy::AddKind,
+            )]
+        );
+        assert_eq!(inputs.misnamed_extensions, Vec::new());
+        Ok(())
+    }
+
+    #[test]
+    fn an_outline_without_its_kind_is_not_read() -> Result<(), TestError> {
+        let fs = StubFs::default()
+            .with_web_profile()
+            .with_file("/set/outline.md", "---\n---\n\n- [ ] A?\n");
+
+        let inputs = inputs_of(&fs)?;
+
+        assert!(questions(&inputs).is_empty());
+        assert_eq!(
+            inputs.unread,
+            [unread(
+                RoundDocument::Outline,
+                "outline.md",
+                UnrecognisedReason::NoKind,
+                DocumentRemedy::AddKind,
+            )]
+        );
+        Ok(())
+    }
+
+    fn misnamed_outline(path: &str, remedy: DocumentRemedy) -> UnreadDocument {
+        unread(
+            RoundDocument::Outline,
+            path,
+            UnrecognisedReason::Misnamed {
+                kind: TopicMemberKind::Outline,
+            },
+            remedy,
+        )
+    }
+
+    #[test]
+    fn an_upper_case_outline_extension_is_unread_as_misnamed(
+    ) -> Result<(), TestError> {
+        let fs = StubFs::default()
+            .with_web_profile()
+            .with_file("/set/outline.MD", KINDED_OUTLINE);
+
+        let inputs = inputs_of(&fs)?;
+
+        assert!(questions(&inputs).is_empty());
+        assert_eq!(
+            inputs.unread,
+            [misnamed_outline(
+                "outline.MD",
+                DocumentRemedy::RenameTo("outline.md".to_owned())
+            )]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn an_outline_whose_stem_differs_in_case_is_unread_as_misnamed(
+    ) -> Result<(), TestError> {
+        let fs = StubFs::default()
+            .with_web_profile()
+            .with_file("/set/Outline.md", KINDED_OUTLINE);
+
+        let inputs = inputs_of(&fs)?;
+
+        assert!(questions(&inputs).is_empty());
+        assert_eq!(
+            inputs.unread,
+            [misnamed_outline(
+                "Outline.md",
+                DocumentRemedy::RenameTo("outline.md".to_owned())
+            )]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_case_variant_outline_beside_a_taken_exact_name_is_to_be_removed_or_merged(
+    ) -> Result<(), TestError> {
+        let fs = StubFs::default()
+            .with_web_profile()
+            .with_file("/set/Outline.md", KINDED_OUTLINE)
+            .with_file("/set/outline.md", "---\nkind: \"brief\"\n---\n");
+
+        let inputs = inputs_of(&fs)?;
+
+        assert_eq!(
+            inputs.unread,
+            [misnamed_outline(
+                "Outline.md",
+                DocumentRemedy::RemoveOrMergeInto("outline.md".to_owned())
+            )]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_stray_unreadable_top_level_file_is_not_read() -> Result<(), TestError>
+    {
+        let fs = set_with(StubFs::default())
+            .with_file("/set/notes.md", "notes")
+            .failing_at("/set/notes.md");
+
+        let inputs = inputs_of(&fs)?;
+
+        assert_eq!(questions(&inputs), ["A?"]);
+        assert_all_read(&inputs);
+        Ok(())
+    }
+
+    #[test]
+    fn a_finding_with_an_upper_case_extension_is_a_misnamed_extension(
+    ) -> Result<(), TestError> {
+        let fs = set_with(StubFs::default())
+            .with_file("/set/findings/07-a-web.MD", &finding(""));
+
+        let inputs = inputs_of(&fs)?;
+
+        assert_eq!(inputs.findings, Vec::new());
+        assert_eq!(
+            misnamed(&inputs),
+            [(
+                "findings/07-a-web.MD",
+                &ExtensionRemedy::RenameTo("07-a-web.md".to_owned())
+            )]
+        );
+        assert_eq!(inputs.unread, Vec::new());
+        Ok(())
+    }
+
+    #[test]
+    fn a_level_note_or_report_with_an_upper_case_extension_is_a_misnamed_extension(
+    ) -> Result<(), TestError> {
+        let fs = set_with(StubFs::default())
+            .with_file(&format!("{LEVELS}/1.MD"), &note("1", "A?", "[]"))
+            .with_file("/set/reports/cost.MD", "");
+
+        let inputs = inputs_of(&fs)?;
+
+        assert_eq!(
+            misnamed(&inputs),
+            [
+                (
+                    "findings/01-a-web.levels/1.MD",
+                    &ExtensionRemedy::RenameTo("1.md".to_owned())
+                ),
+                (
+                    "reports/cost.MD",
+                    &ExtensionRemedy::RenameTo("cost.md".to_owned())
+                ),
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_misnamed_extension_whose_lower_case_twin_is_listed_is_to_be_removed_or_merged(
+    ) -> Result<(), TestError> {
+        let fs = set_with(StubFs::default())
+            .with_file("/set/findings/07-a-web.MD", &finding(""))
+            .with_file("/set/findings/07-a-web.md", &finding(""));
+
+        let inputs = inputs_of(&fs)?;
+
+        assert_eq!(
+            misnamed(&inputs),
+            [(
+                "findings/07-a-web.MD",
+                &ExtensionRemedy::RemoveOrMergeInto("07-a-web.md".to_owned())
+            )]
         );
         Ok(())
     }
