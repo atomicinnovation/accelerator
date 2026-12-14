@@ -6,6 +6,9 @@ use crate::frontmatter::FrontmatterState;
 use crate::set::SetDeclaration;
 
 pub trait SetPresenter: Send + Sync {
+    /// The very `static` the presenter's context registers for its set
+    /// type, which the catalogue finds the type by, comparing addresses: an
+    /// equal copy pairs with no set type.
     fn declaration(&self) -> &'static SetDeclaration;
     fn name(&self) -> &'static str;
     fn bodies_needed(&self, set: &SetSnapshot) -> Vec<String>;

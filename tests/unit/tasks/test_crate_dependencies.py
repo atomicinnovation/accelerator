@@ -653,6 +653,7 @@ _EXPECTED_DECLARATIONS = {
     "research-declarations": ("declarations", "research", None, None),
     "design-declarations": ("declarations", "design", None, None),
     "declarations": ("declarations-assembly", None, None, None),
+    "views": ("views-assembly", None, None, None),
     "jira-client": ("adapter", "jira", _PRODUCT, None),
     "linear-client": ("adapter", "linear", _PRODUCT, None),
     "shortcut-client": ("adapter", "shortcut", _PRODUCT, None),

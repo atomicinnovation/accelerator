@@ -2708,6 +2708,42 @@ def test_research_views_rule_permits_the_crates_it_presents_with(
     assert result.returncode == 0, _ANSI.sub("", result.stdout + result.stderr)
 
 
+# The views assembly hands every context's presenters to the server, so it
+# reaches only the port and the presenting adapters, and reads no world.
+
+
+def test_views_rule_rejects_a_crate_it_does_not_assemble(
+    tmp_path: Path,
+) -> None:
+    _require_tools()
+    _write_declarations_probe(tmp_path, "views", "research-adapters")
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    output = _ANSI.sub("", result.stdout + result.stderr)
+    assert result.returncode != 0, output
+    assert "is not allowed" in output, output
+    assert "views_assembles_only" in output, output
+
+
+def test_views_rule_rejects_reading_the_filesystem(tmp_path: Path) -> None:
+    _require_tools()
+    _write_shared_crate_probe(tmp_path, "views", _FILESYSTEM_VIOLATION)
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    output = _ANSI.sub("", result.stdout + result.stderr)
+    assert result.returncode != 0, output
+    assert "is denied" in output, output
+    assert "views_assembles_only" in output, output
+
+
+@pytest.mark.parametrize("permitted", ["corpus", "research-views"])
+def test_views_rule_permits_the_port_and_the_presenters(
+    tmp_path: Path, permitted: str
+) -> None:
+    _require_tools()
+    _write_declarations_probe(tmp_path, "views", permitted)
+    result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
+    assert result.returncode == 0, _ANSI.sub("", result.stdout + result.stderr)
+
+
 _CONSENT_POLICY_CRATES = {"config", "config_adapters"}
 _COMPILED_TARGET_KINDS = {"lib", "rlib", "bin", "proc-macro"}
 

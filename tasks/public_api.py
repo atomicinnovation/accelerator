@@ -35,6 +35,7 @@ _PINNED_CRATES = (
     "tracker-support",
     "unicode-text",
     "vcs",
+    "views",
     "work",
 )
 
