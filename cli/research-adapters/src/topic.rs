@@ -31,8 +31,11 @@ use research::topic::evidence::LevelNote;
 use research::topic::evidence::LevelNoteFields;
 use research::topic::evidence::LevelsDirectory;
 use research::topic::evidence::NoteRejection;
+use research::topic::frontmatter_key::DEPTH;
 use research::topic::frontmatter_key::FINDING_COUNT;
+use research::topic::frontmatter_key::FOLLOW_UPS;
 use research::topic::frontmatter_key::KIND;
+use research::topic::frontmatter_key::LEVEL;
 use research::topic::frontmatter_key::QUESTION;
 use research::topic::frontmatter_key::REPORT_COUNT;
 use research::topic::frontmatter_key::ROUND;
@@ -485,7 +488,7 @@ fn invalid_finding(name: &str, question: Option<String>) -> Finding {
 }
 
 fn stamped_depth(fields: &Mapping) -> Option<Depth> {
-    let FrontmatterValue::Scalar(Scalar::Int(levels)) = fields.get("depth")?
+    let FrontmatterValue::Scalar(Scalar::Int(levels)) = fields.get(DEPTH)?
     else {
         return None;
     };
@@ -582,10 +585,9 @@ fn judge_note(
     }
     let text_of = |key| fields.and_then(|fields| scalar_text(fields, key));
     let kind = text_of(KIND);
-    let level = text_of("level");
+    let level = text_of(LEVEL);
     let question = text_of(QUESTION);
-    let follow_ups =
-        fields.and_then(|fields| string_list(fields, "follow_ups"));
+    let follow_ups = fields.and_then(|fields| string_list(fields, FOLLOW_UPS));
     LevelNote::from_frontmatter(
         lineage,
         LevelNoteFields {

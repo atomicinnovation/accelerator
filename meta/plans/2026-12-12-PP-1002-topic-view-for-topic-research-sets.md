@@ -4644,3 +4644,27 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research/src/topic/level.rs::tests::an_unstamped_level_is_its_lineage_s_level`
   - `cli/research/src/topic/level.rs::tests::a_stamped_level_is_its_count`
   - `cli/research/src/topic/level.rs::tests::an_unreadable_or_zero_level_stamp_is_its_lineage_s_level`
+
+### D61: A member's fields apply every value-only rule, and a blank title or question is none
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - keeping each new key as a raw stored value for the reading to judge
+  - keeping a blank title or question as empty text
+- **Why**: `Fields` is the one place a member's frontmatter is read, so a
+  rule that needs only the value (a depth, a coverage, a list of
+  follow-ups, a title, a date) is applied there once. A level stays a
+  stored count, because its rule needs the note's lineage. A blank title,
+  question or coverage says nothing, as the export reads them, so a
+  finding with a blank question is unmatched rather than matched to an
+  empty one.
+- **Cost**: `Fields` grows six fields that only the topic reading reads.
+- **Enforced at**:
+  - `cli/research/src/topic/member.rs` — `depth: Depth::of(&StoredCount::read(&value_at(DEPTH))),`
+  - `cli/research/src/topic/member.rs` — `fn unless_blank(text: Option<String>) -> Option<String> {`
+- **Pinned by**:
+  - `cli/research/src/topic/member.rs::tests::fields_read_each_key_through_its_rule`
+  - `cli/research/src/topic/member.rs::tests::a_follow_up_list_is_read_only_as_a_list_of_text`
+  - `cli/research/src/topic/member.rs::tests::a_blank_title_question_or_coverage_is_none_and_a_scalar_title_is_its_text`
+  - `cli/research/src/topic/member.rs::tests::a_date_is_read_only_from_text`
