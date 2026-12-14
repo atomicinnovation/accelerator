@@ -1678,13 +1678,17 @@ several present members are unrecognised, it returns the first by path.
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:cli --filter 'package(research)'` passes
-- [ ] `mise run public-api:update`, and the diff holds additions only
-- [ ] `mise run` exits 0
+- [x] `mise run test:unit:cli --filter 'package(research)'` passes
+  - 2026-12-14: 950 passed.
+- [x] `mise run public-api:update`, and the diff holds additions only
+  - 2026-12-14: each commit regenerated research's snapshot with the task's own `cargo public-api` command for that crate alone; `public-api:update` at the tip changed nothing. Only `research`'s snapshot changed, by 128 added lines.
+- [x] `mise run` exits 0
+  - 2026-12-14: exited 0 in 1136 s, changing no file, with no other cargo process sharing `cli/target`; no coverage clean was needed.
 
 #### Manual Verification:
 
-- [ ] The snapshot diff was read and holds no removed or changed line.
+- [x] The snapshot diff was read and holds no removed or changed line.
+  - 2026-12-14: read at each commit and across the phase: 128 added lines, none removed or changed.
 
 ---
 
