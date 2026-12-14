@@ -1,11 +1,38 @@
 use corpus::slug::humanise_slug;
+use corpus::value::Mapping;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum FrontmatterState {
-    Parsed(BTreeMap<String, serde_json::Value>),
+    Parsed(ParsedFrontmatter),
     Absent,
     Malformed,
+}
+
+/// Frontmatter as the corpus parsed it, kept beside the JSON form the API
+/// serves, which loses a non-finite float and the mapping's order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParsedFrontmatter {
+    mapping: Arc<Mapping>,
+    json: BTreeMap<String, serde_json::Value>,
+}
+
+impl ParsedFrontmatter {
+    pub fn of(mapping: Mapping) -> Self {
+        Self {
+            json: mapping_to_json(&mapping),
+            mapping: Arc::new(mapping),
+        }
+    }
+
+    pub fn mapping(&self) -> &Arc<Mapping> {
+        &self.mapping
+    }
+
+    pub fn json(&self) -> &BTreeMap<String, serde_json::Value> {
+        &self.json
+    }
 }
 
 impl FrontmatterState {
@@ -27,8 +54,8 @@ pub struct Parsed {
 pub fn parse(raw: &[u8]) -> Parsed {
     let parsed = corpus_adapters::parse(raw);
     let state = match parsed.state {
-        corpus_adapters::FrontmatterState::Parsed(m) => {
-            FrontmatterState::Parsed(mapping_to_json(&m))
+        corpus_adapters::FrontmatterState::Parsed(mapping) => {
+            FrontmatterState::Parsed(ParsedFrontmatter::of(mapping))
         }
         corpus_adapters::FrontmatterState::Absent => FrontmatterState::Absent,
         corpus_adapters::FrontmatterState::Malformed => {
@@ -41,9 +68,7 @@ pub fn parse(raw: &[u8]) -> Parsed {
     }
 }
 
-fn mapping_to_json(
-    mapping: &corpus::value::Mapping,
-) -> BTreeMap<String, serde_json::Value> {
+fn mapping_to_json(mapping: &Mapping) -> BTreeMap<String, serde_json::Value> {
     mapping
         .entries()
         .iter()
@@ -127,7 +152,7 @@ pub fn title_from(
     // Cascade layer 1/3 — frontmatter.title (verbatim when non-blank;
     // whitespace-only is treated as absent so it can't render a blank <h1>).
     if let FrontmatterState::Parsed(m) = parsed {
-        if let Some(v) = m.get("title") {
+        if let Some(v) = m.json().get("title") {
             if let Some(s) = v.as_str() {
                 if !s.trim().is_empty() {
                     return s.trim().to_string(); // trim to match layer 2's H1
@@ -176,9 +201,10 @@ fn number_ref_string(n: &serde_json::Number) -> String {
 /// `Vec<String>`. Returns an empty Vec when no recognised key is present or
 /// all values are empty.
 pub fn read_ref_keys(parsed: &FrontmatterState) -> Vec<String> {
-    let FrontmatterState::Parsed(m) = parsed else {
+    let FrontmatterState::Parsed(parsed) = parsed else {
         return Vec::new();
     };
+    let m = parsed.json();
     let extract_scalar = |v: &serde_json::Value| -> Option<String> {
         match v {
             serde_json::Value::String(s) if !s.is_empty() => Some(s.clone()),
@@ -240,7 +266,8 @@ mod tests {
         let raw = b("---\ntitle: Foo\nstatus: done\n---\n# Body\n\ntext\n");
         let p = parse(&raw);
         match p.state {
-            FrontmatterState::Parsed(m) => {
+            FrontmatterState::Parsed(parsed) => {
+                let m = parsed.json();
                 assert_eq!(
                     m.get("title").and_then(|v| v.as_str()),
                     Some("Foo")
@@ -305,7 +332,7 @@ mod tests {
         let raw = b("---\n---\n# Heading\n");
         let p = parse(&raw);
         match p.state {
-            FrontmatterState::Parsed(m) => assert!(m.is_empty()),
+            FrontmatterState::Parsed(m) => assert!(m.json().is_empty()),
             other => panic!("expected empty Parsed, got {other:?}"),
         }
     }
@@ -368,12 +395,14 @@ mod tests {
         // skip the Parsed arm entirely and make this test pass for the wrong
         // reason — green even if the `!s.trim().is_empty()` guard were reverted.
         for blank in ["", "   "] {
-            let mut m = std::collections::BTreeMap::new();
-            m.insert(
+            let mut m = Mapping::new();
+            m.push(
                 "title".to_string(),
-                serde_json::Value::String(blank.to_string()),
+                corpus::value::FrontmatterValue::Scalar(
+                    corpus::value::Scalar::String(blank.to_string()),
+                ),
             );
-            let state = FrontmatterState::Parsed(m);
+            let state = FrontmatterState::Parsed(ParsedFrontmatter::of(m));
             let t =
                 title_from(&state, "body without h1\n", "0042-test-fixture");
             assert_eq!(t, "Test Fixture", "blank title {blank:?}");
@@ -513,7 +542,7 @@ mod tests {
         let p = parse(&raw);
         match p.state {
             FrontmatterState::Parsed(m) => {
-                let tags = m.get("tags").unwrap();
+                let tags = m.json().get("tags").unwrap();
                 let arr = tags.as_array().unwrap();
                 assert_eq!(arr.len(), 2);
                 assert_eq!(arr[0].as_str(), Some("foo"));

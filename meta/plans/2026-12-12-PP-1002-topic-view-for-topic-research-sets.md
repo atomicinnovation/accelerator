@@ -3133,6 +3133,13 @@ frontmatter is read from its state, so the two cannot disagree.
 - `an_entry_keeps_its_frontmatter_as_parsed`, with a `round_count: .inf`
   that stays a float and keys that keep their written order
 - `a_malformed_or_absent_entry_keeps_no_parsed_frontmatter`
+- 2026-12-14: the corpus parser never yields a non-finite float: `.inf`,
+  `.Inf`, `.NaN` and `1e999` all read as text, so only the mapping's order
+  is lost through JSON. The test pins the written order and a finite
+  float (`round_count: 2.5`). `FrontmatterState::Parsed` holds a
+  `ParsedFrontmatter`, the `Arc<Mapping>` and its JSON form built from it
+  together, and an `IndexEntry` shares that `Arc` as
+  `parsed_frontmatter`, `None` unless its state is parsed.
 
 **File**: `cli/visualiser/server/src/set_snapshot.rs` (new): builds a
 `SetSnapshot` from an `IndexedSet`, from each entry's parsed frontmatter,
@@ -5234,3 +5241,25 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/test_crate_dependencies.py::test_the_views_assembly_may_depend_on_platform_domains_and_adapters`
   - `tests/unit/tasks/test_crate_dependencies.py::test_the_views_assembly_may_not_depend_on_a_root_or_a_product_domain`
   - `tests/unit/tasks/test_crate_dependencies.py::test_the_launcher_may_not_depend_on_the_views_assembly`
+
+### D87: The index keeps each entry's frontmatter as the corpus parsed it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - converting an entry's served JSON back to a `FrontmatterValue` for
+    each set view, which loses the mapping's written order
+  - keeping the entry's whole `FrontmatterState` in place of its served
+    state text
+- **Why**: a presenter reads members through `corpus`'s own frontmatter,
+  and a JSON round trip cannot restore what it lost. The parsed mapping
+  is built once, with its JSON form made from it, so the two cannot
+  disagree, and the entry shares the same `Arc`.
+- **Cost**: each parsed entry holds its frontmatter twice, as a `Mapping`
+  and as JSON; frontmatter is small.
+- **Enforced at**:
+  - `cli/visualiser/server/src/frontmatter.rs` — `pub struct ParsedFrontmatter {`
+  - `cli/visualiser/server/src/indexer.rs` — `pub parsed_frontmatter: Option<Arc<corpus::value::Mapping>>,`
+- **Pinned by**:
+  - `cli/visualiser/server/src/indexer.rs::document_id_tests::an_entry_keeps_its_frontmatter_as_parsed`
+  - `cli/visualiser/server/src/indexer.rs::document_id_tests::a_malformed_or_absent_entry_keeps_no_parsed_frontmatter`
