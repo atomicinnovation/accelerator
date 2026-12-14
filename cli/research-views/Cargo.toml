@@ -16,6 +16,7 @@ workspace = true
 [dependencies]
 corpus = { path = "../corpus" }
 research = { path = "../research" }
+research-declarations = { path = "../research-declarations" }
 unicode-text = { path = "../unicode-text" }
 
 [dev-dependencies]

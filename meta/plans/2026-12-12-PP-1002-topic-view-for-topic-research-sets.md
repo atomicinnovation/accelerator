@@ -3432,8 +3432,9 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**:
   - `meta/specs/2026-11-24-set-member-api.md` — `type, and the frontend renders it with one generic renderer (ADR-0081).`
   - `meta/specs/2026-11-24-set-member-api.md` — `GET /api/sets/{type}/{setId}/views/{name}`
-- **Pinned by**: not yet; Phase 9's topic page tests and Phase 10's
-  `api_set_views.rs` will pin it.
+- **Pinned by**:
+  - `cli/research-views/tests/topic_presenter.rs::the_fixture_of_view_7_lays_out_as_the_rendering_shows`
+  - not yet; Phase 10's `api_set_views.rs` will pin the route.
 
 ### D2: The set page document and its port live in `corpus::set::page`
 
@@ -3479,8 +3480,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a replacement may name lines that a body fetched after a
   change no longer holds; it is dropped until the next document arrives.
 - **Enforced at**: `meta/specs/2026-11-24-set-member-api.md` — `- **No body.** The document holds no member body. A replacement names`
-- **Pinned by**: not yet; Phase 9's
-  `no_member_body_appears_in_the_topic_page` will pin it.
+- **Pinned by**: `cli/research-views/tests/topic_presenter.rs::no_member_body_appears_in_the_topic_page`
 
 ### D5: The spec's frontmatter is not validated
 
@@ -5014,3 +5014,24 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none known.
 - **Enforced at**: `cli/research-views/src/topic_page.rs` — `.and_then(|at| Stage::at(at + 1));`
 - **Pinned by**: `cli/research-views/tests/topic_page.rs::a_member_s_own_status_shows_only_under_a_trusted_manifest`
+
+### D81: The presenter asks for the recognised outline's body alone, and reads an outline it was not handed as unreadable
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - asking for every member's body
+  - reading an outline whose body is missing from the bodies as absent
+- **Why**: the topic page replaces only the outline's rounds, so it needs
+  one body, and an unrecognised outline is never read (D46). Both
+  `bodies_needed` and `present` take the members and their recognitions
+  from one helper, so they cannot judge the outline differently. A
+  recognised outline whose body did not arrive is present but unread,
+  which the page marks as unreadable, never as missing.
+- **Cost**: none known.
+- **Enforced at**:
+  - `cli/research-views/src/topic_presenter.rs` — `fn judged(set: &SetSnapshot) -> (Member, Recognitions) {`
+  - `cli/research-views/src/topic_presenter.rs` — `Some(BodyRead::Unreadable) | None => OutlineText::Unreadable,`
+- **Pinned by**:
+  - `cli/research-views/tests/topic_presenter.rs::the_presenter_asks_for_the_recognised_outline_only`
+  - `cli/research-views/tests/topic_presenter.rs::an_outline_body_the_route_could_not_read_is_unreadable`
