@@ -36,9 +36,10 @@ the new one. This item has the build write beside `dist/` and swap the
 result in atomically, so `dist/index.html` never goes missing and the
 wait can go. A shared lock keeps the swap itself from landing while a
 stub-gated compile is reading `dist/`; the Vite build runs outside it.
-That gives back the wait inside a run, and protects readers outside the
-run, such as rust-analyzer's `build.rs` assert or a second `mise run`,
-which no task ordering can reach. In exchange, frontend builds are no
+The wait is dropped only if measured full runs get faster without it.
+If they do, that gives back the wait inside a run. Either way the swap
+protects readers outside the run, such as rust-analyzer's `build.rs`
+assert or a second `mise run`, which no task ordering can reach. In exchange, frontend builds are no
 longer supported on filesystems that cannot swap atomically (see
 Assumptions).
 
@@ -111,11 +112,17 @@ date is not a run. A whole invocation of mise is a `mise run`.
 2. After a run, `dist/` holds only that run's output. No hashed asset
    from an earlier output stays behind.
 3. Stub-gated compiles no longer wait for `build:frontend` in the same
-   run: `build:frontend:stub` drops `build:frontend` from its
-   `wait_for`. Tasks that read the real output keep depending on
-   `build:frontend` directly. `types:frontend:check` keeps its own
-   `wait_for` on `build:frontend`, because `npm run build` also runs
-   `tsc -b`, and two `tsc -b` runs sharing build info must not overlap.
+   run, if that makes full runs faster: `build:frontend:stub` drops
+   `build:frontend` from its `wait_for` only once full runs have been
+   measured with and without it, both cold (`measure:build
+   --cache-state cold`) and warm with a change under `src/`, and both
+   are faster without it. If either is not, the `wait_for` stays, the
+   measurements are recorded under Verification Results, and the
+   implementer stops and reports back rather than landing the drop.
+   Tasks that read the real output keep depending on `build:frontend`
+   directly. `types:frontend:check` keeps its own `wait_for` on
+   `build:frontend`, because `npm run build` also runs `tsc -b`, and two
+   `tsc -b` runs sharing build info must not overlap.
 4. The exchange works on macOS (APFS) and on Linux under the CI runners'
    filesystems. Where the exchange fails, `build:frontend` fails, and:
    - when the exchange is unsupported, whether the filesystem refuses it
@@ -173,8 +180,8 @@ date is not a run. A whole invocation of mise is a `mise run`.
     (through `cli/visualiser/frontend/biome.jsonc`) both ignore the swap
     directory.
 11. The exchange never lands while a stub-gated compile may be walking
-    `dist/`. Every stub-gated task holds a shared lock on one lock file
-    for as long as its command runs; `build:frontend` holds the same
+    `dist/`. Every stub-gated task holds a shared lock on one lock file,
+    the exchange lock, for as long as its command runs; `build:frontend` holds the same
     lock exclusively only from making sure `dist/` exists until the
     exchange and any cleanup after a failed exchange are done. The build
     step runs outside the lock, so a stub-gated compile waits at most
@@ -185,6 +192,14 @@ date is not a run. A whole invocation of mise is a `mise run`.
     ignores. The lock reaches only tasks run through `tasks/`: a direct
     `cargo` call or rust-analyzer expanding `rust-embed` takes no lock
     (see Assumptions).
+12. Two `build:frontend` runs in one checkout never overlap from
+    deleting the swap directory until the exchange and any cleanup are
+    done. `build:frontend` holds a second lock, the publish lock,
+    exclusively for that whole span, so a second run waits for the
+    first to finish before it starts its build step. No stub-gated task
+    takes the publish lock, so compiles never wait for it. It is always
+    taken before the exchange lock, and never while holding it. Its file
+    lives beside the exchange lock's.
 
 ## Acceptance Criteria
 
@@ -218,7 +233,21 @@ change under `src/` changes the asset names.
       from each of `lint:server:check` and `pup:check` appears before
       the last line from `build:frontend`, and no compile fails on the
       `dist/index.html` assert. Neither task declares `sources`, so both
-      run every time. The results go under Verification Results.
+      run every time. This criterion applies only if the measurement
+      below passed and the `wait_for` was dropped. The results go under
+      Verification Results.
+- [ ] Verified by hand once, on macOS: given the change up to but not
+      including the `wait_for` drop, when full runs are measured cold,
+      with `measure:build --cache-state cold --runs 3 --keep`, and warm,
+      as the median of three bare `mise run`s each after a change under
+      `src/`, both with and without `build:frontend` in
+      `build:frontend:stub`'s `wait_for`, then the `wait_for` is dropped
+      only if `measure:compare-builds` finds the cold records' conditions
+      matching and the wall clock faster beyond noise, and the warm
+      median without the `wait_for` is below the fastest warm run with
+      it. Otherwise the `wait_for` stays and the implementer reports the
+      results back. The records, the figures and the outcome go under
+      Verification Results (Requirement 3).
 - [ ] Verified by hand once: the "System prerequisites" section of
       `tasks/README.md` names the exchange requirement (`renameat2` with
       `RENAME_EXCHANGE`, or `renamex_np` with `RENAME_SWAP`) and the
@@ -252,10 +281,11 @@ change under `src/` changes the asset names.
       `.build-complete` it holds exactly what the fake build step writes
       into an empty directory from the same sources (Requirement 2).
 - [ ] Given this item's change, when `tests/unit/tasks/test_mise.py` runs,
-      then it asserts that `build:frontend:stub` has no `wait_for` on
-      `build:frontend`, that `types:frontend:check` keeps its own, and
-      that each task listed in Technical Notes as reading the real output
-      still has `build:frontend` in its `depends` (Requirement 3).
+      then it asserts that `types:frontend:check` keeps its own
+      `wait_for`, that each task listed in Technical Notes as reading the
+      real output still has `build:frontend` in its `depends`, and, if
+      the measurement passed, that `build:frontend:stub` has no
+      `wait_for` on `build:frontend` (Requirement 3).
 - [ ] Given a completed run, a change under `src/`, and a test that
       substitutes the exchange call so it reports, in turn, `EINVAL`, `ENOTSUP`, `ENOSYS`, a
       missing symbol and `EACCES`, when `build:frontend` runs, then each
@@ -364,9 +394,24 @@ change under `src/` changes the asset names.
       whether its command succeeded or failed, the attempt is granted.
       The tasks that hold the lock are exactly those tasks
       (Requirement 11).
-- [ ] Given this item's change, then the lock file lies outside `dist/`
+- [ ] Given this item's change, then both lock files lie outside `dist/`
       and the swap directory, and the ignore rules of the directory that
-      holds it, matched with `pathspec`, ignore it (Requirement 11).
+      holds them, matched with `pathspec`, ignore them (Requirements 11
+      and 12).
+- [ ] Given a `build:frontend` run whose fake build step is paused
+      mid-build, when a second run starts after a change under `src/`,
+      then the second run's build step does not start until the first
+      run has finished, and afterwards `dist/`, apart from
+      `.build-complete`, holds exactly what the fake build step writes
+      from the changed sources, and the swap directory holds the first
+      run's output (Requirement 12).
+- [ ] Given `build:frontend`'s fake build step paused mid-build, which is
+      inside the publish lock, when the test takes the exchange lock
+      shared as a stub-gated task does, then it is granted without
+      waiting (Requirement 12).
+- [ ] Given a run whose build step fails, and one whose exchange fails,
+      when each has finished, then an exclusive attempt on the publish
+      lock without waiting is granted (Requirement 12).
 - [ ] Given this item's change, when the `build:frontend` freshness tests
       in `tests/unit/tasks/test_task_freshness.py` run, then they still
       pass.
@@ -378,8 +423,11 @@ filesystem, outcome.
 
 - Real-Vite watcher, macOS: not yet run.
 - Real-Vite watcher, Linux: not yet run.
-- Concurrency under `mise run`, macOS: not yet run.
-- Concurrency under `mise run`, Linux: not yet run.
+- Full-run measurement and the `wait_for` decision, macOS: not yet run.
+- Concurrency under `mise run`, macOS: not yet run (only if the
+  measurement passes).
+- Concurrency under `mise run`, Linux: not yet run (only if the
+  measurement passes).
 - `tasks/README.md` prerequisite: not yet checked.
 
 ## Open Questions
@@ -424,9 +472,13 @@ filesystem, outcome.
 
 ## Assumptions
 
-- The wait for Vite is on the slowest chain of a frontend-change
-  `mise run` often enough to matter. If not, the item still protects
-  readers outside the run, but saves no wall-clock time.
+- The wait for Vite may not be on the slowest chain of a frontend-change
+  `mise run`: in the existing measurement records mise's job queue
+  started the stub after `build:frontend` had finished anyway. The
+  exchange's wait for stub-gated tasks can also delay the tasks that
+  depend on `build:frontend`. Requirement 3 therefore drops the
+  `wait_for` only on a measured gain. Without one, the item still
+  protects readers outside the run, but saves no wall-clock time.
 - The environments the project supports for frontend builds all support
   the exchange: the CI runners named in Dependencies and developers'
   macOS (APFS) and Linux (kernel 3.15+; ext4, btrfs, xfs or tmpfs; glibc
@@ -446,10 +498,6 @@ filesystem, outcome.
   `test:unit:visualiser`) when an exchange from a second, concurrent
   `mise run` lands while they compile; inside one `mise run` they start
   only after the exchange. This is knowingly accepted.
-- One `build:frontend` runs at a time in a checkout. Two concurrent runs
-  would delete and build into the one swap directory, as two Vite
-  builds into `dist/` tear it today, and could leave a torn `dist/`
-  with a fresh stamp. This item does not add protection against that.
 - Holding the shared lock for a stub-gated task's whole command, rather
   than only while `rust-embed` expands, delays the exchange, and the
   tasks that depend on `build:frontend`, until the stub-gated tasks
@@ -536,6 +584,14 @@ filesystem, outcome.
   recorded.
 - An exchange keeps file times, so mise's view of the stamp's freshness
   does not change.
+- The publish lock exists because the swap directory is fixed: without
+  it, a second `build:frontend` could delete or write into the first's
+  staged output, or follow the swap directory's name into the
+  swapped-out tree, and exchange a torn tree into `dist/` with a fresh
+  stamp that mise would keep.
+- `measure:build`'s cache states do not change the frontend
+  (`warm-no-op` skips `build:frontend`, `incremental` touches a Rust
+  file), so the warm measurement for Requirement 3 is timed by hand.
 
 ## Drafting Notes
 
@@ -582,6 +638,16 @@ filesystem, outcome.
   before an exchange and wrote after it would replace the new output's
   `index.html` with its placeholder, and the fresh stamp would keep
   that state. Agreed in planning.
+- Made the `wait_for` drop conditional on a measured gain in full runs,
+  cold and warm (Requirement 3). Plan review found that mise's job
+  queue, not the `wait_for`, held the stub back in the existing
+  records, and that the exchange's wait can delay `build:frontend`'s
+  dependants. Agreed in plan review.
+- Added the publish lock (Requirement 12) rather than assuming one
+  `build:frontend` per checkout. Plan review showed two concurrent runs
+  sharing the fixed swap directory could leave a torn `dist/` that mise
+  keeps as fresh. Readers never take it, so Requirement 11 is
+  unchanged. Agreed in plan review.
 - The leftover-file criteria compare against a build of the same
   sources into an empty directory, because Vite's hashes are
   deterministic for the same sources and the manifest they used to

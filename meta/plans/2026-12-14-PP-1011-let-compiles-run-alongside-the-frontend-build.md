@@ -27,10 +27,13 @@ and then swaps that directory with `dist/` in one atomic exchange
 through `ctypes`). `dist/index.html` therefore never goes missing. A
 `flock`-based lock, held shared by every stub-gated task and exclusively by
 `build:frontend` only around the exchange, stops an exchange from landing
-while a stub-gated compile's `rust-embed` derive is reading `dist/`. With
-both in place, `build:frontend:stub` drops its `wait_for` on
-`build:frontend`, and the stub-gated compiles no longer sit idle behind the
-Vite build.
+while a stub-gated compile's `rust-embed` derive is reading `dist/`. A
+second exclusive lock, the publish lock, keeps two `build:frontend` runs
+in one checkout from sharing `dist.swap/`; no compile ever takes it. With
+these in place, `build:frontend:stub` can drop its `wait_for` on
+`build:frontend`, so the stub-gated compiles no longer sit idle behind the
+Vite build. The plan drops it only if measured full runs, cold and warm,
+get faster with the drop than without.
 
 In this plan, `dist/` and `dist.swap/` are relative to
 `cli/visualiser/frontend/`. Every other path is relative to the repository
@@ -73,22 +76,27 @@ root.
 
 ## Desired End State
 
-- Every `build:frontend` run deletes `dist.swap/` and builds into it,
-  writing the new stamp there. Under the exclusive lock it then makes sure
-  `dist/` exists and exchanges the two. Afterwards `dist/` holds exactly
+- Every `build:frontend` run holds the publish lock exclusively from
+  deleting `dist.swap/` until the exchange and any cleanup are done, so
+  a second run waits for it. It deletes `dist.swap/` and builds into it,
+  writing the new stamp there. Under the exclusive exchange lock it then
+  makes sure `dist/` exists and exchanges the two. Afterwards `dist/` holds exactly
   that run's output and `dist.swap/` holds whatever `dist/` held before.
 - A failed exchange fails the task. An unsupported exchange says
   `atomic directory exchange is unsupported`. On any failure after the
   build step, the task removes the staged output, removes a `dist/` it
   created if that `dist/` is still empty, and leaves any other `dist/`
   intact, stamp included.
-- When the exclusive lock is not granted at once, `build:frontend` prints
+- When the exchange lock is not granted at once, `build:frontend` prints
   one line naming the lock file before it waits.
 - The stub checks and writes through one handle on `dist/`.
-- Every stub-gated task holds the shared lock for as long as its command
-  runs.
-- `build:frontend:stub` has no `wait_for`. `types:frontend:check` keeps
-  its own.
+- Every stub-gated task holds the exchange lock shared for as long as
+  its command runs.
+- Full runs are measured, cold and warm with a frontend change, with and
+  without the stub's `wait_for`. `build:frontend:stub` loses its
+  `wait_for` only if both get faster without it; otherwise it keeps it
+  and the records are reported. `types:frontend:check` keeps its own
+  `wait_for` either way.
 - `tasks/README.md` documents the exchange and `flock` prerequisites, the
   changed freshness contract and the cold deletion of `dist.swap/`.
 - `mise run` exits 0. The hand checks are recorded under the work item's
@@ -121,16 +129,14 @@ root.
 - No lock for readers outside `tasks/`: direct `cargo`, rust-analyzer,
   or the dev-frontend server and its browser. The work item's
   Assumptions accept these.
-- No lock for the tasks that depend on `build:frontend` directly
-  (`build:server:release`, `build:server:cross-compile`,
+- No exchange lock for the tasks that depend on `build:frontend`
+  directly (`build:server:release`, `build:server:cross-compile`,
   `test:unit:visualiser`). Inside one `mise run` they start only after
   the exchange. An exchange from a second, concurrent `mise run` can
   still land while one of them expands `rust-embed`. The work item's
   Assumptions accept this along with the readers outside `tasks/`.
-- No mutual exclusion between two `build:frontend` runs in one checkout.
-  Both would delete and build into the one `dist.swap/`, as two Vite
-  builds into `dist/` tear it today. One `build:frontend` at a time per
-  checkout is assumed, and `tasks/README.md` says so.
+- No new `measure:build` cache state for a frontend change. The warm
+  measurement in Phase 6 is timed by a scratchpad script.
 - No fallback where the exchange is unsupported. The task fails loudly.
 - No writer-preferring lock. A waiting exchange gets no priority over
   new readers.
@@ -143,25 +149,27 @@ root.
 ## Implementation Approach
 
 The domain is small: a **frontend dist** (the live `dist/`, its
-`dist.swap/` sibling and its lock) that can be **published** from a
+`dist.swap/` sibling, its exchange lock and its publish lock) that can
+be **published** from a
 **build step**, given a placeholder by the **stub**, and **compiled
 against**. A new module, `tasks/shared/frontend_dist.py`, models it as a
 `FrontendDist` value with one instance, `FRONTEND_DIST`. The OS
 primitive, an atomic **directory exchange**, lives in its own module.
 Each phase is test-first, and each leaves `main` working with today's
 ordering. The `wait_for` drop that actually lets compiles overlap the
-build comes last, once everything it relies on has landed.
+build comes last, once everything it relies on has landed, and only if
+measurement shows it makes full runs faster.
 
 Phases:
 
 1. Atomic directory exchange primitive.
 2. Swap directory housekeeping (name, ignores, walkers, cold state).
 3. The stub writes through one handle on `dist/`.
-4. Stub-gated tasks hold the frontend dist lock shared.
-5. `build:frontend` publishes through the exchange under the exclusive
-   lock.
-6. Let stub-gated compiles run alongside: drop the `wait_for`, then
-   verify by hand.
+4. Stub-gated tasks hold the exchange lock shared.
+5. `build:frontend` publishes through the exchange, under the publish
+   lock and, around the exchange, the exclusive exchange lock.
+6. Measure full runs with and without the stub's `wait_for`, and drop it
+   only if they get faster; then verify by hand.
 
 ---
 
@@ -401,7 +409,8 @@ _INDEX = "index.html"
 @dataclass(frozen=True)
 class FrontendDist:
     live: Path
-    lock: Path
+    exchange_lock: Path
+    publish_lock: Path
 
     @property
     def swap(self) -> Path:
@@ -420,15 +429,18 @@ class FrontendDist:
 
 
 FRONTEND_DIST = FrontendDist(
-    live=paths.FRONTEND_DIST_DIR, lock=paths.FRONTEND_DIST_LOCK_FILE
+    live=paths.FRONTEND_DIST_DIR,
+    exchange_lock=paths.FRONTEND_DIST_EXCHANGE_LOCK_FILE,
+    publish_lock=paths.FRONTEND_DIST_PUBLISH_LOCK_FILE,
 )
 ```
 
-`FRONTEND_DIST_LOCK_FILE = REPO_ROOT /
-".accelerator/tmp/build/frontend-dist.lock"` goes into
-`tasks/shared/paths.py` now, so the value is complete, but nothing locks
-it until Phase 4. It sits in a build-owned subdirectory, as
-`tasks/dev.py` keeps its lock under `.accelerator/tmp/dev/`.
+`FRONTEND_DIST_EXCHANGE_LOCK_FILE` and `FRONTEND_DIST_PUBLISH_LOCK_FILE`,
+`frontend-dist-exchange.lock` and `frontend-dist-publish.lock` under
+`REPO_ROOT / ".accelerator/tmp/build"`, go into `tasks/shared/paths.py`
+now, so the value is complete, but nothing locks them until Phases 4 and
+5. They sit in a build-owned subdirectory, as `tasks/dev.py` keeps its
+lock under `.accelerator/tmp/dev/`.
 
 `atomic_write_at(directory, name, text)` goes into `tasks/shared/files.py`
 next to `atomic_write_text`, with `type WriteAt = Callable[[int, str,
@@ -458,13 +470,14 @@ placeholder's purpose and drop the restated self-heal detail.
 
 ---
 
-## Phase 4: Stub-gated tasks hold the frontend dist lock shared
+## Phase 4: Stub-gated tasks hold the exchange lock shared
 
 ### Overview
 
-Every stub-gated task holds a shared `flock` on `FRONTEND_DIST.lock` for
-as long as its command runs (Requirement 11, reader side). Nothing takes
-the lock exclusively yet, so this changes no timing.
+Every stub-gated task holds a shared `flock` on
+`FRONTEND_DIST.exchange_lock` for as long as its command runs
+(Requirement 11, reader side). Nothing takes the lock exclusively yet, so
+this changes no timing.
 
 ### Changes Required:
 
@@ -490,9 +503,9 @@ the lock exclusively yet, so this changes no timing.
   - Given one that raises `OSError` with `EACCES`, the error propagates
     and the body does not run.
   - An `OSError` raised by the body propagates unchanged.
-  - The lock file lies outside `live` and `swap`, and the
+  - Both lock files lie outside `live` and `swap`, and the
     `.accelerator/tmp/.gitignore` patterns, matched with
-    `pathspec.GitIgnoreSpec`, ignore it.
+    `pathspec.GitIgnoreSpec`, ignore them.
 - `tests/unit/tasks/test_stub_gated_tasks_hold_the_dist_lock.py` (new):
   a table maps each stub-gated mise task to its invoke name and
   callable, with `lint:server:check` → (`lint.server.check`,
@@ -545,7 +558,7 @@ shared/exclusive holds.
 
 **File**: `tasks/shared/frontend_dist.py`: add
 `held_for_compiling(*, take_lock=held_shared_flock)`. It enters
-`take_lock(self.lock)` through an `ExitStack`. If entering raises
+`take_lock(self.exchange_lock)` through an `ExitStack`. If entering raises
 `OSError` with `ENOLCK`, `ENOTSUP` or `EOPNOTSUPP`, it prints a warning
 naming the lock file and the errno, then runs the body unlocked: a
 filesystem without `flock` cannot exchange either, so no exchange can
@@ -572,7 +585,7 @@ released.
 #### Manual Verification:
 
 - [ ] While `mise run lint:cli:check` runs, a Python one-liner that opens
-      `.accelerator/tmp/build/frontend-dist.lock` and tries
+      `.accelerator/tmp/build/frontend-dist-exchange.lock` and tries
       `fcntl.flock(fd, LOCK_EX | LOCK_NB)` gets `BlockingIOError`. Once
       the task has finished, the same attempt succeeds. Do this on
       macOS and Linux.
@@ -583,11 +596,12 @@ released.
 
 ### Overview
 
-`build:frontend` builds into `dist.swap/` and, under the exclusive lock,
-exchanges it with `dist/` (Requirements 1, 2, 4, 5, 6, 7, 9 and 11, writer
-side). The stub's `wait_for` stays, so inside one run nothing overlaps
-yet. Across concurrent `mise run`s, the exchange now waits for
-stub-gated tasks.
+`build:frontend` builds into `dist.swap/` and, under the exclusive
+exchange lock, exchanges it with `dist/`, all under the publish lock
+(Requirements 1, 2, 4, 5, 6, 7, 9, 11 writer side, and 12). The stub's
+`wait_for` stays, so inside one run nothing overlaps yet. Across
+concurrent `mise run`s, the exchange now waits for stub-gated tasks, and
+a second `build:frontend` waits for the first.
 
 ### Changes Required:
 
@@ -615,8 +629,8 @@ directory and returns the tree.
 
 **File**: `tests/unit/tasks/shared/test_frontend_dist.py`. A fixture lays
 out a fake frontend under `tmp_path / "frontend"` with `src/`. It puts the
-lock under `tmp_path / "locks"` so the frontend directory's entries stay
-clean, and creates a `FrontendDist`. Every handshake between the test, a
+two lock files under `tmp_path / "locks"` so the frontend directory's
+entries stay clean, and creates a `FrontendDist`. Every handshake between the test, a
 paused build and a thread waits with one shared timeout, and every thread
 is joined with it and checked not alive. Each test below cites the
 Requirement whose criterion it meets.
@@ -687,7 +701,7 @@ Requirement whose criterion it meets.
   A following in-process run succeeds and `dist/` equals
   `expected_output` apart from `.build-complete`.
 - **Lock, the exchange waits (R11)**: the test holds
-  `held_shared_flock(lock)` and runs `publish` in a thread. The build's
+  `held_shared_flock(exchange_lock)` and runs `publish` in a thread. The build's
   hook sets a `built` event. After `built`, plus a bounded 200 ms wait,
   the spy exchange has not been called and `dist/` is unchanged. The
   run has printed one line naming the lock file. Release, join, and the
@@ -700,6 +714,21 @@ Requirement whose criterion it meets.
   `create_live` that calls through to `os.mkdir` and a spy exchange
   that calls through each try a non-blocking shared `flock`, and each
   is refused. After the run, it is granted.
+- **Publishes never overlap (R12)**: a first `publish` runs in a thread
+  with its build paused in its hook. A second `publish`, over a changed
+  `src/`, starts in another thread with a build step that records when
+  it is called. After a bounded 200 ms wait, the second build step has
+  not been called and `dist.swap/` holds only the first run's partial
+  output. Resume the first, join both. The second build step was called
+  only after the first `publish` returned. `dist/` equals the second
+  sources' `expected_output` apart from `.build-complete`, and
+  `dist.swap/` holds the first run's output.
+- **The publish lock never holds up compiles (R12)**: with the build
+  paused in its hook, which runs inside the publish lock, a non-blocking
+  shared `flock` on the exchange lock is granted.
+- **The publish lock is released on failure (R12)**: after a failed
+  build step and after a failed exchange, a non-blocking exclusive
+  `flock` on the publish lock is granted.
 
 **File**: `tests/unit/tasks/test_build.py`, `TestFrontendBuild`, using the
 autouse fixture's `FrontendDist`:
@@ -715,7 +744,8 @@ autouse fixture's `FrontendDist`:
 modelled on `test_mise_freshness.py`. A throwaway mise project has
 `src/`, `sources = ["src/**/*"]` and `outputs = ["dist/.build-complete"]`.
 Its task runs a script that publishes a `FrontendDist(live=dist,
-swap=dist.swap, lock=.lock)` over `FakeViteBuild`. Environment switches
+exchange_lock=.exchange.lock, publish_lock=.publish.lock)` over
+`FakeViteBuild`. Environment switches
 make the exchange fail with `EACCES`, make the build step fail, or save a
 source mid-build. Tests:
 
@@ -739,14 +769,19 @@ source mid-build. Tests:
         take_lock: TakeExclusiveLock = held_exclusive_flock,
     ) -> None:
         exchange = exchange or DirectoryExchange.of_this_platform()
-        self._discard_staged_output()
-        try:
-            stamped_build(self.swap / STAMP_NAME, lambda: build_into(self.swap))
-            with self._exclusively(take_lock):
-                self._exchange_into_live(exchange, create_live)
-        except BaseException:
+        with _exclusively(held_exclusive_flock, self.publish_lock):
             self._discard_staged_output()
-            raise
+            try:
+                stamped_build(
+                    self.swap / STAMP_NAME, lambda: build_into(self.swap)
+                )
+                with _exclusively(
+                    take_lock, self.exchange_lock, on_wait=self._announce_wait
+                ):
+                    self._exchange_into_live(exchange, create_live)
+            except BaseException:
+                self._discard_staged_output()
+                raise
 
     def _exchange_into_live(
         self, exchange: Exchange, create_live: Callable[[Path], None]
@@ -768,12 +803,15 @@ source mid-build. Tests:
   ignore_errors=True)`. A failed exchange discards inside the lock, as
   Requirement 11 asks; the outer discard catches failures before or
   around the lock and is a no-op otherwise.
-- `_exclusively(take_lock)` enters `take_lock(self.lock,
-  on_wait=self._announce_wait)`. `_announce_wait` prints one line saying
-  the exchange is waiting for stub-gated tasks to release the lock file.
-  An `OSError` with `ENOLCK`, `ENOTSUP` or `EOPNOTSUPP` from entering is
-  re-raised naming `flock` on a local filesystem as the prerequisite and
-  the lock file.
+- `_exclusively(take_lock, lock, *, on_wait=…)` enters
+  `take_lock(lock, on_wait=on_wait)`. An `OSError` with `ENOLCK`,
+  `ENOTSUP` or `EOPNOTSUPP` from entering is re-raised naming `flock` on
+  a local filesystem as the prerequisite and the lock file.
+  `_announce_wait` prints one line saying the exchange is waiting for
+  stub-gated tasks to release the exchange lock file. The publish lock
+  waits silently: only a second `build:frontend` can hold it.
+- The publish lock is always taken before the exchange lock and never
+  while holding it, and no reader takes it, so no wait cycle can form.
 - `_ensure_live_exists(create_live)` returns `False` on
   `FileExistsError` and `True` when it created `dist/`.
 - `_remove_if_empty` calls `os.rmdir` and suppresses `OSError` with
@@ -811,8 +849,9 @@ into `dist.swap/` and swaps it into `dist/`.
   "Conventions": `dist.swap/`, the exchange, the lock and who holds it,
   the waiting line, the readers the lock does not reach (outside
   `tasks/`, and the tasks that depend on `build:frontend` across
-  concurrent runs), one `build:frontend` at a time per checkout, and
-  the exchange delay trade-off.
+  concurrent runs), the publish lock that makes a second
+  `build:frontend` in the same checkout wait for the first, and the
+  exchange delay trade-off.
 - "System prerequisites": `renameat2` with `RENAME_EXCHANGE` (Linux
   3.15+, glibc 2.28+ or musl 1.2.6+), or `renamex_np` with `RENAME_SWAP`
   (macOS 10.12+), on a local filesystem that supports the exchange and
@@ -843,16 +882,35 @@ into `dist.swap/` and swaps it into `dist/`.
 
 ---
 
-## Phase 6: Let stub-gated compiles run alongside
+## Phase 6: Let stub-gated compiles run alongside, if it is faster
 
 ### Overview
 
-Drop `build:frontend` from `build:frontend:stub`'s `wait_for`
-(Requirement 3) and do the hand checks.
+Measure full runs with and without `build:frontend` in
+`build:frontend:stub`'s `wait_for`, and drop it (Requirement 3) only if
+both measured runs get faster without it. Do the hand checks either way.
+Phases 1 to 5 stand on their own: if the gate fails, the exchange, the
+locks and the stub still protect readers outside the run.
 
 ### Changes Required:
 
-#### 1. Tests first
+#### 1. Baseline measurements, on the tree Phases 1 to 5 left
+
+Both on the same macOS host, idle, with the same host settings label.
+Record the outcome under the work item's Verification Results.
+
+- **Cold**: `mise run measure:build --cache-state cold --runs 3 --keep
+  --host-settings <label>`. The cold state deletes `dist/` and
+  `dist.swap/`, so every timed run builds the frontend while the
+  stub-gated compiles start.
+- **Warm, with a frontend change**: `measure:build` has no cache state
+  that changes the frontend: `warm-no-op` skips `build:frontend` and
+  `incremental` touches a Rust file. A throwaway script in the
+  scratchpad, not committed, runs one priming bare `mise run`, then
+  three times touches a file under `cli/visualiser/frontend/src/` and
+  times a bare `mise run`, keeping each wall clock and each run's log.
+
+#### 2. Tests first
 
 **File**: `tests/unit/tasks/test_mise.py`: replace the parametrised
 `test_a_task_sharing_files_with_build_frontend_waits_for_it` with:
@@ -867,35 +925,45 @@ Drop `build:frontend` from `build:frontend:stub`'s `wait_for`
   `test:e2e:visualiser:docker:update` has `build:frontend` in its
   `depends`.
 
-#### 2. Implementation
+#### 3. The candidate
 
 **File**: `mise.toml`: remove `wait_for = ["build:frontend"]` from
 `build:frontend:stub`. Its description says the placeholder is swapped
 out by the next real build rather than overwritten.
 
-#### 3. Hand verification (results go under the work item's Verification Results)
+#### 4. Candidate measurements and the gate
 
-- **Real-Vite watcher, per platform**: a throwaway script, not committed,
-  in the scratchpad. It samples every 10 ms from before
-  `mise run build:frontend` (after a `src/` change) until 1 s after it
-  exits. Each sample opens `dist/` once and reads `index.html` and its
-  assets through that handle. Check against the work item's criterion,
-  then compare `dist/assets/` with `vite build --outDir <tmp>
-  --emptyOutDir` of the same sources.
-- **Concurrency, per platform**: after a `src/` change, run
-  `mise run build:frontend lint:server:check pup:check` with mise's
-  default job count. In the prefixed output, lines from both stub-gated
-  tasks precede `build:frontend`'s last line, and no compile fails on the
-  assert or on "File should be readable". Note whether `build:frontend`
-  printed its waiting line, and how long the exchange waited (the gap
-  between Vite's last line and the task's end).
-- **Full-run timing, macOS**: before Phase 6 lands and after, on the
-  same host and with the other caches warm, touch a file under `src/`
-  and time the bare `mise run`. Do it once more with a Rust change as
-  well. Record both wall clocks, `build:frontend`'s exchange wait, and
-  the end times of `test:unit:visualiser`, `test:unit:frontend` and
-  `test:e2e:visualiser`. This records the trade-off the work item's
-  Assumptions accept; it does not gate the phase.
+Repeat both measurements of step 1 on the candidate tree, under the same
+conditions. The gate passes only if both of these hold:
+
+- `mise run measure:compare-builds <cold baseline> <cold candidate>`
+  says `conditions match`, and the candidate's wall-clock median is
+  lower than the baseline's and not within noise;
+- the warm candidate's median wall clock is below the warm baseline's
+  fastest run, the same noise rule `measure:compare-builds` applies.
+
+If the gate passes, steps 2 and 3 land with the kept cold records. If it
+fails, revert steps 2 and 3, keep the cold records and the warm figures
+in the work item, and stop: report the records and the comparison back
+rather than landing the drop.
+
+#### 5. Hand verification (results go under the work item's Verification Results)
+
+- **Real-Vite watcher, per platform**, whether or not the gate passed: a
+  throwaway script, not committed, in the scratchpad. It samples every
+  10 ms from before `mise run build:frontend` (after a `src/` change)
+  until 1 s after it exits. Each sample opens `dist/` once and reads
+  `index.html` and its assets through that handle. Check against the
+  work item's criterion, then compare `dist/assets/` with `vite build
+  --outDir <tmp> --emptyOutDir` of the same sources.
+- **Concurrency, per platform**, only once the gate has passed: after a
+  `src/` change, run `mise run build:frontend lint:server:check
+  pup:check` with mise's default job count. In the prefixed output,
+  lines from both stub-gated tasks precede `build:frontend`'s last line,
+  and no compile fails on the assert or on "File should be readable".
+  Note whether `build:frontend` printed its waiting line, and how long
+  the exchange waited (the gap between Vite's last line and the task's
+  end).
 - **README**: the "System prerequisites" text names the exchange calls
   and the excluded environments.
 - The Linux checks run on a local ext4 machine with glibc 2.28+, or
@@ -906,12 +974,23 @@ out by the next real build rather than overwritten.
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:tasks --filter test_mise` passes
-- [ ] `mise run` (the bare default task) exits 0
+- [ ] The baseline and candidate cold records exist, and
+      `measure:compare-builds` over them says `conditions match`
+- [ ] If the gate passed: `mise run test:unit:tasks --filter test_mise`
+      passes and `mise run` (the bare default task) exits 0 with the
+      `wait_for` gone
+- [ ] If the gate failed: `mise.toml` and `test_mise.py` are as Phase 5
+      left them, and `mise run` exits 0
 
 #### Manual Verification:
 
-- [ ] The four platform hand checks, the full-run timings and the README check are recorded in the work item
+- [ ] The gate's outcome is recorded in the work item: both cold run
+      ids, the comparison's wall-clock line, the six warm wall clocks
+      and their medians, and whether the `wait_for` was dropped
+- [ ] If the gate failed, the implementer has stopped and reported back
+- [ ] The watcher checks on both platforms and the README check are
+      recorded in the work item, and so are the concurrency checks if
+      the gate passed
 
 ---
 
@@ -922,10 +1001,11 @@ out by the next real build rather than overwritten.
 - The exchange primitive over real directories, and every errno path
   through `ctypes.set_errno`.
 - `FrontendDist` over a fake frontend in `tmp_path` with
-  `FakeViteBuild`: every Requirement 1, 2, 4, 5, 6, 7, 9 and 11 criterion
-  that needs no real mise.
+  `FakeViteBuild`: every Requirement 1, 2, 4, 5, 6, 7, 9, 11 and 12
+  criterion that needs no real mise.
 - The stub's three states and its race.
-- The blocking `flock` helper, and the seven stub-gated tasks holding it.
+- The blocking shared and exclusive `flock` holds, and the seven
+  stub-gated tasks holding the exchange lock.
 - Config pins: `wait_for`, `depends`, ignores, walkers and cold deletions.
 
 ### Integration Tests:
@@ -937,10 +1017,11 @@ out by the next real build rather than overwritten.
 ### Manual Testing Steps:
 
 1. Real-Vite watcher, macOS and Linux.
-2. Concurrent `mise run build:frontend lint:server:check pup:check`,
-   macOS and Linux.
-3. Bare `mise run` timed before and after Phase 6, frontend-only and
-   frontend-plus-Rust changes, macOS.
+2. The Phase 6 gate: cold `measure:build` records and warm
+   frontend-change timings, with and without the stub's `wait_for`,
+   macOS.
+3. Concurrent `mise run build:frontend lint:server:check pup:check`,
+   macOS and Linux, if the gate passed.
 4. README prerequisites read-through.
 
 ## Performance Considerations
@@ -953,7 +1034,8 @@ out by the next real build rather than overwritten.
   `build:frontend` had finished anyway: at 47.6 s on a warm no-op run
   where `build:frontend` was skipped at 3.1 s, and at 118 s on a cold
   run where it ended at 84 s. The work item's first Assumption allows
-  that the saving can be zero, and the full-run timing records it.
+  that the saving can be zero, which is why Phase 6 drops the
+  `wait_for` only once measurement shows full runs get faster.
 - The cost moves to the exchange. It waits until no stub-gated task
   holds the lock, and the hold covers the whole command, including time
   queued on cargo's build-directory lock (22 s for `lint:server:check`
@@ -972,8 +1054,8 @@ out by the next real build rather than overwritten.
 - The waiting line makes the delay visible in every run's output.
   `measure:build` does not yet count it as lock wait; teaching its
   timeline to read the line is a follow-up, not part of this plan.
-- If the timings show a large delay, a follow-up can narrow the shared
-  hold, for example to the visualiser crate's compile only. That is not
+- If the gate fails, a follow-up can narrow the shared hold, for example
+  to the visualiser crate's compile only, and measure again. That is not
   part of this plan.
 
 ## Migration Notes
@@ -984,8 +1066,8 @@ out by the next real build rather than overwritten.
 - On a checkout whose filesystem cannot exchange, `build:frontend` now
   fails on its first run, with the prerequisite named in the error and in
   `tasks/README.md`.
-- Rollback is reverting the phases in reverse order. Phase 6 alone
-  restores today's in-run ordering.
+- Rollback is reverting the phases in reverse order. Reverting Phase 6
+  alone restores today's in-run ordering.
 
 ## References
 
