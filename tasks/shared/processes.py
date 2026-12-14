@@ -10,11 +10,12 @@ import psutil
 
 from tasks.shared.clock import Clock
 
+_GROUP_SCANS = 2
+
 # A start time recorded by one psutil ``create_time()`` call and compared
 # against another from the same source is expected to match exactly; this
 # tolerance only absorbs float round-tripping (e.g. through JSON).
 START_TIME_TOLERANCE = 0.5
-_GROUP_SCANS = 2
 
 
 def pid_identity_matches(
@@ -206,8 +207,12 @@ def reap_tree(pid: int, procs: ProcessOps, clock: Clock, grace: float) -> None:
     escalate(targets, procs, clock, grace, relist=tuple)
 
 
+def _is_reserved_pid(pid: int) -> bool:
+    return pid < _FIRST_ORDINARY_PID
+
+
 def is_safe_group_target(pgid: int, procs: ProcessGroupOps) -> bool:
-    return pgid >= _FIRST_ORDINARY_PID and pgid != procs.own_group()
+    return not _is_reserved_pid(pgid) and pgid != procs.own_group()
 
 
 def reap_session(
@@ -226,7 +231,7 @@ def reap_session(
     caller must own it as that function requires: here, by owning the
     unreaped child.
     """
-    if leader < _FIRST_ORDINARY_PID:
+    if _is_reserved_pid(leader):
         return
     group = procs.group_of(leader)
     if group is None:
