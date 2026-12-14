@@ -93,9 +93,8 @@ def _report_groups_left_running(
 ) -> None:
     for group in left_running:
         print(
-            f"Left process group {group.pgid} running: it outlived its "
-            f"watcher but {group.why_left_running()}. See the dev "
-            "diagnostic log, dev.log."
+            f"{group.left_running_report()} Its members are listed in "
+            f"{_DIAGNOSTIC_LOG}."
         )
 
 

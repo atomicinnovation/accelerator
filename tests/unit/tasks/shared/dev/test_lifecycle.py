@@ -1112,6 +1112,7 @@ class TestTeardown:
         log = deps.diagnostic_log.read_text()
         assert "outside this dev stack [9004]" in log
         assert "could not be read" not in log
+        assert "`kill -TERM -9002`" in log
 
     @pytest.mark.parametrize(
         "environment", [None, {}], ids=["refused", "empty"]

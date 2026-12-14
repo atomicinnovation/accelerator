@@ -125,7 +125,15 @@ class OrphanedGroup(NamedTuple):
     def holds_unproven_members(self) -> bool:
         return bool(self.strangers or self.unreadable)
 
-    def why_left_running(self) -> str:
+    def left_running_report(self) -> str:
+        return (
+            f"Left process group {self.pgid} running: it outlived its "
+            f"watcher but {self._why_left_running()}. Inspect it with "
+            f"`pgrep -lg {self.pgid}`; if it belongs to this dev stack, stop "
+            f"it with `kill -TERM -{self.pgid}`."
+        )
+
+    def _why_left_running(self) -> str:
         reasons: list[str] = []
         if self.strangers:
             reasons.append(
@@ -901,8 +909,7 @@ def _reap_watcher_group(
     if group.holds_unproven_members:
         log_diagnostic(
             deps,
-            f"left process group {group.pgid} running: it outlived its "
-            f"watcher but {group.why_left_running()}; members "
+            f"{group.left_running_report()} Members: "
             f"{killer.group_members(group.pgid)}",
         )
         return group

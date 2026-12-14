@@ -157,6 +157,22 @@ class TestStopAdapter:
         assert "outside this dev stack [9004]" in out
         assert "could not be read" not in out
 
+    def test_a_group_left_running_is_reported_with_how_to_deal_with_it(
+        self, mocker, capsys
+    ):
+        from tasks import dev
+
+        mocker.patch.object(dev, "_dev_deps", return_value=object())
+        mocker.patch(
+            "tasks.dev.do_stop",
+            return_value=StopResult("clean", left_running=LEFT_RUNNING),
+        )
+        dev.stop(_Context())
+        out = capsys.readouterr().out
+        assert "`pgrep -lg 9002`" in out
+        assert "`kill -TERM -9002`" in out
+        assert str(dev._DIAGNOSTIC_LOG) in out
+
     def test_an_unreadable_member_is_reported_as_unreadable(
         self, mocker, capsys
     ):
