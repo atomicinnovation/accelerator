@@ -3205,6 +3205,7 @@ pub fn research::topic::recognition::UnrecognisedReason::fmt(&self, f: &mut core
 impl core::marker::StructuralPartialEq for research::topic::recognition::UnrecognisedReason
 pub struct research::topic::recognition::Recognitions
 impl research::topic::recognition::Recognitions
+pub fn research::topic::recognition::Recognitions::level_notes_of(&self, finding: &research::topic::member::Member) -> alloc::vec::Vec<&research::topic::member::Member>
 pub fn research::topic::recognition::Recognitions::members(&self) -> &[research::topic::member::Member]
 pub fn research::topic::recognition::Recognitions::of(members: &[research::topic::member::Member]) -> Self
 pub fn research::topic::recognition::Recognitions::recognised(&self, kind: research::topic::layout::kind::TopicMemberKind) -> impl core::iter::traits::iterator::Iterator<Item = &research::topic::member::Member>

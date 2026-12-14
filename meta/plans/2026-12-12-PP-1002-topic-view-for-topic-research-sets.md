@@ -4009,3 +4009,23 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/research/src/topic/recognition.rs::tests::a_name_its_kind_does_not_accept_is_misnamed`
   - `cli/research/src/topic/recognition.rs::tests::every_unrecognised_member_gets_its_own_reason`
+
+### D33: A level note is orphaned unless its finding is recognised
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - recognising a level note by its own path alone, whatever its finding
+  - joining a note to a finding present at its path whatever the
+    finding's recognition
+- **Why**: rule 5 shows a level note only under the finding it was
+  composed for. A note whose finding is missing or itself unrecognised has
+  no finding to be shown under, so it is listed as unrecognised, naming
+  the finding path it needs, rather than dropped or shown loose.
+- **Cost**: fixing an unrecognised finding also changes the standing of
+  every note in its tree.
+- **Enforced at**: `cli/research/src/topic/recognition.rs` — `(!findings.contains(finding_path.as_str()))`
+- **Pinned by**:
+  - `cli/research/src/topic/recognition.rs::tests::a_level_note_whose_finding_is_absent_is_orphaned`
+  - `cli/research/src/topic/recognition.rs::tests::a_level_note_whose_finding_is_unrecognised_is_orphaned`
+  - `cli/research/src/topic/recognition.rs::tests::a_level_note_joins_a_finding_with_a_hand_written_name`
