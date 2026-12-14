@@ -4452,3 +4452,28 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/research-cli/tests/topic_outstanding.rs::a_brief_without_its_kind_is_warned_in_the_plan`
   - `cli/research-cli/tests/topic_outstanding.rs::a_brief_whose_stem_differs_in_case_is_warned_in_the_plan`
+
+### D53: The consultation gate refuses at a documents gate, between freshness and conducted, on any unread brief or outline
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - refusing only on an unread outline, as `conduct` stops only on it
+  - folding unread documents into the conducted gate's refusal
+- **Why**: `ask` and `report` answer from the whole set, and an unread
+  brief changes which pairs the conducted gate would call skipped, so
+  either document unread makes the conducted judgement unsound; it is
+  judged first. Its own gate gives the skill one fixed template. Each
+  entry carries the domain reason's kebab-case `code`, a set-relative
+  `message` and a `recovery` clause, with an absolute `path` like the
+  verdict's other paths.
+- **Cost**: consumers of `consultable` meet a new `gate` value, which they
+  must treat as a refusal.
+- **Enforced at**:
+  - `cli/research/src/topic/consultation.rs` — `if !plan.unread.is_empty() {`
+  - `cli/research-cli/src/consultable_command.rs` — `"gate": "documents",`
+- **Pinned by**:
+  - `cli/research/src/topic/consultation.rs::tests::a_plan_with_an_unread_document_is_refused_naming_it`
+  - `cli/research/src/topic/consultation.rs::tests::an_unread_document_is_refused_before_the_conducted_check`
+  - `cli/research-cli/tests/topic_consultable.rs::an_outline_without_its_kind_refuses_consultation`
+  - `cli/research-cli/tests/topic_consultable.rs::a_brief_and_outline_without_their_kind_refuse_with_both_in_order`

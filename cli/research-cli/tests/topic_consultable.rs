@@ -411,3 +411,85 @@ fn consultable_for_an_unknown_set_fails() -> Result<(), TestError> {
     );
     Ok(())
 }
+
+fn without_its_kind(
+    project: &Project,
+    document: &str,
+) -> Result<(), TestError> {
+    project.edit(
+        &format!("{document}.md"),
+        &format!("kind: \"{document}\"\n"),
+        "",
+    )
+}
+
+fn unread_without_kind(project: &Project, document: &str) -> Value {
+    json!({
+        "path": project.absolute(&format!("{document}.md")),
+        "document": document,
+        "code": "no-kind",
+        "message": format!("{document}.md was not read: it names no kind"),
+        "recovery": format!("add 'kind: {document}' to its frontmatter"),
+    })
+}
+
+#[test]
+fn an_outline_without_its_kind_refuses_consultation() -> Result<(), TestError> {
+    let project = Project::multiround()?;
+    without_its_kind(&project, "outline")?;
+
+    assert_eq!(
+        project.consultable()?,
+        json!({
+            "consultable": false,
+            "gate": "documents",
+            "unread": [unread_without_kind(&project, "outline")],
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn a_brief_and_outline_without_their_kind_refuse_with_both_in_order(
+) -> Result<(), TestError> {
+    let project = Project::multiround()?;
+    without_its_kind(&project, "outline")?;
+    without_its_kind(&project, "brief")?;
+
+    assert_eq!(
+        project.consultable()?,
+        json!({
+            "consultable": false,
+            "gate": "documents",
+            "unread": [
+                unread_without_kind(&project, "brief"),
+                unread_without_kind(&project, "outline"),
+            ],
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn a_finding_counted_under_the_old_extension_rule_is_refused_as_stale(
+) -> Result<(), TestError> {
+    let project = Project::multiround()?;
+    let findings = project.set(SET).join("findings");
+    fs::copy(
+        findings.join("03-third-focus.md"),
+        findings.join("10-x-web.MD"),
+    )?;
+    project.edit("manifest.md", "finding_count: 3", "finding_count: 4")?;
+
+    assert_eq!(
+        project.consultable()?,
+        json!({
+            "consultable": false,
+            "gate": "freshness",
+            "mismatches": [
+                "manifest.md records finding_count 4 but 3 findings are on disk"
+            ],
+        })
+    );
+    Ok(())
+}
