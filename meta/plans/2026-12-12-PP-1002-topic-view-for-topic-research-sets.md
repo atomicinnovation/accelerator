@@ -5180,3 +5180,29 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research/src/topic/reading/outline_presence.rs::tests::a_recognised_or_unrecognised_outline_is_present_whatever_the_findings`
   - `cli/research/tests/topic_reading.rs::the_reading_says_whether_the_outline_is_present_not_yet_written_or_missing`
   - `cli/research-views/tests/topic_page.rs::the_page_shows_the_outline_s_absence_as_the_reading_states_it`
+
+### D85: A set type is found from its declaration by address, and a declaration pairs with one set type
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - finding a presenter's set type by comparing declarations' contents,
+    which would need `PartialEq` on `SetDeclaration` and could pair a
+    presenter with an equal declaration it does not own
+  - a presenter naming its set type's wire token, a second identity to
+    keep in step with the declaration
+- **Why**: a presenter already returns the very `static` its context
+  declares, so its address names one set type with no second identity.
+  A declaration given for two set types would leave that lookup
+  ambiguous, so the catalogue refuses it, after `NotASet` and
+  `SetDeclaredTwice`, which name a plainer mistake.
+- **Cost**: a test pairing a stand-in declaration with two types needs a
+  second static; a presenter must return the registered `static` itself,
+  never a copy.
+- **Enforced at**:
+  - `cli/corpus/src/set/shape.rs` — `std::ptr::eq(self.declaration, declaration)`
+  - `cli/corpus/src/doc_type/catalogue.rs` — `refuse_declarations_paired_twice(&paired)?;`
+- **Pinned by**:
+  - `cli/corpus/src/doc_type/catalogue.rs::tests::an_equal_but_distinct_declaration_finds_none`
+  - `cli/corpus/src/doc_type/catalogue.rs::tests::a_declaration_paired_with_two_set_types_is_refused`
+  - `cli/corpus/src/doc_type/catalogue.rs::tests::a_set_declared_twice_is_refused_before_a_declaration_paired_twice`

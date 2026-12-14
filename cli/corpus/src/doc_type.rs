@@ -26,7 +26,15 @@ mod tests {
     use super::{built_in, DocTypeCatalogue, DocTypeKey};
     use crate::set::{Presentation, SetDeclaration, SetShape};
 
-    static STAND_IN_SET: SetDeclaration = SetDeclaration {
+    static STAND_IN_INVENTORY: SetDeclaration = SetDeclaration {
+        shape: SetShape {
+            root: "index.md",
+            member_slots: &[],
+        },
+        presentation: Presentation::SetPage,
+    };
+
+    static STAND_IN_TOPIC: SetDeclaration = SetDeclaration {
         shape: SetShape {
             root: "index.md",
             member_slots: &[],
@@ -56,8 +64,8 @@ mod tests {
         let catalogue = DocTypeCatalogue::new(
             built_in::doc_types(),
             &[
-                (DocTypeKey::DESIGN_INVENTORIES, &STAND_IN_SET),
-                (DocTypeKey::TOPIC_RESEARCH, &STAND_IN_SET),
+                (DocTypeKey::DESIGN_INVENTORIES, &STAND_IN_INVENTORY),
+                (DocTypeKey::TOPIC_RESEARCH, &STAND_IN_TOPIC),
             ],
         )?;
         for kind in catalogue.doc_types() {
