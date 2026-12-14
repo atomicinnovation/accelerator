@@ -24,6 +24,7 @@ use corpus::set::page::SectionContent;
 use corpus::set::page::SetPageDocument;
 use corpus::set::page::Stage;
 use corpus::set::page::Tone;
+use research::topic::reading::outline_presence::OutlinePresence;
 use research::topic::round_documents::OutlineText;
 use research_views::topic_page::topic_page;
 use support::at_path;
@@ -1178,4 +1179,46 @@ fn empty_unmatched_and_unrecognised_sections_are_omitted() {
         .map(|section| section.title.as_str())
         .collect();
     assert_eq!(titles, ["Set", "Findings", "Reports"]);
+}
+
+#[test]
+fn the_page_words_the_finding_count_and_outline_presence_the_reading_carries() {
+    let files = without(&criterion_one(), &["outline.md", "findings/"]);
+    let mut reading = reading_with(SET_ID, &files, OutlineText::Absent);
+    reading.finding_count = 7;
+    reading.outline_presence = OutlinePresence::MissingBesideFindings;
+
+    let page = topic_page(&reading);
+
+    assert_eq!(page.header.meta, Some(plain("2 rounds · 7 findings")));
+    assert_eq!(
+        section(&page, "Findings").and_then(|findings| findings.count),
+        Some(7)
+    );
+    assert_eq!(
+        entries(section(&page, "Set"))[2],
+        empty_note(
+            "No outline.md",
+            "Every finding is unmatched; the outline must be named exactly \
+             outline.md."
+        )
+    );
+}
+
+#[test]
+fn the_page_shows_the_outline_s_absence_as_the_reading_states_it() {
+    let files = without(&criterion_one(), &["outline.md"]);
+    let mut reading = reading_with(SET_ID, &files, OutlineText::Absent);
+    reading.outline_presence = OutlinePresence::NotYetOutlined;
+
+    let page = topic_page(&reading);
+
+    assert_eq!(
+        entries(section(&page, "Set"))[2],
+        empty_note(
+            "No outline yet",
+            "Research rounds are planned in outline.md once the brief is \
+             settled."
+        )
+    );
 }
