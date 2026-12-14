@@ -15,7 +15,7 @@ blocks: ["work-item:PP-1001", "work-item:PP-1000"]
 blocked_by: ["work-item:PP-994"]
 relates_to: ["work-item:PP-995", "work-item:PP-997", "work-item:PP-923"]
 tags: ["research", "visualiser"]
-last_updated: "2026-12-13T11:00:00+00:00"
+last_updated: "2026-12-14T17:55:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -106,6 +106,9 @@ is the research domain's reading of a set, kept in Rust; the served
     recorded;
   - the brief's and the outline's standing;
   - the summary counts: rounds, items, pairs and researched pairs;
+  - the set's finding count, every recognised finding counted once,
+    matched or unmatched, and whether the outline is present, not yet
+    written, or missing beside findings;
   - the stale mark on the synthesis and on each report, with its causes;
   - the member the set opens on;
   - every list in the order the rules below state.
@@ -113,9 +116,11 @@ is the research domain's reading of a set, kept in Rust; the served
   the header with the status and reopened marks, the set-level error
   banner, the navigation's Set, Findings, Unmatched findings, Reports and
   Unrecognised documents sections, each member's marks and notes, and
-  the outline's rounds as a checklist in place of their lines. The set
-  page document is specified in `meta/specs/2026-11-24-set-member-api.md`,
-  under "Set views".
+  the outline's rounds as a checklist in place of their lines. A level
+  note is labelled by its question, or else its title, or else its file
+  name, and an unreadable outline's notice is neutral and untitled, as the
+  export draws them. The set page document is specified in
+  `meta/specs/2026-11-24-set-member-api.md`, under "Set views".
 - Give every mark, state and note the export's wording, chosen in
   `research-views`. The page composes no label of its own.
 - Carry no document body in the response.
