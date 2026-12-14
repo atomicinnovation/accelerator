@@ -2655,7 +2655,10 @@ def test_research_views_rule_rejects_a_crate_it_does_not_present_with(
     assert "research_views_reads_no_world" in output, output
 
 
-@pytest.mark.parametrize("permitted", ["research", "unicode-text"])
+@pytest.mark.parametrize(
+    "permitted",
+    ["research", "unicode-text", "corpus", "research-declarations"],
+)
 def test_research_views_rule_permits_the_crates_it_presents_with(
     tmp_path: Path, permitted: str
 ) -> None:
