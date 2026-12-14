@@ -35,6 +35,7 @@ use research::topic::lifecycle::Manifest;
 use research::topic::lifecycle::ManifestStanding;
 use research::topic::lifecycle::SetStatus;
 use research::topic::pair_state::PairState;
+use research::topic::reading::outline_presence::OutlinePresence;
 use research::topic::reading::FindingReading;
 use research::topic::reading::ItemReading;
 use research::topic::reading::LevelNoteReading;
@@ -81,15 +82,6 @@ impl Page<'_> {
         self.trusted().is_some_and(|manifest| manifest.reopened)
     }
 
-    fn finding_count(&self) -> usize {
-        self.reading
-            .focus_areas
-            .iter()
-            .map(|area| area.findings.len())
-            .sum::<usize>()
-            + self.reading.unmatched_findings.len()
-    }
-
     fn header(&self) -> PageHeader {
         let Some(manifest) = self.trusted() else {
             return PageHeader {
@@ -109,7 +101,7 @@ impl Page<'_> {
                 .collect(),
             meta: Some(Text::plain(&wording::header_meta(
                 manifest.round_count,
-                self.finding_count(),
+                self.reading.finding_count,
             ))),
         }
     }
@@ -174,6 +166,18 @@ impl Page<'_> {
     }
 
     fn outline_place(&self) -> Vec<Entry> {
+        match self.reading.outline_presence {
+            OutlinePresence::Present => self.present_outline(),
+            OutlinePresence::NotYetOutlined => {
+                vec![empty_note(&wording::empty_outline())]
+            }
+            OutlinePresence::MissingBesideFindings => {
+                vec![empty_note(&wording::outline_missing())]
+            }
+        }
+    }
+
+    fn present_outline(&self) -> Vec<Entry> {
         match &self.reading.outline {
             Some(OutlineStanding::Recognised { path, readable }) => {
                 let link = labelled_link(wording::OUTLINE_LABEL, path);
@@ -198,10 +202,7 @@ impl Page<'_> {
                     remedy,
                 ),
             )])],
-            None if self.finding_count() > 0 => {
-                vec![empty_note(&wording::outline_missing())]
-            }
-            None => vec![empty_note(&wording::empty_outline())],
+            None => Vec::new(),
         }
     }
 
@@ -218,7 +219,7 @@ impl Page<'_> {
     }
 
     fn findings_section(&self) -> Section {
-        let count = self.finding_count();
+        let count = self.reading.finding_count;
         let groups = if count == 0 {
             Vec::new()
         } else {

@@ -5120,8 +5120,12 @@ append-only; a changed decision is a new entry that supersedes the old.
   header and the Findings section only word it.
 - **Cost**: one more field on the reading, which its finding lists could
   also give.
-- **Enforced at**: `cli/research/src/topic/reading.rs` — `let finding_count = placed.len();`
-- **Pinned by**: `cli/research/tests/topic_reading.rs::the_reading_counts_every_recognised_finding_matched_and_unmatched`
+- **Enforced at**:
+  - `cli/research/src/topic/reading.rs` — `let finding_count = placed.len();`
+  - `cli/research-views/src/topic_page.rs` — `let count = self.reading.finding_count;`
+- **Pinned by**:
+  - `cli/research/tests/topic_reading.rs::the_reading_counts_every_recognised_finding_matched_and_unmatched`
+  - `cli/research-views/tests/topic_page.rs::the_page_words_the_finding_count_and_outline_presence_the_reading_carries`
 
 ### D84: The reading says whether the outline is present, not yet written, or missing beside findings
 
@@ -5137,9 +5141,12 @@ append-only; a changed decision is a new entry that supersedes the old.
   state to its wording.
 - **Cost**: `outline_presence` repeats, as `Present`, what an
   `outline` standing already says.
-- **Enforced at**: `cli/research/src/topic/reading/outline_presence.rs` — `(None, _) => Self::MissingBesideFindings,`
+- **Enforced at**:
+  - `cli/research/src/topic/reading/outline_presence.rs` — `(None, _) => Self::MissingBesideFindings,`
+  - `cli/research-views/src/topic_page.rs` — `OutlinePresence::MissingBesideFindings => {`
 - **Pinned by**:
   - `cli/research/src/topic/reading/outline_presence.rs::tests::a_set_with_no_outline_and_no_finding_is_not_yet_outlined`
   - `cli/research/src/topic/reading/outline_presence.rs::tests::a_set_with_findings_but_no_outline_is_missing_its_outline`
   - `cli/research/src/topic/reading/outline_presence.rs::tests::a_recognised_or_unrecognised_outline_is_present_whatever_the_findings`
   - `cli/research/tests/topic_reading.rs::the_reading_says_whether_the_outline_is_present_not_yet_written_or_missing`
+  - `cli/research-views/tests/topic_page.rs::the_page_shows_the_outline_s_absence_as_the_reading_states_it`
