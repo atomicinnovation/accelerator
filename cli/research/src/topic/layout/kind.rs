@@ -4,6 +4,9 @@
 use crate::topic::layout::BRIEF;
 use crate::topic::layout::OUTLINE;
 
+/// The kind a set's root document records; the manifest is no member kind.
+pub const MANIFEST_KIND: &str = "manifest";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TopicMemberKind {
     Brief,
@@ -84,6 +87,7 @@ impl RoundDocument {
 mod tests {
     use super::RoundDocument;
     use super::TopicMemberKind;
+    use super::MANIFEST_KIND;
 
     #[test]
     fn each_kind_has_its_name_and_is_named_by_it() {
@@ -110,7 +114,8 @@ mod tests {
 
     #[test]
     fn the_manifest_and_any_other_name_are_no_member_kind() {
-        for name in ["manifest", "bogus", "Finding", ""] {
+        assert_eq!(MANIFEST_KIND, "manifest");
+        for name in [MANIFEST_KIND, "bogus", "Finding", ""] {
             assert_eq!(TopicMemberKind::named(name), None, "{name:?}");
         }
     }
