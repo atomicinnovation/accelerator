@@ -2276,6 +2276,20 @@ pub const research::sources::web::precedence::WEB_KEYS: [research::sources::web:
 pub type research::sources::web::precedence::KeyPrecedence = (research::sources::web::precedence::WebKey, &'static [research::sources::web::precedence::SchemeFields])
 pub type research::sources::web::precedence::SchemeFields = (research::sources::web::precedence::Scheme, &'static [research::sources::web::precedence::Field])
 pub mod research::topic
+pub mod research::topic::brief
+pub struct research::topic::brief::BriefProfiles(_)
+impl research::topic::brief::BriefProfiles
+pub fn research::topic::brief::BriefProfiles::lists(&self, profile: &str) -> bool
+pub fn research::topic::brief::BriefProfiles::profiles(&self) -> &[alloc::string::String]
+pub fn research::topic::brief::BriefProfiles::read(recognised_brief: core::option::Option<&research::topic::member::Member>) -> Self
+impl core::clone::Clone for research::topic::brief::BriefProfiles
+pub fn research::topic::brief::BriefProfiles::clone(&self) -> research::topic::brief::BriefProfiles
+impl core::cmp::Eq for research::topic::brief::BriefProfiles
+impl core::cmp::PartialEq for research::topic::brief::BriefProfiles
+pub fn research::topic::brief::BriefProfiles::eq(&self, other: &research::topic::brief::BriefProfiles) -> bool
+impl core::fmt::Debug for research::topic::brief::BriefProfiles
+pub fn research::topic::brief::BriefProfiles::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::brief::BriefProfiles
 pub mod research::topic::claims
 pub struct research::topic::claims::ClaimedIndexes(_)
 impl research::topic::claims::ClaimedIndexes

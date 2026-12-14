@@ -4150,10 +4150,13 @@ append-only; a changed decision is a new entry that supersedes the old.
   researched that `conduct` still plans.
 - **Cost**: a hand-edited profile in another letter case is unassigned
   and answers no pair.
-- **Enforced at**: `cli/research/src/topic/focus_area.rs` — `self.profiles.iter().any(|assigned| assigned == profile)`
+- **Enforced at**:
+  - `cli/research/src/topic/focus_area.rs` — `self.profiles.iter().any(|assigned| assigned == profile)`
+  - `cli/research/src/topic/brief.rs` — `self.0.iter().any(|listed| listed == profile)`
 - **Pinned by**:
   - `cli/research/src/topic/focus_area.rs::tests::a_focus_area_assigns_exactly_the_profiles_its_items_name`
   - `cli/research/src/topic/focus_area.rs::tests::a_finding_naming_a_profile_its_focus_area_does_not_assign_is_unassigned`
+  - `cli/research/src/topic/brief.rs::tests::a_listed_profile_is_listed`
 
 ### D39: Focus areas yield each outline item with the focus area recorded while grouping
 
@@ -4170,3 +4173,23 @@ append-only; a changed decision is a new entry that supersedes the old.
   life of the outline's borrow.
 - **Enforced at**: `cli/research/src/topic/focus_area.rs` — `focus_area: asked(&mut areas, item, unicode),`
 - **Pinned by**: `cli/research/src/topic/focus_area.rs::tests::every_outline_item_is_yielded_with_its_focus_area`
+
+### D40: A brief that is not recognised, or names no profiles, lists only the web
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - reading `source_profiles` from `brief.md` whatever its `kind`, as
+    `research-adapters` reads it today
+  - listing every profile when the brief names none
+- **Why**: rule 1 reads the brief's profiles only from the recognised
+  brief, so an unrecognised `brief.md` is read around exactly as `conduct`
+  will read around it. A missing or silent brief researches only the
+  default profile, as the planner already assumes; an explicit empty
+  list is the author's choice to research nothing.
+- **Cost**: a brief whose `kind` is missing or mistyped stops its listed
+  profiles from being researched until it is fixed.
+- **Enforced at**: `cli/research/src/topic/brief.rs` — `.unwrap_or_else(|| vec![DEFAULT_PROFILE.to_owned()]),`
+- **Pinned by**:
+  - `cli/research/src/topic/brief.rs::tests::a_brief_naming_no_profiles_lists_only_the_default_profile`
+  - `cli/research/src/topic/brief.rs::tests::an_empty_profile_list_lists_no_profile`
