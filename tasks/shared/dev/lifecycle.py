@@ -35,6 +35,7 @@ from tasks.shared.ports import free_port
 from tasks.shared.processes import (
     ProcessGroupOps,
     is_safe_group_target,
+    reap_orphaned_group,
     reap_session,
 )
 
@@ -927,7 +928,7 @@ def _reap_watcher_group(
             f"reaping process group {group.pgid}, which outlived its "
             f"watcher: {killer.group_members(group.pgid)}",
         )
-        reap_session(group.pgid, killer, deps.clock, deps.grace_kill)
+        reap_orphaned_group(group.pgid, killer, deps.clock, deps.grace_kill)
     return None
 
 

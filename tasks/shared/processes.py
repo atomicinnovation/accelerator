@@ -221,20 +221,16 @@ def reap_session(
     the group reaches members, including those reparented after the leader
     died, that are still alive when the grace period ends. A leader that
     does not lead its own group, or leads the caller's, is reaped as a tree so
-    the caller never signals itself. A caller passing a dead leader must
-    already know the live group is its own: it owns the unreaped child, or
-    the members carry something that proves it. A group ID alone cannot,
-    because the group may have emptied and the ID been reused.
+    the caller never signals itself. A leader that is gone, or is a zombie
+    whose group cannot be read, is handed to ``reap_orphaned_group``, so the
+    caller must own it as that function requires: here, by owning the
+    unreaped child.
     """
     if leader < _FIRST_ORDINARY_PID:
         return
     group = procs.group_of(leader)
-    if (
-        group is None
-        and is_safe_group_target(leader, procs)
-        and procs.group_alive(leader)
-    ):
-        _reap_leaderless_group(leader, procs, clock, grace)
+    if group is None:
+        reap_orphaned_group(leader, procs, clock, grace)
         return
     if group != leader or group == procs.own_group():
         reap_tree(leader, procs, clock, grace)
@@ -250,9 +246,22 @@ def reap_session(
     _kill_group_if_it_outlives(leader, procs, clock, deadline=deadline)
 
 
-def _reap_leaderless_group(
+def reap_orphaned_group(
     pgid: int, procs: ProcessGroupOps, clock: Clock, grace: float
 ) -> None:
+    """Reap a live group whose leader is gone, and nothing else.
+
+    The caller must already know the group is its own: a group ID alone
+    cannot show it, because the group may have emptied and the ID been
+    reused. A process holding the ID's PID again means the leader the caller
+    knew is not the one now there, so nothing is signalled.
+    """
+    if (
+        not is_safe_group_target(pgid, procs)
+        or procs.group_of(pgid) is not None
+        or not procs.group_alive(pgid)
+    ):
+        return
     deadline = clock.now() + grace
     procs.signal_group(pgid, signal.SIGTERM)
     _kill_group_if_it_outlives(pgid, procs, clock, deadline=deadline)

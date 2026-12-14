@@ -11,6 +11,7 @@ from tasks.shared.processes import (
     PsutilProcessOps,
     escalate,
     pid_identity_matches,
+    reap_orphaned_group,
     reap_session,
     reap_tree,
 )
@@ -275,6 +276,44 @@ class TestReapSession:
         reap_session(4242, procs, FakeClock(), 5.0)
         assert procs.group_signals == []
         assert procs.is_alive(103)
+
+
+class TestReapOrphanedGroup:
+    def test_a_group_outliving_its_leader_is_terminated_then_killed(self):
+        procs = FakeProcs()
+        procs.add(105, pgid=100, ignore_sigterm=True)
+        clock = FakeClock()
+
+        reap_orphaned_group(100, procs, clock, 5.0)
+
+        assert procs.group_signals == [
+            (100, signal.SIGTERM),
+            (100, signal.SIGKILL),
+        ]
+        assert clock.t >= 5.0
+
+    @pytest.mark.parametrize("group", [100, 7], ids=["own-group", "other"])
+    def test_a_group_whose_leader_pid_is_alive_again_is_left_alone(self, group):
+        procs = FakeProcs()
+        procs.add(100, pgid=group)
+        procs.add(105, parent=1, pgid=100)
+
+        reap_orphaned_group(100, procs, FakeClock(), 5.0)
+
+        assert procs.group_signals == []
+        assert procs.terminated == []
+        assert procs.is_alive(105)
+
+    @pytest.mark.parametrize("pgid", [0, 1, 4242], ids=["0", "1", "caller"])
+    def test_a_reserved_or_the_callers_group_is_never_signalled(self, pgid):
+        procs = FakeProcs()
+        procs.caller_group = 4242
+        procs.add(105, parent=1, pgid=pgid)
+
+        reap_orphaned_group(pgid, procs, FakeClock(), 5.0)
+
+        assert procs.group_signals == []
+        assert procs.is_alive(105)
 
 
 def _deadline_wait(predicate, seconds=5.0):
