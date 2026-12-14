@@ -14,6 +14,7 @@ from tasks.shared.files import WriteAt, atomic_write_at
 from tasks.shared.locking import (
     TakeLock,
     UnsupportedFlockError,
+    held_exclusive_flock,
     held_shared_flock,
 )
 
@@ -70,12 +71,16 @@ class FrontendDist:
         *,
         exchange: Exchange | None = None,
         create_live: Callable[[Path], None] = os.mkdir,
+        take_exclusive_lock: TakeLock = held_exclusive_flock,
     ) -> None:
         exchange = exchange or DirectoryExchange.of_this_platform()
         self._discard_staged_output()
         try:
             stamped_build(self.swap / STAMP_NAME, lambda: build_into(self.swap))
-            self._exchange_into_live(exchange, create_live)
+            with take_exclusive_lock(
+                self.exchange_lock, on_wait=self._announce_exchange_wait
+            ):
+                self._exchange_into_live(exchange, create_live)
         except BaseException:
             self._discard_staged_output()
             raise
@@ -91,6 +96,15 @@ class FrontendDist:
             if created_live:
                 _remove_if_empty(self.live)
             raise
+
+    def _announce_exchange_wait(self) -> None:
+        print(
+            f"build:frontend: waiting for stub-gated tasks to release "
+            f"{self.exchange_lock} before swapping the new build into "
+            f"{self.live}",
+            file=sys.stderr,
+            flush=True,
+        )
 
     def _discard_staged_output(self) -> None:
         shutil.rmtree(self.swap, ignore_errors=True)

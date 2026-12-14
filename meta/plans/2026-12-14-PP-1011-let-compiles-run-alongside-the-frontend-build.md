@@ -1504,3 +1504,28 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/shared/test_frontend_dist.py::TestAFailedPublish::test_a_failed_exchange_keeps_a_placeholder_written_into_its_dist`
   - `tests/unit/tasks/shared/test_frontend_dist.py::TestAFailedPublish::test_a_failed_build_step_leaves_dist_as_it_was`
   - `tests/unit/tasks/shared/test_frontend_dist.py::TestAFailedPublish::test_a_killed_build_leaves_dist_as_it_was_for_the_next_run`
+
+### D15: Hold the exchange lock exclusively from making `dist/` through the exchange only, and say when it waits
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - hold it exclusively for the whole build, so every compile would wait
+    for Vite
+  - wait silently
+  - give up after a timeout rather than wait
+- **Why**: the derive that reads `dist/` must never see an exchange land
+  under it, and the exchange is a single call, so holding the lock
+  around that call, and the making of a missing `dist/` before it, keeps
+  compiles from ever waiting for the build itself. A single line naming
+  the lock file, printed only when the lock is not granted at once,
+  makes a delay visible in every run's output.
+- **Cost**: the exchange waits for every stub-gated task already holding
+  the lock, for as long as its whole command runs, and gets no priority
+  over compiles that start meanwhile.
+- **Enforced at**: `tasks/shared/frontend_dist.py` — `self.exchange_lock, on_wait=self._announce_exchange_wait`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestTheExchangeLock::test_the_exchange_waits_for_compiles_holding_it_saying_so_once`
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestTheExchangeLock::test_an_exchange_with_the_lock_free_says_nothing_of_waiting`
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestTheExchangeLock::test_compiles_never_wait_for_the_build_itself`
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestTheExchangeLock::test_it_is_held_from_making_dist_until_the_exchange_is_done`
