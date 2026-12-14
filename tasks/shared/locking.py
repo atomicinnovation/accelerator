@@ -1,18 +1,27 @@
-"""Non-blocking per-path advisory lock.
+"""Per-path advisory locks, held through ``fcntl.flock``.
 
-``fcntl.flock`` is the primary mechanism (auto-released if the holder dies); a
+``workspace_lock`` never waits: it reports whether it took the lock, and a
 ``mkdir``-with-recorded-owner fallback covers the rare filesystem where
-``flock`` is unavailable, and reclaims a stale lock left by a SIGKILLed holder.
+``flock`` is unavailable, reclaiming a stale lock left by a SIGKILLed holder.
+
+``held_shared_flock`` and ``held_exclusive_flock`` wait for the lock and hold
+it for their body. A ``mkdir`` lock cannot be shared, so they have no
+fallback: where ``flock`` is unavailable they raise ``UnsupportedFlockError``.
+Every ``flock`` is released when its holder dies.
 """
 
 import contextlib
+import enum
+import errno
 import json
 import os
 import shutil
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager
 from pathlib import Path
 from types import ModuleType
+from typing import Protocol
 
 import psutil
 
@@ -66,6 +75,109 @@ def workspace_lock(path: Path | str) -> Iterator[bool]:
     finally:
         if fd is not None:
             os.close(fd)
+
+
+class UnsupportedFlockError(OSError):
+    pass
+
+
+class TakeLock(Protocol):
+    def __call__(
+        self, path: Path, *, on_wait: Callable[[], None] = ...
+    ) -> AbstractContextManager[None]: ...
+
+
+type FlockCall = Callable[[int, int], None]
+
+_FLOCK_UNSUPPORTED_ERRNOS = frozenset(
+    {errno.ENOLCK, errno.ENOTSUP, errno.EOPNOTSUPP}
+)
+_FLOCK_PREREQUISITE = "the build needs flock on a local filesystem"
+
+
+class _Mode(enum.Enum):
+    SHARED = enum.auto()
+    EXCLUSIVE = enum.auto()
+
+    def operation(self, fcntl: ModuleType) -> int:
+        return fcntl.LOCK_SH if self is _Mode.SHARED else fcntl.LOCK_EX
+
+
+def _nothing() -> None:
+    pass
+
+
+def _system_flock(fd: int, operation: int) -> None:
+    import fcntl
+
+    fcntl.flock(fd, operation)
+
+
+@contextlib.contextmanager
+def held_shared_flock(
+    path: Path,
+    *,
+    on_wait: Callable[[], None] = _nothing,
+    flock: FlockCall = _system_flock,
+) -> Iterator[None]:
+    with _held_flock(path, _Mode.SHARED, on_wait=on_wait, flock=flock):
+        yield
+
+
+@contextlib.contextmanager
+def held_exclusive_flock(
+    path: Path,
+    *,
+    on_wait: Callable[[], None] = _nothing,
+    flock: FlockCall = _system_flock,
+) -> Iterator[None]:
+    with _held_flock(path, _Mode.EXCLUSIVE, on_wait=on_wait, flock=flock):
+        yield
+
+
+@contextlib.contextmanager
+def _held_flock(
+    path: Path,
+    mode: _Mode,
+    *,
+    on_wait: Callable[[], None],
+    flock: FlockCall,
+) -> Iterator[None]:
+    fcntl = _try_import_fcntl()
+    if fcntl is None:
+        raise UnsupportedFlockError(
+            f"cannot lock {path}: this Python has no fcntl module; "
+            f"{_FLOCK_PREREQUISITE}"
+        )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        try:
+            _flock_naming_no_support(
+                flock, fd, mode.operation(fcntl) | fcntl.LOCK_NB, path
+            )
+        except BlockingIOError:
+            on_wait()
+            _flock_naming_no_support(flock, fd, mode.operation(fcntl), path)
+        yield
+    finally:
+        os.close(fd)
+
+
+def _flock_naming_no_support(
+    flock: FlockCall, fd: int, operation: int, path: Path
+) -> None:
+    try:
+        flock(fd, operation)
+    except OSError as failure:
+        code = failure.errno
+        if code is None or code not in _FLOCK_UNSUPPORTED_ERRNOS:
+            raise
+        raise UnsupportedFlockError(
+            code,
+            f"cannot lock {path}: flock failed with {errno.errorcode[code]} "
+            f"({os.strerror(code)}); {_FLOCK_PREREQUISITE}",
+        ) from failure
 
 
 def try_exclusive_flock(fd: int) -> bool:

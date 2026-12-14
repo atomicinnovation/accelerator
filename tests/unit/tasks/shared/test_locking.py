@@ -1,10 +1,20 @@
+import errno
+import fcntl
 import os
 import threading
 from pathlib import Path
 
 import pytest
 
-from tasks.shared.locking import try_exclusive_flock, workspace_lock
+from tasks.shared.locking import (
+    UnsupportedFlockError,
+    held_exclusive_flock,
+    held_shared_flock,
+    try_exclusive_flock,
+    workspace_lock,
+)
+
+HANDSHAKE_TIMEOUT = 5.0
 
 
 class TestWorkspaceLock:
@@ -133,3 +143,152 @@ class TestTryExclusiveFlock:
         finally:
             os.close(contender)
             os.close(holder)
+
+
+def _try_flock(lock: Path, operation: int) -> bool:
+    contender = os.open(lock, os.O_RDWR)
+    try:
+        fcntl.flock(contender, operation | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    else:
+        return True
+    finally:
+        os.close(contender)
+
+
+def _exclusive_granted(lock: Path) -> bool:
+    return _try_flock(lock, fcntl.LOCK_EX)
+
+
+def _shared_granted(lock: Path) -> bool:
+    return _try_flock(lock, fcntl.LOCK_SH)
+
+
+class _Contender:
+    def __init__(self, hold, lock: Path):
+        self.waits = 0
+        self.waiting = threading.Event()
+        self.entered = threading.Event()
+        self._thread = threading.Thread(
+            target=self._acquire, args=(hold, lock), daemon=True
+        )
+
+    def _on_wait(self):
+        self.waits += 1
+        self.waiting.set()
+
+    def _acquire(self, hold, lock: Path):
+        with hold(lock, on_wait=self._on_wait):
+            self.entered.set()
+
+    def start(self) -> _Contender:
+        self._thread.start()
+        return self
+
+    def join(self):
+        self._thread.join(HANDSHAKE_TIMEOUT)
+        assert not self._thread.is_alive(), "the contender never finished"
+
+
+class TestBlockingFlockHolds:
+    def test_two_shared_holders_coexist(self, tmp_path: Path):
+        lock = tmp_path / "exchange.lock"
+        with held_shared_flock(lock), held_shared_flock(lock):
+            assert _shared_granted(lock)
+
+    def test_a_shared_holder_refuses_an_exclusive_attempt(self, tmp_path: Path):
+        lock = tmp_path / "exchange.lock"
+        with held_shared_flock(lock):
+            assert not _exclusive_granted(lock)
+
+    def test_an_exclusive_holder_refuses_a_shared_attempt(self, tmp_path: Path):
+        lock = tmp_path / "exchange.lock"
+        with held_exclusive_flock(lock):
+            assert not _shared_granted(lock)
+
+    @pytest.mark.parametrize(
+        ("holder", "acquirer"),
+        [
+            (held_exclusive_flock, held_shared_flock),
+            (held_shared_flock, held_exclusive_flock),
+        ],
+        ids=["shared-behind-exclusive", "exclusive-behind-shared"],
+    )
+    def test_a_waiting_acquirer_says_so_once_and_proceeds_once_free(
+        self, tmp_path: Path, holder, acquirer
+    ):
+        lock = tmp_path / "exchange.lock"
+        with holder(lock):
+            contender = _Contender(acquirer, lock).start()
+            assert contender.waiting.wait(HANDSHAKE_TIMEOUT)
+            assert not contender.entered.is_set()
+        assert contender.entered.wait(HANDSHAKE_TIMEOUT)
+        contender.join()
+        assert contender.waits == 1
+
+    @pytest.mark.parametrize("hold", [held_shared_flock, held_exclusive_flock])
+    def test_a_free_lock_is_taken_without_saying_it_waits(
+        self, tmp_path: Path, hold
+    ):
+        waits = []
+        with hold(tmp_path / "exchange.lock", on_wait=lambda: waits.append(1)):
+            pass
+        assert waits == []
+
+    @pytest.mark.parametrize("hold", [held_shared_flock, held_exclusive_flock])
+    def test_the_lock_is_released_when_the_body_raises(
+        self, tmp_path: Path, hold
+    ):
+        lock = tmp_path / "exchange.lock"
+        with pytest.raises(RuntimeError), hold(lock):
+            raise RuntimeError
+        assert _exclusive_granted(lock)
+
+    @pytest.mark.parametrize("hold", [held_shared_flock, held_exclusive_flock])
+    def test_the_lock_file_s_directory_is_created(self, tmp_path: Path, hold):
+        lock = tmp_path / "build" / "locks" / "exchange.lock"
+        with hold(lock):
+            assert lock.is_file()
+
+
+def _flock_failing_with(code: int):
+    def flock(fd: int, operation: int) -> None:
+        raise OSError(code, os.strerror(code))
+
+    return flock
+
+
+class TestAFilesystemWithoutFlock:
+    @pytest.mark.parametrize(
+        "code",
+        [errno.ENOLCK, errno.ENOTSUP, errno.EOPNOTSUPP],
+        ids=["ENOLCK", "ENOTSUP", "EOPNOTSUPP"],
+    )
+    @pytest.mark.parametrize("hold", [held_shared_flock, held_exclusive_flock])
+    def test_says_flock_is_unsupported_naming_the_lock_file_and_errno(
+        self, tmp_path: Path, hold, code
+    ):
+        lock = tmp_path / "exchange.lock"
+        with (
+            pytest.raises(UnsupportedFlockError) as raised,
+            hold(lock, flock=_flock_failing_with(code)),
+        ):
+            pass
+        assert str(lock) in str(raised.value)
+        assert errno.errorcode[code] in str(raised.value)
+        assert "flock on a local filesystem" in str(raised.value)
+
+    @pytest.mark.parametrize("hold", [held_shared_flock, held_exclusive_flock])
+    def test_any_other_flock_failure_propagates_as_it_is(
+        self, tmp_path: Path, hold
+    ):
+        with (
+            pytest.raises(OSError, match="Permission denied") as raised,
+            hold(
+                tmp_path / "exchange.lock",
+                flock=_flock_failing_with(errno.EACCES),
+            ),
+        ):
+            pass
+        assert type(raised.value) is PermissionError

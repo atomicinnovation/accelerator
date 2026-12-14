@@ -1345,3 +1345,25 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tasks/build.py` — `frontend_dist.FRONTEND_DIST.ensure_placeholder()`
   - `tests/unit/tasks/conftest.py` — `monkeypatch.setattr(frontend_dist, "FRONTEND_DIST", in_tmp)`
 - **Pinned by**: `tests/unit/tasks/test_build.py::TestFrontendStub::test_it_leaves_a_placeholder_index_in_the_frontend_dist`
+
+### D8: Wait for the frontend dist's locks through `flock` alone, with no fallback
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - reuse `workspace_lock`'s `mkdir` fallback, which cannot be shared, so
+    every compile would exclude every other
+  - poll a non-blocking lock in a sleep loop instead of blocking in
+    `flock`
+- **Why**: only `flock` gives a lock that many compiles share and one
+  exchange takes exclusively, released by the kernel when its holder
+  dies; and the errnos a filesystem without `flock` gives are reported
+  as `UnsupportedFlockError`, naming the lock file and the prerequisite,
+  so the person who meets one learns the checkout's filesystem is the
+  problem.
+- **Cost**: a checkout on a filesystem without `flock` cannot take these
+  locks at all; any other `flock` failure propagates as it is.
+- **Enforced at**: `tasks/shared/locking.py` — `_FLOCK_UNSUPPORTED_ERRNOS = frozenset(`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_locking.py::TestBlockingFlockHolds::test_a_waiting_acquirer_says_so_once_and_proceeds_once_free`
+  - `tests/unit/tasks/shared/test_locking.py::TestAFilesystemWithoutFlock::test_says_flock_is_unsupported_naming_the_lock_file_and_errno`
