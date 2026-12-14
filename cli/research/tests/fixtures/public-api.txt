@@ -3118,6 +3118,8 @@ pub fn research::topic::member::Member::eq(&self, other: &research::topic::membe
 impl core::fmt::Debug for research::topic::member::Member
 pub fn research::topic::member::Member::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::member::Member
+pub mod research::topic::opening
+pub fn research::topic::opening::opening_member(standing: &research::topic::lifecycle::ManifestStanding, members: &[research::topic::member::Member], root_path: &str) -> core::option::Option<alloc::string::String>
 pub mod research::topic::outline
 pub struct research::topic::outline::Outline
 pub research::topic::outline::Outline::items: alloc::vec::Vec<research::topic::outline::OutlineItem>
