@@ -7,6 +7,7 @@ use crate::topic::layout::entry::is_finding_entry;
 use crate::topic::layout::entry::is_markdown_name;
 use crate::topic::layout::entry::is_report_entry;
 use crate::topic::layout::entry::LevelNoteEntry;
+use crate::topic::layout::kind::RoundDocument;
 use crate::topic::layout::kind::TopicMemberKind;
 use crate::topic::layout::BRIEF;
 use crate::topic::layout::FINDINGS;
@@ -95,6 +96,27 @@ impl Recognitions {
     ) -> impl Iterator<Item = &Member> {
         self.judged().filter_map(move |(member, recognition)| {
             (*recognition == Ok(kind)).then_some(member)
+        })
+    }
+
+    #[must_use]
+    pub fn recognised_document(
+        &self,
+        document: RoundDocument,
+    ) -> Option<&Member> {
+        self.recognised(document.kind()).next()
+    }
+
+    #[must_use]
+    pub fn unrecognised_document(
+        &self,
+        document: RoundDocument,
+    ) -> Option<UnrecognisedMember<'_>> {
+        if self.recognised_document(document).is_some() {
+            return None;
+        }
+        self.unrecognised().into_iter().find(|unrecognised| {
+            document.is_present_as(&unrecognised.member.path)
         })
     }
 
@@ -212,6 +234,7 @@ fn entry_in<'a>(directory: &str, path: &'a str) -> Option<&'a str> {
 mod tests {
     use super::Recognitions;
     use super::UnrecognisedReason;
+    use crate::topic::layout::kind::RoundDocument;
     use crate::topic::layout::kind::TopicMemberKind;
     use crate::topic::member::Fields;
     use crate::topic::member::Frontmatter;
@@ -506,6 +529,127 @@ mod tests {
                 "findings/01-a-web.levels/2-10.md",
                 "findings/01-a-web.levels/3-2-1.md",
             ]
+        );
+    }
+
+    fn unrecognised_as(
+        members: &[Member],
+        document: RoundDocument,
+    ) -> Option<(String, UnrecognisedReason)> {
+        Recognitions::of(members)
+            .unrecognised_document(document)
+            .map(|unrecognised| {
+                (
+                    unrecognised.member.path.clone(),
+                    unrecognised.reason.clone(),
+                )
+            })
+    }
+
+    #[test]
+    fn a_present_but_unrecognised_brief_or_outline_is_found() {
+        for (member, document, reason) in [
+            (
+                member("outline.MD", "outline"),
+                RoundDocument::Outline,
+                UnrecognisedReason::Misnamed {
+                    kind: TopicMemberKind::Outline,
+                },
+            ),
+            (
+                member("outline.md", "brief"),
+                RoundDocument::Outline,
+                UnrecognisedReason::Misnamed {
+                    kind: TopicMemberKind::Brief,
+                },
+            ),
+            (
+                with_frontmatter("Brief.md", Frontmatter::Absent),
+                RoundDocument::Brief,
+                UnrecognisedReason::NoKind,
+            ),
+        ] {
+            let path = member.path.clone();
+            let members = [member];
+
+            assert_eq!(
+                unrecognised_as(&members, document),
+                Some((path.clone(), reason)),
+                "{path:?}"
+            );
+            assert_eq!(
+                Recognitions::of(&members).recognised_document(document),
+                None,
+                "{path:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_missing_brief_or_outline_is_neither_recognised_nor_unrecognised() {
+        let members = [
+            member("findings/01-a-web.md", "finding"),
+            member("findings/outline.md", "outline"),
+            member("synthesis.md", "brief"),
+        ];
+        let recognitions = Recognitions::of(&members);
+
+        for document in RoundDocument::ALL {
+            assert_eq!(
+                recognitions.recognised_document(document),
+                None,
+                "{document:?}"
+            );
+            assert_eq!(
+                recognitions.unrecognised_document(document),
+                None,
+                "{document:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_recognised_outline_beside_a_misnamed_one_leaves_nothing_unrecognised_as_the_outline(
+    ) {
+        let members = [
+            member("outline.MD", "outline"),
+            member("outline.md", "outline"),
+        ];
+        let recognitions = Recognitions::of(&members);
+
+        assert_eq!(
+            recognitions
+                .recognised_document(RoundDocument::Outline)
+                .map(|outline| outline.path.as_str()),
+            Some("outline.md")
+        );
+        assert_eq!(
+            recognitions.unrecognised_document(RoundDocument::Outline),
+            None
+        );
+        assert_eq!(
+            paths(
+                recognitions
+                    .unrecognised()
+                    .iter()
+                    .map(|unrecognised| unrecognised.member)
+            ),
+            ["outline.MD"]
+        );
+    }
+
+    #[test]
+    fn of_two_unrecognised_outlines_the_first_by_path_is_named() {
+        let members = [
+            member("outline.MD", "outline"),
+            member("Outline.md", "outline"),
+        ];
+
+        assert_eq!(
+            unrecognised_as(&members, RoundDocument::Outline)
+                .map(|(path, _)| path)
+                .as_deref(),
+            Some("Outline.md")
         );
     }
 }

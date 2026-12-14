@@ -4029,3 +4029,24 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research/src/topic/recognition.rs::tests::a_level_note_whose_finding_is_absent_is_orphaned`
   - `cli/research/src/topic/recognition.rs::tests::a_level_note_whose_finding_is_unrecognised_is_orphaned`
   - `cli/research/src/topic/recognition.rs::tests::a_level_note_joins_a_finding_with_a_hand_written_name`
+
+### D34: A brief or outline is unrecognised only when no present member is recognised as it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - naming every present but unrecognised member as the document
+  - naming one whenever any present member is unrecognised, even beside
+    the recognised document
+- **Why**: rule 9 reads a document whenever one present member is
+  recognised as it, so a misnamed twin beside the real outline does not
+  stop `conduct` or the gate; the twin is still listed among the
+  unrecognised members. When none is recognised, one member is named, the
+  first by path, so the same set always names the same member.
+- **Cost**: a second case-variant twin is named only once the first is
+  fixed.
+- **Enforced at**: `cli/research/src/topic/recognition.rs` — `if self.recognised_document(document).is_some() {`
+- **Pinned by**:
+  - `cli/research/src/topic/recognition.rs::tests::a_recognised_outline_beside_a_misnamed_one_leaves_nothing_unrecognised_as_the_outline`
+  - `cli/research/src/topic/recognition.rs::tests::of_two_unrecognised_outlines_the_first_by_path_is_named`
+  - `cli/research/src/topic/recognition.rs::tests::a_present_but_unrecognised_brief_or_outline_is_found`

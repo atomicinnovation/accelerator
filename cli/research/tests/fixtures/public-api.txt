@@ -3209,7 +3209,9 @@ pub fn research::topic::recognition::Recognitions::level_notes_of(&self, finding
 pub fn research::topic::recognition::Recognitions::members(&self) -> &[research::topic::member::Member]
 pub fn research::topic::recognition::Recognitions::of(members: &[research::topic::member::Member]) -> Self
 pub fn research::topic::recognition::Recognitions::recognised(&self, kind: research::topic::layout::kind::TopicMemberKind) -> impl core::iter::traits::iterator::Iterator<Item = &research::topic::member::Member>
+pub fn research::topic::recognition::Recognitions::recognised_document(&self, document: research::topic::layout::kind::RoundDocument) -> core::option::Option<&research::topic::member::Member>
 pub fn research::topic::recognition::Recognitions::unrecognised(&self) -> alloc::vec::Vec<research::topic::recognition::UnrecognisedMember<'_>>
+pub fn research::topic::recognition::Recognitions::unrecognised_document(&self, document: research::topic::layout::kind::RoundDocument) -> core::option::Option<research::topic::recognition::UnrecognisedMember<'_>>
 impl core::clone::Clone for research::topic::recognition::Recognitions
 pub fn research::topic::recognition::Recognitions::clone(&self) -> research::topic::recognition::Recognitions
 impl core::fmt::Debug for research::topic::recognition::Recognitions
