@@ -2866,6 +2866,7 @@ impl core::hash::Hash for research::topic::layout::kind::TopicMemberKind
 pub fn research::topic::layout::kind::TopicMemberKind::hash<__H: core::hash::Hasher>(&self, state: &mut __H)
 impl core::marker::Copy for research::topic::layout::kind::TopicMemberKind
 impl core::marker::StructuralPartialEq for research::topic::layout::kind::TopicMemberKind
+pub const research::topic::layout::kind::MANIFEST_KIND: &str
 pub mod research::topic::layout::lineage
 pub struct research::topic::layout::lineage::Lineage
 impl research::topic::layout::lineage::Lineage
