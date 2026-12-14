@@ -3126,6 +3126,49 @@ impl core::fmt::Debug for research::topic::outline::Pair
 pub fn research::topic::outline::Pair::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::outline::Pair
 pub const research::topic::outline::DEFAULT_PROFILE: &str
+pub mod research::topic::pair_state
+pub enum research::topic::pair_state::PairState
+pub research::topic::pair_state::PairState::Outstanding
+pub research::topic::pair_state::PairState::Researched
+pub research::topic::pair_state::PairState::Skipped
+impl research::topic::pair_state::PairState
+pub const fn research::topic::pair_state::PairState::name(self) -> &'static str
+impl core::clone::Clone for research::topic::pair_state::PairState
+pub fn research::topic::pair_state::PairState::clone(&self) -> research::topic::pair_state::PairState
+impl core::cmp::Eq for research::topic::pair_state::PairState
+impl core::cmp::PartialEq for research::topic::pair_state::PairState
+pub fn research::topic::pair_state::PairState::eq(&self, other: &research::topic::pair_state::PairState) -> bool
+impl core::fmt::Debug for research::topic::pair_state::PairState
+pub fn research::topic::pair_state::PairState::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for research::topic::pair_state::PairState
+impl core::marker::StructuralPartialEq for research::topic::pair_state::PairState
+pub struct research::topic::pair_state::FocusAreaPair
+pub research::topic::pair_state::FocusAreaPair::focus_area: research::topic::focus_area::FocusAreaIndex
+pub research::topic::pair_state::FocusAreaPair::profile: alloc::string::String
+impl core::clone::Clone for research::topic::pair_state::FocusAreaPair
+pub fn research::topic::pair_state::FocusAreaPair::clone(&self) -> research::topic::pair_state::FocusAreaPair
+impl core::cmp::Eq for research::topic::pair_state::FocusAreaPair
+impl core::cmp::Ord for research::topic::pair_state::FocusAreaPair
+pub fn research::topic::pair_state::FocusAreaPair::cmp(&self, other: &research::topic::pair_state::FocusAreaPair) -> core::cmp::Ordering
+impl core::cmp::PartialEq for research::topic::pair_state::FocusAreaPair
+pub fn research::topic::pair_state::FocusAreaPair::eq(&self, other: &research::topic::pair_state::FocusAreaPair) -> bool
+impl core::cmp::PartialOrd for research::topic::pair_state::FocusAreaPair
+pub fn research::topic::pair_state::FocusAreaPair::partial_cmp(&self, other: &research::topic::pair_state::FocusAreaPair) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for research::topic::pair_state::FocusAreaPair
+pub fn research::topic::pair_state::FocusAreaPair::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for research::topic::pair_state::FocusAreaPair
+pub fn research::topic::pair_state::FocusAreaPair::hash<__H: core::hash::Hasher>(&self, state: &mut __H)
+impl core::marker::StructuralPartialEq for research::topic::pair_state::FocusAreaPair
+pub struct research::topic::pair_state::PairStates<'m>
+impl<'m> research::topic::pair_state::PairStates<'m>
+pub fn research::topic::pair_state::PairStates<'m>::findings(&self, pair: &research::topic::pair_state::FocusAreaPair) -> &[&'m research::topic::member::Member]
+pub fn research::topic::pair_state::PairStates<'m>::iter(&self) -> impl core::iter::traits::iterator::Iterator<Item = (&research::topic::pair_state::FocusAreaPair, research::topic::pair_state::PairState)>
+pub fn research::topic::pair_state::PairStates<'m>::of(focus_areas: &research::topic::focus_area::FocusAreas<'_>, findings: &[(&'m research::topic::member::Member, research::topic::focus_area::FindingPlace)], brief: &research::topic::brief::BriefProfiles) -> Self
+pub fn research::topic::pair_state::PairStates<'m>::state(&self, pair: &research::topic::pair_state::FocusAreaPair) -> core::option::Option<research::topic::pair_state::PairState>
+impl<'m> core::clone::Clone for research::topic::pair_state::PairStates<'m>
+pub fn research::topic::pair_state::PairStates<'m>::clone(&self) -> research::topic::pair_state::PairStates<'m>
+impl<'m> core::fmt::Debug for research::topic::pair_state::PairStates<'m>
+pub fn research::topic::pair_state::PairStates<'m>::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub mod research::topic::plan
 pub enum research::topic::plan::HoldBack
 pub research::topic::plan::HoldBack::IndexesExhausted
