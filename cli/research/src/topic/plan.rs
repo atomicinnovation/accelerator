@@ -509,8 +509,10 @@ mod tests {
     use crate::topic::layout::stem::Stem;
     use crate::topic::outline::Outline;
     use crate::topic::outline::Pair;
+    use crate::topic::question::question_comparisons;
     use crate::topic::question::FakeUnicode;
     use crate::topic::question::NormalisedQuestion;
+    use crate::topic::question::QUESTION_COMPARISON_ROWS;
     use crate::topic::tree::Depth;
     use crate::topic::tree::Stage;
     use crate::topic::tree::Trim;
@@ -1393,6 +1395,39 @@ mod tests {
         assert!(plan.items[0].complete);
         assert!(plan.pairs.is_empty());
         assert!(plan.warnings.is_empty());
+    }
+
+    #[test]
+    fn a_finding_answers_an_item_exactly_when_the_comparison_table_says_their_questions_are_equal(
+    ) -> Result<(), String> {
+        let comparisons = question_comparisons()?;
+        assert_eq!(
+            comparisons.len(),
+            QUESTION_COMPARISON_ROWS,
+            "the table lost or gained rows"
+        );
+        for comparison in comparisons {
+            let mut inputs =
+                inputs(outline(&[&format!("- [ ] {}", comparison.first)]));
+            inputs.findings =
+                vec![retained("01-x.md", &comparison.second, "web")];
+
+            let plan = plan(&inputs);
+
+            assert_eq!(
+                plan.items[0].complete, comparison.equal,
+                "{:?} against {:?}",
+                comparison.first, comparison.second
+            );
+            assert_eq!(
+                plan.warnings.is_empty(),
+                comparison.equal,
+                "{:?} against {:?}",
+                comparison.first,
+                comparison.second
+            );
+        }
+        Ok(())
     }
 
     fn note_ref(stem: &str, at: &str) -> Option<NoteRef> {

@@ -202,6 +202,47 @@ impl UnicodeText for FakeUnicode {
 }
 
 #[cfg(test)]
+pub(crate) struct QuestionComparison {
+    pub first: String,
+    pub second: String,
+    pub equal: bool,
+}
+
+#[cfg(test)]
+pub(crate) const QUESTION_COMPARISON_ROWS: usize = 5;
+
+#[cfg(test)]
+const VISIBLE_SPACE: &str = "\u{2420}";
+
+#[cfg(test)]
+pub(crate) fn question_comparisons() -> Result<Vec<QuestionComparison>, String>
+{
+    let table = include_str!("../../tests/fixtures/question-comparisons.tsv");
+    let mut lines = table.lines().filter(|line| !line.starts_with('#'));
+    if lines.next() != Some("first\tsecond\tverdict") {
+        return Err("the table opens with its header".to_owned());
+    }
+    lines
+        .map(|line| {
+            let columns: Vec<&str> = line.split('\t').collect();
+            let [first, second, verdict] = columns[..] else {
+                return Err(format!("{line:?} has three columns"));
+            };
+            let equal = match verdict {
+                "equal" => true,
+                "unequal" => false,
+                other => return Err(format!("{other:?} is no verdict")),
+            };
+            Ok(QuestionComparison {
+                first: first.replace(VISIBLE_SPACE, " "),
+                second: second.replace(VISIBLE_SPACE, " "),
+                equal,
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
 mod tests {
     use super::plain_question_breach;
     use super::FakeUnicode;
