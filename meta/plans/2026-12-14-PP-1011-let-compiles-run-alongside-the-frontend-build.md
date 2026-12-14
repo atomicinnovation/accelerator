@@ -1455,7 +1455,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   never before it.
 - **Cost**: the swapped-out build stays on disk until the next run
   discards it.
-- **Enforced at**: `tasks/shared/frontend_dist.py` — `stamped_build(self.swap / STAMP_NAME, lambda: build_into(self.swap))`
+- **Enforced at**: `tasks/shared/frontend_dist.py` — `self.swap / STAMP_NAME, lambda: build_into(self.swap)`
 - **Pinned by**:
   - `tests/unit/tasks/shared/test_frontend_dist.py::TestPublishing::test_each_run_exchanges_the_staged_build_into_dist_with_one_call`
   - `tests/unit/tasks/shared/test_frontend_dist.py::TestPublishing::test_a_reader_sees_one_whole_build_or_the_other_throughout`
@@ -1529,3 +1529,30 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/shared/test_frontend_dist.py::TestTheExchangeLock::test_an_exchange_with_the_lock_free_says_nothing_of_waiting`
   - `tests/unit/tasks/shared/test_frontend_dist.py::TestTheExchangeLock::test_compiles_never_wait_for_the_build_itself`
   - `tests/unit/tasks/shared/test_frontend_dist.py::TestTheExchangeLock::test_it_is_held_from_making_dist_until_the_exchange_is_done`
+
+### D16: Serialise publishes in one checkout through a second lock that no compile takes
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - take the exchange lock exclusively for the whole publish, which
+    would make every compile wait for the build
+  - a staging directory per run, so concurrent publishes never share
+    one, at the cost of a frontend directory that gains a name per run
+  - leave concurrent publishes unguarded, so one run's discard can
+    delete another's staged build mid-way
+- **Why**: two `build:frontend` runs in one checkout would otherwise
+  share `dist.swap/`; holding the publish lock from discarding it until
+  the exchange and any cleanup are done makes the second run wait for
+  the first and then start from its result. It is always taken before
+  the exchange lock and never while holding it, and no compile takes
+  it, so no wait cycle can form and compiles never wait for it. Its
+  wait is announced like the exchange lock's.
+- **Cost**: a second run in the same checkout builds only once the first
+  has finished, even when its sources differ.
+- **Enforced at**: `tasks/shared/frontend_dist.py` — `self.publish_lock, on_wait=self._announce_publish_wait`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestThePublishLock::test_a_second_publish_waits_for_the_first_saying_so_once`
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestThePublishLock::test_a_second_publish_waits_until_the_firsts_exchange_is_over`
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestThePublishLock::test_compiles_go_ahead_while_it_is_held_for_the_build`
+  - `tests/unit/tasks/shared/test_frontend_dist.py::TestThePublishLock::test_it_is_released_after_a_failed_build_step`

@@ -74,16 +74,21 @@ class FrontendDist:
         take_exclusive_lock: TakeLock = held_exclusive_flock,
     ) -> None:
         exchange = exchange or DirectoryExchange.of_this_platform()
-        self._discard_staged_output()
-        try:
-            stamped_build(self.swap / STAMP_NAME, lambda: build_into(self.swap))
-            with take_exclusive_lock(
-                self.exchange_lock, on_wait=self._announce_exchange_wait
-            ):
-                self._exchange_into_live(exchange, create_live)
-        except BaseException:
+        with take_exclusive_lock(
+            self.publish_lock, on_wait=self._announce_publish_wait
+        ):
             self._discard_staged_output()
-            raise
+            try:
+                stamped_build(
+                    self.swap / STAMP_NAME, lambda: build_into(self.swap)
+                )
+                with take_exclusive_lock(
+                    self.exchange_lock, on_wait=self._announce_exchange_wait
+                ):
+                    self._exchange_into_live(exchange, create_live)
+            except BaseException:
+                self._discard_staged_output()
+                raise
 
     def _exchange_into_live(
         self, exchange: Exchange, create_live: Callable[[Path], None]
@@ -96,6 +101,14 @@ class FrontendDist:
             if created_live:
                 _remove_if_empty(self.live)
             raise
+
+    def _announce_publish_wait(self) -> None:
+        print(
+            f"build:frontend: another build:frontend in this checkout is "
+            f"publishing; waiting for it to release {self.publish_lock}",
+            file=sys.stderr,
+            flush=True,
+        )
 
     def _announce_exchange_wait(self) -> None:
         print(

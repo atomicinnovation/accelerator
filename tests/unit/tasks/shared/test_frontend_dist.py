@@ -646,10 +646,14 @@ class _SignallingWhenWaiting:
 
 
 class _SpyExchange:
-    def __init__(self, before: Callable[[], None] = lambda: None) -> None:
+    def __init__(
+        self,
+        before: Callable[[], None] = lambda: None,
+        real: Callable[[Path, Path], None] | None = None,
+    ) -> None:
         self.calls: list[tuple[Path, Path]] = []
         self.before = before
-        self._real = DirectoryExchange.of_this_platform()
+        self._real = real or DirectoryExchange.of_this_platform()
 
     def __call__(self, first: Path, second: Path) -> None:
         self.calls.append((first, second))
@@ -674,12 +678,12 @@ class TestTheExchangeLock:
         built = threading.Event()
 
         with held_shared_flock(frontend.dist.exchange_lock):
-            publishing = threading.Thread(
-                target=frontend.dist.publish,
-                args=(frontend.build(on_partial_write=lambda _: built.set()),),
-                kwargs={"exchange": exchange, "take_exclusive_lock": locks},
+            publishing = _Publishing(
+                frontend.dist,
+                frontend.build(on_partial_write=lambda _: built.set()),
+                exchange=exchange,
+                take_exclusive_lock=locks,
             )
-            publishing.start()
             assert built.wait(HANDSHAKE_TIMEOUT)
             assert locks.waiting_for(frontend.dist.exchange_lock).wait(
                 HANDSHAKE_TIMEOUT
@@ -688,8 +692,9 @@ class TestTheExchangeLock:
 
             assert exchange.calls == []
             assert Snapshot.of(frontend.dist.live) == before
-        _join(publishing)
+        publishing.finish()
 
+        assert publishing.error is None
         assert exchange.calls == [(frontend.dist.swap, frontend.dist.live)]
         assert _without_stamp(tree_of(frontend.dist.live)) == expected
         output = capsys.readouterr()
@@ -702,16 +707,14 @@ class TestTheExchangeLock:
             == 1
         )
 
-    def test_an_exchange_with_the_lock_free_says_nothing_of_waiting(
+    def test_a_publish_with_both_locks_free_says_nothing_of_waiting(
         self, frontend: FakeFrontend, capsys
     ):
         frontend.publish()
 
         output = capsys.readouterr()
-        assert (
-            _lines_naming(frontend.dist.exchange_lock, output.out + output.err)
-            == []
-        )
+        for lock in (frontend.dist.exchange_lock, frontend.dist.publish_lock):
+            assert _lines_naming(lock, output.out + output.err) == []
 
     def test_compiles_never_wait_for_the_build_itself(
         self, frontend: FakeFrontend
@@ -749,6 +752,206 @@ class TestTheExchangeLock:
 
         assert granted == [False, False]
         assert _try_flock(frontend.dist.exchange_lock, fcntl.LOCK_SH)
+
+
+class _Publishing:
+    def __init__(self, dist: FrontendDist, build_into, **seams) -> None:
+        self.error: BaseException | None = None
+        self._thread = threading.Thread(
+            target=self._publish, args=(dist, build_into), kwargs=seams
+        )
+        self._thread.start()
+
+    def _publish(self, dist: FrontendDist, build_into, **seams) -> None:
+        try:
+            dist.publish(build_into, **seams)
+        except Exception as error:  # noqa: BLE001
+            self.error = error
+
+    def finish(self) -> None:
+        _join(self._thread)
+
+
+class _PausedBuild:
+    def __init__(self, sources: Path) -> None:
+        self.paused = threading.Event()
+        self.resume = threading.Event()
+        self.build = FakeViteBuild(sources, on_partial_write=self._pause)
+
+    def _pause(self, _out: Path) -> None:
+        self.paused.set()
+        assert self.resume.wait(HANDSHAKE_TIMEOUT)
+
+
+class _BuildRecordingTheLiveDist:
+    def __init__(self, sources: Path, live: Path) -> None:
+        self.seen: list[Tree] = []
+        self._live = live
+        self._build = FakeViteBuild(sources)
+
+    def __call__(self, out: Path) -> None:
+        self.seen.append(_without_stamp(tree_of(self._live)))
+        self._build(out)
+
+
+@pytest.fixture
+def other_sources(tmp_path: Path) -> Path:
+    sources = tmp_path / "other-src"
+    sources.mkdir()
+    (sources / "main.tsx").write_text("render(<OtherApp />)")
+    return sources
+
+
+class TestThePublishLock:
+    def test_a_second_publish_waits_for_the_first_saying_so_once(
+        self, frontend: FakeFrontend, other_sources: Path, capsys
+    ):
+        locks = _SignallingWhenWaiting()
+        paused = _PausedBuild(frontend.sources)
+        second_build = _BuildRecordingTheLiveDist(
+            other_sources, frontend.dist.live
+        )
+        first = _Publishing(
+            frontend.dist, paused.build, take_exclusive_lock=locks
+        )
+        assert paused.paused.wait(HANDSHAKE_TIMEOUT)
+
+        second = _Publishing(
+            frontend.dist, second_build, take_exclusive_lock=locks
+        )
+        assert locks.waiting_for(frontend.dist.publish_lock).wait(
+            HANDSHAKE_TIMEOUT
+        )
+        threading.Event().wait(NOTHING_HAPPENS_WINDOW)
+
+        assert second_build.seen == []
+        assert tree_of(frontend.dist.swap) == {
+            "index.html": frontend.expected()["index.html"]
+        }
+        paused.resume.set()
+        first.finish()
+        second.finish()
+        assert first.error is None
+        assert second.error is None
+        assert second_build.seen == [frontend.expected()]
+        assert _without_stamp(tree_of(frontend.dist.live)) == (
+            expected_output(other_sources)
+        )
+        assert _without_stamp(tree_of(frontend.dist.swap)) == (
+            frontend.expected()
+        )
+        output = capsys.readouterr()
+        assert (
+            len(
+                _lines_naming(
+                    frontend.dist.publish_lock, output.out + output.err
+                )
+            )
+            == 1
+        )
+
+    @pytest.mark.parametrize(
+        "exchange_succeeds", [True, False], ids=["succeeds", "fails"]
+    )
+    def test_a_second_publish_waits_until_the_firsts_exchange_is_over(
+        self, frontend: FakeFrontend, other_sources: Path, exchange_succeeds
+    ):
+        frontend.publish()
+        before = _without_stamp(tree_of(frontend.dist.live))
+        frontend.change_sources("changed")
+        locks = _SignallingWhenWaiting()
+        exchanging = threading.Event()
+        resume = threading.Event()
+
+        def block_the_exchange() -> None:
+            exchanging.set()
+            assert resume.wait(HANDSHAKE_TIMEOUT)
+
+        exchange = _SpyExchange(
+            before=block_the_exchange,
+            real=None if exchange_succeeds else _FAILING_WITH_EACCES,
+        )
+        second_build = _BuildRecordingTheLiveDist(
+            other_sources, frontend.dist.live
+        )
+        first = _Publishing(
+            frontend.dist,
+            frontend.build(),
+            exchange=exchange,
+            take_exclusive_lock=locks,
+        )
+        assert exchanging.wait(HANDSHAKE_TIMEOUT)
+
+        second = _Publishing(
+            frontend.dist, second_build, take_exclusive_lock=locks
+        )
+        assert locks.waiting_for(frontend.dist.publish_lock).wait(
+            HANDSHAKE_TIMEOUT
+        )
+        threading.Event().wait(NOTHING_HAPPENS_WINDOW)
+
+        assert second_build.seen == []
+        resume.set()
+        first.finish()
+        second.finish()
+        assert second.error is None
+        if exchange_succeeds:
+            assert first.error is None
+            assert second_build.seen == [frontend.expected()]
+        else:
+            assert isinstance(first.error, DirectoryExchangeError)
+            assert second_build.seen == [before]
+
+    def test_compiles_go_ahead_while_it_is_held_for_the_build(
+        self, frontend: FakeFrontend
+    ):
+        granted = {}
+
+        def try_a_publish_and_a_compile(_out: Path) -> None:
+            granted["publish"] = _try_flock(
+                frontend.dist.publish_lock, fcntl.LOCK_EX
+            )
+            granted["compile"] = _try_flock(
+                frontend.dist.exchange_lock, fcntl.LOCK_SH
+            )
+
+        frontend.dist.publish(
+            frontend.build(on_partial_write=try_a_publish_and_a_compile)
+        )
+
+        assert granted == {"publish": False, "compile": True}
+
+    def test_it_is_released_after_a_failed_build_step(
+        self, frontend: FakeFrontend
+    ):
+        with pytest.raises(FakeBuildError):
+            frontend.dist.publish(
+                frontend.build(on_partial_write=_fail_the_build)
+            )
+
+        assert _try_flock(frontend.dist.publish_lock, fcntl.LOCK_EX)
+
+    def test_it_is_released_after_a_failed_exchange(
+        self, frontend: FakeFrontend
+    ):
+        with pytest.raises(DirectoryExchangeError):
+            frontend.publish(exchange=_FAILING_WITH_EACCES)
+
+        assert _try_flock(frontend.dist.publish_lock, fcntl.LOCK_EX)
+
+    def test_a_publish_lock_flock_cannot_take_fails_with_that_error(
+        self, frontend: FakeFrontend
+    ):
+        unsupported = UnsupportedFlockError(errno.ENOLCK, "no flock here")
+
+        with pytest.raises(UnsupportedFlockError) as raised:
+            frontend.publish(
+                take_exclusive_lock=_refusing_the_lock(
+                    frontend.dist.publish_lock, unsupported
+                )
+            )
+
+        assert raised.value is unsupported
 
 
 _PUBLISHING_CHILD = """
