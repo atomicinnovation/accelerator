@@ -22,6 +22,7 @@ use topic_project::node_query_set;
 use topic_project::note_path;
 use topic_project::started;
 use topic_project::stored_ledger;
+use topic_project::tree;
 use topic_project::Project;
 use topic_project::TestError;
 use topic_project::ACCELERATOR_CAP;
@@ -3647,4 +3648,198 @@ fn a_template_found_in_no_tier_still_starts_without_a_warning(
         a_plugin_with_templates(&project, &["topic-brief"])?;
 
     assert_starts_without_a_warning(&project, &plugin_without_conduct_templates)
+}
+
+const KINDLESS_OUTLINE: &str =
+    "---\ntype: \"topic-research\"\n---\n\n- [ ] A?\n";
+
+fn assert_stops_before_the_run_starts(
+    project: &Project,
+    stopped_with: &str,
+) -> Result<(), TestError> {
+    let before = tree(&project.set("s"))?;
+
+    let output = project.outstanding_with(&["--start"])?;
+
+    assert_exits_1(&output, stopped_with);
+    assert!(!project.ledger().exists());
+    assert_eq!(tree(&project.set("s"))?, before);
+    Ok(())
+}
+
+fn set_path(project: &Project, relative: &str) -> String {
+    project
+        .set("s")
+        .join(relative)
+        .to_string_lossy()
+        .into_owned()
+}
+
+#[test]
+fn an_outline_without_its_kind_stops_conduct_before_the_run_starts(
+) -> Result<(), TestError> {
+    let project = small_set("kindless-outline", "- [ ] A?")?;
+    project.write(&format!("{TOPICS}/s/outline.md"), KINDLESS_OUTLINE)?;
+
+    assert_stops_before_the_run_starts(
+        &project,
+        &format!(
+            "E_TOPIC_RESEARCH_OUTLINE_NOT_READ: {} was not read: it names no \
+             kind; add 'kind: outline' to its frontmatter, then re-run \
+             conduct",
+            set_path(&project, "outline.md")
+        ),
+    )
+}
+
+fn finding_answering(question: &str, profile: &str) -> String {
+    format!(
+        "---\ntype: \"topic-research\"\nkind: \"finding\"\n\
+         question: \"{question}\"\nsource_profile: \"{profile}\"\n---\n"
+    )
+}
+
+#[test]
+fn a_finding_with_an_upper_case_extension_stops_conduct_before_the_run_starts(
+) -> Result<(), TestError> {
+    let project =
+        small_set("misnamed-finding", "- [ ] A? — profiles: web, openalex")?;
+    project.write(
+        &format!("{TOPICS}/s/findings/07-a-web.MD"),
+        &finding_answering("A?", "web"),
+    )?;
+    project.write(
+        &format!("{TOPICS}/s/findings/07-a-openalex.md"),
+        &finding_answering("A?", "openalex"),
+    )?;
+
+    assert_stops_before_the_run_starts(
+        &project,
+        &format!(
+            "E_TOPIC_RESEARCH_MISNAMED_EXTENSION: {} has an extension that is \
+             not lower-case .md and was not read; rename it to 07-a-web.md, \
+             then re-run conduct",
+            set_path(&project, "findings/07-a-web.MD")
+        ),
+    )
+}
+
+#[test]
+fn two_misnamed_extensions_are_named_in_one_line_in_path_order(
+) -> Result<(), TestError> {
+    let project = small_set("misnamed-two", "- [ ] A?")?;
+    project.write(&format!("{TOPICS}/s/reports/cost.MD"), "")?;
+    project.write(
+        &format!("{TOPICS}/s/findings/07-a-web.MD"),
+        &finding_answering("A?", "web"),
+    )?;
+
+    assert_stops_before_the_run_starts(
+        &project,
+        &format!(
+            "E_TOPIC_RESEARCH_MISNAMED_EXTENSION: entries whose extension is \
+             not lower-case .md were not read: {}, rename it to 07-a-web.md; \
+             {}, rename it to cost.md; then re-run conduct",
+            set_path(&project, "findings/07-a-web.MD"),
+            set_path(&project, "reports/cost.MD")
+        ),
+    )
+}
+
+#[test]
+fn an_outline_whose_stem_differs_in_case_stops_conduct_naming_the_rename(
+) -> Result<(), TestError> {
+    let project = small_set("case-variant-outline", "- [ ] A?")?;
+    fs::remove_file(project.set("s").join("outline.md"))?;
+    project.write(&format!("{TOPICS}/s/Outline.md"), &outline("- [ ] A?"))?;
+
+    assert_stops_before_the_run_starts(
+        &project,
+        &format!(
+            "E_TOPIC_RESEARCH_OUTLINE_NOT_READ: {} was not read: it is not \
+             named exactly outline.md; rename it to outline.md, then re-run \
+             conduct",
+            set_path(&project, "Outline.md")
+        ),
+    )
+}
+
+fn researched_profiles(plan: &Value) -> Vec<&str> {
+    plan["pairs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|pair| pair["profile"].as_str())
+        .collect()
+}
+
+#[test]
+fn a_brief_whose_stem_differs_in_case_is_warned_in_the_plan(
+) -> Result<(), TestError> {
+    let project =
+        small_set("case-variant-brief", "- [ ] A? — profiles: web, openalex")?;
+    fs::remove_file(project.set("s").join("brief.md"))?;
+    project.write(&format!("{TOPICS}/s/Brief.md"), BRIEF)?;
+
+    let (plan, stderr) = project.plan_with(&[])?;
+
+    assert_warned(
+        &plan,
+        &stderr,
+        &[
+            "Brief.md was not read: it is not named exactly brief.md, so only \
+         web is researched, and ask and report will refuse until it is \
+         fixed; rename it to brief.md"
+                .to_owned(),
+        ],
+    );
+    assert_eq!(researched_profiles(&plan), ["web"]);
+    Ok(())
+}
+
+#[test]
+fn a_brief_without_its_kind_is_warned_in_the_plan() -> Result<(), TestError> {
+    let project =
+        small_set("kindless-brief", "- [ ] A? — profiles: web, openalex")?;
+    project.write(
+        &format!("{TOPICS}/s/brief.md"),
+        "---\ntype: \"topic-research\"\n\
+         source_profiles: [\"web\", \"openalex\"]\n---\n",
+    )?;
+
+    let (plan, stderr) = project.plan_with(&[])?;
+
+    assert_warned(
+        &plan,
+        &stderr,
+        &["brief.md was not read: it names no kind, so only web is researched, \
+         and ask and report will refuse until it is fixed; add 'kind: brief' \
+         to its frontmatter"
+            .to_owned()],
+    );
+    assert_eq!(researched_profiles(&plan), ["web"]);
+    Ok(())
+}
+
+#[test]
+fn a_continued_run_stops_when_its_outline_loses_its_kind(
+) -> Result<(), TestError> {
+    let project = small_set("continued-kindless", "- [ ] A?")?;
+    let (_, run) = started(&project, &[])?;
+    let ledger = fs::read(project.ledger())?;
+    project.write(&format!("{TOPICS}/s/outline.md"), KINDLESS_OUTLINE)?;
+
+    let output = project.outstanding_with(&["--run", &run])?;
+
+    assert_exits_1(
+        &output,
+        &format!(
+            "E_TOPIC_RESEARCH_OUTLINE_NOT_READ: {} was not read: it names no \
+             kind; add 'kind: outline' to its frontmatter, then re-run \
+             conduct",
+            set_path(&project, "outline.md")
+        ),
+    );
+    assert_eq!(fs::read(project.ledger())?, ledger);
+    Ok(())
 }
