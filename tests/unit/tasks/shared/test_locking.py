@@ -260,6 +260,22 @@ class TestAFilesystemWithoutFlock:
         assert "flock on a local filesystem" in str(raised.value)
 
     @pytest.mark.parametrize("hold", [held_shared_flock, held_exclusive_flock])
+    def test_a_python_without_fcntl_says_flock_is_unsupported(
+        self, tmp_path: Path, hold, monkeypatch
+    ):
+        from tasks.shared import locking
+
+        monkeypatch.setattr(locking, "_try_import_fcntl", lambda: None)
+        lock = tmp_path / "exchange.lock"
+
+        with pytest.raises(UnsupportedFlockError) as raised, hold(lock):
+            pass
+
+        assert str(lock) in str(raised.value)
+        assert "no fcntl module" in str(raised.value)
+        assert "flock on a local filesystem" in str(raised.value)
+
+    @pytest.mark.parametrize("hold", [held_shared_flock, held_exclusive_flock])
     def test_any_other_flock_failure_propagates_as_it_is(
         self, tmp_path: Path, hold
     ):
