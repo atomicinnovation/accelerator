@@ -85,7 +85,19 @@ class TestAssertStaticElf:
 # ── frontend() ───────────────────────────────────────────────────────
 
 
+def _staging_a_build_into(out: Path) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "index.html").write_text("<!doctype html>")
+
+
 class TestFrontendBuild:
+    @pytest.fixture
+    def ctx(self, ctx, frontend_dist_in_tmp: FrontendDist):
+        ctx.run.side_effect = lambda *_args, **_kwargs: _staging_a_build_into(
+            frontend_dist_in_tmp.swap
+        )
+        return ctx
+
     @pytest.fixture
     def stamp(self, frontend_dist_in_tmp: FrontendDist) -> Path:
         return frontend_dist_in_tmp.live / ".build-complete"
@@ -118,13 +130,14 @@ class TestFrontendBuild:
         assert stamp.stat().st_mtime_ns == earlier
 
     def test_a_source_saved_during_the_build_is_newer_than_the_stamp(
-        self, ctx, stamp, tmp_path
+        self, ctx, stamp, tmp_path, frontend_dist_in_tmp: FrontendDist
     ):
         source = tmp_path / "App.tsx"
 
         def build_while_a_source_is_saved(*_args, **_kwargs):
             time.sleep(0.01)
             source.write_text("edited mid-build")
+            _staging_a_build_into(frontend_dist_in_tmp.swap)
 
         ctx.run.side_effect = build_while_a_source_is_saved
 

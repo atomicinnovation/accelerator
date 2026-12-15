@@ -23,6 +23,10 @@ STAMP_NAME = paths.FRONTEND_BUILD_STAMP.name
 _INDEX = "index.html"
 
 
+class IncompleteStagedBuildError(Exception):
+    pass
+
+
 @dataclass(frozen=True)
 class FrontendDist:
     live: Path
@@ -82,6 +86,7 @@ class FrontendDist:
                 stamped_build(
                     self.swap / STAMP_NAME, lambda: build_into(self.swap)
                 )
+                self._ensure_a_build_was_staged()
                 with take_exclusive_lock(
                     self.exchange_lock, on_wait=self._announce_exchange_wait
                 ):
@@ -100,6 +105,14 @@ class FrontendDist:
             if created_live:
                 _remove_if_empty(self.live)
             raise
+
+    def _ensure_a_build_was_staged(self) -> None:
+        staged_index = self.swap / _INDEX
+        if not staged_index.is_file() or staged_index.stat().st_size == 0:
+            raise IncompleteStagedBuildError(
+                f"build:frontend: the build left no non-empty {staged_index}; "
+                f"refusing to publish it into {self.live}"
+            )
 
     def _announce_publish_wait(self) -> None:
         print(

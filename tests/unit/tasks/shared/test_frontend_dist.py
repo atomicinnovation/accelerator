@@ -20,7 +20,11 @@ from tasks.shared.directory_exchange import (
     UnsupportedDirectoryExchangeError,
 )
 from tasks.shared.files import atomic_write_at
-from tasks.shared.frontend_dist import PLACEHOLDER, FrontendDist
+from tasks.shared.frontend_dist import (
+    PLACEHOLDER,
+    FrontendDist,
+    IncompleteStagedBuildError,
+)
 from tasks.shared.locking import (
     UnsupportedFlockError,
     held_exclusive_flock,
@@ -597,6 +601,35 @@ class TestAFailedPublish:
 
         assert not frontend.dist.live.exists()
         assert not frontend.dist.swap.exists()
+
+    @pytest.mark.parametrize(
+        "stage_index",
+        [
+            pytest.param(lambda _out: None, id="no-index"),
+            pytest.param(
+                lambda out: (out / "index.html").write_text(""),
+                id="empty-index",
+            ),
+        ],
+    )
+    def test_a_build_that_staged_no_index_leaves_dist_as_it_was(
+        self, frontend: FakeFrontend, stage_index
+    ):
+        frontend.publish()
+        before = Snapshot.of(frontend.dist.live)
+        exchange = _SpyExchange()
+
+        def build_staging_no_index(out: Path) -> None:
+            out.mkdir(parents=True, exist_ok=True)
+            stage_index(out)
+
+        with pytest.raises(IncompleteStagedBuildError) as raised:
+            frontend.dist.publish(build_staging_no_index, exchange=exchange)
+
+        assert str(frontend.dist.swap / "index.html") in str(raised.value)
+        assert exchange.calls == []
+        assert not frontend.dist.swap.exists()
+        assert Snapshot.of(frontend.dist.live) == before
 
     def test_a_killed_build_leaves_dist_as_it_was_for_the_next_run(
         self, frontend: FakeFrontend
