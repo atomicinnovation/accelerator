@@ -81,15 +81,44 @@ impl LevelNoteEntry {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ExtensionRemedy {
+pub enum NameRemedy {
     RenameTo(String),
     RemoveOrMergeInto(String),
+}
+
+impl NameRemedy {
+    #[must_use]
+    pub const fn of(target: String, taken: bool) -> Self {
+        if taken {
+            Self::RemoveOrMergeInto(target)
+        } else {
+            Self::RenameTo(target)
+        }
+    }
+
+    #[must_use]
+    pub const fn name(&self) -> &'static str {
+        match self {
+            Self::RenameTo(_) => "rename-to",
+            Self::RemoveOrMergeInto(_) => "remove-or-merge-into",
+        }
+    }
+
+    #[must_use]
+    pub fn fix(&self) -> String {
+        match self {
+            Self::RenameTo(name) => format!("rename it to {name}"),
+            Self::RemoveOrMergeInto(name) => {
+                format!("remove it or merge it into {name}")
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MisnamedExtension {
     path: String,
-    remedy: ExtensionRemedy,
+    remedy: NameRemedy,
 }
 
 impl MisnamedExtension {
@@ -110,14 +139,9 @@ impl MisnamedExtension {
             return None;
         }
         let taken = siblings.contains(&target);
-        let remedy = if taken {
-            ExtensionRemedy::RemoveOrMergeInto(target)
-        } else {
-            ExtensionRemedy::RenameTo(target)
-        };
         Some(Self {
             path: format!("{directory}/{name}"),
-            remedy,
+            remedy: NameRemedy::of(target, taken),
         })
     }
 
@@ -127,7 +151,7 @@ impl MisnamedExtension {
     }
 
     #[must_use]
-    pub const fn remedy(&self) -> &ExtensionRemedy {
+    pub const fn remedy(&self) -> &NameRemedy {
         &self.remedy
     }
 }
@@ -155,9 +179,9 @@ mod tests {
     use super::is_finding_entry;
     use super::is_markdown_name;
     use super::is_report_entry;
-    use super::ExtensionRemedy;
     use super::LevelNoteEntry;
     use super::MisnamedExtension;
+    use super::NameRemedy;
     use crate::topic::layout::lineage::Lineage;
     use crate::topic::layout::stem::Stem;
 
@@ -219,6 +243,26 @@ mod tests {
         for name in ["a.MD", "a.Md", "a.txt", "a", "a.md.bak"] {
             assert!(!is_markdown_name(name), "{name:?}");
         }
+    }
+
+    #[test]
+    fn a_name_remedy_renames_unless_the_name_is_taken() {
+        let renamed = NameRemedy::of("cost.md".to_owned(), false);
+        let merged = NameRemedy::of("cost.md".to_owned(), true);
+
+        assert_eq!(
+            [
+                (renamed.name(), renamed.fix()),
+                (merged.name(), merged.fix())
+            ],
+            [
+                ("rename-to", "rename it to cost.md".to_owned()),
+                (
+                    "remove-or-merge-into",
+                    "remove it or merge it into cost.md".to_owned()
+                ),
+            ]
+        );
     }
 
     #[test]
@@ -296,14 +340,14 @@ mod tests {
         directory: &str,
         name: &str,
         siblings: &[&str],
-    ) -> Option<(String, ExtensionRemedy)> {
+    ) -> Option<(String, NameRemedy)> {
         MisnamedExtension::of(directory, name, &listing(siblings)).map(
             |misnamed| (misnamed.path().to_owned(), misnamed.remedy().clone()),
         )
     }
 
-    fn renamed(path: &str, to: &str) -> (String, ExtensionRemedy) {
-        (path.to_owned(), ExtensionRemedy::RenameTo(to.to_owned()))
+    fn renamed(path: &str, to: &str) -> (String, NameRemedy) {
+        (path.to_owned(), NameRemedy::RenameTo(to.to_owned()))
     }
 
     #[test]
@@ -362,7 +406,7 @@ mod tests {
         let merged = |path: &str, into: &str| {
             Some((
                 path.to_owned(),
-                ExtensionRemedy::RemoveOrMergeInto(into.to_owned()),
+                NameRemedy::RemoveOrMergeInto(into.to_owned()),
             ))
         };
         assert_eq!(
@@ -401,9 +445,7 @@ mod tests {
             ),
             Some((
                 "findings/07-Hand Named.MD".to_owned(),
-                ExtensionRemedy::RemoveOrMergeInto(
-                    "07-Hand Named.md".to_owned()
-                ),
+                NameRemedy::RemoveOrMergeInto("07-Hand Named.md".to_owned()),
             ))
         );
     }

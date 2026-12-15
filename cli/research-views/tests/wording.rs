@@ -6,6 +6,7 @@ use std::path::Path;
 use corpus::set::page::Span;
 use corpus::set::page::Text;
 use research::topic::coverage::Coverage;
+use research::topic::layout::entry::NameRemedy;
 use research::topic::layout::kind::RoundDocument;
 use research::topic::layout::kind::TopicMemberKind;
 use research::topic::lifecycle::ManifestFault;
@@ -239,9 +240,11 @@ impl Row {
             "fix-frontmatter" => DocumentRemedy::FixFrontmatter,
             "add-kind" => DocumentRemedy::AddKind,
             "set-kind" => DocumentRemedy::SetKind,
-            "rename-to" => DocumentRemedy::RenameTo(exact_name),
+            "rename-to" => {
+                DocumentRemedy::Name(NameRemedy::RenameTo(exact_name))
+            }
             "remove-or-merge-into" => {
-                DocumentRemedy::RemoveOrMergeInto(exact_name)
+                DocumentRemedy::Name(NameRemedy::RemoveOrMergeInto(exact_name))
             }
             other => return Err(format!("no remedy is named {other}").into()),
         })

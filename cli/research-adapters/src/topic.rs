@@ -693,7 +693,7 @@ mod tests {
     use research::topic::evidence::LevelNote;
     use research::topic::evidence::LevelsDirectory;
     use research::topic::evidence::NoteRejection;
-    use research::topic::layout::entry::ExtensionRemedy;
+    use research::topic::layout::entry::NameRemedy;
     use research::topic::layout::kind::RoundDocument;
     use research::topic::layout::kind::TopicMemberKind;
     use research::topic::layout::lineage::Lineage;
@@ -1517,7 +1517,7 @@ mod tests {
             .collect()
     }
 
-    fn misnamed(inputs: &RoundInputs) -> Vec<(&str, &ExtensionRemedy)> {
+    fn misnamed(inputs: &RoundInputs) -> Vec<(&str, &NameRemedy)> {
         inputs
             .misnamed_extensions
             .iter()
@@ -1647,7 +1647,9 @@ mod tests {
             inputs.unread,
             [misnamed_outline(
                 "outline.MD",
-                DocumentRemedy::RenameTo("outline.md".to_owned())
+                DocumentRemedy::Name(NameRemedy::RenameTo(
+                    "outline.md".to_owned()
+                ))
             )]
         );
         Ok(())
@@ -1667,7 +1669,9 @@ mod tests {
             inputs.unread,
             [misnamed_outline(
                 "Outline.md",
-                DocumentRemedy::RenameTo("outline.md".to_owned())
+                DocumentRemedy::Name(NameRemedy::RenameTo(
+                    "outline.md".to_owned()
+                ))
             )]
         );
         Ok(())
@@ -1687,7 +1691,9 @@ mod tests {
             inputs.unread,
             [misnamed_outline(
                 "Outline.md",
-                DocumentRemedy::RemoveOrMergeInto("outline.md".to_owned())
+                DocumentRemedy::Name(NameRemedy::RemoveOrMergeInto(
+                    "outline.md".to_owned()
+                ))
             )]
         );
         Ok(())
@@ -1741,7 +1747,7 @@ mod tests {
             misnamed(&inputs),
             [(
                 "findings/07-a-web.MD",
-                &ExtensionRemedy::RenameTo("07-a-web.md".to_owned())
+                &NameRemedy::RenameTo("07-a-web.md".to_owned())
             )]
         );
         assert_eq!(inputs.unread, Vec::new());
@@ -1762,11 +1768,11 @@ mod tests {
             [
                 (
                     "findings/01-a-web.levels/1.MD",
-                    &ExtensionRemedy::RenameTo("1.md".to_owned())
+                    &NameRemedy::RenameTo("1.md".to_owned())
                 ),
                 (
                     "reports/cost.MD",
-                    &ExtensionRemedy::RenameTo("cost.md".to_owned())
+                    &NameRemedy::RenameTo("cost.md".to_owned())
                 ),
             ]
         );
@@ -1786,7 +1792,7 @@ mod tests {
             misnamed(&inputs),
             [(
                 "findings/07-a-web.MD",
-                &ExtensionRemedy::RemoveOrMergeInto("07-a-web.md".to_owned())
+                &NameRemedy::RemoveOrMergeInto("07-a-web.md".to_owned())
             )]
         );
         Ok(())
@@ -1805,7 +1811,7 @@ mod tests {
             misnamed(&inputs),
             [(
                 "reports/cost.MD",
-                &ExtensionRemedy::RemoveOrMergeInto("cost.md".to_owned())
+                &NameRemedy::RemoveOrMergeInto("cost.md".to_owned())
             )]
         );
         Ok(())

@@ -2778,17 +2778,21 @@ pub use research::topic::layout::OUTLINE
 pub use research::topic::layout::REPORTS
 pub use research::topic::layout::SYNTHESIS
 pub mod research::topic::layout::entry
-pub enum research::topic::layout::entry::ExtensionRemedy
-pub research::topic::layout::entry::ExtensionRemedy::RemoveOrMergeInto(alloc::string::String)
-pub research::topic::layout::entry::ExtensionRemedy::RenameTo(alloc::string::String)
-impl core::clone::Clone for research::topic::layout::entry::ExtensionRemedy
-pub fn research::topic::layout::entry::ExtensionRemedy::clone(&self) -> research::topic::layout::entry::ExtensionRemedy
-impl core::cmp::Eq for research::topic::layout::entry::ExtensionRemedy
-impl core::cmp::PartialEq for research::topic::layout::entry::ExtensionRemedy
-pub fn research::topic::layout::entry::ExtensionRemedy::eq(&self, other: &research::topic::layout::entry::ExtensionRemedy) -> bool
-impl core::fmt::Debug for research::topic::layout::entry::ExtensionRemedy
-pub fn research::topic::layout::entry::ExtensionRemedy::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for research::topic::layout::entry::ExtensionRemedy
+pub enum research::topic::layout::entry::NameRemedy
+pub research::topic::layout::entry::NameRemedy::RemoveOrMergeInto(alloc::string::String)
+pub research::topic::layout::entry::NameRemedy::RenameTo(alloc::string::String)
+impl research::topic::layout::entry::NameRemedy
+pub fn research::topic::layout::entry::NameRemedy::fix(&self) -> alloc::string::String
+pub const fn research::topic::layout::entry::NameRemedy::name(&self) -> &'static str
+pub const fn research::topic::layout::entry::NameRemedy::of(target: alloc::string::String, taken: bool) -> Self
+impl core::clone::Clone for research::topic::layout::entry::NameRemedy
+pub fn research::topic::layout::entry::NameRemedy::clone(&self) -> research::topic::layout::entry::NameRemedy
+impl core::cmp::Eq for research::topic::layout::entry::NameRemedy
+impl core::cmp::PartialEq for research::topic::layout::entry::NameRemedy
+pub fn research::topic::layout::entry::NameRemedy::eq(&self, other: &research::topic::layout::entry::NameRemedy) -> bool
+impl core::fmt::Debug for research::topic::layout::entry::NameRemedy
+pub fn research::topic::layout::entry::NameRemedy::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::layout::entry::NameRemedy
 pub struct research::topic::layout::entry::LevelNoteEntry
 pub research::topic::layout::entry::LevelNoteEntry::finding_basename: alloc::string::String
 pub research::topic::layout::entry::LevelNoteEntry::lineage: research::topic::layout::lineage::Lineage
@@ -2808,7 +2812,7 @@ pub struct research::topic::layout::entry::MisnamedExtension
 impl research::topic::layout::entry::MisnamedExtension
 pub fn research::topic::layout::entry::MisnamedExtension::of(directory: &str, name: &str, siblings: &[alloc::string::String]) -> core::option::Option<Self>
 pub fn research::topic::layout::entry::MisnamedExtension::path(&self) -> &str
-pub const fn research::topic::layout::entry::MisnamedExtension::remedy(&self) -> &research::topic::layout::entry::ExtensionRemedy
+pub const fn research::topic::layout::entry::MisnamedExtension::remedy(&self) -> &research::topic::layout::entry::NameRemedy
 impl core::clone::Clone for research::topic::layout::entry::MisnamedExtension
 pub fn research::topic::layout::entry::MisnamedExtension::clone(&self) -> research::topic::layout::entry::MisnamedExtension
 impl core::cmp::Eq for research::topic::layout::entry::MisnamedExtension
@@ -3717,8 +3721,7 @@ impl core::marker::StructuralPartialEq for research::topic::round_documents::Bri
 pub enum research::topic::round_documents::DocumentRemedy
 pub research::topic::round_documents::DocumentRemedy::AddKind
 pub research::topic::round_documents::DocumentRemedy::FixFrontmatter
-pub research::topic::round_documents::DocumentRemedy::RemoveOrMergeInto(alloc::string::String)
-pub research::topic::round_documents::DocumentRemedy::RenameTo(alloc::string::String)
+pub research::topic::round_documents::DocumentRemedy::Name(research::topic::layout::entry::NameRemedy)
 pub research::topic::round_documents::DocumentRemedy::SetKind
 impl research::topic::round_documents::DocumentRemedy
 pub const fn research::topic::round_documents::DocumentRemedy::name(&self) -> &'static str
