@@ -9,27 +9,36 @@ modules (state, circus, endpoints, health) with the reusable shared helpers
 import contextlib
 import dataclasses
 import datetime
+import enum
 import json
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any, Literal, NamedTuple, NoReturn, assert_never
 
 from tasks.shared.clock import Clock
 from tasks.shared.dev.circus import (
     ArbiterSpec,
     LaunchHandle,
+    StackMarker,
     Supervisor,
     SupervisorUnreachableError,
+    dev_stack_marker,
     render_circus_ini,
 )
 from tasks.shared.dev.endpoints import ipc_socket_paths
 from tasks.shared.dev.health import Health, evaluate_health, status_exit_code
+from tasks.shared.dev.ownership import OrphanedGroup, survey_orphaned_group
 from tasks.shared.dev.state import DevState, read_dev_state, write_dev_state
 from tasks.shared.locking import workspace_lock
 from tasks.shared.polling import wait_for_file
 from tasks.shared.ports import free_port
-from tasks.shared.processes import ProcessOps
+from tasks.shared.processes import (
+    ProcessInspectionOps,
+    is_safe_group_target,
+    reap_orphaned_group,
+    reap_session,
+)
 
 
 def _maybe_close(sup: Supervisor) -> None:
@@ -55,7 +64,7 @@ class DevDeps:
 
     client_factory: Callable[..., Supervisor]
     launcher: Callable[..., LaunchHandle]
-    killer: ProcessOps
+    killer: ProcessInspectionOps
     clock: Clock
     project_root: Path
     workspace_root: Path
@@ -86,6 +95,21 @@ class DevDeps:
     grace_kill: float = 2.0  # our SIGTERM grace before SIGKILL
 
 
+WatcherName = Literal["server", "frontend"]
+WATCHERS: tuple[WatcherName, ...] = ("server", "frontend")
+
+
+class WatcherIdentity(NamedTuple):
+    pid: int
+    start_time: float
+
+
+class UnidentifiedWatcher(enum.Enum):
+    ARBITER_UNREACHABLE = "the arbiter could not be reached"
+    NONE_LISTED = "the arbiter listed no process for it"
+    EXITED = "it exited before it could be identified"
+
+
 @dataclasses.dataclass
 class UpResult:
     kind: str  # "started" | "reused" | "failed"
@@ -95,6 +119,12 @@ class UpResult:
     dev_dir: str | None = None
     message: str | None = None
     artifact: str | None = None
+    left_running: tuple[OrphanedGroup, ...] = ()
+
+    def preceded_by(self, stop: StopResult) -> UpResult:
+        return dataclasses.replace(
+            self, left_running=(*stop.left_running, *self.left_running)
+        )
 
 
 @dataclasses.dataclass
@@ -102,6 +132,7 @@ class StopResult:
     kind: str  # "clean" | "refused" | "survivor"
     pid: int | None = None
     message: str | None = None
+    left_running: tuple[OrphanedGroup, ...] = ()
 
 
 @dataclasses.dataclass
@@ -161,6 +192,12 @@ def _truncate_diagnostic_log(deps: DevDeps) -> None:
         Path(deps.diagnostic_log).write_text("")
 
 
+def _truncate_diagnostic_log_unless_a_launch_is_writing(deps: DevDeps) -> None:
+    with workspace_lock(deps.lock_path) as no_launch_running:
+        if no_launch_running:
+            _truncate_diagnostic_log(deps)
+
+
 def _read_server_info(path: Path | str) -> dict[str, Any] | None:
     try:
         data = json.loads(Path(path).read_text())
@@ -215,13 +252,13 @@ def reuse_or_teardown(state: DevState | None, deps: DevDeps) -> ReuseOutcome:
     result = teardown(state, deps, lock_held=True)
     if result.kind in ("survivor", "refused"):
         return ReuseOutcome("abort", stop_result=result)
-    return ReuseOutcome("proceed")
+    return ReuseOutcome("proceed", stop_result=result)
 
 
 # ─── bring up ────────────────────────────────────────────────
 
 
-def bring_up(deps: DevDeps) -> UpResult:
+def bring_up(deps: DevDeps, *, fresh_log: bool = True) -> UpResult:
     """Start (or reuse) the supervised dev stack.
 
     The orchestrator entry point.
@@ -250,15 +287,24 @@ def bring_up(deps: DevDeps) -> UpResult:
                     "`mise run dev:stop` if this persists"
                 ),
             )
-        return _bring_up_locked(deps)
+        return _bring_up_locked(deps, fresh_log=fresh_log)
 
 
-def _bring_up_locked(deps: DevDeps) -> UpResult:
-    _truncate_diagnostic_log(deps)
+def _bring_up_locked(deps: DevDeps, *, fresh_log: bool) -> UpResult:
+    if fresh_log:
+        _truncate_diagnostic_log(deps)
     state = read_dev_state(deps.state_path)
     outcome = reuse_or_teardown(state, deps)
     if outcome.action == "reuse" and outcome.state is not None:
         return _reused_result(outcome.state, deps)
+    result = _launch_after_teardown(outcome, deps)
+    stale_teardown = outcome.stop_result
+    if stale_teardown is None:
+        return result
+    return result.preceded_by(stale_teardown)
+
+
+def _launch_after_teardown(outcome: ReuseOutcome, deps: DevDeps) -> UpResult:
     if outcome.action == "abort" and outcome.stop_result is not None:
         sr = outcome.stop_result
         return UpResult(
@@ -402,19 +448,17 @@ def _readiness_gate(launched: LaunchedArbiter, deps: DevDeps) -> None:
         sleep=deps.clock.sleep,
         now=deps.clock.now,
     ):
-        teardown(launched.state, deps, lock_held=True)
-        log_diagnostic(
-            deps, "server-info.json did not appear before the readiness timeout"
-        )
-        raise _UpAbortError(
-            UpResult(
-                "failed",
-                message=(
-                    f"server did not write {deps.server_info_path} in time; "
-                    f"see {deps.dev_dir}/server.log"
-                ),
-                artifact=f"{deps.dev_dir}/server.log",
-            )
+        _abort_failed_launch(
+            launched,
+            deps,
+            diagnostic=(
+                "server-info.json did not appear before the readiness timeout"
+            ),
+            message=(
+                f"server did not write {deps.server_info_path} in time; "
+                f"see {deps.dev_dir}/server.log"
+            ),
+            artifact=f"{deps.dev_dir}/server.log",
         )
     _record_watcher_pid(launched, deps, "server")
 
@@ -425,17 +469,15 @@ def start_frontend(launched: LaunchedArbiter, deps: DevDeps) -> None:
         try:
             _request_frontend_start(sup, deps)
         except SupervisorUnreachableError as exc:
-            teardown(launched.state, deps, lock_held=True)
-            raise _UpAbortError(
-                UpResult(
-                    "failed",
-                    message=(
-                        f"could not start the frontend watcher: {exc}; see "
-                        f"{deps.dev_dir}/frontend.log"
-                    ),
-                    artifact=f"{deps.dev_dir}/frontend.log",
-                )
-            ) from exc
+            _abort_failed_launch(
+                launched,
+                deps,
+                message=(
+                    f"could not start the frontend watcher: {exc}; see "
+                    f"{deps.dev_dir}/frontend.log"
+                ),
+                artifact=f"{deps.dev_dir}/frontend.log",
+            )
         # send "start" only confirms acceptance; with respawn=false a frontend
         # that starts then dies goes active->stopped silently. So wait for the
         # watcher to report active, then confirm it is *still* active after a
@@ -451,6 +493,7 @@ def start_frontend(launched: LaunchedArbiter, deps: DevDeps) -> None:
         deadline = deps.clock.now() + deps.frontend_active_timeout
         if not _await_frontend_active(sup, deps, deadline):
             _abort_frontend(launched, deps, "did not become active", sup=sup)
+        _record_watcher_pid(launched, deps, "frontend")
         # The settle window sits outside the activation deadline on purpose:
         # clamping it would silently skip the check for a watcher that became
         # active just before the deadline — exactly the slow case it is for.
@@ -461,7 +504,6 @@ def start_frontend(launched: LaunchedArbiter, deps: DevDeps) -> None:
             )
     finally:
         _maybe_close(sup)
-    _record_watcher_pid(launched, deps, "frontend")
 
 
 def _request_frontend_start(sup: Supervisor, deps: DevDeps) -> None:
@@ -562,22 +604,50 @@ def _abort_frontend(
     # status it would report afterwards is "stopped" regardless of why we got
     # here, which is exactly the distinction the message needs to preserve.
     evidence = _frontend_evidence(deps, sup)
-    teardown(launched.state, deps, lock_held=True)
-    log_diagnostic(deps, f"frontend watcher {reason} ({evidence})")
+    _abort_failed_launch(
+        launched,
+        deps,
+        diagnostic=f"frontend watcher {reason} ({evidence})",
+        message=(
+            f"the frontend watcher {reason} ({evidence}); see "
+            f"{deps.dev_dir}/frontend.log"
+        ),
+        artifact=f"{deps.dev_dir}/frontend.log",
+    )
+
+
+def _abort_failed_launch(
+    launched: LaunchedArbiter,
+    deps: DevDeps,
+    *,
+    message: str,
+    artifact: str,
+    diagnostic: str | None = None,
+) -> NoReturn:
+    _record_watchers_not_yet_recorded(launched, deps)
+    stop = teardown(launched.state, deps, lock_held=True)
+    if diagnostic is not None:
+        log_diagnostic(deps, diagnostic)
     raise _UpAbortError(
         UpResult(
             "failed",
-            message=(
-                f"the frontend watcher {reason} ({evidence}); see "
-                f"{deps.dev_dir}/frontend.log"
-            ),
-            artifact=f"{deps.dev_dir}/frontend.log",
+            message=message,
+            artifact=artifact,
+            left_running=stop.left_running,
         )
     )
 
 
+def _record_watchers_not_yet_recorded(
+    launched: LaunchedArbiter, deps: DevDeps
+) -> None:
+    for name in WATCHERS:
+        if _recorded_watcher(launched.state, name) is None:
+            _record_watcher_pid(launched, deps, name)
+
+
 def _record_watcher_pid(
-    launched: LaunchedArbiter, deps: DevDeps, name: str
+    launched: LaunchedArbiter, deps: DevDeps, name: WatcherName
 ) -> None:
     """Record a watcher PID + start-time into dev-state once it is active.
 
@@ -585,26 +655,56 @@ def _record_watcher_pid(
     is live but unrecorded — teardown can then reach reparented orphans by
     identity even if the arbiter dies.
     """
-    sup = deps.client_factory(launched.endpoint, timeout=deps.probe_timeout)
+    identity = _identify_running_watcher(launched.endpoint, deps, name)
+    if isinstance(identity, UnidentifiedWatcher):
+        return
+    _note_watcher(launched.state, name, identity)
+    write_dev_state(deps.state_path, launched.state)
+
+
+def _identify_running_watcher(
+    endpoint: str, deps: DevDeps, name: WatcherName
+) -> WatcherIdentity | UnidentifiedWatcher:
+    sup = deps.client_factory(endpoint, timeout=deps.probe_timeout)
     try:
         pids: list[int] = sup.pids(name)
     except SupervisorUnreachableError:
-        pids = []
+        return UnidentifiedWatcher.ARBITER_UNREACHABLE
     finally:
         _maybe_close(sup)
     if not pids:
-        return
-    pid = pids[0]
-    start = deps.killer.create_time(pid)
+        return UnidentifiedWatcher.NONE_LISTED
+    start = deps.killer.create_time(pids[0])
     if start is None:
-        return
-    if name == "server":
-        launched.state.server_pid = pid
-        launched.state.server_start_time = start
-    else:
-        launched.state.frontend_pid = pid
-        launched.state.frontend_start_time = start
-    write_dev_state(deps.state_path, launched.state)
+        return UnidentifiedWatcher.EXITED
+    return WatcherIdentity(pids[0], start)
+
+
+def _recorded_watcher(
+    state: DevState, name: WatcherName
+) -> WatcherIdentity | None:
+    match name:
+        case "server":
+            pid, start_time = state.server_pid, state.server_start_time
+        case "frontend":
+            pid, start_time = state.frontend_pid, state.frontend_start_time
+        case _:
+            assert_never(name)
+    if pid is None or start_time is None:
+        return None
+    return WatcherIdentity(pid, start_time)
+
+
+def _note_watcher(
+    state: DevState, name: WatcherName, identity: WatcherIdentity
+) -> None:
+    match name:
+        case "server":
+            state.server_pid, state.server_start_time = identity
+        case "frontend":
+            state.frontend_pid, state.frontend_start_time = identity
+        case _:
+            assert_never(name)
 
 
 def _reused_result(state: DevState, deps: DevDeps) -> UpResult:
@@ -639,10 +739,7 @@ class TargetSet:
     descendants: list[
         tuple[int, float]
     ]  # pre-quit snapshot (recycled-PID baseline)
-    # recorded (pid, start_time) for server/frontend — the orphan-reach
-    # baseline, gated against the *recorded* start so a recycled recorded PID
-    # is skipped.
-    watcher_identities: list[tuple[int, float]]
+    watcher_identities: list[WatcherIdentity]
 
 
 def snapshot_targets(state: DevState, deps: DevDeps) -> TargetSet:
@@ -660,13 +757,11 @@ def snapshot_targets(state: DevState, deps: DevDeps) -> TargetSet:
         else:
             arbiter_alive = True
             descendants = deps.killer.children(pid)
-    watcher_identities: list[tuple[int, float]] = []
-    if state.server_pid is not None and state.server_start_time is not None:
-        watcher_identities.append((state.server_pid, state.server_start_time))
-    if state.frontend_pid is not None and state.frontend_start_time is not None:
-        watcher_identities.append(
-            (state.frontend_pid, state.frontend_start_time)
-        )
+    watcher_identities = [
+        identity
+        for name in WATCHERS
+        if (identity := _recorded_watcher(state, name)) is not None
+    ]
     return TargetSet(refused, arbiter_alive, descendants, watcher_identities)
 
 
@@ -699,9 +794,10 @@ def teardown(
             state, deps, result, lock_held=lock_held
         )  # keeps sockets
         return result
+    left_running = reap_watcher_groups(targets, deps)
     reap_descendants(state, targets, deps)
     remove_artifacts(state, deps, result, lock_held=lock_held)
-    return result
+    return dataclasses.replace(result, left_running=tuple(left_running))
 
 
 def kill_arbiter(
@@ -750,15 +846,62 @@ def kill_arbiter(
     return StopResult("survivor", pid=state.arbiter_pid, message=msg)
 
 
+def reap_watcher_groups(
+    targets: TargetSet, deps: DevDeps
+) -> list[OrphanedGroup]:
+    marker = dev_stack_marker(deps.dev_dir)
+    left_running: list[OrphanedGroup] = []
+    for watcher in targets.watcher_identities:
+        unreaped = _reap_watcher_group(watcher, marker, deps)
+        if unreaped is not None:
+            left_running.append(unreaped)
+    return left_running
+
+
+def _reap_watcher_group(
+    watcher: WatcherIdentity, marker: StackMarker, deps: DevDeps
+) -> OrphanedGroup | None:
+    killer = deps.killer
+    if not is_safe_group_target(watcher.pid, killer):
+        return None
+    if killer.identity_matches(watcher.pid, watcher.start_time):
+        reap_session(watcher.pid, killer, deps.clock, deps.grace_kill)
+        return None
+    if not _group_outlived_its_watcher(watcher, killer):
+        return None
+    group = survey_orphaned_group(watcher.pid, marker, killer)
+    if group.holds_unproven_members:
+        log_diagnostic(
+            deps,
+            f"{group.left_running_report()} Members: "
+            f"{killer.group_members(group.pgid)}",
+        )
+        return group
+    if group.ours:
+        log_diagnostic(
+            deps,
+            f"reaping process group {group.pgid}, which outlived its "
+            f"watcher: {killer.group_members(group.pgid)}",
+        )
+        reap_orphaned_group(group.pgid, killer, deps.clock, deps.grace_kill)
+    return None
+
+
+def _group_outlived_its_watcher(
+    watcher: WatcherIdentity, killer: ProcessInspectionOps
+) -> bool:
+    return not killer.is_alive(watcher.pid) and killer.group_alive(watcher.pid)
+
+
 def reap_descendants(
     state: DevState, targets: TargetSet, deps: DevDeps
 ) -> None:
     """Reap surviving descendants, identity-gated, re-enumerated post-grace.
 
-    Combines the pre-quit snapshot (catches the in-tree descendants) with a
-    fresh walk of the recorded ``server_pid``/``frontend_pid`` (catches
-    workers spawned lazily during teardown and orphans reparented away from a
-    dead arbiter).
+    Combines the pre-quit snapshot of the arbiter's descendants with a fresh
+    walk of the recorded ``server_pid``/``frontend_pid``, which catches
+    workers spawned lazily during teardown and descendants that left their
+    watcher's process group.
     """
     baseline: dict[int, float] = dict(targets.descendants)
     for wpid, wstart in targets.watcher_identities:
@@ -869,7 +1012,24 @@ def _stop_without_state(deps: DevDeps) -> StopResult:
     if _probe_status(synthetic, deps, timeout=deps.probe_timeout) is None:
         remove_artifacts(synthetic, deps, StopResult("clean"), lock_held=False)
         return StopResult("clean", message="Dev stack not running.")
+    _identify_running_watchers(synthetic, deps)
     return teardown(synthetic, deps, lock_held=False)
+
+
+def _identify_running_watchers(state: DevState, deps: DevDeps) -> None:
+    for name in WATCHERS:
+        match _identify_running_watcher(state.endpoint, deps, name):
+            case WatcherIdentity() as identity:
+                _note_watcher(state, name, identity)
+            case UnidentifiedWatcher.NONE_LISTED:
+                pass
+            case UnidentifiedWatcher() as unidentified:
+                log_diagnostic(
+                    deps,
+                    f"dev-state lost and the {name} watcher could not be "
+                    f"identified: {unidentified.value}, so its process group "
+                    f"cannot be reaped",
+                )
 
 
 def do_status(deps: DevDeps) -> StatusResult:
@@ -930,9 +1090,11 @@ def do_restart(deps: DevDeps) -> UpResult:
     reuse/stale gate. (``bring_up``'s gate is still authoritative, so even a
     clean-but-not-really slate would be reconciled, not double-launched.)
     """
+    _truncate_diagnostic_log_unless_a_launch_is_writing(deps)
     result = do_stop(deps)
     if result.kind == "clean":
-        return bring_up(deps)
+        started = bring_up(deps, fresh_log=False)
+        return started.preceded_by(result)
     return UpResult(
         "failed",
         message=(

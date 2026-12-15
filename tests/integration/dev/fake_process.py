@@ -33,18 +33,19 @@ class FakeLifecycle:
         signal.signal(signal.SIGTERM, handler)
         self._record("started")
 
-    def spawn_recorded_child(self) -> None:
-        child = subprocess.Popen(
-            [
-                sys.executable,
-                __file__,
-                "child",
-                "--role",
-                f"{self._role}-child",
-                "--events-log",
-                str(self._events_log),
-            ]
-        )
+    def spawn_recorded_child(self, *, ignore_sigterm: bool) -> None:
+        argv = [
+            sys.executable,
+            __file__,
+            "child",
+            "--role",
+            f"{self._role}-child",
+            "--events-log",
+            str(self._events_log),
+        ]
+        if ignore_sigterm:
+            argv.append("--ignore-sigterm")
+        child = subprocess.Popen(argv)
         while f"started {self._role}-child {child.pid} " not in self._log():
             if child.poll() is not None:
                 sys.exit(f"{self._role}-child exited before recording itself")
@@ -101,6 +102,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--events-log", type=Path, required=True)
     parser.add_argument("--ignore-sigterm", action="store_true")
     parser.add_argument("--spawn-child", action="store_true")
+    parser.add_argument("--child-ignore-sigterm", action="store_true")
     parser.add_argument("--marker", default="")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--write-info", action="store_true")
@@ -112,7 +114,7 @@ def main(argv: list[str]) -> None:
     fake = FakeLifecycle(args.role or args.behaviour, args.events_log)
     fake.begin(ignore_sigterm=args.ignore_sigterm)
     if args.spawn_child:
-        fake.spawn_recorded_child()
+        fake.spawn_recorded_child(ignore_sigterm=args.child_ignore_sigterm)
     ANNOUNCEMENTS[args.behaviour](args)
     while True:
         signal.pause()

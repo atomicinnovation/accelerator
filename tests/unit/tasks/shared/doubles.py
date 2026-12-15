@@ -2,6 +2,7 @@
 
 import signal
 from pathlib import Path
+from typing import NamedTuple
 
 PIN_GUARD_FIXTURES = (
     Path(__file__).resolve().parents[1] / "fixtures" / "pin-guard"
@@ -32,26 +33,46 @@ class FakeProc:
         unkillable=False,
         pgid=None,
         command="",
+        zombie=False,
+        env=None,
+        exits_when_inspected=False,
     ):
         self.ct = ct
-        self.alive = True
+        self.alive = not zombie
+        self.zombie = zombie
         self.parent = parent
         self.ignore_sigterm = ignore_sigterm
         self.unkillable = unkillable
         self.pgid = pgid
         self.command = command
+        self.env = env
+        self.exits_when_inspected = exits_when_inspected
+
+
+class TimedGroupSignal(NamedTuple):
+    pgid: int
+    number: int
+    at: float
 
 
 class FakeProcs:
-    """In-memory process tree implementing the ProcessGroupOps protocol."""
+    """In-memory process tree implementing the ProcessInspectionOps protocol.
 
-    def __init__(self):
+    ``zombies_keep_their_group`` models Linux, where a zombie stays in its
+    process group until reaped; ``False`` models macOS, where ``getpgid`` on
+    a zombie fails.
+    """
+
+    def __init__(self, clock=None, *, zombies_keep_their_group=True):
         self.procs: dict[int, FakeProc] = {}
         self.terminated: list[int] = []
         self.killed: list[int] = []
         self.group_signals: list[tuple[int, int]] = []
         self.caller_group = 1
         self.foreign_groups: set[int] = set()
+        self.clock = clock
+        self.timed_group_signals: list[TimedGroupSignal] = []
+        self.zombies_keep_their_group = zombies_keep_their_group
 
     def add(self, pid, ct=1000.0, parent=None, **kw):
         self.procs[pid] = FakeProc(ct, parent=parent, **kw)
@@ -63,11 +84,11 @@ class FakeProcs:
 
     def create_time(self, pid):
         p = self.procs.get(pid)
-        return p.ct if p and p.alive else None
+        return p.ct if p and (p.alive or p.zombie) else None
 
     def identity_matches(self, pid, start):
-        p = self.procs.get(pid)
-        return bool(p and p.alive and abs(p.ct - start) <= 0.5)
+        ct = self.create_time(pid)
+        return ct is not None and abs(ct - start) <= 0.5
 
     def children(self, pid):
         if not self.is_alive(pid):
@@ -82,6 +103,11 @@ class FakeProcs:
 
         rec(pid)
         return out
+
+    def orphan_children_of(self, pid):
+        for proc in self.procs.values():
+            if proc.parent == pid:
+                proc.parent = 1
 
     def terminate(self, pid):
         self.terminated.append(pid)
@@ -104,6 +130,8 @@ class FakeProcs:
 
     def group_of(self, pid):
         p = self.procs.get(pid)
+        if p and p.zombie and self.zombies_keep_their_group:
+            return p.pgid
         return p.pgid if p and p.alive else None
 
     def own_group(self):
@@ -115,8 +143,21 @@ class FakeProcs:
     def group_members(self, pgid):
         return tuple((pid, p.command) for pid, p in self._members(pgid))
 
+    def group_member_pids(self, pgid):
+        return [pid for pid, _ in self._members(pgid)]
+
+    def environment_of(self, pid):
+        p = self.procs.get(pid)
+        if p and p.exits_when_inspected:
+            p.alive = False
+        return p.env if p and p.alive else None
+
     def signal_group(self, pgid, number):
         self.group_signals.append((pgid, number))
+        if self.clock is not None:
+            self.timed_group_signals.append(
+                TimedGroupSignal(pgid, number, self.clock.now())
+            )
         for _, p in self._members(pgid):
             survives = (
                 p.ignore_sigterm if number == signal.SIGTERM else p.unkillable

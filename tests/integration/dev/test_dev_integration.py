@@ -28,7 +28,10 @@ import pytest
 
 from tasks.shared.dev.endpoints import ipc_socket_paths
 from tasks.shared.processes import PsutilProcessOps
-from tests.integration.dev.dev_integration_driver import recorded_fakes
+from tests.integration.dev.dev_integration_driver import (
+    EscalationRecorder,
+    recorded_fakes,
+)
 from tests.integration.dev.fake_process import (
     ESCALATIONS_LOG,
     EVENTS_LOG,
@@ -39,6 +42,10 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 DRIVER = Path(__file__).parent / "dev_integration_driver.py"
 FAKE_PROCESS = Path(__file__).parent / "fake_process.py"
 LIFECYCLE = REPO_ROOT / "tasks/shared/dev/lifecycle.py"
+DRIVER_TIMEOUT = 120.0
+# circus counts its graceful_timeout in event-loop polls, not seconds, so its
+# own SIGTERM-to-SIGKILL escalation has no wall-clock bound under load.
+CIRCUS_ESCALATION_PATIENCE = DRIVER_TIMEOUT / 2
 
 TIMEOUT_BRANCH_EVIDENCE = (
     "server-info.json did not appear before the readiness timeout",
@@ -53,7 +60,10 @@ READINESS_TIMEOUT_EVIDENCE, PIDFILE_TIMEOUT_EVIDENCE = TIMEOUT_BRANCH_EVIDENCE[
 
 
 def run_driver(
-    workspace: Path, action: str, opts: dict | None = None, timeout: float = 120
+    workspace: Path,
+    action: str,
+    opts: dict | None = None,
+    timeout: float = DRIVER_TIMEOUT,
 ):
     cmd = [
         sys.executable,
@@ -145,39 +155,40 @@ def descendants(pid: int | None) -> list[int]:
 class Escalation:
     signal: str
     pid: int
+    group: bool = False
 
 
 def escalations(workspace: Path) -> list[Escalation]:
     record = workspace / ESCALATIONS_LOG
     assert record.exists(), f"no escalation record at {record}"
-    return [
-        Escalation(signal_name, int(pid))
-        for signal_name, pid in (
-            line.split() for line in record.read_text().splitlines()
-        )
-    ]
+    return [_escalation(line) for line in record.read_text().splitlines()]
+
+
+def _escalation(line: str) -> Escalation:
+    match line.split():
+        case [signal_name, "group", pgid]:
+            return Escalation(signal_name, int(pgid), group=True)
+        case [signal_name, pid]:
+            return Escalation(signal_name, int(pid))
+    raise ValueError(f"unreadable escalation record line: {line!r}")
 
 
 def kill_out_of_band(workspace: Path, pid: int) -> None:
-    """SIGKILL ``pid`` and its whole subtree, recording who the test killed.
-
-    The subtree is listed before anything is signalled: once the parent is
-    dead its children are reparented and can no longer be found from it.
-    """
     try:
-        root = psutil.Process(pid)
-        victims = [root, *root.children(recursive=True)]
+        victim = psutil.Process(pid)
+        start = victim.create_time()
     except psutil.NoSuchProcess:
         return
-    identities = []
-    for victim in victims:
-        with contextlib.suppress(psutil.NoSuchProcess):
-            identities.append((victim.pid, victim.create_time()))
     with (workspace / KILLED_BY_TEST_LOG).open("a") as log:
-        log.writelines(f"{pid} {start}\n" for pid, start in identities)
-    for victim in victims:
-        with contextlib.suppress(psutil.NoSuchProcess):
-            victim.kill()
+        log.write(f"{pid} {start}\n")
+    with contextlib.suppress(psutil.NoSuchProcess):
+        victim.kill()
+
+
+def running_roles(workspace: Path) -> set[str]:
+    return {
+        fake.role for fake in recorded_fakes(workspace) if fake.is_running()
+    }
 
 
 def killed_by_test(workspace: Path) -> list[tuple[int, float]]:
@@ -359,6 +370,13 @@ def test_clean_teardown_leaves_no_orphans(workspace):
     assert read_state(workspace) is None
 
 
+def test_circus_starts_each_watcher_leading_its_own_process_group(workspace):
+    assert_ok(run_driver(workspace, "up"))
+    state = read_state(workspace)
+    for watcher in (state["server_pid"], state["frontend_pid"]):
+        assert os.getpgid(watcher) == watcher
+
+
 def test_orphan_reach_when_arbiter_already_dead(workspace):
     assert_ok(run_driver(workspace, "up"))
     state = read_state(workspace)
@@ -473,30 +491,24 @@ def test_daemon_startup_failure_reaps_handle_no_retry(
 
 
 def test_discovery_survives_lost_state_file(workspace):
-    # Without recorded watcher PIDs nothing reaches a watcher's children:
-    # circus lists them only after the watcher has already exited.
-    childless_watchers = {"server_spawn_child": False, "fe_spawn_child": False}
-    assert_ok(run_driver(workspace, "up", childless_watchers))
+    assert_ok(run_driver(workspace, "up"))
     arbiter = read_state(workspace)["arbiter_pid"]
-    (workspace / ".accelerator/tmp/dev/dev.json").unlink()  # lose the cache
+    (workspace / ".accelerator/tmp/dev/dev.json").unlink()
     stop_cleanly(workspace)
-    assert not alive(arbiter)  # found via recomputed deterministic ipc paths
+    assert not alive(arbiter)
 
 
 def test_stale_cleanup_after_out_of_band_kill(workspace):
     assert_ok(run_driver(workspace, "up"))
     state = read_state(workspace)
-    for key in ("arbiter_pid", "server_pid", "frontend_pid"):
+    stack = ("arbiter_pid", "server_pid", "frontend_pid")
+    for key in stack:
         kill_out_of_band(workspace, state[key])
-    assert wait_until(
-        lambda: not any(fake.is_running() for fake in recorded_fakes(workspace))
-    )
-    assert (
-        run_driver(workspace, "status").returncode == 4
-    )  # treated as not-running
+    assert wait_until(lambda: not any(alive(state[key]) for key in stack))
+    assert running_roles(workspace) == {"server-child", "frontend-child"}
+    assert run_driver(workspace, "status").returncode == 4
     stop_cleanly(workspace)
-    endpoint_sock = ipc_socket_paths(workspace)[0]
-    assert not endpoint_sock.exists()  # stale socket cleaned up
+    assert not ipc_socket_paths(workspace)[0].exists()
 
 
 def test_recycled_pid_is_refused_real_psutil(unverified_stop_workspace):
@@ -547,20 +559,17 @@ def test_frontend_port_and_info_wiring(workspace):
 
 
 def test_status_exit_codes(workspace):
-    assert run_driver(workspace, "status").returncode == 4  # neither
+    assert run_driver(workspace, "status").returncode == 4
     assert_ok(run_driver(workspace, "up"))
-    assert_ok(run_driver(workspace, "status"))  # both
-    state = read_state(workspace)
-    kill_out_of_band(
-        workspace, state["frontend_pid"]
-    )  # respawn=false -> stays stopped
+    assert_ok(run_driver(workspace, "status"))
+    kill_out_of_band(workspace, read_state(workspace)["frontend_pid"])
     # Poll rather than a fixed sleep: SIGKILL leaves a zombie until circus (the
     # parent) reaps it, and under parallel-suite load that reap can outlast any
     # fixed wait, so status momentarily still reports both up. respawn=false
     # means once it reads "one" it stays there, so this converges without flap.
-    assert wait_until(
-        lambda: run_driver(workspace, "status").returncode == 3  # one
-    )
+    assert wait_until(lambda: run_driver(workspace, "status").returncode == 3)
+    assert "frontend-child" in running_roles(workspace)
+    stop_cleanly(workspace)
 
 
 def test_sigterm_ignoring_frontend_is_sigkilled(unverified_stop_workspace):
@@ -568,7 +577,11 @@ def test_sigterm_ignoring_frontend_is_sigkilled(unverified_stop_workspace):
     assert_ok(run_driver(workspace, "up", {"fe_ignore_sigterm": True}))
     frontend_pid = read_state(workspace)["frontend_pid"]
     assert alive(frontend_pid)
-    assert_ok(run_driver(workspace, "stop", {"grace_quit": 8.0}))
+    assert_ok(
+        run_driver(
+            workspace, "stop", {"grace_quit": CIRCUS_ESCALATION_PATIENCE}
+        )
+    )
     # circus escalated to SIGKILL past its 2 s graceful_timeout
     assert not alive(frontend_pid)
     (frontend,) = [
@@ -623,6 +636,24 @@ def test_the_clean_stop_check_sees_our_forced_kill(unverified_stop_workspace):
         assert_stopped_cleanly(workspace)
 
 
+def test_the_clean_stop_check_sees_our_group_kill(unverified_stop_workspace):
+    workspace = unverified_stop_workspace
+    assert_ok(run_driver(workspace, "up", {"fe_child_ignore_sigterm": True}))
+    frontend_pid = read_state(workspace)["frontend_pid"]
+    kill_out_of_band(workspace, frontend_pid)
+    assert wait_until(lambda: not alive(frontend_pid))
+
+    assert_ok(run_driver(workspace, "stop", {"grace_kill": 0.5}))
+
+    ours = escalations(workspace)
+    group_terminate = Escalation("terminate", frontend_pid, group=True)
+    assert group_terminate in ours
+    after_terminate = ours[ours.index(group_terminate) + 1 :]
+    assert any(e.signal == "kill" for e in after_terminate)
+    with pytest.raises(AssertionError, match="our code SIGKILLed"):
+        assert_stopped_cleanly(workspace)
+
+
 def test_the_clean_stop_check_sees_a_sigterm_of_a_non_fake(tmp_path):
     unrecorded_pid = 4242
     dead_fake = f"server {2**31 - 1} 1.0"
@@ -633,6 +664,50 @@ def test_the_clean_stop_check_sees_a_sigterm_of_a_non_fake(tmp_path):
 
     with pytest.raises(AssertionError, match="our code SIGTERMed a non-fake"):
         assert_stopped_cleanly(tmp_path)
+
+
+def test_the_clean_stop_check_sees_a_group_sigterm_of_a_non_fake(tmp_path):
+    unrecorded_pgid = 4242
+    dead_fake = f"server {2**31 - 1} 1.0"
+    (tmp_path / EVENTS_LOG).write_text(
+        f"started {dead_fake}\nsigterm {dead_fake}\n"
+    )
+    (tmp_path / ESCALATIONS_LOG).write_text(
+        f"terminate group {unrecorded_pgid}\n"
+    )
+
+    with pytest.raises(AssertionError, match="our code SIGTERMed a non-fake"):
+        assert_stopped_cleanly(tmp_path)
+
+
+def test_the_escalation_record_notes_a_signal_to_a_live_group(tmp_path):
+    leader = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(30)"],
+        start_new_session=True,
+    )
+    try:
+        recorder = EscalationRecorder(
+            PsutilProcessOps(), tmp_path / ESCALATIONS_LOG
+        )
+        recorder.signal_group(leader.pid, signal.SIGTERM)
+        assert escalations(tmp_path) == [
+            Escalation("terminate", leader.pid, group=True)
+        ]
+    finally:
+        leader.kill()
+        leader.wait()
+
+
+def test_the_escalation_record_ignores_a_signal_to_a_vanished_group(tmp_path):
+    leader = subprocess.Popen(
+        [sys.executable, "-c", "pass"], start_new_session=True
+    )
+    leader.wait()
+    recorder = EscalationRecorder(
+        PsutilProcessOps(), tmp_path / ESCALATIONS_LOG
+    )
+    recorder.signal_group(leader.pid, 0)
+    assert escalations(tmp_path) == []
 
 
 def test_the_clean_stop_check_sees_a_survivor(tmp_path):

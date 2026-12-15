@@ -1,9 +1,11 @@
 import pytest
+from circus.util import parse_env_dict
 
 from tasks.shared.dev.circus import (
     ArbiterSpec,
     CircusSupervisor,
     SupervisorUnreachableError,
+    dev_stack_marker,
     render_circus_ini,
 )
 
@@ -96,6 +98,30 @@ class TestRenderCircusIni:
         spec = _spec()
         ini = render_circus_ini(spec)
         assert f"VISUALISER_INFO_PATH = {spec.server_info_path}" in ini
+
+    def test_both_watchers_carry_the_dev_stack_marker(self):
+        spec = _spec()
+        ini = render_circus_ini(spec)
+        for watcher in ("server", "frontend"):
+            assert f"[env:{watcher}]" in ini
+            section = ini.split(f"[env:{watcher}]")[1].split("\n[")[0]
+            marker = dev_stack_marker(spec.dev_dir)
+            assert f"{marker.name} = {marker.value}" in section
+
+
+class TestDevStackMarker:
+    @pytest.mark.parametrize(
+        "dev_dir",
+        ["/work/ws$HOME/dev", "/work/ws/dev "],
+        ids=["variable-like", "trailing-space"],
+    )
+    def test_the_marker_survives_circuss_environment_parsing(self, dev_dir):
+        marker = dev_stack_marker(dev_dir)
+        parsed = parse_env_dict({marker.name: marker.value})
+        assert parsed == {marker.name: marker.value}
+
+    def test_each_dev_dir_has_its_own_marker(self):
+        assert dev_stack_marker("/a/dev") != dev_stack_marker("/b/dev")
 
 
 class _StubClient:

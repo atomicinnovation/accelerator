@@ -13,6 +13,7 @@ from tasks.shared.dev.lifecycle import (
     do_status,
     do_stop,
 )
+from tasks.shared.dev.ownership import OrphanedGroup
 from tasks.shared.paths import CLI_TARGET_DIR, FRONTEND, REPO_ROOT
 from tasks.shared.ports import free_port
 from tasks.shared.processes import PsutilProcessOps
@@ -87,6 +88,16 @@ def _print_stack_block(result: UpResult, *, heading: str) -> None:
     print(f"            {result.dev_dir}/frontend.log")
 
 
+def _report_groups_left_running(
+    left_running: tuple[OrphanedGroup, ...],
+) -> None:
+    for group in left_running:
+        print(
+            f"{group.left_running_report()} Its members are listed in "
+            f"{_DIAGNOSTIC_LOG}."
+        )
+
+
 @task(default=True)
 def up(context: Context) -> None:
     """Start both processes detached in the background under a circus arbiter.
@@ -97,6 +108,7 @@ def up(context: Context) -> None:
     up reuses it.
     """
     result = bring_up(_dev_deps(context))
+    _report_groups_left_running(result.left_running)
     if result.kind == "failed":
         raise Exit(result.message, code=1)
     if result.kind == "reused":
@@ -118,6 +130,7 @@ def stop(context: Context) -> None:
     result = do_stop(_dev_deps(context))
     if result.kind == "clean":
         print(result.message or "Dev stack stopped.")
+        _report_groups_left_running(result.left_running)
         return
     # refused / survivor: dev-state + sockets kept; point at recovery.
     raise Exit(result.message, code=1)
@@ -127,6 +140,7 @@ def stop(context: Context) -> None:
 def restart(context: Context) -> None:
     """Restart the supervised dev stack (stop then start)."""
     result = do_restart(_dev_deps(context))
+    _report_groups_left_running(result.left_running)
     if result.kind == "failed":
         raise Exit(result.message, code=1)
     if result.kind == "reused":

@@ -9,7 +9,7 @@ kind: "task"
 priority: "medium"
 relates_to: ["work-item:PP-122"]
 tags: ["dev-tooling", "mise", "invoke", "visualiser"]
-last_updated: "2026-06-06T17:26:45+00:00"
+last_updated: "2026-12-13T17:04:32+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 type: "work-item"
@@ -163,11 +163,11 @@ entry point.
   both watchers running, per Requirement 1), when I run `mise run dev` again,
   then it detects the existing session, reuses it (starts no duplicate
   processes), and reports success.
-- [ ] Given `mise run dev` is running, when I run `mise run dev:stop`, then both
+- [x] Given `mise run dev` is running, when I run `mise run dev:stop`, then both
   processes and all their child processes terminate, the `circus` arbiter exits,
   and no process in the recorded server/frontend process groups survives
   (verified by listing the children of the recorded server/frontend PIDs, not a
-  global process grep).
+  global process grep). (delivered by PP-942)
 - [ ] Given `mise run dev` is running, when I run `mise run dev:restart`, then
   both processes are torn down and freshly started, and after restart the
   frontend successfully proxies `/api` to the (possibly new) server port (no
@@ -186,7 +186,8 @@ entry point.
   process-group check above), `dev:status` reports the same set of fields with
   the same exit codes, and child-process teardown completes within the **2 s
   SIGTERM grace period** before SIGKILL escalation — i.e. observable behaviour
-  is equivalent across the two platforms.
+  is equivalent across the two platforms. Its "`dev:stop` leaves no orphaned
+  node/server processes" clause is delivered by PP-942.
 - [ ] Given `dev:status`, then it reports each process's state (plus the
   frontend URL and resolved API port when running) and exits **0** when both are
   running, **3** when one is running, and **4** when neither is running — the

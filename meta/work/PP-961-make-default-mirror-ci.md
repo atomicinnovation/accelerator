@@ -8,11 +8,11 @@ producer: "extract-work-items"
 status: "draft"
 kind: "task"
 priority: "medium"
-blocked_by: ["work-item:PP-953"]
+blocked_by: ["work-item:PP-953", "work-item:PP-962"]
 relates_to: ["work-item:PP-953", "work-item:PP-960"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "ci"]
-last_updated: "2026-10-30T15:12:31+00:00"
+last_updated: "2026-12-10T20:20:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-961"
@@ -105,6 +105,8 @@ much.
   item's added lanes and `format:fix` ordering. Re-measuring the
   baseline commit cannot add them, so merging first would leave the
   target without a like-for-like baseline.
+- Blocked by: 0370 (PP-962), which takes 0361's closing record and runs
+  its closing comparison.
 - Blocks: none
 - Related: 0361 (this item adds work to a local run, while 0361 removes it)
 - Related: 0368, whose `measure:build` records list the `default` task

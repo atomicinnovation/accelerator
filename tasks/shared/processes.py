@@ -3,12 +3,14 @@
 import contextlib
 import os
 import signal
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from typing import Protocol
 
 import psutil
 
 from tasks.shared.clock import Clock
+
+_GROUP_SCANS = 2
 
 # A start time recorded by one psutil ``create_time()`` call and compared
 # against another from the same source is expected to match exactly; this
@@ -51,12 +53,26 @@ class ProcessGroupOps(ProcessOps, Protocol):
     def signal_group(self, pgid: int, number: int) -> None: ...
     def group_of(self, pid: int) -> int | None: ...
     def own_group(self) -> int: ...
-    def group_alive(self, pgid: int) -> bool: ...
+    def group_alive(self, pgid: int) -> bool:
+        """Whether the group has a member that is not a zombie.
+
+        A zombie still counts as a member on Linux but not on macOS, so
+        ignoring zombies is what makes the answer the same on both.
+        """
+        ...
+
     def group_members(self, pgid: int) -> tuple[tuple[int, str], ...]: ...
 
 
+class ProcessInspectionOps(ProcessGroupOps, Protocol):
+    """``ProcessGroupOps`` plus listing a group and reading environments."""
+
+    def group_member_pids(self, pgid: int) -> list[int]: ...
+    def environment_of(self, pid: int) -> Mapping[str, str] | None: ...
+
+
 class PsutilProcessOps:
-    """Real ``ProcessGroupOps`` backed by psutil + ``os.kill``."""
+    """Real ``ProcessInspectionOps`` backed by psutil + ``os.kill``."""
 
     def is_alive(self, pid: int) -> bool:
         # A killed-but-not-yet-reaped child reads as a zombie; treat it as dead
@@ -113,27 +129,53 @@ class PsutilProcessOps:
         return os.getpgrp()
 
     def group_alive(self, pgid: int) -> bool:
-        # A group with no member this user may signal cannot be this user's.
-        try:
-            os.killpg(pgid, 0)
-        except ProcessLookupError, PermissionError:
-            return False
-        return True
+        # A group with no member this user may signal cannot be this user's,
+        # and Linux still counts an unreaped zombie as a member. A member can
+        # fork and exit between one scan's PID snapshot and the read of its
+        # group, so its child is missed; the next scan sees the child.
+        for _ in range(_GROUP_SCANS):
+            try:
+                os.killpg(pgid, 0)
+            except ProcessLookupError, PermissionError:
+                return False
+            if self._has_live_member(pgid):
+                return True
+        return False
+
+    def _has_live_member(self, pgid: int) -> bool:
+        return any(self.is_alive(pid) for pid in _member_pids(pgid))
 
     def group_members(self, pgid: int) -> tuple[tuple[int, str], ...]:
         members: list[tuple[int, str]] = []
-        for process in psutil.process_iter():
+        for pid in _member_pids(pgid):
             try:
-                if os.getpgid(process.pid) == pgid:
-                    members.append((process.pid, _command_of(process)))
-            except (
-                ProcessLookupError,
-                PermissionError,
-                psutil.NoSuchProcess,
-                psutil.AccessDenied,
-            ):
+                members.append((pid, _command_of(psutil.Process(pid))))
+            except psutil.NoSuchProcess, psutil.AccessDenied:
                 continue
         return tuple(members)
+
+    def group_member_pids(self, pgid: int) -> list[int]:
+        return _member_pids(pgid)
+
+    def environment_of(self, pid: int) -> dict[str, str] | None:
+        # On macOS psutil reads the environment from the argv block, which a
+        # process that rewrites its title (npm does, through libuv) empties.
+        # Every process has some environment, so an empty one went unread.
+        try:
+            return psutil.Process(pid).environ() or None
+        except psutil.NoSuchProcess, psutil.AccessDenied:
+            return None
+
+
+def _member_pids(pgid: int) -> list[int]:
+    members: list[int] = []
+    for pid in psutil.pids():
+        try:
+            if os.getpgid(pid) == pgid:
+                members.append(pid)
+        except ProcessLookupError, PermissionError:
+            continue
+    return members
 
 
 def _command_of(process: psutil.Process) -> str:
@@ -141,6 +183,7 @@ def _command_of(process: psutil.Process) -> str:
 
 
 _POLL_INTERVAL = 0.1
+_FIRST_ORDINARY_PID = 2
 
 
 def escalate(
@@ -178,6 +221,14 @@ def reap_tree(pid: int, procs: ProcessOps, clock: Clock, grace: float) -> None:
     escalate(targets, procs, clock, grace, relist=tuple)
 
 
+def _is_reserved_pid(pid: int) -> bool:
+    return pid < _FIRST_ORDINARY_PID
+
+
+def is_safe_group_target(pgid: int, procs: ProcessGroupOps) -> bool:
+    return not _is_reserved_pid(pgid) and pgid != procs.own_group()
+
+
 def reap_session(
     leader: int, procs: ProcessGroupOps, clock: Clock, grace: float
 ) -> None:
@@ -186,15 +237,19 @@ def reap_session(
     Descendants are snapshotted before any signal, since a dead leader has no
     children to list; they and later arrivals are escalated individually to
     reach those that left the group with ``setsid``. The closing SIGKILL to
-    the group reaches members reparented after the leader died. A leader that
+    the group reaches members, including those reparented after the leader
+    died, that are still alive when the grace period ends. A leader that
     does not lead its own group, or leads the caller's, is reaped as a tree so
-    the caller never signals itself. A group outliving its leader is still
-    signalled by the leader's pid, which cannot be reused while the group
-    exists.
+    the caller never signals itself. A leader that is gone, or is a zombie
+    whose group cannot be read, is handed to ``reap_orphaned_group``, so the
+    caller must own it as that function requires: here, by owning the
+    unreaped child.
     """
+    if _is_reserved_pid(leader):
+        return
     group = procs.group_of(leader)
-    if group is None and procs.group_alive(leader):
-        _reap_leaderless_group(leader, procs, clock, grace)
+    if group is None:
+        reap_orphaned_group(leader, procs, clock, grace)
         return
     if group != leader or group == procs.own_group():
         reap_tree(leader, procs, clock, grace)
@@ -204,16 +259,36 @@ def reap_session(
         return [pid for pid, _ in procs.children(leader)]
 
     snapshot = descendants()
+    deadline = clock.now() + grace
     procs.signal_group(leader, signal.SIGTERM)
     escalate([leader, *snapshot], procs, clock, grace, relist=descendants)
-    procs.signal_group(leader, signal.SIGKILL)
+    _kill_group_if_it_outlives(leader, procs, clock, deadline=deadline)
 
 
-def _reap_leaderless_group(
+def reap_orphaned_group(
     pgid: int, procs: ProcessGroupOps, clock: Clock, grace: float
 ) -> None:
-    procs.signal_group(pgid, signal.SIGTERM)
+    """Reap a live group whose leader is gone, and nothing else.
+
+    The caller must already know the group is its own: a group ID alone
+    cannot show it, because the group may have emptied and the ID been
+    reused. A process holding the ID's PID again means the leader the caller
+    knew is not the one now there, so nothing is signalled.
+    """
+    if (
+        not is_safe_group_target(pgid, procs)
+        or procs.group_of(pgid) is not None
+        or not procs.group_alive(pgid)
+    ):
+        return
     deadline = clock.now() + grace
+    procs.signal_group(pgid, signal.SIGTERM)
+    _kill_group_if_it_outlives(pgid, procs, clock, deadline=deadline)
+
+
+def _kill_group_if_it_outlives(
+    pgid: int, procs: ProcessGroupOps, clock: Clock, *, deadline: float
+) -> None:
     while (remaining := deadline - clock.now()) > 0:
         if not procs.group_alive(pgid):
             return

@@ -12,6 +12,14 @@ from invoke import Context as _Context
 
 from tasks.shared.dev.health import Health
 from tasks.shared.dev.lifecycle import StopResult, UpResult
+from tasks.shared.dev.ownership import OrphanedGroup
+
+LEFT_RUNNING = (OrphanedGroup(9002, ours=(), strangers=(9004,), unreadable=()),)
+
+
+def _names_the_group_left_running(out: str) -> bool:
+    return "process group 9002" in out and "[9004]" in out
+
 
 # ─── @task adapter output blocks ─────────────────────────────
 
@@ -78,6 +86,22 @@ class TestUpAdapter:
         with pytest.raises(Exit):
             dev.up(_Context())
 
+    def test_groups_left_running_are_reported(self, mocker, capsys):
+        from tasks import dev
+
+        mocker.patch.object(dev, "_dev_deps", return_value=object())
+        mocker.patch(
+            "tasks.dev.bring_up",
+            return_value=UpResult(
+                "started",
+                frontend_url="http://127.0.0.1:54321",
+                dev_dir="/d/dev",
+                left_running=LEFT_RUNNING,
+            ),
+        )
+        dev.up(_Context())
+        assert _names_the_group_left_running(capsys.readouterr().out)
+
 
 class TestStopAdapter:
     def test_clean_prints_message(self, mocker, capsys):
@@ -105,6 +129,89 @@ class TestStopAdapter:
         )
         with pytest.raises(Exit):
             dev.stop(_Context())
+
+    def test_groups_left_running_are_reported(self, mocker, capsys):
+        from tasks import dev
+
+        mocker.patch.object(dev, "_dev_deps", return_value=object())
+        mocker.patch(
+            "tasks.dev.do_stop",
+            return_value=StopResult("clean", left_running=LEFT_RUNNING),
+        )
+        dev.stop(_Context())
+        out = capsys.readouterr().out
+        assert "Dev stack stopped." in out
+        assert _names_the_group_left_running(out)
+
+    def test_a_stranger_is_reported_as_from_outside_the_stack(
+        self, mocker, capsys
+    ):
+        from tasks import dev
+
+        mocker.patch.object(dev, "_dev_deps", return_value=object())
+        mocker.patch(
+            "tasks.dev.do_stop",
+            return_value=StopResult("clean", left_running=LEFT_RUNNING),
+        )
+        dev.stop(_Context())
+        out = capsys.readouterr().out
+        assert "outside this dev stack [9004]" in out
+        assert "could not be read" not in out
+
+    def test_a_group_left_running_is_reported_with_how_to_deal_with_it(
+        self, mocker, capsys
+    ):
+        from tasks import dev
+
+        mocker.patch.object(dev, "_dev_deps", return_value=object())
+        mocker.patch(
+            "tasks.dev.do_stop",
+            return_value=StopResult("clean", left_running=LEFT_RUNNING),
+        )
+        dev.stop(_Context())
+        out = capsys.readouterr().out
+        assert "`pgrep -lg 9002`" in out
+        assert "`kill -TERM -9002`" in out
+        assert str(dev._DIAGNOSTIC_LOG) in out
+
+    def test_an_unreadable_member_is_reported_as_unreadable(
+        self, mocker, capsys
+    ):
+        from tasks import dev
+
+        mocker.patch.object(dev, "_dev_deps", return_value=object())
+        unreadable = (
+            OrphanedGroup(9002, ours=(9003,), strangers=(), unreadable=(9005,)),
+        )
+        mocker.patch(
+            "tasks.dev.do_stop",
+            return_value=StopResult("clean", left_running=unreadable),
+        )
+        dev.stop(_Context())
+        out = capsys.readouterr().out
+        assert "could not be read" in out
+        assert "[9005]" in out
+        assert "outside this dev stack" not in out
+
+
+class TestRestartAdapter:
+    def test_groups_left_running_are_reported_when_the_start_fails(
+        self, mocker, capsys
+    ):
+        from invoke import Exit
+
+        from tasks import dev
+
+        mocker.patch.object(dev, "_dev_deps", return_value=object())
+        mocker.patch(
+            "tasks.dev.do_restart",
+            return_value=UpResult(
+                "failed", message="boom", left_running=LEFT_RUNNING
+            ),
+        )
+        with pytest.raises(Exit):
+            dev.restart(_Context())
+        assert _names_the_group_left_running(capsys.readouterr().out)
 
 
 class TestStatusAdapter:

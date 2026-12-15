@@ -6,9 +6,10 @@ INI generation, the ``Supervisor`` control adapter, and the self-detaching
 
 import contextlib
 import dataclasses
+import hashlib
 import subprocess
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, NamedTuple, Protocol
 
 
 @dataclasses.dataclass(frozen=True)
@@ -25,6 +26,18 @@ class ArbiterSpec:
     frontend: str
     frontend_port: int
     server_info_path: str
+
+
+class StackMarker(NamedTuple):
+    name: str
+    value: str
+
+
+def dev_stack_marker(dev_dir: str | Path) -> StackMarker:
+    # circus substitutes $VARIABLES in, and trims, every environment value it
+    # loads, so a raw path could reach the watchers altered.
+    digest = hashlib.sha256(str(dev_dir).encode()).hexdigest()
+    return StackMarker("ACCELERATOR_DEV_STACK", digest)
 
 
 def render_circus_ini(spec: ArbiterSpec) -> str:
@@ -57,6 +70,7 @@ def render_circus_ini(spec: ArbiterSpec) -> str:
         f"{spec.npm_bin} --prefix {spec.frontend} run dev "
         f"-- --port {spec.frontend_port} --strictPort --host 127.0.0.1"
     )
+    marker = dev_stack_marker(spec.dev_dir)
     return f"""\
 [circus]
 endpoint = ipc://{spec.endpoint_socket}
@@ -91,8 +105,12 @@ stdout_stream.filename = {spec.dev_dir}/frontend.log
 stderr_stream.class = FileStream
 stderr_stream.filename = {spec.dev_dir}/frontend.log
 
+[env:server]
+{marker.name} = {marker.value}
+
 [env:frontend]
 VISUALISER_INFO_PATH = {spec.server_info_path}
+{marker.name} = {marker.value}
 """
 
 

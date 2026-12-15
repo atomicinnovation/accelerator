@@ -1,18 +1,25 @@
 import json
+import signal
 from dataclasses import replace as dataclasses_replace
 from pathlib import Path
+from typing import NamedTuple
+
+import pytest
 
 from tasks.shared.clock import Clock
-from tasks.shared.dev.circus import SupervisorUnreachableError
+from tasks.shared.dev.circus import SupervisorUnreachableError, dev_stack_marker
 from tasks.shared.dev.lifecycle import (
     DevDeps,
+    ReuseOutcome,
     StopResult,
     UpResult,
     bring_up,
     do_restart,
     do_status,
     do_stop,
+    log_diagnostic,
 )
+from tasks.shared.dev.ownership import OrphanedGroup
 from tasks.shared.dev.state import DevState, read_dev_state, write_dev_state
 from tasks.shared.locking import workspace_lock
 from tests.unit.tasks.shared.doubles import FakeClock, FakeProcs
@@ -29,6 +36,8 @@ class FakeWorld:
         pids=None,
         reachable=True,
         quit_kills=(),
+        quit_orphans_children=False,
+        lists_pids=True,
         activate_on_start=True,
         status_hook=None,
         refuse_starts=0,
@@ -38,6 +47,8 @@ class FakeWorld:
         self.pid_map = dict(pids or {})
         self.reachable = reachable
         self.quit_kills = list(quit_kills)
+        self.quit_orphans_children = quit_orphans_children
+        self.lists_pids = lists_pids
         self.quit_called = 0
         self.started: list[str] = []
         # How many `start` calls to reject before accepting one, and what got
@@ -56,8 +67,11 @@ class FakeWorld:
         self.quit_called += 1
         self.reachable = False
         for pid in self.quit_kills:
-            for cp, _ in self.procs.children(pid):
-                self.procs.kill(cp)
+            if self.quit_orphans_children:
+                self.procs.orphan_children_of(pid)
+            else:
+                for cp, _ in self.procs.children(pid):
+                    self.procs.kill(cp)
             self.procs.kill(pid)
 
 
@@ -73,7 +87,7 @@ class FakeSupervisor:
         return dict(self.world.statuses)
 
     def pids(self, name):
-        if not self.world.reachable:
+        if not (self.world.reachable and self.world.lists_pids):
             raise SupervisorUnreachableError("unreachable")
         return list(self.world.pid_map.get(name, []))
 
@@ -123,7 +137,8 @@ class FakeLauncher:
         arbiter_ct=5000.0,
         server_pid=9001,
         frontend_pid=9002,
-        child_ct=6000.0,
+        server_ct=6000.0,
+        frontend_ct=6100.0,
         write_pid=True,
         write_info=True,
         register_children=True,
@@ -136,7 +151,8 @@ class FakeLauncher:
         self.arbiter_ct = arbiter_ct
         self.server_pid = server_pid
         self.frontend_pid = frontend_pid
-        self.child_ct = child_ct
+        self.server_ct = server_ct
+        self.frontend_ct = frontend_ct
         self.write_pid = write_pid
         self.write_info = write_info
         self.register_children = register_children
@@ -151,10 +167,10 @@ class FakeLauncher:
         self.procs.add(self.arbiter_pid, self.arbiter_ct)
         if self.register_children:
             self.procs.add(
-                self.server_pid, self.child_ct, parent=self.arbiter_pid
+                self.server_pid, self.server_ct, parent=self.arbiter_pid
             )
             self.procs.add(
-                self.frontend_pid, self.child_ct, parent=self.arbiter_pid
+                self.frontend_pid, self.frontend_ct, parent=self.arbiter_pid
             )
         if self.write_pid:
             self.pidfile.parent.mkdir(parents=True, exist_ok=True)
@@ -221,6 +237,53 @@ def _healthy_state(deps, *, arbiter_pid=9000, arbiter_ct=5000.0):
     )
 
 
+class LaunchableStack(NamedTuple):
+    deps: DevDeps
+    world: FakeWorld
+    procs: FakeProcs
+
+
+def _launchable_stack(tmp_path, *, world=None, launcher=None):
+    procs = FakeProcs()
+    fake_world = FakeWorld(
+        procs,
+        statuses={"server": "active", "frontend": "stopped"},
+        pids={"server": [9001], "frontend": [9002]},
+        **(world or {}),
+    )
+    deps = _orch_deps(tmp_path, procs=procs, world=fake_world)
+    fake_launcher = FakeLauncher(
+        procs,
+        pidfile=deps.pidfile,
+        server_info_path=deps.server_info_path,
+        state_path=deps.state_path,
+        **(launcher or {}),
+    )
+    deps = dataclasses_replace(deps, launcher=fake_launcher)
+    return LaunchableStack(deps, fake_world, procs)
+
+
+def _launchable_deps(tmp_path, **overrides):
+    return _launchable_stack(tmp_path, **overrides).deps
+
+
+def _launchable_after_an_unreachable_arbiter(tmp_path):
+    deps, world, procs = _launchable_stack(tmp_path, world={"reachable": False})
+    launcher = deps.launcher
+
+    def launch_a_reachable_arbiter(argv, *, env, cwd):
+        world.reachable = True
+        return launcher(argv, env=env, cwd=cwd)
+
+    deps = dataclasses_replace(deps, launcher=launch_a_reachable_arbiter)
+    return LaunchableStack(deps, world, procs)
+
+
+def _stack_env(dev_dir):
+    name, value = dev_stack_marker(dev_dir)
+    return {name: value}
+
+
 # ─── bring_up: launch + reuse + lock ─────────────────────────
 
 
@@ -249,8 +312,159 @@ class TestBringUp:
         state = read_dev_state(deps.state_path)
         assert state.arbiter_pid == 9000
         assert state.server_pid == 9001
+        assert state.server_start_time == 6000.0
         assert state.frontend_pid == 9002
+        assert state.frontend_start_time == 6100.0
         assert "frontend" in world.started
+
+    def test_groups_a_stale_teardown_left_running_are_reported(
+        self, tmp_path, mocker
+    ):
+        deps = _launchable_deps(tmp_path)
+        left = (OrphanedGroup(9002, ours=(), strangers=(9004,), unreadable=()),)
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.reuse_or_teardown",
+            return_value=ReuseOutcome(
+                "proceed", stop_result=StopResult("clean", left_running=left)
+            ),
+        )
+
+        result = bring_up(deps)
+
+        assert result.kind == "started"
+        assert result.left_running == left
+
+    def test_a_stale_stacks_group_holding_a_stranger_reaches_the_result(
+        self, tmp_path
+    ):
+        deps, _, procs = _launchable_after_an_unreachable_arbiter(tmp_path)
+        stale = dataclasses_replace(
+            _healthy_state(deps),
+            arbiter_pid=8000,
+            server_pid=8001,
+            frontend_pid=8002,
+        )
+        write_dev_state(deps.state_path, stale)
+        procs.add(8004, 7000.0, parent=1, pgid=8002, env={"HOME": "/srv"})
+
+        result = bring_up(deps)
+
+        assert result.kind == "started"
+        (left,) = result.left_running
+        assert (left.pgid, left.strangers) == (8002, (8004,))
+
+    @pytest.mark.parametrize(
+        "failure",
+        [
+            {"launcher": {"write_info": False}},
+            {"world": {"refuse_starts": 10_000}},
+            {"world": {"activate_on_start": False}},
+        ],
+        ids=["not-ready", "start-refused", "never-active"],
+    )
+    def test_groups_a_failed_launchs_teardown_left_running_are_reported(
+        self, tmp_path, mocker, failure
+    ):
+        deps = _launchable_deps(tmp_path, **failure)
+        left = (OrphanedGroup(9001, ours=(), strangers=(9005,), unreadable=()),)
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.teardown",
+            return_value=StopResult("clean", left_running=left),
+        )
+
+        result = bring_up(deps)
+
+        assert result.kind == "failed"
+        assert result.left_running == left
+
+    def test_groups_left_running_by_the_stale_teardown_and_the_launch_add_up(
+        self, tmp_path, mocker
+    ):
+        deps = _launchable_deps(tmp_path, world={"activate_on_start": False})
+        stale = OrphanedGroup(8002, ours=(), strangers=(8004,), unreadable=())
+        launch = OrphanedGroup(9001, ours=(), strangers=(9005,), unreadable=())
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.reuse_or_teardown",
+            return_value=ReuseOutcome(
+                "proceed",
+                stop_result=StopResult("clean", left_running=(stale,)),
+            ),
+        )
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.teardown",
+            return_value=StopResult("clean", left_running=(launch,)),
+        )
+
+        result = bring_up(deps)
+
+        assert result.left_running == (stale, launch)
+
+    @pytest.mark.parametrize(
+        ("failure", "watcher"),
+        [
+            ({"launcher": {"write_info": False}}, 9001),
+            ({"world": {"activate_on_start": False}}, 9002),
+        ],
+        ids=["server-not-ready", "frontend-never-active"],
+    )
+    def test_a_failed_launch_reaps_the_group_of_a_watcher_not_yet_recorded(
+        self, tmp_path, failure, watcher
+    ):
+        deps, _, procs = _launchable_stack(
+            tmp_path,
+            world={"quit_kills": [9000], **failure.get("world", {})},
+            launcher=failure.get("launcher"),
+        )
+        procs.add(
+            9003, 6000.0, parent=1, pgid=watcher, env=_stack_env(deps.dev_dir)
+        )
+
+        assert bring_up(deps).kind == "failed"
+
+        assert not procs.is_alive(9003)
+
+    def test_a_frontend_that_stops_after_going_active_has_its_group_reaped(
+        self, tmp_path
+    ):
+        def the_watcher_dies_after_going_active(world, poll):
+            if poll >= 2:
+                world.statuses["frontend"] = "stopped"
+                world.pid_map["frontend"] = []
+                world.procs.kill(9002)
+
+        deps, _, procs = _launchable_stack(
+            tmp_path,
+            world={
+                "quit_kills": [9000],
+                "status_hook": _after_start(
+                    the_watcher_dies_after_going_active
+                ),
+            },
+        )
+        procs.add(
+            9004, 6000.0, parent=1, pgid=9002, env=_stack_env(deps.dev_dir)
+        )
+
+        result = bring_up(deps)
+
+        assert "became active then stopped" in result.message
+        assert not procs.is_alive(9004)
+
+    def test_a_launch_starts_a_fresh_diagnostic_log(self, tmp_path):
+        deps = _launchable_deps(tmp_path)
+        deps.diagnostic_log.write_text("from an earlier run\n")
+
+        bring_up(deps)
+
+        assert "from an earlier run" not in deps.diagnostic_log.read_text()
+
+    def test_a_launch_asked_to_keep_the_log_keeps_it(self, tmp_path):
+        deps = _launchable_deps(tmp_path)
+        deps.diagnostic_log.write_text("from the stop before\n")
+
+        bring_up(deps, fresh_log=False)
+
+        assert "from the stop before" in deps.diagnostic_log.read_text()
 
     def test_provisional_state_and_clean_info_before_launch(self, tmp_path):
         procs = FakeProcs()
@@ -758,6 +972,354 @@ class TestTeardown:
         result = do_stop(deps)
         assert result.kind == "clean"
 
+    def test_a_watcher_group_outliving_its_watcher_is_terminated_not_killed(
+        self, tmp_path
+    ):
+        procs = FakeProcs()
+        procs.add(
+            9003, 6000.0, parent=1, pgid=9002, env=_stack_env(tmp_path / "dev")
+        )
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        assert do_stop(deps).kind == "clean"
+
+        assert procs.group_signals == [(9002, signal.SIGTERM)]
+        assert procs.killed == []
+        assert not procs.is_alive(9003)
+        log = deps.diagnostic_log.read_text()
+        assert "reaping process group 9002" in log
+        assert "9003" in log
+
+    def test_a_watcher_group_member_ignoring_sigterm_is_killed_after_grace(
+        self, tmp_path
+    ):
+        clock = FakeClock()
+        procs = FakeProcs(clock=clock)
+        procs.add(
+            9003,
+            6000.0,
+            parent=1,
+            pgid=9002,
+            ignore_sigterm=True,
+            env=_stack_env(tmp_path / "dev"),
+        )
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world, clock=clock)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        do_stop(deps)
+
+        signals = [sent.number for sent in procs.timed_group_signals]
+        assert signals == [signal.SIGTERM, signal.SIGKILL]
+        terminate, kill = procs.timed_group_signals
+        assert kill.at - terminate.at >= deps.grace_kill
+        assert not procs.is_alive(9003)
+
+    def test_a_live_watchers_group_is_reaped_beyond_its_children(
+        self, tmp_path
+    ):
+        procs = FakeProcs()
+        procs.add(9002, 6000.0, parent=1, pgid=9002)
+        procs.add(9003, 6000.0, parent=1, pgid=9002)
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        do_stop(deps)
+
+        assert (9002, signal.SIGTERM) in procs.group_signals
+        assert not procs.is_alive(9003)
+
+    @pytest.mark.parametrize(
+        "zombies_keep_their_group", [True, False], ids=["linux", "macos"]
+    )
+    def test_a_zombie_watcher_still_names_its_group(
+        self, tmp_path, zombies_keep_their_group
+    ):
+        procs = FakeProcs(zombies_keep_their_group=zombies_keep_their_group)
+        procs.add(9002, 6000.0, pgid=9002, zombie=True)
+        procs.add(9003, 6000.0, parent=1, pgid=9002)
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        do_stop(deps)
+
+        assert (9002, signal.SIGTERM) in procs.group_signals
+        assert not procs.is_alive(9003)
+
+    def test_a_dead_watcher_with_an_empty_group_is_never_signalled(
+        self, tmp_path
+    ):
+        procs = FakeProcs()
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        do_stop(deps)
+
+        assert procs.group_signals == []
+        assert procs.terminated == []
+
+    def test_a_recycled_watcher_pid_leading_its_own_group_is_left_alone(
+        self, tmp_path
+    ):
+        procs = FakeProcs()
+        stack = _stack_env(tmp_path / "dev")
+        procs.add(9002, 7777.0, parent=1, pgid=9002)
+        procs.add(9003, 7777.0, parent=9002, pgid=9002, env=stack)
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        do_stop(deps)
+
+        assert procs.group_signals == []
+        assert procs.is_alive(9003)
+        log = deps.diagnostic_log
+        assert not log.exists() or "process group 9002" not in log.read_text()
+
+    def test_an_orphaned_group_holding_a_stranger_is_left_running_and_named(
+        self, tmp_path
+    ):
+        procs = FakeProcs()
+        procs.add(
+            9003, 6000.0, parent=1, pgid=9002, env=_stack_env(tmp_path / "dev")
+        )
+        procs.add(
+            9004,
+            7000.0,
+            parent=1,
+            pgid=9002,
+            command="daemon",
+            env={"HOME": "/var/daemon"},
+        )
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        result = do_stop(deps)
+
+        assert procs.group_signals == []
+        assert procs.is_alive(9004)
+        assert result.kind == "clean"
+        (left,) = result.left_running
+        assert (left.pgid, left.strangers, left.unreadable) == (
+            9002,
+            (9004,),
+            (),
+        )
+        log = deps.diagnostic_log.read_text()
+        assert "outside this dev stack [9004]" in log
+        assert "could not be read" not in log
+        assert "`kill -TERM -9002`" in log
+
+    def test_a_member_whose_environment_cannot_be_read_is_unreadable(
+        self, tmp_path
+    ):
+        procs = FakeProcs()
+        procs.add(
+            9003, 6000.0, parent=1, pgid=9002, env=_stack_env(tmp_path / "dev")
+        )
+        procs.add(9005, 6000.0, parent=1, pgid=9002, env=None)
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        result = do_stop(deps)
+
+        assert procs.group_signals == []
+        assert procs.is_alive(9005)
+        (left,) = result.left_running
+        assert (left.pgid, left.strangers, left.unreadable) == (
+            9002,
+            (),
+            (9005,),
+        )
+        log = deps.diagnostic_log.read_text()
+        assert "could not be read" in log
+        assert "[9005]" in log
+        assert "outside this dev stack" not in log
+
+    def test_a_group_of_only_unreadable_members_is_left_running(self, tmp_path):
+        procs = FakeProcs()
+        procs.add(9005, 6000.0, parent=1, pgid=9002, env=None)
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        result = do_stop(deps)
+
+        assert procs.group_signals == []
+        assert procs.is_alive(9005)
+        (left,) = result.left_running
+        assert left.unreadable == (9005,)
+
+    def test_a_member_marked_by_another_workspace_is_a_stranger(self, tmp_path):
+        procs = FakeProcs()
+        elsewhere = _stack_env(tmp_path / "elsewhere" / "dev")
+        procs.add(9003, 6000.0, parent=1, pgid=9002, env=elsewhere)
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        do_stop(deps)
+
+        assert procs.group_signals == []
+        assert procs.is_alive(9003)
+
+    def test_a_group_whose_members_all_exit_while_inspected_is_left_alone(
+        self, tmp_path
+    ):
+        procs = FakeProcs()
+        procs.add(9003, 6000.0, parent=1, pgid=9002, exits_when_inspected=True)
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        do_stop(deps)
+
+        assert procs.group_signals == []
+        assert procs.terminated == []
+        log = deps.diagnostic_log
+        assert not log.exists() or "reaping" not in log.read_text()
+
+    def test_a_member_exiting_while_inspected_is_no_stranger(self, tmp_path):
+        procs = FakeProcs()
+        procs.add(
+            9003, 6000.0, parent=1, pgid=9002, env=_stack_env(tmp_path / "dev")
+        )
+        procs.add(9004, 6000.0, parent=1, pgid=9002, exits_when_inspected=True)
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        do_stop(deps)
+
+        assert procs.group_signals == [(9002, signal.SIGTERM)]
+        assert not procs.is_alive(9003)
+
+    def test_the_callers_own_group_is_never_signalled(self, tmp_path):
+        procs = FakeProcs()
+        procs.caller_group = 9002
+        procs.add(
+            9003, 6000.0, parent=1, pgid=9002, env=_stack_env(tmp_path / "dev")
+        )
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        write_dev_state(deps.state_path, _healthy_state(deps))
+
+        do_stop(deps)
+
+        assert procs.group_signals == []
+        assert procs.is_alive(9003)
+        assert 9002 not in procs.terminated
+
+    @pytest.mark.parametrize("reserved", [0, 1])
+    def test_a_watcher_recorded_as_a_reserved_pid_is_never_signalled(
+        self, tmp_path, reserved
+    ):
+        procs = FakeProcs()
+        procs.caller_group = 4242
+        procs.add(
+            9003,
+            6000.0,
+            parent=1,
+            pgid=reserved,
+            env=_stack_env(tmp_path / "dev"),
+        )
+        world = FakeWorld(procs, reachable=False)
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+        state = dataclasses_replace(_healthy_state(deps), frontend_pid=reserved)
+        write_dev_state(deps.state_path, state)
+
+        do_stop(deps)
+
+        assert procs.group_signals == []
+        assert procs.is_alive(9003)
+        assert reserved not in procs.terminated
+        log = deps.diagnostic_log
+        assert not log.exists() or "process group" not in log.read_text()
+
+    def test_lost_state_reaps_the_groups_of_watchers_the_arbiter_names(
+        self, tmp_path
+    ):
+        procs = FakeProcs()
+        stack = _stack_env(tmp_path / "dev")
+        procs.add(9001, 6000.0, pgid=9001)
+        procs.add(9002, 6000.0, pgid=9002)
+        procs.add(9003, 6000.0, parent=9001, pgid=9001, env=stack)
+        procs.add(9004, 6000.0, parent=9002, pgid=9002, env=stack)
+        world = FakeWorld(
+            procs,
+            statuses={"server": "active", "frontend": "active"},
+            pids={"server": [9001], "frontend": [9002]},
+            quit_kills=[9001, 9002],
+            quit_orphans_children=True,
+        )
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+
+        assert do_stop(deps).kind == "clean"
+
+        assert procs.group_signals == [
+            (9001, signal.SIGTERM),
+            (9002, signal.SIGTERM),
+        ]
+        assert not procs.is_alive(9003)
+        assert not procs.is_alive(9004)
+
+    def test_lost_state_reaps_only_the_watchers_the_arbiter_names(
+        self, tmp_path
+    ):
+        procs = FakeProcs()
+        stack = _stack_env(tmp_path / "dev")
+        procs.add(9001, 6000.0, pgid=9001)
+        procs.add(9003, 6000.0, parent=9001, pgid=9001, env=stack)
+        world = FakeWorld(
+            procs,
+            statuses={"server": "active", "frontend": "stopped"},
+            pids={"server": [9001]},
+            quit_kills=[9001],
+            quit_orphans_children=True,
+        )
+        deps = _orch_deps(tmp_path, procs=procs, world=world)
+
+        assert do_stop(deps).kind == "clean"
+
+        assert procs.group_signals == [(9001, signal.SIGTERM)]
+        assert not procs.is_alive(9003)
+        assert "could not be identified" not in deps.diagnostic_log.read_text()
+
+    @pytest.mark.parametrize(
+        ("world", "reason"),
+        [
+            ({"lists_pids": False}, "the arbiter could not be reached"),
+            (
+                {"pids": {"server": [9001], "frontend": [9002]}},
+                "it exited before it could be identified",
+            ),
+        ],
+        ids=["arbiter-unreachable", "watcher-exited"],
+    )
+    def test_lost_state_says_why_a_running_watcher_was_not_identified(
+        self, tmp_path, world, reason
+    ):
+        procs = FakeProcs()
+        procs.add(9001, 6000.0, pgid=9001)
+        fake_world = FakeWorld(
+            procs,
+            statuses={"server": "active", "frontend": "active"},
+            **{"pids": {"server": [9001]}, **world},
+        )
+        deps = _orch_deps(tmp_path, procs=procs, world=fake_world)
+
+        do_stop(deps)
+
+        log = deps.diagnostic_log.read_text()
+        assert f"frontend watcher could not be identified: {reason}" in log
+
 
 # ─── do_restart seam ─────────────────────────────────────────
 
@@ -777,6 +1339,40 @@ class TestDoRestart:
         )
         result = do_restart(deps)
         assert result.kind == "started"
+
+    def test_groups_the_stop_left_running_are_carried_into_the_result(
+        self, tmp_path, mocker
+    ):
+        procs = FakeProcs()
+        deps = _orch_deps(tmp_path, procs=procs, world=FakeWorld(procs))
+        left = (OrphanedGroup(9002, ours=(), strangers=(9004,), unreadable=()),)
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.do_stop",
+            return_value=StopResult("clean", left_running=left),
+        )
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.bring_up",
+            return_value=UpResult("started"),
+        )
+        assert do_restart(deps).left_running == left
+
+    def test_groups_the_stop_and_the_start_left_running_add_up(
+        self, tmp_path, mocker
+    ):
+        procs = FakeProcs()
+        deps = _orch_deps(tmp_path, procs=procs, world=FakeWorld(procs))
+        stopped = OrphanedGroup(8002, ours=(), strangers=(8004,), unreadable=())
+        started = OrphanedGroup(9001, ours=(), strangers=(9005,), unreadable=())
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.do_stop",
+            return_value=StopResult("clean", left_running=(stopped,)),
+        )
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.bring_up",
+            return_value=UpResult("failed", left_running=(started,)),
+        )
+
+        assert do_restart(deps).left_running == (stopped, started)
 
     def test_survivor_aborts_without_relaunch(self, tmp_path, mocker):
         procs = FakeProcs()
@@ -807,6 +1403,54 @@ class TestDoRestart:
         result = do_restart(deps)
         assert result.kind == "failed"
         bu.assert_not_called()
+
+    def test_the_stops_diagnostics_survive_the_restart(self, tmp_path, mocker):
+        deps = _launchable_deps(tmp_path)
+        deps.diagnostic_log.write_text("from an earlier run\n")
+
+        def stop_that_logs(deps):
+            log_diagnostic(deps, "left process group 9002 running")
+            return StopResult("clean")
+
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.do_stop", side_effect=stop_that_logs
+        )
+
+        assert do_restart(deps).kind == "started"
+
+        log = deps.diagnostic_log.read_text()
+        assert "from an earlier run" not in log
+        assert "left process group 9002 running" in log
+
+    def test_a_restart_racing_a_launch_keeps_the_launchs_log(
+        self, tmp_path, mocker
+    ):
+        procs = FakeProcs()
+        deps = _orch_deps(tmp_path, procs=procs, world=FakeWorld(procs))
+        deps.diagnostic_log.write_text("from the launch in progress\n")
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.do_stop",
+            return_value=StopResult("clean"),
+        )
+        mocker.patch(
+            "tasks.shared.dev.lifecycle.bring_up",
+            return_value=UpResult("failed"),
+        )
+
+        with workspace_lock(deps.lock_path) as launching:
+            assert launching is True
+            do_restart(deps)
+
+        assert "from the launch in progress" in deps.diagnostic_log.read_text()
+
+    def test_a_restart_clears_the_log_and_still_launches(self, tmp_path):
+        deps = _launchable_after_an_unreachable_arbiter(tmp_path).deps
+        deps.diagnostic_log.write_text("from an earlier run\n")
+
+        result = do_restart(deps)
+
+        assert result.kind == "started"
+        assert "from an earlier run" not in deps.diagnostic_log.read_text()
 
 
 # ─── do_status ───────────────────────────────────────────────
