@@ -102,9 +102,6 @@ class TestThePlaceholder:
 
 
 class TestTheCheckoutsFrontendDist:
-    def test_its_swap_directory_is_the_checkouts(self):
-        assert FrontendDist.of_checkout().swap == paths.FRONTEND_DIST_SWAP_DIR
-
     def test_its_live_directory_is_the_checkouts(self):
         assert FrontendDist.of_checkout().live == paths.FRONTEND_DIST_DIR
 

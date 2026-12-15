@@ -1,11 +1,11 @@
 from pathlib import Path
 
+from tasks.shared.frontend_dist import FrontendDist
 from tasks.shared.paths import (
     CLI_DIR,
     CLI_TARGET_DIR,
     FRONTEND,
     FRONTEND_DIST_DIR,
-    FRONTEND_DIST_SWAP_DIR,
     MEASURE_SCRATCH_DIRNAME,
     REPO_ROOT,
 )
@@ -22,5 +22,5 @@ COLD_DELETIONS = (
     CLI_TARGET_DIR.relative_to(REPO_ROOT),
     (FRONTEND / "node_modules").relative_to(REPO_ROOT),
     FRONTEND_DIST_DIR.relative_to(REPO_ROOT),
-    FRONTEND_DIST_SWAP_DIR.relative_to(REPO_ROOT),
+    FrontendDist.of_checkout().swap.relative_to(REPO_ROOT),
 )
