@@ -299,8 +299,9 @@ impl Page<'_> {
                     .iter()
                     .map(|member| Entry {
                         path: Some(member.path.clone()),
-                        notes: vec![Text::plain(&wording::reason(
+                        notes: vec![Text::plain(&wording::unrecognised(
                             &member.reason,
+                            member.remedy.as_ref(),
                         ))],
                         ..Entry::link(&member.path)
                     })
@@ -418,8 +419,8 @@ impl Page<'_> {
             MemberRole::Recognised(kind) => {
                 Mark::new(Tone::Neutral, kind.name())
             }
-            MemberRole::Unrecognised(reason) => Mark {
-                detail: Some(wording::reason(reason)),
+            MemberRole::Unrecognised { reason, remedy } => Mark {
+                detail: Some(wording::unrecognised(reason, remedy.as_ref())),
                 ..Mark::new(Tone::Red, wording::UNRECOGNISED_MARK)
             },
         };

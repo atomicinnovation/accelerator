@@ -3445,7 +3445,9 @@ impl core::marker::StructuralPartialEq for research::topic::reading::summary::Ou
 pub enum research::topic::reading::MemberRole
 pub research::topic::reading::MemberRole::Manifest
 pub research::topic::reading::MemberRole::Recognised(research::topic::layout::kind::TopicMemberKind)
-pub research::topic::reading::MemberRole::Unrecognised(research::topic::recognition::UnrecognisedReason)
+pub research::topic::reading::MemberRole::Unrecognised
+pub research::topic::reading::MemberRole::Unrecognised::reason: research::topic::recognition::UnrecognisedReason
+pub research::topic::reading::MemberRole::Unrecognised::remedy: core::option::Option<research::topic::layout::entry::NameRemedy>
 impl core::clone::Clone for research::topic::reading::MemberRole
 pub fn research::topic::reading::MemberRole::clone(&self) -> research::topic::reading::MemberRole
 impl core::cmp::Eq for research::topic::reading::MemberRole
@@ -3647,6 +3649,7 @@ impl core::marker::StructuralPartialEq for research::topic::reading::UnmatchedFi
 pub struct research::topic::reading::UnrecognisedMemberReading
 pub research::topic::reading::UnrecognisedMemberReading::path: alloc::string::String
 pub research::topic::reading::UnrecognisedMemberReading::reason: research::topic::recognition::UnrecognisedReason
+pub research::topic::reading::UnrecognisedMemberReading::remedy: core::option::Option<research::topic::layout::entry::NameRemedy>
 impl core::clone::Clone for research::topic::reading::UnrecognisedMemberReading
 pub fn research::topic::reading::UnrecognisedMemberReading::clone(&self) -> research::topic::reading::UnrecognisedMemberReading
 impl core::cmp::Eq for research::topic::reading::UnrecognisedMemberReading
