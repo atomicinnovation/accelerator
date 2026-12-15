@@ -12,8 +12,18 @@ pub trait SetPresenter: Send + Sync {
     /// type, which the catalogue finds the type by, comparing addresses: an
     /// equal copy pairs with no set type.
     fn declaration(&self) -> &'static SetDeclaration;
+
+    /// The view's name in its URL: one path segment, matching
+    /// `^[a-z][a-z0-9-]*$`, and unique among the views of its set type.
     fn name(&self) -> &'static str;
+
+    /// The set-relative paths of the members whose bodies `present` reads.
+    /// They are read after the snapshot was taken, so a body can be newer
+    /// than the frontmatter beside it.
     fn bodies_needed(&self, set: &SetSnapshot) -> Vec<String>;
+
+    /// The page, from the snapshot and the bodies alone: the presenter
+    /// reads nothing else.
     fn present(&self, set: &SetSnapshot, bodies: &Bodies) -> SetPageDocument;
 }
 
@@ -44,6 +54,9 @@ pub struct MemberRecord {
 pub struct Bodies(Vec<(String, BodyRead)>);
 
 impl Bodies {
+    /// `None` for a path that was not asked for or is not a member of the
+    /// set, which the shell never reads; `Unreadable` for a member whose
+    /// body could not be read as text.
     #[must_use]
     pub fn body(&self, path: &str) -> Option<&BodyRead> {
         self.0
@@ -219,6 +232,9 @@ pub struct MemberBody {
     pub unreadable: Option<Notice>,
 }
 
+/// A block shown in place of lines `first_line` to `last_line`, inclusive and
+/// counted from 1, of the body served for the member. A member's
+/// replacements never overlap, and are ordered by `first_line`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Replacement {
     pub first_line: usize,
