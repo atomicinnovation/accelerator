@@ -1694,6 +1694,27 @@ mod tests {
     }
 
     #[test]
+    fn an_unreadable_brief_or_outline_fails_the_round_naming_it() {
+        for document in ["brief.md", "outline.md"] {
+            let path = format!("{SET}/{document}");
+            let fs = set_with(StubFs::default())
+                .with_file(
+                    &format!("{SET}/brief.md"),
+                    "---\nkind: brief\n---\n",
+                )
+                .failing_at(&path);
+
+            let failure = inputs_of(&fs).map(|_| ()).map_err(|e| e.to_string());
+
+            assert_eq!(
+                failure,
+                Err(format!("{path} is unreadable")),
+                "{document}"
+            );
+        }
+    }
+
+    #[test]
     fn a_stray_unreadable_top_level_file_is_not_read() -> Result<(), TestError>
     {
         let fs = set_with(StubFs::default())
