@@ -12,6 +12,7 @@ mod topic_project;
 use topic_project::tree;
 use topic_project::Project;
 use topic_project::TestError;
+use topic_project::TOPICS;
 
 const MULTIROUND: &str = "topic-research-multiround-set";
 const SETS: [&str; 4] = [
@@ -288,6 +289,67 @@ fn counts_for_an_unknown_set_fails() -> Result<(), TestError> {
     assert_eq!(
         String::from_utf8_lossy(&output.stderr).trim_end(),
         "E_TOPIC_RESEARCH_UNRESOLVED: no topic-research set 'no-such-set'"
+    );
+    Ok(())
+}
+
+fn misnamed_finding_project() -> Result<Project, TestError> {
+    let project = Project::with_fixture_set(MULTIROUND)?;
+    let findings = project.set(MULTIROUND).join("findings");
+    fs::rename(
+        findings.join("03-third-focus.md"),
+        findings.join("03-third-focus.MD"),
+    )?;
+    Ok(project)
+}
+
+fn set_path(project: &Project, relative: &str) -> String {
+    project
+        .set(MULTIROUND)
+        .join(relative)
+        .to_string_lossy()
+        .into_owned()
+}
+
+#[test]
+fn counts_refuses_a_set_whose_finding_extension_is_not_lower_case_md(
+) -> Result<(), TestError> {
+    let project = misnamed_finding_project()?;
+
+    let output = project.counts_output(MULTIROUND)?;
+
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr).trim_end(),
+        format!(
+            "E_TOPIC_RESEARCH_MISNAMED_EXTENSION: {} has an extension that is \
+             not lower-case .md and was not read; rename it to \
+             03-third-focus.md, then re-run",
+            set_path(&project, "findings/03-third-focus.MD")
+        )
+    );
+    assert!(output.stdout.is_empty());
+    Ok(())
+}
+
+#[test]
+fn counts_names_every_misnamed_entry_in_one_line_in_path_order(
+) -> Result<(), TestError> {
+    let project = misnamed_finding_project()?;
+    project.write(&format!("{TOPICS}/{MULTIROUND}/reports/cost.MD"), "")?;
+
+    let output = project.counts_output(MULTIROUND)?;
+
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr).trim_end(),
+        format!(
+            "E_TOPIC_RESEARCH_MISNAMED_EXTENSION: entries whose extension is \
+             not lower-case .md were not read: {}, rename it to \
+             03-third-focus.md; {}, rename it to cost.md; then re-run",
+            set_path(&project, "findings/03-third-focus.MD"),
+            set_path(&project, "reports/cost.MD")
+        )
     );
     Ok(())
 }

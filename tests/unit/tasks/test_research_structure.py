@@ -4125,6 +4125,13 @@ def test_the_conduct_precondition_leaves_recognition_to_conduct() -> None:
     )
 
 
+def test_synthesise_relays_a_misnamed_extension_from_counts() -> None:
+    synthesise = " ".join(_synthesise().split())
+    assert "`E_TOPIC_RESEARCH_MISNAMED_EXTENSION`" in synthesise
+    assert "relay it verbatim" in synthesise
+    assert "re-runs `synthesise`" in synthesise
+
+
 def test_synthesise_cites_only_findings_with_a_lower_case_md_extension() -> (
     None
 ):

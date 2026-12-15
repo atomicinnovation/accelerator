@@ -1178,7 +1178,10 @@ optional. Each disagreement that bears on freshness is one sentence in
 | the synthesis is behind | `the findings reach round 2 but synthesis.md covers up to round 1` |
 
 The command writes nothing, and its JSON only ever gains fields. It exits
-`0` whatever the counts, a missing or unreadable stored value included.
+`0` whatever the counts, a missing or unreadable stored value included. It
+refuses a set holding a finding, level note or report named right but for
+its extension's case, since no count could include it: `synthesise` would
+otherwise write a dossier and counts without it.
 
 #### Exit codes
 
@@ -1187,6 +1190,7 @@ Each exit code below exits `1`:
 | Code | Cause | Recovery |
 |---|---|---|
 | `E_TOPIC_RESEARCH_UNRESOLVED` | no topic-research set has that slug | pass the slug of a set under the configured topics directory |
+| `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` | a finding, level note or report has an extension that is not lower-case `.md` | rename each entry the line names, or remove it or merge it into the lower-case name it says is taken, then re-run |
 | none; the message names the path | a directory or file of the set cannot be read | make it readable, then re-run |
 
 ### `research topic consultable`

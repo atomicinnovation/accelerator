@@ -157,7 +157,8 @@ pub fn template_fallback(
 }
 
 const NOT_LOWER_CASE_MD: &str = "not lower-case .md";
-const RE_RUN_CONDUCT: &str = "then re-run conduct";
+pub const RE_RUN_CONDUCT: &str = "then re-run conduct";
+pub const RE_RUN: &str = "then re-run";
 
 /// Names the document by `path`: set-relative in a warning or the gate's
 /// message, absolute in a coded error.
@@ -220,6 +221,7 @@ pub fn unread_brief(unread: &UnreadDocument) -> String {
 pub fn misnamed_extensions(
     misnamed: &[MisnamedExtension],
     set_root: &Path,
+    re_run: &str,
 ) -> String {
     let absolute = |entry: &MisnamedExtension| {
         set_root.join(entry.path()).to_string_lossy().into_owned()
@@ -227,7 +229,7 @@ pub fn misnamed_extensions(
     if let [entry] = misnamed {
         return format!(
             "E_TOPIC_RESEARCH_MISNAMED_EXTENSION: {} has an extension that is \
-             {NOT_LOWER_CASE_MD} and was not read; {}, {RE_RUN_CONDUCT}",
+             {NOT_LOWER_CASE_MD} and was not read; {}, {re_run}",
             absolute(entry),
             extension_fix(entry.remedy())
         );
@@ -240,7 +242,7 @@ pub fn misnamed_extensions(
         .collect();
     format!(
         "E_TOPIC_RESEARCH_MISNAMED_EXTENSION: entries whose extension is \
-         {NOT_LOWER_CASE_MD} were not read: {}; {RE_RUN_CONDUCT}",
+         {NOT_LOWER_CASE_MD} were not read: {}; {re_run}",
         entries.join("; ")
     )
 }
@@ -251,7 +253,7 @@ pub fn conduct_stop(stop: &ConductStop, set_root: &Path) -> String {
             outline_not_read(unread, set_root)
         }
         ConductStop::MisnamedExtensions(misnamed) => {
-            misnamed_extensions(misnamed, set_root)
+            misnamed_extensions(misnamed, set_root, RE_RUN_CONDUCT)
         }
     }
 }
@@ -307,6 +309,7 @@ mod tests {
     use super::unread_fix;
     use super::unread_message;
     use super::warning;
+    use super::RE_RUN_CONDUCT;
 
     #[test]
     fn every_warning_reads_with_what_it_concerns() {
@@ -606,7 +609,8 @@ mod tests {
         assert_eq!(
             misnamed_extensions(
                 std::slice::from_ref(&renamed),
-                Path::new("/p/s")
+                Path::new("/p/s"),
+                RE_RUN_CONDUCT
             ),
             "E_TOPIC_RESEARCH_MISNAMED_EXTENSION: /p/s/findings/07-a-web.MD \
              has an extension that is not lower-case .md and was not read; \
@@ -615,14 +619,19 @@ mod tests {
         assert_eq!(
             misnamed_extensions(
                 std::slice::from_ref(&merged),
-                Path::new("/p/s")
+                Path::new("/p/s"),
+                RE_RUN_CONDUCT
             ),
             "E_TOPIC_RESEARCH_MISNAMED_EXTENSION: /p/s/reports/cost.MD has an \
              extension that is not lower-case .md and was not read; remove it \
              or merge it into cost.md, then re-run conduct"
         );
         assert_eq!(
-            misnamed_extensions(&[renamed, merged], Path::new("/p/s")),
+            misnamed_extensions(
+                &[renamed, merged],
+                Path::new("/p/s"),
+                RE_RUN_CONDUCT
+            ),
             "E_TOPIC_RESEARCH_MISNAMED_EXTENSION: entries whose extension is \
              not lower-case .md were not read: /p/s/findings/07-a-web.MD, \
              rename it to 07-a-web.md; /p/s/reports/cost.MD, remove it or \
