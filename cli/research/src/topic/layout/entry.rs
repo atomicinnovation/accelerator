@@ -65,8 +65,6 @@ impl LevelNoteEntry {
         })
     }
 
-    /// The set-relative path of the finding this level note was composed
-    /// for.
     #[must_use]
     pub fn finding_path(&self) -> String {
         format!("{FINDINGS}/{}.md", self.finding_basename)

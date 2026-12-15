@@ -33,8 +33,7 @@ pub(crate) async fn set_view_get(
     Ok(Json(presenter.present(&snapshot, &bodies).into()))
 }
 
-/// The bodies of the set's own documents among `needed`, read now, after
-/// the snapshot; a path that is no document of the set is not read.
+/// A path that is no document of the set is never read.
 async fn bodies_of(
     state: &AppState,
     set: &IndexedSet,

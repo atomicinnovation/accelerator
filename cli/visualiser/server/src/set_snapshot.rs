@@ -8,8 +8,6 @@ use corpus::set::page::SetSnapshot;
 use crate::frontmatter::FrontmatterState as ServedState;
 use crate::indexer::{IndexEntry, IndexedSet};
 
-/// The set's snapshot, its members in path order; `None` for a root
-/// that is not placed in a set.
 pub fn snapshot_of(set: &IndexedSet) -> Option<SetSnapshot> {
     let mut members: Vec<MemberRecord> =
         set.members.iter().filter_map(record_of).collect();

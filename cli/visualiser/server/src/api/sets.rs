@@ -90,7 +90,6 @@ impl From<AssetRecord> for SetMember {
     }
 }
 
-/// A set the index holds, found by its type's wire token and its id.
 pub(crate) struct FoundSet {
     pub kind: DocTypeKey,
     pub presentation: Presentation,

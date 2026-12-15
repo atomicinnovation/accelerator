@@ -8,8 +8,6 @@ use crate::topic::outline::DEFAULT_PROFILE;
 pub struct BriefProfiles(Vec<String>);
 
 impl BriefProfiles {
-    /// The profiles the recognised brief lists, or only the default profile
-    /// when there is no such brief or it names no `source_profiles`.
     #[must_use]
     pub fn read(recognised_brief: Option<&Member>) -> Self {
         Self(

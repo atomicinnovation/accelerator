@@ -44,8 +44,6 @@ impl Depth {
         }
     }
 
-    /// The depth a finding was stamped with, or the default when it records
-    /// none that is a depth.
     #[must_use]
     pub fn of(stamp: &StoredCount) -> Self {
         match stamp {

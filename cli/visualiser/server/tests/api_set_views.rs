@@ -7,8 +7,8 @@ use std::path::Path;
 use accelerator_visualiser::config::Config;
 use axum::http::StatusCode;
 use common::{
-    catalogue_of, fetch_set, get_json, journal_cfg, rescan, state_for,
-    write_files, DigestPresenter, JOURNAL, JOURNALS, JOURNALS_DIR,
+    catalogue_with_only_sets, fetch_set, get_json, journal_cfg, rescan,
+    state_for, write_files, DigestPresenter, JOURNAL, JOURNALS, JOURNALS_DIR,
     NOT_A_MEMBER,
 };
 use corpus::set::{Presentation, SetDeclaration, SetShape};
@@ -288,7 +288,7 @@ async fn a_catalogue_without_the_presenters_set_type_finds_no_view() {
     let tmp = tempfile::tempdir().unwrap();
     week(tmp.path());
     let cfg = Config {
-        doc_types: Some(catalogue_of(
+        doc_types: Some(catalogue_with_only_sets(
             &[&JOURNALS],
             &declarations::set_declarations()
                 .iter()

@@ -1,6 +1,3 @@
-//! Topic research's `topic` view: a topic-research set presented as its
-//! topic page.
-
 use corpus::set::page::Bodies;
 use corpus::set::page::BodyRead;
 use corpus::set::page::SetPageDocument;
