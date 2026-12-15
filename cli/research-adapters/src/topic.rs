@@ -167,7 +167,8 @@ fn read_round_documents<F: DirReader + FileReader + DirectoryProbe>(
 ) -> Result<RoundDocuments, kernel::Error> {
     let mut members = Vec::new();
     let mut texts = BTreeMap::new();
-    for name in files_in(set_root, fs)? {
+    let root = DirectoryEntries::of(set_root, fs)?;
+    for name in root.files {
         if !RoundDocument::ALL
             .iter()
             .any(|document| document.is_present_as(&name))
@@ -187,7 +188,7 @@ fn read_round_documents<F: DirReader + FileReader + DirectoryProbe>(
             .remove(path)
             .map_or(OutlineText::Absent, OutlineText::Read)
     });
-    Ok(RoundDocuments::of(&recognitions, outline))
+    Ok(RoundDocuments::of(&recognitions, outline, &root.names))
 }
 
 /// The findings, level notes and reports named right but for their
@@ -1692,6 +1693,27 @@ mod tests {
             [misnamed_outline(
                 "Outline.md",
                 DocumentRemedy::Name(NameRemedy::RenameTo(
+                    "outline.md".to_owned()
+                ))
+            )]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_directory_at_the_exact_name_takes_it() -> Result<(), TestError> {
+        let fs = StubFs::default()
+            .with_web_profile()
+            .with_file("/set/Outline.md", KINDED_OUTLINE)
+            .with_dir("/set/outline.md");
+
+        let inputs = inputs_of(&fs)?;
+
+        assert_eq!(
+            inputs.unread,
+            [misnamed_outline(
+                "Outline.md",
+                DocumentRemedy::Name(NameRemedy::RemoveOrMergeInto(
                     "outline.md".to_owned()
                 ))
             )]
