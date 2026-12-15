@@ -372,9 +372,9 @@ pub fn empty_reports() -> EmptyWording {
 pub fn outline_missing() -> EmptyWording {
     EmptyWording {
         title: format!("No {OUTLINE}"),
-        body: format!(
-            "Every finding is unmatched; the outline must be named exactly \
-             {OUTLINE}."
+        body: unseen_in_another_case(
+            "Every finding is unmatched",
+            RoundDocument::Outline,
         ),
     }
 }
@@ -383,11 +383,32 @@ pub fn outline_missing() -> EmptyWording {
 pub fn brief_missing() -> EmptyWording {
     EmptyWording {
         title: format!("No {BRIEF}"),
-        body: format!(
-            "Only {DEFAULT_PROFILE} is researched; the brief must be named \
-             exactly {BRIEF}."
+        body: unseen_in_another_case(
+            &format!("Only {DEFAULT_PROFILE} is researched"),
+            RoundDocument::Brief,
         ),
     }
+}
+
+fn unseen_in_another_case(
+    consequence: &str,
+    document: RoundDocument,
+) -> String {
+    let exact_name = document.file_name();
+    format!(
+        "{consequence}. The {} is read only when named exactly {exact_name}; \
+         rename one named in another letter case, such as {}, which this \
+         page cannot show.",
+        document.kind().name(),
+        capitalised(exact_name)
+    )
+}
+
+fn capitalised(name: &str) -> String {
+    let mut letters = name.chars();
+    letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(letters).collect()
+    })
 }
 
 fn at_path(path: &str, rest: &str) -> Text {

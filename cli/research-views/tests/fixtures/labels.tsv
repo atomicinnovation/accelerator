@@ -61,8 +61,8 @@ empty-outline		No outline yet — Research rounds are planned in outline.md once
 empty-findings		No findings yet — Findings appear here as each round is researched.
 empty-synthesis		No synthesis yet — synthesis.md is written once the findings are in.
 empty-reports		No reports yet — Reports answer questions from the corpus once there is one.
-outline-missing		No outline.md — Every finding is unmatched; the outline must be named exactly outline.md.
-brief-missing		No brief.md — Only web is researched; the brief must be named exactly brief.md.
+outline-missing		No outline.md — Every finding is unmatched. The outline is read only when named exactly outline.md; rename one named in another letter case, such as Outline.md, which this page cannot show.
+brief-missing		No brief.md — Only web is researched. The brief is read only when named exactly brief.md; rename one named in another letter case, such as Brief.md, which this page cannot show.
 set-error-title		Set manifest unreadable
 set-error-body	fault=unparseable	manifest.md has frontmatter that could not be parsed, so this set has no status. Every member is still listed.
 set-error-body	fault=bad-status|status=drafted	manifest.md has status “drafted”, which is not a set status, so this set has no status. Every member is still listed.
