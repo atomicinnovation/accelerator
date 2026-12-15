@@ -4,7 +4,6 @@
 pub mod outline_presence;
 pub mod summary;
 
-use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
 use crate::topic::counts::StoredCount;
@@ -20,7 +19,7 @@ use crate::topic::layout::FINDINGS;
 use crate::topic::level::Level;
 use crate::topic::lifecycle::Manifest;
 use crate::topic::lifecycle::ManifestStanding;
-use crate::topic::member::Fields;
+use crate::topic::lifecycle::SetStatus;
 use crate::topic::member::Member;
 use crate::topic::opening::opening_member;
 use crate::topic::pair_state::FocusAreaPair;
@@ -118,6 +117,7 @@ pub struct UnmatchedFindingReading {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LevelNoteReading {
     pub path: String,
+    pub title: Option<String>,
     pub lineage: Lineage,
     pub level: Level,
     pub question: Option<String>,
@@ -139,6 +139,7 @@ pub struct SynthesisReading {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReportReading {
     pub path: String,
+    pub title: Option<String>,
     pub question: Option<String>,
     pub staleness: Option<Staleness>,
     pub coverage: Option<Coverage>,
@@ -147,10 +148,37 @@ pub struct ReportReading {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MemberReading {
     pub path: String,
-    pub kind: Option<TopicMemberKind>,
+    pub role: MemberRole,
     pub title: Option<String>,
-    pub date: Option<String>,
-    pub status: Option<String>,
+    pub day: Option<String>,
+    pub status: Option<MemberStatus>,
+    pub coverage: Option<Coverage>,
+    pub staleness: Option<Staleness>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MemberRole {
+    Manifest,
+    Recognised(TopicMemberKind),
+    Unrecognised(UnrecognisedReason),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MemberStatus {
+    Lifecycle(SetStatus),
+    Other(String),
+}
+
+impl MemberStatus {
+    fn named(name: String) -> Self {
+        SetStatus::named(&name).map_or(Self::Other(name), Self::Lifecycle)
+    }
+}
+
+const DAY: &str = "YYYY-MM-DD";
+
+fn day_of(date: &str) -> String {
+    date.chars().take(DAY.len()).collect()
 }
 
 impl TopicReading {
@@ -198,7 +226,7 @@ impl TopicReading {
                 .collect(),
             synthesis: synthesis_reading(recognitions, trusted),
             reports: report_readings(recognitions, trusted),
-            members: member_readings(root, recognitions),
+            members: member_readings(root, recognitions, trusted),
             opening_member: opening_member(
                 &standing,
                 recognitions.members(),
@@ -363,6 +391,7 @@ fn level_note_reading(note: &Member) -> Option<LevelNoteReading> {
     let fields = note.fields();
     Some(LevelNoteReading {
         path: note.path.clone(),
+        title: fields.and_then(|fields| fields.title.clone()),
         level: Level::of(
             fields.map_or(&StoredCount::Missing, |fields| &fields.level),
             &lineage,
@@ -383,9 +412,7 @@ fn synthesis_reading(
         recognitions.recognised(TopicMemberKind::Synthesis).next()?;
     Some(SynthesisReading {
         path: synthesis.path.clone(),
-        staleness: trusted.map(|manifest| {
-            Staleness::of_synthesis(manifest, rounds_covered(synthesis))
-        }),
+        staleness: staleness_of(synthesis, TopicMemberKind::Synthesis, trusted),
     })
 }
 
@@ -399,10 +426,13 @@ fn report_readings(
             let fields = report.fields();
             ReportReading {
                 path: report.path.clone(),
+                title: fields.and_then(|fields| fields.title.clone()),
                 question: fields.and_then(|fields| fields.question.clone()),
-                staleness: trusted.map(|manifest| {
-                    Staleness::of_report(manifest, rounds_covered(report))
-                }),
+                staleness: staleness_of(
+                    report,
+                    TopicMemberKind::Report,
+                    trusted,
+                ),
                 coverage: fields.and_then(|fields| fields.coverage.clone()),
             }
         })
@@ -417,30 +447,64 @@ fn rounds_covered(member: &Member) -> &StoredCount {
         .map_or(&StoredCount::Missing, |fields| &fields.rounds_covered)
 }
 
+fn staleness_of(
+    member: &Member,
+    kind: TopicMemberKind,
+    trusted: Option<&Manifest>,
+) -> Option<Staleness> {
+    let manifest = trusted?;
+    let covered = rounds_covered(member);
+    match kind {
+        TopicMemberKind::Synthesis => {
+            Some(Staleness::of_synthesis(manifest, covered))
+        }
+        TopicMemberKind::Report => {
+            Some(Staleness::of_report(manifest, covered))
+        }
+        TopicMemberKind::Brief
+        | TopicMemberKind::Outline
+        | TopicMemberKind::Finding
+        | TopicMemberKind::LevelNote => None,
+    }
+}
+
 fn member_readings(
     root: &Member,
     recognitions: &Recognitions,
+    trusted: Option<&Manifest>,
 ) -> Vec<MemberReading> {
-    let kinds: BTreeMap<&str, TopicMemberKind> = TopicMemberKind::ALL
-        .into_iter()
-        .flat_map(|kind| {
-            recognitions
-                .recognised(kind)
-                .map(move |member| (member.path.as_str(), kind))
-        })
-        .collect();
-    let mut members: Vec<MemberReading> = std::iter::once(root)
-        .chain(recognitions.members())
-        .map(|member| {
+    let manifest = std::iter::once((root, MemberRole::Manifest));
+    let judged = recognitions.judgements().map(|(member, recognition)| {
+        let role = recognition.map_or_else(
+            |reason| MemberRole::Unrecognised(reason.clone()),
+            MemberRole::Recognised,
+        );
+        (member, role)
+    });
+    let mut members: Vec<MemberReading> = manifest
+        .chain(judged)
+        .map(|(member, role)| {
             let fields = member.fields();
-            let field =
-                |read: fn(&Fields) -> Option<String>| fields.and_then(read);
+            let kind = match &role {
+                MemberRole::Recognised(kind) => Some(*kind),
+                MemberRole::Manifest | MemberRole::Unrecognised(_) => None,
+            };
             MemberReading {
                 path: member.path.clone(),
-                kind: kinds.get(member.path.as_str()).copied(),
-                title: field(|fields| fields.title.clone()),
-                date: field(|fields| fields.date.clone()),
-                status: field(|fields| fields.status.clone()),
+                title: fields.and_then(|fields| fields.title.clone()),
+                day: fields
+                    .and_then(|fields| fields.date.as_deref())
+                    .map(day_of),
+                status: trusted
+                    .and(fields)
+                    .and_then(|fields| fields.status.clone())
+                    .map(MemberStatus::named),
+                coverage: (kind == Some(TopicMemberKind::Report))
+                    .then(|| fields.and_then(|fields| fields.coverage.clone()))
+                    .flatten(),
+                staleness: kind
+                    .and_then(|kind| staleness_of(member, kind, trusted)),
+                role,
             }
         })
         .collect();
