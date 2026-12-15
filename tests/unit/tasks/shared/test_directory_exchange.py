@@ -144,3 +144,30 @@ class TestAnExchangeTheCLibraryCannotOffer:
         assert UNSUPPORTED in str(raised.value)
         assert "could not load the C library" in str(raised.value)
         assert "cannot open shared object file" in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "exchange",
+    [
+        DirectoryExchange(
+            "renameat2", exchange_call_failing_with(errno.ENOSYS)
+        ),
+        DirectoryExchange("renameat2", exchange_call_failing_with(errno.EXDEV)),
+        DirectoryExchange.of_this_platform(load_libc=LibcLackingEveryFunction),
+        DirectoryExchange.of_this_platform(
+            load_libc=libc_that_cannot_be_loaded
+        ),
+    ],
+    ids=["unsupported-errno", "EXDEV", "lacking-the-call", "unloadable"],
+)
+def test_an_unsupported_exchange_names_its_directories_and_prerequisites(
+    tmp_path: Path, exchange: DirectoryExchange
+):
+    staged, live = tmp_path / "staged", tmp_path / "live"
+
+    with pytest.raises(UnsupportedDirectoryExchangeError) as raised:
+        exchange(staged, live)
+
+    assert str(staged) in str(raised.value)
+    assert str(live) in str(raised.value)
+    assert '"System prerequisites" in tasks/README.md' in str(raised.value)

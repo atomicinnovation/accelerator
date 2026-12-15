@@ -49,19 +49,23 @@ class DirectoryExchange:
 
     def __call__(self, first: Path, second: Path) -> None:
         if isinstance(self.call, Unavailable):
-            raise _unsupported(self.call.reason)
+            raise _unsupported(first, second, self.call.reason)
         if self.call(os.fsencode(first), os.fsencode(second)) == 0:
             return
         code = ctypes.get_errno()
         if code in _UNSUPPORTED_ERRNOS:
             raise _unsupported(
-                f"{self.function_name} failed with {_described(code)}", code
+                first,
+                second,
+                f"{self.function_name} failed with {_described(code)}",
+                code,
             )
         if code == errno.EXDEV:
             raise _unsupported(
-                f"{self.function_name} failed with {_described(code)}: "
-                f"{first} and {second} lie on different sides of a mount "
-                f"or overlayfs layer",
+                first,
+                second,
+                f"{self.function_name} failed with {_described(code)}, as "
+                f"they lie on different sides of a mount or overlayfs layer",
                 code,
             )
         raise DirectoryExchangeError(
@@ -128,9 +132,13 @@ def _described(code: int) -> str:
 
 
 def _unsupported(
-    reason: str, code: int | None = None
+    first: Path, second: Path, reason: str, code: int | None = None
 ) -> UnsupportedDirectoryExchangeError:
-    message = f"atomic directory exchange is unsupported: {reason}"
+    message = (
+        f"atomic directory exchange is unsupported: cannot exchange {first} "
+        f'and {second}: {reason}; see "System prerequisites" in '
+        f"tasks/README.md"
+    )
     if code is None:
         return UnsupportedDirectoryExchangeError(message)
     return UnsupportedDirectoryExchangeError(code, message)
