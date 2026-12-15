@@ -3753,6 +3753,9 @@ pub enum research::topic::round_documents::OutlineText
 pub research::topic::round_documents::OutlineText::Absent
 pub research::topic::round_documents::OutlineText::Read(alloc::string::String)
 pub research::topic::round_documents::OutlineText::Unreadable
+impl research::topic::round_documents::OutlineText
+pub fn research::topic::round_documents::OutlineText::path_to_read(recognitions: &research::topic::recognition::Recognitions) -> core::option::Option<&str>
+pub fn research::topic::round_documents::OutlineText::read(recognitions: &research::topic::recognition::Recognitions, reader: impl core::ops::function::FnOnce(&str) -> Self) -> Self
 impl core::clone::Clone for research::topic::round_documents::OutlineText
 pub fn research::topic::round_documents::OutlineText::clone(&self) -> research::topic::round_documents::OutlineText
 impl core::cmp::Eq for research::topic::round_documents::OutlineText
