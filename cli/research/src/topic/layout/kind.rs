@@ -2,7 +2,9 @@
 //! a round is planned from.
 
 use crate::topic::layout::BRIEF;
+use crate::topic::layout::FINDINGS;
 use crate::topic::layout::OUTLINE;
+use crate::topic::layout::REPORTS;
 
 /// The kind a set's root document records; the manifest is no member kind.
 pub const MANIFEST_KIND: &str = "manifest";
@@ -26,6 +28,15 @@ impl TopicMemberKind {
         Self::LevelNote,
         Self::Report,
     ];
+
+    #[must_use]
+    pub const fn home(self) -> Option<&'static str> {
+        match self {
+            Self::Brief | Self::Outline | Self::Synthesis => None,
+            Self::Finding | Self::LevelNote => Some(FINDINGS),
+            Self::Report => Some(REPORTS),
+        }
+    }
 
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -88,6 +99,26 @@ mod tests {
     use super::RoundDocument;
     use super::TopicMemberKind;
     use super::MANIFEST_KIND;
+
+    #[test]
+    fn each_kind_has_its_home_directory_or_the_top_level() {
+        let homes: Vec<Option<&str>> = TopicMemberKind::ALL
+            .iter()
+            .map(|kind| kind.home())
+            .collect();
+
+        assert_eq!(
+            homes,
+            [
+                None,
+                None,
+                None,
+                Some("findings"),
+                Some("findings"),
+                Some("reports")
+            ]
+        );
+    }
 
     #[test]
     fn each_kind_has_its_name_and_is_named_by_it() {
