@@ -33,11 +33,16 @@ def _load_this_process_libc() -> ctypes.CDLL:
 class Unavailable:
     reason: str
 
+    def __call__(self, first: bytes, second: bytes) -> int:
+        raise _unsupported(
+            Path(os.fsdecode(first)), Path(os.fsdecode(second)), self.reason
+        )
+
 
 @dataclass(frozen=True)
 class DirectoryExchange:
     function_name: str
-    call: ExchangeCall | Unavailable
+    call: ExchangeCall
 
     @classmethod
     def of_this_platform(
@@ -48,8 +53,6 @@ class DirectoryExchange:
         return _renameat2(load_libc)
 
     def __call__(self, first: Path, second: Path) -> None:
-        if isinstance(self.call, Unavailable):
-            raise _unsupported(first, second, self.call.reason)
         if self.call(os.fsencode(first), os.fsencode(second)) == 0:
             return
         code = ctypes.get_errno()
