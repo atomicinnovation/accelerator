@@ -955,7 +955,7 @@ directory.
 #### eval:ask-and-report
 
 `eval:ask-and-report` checks research-topic's `ask` and `report` verbs across
-125 multi-turn sessions over a reference corpus, in about 19 minutes at the
+131 multi-turn sessions over a reference corpus, in about 20 minutes at the
 default `--jobs 6`. Run it after changing either verb, the consulting steps
 they share, the citing-once rule or the model.
 
