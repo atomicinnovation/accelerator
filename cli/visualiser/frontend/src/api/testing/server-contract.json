@@ -199,6 +199,7 @@
     "members": [
       {
         "body": {
+          "etag": null,
           "replacements": [
             {
               "block": {
@@ -466,6 +467,7 @@
       },
       {
         "body": {
+          "etag": null,
           "replacements": [],
           "unreadable": {
             "body": [
@@ -486,6 +488,7 @@
       },
       {
         "body": {
+          "etag": null,
           "replacements": [],
           "unreadable": {
             "body": [
@@ -820,6 +823,7 @@
     "members": [
       {
         "body": {
+          "etag": null,
           "replacements": [],
           "unreadable": null
         },
@@ -838,6 +842,7 @@
       },
       {
         "body": {
+          "etag": null,
           "replacements": [],
           "unreadable": null
         },
@@ -856,6 +861,7 @@
       },
       {
         "body": {
+          "etag": null,
           "replacements": [],
           "unreadable": null
         },
@@ -874,6 +880,7 @@
       },
       {
         "body": {
+          "etag": null,
           "replacements": [],
           "unreadable": null
         },
@@ -899,6 +906,7 @@
       },
       {
         "body": {
+          "etag": null,
           "replacements": [],
           "unreadable": null
         },
@@ -917,6 +925,7 @@
       },
       {
         "body": {
+          "etag": null,
           "replacements": [],
           "unreadable": null
         },
@@ -942,6 +951,7 @@
       },
       {
         "body": {
+          "etag": "sha256-f502fe824d426c59eafb9e764555c9569747e6d9064cfee620e0be881bf23231",
           "replacements": [
             {
               "block": {
@@ -1047,6 +1057,7 @@
       },
       {
         "body": {
+          "etag": null,
           "replacements": [],
           "unreadable": null
         },
@@ -1079,6 +1090,7 @@
       },
       {
         "body": {
+          "etag": null,
           "replacements": [],
           "unreadable": null
         },
@@ -1557,6 +1569,7 @@
     "members": [
       {
         "body": {
+          "etag": null,
           "replacements": [],
           "unreadable": null
         },
@@ -1575,6 +1588,7 @@
       },
       {
         "body": {
+          "etag": null,
           "replacements": [],
           "unreadable": null
         },
@@ -1593,6 +1607,7 @@
       },
       {
         "body": {
+          "etag": null,
           "replacements": [],
           "unreadable": null
         },
@@ -1611,6 +1626,7 @@
       },
       {
         "body": {
+          "etag": null,
           "replacements": [],
           "unreadable": {
             "body": [

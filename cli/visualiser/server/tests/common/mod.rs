@@ -112,6 +112,18 @@ pub async fn get_text(
 }
 
 #[allow(dead_code)]
+pub async fn get_etag(state: &Arc<AppState>, uri: &str) -> Option<String> {
+    let res = build_router(state.clone())
+        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    res.headers()
+        .get(axum::http::header::ETAG)
+        .and_then(|etag| etag.to_str().ok())
+        .map(|etag| etag.trim_matches('"').to_owned())
+}
+
+#[allow(dead_code)]
 pub async fn fetch_set(state: &Arc<AppState>, uri: &str) -> Value {
     let (status, body) = get_json(state, uri).await;
     assert_eq!(status, StatusCode::OK, "{uri}: {body}");
