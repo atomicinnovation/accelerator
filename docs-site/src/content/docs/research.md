@@ -1298,6 +1298,7 @@ Each exit code below exits `1`:
 | none; the message names `manifest.md` | the manifest is missing, records no `status`, or records one outside `briefed`, `outlined`, `researching`, `synthesised` and `complete` | restore the manifest's `status` |
 | `E_TOPIC_RESEARCH_PLUGIN_ROOT` | `ACCELERATOR_PLUGIN_ROOT` is not set | run `accelerator` through its launcher, which sets it |
 | `E_TOPIC_RESEARCH_PROFILES` | the plugin root holds no `skills/research/profiles`, checked before any gate | reinstall the plugin |
+| `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` | a finding, level note or report has an extension that is not lower-case `.md`, checked before any gate | rename each entry the line names, or remove it or merge it into the lower-case name it says is taken, then re-run |
 | none; the message names the path | a directory or file of the set cannot be read | make it readable, then re-run |
 
 ## Sources metadata

@@ -471,7 +471,7 @@ fn a_brief_and_outline_without_their_kind_refuse_with_both_in_order(
 }
 
 #[test]
-fn a_finding_counted_under_the_old_extension_rule_is_refused_as_stale(
+fn a_finding_whose_extension_is_not_lower_case_md_is_named_and_refused(
 ) -> Result<(), TestError> {
     let project = Project::multiround()?;
     let findings = project.set(SET).join("findings");
@@ -481,15 +481,17 @@ fn a_finding_counted_under_the_old_extension_rule_is_refused_as_stale(
     )?;
     project.edit("manifest.md", "finding_count: 3", "finding_count: 4")?;
 
+    let output = project.consultable_output(SET)?;
+
+    assert_eq!(output.status.code(), Some(1));
     assert_eq!(
-        project.consultable()?,
-        json!({
-            "consultable": false,
-            "gate": "freshness",
-            "mismatches": [
-                "manifest.md records finding_count 4 but 3 findings are on disk"
-            ],
-        })
+        String::from_utf8_lossy(&output.stderr).trim_end(),
+        format!(
+            "E_TOPIC_RESEARCH_MISNAMED_EXTENSION: {} has an extension that is \
+             not lower-case .md and was not read; rename it to 10-x-web.md, \
+             then re-run",
+            findings.join("10-x-web.MD").display()
+        )
     );
     Ok(())
 }

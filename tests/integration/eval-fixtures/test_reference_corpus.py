@@ -71,7 +71,6 @@ def test_the_harness_takes_as_findings_what_the_cli_does(
     set_root = build_project(Setup(variant=variant), tmp_path, REPO_ROOT)
     (set_root / "findings" / "notes.md").write_text("x")
     (set_root / "findings" / ".09-hidden-web.md").write_text("x")
-    (set_root / "findings" / "10-x-web.MD").write_text("x")
 
     on_disk = sorted(
         path.relative_to(set_root).as_posix()
@@ -98,6 +97,28 @@ def test_the_harness_takes_as_findings_what_the_cli_does(
 
     assert [str(set_root / path) for path in on_disk if is_finding(path)] == (
         sorted(opened)
+    )
+
+
+def test_neither_the_harness_nor_the_cli_takes_an_upper_case_extension(
+    tmp_path: Path,
+) -> None:
+    set_root = build_project(Setup(variant="base"), tmp_path, REPO_ROOT)
+    (set_root / "findings" / "10-x-web.MD").write_text("x")
+
+    refused = subprocess.run(
+        [str(TOOLCHAIN.research), "topic", "consultable", SLUG],
+        cwd=tmp_path,
+        env=os.environ | {"ACCELERATOR_PLUGIN_ROOT": str(REPO_ROOT)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert not is_finding("findings/10-x-web.MD")
+    assert refused.returncode == 1, refused.stdout
+    assert refused.stderr.startswith("E_TOPIC_RESEARCH_MISNAMED_EXTENSION:"), (
+        refused.stderr
     )
 
 
