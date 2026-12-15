@@ -3673,10 +3673,7 @@ pub mod research::topic::round_documents
 pub enum research::topic::round_documents::BriefStanding
 pub research::topic::round_documents::BriefStanding::Recognised
 pub research::topic::round_documents::BriefStanding::Recognised::path: alloc::string::String
-pub research::topic::round_documents::BriefStanding::Unrecognised
-pub research::topic::round_documents::BriefStanding::Unrecognised::path: alloc::string::String
-pub research::topic::round_documents::BriefStanding::Unrecognised::reason: research::topic::recognition::UnrecognisedReason
-pub research::topic::round_documents::BriefStanding::Unrecognised::remedy: research::topic::round_documents::DocumentRemedy
+pub research::topic::round_documents::BriefStanding::Unrecognised(research::topic::round_documents::UnreadDocument)
 impl research::topic::round_documents::BriefStanding
 pub const fn research::topic::round_documents::BriefStanding::name(&self) -> &'static str
 impl core::clone::Clone for research::topic::round_documents::BriefStanding
@@ -3708,10 +3705,7 @@ pub enum research::topic::round_documents::OutlineStanding
 pub research::topic::round_documents::OutlineStanding::Recognised
 pub research::topic::round_documents::OutlineStanding::Recognised::path: alloc::string::String
 pub research::topic::round_documents::OutlineStanding::Recognised::readable: bool
-pub research::topic::round_documents::OutlineStanding::Unrecognised
-pub research::topic::round_documents::OutlineStanding::Unrecognised::path: alloc::string::String
-pub research::topic::round_documents::OutlineStanding::Unrecognised::reason: research::topic::recognition::UnrecognisedReason
-pub research::topic::round_documents::OutlineStanding::Unrecognised::remedy: research::topic::round_documents::DocumentRemedy
+pub research::topic::round_documents::OutlineStanding::Unrecognised(research::topic::round_documents::UnreadDocument)
 impl research::topic::round_documents::OutlineStanding
 pub const fn research::topic::round_documents::OutlineStanding::name(&self) -> &'static str
 impl core::clone::Clone for research::topic::round_documents::OutlineStanding
