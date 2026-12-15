@@ -58,7 +58,7 @@ class TestAtomicWriteAt:
         atomic_write_at(directory_handle, "index.html", "hello")
 
         assert (tmp_path / "index.html").read_text() == "hello"
-        assert not (tmp_path / "index.html.tmp").exists()
+        assert [p.name for p in tmp_path.iterdir()] == ["index.html"]
 
     def test_the_file_lands_where_the_directory_now_is(
         self, tmp_path: Path, directory_handle: int
@@ -93,12 +93,32 @@ class TestAtomicWriteAt:
         assert sorted(p.name for p in tmp_path.iterdir()) == ["index.html"]
         assert (occupied / "kept").read_text() == "kept"
 
-    def test_a_stale_temporary_file_does_not_stop_the_write(
+    def test_a_stale_temporary_file_is_neither_used_nor_removed(
         self, tmp_path: Path, directory_handle: int
     ):
-        (tmp_path / "index.html.tmp").write_text("left by an earlier crash")
+        stale = tmp_path / "index.html.tmp"
+        stale.write_text("left by an earlier crash")
 
         atomic_write_at(directory_handle, "index.html", "hello")
 
         assert (tmp_path / "index.html").read_text() == "hello"
-        assert not (tmp_path / "index.html.tmp").exists()
+        assert stale.read_text() == "left by an earlier crash"
+
+    def test_a_writer_overlapping_another_leaves_one_whole_file(
+        self, tmp_path: Path, directory_handle: int, mocker
+    ):
+        replace = os.replace
+
+        def let_another_writer_run_first(*args, **kwargs):
+            mocker.stopall()
+            atomic_write_at(directory_handle, "index.html", "second")
+            replace(*args, **kwargs)
+
+        mocker.patch.object(
+            os, "replace", side_effect=let_another_writer_run_first
+        )
+
+        atomic_write_at(directory_handle, "index.html", "first")
+
+        assert (tmp_path / "index.html").read_text() == "first"
+        assert [p.name for p in tmp_path.iterdir()] == ["index.html"]

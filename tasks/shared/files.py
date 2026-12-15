@@ -1,5 +1,6 @@
 import contextlib
 import os
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 
@@ -17,11 +18,11 @@ def atomic_write_text(path: Path, content: str) -> None:
 
 
 def atomic_write_at(directory: int, name: str, content: str) -> None:
-    tmp = f"{name}.tmp"
+    tmp = f"{name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
     try:
         descriptor = os.open(
             tmp,
-            os.O_WRONLY | os.O_CREAT | os.O_TRUNC,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL,
             0o666,
             dir_fd=directory,
         )
