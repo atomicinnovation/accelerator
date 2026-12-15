@@ -146,6 +146,7 @@ const memberPresentationKeys: Record<keyof PageMemberPresentation, true> = {
 const memberBodyKeys: Record<keyof PageMemberBody, true> = {
   replacements: true,
   unreadable: true,
+  etag: true,
 };
 const replacementKeys: Record<keyof PageReplacement, true> = {
   firstLine: true,

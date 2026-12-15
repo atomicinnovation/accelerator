@@ -180,7 +180,7 @@ fn member(path: &str, title: &str, marks: Value) -> Value {
         "title": title,
         "marks": marks,
         "notes": [],
-        "body": { "replacements": [], "unreadable": null },
+        "body": { "replacements": [], "unreadable": null, "etag": null },
     })
 }
 
@@ -319,6 +319,7 @@ async fn an_untrusted_manifest_with_an_unreadable_outline_serves_its_banner() {
                             "body": unreadable,
                             "link": null,
                         },
+                        "etag": null,
                     }}),
                 ),
                 member(REPORT, "how-do-agents-plan.md", json!([
@@ -544,4 +545,18 @@ async fn the_checklist_replaces_the_lines_api_docs_serves() {
         line("lastLine"),
         "- [ ] How do agents recover? — profiles: web"
     );
+    let served_etag = common::get_etag(
+        &state,
+        &format!("/api/docs/{}", in_set("outline.md")),
+    )
+    .await;
+    assert!(served_etag.is_some());
+    assert_eq!(outline["body"]["etag"].as_str(), served_etag.as_deref());
+    let synthesis = page["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|member| member["path"] == "synthesis.md")
+        .unwrap();
+    assert_eq!(synthesis["body"]["etag"], Value::Null);
 }

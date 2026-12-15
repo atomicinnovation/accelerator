@@ -293,9 +293,13 @@ export interface PageMemberPresentation {
   body: PageMemberBody;
 }
 
+/** `etag` is the `/api/docs` etag, unquoted, of the body the replacements
+ *  count lines in, or `null` when the view read none; a renderer whose
+ *  fetched body has another etag shows it without the replacements. */
 export interface PageMemberBody {
   replacements: PageReplacement[];
   unreadable: PageNotice | null;
+  etag: string | null;
 }
 
 /** Lines counted from 1 in the file `/api/docs` serves, frontmatter
