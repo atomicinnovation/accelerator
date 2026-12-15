@@ -29,8 +29,7 @@ const SET_TYPE_IDENTITIES: [&str; 5] = [
     "research_design_inventories",
 ];
 
-const SET_OWNING_CONTEXT_CRATE: &str =
-    "(research|design)(_declarations|_adapters|_views)?";
+const SET_OWNING_CONTEXT_CRATE: &str = "(research|design)(_[a-z0-9_]+)?";
 
 const SERVER_SOURCES_THE_FENCE_MUST_READ: [&str; 3] =
     ["src/lib.rs", "src/server.rs", "src/api/mod.rs"];
@@ -243,6 +242,7 @@ fn the_set_owning_context_scan_flags_a_seeded_path() {
         "let reading = research::topic::reading::TopicReading::of;",
         "use research_views as presenting;",
         "extern crate design_adapters;",
+        "use research_cli::main;",
     ] {
         assert_eq!(
             lines_naming_a_set_owning_context(seeded).len(),
@@ -255,6 +255,7 @@ fn the_set_owning_context_scan_flags_a_seeded_path() {
         "// research::topic",
         "const PATH: &str = \"research::topic\";",
         "use crate::redesign::Plan;",
+        "use designer::Plan;",
     ] {
         assert!(
             lines_naming_a_set_owning_context(innocent).is_empty(),
@@ -264,15 +265,36 @@ fn the_set_owning_context_scan_flags_a_seeded_path() {
 }
 
 fn names_a_set_owning_context(crate_name: &str) -> bool {
-    crate_name.starts_with("research") || crate_name.starts_with("design")
+    Regex::new(&format!("^{SET_OWNING_CONTEXT_CRATE}$"))
+        .expect("the set-owning crate pattern")
+        .is_match(&crate_name.replace('-', "_"))
+}
+
+const SHIPPED_DEPENDENCY_TABLES: [&str; 2] =
+    ["dependencies", "build-dependencies"];
+
+fn shipped_dependency_tables(
+    manifest: &toml::Table,
+) -> impl Iterator<Item = &toml::Table> {
+    let targets = manifest
+        .get("target")
+        .and_then(toml::Value::as_table)
+        .into_iter()
+        .flat_map(toml::Table::values)
+        .filter_map(toml::Value::as_table);
+    std::iter::once(manifest)
+        .chain(targets)
+        .flat_map(|scope| {
+            SHIPPED_DEPENDENCY_TABLES
+                .iter()
+                .filter_map(|table| scope.get(*table))
+        })
+        .filter_map(toml::Value::as_table)
 }
 
 fn set_owning_context_dependencies(manifest: &str) -> Vec<String> {
     let manifest: toml::Table = manifest.parse().expect("a Cargo manifest");
-    let mut offences: Vec<String> = manifest
-        .get("dependencies")
-        .and_then(toml::Value::as_table)
-        .into_iter()
+    let mut offences: Vec<String> = shipped_dependency_tables(&manifest)
         .flatten()
         .filter(|(name, dependency)| {
             let package = dependency
@@ -292,14 +314,30 @@ fn set_owning_context_dependencies(manifest: &str) -> Vec<String> {
 fn visualiser_server_depends_on_no_set_owning_context() {
     let seeded = "[dependencies]\n\
                   corpus = { path = \"../../corpus\" }\n\
+                  designer = { path = \"x\" }\n\
                   research-views = { path = \"../../research-views\" }\n\
                   presenting = { package = \"design-views\", path = \"x\" }\n\
+                  \n\
+                  [build-dependencies]\n\
+                  research-declarations = { path = \"x\" }\n\
+                  \n\
+                  [target.'cfg(unix)'.dependencies]\n\
+                  design = { path = \"x\" }\n\
+                  \n\
+                  [target.'cfg(unix)'.build-dependencies]\n\
+                  research-cli = { path = \"x\" }\n\
                   \n\
                   [dev-dependencies]\n\
                   research = { path = \"../../research\" }\n";
     assert_eq!(
         set_owning_context_dependencies(seeded),
-        ["presenting", "research-views"]
+        [
+            "design",
+            "presenting",
+            "research-cli",
+            "research-declarations",
+            "research-views"
+        ]
     );
     let manifest = std::fs::read_to_string(
         workspace_root().join(VISUALISER_SERVER).join("Cargo.toml"),
