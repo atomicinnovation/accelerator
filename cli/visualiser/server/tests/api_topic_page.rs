@@ -649,8 +649,10 @@ async fn an_outline_whose_stem_differs_in_case_is_served_absent() {
         entry(json!({
             "label": plain("No outline.md"),
             "notes": [plain(
-                "Every finding is unmatched; the outline must be named \
-                 exactly outline.md."
+                "Every finding is unmatched. The outline is read only when \
+                 named exactly outline.md; rename one named in another \
+                 letter case, such as Outline.md, which this page cannot \
+                 show."
             )],
         }))
     );

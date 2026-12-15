@@ -871,8 +871,9 @@ fn a_set_with_findings_but_no_outline_notes_that_every_finding_is_unmatched() {
         entries(section(&page, "Set"))[2],
         empty_note(
             "No outline.md",
-            "Every finding is unmatched; the outline must be named exactly \
-             outline.md."
+            "Every finding is unmatched. The outline is read only when named \
+             exactly outline.md; rename one named in another letter case, \
+             such as Outline.md, which this page cannot show."
         )
     );
     assert_eq!(entries(section(&page, "Unmatched findings")).len(), 3);
@@ -888,7 +889,9 @@ fn a_set_without_a_brief_notes_that_only_web_is_researched() {
         entries(section(&page, "Set"))[1],
         empty_note(
             "No brief.md",
-            "Only web is researched; the brief must be named exactly brief.md."
+            "Only web is researched. The brief is read only when named exactly \
+             brief.md; rename one named in another letter case, such as \
+             Brief.md, which this page cannot show."
         )
     );
 }
@@ -1199,8 +1202,9 @@ fn the_page_words_the_finding_count_and_outline_presence_the_reading_carries() {
         entries(section(&page, "Set"))[2],
         empty_note(
             "No outline.md",
-            "Every finding is unmatched; the outline must be named exactly \
-             outline.md."
+            "Every finding is unmatched. The outline is read only when named \
+             exactly outline.md; rename one named in another letter case, \
+             such as Outline.md, which this page cannot show."
         )
     );
 }
