@@ -45,6 +45,7 @@ use research::topic::reading::ReportReading;
 use research::topic::reading::TopicReading;
 use research::topic::round_documents::BriefStanding;
 use research::topic::round_documents::OutlineStanding;
+use research::topic::round_documents::UnreadDocument;
 use research::topic::staleness::Staleness;
 
 use crate::wording;
@@ -153,11 +154,12 @@ impl Page<'_> {
             Some(BriefStanding::Recognised { path }) => {
                 labelled_link(wording::BRIEF_LABEL, path)
             }
-            Some(BriefStanding::Unrecognised {
+            Some(BriefStanding::Unrecognised(UnreadDocument {
                 path,
                 reason,
                 remedy,
-            }) => Entry::note(vec![wording::brief_unrecognised(
+                ..
+            })) => Entry::note(vec![wording::brief_unrecognised(
                 path,
                 &wording::document_remedy(RoundDocument::Brief, reason, remedy),
             )]),
@@ -190,11 +192,12 @@ impl Page<'_> {
                     ]
                 }
             }
-            Some(OutlineStanding::Unrecognised {
+            Some(OutlineStanding::Unrecognised(UnreadDocument {
                 path,
                 reason,
                 remedy,
-            }) => vec![Entry::note(vec![wording::outline_unrecognised(
+                ..
+            })) => vec![Entry::note(vec![wording::outline_unrecognised(
                 path,
                 &wording::document_remedy(
                     RoundDocument::Outline,
