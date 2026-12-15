@@ -7,10 +7,8 @@ use research::topic::coverage::Coverage;
 use research::topic::layout::kind::RoundDocument;
 use research::topic::layout::kind::TopicMemberKind;
 use research::topic::layout::BRIEF;
-use research::topic::layout::FINDINGS;
 use research::topic::layout::MANIFEST;
 use research::topic::layout::OUTLINE;
-use research::topic::layout::REPORTS;
 use research::topic::layout::SYNTHESIS;
 use research::topic::lifecycle::ManifestFault;
 use research::topic::lifecycle::SetStatus;
@@ -208,15 +206,10 @@ pub const fn kind_phrase(kind: TopicMemberKind) -> &'static str {
 
 #[must_use]
 pub fn expected_directory(kind: TopicMemberKind) -> String {
-    match kind {
-        TopicMemberKind::Brief
-        | TopicMemberKind::Outline
-        | TopicMemberKind::Synthesis => "the set's top level".to_owned(),
-        TopicMemberKind::Finding | TopicMemberKind::LevelNote => {
-            format!("{FINDINGS}/")
-        }
-        TopicMemberKind::Report => format!("{REPORTS}/"),
-    }
+    kind.home().map_or_else(
+        || "the set's top level".to_owned(),
+        |home| format!("{home}/"),
+    )
 }
 
 #[must_use]

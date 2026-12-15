@@ -2853,6 +2853,7 @@ pub research::topic::layout::kind::TopicMemberKind::Report
 pub research::topic::layout::kind::TopicMemberKind::Synthesis
 impl research::topic::layout::kind::TopicMemberKind
 pub const research::topic::layout::kind::TopicMemberKind::ALL: [Self; 6]
+pub const fn research::topic::layout::kind::TopicMemberKind::home(self) -> core::option::Option<&'static str>
 pub const fn research::topic::layout::kind::TopicMemberKind::name(self) -> &'static str
 pub fn research::topic::layout::kind::TopicMemberKind::named(name: &str) -> core::option::Option<Self>
 impl core::clone::Clone for research::topic::layout::kind::TopicMemberKind

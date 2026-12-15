@@ -178,7 +178,7 @@ fn recognise(member: &Member) -> Recognition {
         return Ok(kind);
     }
     let directory = member.path.split_once('/').map(|(directory, _)| directory);
-    if directory == home_of(kind) {
+    if directory == kind.home() {
         Err(UnrecognisedReason::Misnamed { kind })
     } else {
         Err(UnrecognisedReason::Misplaced {
@@ -209,16 +209,6 @@ fn belongs_at(kind: TopicMemberKind, path: &str) -> bool {
         TopicMemberKind::Report => {
             entry_in(REPORTS, path).is_some_and(is_report_entry)
         }
-    }
-}
-
-const fn home_of(kind: TopicMemberKind) -> Option<&'static str> {
-    match kind {
-        TopicMemberKind::Brief
-        | TopicMemberKind::Outline
-        | TopicMemberKind::Synthesis => None,
-        TopicMemberKind::Finding | TopicMemberKind::LevelNote => Some(FINDINGS),
-        TopicMemberKind::Report => Some(REPORTS),
     }
 }
 
