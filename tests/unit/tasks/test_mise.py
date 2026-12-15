@@ -427,8 +427,8 @@ def test_the_vitest_suite_waits_out_the_rust_compiling_unit_lanes(mise):
 def test_a_task_sharing_files_with_build_frontend_waits_for_it(mise, task):
     assert "build:frontend" in mise["tasks"][task].get("wait_for", []), (
         f"{task} shares files with build:frontend; within one run the "
-        f"stub stays ordered after the build until measurement shows "
-        f"compiles finish sooner alongside it, and a type-check alongside "
+        f"stub stays ordered after the build because measurement found "
+        f"dropping the wait gains nothing, and a type-check alongside "
         f"it repeats the build's tsc -b"
     )
 
