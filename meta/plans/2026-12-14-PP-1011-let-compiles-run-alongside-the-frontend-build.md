@@ -1123,10 +1123,11 @@ line and the end of `build:frontend`), rather than landing the drop.
       passes and `mise run` (the bare default task) exits 0 with the
       `wait_for` gone
   - Not applicable: the gate failed.
-- [ ] If the gate failed: `mise.toml` and `test_mise.py` are as Phase 5
+- [x] If the gate failed: `mise.toml` and `test_mise.py` are as Phase 5
       left them, and `mise run` exits 0
-  - `mise.toml` and `test_mise.py` are untouched since Phase 5; the
-    bare `mise run` is still to be run.
+  - `mise.toml` and `test_mise.py` are untouched since Phase 5;
+    `mise run test:unit:tasks --filter test_mise` passes (144 tests),
+    and the bare `mise run` exited 0 on 2026-12-15 in 297 s.
 
 #### Manual Verification:
 
