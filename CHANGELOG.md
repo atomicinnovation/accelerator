@@ -396,25 +396,25 @@
   Scripts that parse `work sync` exit codes need updating.
 - **Research documents are read only at their exact name, with a lower-case
   `.md` extension, and the brief and the outline only when each is
-  recognised.**
+  recognised: named exactly `brief.md` or `outline.md` and carrying
+  `kind: brief` or `kind: outline`.** To fix an existing set, see
+  Migrations.
   - `/accelerator:research-topic conduct` stops with
     `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` when a finding, level note or
     report has another extension case, naming each entry and its remedy.
-  - `accelerator research topic counts` no longer counts such a file, so a
-    manifest count that included one reads as stale at the freshness checks
-    of `/accelerator:research-topic finalise`, `ask` and `report`;
-    `/accelerator:research-topic synthesise` re-stamps the counts without
-    it.
-  - For an unrecognised brief, `/accelerator:research-topic conduct` warns;
-    for an unrecognised outline, it stops with
-    `E_TOPIC_RESEARCH_OUTLINE_NOT_READ`; and
+  - `accelerator research topic counts` refuses such a set with the same
+    line, so `/accelerator:research-topic synthesise`, `finalise` and
+    `report` stop before writing, never counting without the entry.
+  - For an unrecognised brief, `/accelerator:research-topic conduct` warns
+    and researches only `web` until the brief is fixed, reporting every
+    other profile's pairs as skipped; for an unrecognised outline, it stops
+    with `E_TOPIC_RESEARCH_OUTLINE_NOT_READ`; and
     `/accelerator:research-topic ask` and `report` are refused at a new
     documents gate.
   - A brief or outline whose stem differs in case (for example
     `Outline.md`), formerly read on macOS, is now misnamed:
     `/accelerator:research-topic conduct` warns or stops, and `ask` and
-    `report` are refused, each naming the rename. On a case-sensitive
-    filesystem the skill finds no `outline.md` and refuses `conduct` itself.
+    `report` are refused, each naming the rename.
 
 ### Added
 
@@ -1590,6 +1590,19 @@
   `finding_count`, so the sets `brief` starts record their report count from
   the outset. The field is optional, so an override without it still writes
   valid manifests.
+- **Rename research documents to their exact names.** In the default
+  topics directory, find entries whose extension is not lower-case `.md`
+  with `find meta/research/topics -iname '*.md' ! -name '*.md'`, and a
+  brief or outline whose stem differs in case with `find
+  meta/research/topics -mindepth 2 -maxdepth 2 \( -iname brief.md -o
+  -iname outline.md \) ! -name brief.md ! -name outline.md`. For each set
+  found, `accelerator research topic counts SLUG`, which writes nothing,
+  names every misnamed finding, level note and report with its fix: rename
+  it to `.md`, or remove it or merge it into the lower-case name where that
+  is taken. Rename `Brief.md` or `Outline.md` to lower case, give a
+  hand-written brief or outline its `kind: brief` or `kind: outline`, then
+  re-run `/accelerator:research-topic synthesise SLUG` on a synthesised set
+  so its dossier and counts include what was renamed.
 - **Upgrade a shared corpus together before committing a report.** An
   older binary rejects the `report` kind as `UNKNOWN-KIND` (see Breaking),
   and computes a different stem for a long question, so teammates on either
