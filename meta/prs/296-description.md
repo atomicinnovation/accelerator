@@ -14,7 +14,7 @@ pr_number: 296
 tags: ["research", "visualiser", "research-crate", "topic-research", "corpus", "set-model"]
 revision: "83d8edfa554cf5a7ab3b0e3c89c4b25a53c33cde"
 repository: "accelerator"
-last_updated: "2026-12-15T08:40:28+00:00"
+last_updated: "2026-12-15T21:04:05+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -73,8 +73,9 @@ document's name the same way: only at its exact name, with a lower-case
   - `consultable` gains a `documents` gate, after status and freshness,
     so `ask` and `report` are refused while the brief or outline is
     unread.
-  - `counts` no longer counts a misnamed file, so a manifest count that
-    included one now reads as stale.
+  - `counts` refuses a set holding a misnamed file with the same
+    `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` line, so `synthesise`,
+    `finalise` and `report` stop rather than count without it.
   - A brief or outline whose stem differs in case, such as `Outline.md`,
     is now misnamed rather than silently read on macOS.
 - **`unicode-text`.** A new utility crate holds the NFKC fold and the
