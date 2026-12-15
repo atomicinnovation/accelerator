@@ -2793,6 +2793,7 @@ pub struct research::topic::layout::entry::LevelNoteEntry
 pub research::topic::layout::entry::LevelNoteEntry::finding_basename: alloc::string::String
 pub research::topic::layout::entry::LevelNoteEntry::lineage: research::topic::layout::lineage::Lineage
 impl research::topic::layout::entry::LevelNoteEntry
+pub fn research::topic::layout::entry::LevelNoteEntry::at(set_relative_path: &str) -> core::option::Option<Self>
 pub fn research::topic::layout::entry::LevelNoteEntry::finding_path(&self) -> alloc::string::String
 pub fn research::topic::layout::entry::LevelNoteEntry::parse(under_findings: &str) -> core::option::Option<Self>
 impl core::clone::Clone for research::topic::layout::entry::LevelNoteEntry
