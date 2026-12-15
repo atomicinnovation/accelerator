@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use cli_test_support::source_scan::production_code;
 use cli_test_support::source_scan::production_code_and_literals;
+use cli_test_support::source_scan::rust_sources_under;
 use research::topic::frontmatter_key;
 use research::topic::layout::kind::TopicMemberKind;
 use research::topic::layout::FINDINGS;
@@ -54,16 +55,7 @@ fn bare_tokens() -> Vec<&'static str> {
 }
 
 fn sources() -> Vec<PathBuf> {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut sources: Vec<PathBuf> = std::fs::read_dir(src)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
-        .collect();
-    sources.sort();
-    sources
+    rust_sources_under(Path::new(env!("CARGO_MANIFEST_DIR")))
 }
 
 /// Each string literal's text, with a line continuation joined up so a
