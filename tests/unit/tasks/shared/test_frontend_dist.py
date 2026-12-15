@@ -448,6 +448,14 @@ _FAILED_EXCHANGES = {
 _FAILING_WITH_EACCES = _FAILED_EXCHANGES["EACCES"][0]
 
 
+def _failing_after(change_live: Callable[[Path], None]):
+    def exchange(staged: Path, live: Path) -> None:
+        change_live(live)
+        _FAILING_WITH_EACCES(staged, live)
+
+    return exchange
+
+
 def _fail_the_build(_out: Path) -> None:
     raise FakeBuildError("vite failed")
 
@@ -513,6 +521,28 @@ class TestAFailedPublish:
             )
 
         assert tree_of(frontend.dist.live) == {"marker": b"made first"}
+        assert not frontend.dist.swap.exists()
+
+    def test_a_dist_it_made_that_vanished_fails_with_the_exchange_error(
+        self, frontend: FakeFrontend
+    ):
+        with pytest.raises(DirectoryExchangeError):
+            frontend.publish(exchange=_failing_after(lambda live: live.rmdir()))
+
+        assert not frontend.dist.live.exists()
+        assert not frontend.dist.swap.exists()
+
+    def test_a_dist_it_made_that_cannot_be_removed_fails_saying_so(
+        self, frontend: FakeFrontend
+    ):
+        def replace_with_a_file(live: Path) -> None:
+            live.rmdir()
+            live.write_text("not a directory")
+
+        with pytest.raises(NotADirectoryError) as raised:
+            frontend.publish(exchange=_failing_after(replace_with_a_file))
+
+        assert isinstance(raised.value.__context__, DirectoryExchangeError)
         assert not frontend.dist.swap.exists()
 
     def test_a_dist_that_cannot_be_made_leaves_dist_as_it_was(
