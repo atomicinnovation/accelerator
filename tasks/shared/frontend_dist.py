@@ -97,7 +97,6 @@ class FrontendDist:
         try:
             exchange(self.swap, self.live)
         except BaseException:
-            self._discard_staged_output()
             if created_live:
                 _remove_if_empty(self.live)
             raise
