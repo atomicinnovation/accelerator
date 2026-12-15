@@ -639,8 +639,7 @@ mod tests {
     }
 
     #[test]
-    fn a_non_set_type_paired_with_a_declaration_paired_twice_is_refused_as_not_a_set(
-    ) {
+    fn a_non_set_type_sharing_a_declaration_is_refused_as_not_a_set() {
         assert_eq!(
             sets_catalogue(&[
                 (key(&ALBUMS), &ALBUM),

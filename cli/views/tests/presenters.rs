@@ -16,7 +16,7 @@ fn presented_type(
     catalogue.from_set_declaration(presenter.declaration())
 }
 
-fn is_dispatch_token(name: &str) -> bool {
+fn is_path_segment(name: &str) -> bool {
     let mut characters = name.chars();
     characters
         .next()
@@ -101,10 +101,10 @@ fn each_set_type_presents_at_most_one_view() -> TestResult {
 }
 
 #[test]
-fn presenter_names_are_dispatch_tokens() {
+fn presenter_names_are_path_segments() {
     for presenter in views::presenters() {
         assert!(
-            is_dispatch_token(presenter.name()),
+            is_path_segment(presenter.name()),
             "the presenter {:?} is not named as a path segment, \
              ^[a-z][a-z0-9-]*$",
             presenter.name()
