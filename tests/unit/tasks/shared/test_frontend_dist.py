@@ -1,5 +1,4 @@
 import errno
-import fcntl
 import os
 import select
 import signal
@@ -43,6 +42,7 @@ from tests.support.fake_frontend_build import (
     expected_output,
     tree_of,
 )
+from tests.support.flock_probes import exclusive_granted, shared_granted
 
 REAL_INDEX = "<!doctype html><script src=assets/index-abc123.js></script>\n"
 HANDSHAKE_TIMEOUT = 5.0
@@ -122,19 +122,6 @@ class TestTheCheckoutsFrontendDist:
             assert ignored.match_file(str(lock.relative_to(scratch)))
 
 
-def _try_flock(lock: Path, operation: int) -> bool:
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    contender = os.open(lock, os.O_CREAT | os.O_RDWR, 0o600)
-    try:
-        fcntl.flock(contender, operation | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return False
-    else:
-        return True
-    finally:
-        os.close(contender)
-
-
 def _taking_a_shared_lock_failing_with(code: int):
     def flock(fd: int, operation: int) -> None:
         raise OSError(code, os.strerror(code))
@@ -152,10 +139,10 @@ class TestCompilingAgainstTheFrontendDist:
         lock = frontend_dist_in_tmp.exchange_lock
 
         with frontend_dist_in_tmp.held_for_compiling():
-            assert not _try_flock(lock, fcntl.LOCK_EX)
-            assert _try_flock(lock, fcntl.LOCK_SH)
+            assert not exclusive_granted(lock)
+            assert shared_granted(lock)
 
-        assert _try_flock(lock, fcntl.LOCK_EX)
+        assert exclusive_granted(lock)
 
     def test_a_filesystem_without_flock_compiles_unlocked_with_a_warning(
         self, frontend_dist_in_tmp: FrontendDist, capsys
@@ -487,7 +474,7 @@ class TestAFailedPublish:
             assert UNSUPPORTED not in str(raised.value)
         assert not frontend.dist.swap.exists()
         assert Snapshot.of(frontend.dist.live) == before
-        assert _try_flock(frontend.dist.exchange_lock, fcntl.LOCK_SH)
+        assert shared_granted(frontend.dist.exchange_lock)
 
     def test_a_failed_exchange_removes_the_dist_it_made(
         self, frontend: FakeFrontend
@@ -754,7 +741,7 @@ class TestTheExchangeLock:
         frontend.dist.publish(
             frontend.build(
                 on_partial_write=lambda _: granted.append(
-                    _try_flock(frontend.dist.exchange_lock, fcntl.LOCK_SH)
+                    shared_granted(frontend.dist.exchange_lock)
                 )
             )
         )
@@ -767,9 +754,7 @@ class TestTheExchangeLock:
         granted = []
 
         def try_a_compile() -> None:
-            granted.append(
-                _try_flock(frontend.dist.exchange_lock, fcntl.LOCK_SH)
-            )
+            granted.append(shared_granted(frontend.dist.exchange_lock))
 
         def make_dist_trying_a_compile(live: Path) -> None:
             try_a_compile()
@@ -781,7 +766,7 @@ class TestTheExchangeLock:
         )
 
         assert granted == [False, False]
-        assert _try_flock(frontend.dist.exchange_lock, fcntl.LOCK_SH)
+        assert shared_granted(frontend.dist.exchange_lock)
 
 
 class _Publishing:
@@ -938,12 +923,8 @@ class TestThePublishLock:
         granted = {}
 
         def try_a_publish_and_a_compile(_out: Path) -> None:
-            granted["publish"] = _try_flock(
-                frontend.dist.publish_lock, fcntl.LOCK_EX
-            )
-            granted["compile"] = _try_flock(
-                frontend.dist.exchange_lock, fcntl.LOCK_SH
-            )
+            granted["publish"] = exclusive_granted(frontend.dist.publish_lock)
+            granted["compile"] = shared_granted(frontend.dist.exchange_lock)
 
         frontend.dist.publish(
             frontend.build(on_partial_write=try_a_publish_and_a_compile)
@@ -959,7 +940,7 @@ class TestThePublishLock:
                 frontend.build(on_partial_write=_fail_the_build)
             )
 
-        assert _try_flock(frontend.dist.publish_lock, fcntl.LOCK_EX)
+        assert exclusive_granted(frontend.dist.publish_lock)
 
     def test_it_is_released_after_a_failed_exchange(
         self, frontend: FakeFrontend
@@ -967,7 +948,7 @@ class TestThePublishLock:
         with pytest.raises(DirectoryExchangeError):
             frontend.publish(exchange=_FAILING_WITH_EACCES)
 
-        assert _try_flock(frontend.dist.publish_lock, fcntl.LOCK_EX)
+        assert exclusive_granted(frontend.dist.publish_lock)
 
     def test_a_publish_lock_flock_cannot_take_fails_with_that_error(
         self, frontend: FakeFrontend

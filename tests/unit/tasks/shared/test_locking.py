@@ -1,5 +1,4 @@
 import errno
-import fcntl
 import os
 import threading
 from pathlib import Path
@@ -13,6 +12,7 @@ from tasks.shared.locking import (
     try_exclusive_flock,
     workspace_lock,
 )
+from tests.support.flock_probes import exclusive_granted, shared_granted
 
 HANDSHAKE_TIMEOUT = 5.0
 
@@ -145,26 +145,6 @@ class TestTryExclusiveFlock:
             os.close(holder)
 
 
-def _try_flock(lock: Path, operation: int) -> bool:
-    contender = os.open(lock, os.O_RDWR)
-    try:
-        fcntl.flock(contender, operation | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return False
-    else:
-        return True
-    finally:
-        os.close(contender)
-
-
-def _exclusive_granted(lock: Path) -> bool:
-    return _try_flock(lock, fcntl.LOCK_EX)
-
-
-def _shared_granted(lock: Path) -> bool:
-    return _try_flock(lock, fcntl.LOCK_SH)
-
-
 class _Contender:
     def __init__(self, hold, lock: Path):
         self.waits = 0
@@ -195,17 +175,17 @@ class TestBlockingFlockHolds:
     def test_two_shared_holders_coexist(self, tmp_path: Path):
         lock = tmp_path / "exchange.lock"
         with held_shared_flock(lock), held_shared_flock(lock):
-            assert _shared_granted(lock)
+            assert shared_granted(lock)
 
     def test_a_shared_holder_refuses_an_exclusive_attempt(self, tmp_path: Path):
         lock = tmp_path / "exchange.lock"
         with held_shared_flock(lock):
-            assert not _exclusive_granted(lock)
+            assert not exclusive_granted(lock)
 
     def test_an_exclusive_holder_refuses_a_shared_attempt(self, tmp_path: Path):
         lock = tmp_path / "exchange.lock"
         with held_exclusive_flock(lock):
-            assert not _shared_granted(lock)
+            assert not shared_granted(lock)
 
     @pytest.mark.parametrize(
         ("holder", "acquirer"),
@@ -243,7 +223,7 @@ class TestBlockingFlockHolds:
         lock = tmp_path / "exchange.lock"
         with pytest.raises(RuntimeError), hold(lock):
             raise RuntimeError
-        assert _exclusive_granted(lock)
+        assert exclusive_granted(lock)
 
     @pytest.mark.parametrize("hold", [held_shared_flock, held_exclusive_flock])
     def test_the_lock_file_s_directory_is_created(self, tmp_path: Path, hold):

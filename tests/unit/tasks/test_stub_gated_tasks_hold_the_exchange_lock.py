@@ -1,7 +1,4 @@
 import contextlib
-import fcntl
-import os
-from pathlib import Path
 
 import pytest
 from invoke import Context, Exit, Result, UnexpectedExit
@@ -11,6 +8,7 @@ from tasks.lint import cli as lint_cli
 from tasks.lint import server as lint_server
 from tasks.shared.frontend_dist import FrontendDist
 from tasks.test import integration as test_integration
+from tests.support.flock_probes import exclusive_granted
 
 _STUB_GATED_TASKS = {
     "lint:server:check": ("lint.server.check", lint_server.check),
@@ -24,19 +22,6 @@ _STUB_GATED_TASKS = {
         test_integration.tracker_contract,
     ),
 }
-
-
-def _exclusive_granted(lock: Path) -> bool:
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    contender = os.open(lock, os.O_CREAT | os.O_RDWR, 0o600)
-    try:
-        fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return False
-    else:
-        return True
-    finally:
-        os.close(contender)
 
 
 def _succeeding(result: Result) -> Result:
@@ -86,7 +71,7 @@ def test_a_stub_gated_task_holds_the_exchange_lock_while_its_command_runs(
 
     def run(command: str, **_) -> Result:
         exclusive_granted_during_command.append(
-            _exclusive_granted(exchange_lock)
+            exclusive_granted(exchange_lock)
         )
         return command_outcome(Result(exited=0))
 
@@ -97,7 +82,7 @@ def test_a_stub_gated_task_holds_the_exchange_lock_while_its_command_runs(
         invoke_task(context)
 
     assert exclusive_granted_during_command == [False]
-    assert _exclusive_granted(exchange_lock)
+    assert exclusive_granted(exchange_lock)
 
 
 _FAILING_COMMAND_FAILS_THE_TASK = {
@@ -127,4 +112,4 @@ def test_a_stub_gated_task_whose_command_fails_fails_too(
     with pytest.raises(failure):
         invoke_task(context)
 
-    assert _exclusive_granted(frontend_dist_in_tmp.exchange_lock)
+    assert exclusive_granted(frontend_dist_in_tmp.exchange_lock)
