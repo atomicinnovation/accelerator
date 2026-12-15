@@ -245,10 +245,13 @@ including time queued on cargo's build-directory lock. `flock` gives the
 waiting exchange no priority over compiles that start meanwhile. The
 waiting line makes the delay visible in the run's output.
 
-The lock does not reach every reader of `dist/`:
+The locks do not reach every reader or writer of `dist/`:
 
 - readers outside `tasks/`: a direct `cargo` build, rust-analyzer, or the
   dev-frontend server and its browser;
+- a direct `npm run build` in `cli/visualiser/frontend/`, which has Vite
+  empty `dist/` and rewrite it in place, outside the exchange and both
+  locks, so for as long as it runs `dist/` may hold no `index.html`;
 - across concurrent `mise run`s, the tasks that depend on
   `build:frontend` directly (`build:server:release`,
   `build:server:cross-compile`, `test:unit:visualiser` and the e2e
