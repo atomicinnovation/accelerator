@@ -1550,14 +1550,6 @@ owes seven things. `cli/tracker/` is the worked example.
   A context's declarations crate is named `<context>-declarations`, and is
   also added as a dependency of the `declarations` assembly, which combines
   every context's declarations.
-  **Presenting a set as a view.** A context presents its set type as a set
-  view through a `<context>-views` adapter crate, registered as above. Add
-  it as a dependency of the `views` assembly, its presenter to
-  `views::presenters()`, and its crate to the `views_assembles_only` permit
-  list in `cli/pup.ron`. `views`' own tests fail when a step is missed: a
-  set-page type with no presenter, a presenter whose declaration is not the
-  registered `static`, a second view for one set type, or a name that is not
-  a path segment.
   `lint:crate-dependencies:check` rejects an undeclared member, and any
   normal or build dependency the declared role forbids.
 - **A `cli/pup.ron` rule.** Nothing derives architectural enforcement from
@@ -1614,6 +1606,23 @@ A config adapter that needs VCS asks the `vcs` domain's ports, injected at
 the composition root, and never depends on `vcs-adapters`.
 `cli/config-adapters`' dependents include the launcher and the visualiser
 server, so `gix` and `jj-lib` stay out of both.
+
+## Presenting a set as a view
+
+A context presents its set type as a set view through a `<context>-views`
+adapter crate. `cli/research-views/` is the worked example.
+
+1. Create the crate and register it as in "Registering a library crate", with
+   `role = "adapter"` and the context's `context`.
+2. Add it as a dependency of the `views` assembly in `cli/views/Cargo.toml`.
+3. Add its presenter to `views::presenters()`.
+4. Add its crate to the `views_assembles_only` permit list in `cli/pup.ron`.
+5. Add it to `_EXEMPT_MEMBERS` in `tasks/public_api.py` as an adapter.
+6. Add its probe pair to `tests/integration/pup/test_import_rule.py`.
+
+`views`' own tests fail when a step is missed: a set-page type with no
+presenter, a presenter whose declaration is not the registered `static`, a
+second view for one set type, or a name that is not a path segment.
 
 ## Registering a shared fixture family
 
