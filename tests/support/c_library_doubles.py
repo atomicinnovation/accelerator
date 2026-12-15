@@ -3,10 +3,9 @@
 import ctypes
 import platform
 
-EXCHANGE_CALL_OF_THIS_PLATFORM = {
-    "Darwin": "renamex_np",
-    "Linux": "renameat2",
-}[platform.system()]
+EXCHANGE_CALL_OF_THIS_PLATFORM = (
+    "renamex_np" if platform.system() == "Darwin" else "renameat2"
+)
 
 
 def exchange_call_failing_with(code: int):
