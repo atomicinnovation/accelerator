@@ -46,11 +46,6 @@ const LEVEL_NOTE_NAME: &str = "<finding>.levels/<lineage>.md";
 const REPORT_NAME: &str =
     "a visible name ending in lower-case .md, directly in reports/";
 
-/// The whole label strings copied from the export that name the layout
-/// themselves, the one exemption the no-rules scan grants.
-pub const EXPORTED_LAYOUT_LABELS: [&str; 3] =
-    [FINDING_NAME, LEVEL_NOTE_NAME, REPORT_NAME];
-
 pub struct EmptyWording {
     pub title: String,
     pub body: String,

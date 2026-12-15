@@ -11,7 +11,7 @@ use research::topic::frontmatter_key;
 use research::topic::layout::kind::TopicMemberKind;
 use research::topic::layout::FINDINGS;
 use research::topic::layout::REPORTS;
-use research_views::wording::EXPORTED_LAYOUT_LABELS;
+use research_views::wording;
 
 const LAYOUT_TEXT: [&str; 10] = [
     "## Round",
@@ -51,6 +51,14 @@ fn bare_tokens() -> Vec<&'static str> {
         .into_iter()
         .chain(TopicMemberKind::ALL.map(TopicMemberKind::name))
         .chain(FRONTMATTER_KEYS)
+        .collect()
+}
+
+fn exported_layout_labels() -> Vec<&'static str> {
+    TopicMemberKind::ALL
+        .into_iter()
+        .filter(|kind| kind.home().is_some())
+        .map(wording::expected_name)
         .collect()
 }
 
@@ -144,7 +152,7 @@ fn breaches(source: &str) -> Vec<String> {
     let worded = literals(&code)
         .into_iter()
         .chain(formatted(&code))
-        .filter(|text| !EXPORTED_LAYOUT_LABELS.contains(&text.as_str()))
+        .filter(|text| !exported_layout_labels().contains(&text.as_str()))
         .filter(|text| {
             LAYOUT_TEXT.iter().any(|token| text.contains(token))
                 || bare.contains(&text.as_str())
@@ -225,7 +233,7 @@ fn reading_a_frontmatter_key_is_flagged() {
 
 #[test]
 fn an_exported_layout_label_is_allowed() {
-    for label in EXPORTED_LAYOUT_LABELS {
+    for label in exported_layout_labels() {
         let source = format!("const X: &str = \"{label}\";\n");
         assert!(breaches(&source).is_empty(), "{label}");
     }
