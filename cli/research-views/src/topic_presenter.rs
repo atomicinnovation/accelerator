@@ -4,7 +4,6 @@ use corpus::set::page::SetPageDocument;
 use corpus::set::page::SetPresenter;
 use corpus::set::page::SetSnapshot;
 use corpus::set::SetDeclaration;
-use research::topic::layout::kind::RoundDocument;
 use research::topic::member::Member;
 use research::topic::reading::TopicReading;
 use research::topic::recognition::Recognitions;
@@ -27,18 +26,19 @@ impl SetPresenter for TopicPresenter {
 
     fn bodies_needed(&self, set: &SetSnapshot) -> Vec<String> {
         let (_, recognitions) = judged(set);
-        recognised_outline(&recognitions).into_iter().collect()
+        OutlineText::path_to_read(&recognitions)
+            .map(str::to_owned)
+            .into_iter()
+            .collect()
     }
 
     fn present(&self, set: &SetSnapshot, bodies: &Bodies) -> SetPageDocument {
         let (root, recognitions) = judged(set);
-        let outline = recognised_outline(&recognitions).map_or(
-            OutlineText::Absent,
-            |path| match bodies.body(&path) {
+        let outline =
+            OutlineText::read(&recognitions, |path| match bodies.body(path) {
                 Some(BodyRead::Read(text)) => OutlineText::Read(text.clone()),
                 Some(BodyRead::Unreadable) | None => OutlineText::Unreadable,
-            },
-        );
+            });
         topic_page(&TopicReading::of(
             &set.set_id,
             &root,
@@ -59,10 +59,4 @@ fn judged(set: &SetSnapshot) -> (Member, Recognitions) {
         Member::of(&set.root.path, &set.root.frontmatter),
         Recognitions::of(&members),
     )
-}
-
-fn recognised_outline(recognitions: &Recognitions) -> Option<String> {
-    recognitions
-        .recognised_document(RoundDocument::Outline)
-        .map(|outline| outline.path.clone())
 }

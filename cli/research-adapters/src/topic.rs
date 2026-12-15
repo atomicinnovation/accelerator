@@ -189,10 +189,11 @@ fn read_round_documents<F: DirReader + FileReader + DirectoryProbe>(
         texts.insert(name, text);
     }
     let recognitions = Recognitions::of(&members);
-    let outline = recognitions
-        .recognised_document(RoundDocument::Outline)
-        .and_then(|outline| texts.remove(&outline.path))
-        .map_or(OutlineText::Absent, OutlineText::Read);
+    let outline = OutlineText::read(&recognitions, |path| {
+        texts
+            .remove(path)
+            .map_or(OutlineText::Absent, OutlineText::Read)
+    });
     Ok(RoundDocuments::of(&recognitions, outline))
 }
 

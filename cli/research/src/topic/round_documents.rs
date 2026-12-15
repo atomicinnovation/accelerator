@@ -103,6 +103,22 @@ pub enum OutlineText {
     Read(String),
 }
 
+impl OutlineText {
+    #[must_use]
+    pub fn path_to_read(recognitions: &Recognitions) -> Option<&str> {
+        recognitions
+            .recognised_document(RoundDocument::Outline)
+            .map(|outline| outline.path.as_str())
+    }
+
+    pub fn read(
+        recognitions: &Recognitions,
+        reader: impl FnOnce(&str) -> Self,
+    ) -> Self {
+        Self::path_to_read(recognitions).map_or(Self::Absent, reader)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OutlineStanding {
     Recognised { path: String, readable: bool },
@@ -414,6 +430,20 @@ mod tests {
     }
 
     const OUTLINE_TEXT: &str = "---\nkind: outline\n---\n\n- [ ] A?\n";
+
+    #[test]
+    fn only_a_recognised_outline_is_read() {
+        let recognised = Recognitions::of(&[member("outline.md", "outline")]);
+        let unrecognised = Recognitions::of(&[kindless("outline.md")]);
+
+        assert_eq!(OutlineText::path_to_read(&recognised), Some("outline.md"));
+        assert_eq!(OutlineText::read(&recognised, read), read("outline.md"));
+        assert_eq!(OutlineText::path_to_read(&unrecognised), None);
+        assert_eq!(
+            OutlineText::read(&unrecognised, |_| OutlineText::Unreadable),
+            OutlineText::Absent
+        );
+    }
 
     fn documents(members: &[Member], outline: OutlineText) -> RoundDocuments {
         RoundDocuments::of(&Recognitions::of(members), outline)
