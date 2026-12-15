@@ -766,8 +766,9 @@
   record, whether they agree, and a fixed sentence for each disagreement.
 - **`accelerator research topic consultable SLUG`** judges whether a set may be
   consulted: its status, its freshness, whether its brief and outline were
-  read and whether every outline pair is answered, in that order. It prints the first gate that fails, or the findings
-  and reports to read and the outline's highest round.
+  read and whether every outline pair is answered, in that order. It prints
+  the first gate that fails, or the findings and reports to read and the
+  outline's highest round.
 - **`accelerator research topic node` answers an offered node's context.**
   `accelerator research topic node SLUG --run RUN --node STEM:LINEAGE` prints
   the question, lineage, level, follow-up cap, known questions, id and path a

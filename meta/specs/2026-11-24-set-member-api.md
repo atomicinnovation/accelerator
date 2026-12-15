@@ -3,7 +3,7 @@ title: Set member API
 type: spec
 status: draft
 date: "2026-11-24"
-last_updated: "2026-12-14"
+last_updated: "2026-12-15"
 author: Toby Clemson
 slug: set-member-api
 ---
@@ -242,7 +242,7 @@ topic reading itself is never served.
     no main text and its tokens, marks and path carry it; `path`, a path
     shown in monospace, or `null`; and `tag`, a short code, or `null`;
   - `tokens`, short styled words (`emphasis`, `muted` or `mono`);
-  - `marks` and `notes`;
+  - `marks`, and `notes`, a list of text;
   - `details`, a headed list of text, or `null`;
   - `children`, nested entries. With `"reveal": "while-open"`, the
     children show only while the entry, or one of its descendants, is the
@@ -251,7 +251,7 @@ topic reading itself is never served.
   member the document does not list presents as the plain member view.
   Each has:
   - `title`, overriding the plain member view's title, or `null`;
-  - `marks` beside the title, and `notes` under it;
+  - `marks` beside the title, and `notes`, a list of text, under it;
   - `body`: `replacements`, each `{ firstLine, lastLine, block }`, puts a
     block in place of the member's own lines from `firstLine` to
     `lastLine` inclusive, counted from 1 in the file `/api/docs` serves,

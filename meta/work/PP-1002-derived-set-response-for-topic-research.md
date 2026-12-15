@@ -15,7 +15,7 @@ blocks: ["work-item:PP-1001", "work-item:PP-1000"]
 blocked_by: ["work-item:PP-994"]
 relates_to: ["work-item:PP-995", "work-item:PP-997", "work-item:PP-923"]
 tags: ["research", "visualiser"]
-last_updated: "2026-12-15T08:38:47+00:00"
+last_updated: "2026-12-15T21:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -596,6 +596,8 @@ the export's wording, and `conduct` and the gate moved onto recognition.
   checkbox text) is the renderer's wording. The export gained "No
   outline.md" beside findings and "No brief.md", under the wording
   approval still owed.
+- On 2026-12-15, the author approved the export's wording, including "No
+  outline.md" beside findings and "No brief.md".
 - On 2026-12-13, after the plan's third review pass: an unstamped
   finding's depth reuses the existing `tree::Depth`, so the rules came to
   five reused and fourteen written new. The topic reading also carries

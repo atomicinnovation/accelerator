@@ -6,10 +6,11 @@ date: "2026-12-13T09:02:11+00:00"
 author: "Toby Clemson"
 producer: "create-adr"
 status: "accepted"
+decision_makers: ["Toby Clemson"]
 parent: "work-item:PP-1002"
 relates_to: ["adr:ADR-0077", "adr:ADR-0078", "adr:ADR-0081"]
 tags: ["research", "topic-research", "naming", "conduct"]
-last_updated: "2026-12-15T21:04:05+00:00"
+last_updated: "2026-12-15T21:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -85,12 +86,14 @@ crate that the topic reading, `conduct` and the consultation gate share.
   - a report at any visible `<name>.md` directly in `reports/`.
 - **The topic reading** lists every other member as unrecognised, with one
   of six reasons:
-  - `unparseable`;
-  - `not-member-kind`;
-  - `no-kind`;
-  - `misplaced`;
-  - `misnamed`;
-  - `orphaned`.
+  - `unparseable`: its frontmatter does not parse;
+  - `not-member-kind`: its `kind` names no member kind;
+  - `no-kind`: it has no frontmatter, or no `kind`;
+  - `misplaced`: it is outside its kind's home, the top level,
+    `findings/` or `reports/`;
+  - `misnamed`: it is in its kind's home, but not at a name its kind
+    takes;
+  - `orphaned`: it is a level note whose finding is not recognised.
 - **The brief and the outline.** A brief or outline is present when a
   top-level entry is named as it in any letter case, so `outline.MD` and
   `Outline.md` are both present as the outline. A present brief or outline
@@ -144,9 +147,11 @@ crate that the topic reading, `conduct` and the consultation gate share.
 - The skill's `conduct` precondition accepts an `outline.md` in any
   letter case, so on every filesystem the CLI judges an `Outline.md` and
   stops `conduct`, naming the rename.
-- A synthesis in another letter case is outside this rule. Neither
-  `conduct` nor the gate recognises the synthesis, and the visualiser
-  cannot see a stem in another case.
+- The any-letter-case presence rule covers only the brief and the
+  outline. A synthesis in another letter case is not named: `conduct`
+  does not read the synthesis, the gate's freshness check reads
+  `synthesis.md` by path, and the visualiser cannot see a stem in
+  another case.
 - Skill-written sets are unaffected.
 
 ## References

@@ -6,10 +6,11 @@ date: "2026-12-13T09:02:11+00:00"
 author: "Toby Clemson"
 producer: "create-adr"
 status: "accepted"
+decision_makers: ["Toby Clemson"]
 parent: "work-item:PP-1002"
 relates_to: ["adr:ADR-0069", "adr:ADR-0077", "adr:ADR-0078", "adr:ADR-0080", "adr:ADR-0082"]
 tags: ["visualiser", "server", "frontend", "set-model", "corpus", "architecture"]
-last_updated: "2026-12-13T11:00:00+00:00"
+last_updated: "2026-12-15T21:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -109,6 +110,9 @@ serves the document and renders it without knowing whose it is.
   `GET /api/sets/{type}/{setId}/views/{name}`. The set response
   advertises a set's views as `set.views: [{ name, href }]`, ordered by
   name, and `[]` for a set type with none.
+- **One view per set type.** A set type presents at most one view, the
+  one its set page renders; the views assembly's tests enforce it. A
+  second view needs a decision on which one the page renders.
 - **Built-in set pages have views.** Every built-in set type presented as
   a set page has a presenter, which the views assembly's tests enforce. A
   declared set type with no view is still served, and its page lists its
