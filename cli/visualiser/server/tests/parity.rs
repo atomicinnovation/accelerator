@@ -194,9 +194,10 @@ fn entry(
         identity_key: None,
         draft: false,
         title: slug.to_string(),
-        frontmatter,
-        frontmatter_state: "parsed".to_string(),
-        parsed_frontmatter: None,
+        frontmatter: frontmatter::parse(
+            format!("---\n{frontmatter}\n---\n").as_bytes(),
+        )
+        .state,
         work_item_refs: Vec::new(),
         mtime_ms: 1,
         size: 0,
