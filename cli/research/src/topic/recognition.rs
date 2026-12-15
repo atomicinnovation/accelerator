@@ -123,7 +123,7 @@ impl Recognitions {
     pub fn level_notes_of(&self, finding: &Member) -> Vec<&Member> {
         let mut notes: Vec<(LevelNoteEntry, &Member)> = self
             .recognised(TopicMemberKind::LevelNote)
-            .filter_map(|note| Some((level_note_entry(&note.path)?, note)))
+            .filter_map(|note| Some((LevelNoteEntry::at(&note.path)?, note)))
             .filter(|(entry, _)| entry.finding_path() == finding.path)
             .collect();
         notes.sort_by(|(a, _), (b, _)| a.lineage.cmp(&b.lineage));
@@ -192,7 +192,7 @@ fn orphaned(
     level_note: &Member,
     findings: &BTreeSet<&str>,
 ) -> Option<UnrecognisedReason> {
-    let finding_path = level_note_entry(&level_note.path)?.finding_path();
+    let finding_path = LevelNoteEntry::at(&level_note.path)?.finding_path();
     (!findings.contains(finding_path.as_str()))
         .then_some(UnrecognisedReason::Orphaned { finding_path })
 }
@@ -205,15 +205,11 @@ fn belongs_at(kind: TopicMemberKind, path: &str) -> bool {
         TopicMemberKind::Finding => {
             entry_in(FINDINGS, path).is_some_and(is_finding_entry)
         }
-        TopicMemberKind::LevelNote => level_note_entry(path).is_some(),
+        TopicMemberKind::LevelNote => LevelNoteEntry::at(path).is_some(),
         TopicMemberKind::Report => {
             entry_in(REPORTS, path).is_some_and(is_report_entry)
         }
     }
-}
-
-fn level_note_entry(path: &str) -> Option<LevelNoteEntry> {
-    below(FINDINGS, path).and_then(LevelNoteEntry::parse)
 }
 
 fn below<'a>(directory: &str, path: &'a str) -> Option<&'a str> {

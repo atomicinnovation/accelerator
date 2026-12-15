@@ -50,6 +50,15 @@ pub struct LevelNoteEntry {
 
 impl LevelNoteEntry {
     #[must_use]
+    pub fn at(set_relative_path: &str) -> Option<Self> {
+        Self::parse(
+            set_relative_path
+                .strip_prefix(FINDINGS)?
+                .strip_prefix('/')?,
+        )
+    }
+
+    #[must_use]
     pub fn parse(under_findings: &str) -> Option<Self> {
         let (levels, note) = under_findings.split_once('/')?;
         let finding_basename = levels.strip_suffix(LEVELS_SUFFIX)?;
@@ -132,12 +141,7 @@ fn is_entry_in(directory: &str, name: &str) -> bool {
     match directory {
         FINDINGS => is_finding_entry(name),
         REPORTS => is_report_entry(name),
-        _ => directory
-            .strip_prefix(FINDINGS)
-            .and_then(|below| below.strip_prefix('/'))
-            .is_some_and(|levels| {
-                LevelNoteEntry::parse(&format!("{levels}/{name}")).is_some()
-            }),
+        _ => LevelNoteEntry::at(&format!("{directory}/{name}")).is_some(),
     }
 }
 
@@ -214,6 +218,21 @@ mod tests {
         assert!(is_markdown_name("a.md"));
         for name in ["a.MD", "a.Md", "a.txt", "a", "a.md.bak"] {
             assert!(!is_markdown_name(name), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn a_level_note_entry_is_found_only_below_findings() {
+        assert_eq!(
+            LevelNoteEntry::at("findings/01-a-web.levels/3-2-1.md"),
+            LevelNoteEntry::parse("01-a-web.levels/3-2-1.md")
+        );
+        for path in [
+            "01-a-web.levels/3-2-1.md",
+            "reports/01-a-web.levels/1.md",
+            "findingsx/01-a-web.levels/1.md",
+        ] {
+            assert_eq!(LevelNoteEntry::at(path), None, "{path:?}");
         }
     }
 
