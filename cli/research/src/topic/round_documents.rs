@@ -164,7 +164,11 @@ pub struct RoundDocuments {
 
 impl RoundDocuments {
     #[must_use]
-    pub fn of(recognitions: &Recognitions, outline: OutlineText) -> Self {
+    pub fn of(
+        recognitions: &Recognitions,
+        outline: OutlineText,
+        root_names: &[String],
+    ) -> Self {
         let recognised_brief =
             recognitions.recognised_document(RoundDocument::Brief);
         let brief_standing = recognised_brief
@@ -172,7 +176,7 @@ impl RoundDocuments {
                 path: brief.path.clone(),
             })
             .or_else(|| {
-                unread(recognitions, RoundDocument::Brief)
+                unread(recognitions, RoundDocument::Brief, root_names)
                     .map(BriefStanding::Unrecognised)
             });
         let recognised_outline =
@@ -187,7 +191,7 @@ impl RoundDocuments {
                 readable,
             })
             .or_else(|| {
-                unread(recognitions, RoundDocument::Outline)
+                unread(recognitions, RoundDocument::Outline, root_names)
                     .map(OutlineStanding::Unrecognised)
             });
         Self {
@@ -247,20 +251,20 @@ fn read_outline(text: OutlineText) -> (Outline, bool) {
     }
 }
 
-/// The exact name is taken only by a member named exactly so: two present
-/// members can coexist only on a case-sensitive filesystem, where nothing
-/// else blocks a rename onto it.
+/// `root_names` are the set root's entries, directories included, as its
+/// own listing names them: a path probe on a case-insensitive volume would
+/// answer for the entry itself.
 fn unread(
     recognitions: &Recognitions,
     document: RoundDocument,
+    root_names: &[String],
 ) -> Option<UnreadDocument> {
     let unrecognised = recognitions.unrecognised_document(document)?;
     let path = unrecognised.member.path.clone();
     let exact_name = document.file_name();
-    let exact_name_taken = recognitions
-        .members()
+    let exact_name_taken = root_names
         .iter()
-        .any(|member| member.path == exact_name && member.path != path);
+        .any(|name| name == exact_name && *name != path);
     Some(UnreadDocument {
         document,
         remedy: DocumentRemedy::of(
@@ -446,7 +450,9 @@ mod tests {
     }
 
     fn documents(members: &[Member], outline: OutlineText) -> RoundDocuments {
-        RoundDocuments::of(&Recognitions::of(members), outline)
+        let root_names: Vec<String> =
+            members.iter().map(|member| member.path.clone()).collect();
+        RoundDocuments::of(&Recognitions::of(members), outline, &root_names)
     }
 
     fn read(text: &str) -> OutlineText {
