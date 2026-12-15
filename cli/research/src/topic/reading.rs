@@ -13,6 +13,8 @@ use crate::topic::focus_area::FindingPlace;
 use crate::topic::focus_area::FocusAreaIndex;
 use crate::topic::focus_area::FocusAreas;
 use crate::topic::layout::entry::LevelNoteEntry;
+use crate::topic::layout::entry::MisnamedExtension;
+use crate::topic::layout::entry::NameRemedy;
 use crate::topic::layout::kind::TopicMemberKind;
 use crate::topic::layout::lineage::Lineage;
 use crate::topic::level::Level;
@@ -127,6 +129,7 @@ pub struct LevelNoteReading {
 pub struct UnrecognisedMemberReading {
     pub path: String,
     pub reason: UnrecognisedReason,
+    pub remedy: Option<NameRemedy>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,7 +162,10 @@ pub struct MemberReading {
 pub enum MemberRole {
     Manifest,
     Recognised(TopicMemberKind),
-    Unrecognised(UnrecognisedReason),
+    Unrecognised {
+        reason: UnrecognisedReason,
+        remedy: Option<NameRemedy>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -221,6 +227,11 @@ impl TopicReading {
                 .map(|unrecognised| UnrecognisedMemberReading {
                     path: unrecognised.member.path.clone(),
                     reason: unrecognised.reason.clone(),
+                    remedy: extension_remedy(
+                        unrecognised.member,
+                        unrecognised.reason,
+                        recognitions,
+                    ),
                 })
                 .collect(),
             synthesis: synthesis_reading(recognitions, trusted),
@@ -466,6 +477,26 @@ fn staleness_of(
     }
 }
 
+fn extension_remedy(
+    member: &Member,
+    reason: &UnrecognisedReason,
+    recognitions: &Recognitions,
+) -> Option<NameRemedy> {
+    let UnrecognisedReason::Misnamed { .. } = reason else {
+        return None;
+    };
+    let (directory, name) = member.path.rsplit_once('/')?;
+    let siblings: Vec<String> = recognitions
+        .members()
+        .iter()
+        .filter_map(|sibling| sibling.path.rsplit_once('/'))
+        .filter(|(sibling_directory, _)| *sibling_directory == directory)
+        .map(|(_, sibling)| sibling.to_owned())
+        .collect();
+    MisnamedExtension::of(directory, name, &siblings)
+        .map(|misnamed| misnamed.remedy().clone())
+}
+
 fn member_readings(
     root: &Member,
     recognitions: &Recognitions,
@@ -474,7 +505,10 @@ fn member_readings(
     let manifest = std::iter::once((root, MemberRole::Manifest));
     let judged = recognitions.judgements().map(|(member, recognition)| {
         let role = recognition.map_or_else(
-            |reason| MemberRole::Unrecognised(reason.clone()),
+            |reason| MemberRole::Unrecognised {
+                reason: reason.clone(),
+                remedy: extension_remedy(member, reason, recognitions),
+            },
             MemberRole::Recognised,
         );
         (member, role)
@@ -485,7 +519,7 @@ fn member_readings(
             let fields = member.fields();
             let kind = match &role {
                 MemberRole::Recognised(kind) => Some(*kind),
-                MemberRole::Manifest | MemberRole::Unrecognised(_) => None,
+                MemberRole::Manifest | MemberRole::Unrecognised { .. } => None,
             };
             MemberReading {
                 path: member.path.clone(),

@@ -1,5 +1,6 @@
 use research::topic::coverage::Coverage;
 use research::topic::focus_area::FocusAreaIndex;
+use research::topic::layout::entry::NameRemedy;
 use research::topic::layout::kind::RoundDocument;
 use research::topic::layout::kind::TopicMemberKind;
 use research::topic::layout::lineage::Lineage;
@@ -635,6 +636,7 @@ fn the_nine_unrecognised_members_each_carry_their_reason() {
     let unrecognised = |path: &str, reason| UnrecognisedMemberReading {
         path: path.to_owned(),
         reason,
+        remedy: None,
     };
     assert_eq!(
         reading.unrecognised_members,
@@ -676,13 +678,40 @@ fn the_nine_unrecognised_members_each_carry_their_reason() {
                     directory: Some("reports".to_owned()),
                 }
             ),
-            unrecognised(
-                "reports/cost.MD",
-                UnrecognisedReason::Misnamed {
-                    kind: TopicMemberKind::Report
-                }
-            ),
+            UnrecognisedMemberReading {
+                remedy: Some(NameRemedy::RenameTo("cost.md".to_owned())),
+                ..unrecognised(
+                    "reports/cost.MD",
+                    UnrecognisedReason::Misnamed {
+                        kind: TopicMemberKind::Report,
+                    },
+                )
+            },
         ]
+    );
+}
+
+#[test]
+fn a_misnamed_extension_whose_lower_case_name_is_taken_is_merged() {
+    let mut files = well_placed();
+    files.extend([
+        ("reports/cost.MD", covering("report", 1, "question: Cost?")),
+        ("reports/cost.md", covering("report", 1, "question: Cost?")),
+    ]);
+
+    let reading = read(&files);
+
+    let remedies: Vec<_> = reading
+        .unrecognised_members
+        .iter()
+        .map(|member| (member.path.as_str(), member.remedy.clone()))
+        .collect();
+    assert_eq!(
+        remedies,
+        [(
+            "reports/cost.MD",
+            Some(NameRemedy::RemoveOrMergeInto("cost.md".to_owned()))
+        )]
     );
 }
 
@@ -884,7 +913,10 @@ fn every_member_is_listed_in_path_order_with_its_role_title_day_and_status() {
             ),
             (
                 "findings/notes.md",
-                MemberRole::Unrecognised(UnrecognisedReason::Unparseable),
+                MemberRole::Unrecognised {
+                    reason: UnrecognisedReason::Unparseable,
+                    remedy: None,
+                },
                 None,
                 None,
                 None,
@@ -987,6 +1019,7 @@ fn a_synthesis_md_without_kind_is_no_synthesis_and_is_listed_unrecognised() {
         [UnrecognisedMemberReading {
             path: "synthesis.md".to_owned(),
             reason: UnrecognisedReason::NoKind,
+            remedy: None,
         }]
     );
 }

@@ -661,8 +661,8 @@ fn the_fixture_of_view_7_lays_out_as_the_rendering_shows() {
             "Report: Do planners need tool traces?",
             vec![
                 unrecognised_mark(
-                    "name not accepted for a report: expected a visible name \
-                     ending in lower-case .md, directly in reports/",
+                    "extension in the wrong case; rename it to \
+                     do-planners-need-tool-traces.md",
                 ),
                 complete,
                 mark(Tone::Neutral, "2026-05-12"),
@@ -719,9 +719,8 @@ fn the_fixture_of_view_7_lays_out_as_the_rendering_shows() {
                         ),
                         unrecognised(
                             lap::MISNAMED,
-                            "name not accepted for a report: expected a \
-                             visible name ending in lower-case .md, directly \
-                             in reports/",
+                            "extension in the wrong case; rename it to \
+                             do-planners-need-tool-traces.md",
                         ),
                     ]),
                 },

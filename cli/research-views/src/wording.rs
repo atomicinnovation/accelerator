@@ -4,6 +4,7 @@
 use corpus::set::page::Span;
 use corpus::set::page::Text;
 use research::topic::coverage::Coverage;
+use research::topic::layout::entry::NameRemedy;
 use research::topic::layout::kind::RoundDocument;
 use research::topic::layout::kind::TopicMemberKind;
 use research::topic::layout::BRIEF;
@@ -248,6 +249,17 @@ pub fn reason(reason: &UnrecognisedReason) -> String {
             format!("no recognised finding at {finding_path}")
         }
     }
+}
+
+#[must_use]
+pub fn unrecognised(
+    reason: &UnrecognisedReason,
+    remedy: Option<&NameRemedy>,
+) -> String {
+    remedy.map_or_else(
+        || self::reason(reason),
+        |remedy| format!("extension in the wrong case; {}", remedy.fix()),
+    )
 }
 
 #[must_use]
