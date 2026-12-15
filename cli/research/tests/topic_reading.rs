@@ -13,7 +13,8 @@ use research::topic::pair_state::PairState;
 use research::topic::question::UnicodeText;
 use research::topic::reading::outline_presence::OutlinePresence;
 use research::topic::reading::FindingReading;
-use research::topic::reading::MemberReading;
+use research::topic::reading::MemberRole;
+use research::topic::reading::MemberStatus;
 use research::topic::reading::PairReading;
 use research::topic::reading::TopicReading;
 use research::topic::reading::UnrecognisedMemberReading;
@@ -751,7 +752,7 @@ fn a_level_note_carries_its_lineage_level_question_and_follow_ups() {
     files.extend([
         (
             "findings/01-a-web.levels/1.md",
-            level_note("A?", "follow_ups: [\"B?\", \"C?\"]"),
+            level_note("A?", "title: A\nfollow_ups: [\"B?\", \"C?\"]"),
         ),
         (
             "findings/01-a-web.levels/2-1.md",
@@ -786,6 +787,8 @@ fn a_level_note_carries_its_lineage_level_question_and_follow_ups() {
         ]
     );
     assert_eq!(notes[0].path, "findings/01-a-web.levels/1.md");
+    assert_eq!(notes[0].title.as_deref(), Some("A"));
+    assert_eq!(notes[1].title, None);
     assert_eq!(
         notes[0].level,
         Level::of(
@@ -837,55 +840,107 @@ fn a_report_carries_its_question_and_coverage() {
 }
 
 #[test]
-fn every_member_is_listed_in_path_order_with_its_kind_title_date_and_status() {
+fn every_member_is_listed_in_path_order_with_its_role_title_day_and_status() {
     let files = vec![
         (
             "synthesis.md",
             document(
                 "kind: synthesis\ntitle: Synthesis\n\
-                 date: \"2026-05-12\"\nstatus: complete",
+                 date: \"2026-05-12T09:30:00+00:00\"\nstatus: complete",
             ),
         ),
         (ROOT, manifest("synthesised", "synthesis.md", 1)),
         ("findings/notes.md", "---\nkind: finding\n".to_owned()),
-        ("brief.md", document("kind: brief\ndate: 2026")),
+        (
+            "brief.md",
+            document("kind: brief\ndate: 2026\nstatus: drafted"),
+        ),
     ];
 
     let reading = read(&files);
 
-    let member = |path: &str,
-                  kind,
-                  title: Option<&str>,
-                  date: Option<&str>,
-                  status: Option<&str>| {
-        MemberReading {
-            path: path.to_owned(),
-            kind,
-            title: title.map(str::to_owned),
-            date: date.map(str::to_owned),
-            status: status.map(str::to_owned),
-        }
-    };
+    let members: Vec<_> = reading
+        .members
+        .iter()
+        .map(|member| {
+            (
+                member.path.as_str(),
+                member.role.clone(),
+                member.title.as_deref(),
+                member.day.as_deref(),
+                member.status.clone(),
+            )
+        })
+        .collect();
     assert_eq!(
-        reading.members,
+        members,
         [
-            member("brief.md", Some(TopicMemberKind::Brief), None, None, None),
-            member("findings/notes.md", None, None, None, None),
-            member(
-                ROOT,
+            (
+                "brief.md",
+                MemberRole::Recognised(TopicMemberKind::Brief),
                 None,
+                None,
+                Some(MemberStatus::Other("drafted".to_owned())),
+            ),
+            (
+                "findings/notes.md",
+                MemberRole::Unrecognised(UnrecognisedReason::Unparseable),
+                None,
+                None,
+                None,
+            ),
+            (
+                ROOT,
+                MemberRole::Manifest,
                 Some("LLM Agent Planning"),
                 None,
-                Some("synthesised")
+                Some(MemberStatus::Lifecycle(SetStatus::Synthesised)),
             ),
-            member(
+            (
                 "synthesis.md",
-                Some(TopicMemberKind::Synthesis),
+                MemberRole::Recognised(TopicMemberKind::Synthesis),
                 Some("Synthesis"),
                 Some("2026-05-12"),
-                Some("complete")
+                Some(MemberStatus::Lifecycle(SetStatus::Complete)),
             ),
         ]
+    );
+}
+
+#[test]
+fn a_report_or_synthesis_member_carries_its_own_coverage_and_staleness() {
+    let mut files = well_placed();
+    files.push((
+        "reports/answered.md",
+        covering(
+            "report",
+            1,
+            "title: Answered\nquestion: Answered?\ncoverage: answered",
+        ),
+    ));
+
+    let reading = read(&files);
+
+    let facts = |path: &str| {
+        reading
+            .members
+            .iter()
+            .find(|member| member.path == path)
+            .map(|member| (member.coverage.clone(), member.staleness.clone()))
+    };
+    let report = &reading.reports[0];
+    assert_eq!(report.title.as_deref(), Some("Answered"));
+    assert_eq!(
+        facts(&report.path),
+        Some((Some(Coverage::Answered), report.staleness.clone()))
+    );
+    let synthesis = reading.synthesis.as_ref();
+    assert_eq!(
+        synthesis.and_then(|synthesis| facts(&synthesis.path)),
+        Some((
+            None,
+            synthesis.and_then(|synthesis| synthesis.staleness.clone())
+        ))
     );
 }
 
@@ -996,6 +1051,10 @@ fn an_untrusted_manifest_drops_status_and_marks_and_keeps_everything_else() {
         );
         assert_eq!(unmatched_paths(&reading), ["findings/02-x-web.md"]);
         assert_eq!(reading.unrecognised_members.len(), 1, "{fault:?}");
+        assert!(
+            reading.members.iter().all(|member| member.status.is_none()),
+            "{fault:?}"
+        );
         assert_eq!(
             reading.focus_areas[0].findings[0].finding.level_notes.len(),
             1

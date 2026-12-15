@@ -148,6 +148,15 @@ impl Recognitions {
         &self.members
     }
 
+    pub fn judgements(
+        &self,
+    ) -> impl Iterator<Item = (&Member, Result<TopicMemberKind, &UnrecognisedReason>)>
+    {
+        self.judged().map(|(member, recognition)| {
+            (member, recognition.as_ref().copied())
+        })
+    }
+
     fn judged(&self) -> impl Iterator<Item = (&Member, &Recognition)> {
         self.members.iter().zip(&self.recognitions)
     }

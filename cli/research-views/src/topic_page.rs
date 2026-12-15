@@ -39,6 +39,8 @@ use research::topic::reading::FindingReading;
 use research::topic::reading::ItemReading;
 use research::topic::reading::LevelNoteReading;
 use research::topic::reading::MemberReading;
+use research::topic::reading::MemberRole;
+use research::topic::reading::MemberStatus;
 use research::topic::reading::PairReading;
 use research::topic::reading::ReportReading;
 use research::topic::reading::TopicReading;
@@ -230,7 +232,7 @@ impl Page<'_> {
                         .findings
                         .iter()
                         .map(|placed| {
-                            let mut entry = self.finding(&placed.finding);
+                            let mut entry = Self::finding(&placed.finding);
                             if placed.unassigned_profile {
                                 entry.marks.push(Mark::new(
                                     Tone::Quiet,
@@ -264,7 +266,7 @@ impl Page<'_> {
                     .iter()
                     .map(|unmatched| Entry {
                         label: unmatched.question.as_deref().map(Text::plain),
-                        ..self.finding(&unmatched.finding)
+                        ..Self::finding(&unmatched.finding)
                     })
                     .collect(),
             )
@@ -307,7 +309,7 @@ impl Page<'_> {
         })
     }
 
-    fn finding(&self, finding: &FindingReading) -> Entry {
+    fn finding(finding: &FindingReading) -> Entry {
         let tokens = [
             finding
                 .profile
@@ -327,17 +329,17 @@ impl Page<'_> {
             children: finding
                 .level_notes
                 .iter()
-                .map(|note| self.level_note(note))
+                .map(Self::level_note)
                 .collect(),
             ..Entry::link(&finding.path)
         }
     }
 
-    fn level_note(&self, note: &LevelNoteReading) -> Entry {
+    fn level_note(note: &LevelNoteReading) -> Entry {
         let label = note
             .question
             .clone()
-            .unwrap_or_else(|| self.title_of(&note.path));
+            .unwrap_or_else(|| titled(note.title.as_deref(), &note.path));
         let follow_ups = (!note.follow_ups.is_empty()).then(|| Details {
             heading: wording::FOLLOW_UPS.to_owned(),
             items: note
@@ -367,7 +369,7 @@ impl Page<'_> {
         let label = report
             .question
             .clone()
-            .unwrap_or_else(|| self.title_of(&report.path));
+            .unwrap_or_else(|| titled(report.title.as_deref(), &report.path));
         Entry {
             label: Some(Text::plain(&label)),
             marks: Self::report_marks(report),
@@ -394,71 +396,46 @@ impl Page<'_> {
         }
     }
 
-    fn title_of(&self, path: &str) -> String {
-        self.reading
-            .members
-            .iter()
-            .find(|member| member.path == path)
-            .and_then(|member| member.title.clone())
-            .unwrap_or_else(|| file_name(path).to_owned())
-    }
-
     fn member(&self, member: &MemberReading) -> MemberPresentation {
-        let report = self
-            .reading
-            .reports
-            .iter()
-            .find(|report| report.path == member.path);
+        let is_report =
+            member.role == MemberRole::Recognised(TopicMemberKind::Report);
         MemberPresentation {
             path: member.path.clone(),
-            title: Some(self.title_of(&member.path)),
-            marks: self.member_marks(member, report),
-            notes: report.map(|_| self.report_notes()).unwrap_or_default(),
+            title: Some(titled(member.title.as_deref(), &member.path)),
+            marks: Self::member_marks(member),
+            notes: if is_report {
+                self.report_notes()
+            } else {
+                Vec::new()
+            },
             body: self.body_of(&member.path),
         }
     }
 
-    fn member_marks(
-        &self,
-        member: &MemberReading,
-        report: Option<&ReportReading>,
-    ) -> Vec<Mark> {
-        let unrecognised = self
-            .reading
-            .unrecognised_members
-            .iter()
-            .find(|unrecognised| unrecognised.path == member.path)
-            .map(|unrecognised| Mark {
-                detail: Some(wording::reason(&unrecognised.reason)),
+    fn member_marks(member: &MemberReading) -> Vec<Mark> {
+        let role = match &member.role {
+            MemberRole::Manifest => Mark::new(Tone::Neutral, MANIFEST_KIND),
+            MemberRole::Recognised(kind) => {
+                Mark::new(Tone::Neutral, kind.name())
+            }
+            MemberRole::Unrecognised(reason) => Mark {
+                detail: Some(wording::reason(reason)),
                 ..Mark::new(Tone::Red, wording::UNRECOGNISED_MARK)
-            });
-        let kind = if member.path == self.reading.manifest.path {
-            Some(MANIFEST_KIND)
-        } else {
-            member.kind.map(TopicMemberKind::name)
-        }
-        .map(|kind| Mark::new(Tone::Neutral, kind));
-        let status = self
-            .trusted()
-            .and(member.status.as_deref())
-            .map(member_status_mark);
-        let synthesis = self
-            .reading
-            .synthesis
-            .as_ref()
-            .filter(|synthesis| synthesis.path == member.path)
-            .and_then(|synthesis| stale_mark(synthesis.staleness.as_ref()));
-        let date = member.date.as_deref().map(|date| {
-            Mark::new(Tone::Neutral, &date.chars().take(10).collect::<String>())
-        });
-        [unrecognised, kind, status]
-            .into_iter()
-            .chain(report.map_or_else(Vec::new, |report| {
-                Self::report_marks(report).into_iter().map(Some).collect()
-            }))
-            .chain([synthesis, date])
-            .flatten()
-            .collect()
+            },
+        };
+        [
+            Some(role),
+            member.status.as_ref().map(member_status_mark),
+            member.coverage.as_ref().map(coverage_mark),
+            stale_mark(member.staleness.as_ref()),
+            member
+                .day
+                .as_deref()
+                .map(|day| Mark::new(Tone::Neutral, day)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
     }
 
     fn body_of(&self, path: &str) -> MemberBody {
@@ -550,9 +527,15 @@ fn status_mark(status: SetStatus) -> Mark {
     )
 }
 
-fn member_status_mark(status: &str) -> Mark {
-    SetStatus::named(status)
-        .map_or_else(|| Mark::new(Tone::Neutral, status), status_mark)
+fn member_status_mark(status: &MemberStatus) -> Mark {
+    match status {
+        MemberStatus::Lifecycle(status) => status_mark(*status),
+        MemberStatus::Other(status) => Mark::new(Tone::Neutral, status),
+    }
+}
+
+fn titled(title: Option<&str>, path: &str) -> String {
+    title.map_or_else(|| file_name(path).to_owned(), str::to_owned)
 }
 
 fn coverage_mark(coverage: &Coverage) -> Mark {
