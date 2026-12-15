@@ -430,8 +430,41 @@ change under `src/` changes the asset names.
 Hand-verified criteria, one entry per platform: date, platform and
 filesystem, outcome.
 
-- Real-Vite watcher, macOS: not yet run.
-- Real-Vite watcher, Linux: not yet run.
+- Real-Vite watcher, macOS: 2026-12-15, `engywook` (Mac16,5, macOS
+  26.3, APFS), on the tree Phases 1 to 5 left with the `wait_for` kept.
+  Outcome: **passed.** From a completed build, a throwaway
+  `console.debug` line was appended to `src/main.tsx` and
+  `mise run build:frontend` run under a watcher that opened `dist/`
+  once per sample, every 10 ms, from 0.2 s before the build until 1 s
+  after it, and through that handle read `index.html` and stat-ed every
+  `assets/` and `fonts/` file it names. The build exited 0 at 5.3 s.
+  All 523 samples read an `index.html` byte-identical to the previous
+  output (440, the last at 5.292 s) or the new one (83, the first at
+  5.305 s), every referenced asset present; none found `dist/` or
+  `index.html` absent, an asset missing, or a third `index.html`.
+  Afterwards `dist/assets/` held exactly `index-DTWGnXtl.css` and
+  `index-F8BXiNKq.js`, the same names and SHA-256s as
+  `vite build --outDir <empty dir> --emptyOutDir` of the same sources,
+  whose `index.html` and `fonts/` matched too. The line was then
+  removed and the frontend rebuilt, leaving `dist/index.html` as it was
+  before the check.
+- Real-Vite watcher, Linux: 2026-12-15, colima's VM on `engywook`
+  (Virtualization.Framework, aarch64, kernel 6.8.0-117-generic), the
+  checkout on a Docker volume (ext4), in
+  `ghcr.io/astral-sh/uv:python3.14-bookworm` (glibc 2.36, CPython
+  3.14.2, uv 0.9.30) with Node 22.23.4's official linux-arm64 build,
+  the version `mise.toml` pins. The cached Playwright image is
+  amd64-only, so it would have run emulated. After `uv sync --all-groups
+  --frozen`, `npm ci` and one build, the same check ran around
+  `uv run invoke build.frontend`, the command `mise run build:frontend`
+  runs. Outcome: **passed.** The build exited 0 at 6.8 s; all 728
+  samples read the previous output (645, the last at 6.747 s) or the
+  new one (83, the first at 6.758 s), every referenced asset present,
+  and nothing absent or mismatched. Afterwards `dist/assets/` held the
+  same two files, names and SHA-256s, as a fresh
+  `vite build --outDir <empty dir> --emptyOutDir`, whose `index.html`
+  and `fonts/` matched too; both platforms built byte-identical
+  output.
 - Full-run measurement and the `wait_for` decision, macOS: 2026-12-15,
   `engywook` (Mac16,5, macOS 26.3, APFS), host settings `devtools`,
   mise jobs 8, on AC power. Each session ran under `caffeinate -dimsu`,
@@ -493,7 +526,15 @@ filesystem, outcome.
   `wait_for` stays.
 - Concurrency under `mise run`, Linux: not applicable, since the
   `wait_for` stays.
-- `tasks/README.md` prerequisite: not yet checked.
+- `tasks/README.md` prerequisite: 2026-12-15. Outcome: **met.**
+  "System prerequisites" names `renameat2` with `RENAME_EXCHANGE`
+  (glibc 2.28+ or musl 1.2.6+) and `renamex_np` with `RENAME_SWAP`
+  (macOS 10.12+), the filesystems that support the exchange and
+  `flock`, and rules out network mounts (NFS, SMB), Docker Desktop bind
+  mounts (virtiofs, gRPC-FUSE), WSL2 checkouts under `/mnt/<drive>`
+  (drvfs), eCryptfs, a `dist/` inherited from a lower overlayfs layer
+  (`EXDEV`), and distributions whose C library is older (Ubuntu 18.04,
+  Amazon Linux 2, RHEL 7). No wording change was needed.
 
 ## Open Questions
 

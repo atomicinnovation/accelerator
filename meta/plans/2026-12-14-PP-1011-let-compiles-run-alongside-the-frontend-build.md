@@ -1151,10 +1151,18 @@ line and the end of `build:frontend`), rather than landing the drop.
     run 2 was cut short by an unrelated test failure, and the IDE's CPU
     fell by 98 s between the records.
 - [x] If the gate failed, the implementer has stopped and reported back
-- [ ] The watcher checks on both platforms and the README check are
+- [x] The watcher checks on both platforms and the README check are
       recorded in the work item, and so are the concurrency checks if
       the gate passed
   - The concurrency checks do not apply, since the gate failed.
+  - Both watchers passed on 2026-12-15, every sample reading the
+    previous or the new `index.html` with all its assets and both
+    outputs seen, and `dist/assets/` matching a fresh Vite build byte
+    for byte: macOS on APFS around `mise run build:frontend` (523
+    samples), and Linux on an ext4 Docker volume in colima's VM
+    (glibc 2.36) around `uv run invoke build.frontend` (728 samples).
+    The README already named the exchange calls and every ruled-out
+    environment, so it was left unchanged.
 
 ---
 
