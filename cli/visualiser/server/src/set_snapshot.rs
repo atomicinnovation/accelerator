@@ -30,25 +30,27 @@ fn record_of(entry: &IndexEntry) -> Option<MemberRecord> {
 }
 
 fn frontmatter_of(entry: &IndexEntry) -> FrontmatterState {
-    match &entry.parsed_frontmatter {
-        Some(mapping) => FrontmatterState::Parsed(mapping.as_ref().clone()),
-        None if entry.frontmatter_state == ServedState::Malformed.as_str() => {
-            FrontmatterState::Malformed
+    match &entry.frontmatter {
+        ServedState::Parsed(parsed) => {
+            FrontmatterState::Parsed(parsed.mapping().as_ref().clone())
         }
-        None => FrontmatterState::Absent,
+        ServedState::Absent => FrontmatterState::Absent,
+        ServedState::Malformed => FrontmatterState::Malformed,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
-    use std::sync::Arc;
 
     use corpus::frontmatter::FrontmatterState;
     use corpus::set::page::MemberRecord;
     use corpus::value::{FrontmatterValue, Mapping, Scalar};
 
     use super::snapshot_of;
+    use crate::frontmatter::{
+        FrontmatterState as ServedState, ParsedFrontmatter,
+    };
     use crate::indexer::{AssetRecord, IndexEntry, IndexedSet, SetPlacement};
     use crate::test_support::{dossier, set_member_for_test};
 
@@ -63,16 +65,14 @@ mod tests {
 
     fn parsed(entry: IndexEntry, mapping: Mapping) -> IndexEntry {
         IndexEntry {
-            frontmatter_state: "parsed".into(),
-            parsed_frontmatter: Some(Arc::new(mapping)),
+            frontmatter: ServedState::Parsed(ParsedFrontmatter::of(mapping)),
             ..entry
         }
     }
 
-    fn in_state(entry: IndexEntry, state: &str) -> IndexEntry {
+    fn in_state(entry: IndexEntry, state: ServedState) -> IndexEntry {
         IndexEntry {
-            frontmatter_state: state.into(),
-            parsed_frontmatter: None,
+            frontmatter: state,
             ..entry
         }
     }
@@ -123,8 +123,10 @@ mod tests {
     #[test]
     fn an_absent_member_carries_absent_frontmatter() {
         let root = dossier("case");
-        let member =
-            in_state(set_member_for_test(&root, "papers/a.md"), "absent");
+        let member = in_state(
+            set_member_for_test(&root, "papers/a.md"),
+            ServedState::Absent,
+        );
         let set = set_of(root, vec![member]);
 
         assert_eq!(the_one_member(&set).frontmatter, FrontmatterState::Absent);
@@ -133,8 +135,10 @@ mod tests {
     #[test]
     fn a_malformed_member_carries_malformed_frontmatter() {
         let root = dossier("case");
-        let member =
-            in_state(set_member_for_test(&root, "papers/a.md"), "malformed");
+        let member = in_state(
+            set_member_for_test(&root, "papers/a.md"),
+            ServedState::Malformed,
+        );
         let set = set_of(root, vec![member]);
 
         assert_eq!(
