@@ -111,11 +111,14 @@ async fn topic_page_of(files: &[(&str, String)]) -> Value {
 }
 
 fn plain(text: &str) -> Value {
-    json!([{ "plain": text }])
+    json!([{ "kind": "plain", "text": text }])
 }
 
 fn at_path(path: &str, rest: &str) -> Value {
-    json!([{ "code": path }, { "plain": rest }])
+    json!([
+        { "kind": "code", "text": path },
+        { "kind": "plain", "text": rest },
+    ])
 }
 
 fn mark(tone: &str, text: &str) -> Value {

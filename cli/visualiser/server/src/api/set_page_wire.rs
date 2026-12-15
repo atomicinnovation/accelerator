@@ -96,7 +96,7 @@ struct Replacement {
 }
 
 #[derive(Debug, Serialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(tag = "kind", rename_all = "lowercase")]
 enum Block {
     Checklist(Checklist),
 }
@@ -143,10 +143,10 @@ struct Notice {
 struct Text(Vec<Span>);
 
 #[derive(Debug, Serialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(tag = "kind", rename_all = "lowercase")]
 enum Span {
-    Plain(String),
-    Code(String),
+    Plain { text: String },
+    Code { text: String },
     Link(Link),
 }
 
@@ -360,8 +360,8 @@ impl From<page::Text> for Text {
 impl From<page::Span> for Span {
     fn from(span: page::Span) -> Self {
         match span {
-            page::Span::Plain(text) => Self::Plain(text),
-            page::Span::Code(text) => Self::Code(text),
+            page::Span::Plain(text) => Self::Plain { text },
+            page::Span::Code(text) => Self::Code { text },
             page::Span::Link(link) => Self::Link(link.into()),
         }
     }
@@ -430,7 +430,7 @@ mod tests {
       { "tone": "strong", "pip": null, "text": "reopened",
         "detail": null, "href": null }
     ],
-    "meta": [{ "plain": "2 rounds · 10 findings" }]
+    "meta": [{ "kind": "plain", "text": "2 rounds · 10 findings" }]
   },
   "banner": null,
   "defaultMember": "synthesis.md",
@@ -450,12 +450,14 @@ mod tests {
               "reveal": "while-open",
               "children": [
                 { "href": "findings/01-how-do-agents-plan-web.levels/1.md",
-                  "label": [{ "plain": "What is a plan?" }], "path": null,
+                  "label": [{ "kind": "plain", "text": "What is a plan?" }],
+                  "path": null,
                   "tag": "1",
                   "tokens": [{ "style": "muted", "text": "level 1" }],
                   "marks": [], "notes": [],
                   "details": { "heading": "follow-ups",
-                    "items": [[{ "plain": "How deep do plans go?" }]] },
+                    "items": [[{ "kind": "plain",
+                                 "text": "How deep do plans go?" }]] },
                   "reveal": "always", "children": [] } ] } ] } ],
       "entries": null }
   ],
@@ -643,23 +645,23 @@ mod tests {
             json!([{
                 "title": "Set",
                 "count": 1,
-                "note": [{ "plain": "a note" }],
+                "note": [{ "kind": "plain", "text": "a note" }],
                 "empty": {
                     "title": "Nothing yet",
-                    "body": [{ "plain": "Nothing is here." }],
+                    "body": [{ "kind": "plain", "text": "Nothing is here." }],
                 },
                 "groups": null,
                 "entries": [{
                     "href": null,
-                    "label": [{ "plain": "No brief.md" }],
+                    "label": [{ "kind": "plain", "text": "No brief.md" }],
                     "path": "brief.md",
                     "tag": "B",
                     "tokens": [],
                     "marks": [],
                     "notes": [[
-                        { "plain": "see " },
-                        { "code": "brief.md" },
-                        { "link": { "href": "outline.md", "text": "the outline" } },
+                        { "kind": "plain", "text": "see " },
+                        { "kind": "code", "text": "brief.md" },
+                        { "kind": "link", "href": "outline.md", "text": "the outline" },
                     ]],
                     "details": null,
                     "reveal": "always",
@@ -722,13 +724,14 @@ mod tests {
                     "tone": "neutral", "pip": null, "text": "outline",
                     "detail": null, "href": null,
                 }],
-                "notes": [[{ "plain": "a member note" }]],
+                "notes": [[{ "kind": "plain", "text": "a member note" }]],
                 "body": {
                     "replacements": [{
                         "firstLine": 5,
                         "lastLine": 9,
-                        "block": { "checklist": {
-                            "summary": [{ "plain": "1 round" }],
+                        "block": {
+                            "kind": "checklist",
+                            "summary": [{ "kind": "plain", "text": "1 round" }],
                             "groups": [
                                 { "heading": null, "items": [] },
                                 {
@@ -736,8 +739,8 @@ mod tests {
                                     "items": [{
                                         "checked": true,
                                         "tag": "Q1",
-                                        "text": [{ "plain": "A?" }],
-                                        "meta": [[{ "plain": "also round 2" }]],
+                                        "text": [{ "kind": "plain", "text": "A?" }],
+                                        "meta": [[{ "kind": "plain", "text": "also round 2" }]],
                                         "chips": [{
                                             "tone": "accent",
                                             "pip": "filled",
@@ -748,7 +751,7 @@ mod tests {
                                     }],
                                 },
                             ],
-                        }},
+                        },
                     }],
                     "unreadable": null,
                 },
@@ -804,7 +807,7 @@ mod tests {
             json!({
                 "tone": "error",
                 "title": "Set manifest unreadable",
-                "body": [{ "plain": "no status" }],
+                "body": [{ "kind": "plain", "text": "no status" }],
                 "link": { "href": "manifest.md", "text": "Open manifest.md" },
             })
         );
@@ -815,7 +818,7 @@ mod tests {
                 "unreadable": {
                     "tone": "neutral",
                     "title": null,
-                    "body": [{ "plain": "could not be read" }],
+                    "body": [{ "kind": "plain", "text": "could not be read" }],
                     "link": null,
                 },
             })
@@ -827,7 +830,7 @@ mod tests {
                 "empty": null,
                 "groups": [{
                     "tag": null, "heading": "Group", "subheading": null,
-                    "empty": [{ "plain": "none" }], "entries": [],
+                    "empty": [{ "kind": "plain", "text": "none" }], "entries": [],
                 }],
                 "entries": null,
             })
