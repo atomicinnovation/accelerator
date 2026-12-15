@@ -98,3 +98,33 @@ def test_a_stub_gated_task_holds_the_exchange_lock_while_its_command_runs(
 
     assert exclusive_granted_during_command == [False]
     assert _exclusive_granted(exchange_lock)
+
+
+_FAILING_COMMAND_FAILS_THE_TASK = {
+    "lint:server:check": (_exiting_non_zero, Exit),
+    "lint:cli:check": (_exiting_non_zero, Exit),
+    "pup:check": (_exiting_non_zero, Exit),
+    "test:integration:pup": (_raising_unexpected_exit, UnexpectedExit),
+    "test:integration:tracker-contract": (
+        _raising_unexpected_exit,
+        UnexpectedExit,
+    ),
+}
+
+
+@pytest.mark.parametrize("mise_task", sorted(_FAILING_COMMAND_FAILS_THE_TASK))
+def test_a_stub_gated_task_whose_command_fails_fails_too(
+    mise_task, frontend_dist_in_tmp: FrontendDist, mocker, monkeypatch
+):
+    monkeypatch.delenv("ACCELERATOR_PUP_MODE", raising=False)
+    _, invoke_task = _STUB_GATED_TASKS[mise_task]
+    command_outcome, failure = _FAILING_COMMAND_FAILS_THE_TASK[mise_task]
+    context = mocker.MagicMock(spec=Context)
+    context.run.side_effect = lambda *_args, **_kwargs: command_outcome(
+        Result(exited=0)
+    )
+
+    with pytest.raises(failure):
+        invoke_task(context)
+
+    assert _exclusive_granted(frontend_dist_in_tmp.exchange_lock)
