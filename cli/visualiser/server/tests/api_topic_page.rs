@@ -446,8 +446,7 @@ async fn the_nine_unrecognised_members_are_served_with_their_reasons() {
                 listed("reports/06-e-web.md", "a finding belongs in findings/"),
                 listed(
                     "reports/cost.MD",
-                    "name not accepted for a report: expected a visible name \
-                     ending in lower-case .md, directly in reports/",
+                    "extension in the wrong case; rename it to cost.md",
                 ),
             ]})
         )
