@@ -1,5 +1,6 @@
 use research::topic::coverage::Coverage;
 use research::topic::focus_area::FocusAreaIndex;
+use research::topic::layout::kind::RoundDocument;
 use research::topic::layout::kind::TopicMemberKind;
 use research::topic::layout::lineage::Lineage;
 use research::topic::level::Level;
@@ -22,6 +23,7 @@ use research::topic::round_documents::BriefStanding;
 use research::topic::round_documents::DocumentRemedy;
 use research::topic::round_documents::OutlineStanding;
 use research::topic::round_documents::OutlineText;
+use research::topic::round_documents::UnreadDocument;
 use research::topic::staleness::StaleCause;
 use research::topic::staleness::Staleness;
 use research::topic::tree::Depth;
@@ -546,11 +548,12 @@ fn an_unrecognised_outline_is_marked_with_its_reason_and_leaves_every_finding_un
 
     assert_eq!(
         reading.outline,
-        Some(OutlineStanding::Unrecognised {
+        Some(OutlineStanding::Unrecognised(UnreadDocument {
+            document: RoundDocument::Outline,
             path: "outline.md".to_owned(),
             reason: UnrecognisedReason::NoKind,
             remedy: DocumentRemedy::AddKind,
-        })
+        }))
     );
     assert!(reading.rounds.is_empty());
     assert_eq!(reading.unmatched_findings.len(), 2);
@@ -565,14 +568,15 @@ fn an_unrecognised_brief_is_marked_and_lists_only_web() {
 
     assert_eq!(
         reading.brief,
-        Some(BriefStanding::Unrecognised {
+        Some(BriefStanding::Unrecognised(UnreadDocument {
+            document: RoundDocument::Brief,
             path: "brief.md".to_owned(),
             reason: UnrecognisedReason::Misplaced {
                 kind: TopicMemberKind::Report,
                 directory: None,
             },
             remedy: DocumentRemedy::SetKind,
-        })
+        }))
     );
     assert_eq!(
         pair_states(&reading, 0, 0),

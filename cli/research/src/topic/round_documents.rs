@@ -72,15 +72,8 @@ pub enum OutlineText {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OutlineStanding {
-    Recognised {
-        path: String,
-        readable: bool,
-    },
-    Unrecognised {
-        path: String,
-        reason: UnrecognisedReason,
-        remedy: DocumentRemedy,
-    },
+    Recognised { path: String, readable: bool },
+    Unrecognised(UnreadDocument),
 }
 
 impl OutlineStanding {
@@ -88,21 +81,15 @@ impl OutlineStanding {
     pub const fn name(&self) -> &'static str {
         match self {
             Self::Recognised { .. } => RECOGNISED,
-            Self::Unrecognised { .. } => UNRECOGNISED,
+            Self::Unrecognised(_) => UNRECOGNISED,
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BriefStanding {
-    Recognised {
-        path: String,
-    },
-    Unrecognised {
-        path: String,
-        reason: UnrecognisedReason,
-        remedy: DocumentRemedy,
-    },
+    Recognised { path: String },
+    Unrecognised(UnreadDocument),
 }
 
 impl BriefStanding {
@@ -110,7 +97,7 @@ impl BriefStanding {
     pub const fn name(&self) -> &'static str {
         match self {
             Self::Recognised { .. } => RECOGNISED,
-            Self::Unrecognised { .. } => UNRECOGNISED,
+            Self::Unrecognised(_) => UNRECOGNISED,
         }
     }
 }
@@ -136,13 +123,8 @@ impl RoundDocuments {
                 path: brief.path.clone(),
             })
             .or_else(|| {
-                unread(recognitions, RoundDocument::Brief).map(|unread| {
-                    BriefStanding::Unrecognised {
-                        path: unread.path,
-                        reason: unread.reason,
-                        remedy: unread.remedy,
-                    }
-                })
+                unread(recognitions, RoundDocument::Brief)
+                    .map(BriefStanding::Unrecognised)
             });
         let recognised_outline =
             recognitions.recognised_document(RoundDocument::Outline);
@@ -156,13 +138,8 @@ impl RoundDocuments {
                 readable,
             })
             .or_else(|| {
-                unread(recognitions, RoundDocument::Outline).map(|unread| {
-                    OutlineStanding::Unrecognised {
-                        path: unread.path,
-                        reason: unread.reason,
-                        remedy: unread.remedy,
-                    }
-                })
+                unread(recognitions, RoundDocument::Outline)
+                    .map(OutlineStanding::Unrecognised)
             });
         Self {
             brief_profiles: BriefProfiles::read(recognised_brief),
@@ -194,32 +171,21 @@ impl RoundDocuments {
 
     #[must_use]
     pub fn unread(&self) -> Vec<UnreadDocument> {
-        let brief = match &self.brief_standing {
-            Some(BriefStanding::Unrecognised {
-                path,
-                reason,
-                remedy,
-            }) => Some((RoundDocument::Brief, path, reason, remedy)),
-            Some(BriefStanding::Recognised { .. }) | None => None,
-        };
-        let outline = match &self.outline_standing {
-            Some(OutlineStanding::Unrecognised {
-                path,
-                reason,
-                remedy,
-            }) => Some((RoundDocument::Outline, path, reason, remedy)),
-            Some(OutlineStanding::Recognised { .. }) | None => None,
-        };
-        brief
-            .into_iter()
-            .chain(outline)
-            .map(|(document, path, reason, remedy)| UnreadDocument {
-                document,
-                path: path.clone(),
-                reason: reason.clone(),
-                remedy: remedy.clone(),
-            })
-            .collect()
+        let brief =
+            self.brief_standing
+                .iter()
+                .filter_map(|standing| match standing {
+                    BriefStanding::Unrecognised(unread) => Some(unread),
+                    BriefStanding::Recognised { .. } => None,
+                });
+        let outline =
+            self.outline_standing.iter().filter_map(
+                |standing| match standing {
+                    OutlineStanding::Unrecognised(unread) => Some(unread),
+                    OutlineStanding::Recognised { .. } => None,
+                },
+            );
+        brief.chain(outline).cloned().collect()
     }
 }
 
@@ -482,11 +448,12 @@ mod tests {
         assert_eq!(documents.brief_profiles().profiles(), ["web"]);
         assert_eq!(
             documents.brief_standing(),
-            Some(&BriefStanding::Unrecognised {
+            Some(&BriefStanding::Unrecognised(UnreadDocument {
+                document: RoundDocument::Brief,
                 path: "Brief.md".to_owned(),
                 reason: misnamed.clone(),
                 remedy: remedy.clone(),
-            })
+            }))
         );
         assert_eq!(
             documents.unread(),
@@ -508,11 +475,12 @@ mod tests {
         assert!(questions(&documents).is_empty());
         assert_eq!(
             documents.outline_standing(),
-            Some(&OutlineStanding::Unrecognised {
+            Some(&OutlineStanding::Unrecognised(UnreadDocument {
+                document: RoundDocument::Outline,
                 path: "outline.md".to_owned(),
                 reason: UnrecognisedReason::NoKind,
                 remedy: DocumentRemedy::AddKind,
-            })
+            }))
         );
         assert_eq!(
             documents.unread(),
@@ -609,22 +577,24 @@ mod tests {
         assert_eq!(
             [
                 BriefStanding::Recognised { path: path.clone() }.name(),
-                BriefStanding::Unrecognised {
+                BriefStanding::Unrecognised(UnreadDocument {
+                    document: RoundDocument::Brief,
                     path: path.clone(),
                     reason: UnrecognisedReason::NoKind,
                     remedy: DocumentRemedy::AddKind,
-                }
+                })
                 .name(),
                 OutlineStanding::Recognised {
                     path: path.clone(),
                     readable: false,
                 }
                 .name(),
-                OutlineStanding::Unrecognised {
+                OutlineStanding::Unrecognised(UnreadDocument {
+                    document: RoundDocument::Outline,
                     path,
                     reason: UnrecognisedReason::NoKind,
                     remedy: DocumentRemedy::AddKind,
-                }
+                })
                 .name(),
             ],
             ["recognised", "unrecognised", "recognised", "unrecognised"]

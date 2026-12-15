@@ -36,9 +36,11 @@ impl OutlinePresence {
 #[cfg(test)]
 mod tests {
     use super::OutlinePresence;
+    use crate::topic::layout::kind::RoundDocument;
     use crate::topic::recognition::UnrecognisedReason;
     use crate::topic::round_documents::DocumentRemedy;
     use crate::topic::round_documents::OutlineStanding;
+    use crate::topic::round_documents::UnreadDocument;
 
     fn recognised() -> OutlineStanding {
         OutlineStanding::Recognised {
@@ -48,11 +50,12 @@ mod tests {
     }
 
     fn unrecognised() -> OutlineStanding {
-        OutlineStanding::Unrecognised {
+        OutlineStanding::Unrecognised(UnreadDocument {
+            document: RoundDocument::Outline,
             path: "outline.md".to_owned(),
             reason: UnrecognisedReason::NoKind,
             remedy: DocumentRemedy::AddKind,
-        }
+        })
     }
 
     #[test]
