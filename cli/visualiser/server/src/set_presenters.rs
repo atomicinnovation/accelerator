@@ -18,9 +18,6 @@ pub struct ViewLink {
 pub struct SetPresenters(BTreeMap<DocTypeKey, Vec<Arc<dyn SetPresenter>>>);
 
 impl SetPresenters {
-    /// Each presenter keyed by the set type its declaration is paired with,
-    /// in name order; a presenter whose declaration the catalogue lacks is
-    /// left out.
     #[must_use]
     pub fn of(
         presenters: Vec<Arc<dyn SetPresenter>>,

@@ -157,8 +157,6 @@ const NOT_LOWER_CASE_MD: &str = "not lower-case .md";
 pub const RE_RUN_CONDUCT: &str = "then re-run conduct";
 pub const RE_RUN: &str = "then re-run";
 
-/// Names the document by `path`: set-relative in a warning or the gate's
-/// message, absolute in a coded error.
 pub fn unread_message(unread: &UnreadDocument, path: &str) -> String {
     format!("{path} was not read: {}", unread.cause())
 }

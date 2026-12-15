@@ -2626,9 +2626,8 @@ def test_real_declarations_rule_permits_a_crate_it_declares_against(
     assert result.returncode == 0, _ANSI.sub("", result.stdout + result.stderr)
 
 
-# research-views words what research decides, so it reads no world and holds
-# no serde: its permit list admits only the crates it presents with, and
-# denies the parts of std that reach outside the process.
+# research-views only words what research decides, so it reads no world and
+# holds no serde.
 
 
 def test_research_views_rule_rejects_reading_the_filesystem(
