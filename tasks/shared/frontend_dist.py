@@ -126,7 +126,8 @@ class FrontendDist:
         print(
             f"build:frontend: waiting for stub-gated tasks to release "
             f"{self.exchange_lock} before swapping the new build into "
-            f"{self.live}",
+            f"{self.live}; the wait has no time limit, so if it does not "
+            f"end, stop the other mise run in this checkout",
             file=sys.stderr,
             flush=True,
         )

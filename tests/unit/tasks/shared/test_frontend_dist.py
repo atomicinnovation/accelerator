@@ -715,14 +715,11 @@ class TestTheExchangeLock:
         assert exchange.calls == [(frontend.dist.swap, frontend.dist.live)]
         assert _without_stamp(tree_of(frontend.dist.live)) == expected
         output = capsys.readouterr()
-        assert (
-            len(
-                _lines_naming(
-                    frontend.dist.exchange_lock, output.out + output.err
-                )
-            )
-            == 1
+        [waiting_line] = _lines_naming(
+            frontend.dist.exchange_lock, output.out + output.err
         )
+        assert "no time limit" in waiting_line
+        assert "stop the other mise run" in waiting_line
 
     def test_a_publish_with_both_locks_free_says_nothing_of_waiting(
         self, frontend: FakeFrontend, capsys

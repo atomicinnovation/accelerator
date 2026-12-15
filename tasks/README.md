@@ -245,6 +245,13 @@ including time queued on cargo's build-directory lock. `flock` gives the
 waiting exchange no priority over compiles that start meanwhile. The
 waiting line makes the delay visible in the run's output.
 
+The wait has no upper bound, so a hung reader in a concurrent `mise run`
+(a contract suite stuck on the live tracker, say) stalls `build:frontend`
+until that reader ends. A deadline would not help: a healthy reader can
+hold the lock for minutes, so any deadline short enough to end a hang
+would also fail a slow but healthy run. The waiting line says the wait
+is unbounded; stopping the other `mise run` in the checkout ends it.
+
 The locks do not reach every reader or writer of `dist/`:
 
 - readers outside `tasks/`: a direct `cargo` build, rust-analyzer, or the
