@@ -8,7 +8,7 @@ from pathlib import Path
 
 _UNSUPPORTED_ERRNOS = frozenset({errno.EINVAL, errno.ENOTSUP, errno.ENOSYS})
 _AT_FDCWD = -100
-_RENAME_EXCHANGE = 2
+_RENAME_EXCHANGE = 0x2
 _RENAME_SWAP = 0x2
 
 type ExchangeCall = Callable[[bytes, bytes], int]
