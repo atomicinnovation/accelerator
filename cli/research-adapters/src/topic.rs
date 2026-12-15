@@ -15,9 +15,7 @@ use corpus::frontmatter_validation::pipeline::validate_text;
 use corpus::scan::DirReader;
 use corpus::scan::DirectoryProbe;
 use corpus::scan::FileReader;
-use corpus::FrontmatterValue;
 use corpus::Mapping;
-use corpus::Scalar;
 use research::topic::claims::ClaimedIndexes;
 use research::topic::claims::IndexClaim;
 use research::topic::counts::CountedFindings;
@@ -31,18 +29,12 @@ use research::topic::evidence::LevelNote;
 use research::topic::evidence::LevelNoteFields;
 use research::topic::evidence::LevelsDirectory;
 use research::topic::evidence::NoteRejection;
-use research::topic::frontmatter_key::DEPTH;
 use research::topic::frontmatter_key::FINDING_COUNT;
-use research::topic::frontmatter_key::FOLLOW_UPS;
-use research::topic::frontmatter_key::KIND;
 use research::topic::frontmatter_key::LEVEL;
-use research::topic::frontmatter_key::QUESTION;
 use research::topic::frontmatter_key::REPORT_COUNT;
 use research::topic::frontmatter_key::ROUND;
 use research::topic::frontmatter_key::ROUNDS_COVERED;
 use research::topic::frontmatter_key::ROUND_COUNT;
-use research::topic::frontmatter_key::SOURCE_PROFILE;
-use research::topic::frontmatter_key::STATUS;
 use research::topic::layout::entry::is_finding_entry;
 use research::topic::layout::entry::MisnamedExtension;
 use research::topic::layout::kind::RoundDocument;
@@ -56,6 +48,7 @@ use research::topic::layout::MANIFEST;
 use research::topic::layout::REPORTS;
 use research::topic::layout::SYNTHESIS;
 use research::topic::lifecycle::SetStatus;
+use research::topic::member::Fields;
 use research::topic::member::Member;
 use research::topic::outline::Pair;
 use research::topic::plan::RoundInputs;
@@ -386,7 +379,7 @@ pub fn read_set_status<F: FileReader>(
 ) -> Result<SetStatus, kernel::Error> {
     let manifest = set_root.join(MANIFEST);
     let recorded = fields_of(&manifest, fs, parser)?
-        .and_then(|fields| string(&fields, STATUS))
+        .and_then(|fields| member_fields(&fields).status)
         .ok_or_else(|| {
             kernel::Error::Failed(format!(
                 "no status recorded in {}",
@@ -436,10 +429,17 @@ fn fields_of<F: FileReader>(
 }
 
 fn stored_count(fields: Option<&Mapping>, key: &str) -> StoredCount {
-    let value = fields
+    StoredCount::read(&stored_value(fields, key))
+}
+
+fn stored_value(fields: Option<&Mapping>, key: &str) -> StoredValue {
+    fields
         .and_then(|fields| fields.get(key))
-        .map_or(StoredValue::Absent, StoredValue::from);
-    StoredCount::read(&value)
+        .map_or(StoredValue::Absent, StoredValue::from)
+}
+
+fn member_fields(fields: &Mapping) -> Fields {
+    Fields::read(|key| stored_value(Some(fields), key))
 }
 
 struct FindingsListing {
@@ -477,7 +477,7 @@ fn read_findings<F: DirReader + FileReader + DirectoryProbe>(
         if name.starts_with('.') {
             if name.ends_with(QUARANTINE_SUFFIX) {
                 let question = fs.read(&path)?.and_then(|text| {
-                    string(&frontmatter(&text, parser)?, QUESTION)
+                    member_fields(&frontmatter(&text, parser)?).question
                 });
                 listing.quarantined.extend(IndexClaim::quarantined(
                     name,
@@ -505,23 +505,21 @@ fn read_finding<F: FileReader>(
     parser: &dyn FrontmatterParser,
     unicode: &dyn UnicodeText,
 ) -> Result<Finding, kernel::Error> {
-    let fields = fs.read(path)?.and_then(|text| frontmatter(&text, parser));
-    let named =
-        |field| fields.as_ref().and_then(|fields| string(fields, field));
-    let question = named(QUESTION);
+    let fields = fs
+        .read(path)?
+        .and_then(|text| frontmatter(&text, parser))
+        .map(|fields| member_fields(&fields))
+        .unwrap_or_default();
     if !validate_path(path, fs, parser)?.is_empty() {
-        return Ok(invalid_finding(name, question));
+        return Ok(invalid_finding(name, fields.question));
     }
-    let (Some(fields), Some(question), Some(profile)) =
-        (&fields, question.clone(), named(SOURCE_PROFILE))
+    let (Some(question), Some(profile)) =
+        (fields.question.clone(), fields.source_profile)
     else {
-        return Ok(invalid_finding(name, question));
+        return Ok(invalid_finding(name, fields.question));
     };
-    let finding = Finding::retained(name, Pair { question, profile }, unicode);
-    Ok(match stamped_depth(fields) {
-        Some(depth) => finding.with_depth(depth),
-        None => finding,
-    })
+    Ok(Finding::retained(name, Pair { question, profile }, unicode)
+        .with_depth(fields.depth))
 }
 
 fn invalid_finding(name: &str, question: Option<String>) -> Finding {
@@ -530,14 +528,6 @@ fn invalid_finding(name: &str, question: Option<String>) -> Finding {
         Some(question) => finding.still_naming(question),
         None => finding,
     }
-}
-
-fn stamped_depth(fields: &Mapping) -> Option<Depth> {
-    let FrontmatterValue::Scalar(Scalar::Int(levels)) = fields.get(DEPTH)?
-    else {
-        return None;
-    };
-    Depth::new(u32::try_from(*levels).ok()?)
 }
 
 fn read_levels_directory<F: DirReader + FileReader + DirectoryProbe>(
@@ -558,7 +548,7 @@ fn read_levels_directory<F: DirReader + FileReader + DirectoryProbe>(
         if is_root_marker(name) {
             if marker_question.is_none() {
                 marker_question = fs.read(&path)?.and_then(|text| {
-                    string(&frontmatter(&text, parser)?, QUESTION)
+                    member_fields(&frontmatter(&text, parser)?).question
                 });
             }
             continue;
@@ -574,8 +564,9 @@ fn read_levels_directory<F: DirReader + FileReader + DirectoryProbe>(
         };
         let fields = frontmatter(&text, parser);
         if lineage == Lineage::root() {
-            root_question =
-                fields.as_ref().and_then(|fields| string(fields, QUESTION));
+            root_question = fields
+                .as_ref()
+                .and_then(|fields| member_fields(fields).question);
         }
         match judge_note(
             lineage.clone(),
@@ -622,18 +613,15 @@ fn judge_note(
             field: violation.schema_key(),
         });
     }
-    let text_of = |key| fields.and_then(|fields| scalar_text(fields, key));
-    let kind = text_of(KIND);
-    let level = text_of(LEVEL);
-    let question = text_of(QUESTION);
-    let follow_ups = fields.and_then(|fields| string_list(fields, FOLLOW_UPS));
+    let note = fields.map(member_fields).unwrap_or_default();
+    let level = stored_value(fields, LEVEL).rendered();
     LevelNote::from_frontmatter(
         lineage,
         LevelNoteFields {
-            kind: kind.as_deref(),
+            kind: note.kind.as_deref(),
             level: level.as_deref(),
-            question: question.as_deref(),
-            follow_ups: follow_ups.as_deref(),
+            question: note.question.as_deref(),
+            follow_ups: note.follow_ups.as_deref(),
             digest: Digest::new(Sha256::digest(text.as_bytes()).into()),
         },
         unicode,
@@ -645,36 +633,6 @@ fn frontmatter(text: &str, parser: &dyn FrontmatterParser) -> Option<Mapping> {
         FrontmatterState::Parsed(mapping) => Some(mapping),
         FrontmatterState::Absent | FrontmatterState::Malformed => None,
     }
-}
-
-fn string(fields: &Mapping, key: &str) -> Option<String> {
-    match fields.get(key)? {
-        FrontmatterValue::Scalar(Scalar::String(value)) => Some(value.clone()),
-        _ => None,
-    }
-}
-
-fn scalar_text(fields: &Mapping, key: &str) -> Option<String> {
-    match fields.get(key)? {
-        FrontmatterValue::Scalar(Scalar::String(value)) => Some(value.clone()),
-        FrontmatterValue::Scalar(Scalar::Int(value)) => Some(value.to_string()),
-        _ => None,
-    }
-}
-
-fn string_list(fields: &Mapping, key: &str) -> Option<Vec<String>> {
-    let FrontmatterValue::Sequence(items) = fields.get(key)? else {
-        return None;
-    };
-    items
-        .iter()
-        .map(|item| match item {
-            FrontmatterValue::Scalar(Scalar::String(value)) => {
-                Some(value.clone())
-            }
-            _ => None,
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -1156,9 +1114,12 @@ mod tests {
     #[test]
     fn a_findings_depth_is_read_from_its_frontmatter() -> Result<(), TestError>
     {
-        for (field, shallow) in
-            [("depth: 3\n", false), ("depth: 12\n", false), ("", true)]
-        {
+        for (field, shallow) in [
+            ("depth: 3\n", false),
+            ("depth: \"3\"\n", false),
+            ("depth: 12\n", false),
+            ("", true),
+        ] {
             let fs = set_with(StubFs::default())
                 .with_file("/set/findings/01-a-web.md", &finding(field));
             let inputs = read_round_inputs(
