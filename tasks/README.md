@@ -1236,7 +1236,9 @@ fails with `EXDEV`), and distributions whose C library is older (Ubuntu
 18.04, Amazon Linux 2, RHEL 7). Where the exchange is missing,
 `build:frontend` fails naming it; where `flock` is missing, it fails
 naming the lock file, and the stub-gated tasks compile unlocked with a
-warning.
+warning. In the environments ruled out above, `build:frontend`, and so the
+bare `mise run`, cannot finish. There is no non-atomic fallback: the
+build fails closed rather than let a reader see `dist/` partly written.
 
 `test:integration:design-automation` needs the vendored Playwright driver and
 Chromium trees pinned in `pins.toml`. On a cold
