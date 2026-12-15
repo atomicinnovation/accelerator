@@ -200,7 +200,13 @@ impl TopicReading {
             ManifestStanding::Trusted(manifest) => Some(manifest),
             ManifestStanding::Untrusted(_) => None,
         };
-        let documents = RoundDocuments::of(recognitions, outline);
+        let root_names: Vec<String> = recognitions
+            .members()
+            .iter()
+            .map(|member| member.path.clone())
+            .filter(|path| !path.contains('/'))
+            .collect();
+        let documents = RoundDocuments::of(recognitions, outline, &root_names);
         let focus_areas = FocusAreas::of(documents.outline(), unicode);
         let placed = placed_findings(recognitions, &focus_areas, unicode);
         let pair_states =

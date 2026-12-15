@@ -3771,7 +3771,7 @@ pub struct research::topic::round_documents::RoundDocuments
 impl research::topic::round_documents::RoundDocuments
 pub const fn research::topic::round_documents::RoundDocuments::brief_profiles(&self) -> &research::topic::brief::BriefProfiles
 pub const fn research::topic::round_documents::RoundDocuments::brief_standing(&self) -> core::option::Option<&research::topic::round_documents::BriefStanding>
-pub fn research::topic::round_documents::RoundDocuments::of(recognitions: &research::topic::recognition::Recognitions, outline: research::topic::round_documents::OutlineText) -> Self
+pub fn research::topic::round_documents::RoundDocuments::of(recognitions: &research::topic::recognition::Recognitions, outline: research::topic::round_documents::OutlineText, root_names: &[alloc::string::String]) -> Self
 pub const fn research::topic::round_documents::RoundDocuments::outline(&self) -> &research::topic::outline::Outline
 pub const fn research::topic::round_documents::RoundDocuments::outline_standing(&self) -> core::option::Option<&research::topic::round_documents::OutlineStanding>
 pub fn research::topic::round_documents::RoundDocuments::unread(&self) -> alloc::vec::Vec<research::topic::round_documents::UnreadDocument>
