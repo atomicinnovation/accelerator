@@ -7,7 +7,7 @@ title: "Let compiles run alongside the frontend build"
 date: "2026-11-29T23:49:13+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "draft"
+status: "in-progress"
 kind: "task"
 priority: "medium"
 parent: "work-item:PP-953"
@@ -15,14 +15,14 @@ blocked_by: ["work-item:PP-959"]
 relates_to: ["work-item:PP-958", "work-item:PP-960", "work-item:PP-962"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "frontend", "reliability"]
-last_updated: "2026-12-15T10:44:52+00:00"
+last_updated: "2026-12-15T11:18:36+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1011: Let compiles run alongside the frontend build
 
 **Kind**: Task
-**Status**: Draft
+**Status**: In Progress
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -218,7 +218,7 @@ in `tests/integration/tasks/test_mise_freshness.py`; that lane runs on
 asset by a hash of the sources it was built from, as Vite does, so a
 change under `src/` changes the asset names.
 
-- [ ] Verified by hand once on each platform, with real Vite: given a
+- [x] Verified by hand once on each platform, with real Vite: given a
       completed run and a change to a file under `src/`, when
       `mise run build:frontend` runs, then a watcher sampling every
       10 ms, during the run and for 1 s after it exits, never finds
@@ -256,7 +256,7 @@ change under `src/` changes the asset names.
       run with it. Otherwise the `wait_for` stays and the implementer
       reports the results back. The records, the figures and the outcome go under
       Verification Results (Requirement 3).
-- [ ] Verified by hand once: the "System prerequisites" section of
+- [x] Verified by hand once: the "System prerequisites" section of
       `tasks/README.md` names the exchange requirement (`renameat2` with
       `RENAME_EXCHANGE`, or `renamex_np` with `RENAME_SWAP`) and the
       environments that Assumptions rules out.
@@ -270,11 +270,11 @@ change under `src/` changes the asset names.
       confirms each run calls it exactly once, with the swap directory
       and `dist/` as its two paths. A swap made of two renames would
       fail this test, though it would pass the inode test below.
-- [ ] Given a completed run whose `dist/` directory inode is recorded,
+- [x] Given a completed run whose `dist/` directory inode is recorded,
       and a change to a file under `src/`, when `build:frontend` runs,
       then afterwards the swap directory has that inode and still holds
       the previous output (Requirement 1).
-- [ ] Given a completed run and a change under `src/`, when
+- [x] Given a completed run and a change under `src/`, when
       `build:frontend` runs while a reader thread samples `dist/`, the
       fake build step waiting mid-build until the reader has recorded a
       sample of the previous output, and the reader sampling until after
@@ -283,7 +283,7 @@ change under `src/` changes the asset names.
       previous or the new output byte for byte, and finds every asset it
       references. At least one sample matches each output
       (Requirement 1).
-- [ ] Given a completed run, followed by a change under `src/` and a
+- [x] Given a completed run, followed by a change under `src/` and a
       second run, when `dist/` is listed recursively, then no asset
       named by the first run's sources remains, and apart from
       `.build-complete` it holds exactly what the fake build step writes
@@ -295,7 +295,7 @@ change under `src/` changes the asset names.
       `build:frontend` in its `depends`, and, if the measurement passed,
       that `build:frontend:stub` has no `wait_for` on `build:frontend`
       (Requirement 3).
-- [ ] Given a completed run, a change under `src/`, and a test that
+- [x] Given a completed run, a change under `src/`, and a test that
       substitutes the exchange call so it reports, in turn, `EINVAL`, `ENOTSUP`, `ENOSYS`, a
       missing symbol and `EACCES`, when `build:frontend` runs, then each
       time it fails with an error naming that errno or the missing
@@ -307,57 +307,57 @@ change under `src/` changes the asset names.
       `mise run build:frontend`, with the exchange no longer substituted
       and no further source change, runs the build step rather than
       skipping it (Requirement 4).
-- [ ] Given no `dist/` and a substituted exchange that fails, when
+- [x] Given no `dist/` and a substituted exchange that fails, when
       `build:frontend` runs, then `dist/` is absent afterwards; and when
       the test, imitating a stub running alongside, writes the stub's
       placeholder into the `dist/` that `build:frontend` created, after
       it creates it and before it calls the exchange, then that `dist/`
       and its placeholder remain afterwards (Requirement 4).
-- [ ] Given no `dist/`, a substituted creation of `dist/` that writes
+- [x] Given no `dist/`, a substituted creation of `dist/` that writes
       `dist/` with a marker file and reports `EEXIST`, and a substituted
       exchange that fails, when `build:frontend` runs, then `dist/` and
       its marker remain unchanged and the staged output is gone
       (Requirement 4).
-- [ ] Given no `dist/` and no swap directory, when `build:frontend` runs,
+- [x] Given no `dist/` and no swap directory, when `build:frontend` runs,
       then `dist/` holds the new output and the swap directory holds an
       empty directory (Requirements 1 and 6).
-- [ ] Given `dist/` holding only the stub's placeholder before the run,
+- [x] Given `dist/` holding only the stub's placeholder before the run,
       when `build:frontend` runs, then `dist/` holds the new output and
       the swap directory holds the placeholder (Requirement 6).
-- [ ] Given no `dist/`, when the test, imitating a stub running
+- [x] Given no `dist/`, when the test, imitating a stub running
       alongside, writes the stub's placeholder into the `dist/` that
       `build:frontend` created, after it creates it and before it calls
       the exchange, then afterwards `dist/` holds the new output and the swap
       directory holds the placeholder (Requirement 6).
-- [ ] Given no `dist/` and a test that substitutes the creation of
+- [x] Given no `dist/` and a test that substitutes the creation of
       `dist/` so it first creates `dist/` holding a marker file and then
       reports `EEXIST`, when `build:frontend` runs, then afterwards
       `dist/` holds the new output and the swap directory holds the
       marker (Requirement 6).
-- [ ] Given a completed run, followed by a distinct change under `src/`
+- [x] Given a completed run, followed by a distinct change under `src/`
       before each of two further runs, when the entries of
       `cli/visualiser/frontend/` are compared with those before the
       first run, then the only additions are `dist/` and the swap
       directory, and the swap directory holds exactly the first further
       run's assets and none of the original run's (Requirement 7).
-- [ ] Given `cache_state` cold, when `measure:build` prepares a timed
+- [x] Given `cache_state` cold, when `measure:build` prepares a timed
       run, then neither `dist/` nor the swap directory exists before the
       run starts (Requirement 8).
-- [ ] Given a completed run, when `dist/.build-complete` is checked,
+- [x] Given a completed run, when `dist/.build-complete` is checked,
       then its mtime is no later than the earliest mtime of any other
       file in `dist/`, and `mise run build:frontend` with no source
       change skips the build step (Requirement 5).
-- [ ] Given a file under `src/` touched after a run starts and before it
+- [x] Given a file under `src/` touched after a run starts and before it
       finishes, when `mise run build:frontend` follows, then it runs the
       build step (Requirement 5).
-- [ ] Given a completed run and a change under `src/`, when the fake
+- [x] Given a completed run and a change under `src/`, when the fake
       build step writes part of an output and then exits non-zero, then
       `build:frontend` fails without calling the exchange; the staged
       output is gone; `dist/` holds the same files, contents and
       `.build-complete` mtime as before; and a following
       `mise run build:frontend` with no further source change runs the
       build step (Requirement 9).
-- [ ] Given a completed run and a change under `src/`, when the
+- [x] Given a completed run and a change under `src/`, when the
       `build:frontend` process is sent `SIGKILL` while the fake build
       step is writing, then the partial staged output is still in the
       swap directory, and `dist/` holds the same files, contents and
@@ -365,63 +365,63 @@ change under `src/` changes the asset names.
       afterwards `dist/`, apart from `.build-complete`, holds exactly
       what the fake build step writes into an empty directory from the
       same sources (Requirement 9).
-- [ ] Given this item's change, when the patterns of
+- [x] Given this item's change, when the patterns of
       `cli/visualiser/frontend/.gitignore` are matched against a file
       under the swap directory with `pathspec`'s git-ignore rules, as
       the repo's other ignore tests do (`git check-ignore` sees nothing
       in a jj workspace), then the file is ignored; and the
       `files.includes` of `cli/visualiser/frontend/biome.jsonc`, read
       as JSONC, exclude the swap directory (Requirement 10).
-- [ ] Given no `dist/`, when `build:frontend:stub` runs, then
+- [x] Given no `dist/`, when `build:frontend:stub` runs, then
       `dist/index.html` exists and is non-empty, which satisfies the
       `embed-dist` assert (Requirement 5).
-- [ ] Given a zero-byte `dist/index.html`, when `build:frontend:stub`
+- [x] Given a zero-byte `dist/index.html`, when `build:frontend:stub`
       runs, then it replaces the file with its placeholder
       (Requirement 5).
-- [ ] Given no `dist/index.html`, when the stub has found it absent and
+- [x] Given no `dist/index.html`, when the stub has found it absent and
       the test then exchanges `dist/` with a directory holding a real
       output before the stub writes, then afterwards `dist/index.html`
       is the real output's, byte for byte, and the placeholder is in the
       swapped-out tree (Requirement 5).
-- [ ] Given a test holding the shared lock as a stub-gated task does,
+- [x] Given a test holding the shared lock as a stub-gated task does,
       when `build:frontend` runs and its fake build step finishes, then
       the exchange is not called and `dist/` keeps the same files and
       contents until the test releases the lock, after which the run
       calls the exchange once and `dist/` holds the new output
       (Requirement 11).
-- [ ] Given `build:frontend`'s fake build step paused mid-build, when the
+- [x] Given `build:frontend`'s fake build step paused mid-build, when the
       test takes the shared lock as a stub-gated task does, then it is
       granted without waiting (Requirement 11).
-- [ ] Given a substituted exchange that still calls through, when the
+- [x] Given a substituted exchange that still calls through, when the
       test tries the shared lock without waiting from inside that
       exchange, then it is refused; and once the run has finished, it is
       granted (Requirement 11).
-- [ ] Given each task whose `depends` in `mise.toml` names
+- [x] Given each task whose `depends` in `mise.toml` names
       `build:frontend:stub`, when it runs with its command substituted,
       then throughout the command an exclusive attempt on the lock
       without waiting is refused, and once the task has finished,
       whether its command succeeded or failed, the attempt is granted.
       The tasks that hold the lock are exactly those tasks
       (Requirement 11).
-- [ ] Given this item's change, then both lock files lie outside `dist/`
+- [x] Given this item's change, then both lock files lie outside `dist/`
       and the swap directory, and the ignore rules of the directory that
       holds them, matched with `pathspec`, ignore them (Requirements 11
       and 12).
-- [ ] Given a `build:frontend` run whose fake build step is paused
+- [x] Given a `build:frontend` run whose fake build step is paused
       mid-build, when a second run starts after a change under `src/`,
       then the second run's build step does not start until the first
       run has finished, and afterwards `dist/`, apart from
       `.build-complete`, holds exactly what the fake build step writes
       from the changed sources, and the swap directory holds the first
       run's output (Requirement 12).
-- [ ] Given `build:frontend`'s fake build step paused mid-build, which is
+- [x] Given `build:frontend`'s fake build step paused mid-build, which is
       inside the publish lock, when the test takes the exchange lock
       shared as a stub-gated task does, then it is granted without
       waiting (Requirement 12).
-- [ ] Given a run whose build step fails, and one whose exchange fails,
+- [x] Given a run whose build step fails, and one whose exchange fails,
       when each has finished, then an exclusive attempt on the publish
       lock without waiting is granted (Requirement 12).
-- [ ] Given this item's change, when the `build:frontend` freshness tests
+- [x] Given this item's change, when the `build:frontend` freshness tests
       in `tests/unit/tasks/test_task_freshness.py` run, then they still
       pass.
 
