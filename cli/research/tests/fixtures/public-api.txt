@@ -3749,6 +3749,9 @@ pub research::topic::round_documents::UnreadDocument::document: research::topic:
 pub research::topic::round_documents::UnreadDocument::path: alloc::string::String
 pub research::topic::round_documents::UnreadDocument::reason: research::topic::recognition::UnrecognisedReason
 pub research::topic::round_documents::UnreadDocument::remedy: research::topic::round_documents::DocumentRemedy
+impl research::topic::round_documents::UnreadDocument
+pub fn research::topic::round_documents::UnreadDocument::cause(&self) -> alloc::string::String
+pub fn research::topic::round_documents::UnreadDocument::fix(&self) -> alloc::string::String
 impl core::clone::Clone for research::topic::round_documents::UnreadDocument
 pub fn research::topic::round_documents::UnreadDocument::clone(&self) -> research::topic::round_documents::UnreadDocument
 impl core::cmp::Eq for research::topic::round_documents::UnreadDocument

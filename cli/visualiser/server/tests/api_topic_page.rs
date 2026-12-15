@@ -625,8 +625,8 @@ async fn an_outline_with_an_upper_case_extension_is_served_unrecognised() {
         set_entries(&page)[2],
         entry(json!({ "notes": [at_path(
             "outline.MD",
-            " is not recognised (is not named exactly outline.md; rename it \
-             to outline.md), so no finding can be matched to a question",
+            " is not read (it is not named exactly outline.md; rename it to \
+             outline.md), so no finding can be matched to a question",
         )] }))
     );
 }
