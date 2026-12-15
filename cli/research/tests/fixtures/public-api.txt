@@ -3436,6 +3436,29 @@ impl core::fmt::Debug for research::topic::reading::summary::OutlineSummary
 pub fn research::topic::reading::summary::OutlineSummary::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for research::topic::reading::summary::OutlineSummary
 impl core::marker::StructuralPartialEq for research::topic::reading::summary::OutlineSummary
+pub enum research::topic::reading::MemberRole
+pub research::topic::reading::MemberRole::Manifest
+pub research::topic::reading::MemberRole::Recognised(research::topic::layout::kind::TopicMemberKind)
+pub research::topic::reading::MemberRole::Unrecognised(research::topic::recognition::UnrecognisedReason)
+impl core::clone::Clone for research::topic::reading::MemberRole
+pub fn research::topic::reading::MemberRole::clone(&self) -> research::topic::reading::MemberRole
+impl core::cmp::Eq for research::topic::reading::MemberRole
+impl core::cmp::PartialEq for research::topic::reading::MemberRole
+pub fn research::topic::reading::MemberRole::eq(&self, other: &research::topic::reading::MemberRole) -> bool
+impl core::fmt::Debug for research::topic::reading::MemberRole
+pub fn research::topic::reading::MemberRole::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::reading::MemberRole
+pub enum research::topic::reading::MemberStatus
+pub research::topic::reading::MemberStatus::Lifecycle(research::topic::lifecycle::SetStatus)
+pub research::topic::reading::MemberStatus::Other(alloc::string::String)
+impl core::clone::Clone for research::topic::reading::MemberStatus
+pub fn research::topic::reading::MemberStatus::clone(&self) -> research::topic::reading::MemberStatus
+impl core::cmp::Eq for research::topic::reading::MemberStatus
+impl core::cmp::PartialEq for research::topic::reading::MemberStatus
+pub fn research::topic::reading::MemberStatus::eq(&self, other: &research::topic::reading::MemberStatus) -> bool
+impl core::fmt::Debug for research::topic::reading::MemberStatus
+pub fn research::topic::reading::MemberStatus::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for research::topic::reading::MemberStatus
 pub struct research::topic::reading::FindingReading
 pub research::topic::reading::FindingReading::depth: research::topic::tree::Depth
 pub research::topic::reading::FindingReading::level_notes: alloc::vec::Vec<research::topic::reading::LevelNoteReading>
@@ -3493,6 +3516,7 @@ pub research::topic::reading::LevelNoteReading::level: research::topic::level::L
 pub research::topic::reading::LevelNoteReading::lineage: research::topic::layout::lineage::Lineage
 pub research::topic::reading::LevelNoteReading::path: alloc::string::String
 pub research::topic::reading::LevelNoteReading::question: core::option::Option<alloc::string::String>
+pub research::topic::reading::LevelNoteReading::title: core::option::Option<alloc::string::String>
 impl core::clone::Clone for research::topic::reading::LevelNoteReading
 pub fn research::topic::reading::LevelNoteReading::clone(&self) -> research::topic::reading::LevelNoteReading
 impl core::cmp::Eq for research::topic::reading::LevelNoteReading
@@ -3513,10 +3537,12 @@ impl core::fmt::Debug for research::topic::reading::ManifestReading
 pub fn research::topic::reading::ManifestReading::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for research::topic::reading::ManifestReading
 pub struct research::topic::reading::MemberReading
-pub research::topic::reading::MemberReading::date: core::option::Option<alloc::string::String>
-pub research::topic::reading::MemberReading::kind: core::option::Option<research::topic::layout::kind::TopicMemberKind>
+pub research::topic::reading::MemberReading::coverage: core::option::Option<research::topic::coverage::Coverage>
+pub research::topic::reading::MemberReading::day: core::option::Option<alloc::string::String>
 pub research::topic::reading::MemberReading::path: alloc::string::String
-pub research::topic::reading::MemberReading::status: core::option::Option<alloc::string::String>
+pub research::topic::reading::MemberReading::role: research::topic::reading::MemberRole
+pub research::topic::reading::MemberReading::staleness: core::option::Option<research::topic::staleness::Staleness>
+pub research::topic::reading::MemberReading::status: core::option::Option<research::topic::reading::MemberStatus>
 pub research::topic::reading::MemberReading::title: core::option::Option<alloc::string::String>
 impl core::clone::Clone for research::topic::reading::MemberReading
 pub fn research::topic::reading::MemberReading::clone(&self) -> research::topic::reading::MemberReading
@@ -3543,6 +3569,7 @@ pub research::topic::reading::ReportReading::coverage: core::option::Option<rese
 pub research::topic::reading::ReportReading::path: alloc::string::String
 pub research::topic::reading::ReportReading::question: core::option::Option<alloc::string::String>
 pub research::topic::reading::ReportReading::staleness: core::option::Option<research::topic::staleness::Staleness>
+pub research::topic::reading::ReportReading::title: core::option::Option<alloc::string::String>
 impl core::clone::Clone for research::topic::reading::ReportReading
 pub fn research::topic::reading::ReportReading::clone(&self) -> research::topic::reading::ReportReading
 impl core::cmp::Eq for research::topic::reading::ReportReading
@@ -3647,6 +3674,7 @@ pub fn research::topic::recognition::UnrecognisedReason::fmt(&self, f: &mut core
 impl core::marker::StructuralPartialEq for research::topic::recognition::UnrecognisedReason
 pub struct research::topic::recognition::Recognitions
 impl research::topic::recognition::Recognitions
+pub fn research::topic::recognition::Recognitions::judgements(&self) -> impl core::iter::traits::iterator::Iterator<Item = (&research::topic::member::Member, core::result::Result<research::topic::layout::kind::TopicMemberKind, &research::topic::recognition::UnrecognisedReason>)>
 pub fn research::topic::recognition::Recognitions::level_notes_of(&self, finding: &research::topic::member::Member) -> alloc::vec::Vec<&research::topic::member::Member>
 pub fn research::topic::recognition::Recognitions::members(&self) -> &[research::topic::member::Member]
 pub fn research::topic::recognition::Recognitions::of(members: &[research::topic::member::Member]) -> Self
