@@ -37,7 +37,8 @@ impl SetPresenters {
                 tracing::warn!(
                     view = presenter.name(),
                     "the set view's declaration is paired with no catalogued \
-                     set type, so it is not served"
+                     set type, so it is not served; return the very static \
+                     the declarations crate registers, not a copy of it"
                 );
             }
         }
