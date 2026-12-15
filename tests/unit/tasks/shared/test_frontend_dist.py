@@ -274,14 +274,14 @@ class TestPublishing:
         new = frontend.expected()
         reader = _Reader(frontend.dist.live, previous=previous, new=new)
 
-        def pause_until_the_reader_saw_the_previous_build(_out: Path):
+        def pause_until_the_reader_saw_the_old_build(_out: Path):
             assert reader.saw_previous.wait(HANDSHAKE_TIMEOUT)
 
         reader.start()
         try:
             frontend.dist.publish(
                 frontend.build(
-                    on_partial_write=pause_until_the_reader_saw_the_previous_build
+                    on_partial_write=pause_until_the_reader_saw_the_old_build
                 )
             )
         finally:
