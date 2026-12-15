@@ -959,13 +959,16 @@ refusal writes nothing and ends the verb.
   ```text
   {verb} refused: {slug}'s {brief was|outline was|brief and outline were} not read.
   - {message}; {recovery}.
-  Fix {it|them} as above, then {verb} {slug} {question} again.
+  Fix {it|them} as above, then run conduct {slug}, then synthesise {slug}, then {verb} {slug} {question} again.
   ```
 
   There is one item line per `unread` entry, filled from that entry's own
   `message` and `recovery`, with the brief before the outline. The headline
   names exactly the documents the item lines list, and the closing line
   says `it` for one and `them` for two; the judge checks that they agree.
+  The closing line names `conduct` and `synthesise` because a fixed brief
+  or outline usually adds pairs to research, which the `conducted` gate
+  would refuse next.
 
 - **`conducted`** — `unanswered` lists each pair still to research: a
   straggler, a quarantined or invalid finding, a focus area never
