@@ -179,7 +179,7 @@ topic reading itself is never served.
       { "tone": "strong", "pip": null, "text": "reopened",
         "detail": null, "href": null }
     ],
-    "meta": [{ "plain": "2 rounds · 10 findings" }]
+    "meta": [{ "kind": "plain", "text": "2 rounds · 10 findings" }]
   },
   "banner": null,
   "defaultMember": "synthesis.md",
@@ -199,12 +199,14 @@ topic reading itself is never served.
               "reveal": "while-open",
               "children": [
                 { "href": "findings/01-how-do-agents-plan-web.levels/1.md",
-                  "label": [{ "plain": "What is a plan?" }], "path": null,
+                  "label": [{ "kind": "plain", "text": "What is a plan?" }],
+                  "path": null,
                   "tag": "1",
                   "tokens": [{ "style": "muted", "text": "level 1" }],
                   "marks": [], "notes": [],
                   "details": { "heading": "follow-ups",
-                    "items": [[{ "plain": "How deep do plans go?" }]] },
+                    "items": [[{ "kind": "plain",
+                                 "text": "How deep do plans go?" }]] },
                   "reveal": "always", "children": [] } ] } ] } ],
       "entries": null }
   ],
@@ -260,7 +262,7 @@ topic reading itself is never served.
     as in the plain member view.
     `unreadable`, when not `null`, is a notice shown in place of the whole
     body. Replacements never overlap, and are ordered by `firstLine`.
-- **A block** is `{ "checklist": { summary, groups } }`. `summary` is text
+- **A block** is `{ "kind": "checklist", summary, groups }`. `summary` is text
   or `null`. Each group has a `heading` (or `null`) and `items`. An item
   has `checked`, `tag` (or `null`), `text` (text), `meta` (a list of
   text) and `chips` (marks, which may link).
@@ -274,8 +276,10 @@ topic reading itself is never served.
   `warn` or `error`, `title` is a heading or `null`, `body` is text, and
   `link` is `{ href, text }` to a member, or `null`. An `error` notice is
   announced as an alert.
-- **Text** is a list of spans: `{ "plain": "…" }`, `{ "code": "…" }`, shown
-  in monospace, and `{ "link": { "href": "…", "text": "…" } }` to a member.
+- **Text** is a list of spans, each tagged by its `kind`, as a set member
+  is: `{ "kind": "plain", "text": "…" }`, `{ "kind": "code", "text": "…" }`,
+  shown in monospace, and `{ "kind": "link", "href": "…", "text": "…" }` to
+  a member.
 
 Conventions:
 
