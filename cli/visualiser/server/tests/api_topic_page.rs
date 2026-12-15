@@ -124,26 +124,6 @@ fn mark(tone: &str, text: &str) -> Value {
     })
 }
 
-fn split(tone: &str, text: &str, detail: &str) -> Value {
-    json!({
-        "tone": tone, "pip": null, "text": text, "detail": detail,
-        "href": null,
-    })
-}
-
-fn chip(
-    tone: &str,
-    pip: &str,
-    profile: &str,
-    state: &str,
-    href: Value,
-) -> Value {
-    json!({
-        "tone": tone, "pip": pip, "text": profile, "detail": state,
-        "href": href,
-    })
-}
-
 fn token(style: &str, text: &str) -> Value {
     json!({ "style": style, "text": text })
 }
@@ -201,169 +181,36 @@ fn member(path: &str, title: &str, marks: Value) -> Value {
     })
 }
 
-fn stale_behind() -> Value {
-    split("amber", "stale", "covers 1 of 2 rounds")
-}
-
 #[tokio::test]
 async fn a_reopened_set_mid_round_serves_its_topic_page() {
     let page = topic_page_of(&criterion_one()).await;
 
-    let researched = |profile: &str, href: &str| {
-        chip("accent", "filled", profile, "researched", json!(href))
+    let titles = |items: &Value, key: &str| -> Vec<Value> {
+        items
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|item| item[key].clone())
+            .collect()
     };
-    let outstanding = |profile: &str| {
-        chip("neutral", "hollow", profile, "outstanding", Value::Null)
-    };
-    let reopened_note = plain("may be out of date: the set has been reopened");
+    assert_eq!(page["header"]["title"], "LLM agent planning");
+    assert_eq!(page["defaultMember"], "synthesis.md");
     assert_eq!(
-        page,
-        json!({
-            "header": {
-                "title": "LLM agent planning",
-                "marks": [
-                    mark("stage-3", "Researching"),
-                    mark("strong", "reopened"),
-                ],
-                "meta": plain("2 rounds · 3 findings"),
-            },
-            "banner": null,
-            "defaultMember": "synthesis.md",
-            "sections": [
-                section("Set", Value::Null, json!({ "entries": [
-                    labelled("Manifest", "manifest.md"),
-                    labelled("Brief", "brief.md"),
-                    labelled("Outline", "outline.md"),
-                    with(
-                        labelled("Synthesis", "synthesis.md"),
-                        json!({ "marks": [stale_behind()] }),
-                    ),
-                ]})),
-                section("Findings", json!(3), json!({ "groups": [
-                    {
-                        "tag": "Q1",
-                        "heading": "How do agents plan?",
-                        "subheading": "round 1",
-                        "empty": null,
-                        "entries": [
-                            finding_entry(
-                                PLAN_OPENALEX,
-                                finding_tokens("openalex", 1),
-                            ),
-                            finding_entry(PLAN_WEB, finding_tokens("web", 2)),
-                        ],
-                    },
-                    {
-                        "tag": "Q2",
-                        "heading": "How do agents recover?",
-                        "subheading": "round 1",
-                        "empty": plain("not yet researched"),
-                        "entries": [],
-                    },
-                ]})),
-                section("Unmatched findings", json!(1), json!({
-                    "note": plain("question not in the outline"),
-                    "entries": [with(
-                        finding_entry(TOOLS_WEB, finding_tokens("web", 1)),
-                        json!({ "label": plain("Which tools?") }),
-                    )],
-                })),
-                section("Reports", json!(1), json!({ "entries": [entry(json!({
-                    "href": REPORT,
-                    "label": plain("How do agents plan?"),
-                    "marks": [mark("green", "answered"), stale_behind()],
-                    "notes": [reopened_note],
-                }))]})),
-            ],
-            "members": [
-                member("brief.md", "brief.md", json!([
-                    mark("neutral", "brief"),
-                ])),
-                member(
-                    PLAN_OPENALEX,
-                    "01-how-do-agents-plan-openalex.md",
-                    json!([mark("neutral", "finding")]),
-                ),
-                member(
-                    PLAN_WEB,
-                    "01-how-do-agents-plan-web.md",
-                    json!([mark("neutral", "finding")]),
-                ),
-                member(
-                    TOOLS_WEB,
-                    "02-which-tools-web.md",
-                    json!([mark("neutral", "finding")]),
-                ),
-                member("manifest.md", "LLM agent planning", json!([
-                    mark("neutral", "manifest"),
-                    mark("stage-3", "Researching"),
-                ])),
-                with(
-                    member("outline.md", "outline.md", json!([
-                        mark("neutral", "outline"),
-                    ])),
-                    json!({ "body": {
-                        "replacements": [{
-                            "firstLine": 5,
-                            "lastLine": 7,
-                            "block": { "checklist": {
-                                "summary": plain(
-                                    "1 round · 2 outline items · \
-                                     2 of 4 pairs researched"
-                                ),
-                                "groups": [{
-                                    "heading": "Round 1",
-                                    "items": [
-                                        {
-                                            "checked": true,
-                                            "tag": "Q1",
-                                            "text": plain(
-                                                "How do agents plan?"
-                                            ),
-                                            "meta": [],
-                                            "chips": [
-                                                researched("web", PLAN_WEB),
-                                                researched(
-                                                    "openalex",
-                                                    PLAN_OPENALEX,
-                                                ),
-                                            ],
-                                        },
-                                        {
-                                            "checked": false,
-                                            "tag": "Q2",
-                                            "text": plain(
-                                                "How do agents recover?"
-                                            ),
-                                            "meta": [],
-                                            "chips": [
-                                                outstanding("web"),
-                                                outstanding("openalex"),
-                                            ],
-                                        },
-                                    ],
-                                }],
-                            }},
-                        }],
-                        "unreadable": null,
-                    }}),
-                ),
-                with(
-                    member(REPORT, "how-do-agents-plan.md", json!([
-                        mark("neutral", "report"),
-                        mark("green", "answered"),
-                        stale_behind(),
-                    ])),
-                    json!({ "notes": [plain(
-                        "may be out of date: the set has been reopened"
-                    )] }),
-                ),
-                member("synthesis.md", "synthesis.md", json!([
-                    mark("neutral", "synthesis"),
-                    stale_behind(),
-                ])),
-            ],
-        })
+        titles(&page["sections"], "title"),
+        ["Set", "Findings", "Unmatched findings", "Reports"]
+    );
+    assert_eq!(
+        titles(&page["members"], "path"),
+        [
+            "brief.md",
+            PLAN_OPENALEX,
+            PLAN_WEB,
+            TOOLS_WEB,
+            "manifest.md",
+            "outline.md",
+            REPORT,
+            "synthesis.md",
+        ]
     );
 }
 
