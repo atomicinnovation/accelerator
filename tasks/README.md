@@ -187,8 +187,9 @@ the Vite build. So a deleted `node_modules`, or a `dist/` holding only
 its marker before it runs and writes it only once it succeeds. The
 frontend's stamp is written into `dist.swap/` and arrives in `dist/` with
 the whole tree in the exchange (see "The frontend build's exchange"
-below), so a failed run leaves the live stamp of a whole earlier build,
-and mise rightly skips until a source changes. `build.frontend` dates its
+below), so a failed run leaves the live stamp of a whole earlier build.
+The source change that started the failed run is still newer than that
+stamp, so the next run builds again. `build.frontend` dates its
 stamp to when the build started, so a source saved during the build is
 newer than the stamp and the next run rebuilds.
 
