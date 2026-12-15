@@ -318,8 +318,8 @@ pub fn read_counts<F: DirReader + FileReader + DirectoryProbe>(
     })?;
     let reports = files_in(&set_root.join(REPORTS), fs)?;
     let reports: Vec<&str> = reports.iter().map(String::as_str).collect();
-    let manifest = fields_of(&set_root.join(MANIFEST), fs, parser)?;
-    let synthesis = fields_of(&set_root.join(SYNTHESIS), fs, parser)?;
+    let manifest = root_document_fields(set_root, MANIFEST, fs, parser)?;
+    let synthesis = root_document_fields(set_root, SYNTHESIS, fs, parser)?;
     Ok(CountsReading {
         stored: StoredCounts {
             round_count: stored_count(manifest.as_ref(), ROUND_COUNT),
@@ -372,13 +372,13 @@ fn files_in<F: DirReader + DirectoryProbe>(
 ///
 /// A [`kernel::Error`] when `manifest.md` cannot be read, records no
 /// `status`, or records one outside a set's lifecycle.
-pub fn read_set_status<F: FileReader>(
+pub fn read_set_status<F: DirReader + FileReader + DirectoryProbe>(
     set_root: &Path,
     fs: &F,
     parser: &dyn FrontmatterParser,
 ) -> Result<SetStatus, kernel::Error> {
     let manifest = set_root.join(MANIFEST);
-    let recorded = fields_of(&manifest, fs, parser)?
+    let recorded = root_document_fields(set_root, MANIFEST, fs, parser)?
         .and_then(|fields| member_fields(&fields).status)
         .ok_or_else(|| {
             kernel::Error::Failed(format!(
@@ -426,6 +426,22 @@ fn fields_of<F: FileReader>(
     parser: &dyn FrontmatterParser,
 ) -> Result<Option<Mapping>, kernel::Error> {
     Ok(fs.read(path)?.and_then(|text| frontmatter(&text, parser)))
+}
+
+/// Reads a top-level document only when the set root's own listing holds
+/// its exact name: a case-insensitive volume would answer a path read with
+/// the same document named in another case.
+fn root_document_fields<F: DirReader + FileReader + DirectoryProbe>(
+    set_root: &Path,
+    name: &str,
+    fs: &F,
+    parser: &dyn FrontmatterParser,
+) -> Result<Option<Mapping>, kernel::Error> {
+    if files_in(set_root, fs)?.iter().any(|file| file == name) {
+        fields_of(&set_root.join(name), fs, parser)
+    } else {
+        Ok(None)
+    }
 }
 
 fn stored_count(fields: Option<&Mapping>, key: &str) -> StoredCount {
@@ -700,6 +716,7 @@ mod tests {
         files: BTreeMap<PathBuf, String>,
         dirs: BTreeSet<PathBuf>,
         failing: BTreeSet<PathBuf>,
+        reads_in_any_case: bool,
     }
 
     impl StubFs {
@@ -717,6 +734,11 @@ mod tests {
         fn with_dir(mut self, path: &str) -> Self {
             self = self.with_file(&format!("{path}/.keep"), "");
             self.files.remove(&PathBuf::from(format!("{path}/.keep")));
+            self
+        }
+
+        const fn reading_in_any_case(mut self) -> Self {
+            self.reads_in_any_case = true;
             self
         }
 
@@ -764,7 +786,17 @@ mod tests {
     impl FileReader for StubFs {
         fn read(&self, path: &Path) -> Result<Option<String>, kernel::Error> {
             self.failure_at(path)?;
-            Ok(self.files.get(path).cloned())
+            if !self.reads_in_any_case {
+                return Ok(self.files.get(path).cloned());
+            }
+            let wanted = path.to_string_lossy();
+            Ok(self
+                .files
+                .iter()
+                .find(|(held, _)| {
+                    held.to_string_lossy().eq_ignore_ascii_case(&wanted)
+                })
+                .map(|(_, text)| text.clone()))
         }
     }
 
@@ -1165,6 +1197,34 @@ mod tests {
         StubFs::default()
             .with_dir("/set/findings")
             .with_file("/set/manifest.md", &frontmatter_of(fields))
+    }
+
+    #[test]
+    fn a_synthesis_in_another_case_records_no_rounds_covered(
+    ) -> Result<(), TestError> {
+        let fs = manifest("round_count: 1\nfinding_count: 0\n")
+            .with_file(
+                "/set/Synthesis.md",
+                &frontmatter_of("rounds_covered: 1\n"),
+            )
+            .reading_in_any_case();
+
+        let reading = read_counts(Path::new(SET), &fs, &YamlFrontmatter)?;
+
+        assert_eq!(reading.stored.rounds_covered, StoredCount::Missing);
+        Ok(())
+    }
+
+    #[test]
+    fn a_manifest_in_another_case_records_no_status() {
+        let fs = StubFs::default()
+            .with_file(
+                "/set/Manifest.md",
+                &frontmatter_of("status: complete\n"),
+            )
+            .reading_in_any_case();
+
+        assert!(read_set_status(Path::new(SET), &fs, &YamlFrontmatter).is_err());
     }
 
     #[test]

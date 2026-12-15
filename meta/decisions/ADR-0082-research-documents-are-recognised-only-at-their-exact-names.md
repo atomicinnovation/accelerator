@@ -138,9 +138,10 @@ crate that the topic reading, `conduct` and the consultation gate share.
 
 ### Neutral
 
-- The gate's freshness check still reads `manifest.md` and `synthesis.md`
-  by path, whatever their `kind`. This is a known divergence, left for a
-  follow-up.
+- The gate's freshness check reads `manifest.md` and `synthesis.md` only
+  when the set root's listing holds that exact name, whatever their
+  `kind`, so a case-insensitive volume reads no `Synthesis.md` as the
+  synthesis.
 - A finding, level note or report whose extension is the wrong case
   stops `conduct`, `counts` and the gate alike, each naming the entry and
   its fix.
@@ -149,9 +150,9 @@ crate that the topic reading, `conduct` and the consultation gate share.
   stops `conduct`, naming the rename.
 - The any-letter-case presence rule covers only the brief and the
   outline. A synthesis in another letter case is not named: `conduct`
-  does not read the synthesis, the gate's freshness check reads
-  `synthesis.md` by path, and the visualiser cannot see a stem in
-  another case.
+  does not read the synthesis, the gate's freshness check reads only an
+  exact `synthesis.md`, and the visualiser cannot see a stem in another
+  case.
 - Skill-written sets are unaffected.
 
 ## References
