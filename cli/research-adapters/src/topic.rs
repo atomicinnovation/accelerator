@@ -149,8 +149,7 @@ pub fn read_round_inputs<F: DirReader + FileReader + DirectoryProbe>(
     let documents = read_round_documents(set_root, fs, parser)?;
     let listing = read_findings(&set_root.join(FINDINGS), fs, parser, unicode)?;
     let profiles = available_profiles(profiles_dir, fs)?;
-    let mut misnamed_extensions = listing.misnamed;
-    misnamed_extensions.extend(misnamed_reports(set_root, fs)?);
+    let misnamed_extensions = read_misnamed_extensions(set_root, fs)?;
     Ok(RoundInputs {
         outline: documents.outline().clone(),
         findings: listing.findings,
@@ -195,6 +194,57 @@ fn read_round_documents<F: DirReader + FileReader + DirectoryProbe>(
         .and_then(|outline| texts.remove(&outline.path))
         .map_or(OutlineText::Absent, OutlineText::Read);
     Ok(RoundDocuments::of(&recognitions, outline))
+}
+
+/// The findings, level notes and reports named right but for their
+/// extension's case, in set-relative path order, judged from directory
+/// listings alone.
+///
+/// # Errors
+///
+/// A [`kernel::Error`] when `findings/`, a `.levels/` directory or
+/// `reports/` cannot be listed.
+pub fn read_misnamed_extensions<F: DirReader + DirectoryProbe>(
+    set_root: &Path,
+    fs: &F,
+) -> Result<Vec<MisnamedExtension>, kernel::Error> {
+    let findings_dir = set_root.join(FINDINGS);
+    let findings = DirectoryEntries::of(&findings_dir, fs)?;
+    let mut misnamed: Vec<MisnamedExtension> = findings
+        .files
+        .iter()
+        .filter(|name| !name.starts_with('.') && !is_finding_entry(name))
+        .filter_map(|name| {
+            MisnamedExtension::of(FINDINGS, name, &findings.names)
+        })
+        .collect();
+    for name in &findings.directories {
+        if let Some(stem) = levels_stem(name) {
+            misnamed.extend(misnamed_level_notes(
+                &findings_dir.join(name),
+                &stem,
+                fs,
+            )?);
+        }
+    }
+    misnamed.extend(misnamed_reports(set_root, fs)?);
+    misnamed.sort_by(|a, b| a.path().cmp(b.path()));
+    Ok(misnamed)
+}
+
+fn misnamed_level_notes<F: DirReader + DirectoryProbe>(
+    dir: &Path,
+    stem: &Stem,
+    fs: &F,
+) -> Result<Vec<MisnamedExtension>, kernel::Error> {
+    let entries = DirectoryEntries::of(dir, fs)?;
+    let levels = format!("{FINDINGS}/{stem}{LEVELS_SUFFIX}");
+    Ok(entries
+        .files
+        .iter()
+        .filter(|name| !is_root_marker(name) && note_lineage(name).is_none())
+        .filter_map(|name| MisnamedExtension::of(&levels, name, &entries.names))
+        .collect())
 }
 
 fn misnamed_reports<F: DirReader + DirectoryProbe>(
@@ -395,7 +445,6 @@ struct FindingsListing {
     findings: Vec<Finding>,
     quarantined: Vec<IndexClaim>,
     levels: Vec<LevelsDirectory>,
-    misnamed: Vec<MisnamedExtension>,
 }
 
 fn read_findings<F: DirReader + FileReader + DirectoryProbe>(
@@ -409,11 +458,10 @@ fn read_findings<F: DirReader + FileReader + DirectoryProbe>(
         findings: Vec::new(),
         quarantined: Vec::new(),
         levels: Vec::new(),
-        misnamed: Vec::new(),
     };
     for name in &entries.directories {
         if let Some(stem) = levels_stem(name) {
-            let (levels, misnamed) = read_levels_directory(
+            let levels = read_levels_directory(
                 &findings_dir.join(name),
                 stem,
                 fs,
@@ -421,7 +469,6 @@ fn read_findings<F: DirReader + FileReader + DirectoryProbe>(
                 unicode,
             )?;
             listing.levels.push(levels);
-            listing.misnamed.extend(misnamed);
         }
     }
     for name in &entries.files {
@@ -441,10 +488,6 @@ fn read_findings<F: DirReader + FileReader + DirectoryProbe>(
             listing
                 .findings
                 .push(read_finding(&path, name, fs, parser, unicode)?);
-        } else if let Some(misnamed) =
-            MisnamedExtension::of(FINDINGS, name, &entries.names)
-        {
-            listing.misnamed.push(misnamed);
         }
     }
     Ok(listing)
@@ -502,11 +545,9 @@ fn read_levels_directory<F: DirReader + FileReader + DirectoryProbe>(
     fs: &F,
     parser: &dyn FrontmatterParser,
     unicode: &dyn UnicodeText,
-) -> Result<(LevelsDirectory, Vec<MisnamedExtension>), kernel::Error> {
+) -> Result<LevelsDirectory, kernel::Error> {
     let mut names = fs.list(dir)?.unwrap_or_default();
     names.sort();
-    let levels = format!("{FINDINGS}/{stem}{LEVELS_SUFFIX}");
-    let mut misnamed = Vec::new();
     let mut root_question = None;
     let mut marker_question = None;
     let mut notes = Vec::new();
@@ -525,7 +566,6 @@ fn read_levels_directory<F: DirReader + FileReader + DirectoryProbe>(
             continue;
         }
         let Some(lineage) = note_lineage(name) else {
-            misnamed.extend(MisnamedExtension::of(&levels, name, &names));
             continue;
         };
         let Some(text) = fs.read(&path)? else {
@@ -549,14 +589,11 @@ fn read_levels_directory<F: DirReader + FileReader + DirectoryProbe>(
             }
         }
     }
-    Ok((
-        LevelsDirectory::new(
-            stem,
-            root_question.or(marker_question),
-            notes,
-            rejected,
-        ),
-        misnamed,
+    Ok(LevelsDirectory::new(
+        stem,
+        root_question.or(marker_question),
+        notes,
+        rejected,
     ))
 }
 
