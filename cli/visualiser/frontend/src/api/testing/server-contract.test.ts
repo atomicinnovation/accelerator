@@ -1,34 +1,42 @@
 import { describe, expect, it } from "vitest";
 import type {
   AssetInSet,
-  Checklist,
-  ChecklistBlock,
-  ChecklistGroup,
-  ChecklistItem,
-  CodeSpan,
-  Details,
   DocType,
   DocTypeSet,
   DocumentInSet,
-  EmptyState,
-  Link,
-  LinkSpan,
-  Mark,
-  MemberBody,
-  MemberPresentation,
-  Notice,
+  PageChecklistBlock,
+  PageChecklistGroup,
+  PageChecklistItem,
+  PageCodeSpan,
+  PageDetails,
+  PageEmptyState,
   PageEntry,
   PageGroup,
   PageHeader,
+  PageLink,
+  PageLinkSpan,
+  PageMark,
+  PageMemberBody,
+  PageMemberPresentation,
+  PageNotice,
+  PagePlainSpan,
+  PageReplacement,
   PageSection,
   PageText,
-  PlainSpan,
-  Replacement,
+  PageToken,
   SetPageDocument,
   SetResponse,
   SetSummary,
-  Token,
   ViewLink,
+} from "../types";
+import {
+  PAGE_BLOCK_KINDS,
+  PAGE_NOTICE_TONES,
+  PAGE_PIPS,
+  PAGE_REVEALS,
+  PAGE_SPAN_KINDS,
+  PAGE_TOKEN_STYLES,
+  PAGE_TONES,
 } from "../types";
 import contract from "./server-contract.json";
 
@@ -100,7 +108,7 @@ const sectionKeys: Record<keyof PageSection, true> = {
   groups: true,
   entries: true,
 };
-const emptyStateKeys: Record<keyof EmptyState, true> = {
+const emptyStateKeys: Record<keyof PageEmptyState, true> = {
   title: true,
   body: true,
 };
@@ -123,59 +131,70 @@ const entryKeys: Record<keyof PageEntry, true> = {
   reveal: true,
   children: true,
 };
-const tokenKeys: Record<keyof Token, true> = { style: true, text: true };
-const detailsKeys: Record<keyof Details, true> = { heading: true, items: true };
-const memberPresentationKeys: Record<keyof MemberPresentation, true> = {
+const tokenKeys: Record<keyof PageToken, true> = { style: true, text: true };
+const detailsKeys: Record<keyof PageDetails, true> = {
+  heading: true,
+  items: true,
+};
+const memberPresentationKeys: Record<keyof PageMemberPresentation, true> = {
   path: true,
   title: true,
   marks: true,
   notes: true,
   body: true,
 };
-const memberBodyKeys: Record<keyof MemberBody, true> = {
+const memberBodyKeys: Record<keyof PageMemberBody, true> = {
   replacements: true,
   unreadable: true,
 };
-const replacementKeys: Record<keyof Replacement, true> = {
+const replacementKeys: Record<keyof PageReplacement, true> = {
   firstLine: true,
   lastLine: true,
   block: true,
 };
-const checklistBlockKeys: Record<keyof ChecklistBlock, true> = {
-  checklist: true,
-};
-const checklistKeys: Record<keyof Checklist, true> = {
+const checklistBlockKeys: Record<keyof PageChecklistBlock, true> = {
+  kind: true,
   summary: true,
   groups: true,
 };
-const checklistGroupKeys: Record<keyof ChecklistGroup, true> = {
+const checklistGroupKeys: Record<keyof PageChecklistGroup, true> = {
   heading: true,
   items: true,
 };
-const checklistItemKeys: Record<keyof ChecklistItem, true> = {
+const checklistItemKeys: Record<keyof PageChecklistItem, true> = {
   checked: true,
   tag: true,
   text: true,
   meta: true,
   chips: true,
 };
-const markKeys: Record<keyof Mark, true> = {
+const markKeys: Record<keyof PageMark, true> = {
   tone: true,
   pip: true,
   text: true,
   detail: true,
   href: true,
 };
-const noticeKeys: Record<keyof Notice, true> = {
+const noticeKeys: Record<keyof PageNotice, true> = {
   tone: true,
   title: true,
   body: true,
   link: true,
 };
-const linkKeys: Record<keyof Link, true> = { href: true, text: true };
-const plainSpanKeys: Record<keyof PlainSpan, true> = { plain: true };
-const codeSpanKeys: Record<keyof CodeSpan, true> = { code: true };
-const linkSpanKeys: Record<keyof LinkSpan, true> = { link: true };
+const linkKeys: Record<keyof PageLink, true> = { href: true, text: true };
+const plainSpanKeys: Record<keyof PagePlainSpan, true> = {
+  kind: true,
+  text: true,
+};
+const codeSpanKeys: Record<keyof PageCodeSpan, true> = {
+  kind: true,
+  text: true,
+};
+const linkSpanKeys: Record<keyof PageLinkSpan, true> = {
+  kind: true,
+  href: true,
+  text: true,
+};
 
 const keysOf = (value: object) => Object.keys(value).sort();
 
@@ -189,21 +208,20 @@ const keySets = (elements: object[]) =>
 interface Served {
   headers: PageHeader[];
   sections: PageSection[];
-  emptyStates: EmptyState[];
+  emptyStates: PageEmptyState[];
   groups: PageGroup[];
   entries: PageEntry[];
-  tokens: Token[];
-  details: Details[];
-  members: MemberPresentation[];
-  bodies: MemberBody[];
-  replacements: Replacement[];
-  checklistBlocks: ChecklistBlock[];
-  checklists: Checklist[];
-  checklistGroups: ChecklistGroup[];
-  checklistItems: ChecklistItem[];
-  marks: Mark[];
-  notices: Notice[];
-  links: Link[];
+  tokens: PageToken[];
+  details: PageDetails[];
+  members: PageMemberPresentation[];
+  bodies: PageMemberBody[];
+  replacements: PageReplacement[];
+  checklistBlocks: PageChecklistBlock[];
+  checklistGroups: PageChecklistGroup[];
+  checklistItems: PageChecklistItem[];
+  marks: PageMark[];
+  notices: PageNotice[];
+  links: PageLink[];
   texts: PageText[];
 }
 
@@ -220,7 +238,6 @@ const served = (documents: SetPageDocument[]): Served => {
     bodies: [],
     replacements: [],
     checklistBlocks: [],
-    checklists: [],
     checklistGroups: [],
     checklistItems: [],
     marks: [],
@@ -231,7 +248,7 @@ const served = (documents: SetPageDocument[]): Served => {
   const text = (value: PageText | null) => {
     if (value) found.texts.push(value);
   };
-  const notice = (value: Notice | null) => {
+  const notice = (value: PageNotice | null) => {
     if (!value) return;
     found.notices.push(value);
     text(value.body);
@@ -276,11 +293,10 @@ const served = (documents: SetPageDocument[]): Served => {
       notice(member.body.unreadable);
       for (const replacement of member.body.replacements) {
         found.replacements.push(replacement);
-        const block = replacement.block as ChecklistBlock;
+        const block = replacement.block as PageChecklistBlock;
         found.checklistBlocks.push(block);
-        found.checklists.push(block.checklist);
-        text(block.checklist.summary);
-        for (const group of block.checklist.groups) {
+        text(block.summary);
+        for (const group of block.groups) {
           found.checklistGroups.push(group);
           for (const item of group.items) {
             found.checklistItems.push(item);
@@ -296,7 +312,9 @@ const served = (documents: SetPageDocument[]): Served => {
 };
 
 const spansOf = (texts: PageText[], kind: string) =>
-  texts.flat().filter((span) => kind in span);
+  texts.flat().filter((span) => span.kind === kind);
+
+const distinct = (values: unknown[]) => [...new Set(values)].sort();
 
 describe("the server contract fixture", () => {
   it("serves sets in the frontend's set types", () => {
@@ -368,9 +386,6 @@ describe("the server contract fixture", () => {
         keysOf(checklistBlockKeys),
       ]);
     });
-    it("serves checklists", () => {
-      expect(keySets(found.checklists)).toEqual([keysOf(checklistKeys)]);
-    });
     it("serves checklist groups", () => {
       expect(keySets(found.checklistGroups)).toEqual([
         keysOf(checklistGroupKeys),
@@ -404,6 +419,30 @@ describe("the server contract fixture", () => {
       expect(keySets(spansOf(found.texts, "link"))).toEqual([
         keysOf(linkSpanKeys),
       ]);
+    });
+    it("serves every known value of each open enumeration, and no other", () => {
+      const pips = found.marks.flatMap((mark) => (mark.pip ? [mark.pip] : []));
+      expect(distinct(found.marks.map((mark) => mark.tone))).toEqual(
+        distinct([...PAGE_TONES]),
+      );
+      expect(distinct(pips)).toEqual(distinct([...PAGE_PIPS]));
+      expect(distinct(found.notices.map((notice) => notice.tone))).toEqual(
+        distinct([...PAGE_NOTICE_TONES]),
+      );
+      expect(distinct(found.tokens.map((token) => token.style))).toEqual(
+        distinct([...PAGE_TOKEN_STYLES]),
+      );
+      expect(distinct(found.entries.map((entry) => entry.reveal))).toEqual(
+        distinct([...PAGE_REVEALS]),
+      );
+      expect(distinct(found.texts.flat().map((span) => span.kind))).toEqual(
+        distinct([...PAGE_SPAN_KINDS]),
+      );
+      expect(
+        distinct(
+          found.replacements.map((replacement) => replacement.block.kind),
+        ),
+      ).toEqual(distinct([...PAGE_BLOCK_KINDS]));
     });
   });
 

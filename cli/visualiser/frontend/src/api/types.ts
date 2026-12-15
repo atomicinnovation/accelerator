@@ -219,15 +219,15 @@ export type SetMember = DocumentInSet | AssetInSet;
  *  does not know, and every `href` and `path` is set-relative. */
 export interface SetPageDocument {
   header: PageHeader;
-  banner: Notice | null;
+  banner: PageNotice | null;
   defaultMember: string | null;
   sections: PageSection[];
-  members: MemberPresentation[];
+  members: PageMemberPresentation[];
 }
 
 export interface PageHeader {
   title: string;
-  marks: Mark[];
+  marks: PageMark[];
   meta: PageText | null;
 }
 
@@ -236,12 +236,12 @@ export interface PageSection {
   title: string;
   count: number | null;
   note: PageText | null;
-  empty: EmptyState | null;
+  empty: PageEmptyState | null;
   groups: PageGroup[] | null;
   entries: PageEntry[] | null;
 }
 
-export interface EmptyState {
+export interface PageEmptyState {
   title: string;
   body: PageText;
 }
@@ -261,124 +261,136 @@ export interface PageEntry {
   label: PageText | null;
   path: string | null;
   tag: string | null;
-  tokens: Token[];
-  marks: Mark[];
+  tokens: PageToken[];
+  marks: PageMark[];
   notes: PageText[];
-  details: Details | null;
-  reveal: Reveal;
+  details: PageDetails | null;
+  reveal: PageReveal;
   children: PageEntry[];
 }
 
-export type Reveal = "while-open" | "always" | (string & {});
+export const PAGE_REVEALS = ["while-open", "always"] as const;
+export type PageReveal = (typeof PAGE_REVEALS)[number] | (string & {});
 
-export interface Token {
-  style: TokenStyle;
+export interface PageToken {
+  style: PageTokenStyle;
   text: string;
 }
 
-export type TokenStyle = "emphasis" | "muted" | "mono" | (string & {});
+export const PAGE_TOKEN_STYLES = ["emphasis", "muted", "mono"] as const;
+export type PageTokenStyle = (typeof PAGE_TOKEN_STYLES)[number] | (string & {});
 
-export interface Details {
+export interface PageDetails {
   heading: string;
   items: PageText[];
 }
 
-export interface MemberPresentation {
+export interface PageMemberPresentation {
   path: string;
   title: string | null;
-  marks: Mark[];
+  marks: PageMark[];
   notes: PageText[];
-  body: MemberBody;
+  body: PageMemberBody;
 }
 
-export interface MemberBody {
-  replacements: Replacement[];
-  unreadable: Notice | null;
+export interface PageMemberBody {
+  replacements: PageReplacement[];
+  unreadable: PageNotice | null;
 }
 
 /** Lines counted from 1 in the file `/api/docs` serves, frontmatter
  *  included, from `firstLine` to `lastLine` inclusive. */
-export interface Replacement {
+export interface PageReplacement {
   firstLine: number;
   lastLine: number;
-  block: Block;
+  block: PageBlock;
 }
 
-export type Block = ChecklistBlock | Record<string, unknown>;
+export const PAGE_BLOCK_KINDS = ["checklist"] as const;
+export type PageBlock =
+  | PageChecklistBlock
+  | ({ kind: string } & Record<string, unknown>);
 
-export interface ChecklistBlock {
-  checklist: Checklist;
-}
-
-export interface Checklist {
+export interface PageChecklistBlock {
+  kind: "checklist";
   summary: PageText | null;
-  groups: ChecklistGroup[];
+  groups: PageChecklistGroup[];
 }
 
-export interface ChecklistGroup {
+export interface PageChecklistGroup {
   heading: string | null;
-  items: ChecklistItem[];
+  items: PageChecklistItem[];
 }
 
-export interface ChecklistItem {
+export interface PageChecklistItem {
   checked: boolean;
   tag: string | null;
   text: PageText;
   meta: PageText[];
-  chips: Mark[];
+  chips: PageMark[];
 }
 
-export interface Mark {
-  tone: Tone;
-  pip: Pip | null;
+export interface PageMark {
+  tone: PageTone;
+  pip: PagePip | null;
   text: string;
   detail: string | null;
   href: string | null;
 }
 
-export type Tone =
-  | "neutral"
-  | "quiet"
-  | "strong"
-  | "accent"
-  | "green"
-  | "amber"
-  | "red"
-  | "stage-1"
-  | "stage-2"
-  | "stage-3"
-  | "stage-4"
-  | "stage-5"
-  | (string & {});
+export const PAGE_TONES = [
+  "neutral",
+  "quiet",
+  "strong",
+  "accent",
+  "green",
+  "amber",
+  "red",
+  "stage-1",
+  "stage-2",
+  "stage-3",
+  "stage-4",
+  "stage-5",
+] as const;
+export type PageTone = (typeof PAGE_TONES)[number] | (string & {});
 
-export type Pip = "filled" | "hollow" | "faded" | (string & {});
+export const PAGE_PIPS = ["filled", "hollow", "faded"] as const;
+export type PagePip = (typeof PAGE_PIPS)[number] | (string & {});
 
-export interface Notice {
-  tone: NoticeTone;
+export interface PageNotice {
+  tone: PageNoticeTone;
   title: string | null;
   body: PageText;
-  link: Link | null;
+  link: PageLink | null;
 }
 
-export type NoticeTone = "neutral" | "warn" | "error" | (string & {});
+export const PAGE_NOTICE_TONES = ["neutral", "warn", "error"] as const;
+export type PageNoticeTone = (typeof PAGE_NOTICE_TONES)[number] | (string & {});
 
-export type PageText = Span[];
+export type PageText = PageSpan[];
 
-export type Span = PlainSpan | CodeSpan | LinkSpan | Record<string, unknown>;
+export const PAGE_SPAN_KINDS = ["plain", "code", "link"] as const;
+export type PageSpan =
+  | PagePlainSpan
+  | PageCodeSpan
+  | PageLinkSpan
+  | ({ kind: string } & Record<string, unknown>);
 
-export interface PlainSpan {
-  plain: string;
+export interface PagePlainSpan {
+  kind: "plain";
+  text: string;
 }
 
-export interface CodeSpan {
-  code: string;
+export interface PageCodeSpan {
+  kind: "code";
+  text: string;
 }
 
-export interface LinkSpan {
-  link: Link;
+export interface PageLinkSpan extends PageLink {
+  kind: "link";
 }
 
-export interface Link {
+export interface PageLink {
   href: string;
   text: string;
 }

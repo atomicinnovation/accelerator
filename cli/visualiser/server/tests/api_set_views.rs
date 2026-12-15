@@ -59,7 +59,7 @@ fn handed_over(document: &Value) -> Vec<(String, String)> {
         .iter()
         .map(|entry| {
             (
-                entry["label"][0]["plain"].as_str().unwrap().to_owned(),
+                entry["label"][0]["text"].as_str().unwrap().to_owned(),
                 entry["marks"][0]["text"].as_str().unwrap().to_owned(),
             )
         })
@@ -73,7 +73,7 @@ fn handed(path: &str, how: &str) -> (String, String) {
 fn bodies_entry(path: &str, how: &str) -> Value {
     json!({
         "href": null,
-        "label": [{ "plain": path }],
+        "label": [{ "kind": "plain", "text": path }],
         "path": null,
         "tag": null,
         "tokens": [],
