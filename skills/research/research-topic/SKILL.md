@@ -140,9 +140,11 @@ edges from `synthesised` or `complete` back to `researching`:
   regresses `status` to `researching` — the reopen — as part of its final
   manifest edit, never a separate first step.
 - `conduct` requires `outlined`, `researching`, `synthesised`, or `complete`,
-  and an `outline.md` with at least one focus area. Whether that outline is
-  recognised is `conduct`'s to judge: its plan exits with
-  `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` when it is not, and that line is
+  and a top-level entry named `outline.md` in any letter case, such as
+  `Outline.md`, with at least one focus area. Match the name in any case
+  whatever the filesystem, so the outcome is the same on Linux and macOS.
+  Whether that outline is recognised is `conduct`'s to judge: its plan exits
+  with `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` when it is not, and that line is
   relayed verbatim. On a `synthesised` or `complete` set it likewise lands
   `researching` on its final manifest edit.
 - `synthesise` requires `researching` or `synthesised`, and at least one

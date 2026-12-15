@@ -4113,7 +4113,11 @@ def _conduct_precondition() -> str:
 
 def test_the_conduct_precondition_leaves_recognition_to_conduct() -> None:
     precondition = _conduct_precondition()
-    assert "an `outline.md` with at least one focus area" in precondition
+    assert (
+        "a top-level entry named `outline.md` in any letter case"
+        in precondition
+    )
+    assert "whatever the filesystem" in precondition
     assert "`E_TOPIC_RESEARCH_OUTLINE_NOT_READ`" in precondition
     assert "relayed verbatim" in precondition
     assert "kind" not in precondition, (
