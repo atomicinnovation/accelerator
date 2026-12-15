@@ -867,7 +867,9 @@
   set's owning context presents it as a set page document: the set page's
   header, banner, sections and open-member presentation as data, which
   the visualiser serves without knowing the set's type. It holds no member
-  body, and is derived per request from the set as it stands. A topic
+  body, and is derived per request from the set as it stands; a member
+  whose lines it replaces carries the etag of the body those lines count
+  in, so a renderer can tell when the body has since changed. A topic
   research set's `topic` view is its topic page. An unknown doc type
   returns 400; a doc type that is not a set type, an unknown `setId`, or a
   view the type does not present returns 404.
