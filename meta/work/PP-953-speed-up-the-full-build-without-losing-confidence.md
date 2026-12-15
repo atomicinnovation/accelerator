@@ -84,7 +84,9 @@ Decomposition:
 - 0368: Build-performance measurement and host guidance (C1, C2)
 - 0370: Measure and cite the macOS host settings' effect on the build
   (C2, split from 0368)
+- 0371: Dev-stack teardown orphans watcher children
 - 0391: Shorten the slowest tests in the CLI unit suite (split from 0365)
+- PP-1011: Let compiles run alongside the frontend build (split from 0367)
 
 ## Acceptance Criteria
 
