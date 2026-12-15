@@ -141,9 +141,9 @@ crate that the topic reading, `conduct` and the consultation gate share.
 - The gate's freshness check still reads `manifest.md` and `synthesis.md`
   by path, whatever their `kind`. This is a known divergence, left for a
   follow-up.
-- The gate reads around a finding, level note or report whose extension
-  is the wrong case. `conduct` and `counts` stop on such an entry, so
-  only `ask`, which runs neither, reaches the set without being told.
+- A finding, level note or report whose extension is the wrong case
+  stops `conduct`, `counts` and the gate alike, each naming the entry and
+  its fix.
 - The skill's `conduct` precondition accepts an `outline.md` in any
   letter case, so on every filesystem the CLI judges an `Outline.md` and
   stops `conduct`, naming the rename.
