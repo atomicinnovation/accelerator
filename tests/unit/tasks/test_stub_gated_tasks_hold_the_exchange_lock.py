@@ -3,25 +3,9 @@ import contextlib
 import pytest
 from invoke import Context, Exit, Result, UnexpectedExit
 
-from tasks import pup
-from tasks.lint import cli as lint_cli
-from tasks.lint import server as lint_server
 from tasks.shared.frontend_dist import FrontendDist
-from tasks.test import integration as test_integration
 from tests.support.flock_probes import exclusive_granted
-
-_STUB_GATED_TASKS = {
-    "lint:server:check": ("lint.server.check", lint_server.check),
-    "lint:server:fix": ("lint.server.fix", lint_server.fix),
-    "lint:cli:check": ("lint.cli.check", lint_cli.check),
-    "lint:cli:fix": ("lint.cli.fix", lint_cli.fix),
-    "pup:check": ("pup.check", pup.check),
-    "test:integration:pup": ("test.integration.pup", test_integration.pup),
-    "test:integration:tracker-contract": (
-        "test.integration.tracker-contract",
-        test_integration.tracker_contract,
-    ),
-}
+from tests.support.stub_gated_tasks import STUB_GATED_TASKS
 
 
 def _succeeding(result: Result) -> Result:
@@ -43,8 +27,8 @@ def test_every_task_gated_on_the_dist_stub_is_one_that_holds_the_lock(mise):
         if "build:frontend:stub" in task.get("depends", [])
     }
 
-    assert set(_STUB_GATED_TASKS) == stub_gated
-    for mise_task, (invoke_name, _) in _STUB_GATED_TASKS.items():
+    assert set(STUB_GATED_TASKS) == stub_gated
+    for mise_task, (invoke_name, _) in STUB_GATED_TASKS.items():
         assert mise["tasks"][mise_task]["run"].split()[:2] == [
             "invoke",
             invoke_name,
@@ -56,7 +40,7 @@ def test_every_task_gated_on_the_dist_stub_is_one_that_holds_the_lock(mise):
     [_succeeding, _exiting_non_zero, _raising_unexpected_exit],
     ids=["succeeding", "exiting-non-zero", "raising-unexpected-exit"],
 )
-@pytest.mark.parametrize("mise_task", sorted(_STUB_GATED_TASKS))
+@pytest.mark.parametrize("mise_task", sorted(STUB_GATED_TASKS))
 def test_a_stub_gated_task_holds_the_exchange_lock_while_its_command_runs(
     mise_task,
     command_outcome,
@@ -65,7 +49,7 @@ def test_a_stub_gated_task_holds_the_exchange_lock_while_its_command_runs(
     monkeypatch,
 ):
     monkeypatch.delenv("ACCELERATOR_PUP_MODE", raising=False)
-    _, invoke_task = _STUB_GATED_TASKS[mise_task]
+    _, invoke_task = STUB_GATED_TASKS[mise_task]
     exchange_lock = frontend_dist_in_tmp.exchange_lock
     exclusive_granted_during_command = []
 
@@ -102,7 +86,7 @@ def test_a_stub_gated_task_whose_command_fails_fails_too(
     mise_task, frontend_dist_in_tmp: FrontendDist, mocker, monkeypatch
 ):
     monkeypatch.delenv("ACCELERATOR_PUP_MODE", raising=False)
-    _, invoke_task = _STUB_GATED_TASKS[mise_task]
+    _, invoke_task = STUB_GATED_TASKS[mise_task]
     command_outcome, failure = _FAILING_COMMAND_FAILS_THE_TASK[mise_task]
     context = mocker.MagicMock(spec=Context)
     context.run.side_effect = lambda *_args, **_kwargs: command_outcome(

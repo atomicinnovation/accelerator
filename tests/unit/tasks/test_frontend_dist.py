@@ -23,6 +23,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.stub_gated_tasks import STUB_GATED_TASKS
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MISE_TOML = REPO_ROOT / "mise.toml"
 FRONTEND = "cli/visualiser/frontend"
@@ -39,21 +41,6 @@ _NEEDS_REAL_BUILD = [
     "test:e2e:visualiser",
     "test:e2e:visualiser:docker",
     "test:e2e:visualiser:docker:update",
-]
-
-# Tasks that only *compile* the server, so the placeholder index.html is
-# enough. Measured from a dist-less tree: each of these fails in `build.rs`
-# without it, which is what a fresh clone now looks like. `test:unit:cli` and
-# the two cargo-deny tasks are deliberately absent — measured to pass without
-# any dist at all.
-_NEEDS_DIST_STUB = [
-    "lint:cli:check",
-    "lint:cli:fix",
-    "pup:check",
-    "test:integration:pup",
-    "lint:server:check",
-    "lint:server:fix",
-    "test:integration:tracker-contract",
 ]
 
 
@@ -158,7 +145,7 @@ def test_embedding_tasks_build_the_frontend_first(mise, task) -> None:
     )
 
 
-@pytest.mark.parametrize("task", _NEEDS_DIST_STUB)
+@pytest.mark.parametrize("task", sorted(STUB_GATED_TASKS))
 def test_compile_only_tasks_gate_on_the_dist_stub(mise, task) -> None:
     depends = _task_depends(mise, task)
     assert "build:frontend:stub" in depends or "build:frontend" in depends, (
