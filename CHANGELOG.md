@@ -407,9 +407,9 @@
   - `/accelerator:research-topic conduct` stops with
     `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` when a finding, level note or
     report has another extension case, naming each entry and its remedy.
-  - `accelerator research topic counts` refuses such a set with the same
-    line, so `/accelerator:research-topic synthesise`, `finalise` and
-    `report` stop before writing, never counting without the entry.
+  - `accelerator research topic counts` and `consultable` refuse such a
+    set with the same line, so `/accelerator:research-topic synthesise`,
+    `finalise`, `ask` and `report` stop, never counting without the entry.
   - For an unrecognised brief, `/accelerator:research-topic conduct` warns
     and researches only `web` until the brief is fixed, reporting every
     other profile's pairs as skipped; for an unrecognised outline, it stops

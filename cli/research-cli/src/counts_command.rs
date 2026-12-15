@@ -9,12 +9,11 @@ use corpus::scan::FileReader;
 use corpus_adapters::YamlFrontmatter;
 use research::topic::counts::StoredCount;
 use research_adapters::topic::read_counts;
-use research_adapters::topic::read_misnamed_extensions;
 use serde_json::json;
 use serde_json::Value;
 
 use crate::counts_wording;
-use crate::plan_wording;
+use crate::misnamed_gate::refuse_misnamed_extensions;
 use crate::topic_set::Printed;
 
 /// Prints the set's derived and stored counts and whether they agree.
@@ -29,15 +28,7 @@ pub fn run_counts<F: DirReader + FileReader + DirectoryProbe>(
     set_root: &Path,
     fs: &F,
 ) -> Result<Printed, String> {
-    let misnamed = read_misnamed_extensions(set_root, fs)
-        .map_err(|error| error.to_string())?;
-    if !misnamed.is_empty() {
-        return Err(plan_wording::misnamed_extensions(
-            &misnamed,
-            set_root,
-            plan_wording::RE_RUN,
-        ));
-    }
+    refuse_misnamed_extensions(set_root, fs)?;
     let reading = read_counts(set_root, fs, &YamlFrontmatter)
         .map_err(|error| error.to_string())?;
     let freshness = reading.freshness();
