@@ -34,8 +34,7 @@ struct RoundGroup {
     first_item: usize,
 }
 
-/// The items under one `## Round N` heading, or those written before the
-/// first heading, which belong to no round.
+/// `number` is `None` for the items written before the first round heading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OutlineRound<'a> {
     pub number: Option<u32>,
@@ -43,7 +42,6 @@ pub struct OutlineRound<'a> {
 }
 
 impl Outline {
-    /// Every `- [ ]` or `- [x]` checkbox line, ticked or not.
     #[must_use]
     pub fn parse(text: &str) -> Self {
         let mut items = Vec::new();

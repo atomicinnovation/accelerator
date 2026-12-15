@@ -39,8 +39,6 @@ pub fn set_mtime_ms(path: &Path, ms: i64) -> std::io::Result<()> {
     f.set_modified(SystemTime::UNIX_EPOCH + Duration::from_millis(ms as u64))
 }
 
-// Shared helper compiled into every integration test binary; only the suites
-// that declare a doc type of their own call it.
 #[allow(dead_code)]
 pub fn catalogue_with(
     extra_types: &[&'static DocType],
@@ -51,12 +49,11 @@ pub fn catalogue_with(
         .chain(extra_sets)
         .copied()
         .collect();
-    catalogue_of(extra_types, &set_declarations)
+    catalogue_with_only_sets(extra_types, &set_declarations)
 }
 
-/// The built-in doc types and `extra_types`, paired with exactly `sets`.
 #[allow(dead_code)]
-pub fn catalogue_of(
+pub fn catalogue_with_only_sets(
     extra_types: &[&'static DocType],
     sets: &[DeclaredSet],
 ) -> Arc<DocTypeCatalogue> {
