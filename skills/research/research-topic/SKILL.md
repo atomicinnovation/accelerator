@@ -781,7 +781,11 @@ discipline: standalone prose, no round narration and no per-round headings
 accelerator research topic counts SLUG
 ```
 
-If it exits non-zero, report its error and stop. Stamp `rounds_covered` with its
+If it exits non-zero, report its error and stop. An
+`E_TOPIC_RESEARCH_MISNAMED_EXTENSION` line names each finding, level note or
+report whose extension is not lower-case `.md`: relay it verbatim, so the
+user renames each as it says and re-runs `synthesise`, rather than the
+dossier leaving them out. Stamp `rounds_covered` with its
 `derived.round_count`. Write and validate `synthesis.md` first, then as the
 final step edit `manifest.md` to base `status: synthesised`, write its `derived`
 round and finding counts, and flip `primary` to `synthesis.md` (already
