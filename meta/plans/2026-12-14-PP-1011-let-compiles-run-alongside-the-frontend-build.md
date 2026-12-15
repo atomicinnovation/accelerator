@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-14-PP-1011-let-compiles-run-alongside-
 tags: ["build-system", "frontend", "reliability"]
 revision: "240149f5da5a72fded3eaa0d4c6851ec5477aaa9"
 repository: "accelerator"
-last_updated: "2026-12-14T18:35:00+00:00"
+last_updated: "2026-12-15T10:44:52+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1109,26 +1109,52 @@ line and the end of `build:frontend`), rather than landing the drop.
 
 #### Automated Verification:
 
-- [ ] The baseline and candidate cold records exist, every run in them
+- [x] The baseline and candidate cold records exist, every run in them
       succeeded, and `measure:compare-builds` over them says
       `conditions match`
-- [ ] If the gate passed: `mise run test:unit:tasks --filter test_mise`
+  - Not applicable: the gate was stopped early, by the user's prior
+    decision, once the baseline showed the `wait_for` never binds, so
+    no candidate set was taken. The cold baseline
+    `build_2026-12-15T093201Z_engywook_cold_devtools` exists with every
+    run succeeding, and against the pre-Phase-1 reference
+    `build_2026-12-15T090042Z_engywook_cold_devtools`,
+    `measure:compare-builds` says `conditions match`.
+- [x] If the gate passed: `mise run test:unit:tasks --filter test_mise`
       passes and `mise run` (the bare default task) exits 0 with the
       `wait_for` gone
+  - Not applicable: the gate failed.
 - [ ] If the gate failed: `mise.toml` and `test_mise.py` are as Phase 5
       left them, and `mise run` exits 0
+  - `mise.toml` and `test_mise.py` are untouched since Phase 5; the
+    bare `mise run` is still to be run.
 
 #### Manual Verification:
 
-- [ ] The gate's outcome is recorded in the work item: both cold run
+- [x] The gate's outcome is recorded in the work item: both cold run
       ids, the comparison against the earlier kept cold record, the
       baseline-to-candidate wall-clock line, the six warm wall clocks
       with their exit statuses, load averages and medians, whether the
       `wait_for` ever held the stub back, and whether it was dropped
-- [ ] If the gate failed, the implementer has stopped and reported back
+  - Gate failed, stopped early; the `wait_for` stays. Cold baseline
+    480.2, 499.3 and 469.2 s (median 480.2 s). Warm baseline 262.1,
+    226.9 and 313.4 s, each exiting 0 with one-minute loads of 14.73,
+    12.73 and 15.28 before it (median 262.1 s, fastest 226.9 s). The
+    `wait_for` never held the stub back: warm, the stub started 30 to
+    59 s after `build:frontend` ended with all eight job slots busy,
+    and the stub-gated tasks were done 115 to 225 s before each run
+    ended on `test:unit:cli` and `test:unit:frontend`; cold, the stub
+    started 35 to 46 s after `build:frontend` ended. The candidate
+    figures do not exist, since no candidate set was taken.
+  - The cost of Phases 1 to 5, cold: from the pre-Phase-1 reference
+    (median 510.8 s) to the baseline, `wall-clock: 510.8 s → 480.2 s,
+    -30.5 s (×0.940), beyond noise`, so no slowdown; the reference's
+    run 2 was cut short by an unrelated test failure, and the IDE's CPU
+    fell by 98 s between the records.
+- [x] If the gate failed, the implementer has stopped and reported back
 - [ ] The watcher checks on both platforms and the README check are
       recorded in the work item, and so are the concurrency checks if
       the gate passed
+  - The concurrency checks do not apply, since the gate failed.
 
 ---
 
@@ -1581,3 +1607,28 @@ append-only; a changed decision is a new entry that supersedes the old.
   `vite build` run by hand still writes straight into `dist/`.
 - **Enforced at**: `tasks/build.py` — `f"npm --prefix {FRONTEND} run build -- --outDir {swap}"`
 - **Pinned by**: `tests/unit/tasks/test_build.py::TestFrontendBuild::test_vite_builds_into_the_swap_directory`
+
+### D18: Keep the stub's `wait_for` on `build:frontend`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - drop it, the candidate Phase 6 measures
+  - take the candidate cold and warm sets before deciding, as the
+    gate's full procedure would
+- **Why**: in every baseline run the stub, once the `wait_for` released
+  it, still waited 30 to 59 s (warm) or 35 to 46 s (cold) for one of
+  mise's eight job slots, and the stub-gated tasks waited 11 s or more
+  for a slot after the stub had finished. On a warm frontend-change
+  run, where Rust is fresh and the wait would bite if it ever did, they
+  were done 115 to 225 s before the run ended on `test:unit:cli` and
+  `test:unit:frontend`, so the drop could move the wall clock only by
+  noise, far short of a candidate median below the baseline's fastest
+  226.9 s. The user had decided in advance to stop the gate there.
+  Timing cannot rule out that a stub eligible at once would reorder
+  mise's queue, but what it unblocks is off the critical path.
+- **Cost**: inside one run, the stub-gated compiles stay ordered after
+  the Vite build, so a future task graph in which they reach the
+  critical path would pay for it until this is measured again.
+- **Enforced at**: `mise.toml` — `[tasks."build:frontend:stub"]`
+- **Pinned by**: `tests/unit/tasks/test_mise.py::test_a_task_sharing_files_with_build_frontend_waits_for_it`

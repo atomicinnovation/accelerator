@@ -15,7 +15,7 @@ blocked_by: ["work-item:PP-959"]
 relates_to: ["work-item:PP-958", "work-item:PP-960", "work-item:PP-962"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "frontend", "reliability"]
-last_updated: "2026-12-14T17:24:09+00:00"
+last_updated: "2026-12-15T10:44:52+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -41,7 +41,9 @@ If they do, that gives back the wait inside a run. Either way the swap
 protects readers outside the run, such as rust-analyzer's `build.rs`
 assert or a second `mise run`, which no task ordering can reach. In exchange, frontend builds are no
 longer supported on filesystems that cannot swap atomically (see
-Assumptions).
+Assumptions). Measured, the wait never held the compiles back: mise's
+job queue started them well after the Vite build had finished, so the
+`wait_for` stays (see Verification Results).
 
 ## Context
 
@@ -119,6 +121,9 @@ date is not a run. A whole invocation of mise is a `mise run`.
    are faster without it. If either is not, the `wait_for` stays, the
    measurements are recorded under Verification Results, and the
    implementer stops and reports back rather than landing the drop.
+   Outcome: not landed. The baseline measurements showed the
+   `wait_for` never held the stub back, so the gate was stopped early
+   and the `wait_for` stays (see Verification Results).
    Tasks that read the real output keep depending on `build:frontend`
    directly. `types:frontend:check` keeps its own `wait_for` on
    `build:frontend`, because `npm run build` also runs `tsc -b`, and two
@@ -427,11 +432,67 @@ filesystem, outcome.
 
 - Real-Vite watcher, macOS: not yet run.
 - Real-Vite watcher, Linux: not yet run.
-- Full-run measurement and the `wait_for` decision, macOS: not yet run.
-- Concurrency under `mise run`, macOS: not yet run (only if the
-  measurement passes).
-- Concurrency under `mise run`, Linux: not yet run (only if the
-  measurement passes).
+- Full-run measurement and the `wait_for` decision, macOS: 2026-12-15,
+  `engywook` (Mac16,5, macOS 26.3, APFS), host settings `devtools`,
+  mise jobs 8, on AC power. Each session ran under `caffeinate -dimsu`,
+  and only after the one-minute load had fallen below the 16 cores and
+  no build process from another workspace was running; both checks were
+  repeated every 10 s during the session. Outcome: **the gate failed,
+  stopped early by the user's prior decision, and the `wait_for`
+  stays.** Requirement 3's drop did not land.
+  - Cold baseline, on the tree Phases 1 to 5 left (`9ef62df3`):
+    `build_2026-12-15T093201Z_engywook_cold_devtools`. Wall clock
+    480.2, 499.3 and 469.2 s, median 480.2 s; no task failed; idle load
+    30.8%; syspolicyd, the IDE and fsnotifier all measured.
+  - Warm baseline, three bare `mise run`s, each after touching
+    `src/main.tsx`, after one priming run (259.2 s): 262.1 s (load
+    14.73 before), 226.9 s (12.73) and 313.4 s (15.28), each exiting 0.
+    Median 262.1 s, fastest 226.9 s. No run printed a waiting line or
+    failed on the `dist/index.html` assert or "File should be
+    readable". The spread is the `test:unit:cli` nextest phase, 188 to
+    227 s.
+  - The `wait_for` never held the stub back. Warm: `build:frontend`
+    ran from about 1 s to 8.2–8.7 s, and the stub started 30 to 59 s
+    after it ended, with all eight job slots busy. The stub-gated tasks,
+    whose other dependencies were done by 15 s, started 11 to 33 s
+    after the stub finished and were done by 88 to 111 s, while each
+    run ended at 227 to 313 s on `test:unit:cli` and then
+    `test:unit:frontend`. Cold: the stub started 35 to 46 s after
+    `build:frontend` ended, and the stub-gated tasks started at 168 to
+    348 s, long after the stub, and ended before the run's last tasks.
+    Without the `wait_for` the stub would become eligible at once
+    rather than at about 8.5 s, and mise could then order its queue
+    differently; timing cannot rule that reshuffle out, but the tasks
+    it unblocks are off the critical path, so the wall clock could move
+    only by noise. The warm gate needed a candidate median below
+    226.9 s.
+  - The candidate sets were not taken: the user had decided in advance
+    to stop the gate if the warm baseline showed the wait never binds.
+  - Cost of the exchange, the locks and the stub change, cold: the
+    reference was re-measured at the commit before the change
+    (`d846a05e9741`), because the latest earlier cold record
+    (`build_2026-12-10T173440Z_engywook_cold_devtools`) has one run and
+    predates build-input changes. Reference
+    `build_2026-12-15T090042Z_engywook_cold_devtools`: 524.0, 485.9 and
+    510.8 s, median 510.8 s, idle load 38.2%. `measure:compare-builds`
+    from it to the cold baseline says `conditions match` and
+    `wall-clock: 510.8 s → 480.2 s, -30.5 s (×0.940), beyond noise`: no
+    slowdown. Two caveats: the reference's run 2 failed one unrelated
+    test and nextest cancelled the rest of `test:unit:cli`, which
+    shortened that run; and the IDE's CPU fell from 550.4 s to 452.2 s
+    between the records.
+  - Discarded: a first reference attempt on 2026-12-14, taken while the
+    host slept on battery and another workspace was building; and a
+    first warm baseline whose run 3 failed on the binary race below.
+  - Two flaky failures, both older than this item, were seen:
+    `design-adapters::spawn_properties::the_child_s_streams_are_redirected_to_the_bootstrap_log`
+    panicking on `out-marker`, and `test:integration:research` finding
+    `cli/target/debug/accelerator-research` missing while another cargo
+    invocation in the same run replaced it.
+- Concurrency under `mise run`, macOS: not applicable, since the
+  `wait_for` stays.
+- Concurrency under `mise run`, Linux: not applicable, since the
+  `wait_for` stays.
 - `tasks/README.md` prerequisite: not yet checked.
 
 ## Open Questions
@@ -482,7 +543,9 @@ filesystem, outcome.
   exchange's wait for stub-gated tasks can also delay the tasks that
   depend on `build:frontend`. Requirement 3 therefore drops the
   `wait_for` only on a measured gain. Without one, the item still
-  protects readers outside the run, but saves no wall-clock time.
+  protects readers outside the run, but saves no wall-clock time. The
+  measurement under Verification Results bore this out, so the
+  `wait_for` stays.
 - The environments the project supports for frontend builds all support
   the exchange: the CI runners named in Dependencies and developers'
   macOS (APFS) and Linux (kernel 3.15+; ext4, btrfs, xfs or tmpfs; glibc
@@ -520,8 +583,8 @@ filesystem, outcome.
 - `build:frontend:stub`: `mise.toml:715` (its `wait_for` at `:718`) and
   `tasks/build.py:285`. It treats a zero-byte `index.html` as absent.
 - `tests/unit/tasks/test_mise.py:425` pins the `wait_for` on the stub and
-  on `types:frontend:check`. Only the stub's `wait_for` changes;
-  `types:frontend:check` keeps its own.
+  on `types:frontend:check`. Only the stub's `wait_for` could change,
+  and measurement kept it; `types:frontend:check` keeps its own.
 - Stub-gated compiles: `test:integration:pup` (`mise.toml:495`),
   `test:integration:tracker-contract` (`:503`), `lint:server:check`
   (`:722`), `lint:server:fix` (`:727`), `lint:cli:check` (`:736`),
