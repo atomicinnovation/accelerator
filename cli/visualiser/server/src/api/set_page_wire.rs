@@ -1,6 +1,8 @@
 //! A set page document as the API serves it: every key present, an absent
 //! value `null`, and each enumerated value written by its corpus name.
 
+use std::collections::HashMap;
+
 use corpus::set::page;
 use serde::Serialize;
 
@@ -85,6 +87,7 @@ struct MemberPresentation {
 struct MemberBody {
     replacements: Vec<Replacement>,
     unreadable: Option<Notice>,
+    etag: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -160,14 +163,27 @@ fn all<T, U: From<T>>(items: Vec<T>) -> Vec<U> {
     items.into_iter().map(U::from).collect()
 }
 
-impl From<page::SetPageDocument> for SetPageDocumentResponse {
-    fn from(document: page::SetPageDocument) -> Self {
+impl SetPageDocumentResponse {
+    /// `body_etags` holds, by member path, the etag of each body the view
+    /// read, so a renderer can tell whether its replacements' line numbers
+    /// still count lines in the body `/api/docs` serves.
+    pub(crate) fn of(
+        document: page::SetPageDocument,
+        body_etags: &HashMap<String, String>,
+    ) -> Self {
         Self {
             header: document.header.into(),
             banner: document.banner.map(Notice::from),
             default_member: document.default_member,
             sections: all(document.sections),
-            members: all(document.members),
+            members: document
+                .members
+                .into_iter()
+                .map(|member| {
+                    let etag = body_etags.get(&member.path).cloned();
+                    MemberPresentation::of(member, etag)
+                })
+                .collect(),
         }
     }
 }
@@ -257,23 +273,18 @@ impl From<page::Details> for Details {
     }
 }
 
-impl From<page::MemberPresentation> for MemberPresentation {
-    fn from(member: page::MemberPresentation) -> Self {
+impl MemberPresentation {
+    fn of(member: page::MemberPresentation, etag: Option<String>) -> Self {
         Self {
             path: member.path,
             title: member.title,
             marks: all(member.marks),
             notes: all(member.notes),
-            body: member.body.into(),
-        }
-    }
-}
-
-impl From<page::MemberBody> for MemberBody {
-    fn from(body: page::MemberBody) -> Self {
-        Self {
-            replacements: all(body.replacements),
-            unreadable: body.unreadable.map(Notice::from),
+            body: MemberBody {
+                replacements: all(member.body.replacements),
+                unreadable: member.body.unreadable.map(Notice::from),
+                etag,
+            },
         }
     }
 }
@@ -387,10 +398,16 @@ mod tests {
     };
     use serde_json::{json, Value};
 
+    use std::collections::HashMap;
+
     use super::SetPageDocumentResponse;
 
     fn served(document: SetPageDocument) -> Value {
-        serde_json::to_value(SetPageDocumentResponse::from(document)).unwrap()
+        serde_json::to_value(SetPageDocumentResponse::of(
+            document,
+            &HashMap::new(),
+        ))
+        .unwrap()
     }
 
     fn document(sections: Vec<Section>) -> SetPageDocument {
@@ -466,7 +483,8 @@ mod tests {
       "marks": [
         { "tone": "amber", "pip": null, "text": "stale",
           "detail": "covers 1 of 2 rounds", "href": null } ],
-      "notes": [], "body": { "replacements": [], "unreadable": null } }
+      "notes": [],
+      "body": { "replacements": [], "unreadable": null, "etag": null } }
   ]
 }"#;
 
@@ -754,6 +772,7 @@ mod tests {
                         },
                     }],
                     "unreadable": null,
+                    "etag": null,
                 },
             }])
         );
@@ -821,6 +840,7 @@ mod tests {
                     "body": [{ "kind": "plain", "text": "could not be read" }],
                     "link": null,
                 },
+                "etag": null,
             })
         );
         assert_eq!(

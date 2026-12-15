@@ -215,7 +215,8 @@ topic reading itself is never served.
       "marks": [
         { "tone": "amber", "pip": null, "text": "stale",
           "detail": "covers 1 of 2 rounds", "href": null } ],
-      "notes": [], "body": { "replacements": [], "unreadable": null } }
+      "notes": [],
+      "body": { "replacements": [], "unreadable": null, "etag": null } }
   ]
 }
 ```
@@ -262,6 +263,10 @@ topic reading itself is never served.
     as in the plain member view.
     `unreadable`, when not `null`, is a notice shown in place of the whole
     body. Replacements never overlap, and are ordered by `firstLine`.
+    `etag` is the etag of the body the replacements count lines in, as
+    `/api/docs` sends it in its `ETag` header without the quotes, or `null`
+    when the view read no body for the member. A renderer whose fetched
+    body has another etag shows that body without the replacements.
 - **A block** is `{ "kind": "checklist", summary, groups }`. `summary` is text
   or `null`. Each group has a `heading` (or `null`) and `items`. An item
   has `checked`, `tag` (or `null`), `text` (text), `meta` (a list of
