@@ -15,7 +15,6 @@ use crate::topic::focus_area::FocusAreas;
 use crate::topic::layout::entry::LevelNoteEntry;
 use crate::topic::layout::kind::TopicMemberKind;
 use crate::topic::layout::lineage::Lineage;
-use crate::topic::layout::FINDINGS;
 use crate::topic::level::Level;
 use crate::topic::lifecycle::Manifest;
 use crate::topic::lifecycle::ManifestStanding;
@@ -386,8 +385,7 @@ fn finding_reading(
 }
 
 fn level_note_reading(note: &Member) -> Option<LevelNoteReading> {
-    let below_findings = note.path.strip_prefix(FINDINGS)?.strip_prefix('/')?;
-    let lineage = LevelNoteEntry::parse(below_findings)?.lineage;
+    let lineage = LevelNoteEntry::at(&note.path)?.lineage;
     let fields = note.fields();
     Some(LevelNoteReading {
         path: note.path.clone(),
