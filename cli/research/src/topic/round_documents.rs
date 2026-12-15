@@ -2,6 +2,7 @@
 //! recognised, and the fix for either when it is present but unread.
 
 use crate::topic::brief::BriefProfiles;
+use crate::topic::layout::entry::NameRemedy;
 use crate::topic::layout::kind::RoundDocument;
 use crate::topic::layout::kind::TopicMemberKind;
 use crate::topic::outline::Outline;
@@ -13,8 +14,7 @@ pub enum DocumentRemedy {
     FixFrontmatter,
     AddKind,
     SetKind,
-    RenameTo(String),
-    RemoveOrMergeInto(String),
+    Name(NameRemedy),
 }
 
 impl DocumentRemedy {
@@ -31,11 +31,7 @@ impl DocumentRemedy {
             UnrecognisedReason::Misnamed { kind }
                 if *kind == document.kind() =>
             {
-                if exact_name_taken {
-                    Self::RemoveOrMergeInto(exact_name())
-                } else {
-                    Self::RenameTo(exact_name())
-                }
+                Self::Name(NameRemedy::of(exact_name(), exact_name_taken))
             }
             UnrecognisedReason::NotAMemberKind { .. }
             | UnrecognisedReason::Misplaced { .. }
@@ -50,8 +46,7 @@ impl DocumentRemedy {
             Self::FixFrontmatter => "fix-frontmatter",
             Self::AddKind => "add-kind",
             Self::SetKind => "set-kind",
-            Self::RenameTo(_) => "rename-to",
-            Self::RemoveOrMergeInto(_) => "remove-or-merge-into",
+            Self::Name(remedy) => remedy.name(),
         }
     }
 }
@@ -96,10 +91,7 @@ impl UnreadDocument {
                 format!("add 'kind: {document}' to its frontmatter")
             }
             DocumentRemedy::SetKind => format!("set 'kind' to '{document}'"),
-            DocumentRemedy::RenameTo(name) => format!("rename it to {name}"),
-            DocumentRemedy::RemoveOrMergeInto(name) => {
-                format!("remove it or merge it into {name}")
-            }
+            DocumentRemedy::Name(remedy) => remedy.fix(),
         }
     }
 }
@@ -273,6 +265,7 @@ mod tests {
     use super::OutlineText;
     use super::RoundDocuments;
     use super::UnreadDocument;
+    use crate::topic::layout::entry::NameRemedy;
     use crate::topic::layout::kind::RoundDocument;
     use crate::topic::layout::kind::TopicMemberKind;
     use crate::topic::member::Fields;
@@ -311,12 +304,16 @@ mod tests {
                 (
                     misnamed(document.kind()),
                     false,
-                    DocumentRemedy::RenameTo(exact_name.clone()),
+                    DocumentRemedy::Name(NameRemedy::RenameTo(
+                        exact_name.clone(),
+                    )),
                 ),
                 (
                     misnamed(document.kind()),
                     true,
-                    DocumentRemedy::RemoveOrMergeInto(exact_name.clone()),
+                    DocumentRemedy::Name(NameRemedy::RemoveOrMergeInto(
+                        exact_name.clone(),
+                    )),
                 ),
                 (
                     misnamed(TopicMemberKind::Synthesis),
@@ -364,8 +361,10 @@ mod tests {
             DocumentRemedy::FixFrontmatter,
             DocumentRemedy::AddKind,
             DocumentRemedy::SetKind,
-            DocumentRemedy::RenameTo("outline.md".to_owned()),
-            DocumentRemedy::RemoveOrMergeInto("outline.md".to_owned()),
+            DocumentRemedy::Name(NameRemedy::RenameTo("outline.md".to_owned())),
+            DocumentRemedy::Name(NameRemedy::RemoveOrMergeInto(
+                "outline.md".to_owned(),
+            )),
         ]
         .map(|remedy| remedy.name());
 
@@ -485,7 +484,8 @@ mod tests {
         let misnamed = UnrecognisedReason::Misnamed {
             kind: TopicMemberKind::Brief,
         };
-        let remedy = DocumentRemedy::RenameTo("brief.md".to_owned());
+        let remedy =
+            DocumentRemedy::Name(NameRemedy::RenameTo("brief.md".to_owned()));
         assert_eq!(documents.brief_profiles().profiles(), ["web"]);
         assert_eq!(
             documents.brief_standing(),
@@ -597,7 +597,9 @@ mod tests {
                 ]),
                 [(
                     variant.clone(),
-                    DocumentRemedy::RemoveOrMergeInto(exact_name.clone())
+                    DocumentRemedy::Name(NameRemedy::RemoveOrMergeInto(
+                        exact_name.clone()
+                    ))
                 )],
                 "{document}"
             );
@@ -605,7 +607,9 @@ mod tests {
                 unread_of(&[member(&variant, document)]),
                 [(
                     variant.clone(),
-                    DocumentRemedy::RenameTo(exact_name.clone())
+                    DocumentRemedy::Name(NameRemedy::RenameTo(
+                        exact_name.clone()
+                    ))
                 )],
                 "{document}"
             );

@@ -6,7 +6,6 @@ use std::path::Path;
 use config::TemplateFallback;
 use research::conduct::template::ConductTemplate;
 use research::topic::evidence::NoteRejection;
-use research::topic::layout::entry::ExtensionRemedy;
 use research::topic::layout::entry::MisnamedExtension;
 use research::topic::outline::DEFAULT_PROFILE;
 use research::topic::plan::ConductStop;
@@ -192,14 +191,12 @@ pub fn misnamed_extensions(
             "E_TOPIC_RESEARCH_MISNAMED_EXTENSION: {} has an extension that is \
              {NOT_LOWER_CASE_MD} and was not read; {}, {re_run}",
             absolute(entry),
-            extension_fix(entry.remedy())
+            entry.remedy().fix()
         );
     }
     let entries: Vec<String> = misnamed
         .iter()
-        .map(|entry| {
-            format!("{}, {}", absolute(entry), extension_fix(entry.remedy()))
-        })
+        .map(|entry| format!("{}, {}", absolute(entry), entry.remedy().fix()))
         .collect();
     format!(
         "E_TOPIC_RESEARCH_MISNAMED_EXTENSION: entries whose extension is \
@@ -217,23 +214,6 @@ pub fn conduct_stop(stop: &ConductStop, set_root: &Path) -> String {
             misnamed_extensions(misnamed, set_root, RE_RUN_CONDUCT)
         }
     }
-}
-
-fn extension_fix(remedy: &ExtensionRemedy) -> String {
-    match remedy {
-        ExtensionRemedy::RenameTo(name) => renamed_to(name),
-        ExtensionRemedy::RemoveOrMergeInto(name) => {
-            removed_or_merged_into(name)
-        }
-    }
-}
-
-fn renamed_to(name: &str) -> String {
-    format!("rename it to {name}")
-}
-
-fn removed_or_merged_into(name: &str) -> String {
-    format!("remove it or merge it into {name}")
 }
 
 #[cfg(test)]
