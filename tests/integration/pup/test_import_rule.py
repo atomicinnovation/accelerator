@@ -1114,11 +1114,19 @@ _FILESYSTEM_VIOLATION = (
 )
 
 
-def test_unicode_text_rule_rejects_reading_the_filesystem(
-    tmp_path: Path,
+_ENVIRONMENT_VIOLATION = (
+    'use std::env;\n\npub fn make() -> bool {\n    env::var("X").is_ok()\n}\n'
+)
+
+
+@pytest.mark.parametrize(
+    "violation", [_FILESYSTEM_VIOLATION, _ENVIRONMENT_VIOLATION]
+)
+def test_unicode_text_rule_rejects_reading_the_world(
+    tmp_path: Path, violation: str
 ) -> None:
     _require_tools()
-    _write_shared_crate_probe(tmp_path, "unicode-text", _FILESYSTEM_VIOLATION)
+    _write_shared_crate_probe(tmp_path, "unicode-text", violation)
     result = _pup("--pup-config", str(CLI_PUP_RON), cwd=tmp_path)
     output = _ANSI.sub("", result.stdout + result.stderr)
     assert result.returncode != 0, output

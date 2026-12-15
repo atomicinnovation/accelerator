@@ -386,6 +386,7 @@
                         "^std::process(::|$)",
                         "^std::fs(::|$)",
                         "^std::net(::|$)",
+                        "^std::env(::|$)",
                         "^reqwest(::|$)",
                         "^hyper(::|$)",
                         "^tokio(::|$)",
