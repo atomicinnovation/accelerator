@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1001", "work-item:PP-1000", "work-item:PP-994", "work
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/296"
 pr_number: 296
 tags: ["research", "visualiser", "research-crate", "topic-research", "corpus", "set-model"]
-revision: "b3b91e07dff33bd984a4373cd31ebe97899516f7"
+revision: "83d8edfa554cf5a7ab3b0e3c89c4b25a53c33cde"
 repository: "accelerator"
-last_updated: "2026-12-15T00:50:05+00:00"
+last_updated: "2026-12-15T08:40:28+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -151,6 +151,8 @@ document's name the same way: only at its exact name, with a lower-case
 ## Context
 
 - Work item: `meta/work/PP-1002-derived-set-response-for-topic-research.md`
+  (status `done`; all 23 acceptance criteria ticked, each matched to the
+  test that pins it)
 - Research:
   `meta/research/codebase/2026-12-12-PP-1002-derived-set-response-for-topic-research.md`
 - Plan: `meta/plans/2026-12-12-PP-1002-topic-view-for-topic-research-sets.md`
@@ -194,7 +196,9 @@ document's name the same way: only at its exact name, with a lower-case
       served documents, and a test compares it whole.
 - [x] Before each Phase 5–10 commit landed, the public-API snapshot diff
       was read; every change was additions only.
-- [ ] CI was still running when this description was written.
+- [ ] CI: on `884bc866` every check passed except `Run unit tests
+      (macos-latest)`, which GitHub cancelled after 15 minutes before its
+      runner started a single step. The run on the new head re-runs it.
 - [ ] Browser rendering of the page waits for PP-1001's renderer.
 
 ## Notes for Reviewers
@@ -229,6 +233,3 @@ document's name the same way: only at its exact name, with a lower-case
     comments.
   - Some pup "reads no world" rules still allow `std::io` or `std::env`.
   - A few comments restate their code.
-- **Work item status.** PP-1002's acceptance criteria are not yet ticked
-  and its status is still `ready`. The plan's success criteria and the
-  validation cover the same ground.
