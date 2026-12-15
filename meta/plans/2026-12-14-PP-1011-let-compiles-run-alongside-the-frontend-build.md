@@ -5,7 +5,7 @@ title: "Let compiles run alongside the frontend build Implementation Plan"
 date: "2026-12-14T16:18:23+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1011"
 parent: "work-item:PP-1011"
 derived_from: ["codebase-research:2026-12-14-PP-1011-let-compiles-run-alongside-the-frontend-build"]
