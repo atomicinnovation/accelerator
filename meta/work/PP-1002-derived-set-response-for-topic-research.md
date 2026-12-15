@@ -7,7 +7,7 @@ title: "Derived Set Response for Topic Research"
 date: "2026-11-23T23:08:45+00:00"
 author: "Toby Clemson"
 producer: "refine-work-item"
-status: "ready"
+status: "done"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-868"
@@ -15,14 +15,14 @@ blocks: ["work-item:PP-1001", "work-item:PP-1000"]
 blocked_by: ["work-item:PP-994"]
 relates_to: ["work-item:PP-995", "work-item:PP-997", "work-item:PP-923"]
 tags: ["research", "visualiser"]
-last_updated: "2026-12-14T17:55:00+00:00"
+last_updated: "2026-12-15T08:38:47+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1002: Derived Set Response for Topic Research
 
 **Kind**: Story
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -317,7 +317,7 @@ The visualiser serves the document without knowing whose it is.
 Criteria 1–12 are verified on `TopicReading::of`, and through
 `topic_page` on what the topic page shows.
 
-- [ ] Given a `researching` set with `primary: synthesis.md`,
+- [x] Given a `researching` set with `primary: synthesis.md`,
       `round_count: 2`, one round of two outline items each assigning `web`
       and `openalex`, a `web` and an `openalex` finding for the first
       item's question, one finding whose question no item asks, a synthesis
@@ -327,36 +327,36 @@ Criteria 1–12 are verified on `TopicReading::of`, and through
       second; the two findings under the first item's focus area; the third
       finding as unmatched; the set's status; the set as reopened; and the
       synthesis and the report each as stale.
-- [ ] Given that set with `status: synthesised` and every `rounds_covered`
+- [x] Given that set with `status: synthesised` and every `rounds_covered`
       equal to `round_count`, then the topic reading marks nothing stale and
       does not mark the set reopened.
-- [ ] Given a reopened set whose synthesis and report each have
+- [x] Given a reopened set whose synthesis and report each have
       `rounds_covered` equal to `round_count`, then the synthesis is stale,
       the report is not, and the set is reopened; given a `synthesised` set
       with `round_count: 3` whose synthesis and report each have
       `rounds_covered: 2`, then both are stale and the set is not reopened.
-- [ ] Given an `openalex` finding whose question matches an outline item
+- [x] Given an `openalex` finding whose question matches an outline item
       assigning only `web`, then the topic reading holds it under that focus
       area, not as unmatched, and `web` is outstanding; given two `web`
       findings for one question, then both are held under the focus area.
-- [ ] Given a finding with an extra field `state: superseded`, then it is
+- [x] Given a finding with an extra field `state: superseded`, then it is
       placed under its focus area as any other finding.
-- [ ] Given outline items suffixed `— profiles: web, arxiv`,
+- [x] Given outline items suffixed `— profiles: web, arxiv`,
       `– profiles: web, arxiv`, and `-- profiles: web, arxiv`, then each is
       returned assigning `web` and `arxiv`; given an item with no suffix,
       then it is returned assigning `web`.
-- [ ] Given an outline item assigning `web`, `openalex`, and `arxiv`, with
+- [x] Given an outline item assigning `web`, `openalex`, and `arxiv`, with
       `web` and `openalex` findings, in a set whose brief's
       `source_profiles` omits `arxiv`, then `arxiv` is returned skipped;
       given that set also holds an `arxiv` finding for the question, then
       researched; given a brief with no `source_profiles`, then only `web`
       is in the brief.
-- [ ] Given the same question asked in rounds 1 and 3, then the topic reading
+- [x] Given the same question asked in rounds 1 and 3, then the topic reading
       holds one focus area naming both outline items, and a round-1 `web`
       finding makes `web` researched on both.
-- [ ] Given a set with findings and no `outline.md`, then every finding is
+- [x] Given a set with findings and no `outline.md`, then every finding is
       returned unmatched.
-- [ ] Given a set holding one well-placed member of each of the six kinds,
+- [x] Given a set holding one well-placed member of each of the six kinds,
       and also a member with unparseable frontmatter, one with
       `kind: manifest` at `findings/m.md`, one with `kind: bogus`, one with
       frontmatter and no `kind`, one with no frontmatter, a `kind: finding`
@@ -367,11 +367,11 @@ Criteria 1–12 are verified on `TopicReading::of`, and through
       `not-member-kind`, `no-kind`, `no-kind`, `misplaced`, `misnamed`,
       `misnamed` and `orphaned` — and none of the six well-placed members
       is.
-- [ ] Given a finding with level notes `1`, `2-1`, `2-2`, `3-1-1`, and
+- [x] Given a finding with level notes `1`, `2-1`, `2-2`, `3-1-1`, and
       `3-2-1`, then the topic reading lists them in that order, every level-2
       note before any level-3 note; given a finding with no
       `<name>.levels/` directory, then it lists none.
-- [ ] Given a set whose `manifest.md` has unclosed frontmatter, or a
+- [x] Given a set whose `manifest.md` has unclosed frontmatter, or a
       `status: bogus` beside `round_count: 3` and a synthesis with
       `rounds_covered: 2`, then in each case the topic reading's manifest is
       untrusted, naming its fault and the status it recorded, with no
@@ -380,9 +380,9 @@ Criteria 1–12 are verified on `TopicReading::of`, and through
       reopened mark; and both still hold the outline's rounds, the focus
       areas, the pair states, the unmatched findings, the unrecognised
       members, and the level notes.
-- [ ] Given members whose bodies each hold a marker string unique to that
+- [x] Given members whose bodies each hold a marker string unique to that
       member, then no marker appears in the topic page.
-- [ ] This story adds a table of question comparisons beside the planner's
+- [x] This story adds a table of question comparisons beside the planner's
       tests. Each row holds two questions and whether they compare equal:
       a whitespace-only difference and a compatibility-form difference,
       equal; a case difference and a punctuation difference, not equal; and
@@ -391,22 +391,22 @@ Criteria 1–12 are verified on `TopicReading::of`, and through
       both read that one file and assert its stated values, and the topic
       page places a finding under a focus area exactly when the row says
       its question and the focus area's compare equal.
-- [ ] `research-views` calls `TopicReading::of`; each rule it composes is
+- [x] `research-views` calls `TopicReading::of`; each rule it composes is
       public in `research` and tested there, and that crate's public-API
       snapshot diff holds additions only. The dependency lint passes with
       the `views` assembly between the visualiser server and
       `research-views`.
-- [ ] Given each path kind `research::topic::layout` can produce —
+- [x] Given each path kind `research::topic::layout` can produce —
       `brief.md`, `outline.md`, `synthesis.md`, `findings/<name>.md`,
       `findings/<name>.levels/<lineage>.md`, and `reports/<name>.md` — then
       each fits a document slot in `research_declarations::topic::SET` and
       is recognised as its kind, and the contract test
       `cli/research/tests/topic_set_shape.rs` fails when either the layout
       or the shape drops one.
-- [ ] The visualiser server's source names no research crate, and
+- [x] The visualiser server's source names no research crate, and
       `research-views` holds no parser for `## Round` headings or
       `profiles:` suffixes and no table of kinds and directories.
-- [ ] Given a brief without `kind`, then `conduct` warns and researches
+- [x] Given a brief without `kind`, then `conduct` warns and researches
       only `web`. Given an outline without `kind`, then `conduct` exits
       with `E_TOPIC_RESEARCH_OUTLINE_NOT_READ` before any spawn or
       manifest edit. Given either, then `ask` and `report` are refused at
@@ -414,25 +414,25 @@ Criteria 1–12 are verified on `TopicReading::of`, and through
       `Outline.md` with `kind: outline` and no `outline.md`, then `conduct`
       exits with `E_TOPIC_RESEARCH_OUTLINE_NOT_READ`, naming the rename to
       `outline.md`.
-- [ ] Given a finding, level note or report whose extension is not
+- [x] Given a finding, level note or report whose extension is not
       lower-case `.md`, then `conduct` exits with
       `E_TOPIC_RESEARCH_MISNAMED_EXTENSION` before any spawn, naming the
       rename, and `research topic counts` does not count it.
-- [ ] Given `primary: synthesis.md`, then the topic page opens on the
+- [x] Given `primary: synthesis.md`, then the topic page opens on the
       synthesis; given `primary: brief.md`, on the brief; given a
       `primary` naming a missing file, or no `primary`, on the brief; given
       no usable `primary` and no `brief.md`, on the manifest; given an
       untrusted manifest with `primary: synthesis.md`, on the brief, and
       with no `brief.md`, on no member.
-- [ ] Given a finding with `depth: 3`, then the topic page shows depth 3;
+- [x] Given a finding with `depth: 3`, then the topic page shows depth 3;
       given a finding with no `depth`, then it shows depth 1.
-- [ ] Every mark, state and note on the topic page reads as the approved
+- [x] Every mark, state and note on the topic page reads as the approved
       export words it: the five statuses, stale and its causes, the
       reopened mark, researched, outstanding, skipped, unrecognised and its
       six reasons, unmatched, the set-level error, the unreadable outline,
       the unrecognised outline, the unrecognised brief, "No outline.md"
       beside findings, and "No brief.md".
-- [ ] Given the fixture sets of the export's views 7 and 9, then the topic
+- [x] Given the fixture sets of the export's views 7 and 9, then the topic
       page shows what those renderings show.
 
 ## Open Questions
