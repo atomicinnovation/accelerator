@@ -88,6 +88,21 @@ class TestAFailedExchange:
         assert errno.errorcode[code] in str(raised.value)
         assert raised.value.errno == code
 
+    def test_an_exdev_says_the_exchange_is_unsupported_across_mounts(
+        self, tmp_path: Path
+    ):
+        exchange = DirectoryExchange(
+            "renameat2", exchange_call_failing_with(errno.EXDEV)
+        )
+
+        with pytest.raises(UnsupportedDirectoryExchangeError) as raised:
+            exchange(tmp_path / "staged", tmp_path / "live")
+
+        assert UNSUPPORTED in str(raised.value)
+        assert "EXDEV" in str(raised.value)
+        assert "mount or overlayfs layer" in str(raised.value)
+        assert raised.value.errno == errno.EXDEV
+
     def test_any_other_errno_is_named_without_calling_it_unsupported(
         self, tmp_path: Path
     ):

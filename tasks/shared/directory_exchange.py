@@ -57,6 +57,13 @@ class DirectoryExchange:
             raise _unsupported(
                 f"{self.function_name} failed with {_described(code)}", code
             )
+        if code == errno.EXDEV:
+            raise _unsupported(
+                f"{self.function_name} failed with {_described(code)}: "
+                f"{first} and {second} lie on different sides of a mount "
+                f"or overlayfs layer",
+                code,
+            )
         raise DirectoryExchangeError(
             code,
             f"{self.function_name} could not exchange {first} and "
