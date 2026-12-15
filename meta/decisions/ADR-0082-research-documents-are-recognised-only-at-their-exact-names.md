@@ -9,7 +9,7 @@ status: "accepted"
 parent: "work-item:PP-1002"
 relates_to: ["adr:ADR-0077", "adr:ADR-0078", "adr:ADR-0081"]
 tags: ["research", "topic-research", "naming", "conduct"]
-last_updated: "2026-12-13T11:00:00+00:00"
+last_updated: "2026-12-15T21:04:05+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -127,10 +127,11 @@ crate that the topic reading, `conduct` and the consultation gate share.
     `outline.md`), now warns, stops or is refused, naming the rename.
 - The topic page cannot show a stem in another case. The set shape admits
   `outline.MD` but not `Outline.md`, so the visualiser never indexes an
-  `Outline.md`, and the topic page shows the outline as absent while
-  `conduct` names it.
-- `research topic counts` no longer counts a `.MD` finding, so a manifest
-  count that included it reads as stale.
+  `Outline.md`. The topic page shows the outline as absent, saying that
+  one named in another case cannot be shown, while `conduct` names it.
+- `research topic counts` refuses a set holding a `.MD` finding, level
+  note or report, with `E_TOPIC_RESEARCH_MISNAMED_EXTENSION`, so
+  `synthesise`, `finalise` and `report` stop until it is renamed.
 
 ### Neutral
 
@@ -138,13 +139,11 @@ crate that the topic reading, `conduct` and the consultation gate share.
   by path, whatever their `kind`. This is a known divergence, left for a
   follow-up.
 - The gate reads around a finding, level note or report whose extension
-  is the wrong case. Only a `.MD` finding counted under the old rule
-  surfaces there, as a stale count. `conduct` is the one place such an
-  entry stops the workflow.
-- The skill's `conduct` precondition still names `outline.md`, which
-  macOS resolves for an `Outline.md`. The CLI then stops `conduct`, naming
-  the rename. On a case-sensitive filesystem the precondition finds no
-  outline, and the skill refuses `conduct` itself.
+  is the wrong case. `conduct` and `counts` stop on such an entry, so
+  only `ask`, which runs neither, reaches the set without being told.
+- The skill's `conduct` precondition accepts an `outline.md` in any
+  letter case, so on every filesystem the CLI judges an `Outline.md` and
+  stops `conduct`, naming the rename.
 - A synthesis in another letter case is outside this rule. Neither
   `conduct` nor the gate recognises the synthesis, and the visualiser
   cannot see a stem in another case.
