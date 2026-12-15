@@ -72,8 +72,8 @@ impl DocumentInSet {
         Some(Self {
             set_relative_path: entry.set_placement()?.set_relative_path.clone(),
             title: entry.title,
-            frontmatter: entry.frontmatter,
-            frontmatter_state: entry.frontmatter_state,
+            frontmatter: entry.frontmatter.json(),
+            frontmatter_state: entry.frontmatter.as_str().to_owned(),
             mtime_ms: entry.mtime_ms,
             etag: entry.etag,
         })

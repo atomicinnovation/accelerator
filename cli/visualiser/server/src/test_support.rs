@@ -1,10 +1,44 @@
 use crate::config::WorkItemConfig;
+use crate::frontmatter::{FrontmatterState, ParsedFrontmatter};
 use crate::indexer::{IndexEntry, SetContext, SetDocument};
 use corpus::cluster::ClusterKeyRule;
 use corpus::doc_type::{DocType, Facet, Listing};
+use corpus::value::{FrontmatterValue, Mapping, Scalar};
 use corpus::DocTypeKey;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+pub fn parsed_frontmatter(json: serde_json::Value) -> FrontmatterState {
+    let FrontmatterValue::Mapping(mapping) = frontmatter_value(json) else {
+        panic!("frontmatter is an object");
+    };
+    FrontmatterState::Parsed(ParsedFrontmatter::of(mapping))
+}
+
+fn frontmatter_value(json: serde_json::Value) -> FrontmatterValue {
+    use serde_json::Value as J;
+    match json {
+        J::Null => FrontmatterValue::Scalar(Scalar::Null),
+        J::Bool(flag) => FrontmatterValue::Scalar(Scalar::Bool(flag)),
+        J::Number(number) => {
+            FrontmatterValue::Scalar(number.as_i64().map_or_else(
+                || Scalar::Float(number.as_f64().unwrap_or_default()),
+                Scalar::Int,
+            ))
+        }
+        J::String(text) => FrontmatterValue::Scalar(Scalar::String(text)),
+        J::Array(items) => FrontmatterValue::Sequence(
+            items.into_iter().map(frontmatter_value).collect(),
+        ),
+        J::Object(fields) => {
+            let mut mapping = Mapping::new();
+            for (key, value) in fields {
+                mapping.push(key, frontmatter_value(value));
+            }
+            FrontmatterValue::Mapping(mapping)
+        }
+    }
+}
 
 /// Test-only `IndexEntry` factory. New required fields default here in
 /// one place; callers override only what they care about.
@@ -26,9 +60,7 @@ pub fn entry_for_test(
         identity_key: None,
         draft: false,
         title: title.to_string(),
-        frontmatter: serde_json::Value::Null,
-        frontmatter_state: "parsed".to_string(),
-        parsed_frontmatter: None,
+        frontmatter: parsed_frontmatter(serde_json::json!({})),
         work_item_refs: Vec::new(),
         mtime_ms,
         size: 0,
@@ -65,9 +97,7 @@ pub fn entry_for_test_with_filename(
         identity_key: None,
         draft: false,
         title,
-        frontmatter: serde_json::Value::Null,
-        frontmatter_state: "parsed".to_string(),
-        parsed_frontmatter: None,
+        frontmatter: parsed_frontmatter(serde_json::json!({})),
         work_item_refs: Vec::new(),
         mtime_ms: 0,
         size: 0,
@@ -102,7 +132,7 @@ pub fn set_root_for_test(
         rel_path: PathBuf::from(format!("{set_directory}/{root}")),
         id: Some(set_id.to_string()),
         frontmatter_id: Some(set_id.to_string()),
-        frontmatter: serde_json::json!({}),
+        frontmatter: parsed_frontmatter(serde_json::json!({})),
         set: Some(SetDocument::root(context, root.to_string())),
         ..entry_for_test(doc_type, set_directory, 0, set_directory)
     }

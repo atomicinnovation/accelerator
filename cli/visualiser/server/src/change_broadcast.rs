@@ -15,7 +15,7 @@ use crate::activity_feed::{
 use crate::clusters::{recompute_clusters, LifecycleCluster};
 use crate::indexer::{
     served_path, AssetRecord, Change, ChangeSink, IndexDiff, IndexEntry,
-    Indexer, SetDocumentRole, SetPlacement, FRONTMATTER_MALFORMED,
+    Indexer, SetDocumentRole, SetPlacement,
 };
 use crate::server::AppState;
 use crate::sse_hub::{ActionKind, SseHub, SsePayload};
@@ -215,7 +215,7 @@ fn payload_for_entry(
     pre: Option<&IndexEntry>,
     now: DateTime<Utc>,
 ) -> SsePayload {
-    if entry.frontmatter_state == FRONTMATTER_MALFORMED {
+    if entry.frontmatter.is_malformed() {
         SsePayload::DocInvalid {
             doc_type: entry.r#type,
             path: rel,

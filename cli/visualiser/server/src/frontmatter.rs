@@ -43,6 +43,63 @@ impl FrontmatterState {
             FrontmatterState::Malformed => "malformed",
         }
     }
+
+    pub fn is_parsed(&self) -> bool {
+        matches!(self, FrontmatterState::Parsed(_))
+    }
+
+    pub fn is_malformed(&self) -> bool {
+        matches!(self, FrontmatterState::Malformed)
+    }
+
+    pub fn mapping(&self) -> Option<&Arc<Mapping>> {
+        match self {
+            FrontmatterState::Parsed(parsed) => Some(parsed.mapping()),
+            FrontmatterState::Absent | FrontmatterState::Malformed => None,
+        }
+    }
+
+    pub fn field(&self, key: &str) -> Option<&serde_json::Value> {
+        match self {
+            FrontmatterState::Parsed(parsed) => parsed.json().get(key),
+            FrontmatterState::Absent | FrontmatterState::Malformed => None,
+        }
+    }
+
+    pub fn json(&self) -> serde_json::Value {
+        match self {
+            FrontmatterState::Parsed(parsed) => serde_json::Value::Object(
+                parsed
+                    .json()
+                    .iter()
+                    .map(|(key, value)| (key.clone(), value.clone()))
+                    .collect(),
+            ),
+            FrontmatterState::Absent | FrontmatterState::Malformed => {
+                serde_json::Value::Null
+            }
+        }
+    }
+}
+
+/// Serves the state as the API's two keys, `frontmatter` and
+/// `frontmatterState`, for a struct that flattens it.
+pub fn serve<S: serde::Serializer>(
+    state: &FrontmatterState,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::ser::SerializeMap;
+    let mut map = serializer.serialize_map(Some(2))?;
+    match state {
+        FrontmatterState::Parsed(parsed) => {
+            map.serialize_entry("frontmatter", parsed.json())?;
+        }
+        FrontmatterState::Absent | FrontmatterState::Malformed => {
+            map.serialize_entry("frontmatter", &serde_json::Value::Null)?;
+        }
+    }
+    map.serialize_entry("frontmatterState", state.as_str())?;
+    map.end()
 }
 
 #[derive(Debug, Clone)]

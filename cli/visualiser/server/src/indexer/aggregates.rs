@@ -60,12 +60,12 @@ pub fn extract_facet_value(
 ) -> Option<String> {
     match facet_id {
         "status" => {
-            if entry.frontmatter_state != "parsed" {
+            if !entry.frontmatter.is_parsed() {
                 return None;
             }
             entry
                 .frontmatter
-                .get("status")
+                .field("status")
                 .and_then(|v| v.as_str())
                 .map(std::string::ToString::to_string)
         }
