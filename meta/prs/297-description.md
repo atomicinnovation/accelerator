@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-953", "work-item:PP-959", "work-item:PP-958", "work-i
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/297"
 pr_number: 297
 tags: ["build-system", "frontend", "reliability", "locking"]
-revision: "d94ee3ee4f6c64bde9b514993bb11bc797a3a41a"
+revision: "40c275a4d325282a28c28b8b75fbc06f383fc1d2"
 repository: "accelerator"
-last_updated: "2026-12-15T11:21:46+00:00"
+last_updated: "2026-12-15T21:43:45+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -40,9 +40,6 @@ measurement gate was stopped early, as the user had decided in advance
 (see Notes for Reviewers). This PR therefore adds protection for
 readers of `dist/` and saves no wall-clock time.
 
-**Stacked on #295**, which tightens the PP-1011 work item. Review that
-first; this PR's diff is relative to its branch.
-
 ## Changes
 
 ### The atomic exchange (`tasks/shared/directory_exchange.py`)
@@ -51,28 +48,38 @@ first; this PR's diff is relative to its branch.
   `renameat2(AT_FDCWD, …, RENAME_EXCHANGE)` on Linux and
   `renamex_np(…, RENAME_SWAP)` on macOS through `ctypes`.
 - `EINVAL`, `ENOTSUP` and `ENOSYS` raise
-  `UnsupportedDirectoryExchangeError`, whose message contains
-  `atomic directory exchange is unsupported` and the errno name. The
-  same applies when the C library cannot be loaded or lacks the
-  function, which is reported when the exchange runs and names the
-  function. Any other errno raises a plain `DirectoryExchangeError`
-  naming it.
+  `UnsupportedDirectoryExchangeError`. So does `EXDEV`: `dist.swap/`
+  always sits beside `dist/`, so `EXDEV` can only mean they lie on
+  different sides of a mount or overlayfs layer, and the message says
+  so. The same error is raised when the C library cannot be loaded or
+  lacks the function; `Unavailable` is itself an exchange call that
+  raises it, so it is reported only when an exchange runs.
+- Every unsupported message reads `atomic directory exchange is
+  unsupported: cannot exchange <swap> and <dist>: <reason>` and ends by
+  pointing to "System prerequisites" in `tasks/README.md`. Any other
+  errno raises a plain `DirectoryExchangeError` naming it.
 
 ### The frontend dist model (`tasks/shared/frontend_dist.py`)
 
-- `FrontendDist` names `live` (`dist/`), the derived `swap`
-  (`dist.swap/`), and the two lock files under
-  `.accelerator/tmp/build/`.
+- `FrontendDist` names `live` (`dist/`), `swap` (`dist.swap/`, derived
+  from `live`, and the only place that naming rule lives), and the two
+  lock files under `.accelerator/tmp/build/`.
 - **`publish(build_into)`**:
   - takes the **publish lock** exclusively, discards `dist.swap/`, and
     runs the build into it with the stamp written there (so the live
     `dist/.build-complete` is untouched until the exchange);
+  - refuses, with `IncompleteStagedBuildError`, to publish a staged
+    tree with no non-empty `index.html`. Vite reaches `dist.swap/` only
+    because `--outDir` lands on the last command of the npm `build`
+    script, so a trailing step added there would otherwise publish a
+    fresh stamp over no build;
   - then takes the **exchange lock** exclusively, makes sure `dist/`
     exists (tolerating `EEXIST`), and exchanges;
-  - on any failure discards the staged output. After a failed exchange
-    it removes a `dist/` it created only if that `dist/` is still
-    empty, so a stub placeholder written meanwhile survives. A failure
-    never leaves a new stamp in `dist/`, so mise reruns the build.
+  - on any failure discards the staged output, and `publish` alone owns
+    that cleanup. After a failed exchange it removes a `dist/` it
+    created only if that `dist/` is still empty, so a stub placeholder
+    written meanwhile survives. A failure never leaves a new stamp in
+    `dist/`, so mise reruns the build.
   - The Vite build runs outside the exchange lock, so a compile waits at
     most for an exchange in progress, never for Vite.
 - **`ensure_placeholder()`** is the stub. It opens `dist/` once and
@@ -80,18 +87,23 @@ first; this PR's diff is relative to its branch.
   it all through that one handle (`atomic_write_at` in
   `tasks/shared/files.py`). A stub that checks before an exchange and
   writes after it therefore writes into the swapped-out tree, never
-  over the new build's `index.html`.
+  over the new build's `index.html`. Each write stages through its own
+  `<name>.<pid>.<uuid>.tmp`, created with `O_EXCL`, so two stubs racing
+  to write the placeholder never share a temp file.
 - **`held_for_compiling()`** holds the exchange lock shared for a
   compile. Where `flock` is unsupported it warns and compiles unlocked.
 
 ### Locks (`tasks/shared/locking.py`)
 
 - New `held_shared_flock` and `held_exclusive_flock` wait for the lock
-  and call `on_wait` once before blocking. That prints a line such as
-  `build:frontend: waiting for stub-gated tasks to release …`. They have
-  no `mkdir` fallback, since a `mkdir` lock cannot be shared. `ENOLCK`,
-  `ENOTSUP` and `EOPNOTSUPP` raise `UnsupportedFlockError` naming the
-  lock file.
+  and call `on_wait` once before blocking. They have no `mkdir`
+  fallback, since a `mkdir` lock cannot be shared. A Python without
+  `fcntl`, and `ENOLCK`, `ENOTSUP` and `EOPNOTSUPP`, raise
+  `UnsupportedFlockError` naming the lock file.
+- The exchange's waiting line reads `build:frontend: waiting for
+  stub-gated tasks to release …` and ends `the wait has no time limit,
+  so if it does not end, stop the other mise run in this checkout`.
+  The wait is deliberately unbounded (see Notes for Reviewers).
 
 ### Wiring
 
@@ -106,57 +118,92 @@ first; this PR's diff is relative to its branch.
   `test:integration:tracker-contract`.
 - `dist.swap/` is ignored everywhere `dist/` is: the frontend
   `.gitignore`, `biome.jsonc`, the sources walk's `_BUILD_OUTPUT`, and
-  `measure:build`'s cold-state deletions and help text.
+  `measure:build`'s cold-state deletions (which read
+  `FrontendDist.of_checkout().swap`) and help text.
 - `mise.toml` task descriptions now say the build swaps into `dist/`.
   No dependency or `wait_for` changed.
 
-### Documentation (`tasks/README.md`)
+### Documentation
 
-- New subsection "The frontend build's exchange": both locks, their
-  waiting lines, the trade-off, and the readers the lock cannot reach.
+- `tasks/README.md` gains the subsection "The frontend build's
+  exchange": both locks, their waiting lines, the trade-off, that the
+  wait has no upper bound and why, and what the locks do not reach,
+  including a direct `npm run build`.
 - "System prerequisites" names `renameat2`/`RENAME_EXCHANGE` (glibc
   2.28+ or musl 1.2.6+) and `renamex_np`/`RENAME_SWAP` (macOS 10.12+),
   the local filesystems needed, and what is ruled out: network mounts,
   Docker Desktop bind mounts, WSL2 `/mnt/<drive>`, eCryptfs, a `dist/`
-  from a lower overlayfs layer, and older C libraries.
+  from a lower overlayfs layer, and older C libraries. It records that
+  `build:frontend`, and so the bare `mise run`, cannot finish there, and
+  that there is no non-atomic fallback by design.
 - The freshness contract describes the stamp arriving with the
-  exchange, and the new real-mise freshness tests.
+  exchange, that a failed build is built again on the next run, and the
+  new real-mise freshness tests.
+- `cli/visualiser/frontend/README.md` now builds with
+  `mise run build:frontend` and says a plain `npm run build` bypasses
+  the exchange.
 
 ### Tests
 
 - Unit:
-  - `test_directory_exchange`, `test_frontend_dist` (shared model and
-    config pins), `test_locking`, `test_files` and `test_build`;
+  - `test_directory_exchange`, `shared/test_frontend_dist` (the model),
+    `test_locking`, `test_files` and `test_build`;
+  - `test_built_spa_stays_generated` (renamed from the older
+    `tests/unit/tasks/test_frontend_dist.py`, so two modules no longer
+    share a name), which now also pins that `dist.swap/` is ignored;
   - `test_stub_gated_tasks_hold_the_exchange_lock`, which derives the
-    stub-gated set from `mise.toml`'s `depends` and checks it equals the
-    tasks that hold the lock;
+    stub-gated set from `mise.toml`'s `depends`, checks it equals the
+    tasks that hold the lock, and checks that each task judging its
+    command still fails when the command fails;
   - pins in `test_mise`, `test_sources`, `test_task_freshness` and the
     cold-state tests.
 - The exchange tests run on both platforms with the real exchange call
   and no skip condition. One wraps the platform function and asserts a
   single call with the swap directory and `dist/`, which a two-rename
   swap would fail.
-- Shared doubles: `tests/support/c_library_doubles.py` and
-  `tests/support/fake_frontend_build.py`. The fake Vite build names
-  assets by a hash of their sources.
+- Shared test support: `c_library_doubles.py`, `fake_frontend_build.py`
+  (the fake Vite build names assets by a hash of their sources),
+  `flock_probes.py` (one non-blocking probe in place of three copies)
+  and `stub_gated_tasks.py` (one list in place of two).
 - Integration: `tests/integration/tasks/test_frontend_dist_freshness.py`
   runs real mise over the publish. It checks that an unchanged rerun is
   skipped, a source saved mid-build reruns the next one, and a change
   whose exchange or build failed is built again.
 
+### Since the first review
+
+The review (`meta/reviews/prs/297-review-1.md`, verdict COMMENT, no
+critical findings) led to 22 commits, each answered on its thread or in
+the reply to the review body:
+
+- **Behaviour:** the staged-build `index.html` guard, the per-writer
+  temp file in `atomic_write_at`, `EXDEV` reported as unsupported, and
+  unsupported messages that name both directories and the
+  prerequisites.
+- **Structure:** one owner for discarding the staged output, one home
+  for the swap name, `Unavailable` as a raising exchange call, one
+  stub-gated task list and one flock probe.
+- **Tests:** a failing command fails each task that judges it, the two
+  untested cleanup branches of `_remove_if_empty`, and the no-`fcntl`
+  branch of the blocking holds. Each was confirmed by a mutation that
+  made it fail.
+- **Docs:** the unbounded wait, a direct `npm run build`, a failed build
+  being built again, the ruled-out environments, and several wording
+  fixes.
+
 ### Planning documents
 
 The first seven commits add the research, plan and plan-review
 documents. The plan's Decision Log (D1–D18) records the choices the code
-enforces. The last commits record each phase's progress, the
-measurements, the validation, and the work item update: status
-`in-progress`, and every criterion ticked except the three tied to
-Requirement 3 and the CI criterion.
+enforces. Later commits record each phase's progress, the
+measurements, the validation, the work item update (status
+`in-progress`, every criterion ticked except the three tied to
+Requirement 3 and the CI criterion), and the PR review.
 
 ## Context
 
 - Work item: `meta/work/PP-1011-stop-the-frontend-build-racing-the-dist-assert.md`
-  (refined in #295)
+  (refined in #295, now merged)
 - Plan: `meta/plans/2026-12-14-PP-1011-let-compiles-run-alongside-the-frontend-build.md`
   (status `done`)
 - Research: `meta/research/codebase/2026-12-14-PP-1011-let-compiles-run-alongside-the-frontend-build.md`
@@ -164,6 +211,7 @@ Requirement 3 and the CI criterion.
   (pass 3: COMMENT, no open findings)
 - Validation: `meta/validations/2026-12-14-PP-1011-let-compiles-run-alongside-the-frontend-build-validation.md`
   (result: pass)
+- PR review: `meta/reviews/prs/297-review-1.md`
 - Measurement records:
   `meta/measurements/build_2026-12-15T090042Z_engywook_cold_devtools.json`
   (reference, before the change) and
@@ -174,21 +222,21 @@ Requirement 3 and the CI criterion.
 
 ## Testing
 
-- [x] `mise run test:unit:tasks` passes on this branch's tip (6350
+- [x] `mise run test:unit:tasks` passes on this branch's tip (6366
   tests).
-- [x] `mise run build-system:check` passes on this branch's tip;
-  `mise run check` passed at validation.
-- [x] `mise run test:integration:tasks --filter frontend_dist` passes
-  (4 real-mise tests).
-- [x] Bare `mise run` exits 0 end to end, with the `wait_for` kept.
+- [x] `mise run check` passes on this branch's tip.
+- [x] `mise run test:integration:tasks` passes on this branch's tip (88
+  tests, including the 4 real-mise frontend freshness tests).
+- [x] Bare `mise run` exits 0 end to end on this branch's tip (250.6 s),
+  with the `wait_for` kept.
 - [x] Real-Vite watcher, by hand, on macOS (APFS) and on Linux (ext4,
-  glibc 2.36, in colima). A watcher opened `dist/` every 10 ms during
-  the build and for 1 s after it: 523 samples on macOS and 728 on Linux.
-  Every sample read an `index.html` byte-identical to the previous or
-  the new build, with every referenced asset present, and none found
-  `dist/` or `index.html` missing. Afterwards `dist/assets/` matched a
-  fresh build into an empty directory, and both platforms built
-  byte-identical output.
+  glibc 2.36, in colima), before the review response. A watcher opened
+  `dist/` every 10 ms during the build and for 1 s after it: 523
+  samples on macOS and 728 on Linux. Every sample read an `index.html`
+  byte-identical to the previous or the new build, with every
+  referenced asset present, and none found `dist/` or `index.html`
+  missing. Afterwards `dist/assets/` matched a fresh build into an empty
+  directory, and both platforms built byte-identical output.
 - [x] `tasks/README.md` "System prerequisites" read through by hand.
 - [x] No cold-run cost: `measure:compare-builds` from the reference
   (median 510.8 s) to the cold baseline (median 480.2 s) reports
@@ -222,16 +270,21 @@ Requirement 3 and the CI criterion.
   `index.html`. One gap remains outside `tasks/`: a `rust-embed` walk
   can still fail once with "File should be readable" if an exchange
   lands mid-walk. The work item's Assumptions record this.
-- **The trade-off.** The exchange waits for every stub-gated task
-  already holding the lock, for its whole command, and `flock` gives it
-  no priority. The waiting line makes any delay visible. The lock does
-  not reach readers outside `tasks/`. Across concurrent `mise run`s it
-  also misses the tasks that depend on `build:frontend` directly. The
-  README lists both gaps.
+- **The trade-off, and why the wait has no deadline.** The exchange
+  waits for every stub-gated task already holding the lock, for its
+  whole command, and `flock` gives it no priority. A hung reader in a
+  concurrent `mise run` therefore stalls `build:frontend` until it ends.
+  A deadline was rejected: a healthy reader (the contract suite against
+  the live tracker, or clippy queued on cargo's build-directory lock)
+  can hold the lock for minutes, so a deadline short enough to end a
+  hang would also fail a slow but healthy run. The waiting line says
+  how to end the wait. The locks do not reach readers outside `tasks/`,
+  a direct `npm run build`, or, across concurrent `mise run`s, the tasks
+  that depend on `build:frontend` directly. The README lists each gap.
 - **Platform support narrows.** Frontend builds on a filesystem or C
   library without the exchange now fail with a clear message rather
-  than racing. Every CI runner and release job (`macos-latest`, APFS)
-  supports it.
+  than racing, and there is no fallback. Every CI runner and release
+  job (`macos-latest`, APFS) supports it.
 - **Two flaky tests, both older than this PR**, were seen during the
   measurement runs:
   `design-adapters::spawn_properties::the_child_s_streams_are_redirected_to_the_bootstrap_log`
