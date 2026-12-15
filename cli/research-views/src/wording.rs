@@ -18,7 +18,7 @@ use research::topic::outline::DEFAULT_PROFILE;
 use research::topic::pair_state::PairState;
 use research::topic::reading::summary::OutlineSummary;
 use research::topic::recognition::UnrecognisedReason;
-use research::topic::round_documents::DocumentRemedy;
+use research::topic::round_documents::UnreadDocument;
 use research::topic::staleness::StaleCause;
 
 pub const REOPENED: &str = "reopened";
@@ -258,48 +258,8 @@ pub fn reason(reason: &UnrecognisedReason) -> String {
 }
 
 #[must_use]
-pub fn document_remedy(
-    document: RoundDocument,
-    reason: &UnrecognisedReason,
-    remedy: &DocumentRemedy,
-) -> String {
-    format!("{}; {}", cause(document, reason), fix(document, remedy))
-}
-
-fn cause(document: RoundDocument, reason: &UnrecognisedReason) -> String {
-    let has_kind = |kind: &str| format!("has kind '{kind}'");
-    match reason {
-        UnrecognisedReason::Unparseable => {
-            "its frontmatter cannot be parsed".to_owned()
-        }
-        UnrecognisedReason::NoKind => "names no kind".to_owned(),
-        UnrecognisedReason::NotAMemberKind { kind } => has_kind(kind),
-        UnrecognisedReason::Misnamed { kind } if *kind == document.kind() => {
-            format!("is not named exactly {}", document.file_name())
-        }
-        UnrecognisedReason::Misplaced { kind, .. }
-        | UnrecognisedReason::Misnamed { kind } => has_kind(kind.name()),
-        UnrecognisedReason::Orphaned { .. } => {
-            has_kind(TopicMemberKind::LevelNote.name())
-        }
-    }
-}
-
-fn fix(document: RoundDocument, remedy: &DocumentRemedy) -> String {
-    let name = document.name();
-    match remedy {
-        DocumentRemedy::FixFrontmatter => "fix its frontmatter".to_owned(),
-        DocumentRemedy::AddKind => {
-            format!("add 'kind: {name}' to its frontmatter")
-        }
-        DocumentRemedy::SetKind => format!("set 'kind' to '{name}'"),
-        DocumentRemedy::RenameTo(exact_name) => {
-            format!("rename it to {exact_name}")
-        }
-        DocumentRemedy::RemoveOrMergeInto(exact_name) => {
-            format!("remove it or merge it into {exact_name}")
-        }
-    }
+pub fn document_remedy(unread: &UnreadDocument) -> String {
+    format!("{}; {}", unread.cause(), unread.fix())
 }
 
 #[must_use]
@@ -307,7 +267,7 @@ pub fn brief_unrecognised(path: &str, remedy: &str) -> Text {
     at_path(
         path,
         &format!(
-            " is not recognised ({remedy}), so only {DEFAULT_PROFILE} is \
+            " is not read ({remedy}), so only {DEFAULT_PROFILE} is \
              researched"
         ),
     )
@@ -318,8 +278,8 @@ pub fn outline_unrecognised(path: &str, remedy: &str) -> Text {
     at_path(
         path,
         &format!(
-            " is not recognised ({remedy}), so no finding can be matched to \
-             a question"
+            " is not read ({remedy}), so no finding can be matched to a \
+             question"
         ),
     )
 }

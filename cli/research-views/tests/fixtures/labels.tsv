@@ -47,16 +47,16 @@ reason	reason=misplaced|kind=finding|directory=reports	a finding belongs in find
 reason	reason=misnamed|kind=report	name not accepted for a report: expected a visible name ending in lower-case .md, directly in reports/
 reason	reason=orphaned|finding=findings/09-gone-web.md	no recognised finding at findings/09-gone-web.md
 document-remedy	document=brief|reason=unparseable|remedy=fix-frontmatter	its frontmatter cannot be parsed; fix its frontmatter
-document-remedy	document=outline|reason=no-kind|remedy=add-kind	names no kind; add 'kind: outline' to its frontmatter
-document-remedy	document=brief|reason=not-member-kind|kind=bogus|remedy=set-kind	has kind 'bogus'; set 'kind' to 'brief'
-document-remedy	document=brief|reason=misplaced|kind=report|remedy=set-kind	has kind 'report'; set 'kind' to 'brief'
-document-remedy	document=outline|reason=misnamed|kind=report|remedy=set-kind	has kind 'report'; set 'kind' to 'outline'
-document-remedy	document=outline|reason=misnamed|kind=outline|remedy=rename-to	is not named exactly outline.md; rename it to outline.md
-document-remedy	document=outline|reason=misnamed|kind=outline|remedy=remove-or-merge-into	is not named exactly outline.md; remove it or merge it into outline.md
-document-remedy	document=brief|reason=orphaned|finding=findings/01-a-web.md|remedy=set-kind	has kind 'level-note'; set 'kind' to 'brief'
-brief-unrecognised	path=brief.md|remedy=has kind 'report'; set 'kind' to 'brief'	brief.md is not recognised (has kind 'report'; set 'kind' to 'brief'), so only web is researched
+document-remedy	document=outline|reason=no-kind|remedy=add-kind	it names no kind; add 'kind: outline' to its frontmatter
+document-remedy	document=brief|reason=not-member-kind|kind=bogus|remedy=set-kind	it has kind 'bogus'; set 'kind' to 'brief'
+document-remedy	document=brief|reason=misplaced|kind=report|remedy=set-kind	it has kind 'report'; set 'kind' to 'brief'
+document-remedy	document=outline|reason=misnamed|kind=report|remedy=set-kind	it has kind 'report'; set 'kind' to 'outline'
+document-remedy	document=outline|reason=misnamed|kind=outline|remedy=rename-to	it is not named exactly outline.md; rename it to outline.md
+document-remedy	document=outline|reason=misnamed|kind=outline|remedy=remove-or-merge-into	it is not named exactly outline.md; remove it or merge it into outline.md
+document-remedy	document=brief|reason=orphaned|finding=findings/01-a-web.md|remedy=set-kind	it has kind 'level-note'; set 'kind' to 'brief'
+brief-unrecognised	path=brief.md|remedy=it has kind 'report'; set 'kind' to 'brief'	brief.md is not read (it has kind 'report'; set 'kind' to 'brief'), so only web is researched
 outline-unreadable	path=outline.md	outline.md could not be read, so no finding can be matched to a question
-outline-unrecognised	path=outline.md|remedy=names no kind; add 'kind: outline' to its frontmatter	outline.md is not recognised (names no kind; add 'kind: outline' to its frontmatter), so no finding can be matched to a question
+outline-unrecognised	path=outline.md|remedy=it names no kind; add 'kind: outline' to its frontmatter	outline.md is not read (it names no kind; add 'kind: outline' to its frontmatter), so no finding can be matched to a question
 empty-outline		No outline yet — Research rounds are planned in outline.md once the brief is settled.
 empty-findings		No findings yet — Findings appear here as each round is researched.
 empty-synthesis		No synthesis yet — synthesis.md is written once the findings are in.

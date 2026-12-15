@@ -543,15 +543,15 @@ fn an_unrecognised_brief_and_outline_show_their_notes() {
         set[1],
         Entry::note(vec![at_path(
             "brief.md",
-            " is not recognised (has kind 'report'; set 'kind' to 'brief'), \
-             so only web is researched"
+            " is not read (it has kind 'report'; set 'kind' to 'brief'), so \
+             only web is researched"
         )])
     );
     assert_eq!(
         set[2],
         Entry::note(vec![at_path(
             "outline.md",
-            " is not recognised (names no kind; add 'kind: outline' to its \
+            " is not read (it names no kind; add 'kind: outline' to its \
              frontmatter), so no finding can be matched to a question"
         )])
     );
@@ -570,7 +570,7 @@ fn an_unrecognised_brief_whose_exact_name_is_taken_shows_the_remove_or_merge_rem
         entries(section(&page, "Set"))[1],
         Entry::note(vec![at_path(
             "brief.MD",
-            " is not recognised (is not named exactly brief.md; remove it or \
+            " is not read (it is not named exactly brief.md; remove it or \
              merge it into brief.md), so only web is researched"
         )])
     );

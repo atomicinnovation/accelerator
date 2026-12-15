@@ -28,7 +28,6 @@ use corpus::set::page::Token;
 use corpus::set::page::TokenStyle;
 use corpus::set::page::Tone;
 use research::topic::coverage::Coverage;
-use research::topic::layout::kind::RoundDocument;
 use research::topic::layout::kind::TopicMemberKind;
 use research::topic::layout::kind::MANIFEST_KIND;
 use research::topic::lifecycle::Manifest;
@@ -45,7 +44,6 @@ use research::topic::reading::ReportReading;
 use research::topic::reading::TopicReading;
 use research::topic::round_documents::BriefStanding;
 use research::topic::round_documents::OutlineStanding;
-use research::topic::round_documents::UnreadDocument;
 use research::topic::staleness::Staleness;
 
 use crate::wording;
@@ -154,15 +152,12 @@ impl Page<'_> {
             Some(BriefStanding::Recognised { path }) => {
                 labelled_link(wording::BRIEF_LABEL, path)
             }
-            Some(BriefStanding::Unrecognised(UnreadDocument {
-                path,
-                reason,
-                remedy,
-                ..
-            })) => Entry::note(vec![wording::brief_unrecognised(
-                path,
-                &wording::document_remedy(RoundDocument::Brief, reason, remedy),
-            )]),
+            Some(BriefStanding::Unrecognised(unread)) => {
+                Entry::note(vec![wording::brief_unrecognised(
+                    &unread.path,
+                    &wording::document_remedy(unread),
+                )])
+            }
             None => empty_note(&wording::brief_missing()),
         }]
     }
@@ -192,19 +187,12 @@ impl Page<'_> {
                     ]
                 }
             }
-            Some(OutlineStanding::Unrecognised(UnreadDocument {
-                path,
-                reason,
-                remedy,
-                ..
-            })) => vec![Entry::note(vec![wording::outline_unrecognised(
-                path,
-                &wording::document_remedy(
-                    RoundDocument::Outline,
-                    reason,
-                    remedy,
-                ),
-            )])],
+            Some(OutlineStanding::Unrecognised(unread)) => {
+                vec![Entry::note(vec![wording::outline_unrecognised(
+                    &unread.path,
+                    &wording::document_remedy(unread),
+                )])]
+            }
             None => Vec::new(),
         }
     }

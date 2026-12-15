@@ -14,6 +14,7 @@ use research::topic::pair_state::PairState;
 use research::topic::reading::summary::OutlineSummary;
 use research::topic::recognition::UnrecognisedReason;
 use research::topic::round_documents::DocumentRemedy;
+use research::topic::round_documents::UnreadDocument;
 use research::topic::staleness::StaleCause;
 use research_views::wording;
 
@@ -332,11 +333,12 @@ fn worded(label: Label, row: &Row) -> Result<String, TestError> {
         Label::ExpectedDirectory => wording::expected_directory(row.kind()?),
         Label::ExpectedName => wording::expected_name(row.kind()?).to_owned(),
         Label::Reason => wording::reason(&row.reason()?),
-        Label::DocumentRemedy => wording::document_remedy(
-            row.document()?,
-            &row.reason()?,
-            &row.remedy()?,
-        ),
+        Label::DocumentRemedy => wording::document_remedy(&UnreadDocument {
+            document: row.document()?,
+            path: "X.md".to_owned(),
+            reason: row.reason()?,
+            remedy: row.remedy()?,
+        }),
         Label::BriefUnrecognised => rendered(&wording::brief_unrecognised(
             row.input("path")?,
             row.input("remedy")?,

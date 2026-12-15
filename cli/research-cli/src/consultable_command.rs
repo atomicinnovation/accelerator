@@ -118,7 +118,7 @@ fn rendered(verdict: &Consultation, set_root: &Path) -> Value {
                     "code": unread.reason.name(),
                     "message":
                         plan_wording::unread_message(unread, &unread.path),
-                    "recovery": plan_wording::unread_fix(unread),
+                    "recovery": unread.fix(),
                 }))
                 .collect::<Vec<_>>(),
         }),

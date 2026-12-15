@@ -3,6 +3,7 @@
 
 use crate::topic::brief::BriefProfiles;
 use crate::topic::layout::kind::RoundDocument;
+use crate::topic::layout::kind::TopicMemberKind;
 use crate::topic::outline::Outline;
 use crate::topic::recognition::Recognitions;
 use crate::topic::recognition::UnrecognisedReason;
@@ -61,6 +62,46 @@ pub struct UnreadDocument {
     pub path: String,
     pub reason: UnrecognisedReason,
     pub remedy: DocumentRemedy,
+}
+
+impl UnreadDocument {
+    #[must_use]
+    pub fn cause(&self) -> String {
+        let has_kind = |kind: &str| format!("it has kind '{kind}'");
+        match &self.reason {
+            UnrecognisedReason::Unparseable => {
+                "its frontmatter cannot be parsed".to_owned()
+            }
+            UnrecognisedReason::NoKind => "it names no kind".to_owned(),
+            UnrecognisedReason::NotAMemberKind { kind } => has_kind(kind),
+            UnrecognisedReason::Misnamed { kind }
+                if *kind == self.document.kind() =>
+            {
+                format!("it is not named exactly {}", self.document.file_name())
+            }
+            UnrecognisedReason::Misplaced { kind, .. }
+            | UnrecognisedReason::Misnamed { kind } => has_kind(kind.name()),
+            UnrecognisedReason::Orphaned { .. } => {
+                has_kind(TopicMemberKind::LevelNote.name())
+            }
+        }
+    }
+
+    #[must_use]
+    pub fn fix(&self) -> String {
+        let document = self.document.name();
+        match &self.remedy {
+            DocumentRemedy::FixFrontmatter => "fix its frontmatter".to_owned(),
+            DocumentRemedy::AddKind => {
+                format!("add 'kind: {document}' to its frontmatter")
+            }
+            DocumentRemedy::SetKind => format!("set 'kind' to '{document}'"),
+            DocumentRemedy::RenameTo(name) => format!("rename it to {name}"),
+            DocumentRemedy::RemoveOrMergeInto(name) => {
+                format!("remove it or merge it into {name}")
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -599,5 +640,87 @@ mod tests {
             ],
             ["recognised", "unrecognised", "recognised", "unrecognised"]
         );
+    }
+
+    #[test]
+    fn each_unread_document_names_its_cause_and_its_fix() {
+        for document in RoundDocument::ALL {
+            let named = document.name();
+            let kind = |kind: &str| format!("it has kind '{kind}'");
+            let set_kind = format!("set 'kind' to '{named}'");
+            let not_exact = format!("it is not named exactly {named}.md");
+            let misnamed = |kind| UnrecognisedReason::Misnamed { kind };
+            for (reason, exact_name_taken, cause, fix) in [
+                (
+                    UnrecognisedReason::Unparseable,
+                    false,
+                    "its frontmatter cannot be parsed".to_owned(),
+                    "fix its frontmatter".to_owned(),
+                ),
+                (
+                    UnrecognisedReason::NoKind,
+                    false,
+                    "it names no kind".to_owned(),
+                    format!("add 'kind: {named}' to its frontmatter"),
+                ),
+                (
+                    UnrecognisedReason::NotAMemberKind {
+                        kind: "bogus".to_owned(),
+                    },
+                    false,
+                    kind("bogus"),
+                    set_kind.clone(),
+                ),
+                (
+                    UnrecognisedReason::Misplaced {
+                        kind: TopicMemberKind::Report,
+                        directory: None,
+                    },
+                    false,
+                    kind("report"),
+                    set_kind.clone(),
+                ),
+                (
+                    misnamed(document.kind()),
+                    false,
+                    not_exact.clone(),
+                    format!("rename it to {named}.md"),
+                ),
+                (
+                    misnamed(document.kind()),
+                    true,
+                    not_exact.clone(),
+                    format!("remove it or merge it into {named}.md"),
+                ),
+                (
+                    misnamed(TopicMemberKind::Synthesis),
+                    false,
+                    kind("synthesis"),
+                    set_kind.clone(),
+                ),
+                (
+                    UnrecognisedReason::Orphaned {
+                        finding_path: "findings/01-a-web.md".to_owned(),
+                    },
+                    false,
+                    kind("level-note"),
+                    set_kind.clone(),
+                ),
+            ] {
+                let unread = UnreadDocument {
+                    document,
+                    path: "X.md".to_owned(),
+                    remedy: DocumentRemedy::of(
+                        document,
+                        &reason,
+                        exact_name_taken,
+                    ),
+                    reason: reason.clone(),
+                };
+
+                assert_eq!(unread.cause(), cause, "{document:?} {reason:?}");
+                assert_eq!(unread.fix(), fix, "{document:?} {reason:?}");
+            }
+        }
     }
 }
