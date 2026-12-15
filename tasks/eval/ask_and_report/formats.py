@@ -36,7 +36,10 @@ DOCUMENTS_REFUSAL = (
     "{brief was|outline was|brief and outline were} not read."
 )
 DOCUMENTS_ITEM = "- {message}; {recovery}."
-DOCUMENTS_AGAIN = "Fix {it|them} as above, then {verb} {slug} {question} again."
+DOCUMENTS_AGAIN = (
+    "Fix {it|them} as above, then run conduct {slug}, then synthesise "
+    "{slug}, then {verb} {slug} {question} again."
+)
 CONDUCTED_REFUSAL = "{verb} refused: {slug} is not fully conducted."
 HELD_BACK = "Held back from research:"
 HELD_BACK_ITEM = "- {question}: {reasons}"
