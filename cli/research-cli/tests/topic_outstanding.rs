@@ -3821,25 +3821,56 @@ fn a_brief_without_its_kind_is_warned_in_the_plan() -> Result<(), TestError> {
     Ok(())
 }
 
+fn assert_a_continued_run_stops(
+    project: &Project,
+    run: &str,
+    stopped_with: &str,
+) -> Result<(), TestError> {
+    let before = tree(&project.set("s"))?;
+
+    let output = project.outstanding_with(&["--run", run])?;
+
+    assert_exits_1(&output, stopped_with);
+    assert_eq!(tree(&project.set("s"))?, before);
+    Ok(())
+}
+
 #[test]
 fn a_continued_run_stops_when_its_outline_loses_its_kind(
 ) -> Result<(), TestError> {
     let project = small_set("continued-kindless", "- [ ] A?")?;
     let (_, run) = started(&project, &[])?;
-    let ledger = fs::read(project.ledger())?;
     project.write(&format!("{TOPICS}/s/outline.md"), KINDLESS_OUTLINE)?;
 
-    let output = project.outstanding_with(&["--run", &run])?;
-
-    assert_exits_1(
-        &output,
+    assert_a_continued_run_stops(
+        &project,
+        &run,
         &format!(
             "E_TOPIC_RESEARCH_OUTLINE_NOT_READ: {} was not read: it names no \
              kind; add 'kind: outline' to its frontmatter, then re-run \
              conduct",
             set_path(&project, "outline.md")
         ),
-    );
-    assert_eq!(fs::read(project.ledger())?, ledger);
-    Ok(())
+    )
+}
+
+#[test]
+fn a_continued_run_stops_on_a_misnamed_extension() -> Result<(), TestError> {
+    let project = small_set("continued-misnamed", "- [ ] A?")?;
+    let (_, run) = started(&project, &[])?;
+    project.write(
+        &format!("{TOPICS}/s/findings/07-a-web.MD"),
+        &finding_answering("A?", "web"),
+    )?;
+
+    assert_a_continued_run_stops(
+        &project,
+        &run,
+        &format!(
+            "E_TOPIC_RESEARCH_MISNAMED_EXTENSION: {} has an extension that is \
+             not lower-case .md and was not read; rename it to 07-a-web.md, \
+             then re-run conduct",
+            set_path(&project, "findings/07-a-web.MD")
+        ),
+    )
 }
