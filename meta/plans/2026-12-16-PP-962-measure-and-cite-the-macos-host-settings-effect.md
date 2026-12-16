@@ -13,7 +13,7 @@ relates_to: ["plan:2026-10-30-PP-960-build-performance-measurement-harness"]
 tags: ["build-system", "performance", "documentation", "macos", "measurement"]
 revision: "a1b0338d1d907611c6597b0b9e92976e69100910"
 repository: "accelerator"
-last_updated: "2026-12-16T03:31:46+00:00"
+last_updated: "2026-12-16T16:18:21+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -765,13 +765,13 @@ exactly it.
 
 #### Automated Verification:
 
-- [ ] The work-item edits, if any, validate: `accelerator corpus frontmatter validate --file <each edited work item>`
+- [x] The work-item edits, if any, validate: `accelerator corpus frontmatter validate --file <each edited work item>`
 
 #### Manual Verification:
 
-- [ ] `~/pp-962-evidence/host-conditions.txt` records the four values and whether Phase 3 runs.
-- [ ] `~/pp-962-evidence/build-changing-work.md` holds both parts with times and queries, every entry with a one-line reason, and every build-changing child landed or abandoned.
-- [ ] `~/pp-962-evidence/exempt-set.txt` includes Ghostty and IntelliJ IDEA, and was captured before any reboot.
+- [x] `~/pp-962-evidence/host-conditions.txt` records the four values and whether Phase 3 runs.
+- [x] `~/pp-962-evidence/build-changing-work.md` holds both parts with times and queries, every entry with a one-line reason, and every build-changing child landed or abandoned.
+- [x] `~/pp-962-evidence/exempt-set.txt` includes Ghostty and IntelliJ IDEA, and was captured before any reboot.
 
 #### Implementation notes:
 
@@ -846,11 +846,17 @@ Phase 7 records them in 0361 and waits for the owner's decision. Phases 4 to
 
 #### Automated Verification:
 
-- [ ] The baseline passes the record bar and is labelled `devtools` at `007b2dd6` (checked in Phase 5).
+- [x] The baseline passes the record bar and is labelled `devtools` at `007b2dd6` (checked in Phase 5). Not applicable: Phase 3 was skipped.
 
 #### Manual Verification:
 
-- [ ] The capture's boot time is after the exempt-set capture time, and its capture time is before the record's `started_at`.
+- [x] The capture's boot time is after the exempt-set capture time, and its capture time is before the record's `started_at`. Not applicable: Phase 3 was skipped.
+
+#### Implementation notes:
+
+- Skipped. The host conditions were checked again on the day of the
+  sessions, at 2026-12-16 08:32:54 UTC, and all four matched `engywook`,
+  `Mac16,5`, `26.3` and `8`.
 
 ---
 
@@ -1027,13 +1033,46 @@ A retake goes in this order:
 
 #### Automated Verification:
 
-- [ ] Each of the three kept records passes the record bar above.
-- [ ] `jq -r .commit.id` gives the same id for all three, and `jj log -r '<id> & ::main'` prints it.
+- [x] Each of the three kept records passes the record bar above.
+- [x] `jq -r .commit.id` gives the same id for all three, and `jj log -r '<id> & ::main'` prints it.
 
 #### Manual Verification:
 
-- [ ] Every capture shows the TCC rows, excluded folders, Cargo state and `TERM_PROGRAM=ghostty` its condition requires.
-- [ ] The three condition captures give one Ghostty version and one IntelliJ IDEA version.
+- [x] Every capture shows the TCC rows, excluded folders, Cargo state and `TERM_PROGRAM=ghostty` its condition requires.
+- [x] The three condition captures give one Ghostty version and one IntelliJ IDEA version.
+
+#### Implementation notes:
+
+- The chosen commit is `f693fb1e65` ("Bump version to 1.24.0-pre.124"),
+  `main` after a fetch at 2026-12-16 08:33 UTC; every landed
+  build-changing merge is its ancestor. The records change is `rzplollw`.
+- The kept records, each passing the record bar on AC power at
+  `f693fb1e65` with `commit.matched` true:
+  - `none`: `build_2026-12-16T105042Z_engywook_warm-no-op_none`;
+  - `devtools`: `build_2026-12-16T130914Z_engywook_warm-no-op_devtools`;
+  - `devtools+ide-exclusion`:
+    `build_2026-12-16T142637Z_engywook_warm-no-op_devtools+ide-exclusion`,
+    the third attempt.
+- The captures all show Ghostty 1.4.0, IntelliJ IDEA IU-263.9005.22 and
+  `TERM_PROGRAM=ghostty`.
+- `com.jetbrains.intellij-EAP` keeps its Developer Tools grant in every
+  condition, so `none` turns off 22 of the 23 exempt apps (D11).
+- The first `devtools+ide-exclusion` attempt
+  (`build_2026-12-16T134712Z_…`) failed `test:integration:research` in its
+  third run: `cli/target/debug/accelerator-research` was missing when
+  `test_no_string_the_guard_passes_smuggles_anything` started it, which
+  looks like a race with a parallel task replacing the binary. The second
+  (`build_2026-12-16T140812Z_…`) passed the record bar but ran in the
+  same boot as the first, so it was voided too (D12). Both captures are
+  kept as `devtools+ide-exclusion-capture-void-<n>.txt`, and both run
+  directories stay in `.accelerator-measure/build/`.
+- The Cargo screenshots for `none` and `devtools` show IntelliJ IDEA's
+  View › Tool Windows menu with no Cargo entry: the IDE hides the Cargo
+  tool window while no Cargo project is attached, so that menu is the
+  evidence that none is.
+- `devtools+ide-exclusion-project-structure.png` was not in the evidence
+  folder at the end of Phase 5; the capture's `.iml` lines show the three
+  excluded folders.
 
 ---
 
@@ -1146,14 +1185,43 @@ carrying them over from `~/pp-962-evidence/plan.md`.
 
 #### Automated Verification:
 
-- [ ] The records parse: `mise run test:unit:tasks --filter committed_build_record`
-- [ ] `jj log -r '<records change>-'` is the chosen `main` commit.
-- [ ] `jj log -r '<records change>::@'` shows the item's stack in order, ending at `@`.
+- [x] The records parse: `mise run test:unit:tasks --filter committed_build_record`
+- [x] `jj log -r '<records change>-'` is the chosen `main` commit.
+- [x] `jj log -r '<records change>::@'` shows the item's stack in order, ending at `@`.
 
 #### Manual Verification:
 
-- [ ] Both step reports name exactly `host_settings` as differing.
+- [x] Both step reports name exactly `host_settings` as differing.
 - [ ] The host is restored to the state in `host-before.txt`.
+
+#### Implementation notes:
+
+- The order holds: the exempt set was captured at 09:48:00 UTC; `none`
+  booted at 09:51:14, was captured at 10:30:06 and started at 10:50:42;
+  `devtools` booted at 13:00:15, was captured at 13:09:01 and started at
+  13:09:14; `devtools+ide-exclusion` booted at 14:24:28, was captured at
+  14:26:29 and started at 14:26:37.
+- Both step reports open with the expected line, and report the task set
+  and every unit count unchanged. They are saved as
+  `~/pp-962-evidence/compare-none-devtools.txt` and
+  `~/pp-962-evidence/compare-devtools-devtools+ide-exclusion.txt`.
+- Against `build_2026-12-04T121353Z_engywook_warm-no-op_devtools`, the new
+  `devtools` record reports "conditions match", wall-clock 221.1 s →
+  189.6 s, `ide` 305.4 s → 167.0 s and `syspolicyd` 52.3 s → 1.7 s, all
+  beyond noise, and the task set loses `build:cli:corpus:dev`,
+  `build:cli:research:dev`, `build:cli:vcs:dev` and `build:cli:work:dev`.
+  PP-958 (#292, `4c04de11e6`) removed those four tasks and cut the Rust
+  compile cost, and PP-959 (#277) stopped rebuilding unchanged inputs; both
+  landed between the two records. The `ide` and `syspolicyd` drops are
+  not explained by the build: the December 4 record came from an
+  unmerged commit (`b3235cda`) and nothing records its IDE or reboot
+  state, while each session here followed a fresh reboot. The comparison
+  is kept as
+  `~/pp-962-evidence/compare-devtools-previous.txt`.
+- The rebase moved only the item's five commits, with no bookmarks; the
+  operation before it is `0a551ddf2253`.
+- The host restore is the user's and was still to do when this phase was
+  committed.
 
 ---
 
@@ -1634,3 +1702,33 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `meta/work/PP-804-isolate-gh-calls-into-shared-python-module.md` — `blocked_by: ["work-item:PP-962"]`
 - **Pinned by**: `~/pp-962-evidence/build-changing-work.md`, which goes in
   the pull request description
+
+### D11: Let `none` keep the IntelliJ IDEA EAP grant no setting can remove
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - delete the grant from the TCC database by hand
+  - stop and change the definition of `none`
+- **Why**: System Settings does not list `com.jetbrains.intellij-EAP`, so
+  it cannot be turned off there, and no IntelliJ IDEA EAP app is installed,
+  so no process can use the grant. It is the same in all three conditions.
+- **Cost**: `none` turns off 22 of the 23 exempt apps, not all of them.
+- **Enforced at**: `meta/measurements/build_2026-12-16T105042Z_engywook_warm-no-op_none.json` — `"host_settings": "none"`
+- **Pinned by**: `~/pp-962-evidence/none-capture.txt`, whose TCC rows show
+  `com.jetbrains.intellij-EAP|2` and every other exempt app at `0`
+
+### D12: Retake a condition after a fresh reboot, even when the record is clean
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep the second `devtools+ide-exclusion` attempt,
+  which passed the record bar
+- **Why**: it ran in the same boot as the failed first attempt, so its
+  caches were warmer than those of the other two conditions, each taken
+  after its own reboot.
+- **Cost**: a third session of about 15 minutes, and a reboot.
+- **Enforced at**: `meta/measurements/build_2026-12-16T142637Z_engywook_warm-no-op_devtools+ide-exclusion.json` — `"run_id": "build_2026-12-16T142637Z_engywook_warm-no-op_devtools+ide-exclusion",`
+- **Pinned by**: `~/pp-962-evidence/devtools+ide-exclusion-capture.txt`,
+  whose boot time (14:24:28 UTC) follows the voided second attempt's
+  capture (14:08:03 UTC)
