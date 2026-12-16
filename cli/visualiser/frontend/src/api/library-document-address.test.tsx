@@ -11,6 +11,14 @@ import {
   resolveLibraryDocument,
 } from "./library-document-address";
 import { makeIndexEntry } from "./test-fixtures";
+import type { DocTypeSet } from "./types";
+
+const MANIFEST_SET: DocTypeSet = {
+  root: "manifest.md",
+  documentSlots: ["findings/*.md"],
+  assetSlots: [],
+  presentation: "set-page",
+};
 
 describe("resolveLibraryDocument", () => {
   it("matches the entry whose id is the document id", () => {
@@ -27,7 +35,9 @@ describe("resolveLibraryDocument", () => {
       slug: null,
     });
 
-    expect(resolveLibraryDocument([other, set], "prompt-caching")).toBe(set);
+    expect(resolveLibraryDocument([other, set], "prompt-caching", null)).toBe(
+      set,
+    );
   });
 
   it("prefers an id match over an earlier entry whose slug is the document id", () => {
@@ -42,7 +52,7 @@ describe("resolveLibraryDocument", () => {
       slug: "bar",
     });
 
-    expect(resolveLibraryDocument([bySlug, byId], "x")).toBe(byId);
+    expect(resolveLibraryDocument([bySlug, byId], "x", null)).toBe(byId);
   });
 
   it("matches a slug when no id matches", () => {
@@ -52,7 +62,7 @@ describe("resolveLibraryDocument", () => {
       slug: "foo",
     });
 
-    expect(resolveLibraryDocument([plan], "foo")).toBe(plan);
+    expect(resolveLibraryDocument([plan], "foo", null)).toBe(plan);
   });
 
   it("matches a filename stem when neither an id nor a slug matches", () => {
@@ -62,7 +72,7 @@ describe("resolveLibraryDocument", () => {
       slug: "foo",
     });
 
-    expect(resolveLibraryDocument([plan], "2026-01-01-foo")).toBe(plan);
+    expect(resolveLibraryDocument([plan], "2026-01-01-foo", null)).toBe(plan);
   });
 
   it("prefers a stem match over an earlier entry whose slug is the document id", () => {
@@ -77,7 +87,7 @@ describe("resolveLibraryDocument", () => {
       slug: "other",
     });
 
-    expect(resolveLibraryDocument([bySlug, byStem], "foo")).toBe(byStem);
+    expect(resolveLibraryDocument([bySlug, byStem], "foo", null)).toBe(byStem);
   });
 
   it("opens a review by its stem when two reviews share a slug", () => {
@@ -95,7 +105,7 @@ describe("resolveLibraryDocument", () => {
     });
 
     expect(
-      resolveLibraryDocument([first, second], "2026-01-01-x-review-2"),
+      resolveLibraryDocument([first, second], "2026-01-01-x-review-2", null),
     ).toBe(second);
   });
 
@@ -106,7 +116,58 @@ describe("resolveLibraryDocument", () => {
       slug: "foo",
     });
 
-    expect(resolveLibraryDocument([plan], "missing")).toBeUndefined();
+    expect(resolveLibraryDocument([plan], "missing", null)).toBeUndefined();
+  });
+});
+
+describe("resolveLibraryDocument for a set type", () => {
+  const rootX = makeIndexEntry({
+    type: "topic-research",
+    relPath: "meta/research/topics/x/manifest.md",
+    id: "x",
+    slug: "x-slug",
+  });
+  const rootY = makeIndexEntry({
+    type: "topic-research",
+    relPath: "meta/research/topics/y/manifest.md",
+    id: "y",
+    slug: "y-slug",
+  });
+
+  it("a set type resolves a document by its id alone", () => {
+    const rootNamedManifest = makeIndexEntry({
+      type: "topic-research",
+      relPath: "meta/research/topics/manifest/manifest.md",
+      id: "manifest",
+      slug: "manifest-slug",
+    });
+    const entries = [rootX, rootNamedManifest];
+
+    expect(resolveLibraryDocument(entries, "x", MANIFEST_SET)).toBe(rootX);
+    expect(resolveLibraryDocument(entries, "manifest", MANIFEST_SET)).toBe(
+      rootNamedManifest,
+    );
+    expect(
+      resolveLibraryDocument(entries, "x-slug", MANIFEST_SET),
+    ).toBeUndefined();
+  });
+
+  it("a set type does not resolve a root by its filename", () => {
+    expect(
+      resolveLibraryDocument([rootX, rootY], "manifest", MANIFEST_SET),
+    ).toBeUndefined();
+  });
+
+  it("a non-set type keeps its id, stem, slug fallback", () => {
+    const plan = makeIndexEntry({
+      relPath: "meta/plans/2026-01-01-foo.md",
+      id: "PP-1",
+      slug: "foo",
+    });
+
+    expect(resolveLibraryDocument([plan], "PP-1", null)).toBe(plan);
+    expect(resolveLibraryDocument([plan], "2026-01-01-foo", null)).toBe(plan);
+    expect(resolveLibraryDocument([plan], "foo", null)).toBe(plan);
   });
 });
 
@@ -211,7 +272,9 @@ describe("round trip", () => {
     ];
 
     for (const entry of entries) {
-      expect(resolveLibraryDocument(entries, documentIdOf(entry))).toBe(entry);
+      expect(resolveLibraryDocument(entries, documentIdOf(entry), null)).toBe(
+        entry,
+      );
     }
   });
 
@@ -230,7 +293,9 @@ describe("round trip", () => {
     ];
 
     for (const entry of entries) {
-      expect(resolveLibraryDocument(entries, documentIdOf(entry))).toBe(entry);
+      expect(resolveLibraryDocument(entries, documentIdOf(entry), null)).toBe(
+        entry,
+      );
     }
   });
 });

@@ -26,5 +26,5 @@ export function useActiveDocRelPath(): string | undefined {
     enabled: type !== undefined,
   });
   if (!documentId) return undefined;
-  return resolveLibraryDocument(entries, documentId)?.relPath;
+  return resolveLibraryDocument(entries, documentId, null)?.relPath;
 }
