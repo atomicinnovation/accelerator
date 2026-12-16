@@ -216,6 +216,26 @@ describe("LibraryDocView", () => {
     ).toBe("/library");
   });
 
+  it("renders the not-found surface naming the document when its body is gone", async () => {
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([mockEntry]);
+    vi.spyOn(fetchModule, "fetchDocContent").mockRejectedValue(
+      new fetchModule.FetchError(404, "GET /api/docs/plans/foo.md: 404"),
+    );
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      { wrapper: Wrapper },
+    );
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: /Document not found/i,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("not-found-body")).toHaveTextContent(
+      "2026-01-01-foo",
+    );
+  });
+
   it("renders Loading while the content fetch is pending", async () => {
     // fetchDocs resolves so the entry is found, but fetchDocContent never
     // resolves — keeps the component in isLoading state indefinitely.
