@@ -12,6 +12,7 @@ import type React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { declareNoSets, declareSet } from "../test/doc-types";
 import * as fetchModule from "./fetch";
+import { queryKeys } from "./query-keys";
 import type { IndexEntry } from "./types";
 import { useActiveDocRelPath } from "./use-active-doc-relpath";
 
@@ -92,7 +93,7 @@ function renderAt(atUrl: string) {
   const qc = new QueryClient();
   const { Wrapper, captureRef } = makeWrapper(qc, atUrl);
   const utils = renderHook(() => null, { wrapper: Wrapper as any });
-  return { captureRef, utils };
+  return { captureRef, utils, qc };
 }
 
 describe("useActiveDocRelPath", () => {
@@ -108,7 +109,7 @@ describe("useActiveDocRelPath", () => {
       assetSlots: [],
       presentation: "set-page",
     });
-    const docs = vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
       entry({
         type: "topic-research",
         relPath: "meta/research/topics/x/manifest.md",
@@ -118,9 +119,14 @@ describe("useActiveDocRelPath", () => {
         setRelativePath: "manifest.md",
       }),
     ]);
-    const { captureRef } = renderAt("/library/topic-research/manifest");
-    await waitFor(() => expect(docs).toHaveBeenCalled());
-    await waitFor(() => expect(captureRef.current).toBeUndefined());
+    const { captureRef, qc } = renderAt("/library/topic-research/manifest");
+    await waitFor(() => {
+      expect(qc.getQueryState(queryKeys.types())?.status).toBe("success");
+      expect(
+        qc.getQueryState(queryKeys.docs("topic-research"))?.status,
+      ).toBe("success");
+    });
+    expect(captureRef.current).toBeUndefined();
   });
 
   it("returns entry.relPath when slug matches", async () => {
