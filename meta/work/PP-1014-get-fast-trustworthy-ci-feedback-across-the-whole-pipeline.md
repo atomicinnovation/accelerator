@@ -13,7 +13,7 @@ priority: "high"
 relates_to: ["work-item:PP-953", "codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-953"
 tags: ["build-system", "performance", "ci"]
-last_updated: "2026-12-16T21:28:55+00:00"
+last_updated: "2026-12-16T22:33:41+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -52,7 +52,8 @@ the whole pipeline in mid-December. Its key facts:
 - **macOS runners.** `macos-latest` comes with 3 or 5 CPUs. macOS
   integration takes a median of 30.7 minutes on 3 CPUs and 12.1 on 5. The
   free plan allows 5 concurrent macOS jobs and 20 jobs in all across the
-  organisation, and each pull-request run asks for 3 and 15. Queueing often
+  organisation, and each pull-request run asks for 3 macOS jobs and 15 in
+  all. Queueing often
   costs more than execution.
 - **Caching.** The rust-cache key does not hash `cli/Cargo.toml`'s
   `[profile.*]` sections, and an exact hit is never re-saved. Since a
@@ -68,8 +69,9 @@ the whole pipeline in mid-December. Its key facts:
 
   7 of 29 recent prereleases failed at the push after about 90 minutes,
   because `main` had moved.
-- **Release.** No release has run on the current pipeline. It does two full
-  prepares, so it would take an estimated 3–4 hours.
+- **Release.** No release has run on the current pipeline. Its job runs
+  the prerelease's full build and cross-compile (`prerelease:prepare`)
+  twice, so it would take an estimated 3–4 hours.
 - **Value against cost.** `release-guard` caught nothing in three months.
   Most macOS-only failures were flakes. Flakes and time-driven policy
   checks (npm audit, RUSTSEC, review-by dates) caused about 200 failed
@@ -96,10 +98,21 @@ Two conditions limit how freely agents can experiment:
 ### Goals and targets
 
 Every target is judged on execution time: from each job's start to its
-end, excluding time queued for a runner or a concurrency lock. Where jobs
-run in sequence, their execution times add along the critical path.
-Targets are judged on runs whose macOS jobs got the guaranteed 3-CPU
-runner; runs on 5-CPU runners are recorded separately as bonus data.
+end, excluding time queued for a runner or for the release lock (the
+`accelerator-release` concurrency group). Where jobs run in sequence,
+their execution times add along the critical path. Targets are judged on
+runs whose macOS jobs got the guaranteed 3-CPU runner; runs on 5-CPU
+runners are recorded separately as bonus data.
+
+A **qualifying run** is one whose required jobs all completed, whose macOS
+jobs all ran on 3-CPU runners, and which ended green. For pull-request
+targets it is a pull-request run; for the merge target it is a `main` run
+with its prerelease. Other runs are left out rather than breaking a streak
+of consecutive qualifying runs. A change's prediction is checked against
+qualifying runs of the pipeline the change affects.
+
+The ranges below are aims; the thresholds in the acceptance criteria are
+binding.
 
 - **Pull-request feedback.** The time until every required check is green,
   in three stages:
@@ -122,6 +135,9 @@ runner; runs on 5-CPU runners are recorded separately as bonus data.
 
 ### Confidence principles
 
+The principles below say which gate changes may be proposed; none of them
+is pre-approved.
+
 - Cross-platform confidence is kept. macOS is the primary platform and its
   coverage stays.
 - A platform-sensitive subset of macOS tests on pull requests is
@@ -138,6 +154,11 @@ runner; runs on 5-CPU runners are recorded separately as bonus data.
   and never made unilaterally. A gate change is anything that removes,
   moves, skips or weakens a test or check.
 - Per-lane test counts do not fall except through an approved gate change.
+  Coverage is judged against the **baseline inventory**: every test and
+  check, with the platforms it runs on, and per-lane test counts, recorded
+  from named pull-request and `main` runs before the first improvement
+  merges. Tests are compared by identity, so a test that moves lane or
+  level still counts.
 
 ### Constraints and non-goals
 
@@ -184,6 +205,11 @@ runner; runs on 5-CPU runners are recorded separately as bonus data.
   no lane's test count falls. A slowdown of more than 5% counts as a
   regression. After a change merges, the next 8 qualifying runs are
   compared with its prediction.
+- **Experiment ledger.** One document under `meta/` records every
+  iteration of the improvement loop: the hypothesis, predicted saving and
+  falsifier, the experiment run IDs, the decision and measured saving, and,
+  for a merged change, the post-merge comparison. An iteration is complete
+  once its decision is recorded and, if merged, its post-merge comparison.
 
 ### The improvement loop
 
@@ -221,9 +247,11 @@ The loop then starts again from the new measurements.
   request for the user's decision; an agent never makes one on its own
   judgement.
 - `mise run` is green locally before any pull request is raised.
-- Experiments yield to real work. An agent pauses new experiments while
-  any real run has a job queued for more than 3 minutes, while a real run
-  holds a macOS job, or while 3 or more real runs are in progress.
+- Experiments yield to real work. A real run is any run in this
+  repository that is not an experiment. An agent pauses new experiments
+  while any real run has a job queued for more than 3 minutes, while a real
+  run has a macOS job queued or running, or while 3 or more real runs are
+  in progress.
 
 **Budget** (proposed defaults):
 
@@ -233,7 +261,7 @@ The loop then starts again from the new measurements.
 - at most 4 macOS job-hours a day
 - experiment caches restore only from `main`; experiments that save use
   their own key prefix, within a 20 GB quota
-- about 1,000 GitHub API requests an hour
+- at most 1,000 GitHub API requests an hour
 
 **Stopping rules.** An agent stops and reports when:
 
@@ -256,15 +284,23 @@ The loop then starts again from the new measurements.
 ### Candidate workstreams
 
 To be decomposed into children when refined. Numbers in brackets refer to
-the research's ranked list.
+the research's ranked list; "after" names the candidates each one depends
+on, from the research's "Depends on" column. Gate changes are marked;
+every one is proposed for the user's decision.
 
-Prerequisites:
+External preconditions, tracked under Dependencies rather than as
+children:
 - Scope the release secrets to the main-only `publish` environment and
   delete the repository-level copies (PR #301 open).
 - Raise or split the organisation's Actions budget so the cache stays
   writable.
+
+Prerequisites:
 - Build the CI timing tool, with CPU counts reported by every job.
-- Build the experiment harness and its guard test.
+- Record the baseline inventory with it before the first improvement
+  merges.
+- Build the experiment harness and its guard test, once the cache plan is
+  confirmed, and create the experiment ledger.
 
 Known improvements:
 - Make the cargo cache self-correcting: key it on the profile sections,
@@ -273,23 +309,31 @@ Known improvements:
 - Make prerelease finalise survive `main` moving during the build. [2]
 - Redesign or remove `release-guard` so pull requests do not pay for two
   LTO release builds, for example a minimal canary crate plus per-package
-  release checks (gate change). [3]
+  release checks (gate change). Its low risk relies on the prerelease's
+  real marker scan staying. [3], after [1] and the research's release-guard
+  timing experiment (E1)
 - Split the prerelease cross-compile into parallel per-target jobs, musl on
-  ubuntu and darwin on macOS, building only the shipped binaries. [4]
-- Start the release compile at merge, overlapped with the test gate. [5]
+  ubuntu and darwin on macOS, building only the shipped binaries. The
+  artefact gates (marker scan, magic bytes, static ELF, pins) run unchanged
+  on the gathered set. [4]
+- Start the release compile at merge, overlapped with the test gate. [5],
+  after [4] and [13]
 - Stop re-running every suite on `main` after a merge: since merge commits
   are kept and pull requests need not be up to date, use per-suite input
   hashing against the pull request's green run, or overlap the gate with
-  the release compile, rather than a merge queue or tree equality. [6]
-- Shard the integration job within the runner budget. [7]
-- Parallelise the serial suites that become critical. [8]
+  the release compile, rather than a merge queue or tree equality. The
+  input-hash variant shares [16]'s mechanism; the overlap variant is [5].
+  [6]
+- Shard the integration job within the runner budget. [7], after [1], [3]
+  and [10]
+- Parallelise the serial suites that become critical. [8], after [3]
 - Cut the unit lane's instrumented build: fewer test binaries, a faster
   linker, the frontend tests not waiting for the Rust lanes; coverage on
-  ubuntu only would be a gate change. [9]
+  ubuntu only would be a gate change. [9], after [1]
 - Fix the recurring flakes, and move time-driven policy checks to a
   schedule plus `main` (gate change). [10]
 - Cache hygiene: limit pull-request saves, share keys where builds
-  coincide, drop redundant entries. [11]
+  coincide, drop redundant entries. [11], after [1]
 - Cache what every run downloads: Playwright browsers, npm, uv, the Rust
   toolchain, and the mise cache keyed on tool pins. [12]
 - Decouple the version stamp from compilation, so a version bump does not
@@ -297,14 +341,15 @@ Known improvements:
 - Consolidate the short check jobs to cut per-run job demand. [14]
 - Probe how macOS runner labels and sizes are assigned. [15]
 - Skip suites whose inputs a pull request did not change, by path or input
-  hash, with the full set on `main`. [16]
+  hash, with the full set on `main` (gate change; L effort and ADR-level).
+  [16], after [7] and the CI timing tool
 - Build once and fan out, or share compiles through a remote cache such as
-  sccache on R2. [17]
+  sccache on R2. [17], after [1] and [7]
 - Upload less at finalise: parallel uploads, and the runtime tarballs
   published once per pin. [18]
 - Run a platform-sensitive macOS subset on pull requests, pushing tests
   down from integration to unit level, with the full macOS set on `main`
-  (gate change). [19]
+  (gate change). [19], after [3]
 
 Open-ended:
 - Run the improvement loop: measure, pick, test, decide and re-measure,
@@ -312,31 +357,39 @@ Open-ended:
 
 ## Acceptance Criteria
 
-- [ ] Every child work item is done or explicitly abandoned.
-- [ ] Given 8 consecutive qualifying pull-request runs (every required job
-      complete, macOS jobs on 3-CPU runners), then the median time until
-      every required check is green, by execution time excluding queue,
-      is under 12 minutes (stage 1), then under 8 minutes (stage 2), then
-      at most 5 minutes (stage 3). Each stage is recorded with the CI
-      timing tool when it is met.
-- [ ] Given 8 consecutive merges to `main` whose macOS jobs ran on 3-CPU
-      runners, then the median time from the merge push to the published
-      prerelease, by execution time excluding queue for runners and the
-      release lock, is under 20 minutes.
+- [ ] Every child work item is done, or abandoned with its reason
+      recorded by the user's decision or in the ledger.
+- [ ] Given 8 consecutive qualifying pull-request runs, then the median
+      time until every required check is green, by execution time
+      excluding queue, is under 12 minutes (stage 1), then under 8 minutes
+      (stage 2), then at most 5 minutes (stage 3). Each stage is recorded
+      with the CI timing tool when it is met.
+- [ ] Given 8 consecutive qualifying merges to `main`, then the median
+      time from the merge push to the published prerelease, by execution
+      time excluding queue for runners and the release lock, is under 20
+      minutes.
 - [ ] Given the release job's steps and the prerelease's measured step
       times, then the estimated release time from approval to publication
-      is at most 15 minutes. If a release runs during the epic, its
-      measured time is recorded alongside the estimate.
+      is at most 15 minutes. The CI timing tool estimates it by summing,
+      along the release job's critical path, the median execution time of
+      each matching prerelease step over those 8 merges, and lists any
+      release-only step with its allowance. If a release runs during the
+      epic, its measured time is recorded alongside the estimate.
 - [ ] Over those 8 merges, no prerelease fails because `main` moved during
-      it.
-- [ ] Given a run whose cargo cache restores with a full match, then the
-      Rust lanes recompile no third-party crate.
-- [ ] Every test and check that ran in a pull-request or `main` run when
-      this epic was rewritten still runs, on the same platforms, except
-      where the user approved a gate change. Each approved gate change is
-      recorded in this epic with what replaces it, and no lane's test count
-      falls otherwise. macOS keeps running every test it runs today, on
-      pull requests or on `main`.
+      it, and an automated test shows finalise still publishes when the
+      target branch advances between build and push.
+- [ ] Given any run in those pull-request and `main` windows whose cargo
+      cache restores with a full match, then the Rust lanes recompile no
+      third-party crate.
+- [ ] Over the 30 days before the epic closes, no pull-request job fails
+      because of a time-driven policy check, and none of the recurring
+      flakes the research names fails a pull-request job, except where the
+      user declined the gate change that would prevent it.
+- [ ] Every test and check in the baseline inventory still runs, on the
+      same platforms, except where the user approved a gate change. Each
+      approved gate change is recorded in this epic with what replaces it,
+      and no lane's test count falls otherwise. macOS keeps running every
+      test it runs in the baseline, on pull requests or on `main`.
 - [ ] The CI timing tool produces a record from a run's ID and compares a
       baseline set of runs with a candidate set within an OS and
       runner-size stratum, and every figure in these criteria comes from
@@ -353,7 +406,7 @@ Open-ended:
 ## Open Questions
 
 - Confirm the agent budget proposed under "The improvement loop", or
-  adjust it.
+  adjust it, including what counts as off-peak.
 - Confirm the cache plan: purge the stale `main` rust-cache entries, limit
   pull-request saves, give experiments their own prefix and 20 GB quota,
   and whether to adopt sccache on Cloudflare R2.
@@ -370,12 +423,24 @@ Open-ended:
 
 ## Dependencies
 
-- Blocked by: none. Free agent iteration waits on the preconditions above,
-  two of which are outside the repository: PR #301 and the deletion of the
-  repository-level secrets, and the organisation's Actions budget.
+- Blocked by: the organisation's Actions budget, which runs out between 22
+  and 28 December and then makes the cache read-only. It blocks every
+  workstream that writes the cache ([1], [11], [12], [17] and the
+  harness's own cache), not only agent iteration. Raising or splitting it
+  is for the organisation's administrator.
+- Free agent iteration also waits on PR #301 and the deletion of the
+  repository-level secrets. Restructuring the prerelease and release jobs
+  ([4], [5], [13], [18]) follows PR #301's merge, and fixing the finalise
+  race [2] helps the first prerelease through `publish` succeed so the
+  secrets can be deleted.
+- The CI timing tool and the agents need a GitHub token that can read
+  runs, push branches, trigger workflows and delete caches. Adopting
+  sccache on R2 needs a Cloudflare account, an owner for its bill and CI
+  secrets, and waits on the cache-plan question.
 - Blocks: none
 - Related: PP-953, whose CI criterion this epic took over; PP-961, which
-  adds CI-only tasks to `default`.
+  adds CI-only tasks to `default`. Every child that restructures CI keeps
+  `default` mirroring it and coordinates with PP-961.
 
 ## Assumptions
 
@@ -418,6 +483,11 @@ Open-ended:
   candidate, because the user keeps merge commits and neither feature.
 - Recorded the agent budget as a proposal for confirmation.
 - Left children uncreated; the candidate workstreams are for refinement.
+- After the first review, defined a qualifying run, the baseline inventory
+  and the experiment ledger, added criteria for flakes, time-driven checks
+  and a forced `main` move during finalise, carried the research's
+  dependency edges onto the workstreams, and listed the Actions budget as
+  blocking the cache workstreams.
 
 ## References
 
