@@ -325,4 +325,25 @@ describe("NotFoundSurface", () => {
     expect(screen.queryByRole("heading", { name: /Did you mean/i })).toBeNull();
     expect(spy).not.toHaveBeenCalled();
   });
+
+  it("offers no suggestions when told not to", async () => {
+    const spy = mockDocs(WORKED_EXAMPLE);
+    renderWithRouterAndQueryAt(
+      <NotFoundSurface
+        missingDocumentId="error-screen"
+        knownType="plans"
+        suggestNearbyDocuments={false}
+      />,
+    );
+
+    await screen.findByRole("heading", {
+      level: 1,
+      name: /Document not found/i,
+    });
+    expect(screen.getByTestId("not-found-body")).toHaveTextContent(
+      "error-screen",
+    );
+    expect(screen.queryByRole("heading", { name: /Did you mean/i })).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
+  });
 });
