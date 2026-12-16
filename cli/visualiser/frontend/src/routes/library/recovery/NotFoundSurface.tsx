@@ -18,14 +18,16 @@ interface NotFoundSurfaceProps {
    *  `Back to {type} list` link. Absent ⇒ catch-all (DefaultBigGlyph, no
    *  eyebrow, no back-to-type). */
   knownType?: DocTypeKey;
+  suggestNearbyDocuments?: boolean;
 }
 
 export function NotFoundSurface({
   missingDocumentId,
   knownType,
+  suggestNearbyDocuments = true,
 }: NotFoundSurfaceProps) {
   const { suggestions, isPending } = useNearbySlugSuggestions(
-    missingDocumentId ?? "",
+    suggestNearbyDocuments ? (missingDocumentId ?? "") : "",
   );
   // Defer the working hint so the warm-cache path (fan-out settles near-
   // instantly under staleTime: Infinity) goes straight to the list with no
