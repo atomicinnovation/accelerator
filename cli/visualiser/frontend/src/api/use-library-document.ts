@@ -78,13 +78,16 @@ function useListedDocumentStep(
   if (listing.data === undefined && listing.isError) {
     return { status: "unreadable", error: listing.error };
   }
-  if (declarations.status === "unreadable") {
+  if (declarations.status === "unreadable" && address.names === "set-member") {
     return { status: "unreadable", error: declarations.error };
   }
   if (listing.data === undefined || declarations.status === "pending") {
     return { status: "resolving" };
   }
-  const setDeclaration = declarations.setDeclarationOf(address.type);
+  const setDeclaration =
+    declarations.status === "known"
+      ? declarations.setDeclarationOf(address.type)
+      : null;
   return {
     status: "listed",
     setDeclaration,
