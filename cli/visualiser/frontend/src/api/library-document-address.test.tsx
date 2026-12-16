@@ -6,6 +6,8 @@ import {
   descriptiveSlugOf,
   displayedIdentifierOf,
   documentIdOf,
+  isSetMemberLink,
+  type LibraryLink,
   libraryHref,
   libraryLink,
   listedDocumentIdOf,
@@ -220,6 +222,64 @@ describe("libraryLink", () => {
   });
 });
 
+describe("libraryLink with a set declaration", () => {
+  const INDEX_SET: DocTypeSet = { ...MANIFEST_SET, root: "index.md" };
+
+  it("links a member to its set-relative path beneath its set", () => {
+    expect(
+      libraryLink(
+        {
+          type: "notes",
+          id: "x",
+          relPath: "meta/notes/x/a/b/c/doc.md",
+          setId: "x",
+          setRelativePath: "a/b/c/doc.md",
+        },
+        INDEX_SET,
+      ),
+    ).toEqual({
+      to: "/library/$type/$documentId/$",
+      params: { type: "notes", documentId: "x", _splat: "a/b/c/doc.md" },
+    });
+  });
+
+  it("links a set root to its set", () => {
+    expect(
+      libraryLink(
+        {
+          type: "notes",
+          id: "x",
+          relPath: "meta/notes/x/index.md",
+          setId: "x",
+          setRelativePath: "index.md",
+        },
+        INDEX_SET,
+      ),
+    ).toEqual({
+      to: "/library/$type/$documentId",
+      params: { type: "notes", documentId: "x" },
+    });
+  });
+
+  it("links a document of a type with no set declaration by its id", () => {
+    expect(
+      libraryLink(
+        {
+          type: "plans",
+          id: "PP-1",
+          relPath: "meta/plans/x/a/b/c/doc.md",
+          setId: "x",
+          setRelativePath: "a/b/c/doc.md",
+        },
+        null,
+      ),
+    ).toEqual({
+      to: "/library/$type/$documentId",
+      params: { type: "plans", documentId: "PP-1" },
+    });
+  });
+});
+
 describe("libraryHref", () => {
   it("renders the link as a path", () => {
     expect(
@@ -251,6 +311,46 @@ describe("libraryHref", () => {
     );
   });
 });
+
+describe("a member's href", () => {
+  it.each([
+    "a/b/c/doc.md",
+    "a/b/c/with space.md",
+    "a/b/c/100% done?#1.md",
+  ])("a member's href matches the href the router renders (%s)", async (setRelativePath) => {
+    const link = libraryLink(
+      {
+        type: "notes",
+        id: "x",
+        relPath: `meta/notes/x/${setRelativePath}`,
+        setId: "x",
+        setRelativePath,
+      },
+      { ...MANIFEST_SET, root: "index.md" },
+    );
+
+    const { router } = renderWithRouterAt(<LibraryLinkProbe link={link} />);
+
+    expect(await screen.findByRole("link", { name: "doc" })).toHaveAttribute(
+      "href",
+      libraryHref(link),
+    );
+    await router.navigate({ href: libraryHref(link) });
+    const memberMatch = router.state.matches.at(-1);
+    expect(memberMatch?.params).toMatchObject({
+      documentId: "x",
+      _splat: setRelativePath,
+    });
+  });
+});
+
+function LibraryLinkProbe({ link }: { link: LibraryLink }) {
+  return isSetMemberLink(link) ? (
+    <Link {...link}>doc</Link>
+  ) : (
+    <Link {...link}>doc</Link>
+  );
+}
 
 describe("round trip", () => {
   it("resolves every document's link back to that document", () => {
