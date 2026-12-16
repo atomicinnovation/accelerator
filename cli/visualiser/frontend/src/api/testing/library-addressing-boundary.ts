@@ -47,6 +47,7 @@ const SET_AGNOSTIC_MODULE_FILENAMES = [
   "/use-set-declarations.ts",
   "/document-being-read.ts",
   "/LibraryDocLayout.tsx",
+  "/LibraryLinkTo.tsx",
 ];
 
 const RULES_AGAINST_NAMING_A_SET_DOC_TYPE: BoundaryRule[] =

@@ -1,13 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { LibraryLinkTo } from "../components/LibraryLinkTo/LibraryLinkTo";
 import { renderWithRouterAt } from "../test/router-helpers";
 import {
   descriptiveSlugOf,
   displayedIdentifierOf,
   documentIdOf,
-  isSetMemberLink,
-  type LibraryLink,
   libraryHref,
   libraryLink,
   listedDocumentIdOf,
@@ -329,7 +328,9 @@ describe("a member's href", () => {
       { ...MANIFEST_SET, root: "index.md" },
     );
 
-    const { router } = renderWithRouterAt(<LibraryLinkProbe link={link} />);
+    const { router } = renderWithRouterAt(
+      <LibraryLinkTo link={link}>doc</LibraryLinkTo>,
+    );
 
     expect(await screen.findByRole("link", { name: "doc" })).toHaveAttribute(
       "href",
@@ -343,14 +344,6 @@ describe("a member's href", () => {
     });
   });
 });
-
-function LibraryLinkProbe({ link }: { link: LibraryLink }) {
-  return isSetMemberLink(link) ? (
-    <Link {...link}>doc</Link>
-  ) : (
-    <Link {...link}>doc</Link>
-  );
-}
 
 describe("round trip", () => {
   it("resolves every document's link back to that document", () => {
