@@ -1483,3 +1483,61 @@ cached app-wide by `RootLayout`.
 - `cli/visualiser/frontend/src/api/library-document-address.ts`
 - `cli/visualiser/frontend/src/routes/library/LibraryDocView.tsx`
 - `cli/visualiser/server/src/indexer.rs:1935-2037`
+
+## Decision Log
+
+### D1: Title a set member with unreadable frontmatter by its filename
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep the title cascade (frontmatter title, first body H1, humanised stem) for members too
+- **Why**: a member's frontmatter is the only intended source of its title. When that frontmatter cannot be read, the filename names the file truthfully, while an H1 or a humanised stem would pass off a guess as a title.
+- **Cost**: such a member's title changes on `/api/docs`, search, related items and `/api/sets`. The body's H1 is ignored.
+- **Enforced at**: `cli/visualiser/server/src/indexer.rs` — `fn title_of(`
+- **Pinned by**:
+  - `cli/visualiser/server/tests/api_sets.rs::set_members_without_readable_frontmatter_are_titled_by_their_filename`
+  - `cli/visualiser/server/tests/generic_set_model.rs::members_three_directories_deep_without_readable_frontmatter_are_titled_by_their_filename`
+  - `cli/visualiser/server/tests/api_search.rs::a_member_without_readable_frontmatter_is_found_in_search_titled_by_their_filename`
+  - `cli/visualiser/server/src/indexer.rs::a_root_and_a_flat_document_with_unreadable_frontmatter_keep_the_title_cascade`
+
+### D2: A set type resolves by its root's `id` alone
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep the `id` → filename stem → slug fallback for set types too
+- **Why**: a set root always publishes `id == setId`, so the stem and slug passes only let a root's filename (`manifest`, `inventory`) open the set.
+- **Cost**: `/library/topic-research/manifest` and `/library/design-inventories/inventory` become not-found; the e2e inventory slug becomes `2026-05-26-example`.
+- **Enforced at**: `cli/visualiser/frontend/src/api/library-document-address.ts` — `if (setDeclaration !== null) return namedById;`
+
+### D3: A query is unreadable only when it has errored and holds no data
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: treat any errored query as unreadable
+- **Why**: a failed background refetch must not replace a page that is already showing.
+- **Cost**: a page can show data that a later refetch failed to refresh.
+- **Enforced at**: `cli/visualiser/frontend/src/api/use-library-document.ts` — `if (listing.data === undefined && listing.isError) {`
+
+### D4: The set-agnostic modules are listed in the boundary guard
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: ban set doc type names everywhere except an allowlist of per-type presentation maps
+- **Why**: the opt-in list covers the modules this story makes set-agnostic without adding a repository-wide guardrail.
+- **Cost**: a new set-agnostic module is guarded only once it is added to the list.
+- **Enforced at**: `cli/visualiser/frontend/src/api/testing/library-addressing-boundary.ts` — `const SET_AGNOSTIC_MODULE_FILENAMES = [`
+
+### D5: With no address, the document view shows the plain "Page not found" surface
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep the unreachable "Unknown doc type" and "Missing document id" alerts
+- **Why**: the router redirects unknown types and requires the id, so those alerts could never show.
+- **Cost**: none observable.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/LibraryDocView.tsx` — `if (address === undefined) return <NotFoundSurface />;`
+
+### D6: A document event invalidates every cached set of its doc type
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: invalidate only the set the changed path belongs to; invalidate all sets of every type
+- **Why**: the event carries only `docType` and a path, and a type's sets are few and small.
+- **Cost**: an edit in one set refetches the other open sets of that type.
+- **Enforced at**: `cli/visualiser/frontend/src/api/use-doc-events.ts` — `{ queryKey: queryKeys.setPrefix(event.docType) },`
+- **Pinned by**:
+  - `use-doc-events.test.ts::a doc-changed event invalidates the sets of its doc type`
+  - `use-doc-events.test.ts::an event of another doc type leaves a set untouched`
