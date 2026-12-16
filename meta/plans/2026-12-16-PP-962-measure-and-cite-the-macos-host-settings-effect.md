@@ -13,7 +13,7 @@ relates_to: ["plan:2026-10-30-PP-960-build-performance-measurement-harness"]
 tags: ["build-system", "performance", "documentation", "macos", "measurement"]
 revision: "a1b0338d1d907611c6597b0b9e92976e69100910"
 repository: "accelerator"
-last_updated: "2026-12-16T01:49:01+00:00"
+last_updated: "2026-12-16T03:10:34+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -614,14 +614,32 @@ class MeasuredEffect:
 
 #### Automated Verification:
 
-- [ ] The new tests pass: `mise run test:unit:tasks --filter measured_effect`
-- [ ] The build-system checks pass: `mise run build-system:check`
-- [ ] The existing contributing tests still pass: `mise run test:unit:tasks --filter contributing`
+- [x] The new tests pass: `mise run test:unit:tasks --filter measured_effect`
+- [x] The build-system checks pass: `mise run build-system:check`
+- [x] The existing contributing tests still pass: `mise run test:unit:tasks --filter contributing`
 
 #### Manual Verification:
 
-- [ ] Every test was seen to fail before the code that passes it was written.
-- [ ] No comments in the new module or its tests.
+- [x] Every test was seen to fail before the code that passes it was written.
+- [x] No comments in the new module or its tests.
+
+#### Implementation notes:
+
+- The tests were driven red in small groups, one group per heading of
+  §1, each seen failing for its own reason before the code was written.
+- Two test names were shortened to fit the 80-column limit inside their
+  test classes:
+  `test_an_uncitable_subject_is_reported_beside_other_miscitations` and
+  `test_a_record_whose_host_settings_differ_from_its_label_is_miscited`.
+- Three tests were added beyond §1's list:
+  `test_a_deeper_heading_with_the_same_words_is_not_the_subsection` (D8),
+  `test_the_condition_labels_may_be_cited_in_any_order` (D6) and
+  `test_the_regeneration_hint_leaves_out_a_step_missing_a_record` (D7).
+- `_noise_rule` became `_noise_phrases`, returning only the required
+  phrases (D5). `_without_verdict` and `_without_no_ratio` share one
+  `_without_ending`. The host-field and commit checks also gained the
+  constants `CITED_HOST_FIELDS` and `COMMIT_PREFIX_LENGTH`, and the
+  labels of `CONDITION_STEPS` are named `CONDITION_LABELS`.
 
 ---
 
@@ -1448,3 +1466,117 @@ None. The records are additive under schema version 1.
 Kept by implement-plan as this plan was implemented: each choice a
 reasonable engineer could have made differently. Not a phase. Entries are
 append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Cite each change with the comparison report's own words
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - render the expected rows and check the table contains them
+  - restate the report's format in the checker
+- **Why**: the work item phrases its criteria as "the row holds the
+  report's text", and cutting the figure from `comparison_report` keeps
+  one statement of the format.
+- **Cost**: a hand-written cell is judged by rules, so it may add words
+  the report does not have.
+- **Enforced at**: `tests/support/measured_effect.py` — `def of(cls, change: ProcessChange, report: str) -> Self:`
+- **Pinned by**: `tests/unit/tasks/test_measured_effect.py::TestJudgingACell::test_the_expected_cell_is_itself_a_valid_citation`
+
+### D2: A cell starts with the report's figure
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: accept a cell that contains the figure anywhere
+- **Why**: containment lets a miscopied leading digit hide the expected
+  text inside a wrong one.
+- **Cost**: no words may come before the figure.
+- **Enforced at**: `tests/support/measured_effect.py` — `if not cell.startswith(self.figure):`
+- **Pinned by**: `tests/unit/tasks/test_measured_effect.py::TestJudgingACell::test_a_cell_whose_figure_does_not_start_it_is_miscited`
+
+### D3: Say "not distinguishable from noise" exactly when a change is within noise
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: copy the report's "within noise" or "beyond noise"
+- **Why**: the reader needs the meaning, not the harness's verdict, and
+  the phrase must not appear on a change beyond noise or a change in
+  presence.
+- **Cost**: the table's words differ from the report's at that one place.
+- **Enforced at**:
+  - `tests/support/measured_effect.py` — `def _noise_phrases(noise: Noise) -> tuple[str, ...]:`
+  - `tests/support/measured_effect.py` — `forbidden_phrases: tuple[str, ...] = NOISE_WORDS`
+- **Pinned by**:
+  - `tests/unit/tasks/test_measured_effect.py::TestJudgingACell::test_a_change_within_noise_says_it_is_not_distinguishable`
+  - `tests/unit/tasks/test_measured_effect.py::TestJudgingACell::test_a_change_beyond_noise_saying_not_distinguishable_is_miscited`
+
+### D4: A drift in the report's format makes a change uncitable
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: split the line on its last comma whatever it holds
+- **Why**: a missing ending would leave an empty figure, which every cell
+  starts with, so the check would pass silently.
+- **Cost**: any change to `comparison_report`'s endings fails the
+  citation tests until the checker follows it.
+- **Enforced at**: `tests/support/measured_effect.py` — `def _without_ending(figure: str, ending: str, subject: str) -> str:`
+- **Pinned by**: `tests/unit/tasks/test_measured_effect.py::TestFindingASubjectsReportLine::test_a_report_line_without_its_noise_verdict_is_uncitable`
+
+### D5: The noise rule gives only the required phrases
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the plan's `_noise_rule`, returning a pair of
+  required and forbidden phrases
+- **Why**: every kind forbids the noise words whether the change is within
+  noise or beyond it, so the pair's second half never varied; the review
+  also found the pair unpacked two ways.
+- **Cost**: none beyond the plan's shape.
+- **Enforced at**: `tests/support/measured_effect.py` — `def _noise_phrases(noise: Noise) -> tuple[str, ...]:`
+- **Pinned by**: `tests/unit/tasks/test_measured_effect.py::TestJudgingACell::test_a_change_within_noise_with_another_noise_verdict_is_miscited`
+
+### D6: The cited labels may be listed in any order
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: require the order of `CONDITION_STEPS`
+- **Why**: the plan asks for exactly the labels of the steps; the order of
+  the list says nothing about the measurement.
+- **Cost**: the records list may read out of step order.
+- **Enforced at**: `tests/support/measured_effect.py` — `if self.records.keys() != set(CONDITION_LABELS):`
+- **Pinned by**: `tests/unit/tasks/test_measured_effect.py::TestJudgingTheCitedRecords::test_the_condition_labels_may_be_cited_in_any_order`
+
+### D7: The regeneration hint leaves out a step missing a cited record
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: index the records for every step and fail
+- **Why**: the hint is an assertion message, so failing while building it
+  would hide the miscitations it accompanies; the missing label is
+  reported by `record_miscitations`.
+- **Cost**: the hint can omit a step without saying so.
+- **Enforced at**: `tests/support/measured_effect.py` — `if {step.previous, step.current} <= self.records.keys()`
+- **Pinned by**: `tests/unit/tasks/test_measured_effect.py::TestJudgingTheSteps::test_the_regeneration_hint_leaves_out_a_step_missing_a_record`
+
+### D8: Count the subsection's heading as a whole line
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: count occurrences of the heading text anywhere
+- **Why**: a deeper heading such as `#### Measured effect of …` would
+  otherwise count as a second subsection.
+- **Cost**: a heading with trailing spaces is not found.
+- **Enforced at**: `tests/support/measured_effect.py` — `headings = contributing.splitlines().count(MEASURED_EFFECT)`
+- **Pinned by**: `tests/unit/tasks/test_measured_effect.py::TestFindingTheSection::test_a_deeper_heading_with_the_same_words_is_not_the_subsection`
+
+### D9: Report each unnamed host reading once
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: report it once for each cited record
+- **Why**: the three records share one host, so one missing value would
+  otherwise read as three problems; an unread field still names each
+  record that lacks it.
+- **Cost**: a value missing from the section does not say which records
+  carry it.
+- **Enforced at**: `tests/support/measured_effect.py` — `for reading in read:`
+- **Pinned by**: `tests/unit/tasks/test_measured_effect.py::TestJudgingTheCitedRecords::test_a_section_missing_a_host_field_is_a_miscitation`
