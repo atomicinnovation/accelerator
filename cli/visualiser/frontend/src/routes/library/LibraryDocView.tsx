@@ -1,4 +1,5 @@
 import type { DocumentBeingRead } from "../../api/document-being-read";
+import { isGoneFromServer } from "../../api/fetch";
 import { formatBytes, formatEtagShort } from "../../api/format";
 import {
   type LibraryAddress,
@@ -25,7 +26,6 @@ import { RelatedArtifacts } from "../../components/RelatedArtifacts/RelatedArtif
 import { RelatedCluster } from "../../components/RelatedCluster/RelatedCluster";
 import styles from "./LibraryDocView.module.css";
 import { errorMessage } from "./recovery/error-message";
-import { isMissingDocument } from "./recovery/is-missing-document";
 import { LoadErrorSurface } from "./recovery/LoadErrorSurface";
 import { NotFoundSurface } from "./recovery/NotFoundSurface";
 
@@ -148,7 +148,7 @@ function DocumentPage({
   } = useWikiLinkResolver();
   const showUpdatingHint = useDeferredFetchingHint(related);
 
-  if (content.isError && isMissingDocument(content.error)) {
+  if (content.isError && isGoneFromServer(content.error)) {
     return <DocumentMissing address={address} missing={address.names} />;
   }
   if (content.isError) {

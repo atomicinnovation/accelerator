@@ -14,6 +14,7 @@ import {
   fetchTemplateDetail,
   fetchTemplates,
   fetchTypes,
+  isGoneFromServer,
   patchWorkItemFrontmatter,
 } from "./fetch";
 import { libraryHref, libraryLink } from "./library-document-address";
@@ -390,6 +391,22 @@ describe("fetchSet", () => {
       name: "FetchError",
       status: 404,
     });
+  });
+});
+
+describe("isGoneFromServer", () => {
+  it("a 404 from the server means the resource is gone", () => {
+    expect(
+      isGoneFromServer(new FetchError(404, "GET /api/docs/a.md: 404")),
+    ).toBe(true);
+  });
+
+  it.each([
+    new FetchError(500, "GET /api/docs/a.md: 500"),
+    new Error("offline"),
+    undefined,
+  ])("any other failure does not mean the resource is gone (%s)", (error) => {
+    expect(isGoneFromServer(error)).toBe(false);
   });
 });
 
