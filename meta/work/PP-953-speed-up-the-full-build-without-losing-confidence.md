@@ -5,14 +5,14 @@ title: "Speed up the full build without losing confidence"
 date: "2026-10-28T16:18:46+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
-status: "in-progress"
+status: "done"
 kind: "epic"
 priority: "high"
 blocks: ["work-item:PP-961"]
-relates_to: ["work-item:PP-961"]
+relates_to: ["work-item:PP-961", "work-item:PP-1014"]
 source: "codebase-research:2026-10-28-full-build-duration-contention-and-slowness"
 tags: ["build-system", "performance", "ci"]
-last_updated: "2026-12-10T19:12:35+00:00"
+last_updated: "2026-12-16T19:14:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-953"
@@ -22,7 +22,7 @@ aliases: ["0361"]
 # PP-953: Speed up the full build without losing confidence
 
 **Kind**: Epic
-**Status**: In Progress
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -90,19 +90,39 @@ Decomposition:
 
 ## Acceptance Criteria
 
-- [ ] Every child work item is done or explicitly abandoned.
-- [ ] Given 0368's warm no-op `measure:build` baseline, recorded before
+- [x] Every child work item is done or explicitly abandoned.
+      Outcome: met. All eleven children are done; PP-962, the last, closes
+      with PR #300.
+- [x] Given 0368's warm no-op `measure:build` baseline, recorded before
       the first of 0362–0367 merges, once every child's build change has
       landed, then a warm no-op `measure:build --runs 3` record that is
       comparable with
       the baseline under 0368's Requirement 7 has a median wall-clock
       under 200 s.
+      Outcome: met. The comparison reports `conditions match` and a median
+      of 189.6 s, down from 315.1 s (see "Closing comparison").
 - [ ] Given the main workflow's job timings, when all children are done,
       then no job in a pull-request run takes longer than 12 minutes.
-- [ ] Every test that runs today still runs, except for the deliberately
+      Outcome: not met, and moved to PP-1014. Over eight pull-request runs
+      after PP-1011 merged, by job execution time excluding queue time
+      (median / max minutes, runs over 12 minutes): integration macOS
+      26.6 / 36.1 (6 of 8), integration ubuntu 19.9 / 22.2 (8 of 8), unit
+      macOS 18.6 / 23.7 (7 of 7), unit ubuntu 9.2 / 12.1 (2 of 8); every
+      other job under 8.
+- [x] Every test that runs today still runs, except for the deliberately
       removed third run of the visualiser lib tests. Children may add
       tests.
-- [ ] `default` still depends on everything it depends on today.
+      Outcome: met. No test task was removed, and every lane's count rose
+      or held (for example `test:unit:cli` 6,609 → 8,847,
+      `test:unit:tasks` 4,358 → 6,448); the pytest integration lanes keep
+      every baseline test by name, apart from renames and moves. `deny`
+      fell from 118 to 117 through `1b9bbb5b52` (reqwest 0.13), a
+      dependency-policy change outside this epic.
+- [x] `default` still depends on everything it depends on today.
+      Outcome: met. `default`'s own `depends` is unchanged. Its closure
+      lost only `build:cli:{corpus,research,vcs}:dev`, which 0366 (PP-958)
+      folded into `build:cli:dev`; that now builds a superset, and every
+      former consumer depends on it (see "Closing comparison").
 
 ## Open Questions
 
@@ -140,8 +160,54 @@ The 200 s criterion compares against 0368's warm no-op baseline,
 settings). The closing comparison runs
 `mise run measure:compare-builds -- <baseline> <final>`, whose first line
 must report no differing condition. The final record is 0370's `devtools`
-condition record, and 0370 adds the comparison to these notes under
-"Closing comparison".
+condition record; "Closing comparison" below holds the comparison.
+
+### Closing comparison
+
+Run by 0370 on 2026-12-16 with `mise run measure:compare-builds --
+<baseline> <devtools>`:
+
+- baseline: `meta/measurements/build_2026-11-01T143523Z_engywook_warm-no-op_devtools.json`
+- `devtools`: `meta/measurements/build_2026-12-16T130914Z_engywook_warm-no-op_devtools.json`,
+  at `commit.id` `f693fb1e65320fc817b8054fb77f5368acbd80f8`
+
+The report's first line is `conditions match`. The `devtools` record's
+median wall-clock is 189.6 s, and the report's median wall-clock change is
+`315.1 s → 189.6 s, -125.4 s (×0.602), beyond noise`.
+
+Each task the report lists as added to or removed from the `default` task
+set, with the work item and the merge on `main` behind it. The candidates
+are the commits in `007b2dd6..f693fb1e65` whose changed lines in
+`mise.toml` or `tasks/` name the task (`diff_lines`); each merge is
+`roots(<commit>:: & first_ancestors(main))`.
+
+- Added `lint:corpus-identity:check`: 0319 (PP-905), commit `1211c7b51e`
+  adds it to `cli:check` and `lint:check`; merge `f4a4acb5db` (#178). No
+  other candidate.
+- Added `test:integration:design-automation`: 0365 (PP-957), commit
+  `851da91e3f` adds it to `test:integration`; merge `ef01bc7bcd` (#253).
+  Other candidate: `72064185f4` (PP-957) names the task in its `--filter`
+  report.
+- Added `test:integration:eval-fixtures`: 0281 (PP-865), commit
+  `a9a7a1fd0f` defines it and adds it to `test:integration`; merge
+  `1ed15f8980` (#176). Other candidate: `eee70078b9` (PP-865) names the
+  task in its `--filter` lane.
+- Added `test:integration:evals`: 0319 (PP-905), commit `ec7e9f872f`
+  defines it and adds it to `test:integration`; merge `f4a4acb5db` (#178).
+  Other candidate: `a2564215df` (PP-957) names the task in its `--filter`
+  lane.
+- Added `test:integration:release-guard`: 0218 (PP-747), commit
+  `bf058acf84` defines it and adds it to `test:integration`; merge
+  `c30aae5164` (#170). No other candidate.
+- Removed `build:cli:corpus:dev`, `build:cli:research:dev` and
+  `build:cli:vcs:dev`: 0366 (PP-958), commit `5b2e77f507` deletes them and
+  builds every debug cli binary in `build:cli:dev`; merge `4c04de11e6`
+  (#292). Other candidates, each adding the tasks to an `eval:*` task's
+  `depends`, which no `default` roll-up runs: `89c3ed28c4` and
+  `149a7cfe36` (corpus and research), and `6f58687569` (vcs), all 0281
+  (PP-865); `a9a7a1fd0f` (corpus and research) adds them to the new
+  `test:integration:eval-fixtures`, which `5b2e77f507` later moves to
+  `build:cli:dev`.
 
 ## Drafting Notes
 

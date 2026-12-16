@@ -7,7 +7,7 @@ title: "Let compiles run alongside the frontend build"
 date: "2026-11-29T23:49:13+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "in-progress"
+status: "done"
 kind: "task"
 priority: "medium"
 parent: "work-item:PP-953"
@@ -22,7 +22,7 @@ schema_version: 1
 # PP-1011: Let compiles run alongside the frontend build
 
 **Kind**: Task
-**Status**: In Progress
+**Status**: Done
 **Priority**: Medium
 **Author**: Toby Clemson
 
@@ -230,7 +230,7 @@ change under `src/` changes the asset names.
       `dist/assets/` holds exactly the files that a real build of the
       same sources into an empty directory produces. The results go
       under Verification Results.
-- [ ] Verified by hand once on each platform: given a change to a file
+- [x] Verified by hand once on each platform: given a change to a file
       under `src/`, and the other dependencies of `lint:server:check`
       and `pup:check` already satisfied by an earlier run, when
       `mise run build:frontend lint:server:check pup:check` runs with
@@ -241,7 +241,8 @@ change under `src/` changes the asset names.
       run every time. This criterion applies only if the measurement
       below passed and the `wait_for` was dropped. The results go under
       Verification Results.
-- [ ] Verified by hand once, on macOS: given the change up to but not
+      Outcome: not applicable, since the `wait_for` stays.
+- [x] Verified by hand once, on macOS: given the change up to but not
       including the `wait_for` drop, when full runs are measured cold,
       with `measure:build --cache-state cold --runs 3 --keep`, and warm,
       as the median of three bare `mise run`s each after a change under
@@ -256,11 +257,12 @@ change under `src/` changes the asset names.
       run with it. Otherwise the `wait_for` stays and the implementer
       reports the results back. The records, the figures and the outcome go under
       Verification Results (Requirement 3).
+      Outcome: the gate stopped early and the `wait_for` stays.
 - [x] Verified by hand once: the "System prerequisites" section of
       `tasks/README.md` names the exchange requirement (`renameat2` with
       `RENAME_EXCHANGE`, or `renamex_np` with `RENAME_SWAP`) and the
       environments that Assumptions rules out.
-- [ ] Given this item's change, when CI's `test-unit` job runs
+- [x] Given this item's change, when CI's `test-unit` job runs
       `mise run test:unit`, which includes `test:unit:tasks`, on
       `ubuntu-latest` and `macos-latest`, then the criteria for
       Requirements 1, 2, 6 and 7 run on both legs with the real exchange
@@ -288,7 +290,7 @@ change under `src/` changes the asset names.
       named by the first run's sources remains, and apart from
       `.build-complete` it holds exactly what the fake build step writes
       into an empty directory from the same sources (Requirement 2).
-- [ ] Given this item's change, when `tests/unit/tasks/test_mise.py` and
+- [x] Given this item's change, when `tests/unit/tasks/test_mise.py` and
       `tests/unit/tasks/test_frontend_dist.py` run, then they assert that
       `types:frontend:check` keeps its own `wait_for`, that each task
       listed in Technical Notes as reading the real output still has
@@ -535,6 +537,27 @@ filesystem, outcome.
   (drvfs), eCryptfs, a `dist/` inherited from a lower overlayfs layer
   (`EXDEV`), and distributions whose C library is older (Ubuntu 18.04,
   Amazon Linux 2, RHEL 7). No wording change was needed.
+- CI's `test-unit` job: 2026-12-16, PR #297's last run before merge.
+  Outcome: **passed** on `ubuntu-latest` (11m17s) and `macos-latest`
+  (19m19s). The exchange tests in
+  `tests/unit/tasks/shared/test_frontend_dist.py` and
+  `tests/unit/tasks/shared/test_directory_exchange.py` have no skip
+  or xfail marker. The test
+  `test_each_run_exchanges_the_staged_build_into_dist_with_one_call`
+  wraps the real `renameat2` or `renamex_np` through
+  `LibcRecordingTheExchangeCall`, and asserts one call per run with
+  the swap directory and `dist/` as its paths.
+- Requirement 3 assertions: 2026-12-16. Outcome: **met.**
+  `test_a_task_sharing_files_with_build_frontend_waits_for_it` in
+  `tests/unit/tasks/test_mise.py` asserts the `wait_for` on
+  `build:frontend` of both `types:frontend:check` and
+  `build:frontend:stub`, because the measurement kept it.
+  `test_embedding_tasks_build_the_frontend_first` in
+  `tests/unit/tasks/test_built_spa_stays_generated.py` asserts that
+  every task Technical Notes lists as reading the real output depends
+  on `build:frontend`. The criterion named
+  `tests/unit/tasks/test_frontend_dist.py`; the file is at
+  `tests/unit/tasks/shared/test_frontend_dist.py`.
 
 ## Open Questions
 

@@ -49,7 +49,9 @@ Two host settings should shorten a full `mise run` on macOS:
    `cli/visualiser/frontend/node_modules` and `docs-site/node_modules` as
    Excluded in the IDE. RustRover excludes `target` automatically only for an
    attached Cargo project. They should help because the IDE otherwise indexes
-   everything the build writes.
+   everything the build writes. On a warm no-op run, which writes little,
+   they cut the IDE's own CPU time but not the run's wall-clock (see
+   [Measured effect](#measured-effect)).
 
 Each has a cost or a limit:
 
@@ -59,6 +61,62 @@ Each has a cost or a limit:
   `fsnotifier` watches all of `/` on macOS and the IDE filters its events
   itself
   ([IJPL-2175](https://youtrack.jetbrains.com/issue/IJPL-2175)).
+
+### Measured effect
+
+Measured with `measure:build` on `engywook`, the reference host, an Apple
+M4 Max on macOS 26.3, at commit `f693fb1e`: three warm no-op runs of
+`mise run` per condition, each a full `mise run` repeated with nothing
+changed. A warm no-op run relinks almost nothing, so these figures leave
+out the scanning of freshly linked binaries that a code change brings.
+
+Each row is the change from one condition to the next: the earlier median,
+the later median, the difference, and the later over the earlier as a
+ratio. For `wall-clock` the median is the time of the whole run. For each
+process it is the median CPU-seconds, a lower bound, since one-second
+sampling misses short-lived processes: `syspolicyd` and `XprotectService`
+are macOS's security scanning, `ide` is the IDE's own processes, and
+`fsnotifier` is its file watcher. A change is within noise when the later
+median falls inside the earlier condition's range over its three runs.
+
+The Developer Tools exemption shortened the run's wall-clock. The IDE
+exclusions, added after it, cut the IDE's own CPU time but left the
+wall-clock within noise.
+
+| Step | Subject | Change |
+| --- | --- | --- |
+| none → devtools | wall-clock | 361.1 s → 189.6 s, -171.5 s (×0.525) |
+| none → devtools | syspolicyd | 842.4 s → 1.7 s, -840.8 s (×0.002) |
+| none → devtools | XprotectService | 63.7 s → 0.0 s, -63.7 s (×0.000) |
+| none → devtools | ide | 139.6 s → 167.0 s, +27.5 s (×1.197) |
+| none → devtools | fsnotifier | 0.7 s → 0.6 s, -0.0 s (×0.956) |
+| devtools → devtools+ide-exclusion | wall-clock | 189.6 s → 188.9 s, -0.7 s (×0.996) not distinguishable from noise on the reference host |
+| devtools → devtools+ide-exclusion | syspolicyd | 1.7 s → 1.4 s, -0.2 s (×0.850) |
+| devtools → devtools+ide-exclusion | XprotectService | 0.0 s → 0.0 s, +0.0 s from idle not distinguishable from noise on the reference host |
+| devtools → devtools+ide-exclusion | ide | 167.0 s → 93.2 s, -73.9 s (×0.558) |
+| devtools → devtools+ide-exclusion | fsnotifier | 0.6 s → 0.7 s, +0.0 s (×1.046) |
+
+The second step is the IDE exclusion's effect on top of the exemption. The
+ratios should carry over to other Macs, but the absolute seconds will not.
+
+The records:
+
+- `none`: `meta/measurements/build_2026-12-16T105042Z_engywook_warm-no-op_none.json`
+- `devtools`: `meta/measurements/build_2026-12-16T130914Z_engywook_warm-no-op_devtools.json`
+- `devtools+ide-exclusion`: `meta/measurements/build_2026-12-16T142637Z_engywook_warm-no-op_devtools+ide-exclusion.json`
+
+To measure another Mac, run
+`mise run measure:build -- --host-settings <label> --runs 3` under each
+condition, in the order `none`, `devtools`, `devtools+ide-exclusion`.
+Reboot after each settings change. For `none` and `devtools`, detach `cli/`
+as a Cargo project, or turn off automatic exclusion, so that `cli/target` is
+indexed. Then compare each step with
+`mise run measure:compare-builds -- <previous> <current>`, passing each
+session's `.accelerator-measure/build/<run id>/record.json`. The rest of
+the procedure is in `tasks/README.md`'s
+[measure namespace](tasks/README.md#the-measure-namespace), in the list
+near the end of that section that begins "Taking a baseline or condition
+record".
 
 ## Linting, formatting, and type-checking
 
