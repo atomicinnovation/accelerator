@@ -1,17 +1,16 @@
 import type { DocumentBeingRead } from "../../api/document-being-read";
 import { isGoneFromServer } from "../../api/fetch";
 import { formatBytes, formatEtagShort } from "../../api/format";
-import {
-  type LibraryAddress,
-  listedDocumentIdOf,
-} from "../../api/library-document-address";
+import type { LibraryAddress } from "../../api/library-document-address";
 import { chipVariantFor } from "../../api/status-variant";
+import type { DocTypeKey } from "../../api/types";
 import { useDeferredFetchingHint } from "../../api/use-deferred-fetching-hint";
 import { useDocCluster } from "../../api/use-doc-cluster";
 import { useDocPageData } from "../../api/use-doc-page-data";
 import { useLibraryAddress } from "../../api/use-library-address";
 import {
   type LibraryDocumentLookup,
+  type MissingDocument,
   useLibraryDocument,
 } from "../../api/use-library-document";
 import { useWikiLinkResolver } from "../../api/use-wiki-link-resolver";
@@ -66,7 +65,13 @@ export function LibraryDocView({ address: addressOverride }: Props) {
 
   if (address === undefined) return <NotFoundSurface />;
   if (lookup.status === "found") {
-    return <DocumentPage address={address} document={lookup.document} />;
+    return (
+      <DocumentPage
+        type={address.type}
+        document={lookup.document}
+        missingOnceGone={lookup.missingOnceGone}
+      />
+    );
   }
   return <DocumentNotRead lookup={lookup} address={address} />;
 }
@@ -87,34 +92,47 @@ function DocumentNotRead({
         />
       );
     case "missing":
-      return <DocumentMissing address={address} missing={lookup.missing} />;
+      return <DocumentMissing type={address.type} missing={lookup.missing} />;
     case "resolving":
       return <DocumentLoading />;
   }
 }
 
 function DocumentMissing({
-  address,
+  type,
   missing,
 }: {
-  address: LibraryAddress;
-  missing: LibraryAddress["names"];
+  type: DocTypeKey;
+  missing: MissingDocument;
 }) {
-  if (missing === "set-member" && address.names === "set-member") {
-    return (
-      <NotFoundSurface
-        missingDocumentId={address.memberPath}
-        knownType={address.type}
-        suggestNearbyDocuments={false}
-      />
-    );
+  switch (missing.names) {
+    case "page":
+      return <NotFoundSurface />;
+    case "document":
+      return (
+        <NotFoundSurface
+          missingDocument={missing.documentId}
+          knownType={type}
+        />
+      );
+    case "path":
+      return (
+        <NotFoundSurface
+          missingDocument={missing.path}
+          knownType={type}
+          suggestNearbyDocuments={false}
+        />
+      );
+    case "member":
+      return (
+        <NotFoundSurface
+          missingDocument={missing.memberPath}
+          knownType={type}
+          suggestNearbyDocuments={false}
+          inSet={missing.set}
+        />
+      );
   }
-  return (
-    <NotFoundSurface
-      missingDocumentId={listedDocumentIdOf(address)}
-      knownType={address.type}
-    />
-  );
 }
 
 function DocumentLoading() {
@@ -126,13 +144,14 @@ function DocumentLoading() {
 }
 
 function DocumentPage({
-  address,
+  type,
   document,
+  missingOnceGone,
 }: {
-  address: LibraryAddress;
+  type: DocTypeKey;
   document: DocumentBeingRead;
+  missingOnceGone: MissingDocument;
 }) {
-  const { type } = address;
   // Body rendering is *not* gated on the wiki-link resolver — pending
   // markers handle the cache-warming window.
   const { content, related } = useDocPageData(document.relPath);
@@ -149,7 +168,7 @@ function DocumentPage({
   const showUpdatingHint = useDeferredFetchingHint(related);
 
   if (content.isError && isGoneFromServer(content.error)) {
-    return <DocumentMissing address={address} missing={address.names} />;
+    return <DocumentMissing type={type} missing={missingOnceGone} />;
   }
   if (content.isError) {
     return (

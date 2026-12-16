@@ -15,11 +15,21 @@ import { queryKeys } from "./query-keys";
 import type { DocTypeKey, DocTypeSet, IndexEntry, SetResponse } from "./types";
 import { useSetDeclarations } from "./use-set-declarations";
 
+export type MissingDocument =
+  | { names: "page" }
+  | { names: "document"; documentId: string }
+  | { names: "path"; path: string }
+  | { names: "member"; memberPath: string; set: IndexEntry };
+
 export type LibraryDocumentLookup =
   | { status: "resolving" }
-  | { status: "missing"; missing: LibraryAddress["names"] }
+  | { status: "missing"; missing: MissingDocument }
   | { status: "unreadable"; error: unknown }
-  | { status: "found"; document: DocumentBeingRead };
+  | {
+      status: "found";
+      document: DocumentBeingRead;
+      missingOnceGone: MissingDocument;
+    };
 
 type ListedDocumentStep =
   | { status: "resolving" }
@@ -35,22 +45,13 @@ type SetMemberStep =
   | { status: "resolving" }
   | { status: "vanished" }
   | { status: "unreadable"; error: unknown }
-  | { status: "read"; set: SetResponse };
+  | { status: "read"; set: SetResponse; root: IndexEntry };
 
-interface SetIdentity {
+interface SetToRead {
   type: DocTypeKey;
   setId: string;
+  root: IndexEntry;
 }
-
-const LISTED_DOCUMENT_MISSING: LibraryDocumentLookup = {
-  status: "missing",
-  missing: "listed-document",
-};
-
-const SET_MEMBER_MISSING: LibraryDocumentLookup = {
-  status: "missing",
-  missing: "set-member",
-};
 
 export function useLibraryDocument(
   address: LibraryAddress | undefined,
@@ -102,16 +103,16 @@ function useListedDocumentStep(
 export function setToRead(
   address: LibraryAddress | undefined,
   listed: ListedDocumentStep,
-): SetIdentity | undefined {
+): SetToRead | undefined {
   if (address?.names !== "set-member" || listed.status !== "listed") {
     return undefined;
   }
-  const setId = listed.entry?.setId;
-  if (listed.setDeclaration === null || !setId) return undefined;
-  return { type: address.type, setId };
+  const root = listed.entry;
+  if (listed.setDeclaration === null || !root?.setId) return undefined;
+  return { type: address.type, setId: root.setId, root };
 }
 
-function useSetMemberStep(set: SetIdentity | undefined): SetMemberStep {
+function useSetMemberStep(set: SetToRead | undefined): SetMemberStep {
   const query = useQuery({
     queryKey: set
       ? queryKeys.set(set.type, set.setId)
@@ -121,7 +122,9 @@ function useSetMemberStep(set: SetIdentity | undefined): SetMemberStep {
     enabled: set !== undefined,
   });
   if (set === undefined) return { status: "not-addressed" };
-  if (query.data !== undefined) return { status: "read", set: query.data };
+  if (query.data !== undefined) {
+    return { status: "read", set: query.data, root: set.root };
+  }
   if (query.isError) {
     return isGoneFromServer(query.error)
       ? { status: "vanished" }
@@ -136,23 +139,36 @@ function combineLookup(
   member: SetMemberStep,
 ): LibraryDocumentLookup {
   if (listed.status !== "listed") return listed;
-  const { entry, setDeclaration } = listed;
-  if (address?.names !== "set-member") {
+  if (address === undefined) return missing({ names: "page" });
+  const { entry } = listed;
+  if (address.names === "listed-document") {
+    const documentNamed: MissingDocument = {
+      names: "document",
+      documentId: address.documentId,
+    };
     return entry
-      ? { status: "found", document: libraryEntryBeingRead(entry) }
-      : LISTED_DOCUMENT_MISSING;
+      ? found(libraryEntryBeingRead(entry), documentNamed)
+      : missing(documentNamed);
   }
-  if (setDeclaration === null || !entry?.setId) return LISTED_DOCUMENT_MISSING;
+  const setNamed: MissingDocument = {
+    names: "document",
+    documentId: address.setId,
+  };
+  if (entry === undefined) return missing(setNamed);
   switch (member.status) {
     case "not-addressed":
+      return missing({
+        names: "path",
+        path: `${address.setId}/${address.memberPath}`,
+      });
     case "resolving":
       return { status: "resolving" };
     case "unreadable":
       return member;
     case "vanished":
-      return LISTED_DOCUMENT_MISSING;
+      return missing(setNamed);
     case "read":
-      return memberOfReadSet(member.set, entry, address.memberPath);
+      return memberOfReadSet(member.set, member.root, address.memberPath);
   }
 }
 
@@ -161,16 +177,29 @@ function memberOfReadSet(
   root: IndexEntry,
   memberPath: string,
 ): LibraryDocumentLookup {
+  const memberNamed: MissingDocument = {
+    names: "member",
+    memberPath,
+    set: root,
+  };
   const named = resolveSetMemberAddress(set, memberPath);
   switch (named?.names) {
     case "root":
-      return { status: "found", document: libraryEntryBeingRead(root) };
+      return found(libraryEntryBeingRead(root), memberNamed);
     case "document":
-      return {
-        status: "found",
-        document: setMemberBeingRead(set, root, named.member),
-      };
+      return found(setMemberBeingRead(set, root, named.member), memberNamed);
     case undefined:
-      return SET_MEMBER_MISSING;
+      return missing(memberNamed);
   }
+}
+
+function found(
+  document: DocumentBeingRead,
+  missingOnceGone: MissingDocument,
+): LibraryDocumentLookup {
+  return { status: "found", document, missingOnceGone };
+}
+
+function missing(document: MissingDocument): LibraryDocumentLookup {
+  return { status: "missing", missing: document };
 }
