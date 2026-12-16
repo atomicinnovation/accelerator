@@ -541,6 +541,11 @@ Notes under "Closing comparison".
 - **Citation cells may carry trailing text.** The checker requires a cell to
   start with the report's figure and to have the required and none of the
   forbidden phrases; anything after that is allowed, by design (D2).
+- **This PR also closes PP-953.** Its local target, children, kept tests
+  and kept `default` closure are met. Its criterion that no pull-request
+  CI job exceeds 12 minutes is not (integration macOS median 26.6 min,
+  integration ubuntu 19.9, unit macOS 18.6), so it moves to a new epic,
+  PP-1014, which relates to PP-953.
 - **After merge:** PP-961 is still blocked by PP-962 and can now start.
 
 https://claude.ai/code/session_01HEhrwWEkmiFwNJz1ywBP7s
