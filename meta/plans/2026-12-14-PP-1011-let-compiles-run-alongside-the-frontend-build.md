@@ -298,7 +298,7 @@ one format. Check the exact messages against the tests, not the sketch.
 
 #### Manual Verification:
 
-- [ ] CI's `test-unit` job passes on both `ubuntu-latest` and `macos-latest`
+- [x] CI's `test-unit` job passes on both `ubuntu-latest` and `macos-latest`
 
 ---
 
