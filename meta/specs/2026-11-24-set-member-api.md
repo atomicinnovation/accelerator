@@ -112,8 +112,10 @@ This document is the visualiser's contract.
   is titled by its filename, extension included (`doc.md`), on every
   response that carries its title. Its body's first heading and its
   filename stem are not used. Roots and non-set documents keep the title
-  cascade: frontmatter `title`, then the first body heading, then the
-  humanised filename stem.
+  cascade: frontmatter `title`, then the first body heading, then a
+  humanised name. A non-set document falls back to its humanised filename
+  stem. A root falls back to its humanised set directory name, so
+  `topics/broken-set/manifest.md` is titled `Broken Set`.
 - **Type listing, counts, facets and lifecycle clusters** hold roots only.
   A member has an index record but is never counted, listed or clustered
   as an item.
