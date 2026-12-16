@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1001", "work-item:PP-1000", "work-item:PP-134", "work
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/299"
 pr_number: 299
 tags: ["visualiser", "frontend", "server", "router", "set-model", "library-addressing"]
-revision: "770058ebb81474b8c13c8839518e52ef44eec48a"
+revision: "ab8d8ef873c02ffc0f85c1582de3e40f4898c292"
 repository: "accelerator"
-last_updated: "2026-12-16T08:24:24+00:00"
+last_updated: "2026-12-16T18:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -43,9 +43,11 @@ removes. No redirects are added.
 
 - **Server: a member's title.** A set member whose frontmatter is absent
   or malformed is titled by its filename, `.md` included (`doc.md`), on
-  every response that carries its title. Roots and non-set documents
-  keep the cascade: frontmatter `title`, first heading, humanised stem.
-  The set member API spec (`meta/specs/2026-11-24-set-member-api.md`)
+  every response that carries its title. A member whose frontmatter is
+  readable but has no `title`, roots and non-set documents keep the
+  cascade: frontmatter `title`, first heading, then a humanised name. A
+  root's humanised name is its set directory's, not its filename's. The
+  set member API spec (`meta/specs/2026-11-24-set-member-api.md`)
   records the rule.
 - **Resolving a set by its root's `id`.** `resolveLibraryDocument` takes
   the type's set declaration. A set type matches by `id` alone. A non-set
@@ -61,6 +63,9 @@ removes. No redirects are added.
   - `found` carries a `DocumentBeingRead`.
   - The hooks branch only on the set declarations from `/api/types`
     (`useSetDeclarations`), never on a named doc type.
+  - If `/api/types` fails, a listed document still resolves, through the
+    non-set cascade. Only a member address reports `unreadable`, because
+    it needs the declaration.
 - **Fetching a set.** `fetchSet` and `queryKeys.set`/`setPrefix` serve
   `/api/sets/:type/:setId`. Every document event invalidates the cached
   sets of its type. A set is fetched only once its root has resolved by
@@ -76,21 +81,28 @@ removes. No redirects are added.
     a missing member, an unknown set, and any path beneath a non-set
     document.
   - The breadcrumb reads Library › type › setId › set-relative path, and
-    the setId crumb opens the set. An empty crumb now leaves a route
-    deliberately crumbless, with no DEV warning.
+    the setId crumb opens the set. A route whose crumb resolves to
+    `NO_CRUMB` shows no crumb on purpose, with no DEV warning.
   - A member's `relPath` is `set.directory` joined with its set-relative
     path. Its absolute path is derived beside its root's. Both come from
     the server's listed paths, never from the URL splat, which is only
     compared against them. If the absolute path cannot be derived, the
     header omits "Open in editor". A member shows no size, because
     `/api/sets` does not serve one.
-- **Not-found.** A `missing` lookup names what is missing: an unknown set
-  by its id, with suggestions, or an unknown member by its set-relative
-  path, without them. A document body that answers 404 shows not-found
-  rather than a load error, for any document. So a deleted open member
-  shows the "deleted" toast, then not-found, without a reload. The copy
-  now reads "We couldn't find the document … in this library." for every
-  document, listed ones included.
+- **Not-found.** A `missing` lookup carries a `MissingDocument`, which
+  names what is missing:
+  - an unknown document or set, by its id, with suggestions;
+  - a path beneath a non-set document, by the whole path, such as
+    `foo/bar`, without suggestions;
+  - a member missing from a set, by its set-relative path, without
+    suggestions. The page names the set and offers "Back to set".
+
+  A document body that answers 404 shows not-found rather than a load
+  error, for any document. So a deleted open member shows the "deleted"
+  toast, then not-found, without a reload. The copy reads "We couldn't
+  find the document … in this library." for every listed document, and
+  "… in the set …" for a member. Suggestions now rank an exact slug match
+  first, so a saved design-inventory slug URL suggests its inventory.
 - **Member links.** `libraryLink` gains an overload that takes a set
   declaration. It returns a member link when the type declares a set and
   the document's set-relative path is not the declared root. The five
@@ -100,9 +112,12 @@ removes. No redirects are added.
   While `/api/types` is pending or has failed, a member's row links to
   its set.
 - **Boundary guard.** The addressing boundary guard now bans set doc type
-  names from ten set-agnostic modules, not only the address module. Among
-  them are `router.ts`, `LibraryDocView.tsx`, `use-active-doc-relpath.ts`
-  and the link builder's module.
+  names from ten set-agnostic modules, as well as from the address module
+  that holds the link builder. Among the ten are `router.ts`,
+  `LibraryDocView.tsx`, `use-active-doc-relpath.ts`, `use-library-link.ts`
+  and `LibraryLinkTo.tsx`. The banned names come from the set types that
+  the server contract fixture declares. A test fails if a listed module
+  is renamed and no longer scanned.
 - **Fixtures and e2e.**
   - The fixture inventory gains `screenshots/a.png` (an asset) and
     `prototype-full/index.html` (outside its shape).
@@ -138,7 +153,7 @@ removes. No redirects are added.
 - Spec: `meta/specs/2026-11-24-set-member-api.md` ("Members in other
   responses")
 - **Stacked on #296** (PP-1002, `PP-1002-topic-view`), which is stacked
-  on #293, #271 and #265. Review only the 49 commits in this PR. The base
+  on #293, #271 and #265. Review only the 66 commits in this PR. The base
   is `PP-1002-topic-view`, not `main`.
 - Follow-ups: PP-1001 replaces the plain member view for topic research
   with set navigation around the member. PP-1000 renders Sources. PP-134
@@ -158,6 +173,9 @@ removes. No redirects are added.
       - `test:unit:visualiser` and `test:integration:visualiser` pass.
       - `test:e2e:visualiser` passes (366, 1 skipped).
 - [x] `mise run check` exits 0 at the PR head.
+- [x] After the review response, `test:unit:frontend` passes (2971
+      tests), and the new indexer test for a member with readable
+      frontmatter but no title passes.
 - [x] Each acceptance criterion is pinned by a test through the real
       router. A test-only `notes` set type, an existing key that a mocked
       `fetchTypes` declares as a set, proves the route, links and toast
@@ -179,7 +197,7 @@ removes. No redirects are added.
 
 ## Notes for Reviewers
 
-- **Size.** About 6,400 added lines over 49 commits. Roughly 2,900 are
+- **Size.** About 7,300 added lines over 66 commits. Roughly 2,900 are
   meta documents (plan, research, review, validation), and most of the
   rest are tests. The commits follow the plan's five phases in order, so
   reading phase by phase is easiest.
@@ -196,6 +214,7 @@ removes. No redirects are added.
 - **Behaviour changes beyond members:**
   - A set type's URL no longer resolves by a root's filename or slug.
   - The not-found copy changes for every document.
+  - Not-found suggestions rank an exact slug match first, for every type.
   - A body 404 now shows not-found rather than a load error for every
     document.
 - **Known, accepted, not fixed here:**
@@ -204,8 +223,6 @@ removes. No redirects are added.
     from the rule D3 applies to the other queries.
   - Before `/api/types` answers, or after it fails, a member's search or
     related row links to its set (D16).
-  - The two branches of `LibraryLinkTo` are textually identical. They
-    exist only so TypeScript narrows the link union.
   - A member with malformed frontmatter emits `doc-invalid`, so no toast
     fires for it. Every other document behaves the same way today.
 - The work item's 13 acceptance criteria are ticked, each against the
