@@ -4,7 +4,7 @@ import {
   libraryEntryBeingRead,
   setMemberBeingRead,
 } from "./document-being-read";
-import { FetchError, fetchDocs, fetchSet } from "./fetch";
+import { fetchDocs, fetchSet, isGoneFromServer } from "./fetch";
 import {
   type LibraryAddress,
   listedDocumentIdOf,
@@ -120,15 +120,11 @@ function useSetMemberStep(set: SetIdentity | undefined): SetMemberStep {
   if (set === undefined) return { status: "not-addressed" };
   if (query.data !== undefined) return { status: "read", set: query.data };
   if (query.isError) {
-    return isVanished(query.error)
+    return isGoneFromServer(query.error)
       ? { status: "vanished" }
       : { status: "unreadable", error: query.error };
   }
   return { status: "resolving" };
-}
-
-function isVanished(error: unknown): boolean {
-  return error instanceof FetchError && error.status === 404;
 }
 
 function combineLookup(
