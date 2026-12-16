@@ -109,7 +109,7 @@ function useListedDocumentStep(
   };
 }
 
-export function setToRead(
+function setToRead(
   address: LibraryAddress | undefined,
   listed: ListedDocumentStep,
 ): SetToRead | undefined {

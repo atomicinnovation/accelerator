@@ -19,7 +19,7 @@ import type { LibraryAddress } from "./library-document-address";
 import { queryKeys } from "./query-keys";
 import { makeIndexEntry } from "./test-fixtures";
 import type { DocTypeKey, IndexEntry, SetResponse } from "./types";
-import { setToRead, useLibraryDocument } from "./use-library-document";
+import { useLibraryDocument } from "./use-library-document";
 
 const plan = makeIndexEntry({
   type: "plans",
@@ -447,54 +447,5 @@ describe("useLibraryDocument for a set member", () => {
         },
       }),
     );
-  });
-});
-
-describe("setToRead", () => {
-  const root = notesRoot("x");
-  const address = member("notes", "x", "a/b/c/doc.md");
-
-  it("setToRead names the set of a member address whose root has resolved, and nothing otherwise", () => {
-    expect(
-      setToRead(address, {
-        status: "listed",
-        setDeclaration: NOTES_SET,
-        entry: root,
-      }),
-    ).toEqual({ type: "notes", setId: "x", root });
-
-    expect(
-      setToRead(listed("notes", "x"), {
-        status: "listed",
-        setDeclaration: NOTES_SET,
-        entry: root,
-      }),
-    ).toBeUndefined();
-    expect(setToRead(undefined, { status: "resolving" })).toBeUndefined();
-    expect(setToRead(address, { status: "resolving" })).toBeUndefined();
-    expect(
-      setToRead(address, { status: "unreadable", error: new Error("boom") }),
-    ).toBeUndefined();
-    expect(
-      setToRead(address, {
-        status: "listed",
-        setDeclaration: null,
-        entry: root,
-      }),
-    ).toBeUndefined();
-    expect(
-      setToRead(address, {
-        status: "listed",
-        setDeclaration: NOTES_SET,
-        entry: undefined,
-      }),
-    ).toBeUndefined();
-    expect(
-      setToRead(address, {
-        status: "listed",
-        setDeclaration: NOTES_SET,
-        entry: { ...root, setId: null },
-      }),
-    ).toBeUndefined();
   });
 });
