@@ -9,12 +9,12 @@ status: "complete"
 target: "work-item:PP-1014"
 work_item_id: "PP-1014"
 reviewer: "Toby Clemson"
-verdict: "REVISE"
+verdict: "COMMENT"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
 review_number: 1
-review_pass: 2
+review_pass: 3
 tags: ["build-system", "performance", "ci"]
-last_updated: "2026-12-16T22:45:55+00:00"
+last_updated: "2026-12-16T22:55:16+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -509,3 +509,116 @@ to release gets its own bounded loop, how stage 3's skipping population
 is bounded, how strict the timing tool's accuracy check is, and whether
 unsupervised running is verified. Each is a scope or design choice rather
 than a wording fix.
+
+## Re-Review (Pass 3) — 2026-12-16T22:55:16+00:00
+
+**Verdict:** COMMENT
+
+Before this pass the user settled pass 2's escalations: a stage or loop may
+be closed below target with the shortfall in the ledger, merge to release
+has its own bounded loop over 8 qualifying merges, at least half of stage
+3's skipping runs must change Rust or frontend sources, the timing tool's
+accuracy is checked against a new "Reference runs" appendix in the research
+(durations within 5%, counts exact), the release time is a recorded
+estimate, a label forces full-suite runs, and verifying unsupervised
+running and the flake attribution procedure are deferred to refinement.
+All five lenses were re-run, calibrated for an epic whose children are
+refined before implementation. 6 major, 20 minor and 6 suggestion findings
+were raised. Five majors and the mechanical minors were fixed in the work
+item during this pass; detail that belongs to a child was recorded as a
+refinement note on its workstream. One major is left for the user.
+
+### Previously Identified Issues
+
+- 🟡 **Scope**: Stage targets have no exit when a gate change is declined
+  or a stage plateaus — Resolved
+- 🟡 **Scope**: The merge-to-release group has no bounded loop — Resolved
+- 🟡 **Testability**: Trivial changes can meet stage 3's skipping-run
+  target — Resolved
+- 🟡 **Testability**: The timing tool's accuracy criterion is loose —
+  Resolved (reference runs appendix; the research's window-only figures
+  are excluded as their logs have expired)
+- 🟡 **Testability**: Unsupervised running has no verifying criterion —
+  Deferred to the stage-loop refinement, as decided
+- 🔵 **Scope**: The release target is best effort but binding — Resolved
+- 🔵 **Testability**: Full-suite runs may become rare — Resolved (label)
+- 🔵 **Testability**: Flake attribution and the 30-day minimum — Deferred
+  to [10]'s refinement, as decided
+- 🔵 **Scope**: [9] and [10] bundle a gate change — Resolved (to be split
+  at refinement)
+- 🔵 **Clarity**: The stratum of an ubuntu-proxy prediction — Still
+  present, left to the stage-loop refinement
+- 🔵 **Clarity**: Some pipeline terms are not glossed — Still present,
+  minor
+- 🔵 **Scope**: Merge to release as a sibling epic — Superseded by the
+  child-epic refinement notes on [13] and [16]
+
+### New Issues Introduced
+
+Fixed during this pass:
+
+- 🟡 **Testability**: Zero third-party recompiles fails against the
+  research's own fresh-key run — fixed: bounded per task by the fresh-key
+  reference run
+- 🟡 **Testability**: Coverage needs test identities, but the tool records
+  only counts — fixed: the tool records per-lane test identities
+- 🟡 **Testability**: Failure-cause criteria need data the tool does not
+  record — fixed: the tool records each failed job's task or test and its
+  matched cause
+- 🟡 **Clarity**: The macOS coverage clause read as unconditional — fixed:
+  an approved gate change may remove a macOS test
+- 🟡 **Clarity**: "Lane" was undefined — fixed: a `mise run test:*` leaf
+  on one OS; re-sharding jobs is not a gate change
+- 🔵 **Clarity**: Referent of "the three criteria above" — fixed
+- 🔵 **Clarity**: The merge-to-release loop's targets — fixed: the
+  prerelease and race criteria; the release estimate does not hold it open
+- 🔵 **Clarity**: Stage windows and "the same period" — fixed
+- 🔵 **Clarity**: Scope of "delete caches" — fixed: experiment caches, and
+  others only as the cache plan allows
+- 🔵 **Clarity**: Gate changes recorded in the epic or the ledger — fixed:
+  the ledger
+- 🔵 **Clarity**: "About 200 failed pull-request jobs" — fixed: 196
+  time-driven failures across pull-request and `main` runs, plus flakes
+- 🔵 **Clarity**: Context figures are wall time — fixed: noted
+- 🔵 **Completeness / Dependency**: CPU counts need a workflow change —
+  fixed: named as the tool's one workflow change, before the baseline
+- 🔵 **Completeness**: No owner for archiving the reference-run logs —
+  fixed: a tooling item
+- 🔵 **Completeness**: Related items differ across frontmatter and
+  References — fixed
+- 🔵 **Dependency**: [4] missing from the budget blocker — fixed
+- 🔵 **Dependency**: The input-hash ADR has no owner — fixed: a stage 3
+  child
+- 🔵 **Dependency**: No owner for the GitHub token — fixed: the user
+- 🔵 **Dependency**: [18]'s per-pin publishing design — fixed: an Open
+  Question
+- 🔵 **Scope**: Children closing against the group's target — fixed: each
+  child closes on its own deliverable, and criteria are mapped to children
+
+Recorded as refinement notes:
+
+- 🔵 **Scope / Dependency**: Whether the merge-to-release loop runs
+  alongside a stage loop, and whether [6] keeps only the input-hash variant
+- 🔵 **Scope**: [16] and [13] may become child epics
+- 🔵 **Testability**: Mapping each reference figure to a tool output
+- 🔵 **Testability**: Which window of 8 runs a stage is judged on
+- 🔵 **Testability**: Guard tests derive their secrets from the workflows
+  and fail on violating fixtures
+- 🔵 **Completeness**: The full-suite label's own criterion
+- 🔵 **Dependency**: [12] after the cache-plan decision
+
+Left for the user's decision:
+
+- 🟡 **Testability**: A rise of more than 5% in any job or task median, at
+  5 runs per arm, will flag noise as a regression and trigger spurious
+  revert proposals. The rule was settled in pass 1, so changing it is the
+  user's call.
+
+### Assessment
+
+The pass-2 escalations are resolved as decided, and every finding with an
+obvious fix was fixed in place. What remains is either detail recorded for
+a child's refinement or the regression rule's noise tolerance, which
+contradicts a settled decision and so goes to the user. With one major
+left, the verdict moves to COMMENT: the epic is ready for decomposition
+into children once the user rules on the regression threshold.

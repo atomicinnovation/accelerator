@@ -13,7 +13,7 @@ topic: "CI pipeline speed: shape, where the time goes, and candidate improvement
 tags: ["research", "codebase", "build-system", "ci", "github-actions", "performance", "caching", "rust-cache", "release", "prerelease", "macos", "measurement"]
 revision: "2beed797b31161e6f4c85c6adfed8cd9f3d23eca"
 repository: "accelerator"
-last_updated: "2026-12-16T20:07:56+00:00"
+last_updated: "2026-12-16T22:51:23+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -94,7 +94,7 @@ The user made these decisions before the research began:
   is active. rust-cache accounts for about 214–225 GB of it, saved per job
   and per PR.
 - **Merge to prerelease takes a median of about 2h19m.**
-  - About 26 minutes is the test and check gate, a re-run of everything.
+  - About 28 minutes is the test and check gate, a re-run of everything.
   - The prerelease job runs a median of about 95 minutes, almost all in
     `prerelease:prepare`. It cross-compiles the whole `cli/` workspace for
     four targets one after another on a single macOS runner, at 20–25
@@ -430,7 +430,7 @@ release LTO builds themselves are.
 
 | Phase | Minutes |
 |---|---|
-| Test and check gate: macOS integration, last in 6 of 8 | 21.9–36.2 (about 26) |
+| Test and check gate: macOS integration, last in 6 of 8 | 21.9–36.2 (median 28.0) |
 | Prerelease queue | 0–91.5 (usually 0.1; 19.2 waiting for macOS; 91.5 behind the release lock) |
 | Prerelease execution | 49.9–121.6 (median about 97) |
 | **Total, merge to prerelease** | **86–231, median about 139** |
@@ -438,7 +438,7 @@ release LTO builds themselves are.
 Inside the prerelease job:
 
 - **Setup** takes about 2 minutes.
-- **`Prepare prerelease`** takes 39–111 minutes, median about 95:
+- **`Prepare prerelease`** takes 39–111 minutes, median 90.4:
   - server cross-compile: about 8 minutes for the four targets
   - **cli workspace: 20–25 minutes per target, about 92 minutes in all**
   - one fast outlier ran at 8.5 minutes per target on the same image,
@@ -1011,3 +1011,113 @@ The epic's freeform task would run as a loop.
    median over a mixed population moves with the lottery)?
 8. **Paid caching.** At what price would a remote compile or result cache be
    acceptable, given that the store is already over 250 GB?
+
+## Appendix: Reference runs
+
+The runs behind the research's headline figures, so that they can be
+re-derived from the GitHub API and used to check the CI timing tool. All are
+`Main` workflow runs in `atomicinnovation/accelerator`. Durations are
+execution time from a job's `started_at` to its `completed_at`, or a mise
+`Finished in` line where stated; counts are exact.
+
+**Log retention.** GitHub keeps a public repository's logs for 90 days.
+The December runs' logs expire around early to mid-March 2027, and the
+November prerelease failures' around mid-February 2027; the oldest logs
+behind the window figures at the end have already gone. CPU counts, task
+times, crate counts and failure messages come only from logs, so they must
+be read, or archived under `meta/`, before then.
+
+### Pull-request runs (15–16 December)
+
+Ten complete attempt-1 runs, each with 15 jobs before `CI passed`, 3 of them
+macOS:
+
+| Run | Wall to `CI passed` (min) | Batched |
+|---|---|---|
+| 49538319951 | 88.8 | yes |
+| 49563456236 | 37.4 | no |
+| 49686152022 | 33.2 | yes |
+| 49686152762 | 88.3 | yes |
+| 49686152953 | 60.4 | yes |
+| 49686153455 | 58.3 | yes |
+| 49686154146 | 80.8 | yes |
+| 49722960117 | 36.8 | no (failed; every job ran) |
+| 49756386066 | 21.0 | no |
+| 49881498629 | 38.6 | no |
+
+- Median wall to `CI passed`: 48.5 min over the ten; 37.1 over the four not
+  batched.
+- Jobs per run before `CI passed`: 15, of which 3 run on macOS.
+
+macOS integration jobs by runner size, the ten runs above plus the macOS
+re-runs 49655686661 (attempt 4) and 49856472226 (attempt 2). CPU count is
+`logical CPUs (psutil)` from `host:cpu-counts`:
+
+| CPUs | Job (run) and minutes | Median (min) |
+|---|---|---|
+| 3 | 152522601823 (49538319951) 30.8; 152609196479 (49563456236) 32.3; 153048412930 (49686152762) 30.0; 153049364477 (49686152953) 26.7; 153049584536 (49686153455) 30.5; 153048107417 (49686154146) 26.6; 153170869376 (49722960117) 36.1; 153718138276 (49881498629) 33.3 | 30.7 |
+| 5 | 153018375353 (49655686661) 12.5; 153047853744 (49686152022) 11.7; 153280419444 (49756386066) 11.2; 153652415819 (49856472226) 12.4 | 12.1 |
+
+`test:integration:release-guard` `Finished in` over the same twelve
+integration attempts: ubuntu 885–1244 s, macOS on 3 CPUs 1452–1972 s, macOS
+on 5 CPUs 592–679 s.
+
+### Third-party crates compiled on a full cache match
+
+Counts of `Compiling` lines for crates outside the `cli/` workspace, per
+task. Run 49881498629 restored the stale `main` keys `0a1b5451` and
+`b9c20090`; run 49756386066 restored the fresh PR-scoped keys `575ec737` and
+`0ee202c6`. Both restored with `full match: true`.
+
+| Job: task | 49881498629 (stale) | 49756386066 (fresh) |
+|---|---|---|
+| Unit ubuntu: `test:unit:cli` / `test:unit:visualiser` | 385 / 243 | 0 / 4 |
+| Unit macOS: `test:unit:cli` / `test:unit:visualiser` | 393 / 240 | 0 / 4 |
+| Integration ubuntu: `build:cli:dev` / `build:server:dev` / `test:integration:visualiser` | 260 / 166 / 42 | 0 / 0 / 0 |
+| Integration macOS: the same three tasks | 268 / 163 / 42 | 0 / 0 / 0 |
+| E2E macOS and visual regression: `build:server:dev` | 163 and 166 | 0 and 0 |
+| Check cli: `lint:cli:check` | 118 | 1 |
+| Check visualiser server: `lint:server:check` | 78 | 1 |
+| Check architecture: `pup:check` | 125 | 125 |
+
+### Merge to prerelease (5–16 December)
+
+The last 8 successful prereleases. Minutes from the run's `created_at`,
+except the prerelease job's execution:
+
+| Run | Prerelease job | Gate done | Prerelease execution | `Prepare prerelease` | `Finalise prerelease` | Total |
+|---|---|---|---|---|---|---|
+| 49681181761 | 153044823550 | 25.8 | 112.9 | 101.8 | 8.8 | 138.7 |
+| 48971018390 | 150627890061 | 21.9 | 97.2 | 87.3 | 7.2 | 138.3 |
+| 48501144593 | 149014168829 | 35.2 | 104.4 | 93.5 | 8.7 | 231.1 |
+| 48501100598 | 149009682350 | 27.2 | 94.6 | 81.7 | 8.4 | 121.9 |
+| 48438126905 | 148798252858 | 30.7 | 108.7 | 98.0 | 7.7 | 143.1 |
+| 48289911300 | 148275601253 | 36.2 | 49.9 | 39.0 | 8.7 | 86.2 |
+| 47709790479 | 146281823459 | 28.8 | 92.6 | 82.0 | 8.3 | 121.5 |
+| 47553420469 | 145785349776 | 23.3 | 121.6 | 111.2 | 7.5 | 145.0 |
+
+- Medians: gate 28.0, prerelease execution 100.8, `Prepare prerelease`
+  90.4, total 138.5 (about 2h19m).
+- Run 48501144593's total includes 91.5 minutes waiting for the release lock
+  behind 48501100598.
+- In job 153044823550 the cli cross-compile took 92.2 minutes for the four
+  targets, and the `gh release` upload in finalise 8.6 minutes.
+
+### Prerelease race (17 November to 16 December)
+
+29 prereleases started in the window. 7 failed at `Finalise prerelease`
+with `! [rejected] HEAD -> main (fetch first)`: 44266399827, 44268972172,
+44280774763, 44494655048, 45032281846, 45080367948, 45086967982. Across the
+29, the prerelease job's execution has a median of about 96 minutes.
+
+### Figures defined by a window, not a run list
+
+These come from every `Main` run created from 16 September to 16 December
+2026 (1,233 runs, 478 of them failed). Their oldest logs have expired, so
+they cannot be fully re-derived and are not accuracy references for the CI
+timing tool:
+
+- No failed job was attributed to `test:integration:release-guard`.
+- Time-driven policy checks failed 196 jobs across pull-request and `main`
+  runs: `deny:check` 75, `test:integration:deny` 52 and `docs:audit:check`
+  69.
