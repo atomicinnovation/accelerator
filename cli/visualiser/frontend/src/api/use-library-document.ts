@@ -6,11 +6,12 @@ import {
 import { fetchDocs } from "./fetch";
 import {
   documentsClaiming,
+  type LibraryAddress,
+  listedDocumentIdOf,
   resolveLibraryDocument,
 } from "./library-document-address";
 import { queryKeys } from "./query-keys";
 import type { DocTypeSet, IndexEntry } from "./types";
-import type { LibraryAddress } from "./use-library-address";
 import { useSetDeclarations } from "./use-set-declarations";
 
 export type LibraryDocumentLookup =
@@ -71,7 +72,7 @@ function useListedDocumentStep(
     setDeclaration,
     entry: resolveLibraryDocument(
       listing.data,
-      address.documentId,
+      listedDocumentIdOf(address),
       setDeclaration,
     ),
     holders: documentsClaiming(listing.data, address.documentId),

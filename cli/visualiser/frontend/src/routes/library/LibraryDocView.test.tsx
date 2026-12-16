@@ -3,11 +3,11 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import type React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as fetchModule from "../../api/fetch";
+import type { LibraryAddress } from "../../api/library-document-address";
 import { libraryHref, libraryLink } from "../../api/library-document-address";
 import { makeIndexEntry, makeLifecycleCluster } from "../../api/test-fixtures";
 import type { DocTypeKey, DocTypeSet, IndexEntry } from "../../api/types";
 import { dispatchSseEvent } from "../../api/use-doc-events";
-import type { LibraryAddress } from "../../api/use-library-address";
 import { buildWikiLinkIndex, resolveWikiLink } from "../../api/wiki-links";
 import { declareNoSets, declareSet } from "../../test/doc-types";
 import {

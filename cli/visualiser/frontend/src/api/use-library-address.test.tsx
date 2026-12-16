@@ -16,13 +16,17 @@ function AddressReading() {
 
 function renderAt(url: string) {
   const root = createRootRoute({ component: () => <Outlet /> });
-  const routes = ["/", "/library/$type", "/library/$type/$documentId"].map(
-    (path) =>
-      createRoute({
-        getParentRoute: () => root,
-        path,
-        component: AddressReading,
-      }),
+  const routes = [
+    "/",
+    "/library/$type",
+    "/library/$type/$documentId",
+    "/library/$type/$documentId/$",
+  ].map((path) =>
+    createRoute({
+      getParentRoute: () => root,
+      path,
+      component: AddressReading,
+    }),
   );
   const router = createRouter({
     routeTree: root.addChildren(routes),
@@ -38,6 +42,27 @@ async function addressRead(): Promise<unknown> {
 describe("useLibraryAddress", () => {
   it("reads the type and document id of a document URL", async () => {
     renderAt("/library/plans/2026-01-01-foo");
+
+    expect(await addressRead()).toEqual({
+      names: "listed-document",
+      type: "plans",
+      documentId: "2026-01-01-foo",
+    });
+  });
+
+  it("reads a member URL as a set member", async () => {
+    renderAt("/library/notes/x/a/b/c/doc.md");
+
+    expect(await addressRead()).toEqual({
+      names: "set-member",
+      type: "notes",
+      setId: "x",
+      memberPath: "a/b/c/doc.md",
+    });
+  });
+
+  it("reads a document URL with a trailing slash as the listed document", async () => {
+    renderAt("/library/plans/2026-01-01-foo/");
 
     expect(await addressRead()).toEqual({
       names: "listed-document",

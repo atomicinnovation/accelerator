@@ -4,10 +4,10 @@ import type React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { declareNoSets, declareSet } from "../test/doc-types";
 import * as fetchModule from "./fetch";
+import type { LibraryAddress } from "./library-document-address";
 import { queryKeys } from "./query-keys";
 import { makeIndexEntry } from "./test-fixtures";
 import type { DocTypeKey, DocTypeSet, IndexEntry } from "./types";
-import type { LibraryAddress } from "./use-library-address";
 import { useLibraryDocument } from "./use-library-document";
 
 const TOPIC_RESEARCH_SET: DocTypeSet = {
