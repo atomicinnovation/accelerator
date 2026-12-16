@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as fetchModule from "../../../api/fetch";
 import { makeIndexEntry } from "../../../api/test-fixtures";
 import type { DocTypeKey, IndexEntry } from "../../../api/types";
+import { notesRoot } from "../../../test/notes-set";
 import { renderWithRouterAndQueryAt } from "../../../test/router-helpers";
 import { NotFoundSurface } from "./NotFoundSurface";
 
@@ -56,10 +57,7 @@ describe("NotFoundSurface", () => {
   it("renders the known-type 404 chrome and affordances", async () => {
     mockDocs();
     renderWithRouterAndQueryAt(
-      <NotFoundSurface
-        missingDocumentId="error-screen"
-        knownType="work-items"
-      />,
+      <NotFoundSurface missingDocument="error-screen" knownType="work-items" />,
     );
 
     expect(
@@ -83,7 +81,7 @@ describe("NotFoundSurface", () => {
   it("quotes the missing document in a mono element and ends the body with a period", async () => {
     mockDocs();
     renderWithRouterAndQueryAt(
-      <NotFoundSurface missingDocumentId="error-screen" knownType="plans" />,
+      <NotFoundSurface missingDocument="error-screen" knownType="plans" />,
     );
     await screen.findByRole("heading", {
       level: 1,
@@ -122,7 +120,7 @@ describe("NotFoundSurface", () => {
     vi.spyOn(fetchModule, "fetchDocs").mockReturnValue(new Promise(() => {}));
 
     renderWithRouterAndQueryAt(
-      <NotFoundSurface missingDocumentId="error-screen" knownType="plans" />,
+      <NotFoundSurface missingDocument="error-screen" knownType="plans" />,
     );
     // Flush the router's initial render without crossing the 250ms threshold.
     await act(async () => {
@@ -155,7 +153,7 @@ describe("NotFoundSurface", () => {
       ),
     });
     renderWithRouterAndQueryAt(
-      <NotFoundSurface missingDocumentId="error-screen" knownType="plans" />,
+      <NotFoundSurface missingDocument="error-screen" knownType="plans" />,
     );
 
     await screen.findByRole("heading", { name: /Did you mean/i, level: 2 });
@@ -170,7 +168,7 @@ describe("NotFoundSurface", () => {
   it("lists Did you mean… suggestions in ranked order as plain list links", async () => {
     mockDocs(WORKED_EXAMPLE);
     const { container } = renderWithRouterAndQueryAt(
-      <NotFoundSurface missingDocumentId="error-screen" knownType="plans" />,
+      <NotFoundSurface missingDocument="error-screen" knownType="plans" />,
     );
 
     const heading = await screen.findByRole("heading", {
@@ -209,7 +207,7 @@ describe("NotFoundSurface", () => {
       ],
     });
     renderWithRouterAndQueryAt(
-      <NotFoundSurface missingDocumentId="error-screen" knownType="plans" />,
+      <NotFoundSurface missingDocument="error-screen" knownType="plans" />,
     );
 
     const link = await screen.findByRole("link", {
@@ -232,7 +230,7 @@ describe("NotFoundSurface", () => {
       ),
     });
     renderWithRouterAndQueryAt(
-      <NotFoundSurface missingDocumentId="error-screen" knownType="plans" />,
+      <NotFoundSurface missingDocument="error-screen" knownType="plans" />,
     );
 
     const heading = await screen.findByRole("heading", {
@@ -263,7 +261,7 @@ describe("NotFoundSurface", () => {
       ),
     });
     renderWithRouterAndQueryAt(
-      <NotFoundSurface missingDocumentId="error-screen" knownType="plans" />,
+      <NotFoundSurface missingDocument="error-screen" knownType="plans" />,
     );
 
     const heading = await screen.findByRole("heading", {
@@ -287,7 +285,7 @@ describe("NotFoundSurface", () => {
       ],
     });
     renderWithRouterAndQueryAt(
-      <NotFoundSurface missingDocumentId="Error-Screen" knownType="plans" />,
+      <NotFoundSurface missingDocument="Error-Screen" knownType="plans" />,
     );
 
     expect(
@@ -298,7 +296,7 @@ describe("NotFoundSurface", () => {
   it("omits the Did you mean… block entirely when there are no matches", async () => {
     mockDocs(); // all empty
     renderWithRouterAndQueryAt(
-      <NotFoundSurface missingDocumentId="error-screen" knownType="plans" />,
+      <NotFoundSurface missingDocument="error-screen" knownType="plans" />,
     );
 
     await screen.findByRole("heading", {
@@ -315,7 +313,7 @@ describe("NotFoundSurface", () => {
   it("omits suggestions when the missing slug is shorter than two characters", async () => {
     const spy = mockDocs();
     renderWithRouterAndQueryAt(
-      <NotFoundSurface missingDocumentId="a" knownType="plans" />,
+      <NotFoundSurface missingDocument="a" knownType="plans" />,
     );
 
     await screen.findByRole("heading", {
@@ -330,7 +328,7 @@ describe("NotFoundSurface", () => {
     const spy = mockDocs(WORKED_EXAMPLE);
     renderWithRouterAndQueryAt(
       <NotFoundSurface
-        missingDocumentId="error-screen"
+        missingDocument="error-screen"
         knownType="plans"
         suggestNearbyDocuments={false}
       />,
@@ -344,6 +342,27 @@ describe("NotFoundSurface", () => {
       "error-screen",
     );
     expect(screen.queryByRole("heading", { name: /Did you mean/i })).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("names the set a missing member was looked for in, and links back to it", async () => {
+    const spy = mockDocs(WORKED_EXAMPLE);
+    renderWithRouterAndQueryAt(
+      <NotFoundSurface
+        missingDocument="a/b/c/missing.md"
+        knownType="notes"
+        suggestNearbyDocuments={false}
+        inSet={notesRoot("x", { title: "The X set" })}
+      />,
+    );
+
+    const body = await screen.findByTestId("not-found-body");
+    expect(body).toHaveTextContent(
+      "We couldn’t find the document a/b/c/missing.md in the set The X set.",
+    );
+    expect(
+      screen.getByRole("link", { name: "Back to set" }).getAttribute("href"),
+    ).toBe("/library/notes/x");
     expect(spy).not.toHaveBeenCalled();
   });
 });

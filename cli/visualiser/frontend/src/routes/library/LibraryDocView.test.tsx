@@ -1173,6 +1173,18 @@ describe("LibraryDocView at a set member's URL", () => {
     renderAt("/library/plans/foo/bar");
 
     await expectNotFound();
+    expect(screen.getByTestId("not-found-body")).toHaveTextContent(
+      "We couldn’t find the document foo/bar in this library.",
+    );
+  });
+
+  it("links a missing member's not-found page back to its set", async () => {
+    renderAt("/library/notes/x/a/b/c/missing.md");
+
+    await expectNotFound();
+    expect(
+      screen.getByRole("link", { name: "Back to set" }).getAttribute("href"),
+    ).toBe("/library/notes/x");
   });
 
   it("shows a load error when the set fails to load", async () => {
@@ -1220,15 +1232,15 @@ describe("LibraryDocView at a set member's URL", () => {
     [
       "a missing member's set-relative path",
       "x/a/b/c/missing.md",
-      "a/b/c/missing.md",
+      "a/b/c/missing.md in the set Set x",
     ],
-    ["an unknown set's id", "zzz/a/b/c/doc.md", "zzz"],
+    ["an unknown set's id", "zzz/a/b/c/doc.md", "zzz in this library"],
   ])("does not call %s a slug", async (_, beneathType, named) => {
     renderAt(`/library/notes/${beneathType}`);
 
     await expectNotFound();
     expect(screen.getByTestId("not-found-body")).toHaveTextContent(
-      `We couldn’t find the document ${named} in this library.`,
+      `We couldn’t find the document ${named}.`,
     );
   });
 
