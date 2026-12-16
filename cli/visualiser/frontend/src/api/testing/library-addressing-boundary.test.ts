@@ -97,6 +97,7 @@ describe("libraryAddressingViolations", () => {
     "/use-library-document.ts",
     "/use-set-declarations.ts",
     "/document-being-read.ts",
+    "/LibraryDocLayout.tsx",
   ])("flags a set doc type named in any set-agnostic module (%s)", (filename) => {
     const path = `../somewhere${filename}`;
     for (const name of SET_DOC_TYPE_NAMES) {

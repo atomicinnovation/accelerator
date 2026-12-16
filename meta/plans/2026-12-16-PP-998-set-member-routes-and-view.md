@@ -1593,3 +1593,30 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `use-library-document.test.tsx::reports a set that has vanished from the server as missing`
   - `use-library-document.test.tsx::reports a set failure other than 404 as unreadable`
+
+### D11: A member is addressed by a non-empty splat beneath the document route
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - a separate `/library/$type/$documentId/members/$` route
+  - a crumb-less index route beneath the document route
+- **Why**: the member URL is the set-relative path verbatim beneath its set's URL. In the installed router a `$` child also matches its parent's own URL with an empty splat, so one function, `memberPathOf`, decides that a member is addressed, and the document route hands off by it as `LibraryTypeView` does by `documentId`.
+- **Cost**: every document URL also matches the member route with an empty splat, whose crumb is empty.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/api/library-document-address.ts` — `return splat || undefined;`
+  - `cli/visualiser/frontend/src/routes/library/LibraryDocLayout.tsx` — `return address?.names === "set-member" ? <Outlet /> : <LibraryDocView />;`
+- **Pinned by**:
+  - `router.test.tsx::a member URL matches the member route beneath its set`
+  - `router.test.tsx::a document URL with a trailing slash still renders the document`
+  - `library-document-address.test.tsx::an empty splat addresses no member`
+
+### D12: An empty crumb leaves a match deliberately crumbless
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: special-case the member route's id in `Breadcrumbs`' DEV check
+- **Why**: the member route's empty-splat match on every document URL must neither show a crumb nor warn, while a resolver returning `undefined` (a misnamed param) still warns.
+- **Cost**: a resolver that returns `""` by mistake is silently crumbless.
+- **Enforced at**: `cli/visualiser/frontend/src/components/Breadcrumbs/Breadcrumbs.tsx` — `!declaresCrumb(m)`
+- **Pinned by**:
+  - `router.test.tsx::logs no crumb warning on a document URL`
+  - `Breadcrumbs.test.tsx::still warns for a crumb resolver that returns undefined`
