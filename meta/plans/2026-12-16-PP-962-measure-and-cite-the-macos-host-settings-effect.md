@@ -13,7 +13,7 @@ relates_to: ["plan:2026-10-30-PP-960-build-performance-measurement-harness"]
 tags: ["build-system", "performance", "documentation", "macos", "measurement"]
 revision: "a1b0338d1d907611c6597b0b9e92976e69100910"
 repository: "accelerator"
-last_updated: "2026-12-16T03:10:34+00:00"
+last_updated: "2026-12-16T03:31:46+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -734,8 +734,9 @@ restore step at once, and repeat this step before resuming.
   An `authorization denied` or `unable to open database file` error means the
   grant is not yet in force.
 - Automatic macOS, background security, Ghostty and IntelliJ IDEA updates
-  are paused; the IntelliJ IDEA EAP build does not expire before the last
-  session. If the build changes between condition records, every condition
+  are paused, in the IDE and in JetBrains Toolbox, which manages it. The
+  IDE is the release build (`com.jetbrains.intellij`), so no EAP expiry
+  applies. If the build changes between condition records, every condition
   record is retaken. If the sessions are postponed, resume the updates
   (security responses first) until they can go ahead.
 - The host is on AC power and nothing heavy runs in any other workspace for
@@ -754,9 +755,11 @@ In Ghostty:
 } | tee ~/pp-962-evidence/exempt-set.txt
 ```
 
-It must include Ghostty and IntelliJ IDEA (`com.jetbrains.intellij-EAP`);
-0368 found PyCharm and RustRover too. `none` removes exactly this set and
-`devtools` restores exactly it.
+It must include Ghostty (`com.mitchellh.ghostty`) and IntelliJ IDEA
+(`com.jetbrains.intellij`). On 2026-12-16 it held 23 apps, not the four
+0368 found, among them Terminal, iTerm2 and most JetBrains IDEs. `none`
+removes exactly this set, every one of them, and `devtools` restores
+exactly it.
 
 ### Success Criteria:
 
@@ -769,6 +772,36 @@ It must include Ghostty and IntelliJ IDEA (`com.jetbrains.intellij-EAP`);
 - [ ] `~/pp-962-evidence/host-conditions.txt` records the four values and whether Phase 3 runs.
 - [ ] `~/pp-962-evidence/build-changing-work.md` holds both parts with times and queries, every entry with a one-line reason, and every build-changing child landed or abandoned.
 - [ ] `~/pp-962-evidence/exempt-set.txt` includes Ghostty and IntelliJ IDEA, and was captured before any reboot.
+
+#### Implementation notes:
+
+- `gh pr list --json files` returns at most 100 files per pull request,
+  which is why the research found no open pull request touching
+  `mise.toml` or `tasks/`. Listing each pull request's files with
+  `gh api --paginate "repos/{owner}/{repo}/pulls/<n>/files?per_page=100"`
+  found three: #264, #271 and #296.
+- Linear has no `build-system` label: `accelerator linear search --label
+  build-system` fails with `E_SEARCH_UNKNOWN_LABEL`, and synced issues
+  carry no labels. The tag lives only in `meta/work/`. The outside-work
+  query is therefore the local corpus's open `build-system` items, plus
+  every open Linear issue (states Backlog, Todo, In Progress and In
+  Review) with no local work item, judged by its description. Of those,
+  PP-806 to PP-859 are Linear duplicates of local items, matched by the
+  alias in their description's heading; only PP-859, the duplicate of
+  PP-804, carries `build-system` locally. The rest are not build-system
+  work.
+- The owner held back all five build-changing entries (D10).
+- The host runs the release IntelliJ IDEA, `com.jetbrains.intellij`
+  (2026.3.2), and has no EAP app, so Phase 4, step 3's capture looks up
+  that bundle id instead of `com.jetbrains.intellij-EAP`, and step 4 no
+  longer guards an EAP expiry. The captures name a different IDE build
+  from 0368's sessions; no comparison reads the IDE version.
+- The exempt set held 23 apps on 2026-12-16, not the four 0368 found. The
+  owner accepted that `none` turns off all 23 and `devtools` turns all 23
+  back on, as the work item's definition requires.
+- `plan.md` in the evidence folder was exported from Phase 1's change, not
+  the planning tip, because only that change has Phase 1 ticked and the
+  Decision Log. It is exported again after every plan revision.
 
 ---
 
@@ -884,7 +917,7 @@ evidence=~/pp-962-evidence/$label-capture.txt
 if [ -e "$evidence" ]; then
   echo "$evidence exists: rename it as step 5 says before retaking" >&2
 else
-  idea_app=$(mdfind "kMDItemCFBundleIdentifier == 'com.jetbrains.intellij-EAP'" | head -1)
+  idea_app=$(mdfind "kMDItemCFBundleIdentifier == 'com.jetbrains.intellij'" | head -1)
   {
     echo "captured: $(date -u)"
     sysctl kern.boottime
@@ -1580,3 +1613,24 @@ append-only; a changed decision is a new entry that supersedes the old.
   carry it.
 - **Enforced at**: `tests/support/measured_effect.py` — `for reading in read:`
 - **Pinned by**: `tests/unit/tasks/test_measured_effect.py::TestJudgingTheCitedRecords::test_a_section_missing_a_host_field_is_a_miscitation`
+
+### D10: Hold back the build-changing work outside 0361
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: include some or all of it, and wait for it to land
+  before the sessions
+- **Why**: 0361's owner chose to measure the build the epic leaves. PP-906
+  (#264), PP-994 (#271) and PP-1002 (#296) change `tasks/` and add tests or
+  `public-api:check` crates; PP-131 and PP-804 would change `types:check`
+  and `tasks/` and are not started.
+- **Cost**: those five merge only after the closing comparison.
+- **Enforced at**:
+  - `meta/work/PP-962-measure-and-cite-the-macos-host-settings-effect-on-the-build.md` — `blocks: ["work-item:PP-961", "work-item:PP-906"`
+  - `meta/work/PP-906-linear-push-corrupts-markdown-content.md` — `blocked_by: ["work-item:PP-880", "work-item:PP-962"]`
+  - `meta/work/PP-994-generic-set-model-indexing-and-api.md` — `blocked_by: ["work-item:PP-962"]`
+  - `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `blocked_by: ["work-item:PP-994", "work-item:PP-962"]`
+  - `meta/work/PP-131-re-evaluate-pyrefly-all-preset.md` — `blocked_by: ["work-item:PP-962"]`
+  - `meta/work/PP-804-isolate-gh-calls-into-shared-python-module.md` — `blocked_by: ["work-item:PP-962"]`
+- **Pinned by**: `~/pp-962-evidence/build-changing-work.md`, which goes in
+  the pull request description

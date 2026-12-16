@@ -10,11 +10,11 @@ kind: "task"
 priority: "medium"
 parent: "work-item:PP-953"
 blocked_by: ["work-item:PP-954", "work-item:PP-955", "work-item:PP-958", "work-item:PP-959", "work-item:PP-942"]
-blocks: ["work-item:PP-961"]
+blocks: ["work-item:PP-961", "work-item:PP-906", "work-item:PP-994", "work-item:PP-1002", "work-item:PP-131", "work-item:PP-804"]
 relates_to: ["work-item:PP-960"]
 source: "work-item:PP-960"
 tags: ["build-system", "performance", "documentation", "macos"]
-last_updated: "2026-12-16T01:41:17+00:00"
+last_updated: "2026-12-16T03:28:58+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-962"
@@ -457,6 +457,9 @@ Terms:
   its change is deliberately outside the closing record. Requirement 2
   adds any other open build-changing work outside 0361 to `blocks` in the
   same way, unless that work is deliberately included.
+- Blocks, held back by Requirement 2's list on 2026-12-16 so that they
+  merge only after the closing comparison: PP-906 (#264), PP-994 (#271),
+  PP-1002 (#296), PP-131 and PP-804.
 - Coordinates with: work that changes `measure:compare-builds`' report or
   the record's `conditions` or `host` fields, through a `relates_to` edge
   (Requirement 2). Whichever lands second updates "Measured effect" and

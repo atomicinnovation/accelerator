@@ -17,6 +17,7 @@ last_updated_by: "Toby Clemson"
 schema_version: 1
 blocks: ["work-item:PP-134", "work-item:PP-998", "work-item:PP-1001", "work-item:PP-1000", "work-item:PP-1002"]
 relates_to: ["work-item:PP-862", "work-item:PP-995", "work-item:PP-996", "work-item:PP-1003"]
+blocked_by: ["work-item:PP-962"]
 ---
 # PP-994: Generic Set Model: Indexing and API
 
