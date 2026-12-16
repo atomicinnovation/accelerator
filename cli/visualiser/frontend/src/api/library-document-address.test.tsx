@@ -1,13 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { LibraryLinkTo } from "../components/LibraryLinkTo/LibraryLinkTo";
 import { renderWithRouterAt } from "../test/router-helpers";
 import {
   descriptiveSlugOf,
   displayedIdentifierOf,
   documentsClaiming,
-  isSetMemberLink,
-  type LibraryLink,
   legacyDocumentIdOf,
   libraryHref,
   libraryLink,
@@ -237,8 +236,7 @@ describe("libraryLink with a set declaration", () => {
       libraryLink(
         {
           type: "notes",
-          id: "x",
-          relPath: "meta/notes/x/a/b/c/doc.md",
+          documentId: "x",
           setId: "x",
           setRelativePath: "a/b/c/doc.md",
         },
@@ -255,8 +253,7 @@ describe("libraryLink with a set declaration", () => {
       libraryLink(
         {
           type: "notes",
-          id: "x",
-          relPath: "meta/notes/x/index.md",
+          documentId: "x",
           setId: "x",
           setRelativePath: "index.md",
         },
@@ -273,8 +270,7 @@ describe("libraryLink with a set declaration", () => {
       libraryLink(
         {
           type: "plans",
-          id: "PP-1",
-          relPath: "meta/plans/x/a/b/c/doc.md",
+          documentId: "PP-1",
           setId: "x",
           setRelativePath: "a/b/c/doc.md",
         },
@@ -286,7 +282,6 @@ describe("libraryLink with a set declaration", () => {
     });
   });
 });
-
 describe("libraryHref", () => {
   it("renders the link as a path", () => {
     expect(
@@ -345,7 +340,9 @@ describe("a member's href", () => {
       { ...MANIFEST_SET, root: "index.md" },
     );
 
-    const { router } = renderWithRouterAt(<LibraryLinkProbe link={link} />);
+    const { router } = renderWithRouterAt(
+      <LibraryLinkTo link={link}>doc</LibraryLinkTo>,
+    );
 
     expect(await screen.findByRole("link", { name: "doc" })).toHaveAttribute(
       "href",
@@ -359,14 +356,6 @@ describe("a member's href", () => {
     });
   });
 });
-
-function LibraryLinkProbe({ link }: { link: LibraryLink }) {
-  return isSetMemberLink(link) ? (
-    <Link {...link}>doc</Link>
-  ) : (
-    <Link {...link}>doc</Link>
-  );
-}
 
 describe("round trip", () => {
   it("resolves every document's link back to that document", () => {
