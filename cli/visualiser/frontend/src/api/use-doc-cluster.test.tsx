@@ -114,4 +114,33 @@ describe("useDocCluster", () => {
     await waitFor(() => expect(result.current.isPending).toBe(false));
     expect(result.current.cluster).toBeNull();
   });
+
+  it("settles to no cluster for a path no cluster holds", async () => {
+    vi.spyOn(fetchModule, "fetchLifecycleClusters").mockResolvedValue([
+      makeLifecycleCluster({
+        slug: "a",
+        entries: [makeIndexEntry({ path: "/x.md" })],
+      }),
+    ]);
+    const { result } = renderHook(
+      () => useDocCluster({ path: "/p/meta/x/a/b/c/doc.md" }),
+      { wrapper: makeWrapper() },
+    );
+    await waitFor(() => expect(result.current.isPending).toBe(false));
+    expect(result.current.cluster).toBeNull();
+  });
+
+  it("settles to no cluster for a document with no absolute path", async () => {
+    vi.spyOn(fetchModule, "fetchLifecycleClusters").mockResolvedValue([
+      makeLifecycleCluster({
+        slug: "a",
+        entries: [makeIndexEntry({ path: "/x.md" })],
+      }),
+    ]);
+    const { result } = renderHook(() => useDocCluster({ path: null }), {
+      wrapper: makeWrapper(),
+    });
+    await waitFor(() => expect(result.current.isPending).toBe(false));
+    expect(result.current.cluster).toBeNull();
+  });
 });
