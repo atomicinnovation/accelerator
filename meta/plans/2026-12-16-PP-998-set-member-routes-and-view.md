@@ -1465,7 +1465,7 @@ Failing tests first:
 - [x] Frontend unit tests pass: `mise run test:unit:frontend`
 - [x] `mise run frontend:check` passes
 - [x] Playwright passes: `mise run test:e2e:visualiser`
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
@@ -1499,6 +1499,10 @@ Failing tests first:
     (D17).
 - The full frontend unit lane (2949 tests), `mise run frontend:check` and
   Playwright (366 passed, 1 skipped) pass.
+- The bare `mise run` exited 0 on its second run. The first failed only in
+  `design-adapters::spawn_properties::the_child_s_streams_are_redirected_to_the_bootstrap_log`,
+  which read the bootstrap log after the stub's stdout line and before its
+  stderr line landed; it touches no Phase 5 code.
 - Manual checks ran in a throwaway Playwright spec against the e2e fixture
   server: searching "never listed" and opening the one result lands on
   `/library/topic-research/prompt-caching-economics/findings/01-cost-model.md`
