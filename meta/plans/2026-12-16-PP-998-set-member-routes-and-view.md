@@ -352,7 +352,7 @@ the title cascade.
 - [x] Server unit tests pass: `mise run test:unit:visualiser`
 - [x] Server integration tests pass: `mise run test:integration:visualiser`
 - [x] `mise run server:check` passes
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
@@ -702,7 +702,7 @@ Failing tests:
 - [x] Frontend unit tests pass: `mise run test:unit:frontend`
 - [x] `mise run frontend:check` passes (biome and tsc)
 - [x] Playwright passes: `mise run test:e2e:visualiser`
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
@@ -808,7 +808,7 @@ the same file are: seed `queryKeys.set("notes", "x")` and
       of tests selected equals the number named above; a partial match
       passes the lane silently.
 - [x] `mise run frontend:check` passes
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
@@ -1485,6 +1485,10 @@ cached app-wide by `RootLayout`.
 - `cli/visualiser/server/src/indexer.rs:1935-2037`
 
 ## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
 
 ### D1: Title a set member with unreadable frontmatter by its filename
 - **Decided in**: plan
