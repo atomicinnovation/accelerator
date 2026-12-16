@@ -802,17 +802,32 @@ the same file are: seed `queryKeys.set("notes", "x")` and
 
 #### Automated Verification
 
-- [ ] New tests fail first, then pass:
+- [x] New tests fail first, then pass:
       `mise run test:unit:frontend --filter "<regex>"`. Build the regex from
       the exact names of this phase's new tests, and check that the number
       of tests selected equals the number named above; a partial match
       passes the lane silently.
-- [ ] `mise run frontend:check` passes
+- [x] `mise run frontend:check` passes
 - [ ] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] None. There is no user-visible change in this phase.
+- [x] None. There is no user-visible change in this phase.
+
+#### Progress
+
+- Vitest 5 joins suite and test names with ` > ` for `--filter`, so the
+  fetcher tests sit in `describe("fetchSet")` and select with
+  `^fetchSet > (…)$` (3 of 3); the invalidation tests sit in
+  `describe("the sets of a doc type")` within `dispatchSseEvent` and
+  select with `^dispatchSseEvent > the sets of a doc type > (…)$` (3 of
+  3).
+- The fetcher tests failed with `fetchSet is not a function`; the two
+  invalidation tests failed on `isInvalidated` being false once the query
+  keys existed. `an event of another doc type leaves a set untouched`
+  passed from the start: it guards against invalidating too widely.
+- The full `test:unit:frontend` lane and `mise run check` pass. `mise run`
+  is left to the run over the rebased phases.
 
 ---
 
