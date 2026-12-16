@@ -1,5 +1,11 @@
 import { interpolatePath } from "@tanstack/react-router";
-import type { DocTypeKey, DocTypeSet, IndexEntry } from "./types";
+import type {
+  DocTypeKey,
+  DocTypeSet,
+  DocumentInSet,
+  IndexEntry,
+  SetResponse,
+} from "./types";
 
 export type LibraryDocument = Pick<IndexEntry, "type" | "id" | "relPath">;
 
@@ -52,4 +58,24 @@ export function resolveLibraryDocument(
     entries.find((e) => filenameStemOf(e.relPath) === documentId) ??
     entries.find((e) => e.slug === documentId)
   );
+}
+
+export type SetMemberAddress =
+  | { names: "root" }
+  | { names: "document"; member: DocumentInSet };
+
+export function resolveSetMemberAddress(
+  set: SetResponse,
+  memberPath: string,
+): SetMemberAddress | undefined {
+  if (memberPath === set.root.setRelativePath) return { names: "root" };
+  const member = set.members.find(
+    (m): m is DocumentInSet =>
+      m.kind === "document" && m.setRelativePath === memberPath,
+  );
+  return member ? { names: "document", member } : undefined;
+}
+
+export function memberPathOf(splat: string | undefined): string | undefined {
+  return splat || undefined;
 }
