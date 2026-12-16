@@ -2,15 +2,17 @@ import { useQuery } from "@tanstack/react-query";
 import {
   type DocumentBeingRead,
   libraryEntryBeingRead,
+  setMemberBeingRead,
 } from "./document-being-read";
-import { fetchDocs } from "./fetch";
+import { FetchError, fetchDocs, fetchSet } from "./fetch";
 import {
   type LibraryAddress,
   listedDocumentIdOf,
   resolveLibraryDocument,
+  resolveSetMemberAddress,
 } from "./library-document-address";
 import { queryKeys } from "./query-keys";
-import type { DocTypeSet, IndexEntry } from "./types";
+import type { DocTypeKey, DocTypeSet, IndexEntry, SetResponse } from "./types";
 import { useSetDeclarations } from "./use-set-declarations";
 
 export type LibraryDocumentLookup =
@@ -28,10 +30,24 @@ type ListedDocumentStep =
       entry: IndexEntry | undefined;
     };
 
+type SetMemberStep =
+  | { status: "not-addressed" }
+  | { status: "resolving" }
+  | { status: "vanished" }
+  | { status: "unreadable"; error: unknown }
+  | { status: "read"; set: SetResponse };
+
+interface SetIdentity {
+  type: DocTypeKey;
+  setId: string;
+}
+
 export function useLibraryDocument(
   address: LibraryAddress | undefined,
 ): LibraryDocumentLookup {
-  return combineLookup(useListedDocumentStep(address));
+  const listed = useListedDocumentStep(address);
+  const member = useSetMemberStep(setToRead(address, listed));
+  return combineLookup(address, listed, member);
 }
 
 function useListedDocumentStep(
@@ -70,14 +86,82 @@ function useListedDocumentStep(
   };
 }
 
-function combineLookup(listed: ListedDocumentStep): LibraryDocumentLookup {
-  switch (listed.status) {
+export function setToRead(
+  address: LibraryAddress | undefined,
+  listed: ListedDocumentStep,
+): SetIdentity | undefined {
+  if (address?.names !== "set-member" || listed.status !== "listed") {
+    return undefined;
+  }
+  const setId = listed.entry?.setId;
+  if (listed.setDeclaration === null || !setId) return undefined;
+  return { type: address.type, setId };
+}
+
+function useSetMemberStep(set: SetIdentity | undefined): SetMemberStep {
+  const query = useQuery({
+    queryKey: set
+      ? queryKeys.set(set.type, set.setId)
+      : queryKeys.disabled("set"),
+    // biome-ignore lint/style/noNonNullAssertion: queryFn only runs while `enabled: set !== undefined`
+    queryFn: () => fetchSet(set!.type, set!.setId),
+    enabled: set !== undefined,
+  });
+  if (set === undefined) return { status: "not-addressed" };
+  if (query.data !== undefined) return { status: "read", set: query.data };
+  if (query.isError) {
+    return isVanished(query.error)
+      ? { status: "vanished" }
+      : { status: "unreadable", error: query.error };
+  }
+  return { status: "resolving" };
+}
+
+function isVanished(error: unknown): boolean {
+  return error instanceof FetchError && error.status === 404;
+}
+
+function combineLookup(
+  address: LibraryAddress | undefined,
+  listed: ListedDocumentStep,
+  member: SetMemberStep,
+): LibraryDocumentLookup {
+  if (listed.status !== "listed") return listed;
+  const { entry, setDeclaration } = listed;
+  if (address?.names !== "set-member") {
+    return entry
+      ? { status: "found", document: libraryEntryBeingRead(entry) }
+      : { status: "missing" };
+  }
+  if (setDeclaration === null || !entry?.setId) return { status: "missing" };
+  switch (member.status) {
+    case "not-addressed":
     case "resolving":
+      return { status: "resolving" };
     case "unreadable":
-      return listed;
-    case "listed":
-      return listed.entry
-        ? { status: "found", document: libraryEntryBeingRead(listed.entry) }
-        : { status: "missing" };
+      return member;
+    case "vanished":
+      return { status: "missing" };
+    case "read":
+      return memberOfReadSet(member.set, entry, address.memberPath);
+  }
+}
+
+function memberOfReadSet(
+  set: SetResponse,
+  root: IndexEntry,
+  memberPath: string,
+): LibraryDocumentLookup {
+  const named = resolveSetMemberAddress(set, memberPath);
+  switch (named?.names) {
+    case "root":
+      return { status: "found", document: libraryEntryBeingRead(root) };
+    case "document":
+      return {
+        status: "found",
+        document: setMemberBeingRead(set, root, named.member),
+      };
+    case undefined:
+      return { status: "missing" };
   }
 }
