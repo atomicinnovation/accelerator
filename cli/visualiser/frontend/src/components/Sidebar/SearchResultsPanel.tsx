@@ -1,13 +1,11 @@
-import { Link } from "@tanstack/react-router";
-import {
-  displayedIdentifierOf,
-  libraryLink,
-} from "../../api/library-document-address";
+import { displayedIdentifierOf } from "../../api/library-document-address";
 import { DOC_TYPE_LABELS_SINGULAR } from "../../api/types";
+import { useLibraryLink } from "../../api/use-library-link";
 import { useSearch } from "../../api/use-search";
 import { Glyph } from "../Glyph/Glyph";
 import { DOC_TYPE_COLOR_VAR } from "../Glyph/Glyph.constants";
 import { Icon } from "../Icon/Icon";
+import { LibraryLinkTo } from "../LibraryLinkTo/LibraryLinkTo";
 import styles from "./Sidebar.module.css";
 
 /**
@@ -23,6 +21,7 @@ import styles from "./Sidebar.module.css";
  */
 export function SearchResultsPanel({ query }: { query: string }) {
   const search = useSearch(query);
+  const linkTo = useLibraryLink();
   const trimmed = query.trim();
   if (trimmed.length < 2) return null;
   if (search.isError) return null;
@@ -68,9 +67,14 @@ export function SearchResultsPanel({ query }: { query: string }) {
           </div>
           <div className={styles.searchList} role="listbox">
             {results.map((r) => (
-              <Link
+              <LibraryLinkTo
                 key={`${r.docType}:${r.relPath || r.slug}:${r.mtimeMs}`}
-                {...libraryLink({ type: r.docType, documentId: r.documentId })}
+                link={linkTo({
+                  type: r.docType,
+                  documentId: r.documentId,
+                  setId: r.setId,
+                  setRelativePath: r.setRelativePath,
+                })}
                 className={styles.searchRowLink}
                 role="option"
                 tabIndex={0}
@@ -94,7 +98,7 @@ export function SearchResultsPanel({ query }: { query: string }) {
                   </div>
                 </div>
                 <ChevronRight />
-              </Link>
+              </LibraryLinkTo>
             ))}
           </div>
         </>
