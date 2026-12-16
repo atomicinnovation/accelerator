@@ -14,7 +14,7 @@ pr_number: 300
 tags: ["build-system", "performance", "documentation", "macos", "measurement"]
 revision: "490a50895877f8b25cb324e2def6f32afe17cde0"
 repository: "accelerator"
-last_updated: "2026-12-16T17:06:05+00:00"
+last_updated: "2026-12-16T20:24:19+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -188,8 +188,9 @@ First attempt: at 2026-12-16 03:13:21 UTC,
 `E_TOKEN_CMD_FAILED`, because 1Password was locked.
 
 Second attempt: at 2026-12-16 03:27:14 UTC, with 1Password unlocked, the
-same query failed with `E_SEARCH_UNKNOWN_LABEL: no team in scope carries
-label "build-system"`. Linear has no such label. The catalogue lists none,
+same query failed with
+`E_SEARCH_UNKNOWN_LABEL: no team in scope carries label "build-system"`.
+Linear has no such label. The catalogue lists none,
 and synced issues carry no labels: `accelerator linear show PP-131` gives
 `labels: null`. The tag exists only in `meta/work/`.
 
@@ -499,13 +500,13 @@ Notes under "Closing comparison".
 > `~/pp-962-evidence/` on `engywook`. See "Screenshot timing" above for when
 > each was taken.
 
-- [ ] `none-project-structure.png`: Project Structure, no folder but `.venv`
+- [x] `none-project-structure.png`: Project Structure, no folder but `.venv`
   excluded.
-- [ ] `none-cargo.png`: Cargo tool window, no Cargo project attached.
-- [ ] `devtools-project-structure.png`: Project Structure, no folder but
+- [x] `none-cargo.png`: Cargo tool window, no Cargo project attached.
+- [x] `devtools-project-structure.png`: Project Structure, no folder but
   `.venv` excluded.
-- [ ] `devtools-cargo.png`: Cargo tool window, no Cargo project attached.
-- [ ] `devtools+ide-exclusion-project-structure.png`: Project Structure,
+- [x] `devtools-cargo.png`: Cargo tool window, no Cargo project attached.
+- [x] `devtools+ide-exclusion-project-structure.png`: Project Structure,
   `cli/target`, `cli/visualiser/frontend/node_modules` and
   `docs-site/node_modules` excluded.
 
@@ -522,7 +523,7 @@ Notes under "Closing comparison".
   ancestry.
 - [x] Re-running the closing comparison reproduces its saved output byte for
   byte.
-- [ ] The screenshots are attached (author, see above).
+- [x] The screenshots are attached (author, see above).
 
 ## Notes for Reviewers
 
