@@ -3,6 +3,7 @@ import {
   libraryAddressingViolations,
   SET_DOC_TYPE_NAMES,
 } from "./library-addressing-boundary";
+import contract from "./server-contract.json";
 
 const ADDRESS_MODULE = "../api/library-document-address.ts";
 const OTHER_MODULE = "../components/Thing/Thing.tsx";
@@ -74,6 +75,15 @@ describe("libraryAddressingViolations", () => {
     const violations = violationsOf(ADDRESS_MODULE, `const t = "${name}";`);
     expect(violations).toHaveLength(1);
     expect(violations[0]).toContain(name);
+  });
+
+  it("bans every doc type the server declares a set for", () => {
+    const setTypeKeys = contract.types.types
+      .filter((type) => type.set !== null)
+      .map((type) => type.key);
+
+    expect(setTypeKeys).not.toHaveLength(0);
+    expect(SET_DOC_TYPE_NAMES).toEqual(expect.arrayContaining(setTypeKeys));
   });
 
   it("allows a type path built from one interpolated segment", () => {
