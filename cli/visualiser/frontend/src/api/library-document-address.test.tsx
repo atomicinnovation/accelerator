@@ -2,6 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { LibraryLinkTo } from "../components/LibraryLinkTo/LibraryLinkTo";
+import { TOPIC_RESEARCH_SET } from "../test/doc-types";
+import { documentInSet } from "../test/notes-set";
 import { renderWithRouterAt } from "../test/router-helpers";
 import {
   descriptiveSlugOf,
@@ -15,14 +17,7 @@ import {
   resolveSetMemberAddress,
 } from "./library-document-address";
 import { makeIndexEntry } from "./test-fixtures";
-import type { DocTypeSet, DocumentInSet, SetResponse } from "./types";
-
-const MANIFEST_SET: DocTypeSet = {
-  root: "manifest.md",
-  documentSlots: ["findings/*.md"],
-  assetSlots: [],
-  presentation: "set-page",
-};
+import type { DocTypeSet, SetResponse } from "./types";
 
 describe("resolveLibraryDocument", () => {
   it("matches the entry whose id is the document id", () => {
@@ -147,18 +142,20 @@ describe("resolveLibraryDocument for a set type", () => {
     });
     const entries = [rootX, rootNamedManifest];
 
-    expect(resolveLibraryDocument(entries, "x", MANIFEST_SET)).toBe(rootX);
-    expect(resolveLibraryDocument(entries, "manifest", MANIFEST_SET)).toBe(
-      rootNamedManifest,
+    expect(resolveLibraryDocument(entries, "x", TOPIC_RESEARCH_SET)).toBe(
+      rootX,
     );
     expect(
-      resolveLibraryDocument(entries, "x-slug", MANIFEST_SET),
+      resolveLibraryDocument(entries, "manifest", TOPIC_RESEARCH_SET),
+    ).toBe(rootNamedManifest);
+    expect(
+      resolveLibraryDocument(entries, "x-slug", TOPIC_RESEARCH_SET),
     ).toBeUndefined();
   });
 
   it("a set type does not resolve a root by its filename", () => {
     expect(
-      resolveLibraryDocument([rootX, rootY], "manifest", MANIFEST_SET),
+      resolveLibraryDocument([rootX, rootY], "manifest", TOPIC_RESEARCH_SET),
     ).toBeUndefined();
   });
 
@@ -222,7 +219,7 @@ describe("libraryLink", () => {
 });
 
 describe("libraryLink with a set declaration", () => {
-  const INDEX_SET: DocTypeSet = { ...MANIFEST_SET, root: "index.md" };
+  const INDEX_SET: DocTypeSet = { ...TOPIC_RESEARCH_SET, root: "index.md" };
 
   it("links a member to its set-relative path beneath its set", () => {
     expect(
@@ -325,7 +322,7 @@ describe("a member's href", () => {
         setId: "x",
         setRelativePath,
       },
-      { ...MANIFEST_SET, root: "index.md" },
+      { ...TOPIC_RESEARCH_SET, root: "index.md" },
     );
 
     const { router } = renderWithRouterAt(
@@ -443,18 +440,6 @@ describe("descriptiveSlugOf", () => {
     ).toBe("manifest");
   });
 });
-
-function documentInSet(setRelativePath: string): DocumentInSet {
-  return {
-    kind: "document",
-    setRelativePath,
-    title: setRelativePath,
-    frontmatter: {},
-    frontmatterState: "parsed",
-    mtimeMs: 0,
-    etag: `etag-${setRelativePath}`,
-  };
-}
 
 describe("resolveSetMemberAddress", () => {
   const deepMember = documentInSet("a/b/c/doc.md");

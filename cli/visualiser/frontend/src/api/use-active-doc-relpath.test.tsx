@@ -10,7 +10,11 @@ import {
 import { renderHook, waitFor } from "@testing-library/react";
 import type React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { declareNoSets, declareSet } from "../test/doc-types";
+import {
+  declareNoSets,
+  declareSet,
+  TOPIC_RESEARCH_SET,
+} from "../test/doc-types";
 import {
   documentInSet,
   NOTES_SET,
@@ -114,12 +118,7 @@ describe("useActiveDocRelPath", () => {
   });
 
   it("returns nothing for a set root's filename", async () => {
-    declareSet("topic-research", {
-      root: "manifest.md",
-      documentSlots: ["findings/*.md"],
-      assetSlots: [],
-      presentation: "set-page",
-    });
+    declareSet("topic-research", TOPIC_RESEARCH_SET);
     vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
       entry({
         type: "topic-research",
