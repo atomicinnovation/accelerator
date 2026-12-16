@@ -45,6 +45,7 @@ export function withCrumb<TParentRoute extends AnyRoute, TPath extends string>(
 }
 
 import { type DocTypeKey, isDocTypeKey } from "./api/types";
+import { NO_CRUMB } from "./components/Breadcrumbs/no-crumb";
 import { DevDesignSystem } from "./components/DevDesignSystem/DevDesignSystem";
 import { RootLayout } from "./components/RootLayout/RootLayout";
 import { KanbanBoard } from "./routes/kanban/KanbanBoard";
@@ -120,7 +121,7 @@ const libraryDocRoute = withCrumb(({ params }) => params.documentId, {
   component: LibraryDocLayout,
 });
 
-const setMemberRoute = withCrumb(({ params }) => params._splat, {
+const setMemberRoute = withCrumb(({ params }) => params._splat || NO_CRUMB, {
   getParentRoute: () => libraryDocRoute,
   path: "$",
   component: LibraryDocView,
