@@ -18,7 +18,7 @@ import { useSetDeclarations } from "./use-set-declarations";
 
 export type LibraryDocumentLookup =
   | { status: "resolving" }
-  | { status: "missing" }
+  | { status: "missing"; missing: LibraryAddress["names"] }
   | { status: "shared"; holders: IndexEntry[] }
   | { status: "unreadable"; error: unknown }
   | { status: "found"; document: DocumentBeingRead };
@@ -44,6 +44,16 @@ interface SetIdentity {
   type: DocTypeKey;
   setId: string;
 }
+
+const LISTED_DOCUMENT_MISSING: LibraryDocumentLookup = {
+  status: "missing",
+  missing: "listed-document",
+};
+
+const SET_MEMBER_MISSING: LibraryDocumentLookup = {
+  status: "missing",
+  missing: "set-member",
+};
 
 export function useLibraryDocument(
   address: LibraryAddress | undefined,
@@ -143,9 +153,9 @@ function combineLookup(
     }
     return holders.length > 1
       ? { status: "shared", holders }
-      : { status: "missing" };
+      : LISTED_DOCUMENT_MISSING;
   }
-  if (setDeclaration === null || !entry?.setId) return { status: "missing" };
+  if (setDeclaration === null || !entry?.setId) return LISTED_DOCUMENT_MISSING;
   switch (member.status) {
     case "not-addressed":
     case "resolving":
@@ -153,7 +163,7 @@ function combineLookup(
     case "unreadable":
       return member;
     case "vanished":
-      return { status: "missing" };
+      return LISTED_DOCUMENT_MISSING;
     case "read":
       return memberOfReadSet(member.set, entry, address.memberPath);
   }
@@ -174,6 +184,6 @@ function memberOfReadSet(
         document: setMemberBeingRead(set, root, named.member),
       };
     case undefined:
-      return { status: "missing" };
+      return SET_MEMBER_MISSING;
   }
 }

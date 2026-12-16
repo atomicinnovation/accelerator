@@ -1620,3 +1620,30 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `router.test.tsx::logs no crumb warning on a document URL`
   - `Breadcrumbs.test.tsx::still warns for a crumb resolver that returns undefined`
+
+### D13: A missing lookup says which part of the address is missing
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - a separate lookup status for a missing member
+  - let the view re-derive it from the address and the set query
+- **Why**: the not-found surface names the set's id, with nearby suggestions, when the set does not resolve, and the member's set-relative path, without suggestions, when the set resolves but the member does not. Only the lookup knows which happened. Naming the part in the address's own vocabulary (`listed-document`, `set-member`) keeps the lookup's four outcomes as the plan set them.
+- **Cost**: every `missing` outcome carries the part, so the existing lookup tests name it too.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/api/use-library-document.ts` — `| { status: "missing"; missing: LibraryAddress["names"] }`
+  - `cli/visualiser/frontend/src/routes/library/LibraryDocView.tsx` — `if (missing === "set-member" && address.names === "set-member") {`
+- **Pinned by**:
+  - `LibraryDocView.test.tsx::names the member's set-relative path on its not-found surface, with no suggestions`
+  - `LibraryDocView.test.tsx::names the set id on the not-found surface of a member of an unknown set`
+  - `use-library-document.test.tsx::reports an asset path, a directory, an unknown member and an unknown set as missing`
+
+### D14: A document body the server answers 404 for shows not-found
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep the load-error surface for every content failure
+- **Why**: a member deleted while open loses its body before the set refetch drops it, and a deleted document is missing, not broken.
+- **Cost**: a listed document whose body 404s also shows not-found rather than a load error.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/LibraryDocView.tsx` — `if (content.isError && isMissingDocument(content.error)) {`
+- **Pinned by**:
+  - `LibraryDocView.test.tsx::shows not-found, not a load error, when the member's body is gone`
+  - `LibraryDocView.test.tsx::still shows a load error when the member's body fails otherwise`

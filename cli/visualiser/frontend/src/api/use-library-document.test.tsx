@@ -119,6 +119,7 @@ describe("useLibraryDocument", () => {
 
     expect(await settledStatus(listed("topic-research", "manifest"))).toEqual({
       status: "missing",
+      missing: "listed-document",
     });
   });
 
@@ -136,6 +137,7 @@ describe("useLibraryDocument", () => {
 
     expect(await settledStatus(listed("notes", "index"))).toEqual({
       status: "missing",
+      missing: "listed-document",
     });
   });
 
@@ -169,6 +171,7 @@ describe("useLibraryDocument", () => {
 
     expect(await settledStatus(listed("plans", "nonexistent"))).toEqual({
       status: "missing",
+      missing: "listed-document",
     });
   });
 
@@ -176,7 +179,10 @@ describe("useLibraryDocument", () => {
     declareNoSets();
     const docs = listing([plan]);
 
-    expect(await settledStatus(undefined)).toEqual({ status: "missing" });
+    expect(await settledStatus(undefined)).toEqual({
+      status: "missing",
+      missing: "listed-document",
+    });
     expect(docs).not.toHaveBeenCalled();
   });
 
@@ -279,6 +285,7 @@ describe("useLibraryDocument for a set member", () => {
 
     expect(await settledStatus(member("notes", "x", "a/b/c/doc.md"))).toEqual({
       status: "missing",
+      missing: "listed-document",
     });
     expect(set).not.toHaveBeenCalled();
   });
@@ -321,17 +328,18 @@ describe("useLibraryDocument for a set member", () => {
   });
 
   it.each([
-    ["an asset path", "x", "a/x.png"],
-    ["a directory", "x", "a/b"],
-    ["an unknown member", "x", "a/b/c/other.md"],
-    ["an unknown set", "zzz", "a/b/c/doc.md"],
-  ])("reports an asset path, a directory, an unknown member and an unknown set as missing (%s)", async (_, setId, memberPath) => {
+    ["an asset path", "x", "a/x.png", "set-member"],
+    ["a directory", "x", "a/b", "set-member"],
+    ["an unknown member", "x", "a/b/c/other.md", "set-member"],
+    ["an unknown set", "zzz", "a/b/c/doc.md", "listed-document"],
+  ])("reports an asset path, a directory, an unknown member and an unknown set as missing (%s)", async (_, setId, memberPath, missing) => {
     declareSet("notes", NOTES_SET);
     listing([notesRoot("x")]);
     serveSet(setX);
 
     expect(await settledStatus(member("notes", setId, memberPath))).toEqual({
       status: "missing",
+      missing,
     });
   });
 
@@ -342,6 +350,7 @@ describe("useLibraryDocument for a set member", () => {
 
     expect(await settledStatus(member("plans", "foo", "x"))).toEqual({
       status: "missing",
+      missing: "listed-document",
     });
     expect(set).not.toHaveBeenCalled();
   });
@@ -374,6 +383,7 @@ describe("useLibraryDocument for a set member", () => {
 
     expect(await settledStatus(member("notes", "x", "a/b/c/doc.md"))).toEqual({
       status: "missing",
+      missing: "listed-document",
     });
   });
 
@@ -404,7 +414,12 @@ describe("useLibraryDocument for a set member", () => {
     serveSet(notesSet("x", []));
     await queryClient.refetchQueries({ queryKey: queryKeys.set("notes", "x") });
 
-    await waitFor(() => expect(result.current).toEqual({ status: "missing" }));
+    await waitFor(() =>
+      expect(result.current).toEqual({
+        status: "missing",
+        missing: "set-member",
+      }),
+    );
   });
 });
 
