@@ -1,14 +1,15 @@
 import type { DocumentBeingRead } from "../../api/document-being-read";
 import { formatBytes, formatEtagShort } from "../../api/format";
+import {
+  type LibraryAddress,
+  listedDocumentIdOf,
+} from "../../api/library-document-address";
 import { chipVariantFor } from "../../api/status-variant";
 import type { DocTypeKey } from "../../api/types";
 import { useDeferredFetchingHint } from "../../api/use-deferred-fetching-hint";
 import { useDocCluster } from "../../api/use-doc-cluster";
 import { useDocPageData } from "../../api/use-doc-page-data";
-import {
-  type LibraryAddress,
-  useLibraryAddress,
-} from "../../api/use-library-address";
+import { useLibraryAddress } from "../../api/use-library-address";
 import {
   type LibraryDocumentLookup,
   useLibraryDocument,
@@ -88,7 +89,7 @@ function DocumentNotRead({
     case "missing":
       return (
         <NotFoundSurface
-          missingDocumentId={address.documentId}
+          missingDocumentId={listedDocumentIdOf(address)}
           knownType={address.type}
         />
       );
