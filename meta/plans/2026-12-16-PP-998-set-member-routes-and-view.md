@@ -1727,3 +1727,17 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `use-library-link.test.tsx::links by id while the declarations are pending`
   - `use-library-link.test.tsx::links by id when the declarations cannot be read`
+
+### D17: The not-found surface names what is missing as "the document", not "a document with the slug"
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - a member-only wording, "We couldn't find a document at …", keeping the slug wording for listed documents
+  - a third wording for an unknown set, naming it by its id
+- **Why**: the surface names a listed document's id, a member's set-relative path or a set's id, and none of them is a slug. "We couldn't find the document … in this library." reads naturally for all three, so one wording needs no new prop.
+- **Cost**: a listed document's not-found copy changes too.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/recovery/NotFoundSurface.tsx` — `We couldn&rsquo;t find the document{" "}`
+- **Pinned by**:
+  - `NotFoundSurface.test.tsx::quotes the missing document in a mono element and ends the body with a period`
+  - `LibraryDocView.test.tsx::does not call a missing member's set-relative path a slug`
+  - `LibraryDocView.test.tsx::does not call an unknown set's id a slug`

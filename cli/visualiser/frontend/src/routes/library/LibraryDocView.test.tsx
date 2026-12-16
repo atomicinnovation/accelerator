@@ -1199,6 +1199,22 @@ describe("LibraryDocView at a set member's URL", () => {
     expect(docs.mock.calls.map(([type]) => type)).toEqual(["notes"]);
   });
 
+  it.each([
+    [
+      "a missing member's set-relative path",
+      "x/a/b/c/missing.md",
+      "a/b/c/missing.md",
+    ],
+    ["an unknown set's id", "zzz/a/b/c/doc.md", "zzz"],
+  ])("does not call %s a slug", async (_, beneathType, named) => {
+    renderAt(`/library/notes/${beneathType}`);
+
+    await expectNotFound();
+    expect(screen.getByTestId("not-found-body")).toHaveTextContent(
+      `We couldn’t find the document ${named} in this library.`,
+    );
+  });
+
   it("names the set id on the not-found surface of a member of an unknown set", async () => {
     renderAt("/library/notes/zzz/a/b/c/doc.md");
 

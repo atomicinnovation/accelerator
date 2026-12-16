@@ -53,7 +53,7 @@ export function NotFoundSurface({
       <p className={styles.copy} data-testid="not-found-body">
         {missingDocumentId ? (
           <>
-            We couldn&rsquo;t find a document with the slug{" "}
+            We couldn&rsquo;t find the document{" "}
             <code className={styles.mono}>{missingDocumentId}</code> in this
             library.
           </>
