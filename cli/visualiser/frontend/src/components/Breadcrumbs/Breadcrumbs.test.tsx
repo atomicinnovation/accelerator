@@ -381,6 +381,37 @@ describe("dev-warn predicate", () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
+  it("does NOT warn for a match whose crumb is deliberately empty", () => {
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.mocked(useMatches).mockReturnValue([
+      rootMatch,
+      makeMatch({
+        id: "/library/$type/$documentId/$",
+        routeId: "/library/$type/$documentId/$",
+        status: "success",
+        loaderData: { crumb: "" },
+      }),
+    ] as any);
+    const { container } = render(<Breadcrumbs />);
+    expect(spy).not.toHaveBeenCalled();
+    expect(container.firstChild).toBeNull();
+  });
+
+  it("still warns for a crumb resolver that returns undefined", () => {
+    const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.mocked(useMatches).mockReturnValue([
+      rootMatch,
+      makeMatch({
+        id: "/library/$type/$documentId",
+        routeId: "/library/$type/$documentId",
+        status: "success",
+        loaderData: { crumb: undefined },
+      }),
+    ] as any);
+    render(<Breadcrumbs />);
+    expect(spy).toHaveBeenCalledOnce();
+  });
+
   it("does NOT warn when crumb contract is fulfilled", () => {
     const spy = vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.mocked(useMatches).mockReturnValue([
