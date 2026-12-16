@@ -7,21 +7,21 @@ title: "Links to a Research Set or Design Inventory Open the Wrong One"
 date: "2026-11-23T21:17:40+00:00"
 author: "Toby Clemson"
 producer: "refine-work-item"
-status: "ready"
+status: "done"
 kind: "bug"
 priority: "high"
 parent: "work-item:PP-868"
 blocks: ["work-item:PP-998"]
 relates_to: ["work-item:PP-994"]
 tags: ["research", "visualiser"]
-last_updated: "2026-11-24T08:06:01+00:00"
+last_updated: "2026-12-16T08:23:27+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-996: Links to a Research Set or Design Inventory Open the Wrong One
 
 **Kind**: Bug
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
