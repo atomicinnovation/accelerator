@@ -8,6 +8,7 @@ import {
   documentIdOf,
   libraryHref,
   libraryLink,
+  listedDocumentIdOf,
   memberPathOf,
   resolveLibraryDocument,
   resolveSetMemberAddress,
@@ -423,5 +424,25 @@ describe("memberPathOf", () => {
 
   it("a splat addresses the member at that path", () => {
     expect(memberPathOf("a/b/c/doc.md")).toBe("a/b/c/doc.md");
+  });
+});
+
+describe("listedDocumentIdOf", () => {
+  it("listedDocumentIdOf reads a listed document's id and a member's set id", () => {
+    expect(
+      listedDocumentIdOf({
+        names: "listed-document",
+        type: "plans",
+        documentId: "foo",
+      }),
+    ).toBe("foo");
+    expect(
+      listedDocumentIdOf({
+        names: "set-member",
+        type: "notes",
+        setId: "x",
+        memberPath: "a/b/c/doc.md",
+      }),
+    ).toBe("x");
   });
 });

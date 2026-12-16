@@ -7,6 +7,19 @@ import type {
   SetResponse,
 } from "./types";
 
+export type LibraryAddress =
+  | {
+      names: "listed-document";
+      type: DocTypeKey;
+      documentId: string;
+    }
+  | {
+      names: "set-member";
+      type: DocTypeKey;
+      setId: string;
+      memberPath: string;
+    };
+
 export type LibraryDocument = Pick<IndexEntry, "type" | "id" | "relPath">;
 
 export interface LibraryLink {
@@ -78,4 +91,10 @@ export function resolveSetMemberAddress(
 
 export function memberPathOf(splat: string | undefined): string | undefined {
   return splat || undefined;
+}
+
+export function listedDocumentIdOf(address: LibraryAddress): string {
+  return address.names === "listed-document"
+    ? address.documentId
+    : address.setId;
 }
