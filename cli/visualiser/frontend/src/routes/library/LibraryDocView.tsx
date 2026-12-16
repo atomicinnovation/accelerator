@@ -1,19 +1,18 @@
-import { useQuery } from "@tanstack/react-query";
-import { useParams } from "@tanstack/react-router";
-import type { ReactNode } from "react";
-import { fetchDocs } from "../../api/fetch";
+import type { DocumentBeingRead } from "../../api/document-being-read";
 import { formatBytes, formatEtagShort } from "../../api/format";
-import {
-  documentsClaiming,
-  resolveLibraryDocument,
-} from "../../api/library-document-address";
-import { queryKeys } from "../../api/query-keys";
 import { chipVariantFor } from "../../api/status-variant";
 import type { DocTypeKey } from "../../api/types";
-import { isDocTypeKey } from "../../api/types";
 import { useDeferredFetchingHint } from "../../api/use-deferred-fetching-hint";
 import { useDocCluster } from "../../api/use-doc-cluster";
 import { useDocPageData } from "../../api/use-doc-page-data";
+import {
+  type LibraryAddress,
+  useLibraryAddress,
+} from "../../api/use-library-address";
+import {
+  type LibraryDocumentLookup,
+  useLibraryDocument,
+} from "../../api/use-library-document";
 import { useWikiLinkResolver } from "../../api/use-wiki-link-resolver";
 import { CopyPathButton } from "../../components/DetailHeaderActions/CopyPathButton";
 import { OpenInEditorButton } from "../../components/DetailHeaderActions/OpenInEditorButton";
@@ -57,47 +56,79 @@ function statusFromFrontmatter(frontmatter: unknown): unknown {
 }
 
 interface Props {
-  type?: DocTypeKey;
-  documentId?: string;
+  address?: LibraryAddress;
 }
 
-export function LibraryDocView({
-  type: propType,
-  documentId: propDocumentId,
-}: Props) {
-  // See LibraryTypeView for the prop-or-param + narrowing rationale.
-  const params = useParams({ strict: false }) as {
-    type?: string;
-    documentId?: string;
-  };
-  const rawType = propType ?? params.type;
-  const documentId = propDocumentId ?? params.documentId ?? "";
+export function LibraryDocView({ address: addressOverride }: Props) {
+  const routeAddress = useLibraryAddress();
+  const address = addressOverride ?? routeAddress;
+  const lookup = useLibraryDocument(address);
 
-  const type: DocTypeKey | undefined =
-    rawType && isDocTypeKey(rawType) ? rawType : undefined;
+  if (address === undefined) return <NotFoundSurface />;
+  if (lookup.status === "found") {
+    return <DocumentPage type={address.type} document={lookup.document} />;
+  }
+  return <DocumentNotRead lookup={lookup} address={address} />;
+}
 
-  const {
-    data: entries = [],
-    isError: listError,
-    error: listErr,
-  } = useQuery({
-    queryKey: type ? queryKeys.docs(type) : queryKeys.disabled("docs"),
-    // biome-ignore lint/style/noNonNullAssertion: queryFn only runs while `enabled: type !== undefined`, so `type` is guaranteed defined here
-    queryFn: () => fetchDocs(type!),
-    enabled: type !== undefined,
-  });
+function DocumentNotRead({
+  lookup,
+  address,
+}: {
+  lookup: Exclude<LibraryDocumentLookup, { status: "found" }>;
+  address: LibraryAddress;
+}) {
+  switch (lookup.status) {
+    case "unreadable":
+      return (
+        <LoadErrorSurface
+          knownType={address.type}
+          errorMessage={errorMessage(lookup.error)}
+        />
+      );
+    case "missing":
+      return (
+        <NotFoundSurface
+          missingDocumentId={address.documentId}
+          knownType={address.type}
+        />
+      );
+    case "shared":
+      return (
+        <SharedIdSurface
+          sharedId={address.documentId}
+          type={address.type}
+          holders={lookup.holders}
+        />
+      );
+    case "resolving":
+      return <DocumentLoading />;
+  }
+}
 
-  const entry = resolveLibraryDocument(entries, documentId, null);
+function DocumentLoading() {
+  return (
+    <Page title="Loading…">
+      <p>Loading…</p>
+    </Page>
+  );
+}
 
-  // The doc-view's read path: content + related, both gated on
-  // `entry?.relPath`. Body rendering is *not* gated on the wiki-link
-  // resolver — pending markers handle the cache-warming window.
-  const { content, related } = useDocPageData(entry?.relPath);
+function DocumentPage({
+  type,
+  document,
+}: {
+  type: DocTypeKey;
+  document: DocumentBeingRead;
+}) {
+  // Body rendering is *not* gated on the wiki-link resolver — pending
+  // markers handle the cache-warming window.
+  const { content, related } = useDocPageData(document.relPath);
   const {
     cluster,
     isPending: clusterPending,
     isError: clusterError,
-  } = useDocCluster(entry);
+  } = useDocCluster(document);
   const {
     resolver: resolveWikiLink,
     pattern: wikiLinkPattern,
@@ -105,21 +136,6 @@ export function LibraryDocView({
   } = useWikiLinkResolver();
   const showUpdatingHint = useDeferredFetchingHint(related);
 
-  if (type === undefined) {
-    return <p role="alert">Unknown doc type: {String(rawType)}</p>;
-  }
-  if (!documentId) {
-    return <p role="alert">Missing document id.</p>;
-  }
-
-  // Fetch failures are not missing documents: they render the sibling
-  // load-error surface (no suggestions), each resolving its own error through
-  // the shared `errorMessage()` helper so the surface receives a string.
-  if (listError) {
-    return (
-      <LoadErrorSurface knownType={type} errorMessage={errorMessage(listErr)} />
-    );
-  }
   if (content.isError) {
     return (
       <LoadErrorSurface
@@ -128,36 +144,34 @@ export function LibraryDocView({
       />
     );
   }
-  // True 404 — gated on `entries.length > 0` so loading/empty states fall
-  // through to the Loading… default rather than rendering the not-found surface.
-  if (!entry && entries.length > 0) {
-    const holders = documentsClaiming(entries, documentId);
-    if (holders.length > 1) {
-      return (
-        <SharedIdSurface sharedId={documentId} type={type} holders={holders} />
-      );
-    }
-    return <NotFoundSurface missingDocumentId={documentId} knownType={type} />;
-  }
+  if (!content.data) return <DocumentLoading />;
 
-  let title: ReactNode = "Loading…";
-  let subtitle: ReactNode | undefined;
-  let body: ReactNode = <p>Loading…</p>;
-
-  if (entry && content.data) {
-    title = entry.title;
-    subtitle = (
-      <FrontmatterChips
-        frontmatter={entry.frontmatter as Record<string, unknown>}
-        state={entry.frontmatterState}
-        statusVariant={
-          type
-            ? chipVariantFor(type, statusFromFrontmatter(entry.frontmatter))
-            : undefined
-        }
-      />
-    );
-    body = (
+  return (
+    <Page
+      eyebrow={<EyebrowLabel type={type} />}
+      title={document.title}
+      subtitle={
+        <FrontmatterChips
+          frontmatter={document.frontmatter}
+          state={document.frontmatterState}
+          statusVariant={chipVariantFor(
+            type,
+            statusFromFrontmatter(document.frontmatter),
+          )}
+        />
+      }
+      actions={
+        <>
+          {document.path !== null && (
+            <OpenInEditorButton
+              absPath={document.path}
+              relPath={document.relPath}
+            />
+          )}
+          <CopyPathButton relPath={document.relPath} />
+        </>
+      }
+    >
       <article className={styles.article}>
         <div className={styles.aside}>
           <section>
@@ -178,16 +192,7 @@ export function LibraryDocView({
               />
             )}
           </section>
-          <section>
-            <h3>File</h3>
-            <p className={styles.meta}>{entry.relPath}</p>
-            <p className={styles.fileDetail} title={entry.etag}>
-              etag · {formatEtagShort(entry.etag)}
-            </p>
-            <p className={styles.fileDetail}>
-              size · {formatBytes(entry.size)}
-            </p>
-          </section>
+          <DocumentFileDetails document={document} />
           {/* Cluster section degrades visibly, mirroring the Related
               artifacts section above: render the shell while the cluster
               query is pending/errored so the heading + state shows rather
@@ -210,7 +215,7 @@ export function LibraryDocView({
         </div>
 
         <div className={styles.bodyColumn}>
-          {entry.frontmatterState === "malformed" && (
+          {document.frontmatterState === "malformed" && (
             <div
               className={styles.malformedBanner}
               role="note"
@@ -222,9 +227,9 @@ export function LibraryDocView({
             </div>
           )}
 
-          {entry.frontmatterState === "parsed" && (
+          {document.frontmatterState === "parsed" && (
             <FrontmatterTable
-              frontmatter={entry.frontmatter as Record<string, unknown>}
+              frontmatter={document.frontmatter}
               resolveWikiLink={resolveWikiLink}
               bareIdPattern={bareIdPattern}
             />
@@ -239,28 +244,21 @@ export function LibraryDocView({
           </div>
         </div>
       </article>
-    );
-  }
-
-  // Only show the per-doc-type eyebrow once the document has resolved —
-  // not on the loading or "Document not found" branches.
-  const hasResolvedDocument = Boolean(entry && content.data);
-
-  return (
-    <Page
-      eyebrow={hasResolvedDocument ? <EyebrowLabel type={type} /> : undefined}
-      title={title}
-      subtitle={subtitle}
-      actions={
-        hasResolvedDocument && entry ? (
-          <>
-            <OpenInEditorButton absPath={entry.path} relPath={entry.relPath} />
-            <CopyPathButton relPath={entry.relPath} />
-          </>
-        ) : undefined
-      }
-    >
-      {body}
     </Page>
+  );
+}
+
+function DocumentFileDetails({ document }: { document: DocumentBeingRead }) {
+  return (
+    <section>
+      <h3>File</h3>
+      <p className={styles.meta}>{document.relPath}</p>
+      <p className={styles.fileDetail} title={document.etag}>
+        etag · {formatEtagShort(document.etag)}
+      </p>
+      {document.size !== null && (
+        <p className={styles.fileDetail}>size · {formatBytes(document.size)}</p>
+      )}
+    </section>
   );
 }

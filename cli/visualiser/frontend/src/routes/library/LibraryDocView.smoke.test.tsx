@@ -3,8 +3,10 @@ import { render, screen, waitFor } from "@testing-library/react";
 import type React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as fetchModule from "../../api/fetch";
-import type { IndexEntry } from "../../api/types";
+import type { DocTypeKey, IndexEntry } from "../../api/types";
 import { dispatchSseEvent } from "../../api/use-doc-events";
+import type { LibraryAddress } from "../../api/use-library-address";
+import { declareNoSets } from "../../test/doc-types";
 import { MemoryRouter } from "../../test/router-helpers";
 import { LibraryDocView } from "./LibraryDocView";
 
@@ -40,6 +42,10 @@ const reviewEntry: IndexEntry = {
   title: "Foo review",
 };
 
+function listedDocument(type: DocTypeKey, documentId: string): LibraryAddress {
+  return { names: "listed-document", type, documentId };
+}
+
 function buildQueryClient(): QueryClient {
   // Disable retries so rejected fetches surface fast; default
   // gcTime keeps inactive queries cached — load-bearing for Test B.
@@ -64,6 +70,7 @@ describe("LibraryDocView smoke", () => {
   // never reach a real /api/lifecycle fetch.
   beforeEach(() => {
     vi.spyOn(fetchModule, "fetchLifecycleClusters").mockResolvedValue([]);
+    declareNoSets();
   });
 
   // ── Step 7.2a ────────────────────────────────────────────────────────
@@ -89,9 +96,12 @@ describe("LibraryDocView smoke", () => {
       declaredInbound: [],
     });
 
-    render(<LibraryDocView type="plans" documentId="2026-01-01-foo" />, {
-      wrapper: makeWrapper(qc),
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: makeWrapper(qc),
+      },
+    );
     // Option B: the inbound review surfaces as a single declared-tagged row.
     expect(
       await screen.findByRole("link", { name: "Foo review" }),
@@ -142,7 +152,7 @@ describe("LibraryDocView smoke", () => {
 
     // First mount — observe inbound review present.
     const first = render(
-      <LibraryDocView type="plans" documentId="2026-01-01-foo" />,
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
       { wrapper: makeWrapper(qc) },
     );
     expect(
@@ -171,9 +181,12 @@ describe("LibraryDocView smoke", () => {
     // Remount — DOM must reflect the *new* (empty) response on first
     // paint. Without refetchType: 'all', the cache would still hold
     // the original response and the heading would briefly reappear.
-    render(<LibraryDocView type="plans" documentId="2026-01-01-foo" />, {
-      wrapper: makeWrapper(qc),
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: makeWrapper(qc),
+      },
+    );
 
     // Wait for any settled "Loading…" to clear, then assert the
     // Referenced by group never appears.

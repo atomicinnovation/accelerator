@@ -4,7 +4,10 @@ import {
   libraryEntryBeingRead,
 } from "./document-being-read";
 import { fetchDocs } from "./fetch";
-import { resolveLibraryDocument } from "./library-document-address";
+import {
+  documentsClaiming,
+  resolveLibraryDocument,
+} from "./library-document-address";
 import { queryKeys } from "./query-keys";
 import type { DocTypeSet, IndexEntry } from "./types";
 import type { LibraryAddress } from "./use-library-address";
@@ -13,6 +16,7 @@ import { useSetDeclarations } from "./use-set-declarations";
 export type LibraryDocumentLookup =
   | { status: "resolving" }
   | { status: "missing" }
+  | { status: "shared"; holders: IndexEntry[] }
   | { status: "unreadable"; error: unknown }
   | { status: "found"; document: DocumentBeingRead };
 
@@ -23,6 +27,7 @@ type ListedDocumentStep =
       status: "listed";
       setDeclaration: DocTypeSet | null;
       entry: IndexEntry | undefined;
+      holders: IndexEntry[];
     };
 
 export function useLibraryDocument(
@@ -44,7 +49,12 @@ function useListedDocumentStep(
     enabled: address !== undefined,
   });
   if (address === undefined) {
-    return { status: "listed", setDeclaration: null, entry: undefined };
+    return {
+      status: "listed",
+      setDeclaration: null,
+      entry: undefined,
+      holders: [],
+    };
   }
   if (listing.data === undefined && listing.isError) {
     return { status: "unreadable", error: listing.error };
@@ -64,6 +74,7 @@ function useListedDocumentStep(
       address.documentId,
       setDeclaration,
     ),
+    holders: documentsClaiming(listing.data, address.documentId),
   };
 }
 
@@ -73,8 +84,14 @@ function combineLookup(listed: ListedDocumentStep): LibraryDocumentLookup {
     case "unreadable":
       return listed;
     case "listed":
-      return listed.entry
-        ? { status: "found", document: libraryEntryBeingRead(listed.entry) }
+      if (listed.entry) {
+        return {
+          status: "found",
+          document: libraryEntryBeingRead(listed.entry),
+        };
+      }
+      return listed.holders.length > 1
+        ? { status: "shared", holders: listed.holders }
         : { status: "missing" };
   }
 }
