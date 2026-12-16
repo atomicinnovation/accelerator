@@ -186,7 +186,7 @@ describe("RelatedArtifacts", () => {
   });
 
   it("links each research set to its own id", async () => {
-    const declarations = declareSet("topic-research", TOPIC_RESEARCH_SET);
+    declareSet("topic-research", TOPIC_RESEARCH_SET);
     const setA = makeIndexEntry({
       type: "topic-research",
       relPath: "meta/research/topics/a/manifest.md",
@@ -212,9 +212,10 @@ describe("RelatedArtifacts", () => {
         related={{ ...empty, declaredOutbound: [setA, setB] }}
       />,
     );
-    await waitFor(() => expect(declarations).toHaveBeenCalled());
-    expect(hrefOf("Set A")).toBe("/library/topic-research/a");
-    expect(hrefOf("Set B")).toBe("/library/topic-research/b");
+    await waitFor(() => {
+      expect(hrefOf("Set A")).toBe("/library/topic-research/a");
+      expect(hrefOf("Set B")).toBe("/library/topic-research/b");
+    });
   });
 
   it("a member row opens the member's own URL", async () => {
