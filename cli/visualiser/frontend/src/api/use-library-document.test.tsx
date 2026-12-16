@@ -84,10 +84,6 @@ async function settledStatus(address: LibraryAddress | undefined) {
   return result.current;
 }
 
-function never<T>(): Promise<T> {
-  return new Promise(() => {});
-}
-
 describe("useLibraryDocument", () => {
   it.each([
     ["id", "PP-1"],
@@ -183,7 +179,7 @@ describe("useLibraryDocument", () => {
     expect(docs).not.toHaveBeenCalled();
   });
 
-  it("reports the listing failure or the types failure as unreadable", async () => {
+  it("reports the listing failure as unreadable", async () => {
     const listingFailure = new Error("list-boom");
     declareNoSets();
     vi.spyOn(fetchModule, "fetchDocs").mockRejectedValue(listingFailure);
@@ -191,14 +187,19 @@ describe("useLibraryDocument", () => {
       status: "unreadable",
       error: listingFailure,
     });
+  });
 
-    const typesFailure = new Error("types-boom");
-    vi.spyOn(fetchModule, "fetchTypes").mockRejectedValue(typesFailure);
-    vi.spyOn(fetchModule, "fetchDocs").mockImplementation(never);
-    expect(await settledStatus(listed("plans", "PP-1"))).toEqual({
-      status: "unreadable",
-      error: typesFailure,
-    });
+  it.each([
+    ["id", "PP-1"],
+    ["stem", "2026-01-01-foo"],
+    ["slug", "foo"],
+  ])("finds a listed document by %s while the types are unreadable", async (_, id) => {
+    vi.spyOn(fetchModule, "fetchTypes").mockRejectedValue(
+      new Error("types-boom"),
+    );
+    listing([plan]);
+
+    expect(await foundRelPath(listed("plans", id))).toBe(plan.relPath);
   });
 
   it("keeps a found document when a refetch of the listing or the types fails", async () => {
@@ -381,6 +382,18 @@ describe("useLibraryDocument for a set member", () => {
     expect(await settledStatus(member("notes", "x", "a/b/c/doc.md"))).toEqual({
       status: "missing",
       missing: "listed-document",
+    });
+  });
+
+  it("reports a member as unreadable while the types are unreadable", async () => {
+    const typesFailure = new Error("types-boom");
+    vi.spyOn(fetchModule, "fetchTypes").mockRejectedValue(typesFailure);
+    listing([notesRoot("x")]);
+    serveSet(setX);
+
+    expect(await settledStatus(member("notes", "x", "a/b/c/doc.md"))).toEqual({
+      status: "unreadable",
+      error: typesFailure,
     });
   });
 
