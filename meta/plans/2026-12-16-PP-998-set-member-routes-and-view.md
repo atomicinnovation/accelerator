@@ -694,21 +694,38 @@ Failing tests:
 
 #### Automated Verification
 
-- [ ] New tests fail first, then pass:
+- [x] New tests fail first, then pass:
       `mise run test:unit:frontend --filter "<regex>"`. Build the regex from
       the exact names of this phase's new tests, and check that the number
       of tests selected equals the number named above; a partial match
       passes the lane silently.
-- [ ] Frontend unit tests pass: `mise run test:unit:frontend`
-- [ ] `mise run frontend:check` passes (biome and tsc)
-- [ ] Playwright passes: `mise run test:e2e:visualiser`
+- [x] Frontend unit tests pass: `mise run test:unit:frontend`
+- [x] `mise run frontend:check` passes (biome and tsc)
+- [x] Playwright passes: `mise run test:e2e:visualiser`
 - [ ] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] `/library/topic-research/prompt-caching-economics` renders the set's
+- [x] `/library/topic-research/prompt-caching-economics` renders the set's
       root; `/library/topic-research/manifest` shows not-found.
-- [ ] A plan opened by its filename stem still renders.
+- [x] A plan opened by its filename stem still renders.
+
+#### Progress
+
+- The filter over this phase's new test names selects 38 tests: the 30
+  names above, with `finds a non-set document by id, stem or slug` run for
+  each of its 3 forms and the set-agnostic guard row for each of its 7
+  modules. Each failed first for the stated reason, apart from the two
+  `useDocCluster` tests, which failed only at type-check: the hook already
+  settled at runtime.
+- The full frontend unit lane passed (2841 tests), and so did Playwright
+  (362 passed, 1 skipped). `mise run` was left to the run over the whole
+  stack.
+- Manual checks ran against the e2e fixture server in a throwaway
+  Playwright spec: the set root's page has the H1 "Prompt caching
+  economics", `/library/topic-research/manifest` has "Document not found",
+  and `/library/plans/2026-01-01-first-plan`, a plan with no `id` opened by
+  its filename stem, has "First Plan".
 
 ---
 
