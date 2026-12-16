@@ -13,7 +13,7 @@ relates_to: ["plan:2026-10-30-PP-960-build-performance-measurement-harness"]
 tags: ["build-system", "performance", "documentation", "macos", "measurement"]
 revision: "a1b0338d1d907611c6597b0b9e92976e69100910"
 repository: "accelerator"
-last_updated: "2026-12-16T16:21:54+00:00"
+last_updated: "2026-12-16T16:46:34+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1513,14 +1513,30 @@ Run `mise run`, with no session running, and confirm it exits 0.
 
 #### Automated Verification:
 
-- [ ] 0361 still validates: `accelerator corpus frontmatter validate --file meta/work/PP-953-speed-up-the-full-build-without-losing-confidence.md`
-- [ ] The full local CI mirror passes: `mise run`
+- [x] 0361 still validates: `accelerator corpus frontmatter validate --file meta/work/PP-953-speed-up-the-full-build-without-losing-confidence.md`
+- [x] The full local CI mirror passes: `mise run`
 
 #### Manual Verification:
 
-- [ ] The closing comparison's first line is `conditions match`, and the tasks attributed in 0361 are exactly those the report lists.
-- [ ] 0361's Technical Notes name one baseline, consistently, and no longer describe the closing comparison as future work (in the stop case, they point to the stop-case record instead).
+- [x] The closing comparison's first line is `conditions match`, and the tasks attributed in 0361 are exactly those the report lists.
+- [x] 0361's Technical Notes name one baseline, consistently, and no longer describe the closing comparison as future work (in the stop case, they point to the stop-case record instead).
 - [ ] The pull request description holds the list, the exempt set and the captures, ordered as the acceptance criteria require.
+
+#### Implementation notes
+
+- The closing comparison ran on 2026-12-16 against the 2026-11-01
+  baseline (Phase 3 did not run). Its report is saved as
+  `~/pp-962-evidence/compare-closing.txt`.
+- The three removed `build:cli:*:dev` tasks share one cause, PP-958's
+  `5b2e77f507`, so 0361 lists them as one item.
+- The pull request evidence is drafted in
+  `~/pp-962-evidence/pr-description-evidence.md`, outside the workspace,
+  because no pull request is raised yet. By the user's decision it also
+  names the IntelliJ IDEA EAP grant (D11) and the two voided
+  `devtools+ide-exclusion` attempts, which `CONTRIBUTING.md` leaves out.
+  The last manual check stays open until the description is posted with
+  the screenshots attached.
+- `mise run` exited 0 on the first attempt.
 
 ---
 
