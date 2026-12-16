@@ -640,6 +640,10 @@ jobs:
       - assemble-runtime
       - smoke-runtime
     if: github.event_name == 'push'
+    # The release secrets are scoped to `publish`, which only main may deploy
+    # to and which has no reviewers, so this unattended job can read them while
+    # no other branch's run can.
+    environment: publish
     # Serialise all release pipelines onto one queue: prepare (pull + bump) and
     # finalise (commit + tag + push) are steps in this single job, so a queued
     # pipeline cannot start its prepare until the running one has pushed — which
@@ -785,13 +789,16 @@ jobs:
       - approve-release
       - assemble-runtime
       - smoke-runtime
-    # The release lock lives HERE, deliberately WITHOUT `environment`. This
-    # group must never enclose the approval gate (see approve-release) — a
-    # Waiting, approval-gated job holds its concurrency group for its whole
-    # wait, which would block every subsequent prerelease. By the time this job
-    # is queued the release is already approved, so the lock covers only the
-    # active commit/tag/push window (tasks/release.py:_publish), exactly as
-    # intended.
+    # The release lock lives HERE, deliberately OUTSIDE the approval-gated
+    # `release` environment. This group must never enclose the approval gate
+    # (see approve-release) — a Waiting, approval-gated job holds its
+    # concurrency group for its whole wait, which would block every subsequent
+    # prerelease. By the time this job is queued the release is already
+    # approved, so the lock covers only the active commit/tag/push window
+    # (tasks/release.py:_publish), exactly as intended. Its `publish`
+    # environment, which holds the release secrets, has no reviewers or wait
+    # timer, so it never waits while holding the lock.
+    environment: publish
     # Keep in sync with the other accelerator-release block: both members must
     # declare identical settings (group, cancel-in-progress: false, queue: max).
     concurrency:

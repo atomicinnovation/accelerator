@@ -2,15 +2,17 @@
 
 Encodes the invariants from the approval-gate split
 (meta/plans/2026-06-14-release-concurrency-approval-gate-split.md). The core,
-name-agnostic property is: no `environment`-gated job may carry the
+name-agnostic property is: no approval-gated job may carry the
 `accelerator-release` lock — a Waiting gated job holds its concurrency group
 for the whole, unbounded approval wait, so gating a lock-holding job IS the
-original blocking bug. The two lock members must also stay symmetric
-(`queue: max` + `cancel-in-progress: false`), and the approval gate must hold
-**no** concurrency group at all — any group on a Waiting approval-gated job
-would hold it through the approval wait and block every later push's gate from
-reaching its prompt (the original bug, recreated in the approval lane), which
-would also prevent picking which pipeline to release.
+original blocking bug. Every environment is presumed approval-gated unless it
+is one we know has no reviewers and no wait timer. The two lock members must
+also stay symmetric (`queue: max` + `cancel-in-progress: false`), and the
+approval gate must hold **no** concurrency group at all — any group on a
+Waiting approval-gated job would hold it through the approval wait and block
+every later push's gate from reaching its prompt (the original bug, recreated
+in the approval lane), which would also prevent picking which pipeline to
+release.
 
 These are textual-structure assertions, not behaviour: they fail CI the moment
 someone re-couples the gate and lock, drops `queue: max`, or puts a group back
@@ -34,6 +36,9 @@ WORKFLOW = REPO_ROOT / ".github/workflows/main.yml"
 
 LOCK_GROUP = "accelerator-release"
 
+PUBLISH_ENVIRONMENT = "publish"
+UNGATED_ENVIRONMENTS = frozenset({PUBLISH_ENVIRONMENT})
+
 
 def _needs(job):
     # `needs` may be a scalar string or a list.
@@ -49,16 +54,29 @@ def _conc(job):
     return c if isinstance(c, dict) else {}
 
 
+def _environment_name(job):
+    # `environment` may be a string OR a dict carrying `name`.
+    environment = job.get("environment")
+    if isinstance(environment, dict):
+        return environment.get("name")
+    return environment
+
+
+def _is_approval_gated(job):
+    name = _environment_name(job)
+    return name is not None and name not in UNGATED_ENVIRONMENTS
+
+
 def _invariants(wf):
     """Raise AssertionError if the workflow violates a topology invariant."""
     jobs = wf["jobs"]
 
-    # Core invariant (name-agnostic): no environment-gated job may carry the
+    # Core invariant (name-agnostic): no approval-gated job may carry the
     # release lock. Forbids re-gating the release work job, yet permits a safe
     # defence-in-depth gate on any lock-free job — the only place one could go
     # without reintroducing the bug.
     for name, job in jobs.items():
-        if job.get("environment") is not None:
+        if _is_approval_gated(job):
             assert _conc(job).get("group") != LOCK_GROUP, (
                 f"{name} gates AND holds the release lock — the original bug"
             )
@@ -96,6 +114,8 @@ def _invariants(wf):
 
 
 SIGN_SECRET = "ACCELERATOR_RELEASE_SECRET_KEY"
+RELEASER_SECRET = "ACCELERATOR_RELEASER_SECRET"
+RELEASE_SECRETS = (SIGN_SECRET, RELEASER_SECRET)
 
 
 def _all_steps(jobs):
@@ -140,6 +160,26 @@ def test_every_sign_step_carries_the_secret(wf):
         assert _references_secret(step), (
             f"{step.get('name')!r} is a Sign step but does not reference "
             "the signing secret"
+        )
+
+
+def _reads_a_release_secret(job):
+    text = json.dumps(job)
+    return any(f"secrets.{secret}" in text for secret in RELEASE_SECRETS)
+
+
+def test_only_publish_environment_jobs_read_the_release_secrets(wf):
+    # The secrets live only in the main-only `publish` environment, so a job
+    # outside it reads an empty value.
+    readers = {
+        name: job
+        for name, job in wf["jobs"].items()
+        if _reads_a_release_secret(job)
+    }
+    assert readers, "no job reads the release secrets"
+    for name, job in readers.items():
+        assert _environment_name(job) == PUBLISH_ENVIRONMENT, (
+            f"{name} reads a release secret outside the publish environment"
         )
 
 
@@ -382,6 +422,11 @@ def _gate_on_lock_string(jobs):
     jobs["approve-release"]["concurrency"] = LOCK_GROUP
 
 
+def _lock_holder_in_unvetted_environment(jobs):
+    # An environment not known to be ungated is presumed approval-gated.
+    jobs["prerelease"]["environment"] = {"name": "staging"}
+
+
 def _drop_queue_from_lock(jobs):
     jobs["release"]["concurrency"].pop("queue")
 
@@ -406,6 +451,7 @@ def _missing_approval_edge(jobs):
 _BAD_MUTATIONS = [
     _gate_on_lock_dict,
     _gate_on_lock_string,
+    _lock_holder_in_unvetted_environment,
     _drop_queue_from_lock,
     _group_on_approval_gate,
     _cancel_in_progress_true,
