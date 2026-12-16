@@ -178,6 +178,61 @@ describe("dispatchSseEvent", () => {
     ).toBe(true);
   });
 
+  describe("the sets of a doc type", () => {
+    beforeEach(() => {
+      queryClient.setQueryData(queryKeys.set("notes", "x"), null);
+      queryClient.setQueryData(queryKeys.set("plans", "y"), null);
+    });
+
+    const isInvalidated = (key: readonly unknown[]) =>
+      queryClient.getQueryState(key)?.isInvalidated;
+
+    it("a doc-changed event invalidates the sets of its doc type", () => {
+      dispatchSseEvent(
+        {
+          type: "doc-changed",
+          action: "edited",
+          docType: "notes",
+          path: "meta/notes/x/manifest.md",
+          etag: "sha256-x",
+          timestamp: "2026-12-16T00:00:00Z",
+        },
+        queryClient,
+      );
+
+      expect(isInvalidated(queryKeys.set("notes", "x"))).toBe(true);
+    });
+
+    it("a doc-invalid event invalidates the sets of its doc type", () => {
+      dispatchSseEvent(
+        {
+          type: "doc-invalid",
+          docType: "notes",
+          path: "meta/notes/x/manifest.md",
+        },
+        queryClient,
+      );
+
+      expect(isInvalidated(queryKeys.set("notes", "x"))).toBe(true);
+    });
+
+    it("an event of another doc type leaves a set untouched", () => {
+      dispatchSseEvent(
+        {
+          type: "doc-changed",
+          action: "edited",
+          docType: "notes",
+          path: "meta/notes/x/manifest.md",
+          etag: "sha256-x",
+          timestamp: "2026-12-16T00:00:00Z",
+        },
+        queryClient,
+      );
+
+      expect(isInvalidated(queryKeys.set("plans", "y"))).toBe(false);
+    });
+  });
+
   // ── Step 5.5 ────────────────────────────────────────────────────────
   it('invalidates the related prefix with refetchType: "all" on doc-changed', () => {
     dispatchSseEvent(
