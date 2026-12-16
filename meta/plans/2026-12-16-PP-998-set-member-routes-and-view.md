@@ -1570,3 +1570,26 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a member's File section has no size line.
 - **Enforced at**: `cli/visualiser/frontend/src/api/document-being-read.ts` — `    size: null,`
 - **Pinned by**: `document-being-read.test.ts::a member's title, frontmatter, state and etag are its own, and it has no size`
+
+### D9: A member's set is fetched only once its root has resolved by `id` in a type that declares a set
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: fetch `/api/sets/:type/:setId` straight from the URL, alongside the listing
+- **Why**: one rule, stated once in `setToRead`, keeps a non-set type and an unknown set off `/api/sets`, and the same rule lets `combineLookup` report them missing without waiting on a set.
+- **Cost**: a member page requests the set only after the type listing and `/api/types` have arrived.
+- **Enforced at**: `cli/visualiser/frontend/src/api/use-library-document.ts` — `if (listed.setDeclaration === null || !setId) return undefined;`
+- **Pinned by**:
+  - `use-library-document.test.tsx::setToRead names the set of a member address whose root has resolved, and nothing otherwise`
+  - `use-library-document.test.tsx::reports any member path beneath a non-set document as missing`
+  - `use-library-document.test.tsx::reports a member missing when its root carries no set id`
+
+### D10: A set the server answers 404 for is missing, not unreadable
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: treat every set failure as a load error
+- **Why**: a set deleted on disk while its member is open is gone, not broken, so the page shows not-found.
+- **Cost**: none observable; any other failure still shows the load error.
+- **Enforced at**: `cli/visualiser/frontend/src/api/use-library-document.ts` — `return isVanished(query.error)`
+- **Pinned by**:
+  - `use-library-document.test.tsx::reports a set that has vanished from the server as missing`
+  - `use-library-document.test.tsx::reports a set failure other than 404 as unreadable`

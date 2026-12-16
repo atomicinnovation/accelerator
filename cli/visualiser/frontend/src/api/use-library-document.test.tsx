@@ -3,25 +3,25 @@ import { renderHook, waitFor } from "@testing-library/react";
 import type React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { declareNoSets, declareSet } from "../test/doc-types";
+import {
+  assetInSet,
+  documentInSet,
+  NOTES_SET,
+  notesRoot,
+  notesSet,
+} from "../test/notes-set";
 import * as fetchModule from "./fetch";
 import type { LibraryAddress } from "./library-document-address";
 import { queryKeys } from "./query-keys";
 import { makeIndexEntry } from "./test-fixtures";
-import type { DocTypeKey, DocTypeSet, IndexEntry } from "./types";
-import { useLibraryDocument } from "./use-library-document";
+import type { DocTypeKey, DocTypeSet, IndexEntry, SetResponse } from "./types";
+import { setToRead, useLibraryDocument } from "./use-library-document";
 
 const TOPIC_RESEARCH_SET: DocTypeSet = {
   root: "manifest.md",
   documentSlots: ["findings/*.md"],
   assetSlots: [],
   presentation: "set-page",
-};
-
-const NOTES_SET: DocTypeSet = {
-  root: "index.md",
-  documentSlots: ["a/b/c/*.md"],
-  assetSlots: ["a/*.png"],
-  presentation: "entry-point",
 };
 
 const plan = makeIndexEntry({
@@ -217,5 +217,242 @@ describe("useLibraryDocument", () => {
       );
     });
     expect(result.current.status).toBe("found");
+  });
+});
+
+function member(
+  type: DocTypeKey,
+  setId: string,
+  memberPath: string,
+): LibraryAddress {
+  return { names: "set-member", type, setId, memberPath };
+}
+
+function serveSet(set: SetResponse) {
+  return vi.spyOn(fetchModule, "fetchSet").mockResolvedValue(set);
+}
+
+const deepMember = documentInSet("a/b/c/doc.md", {
+  title: "Doc",
+  etag: "sha256-doc",
+});
+const setX = notesSet("x", [deepMember, assetInSet("a/x.png")]);
+
+async function foundDocument(address: LibraryAddress) {
+  const { result } = renderLookup(address);
+  await waitFor(() => expect(result.current.status).toBe("found"));
+  if (result.current.status !== "found") throw new Error("unreachable");
+  return result.current.document;
+}
+
+describe("useLibraryDocument for a set member", () => {
+  it("finds a member three directories deep", async () => {
+    declareSet("notes", NOTES_SET);
+    listing([notesRoot("x")]);
+    serveSet(setX);
+
+    expect(await foundDocument(member("notes", "x", "a/b/c/doc.md"))).toEqual({
+      path: "/p/meta/notes/x/a/b/c/doc.md",
+      relPath: "meta/notes/x/a/b/c/doc.md",
+      title: "Doc",
+      frontmatter: {},
+      frontmatterState: "parsed",
+      etag: "sha256-doc",
+      size: null,
+    });
+  });
+
+  it("finds a member with no absolute path when its root's path lacks the root's set-relative path", async () => {
+    declareSet("notes", NOTES_SET);
+    listing([notesRoot("x", { path: "/p/elsewhere.md" })]);
+    serveSet(setX);
+
+    const found = await foundDocument(member("notes", "x", "a/b/c/doc.md"));
+    expect(found.path).toBeNull();
+    expect(found.relPath).toBe("meta/notes/x/a/b/c/doc.md");
+  });
+
+  it("reports a member missing when its root carries no set id", async () => {
+    declareSet("notes", NOTES_SET);
+    listing([notesRoot("x", { setId: null })]);
+    const set = serveSet(setX);
+
+    expect(await settledStatus(member("notes", "x", "a/b/c/doc.md"))).toEqual({
+      status: "missing",
+    });
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it("keeps a found member when a refetch of the set fails", async () => {
+    declareSet("notes", NOTES_SET);
+    listing([notesRoot("x")]);
+    serveSet(setX);
+    const { result, queryClient } = renderLookup(
+      member("notes", "x", "a/b/c/doc.md"),
+    );
+    await waitFor(() => expect(result.current.status).toBe("found"));
+
+    vi.spyOn(fetchModule, "fetchSet").mockRejectedValue(new Error("later"));
+    await queryClient.refetchQueries({ queryKey: queryKeys.set("notes", "x") });
+
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryState(queryKeys.set("notes", "x"))?.status,
+      ).toBe("error"),
+    );
+    expect(result.current.status).toBe("found");
+  });
+
+  it("finds the root through its set-relative path", async () => {
+    declareSet("notes", NOTES_SET);
+    const root = notesRoot("x");
+    listing([root]);
+    serveSet(setX);
+
+    expect(await foundDocument(member("notes", "x", "index.md"))).toEqual({
+      path: root.path,
+      relPath: root.relPath,
+      title: root.title,
+      frontmatter: root.frontmatter,
+      frontmatterState: root.frontmatterState,
+      etag: root.etag,
+      size: root.size,
+    });
+  });
+
+  it.each([
+    ["an asset path", "x", "a/x.png"],
+    ["a directory", "x", "a/b"],
+    ["an unknown member", "x", "a/b/c/other.md"],
+    ["an unknown set", "zzz", "a/b/c/doc.md"],
+  ])("reports an asset path, a directory, an unknown member and an unknown set as missing (%s)", async (_, setId, memberPath) => {
+    declareSet("notes", NOTES_SET);
+    listing([notesRoot("x")]);
+    serveSet(setX);
+
+    expect(await settledStatus(member("notes", setId, memberPath))).toEqual({
+      status: "missing",
+    });
+  });
+
+  it("reports any member path beneath a non-set document as missing", async () => {
+    declareNoSets();
+    listing([makeIndexEntry({ type: "plans", relPath: "meta/plans/foo.md" })]);
+    const set = serveSet(setX);
+
+    expect(await settledStatus(member("plans", "foo", "x"))).toEqual({
+      status: "missing",
+    });
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it("is resolving while the set is still loading", async () => {
+    declareSet("notes", NOTES_SET);
+    listing([notesRoot("x")]);
+    let deliverSet: (set: SetResponse) => void = () => {};
+    const set = vi
+      .spyOn(fetchModule, "fetchSet")
+      .mockImplementation(
+        () => new Promise((resolve) => (deliverSet = resolve)),
+      );
+    const statuses: string[] = [];
+    const { result } = renderLookup(member("notes", "x", "a/b/c/doc.md"));
+    await waitFor(() => expect(set).toHaveBeenCalled());
+    statuses.push(result.current.status);
+
+    deliverSet(setX);
+    await waitFor(() => expect(result.current.status).toBe("found"));
+    expect(statuses).toEqual(["resolving"]);
+  });
+
+  it("reports a set that has vanished from the server as missing", async () => {
+    declareSet("notes", NOTES_SET);
+    listing([notesRoot("x")]);
+    vi.spyOn(fetchModule, "fetchSet").mockRejectedValue(
+      new fetchModule.FetchError(404, "GET /api/sets/notes/x: 404"),
+    );
+
+    expect(await settledStatus(member("notes", "x", "a/b/c/doc.md"))).toEqual({
+      status: "missing",
+    });
+  });
+
+  it("reports a set failure other than 404 as unreadable", async () => {
+    declareSet("notes", NOTES_SET);
+    listing([notesRoot("x")]);
+    const failure = new fetchModule.FetchError(
+      500,
+      "GET /api/sets/notes/x: 500",
+    );
+    vi.spyOn(fetchModule, "fetchSet").mockRejectedValue(failure);
+
+    expect(await settledStatus(member("notes", "x", "a/b/c/doc.md"))).toEqual({
+      status: "unreadable",
+      error: failure,
+    });
+  });
+
+  it("reports a member missing once a refetched set no longer lists it", async () => {
+    declareSet("notes", NOTES_SET);
+    listing([notesRoot("x")]);
+    serveSet(setX);
+    const { result, queryClient } = renderLookup(
+      member("notes", "x", "a/b/c/doc.md"),
+    );
+    await waitFor(() => expect(result.current.status).toBe("found"));
+
+    serveSet(notesSet("x", []));
+    await queryClient.refetchQueries({ queryKey: queryKeys.set("notes", "x") });
+
+    await waitFor(() => expect(result.current).toEqual({ status: "missing" }));
+  });
+});
+
+describe("setToRead", () => {
+  const root = notesRoot("x");
+  const address = member("notes", "x", "a/b/c/doc.md");
+
+  it("setToRead names the set of a member address whose root has resolved, and nothing otherwise", () => {
+    expect(
+      setToRead(address, {
+        status: "listed",
+        setDeclaration: NOTES_SET,
+        entry: root,
+      }),
+    ).toEqual({ type: "notes", setId: "x" });
+
+    expect(
+      setToRead(listed("notes", "x"), {
+        status: "listed",
+        setDeclaration: NOTES_SET,
+        entry: root,
+      }),
+    ).toBeUndefined();
+    expect(setToRead(undefined, { status: "resolving" })).toBeUndefined();
+    expect(setToRead(address, { status: "resolving" })).toBeUndefined();
+    expect(
+      setToRead(address, { status: "unreadable", error: new Error("boom") }),
+    ).toBeUndefined();
+    expect(
+      setToRead(address, {
+        status: "listed",
+        setDeclaration: null,
+        entry: root,
+      }),
+    ).toBeUndefined();
+    expect(
+      setToRead(address, {
+        status: "listed",
+        setDeclaration: NOTES_SET,
+        entry: undefined,
+      }),
+    ).toBeUndefined();
+    expect(
+      setToRead(address, {
+        status: "listed",
+        setDeclaration: NOTES_SET,
+        entry: { ...root, setId: null },
+      }),
+    ).toBeUndefined();
   });
 });
