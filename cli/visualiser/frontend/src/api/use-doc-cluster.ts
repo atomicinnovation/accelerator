@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { fetchLifecycleClusters } from "./fetch";
 import { queryKeys } from "./query-keys";
-import type { IndexEntry, LifecycleCluster } from "./types";
+import type { LifecycleCluster } from "./types";
 
 /** Resolves the lifecycle cluster a document belongs to by fetching the
  *  full cluster list and matching on `path`.
@@ -19,23 +19,21 @@ import type { IndexEntry, LifecycleCluster } from "./types";
  *  query keeps `.isPending` / `.isError` / `.data` / `.isFetching` / `.refetch`
  *  available so the caller can distinguish loading / error from "genuinely no
  *  cluster" — all three otherwise collapse to `cluster === null`. */
-export function useDocCluster(entry: IndexEntry | undefined) {
+export function useDocCluster(document: { path: string | null } | undefined) {
   const query = useQuery({
     queryKey: queryKeys.lifecycle(),
     queryFn: fetchLifecycleClusters,
-    enabled: !!entry,
+    enabled: !!document,
   });
-  // Match on `path` only (not the whole `entry`), so the memo recomputes when
-  // the path or the cluster list changes — not on every `entry` identity churn.
-  const entryPath = entry?.path;
+  const documentPath = document?.path ?? null;
   const cluster = useMemo<LifecycleCluster | null>(
     () =>
-      entryPath !== undefined
+      documentPath !== null
         ? (query.data?.find((c) =>
-            c.entries.some((e) => e.path === entryPath),
+            c.entries.some((e) => e.path === documentPath),
           ) ?? null)
         : null,
-    [query.data, entryPath],
+    [query.data, documentPath],
   );
   return { ...query, cluster };
 }
