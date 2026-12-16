@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1001", "work-item:PP-1000", "work-item:PP-134", "work
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/299"
 pr_number: 299
 tags: ["visualiser", "frontend", "server", "router", "set-model", "library-addressing"]
-revision: "a4ea2fcbd999d6ce00adaf21d3e1719f3ae6b11f"
+revision: "770058ebb81474b8c13c8839518e52ef44eec48a"
 repository: "accelerator"
-last_updated: "2026-12-16T04:33:50+00:00"
+last_updated: "2026-12-16T08:24:24+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -113,7 +113,11 @@ removes. No redirects are added.
     filename and the inventory's asset and unslotted paths. The
     library-links spec opens a member from its search result.
 - **Meta.** Research, the plan (status `done`, decisions D1–D17), its
-  review, the validation report, and work item updates. Two acceptance
+  review and the validation report. PP-998 is marked `done` with all 13
+  acceptance criteria ticked. PP-994 and PP-996, whose plans are done and
+  whose code sits below this PR in the stack, are marked `done` too.
+  PP-134 records the settled member route shape as the one its asset
+  route follows, and lists PP-998 as a dependency. Two acceptance
   criteria are restated: related items use `parent` linkage, since
   `relates_to` linkage is PP-1003. The test-only set type is pinned to an
   existing key that a mocked `fetchTypes` declares as a set (ADR-0081
@@ -134,7 +138,7 @@ removes. No redirects are added.
 - Spec: `meta/specs/2026-11-24-set-member-api.md` ("Members in other
   responses")
 - **Stacked on #296** (PP-1002, `PP-1002-topic-view`), which is stacked
-  on #293, #271 and #265. Review only the 45 commits in this PR. The base
+  on #293, #271 and #265. Review only the 49 commits in this PR. The base
   is `PP-1002-topic-view`, not `main`.
 - Follow-ups: PP-1001 replaces the plain member view for topic research
   with set navigation around the member. PP-1000 renders Sources. PP-134
@@ -175,7 +179,7 @@ removes. No redirects are added.
 
 ## Notes for Reviewers
 
-- **Size.** About 6,400 added lines over 45 commits. Roughly 2,900 are
+- **Size.** About 6,400 added lines over 49 commits. Roughly 2,900 are
   meta documents (plan, research, review, validation), and most of the
   rest are tests. The commits follow the plan's five phases in order, so
   reading phase by phase is easiest.
@@ -204,5 +208,5 @@ removes. No redirects are added.
     exist only so TypeScript narrows the link union.
   - A member with malformed frontmatter emits `doc-invalid`, so no toast
     fires for it. Every other document behaves the same way today.
-- The work item's acceptance criteria are not yet ticked in its file.
-  The validation report holds the evidence for each one.
+- The work item's 13 acceptance criteria are ticked, each against the
+  evidence in the validation report.
