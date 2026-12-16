@@ -20,12 +20,20 @@ export type LibraryAddress =
       memberPath: string;
     };
 
-export type LibraryDocument = Pick<IndexEntry, "type" | "id" | "relPath">;
+export type LibraryDocument = Pick<IndexEntry, "type" | "id" | "relPath"> &
+  Partial<Pick<IndexEntry, "setId" | "setRelativePath">>;
 
-export interface LibraryLink {
+export type ListedDocumentLink = {
   to: "/library/$type/$documentId";
   params: { type: DocTypeKey; documentId: string };
-}
+};
+
+export type SetMemberLink = {
+  to: "/library/$type/$documentId/$";
+  params: { type: DocTypeKey; documentId: string; _splat: string };
+};
+
+export type LibraryLink = ListedDocumentLink | SetMemberLink;
 
 function filenameStemOf(relPath: string): string {
   return relPath.split("/").at(-1)?.replace(/\.md$/, "") ?? relPath;
@@ -41,11 +49,44 @@ export function displayedIdentifierOf(
   return entry.workItemId || documentIdOf(entry);
 }
 
-export function libraryLink(document: LibraryDocument): LibraryLink {
+export function libraryLink(document: LibraryDocument): ListedDocumentLink;
+export function libraryLink(
+  document: LibraryDocument,
+  setDeclaration: DocTypeSet | null,
+): LibraryLink;
+export function libraryLink(
+  document: LibraryDocument,
+  setDeclaration: DocTypeSet | null = null,
+): LibraryLink {
+  const placement = memberPlacementOf(document, setDeclaration);
+  if (placement) {
+    return {
+      to: "/library/$type/$documentId/$",
+      params: {
+        type: document.type,
+        documentId: placement.setId,
+        _splat: placement.setRelativePath,
+      },
+    };
+  }
   return {
     to: "/library/$type/$documentId",
     params: { type: document.type, documentId: documentIdOf(document) },
   };
+}
+
+export function isSetMemberLink(link: LibraryLink): link is SetMemberLink {
+  return "_splat" in link.params;
+}
+
+function memberPlacementOf(
+  document: LibraryDocument,
+  setDeclaration: DocTypeSet | null,
+): { setId: string; setRelativePath: string } | undefined {
+  const { setId, setRelativePath } = document;
+  if (!setDeclaration || !setId || !setRelativePath) return undefined;
+  if (setRelativePath === setDeclaration.root) return undefined;
+  return { setId, setRelativePath };
 }
 
 export function libraryHref(link: LibraryLink): string {

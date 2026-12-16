@@ -1700,3 +1700,17 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `LibraryDocView.test.tsx::shows not-found, not a load error, when the member's body is gone`
   - `LibraryDocView.test.tsx::still shows a load error when the member's body fails otherwise`
+
+### D15: A link opens a set member when its type declares a set and its set-relative path is not the declared root
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - tell a member from its root by `id`
+  - make every `libraryLink` caller set-aware
+- **Why**: a member's search and related rows carry its set's `id`, so only the declared root filename tells the root from a member. The one-argument form keeps its single-route type for the callers that link only roots and non-members, and the set-aware form takes the declaration as a required argument, so a caller states that it is set-aware.
+- **Cost**: a caller that can show a member but uses the one-argument form links it to its set.
+- **Enforced at**: `cli/visualiser/frontend/src/api/library-document-address.ts` — `if (setRelativePath === setDeclaration.root) return undefined;`
+- **Pinned by**:
+  - `library-document-address.test.tsx::links a member to its set-relative path beneath its set`
+  - `library-document-address.test.tsx::links a set root to its set`
+  - `library-document-address.test.tsx::links a document of a type with no set declaration by its id`
