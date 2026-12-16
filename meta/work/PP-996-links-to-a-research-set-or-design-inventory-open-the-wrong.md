@@ -14,7 +14,7 @@ parent: "work-item:PP-868"
 blocks: ["work-item:PP-998"]
 relates_to: ["work-item:PP-994"]
 tags: ["research", "visualiser"]
-last_updated: "2026-12-16T08:23:27+00:00"
+last_updated: "2026-12-16T17:40:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -132,46 +132,46 @@ The fix:
 
 ## Acceptance Criteria
 
-- [ ] Given two topic-research sets `a` and `b` with different titles, each
+- [x] Given two topic-research sets `a` and `b` with different titles, each
       changed on disk while the visualiser runs, then each activity row's
       link is `/library/topic-research/<that set's id>` and the page it
       opens shows that set's title; the same holds for two design
       inventories and `/library/design-inventories/<id>`, where the `id`
       is the inventory's directory name.
-- [ ] Given a plan whose `relates_to` names set `a` and another naming set
+- [x] Given a plan whose `relates_to` names set `a` and another naming set
       `b`, then each plan's related-items row links to
       `/library/topic-research/<that set's id>`; the same holds for two
       design inventories each named as a plan's `target`.
-- [ ] Given two design inventories in lifecycle clusters, then each
+- [x] Given two design inventories in lifecycle clusters, then each
       lifecycle link is `/library/design-inventories/<that inventory's
       id>`.
-- [ ] Given a wiki link `[[ADR-0067]]` and a wiki link to a work item, then
+- [x] Given a wiki link `[[ADR-0067]]` and a wiki link to a work item, then
       each links to `/library/<type>/<that document's id>` and opens the
       page showing its title.
-- [ ] Given a search result and a type-listing row for set `b`, then each
+- [x] Given a search result and a type-listing row for set `b`, then each
       links to `/library/topic-research/b`; the same holds for an inventory
       and its `id`.
-- [ ] Given a document of any doc type with an `id`, then its activity
+- [x] Given a document of any doc type with an `id`, then its activity
       row, related-items row, lifecycle link, search result, type-listing
       row, kanban card where it is a work item, and not-found suggestion
       each link to `/library/<type>/<id>`.
-- [ ] Given two documents of one review type, `x-review-1` and
+- [x] Given two documents of one review type, `x-review-1` and
       `x-review-2`, sharing a slug, then every call site links each to its
       own page, and the page for `x-review-2` shows `x-review-2`'s title.
-- [ ] Given a plan at `meta/plans/foo.md` with no `id`, then its activity
+- [x] Given a plan at `meta/plans/foo.md` with no `id`, then its activity
       row, related-items row, and lifecycle link are each
       `/library/plans/foo`.
-- [ ] Given one document reached by a URL holding its `id`, one holding its
+- [x] Given one document reached by a URL holding its `id`, one holding its
       slug, and one holding its filename's stem, then each URL shows that
       document's page, and the active document is that document.
-- [ ] Given an activity row for a set whose directory has since been
+- [x] Given an activity row for a set whose directory has since been
       deleted, and one for a deleted plan, then once the type-listing
       response has refetched each row shows its text and no link.
-- [ ] Outside tests, no module except the builder's calls
+- [x] Outside tests, no module except the builder's calls
       `fileSlugFromRelPath` or assembles a `/library/` document path, and
       no module except the resolver's matches a URL segment against an
       entry.
-- [ ] Outside tests, the builder's module contains neither the identifiers
+- [x] Outside tests, the builder's module contains neither the identifiers
       `TopicResearch` and `DesignInventories` nor the strings
       `topic-research` and `design-inventories`.
 
@@ -271,6 +271,9 @@ field on two server responses, and a route parameter rename.
   suggestion ranking left on slugs; `libraryLink` returns router params,
   `libraryHref` a string for wiki links, related items move to `<Link>`,
   and the route parameter becomes `$documentId`. Size moved from S to M.
+- Closed on 2026-11-24 when its plan's validation passed, which evidenced
+  every acceptance criterion. PP-998 later narrowed the criterion on
+  slug and stem URLs: a set type's URL now resolves by `id` only.
 
 ## References
 
