@@ -3,17 +3,10 @@ import { renderHook, waitFor } from "@testing-library/react";
 import type React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { declareNoSets, declareSet } from "../test/doc-types";
+import { NOTES_SET } from "../test/notes-set";
 import * as fetchModule from "./fetch";
 import { queryKeys } from "./query-keys";
-import type { DocTypeSet } from "./types";
 import { useSetDeclarations } from "./use-set-declarations";
-
-const NOTES_SET: DocTypeSet = {
-  root: "index.md",
-  documentSlots: ["a/b/c/*.md"],
-  assetSlots: ["a/*.png"],
-  presentation: "entry-point",
-};
 
 function renderWithQueryClient(queryClient = newQueryClient()) {
   function Wrapper({ children }: { children: React.ReactNode }) {

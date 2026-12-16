@@ -2,7 +2,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import type React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { declareNoSets, declareSet } from "../test/doc-types";
+import {
+  declareNoSets,
+  declareSet,
+  TOPIC_RESEARCH_SET,
+} from "../test/doc-types";
 import {
   assetInSet,
   documentInSet,
@@ -14,15 +18,8 @@ import * as fetchModule from "./fetch";
 import type { LibraryAddress } from "./library-document-address";
 import { queryKeys } from "./query-keys";
 import { makeIndexEntry } from "./test-fixtures";
-import type { DocTypeKey, DocTypeSet, IndexEntry, SetResponse } from "./types";
+import type { DocTypeKey, IndexEntry, SetResponse } from "./types";
 import { setToRead, useLibraryDocument } from "./use-library-document";
-
-const TOPIC_RESEARCH_SET: DocTypeSet = {
-  root: "manifest.md",
-  documentSlots: ["findings/*.md"],
-  assetSlots: [],
-  presentation: "set-page",
-};
 
 const plan = makeIndexEntry({
   type: "plans",

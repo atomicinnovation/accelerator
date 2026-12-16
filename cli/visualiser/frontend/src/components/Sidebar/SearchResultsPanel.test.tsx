@@ -4,7 +4,11 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as fetchModule from "../../api/fetch";
 import { FetchError } from "../../api/fetch";
-import { declareNoSets, declareSet } from "../../test/doc-types";
+import {
+  declareNoSets,
+  declareSet,
+  TOPIC_RESEARCH_SET,
+} from "../../test/doc-types";
 import { NOTES_SET } from "../../test/notes-set";
 import { MemoryRouter } from "../../test/router-helpers";
 import { SearchResultsPanel } from "./SearchResultsPanel";
@@ -146,12 +150,7 @@ describe("SearchResultsPanel", () => {
     });
 
     beforeEach(() => {
-      declareSet("topic-research", {
-        root: "manifest.md",
-        documentSlots: ["findings/*.md"],
-        assetSlots: [],
-        presentation: "set-page",
-      });
+      declareSet("topic-research", TOPIC_RESEARCH_SET);
     });
 
     it("a member row opens the member's own URL", async () => {

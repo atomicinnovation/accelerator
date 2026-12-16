@@ -12,11 +12,15 @@ import type { LibraryAddress } from "../../api/library-document-address";
 import { libraryHref, libraryLink } from "../../api/library-document-address";
 import { queryKeys } from "../../api/query-keys";
 import { makeIndexEntry, makeLifecycleCluster } from "../../api/test-fixtures";
-import type { DocTypeKey, DocTypeSet, IndexEntry } from "../../api/types";
+import type { DocTypeKey, IndexEntry } from "../../api/types";
 import { dispatchSseEvent } from "../../api/use-doc-events";
 import { buildWikiLinkIndex, resolveWikiLink } from "../../api/wiki-links";
 import { routerOptions } from "../../router";
-import { declareNoSets, declareSet } from "../../test/doc-types";
+import {
+  declareNoSets,
+  declareSet,
+  TOPIC_RESEARCH_SET,
+} from "../../test/doc-types";
 import {
   assetInSet,
   documentInSet,
@@ -860,13 +864,6 @@ describe("LibraryDocView", () => {
   });
 
   describe("a set type", () => {
-    const TOPIC_RESEARCH_SET: DocTypeSet = {
-      root: "manifest.md",
-      documentSlots: ["findings/*.md"],
-      assetSlots: [],
-      presentation: "set-page",
-    };
-
     function setRoot(type: DocTypeKey, id: string, root: string): IndexEntry {
       return {
         ...mockEntry,

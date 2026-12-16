@@ -4,16 +4,13 @@ import type React from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { makeIndexEntry } from "../../api/test-fixtures";
 import type { RelatedArtifactsResponse } from "../../api/types";
-import { declareNoSets, declareSet } from "../../test/doc-types";
+import {
+  declareNoSets,
+  declareSet,
+  TOPIC_RESEARCH_SET,
+} from "../../test/doc-types";
 import { MemoryRouter } from "../../test/router-helpers";
 import { RelatedArtifacts } from "./RelatedArtifacts";
-
-const TOPIC_RESEARCH_SET = {
-  root: "manifest.md",
-  documentSlots: ["findings/*.md"],
-  assetSlots: [],
-  presentation: "set-page" as const,
-};
 
 function RoutedWithQueries({ children }: { children: React.ReactNode }) {
   const queryClient = new QueryClient({
