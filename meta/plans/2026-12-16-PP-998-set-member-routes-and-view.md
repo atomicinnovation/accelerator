@@ -1202,7 +1202,7 @@ Against the fixture set `prompt-caching-economics`:
 - [x] Frontend unit tests pass: `mise run test:unit:frontend`
 - [x] `mise run frontend:check` passes
 - [x] Playwright passes: `mise run test:e2e:visualiser`
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
@@ -1251,6 +1251,10 @@ Against the fixture set `prompt-caching-economics`:
     asset member and `prototype-full/index.html` is not listed.
 - The full frontend unit lane (2929 tests), `mise run frontend:check`, the
   visualiser integration lane and Playwright (365 passed, 1 skipped) pass.
+- The bare `mise run` exited 0 on its second run. The first failed only in
+  `sse_e2e::a_patch_during_a_member_debounce_emits_each_change_once`, a
+  server timing test that saw one change twice under load; it touches no
+  Phase 4 code and passed five runs out of five on its own.
 - Manual checks ran in a throwaway Playwright spec against the e2e fixture
   server: `findings/01-cost-model.md` renders at its URL and after a
   reload; an on-disk edit shows "External edit detected" naming
