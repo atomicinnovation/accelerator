@@ -3731,8 +3731,9 @@ def measure_build_with(
             "warm-no-op (default), incremental or cold. incremental "
             "touches cli/kernel/src/lib.rs before every timed run; cold "
             "skips priming and deletes cli/target, "
-            "cli/visualiser/frontend/node_modules and "
-            "cli/visualiser/frontend/dist before every timed run."
+            "cli/visualiser/frontend/node_modules, "
+            "cli/visualiser/frontend/dist and "
+            "cli/visualiser/frontend/dist.swap before every timed run."
         ),
     },
 )

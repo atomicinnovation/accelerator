@@ -379,6 +379,7 @@ class TestPreflightReport:
                     "    /checkout/cli/target",
                     "    /checkout/cli/visualiser/frontend/node_modules",
                     "    /checkout/cli/visualiser/frontend/dist",
+                    "    /checkout/cli/visualiser/frontend/dist.swap",
                 ],
             ),
         ],

@@ -1,5 +1,6 @@
 from invoke import Context, Exit, task
 
+from tasks.shared import frontend_dist
 from tasks.shared.paths import CARGO_TOML
 
 
@@ -12,12 +13,13 @@ def check(context: Context) -> None:
     `--all-features` pass compiles out. That pass already lints the
     `dev-frontend` arms.
     """
-    result = context.run(
-        f"cargo clippy --manifest-path {CARGO_TOML} --all-targets "
-        "-- -D warnings",
-        warn=True,
-        pty=False,
-    )
+    with frontend_dist.FRONTEND_DIST.held_for_compiling():
+        result = context.run(
+            f"cargo clippy --manifest-path {CARGO_TOML} --all-targets "
+            "-- -D warnings",
+            warn=True,
+            pty=False,
+        )
     if result.exited != 0:
         raise Exit("clippy reported findings", code=1)
 
@@ -30,9 +32,10 @@ def fix(context: Context) -> None:
     uncommitted tree (VCS revert is the recovery path). The all-features /
     dev-frontend arms surface via `cli:check` and may need manual fixes.
     """
-    context.run(
-        f"cargo clippy --fix --allow-dirty --manifest-path {CARGO_TOML} "
-        f"--all-targets",
-        warn=True,
-        pty=False,
-    )
+    with frontend_dist.FRONTEND_DIST.held_for_compiling():
+        context.run(
+            f"cargo clippy --fix --allow-dirty --manifest-path {CARGO_TOML} "
+            f"--all-targets",
+            warn=True,
+            pty=False,
+        )

@@ -13,6 +13,7 @@
       "**",
       "!**/node_modules", // dependencies, never linted
       "!**/dist", // Vite build output (gitignored at repo root only)
+      "!**/dist.swap", // the build being staged, then the one swapped out
       "!**/__screenshots__", // committed Playwright PNG baselines — binary
       "!**/*.woff2", // committed font binaries
       "!**/package-lock.json", // lockfile — managed by npm

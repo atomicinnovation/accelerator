@@ -21,6 +21,7 @@ from tasks.build import (
     vendor_shim_marker_digest,
 )
 from tasks.shared.errors import InvalidVersionError
+from tasks.shared.frontend_dist import PLACEHOLDER, FrontendDist
 from tasks.shared.targets import TARGETS
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -84,44 +85,78 @@ class TestAssertStaticElf:
 # ── frontend() ───────────────────────────────────────────────────────
 
 
+def _staging_a_build_into(out: Path) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "index.html").write_text("<!doctype html>")
+
+
 class TestFrontendBuild:
     @pytest.fixture
-    def stamp(self, mocker, tmp_path):
-        stamp = tmp_path / "dist" / ".build-complete"
-        mocker.patch.object(tb, "FRONTEND_BUILD_STAMP", stamp)
-        return stamp
+    def ctx(self, ctx, frontend_dist_in_tmp: FrontendDist):
+        ctx.run.side_effect = lambda *_args, **_kwargs: _staging_a_build_into(
+            frontend_dist_in_tmp.swap
+        )
+        return ctx
+
+    @pytest.fixture
+    def stamp(self, frontend_dist_in_tmp: FrontendDist) -> Path:
+        return frontend_dist_in_tmp.live / ".build-complete"
+
+    def test_vite_builds_into_the_swap_directory(
+        self, ctx, frontend_dist_in_tmp: FrontendDist
+    ):
+        tb.frontend(ctx)
+
+        ctx.run.assert_called_once_with(
+            f"npm --prefix {tb.FRONTEND} run build -- "
+            f"--outDir {frontend_dist_in_tmp.swap}"
+        )
 
     def test_a_successful_build_leaves_the_stamp(self, ctx, stamp):
         tb.frontend(ctx)
 
         assert stamp.is_file()
 
-    def test_a_failed_build_leaves_no_stamp_even_from_an_earlier_build(
+    def test_a_failed_build_keeps_the_live_stamp_of_the_earlier_build(
         self, ctx, stamp
     ):
-        stamp.parent.mkdir()
-        stamp.touch()
+        tb.frontend(ctx)
+        earlier = stamp.stat().st_mtime_ns
         ctx.run.side_effect = RuntimeError("vite failed")
 
         with pytest.raises(RuntimeError, match="vite failed"):
             tb.frontend(ctx)
 
-        assert not stamp.exists()
+        assert stamp.stat().st_mtime_ns == earlier
 
     def test_a_source_saved_during_the_build_is_newer_than_the_stamp(
-        self, ctx, stamp, tmp_path
+        self, ctx, stamp, tmp_path, frontend_dist_in_tmp: FrontendDist
     ):
         source = tmp_path / "App.tsx"
 
         def build_while_a_source_is_saved(*_args, **_kwargs):
             time.sleep(0.01)
             source.write_text("edited mid-build")
+            _staging_a_build_into(frontend_dist_in_tmp.swap)
 
         ctx.run.side_effect = build_while_a_source_is_saved
 
         tb.frontend(ctx)
 
         assert source.stat().st_mtime_ns > stamp.stat().st_mtime_ns
+
+
+# ── frontend_stub() ──────────────────────────────────────────────────
+
+
+class TestFrontendStub:
+    def test_it_leaves_a_placeholder_index_in_the_frontend_dist(
+        self, ctx, frontend_dist_in_tmp: FrontendDist
+    ):
+        tb.frontend_stub(ctx)
+
+        index = frontend_dist_in_tmp.live / "index.html"
+        assert index.read_text() == PLACEHOLDER
 
 
 # ── assert_staged_launchers_built_from() ─────────────────────────────

@@ -4,6 +4,7 @@ from pathlib import Path
 
 from invoke import Context, Exit, task
 
+from tasks.shared import frontend_dist
 from tasks.shared.paths import (
     CARGO_TOML,
     CLI_TARGET_DIR,
@@ -144,24 +145,26 @@ def deny(context: Context) -> None:
 @task(help={"filter_": pytest_filter_help("adf_rule")})
 def pup(context: Context, filter_: str | None = None) -> None:
     """cargo-pup architecture regression (needs the nightly lane)."""
-    run_pytest_lane(
-        context,
-        "uv run pytest tests/integration/pup -v",
-        mise_task="test:integration:pup",
-        filter_=filter_,
-    )
+    with frontend_dist.FRONTEND_DIST.held_for_compiling():
+        run_pytest_lane(
+            context,
+            "uv run pytest tests/integration/pup -v",
+            mise_task="test:integration:pup",
+            filter_=filter_,
+        )
 
 
 @task(help={"filter_": NEXTEST_CONTRACT_FILTER_HELP})
 def tracker_contract(context: Context, filter_: str | None = None) -> None:
     """Run the RemoteTracker contract harness (excluded from test:unit:cli)."""
-    run_nextest_lane(
-        context,
-        f"cargo nextest run --profile contract {_MANIFEST}",
-        mise_task="test:integration:tracker-contract",
-        filter_=filter_,
-        env={"ACCELERATOR_TRACKER_CONTRACT": "1"},
-    )
+    with frontend_dist.FRONTEND_DIST.held_for_compiling():
+        run_nextest_lane(
+            context,
+            f"cargo nextest run --profile contract {_MANIFEST}",
+            mise_task="test:integration:tracker-contract",
+            filter_=filter_,
+            env={"ACCELERATOR_TRACKER_CONTRACT": "1"},
+        )
 
 
 @task

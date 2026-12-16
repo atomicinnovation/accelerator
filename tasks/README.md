@@ -183,10 +183,15 @@ When something other than the task also writes its output directory, the
 task declares a marker file that only the real producer writes:
 `node_modules/.package-lock.json` for `npm ci`, `dist/.build-complete` for
 the Vite build. So a deleted `node_modules`, or a `dist/` holding only
-`build:frontend:stub`'s `index.html`, counts as stale. Both markers are
-removed before their producer runs and written only once it succeeds.
-`build.frontend` dates its stamp to when the build started, so a source
-saved during the build is newer than the stamp and the next run rebuilds.
+`build:frontend:stub`'s `index.html`, counts as stale. `npm ci` removes
+its marker before it runs and writes it only once it succeeds. The
+frontend's stamp is written into `dist.swap/` and arrives in `dist/` with
+the whole tree in the exchange (see "The frontend build's exchange"
+below), so a failed run leaves the live stamp of a whole earlier build.
+The source change that started the failed run is still newer than that
+stamp, so the next run builds again. `build.frontend` dates its
+stamp to when the build started, so a source saved during the build is
+newer than the stamp and the next run rebuilds.
 
 No source may match a file its task writes, or the task invalidates itself
 on every run. `tests/unit/tasks/test_task_freshness.py` enforces this for
@@ -197,10 +202,69 @@ the Node pin in `mise.toml`, so after a Node bump run
 `mise run --force deps:install:node`.
 
 `tests/integration/tasks/test_mise_freshness.py` runs the real mise over
-`stamped_build` (`tasks/shared/build_stamp.py`), the stamp writer behind
-`build.frontend`. It checks that an unchanged task is skipped, and that a
-saved source, a missing stamp, a failed build or a source saved mid-build
-reruns it, so a mise bump that changes any of this fails the lane.
+`stamped_build` (`tasks/shared/build_stamp.py`) alone. It checks that an
+unchanged task is skipped, and that a saved source, a missing stamp, a
+failed build or a source saved mid-build reruns it.
+`tests/integration/tasks/test_frontend_dist_freshness.py` runs it over
+`build:frontend`'s publish (`FrontendDist.publish`, over a fake Vite
+build): an unchanged rerun is skipped, a source saved mid-build reruns
+the next one, and a change whose exchange or build step failed is built
+again. A mise bump that changes any of this fails the lane.
+
+### The frontend build's exchange
+
+`build:frontend` never writes into `cli/visualiser/frontend/dist/`. It
+discards `dist.swap/` beside it, has Vite build into `dist.swap/`
+(`npm run build -- --outDir`), writes the stamp there, and then swaps the
+two directories in one atomic exchange (`renameat2(RENAME_EXCHANGE)` on
+Linux, `renamex_np(RENAME_SWAP)` on macOS, through `ctypes`). `dist/`
+therefore always holds one whole build, and `dist.swap/` the one before
+it, which the next run discards. On any failure the run discards
+`dist.swap/` and leaves `dist/` as it was; an exchange the platform
+cannot do fails with `atomic directory exchange is unsupported`. The
+model lives in `tasks/shared/frontend_dist.py`.
+
+Two `flock` locks under `.accelerator/tmp/build/` guard it:
+
+- **The exchange lock.** Every stub-gated task (each that depends on
+  `build:frontend:stub`) holds it shared for its whole command, since its
+  `rust-embed` derive reads `dist/` somewhere inside it. `build:frontend`
+  holds it exclusively only from making a missing `dist/` through the
+  exchange, so compiles never wait for Vite. When it cannot take the lock
+  at once it prints one line, `build:frontend: waiting for stub-gated
+  tasks to release …`, naming the lock file.
+- **The publish lock.** `build:frontend` holds it from discarding
+  `dist.swap/` until the exchange and any cleanup are done, so a second
+  `build:frontend` in the same checkout waits for the first, printing
+  `build:frontend: another build:frontend in this checkout is publishing
+  …`, and then starts from its result. No compile takes it.
+
+The trade-off: the exchange now waits for every stub-gated task already
+holding the exchange lock, for as long as its whole command runs,
+including time queued on cargo's build-directory lock. `flock` gives the
+waiting exchange no priority over compiles that start meanwhile. The
+waiting line makes the delay visible in the run's output.
+
+The wait has no upper bound, so a hung reader in a concurrent `mise run`
+(a contract suite stuck on the live tracker, say) stalls `build:frontend`
+until that reader ends. A deadline would not help: a healthy reader can
+hold the lock for minutes, so any deadline short enough to end a hang
+would also fail a slow but healthy run. The waiting line says the wait
+is unbounded; stopping the other `mise run` in the checkout ends it.
+
+The locks do not reach every reader or writer of `dist/`:
+
+- readers outside `tasks/`: a direct `cargo` build, rust-analyzer, or the
+  dev-frontend server and its browser;
+- a direct `npm run build` in `cli/visualiser/frontend/`, which has Vite
+  empty `dist/` and rewrite it in place, outside the exchange and both
+  locks, so for as long as it runs `dist/` may hold no `index.html`;
+- across concurrent `mise run`s, the tasks that depend on
+  `build:frontend` directly (`build:server:release`,
+  `build:server:cross-compile`, `test:unit:visualiser` and the e2e
+  lanes, which serve `dist/` for the whole suite). Inside one run they
+  start only after the exchange, but an exchange from a second,
+  concurrent run can land while they read.
 
 ### Surviving thin shell
 
@@ -721,19 +785,19 @@ defaults to `warm-no-op`. `--cache-state incremental` touches
 `cli/kernel/src/lib.rs` before each timed run, leaving its contents unchanged,
 and refuses to start when that file is missing or not a regular file.
 `--cache-state cold` skips priming and deletes `cli/target`,
-`cli/visualiser/frontend/node_modules` and `cli/visualiser/frontend/dist` before
-each timed run. It takes about 25 minutes at `--runs 3`, fetches npm packages
-every run, and is refused with `--isolate`. Every deleted directory passes
-through the run directory's `cold-trash-<n>/`, so the checkout only ever holds a
-directory whole or not at all. When that trash cannot be removed, the harness
-names it with its size and the cause; if timed runs remain it stops before the
-next one, and otherwise the summary reports it. Every preflight lists the trash
-earlier sessions left, by path and size, and all of it is safe to delete. With
-`.accelerator-dev-launcher` present, hooks using this checkout's dev launcher
-fail open while `cli/target` is gone, until the launcher is rebuilt with the
-`cargo build` in `CONTRIBUTING.md`'s "Local development"; a cold session warns
-of this in the preflight, and again however it ends once it has deleted
-anything.
+`cli/visualiser/frontend/node_modules`, `cli/visualiser/frontend/dist` and
+`cli/visualiser/frontend/dist.swap` before each timed run. It takes about 25
+minutes at `--runs 3`, fetches npm packages every run, and is refused with
+`--isolate`. Every deleted directory passes through the run directory's
+`cold-trash-<n>/`, so the checkout only ever holds a directory whole or not at
+all. When that trash cannot be removed, the harness names it with its size and
+the cause; if timed runs remain it stops before the next one, and otherwise the
+summary reports it. Every preflight lists the trash earlier sessions left, by
+path and size, and all of it is safe to delete. With `.accelerator-dev-launcher`
+present, hooks using this checkout's dev launcher fail open while `cli/target`
+is gone, until the launcher is rebuilt with the `cargo build` in
+`CONTRIBUTING.md`'s "Local development"; a cold session warns of this in the
+preflight, and again however it ends once it has deleted anything.
 
 **Comparing build records.** `measure:compare-builds <previous> <current>` takes
 two record files, each a run directory's `record.json` or a kept
@@ -1154,6 +1218,27 @@ and fails naming whichever is missing:
 
 - `bash`
 - `zsh` — preinstalled on macOS; `apt-get install zsh` on Debian and Ubuntu
+
+`build:frontend` swaps its build into `dist/` with an atomic directory
+exchange and guards it with `flock` (see "The frontend build's
+exchange"), so the checkout needs:
+
+- `renameat2` with `RENAME_EXCHANGE` in the C library (glibc 2.28+ or
+  musl 1.2.6+), or `renamex_np` with `RENAME_SWAP` (macOS 10.12+);
+- a local filesystem that supports both the exchange and `flock`: APFS
+  on macOS, and on Linux ext4 (kernel 3.15+) or a recent xfs, btrfs or
+  tmpfs, each of which gained the exchange in a later kernel.
+
+Ruled out: network mounts (NFS, SMB), Docker Desktop bind mounts
+(virtiofs, gRPC-FUSE), WSL2 checkouts under `/mnt/<drive>` (drvfs),
+eCryptfs, a `dist/` inherited from a lower overlayfs layer (the exchange
+fails with `EXDEV`), and distributions whose C library is older (Ubuntu
+18.04, Amazon Linux 2, RHEL 7). Where the exchange is missing,
+`build:frontend` fails naming it; where `flock` is missing, it fails
+naming the lock file, and the stub-gated tasks compile unlocked with a
+warning. In the environments ruled out above, `build:frontend`, and so the
+bare `mise run`, cannot finish. There is no non-atomic fallback: the
+build fails closed rather than let a reader see `dist/` partly written.
 
 `test:integration:design-automation` needs the vendored Playwright driver and
 Chromium trees pinned in `pins.toml`. On a cold

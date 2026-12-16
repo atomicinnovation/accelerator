@@ -9,7 +9,7 @@ from pathlib import Path
 
 from invoke import Context, task
 
-from tasks.shared.build_stamp import stamped_build
+from tasks.shared import frontend_dist
 from tasks.shared.dev_builds import DEV_BUILD, cargo_build_command
 from tasks.shared.errors import InvalidVersionError
 from tasks.shared.files import atomic_write_text
@@ -24,7 +24,6 @@ from tasks.shared.paths import (
     DEBUG_ARCHIVE_DIRS,
     DISPATCHED_SUBBINARIES,
     FRONTEND,
-    FRONTEND_BUILD_STAMP,
     PLUGIN_JSON,
     RELEASE_STAGING,
     REPO_ROOT,
@@ -274,29 +273,21 @@ def validate_version_coherence(
 
 @task
 def frontend(context: Context) -> None:
-    """Build the visualiser frontend (Vite production build into dist/)."""
-    stamped_build(
-        FRONTEND_BUILD_STAMP,
-        lambda: context.run(f"npm --prefix {FRONTEND} run build"),
+    """Build the visualiser frontend and swap it into dist/ atomically."""
+    frontend_dist.FRONTEND_DIST.publish(
+        lambda swap: context.run(
+            f"npm --prefix {FRONTEND} run build -- --outDir {swap}"
+        )
     )
 
 
 @task
 def frontend_stub(context: Context) -> None:
-    """Write a placeholder frontend/dist/index.html if absent (lint-only stub).
+    """Give lint-only compiles a placeholder dist/index.html to embed.
 
-    Satisfies the embed-dist build.rs existence check for lint-only compiles
-    (cargo clippy) without a full Vite build. Never clobbers a real build; a
-    real `build.frontend` overwrites it. A zero-byte file is treated as absent
-    so a torn prior write self-heals rather than being embedded.
+    Satisfies the embed-dist build.rs existence check without a Vite build.
     """
-    index = FRONTEND / "dist" / "index.html"
-    if index.is_file() and index.stat().st_size > 0:
-        return
-    index.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_text(
-        index, "<!-- accelerator lint stub — not a real build -->\n"
-    )
+    frontend_dist.FRONTEND_DIST.ensure_placeholder()
 
 
 @task

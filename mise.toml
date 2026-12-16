@@ -210,7 +210,7 @@ depends = ["deps:install:node"]
 run = "invoke dev.frontend"
 
 [tasks."build:frontend"]
-description = "Build the visualiser frontend (Vite production build into dist/)"
+description = "Build the visualiser frontend (Vite production build into dist.swap/, then swapped into dist/ in one atomic exchange)"
 depends = ["deps:install:node"]
 run = "invoke build.frontend"
 sources = [
@@ -233,7 +233,7 @@ description = "Build the debug cli binaries the test lanes and evals run (DEV_BU
 run = "invoke build.cli-dev"
 
 [tasks."build:server:release"]
-description = "Build the frontend, then the visualiser server binary for release (embed-dist; the frontend build overwrites any lint-stub dist/index.html)"
+description = "Build the frontend, then the visualiser server binary for release (embed-dist; the frontend build swaps out any lint-stub dist/index.html)"
 depends = ["build:frontend"]
 run = "invoke build.server-release"
 
@@ -713,7 +713,7 @@ depends = ["deps:install:rust-components"]
 run = "invoke format.cli.fix"
 
 [tasks."build:frontend:stub"]
-description = "Write a placeholder frontend/dist/index.html if absent (satisfies embed-dist build.rs for lint-only compiles; not a real build; real build:frontend overwrites it)"
+description = "Write a placeholder frontend/dist/index.html if absent (satisfies embed-dist build.rs for lint-only compiles; not a real build; the next real build:frontend swaps it out)"
 run = "invoke build.frontend-stub"
 wait_for = ["build:frontend"]
 

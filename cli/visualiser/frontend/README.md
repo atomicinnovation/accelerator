@@ -46,8 +46,14 @@ npm run test:e2e        # Playwright E2E + native computed-style (resolved-style
 ## Building
 
 ```sh
-npm run build
+mise run build:frontend
 ```
+
+This builds into `dist.swap/` and swaps it into `dist/` in one atomic
+exchange, so `dist/` always holds one whole build (see "The frontend
+build's exchange" in `tasks/README.md`). A plain `npm run build` bypasses
+the exchange: Vite empties `dist/` and rewrites it in place, so a `cargo`
+build embedding `dist/` meanwhile can see it partly written.
 
 ## Developer Routes
 

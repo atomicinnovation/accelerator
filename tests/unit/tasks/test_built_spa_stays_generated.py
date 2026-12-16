@@ -17,10 +17,13 @@ workspace, which would make a tracked-file assertion vacuous rather than
 failing (see `tasks/shared/sources.py`).
 """
 
+import json
 import tomllib
 from pathlib import Path
 
 import pytest
+
+from tests.support.stub_gated_tasks import STUB_GATED_TASKS
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MISE_TOML = REPO_ROOT / "mise.toml"
@@ -36,20 +39,8 @@ _NEEDS_REAL_BUILD = [
     "build:server:cross-compile",
     "test:unit:visualiser",
     "test:e2e:visualiser",
-]
-
-# Tasks that only *compile* the server, so the placeholder index.html is
-# enough. Measured from a dist-less tree: each of these fails in `build.rs`
-# without it, which is what a fresh clone now looks like. `test:unit:cli` and
-# the two cargo-deny tasks are deliberately absent — measured to pass without
-# any dist at all.
-_NEEDS_DIST_STUB = [
-    "lint:cli:check",
-    "lint:cli:fix",
-    "pup:check",
-    "test:integration:pup",
-    "lint:server:check",
-    "lint:server:fix",
+    "test:e2e:visualiser:docker",
+    "test:e2e:visualiser:docker:update",
 ]
 
 
@@ -67,10 +58,53 @@ def test_the_built_spa_is_gitignored() -> None:
 
     nested = (REPO_ROOT / FRONTEND / ".gitignore").read_text()
     spec = pathspec.GitIgnoreSpec.from_lines(nested.splitlines())
-    for relative in ("dist/index.html", "dist/assets/index-abc123.js"):
+    for relative in (
+        "dist/index.html",
+        "dist/assets/index-abc123.js",
+        "dist.swap/index.html",
+        "dist.swap/assets/index-abc123.js",
+    ):
         assert spec.match_file(relative), (
             f"{FRONTEND}/{relative} must stay ignored — tracking generated "
             f"output here is what let a rebuild delete the committed SPA"
+        )
+
+
+def _without_line_comments(jsonc: str) -> str:
+    kept = []
+    in_string = escaped = False
+    index = 0
+    while index < len(jsonc):
+        char = jsonc[index]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif jsonc.startswith("//", index):
+            index = jsonc.find("\n", index)
+            if index == -1:
+                break
+            continue
+        kept.append(char)
+        index += 1
+    return "".join(kept)
+
+
+def test_biome_skips_both_built_spa_directories() -> None:
+    biome = json.loads(
+        _without_line_comments(
+            (REPO_ROOT / FRONTEND / "biome.jsonc").read_text()
+        )
+    )
+    for excluded in ("!**/dist", "!**/dist.swap"):
+        assert excluded in biome["files"]["includes"], (
+            f"Biome must skip {excluded[1:]} — it holds Vite's minified "
+            f"output, which no formatter or linter should judge"
         )
 
 
@@ -111,7 +145,7 @@ def test_embedding_tasks_build_the_frontend_first(mise, task) -> None:
     )
 
 
-@pytest.mark.parametrize("task", _NEEDS_DIST_STUB)
+@pytest.mark.parametrize("task", sorted(STUB_GATED_TASKS))
 def test_compile_only_tasks_gate_on_the_dist_stub(mise, task) -> None:
     depends = _task_depends(mise, task)
     assert "build:frontend:stub" in depends or "build:frontend" in depends, (

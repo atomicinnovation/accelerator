@@ -1,5 +1,6 @@
 from invoke import Context, Exit, task
 
+from tasks.shared import frontend_dist
 from tasks.shared.paths import CLI_WORKSPACE_CARGO_TOML
 
 _BASE = (
@@ -11,9 +12,10 @@ _BASE = (
 @task
 def check(context: Context) -> None:
     """Lint the cli/ workspace with clippy (-D warnings, --locked)."""
-    result = context.run(
-        f"{_BASE} --locked -- -D warnings", warn=True, pty=False
-    )
+    with frontend_dist.FRONTEND_DIST.held_for_compiling():
+        result = context.run(
+            f"{_BASE} --locked -- -D warnings", warn=True, pty=False
+        )
     if result.exited != 0:
         raise Exit(
             "clippy reported findings (or Cargo.lock is out of sync — see "
@@ -31,6 +33,7 @@ def fix(context: Context) -> None:
     remainder. --allow-dirty so it runs on an uncommitted tree (VCS revert is
     the recovery path).
     """
-    context.run(
-        f"{_BASE} --fix --allow-dirty --allow-staged", warn=True, pty=False
-    )
+    with frontend_dist.FRONTEND_DIST.held_for_compiling():
+        context.run(
+            f"{_BASE} --fix --allow-dirty --allow-staged", warn=True, pty=False
+        )

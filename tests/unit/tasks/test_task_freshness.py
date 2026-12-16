@@ -78,6 +78,8 @@ FILES_THE_BUILD_WRITES = [
     f"{FRONTEND}/node_modules/.tmp/tsconfig.app.tsbuildinfo",
     f"{FRONTEND}/dist/index.html",
     f"{FRONTEND}/dist/.build-complete",
+    f"{FRONTEND}/dist.swap/index.html",
+    f"{FRONTEND}/dist.swap/.build-complete",
 ]
 
 
