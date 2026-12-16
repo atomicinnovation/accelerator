@@ -909,6 +909,37 @@ describe("LibraryDocView", () => {
       await expectNotFound();
     });
 
+    it("suggests the set a saved slug URL named", async () => {
+      declareSet("design-inventories", {
+        ...TOPIC_RESEARCH_SET,
+        root: "inventory.md",
+      });
+      const inventory = {
+        ...setRoot(
+          "design-inventories",
+          "2026-05-06-135214-current-app",
+          "inventory.md",
+        ),
+        slug: "current-app",
+      };
+      vi.spyOn(fetchModule, "fetchDocs").mockImplementation((type) =>
+        Promise.resolve(type === "design-inventories" ? [inventory] : []),
+      );
+
+      renderWithRouterAndQueryAt(
+        <LibraryDocView />,
+        "/library/design-inventories/current-app",
+      );
+
+      await expectNotFound();
+      const suggestion = await screen.findByRole("link", {
+        name: /Set 2026-05-06-135214-current-app/,
+      });
+      expect(suggestion.getAttribute("href")).toBe(
+        "/library/design-inventories/2026-05-06-135214-current-app",
+      );
+    });
+
     it("renders the not-found surface for a declared set's root filename", async () => {
       declareSet("notes", {
         root: "index.md",

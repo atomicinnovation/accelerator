@@ -31,14 +31,15 @@ export function isSuggestible(missingSlug: string): boolean {
   return normaliseMissingSlug(missingSlug).length >= MIN_SUGGESTION_LEN;
 }
 
-// 0 = prefix (higher quality), 1 = interior. ExactSlug/Body are intentionally
-// absent: an exact slug is a *found* doc, and body matching is out of scope.
-const PREFIX = 0;
-const INTERIOR = 1;
+// An exact slug match is not the missing document when it belongs to another
+// type, or to a set type, which resolves a URL by id alone.
+const EXACT = 0;
+const PREFIX = 1;
+const INTERIOR = 2;
 
 function bucket(candidateSlug: string, missingLc: string): number | null {
   const s = candidateSlug.toLowerCase();
-  if (s === missingLc) return null; // exact ⇒ not a 404 candidate
+  if (s === missingLc) return EXACT;
   if (s.startsWith(missingLc)) return PREFIX;
   if (s.includes(missingLc)) return INTERIOR;
   return null;
