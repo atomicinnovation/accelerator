@@ -6782,6 +6782,32 @@ mod set_enumeration_tests {
     }
 
     #[tokio::test]
+    async fn a_member_with_readable_frontmatter_but_no_title_keeps_the_title_cascade(
+    ) {
+        let (_tmp, root, indexer) = layout(&[
+            ("meta/research/topics/s/manifest.md", ROOT),
+            (
+                "meta/research/topics/s/findings/01-headed.md",
+                "---\nstatus: draft\n---\n# The heading\n",
+            ),
+            (
+                "meta/research/topics/s/findings/02-cost-model.md",
+                "---\nstatus: draft\n---\nplain\n",
+            ),
+        ])
+        .await;
+        let findings = root.join(TOPICS).join("s").join("findings");
+        let title_of = |file: &str| {
+            let path = findings.join(file);
+            let indexer = &indexer;
+            async move { indexer.get(&path).await.unwrap().title }
+        };
+
+        assert_eq!(title_of("01-headed.md").await, "The heading");
+        assert_eq!(title_of("02-cost-model.md").await, "Cost Model");
+    }
+
+    #[tokio::test]
     async fn a_root_and_a_flat_document_with_unreadable_frontmatter_keep_the_title_cascade(
     ) {
         let (_tmp, root, indexer) = layout(&[
