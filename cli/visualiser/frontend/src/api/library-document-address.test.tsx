@@ -8,10 +8,12 @@ import {
   documentIdOf,
   libraryHref,
   libraryLink,
+  memberPathOf,
   resolveLibraryDocument,
+  resolveSetMemberAddress,
 } from "./library-document-address";
 import { makeIndexEntry } from "./test-fixtures";
-import type { DocTypeSet } from "./types";
+import type { DocTypeSet, DocumentInSet, SetResponse } from "./types";
 
 const MANIFEST_SET: DocTypeSet = {
   root: "manifest.md",
@@ -345,5 +347,81 @@ describe("descriptiveSlugOf", () => {
         relPath: "meta/research/topics/a/manifest.md",
       }),
     ).toBe("manifest");
+  });
+});
+
+function documentInSet(setRelativePath: string): DocumentInSet {
+  return {
+    kind: "document",
+    setRelativePath,
+    title: setRelativePath,
+    frontmatter: {},
+    frontmatterState: "parsed",
+    mtimeMs: 0,
+    etag: `etag-${setRelativePath}`,
+  };
+}
+
+describe("resolveSetMemberAddress", () => {
+  const deepMember = documentInSet("a/b/c/doc.md");
+  const set: SetResponse = {
+    set: {
+      type: "notes",
+      id: "x",
+      directory: "meta/notes/x",
+      presentation: "entry-point",
+      views: [],
+    },
+    root: documentInSet("manifest.md"),
+    members: [
+      deepMember,
+      { kind: "asset", setRelativePath: "a/x.png", size: 1, mtimeMs: 0 },
+    ],
+  };
+
+  it("a member path names the document member at that set-relative path", () => {
+    expect(resolveSetMemberAddress(set, "a/b/c/doc.md")).toEqual({
+      names: "document",
+      member: deepMember,
+    });
+  });
+
+  it("the root's set-relative path names the root", () => {
+    expect(resolveSetMemberAddress(set, "manifest.md")).toEqual({
+      names: "root",
+    });
+  });
+
+  it("an asset's path names nothing", () => {
+    expect(resolveSetMemberAddress(set, "a/x.png")).toBeUndefined();
+  });
+
+  it("a directory's path names nothing", () => {
+    expect(resolveSetMemberAddress(set, "a/b")).toBeUndefined();
+  });
+
+  it("an unknown path names nothing", () => {
+    expect(resolveSetMemberAddress(set, "a/b/c/other.md")).toBeUndefined();
+  });
+
+  it.each([
+    "../manifest.md",
+    "a/b/../b/c/doc.md",
+    "/a/b/c/doc.md",
+  ])("a traversal-shaped or absolute path names nothing (%s)", (path) => {
+    expect(resolveSetMemberAddress(set, path)).toBeUndefined();
+  });
+});
+
+describe("memberPathOf", () => {
+  it.each([
+    undefined,
+    "",
+  ])("an empty splat addresses no member (%s)", (splat) => {
+    expect(memberPathOf(splat)).toBeUndefined();
+  });
+
+  it("a splat addresses the member at that path", () => {
+    expect(memberPathOf("a/b/c/doc.md")).toBe("a/b/c/doc.md");
   });
 });
