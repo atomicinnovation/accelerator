@@ -5,7 +5,7 @@ title: "Measure and Cite the macOS Host Settings' Effect, and Run 0361's Closing
 date: "2026-12-16T01:20:14+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-962"
 parent: "work-item:PP-962"
 derived_from: ["codebase-research:2026-12-16-PP-962-measure-and-cite-the-macos-host-settings-effect"]
@@ -13,7 +13,7 @@ relates_to: ["plan:2026-10-30-PP-960-build-performance-measurement-harness"]
 tags: ["build-system", "performance", "documentation", "macos", "measurement"]
 revision: "a1b0338d1d907611c6597b0b9e92976e69100910"
 repository: "accelerator"
-last_updated: "2026-12-16T16:46:34+00:00"
+last_updated: "2026-12-16T16:59:36+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1070,9 +1070,14 @@ A retake goes in this order:
   View › Tool Windows menu with no Cargo entry: the IDE hides the Cargo
   tool window while no Cargo project is attached, so that menu is the
   evidence that none is.
-- `devtools+ide-exclusion-project-structure.png` was not in the evidence
-  folder at the end of Phase 5; the capture's `.iml` lines show the three
-  excluded folders.
+- The screenshots were taken after their sessions started, not between
+  capture and session. By file birth time, in UTC: `none`'s at 11:36:12 and
+  12:05:46, and `devtools`' at 13:38:35 and 13:38:42, each in its record's
+  boot; `devtools+ide-exclusion-project-structure.png` at 14:06:05, in
+  voided attempt 2's boot, before the kept session's reboot at 14:24:28.
+  The kept captures' `.iml` `excludeFolder` lines are the evidence for
+  `devtools+ide-exclusion`. The owner signed off this timing, and the pull
+  request description states it.
 
 ---
 
@@ -1192,7 +1197,7 @@ carrying them over from `~/pp-962-evidence/plan.md`.
 #### Manual Verification:
 
 - [x] Both step reports name exactly `host_settings` as differing.
-- [ ] The host is restored to the state in `host-before.txt`.
+- [x] The host is restored to the state in `host-before.txt`.
 
 #### Implementation notes:
 
@@ -1220,8 +1225,8 @@ carrying them over from `~/pp-962-evidence/plan.md`.
   `~/pp-962-evidence/compare-devtools-previous.txt`.
 - The rebase moved only the item's five commits, with no bookmarks; the
   operation before it is `0a551ddf2253`.
-- The host restore is the user's and was still to do when this phase was
-  committed.
+- The user restored the host after the closing comparison. Ghostty and
+  IntelliJ IDEA pick up their restored update settings when reopened.
 
 ---
 
@@ -1534,8 +1539,8 @@ Run `mise run`, with no session running, and confirm it exits 0.
   because no pull request is raised yet. By the user's decision it also
   names the IntelliJ IDEA EAP grant (D11) and the two voided
   `devtools+ide-exclusion` attempts, which `CONTRIBUTING.md` leaves out.
-  The last manual check stays open until the description is posted with
-  the screenshots attached.
+  The last manual check is ticked when the pull request is raised with
+  the description and screenshots.
 - `mise run` exited 0 on the first attempt.
 
 ---
@@ -1721,7 +1726,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D10: Hold back the build-changing work outside 0361
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: discharged when the closing comparison ran on 2026-12-16
 - **Alternatives**: include some or all of it, and wait for it to land
   before the sessions
 - **Why**: 0361's owner chose to measure the build the epic leaves. PP-906
@@ -1729,13 +1734,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   `public-api:check` crates; PP-131 and PP-804 would change `types:check`
   and `tasks/` and are not started.
 - **Cost**: those five merge only after the closing comparison.
-- **Enforced at**:
-  - `meta/work/PP-962-measure-and-cite-the-macos-host-settings-effect-on-the-build.md` — `blocks: ["work-item:PP-961", "work-item:PP-906"`
-  - `meta/work/PP-906-linear-push-corrupts-markdown-content.md` — `blocked_by: ["work-item:PP-880", "work-item:PP-962"]`
-  - `meta/work/PP-994-generic-set-model-indexing-and-api.md` — `blocked_by: ["work-item:PP-962"]`
-  - `meta/work/PP-1002-derived-set-response-for-topic-research.md` — `blocked_by: ["work-item:PP-994", "work-item:PP-962"]`
-  - `meta/work/PP-131-re-evaluate-pyrefly-all-preset.md` — `blocked_by: ["work-item:PP-962"]`
-  - `meta/work/PP-804-isolate-gh-calls-into-shared-python-module.md` — `blocked_by: ["work-item:PP-962"]`
+- **Enforced at**: until discharged, PP-962's `blocks` and a
+  `blocked_by: work-item:PP-962` on each of the five; both were removed at
+  close-out.
 - **Pinned by**: `~/pp-962-evidence/build-changing-work.md`, which goes in
   the pull request description
 
