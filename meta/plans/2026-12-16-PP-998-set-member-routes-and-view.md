@@ -5,7 +5,7 @@ title: "Set Member Routes and View Implementation Plan"
 date: "2026-12-16T01:15:46+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-998"
 parent: "work-item:PP-998"
 derived_from: ["codebase-research:2026-12-16-PP-998-set-member-routes-and-view"]
