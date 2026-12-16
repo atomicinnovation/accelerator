@@ -57,3 +57,24 @@ test("an inventory's unslotted and asset paths are not found", async ({
     ).toBeVisible();
   }
 });
+
+test("a search result for a phrase found only in a member opens the member", async ({
+  page,
+}) => {
+  await page.goto("/library");
+  await page.getByRole("searchbox", { name: "Search" }).fill("never listed");
+
+  const result = page
+    .getByRole("region", { name: "Search results" })
+    .getByRole("option");
+  await expect(result).toHaveCount(1);
+  await expect(result).toHaveAttribute(
+    "href",
+    `${SET_URL}/findings/01-cost-model.md`,
+  );
+
+  await result.click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Cost model" }).first(),
+  ).toBeVisible();
+});
