@@ -1,3 +1,5 @@
+import contract from "./server-contract.json";
+
 const ADDRESS_MODULE_FILENAME = "/library-document-address.ts";
 
 interface BoundaryRule {
@@ -31,14 +33,23 @@ const RULES_FOR_EVERY_OTHER_MODULE: BoundaryRule[] = [
   },
 ];
 
-export const SET_DOC_TYPE_NAMES = [
-  "TopicResearch",
-  "DesignInventories",
-  "topic-research",
-  "design-inventories",
-];
+const SET_DOC_TYPE_KEYS = contract.types.types
+  .filter((type) => type.set !== null)
+  .map((type) => type.key);
 
-const SET_AGNOSTIC_MODULE_FILENAMES = [
+function pascalCaseOf(docTypeKey: string): string {
+  return docTypeKey
+    .split("-")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join("");
+}
+
+export const SET_DOC_TYPE_NAMES = SET_DOC_TYPE_KEYS.flatMap((key) => [
+  pascalCaseOf(key),
+  key,
+]);
+
+export const SET_AGNOSTIC_MODULE_FILENAMES = [
   "/router.ts",
   "/LibraryDocView.tsx",
   "/use-active-doc-relpath.ts",

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isLibraryDocumentAddressModule,
   libraryAddressingViolations,
+  SET_AGNOSTIC_MODULE_FILENAMES,
 } from "./testing/library-addressing-boundary";
 
 const productionModules = import.meta.glob(
@@ -27,6 +28,12 @@ describe("library addressing boundary", () => {
     expect(
       scannedPaths.some((p) => p.endsWith("/library/LibraryDocView.tsx")),
     ).toBe(true);
+  });
+
+  it.each(
+    SET_AGNOSTIC_MODULE_FILENAMES,
+  )("scans the set-agnostic module %s", (filename) => {
+    expect(scannedPaths.filter((p) => p.endsWith(filename))).toHaveLength(1);
   });
 
   it("does not scan the boundary rules themselves", () => {
