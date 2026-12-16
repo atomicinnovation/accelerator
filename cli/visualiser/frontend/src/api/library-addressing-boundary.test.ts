@@ -23,6 +23,10 @@ describe("library addressing boundary", () => {
     expect(
       scannedPaths.some((p) => p.endsWith("/ActivityFeed/ActivityFeed.tsx")),
     ).toBe(true);
+    expect(scannedPaths.some((p) => p.endsWith("/router.ts"))).toBe(true);
+    expect(
+      scannedPaths.some((p) => p.endsWith("/library/LibraryDocView.tsx")),
+    ).toBe(true);
   });
 
   it("does not scan the boundary rules themselves", () => {
