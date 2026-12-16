@@ -23,12 +23,15 @@ interface RecoverySurfaceProps {
   /** Body copy (sentence case, terminal period) and any surface-specific block
    *  (e.g. the 404 `Did you mean…` suggestions). */
   children: ReactNode;
+  /** Ways back nearer than the type list, shown before the standard ones. */
+  nearerWaysBack?: ReactNode;
 }
 
 export function RecoverySurface({
   title,
   knownType,
   children,
+  nearerWaysBack,
 }: RecoverySurfaceProps) {
   const hue = knownType ? DOC_TYPE_HUE[knownType] : DEFAULT_HUE;
   const cssVars = {
@@ -47,6 +50,7 @@ export function RecoverySurface({
         <div className={styles.body}>
           {children}
           <div className={styles.actions}>
+            {nearerWaysBack}
             <Link to="/library" className={btnStyles.btn}>
               Back to library
             </Link>
