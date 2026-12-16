@@ -1457,21 +1457,54 @@ Failing tests first:
 
 #### Automated Verification
 
-- [ ] New tests fail first, then pass:
+- [x] New tests fail first, then pass:
       `mise run test:unit:frontend --filter "<regex>"`. Build the regex from
       the exact names of this phase's new tests, and check that the number
       of tests selected equals the number named above; a partial match
       passes the lane silently.
-- [ ] Frontend unit tests pass: `mise run test:unit:frontend`
-- [ ] `mise run frontend:check` passes
-- [ ] Playwright passes: `mise run test:e2e:visualiser`
+- [x] Frontend unit tests pass: `mise run test:unit:frontend`
+- [x] `mise run frontend:check` passes
+- [x] Playwright passes: `mise run test:e2e:visualiser`
 - [ ] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] Searching a phrase from a finding opens the finding, not the set.
-- [ ] A work item named by a research document's `parent` lists it in
+- [x] Searching a phrase from a finding opens the finding, not the set.
+- [x] A work item named by a research document's `parent` lists it in
       related items, and the row opens the document.
+
+#### Progress
+
+- The filter over this phase's new test names selects 21 tests: the 18
+  named above (the three href rows and the two `LibraryLinkTo` rows run
+  once per row, and `a member row opens the member's own URL` names one
+  test in `SearchResultsPanel` and one in `RelatedArtifacts`), and the
+  three tests of the not-found copy change below.
+- Each failed first for the stated reason, except the Playwright test,
+  written after the search panel had moved onto the hook, and `links a set
+  root to its set` and `links a document of a type with no set declaration
+  by its id`, which the one-argument form already satisfied.
+- Deviations:
+  - The member route in `router-helpers.tsx` landed with the link builder,
+    as its href test renders the member `<Link>` through it.
+  - `LibraryLinkTo` takes the anchor's own attributes besides `link`, so
+    the search and related rows keep their class, role, tab index and
+    accessible name.
+  - `RelatedArtifacts.test.tsx` now wraps its router in a query client,
+    which the link hook needs, and declares no sets by default; its
+    research-set row carries `setId` and the root's set-relative path, so
+    it keeps the set URL with topic research declared as a set.
+  - The not-found surface now says "We couldn't find the document … in
+    this library." for every document, not "a document with the slug …"
+    (D17).
+- The full frontend unit lane (2949 tests), `mise run frontend:check` and
+  Playwright (366 passed, 1 skipped) pass.
+- Manual checks ran in a throwaway Playwright spec against the e2e fixture
+  server: searching "never listed" and opening the one result lands on
+  `/library/topic-research/prompt-caching-economics/findings/01-cost-model.md`
+  showing "Cost model"; a scratch finding with `parent: "work-item:0001"`
+  is listed in work item 0001's related items, links to its own member
+  URL, and opens it.
 
 ---
 
