@@ -94,6 +94,7 @@ function renderSubstituteTree(
     defaultOptions: { queries: { retry: false } },
   });
   qc.setQueryData(queryKeys.docs("work-items"), seedEntries);
+  qc.setQueryData(queryKeys.types(), []);
 
   const registry = createSelfCauseRegistry();
   const { handle: docEventsHandle, listeners } = makeDocEventsHandle();

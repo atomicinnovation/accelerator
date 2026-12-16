@@ -5,9 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as fetchModule from "../../api/fetch";
 import { libraryHref, libraryLink } from "../../api/library-document-address";
 import { makeIndexEntry, makeLifecycleCluster } from "../../api/test-fixtures";
-import type { IndexEntry } from "../../api/types";
+import type { DocTypeKey, DocTypeSet, IndexEntry } from "../../api/types";
 import { dispatchSseEvent } from "../../api/use-doc-events";
+import type { LibraryAddress } from "../../api/use-library-address";
 import { buildWikiLinkIndex, resolveWikiLink } from "../../api/wiki-links";
+import { declareNoSets, declareSet } from "../../test/doc-types";
 import {
   MemoryRouter,
   renderWithRouterAndQueryAt,
@@ -38,6 +40,10 @@ const mockEntry: IndexEntry = {
   setRelativePath: null,
 };
 
+function listedDocument(type: DocTypeKey, documentId: string): LibraryAddress {
+  return { names: "listed-document", type, documentId };
+}
+
 function Wrapper({ children }: { children: React.ReactNode }) {
   // Disable retries in tests so rejected fetches surface as error state
   // immediately instead of re-firing the mock and slowing the suite.
@@ -59,6 +65,7 @@ describe("LibraryDocView", () => {
   // (restoreMocks: true resets spies per test, so this must re-run here.)
   beforeEach(() => {
     vi.spyOn(fetchModule, "fetchLifecycleClusters").mockResolvedValue([]);
+    declareNoSets();
   });
 
   it("renders the doc title", async () => {
@@ -68,9 +75,12 @@ describe("LibraryDocView", () => {
       content: "Body text.",
       etag: '"sha256-a"',
     });
-    render(<LibraryDocView type="plans" documentId="2026-01-01-foo" />, {
-      wrapper: Wrapper,
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
     expect(await screen.findByText("Foo Plan")).toBeInTheDocument();
   });
 
@@ -144,9 +154,12 @@ describe("LibraryDocView", () => {
       content: "# Title",
       etag: '"sha256-a"',
     });
-    render(<LibraryDocView type="plans" documentId="2026-01-01-foo" />, {
-      wrapper: Wrapper,
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
     // 'draft' appears both in the chip strip and in the FrontmatterTable.
     expect((await screen.findAllByText("draft")).length).toBeGreaterThan(0);
   });
@@ -157,17 +170,23 @@ describe("LibraryDocView", () => {
       content: "# Foo Plan\nBody text here.",
       etag: '"sha256-a"',
     });
-    render(<LibraryDocView type="plans" documentId="2026-01-01-foo" />, {
-      wrapper: Wrapper,
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
     expect(await screen.findByText("Body text here.")).toBeInTheDocument();
   });
 
   it("renders the not-found surface when the slug does not match any entry", async () => {
     vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([mockEntry]);
-    render(<LibraryDocView type="plans" documentId="nonexistent" />, {
-      wrapper: Wrapper,
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "nonexistent")} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
     expect(
       await screen.findByRole("heading", {
         level: 1,
@@ -193,9 +212,12 @@ describe("LibraryDocView", () => {
           /* pending forever */
         }),
     );
-    render(<LibraryDocView type="plans" documentId="2026-01-01-foo" />, {
-      wrapper: Wrapper,
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
     expect((await screen.findAllByText(/Loading…/i)).length).toBeGreaterThan(0);
   });
 
@@ -203,9 +225,12 @@ describe("LibraryDocView", () => {
     vi.spyOn(fetchModule, "fetchDocs").mockRejectedValue(
       new Error("list-boom"),
     );
-    render(<LibraryDocView type="plans" documentId="2026-01-01-foo" />, {
-      wrapper: Wrapper,
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
     expect(
       await screen.findByRole("heading", {
         level: 1,
@@ -224,9 +249,12 @@ describe("LibraryDocView", () => {
     vi.spyOn(fetchModule, "fetchDocContent").mockRejectedValue(
       new Error("content-boom-distinct"),
     );
-    render(<LibraryDocView type="plans" documentId="2026-01-01-foo" />, {
-      wrapper: Wrapper,
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
     expect(
       await screen.findByRole("heading", {
         level: 1,
@@ -254,16 +282,19 @@ describe("LibraryDocView", () => {
     });
     // A matching null-slug entry resolves as a found document.
     const { unmount } = render(
-      <LibraryDocView type="plans" documentId="2026-01-01-foo" />,
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
       { wrapper: Wrapper },
     );
     expect(await screen.findByText("Foo Plan")).toBeInTheDocument();
     unmount();
 
     // A non-matching slug under the same null-slug list falls to the 404.
-    render(<LibraryDocView type="plans" documentId="no-such-slug" />, {
-      wrapper: Wrapper,
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "no-such-slug")} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
     expect(
       await screen.findByRole("heading", {
         level: 1,
@@ -291,9 +322,12 @@ describe("LibraryDocView", () => {
       declaredOutbound: [],
       declaredInbound: [review],
     });
-    render(<LibraryDocView type="plans" documentId="2026-01-01-foo" />, {
-      wrapper: Wrapper,
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
     // Option B: the inbound entry renders as a single declared-tagged row.
     const link = await screen.findByRole("link", { name: "Foo review" });
     expect(link).toBeInTheDocument();
@@ -311,9 +345,12 @@ describe("LibraryDocView", () => {
     vi.spyOn(fetchModule, "fetchRelated").mockRejectedValue(
       new Error("related-boom"),
     );
-    render(<LibraryDocView type="plans" documentId="2026-01-01-foo" />, {
-      wrapper: Wrapper,
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
     expect(
       await screen.findByText(/Failed to load related artifacts/i),
     ).toBeInTheDocument();
@@ -343,9 +380,12 @@ describe("LibraryDocView", () => {
       declaredOutbound: [],
       declaredInbound: [],
     });
-    render(<LibraryDocView type="plans" documentId="2026-01-01-foo" />, {
-      wrapper: Wrapper,
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
     const link = await screen.findByRole("link", { name: "Example decision" });
     expect(link.getAttribute("href")).toBe("/library/decisions/ADR-0001");
     expect(link.getAttribute("title")).toBe("[[ADR-0001]]");
@@ -369,7 +409,7 @@ describe("LibraryDocView", () => {
       declaredInbound: [],
     });
     const { container } = render(
-      <LibraryDocView type="plans" documentId="2026-01-01-foo" />,
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
       { wrapper: Wrapper },
     );
     // Wait for the pending → unresolved flip after both fetchDocs
@@ -397,9 +437,12 @@ describe("LibraryDocView", () => {
       content: "# body",
       etag: '"sha256-a"',
     });
-    render(<LibraryDocView type="plans" documentId="2026-01-01-foo" />, {
-      wrapper: Wrapper,
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
     const banner = await screen.findByLabelText(/metadata header/i);
     expect(banner).toHaveTextContent(
       /We couldn.t read this document.s metadata header/i,
@@ -420,7 +463,9 @@ describe("LibraryDocView", () => {
         etag: '"sha256-a"',
       });
       const { unmount } = render(
-        <LibraryDocView type="plans" documentId={`2026-01-01-${state}`} />,
+        <LibraryDocView
+          address={listedDocument("plans", `2026-01-01-${state}`)}
+        />,
         { wrapper: Wrapper },
       );
       await screen.findByRole("article");
@@ -441,9 +486,12 @@ describe("LibraryDocView", () => {
       content: "# Body",
       etag: '"sha256-a"',
     });
-    render(<LibraryDocView type="plans" documentId="2026-01-01-foo" />, {
-      wrapper: Wrapper,
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
     expect(
       await screen.findByLabelText("Document metadata"),
     ).toBeInTheDocument();
@@ -460,9 +508,12 @@ describe("LibraryDocView", () => {
       content: "# Body",
       etag: '"sha256-a"',
     });
-    render(<LibraryDocView type="plans" documentId="2026-01-01-foo" />, {
-      wrapper: Wrapper,
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
     await screen.findByLabelText(/metadata header/i);
     expect(screen.queryByLabelText("Document metadata")).toBeNull();
   });
@@ -478,9 +529,12 @@ describe("LibraryDocView", () => {
       content: "# Body",
       etag: '"sha256-a"',
     });
-    render(<LibraryDocView type="plans" documentId="2026-01-01-foo" />, {
-      wrapper: Wrapper,
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
     await screen.findByRole("article");
     expect(screen.queryByLabelText("Document metadata")).toBeNull();
   });
@@ -493,7 +547,7 @@ describe("LibraryDocView", () => {
       etag: '"sha256-a"',
     });
     const { container } = render(
-      <LibraryDocView type="plans" documentId="2026-01-01-foo" />,
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
       { wrapper: Wrapper },
     );
     // Body still renders.
@@ -544,8 +598,10 @@ describe("LibraryDocView", () => {
 
     const { container } = render(
       <LibraryDocView
-        type="work-items"
-        documentId="0078-detail-page-frontmatter-table"
+        address={listedDocument(
+          "work-items",
+          "0078-detail-page-frontmatter-table",
+        )}
       />,
       { wrapper: Wrapper },
     );
@@ -575,9 +631,12 @@ describe("LibraryDocView", () => {
         </QueryClientProvider>
       );
     }
-    render(<LibraryDocView type="plans" documentId="2026-01-01-foo" />, {
-      wrapper: WrapperWithQC,
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: WrapperWithQC,
+      },
+    );
     await screen.findByRole("article");
     expect(screen.queryByLabelText(/metadata header/i)).toBeNull();
 
@@ -613,9 +672,12 @@ describe("LibraryDocView", () => {
         entries: [makeIndexEntry({ path: mockEntry.path })],
       }),
     ]);
-    render(<LibraryDocView type="plans" documentId="2026-01-01-foo" />, {
-      wrapper: Wrapper,
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
 
     const clusterLink = await screen.findByRole("link", {
       name: /Foo cluster/,
@@ -646,9 +708,12 @@ describe("LibraryDocView", () => {
           /* pending forever */
         }),
     );
-    render(<LibraryDocView type="plans" documentId="2026-01-01-foo" />, {
-      wrapper: Wrapper,
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
 
     // The section shell does not vanish: heading + a loading state show.
     const clusterHeading = await screen.findByRole("heading", {
@@ -672,9 +737,12 @@ describe("LibraryDocView", () => {
     vi.spyOn(fetchModule, "fetchLifecycleClusters").mockRejectedValue(
       new Error("lifecycle-boom"),
     );
-    render(<LibraryDocView type="plans" documentId="2026-01-01-foo" />, {
-      wrapper: Wrapper,
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
 
     expect(
       await screen.findByText(/Could not load cluster/i),
@@ -692,7 +760,7 @@ describe("LibraryDocView", () => {
       etag: '"sha256-a"',
     });
     const { container } = render(
-      <LibraryDocView type="plans" documentId="2026-01-01-foo" />,
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
       { wrapper: Wrapper },
     );
     await screen.findByText("Foo Plan");
@@ -720,7 +788,7 @@ describe("LibraryDocView", () => {
         }),
     );
     const { container } = render(
-      <LibraryDocView type="plans" documentId="2026-01-01-foo" />,
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
       { wrapper: Wrapper },
     );
     expect((await screen.findAllByText(/Loading…/i)).length).toBeGreaterThan(0);
@@ -741,9 +809,12 @@ describe("LibraryDocView", () => {
       declaredInbound: [],
     });
     // Default beforeEach stub resolves []; the doc is in no cluster.
-    render(<LibraryDocView type="plans" documentId="2026-01-01-foo" />, {
-      wrapper: Wrapper,
-    });
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
 
     await screen.findByText("Foo Plan");
     // Anchor on the settled signal: the would-be Cluster section's Loading…
@@ -752,5 +823,107 @@ describe("LibraryDocView", () => {
     await waitFor(() => {
       expect(screen.queryByRole("heading", { name: "Cluster" })).toBeNull();
     });
+  });
+
+  describe("a set type", () => {
+    const TOPIC_RESEARCH_SET: DocTypeSet = {
+      root: "manifest.md",
+      documentSlots: ["findings/*.md"],
+      assetSlots: [],
+      presentation: "set-page",
+    };
+
+    function setRoot(type: DocTypeKey, id: string, root: string): IndexEntry {
+      return {
+        ...mockEntry,
+        type,
+        path: `/p/meta/${type}/${id}/${root}`,
+        relPath: `meta/${type}/${id}/${root}`,
+        slug: null,
+        id,
+        title: `Set ${id}`,
+        setId: id,
+        setRelativePath: root,
+      };
+    }
+
+    beforeEach(() => {
+      vi.spyOn(fetchModule, "fetchDocContent").mockResolvedValue({
+        content: "Body text.",
+        etag: '"sha256-a"',
+      });
+    });
+
+    async function expectNotFound() {
+      expect(
+        await screen.findByRole("heading", {
+          level: 1,
+          name: /Document not found/i,
+        }),
+      ).toBeInTheDocument();
+    }
+
+    it("renders the not-found surface for a set root's filename", async () => {
+      declareSet("topic-research", TOPIC_RESEARCH_SET);
+      vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
+        setRoot("topic-research", "x", "manifest.md"),
+        setRoot("topic-research", "y", "manifest.md"),
+      ]);
+
+      renderWithRouterAndQueryAt(
+        <LibraryDocView />,
+        "/library/topic-research/manifest",
+      );
+
+      await expectNotFound();
+    });
+
+    it("renders the not-found surface for a declared set's root filename", async () => {
+      declareSet("notes", {
+        root: "index.md",
+        documentSlots: ["a/b/c/*.md"],
+        assetSlots: ["a/*.png"],
+        presentation: "entry-point",
+      });
+      vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
+        setRoot("notes", "x", "index.md"),
+      ]);
+
+      renderWithRouterAndQueryAt(<LibraryDocView />, "/library/notes/index");
+
+      await expectNotFound();
+    });
+
+    it("renders a set root by its id", async () => {
+      declareSet("topic-research", TOPIC_RESEARCH_SET);
+      vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
+        setRoot("topic-research", "x", "manifest.md"),
+        setRoot("topic-research", "manifest", "manifest.md"),
+      ]);
+
+      renderWithRouterAndQueryAt(
+        <LibraryDocView />,
+        "/library/topic-research/manifest",
+      );
+
+      expect(await screen.findByText("Set manifest")).toBeInTheDocument();
+    });
+  });
+
+  it("shows a listed document's size", async () => {
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([mockEntry]);
+    vi.spyOn(fetchModule, "fetchDocContent").mockResolvedValue({
+      content: "Body text.",
+      etag: '"sha256-a"',
+    });
+
+    render(
+      <LibraryDocView address={listedDocument("plans", "2026-01-01-foo")} />,
+      {
+        wrapper: Wrapper,
+      },
+    );
+
+    expect(await screen.findByText("size · 100 B")).toBeInTheDocument();
   });
 });
