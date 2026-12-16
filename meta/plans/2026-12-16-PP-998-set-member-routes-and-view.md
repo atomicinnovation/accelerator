@@ -1714,3 +1714,16 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `library-document-address.test.tsx::links a member to its set-relative path beneath its set`
   - `library-document-address.test.tsx::links a set root to its set`
   - `library-document-address.test.tsx::links a document of a type with no set declaration by its id`
+
+### D16: A link opens a member's set while the type declarations are pending or unreadable
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - render no link until the declarations arrive
+  - guess a member from `setId` and `setRelativePath` alone
+- **Why**: a row is always clickable, and the declarations, cached app-wide, arrive before most clicks; the guess would need the root filename the declaration carries.
+- **Cost**: a member row clicked before `/api/types` has answered, or after it failed, opens the member's set.
+- **Enforced at**: `cli/visualiser/frontend/src/api/use-library-link.ts` — `declarations.status === "known"`
+- **Pinned by**:
+  - `use-library-link.test.tsx::links by id while the declarations are pending`
+  - `use-library-link.test.tsx::links by id when the declarations cannot be read`
