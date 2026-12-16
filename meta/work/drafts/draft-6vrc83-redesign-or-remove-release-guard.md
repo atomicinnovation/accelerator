@@ -1,0 +1,84 @@
+---
+type: "work-item"
+id: "draft-6vrc83"
+title: "Redesign or remove release-guard"
+date: "2026-12-16T23:01:50+00:00"
+author: "Toby Clemson"
+producer: "extract-work-items"
+status: "draft"
+kind: "story"
+priority: "high"
+parent: "work-item:PP-1014"
+blocks: ["work-item:draft-6aywba", "work-item:draft-ry2x6v", "work-item:draft-f0zbfj"]
+blocked_by: ["work-item:draft-r2yg4q", "work-item:draft-ydjsy4", "work-item:draft-69g05w", "work-item:draft-bq6fn3", "work-item:draft-0fgbcx"]
+relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
+source: "work-item:PP-1014"
+tags: ["build-system", "ci", "performance", "release-guard", "gate-change"]
+last_updated: "2026-12-16T23:01:50+00:00"
+last_updated_by: "Toby Clemson"
+schema_version: 1
+---
+# draft-6vrc83: Redesign or remove release-guard
+
+**Kind**: Story
+**Status**: Draft
+**Priority**: High
+**Author**: Toby Clemson
+
+## Summary
+
+Inside both integration jobs, release-guard's two LTO release builds set
+the job's length, yet it caught nothing in three months. Redesign or
+remove it so pull requests do not pay for them, for example a minimal
+canary crate plus per-package release checks. Its low risk relies on the
+prerelease's real marker scan staying. Expected saving: 8–11 min ubuntu,
+8–16 min macOS on the integration critical path.
+
+**Gate change**: Redesigning or removing release-guard; moving it to
+`main` and nightly is also a gate change. Proposed for the user's
+decision, never made unilaterally.
+
+## Context
+
+Child of PP-1014, group "Stage 1: tuning what exists". Research
+ranked-list
+reference: [3]. See the epic for the targets, decision rule and
+guardrails this item is judged by.
+
+## Requirements
+
+- Options from the research: (a) make it visible first; (b) a canary crate
+  under the same release profile and marker mechanism plus per-package
+  `cargo check --release`; (c) share one release target dir with
+  fixture-size; (d) its own parallel job.
+- The prerelease's real marker scan stays.
+
+## Acceptance Criteria
+
+Skeleton; detailed criteria are left to `/refine-work-item`.
+
+- [ ] Pull requests no longer pay for two LTO release builds, shown by the
+      decision rule.
+- [ ] Any gate change is approved by the user and recorded in the ledger
+      with what replaces it and the baseline tests it covers.
+
+## Open Questions
+
+- None yet.
+
+## Dependencies
+
+- Blocked by: draft-r2yg4q, draft-ydjsy4, draft-69g05w, draft-bq6fn3,
+  draft-0fgbcx
+- Blocks: draft-6aywba, draft-ry2x6v, draft-f0zbfj
+
+## Drafting Notes
+
+Extracted from source documents without interactive enrichment.
+Acceptance criteria, dependencies, and kind may need refinement before
+promoting from `draft` to `ready`.
+
+## References
+
+- Source: `meta/work/PP-1014-get-fast-trustworthy-ci-feedback-across-the-whole-pipeline.md`
+- Codebase research: `meta/research/codebase/2026-12-16-PP-1014-ci-pipeline-speed.md`

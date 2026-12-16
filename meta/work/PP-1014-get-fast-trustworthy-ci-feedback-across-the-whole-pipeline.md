@@ -13,7 +13,7 @@ priority: "high"
 relates_to: ["work-item:PP-953", "work-item:PP-955", "work-item:PP-961", "codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-953"
 tags: ["build-system", "performance", "ci"]
-last_updated: "2026-12-16T22:55:16+00:00"
+last_updated: "2026-12-16T23:02:31+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -237,9 +237,11 @@ is pre-approved.
   key prefix.
 - **Decision rule.** A candidate is accepted when, with at least 5 runs per
   arm in the same stratum, its median is below the baseline's minimum, no
-  lane's test count falls, and it causes no regression. A regression is a
-  rise of more than 5% in the median of any measured job or task in the
-  stratum. Before merge, a regression rejects the candidate. After a
+  lane's test count falls, and it causes no regression. A regression is
+  noise-aware, mirroring the acceptance rule: for a job, the candidate's
+  median above the baseline's maximum in the stratum; for a per-task
+  timing or a third-party crate compile count, a rise of more than 5% in
+  its median. Before merge, a regression rejects the candidate. After a
   change merges, the next 8 qualifying runs are compared with its
   prediction and with the 8 qualifying runs before the merge; a regression
   against those earlier runs is recorded in the ledger as a post-merge
@@ -331,14 +333,14 @@ estimate is recorded but does not hold the loop open.
 
 ### Candidate workstreams
 
-To be decomposed into children when refined. The children are grouped by
-the target they serve. Each child closes on its own deliverable and
-measured effect; each group's loop child closes against the group's
-target. When the children are created, every acceptance criterion below
-is mapped to at least one child.
-Numbers in brackets refer to the research's ranked list; "after" names the
-candidates each one depends on, from the research's "Depends on" column.
-Gate changes are marked; every one is proposed for the user's decision.
+Each workstream is a skeleton child, named by its ID, to be detailed with
+`/refine-work-item`. The children are grouped by the target they serve.
+Each child closes on its own deliverable and measured effect; each group's
+loop child closes against the group's target. Every acceptance criterion
+below maps to at least one child. Numbers in brackets refer to the
+research's ranked list; "after" names the candidates each one depends on,
+from the research's "Depends on" column. Gate changes are marked; every
+one is proposed for the user's decision.
 
 External preconditions, tracked under Dependencies rather than as
 children:
@@ -353,101 +355,110 @@ improvement except [1] and [2] waits for this group's tool, inventory and
 harness. The harness in turn waits on the cache-plan decision and a
 writable cache, and free agent iteration on PR #301 and the deletion of
 the repository-level secrets.
-- Build the CI timing tool, with CPU counts reported by every job.
-  Refinement: it includes the release estimate and the accuracy check, and
-  maps each reference figure to a tool output.
-- Read the reference runs' logs into tool records, or archive them under
-  `meta/`, before the earliest expires in mid-February 2027.
-- Record the baseline inventory with it before any improvement other than
-  [1] and [2] merges.
-- Build the experiment harness, its guard test and its cache-prefix check,
-  once the cache plan is confirmed, and create the experiment ledger.
-  Refinement: the guard derives its secrets and environments from the real
-  workflows, and each check is shown failing on a violating fixture.
+- draft-69g05w: Build the CI timing tool, with CPU counts reported by
+  every job. Refinement: it includes the release estimate and the accuracy
+  check, and maps each reference figure to a tool output.
+- draft-c3fa56: Read the reference runs' logs into tool records, or
+  archive them under `meta/`, before the earliest expires in mid-February
+  2027.
+- draft-bq6fn3: Record the baseline inventory with it before any
+  improvement other than [1] and [2] merges.
+- draft-0fgbcx: Build the experiment harness, its guard test and its
+  cache-prefix check, once the cache plan is confirmed, and create the
+  experiment ledger. Refinement: the guard derives its secrets and
+  environments from the real workflows, and each check is shown failing on
+  a violating fixture.
 
-**Stage 1: tuning what exists.** Closes when stage 1's target holds or
-the user closes it below target.
-- Make the cargo cache self-correcting: key it on the profile sections,
-  purge the stale `main` entries, and flag a full match that recompiles
-  third-party crates. Urgent; may merge before the CI timing tool. [1]
-- Run the research's release-guard timing experiment (E1), which
-  confirms where release-guard's time goes before [3] is designed.
-- Redesign or remove `release-guard` so pull requests do not pay for two
-  LTO release builds, for example a minimal canary crate plus per-package
-  release checks (gate change). Its low risk relies on the prerelease's
-  real marker scan staying. [3], after [1] and the research's release-guard
-  timing experiment (E1)
-- Shard the integration job within the runner budget. [7], after [1], [3]
-  and [10]
-- Parallelise the serial suites that become critical. [8], after [3]
-- Fix the recurring flakes, and move time-driven policy checks to a
-  schedule plus `main` (gate change). [10] To be split at refinement into
-  the flake fixes and the gate change.
-- Cache hygiene: limit pull-request saves, share keys where builds
-  coincide, drop redundant entries. [11], after [1] and the cache-plan
-  decision
-- Cache what every run downloads: Playwright browsers, npm, uv, the Rust
-  toolchain, and the mise cache keyed on tool pins. [12] Refinement:
-  consider ordering it after the cache-plan decision, as it adds entries
-  to an over-full store.
-- Consolidate the short check jobs to cut per-run job demand. [14]
-- Probe how macOS runner labels and sizes are assigned. [15]
-- Run the stage 1 improvement loop until stage 1's targets hold.
+**Stage 1: tuning what exists.** Closes when stage 1's target holds or the
+user closes it below target.
+- draft-r2yg4q: Make the cargo cache self-correcting: key it on the
+  profile sections, purge the stale `main` entries, and flag a full match
+  that recompiles third-party crates. Urgent; may merge before the CI
+  timing tool. [1]
+- draft-ydjsy4: Run the research's release-guard timing experiment (E1),
+  which confirms where release-guard's time goes before [3] is designed.
+- draft-6vrc83: Redesign or remove `release-guard` so pull requests do not
+  pay for two LTO release builds, for example a minimal canary crate plus
+  per-package release checks (gate change). Its low risk relies on the
+  prerelease's real marker scan staying. [3], after [1] and the research's
+  release-guard timing experiment (E1)
+- draft-6aywba: Shard the integration job within the runner budget. [7],
+  after [1], [3] and [10]
+- draft-ry2x6v: Parallelise the serial suites that become critical. [8],
+  after [3]
+- draft-8dr057: Fix the recurring flakes, and move time-driven policy
+  checks to a schedule plus `main` (gate change). [10] To be split at
+  refinement into the flake fixes and the gate change.
+- draft-24edks: Cache hygiene: limit pull-request saves, share keys where
+  builds coincide, drop redundant entries. [11], after [1] and the
+  cache-plan decision
+- draft-bqv8qn: Cache what every run downloads: Playwright browsers, npm,
+  uv, the Rust toolchain, and the mise cache keyed on tool pins. [12]
+  Refinement: consider ordering it after the cache-plan decision, as it
+  adds entries to an over-full store.
+- draft-d05re5: Consolidate the short check jobs to cut per-run job
+  demand. [14]
+- draft-m7ehee: Probe how macOS runner labels and sizes are assigned. [15]
+- draft-p2xpr8: Run the stage 1 improvement loop until stage 1's targets
+  hold.
 
 **Stage 2: restructuring jobs, builds and caches.** Closes when stage 2's
 target holds or the user closes it below target.
-- Cut the unit lane's instrumented build: fewer test binaries, a faster
-  linker, the frontend tests not waiting for the Rust lanes; coverage on
-  ubuntu only would be a gate change. [9], after [1]. To be split at
-  refinement into the build work and the coverage gate change.
-- Build once and fan out, or share compiles through a remote cache such as
-  sccache on R2. [17], after [1] and [7]
-- Run a platform-sensitive macOS subset on pull requests, pushing tests
-  down from integration to unit level, with the full macOS set on `main`
-  (gate change). [19], after [3]
-- Run the stage 2 improvement loop until stage 2's targets hold.
+- draft-rwj4sv: Cut the unit lane's instrumented build: fewer test
+  binaries, a faster linker, the frontend tests not waiting for the Rust
+  lanes; coverage on ubuntu only would be a gate change. [9], after [1].
+  To be split at refinement into the build work and the coverage gate
+  change.
+- draft-1ph14y: Build once and fan out, or share compiles through a remote
+  cache such as sccache on R2. [17], after [1] and [7]
+- draft-f0zbfj: Run a platform-sensitive macOS subset on pull requests,
+  pushing tests down from integration to unit level, with the full macOS
+  set on `main` (gate change). [19], after [3]
+- draft-a0jznn: Run the stage 2 improvement loop until stage 2's targets
+  hold.
 
 **Stage 3: reusing known results.** Closes when both of stage 3's targets
 hold or the user closes it below target.
-- Skip suites whose inputs a pull request did not change, by path or input
-  hash, with the full set on `main` and a pull-request label that disables
-  skipping (gate change; L effort and ADR-level). [16], after [7], the CI
-  timing tool and an ADR on input-hash result reuse. Refinement: may
-  become a child epic; its criteria include that the label makes every
-  suite run.
-- Write the ADR on input-hash result reuse, which gates [16] and the
-  input-hash variant of [6].
-- Run the stage 3 improvement loop until stage 3's targets hold.
+- draft-512cjy: Skip suites whose inputs a pull request did not change, by
+  path or input hash, with the full set on `main` and a pull-request label
+  that disables skipping (gate change; L effort and ADR-level). [16],
+  after [7], the CI timing tool and an ADR on input-hash result reuse.
+  Refinement: may become a child epic; its criteria include that the label
+  makes every suite run.
+- draft-p2ry6x: Write the ADR on input-hash result reuse, which gates [16]
+  and the input-hash variant of [6].
+- draft-gye7sz: Run the stage 3 improvement loop until stage 3's targets
+  hold.
 
 **Merge to release.** Closes against the merge-to-prerelease, release
 estimate and prerelease race criteria, or when the user closes it below
 target.
-- Make prerelease finalise survive `main` moving during the build. Urgent;
-  may merge before the CI timing tool. [2]
-- Split the prerelease cross-compile into parallel per-target jobs, musl on
-  ubuntu and darwin on macOS, building only the shipped binaries. The
-  artefact gates (marker scan, magic bytes, static ELF, pins) run unchanged
-  on the gathered set. [4]
-- Start the release compile at merge, overlapped with the test gate. [5],
-  after [4] and [13]
-- Stop re-running every suite on `main` after a merge: since merge commits
-  are kept and pull requests need not be up to date, use per-suite input
-  hashing against the pull request's green run, or overlap the gate with
-  the release compile, rather than a merge queue or tree equality. The
-  input-hash variant shares [16]'s mechanism; the overlap variant is [5].
-  [6], after [16] for the input-hash variant or [5] for the overlap
-  variant, so the merge-to-prerelease target may wait on stage 3's
-  mechanism or on [13]'s design. Refinement: decide whether [6] keeps only
-  the input-hash variant, leaving the overlap to [5], and whether the
+- draft-m1ft5p: Make prerelease finalise survive `main` moving during the
+  build. Urgent; may merge before the CI timing tool. [2]
+- draft-a0vaya: Split the prerelease cross-compile into parallel
+  per-target jobs, musl on ubuntu and darwin on macOS, building only the
+  shipped binaries. The artefact gates (marker scan, magic bytes, static
+  ELF, pins) run unchanged on the gathered set. [4]
+- draft-777g22: Start the release compile at merge, overlapped with the
+  test gate. [5], after [4] and [13]
+- draft-n51n2k: Stop re-running every suite on `main` after a merge: since
+  merge commits are kept and pull requests need not be up to date, use
+  per-suite input hashing against the pull request's green run, or overlap
+  the gate with the release compile, rather than a merge queue or tree
+  equality. The input-hash variant shares [16]'s mechanism; the overlap
+  variant is [5]. [6], after [16] for the input-hash variant or [5] for
+  the overlap variant, so the merge-to-prerelease target may wait on stage
+  3's mechanism or on [13]'s design. Refinement: decide whether [6] keeps
+  only the input-hash variant, leaving the overlap to [5], and whether the
   merge-to-prerelease target should then wait on [16].
-- Decouple the version stamp from compilation, so a version bump does not
-  recompile the workspace and the release reuses the prerelease build. [13]
-  Refinement: may become a child epic.
-- Upload less at finalise: parallel uploads, and the runtime tarballs
-  published once per pin. [18]
-- Run the merge-to-release improvement loop until its targets hold over 8
-  qualifying merges. Refinement: whether it runs alongside a stage loop,
-  and how the two share the budget.
+- draft-s07m7g: Decouple the version stamp from compilation, so a version
+  bump does not recompile the workspace and the release reuses the
+  prerelease build. [13] Refinement: may become a child epic.
+- draft-5s06ee: Upload less at finalise: parallel uploads, and the runtime
+  tarballs published once per pin. [18]
+- draft-nep66z: Run the merge-to-release improvement loop until its
+  targets hold over 8 qualifying merges. Refinement: whether it runs
+  alongside a stage loop, and how the two share the budget.
 
 ## Acceptance Criteria
 
@@ -655,6 +666,14 @@ target.
   test identities and failure causes, bounded the full-match recompile
   criterion by the fresh-key reference run, made the ADR on input-hash
   reuse a child, and recorded refinement notes on the workstreams.
+- Made the regression rule noise-aware, as the user decided: a job
+  regresses when the candidate's median is above the baseline's maximum,
+  mirroring the acceptance rule; the 5% threshold, which the research took
+  from PP-956, applies only to per-task timings and compile counts.
+- Extracted every candidate workstream as a skeleton child, one per
+  bullet, with the dependency edges as `blocks`/`blocked_by`. [9] and [10]
+  stay single children until refinement splits them, and the external
+  preconditions stay under Dependencies.
 
 ## References
 
