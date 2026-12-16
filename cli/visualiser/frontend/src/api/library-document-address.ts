@@ -75,10 +75,6 @@ export function libraryLink(
   };
 }
 
-export function isSetMemberLink(link: LibraryLink): link is SetMemberLink {
-  return "_splat" in link.params;
-}
-
 function memberPlacementOf(
   document: LibraryDocument,
   setDeclaration: DocTypeSet | null,
