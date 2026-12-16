@@ -9,7 +9,7 @@ status: "draft"
 kind: "bug"
 priority: "medium"
 parent: "work-item:PP-167"
-blocked_by: ["work-item:PP-880", "work-item:PP-962"]
+blocked_by: ["work-item:PP-880"]
 relates_to: ["work-item:PP-880"]
 tags: ["sync", "linear", "bug", "markdown"]
 last_updated: "2026-10-13T11:58:00+00:00"

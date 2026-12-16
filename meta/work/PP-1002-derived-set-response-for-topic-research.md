@@ -12,7 +12,7 @@ kind: "story"
 priority: "high"
 parent: "work-item:PP-868"
 blocks: ["work-item:PP-1001", "work-item:PP-1000"]
-blocked_by: ["work-item:PP-994", "work-item:PP-962"]
+blocked_by: ["work-item:PP-994"]
 relates_to: ["work-item:PP-995", "work-item:PP-997", "work-item:PP-923"]
 tags: ["research", "visualiser"]
 last_updated: "2026-11-24T08:08:43+00:00"

@@ -14,7 +14,6 @@ last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-804"
 aliases: ["0274"]
-blocked_by: ["work-item:PP-962"]
 ---
 
 # PP-804: Isolate gh Calls Into A Shared Python Module
