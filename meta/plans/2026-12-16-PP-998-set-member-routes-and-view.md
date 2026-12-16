@@ -1545,3 +1545,28 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `use-doc-events.test.ts::a doc-changed event invalidates the sets of its doc type`
   - `use-doc-events.test.ts::an event of another doc type leaves a set untouched`
+
+### D7: A member's paths are built from the set response and its root, never from the URL
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - add the member's project-relative and absolute paths to `/api/sets`
+  - build the paths from the URL splat
+- **Why**: the set member API spec defines a member's body address as the set's directory joined with its set-relative path, and the root's absolute path ends in the root's set-relative path, so both follow without a new server field. The splat is only compared against the set's listed paths.
+- **Cost**: when the root's path does not end in its set-relative path, the member has no absolute path and the page omits "Open in editor".
+- **Enforced at**: `cli/visualiser/frontend/src/api/document-being-read.ts` — `path: besideTheRoot(root, member.setRelativePath),`
+- **Pinned by**:
+  - `document-being-read.test.ts::a member is read inside its set's directory with its own set-relative path`
+  - `document-being-read.test.ts::a member's absolute path sits beside its root's`
+  - `document-being-read.test.ts::a member has no absolute path when the root's path does not end with its set-relative path, or the root has no set-relative path`
+
+### D8: A member is shown without a size
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - add `size` to the document member's wire shape
+  - count the fetched body's bytes
+- **Why**: `/api/sets` does not serve a member's size, the work item does not ask for it, and a byte count of the decoded body is inexact.
+- **Cost**: a member's File section has no size line.
+- **Enforced at**: `cli/visualiser/frontend/src/api/document-being-read.ts` — `    size: null,`
+- **Pinned by**: `document-being-read.test.ts::a member's title, frontmatter, state and etag are its own, and it has no size`
