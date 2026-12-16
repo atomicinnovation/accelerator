@@ -1,15 +1,29 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import type React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as fetchModule from "../../api/fetch";
 import type { LibraryAddress } from "../../api/library-document-address";
 import { libraryHref, libraryLink } from "../../api/library-document-address";
+import { queryKeys } from "../../api/query-keys";
 import { makeIndexEntry, makeLifecycleCluster } from "../../api/test-fixtures";
 import type { DocTypeKey, DocTypeSet, IndexEntry } from "../../api/types";
 import { dispatchSseEvent } from "../../api/use-doc-events";
 import { buildWikiLinkIndex, resolveWikiLink } from "../../api/wiki-links";
+import { routerOptions } from "../../router";
 import { declareNoSets, declareSet } from "../../test/doc-types";
+import {
+  assetInSet,
+  documentInSet,
+  NOTES_SET,
+  notesRoot,
+  notesSet,
+} from "../../test/notes-set";
 import {
   MemoryRouter,
   renderWithRouterAndQueryAt,
@@ -925,5 +939,280 @@ describe("LibraryDocView", () => {
     );
 
     expect(await screen.findByText("size · 100 B")).toBeInTheDocument();
+  });
+});
+
+describe("LibraryDocView at a set member's URL", () => {
+  const MEMBER_URL = "/library/notes/x/a/b/c/doc.md";
+  const MEMBER_REL_PATH = "meta/notes/x/a/b/c/doc.md";
+  const deepMember = documentInSet("a/b/c/doc.md", {
+    title: "Deep doc",
+    frontmatter: { status: "draft", author: "Ann Author" },
+    etag: "sha256-member-etag",
+  });
+  const otherMember = documentInSet("a/b/c/other.md", { title: "Other doc" });
+  const setX = notesSet("x", [deepMember, otherMember, assetInSet("a/x.png")]);
+
+  beforeEach(() => {
+    declareSet("notes", NOTES_SET);
+    vi.spyOn(fetchModule, "fetchLibraryStructure").mockResolvedValue({
+      phases: [],
+      templates: {
+        id: "templates",
+        label: "Templates",
+        count: 0,
+        filteredCount: 0,
+        latest: null,
+        filterFacets: [],
+      },
+    });
+    vi.spyOn(fetchModule, "fetchLifecycleClusters").mockResolvedValue([]);
+    vi.spyOn(fetchModule, "fetchRelated").mockResolvedValue({
+      inferredCluster: [],
+      declaredOutbound: [],
+      declaredInbound: [],
+    });
+    vi.spyOn(fetchModule, "fetchDocs").mockImplementation((type) =>
+      Promise.resolve(type === "notes" ? [notesRoot("x")] : []),
+    );
+    vi.spyOn(fetchModule, "fetchSet").mockResolvedValue(setX);
+    serveBodies({
+      [MEMBER_REL_PATH]: "---\nstatus: draft\n---\nThe member's body.",
+      "meta/notes/x/index.md": "The root's body.",
+    });
+  });
+
+  function serveBodies(bodies: Record<string, string>) {
+    return vi
+      .spyOn(fetchModule, "fetchDocContent")
+      .mockImplementation((relPath) =>
+        relPath in bodies
+          ? Promise.resolve({ content: bodies[relPath], etag: "e" })
+          : Promise.reject(
+              new fetchModule.FetchError(404, `GET /api/docs/${relPath}: 404`),
+            ),
+      );
+  }
+
+  function renderAt(url: string) {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const router = createRouter({
+      ...routerOptions,
+      history: createMemoryHistory({ initialEntries: [url] }),
+    });
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    return { ...view, router, queryClient };
+  }
+
+  async function pageTitled(title: string) {
+    return screen.findByRole("heading", { level: 1, name: title });
+  }
+
+  async function expectNotFound() {
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: /Document not found/i,
+      }),
+    ).toBeInTheDocument();
+  }
+
+  async function expectLoadError() {
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: /Something went wrong loading this document/i,
+      }),
+    ).toBeInTheDocument();
+  }
+
+  it("renders a member three directories deep with its title, frontmatter and body, and a breadcrumb that opens its set", async () => {
+    renderAt(MEMBER_URL);
+
+    expect(await pageTitled("Deep doc")).toBeInTheDocument();
+    const frontmatterTable = await screen.findByLabelText("Document metadata");
+    expect(
+      within(frontmatterTable).getByText("Ann Author"),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("The member's body.")).toBeInTheDocument();
+    const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumb" });
+    expect(
+      within(breadcrumb).getByRole("link", { name: "x" }).getAttribute("href"),
+    ).toBe("/library/notes/x");
+    expect(within(breadcrumb).getByText("a/b/c/doc.md")).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  it("renders the root through its set-relative path and keeps that URL", async () => {
+    const { router } = renderAt("/library/notes/x/index.md");
+
+    expect(await pageTitled("Set x")).toBeInTheDocument();
+    expect(await screen.findByText("The root's body.")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/library/notes/x/index.md");
+  });
+
+  it("renders a member with unclosed frontmatter by its body, titled by its filename", async () => {
+    vi.spyOn(fetchModule, "fetchSet").mockResolvedValue(
+      notesSet("x", [
+        documentInSet("a/b/c/doc.md", {
+          title: "doc.md",
+          frontmatter: {},
+          frontmatterState: "malformed",
+        }),
+      ]),
+    );
+    serveBodies({ [MEMBER_REL_PATH]: "---\ntitle: Unclosed\nThe body." });
+    renderAt(MEMBER_URL);
+
+    expect(await pageTitled("doc.md")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("note", {
+        name: "Document metadata header notice",
+      }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(/The body\./)).toBeInTheDocument();
+  });
+
+  it("renders a member with no frontmatter by its body, titled by its filename", async () => {
+    vi.spyOn(fetchModule, "fetchSet").mockResolvedValue(
+      notesSet("x", [
+        documentInSet("a/b/c/doc.md", {
+          title: "doc.md",
+          frontmatter: {},
+          frontmatterState: "absent",
+        }),
+      ]),
+    );
+    serveBodies({ [MEMBER_REL_PATH]: "Just a body." });
+    renderAt(MEMBER_URL);
+
+    expect(await pageTitled("doc.md")).toBeInTheDocument();
+    expect(await screen.findByText("Just a body.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a member that does not exist", "/library/notes/x/a/b/c/missing.md"],
+    ["an asset path", "/library/notes/x/a/x.png"],
+    ["a directory path", "/library/notes/x/a/b"],
+    ["an unknown set id", "/library/notes/zzz/a/b/c/doc.md"],
+  ])("shows not-found for a member that does not exist, an asset path, a directory path, and an unknown set id (%s)", async (_, url) => {
+    renderAt(url);
+
+    await expectNotFound();
+  });
+
+  it("shows not-found for a path beneath a non-set document", async () => {
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
+      makeIndexEntry({
+        type: "plans",
+        relPath: "meta/plans/foo.md",
+        id: "foo",
+      }),
+    ]);
+    renderAt("/library/plans/foo/bar");
+
+    await expectNotFound();
+  });
+
+  it("shows a load error when the set fails to load", async () => {
+    vi.spyOn(fetchModule, "fetchSet").mockRejectedValue(
+      new fetchModule.FetchError(500, "GET /api/sets/notes/x: 500"),
+    );
+    renderAt(MEMBER_URL);
+
+    await expectLoadError();
+  });
+
+  it("shows no link to any other member", async () => {
+    const { container } = renderAt(MEMBER_URL);
+
+    await screen.findByText("The member's body.");
+    const hrefs = Array.from(container.querySelectorAll("a")).map((a) =>
+      a.getAttribute("href"),
+    );
+    expect(hrefs).not.toContain("/library/notes/x/a/b/c/other.md");
+    expect(screen.queryByText("Other doc")).toBeNull();
+  });
+
+  it("shows the member's project-relative path and etag, and no size", async () => {
+    renderAt(MEMBER_URL);
+
+    const fileHeading = await screen.findByRole("heading", { name: "File" });
+    const file = fileHeading.closest("section") as HTMLElement;
+    expect(within(file).getByText(MEMBER_REL_PATH)).toBeInTheDocument();
+    expect(within(file).getByTitle("sha256-member-etag")).toBeInTheDocument();
+    expect(within(file).queryByText(/^size ·/)).toBeNull();
+  });
+
+  it("names the member's set-relative path on its not-found surface, with no suggestions", async () => {
+    const docs = vi.spyOn(fetchModule, "fetchDocs");
+    renderAt("/library/notes/x/a/b/c/missing.md");
+
+    await expectNotFound();
+    expect(screen.getByTestId("not-found-body")).toHaveTextContent(
+      "a/b/c/missing.md",
+    );
+    expect(docs.mock.calls.map(([type]) => type)).toEqual(["notes"]);
+  });
+
+  it("names the set id on the not-found surface of a member of an unknown set", async () => {
+    renderAt("/library/notes/zzz/a/b/c/doc.md");
+
+    await expectNotFound();
+    const body = screen.getByTestId("not-found-body");
+    expect(within(body).getByText("zzz")).toBeInTheDocument();
+  });
+
+  it("offers Open in editor at the member's absolute path", async () => {
+    const { queryClient } = renderAt(MEMBER_URL);
+    queryClient.setQueryData(queryKeys.editor(), {
+      editor: "vscode",
+      editorProject: "p",
+    });
+
+    expect(
+      await screen.findByRole("link", { name: "Open in editor" }),
+    ).toHaveAttribute("href", "vscode://file/p/meta/notes/x/a/b/c/doc.md");
+  });
+
+  it("omits Open in editor, and keeps Copy path, for a member with no absolute path", async () => {
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
+      notesRoot("x", { path: "/p/elsewhere.md" }),
+    ]);
+    renderAt(MEMBER_URL);
+
+    await screen.findByText("The member's body.");
+    expect(
+      screen.getByRole("button", { name: "Copy path" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open in editor" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Open in editor" })).toBeNull();
+  });
+
+  it("shows not-found, not a load error, when the member's body is gone", async () => {
+    serveBodies({});
+    renderAt(MEMBER_URL);
+
+    await expectNotFound();
+    expect(screen.getByTestId("not-found-body")).toHaveTextContent(
+      "a/b/c/doc.md",
+    );
+  });
+
+  it("still shows a load error when the member's body fails otherwise", async () => {
+    vi.spyOn(fetchModule, "fetchDocContent").mockRejectedValue(
+      new fetchModule.FetchError(500, `GET /api/docs/${MEMBER_REL_PATH}: 500`),
+    );
+    renderAt(MEMBER_URL);
+
+    await expectLoadError();
   });
 });
