@@ -1,14 +1,34 @@
-import { render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import type React from "react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { makeIndexEntry } from "../../api/test-fixtures";
 import type { RelatedArtifactsResponse } from "../../api/types";
+import { declareNoSets, declareSet } from "../../test/doc-types";
 import { MemoryRouter } from "../../test/router-helpers";
 import { RelatedArtifacts } from "./RelatedArtifacts";
 
+const TOPIC_RESEARCH_SET = {
+  root: "manifest.md",
+  documentSlots: ["findings/*.md"],
+  assetSlots: [],
+  presentation: "set-page" as const,
+};
+
+function RoutedWithQueries({ children }: { children: React.ReactNode }) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return (
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>{children}</MemoryRouter>
+    </QueryClientProvider>
+  );
+}
+
 async function renderRouted(ui: React.ReactElement) {
   const rendered = render(<div data-testid="routed">{ui}</div>, {
-    wrapper: MemoryRouter,
+    wrapper: RoutedWithQueries,
   });
   await screen.findByTestId("routed");
   return rendered;
@@ -45,6 +65,10 @@ function hrefOf(name: string): string | null {
 }
 
 describe("RelatedArtifacts", () => {
+  beforeEach(() => {
+    declareNoSets();
+  });
+
   it("shows all-empty message when all three arrays are empty", async () => {
     await renderRouted(<RelatedArtifacts related={empty} />);
     expect(
@@ -165,6 +189,7 @@ describe("RelatedArtifacts", () => {
   });
 
   it("links each research set to its own id", async () => {
+    const declarations = declareSet("topic-research", TOPIC_RESEARCH_SET);
     const setA = makeIndexEntry({
       type: "topic-research",
       relPath: "meta/research/topics/a/manifest.md",
@@ -172,6 +197,8 @@ describe("RelatedArtifacts", () => {
       id: "a",
       slug: null,
       title: "Set A",
+      setId: "a",
+      setRelativePath: "manifest.md",
     });
     const setB = makeIndexEntry({
       type: "topic-research",
@@ -180,14 +207,40 @@ describe("RelatedArtifacts", () => {
       id: "b",
       slug: null,
       title: "Set B",
+      setId: "b",
+      setRelativePath: "manifest.md",
     });
     await renderRouted(
       <RelatedArtifacts
         related={{ ...empty, declaredOutbound: [setA, setB] }}
       />,
     );
+    await waitFor(() => expect(declarations).toHaveBeenCalled());
     expect(hrefOf("Set A")).toBe("/library/topic-research/a");
     expect(hrefOf("Set B")).toBe("/library/topic-research/b");
+  });
+
+  it("a member row opens the member's own URL", async () => {
+    declareSet("topic-research", TOPIC_RESEARCH_SET);
+    const finding = makeIndexEntry({
+      type: "topic-research",
+      relPath: "meta/research/topics/x/findings/01-a.md",
+      path: "/x/meta/research/topics/x/findings/01-a.md",
+      id: "x",
+      slug: null,
+      title: "Finding A",
+      setId: "x",
+      setRelativePath: "findings/01-a.md",
+    });
+    await renderRouted(
+      <RelatedArtifacts related={{ ...empty, declaredInbound: [finding] }} />,
+    );
+
+    await waitFor(() =>
+      expect(hrefOf("Finding A")).toBe(
+        "/library/topic-research/x/findings/01-a.md",
+      ),
+    );
   });
 
   it("links each design inventory to its own id", async () => {

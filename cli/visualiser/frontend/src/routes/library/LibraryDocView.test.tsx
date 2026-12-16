@@ -922,6 +922,42 @@ describe("LibraryDocView", () => {
 
       expect(await screen.findByText("Set manifest")).toBeInTheDocument();
     });
+
+    it("a work item's related items open a member whose parent names it", async () => {
+      declareSet("topic-research", TOPIC_RESEARCH_SET);
+      const workItem: IndexEntry = {
+        ...mockEntry,
+        type: "work-items",
+        path: "/p/meta/work/PP-1-foo.md",
+        relPath: "meta/work/PP-1-foo.md",
+        id: "PP-1",
+        title: "Foo work item",
+      };
+      const finding: IndexEntry = {
+        ...setRoot("topic-research", "x", "findings/01-a.md"),
+        title: "Finding A",
+        frontmatter: { parent: "work-item:PP-1" },
+      };
+      vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([workItem]);
+      vi.spyOn(fetchModule, "fetchRelated").mockResolvedValue({
+        inferredCluster: [],
+        declaredOutbound: [],
+        declaredInbound: [finding],
+      });
+
+      renderWithRouterAndQueryAt(
+        <LibraryDocView />,
+        "/library/work-items/PP-1",
+      );
+
+      const row = await screen.findByRole("link", { name: "Finding A" });
+      await waitFor(() =>
+        expect(row).toHaveAttribute(
+          "href",
+          "/library/topic-research/x/findings/01-a.md",
+        ),
+      );
+    });
   });
 
   it("shows a listed document's size", async () => {
