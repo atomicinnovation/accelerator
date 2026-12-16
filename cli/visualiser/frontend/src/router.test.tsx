@@ -3,6 +3,9 @@ import { RouterProvider } from "@tanstack/react-router";
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as fetchModule from "./api/fetch";
+import { makeIndexEntry } from "./api/test-fixtures";
+import { declareSet } from "./test/doc-types";
+import { NOTES_SET, notesRoot, notesSet } from "./test/notes-set";
 import {
   buildRouter,
   setupRouterFixtures,
@@ -170,6 +173,34 @@ describe("router", () => {
   });
 });
 
+const planFoo = makeIndexEntry({
+  type: "plans",
+  relPath: "meta/plans/foo.md",
+  id: "foo",
+  title: "Foo Plan",
+});
+
+function stubDocumentFoo() {
+  vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([planFoo]);
+  vi.spyOn(fetchModule, "fetchDocContent").mockResolvedValue({
+    content: "Body.",
+    etag: "sha256-x",
+  });
+  vi.spyOn(fetchModule, "fetchRelated").mockResolvedValue({
+    inferredCluster: [],
+    declaredOutbound: [],
+    declaredInbound: [],
+  });
+  vi.spyOn(fetchModule, "fetchLifecycleClusters").mockResolvedValue([]);
+}
+
+function crumbsOf(router: ReturnType<typeof renderAt>) {
+  return router.state.matches.flatMap((m) => {
+    const crumb = (m.loaderData as { crumb?: string } | undefined)?.crumb;
+    return crumb ? [{ crumb, pathname: m.pathname }] : [];
+  });
+}
+
 describe("loader crumbs", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -219,12 +250,76 @@ describe("loader crumbs", () => {
     const router = renderAt("/library/decisions/some-slug");
     await waitForPath(router, "/library/decisions/some-slug");
     const matches = router.state.matches;
-    const docMatch = matches.find((m) => m.routeId.includes("$documentId"));
+    const docMatch = matches.find(
+      (m) => m.routeId === "/library/$type/$documentId",
+    );
     const typeMatch = matches.find((m) => m.routeId.includes("$type"));
     const libraryMatch = matches.find((m) => m.routeId === "/library");
     expect((docMatch?.loaderData as any)?.crumb).toBe("some-slug");
     expect((typeMatch?.loaderData as any)?.crumb).toBe("decisions");
     expect((libraryMatch?.loaderData as any)?.crumb).toBe("Library");
+  });
+
+  it("a member URL matches the member route beneath its set", async () => {
+    declareSet("notes", NOTES_SET);
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([notesRoot("x")]);
+    vi.spyOn(fetchModule, "fetchSet").mockResolvedValue(notesSet("x", []));
+    const router = renderAt("/library/notes/x/a/b/c/doc.md");
+    await waitForPath(router, "/library/notes/x/a/b/c/doc.md");
+
+    expect(crumbsOf(router)).toEqual([
+      { crumb: "Library", pathname: "/library" },
+      { crumb: "notes", pathname: "/library/notes" },
+      { crumb: "x", pathname: "/library/notes/x" },
+      { crumb: "a/b/c/doc.md", pathname: "/library/notes/x/a/b/c/doc.md" },
+    ]);
+  });
+
+  it("a document URL still renders the document", async () => {
+    stubDocumentFoo();
+    const router = renderAt("/library/plans/foo");
+    await waitForPath(router, "/library/plans/foo");
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Foo Plan" }),
+    ).toBeInTheDocument();
+    expect(crumbsOf(router).map(({ crumb }) => crumb)).toEqual([
+      "Library",
+      "plans",
+      "foo",
+    ]);
+  });
+
+  it.each([
+    ["plans", "/library/plans/foo/", "Foo Plan"],
+    ["notes", "/library/notes/x/", "Set x"],
+  ])("a document URL with a trailing slash still renders the document (%s)", async (_, url, title) => {
+    declareSet("notes", NOTES_SET);
+    stubDocumentFoo();
+    vi.spyOn(fetchModule, "fetchDocs").mockImplementation((type) =>
+      Promise.resolve(type === "notes" ? [notesRoot("x")] : [planFoo]),
+    );
+    renderAt(url);
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: title }),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    "/library/plans/foo",
+    "/library/plans/foo/",
+  ])("logs no crumb warning on a document URL (%s)", async (url) => {
+    const warn = vi.spyOn(console, "warn");
+    stubDocumentFoo();
+    renderAt(url);
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Foo Plan" }),
+    ).toBeInTheDocument();
+    expect(warn).not.toHaveBeenCalledWith(
+      expect.stringContaining("has no loaderData.crumb"),
+    );
   });
 
   it("/lifecycle → Lifecycle crumb", async () => {
