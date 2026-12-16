@@ -13,7 +13,7 @@ relates_to: ["plan:2026-10-30-PP-960-build-performance-measurement-harness"]
 tags: ["build-system", "performance", "documentation", "macos", "measurement"]
 revision: "a1b0338d1d907611c6597b0b9e92976e69100910"
 repository: "accelerator"
-last_updated: "2026-12-16T16:18:21+00:00"
+last_updated: "2026-12-16T16:21:54+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1395,15 +1395,35 @@ and file-watching sentences).
 
 #### Automated Verification:
 
-- [ ] The contributing tests pass: `mise run test:unit:tasks --filter contributing`
-- [ ] The support-module tests still pass: `mise run test:unit:tasks --filter measured_effect`
-- [ ] Formatting and checks pass: `mise run fix && mise run check`
+- [x] The contributing tests pass: `mise run test:unit:tasks --filter contributing`
+- [x] The support-module tests still pass: `mise run test:unit:tasks --filter measured_effect`
+- [x] Formatting and checks pass: `mise run fix && mise run check`
 
 #### Manual Verification:
 
-- [ ] Each of the three tests was seen to fail before the subsection existed.
-- [ ] The subsection reads clearly to a contributor who has not seen the reports.
-- [ ] The takeaway sentence gives no figures, and agrees with the table's wall-clock rows.
+- [x] Each of the three tests was seen to fail before the subsection existed.
+- [x] The subsection reads clearly to a contributor who has not seen the reports.
+- [x] The takeaway sentence gives no figures, and agrees with the table's wall-clock rows.
+
+#### Implementation notes:
+
+- The three tests failed first, each with `expected one '### Measured
+  effect', found 0`, and passed once the subsection was written.
+- `test_contributing.py`'s `HEADING` gave way to the support module's
+  `FASTER_LOCAL_BUILDS`, and `_host_settings_prose` is built on
+  `faster_local_builds_in` (D13).
+- The table follows the saved reports. The first step is beyond noise on
+  every row, including `ide`, whose CPU time rose under the exemption; the
+  second step's wall-clock and its `XprotectService` row, a change from
+  idle, are within noise.
+- The lead-in's second item now says that on a warm no-op run the IDE
+  exclusions cut the IDE's own CPU time but not the run's wall-clock, and
+  links to the subsection (D14). The lead-in's opening "should shorten"
+  and each item's "should help" are kept: the measurement covers only warm
+  no-op runs.
+- The IntelliJ IDEA EAP grant `none` keeps (D11) is left to the pull
+  request; the subsection does not name it.
+- The full `test:unit:tasks` lane passes (6451 tests).
 
 ---
 
@@ -1732,3 +1752,32 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**: `~/pp-962-evidence/devtools+ide-exclusion-capture.txt`,
   whose boot time (14:24:28 UTC) follows the voided second attempt's
   capture (14:08:03 UTC)
+
+### D13: One definition of where "Faster local builds on macOS" starts and ends
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep `test_contributing.py`'s own `HEADING` and slice
+- **Why**: the guidance tests and the citation tests must read the same
+  section, so a change to its heading or end moves both.
+- **Cost**: `test_contributing.py` depends on a test-support module.
+- **Enforced at**: `tests/unit/tasks/test_contributing.py` — `faster_local_builds_in(CONTRIBUTING.read_text()).split())`
+- **Pinned by**: `tests/unit/tasks/test_contributing.py::TestHostSettingsGuidance::test_it_follows_local_development`
+
+### D14: Qualify the IDE exclusions' "should help" rather than reword the lead-in
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - leave the lead-in as it was, relying on the subsection's note that a
+    warm no-op run relinks almost nothing
+  - withdraw "should shorten" for the IDE exclusions
+- **Why**: the second step's wall-clock is within noise while `ide` CPU
+  falls by almost half, so the item says what was measured; the reason it
+  gives, indexing what the build writes, still holds for runs that write.
+- **Cost**: the lead-in still says both settings should shorten a full
+  `mise run`, which only the exemption was measured to do.
+- **Enforced at**: `CONTRIBUTING.md` — `they cut the IDE's own CPU time but not the run's wall-clock (see`
+- **Pinned by**: no test pins the wording; the figures it rests on are
+  pinned by
+  `tests/unit/tasks/test_contributing.py::TestMeasuredEffect::test_every_cited_change_matches_the_comparison`
