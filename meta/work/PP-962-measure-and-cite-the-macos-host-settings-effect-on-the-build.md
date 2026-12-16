@@ -14,7 +14,7 @@ blocks: ["work-item:PP-961"]
 relates_to: ["work-item:PP-960"]
 source: "work-item:PP-960"
 tags: ["build-system", "performance", "documentation", "macos"]
-last_updated: "2026-12-16T00:58:31+00:00"
+last_updated: "2026-12-16T01:41:17+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-962"
@@ -138,11 +138,14 @@ Terms:
 - **TCC** is macOS's privacy-permission store. Its system database holds
   the Developer Tools list as `kTCCServiceDeveloperTool` rows, with
   `auth_value` 2 for an allowed app.
-- The **record bar** is `jq -e '.fetch_failures == [] and .commit.matched
-  and (.runs | length) == 3 and .conditions.cache_state == "warm-no-op"
-  and .conditions.mode == "full" and ([.summary.processes | to_entries[] |
-  select(.key != "XprotectService") | .value.presence.standing] |
-  all(. == "measured"))'`. A record is **clean** when it passes it.
+- The **record bar** is `jq -e '.fetch_failures == [] and .failed_tasks
+  == [] and .commit.matched and (.runs | length) == 3 and
+  .conditions.cache_state == "warm-no-op" and .conditions.mode == "full"
+  and ([.summary.processes | to_entries[] | select(.key !=
+  "XprotectService") | .value.presence.standing] | all(. ==
+  "measured"))'`. A record is **clean** when it passes it. `measure:build`
+  keeps a record even when a measured task failed, listing it in
+  `failed_tasks`, so the bar checks that field too.
 - The **stop case** is the outcome Requirement 1 defines, when a clean
   baseline cannot be taken at `007b2dd6`.
 - The **three folders** are the ones `CONTRIBUTING.md` names:
@@ -568,7 +571,9 @@ Terms:
 - Requirement 5 and the record bar defer to `tasks/README.md`'s retake list
   rather than restate it, since a restated copy had drifted. The bar is the
   plan's check for a condition record, plus the warm no-op conditions.
-  `commit.matched` stays, because the list does not cover it.
+  `commit.matched` stays, because the list does not cover it. Added
+  `failed_tasks` to the bar, because a record whose task failed has medians
+  from a partial build, and the list does not cover it either.
 - Moved the re-measurement of a drifted host from Assumptions into
   Requirement 1, triggered by any of the four host conditions, so the
   closing comparison names its baseline in every case.
