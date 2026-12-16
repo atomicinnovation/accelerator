@@ -14,7 +14,7 @@ blocks: ["work-item:PP-961"]
 relates_to: ["work-item:PP-960"]
 source: "work-item:PP-960"
 tags: ["build-system", "performance", "documentation", "macos"]
-last_updated: "2026-12-16T16:59:36+00:00"
+last_updated: "2026-12-16T17:20:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-962"
@@ -319,7 +319,7 @@ Terms:
 
 ## Acceptance Criteria
 
-- [ ] Given the three condition records, then:
+- [x] Given the three condition records, then:
       - they are labelled `none`, `devtools` and `devtools+ide-exclusion`;
       - their `started_at` values are in that order, all after any
         re-measured baseline's;
@@ -329,7 +329,7 @@ Terms:
         every entry marked landed and build-changing in Requirement 2's
         list is an ancestor;
       - each passes the record bar.
-- [ ] Given the pull request's description, then it holds Requirement 2's
+- [x] Given the pull request's description, then it holds Requirement 2's
       updated list, with the time each part was taken and its query. Every
       build-changing child of 0361 is marked landed or abandoned. Every
       build-changing entry outside 0361 is either in PP-962's `blocks` or
@@ -341,11 +341,13 @@ Terms:
       no work item, the list links the comment that holds it. Each entry
       that changes the report or the `conditions` or `host` fields is
       marked, and its work item carries a `relates_to` edge to PP-962.
-- [ ] Given a re-measured baseline from Requirement 1, if one was taken,
+- [x] Given a re-measured baseline from Requirement 1, if one was taken,
       then its `commit.id` starts with `007b2dd6`, it is labelled
       `devtools`, it passes the record bar, it is committed under
       `meta/measurements/`, and it is the baseline cited in 0361's
       "Closing comparison".
+      Outcome: not applicable, since the four host conditions matched and
+      no baseline was re-measured.
 - [ ] Given the pull request's description, then it holds the exempt set,
       which includes Ghostty and IntelliJ IDEA, and one capture per
       committed record. Each capture names its record's run id, and its
@@ -368,12 +370,12 @@ Terms:
         turned off;
       - for `devtools+ide-exclusion`: those rows, and all three folders
         excluded.
-- [ ] Given each step's pair of condition records, when
+- [x] Given each step's pair of condition records, when
       `measure:compare-builds` compares them, then it names exactly
       `host_settings` as differing.
-- [ ] Given `CONTRIBUTING.md`, when a contributor reads "Measured effect",
+- [x] Given `CONTRIBUTING.md`, when a contributor reads "Measured effect",
       then it holds everything Requirement 7 lists.
-- [ ] Given `tests/unit/tasks/test_contributing.py`, then:
+- [x] Given `tests/unit/tasks/test_contributing.py`, then:
       - `test_the_measured_effect_cites_three_condition_records` finds the
         section by its `### Measured effect` heading under "Faster local
         builds on macOS", and fails if it is missing or appears twice. It
@@ -410,8 +412,8 @@ Terms:
         test code checks them;
       - `test_the_measured_effect_points_at_measure_build` checks that the
         section contains `mise run measure:build -- --host-settings`.
-- [ ] Given the change, then the three tests pass and `mise run` exits 0.
-- [ ] Outside the stop case, given the baseline from Requirement 9 and
+- [x] Given the change, then the three tests pass and `mise run` exits 0.
+- [x] Outside the stop case, given the baseline from Requirement 9 and
       the `devtools` condition record, when `measure:compare-builds`
       compares them, then its first
       line reports no differing condition. And 0361's "Closing comparison"
@@ -421,13 +423,14 @@ Terms:
       Those tasks are exactly the ones the report lists as added or
       removed. Where `git log -S` returned several commits for a task, the
       others are listed, each with a one-line reason.
-- [ ] Given the stop case, then 0361's "Closing comparison" records the
+- [x] Given the stop case, then 0361's "Closing comparison" records the
       cause and the failing output of both attempts, and 0361 records its
       owner's decision on how the 200 s criterion is judged. That decision
       replaces the closing-comparison criterion. Until it is recorded, the
       item stays open, and its merged pull requests hold only the work of
       Requirements 3 to 8. The stop-case record in 0361 and Requirement
       2's dependency edits are not part of that limit.
+      Outcome: not applicable, since the closing comparison passed.
 
 ## Open Questions
 

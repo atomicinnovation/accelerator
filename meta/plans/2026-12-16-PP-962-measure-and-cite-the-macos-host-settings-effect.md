@@ -13,7 +13,7 @@ relates_to: ["plan:2026-10-30-PP-960-build-performance-measurement-harness"]
 tags: ["build-system", "performance", "documentation", "macos", "measurement"]
 revision: "a1b0338d1d907611c6597b0b9e92976e69100910"
 repository: "accelerator"
-last_updated: "2026-12-16T16:59:36+00:00"
+last_updated: "2026-12-16T17:20:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1525,7 +1525,7 @@ Run `mise run`, with no session running, and confirm it exits 0.
 
 - [x] The closing comparison's first line is `conditions match`, and the tasks attributed in 0361 are exactly those the report lists.
 - [x] 0361's Technical Notes name one baseline, consistently, and no longer describe the closing comparison as future work (in the stop case, they point to the stop-case record instead).
-- [ ] The pull request description holds the list, the exempt set and the captures, ordered as the acceptance criteria require.
+- [x] The pull request description holds the list, the exempt set and the captures, ordered as the acceptance criteria require.
 
 #### Implementation notes
 
