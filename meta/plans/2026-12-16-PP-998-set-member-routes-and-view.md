@@ -344,20 +344,32 @@ the title cascade.
 
 #### Automated Verification
 
-- [ ] The new tests fail before the change, for the title value:
+- [x] The new tests fail before the change, for the title value:
       `mise run test:integration:visualiser --filter titled_by_their_filename`,
       `mise run test:integration:visualiser --filter sixteen_members` and
       `mise run test:unit:visualiser --filter keep_the_title_cascade`
       (the last passes before and after; it pins the scope)
-- [ ] Server unit tests pass: `mise run test:unit:visualiser`
-- [ ] Server integration tests pass: `mise run test:integration:visualiser`
-- [ ] `mise run server:check` passes
+- [x] Server unit tests pass: `mise run test:unit:visualiser`
+- [x] Server integration tests pass: `mise run test:integration:visualiser`
+- [x] `mise run server:check` passes
 - [ ] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] In a running visualiser, a topic-research finding with no frontmatter
+- [x] In a running visualiser, a topic-research finding with no frontmatter
       shows its filename as its title in search results.
+
+#### Progress Notes
+
+- No knock-on assertions beyond `src/indexer.rs` changed: the
+  `set_snapshot.rs`, `set_page_wire.rs`, `api_topic_page.rs` and frontend
+  contract tests passed unchanged.
+- The three-deep test adds an `a/b/c/*.md` slot to `NOTEBOOKS_SET`; no
+  other assertion in `generic_set_model.rs` shifted.
+- Manual check run against the dev server binary on a scratch project:
+  `/api/search?q=numbat` and `/api/sets/topic-research/caching` both title
+  the frontmatter-less `findings/01-cost-model.md` as `01-cost-model.md`.
+- `mise run` is left to the linearised stack, as parallel runs clash.
 
 ---
 
