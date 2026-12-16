@@ -93,4 +93,10 @@ describe("setMemberBeingRead", () => {
     expect(setMemberBeingRead(set, elsewhere, member).path).toBeNull();
     expect(setMemberBeingRead(set, unplaced, member).path).toBeNull();
   });
+
+  it("a member has no absolute path when the root's filename only ends with its set-relative path", () => {
+    const lookalike = rootAt({ path: "/p/meta/x/not-manifest.md" });
+
+    expect(setMemberBeingRead(set, lookalike, member).path).toBeNull();
+  });
 });

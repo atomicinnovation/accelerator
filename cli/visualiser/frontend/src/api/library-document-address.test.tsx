@@ -257,6 +257,26 @@ describe("libraryLink with a set declaration", () => {
     });
   });
 
+  it.each([
+    ["no set id", { setId: null, setRelativePath: "a/b/c/doc.md" }],
+    ["no set-relative path", { setId: "x", setRelativePath: null }],
+  ])("links a document of a set type with %s by its id", (_, placement) => {
+    expect(
+      libraryLink(
+        {
+          type: "notes",
+          id: "doc",
+          relPath: "meta/notes/x/a/b/c/doc.md",
+          ...placement,
+        },
+        INDEX_SET,
+      ),
+    ).toEqual({
+      to: "/library/$type/$documentId",
+      params: { type: "notes", documentId: "doc" },
+    });
+  });
+
   it("links a document of a type with no set declaration by its id", () => {
     expect(
       libraryLink(
