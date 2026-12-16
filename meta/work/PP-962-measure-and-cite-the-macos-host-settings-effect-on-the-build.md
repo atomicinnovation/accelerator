@@ -1,7 +1,7 @@
 ---
 type: "work-item"
 id: "PP-962"
-title: "Measure and cite the macOS host settings' effect on the build"
+title: "Measure and cite the macOS host settings' effect, and run 0361's closing comparison"
 date: "2026-11-02T11:40:46+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
@@ -14,14 +14,14 @@ blocks: ["work-item:PP-961"]
 relates_to: ["work-item:PP-960"]
 source: "work-item:PP-960"
 tags: ["build-system", "performance", "documentation", "macos"]
-last_updated: "2026-12-13T17:04:32+00:00"
+last_updated: "2026-12-16T00:58:31+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-962"
 aliases: ["0370"]
 ---
 
-# PP-962: Measure and cite the macOS host settings' effect on the build
+# PP-962: Measure and cite the macOS host settings' effect, and run 0361's closing comparison
 
 **Kind**: Task
 **Status**: Draft
@@ -34,16 +34,22 @@ aliases: ["0370"]
 settings, the Developer Tools exemption and the IDE exclusions, and what
 each costs, but not what each saves. This item, also known as 0370,
 measures each setting with `measure:build` on the reference host,
-`engywook`. It commits the three condition records, cites the changes in
-`CONTRIBUTING.md`, and pins the citation with tests.
+`engywook`. It commits the three condition records, cites the measured
+changes in `CONTRIBUTING.md`, and pins the citation with tests.
 
 The item also produces the closing record of its parent epic, 0361
 (PP-953). The `devtools` condition record is 0361's closing record, and
 this item runs 0361's closing comparison against 0368 (PP-960)'s baseline,
-or against a re-measurement of it if the host has changed. The two jobs
-are bundled on purpose: the item is not done until the closing comparison
-passes. So it waits until every build-changing child of 0361 has landed or
-been abandoned, which makes it, in effect, the epic's last child.
+or against a re-measurement of it if any of the four host conditions has
+changed. The two jobs are bundled on purpose: the item is not done until
+the closing comparison passes, which means its report names no differing
+condition. In the stop case, the decision of 0361's owner on how its
+200 s criterion is judged takes the place of the closing comparison.
+Whether the median is under 200 s is 0361's verdict, not this item's. So the item waits until every build-changing child of 0361 has
+landed or been abandoned, which makes it, in effect, the epic's last
+child. For the same reason, it audits open build-changing work outside
+0361, and holds that work back until the closing comparison has run,
+unless 0361's owner includes it.
 
 ## Context
 
@@ -60,17 +66,18 @@ baseline (`devtools` settings, 315.1 s median at `007b2dd6`) is not reused
 as any of this item's condition records, because it predates the siblings'
 changes.
 
-0362, 0363, 0364 (PP-956), 0365 (PP-957), 0366, 0367 and 0391 (PP-943)
-have all landed. 0364, 0365 and 0391 change the build too, but they had
-landed before they could be listed here, so they are not blockers. A full
-warm no-op record at `b3235cda` (2026-12-04) had a median of 221.1 s,
-before 0366 landed. Two more children of 0361 followed. 0371, now done,
-fixes `dev:stop` orphaning watcher children. Taking the records after it
-means the guidance cites the build as the epic leaves it. PP-1011, still
-a draft, lets clippy and pup compile alongside a real frontend build
-instead of waiting for it. That changes only runs with a frontend change: a warm no-op run skips
-`build:frontend`, so PP-1011 is not build-changing and does not block
-this item.
+Every child of 0361 is now done: 0362, 0363, 0364 (PP-956), 0365
+(PP-957), 0366, 0367, 0371, 0391 (PP-943) and PP-1011. 0364, 0365 and
+0391 are build-changing too, but they had landed before they could be
+listed here, so they are not blockers. A full warm no-op record at
+`b3235cda` (2026-12-04) had a median of 221.1 s, before 0366 landed. 0371
+fixes `dev:stop` orphaning watcher children. It is build-changing, because
+every warm no-op `default` run executes the dev integration suite it
+changes. Taking the records after it means the guidance cites the build as
+the epic leaves it. PP-1011 lets clippy and cargo-pup compile alongside a
+real frontend build instead of waiting for it. A warm no-op run skips
+`build:frontend`, so PP-1011 is not build-changing. It was a blocker until
+it was marked so.
 
 0361's 200 s criterion is judged "once every child's build change has
 landed" on a warm no-op `--runs 3` record under `devtools`, taken on the
@@ -81,10 +88,10 @@ on.
 
 Terms:
 - A **condition record** is one of this item's three records.
-- A **build-changing** change can alter the tasks a warm no-op `default`
-  run runs, or how long they take. Every record here, and 0361's 200 s
-  criterion, measure that state. A build-changing child of 0361 is one
-  whose change does.
+- A change is **build-changing** when it can alter the tasks a warm no-op
+  `default` run runs, or how long they take. Every record here, and 0361's
+  200 s criterion, measure a warm no-op `default` run. A build-changing
+  child of 0361 is one whose change is build-changing.
 - The **measurement conditions** are the fields of a record's `conditions`
   that `measure:compare-builds` compares: `hostname`, `model`,
   `os_version`, `mise_jobs`, `cache_state`, `mode`, `isolated_tasks` and
@@ -92,7 +99,8 @@ Terms:
   the `measure:build` invocation.
 - The **exempt set** is the `kTCCServiceDeveloperTool` rows with
   `auth_value` 2 on the host before the `none` settings change. It must
-  include Ghostty and IntelliJ IDEA. In 0368's Phase 8 check it held
+  include Ghostty and IntelliJ IDEA. In 0368's Phase 8 check (in the plan
+  under References) it held
   Ghostty, IntelliJ IDEA (`com.jetbrains.intellij-EAP`), PyCharm and
   RustRover. That list is what to expect, not the definition. `none` removes
   exactly the exempt set, and `devtools` restores exactly it.
@@ -112,15 +120,17 @@ Terms:
      different patterns, so it is not compared;
   2. **change in presence**: the process's `presence.standing` is not
      `measured` in at least one of the records (it is `absent`, or
-     `flagged` as absent in some runs or unreadable). A process whose
-     standing is `absent` in both records is the special case **absent
-     from both**;
+     `flagged` as absent in some runs or unreadable). This includes a
+     process absent from both records, which still gets a row;
   3. **change from idle**: measured in both, with an earlier median of
      0.0 CPU-seconds. The report gives it with "no ratio from zero", plus a
      noise verdict;
   4. **measured change**: measured in both, with an earlier median above
      0.0. The report gives it in seconds, as a ratio, and with a noise
      verdict.
+
+  The wall-clock has no presence, so in clean records its change is a
+  measured change.
 - `commit.matched` is true when the checkout was at the recorded commit at
   both the start and the end of the session. A **fetch failure** is a
   failed download from GitHub releases or the RustSec database, listed in
@@ -147,42 +157,72 @@ Terms:
    any differs, re-measure the baseline commit `007b2dd6` under `devtools`
    before the condition records, following `tasks/README.md`'s steps for
    re-measuring the baseline. Like each condition record, the session
-   follows a reboot and a capture (Requirement 4), with the host in its
-   `devtools` state. Commit that record. It is then the baseline for
+   follows a reboot and a capture (Requirement 4), with the host in the
+   `devtools` condition's state (Requirement 3), the detached Cargo project
+   included. Commit that record. It is then the baseline for
    Requirement 9, in place of 0368's.
 
-   It is the stop case when two attempts at `007b2dd6` fail for the same
-   cause, and that cause is one a retake cannot fix. Such causes include:
+   It is the stop case when two consecutive attempts at `007b2dd6` each
+   fail for a cause a retake cannot fix, whether or not the two causes are
+   the same. Such causes include:
    - the launcher release that the commit pins is no longer published;
    - an advisory published since the baseline fails `deny:check`;
    - a pinned toolchain or package can no longer be fetched.
 
-   In the stop case, record the cause and the failing output in 0361's
-   Technical Notes under "Closing comparison". The item then stays open,
-   and nothing from it merges, until 0361's owner decides how 0361's 200 s
-   criterion is judged. The rest of the work may be prepared meanwhile.
+   A retake cannot fix a cause when its source answers that the thing is
+   gone, such as an HTTP 404 for the launcher release or a pinned package,
+   or when `deny:check` names an advisory. A timeout, a connection error or
+   a 5xx response is a fetch failure, which Requirement 5 retakes. The stop
+   case applies only to the baseline. The re-measured baseline serves only
+   Requirement 9: the condition records do not depend on it.
+
+   In the stop case, record the cause and the failing output of both
+   attempts in 0361's Technical Notes under "Closing comparison". The
+   citation (Requirements 3 to 8) may still merge. The decision of 0361's
+   owner on how 0361's 200 s criterion is judged, recorded in 0361, then
+   replaces Requirement 9. The item stays open until that decision is
+   recorded, and then closes.
 2. Before choosing the commit, build a list in two parts, and record when
    each part was taken and the query that produced it:
    - **0361's children**, each marked build-changing or not with a
-     one-line reason. Add every open build-changing child to `blocked_by`,
-     and wait for it. A blocker marked not build-changing discharges its
+     one-line reason. Add every open build-changing child to PP-962's
+     `blocked_by`, and wait for it. A blocker marked not build-changing discharges its
      edge. Taking this part fixes the set of children for this item. A
      build-changing child added to 0361 later needs its own closing
      comparison before 0361 can close, owned by that child;
    - **open build-changing work outside 0361**: open Linear issues tagged
      `build-system` that are not children of 0361, and open pull requests
-     that touch `mise.toml` or `tasks/`. Each item is marked build-changing
-     or not with a one-line reason. Each build-changing item is either
-     added to this item's `blocks`, as 0369 (PP-961) is, so it merges only
-     after the closing comparison, or deliberately included. An included item is
-     added to `blocked_by` and must land first, like a child of 0361.
+     that touch `mise.toml` or `tasks/`. Each entry is marked
+     build-changing or not with a one-line reason. 0361's owner decides
+     whether each build-changing entry is held back or deliberately
+     included, and the list records the reason:
+     - a held-back entry goes in PP-962's `blocks`, as 0369 (PP-961) does,
+       so it merges only after the closing comparison. Its work item gets
+       a matching `blocked_by: work-item:PP-962`, as 0369's has, and its
+       author is told. A pull request with no work item is held by a
+       comment on it that names PP-962, and the list links that comment;
+     - an included entry goes in PP-962's `blocked_by`, and must land
+       first, like a child of 0361.
+
+     An entry that changes `measure:compare-builds`' report or the record's
+     `conditions` or `host` fields is marked as such, whether or not it is
+     build-changing. Its work item gets a `relates_to` edge to PP-962, and
+     its author is told that whichever of the two lands second updates
+     "Measured effect" and its tests.
+
+   In both parts, a change to `mise.toml` or `tasks/` is build-changing
+   unless its reason shows that a warm no-op run's task set and timing are
+   unchanged.
 
    Once every blocker has cleared, update each entry's status to landed
-   (with its merge commit), abandoned or not build-changing. That updated
-   list goes in the pull request's description.
+   (with its merge commit), abandoned or not build-changing. Then, just
+   before choosing the commit, run the outside-work query again, record
+   its time, and treat each new entry in the same way. That updated list
+   goes in the pull request's description.
 3. Take three warm no-op records with `mise run measure:build -- --runs 3
-   --keep --host-settings <label>`, at one commit on `main` of which every
-   landed build-changing child's merge commit is an ancestor. Take them in
+   --keep --host-settings <label>`, at one commit on `main` of which the
+   merge commit of every entry marked landed and build-changing in
+   Requirement 2's list is an ancestor. Take them in
    the order `none`, `devtools`, `devtools+ide-exclusion`, after any
    re-measured baseline. For each condition: change the settings, reboot,
    open Ghostty and IntelliJ IDEA on the repository, take the capture
@@ -205,7 +245,14 @@ Terms:
      kern.boottime`);
    - the `kTCCServiceDeveloperTool` rows, with `client` and `auth_value`;
    - IntelliJ IDEA's excluded folders for the repository, including any it
-     added by itself.
+     added by itself, as a screenshot of Project Structure that shows the
+     three folders;
+   - for `none`, `devtools` and a re-measured baseline, a screenshot of
+     the Cargo tool window that shows no Cargo project attached, or of the
+     setting that turns off automatic exclusion;
+   - the versions of Ghostty and IntelliJ IDEA;
+   - the app that starts `measure:build`, as `$TERM_PROGRAM` in the shell
+     the session runs in.
 
    When the session ends, add the run id of the record it produced to the
    capture.
@@ -226,17 +273,16 @@ Terms:
    - a table with one row per step and subject. Its first column is the
      step, exactly `none → devtools` or `devtools →
      devtools+ide-exclusion`. Its second column is the subject, exactly
-     `wall-clock` or the process's record key. The remaining columns hold
-     the change, as follows:
+     `wall-clock` or the process's record key. Its third and last column
+     holds the change, as follows:
      - a measured change: the report's text from the first median through
        the ratio, for example `315.1 s → 267.7 s, -47.4 s (×0.850)`;
      - a change from idle: the report's text from the first median through
        the signed seconds, for example `0.0 s → 3.2 s, +3.2 s`, and the
        words "from idle", with no ratio;
-     - absent from both: the words "not running under either setting";
-     - any other change in presence: each label's standing in words, in
-       the step's order (for example "ran under `none`, not under
-       `devtools`"), with no ratio and no noise words;
+     - a change in presence: the report's text for it, which follows the
+       subject's name and colon, for example `measured in every 'none'
+       run; did not run in any 'devtools' run`;
      - for a measured change or a change from idle within noise, the words
        "not distinguishable from noise on the reference host". No other row
        carries any noise words;
@@ -263,12 +309,19 @@ Terms:
      work item and merge commit that added or removed it. The operator
      traces these, because the report lists only task names: with `git log
      -S '<task name>' <baseline commit>..<commit> -- mise.toml tasks/`,
-     taking the work item from the commit.
+     taking the work item from the commit. If it returns several commits,
+     cite the one that added the task to, or removed it from, the
+     `default` task set, and list the others, each with a one-line
+     reason.
 
 ## Acceptance Criteria
 
 - [ ] Given the three condition records, then:
       - they are labelled `none`, `devtools` and `devtools+ide-exclusion`;
+      - their `started_at` values are in that order, all after any
+        re-measured baseline's;
+      - each record's `host.power.source`, and any re-measured baseline's,
+        is `AC Power`;
       - they share one `commit.id` on `main`, of which the merge commit of
         every entry marked landed and build-changing in Requirement 2's
         list is an ancestor;
@@ -276,8 +329,15 @@ Terms:
 - [ ] Given the pull request's description, then it holds Requirement 2's
       updated list, with the time each part was taken and its query. Every
       build-changing child of 0361 is marked landed or abandoned. Every
-      build-changing item outside 0361 is either in this item's `blocks`
-      or marked landed, as a deliberately included item.
+      build-changing entry outside 0361 is either in PP-962's `blocks` or
+      marked landed or abandoned, as a deliberately included entry. The
+      list holds the second outside-work query, taken just before the
+      commit was chosen. Each entry has a one-line reason, and each landed
+      entry names its merge commit. Each held-back entry's work item
+      carries `blocked_by: work-item:PP-962`, or, for a pull request with
+      no work item, the list links the comment that holds it. Each entry
+      that changes the report or the `conditions` or `host` fields is
+      marked, and its work item carries a `relates_to` edge to PP-962.
 - [ ] Given a re-measured baseline from Requirement 1, if one was taken,
       then its `commit.id` starts with `007b2dd6`, it is labelled
       `devtools`, it passes the record bar, it is committed under
@@ -286,17 +346,23 @@ Terms:
 - [ ] Given the pull request's description, then it holds the exempt set,
       which includes Ghostty and IntelliJ IDEA, and one capture per
       committed record. Each capture names its record's run id, and its
-      times are ordered as follows: the previous record's `started_at`,
-      then its own boot time, then its own capture time, then its record's
-      `started_at`. The first capture's boot time comes after the exempt
+      times are ordered as follows: the `started_at` of the record before
+      it, in the order of the first criterion, then its own boot time,
+      then its own capture time, then its record's `started_at`. Every
+      capture names `ghostty` as the app that started `measure:build`.
+      The captures of the three condition records give one Ghostty version
+      and one IntelliJ IDEA version. The first capture's boot time comes after the exempt
       set's capture time. Excluded folders are judged on the three folders
-      only, whoever excluded them. In each capture:
+      only, whoever excluded them, from the Project Structure screenshot.
+      In each capture:
       - for `none`: no `kTCCServiceDeveloperTool` row with `auth_value` 2
-        for any member of the exempt set, and none of the three folders
-        excluded;
-      - for `devtools`, and for a re-measured baseline: every member of the
-        exempt set with `auth_value` 2, and none of the three folders
-        excluded;
+        for any member of the exempt set, none of the three folders
+        excluded, and no Cargo project attached or automatic exclusion
+        turned off;
+      - for `devtools`, and for a re-measured baseline: every member of
+        the exempt set with `auth_value` 2, none of the three folders
+        excluded, and no Cargo project attached or automatic exclusion
+        turned off;
       - for `devtools+ide-exclusion`: those rows, and all three folders
         excluded.
 - [ ] Given each step's pair of condition records, when
@@ -305,8 +371,10 @@ Terms:
 - [ ] Given `CONTRIBUTING.md`, when a contributor reads "Measured effect",
       then it holds everything Requirement 7 lists.
 - [ ] Given `tests/unit/tasks/test_contributing.py`, then:
-      - `test_the_measured_effect_cites_three_condition_records` checks
-        that each `` `<label>`: `<path>` `` item names a file under
+      - `test_the_measured_effect_cites_three_condition_records` finds the
+        section by its `### Measured effect` heading under "Faster local
+        builds on macOS", and fails if it is missing or appears twice. It
+        checks that each `` `<label>`: `<path>` `` item names a file under
         `meta/measurements/` whose `conditions.host_settings` is that
         label; that exactly three items appear, labelled `none`,
         `devtools` and `devtools+ide-exclusion`; that the three records
@@ -317,46 +385,53 @@ Terms:
       - `test_every_cited_change_matches_the_comparison` runs
         `compare_records` over each step's records, and renders each
         comparison with `comparison_report`. It checks that the table's
-        (step, subject) pairs are exactly those the two comparisons
-        produce, each in one row. For each subject, it finds that row and
+        (step, subject) pairs are exactly the wall-clock and the
+        per-process entries of the two comparisons, each in one row. The
+        cargo unit counts and the task-set changes, which the report also
+        lists, are not subjects. For each subject, it finds that row and
         checks it against the subject's kind of change:
         - a measured change: the row holds the report's text from the
           first median through the ratio;
         - a change from idle: the row holds the report's text from the
           first median through the signed seconds, the words "from idle",
           and no `×`;
-        - absent from both: the row shows "not running under either
-          setting";
-        - any other change in presence: the row names both labels in the
-          step's order, each beside its own standing as `compare_records`
-          gives it, with no `×` and no noise words.
+        - a change in presence: the row holds the report's text for that
+          change, and no `×`.
 
         "Not distinguishable from noise on the reference host" appears in a
         row exactly when the report judges that change within noise, and no
         other noise words appear in any row. The
         test fails, naming the subject, on a subject tracked differently,
-        on an `unjudged` verdict, or on any kind it does not handle;
+        on an `unjudged` verdict, or on any kind it does not handle. The
+        committed inputs never take these failure paths, so review of the
+        test code checks them;
       - `test_the_measured_effect_points_at_measure_build` checks that the
         section contains `mise run measure:build -- --host-settings`.
 - [ ] Given the change, then the three tests pass and `mise run` exits 0.
-- [ ] Given the baseline from Requirement 9 and the `devtools` condition
-      record, when `measure:compare-builds` compares them, then its first
+- [ ] Outside the stop case, given the baseline from Requirement 9 and
+      the `devtools` condition record, when `measure:compare-builds`
+      compares them, then its first
       line reports no differing condition. And 0361's "Closing comparison"
       gives both records' paths, the `devtools` record's median wall-clock,
       the median wall-clock change, and the work item and merge commit
       behind each task added to or removed from the `default` task set.
       Those tasks are exactly the ones the report lists as added or
-      removed.
+      removed. Where `git log -S` returned several commits for a task, the
+      others are listed, each with a one-line reason.
 - [ ] Given the stop case, then 0361's "Closing comparison" records the
-      cause and the failing output of both attempts. The closing-comparison
-      criterion stays unmet, nothing from this item has merged, and the
-      item stays open.
+      cause and the failing output of both attempts, and 0361 records its
+      owner's decision on how the 200 s criterion is judged. That decision
+      replaces the closing-comparison criterion. Until it is recorded, the
+      item stays open, and its merged pull requests hold only the work of
+      Requirements 3 to 8. The stop-case record in 0361 and Requirement
+      2's dependency edits are not part of that limit.
 
 ## Open Questions
 
 - In the stop case only: how is 0361's 200 s criterion judged without a
   comparable baseline? 0361's owner decides this, and records the decision
-  in 0361. Outside the stop case there are no open questions.
+  in 0361. The decision replaces Requirement 9. Outside the stop case there
+  are no open questions.
 
 ## Dependencies
 
@@ -369,28 +444,37 @@ Terms:
   build-changing child of 0361 that is open when Requirement 2's list is
   taken becomes a blocker too, and so does any outside work that list
   deliberately includes.
-- Blocked by, in the stop case only: the decision by 0361's owner, Toby
+- Blocked by, in the stop case only, for Requirement 9 and the item's
+  close: the decision by 0361's owner, Toby
   Clemson, recorded in 0361, on how its 200 s criterion is judged. That
-  decision also says when 0369 may merge, because the closing comparison
-  0369 waits for will not run.
+  decision replaces Requirement 9. It also says when 0369 may merge,
+  because the closing comparison 0369 waits for will not run.
 - Blocks: 0369 (PP-961), which merges only after the closing comparison,
   because it changes the `default` build. 0369 is not a child of 0361, so
   its change is deliberately outside the closing record. Requirement 2
   adds any other open build-changing work outside 0361 to `blocks` in the
   same way, unless that work is deliberately included.
+- Coordinates with: work that changes `measure:compare-builds`' report or
+  the record's `conditions` or `host` fields, through a `relates_to` edge
+  (Requirement 2). Whichever lands second updates "Measured effect" and
+  its tests.
 - Gates: the parent epic 0361 (PP-953), as its child. 0361 cannot close
   without this item's `devtools` record and closing comparison.
 - Resources:
   - the reference host `engywook`, with Ghostty and IntelliJ IDEA
     installed and both allowed under Developer Tools, on AC power, with
-    automatic macOS and background security updates paused for the
-    sessions;
+    automatic macOS, background security, Ghostty and IntelliJ IDEA
+    updates paused for the sessions. An IntelliJ IDEA EAP build must not
+    expire before the last session. If the build changes between condition
+    records, every condition record is retaken under the new build;
   - an operator who can change its Developer Tools settings and reboot it,
     three or four times;
   - a terminal with Full Disk Access, set up before the first capture, to
     read the system TCC database;
   - the host to itself for the sessions: no commits and no heavy builds in
     any other workspace of the repository.
+- External: Linear issue search and GitHub pull-request search, for
+  Requirement 2's list.
 - External: GitHub releases and the RustSec advisory database. A fetch
   failure voids the record, and it is retaken at the same commit. A
   re-measured baseline also needs everything `007b2dd6` pins to still be
@@ -404,6 +488,11 @@ Terms:
 - Ratios between the conditions carry over to other Macs; absolute
   figures do not.
 - The guidance targets JetBrains IDEs, the only IDEs observed.
+- The `build-system` tag is applied consistently in Linear, so Requirement
+  2's query finds the outside work.
+- A reboot brings a TCC change fully into force.
+- Detaching the Cargo project, or turning off automatic exclusion, is
+  enough for IntelliJ IDEA to index `cli/target`.
 
 ## Technical Notes
 
@@ -418,13 +507,16 @@ Terms:
   where service = 'kTCCServiceDeveloperTool'"`, from a terminal with Full
   Disk Access.
 - Capture the excluded folders with `grep -h excludeFolder` over the
-  project's `.idea/*.iml` and module `.iml` files, and confirm in IntelliJ
-  IDEA's Project Structure, which also shows exclusions it adds by itself.
+  project's `.idea/*.iml` and module `.iml` files, and with a screenshot of
+  IntelliJ IDEA's Project Structure, which also shows exclusions it adds by
+  itself. The criteria judge the screenshot, because the `grep` can miss
+  an exclusion the IDE adds by itself.
   The criteria judge only the three folders. Exclusions the IDE adds to
   other folders are allowed in every condition.
 - Keep IntelliJ IDEA open on the repository for every condition, or its
   CPU never shows. Run on AC power: `--keep` warns about battery, and the
-  record holds `host.power.source`, but the record bar does not check it.
+  record holds `host.power.source`. The record bar does not check it, but
+  the first criterion does.
 - At about 221 s a run, a warm `--runs 3` session takes roughly 15
   minutes. With a reboot per condition, the three records take about an
   hour of operator time. A re-measured baseline (Requirement 1) adds one
@@ -447,7 +539,7 @@ Terms:
   the record's `conditions` and `host` fields. A later change to either
   must update the section and its tests together.
 - Check ancestry with `git merge-base --is-ancestor <merge> <commit>` for
-  each landed child.
+  each entry marked landed and build-changing in Requirement 2's list.
 
 ## Drafting Notes
 
@@ -464,8 +556,12 @@ Terms:
   are the same measurement. 0361's criterion reads "once every child's
   build change has landed", so this item, a child, can supply it.
 - Kept the closing comparison here rather than in a sibling task, at the
-  operator's choice. In the stop case the whole item waits on 0361's
-  decision, rather than shipping the citation alone.
+  operator's choice. In the stop case the citation may still merge,
+  because it does not depend on the baseline. The decision of 0361's owner
+  then replaces the closing comparison, so the item can close. The title
+  names both jobs for that reason.
+- A change-in-presence row copies the report's own text, like the other
+  rows, so the section and its test share one vocabulary.
 - Placed the closing comparison in 0361's Technical Notes, as the epic is
   where its 200 s criterion is judged. Whether the median is under 200 s is
   0361's acceptance, not this item's.
