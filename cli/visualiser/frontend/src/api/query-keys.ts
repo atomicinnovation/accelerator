@@ -49,6 +49,8 @@ export const queryKeys = {
     ["library-structure", normaliseSelection(selection)] as const,
   docs: (type: DocTypeKey) => ["docs", type] as const,
   docContent: (relPath: string) => ["doc-content", relPath] as const,
+  set: (type: DocTypeKey, setId: string) => ["set", type, setId] as const,
+  setPrefix: (type: DocTypeKey) => ["set", type] as const,
   templates: () => ["templates"] as const,
   templateDetail: (name: string) => ["template-detail", name] as const,
   // v2 marker: cluster representative slugs change after the lifecycle
