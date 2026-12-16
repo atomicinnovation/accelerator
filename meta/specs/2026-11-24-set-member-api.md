@@ -108,6 +108,12 @@ This document is the visualiser's contract.
 
 ## Members in other responses
 
+- **Titles.** A document member whose frontmatter is absent or malformed
+  is titled by its filename, extension included (`doc.md`), on every
+  response that carries its title. Its body's first heading and its
+  filename stem are not used. Roots and non-set documents keep the title
+  cascade: frontmatter `title`, then the first body heading, then the
+  humanised filename stem.
 - **Type listing, counts, facets and lifecycle clusters** hold roots only.
   A member has an index record but is never counted, listed or clustered
   as an item.
