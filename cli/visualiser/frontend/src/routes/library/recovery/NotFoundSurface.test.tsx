@@ -80,7 +80,7 @@ describe("NotFoundSurface", () => {
     expect(backType.getAttribute("href")).toBe("/library/work-items");
   });
 
-  it("quotes the missing slug in a mono element and ends the body with a period", async () => {
+  it("quotes the missing document in a mono element and ends the body with a period", async () => {
     mockDocs();
     renderWithRouterAndQueryAt(
       <NotFoundSurface missingDocumentId="error-screen" knownType="plans" />,
@@ -96,7 +96,7 @@ describe("NotFoundSurface", () => {
     expect(body.textContent?.endsWith(".")).toBe(true);
     // One intentionally-exact assertion so copy edits are a deliberate update.
     expect(body.textContent).toBe(
-      "We couldn’t find a document with the slug error-screen in this library.",
+      "We couldn’t find the document error-screen in this library.",
     );
   });
 
