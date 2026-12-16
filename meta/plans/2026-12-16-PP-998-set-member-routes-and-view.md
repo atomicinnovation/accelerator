@@ -1194,23 +1194,72 @@ Against the fixture set `prompt-caching-economics`:
 
 #### Automated Verification
 
-- [ ] New tests fail first, then pass:
+- [x] New tests fail first, then pass:
       `mise run test:unit:frontend --filter "<regex>"`. Build the regex from
       the exact names of this phase's new tests, and check that the number
       of tests selected equals the number named above; a partial match
       passes the lane silently.
-- [ ] Frontend unit tests pass: `mise run test:unit:frontend`
-- [ ] `mise run frontend:check` passes
-- [ ] Playwright passes: `mise run test:e2e:visualiser`
+- [x] Frontend unit tests pass: `mise run test:unit:frontend`
+- [x] `mise run frontend:check` passes
+- [x] Playwright passes: `mise run test:e2e:visualiser`
 - [ ] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] Opening a finding by its URL renders it, and a reload keeps it.
-- [ ] Editing the open finding on disk refreshes it and shows the "External
+- [x] Opening a finding by its URL renders it, and a reload keeps it.
+- [x] Editing the open finding on disk refreshes it and shows the "External
       edit detected" toast with its path.
-- [ ] Deleting it shows the "deleted" toast and then the not-found surface.
-- [ ] "Open in editor" opens the member file.
+- [x] Deleting it shows the "deleted" toast and then the not-found surface.
+- [x] "Open in editor" opens the member file.
+
+#### Progress
+
+- The filter over this phase's new test names selects 73 tests: the 60
+  names in `library-document-address`, `document-being-read`,
+  `use-library-address`, `use-library-document`, `router`, `Breadcrumbs`,
+  the boundary guard row, `NotFoundSurface`, `is-missing-document`,
+  `LibraryDocView`, `use-active-doc-relpath`, `RootLayout.externalEdit` and
+  the smoke test, with the table-driven ones run once per row.
+- Most failed first for the stated reason. These passed from the start, as
+  guards: `reads a document URL with a trailing slash as the listed
+  document`; `finds the root through its set-relative path` and the
+  unknown-set row of the missing table (the member address was still read
+  as its set's root until the set-member step landed); the
+  `use-active-doc-relpath`, `RootLayout.externalEdit` and smoke tests,
+  which pin behaviour the lookup and the content 404 check already gave.
+- Deviations:
+  - `LibraryAddress` moved into the address module beside
+    `listedDocumentIdOf`, `resolveSetMemberAddress` and `memberPathOf`, so
+    the address module owns the address and `use-library-address` only
+    reads it off the route.
+  - A `missing` lookup names the part of the address that is missing
+    (D13), which is how `DocumentNotRead` tells an unknown set (named by
+    its id, with suggestions) from an unknown member (named by its
+    set-relative path, without).
+  - A body 404 shows not-found for any document, not just a member (D14).
+  - The test-only set type's declaration, root, members and response live
+    in `src/test/notes-set.ts`, shared by every member test.
+  - `still warns for a route built without withCrumb` is the existing
+    `warns when a success non-root match is missing crumb`; the new
+    Breadcrumbs tests are `does NOT warn for a match whose crumb is
+    deliberately empty` and `still warns for a crumb resolver that returns
+    undefined`. `logs no crumb warning on a document URL` sits in
+    `router.test.tsx`, as it needs the real route tree.
+  - The Playwright check of a member path beneath a non-set document uses
+    `/library/plans/2026-01-01-first-plan/findings/a.md`; the inventory
+    check also asserts, through `/api/sets`, that `screenshots/a.png` is an
+    asset member and `prototype-full/index.html` is not listed.
+- The full frontend unit lane (2929 tests), `mise run frontend:check`, the
+  visualiser integration lane and Playwright (365 passed, 1 skipped) pass.
+- Manual checks ran in a throwaway Playwright spec against the e2e fixture
+  server: `findings/01-cost-model.md` renders at its URL and after a
+  reload; an on-disk edit shows "External edit detected" naming
+  `meta/research/topics/prompt-caching-economics/findings/01-cost-model.md`
+  and refreshes the body; deleting an open scratch finding shows "was
+  deleted while you were looking at it" and then "Document not found".
+  With an editor configured (`vscode`, stubbed), "Open in editor" targets
+  `vscode://file` plus the finding's absolute path on disk; launching an
+  editor itself cannot be observed from the browser.
 
 ---
 
