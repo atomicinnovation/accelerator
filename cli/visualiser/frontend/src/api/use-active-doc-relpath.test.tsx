@@ -10,6 +10,7 @@ import {
 import { renderHook, waitFor } from "@testing-library/react";
 import type React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { declareNoSets, declareSet } from "../test/doc-types";
 import * as fetchModule from "./fetch";
 import type { IndexEntry } from "./types";
 import { useActiveDocRelPath } from "./use-active-doc-relpath";
@@ -95,7 +96,32 @@ function renderAt(atUrl: string) {
 }
 
 describe("useActiveDocRelPath", () => {
-  beforeEach(() => vi.restoreAllMocks());
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    declareNoSets();
+  });
+
+  it("returns nothing for a set root's filename", async () => {
+    declareSet("topic-research", {
+      root: "manifest.md",
+      documentSlots: ["findings/*.md"],
+      assetSlots: [],
+      presentation: "set-page",
+    });
+    const docs = vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
+      entry({
+        type: "topic-research",
+        relPath: "meta/research/topics/x/manifest.md",
+        id: "x",
+        slug: null,
+        setId: "x",
+        setRelativePath: "manifest.md",
+      }),
+    ]);
+    const { captureRef } = renderAt("/library/topic-research/manifest");
+    await waitFor(() => expect(docs).toHaveBeenCalled());
+    await waitFor(() => expect(captureRef.current).toBeUndefined());
+  });
 
   it("returns entry.relPath when slug matches", async () => {
     vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([

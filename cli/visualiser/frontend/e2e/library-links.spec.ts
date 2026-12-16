@@ -49,6 +49,18 @@ test("a design-inventory search result links to the inventory's id", async ({
   ).toHaveAttribute("href", "/library/design-inventories/2026-05-26-example");
 });
 
+test("a set root's filename does not resolve", async ({ page }) => {
+  for (const url of [
+    "/library/topic-research/manifest",
+    "/library/design-inventories/inventory",
+  ]) {
+    await page.goto(url);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Document not found" }),
+    ).toBeVisible();
+  }
+});
+
 test("plan reviews sharing a slug each link to their own filename stem", async ({
   page,
 }) => {

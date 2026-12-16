@@ -30,7 +30,7 @@ export const DETAIL_ROUTE_SLUGS: Record<DocTypeKey, string> = {
   notes: "2026-01-01-first-note",
   "pr-descriptions": "42-add-config-layer",
   "design-gaps": "example-gap", // Phase 3 fixture 2026-05-26-example-gap.md → slug 'example-gap'
-  "design-inventories": "example", // Phase 3 nested manifest dir 2026-05-26-example/ → slug 'example'
+  "design-inventories": "2026-05-26-example", // the inventory's id: a set type resolves by its root's id alone
   "topic-research": "prompt-caching-economics", // nested manifest dir prompt-caching-economics/ → slug verbatim
   "root-cause-analyses": "example-rca", // fixture 2026-06-10-example-rca.md → slug 'example-rca' (dated stem, date stripped)
   templates: "plan", // template NAME (must exist in e2e fixture template set), not a fixture file slug
