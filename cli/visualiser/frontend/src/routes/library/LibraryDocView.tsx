@@ -83,7 +83,7 @@ export function LibraryDocView({
     enabled: type !== undefined,
   });
 
-  const entry = resolveLibraryDocument(entries, documentId);
+  const entry = resolveLibraryDocument(entries, documentId, null);
 
   // The doc-view's read path: content + related, both gated on
   // `entry?.relPath`. Body rendering is *not* gated on the wiki-link

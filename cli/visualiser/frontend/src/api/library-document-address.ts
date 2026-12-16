@@ -1,5 +1,5 @@
 import { interpolatePath } from "@tanstack/react-router";
-import type { DocTypeKey, IndexEntry } from "./types";
+import type { DocTypeKey, DocTypeSet, IndexEntry } from "./types";
 
 export type LibraryDocument = Pick<IndexEntry, "type" | "id" | "relPath">;
 
@@ -43,9 +43,12 @@ export function descriptiveSlugOf(
 export function resolveLibraryDocument(
   entries: readonly IndexEntry[],
   documentId: string,
+  setDeclaration: DocTypeSet | null,
 ): IndexEntry | undefined {
+  const namedById = entries.find((e) => e.id === documentId);
+  if (setDeclaration !== null) return namedById;
   return (
-    entries.find((e) => e.id === documentId) ??
+    namedById ??
     entries.find((e) => filenameStemOf(e.relPath) === documentId) ??
     entries.find((e) => e.slug === documentId)
   );
