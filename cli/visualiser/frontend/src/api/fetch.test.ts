@@ -11,13 +11,16 @@ import {
   fetchRelated,
   fetchSearch,
   fetchSet,
+  fetchSetView,
   fetchTemplateDetail,
   fetchTemplates,
   fetchTypes,
   isGoneFromServer,
+  pageViewOf,
   patchWorkItemFrontmatter,
 } from "./fetch";
 import { libraryHref, libraryLink } from "./library-document-address";
+import contract from "./testing/server-contract.json";
 import type { SetResponse } from "./types";
 
 const mockFetch = vi.fn();
@@ -418,6 +421,47 @@ describe("fetchSet", () => {
       name: "FetchError",
       status: 404,
     });
+  });
+});
+
+describe("fetchSetView", () => {
+  const view = {
+    name: "topic",
+    href: "/api/sets/notes/a%20b%2Fc/views/topic",
+  };
+
+  it("requests the view at its href", async () => {
+    const page = contract.topicPage;
+    mockFetch.mockResolvedValueOnce({ ok: true, json: async () => page });
+    await expect(fetchSetView(view)).resolves.toEqual(page);
+    expect(mockFetch).toHaveBeenCalledWith(view.href);
+  });
+
+  it("throws a FetchError carrying the status of a non-2xx answer", async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 500 });
+    await expect(fetchSetView(view)).rejects.toMatchObject({
+      name: "FetchError",
+      status: 500,
+    });
+  });
+});
+
+describe("pageViewOf", () => {
+  const summary = (views: { name: string; href: string }[]) => ({
+    type: "notes" as const,
+    id: "x",
+    directory: "meta/notes/x",
+    presentation: "set-page" as const,
+    views,
+  });
+
+  it("is a set's first view", () => {
+    const first = { name: "a", href: "/a" };
+    expect(pageViewOf(summary([first, { name: "b", href: "/b" }]))).toBe(first);
+  });
+
+  it("is absent for a set with no view", () => {
+    expect(pageViewOf(summary([]))).toBeUndefined();
   });
 });
 

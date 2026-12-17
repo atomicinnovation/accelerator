@@ -13,9 +13,12 @@ import type {
   LibraryStructureResponse,
   LifecycleCluster,
   RelatedArtifactsResponse,
+  SetPageDocument,
   SetResponse,
+  SetSummary,
   TemplateDetail,
   TemplateSummaryListResponse,
+  ViewLink,
 } from "./types";
 
 /** Typed error thrown by fetch helpers on non-2xx responses, so
@@ -190,6 +193,16 @@ export async function fetchSet(
   const r = await fetch(path);
   if (!r.ok) throw new FetchError(r.status, `GET ${path}: ${r.status}`);
   return r.json() as Promise<SetResponse>;
+}
+
+export function pageViewOf(set: SetSummary): ViewLink | undefined {
+  return set.views[0];
+}
+
+export async function fetchSetView(view: ViewLink): Promise<SetPageDocument> {
+  const r = await fetch(view.href);
+  if (!r.ok) throw new FetchError(r.status, `GET ${view.href}: ${r.status}`);
+  return r.json() as Promise<SetPageDocument>;
 }
 
 export async function fetchDocContent(
