@@ -23,6 +23,11 @@
   color: var(--ac-fg-muted);
 }
 
+.mark[data-shape='tag'],
+.link[data-shape='tag'] {
+  border-radius: var(--radius-4);
+}
+
 .stage {
   display: inline-flex;
 }

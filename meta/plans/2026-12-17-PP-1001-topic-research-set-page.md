@@ -3527,3 +3527,23 @@ append-only; a changed decision is a new entry that supersedes the old.
   than the export's.
 - **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/SetHeader.module.css` — `color: var(--ac-fg-faint);`
 - **Pinned by**: `cli/visualiser/frontend/tests/resolved-styles/set-page-resolved-styles.spec.ts::the set header's eyebrow shares the page eyebrow's recipe`
+
+### DL102: A checklist draws its pairs as tags; every other mark stays a pill
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - a pair look carried by the view
+  - every mark drawn as a pill, as Phase 5 left it
+- **Why**: the export draws status-like marks as pills and pairs in the
+  tier-pill family with 4px corners; which family a mark belongs to is
+  where the renderer places it, not what the view says of it, so the
+  checklist asks `Mark` for the tag shape.
+- **Cost**: a future place for tag-shaped marks has to ask for the shape
+  too.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/routes/library/set-page/ChecklistBlock.tsx` — `<Mark mark={chip} shape="tag" />`
+  - `cli/visualiser/frontend/src/routes/library/set-page/Mark.module.css` — `.mark[data-shape='tag'],`
+- **Pinned by**:
+  - `cli/visualiser/frontend/src/routes/library/set-page/ChecklistBlock.test.tsx::draws its chips as tags, not as status pills`
+  - `cli/visualiser/frontend/tests/resolved-styles/set-page-resolved-styles.spec.ts::an outline's pair is drawn as a tag with square corners`

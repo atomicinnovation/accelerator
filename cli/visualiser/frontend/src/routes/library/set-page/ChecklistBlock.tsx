@@ -78,7 +78,7 @@ function ChecklistItem({ item }: { item: PageChecklistItem }) {
             {item.chips.map((chip, index) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: chips are positional and carry no identity
               <li key={index}>
-                <Mark mark={chip} />
+                <Mark mark={chip} shape="tag" />
               </li>
             ))}
           </ul>
