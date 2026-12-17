@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-17-PP-1039-make-the-cargo-cache-self-c
 tags: ["build-system", "ci", "caching", "rust-cache", "cargo"]
 revision: "45e0f8543f27cb789b1bf72d88400ed669530156"
 repository: "accelerator"
-last_updated: "2026-12-17T15:26:48+00:00"
+last_updated: "2026-12-17T15:27:26+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -416,6 +416,7 @@ same way:
 `UNVERIFIED_RUST_CACHE_COMMIT`, `CARGO_CALL_OUTSIDE_HELPER`,
 `CACHE_HIT_NOT_HANDED_TO_GUARD`, `CACHE_DELETION_NOT_PERMITTED`,
 `CHECKOUT_PERSISTS_WRITE_TOKEN`, `GUARD_WITHOUT_JOB_TOKEN`,
+`MISE_TOKEN_NOT_MAIN_ONLY`,
 `JOB_TOKEN_BESIDE_SIGNING_SECRET`. The test
 asserts the real repository yields none,
 and that each named fixture yields exactly its own rule.
@@ -1427,6 +1428,11 @@ and token.
   parsed value, with whitespace runs collapsed, is exactly
   `${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}`, so
   the token is present on `main` runs only (Decision 14);
+- beside (i), `MISE_TOKEN_NOT_MAIN_ONLY`: a `jdx/mise-action` step whose
+  `github_token` input is absent, or whose parsed value, with whitespace
+  runs collapsed, is anything other than
+  `${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}`
+  (Decision 14);
 - **(j)** no step whose effective environment (workflow, job and step
   `env:` blocks) holds `ACCELERATOR_RELEASE_SECRET_KEY` also holds
   `GH_TOKEN`, or can receive `MISE_GITHUB_TOKEN`. A step can receive it when
@@ -1453,6 +1459,9 @@ differs from the rust-cache key in `release`; the hand-over moved after
 (i), `GH_TOKEN` dropped from "Run unit tests",
 dropped from a step that reaches the helper only through a mise `depends`
 edge, and set to plain `${{ secrets.GITHUB_TOKEN }}` on "Run unit tests";
+for `MISE_TOKEN_NOT_MAIN_ONLY`, `github_token` dropped from `check-cli`'s
+mise-action step, and set to plain `${{ secrets.GITHUB_TOKEN }}` on
+`test-e2e`'s;
 for (j), `GH_TOKEN` added to "Sign prerelease", and
 `MISE_GITHUB_TOKEN: ""` dropped from "Sign stable release". Fixtures (a) from Phase 2
 change the hand-over together with the input they break, so each still
@@ -1507,7 +1516,8 @@ its parsed value.
 
 #### Automated Verification
 
-- [ ] Cases (g) to (i) fail before the workflow change and pass after;
+- [ ] Cases (g) to (i) and `MISE_TOKEN_NOT_MAIN_ONLY` fail before the
+      workflow change and pass after;
       case (j) and `CHECKOUT_PERSISTS_WRITE_TOKEN`, which fires only once a
       job is granted `actions: write`, pass on both, and their fixtures fail
       until the rules exist:
@@ -1598,7 +1608,7 @@ while the Actions cache is read-only.
   stability, pin-change sensitivity, and a manifest hash that ignores the
   workspace version but follows each of its three sections.
 - Workflow and task rules: the real repository passes; each fixture reports
-  exactly its rule, for all eleven rules, with `prerelease` and `release`
+  exactly its rule, for all twelve rules, with `prerelease` and `release`
   covered by fixtures for (a) to (e).
 - Guard: every case of requirement 8, the faults of Decision 18, the pty
   stream, the prefix built from real runner environments against real keys,

@@ -13,7 +13,7 @@ lenses: ["architecture", "code-quality", "test-coverage", "correctness", "securi
 review_number: 1
 review_pass: 3
 tags: ["build-system", "ci", "caching", "rust-cache", "cargo"]
-last_updated: "2026-12-17T15:26:48+00:00"
+last_updated: "2026-12-17T15:27:26+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -739,7 +739,10 @@ Major:
   each sign step sets `MISE_GITHUB_TOKEN: ""` in its `env:`, once the
   implementer has confirmed on CI that a step's `env:` overrides a
   `$GITHUB_ENV` export (otherwise they stop and report); case (j) fails a
-  signing step that `MISE_GITHUB_TOKEN` can reach, with a fixture; and
+  signing step that `MISE_GITHUB_TOKEN` can reach, with a fixture; a rule
+  beside case (i), `MISE_TOKEN_NOT_MAIN_ONLY` (coordinator decision), fails
+  any `jdx/mise-action` step whose `github_token` is not the main-only
+  expression, with its own fixtures; and
   Decision 14's threat model names `MISE_GITHUB_TOKEN` and states what
   `actions: write` allows (deleting caches, artifacts and logs, cancelling
   and re-running workflows).
