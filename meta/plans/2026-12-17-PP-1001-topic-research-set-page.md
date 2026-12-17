@@ -2863,3 +2863,25 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/visualiser/frontend/src/api/library-document-steps.ts` — `if (query.isError && isGoneFromServer(query.error)) {`
   - `cli/visualiser/frontend/src/api/use-set-page.ts` — `return isSettled(listed.standing)`
 - **Pinned by**: `cli/visualiser/frontend/src/api/use-set-page.test.tsx::useSetPage`
+
+### DL43: The set URL's default member is latched from the first current view, derived during render
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - follow every re-requested view's default
+  - redirect the set URL to its default member's URL
+  - hold the latch in a ref, or set it in an effect
+- **Why**: a re-requested view naming another default (the open member
+  deleted, `primary` edited) must never swap the document under the
+  reader; the URL stays the set's own, as the export shows. Computing the
+  next held value during render, and storing it only when it differs,
+  means no render pairs one set's default with another set's lookup, and
+  it holds under `StrictMode`. A `null` default never latches, so a
+  repaired set opens its new default at once.
+- **Cost**: following a link to the set URL while on it has to release the
+  latch explicitly, because the router mints no new location.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/api/use-default-member-latch.ts` — `const next = nextHeldDefault(held, lookup);`
+  - `cli/visualiser/frontend/src/api/use-default-member-latch.ts` — `if (held !== null && isHeldFor(held, lookup)) return held;`
+- **Pinned by**: `cli/visualiser/frontend/src/api/use-default-member-latch.test.tsx::useDefaultMemberLatch`
