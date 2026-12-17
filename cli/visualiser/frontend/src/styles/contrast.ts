@@ -119,33 +119,59 @@ export function formatRgba(r: number, g: number, b: number, a: number): string {
   return `rgba(${r}, ${g}, ${b}, ${a})`;
 }
 
-/** sRGB hex → HSL. `h` in degrees [0, 360), `s`/`l` as percentages [0, 100].
- *  Underpins the lifecycle-chip accessibility gate (saturation and lightness
- *  bounds), so it carries golden-value tests of its own. */
-export function hslFromHex(hex: string): { h: number; s: number; l: number } {
+interface Oklab {
+  l: number;
+  a: number;
+  b: number;
+}
+
+function delinearize(c: number): number {
+  const n = c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
+  return Math.round(Math.min(1, Math.max(0, n)) * 255);
+}
+
+function oklabFromHex(hex: string): Oklab {
   const { r, g, b } = parseHex(hex);
-  const rn = r / 255;
-  const gn = g / 255;
-  const bn = b / 255;
-  const max = Math.max(rn, gn, bn);
-  const min = Math.min(rn, gn, bn);
-  const delta = max - min;
-  const l = (max + min) / 2;
-  let s = 0;
-  if (delta !== 0) {
-    s = delta / (1 - Math.abs(2 * l - 1));
-  }
-  let h = 0;
-  if (delta !== 0) {
-    if (max === rn) {
-      h = ((gn - bn) / delta) % 6;
-    } else if (max === gn) {
-      h = (bn - rn) / delta + 2;
-    } else {
-      h = (rn - gn) / delta + 4;
-    }
-    h *= 60;
-    if (h < 0) h += 360;
-  }
-  return { h, s: s * 100, l: l * 100 };
+  const [lr, lg, lb] = [linearize(r), linearize(g), linearize(b)];
+  const l = Math.cbrt(
+    0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb,
+  );
+  const m = Math.cbrt(
+    0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb,
+  );
+  const s = Math.cbrt(
+    0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb,
+  );
+  return {
+    l: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    a: 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    b: 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  };
+}
+
+function hexFromOklab({ l: lightness, a, b }: Oklab): string {
+  const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const channels = [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ];
+  return `#${channels
+    .map((c) => delinearize(c).toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
+export function oklabLightness(hex: string): number {
+  return oklabFromHex(hex).l;
+}
+
+export function oklabMix(stage: string, percent: number, base: string): string {
+  const weight = percent / 100;
+  const from = oklabFromHex(stage);
+  const to = oklabFromHex(base);
+  const mixed = (key: keyof Oklab) =>
+    weight * from[key] + (1 - weight) * to[key];
+  return hexFromOklab({ l: mixed("l"), a: mixed("a"), b: mixed("b") });
 }
