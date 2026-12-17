@@ -6,12 +6,12 @@ import type {
 } from "../../../api/types";
 import type { OpenDocumentReading } from "../../../api/use-open-document";
 import { DocumentLoadingState } from "./DocumentLoadingState";
-import { useDocumentPanePlace } from "./document-pane";
 import { MemberNotFound } from "./MemberNotFound";
 import { MemberRemoved } from "./MemberRemoved";
 import { MemberView } from "./MemberView";
 import { Notice } from "./Notice";
 import { UnreadableDocument } from "./UnreadableDocument";
+import { useDocumentPanePlace } from "./use-document-pane-place";
 import {
   type ComposedBody,
   memberBodyPageOf,
@@ -25,7 +25,7 @@ interface DocumentAreaProps {
 }
 
 export function DocumentArea({ set, page, reading }: DocumentAreaProps) {
-  useDocumentPanePlace(reading.openMember);
+  useDocumentPanePlace(reading.openMember, reading.body.fetched);
   const presentation = presentationOf(page, reading);
   const body = useMemberBody(
     reading.openMember,
