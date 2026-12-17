@@ -16,6 +16,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as fetchModule from "../../api/fetch";
+import { OpenSetMemberProvider } from "../../api/open-set-member";
+import { createQueryClient } from "../../api/query-client";
 import { queryKeys } from "../../api/query-keys";
 import {
   createSelfCauseRegistry,
@@ -28,12 +30,22 @@ import {
   dispatchSseEvent,
 } from "../../api/use-doc-events";
 import { ToastContext, useToastDispatcher } from "../../api/use-toast";
+import { LibraryDocLayout } from "../../routes/library/LibraryDocLayout";
+import { declareSets, serveSetViews } from "../../test/doc-types";
 import {
   documentInSet,
   NOTES_SET,
   notesRoot,
   notesSet,
+  PAGED_NOTES_SET,
+  pageViewHref,
 } from "../../test/notes-set";
+import {
+  presentedSet,
+  presentedSetRoot,
+  stubAppChrome,
+  TOPIC_PAGE,
+} from "../../test/set-page";
 import { ExternalEditToast } from "../Toaster/ExternalEditToast";
 import { Toaster } from "../Toaster/Toaster";
 
@@ -450,6 +462,94 @@ describe("external-edit toast for a set member (substitute tree)", () => {
 
     expect(screen.queryByText("External edit detected")).toBeNull();
     harness.unmount();
+  });
+});
+
+describe("external-edit toast for a set member", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    stubAppChrome();
+    declareSets({ notes: PAGED_NOTES_SET });
+    vi.spyOn(fetchModule, "fetchDocs").mockImplementation(async (type) =>
+      type === "notes" ? [presentedSetRoot("x")] : [entry()],
+    );
+    vi.spyOn(fetchModule, "fetchSet").mockResolvedValue(
+      presentedSet("x", TOPIC_PAGE),
+    );
+    serveSetViews({ [pageViewHref("x")]: TOPIC_PAGE });
+    vi.spyOn(fetchModule, "fetchDocContent").mockResolvedValue({
+      content: "Body.",
+      etag: '"e"',
+    });
+  });
+
+  function renderBesideTheLibrary(atUrl: string) {
+    const { handle, listeners } = makeDocEventsHandle();
+    const root = createRootRoute({
+      component: () => {
+        const toast = useToastDispatcher();
+        return (
+          <OpenSetMemberProvider>
+            <ToastContext.Provider value={toast}>
+              <Outlet />
+              <ExternalEditToast />
+              <Toaster />
+            </ToastContext.Provider>
+          </OpenSetMemberProvider>
+        );
+      },
+    });
+    const routes = [
+      "/library/$type/$documentId",
+      "/library/$type/$documentId/$",
+    ].map((path) =>
+      createRoute({
+        getParentRoute: () => root,
+        path,
+        component: LibraryDocLayout,
+      }),
+    );
+    const router = createRouter({
+      routeTree: root.addChildren(routes),
+      history: createMemoryHistory({ initialEntries: [atUrl] }),
+    });
+    const qc = createQueryClient({ retry: false });
+    render(
+      <QueryClientProvider client={qc}>
+        <DocEventsContext.Provider value={handle}>
+          <SelfCauseContext.Provider value={createSelfCauseRegistry()}>
+            <RouterProvider router={router} />
+          </SelfCauseContext.Provider>
+        </DocEventsContext.Provider>
+      </QueryClientProvider>,
+    );
+    return { listeners, router };
+  }
+
+  it("raises no toast for a member left behind once an entry-point document is open", async () => {
+    const { listeners, router } = renderBesideTheLibrary(
+      "/library/notes/x/brief.md",
+    );
+    await screen.findByRole("heading", { level: 1, name: "brief.md" });
+
+    act(() => router.history.push(`/library/work-items/${SLUG}`));
+    await screen.findByRole("heading", { level: 1, name: "Foo" });
+    act(() => {
+      for (const listener of listeners)
+        listener({
+          type: "doc-changed",
+          action: "deleted",
+          docType: "notes",
+          path: "meta/notes/x/brief.md",
+          timestamp: "2026-05-30T00:00:00Z",
+        });
+    });
+
+    expect(screen.queryByText("Document deleted")).toBeNull();
+    fireDocChanged(listeners, RELPATH, "edited", "etag-v2");
+    expect(
+      await screen.findByText("External edit detected"),
+    ).toBeInTheDocument();
   });
 });
 

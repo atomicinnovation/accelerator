@@ -7,12 +7,14 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { renderHook, waitFor } from "@testing-library/react";
+import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import type React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LibraryDocLayout } from "../routes/library/LibraryDocLayout";
 import {
   declareNoSets,
   declareSet,
+  serveSetViews,
   TOPIC_RESEARCH_SET,
 } from "../test/doc-types";
 import {
@@ -21,14 +23,17 @@ import {
   notesRoot,
   notesSet,
   PAGED_NOTES_SET,
+  pageViewHref,
 } from "../test/notes-set";
+import { presentedSet, presentedSetRoot, TOPIC_PAGE } from "../test/set-page";
 import * as fetchModule from "./fetch";
 import {
   OpenSetMemberProvider,
   usePublishOpenSetMember,
 } from "./open-set-member";
+import { createQueryClient } from "./query-client";
 import { queryKeys } from "./query-keys";
-import type { IndexEntry } from "./types";
+import type { IndexEntry, SetPageDocument } from "./types";
 import { useActiveDocRelPath } from "./use-active-doc-relpath";
 
 function entry(overrides: Partial<IndexEntry>): IndexEntry {
@@ -277,5 +282,118 @@ describe("useActiveDocRelPath while a set page is mounted", () => {
     });
 
     await waitFor(() => expect(captureRef.current).toBeUndefined());
+  });
+});
+
+describe("useActiveDocRelPath beside the set page", () => {
+  function renderBesideSetPage(atUrl: string) {
+    const captured: { current: string | undefined } = { current: undefined };
+    const Capture = () => {
+      captured.current = useActiveDocRelPath();
+      return null;
+    };
+    const Page = () => (
+      <>
+        <LibraryDocLayout />
+        <Capture />
+      </>
+    );
+    const root = createRootRoute({
+      component: () => (
+        <OpenSetMemberProvider>
+          <Outlet />
+        </OpenSetMemberProvider>
+      ),
+    });
+    const docRoute = createRoute({
+      getParentRoute: () => root,
+      path: "/library/$type/$documentId",
+      component: Page,
+    });
+    const memberRoute = createRoute({
+      getParentRoute: () => root,
+      path: "/library/$type/$documentId/$",
+      component: Page,
+    });
+    const router = createRouter({
+      routeTree: root.addChildren([docRoute, memberRoute]),
+      history: createMemoryHistory({ initialEntries: [atUrl] }),
+    });
+    const client = createQueryClient({ retry: false });
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    return { captured, client, router };
+  }
+
+  function servePage(page: SetPageDocument) {
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
+      presentedSetRoot("x"),
+    ]);
+    vi.spyOn(fetchModule, "fetchSet").mockResolvedValue(
+      presentedSet("x", page),
+    );
+    serveSetViews({ [pageViewHref("x")]: page });
+    vi.spyOn(fetchModule, "fetchDocContent").mockResolvedValue({
+      content: "Body.",
+      etag: '"e"',
+    });
+  }
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    declareSet("notes", PAGED_NOTES_SET);
+    servePage(TOPIC_PAGE);
+  });
+
+  it("is the default member's project path on the set URL", async () => {
+    const { captured } = renderBesideSetPage("/library/notes/x");
+
+    await waitFor(() =>
+      expect(captured.current).toBe("meta/notes/x/synthesis.md"),
+    );
+  });
+
+  it("is a member URL's member", async () => {
+    const { captured } = renderBesideSetPage("/library/notes/x/brief.md");
+
+    await waitFor(() => expect(captured.current).toBe("meta/notes/x/brief.md"));
+  });
+
+  it("is nothing when the view names no default", async () => {
+    servePage({ ...TOPIC_PAGE, defaultMember: null });
+    const { captured, client } = renderBesideSetPage("/library/notes/x");
+
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await screen.findByRole("navigation", { name: "Set navigation" });
+    expect(captured.current).toBeUndefined();
+  });
+
+  it("is nothing at a path that names no member", async () => {
+    const { captured } = renderBesideSetPage("/library/notes/x/nowhere.md");
+
+    await screen.findByText("No document at this path");
+    expect(captured.current).toBeUndefined();
+  });
+
+  it("is still the member being shown after the view's default changes and the page remounts", async () => {
+    const { captured, client, router } =
+      renderBesideSetPage("/library/notes/x");
+    await waitFor(() =>
+      expect(captured.current).toBe("meta/notes/x/synthesis.md"),
+    );
+    servePage({ ...TOPIC_PAGE, defaultMember: "brief.md" });
+    await client.invalidateQueries({ queryKey: queryKeys.set("notes", "x") });
+
+    router.history.push("/library/notes/x/outline.md");
+    await waitFor(() =>
+      expect(captured.current).toBe("meta/notes/x/outline.md"),
+    );
+    router.history.push("/library/notes/x");
+
+    await screen.findByRole("heading", { level: 1, name: "brief.md" });
+    expect(captured.current).toBe("meta/notes/x/brief.md");
   });
 });
