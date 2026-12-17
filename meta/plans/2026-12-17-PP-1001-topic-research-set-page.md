@@ -3444,3 +3444,35 @@ append-only; a changed decision is a new entry that supersedes the old.
   as on its first load.
 - **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/DocumentArea.tsx` — `useDocumentPanePlace(reading.openMember, partsOf(body));`
 - **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/SetPage.live.test.tsx::keeps the heading being read at its offset when an outline edited during the view's refetch swaps in`
+
+### DL90: The set page's request count is pinned by comparison with a minimal set
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - assert a fixed number of requests for the large set
+  - assert only that no level-note body is requested
+- **Why**: a fixed number breaks whenever the shell gains or loses a
+  request unrelated to the set page; comparing a set of hundreds of
+  members with one of two pins only what scales with the set, and every
+  request under `/api/` except the event stream counts, so a request per
+  member anywhere on the page is caught.
+- **Cost**: a request the set page makes once whatever the set's size
+  goes unnoticed.
+- **Enforced at**: `cli/visualiser/frontend/e2e/set-page-requests.spec.ts` — `expect(largeRequests.urls.length).toBe(minimalRequests.urls.length);`
+- **Pinned by**: `cli/visualiser/frontend/e2e/set-page-requests.spec.ts::a set of hundreds of members opens with the requests of a set of two`
+
+### DL91: The request-count spec judges the network idle by its own count of served-data requests
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - Playwright's `waitForLoadState("networkidle")`
+- **Why**: the page's event stream stays open for as long as the page
+  does, so `networkidle` never settles on the set page (tried: it times
+  out); the spec instead waits until none of the requests it counts is in
+  flight and none has settled for 500ms.
+- **Cost**: a request started more than 500ms after the last one settles
+  is missed by the count.
+- **Enforced at**: `cli/visualiser/frontend/e2e/set-page-requests.spec.ts` — `class ServedDataRequests {`
+- **Pinned by**: `cli/visualiser/frontend/e2e/set-page-requests.spec.ts::a set of hundreds of members opens with the requests of a set of two`
