@@ -2120,15 +2120,55 @@ finding.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:frontend` passes (inner loop:
+- [x] `mise run test:unit:frontend` passes (inner loop:
       `--filter 'composeMemberBody|useMemberBody|ChecklistBlock|SetPage outline|SetPage live change'`)
-- [ ] `mise run test:e2e:visualiser --filter set-page` passes
-- [ ] `mise run check` exits 0
+- [x] `mise run test:e2e:visualiser --filter set-page` passes
+- [x] `mise run check` exits 0
 
 #### Manual Verification
 
-- [ ] An outline renders by round with tick boxes and pair chips that link
+- [x] An outline renders by round with tick boxes and pair chips that link
       to their findings.
+
+#### Implementation Notes
+
+Decisions a reasonable engineer could have made differently are DL60–DL68
+in the Decision Log.
+
+- `member-body.ts`: `composeMemberBody` and `etagsAgree`, splitting lines
+  as `str::lines()` does and keeping each line's ending in its markdown
+  part, so CRLF bodies count and render as served.
+- `use-member-body.ts`: `useMemberBody` returns a `ComposedBody`
+  (`awaiting`, `unreadable`, or `parts` with the composed file's
+  `content`, which a malformed member's raw view shows), and
+  `memberBodyPageOf(lookup, presentation)` builds its `page` argument.
+- `ChecklistBlock.tsx` draws the export's outline (`.ac-outline`,
+  `.ac-oitem`); its chips are `Mark`s, which already draw the pip, the
+  divider before `detail` and the member link.
+- `DocumentArea` calls `useMemberBody` once, above the keyed
+  `MemberView`, and passes the composition through `MemberView` to
+  `MemberBody`, which renders the parts in order; Phase 8 can hand the
+  same value to `useDocumentPanePlace`.
+- `e2e/set-page.spec.ts` gains `set page outline` (six tests); the five
+  this section lists were each seen to fail with the replacements
+  disabled, then pass. `TopicSetBuilder.outline` takes an item's `dash`.
+- Verification: the whole unit lane (3501 tests), `test:e2e:visualiser
+  --filter set-page` (41 tests) and `mise run check` pass; the manual
+  check was done on the dev stack against a temporary set under
+  `meta/research/topics/`, removed afterwards.
+
+Deviations:
+
+- The `SetPage live change` test is not written here: Phase 8 had not
+  landed in this workspace, so it falls to Phase 8.
+- The `useMemberBody` test for a failing body refetch keeps the view's
+  etag unchanged: with the view re-requested under another etag, both
+  standings are settled (a failed request counts as settled) and the body
+  shows plainly, as the rule above says.
+- The tick box takes `--radius-4`, not the export's 5px (DL67).
+- A linked mark drew the browser's underline; `Mark`'s link now resets it
+  (DL68), pinned by a sixth outline test.
+- `AC5_FLOOR` not bumped; no test required it.
 
 ---
 
