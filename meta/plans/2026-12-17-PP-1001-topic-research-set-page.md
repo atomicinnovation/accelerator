@@ -2676,3 +2676,25 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/visualiser/frontend/src/styles/global.css` — `--ac-mark-green:     #23704a;`
   - `cli/visualiser/frontend/src/styles/tokens.ts` — `"ac-mark-green": "#23704a",`
 - **Pinned by**: `cli/visualiser/frontend/src/styles/global.test.ts::set page mark tokens`
+
+### DL31: A mark's tone picks one of the prototype's mark looks, and a stage the lifecycle chip
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - draw every tone through `Chip`, adding variants for `quiet` and
+    `strong`
+  - colour `green`, `amber` and `red` marks by the semantic status tones
+    (`--ac-ok`, `--ac-warn`, `--ac-err`)
+- **Why**: the prototype draws marks as their own pill (`.ac-rmark`), with
+  tinted fills lighter than the status chips; `quiet` takes its
+  unassigned look, `strong` its reopened look, `accent` its researched
+  pair look, and the three tints the mark tokens (DL30). Only a stage is
+  a lifecycle status, so only it is the lifecycle chip.
+- **Cost**: a second pill beside `Chip`, admitted to the pill-radius
+  allow-list.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/routes/library/set-page/Mark.tsx` — `if (look.look === "stage") {`
+  - `cli/visualiser/frontend/src/routes/library/set-page/Mark.module.css` — `.mark[data-look='strong'] {`
+  - `cli/visualiser/frontend/src/styles/migration.test.ts` — `// A set page mark is drawn in a tone the served document names, which`
+- **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/Mark.test.tsx::Mark`
