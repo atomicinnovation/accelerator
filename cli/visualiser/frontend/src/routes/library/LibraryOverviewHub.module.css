@@ -101,6 +101,10 @@
   color: var(--ac-fg-faint);
 }
 
+.cardStatus {
+  margin-top: 2px;
+}
+
 .cardLatest {
   font-family: var(--ac-font-mono);
   font-size: var(--size-115);
