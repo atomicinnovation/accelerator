@@ -1669,3 +1669,22 @@ while the Actions cache is read-only.
 - Workflow test style: `tests/unit/tasks/test_workflows.py:410-467`
 - gh client pattern: `tasks/shared/vendor/pin_guard/github_issues.py:32-62`
 - Cargo JSON parsing: `tasks/shared/instrumented_build.py:22-66, 142-149`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Resolve a mise task's module through its invoke run line
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: map invoke names to file names under `tasks/`
+- **Why**: invoke names do not map to file names (`prerelease.prepare` lives
+  in `tasks/release.py`), so only the collection knows the body's module.
+- **Cost**: the tests import the whole `tasks` collection.
+- **Enforced at**: `tests/unit/tasks/mise_task_graph.py` —
+  `return tasks.ns[invocation["name"]].body.__module__`
+- **Pinned by**:
+  `tests/unit/tasks/test_mise_task_graph.py::test_a_prerelease_task_resolves_to_the_release_module`
