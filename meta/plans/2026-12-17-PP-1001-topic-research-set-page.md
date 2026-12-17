@@ -3496,3 +3496,20 @@ append-only; a changed decision is a new entry that supersedes the old.
   is missed by the count.
 - **Enforced at**: `cli/visualiser/frontend/e2e/set-page-requests.spec.ts` — `class ServedDataRequests {`
 - **Pinned by**: `cli/visualiser/frontend/e2e/set-page-requests.spec.ts::a set of hundreds of members opens with the requests of a set of two`
+
+### DL100: The rendering sets are the prototype's files, renamed only where their directory differs
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - write the sets by hand in the builder's shape
+  - keep the prototype's `id` and `slug` in every variant
+- **Why**: generated once from `data-research-sets.jsx`, every member is
+  byte for byte what the prototype parses, so a difference in a rendering
+  is the app's; each variant's `id` and `slug` become its directory name
+  so no two sets share a lifecycle slug, while titles stay the
+  prototype's so the headers match.
+- **Cost**: four sets share the title "Research Topic: LLM Agent
+  Planning" in the library listing.
+- **Enforced at**: `cli/visualiser/server/tests/fixtures/meta/research/topics/llm-agent-planning-reopened/manifest.md` — `slug: "llm-agent-planning-reopened"`
+- **Pinned by**: `cli/visualiser/server/src/indexer.rs::topic_research_indexes_its_root_and_slotted_members`
