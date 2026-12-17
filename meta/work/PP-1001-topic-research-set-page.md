@@ -277,6 +277,26 @@ and the author approves. Its views are listed in that task's Requirements.
   a requirement above names the gap. The drift that the 2026-09-10 analysis
   records and this analysis does not restate is out of scope.
 
+### Design decisions
+
+- The author confirmed on 2026-12-17: with no brief under a set-level
+  error the document area shows the error state alone; the reader's place
+  is kept by content, not scroll offset; the deletion toast still appears
+  beside the removed state; and the reopened mark also shows beside the
+  status.
+- A set member shows no document aside (Related artifacts, File, Cluster),
+  as the reference design gives. The lifecycle cluster page and the
+  existing document not-found state stay.
+- A set declaration declares its `statusRamp`, and `/api/types` carries it.
+  The lifecycle chip reads the declared ramp; no per-type scale map
+  remains in the frontend.
+- The deletion toast reads "Document deleted" across the whole app, not
+  only on the set page.
+- The sidebar shows a zero count. The tab title is
+  "Accelerator · Visualiser" and is set on every route change.
+- Each of the twelve visual-regression views has a light and a dark
+  baseline.
+
 ## Acceptance Criteria
 
 - [ ] Given a set with a brief, an outline, findings, level notes, a synthesis,
@@ -480,11 +500,6 @@ and the author approves. Its views are listed in that task's Requirements.
 
 ## Open Questions
 
-- Awaiting the author's confirmation, and stated as settled in
-  Requirements until then: with no brief under a set-level error the
-  document area shows the error state alone; the reader's place is kept
-  by content, not scroll offset; the deletion toast still appears beside
-  the removed state; and the reopened mark also shows beside the status.
 - It inherits three more, each owned elsewhere: the
   member API shape (PP-994), the member route shape (PP-998), and the
   shape of the derived set response (PP-1002). The last is resolved: it is
