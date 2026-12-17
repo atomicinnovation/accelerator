@@ -1,0 +1,73 @@
+import { screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import type { PageNotice } from "../../../api/types";
+import { memberHref, renderInSet } from "../../../test/set-page";
+import { Notice } from "./Notice";
+
+function notice(overrides: Partial<PageNotice>): PageNotice {
+  return {
+    tone: "neutral",
+    title: null,
+    body: [{ kind: "plain", text: "Body text" }],
+    link: null,
+    ...overrides,
+  };
+}
+
+describe("Notice", () => {
+  it("announces an error notice as an alert", async () => {
+    renderInSet(<Notice notice={notice({ tone: "error" })} />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Body text");
+  });
+
+  it.each([
+    "warn",
+    "neutral",
+    "unknown",
+  ])("announces a %s notice as a status", async (tone) => {
+    renderInSet(<Notice notice={notice({ tone })} />);
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Body text");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("draws an unknown tone as neutral", async () => {
+    renderInSet(<Notice notice={notice({ tone: "unknown" })} />);
+
+    expect(await screen.findByRole("status")).toHaveAttribute(
+      "data-tone",
+      "neutral",
+    );
+  });
+
+  it("renders its title, body and link to a member", async () => {
+    renderInSet(
+      <Notice
+        notice={notice({
+          tone: "error",
+          title: "Set manifest unreadable",
+          body: [
+            { kind: "code", text: "manifest.md" },
+            { kind: "plain", text: " could not be parsed." },
+          ],
+          link: { href: "manifest.md", text: "Open manifest.md" },
+        })}
+      />,
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Set manifest unreadable");
+    expect(alert).toHaveTextContent("manifest.md could not be parsed.");
+    expect(
+      screen.getByRole("link", { name: "Open manifest.md" }),
+    ).toHaveAttribute("href", memberHref("manifest.md"));
+  });
+
+  it("renders no title or link when it has none", async () => {
+    renderInSet(<Notice notice={notice({})} />);
+
+    expect(await screen.findByRole("status")).toHaveTextContent(/^Body text$/);
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+});
