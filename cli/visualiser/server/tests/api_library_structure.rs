@@ -281,3 +281,61 @@ async fn library_structure_places_every_doc_type_in_its_phase_in_order() {
         ]
     );
 }
+
+fn doc_type_in<'v>(
+    structure: &'v serde_json::Value,
+    id: &str,
+) -> &'v serde_json::Value {
+    structure["phases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|phase| phase["docTypes"].as_array().unwrap())
+        .find(|doc_type| doc_type["id"] == id)
+        .unwrap_or_else(|| panic!("no {id} doc type"))
+}
+
+#[tokio::test]
+async fn a_set_types_latest_carries_its_manifests_status() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut cfg = common::seeded_cfg(tmp.path());
+    let topics = tmp.path().join("meta/research/topics");
+    cfg.doc_paths
+        .insert("research_topics".into(), topics.clone());
+    let topic = topics.join("2026-05-26-topic");
+    std::fs::create_dir_all(&topic).unwrap();
+    std::fs::write(
+        topic.join("manifest.md"),
+        "---\nid: \"topic\"\ntitle: Topic\nstatus: outlined\n---\n",
+    )
+    .unwrap();
+    let state = AppState::build(cfg, Arc::new(Activity::new()))
+        .await
+        .unwrap();
+
+    let v = request("/api/library/structure", build_router(state)).await;
+
+    assert_eq!(
+        doc_type_in(&v, "topic-research")["latest"]["status"],
+        "outlined"
+    );
+}
+
+#[tokio::test]
+async fn a_latest_document_without_a_status_carries_a_null_status() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = common::seeded_cfg(tmp.path());
+    let state = AppState::build(cfg, Arc::new(Activity::new()))
+        .await
+        .unwrap();
+
+    let v = request("/api/library/structure", build_router(state)).await;
+
+    let latest = &doc_type_in(&v, "plans")["latest"];
+    assert!(latest.is_object(), "{latest}");
+    assert!(latest["status"].is_null(), "{latest}");
+    assert!(
+        latest.as_object().unwrap().contains_key("status"),
+        "{latest}"
+    );
+}
