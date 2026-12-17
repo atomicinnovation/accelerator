@@ -1,19 +1,25 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { render } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { vi } from "vitest";
 import * as fetchModule from "../api/fetch";
 import { setMemberLink } from "../api/library-document-address";
 import { createQueryClient } from "../api/query-client";
+import { queryKeys } from "../api/query-keys";
 import contract from "../api/testing/server-contract.json";
 import type { IndexEntry, SetPageDocument, SetResponse } from "../api/types";
 import { routerOptions } from "../router";
 import { SetMemberLinksProvider } from "../routes/library/set-page/set-member-links";
-import { documentInSet, notesRoot, pagedNotesSet } from "./notes-set";
+import {
+  documentInSet,
+  notesRoot,
+  pagedNotesSet,
+  pageViewHref,
+} from "./notes-set";
 import { renderWithRouterAt } from "./router-helpers";
 
 export const TEST_SET = { type: "notes", id: "week" } as const;
@@ -113,4 +119,82 @@ export function serveBodies(bodies: Record<string, string>) {
             new fetchModule.FetchError(404, `GET /api/docs/${relPath}: 404`),
           ),
     );
+}
+
+export interface ServedTopicSets {
+  pages: Record<string, SetPageDocument | number>;
+  sets: Record<string, SetResponse | number>;
+  bodies: Record<string, string | number>;
+}
+
+function failure(status: number, what: string) {
+  return Promise.reject(
+    new fetchModule.FetchError(status, `${what}: ${status}`),
+  );
+}
+
+export function serveTopicSets(setIds: string[]): ServedTopicSets {
+  const served: ServedTopicSets = {
+    pages: Object.fromEntries(setIds.map((id) => [id, TOPIC_PAGE])),
+    sets: Object.fromEntries(
+      setIds.map((id) => [id, presentedSet(id, TOPIC_PAGE)]),
+    ),
+    bodies: Object.fromEntries(
+      setIds.flatMap((id) =>
+        TOPIC_PAGE.members.map((member) => [
+          bodyPathOf(id, member.path),
+          `The body of ${id}/${member.path}.`,
+        ]),
+      ),
+    ),
+  };
+  vi.spyOn(fetchModule, "fetchDocs").mockImplementation(async () =>
+    Object.keys(served.sets).map(presentedSetRoot),
+  );
+  vi.spyOn(fetchModule, "fetchSet").mockImplementation(async (_, setId) => {
+    const set = served.sets[setId];
+    return typeof set === "number" || set === undefined
+      ? failure(set ?? 404, setId)
+      : set;
+  });
+  vi.spyOn(fetchModule, "fetchSetView").mockImplementation(async (view) => {
+    const id = Object.keys(served.pages).find(
+      (setId) => pageViewHref(setId) === view.href,
+    );
+    const page = id === undefined ? 404 : served.pages[id];
+    return typeof page === "number" ? failure(page, view.href) : page;
+  });
+  vi.spyOn(fetchModule, "fetchDocContent").mockImplementation(
+    async (relPath) => {
+      const body = served.bodies[relPath];
+      return typeof body === "number" || body === undefined
+        ? failure(body ?? 404, relPath)
+        : { content: body, etag: `"e-${relPath}"` };
+    },
+  );
+  return served;
+}
+
+export function openMemberTitled(title: string) {
+  return screen.findByRole("heading", { level: 1, name: title });
+}
+
+export function setNavigation() {
+  return screen.findByRole("navigation", { name: "Set navigation" });
+}
+
+export async function invalidateSet(client: QueryClient, setId = "x") {
+  await act(() =>
+    client.invalidateQueries({ queryKey: queryKeys.set("notes", setId) }),
+  );
+}
+
+export function cacheSet(client: QueryClient, setId = "x") {
+  const set = presentedSet(setId, TOPIC_PAGE);
+  client.setQueryData(queryKeys.docs("notes"), [presentedSetRoot(setId)]);
+  client.setQueryData(queryKeys.set("notes", setId), set);
+  client.setQueryData(
+    queryKeys.setView("notes", setId, set.set.views[0]),
+    TOPIC_PAGE,
+  );
 }
