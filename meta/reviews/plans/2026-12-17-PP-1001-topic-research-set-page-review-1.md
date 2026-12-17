@@ -11,9 +11,9 @@ reviewer: "Toby Clemson"
 verdict: "REVISE"
 lenses: ["architecture", "code-quality", "test-coverage", "correctness", "standards", "usability", "compatibility"]
 review_number: 1
-review_pass: 4
+review_pass: 5
 tags: ["visualiser", "frontend", "set-page", "topic-research"]
-last_updated: "2026-12-17T10:44:40+00:00"
+last_updated: "2026-12-17T11:11:42+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -746,3 +746,63 @@ TanStack's invalidation state, with SSE invalidating the set, view and
 body queries on change, instead of a visit clock? Or should D10 be
 revisited, so that the set URL redirects to its default member's URL?
 
+## Re-Review (Pass 5) — 2026-12-17
+
+**Verdict:** REVISE
+
+Before this pass the author chose option A (recorded as D18): cached data
+is trusted unless TanStack Query has invalidated it, which replaces the
+visit clock. Lenses re-run: architecture, code quality, test coverage,
+correctness, usability and compatibility.
+
+### Previously Identified Issues
+
+- 🟡 **Architecture + Code Quality + Usability**: The document area showed
+  loading on every refetch. Resolved: pages render from cache whatever
+  its standing.
+- 🟡 **Architecture + Usability**: Every member click refetched the set.
+  Resolved: no invalidation is tied to navigation.
+- 🟡 **Correctness + Test Coverage**: A revisited member hung on loading.
+  Resolved.
+- 🟡 **Correctness**: Failed requests never settled. Resolved: `failed`
+  counts as settled.
+- 🔵 **Code Quality**: The open-document chain was scattered, the
+  `LatchedDefault` union was partly specified, and `openDocumentOf`
+  repeated presence's rule. Resolved (`useOpenDocument`, a closed union,
+  `sightingOf`).
+- 🔵 **Test Coverage**: Tests depended on the clock. Resolved (the clock
+  is gone).
+- 🔵 **Usability**: A revisit replaced a good cached page with an error.
+  Resolved.
+
+### New Issues Introduced
+
+All were fixed in this pass:
+
+- 🟡 **Architecture + Correctness**: The open document was identified by
+  its path within the set, and the latch and presence were reset in
+  effects. That carried state across sets that share a path and flashed
+  wrong states. **Fixed**: everything is keyed by `openMember` (the
+  project path), the latch records its `SetKey`, and both are derived
+  during render.
+- 🟡 **Usability + Correctness**: A body request that failed with nothing
+  cached had no defined state. **Fixed**: the unreadable state shows in
+  the body area, and a failed refetch keeps the cached body.
+- 🟡 **Compatibility + Correctness**: `isStale` is false for a disabled
+  query. **Fixed**: `current` also requires the query to be enabled and
+  its status to be `success`.
+- 🟡 **Test Coverage**: The test clients used `staleTime: 0`. **Fixed**:
+  a `createQueryClient` factory is used by every set-page test.
+- 🔵 Fixed: `missing` came from a stale docs listing; errored-refetch,
+  in-retry and latched-but-failed tests were missing; the listing default
+  sat in the latch; `listsMember` is now one predicate; D16 is marked as
+  the end state; release has its own `SetUrl` context; D18 now names the
+  set URL's wait; the back label on a set with no view; whole-set
+  deletion is pinned; Phase 10 takes a fixture scope.
+
+### Assessment
+
+Option A resolved every pass-4 finding about the visit clock. The new
+issues are refinements of that model, not further oscillation, and each
+was fixed in place. A further pass should confirm that the plan now
+converges.
