@@ -1,6 +1,7 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { memberHref, renderInSet } from "../../../test/set-page";
+import { InsideLink } from "./inside-link";
 import { PageText } from "./PageText";
 
 describe("PageText", () => {
@@ -35,5 +36,22 @@ describe("PageText", () => {
 
     await screen.findByText(/bare/);
     expect(container.querySelector("p")).toHaveTextContent("bare loud");
+  });
+});
+
+describe("PageText inside a link", () => {
+  it("renders a link span as its text", async () => {
+    renderInSet(
+      <p>
+        <InsideLink>
+          <PageText
+            text={[{ kind: "link", href: "entries/monday.md", text: "Monday" }]}
+          />
+        </InsideLink>
+      </p>,
+    );
+
+    expect(await screen.findByText("Monday")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).toBeNull();
   });
 });
