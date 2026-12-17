@@ -3297,3 +3297,25 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/visualiser/frontend/src/api/use-open-document.ts` — `return openDocument.shows === "member" || openDocument.shows === "removed";`
   - `cli/visualiser/frontend/src/routes/library/set-page/DocumentArea.tsx` — `<MemberRemoved projectPath={projectPathOf(set, openDocument.path)} />`
 - **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/SetPage.live.test.tsx::SetPage live change`
+
+### DL72: The reader's place is the topmost visible block, found again by its text and occurrence
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - keep the pane's `scrollTop` across an edit
+  - anchor on a block's position in the document rather than its text
+- **Why**: an external edit inserts or removes content above the reader,
+  so a kept offset drifts; the block being read, found by its text and its
+  occurrence among blocks with that text, survives edits elsewhere. When
+  no block matches the pane is left alone rather than jumping. The body is
+  compared by reference, so a composition held across a refetch restores
+  only when what the pane renders swaps; until the member's body
+  composition lands, the fetched body is what the pane renders.
+- **Cost**: a block whose own text was edited is not found, and the pane
+  stays where it was.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/routes/library/set-page/use-document-pane-place.ts` — `const READING_BLOCKS = "h1, h2, h3, h4, h5, h6, p, li, table";`
+  - `cli/visualiser/frontend/src/routes/library/set-page/use-document-pane-place.ts` — `function returnTo(pane: HTMLElement, place: ReadingPlace): void {`
+  - `cli/visualiser/frontend/src/routes/library/set-page/DocumentArea.tsx` — `useDocumentPanePlace(reading.openMember, reading.body.fetched);`
+- **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/use-document-pane-place.test.tsx::useDocumentPanePlace`
