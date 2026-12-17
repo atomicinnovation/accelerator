@@ -704,21 +704,37 @@ observed count.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:cli --filter 'test(status_ramp) | test(ramp)'` passes
-- [ ] `mise run test:unit:visualiser` and `mise run test:integration:visualiser` pass
-- [ ] `mise run test:unit:frontend` passes (inner loop:
+- [x] `mise run test:unit:cli --filter 'test(status_ramp) | test(ramp)'` passes
+- [x] `mise run test:unit:visualiser` and `mise run test:integration:visualiser` pass
+- [x] `mise run test:unit:frontend` passes (inner loop:
       `--filter 'statusChipVariant|useStatusRamp|fetchTypes|oklab|lifecycle|Chip|LibraryTypeView|FilterPill|LibraryDocView|color-mix|tokens'`)
-- [ ] `mise run public-api:check` passes after `public-api:update`
-- [ ] `mise run test:e2e:visualiser:docker` passes (the topic-research
+- [x] `mise run public-api:check` passes after `public-api:update`
+- [x] `mise run test:e2e:visualiser:docker` passes (the topic-research
       collection's chips change only where a baseline shows them)
-- [ ] `mise run check` exits 0
-- [ ] `rg -n "CHIP_SCALE|LIFECYCLE_TO_VARIANT|lifecycle-briefed'" cli/visualiser/frontend/src` finds nothing
+- [x] `mise run check` exits 0
+- [x] `rg -n "CHIP_SCALE|LIFECYCLE_TO_VARIANT|lifecycle-briefed'" cli/visualiser/frontend/src` finds nothing
 
 #### Manual Verification
 
-- [ ] A topic-research collection table and its status filter show the
+- [x] A topic-research collection table and its status filter show the
       blended teal ramp, light and dark, matching the export's chips.
-- [ ] Other doc types' status chips are unchanged.
+- [x] Other doc types' status chips are unchanged.
+
+#### Progress
+
+Implemented. Deviations from the steps above:
+
+- `useStatusRamp` takes `DocTypeKey | undefined`, reading an absent type
+  as no ramp, because `LibraryTypeView` calls it before it knows its type
+  is valid (Decision Log D6).
+- `FrontmatterChips` takes `statusVariant: null` as its withheld state, the
+  same `null` `FilterPill`'s `statusVariantFor` returns.
+- The unused `hslFromHex` and its golden tests are removed with the old
+  lifecycle gate; `StatusRamp::of` carries a `# Panics` section that
+  clippy's `missing_panics_doc` requires.
+- The variant rename shipped with the ramp reading on plain fills, and the
+  oklab blend followed in its own commit.
+- No baseline showed a lifecycle chip, so no baseline changed.
 
 ---
 
