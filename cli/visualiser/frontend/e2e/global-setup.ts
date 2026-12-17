@@ -11,7 +11,11 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { restoreFixtures, snapshotFixtures } from "./fixture-snapshot.js";
+import {
+  removeRuntimeSets,
+  restoreFixtures,
+  snapshotFixtures,
+} from "./fixture-snapshot.js";
 
 const E2E_DIR = dirname(fileURLToPath(import.meta.url));
 const portFile = join(E2E_DIR, "..", ".e2e-port");
@@ -45,6 +49,8 @@ function probeOrigin(port: number): Promise<void> {
 }
 
 export default async function globalSetup() {
+  removeRuntimeSets(FIXTURE_META_DIR);
+
   // If a snapshot exists from a previous interrupted run, restore fixture
   // files to their pre-run state before snapshotting again.
   if (existsSync(SNAPSHOT_FILE)) {
