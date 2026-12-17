@@ -1,6 +1,7 @@
 import { DARK_COLOR_TOKENS, LIGHT_COLOR_TOKENS } from "../src/styles/tokens";
 import { hexToRgb } from "../tests/lib/expected-colours";
 import { expect, test } from "./fixtures.js";
+import { accentFaint, lookOf } from "./inline-link-look.js";
 
 // Behavioural e2e for the DevDesignSystem (/dev) reference page — the scroll-spy,
 // deep-link landing, hash sync, and in-page theme toggle that were deferred from
@@ -94,5 +95,21 @@ test.describe("DevDesignSystem (/dev)", () => {
     expect(hexToRgb(LIGHT_COLOR_TOKENS["ac-bg"])).not.toBe(
       hexToRgb(DARK_COLOR_TOKENS["ac-bg"]),
     );
+  });
+
+  test("the Links demo's inline link tints on hover and is never underlined", async ({
+    page,
+  }) => {
+    await page.goto("/dev#buttons");
+    const inlineLink = page
+      .getByTestId("ds-links")
+      .getByRole("link", { name: "a reference in text" });
+
+    await inlineLink.hover();
+
+    const tint = await accentFaint(page);
+    await expect
+      .poll(() => lookOf(inlineLink))
+      .toEqual({ textDecorationLine: "none", backgroundColor: tint });
   });
 });
