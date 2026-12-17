@@ -2638,4 +2638,6 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a type without a ramp shows no status on its card or rows even
   when its documents have one.
 - **Enforced at**: `cli/visualiser/frontend/src/components/StatusBadge/RampStatusBadge.tsx` — `if (reading.status !== "declared" || status === null) return null;`
-- **Pinned by**: `cli/visualiser/frontend/src/routes/library/LibraryOverviewHub.test.tsx::LibraryOverviewHub status on a card`
+- **Pinned by**:
+  - `cli/visualiser/frontend/src/routes/library/LibraryOverviewHub.test.tsx::LibraryOverviewHub status on a card`
+  - `cli/visualiser/frontend/src/components/Sidebar/SearchResultsPanel.test.tsx::SearchResultsPanel status on a row`
