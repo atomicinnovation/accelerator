@@ -255,7 +255,9 @@ Decisions made in plan review (structural or mechanical):
   returns `OpenDocument = { shows: "loading" } | { shows: "member"; path }
   | { shows: "no-member-at"; path } | { shows: "removed"; path } |
   { shows: "unreadable" } | { shows: "nothing" }`, so `DocumentArea`'s
-  switch is exhaustive. (The existing `api/document-being-read.ts`
+  switch is exhaustive. This is the end state: Phase 6 builds
+  `openDocumentOf(lookup, openPath)` without `removed`, and Phase 8 adds
+  the presence argument and `removed` under its own failing tests. (The existing `api/document-being-read.ts`
   describes a resolved document's metadata, a different question.)
   `SetPage` alone computes it, through one hook, `useOpenDocument(address)`,
   which composes the lookup, the latch, the body query and the presence;
@@ -295,10 +297,13 @@ Decisions made by the author after plan review:
   reconnect resyncs everything, so with the client's `staleTime: Infinity`
   a cached query is untrustworthy exactly while it is invalidated. A
   query's **cache standing** (`standingOf`, `api/cache-standing.ts`) is
-  `current` (data, not invalidated), `failed` (its latest request failed
-  and none is in flight) or `awaiting` (anything else). A standing other
-  than `awaiting` is **settled**. The set page renders from cache straight
-  away: in-set navigation and live refetches never show loading. Only a
+  `current` (enabled, fetched data, not invalidated), `failed` (its latest
+  request failed and none is in flight) or `awaiting` (anything else). A
+  standing other than `awaiting` is **settled**. The set page renders from
+  cache straight away: moving between members and live refetches never
+  show loading. The one wait is the set URL's default while its view is
+  invalidated, since an invalidated default cannot be trusted: arriving at
+  the set URL then shows loading until the view is current. Only a
   `current` view latches the default member; not-found and removed show
   only from settled set and body standings, a failed request counting as
   settled. No visit clock, freshness timestamps or navigation-triggered
@@ -1278,11 +1283,20 @@ setView: (type: DocTypeKey, setId: string, view: SetView) =>
 rule that a set type's first view is its page, so the key and the request
 come from one value.
 
+**File**: `cli/visualiser/frontend/src/api/query-client.ts`
+**Changes**: `createQueryClient(overrides?)` builds a client with the
+production defaults (`staleTime: Infinity`, `retry: 1`), and the app's
+`queryClient` is `createQueryClient()`. Every set-page test builds its
+client through it, overriding only `retry` and `retryDelay`, so tests and
+production agree on what a stale query is.
+
 **File**: `cli/visualiser/frontend/src/api/library-document-steps.ts` (new)
 **Changes**: `useListedDocumentStep` and `useSetMemberStep` move here from
 `use-library-document.ts`, which imports them. The set step is
 parameterised by the set to read rather than by address kind, so it also
-reads the set on the set's own URL.
+reads the set on the set's own URL. The listed step reports the docs
+listing's standing, so a set absent from the listing is `missing` only
+once the listing is settled, and still resolving while it is awaiting.
 
 **File**: `cli/visualiser/frontend/src/api/cache-standing.ts` (new)
 **Changes**: how far a cached query can be trusted (D18):
@@ -1291,16 +1305,21 @@ reads the set on the set's own URL.
 export type CacheStanding = "current" | "awaiting" | "failed";
 
 export function standingOf(
-  query: Pick<UseQueryResult, "isStale" | "status" | "fetchStatus">,
+  query: Pick<
+    UseQueryResult,
+    "isEnabled" | "isStale" | "status" | "fetchStatus"
+  >,
 ): CacheStanding;
 
 export function isSettled(standing: CacheStanding): boolean;
 ```
 
-`current` when the query is not stale, which under the client's
-`staleTime: Infinity` means it holds data and is not invalidated; `failed`
-when its status is `error` and no fetch is in flight; `awaiting`
-otherwise. `isSettled` is every standing but `awaiting`.
+`current` when the query is enabled, its status is `success` and it is
+not stale, which under the client's `staleTime: Infinity` means its data
+is not invalidated (TanStack reports every disabled query as not stale,
+hence the other two conditions); `failed` when its status is `error` and
+no fetch is in flight; `awaiting` otherwise. `isSettled` is every
+standing but `awaiting`.
 
 **File**: `cli/visualiser/frontend/src/api/use-set-page.ts` (new)
 **Changes**: `useSetPage(address)` resolves the root through those
@@ -1340,8 +1359,8 @@ set or view request that fails with no cached data makes the lookup
 ```ts
 export type LatchedDefault =
   | { latched: "pending" }
-  | { latched: "member"; path: string }
-  | { latched: "none" };
+  | { latched: "member"; set: SetKey; path: string }
+  | { latched: "none"; set: SetKey };
 
 export interface DefaultMemberLatch {
   latchedDefault: LatchedDefault;
@@ -1353,31 +1372,45 @@ export function useDefaultMemberLatch(
 ): DefaultMemberLatch;
 ```
 
-In the `presented` state it latches the page's `defaultMember` (`member`,
-or `none` for `null`) the first time `pageStanding` is `current`, and
-holds it while the lookup stays on the same set's own URL. A non-null
-`memberPath`, another set, or `release()` returns it to `pending`, and the
-next current page latches again. In the `listing` state the default is
-the root's `setRelativePath`, with nothing to latch.
+`SetKey` is the set's type and id, taken from the address. In the
+`presented` state it latches the page's `defaultMember` (`member`, or
+`none` for `null`) the first time `pageStanding` is `current`, and holds
+it while the lookup stays on the same set's own URL. A non-null
+`memberPath`, another set, or `release()` lets it go, and the next current
+page latches again. The outcome is derived during render, never in an
+effect: a latch taken for another set reads as `pending`, and an
+unlatched default with a `current` page returns that page's default in the
+same render, so no render pairs one set's default with another's lookup.
+Every other lookup state reads as `pending`.
 
 **File**: `cli/visualiser/frontend/src/api/open-document.ts` (new)
-**Changes**: two pure functions (D16). `openPathOf(lookup, latchedDefault)`
-gives `{ open: "path"; path }` for the member path, else for the latched
-default; `{ open: "none" }` when the latched default is `none`;
+**Changes**: `listsMember(set, path)`, true when the path is the set
+response's root (`manifest.md` included) or one of its document members,
+is the one membership rule every caller uses. Two pure functions (D16).
+`openPathOf(lookup, latchedDefault)` gives `{ open: "path"; path }` for
+the member path, else, in the `listing` state, for the root's
+`setRelativePath`, else for the latched default, whatever the page
+standing; `{ open: "none" }` when the latched default is `none`;
 `{ open: "unreadable" }` while the default is unlatched and
 `pageStanding` is `failed`; and `{ open: "pending" }` while it is
 otherwise unlatched. `openDocumentOf(lookup, openPath)` shows `loading`
 for a pending path; `unreadable` for an unreadable one; `member` when the
-path is the root or a document member of the cached set response,
-whatever its standing; `no-member-at` when it is neither and the set
-standing is settled, and `loading` before that; and `nothing` for no open
-path.
+cached set response `listsMember` the path, whatever its standing;
+`no-member-at` when it does not and the set standing is settled, and
+`loading` before that; and `nothing` for no open path.
 
 **File**: `cli/visualiser/frontend/src/api/use-open-document.ts` (new)
 **Changes**: `useOpenDocument(address)` composes the chain once: lookup,
 latch, open path, the member's body query, (Phase 8) presence, then
-`openDocumentOf`. It returns `{ lookup, openDocument, releaseDefault }`;
-`SetPage` is its only caller.
+`openDocumentOf`. It returns `{ lookup, openDocument, openMember, body,
+releaseDefault }`, where `openMember` is the open member's project path
+(`set.directory/path`), or `null`, and `body` is the body query's
+`{ content, etag, standing }`. It alone owns the body query. Everything
+that resets when the reader moves to another member (presence, the
+document pane's scroll reset, the reading place, the held body
+composition) is keyed by `openMember`, never by the set-relative path,
+because every topic set shares paths such as `brief.md` and `SetPage`
+stays mounted across sets. `SetPage` is its only caller.
 
 **File**: `cli/visualiser/frontend/src/api/open-set-member.tsx` (new)
 **Changes**: the `OpenSetMember` context (D16). `RootLayout` provides it
@@ -1416,18 +1449,20 @@ supplied view through a `fetchSetView` spy and composes with
 All under `routes/library/set-page/`, styled under the style gates:
 
 - `SetPage.tsx` — reads `useOpenDocument(address)`; publishes the open
-  member through `OpenSetMember`; provides `SetMemberLinks`, which gains
-  `releaseDefault` for `SetUrlLink`; renders `SetPageLayout` with
-  `SetNavigation` and `DocumentArea`. `resolving` renders the loading
+  member through `OpenSetMember`; provides `SetMemberLinks` and a
+  `SetUrl` context holding the set URL, the back-link label and
+  `releaseDefault`, which only `SetUrlLink` reads; renders `SetPageLayout`
+  with `SetNavigation` and `DocumentArea`. `resolving` renders the loading
   page; `unreadable` the error state `LibraryDocView` shows for an
   unreadable document (D17); `missing` the existing document not-found
-  state.
+  state, including when the whole set is deleted while a member is open
+  (the settled design keeps that state).
 - `SetPageLayout.tsx` — the grid `304px minmax(0,1fr)` (336px at
   ≥1536px), `height: 100%`, marked `data-set-page`; the navigation pane
   (`overflow-y: auto`, hidden scrollbar, sidebar background) and the
   document pane (`overflow-y: auto; scrollbar-gutter: stable`, inner
   column `max-width: 820px`), paddings from `--sp-*`. The document pane
-  resets `scrollTop` to 0 when the open path changes.
+  resets `scrollTop` to 0 when `openMember` changes.
 - `DocumentArea.tsx` — renders the banner (a `Notice`) above whatever
   `OpenDocument` shows, switching exhaustively: `loading` → the loading
   state; `member` → `MemberView`; `no-member-at` → `MemberNotFound`;
@@ -1444,15 +1479,20 @@ All under `routes/library/set-page/`, styled under the style gates:
   the file name), marks row, notes, then the body area: `body.unreadable`
   as a `Notice`; else a malformed-frontmatter member's raw file in a `<pre>`
   (D11); else `FrontmatterTable` and the markdown body with its frontmatter
-  stripped. No aside and no header actions (settled; D9). A member absent
+  stripped. The body comes from `useOpenDocument`'s `body`: while it is
+  `awaiting` with nothing cached the body area shows the loading state; a
+  failed body request with nothing cached shows the unreadable error
+  state `LibraryDocView` uses (D17) in the body area; a failed refetch
+  over a cached body keeps that body. No aside and no header actions (settled; D9). A member absent
   from `members[]` presents the same way with no marks or notes.
 - `MemberNotFound.tsx` — `Notice`-styled state, tone neutral, `role=status`:
   "No document at this path" / "`{set.id}` has no member at `{path}`.", and
   `BackToSet`.
 - `SetUrlLink.tsx` — a link to the set URL; followed while the set URL is
   the current URL, it also calls `releaseDefault` (D10).
-- `BackToSet.tsx` — the command link "‹ Back to {header.title}", a
-  `SetUrlLink`.
+- `BackToSet.tsx` — the command link "‹ Back to {label}", a `SetUrlLink`.
+  The label is the page's `header.title`; on a set with no view, the set
+  response's `title`, else the set id.
 - `PlainMemberListing.tsx` — for `views: []`: a navigation of the root and
   every document member by `setRelativePath`, no derived marks; the set URL
   opens the root.
@@ -1545,21 +1585,31 @@ stays unchanged and passes through `SetHeader`'s eyebrow slot.
 ### Tests first (red)
 
 Component tests (supplied documents, through the real router with
-`renderAt`):
+`renderAt`, on a client from `createQueryClient({ retry: false })` so the
+cache behaves as in production):
 
 - Dispatch (`SetPage dispatch`): a test-only type declared `set-page` with
   a supplied view opens the set page at its set URL and at a member URL; a
   `set-page` type with `views: []` shows the plain member listing with its
   root open; an `entry-point` type renders `LibraryDocView`; pending
-  declarations render the loading page, not `LibraryDocView`.
+  declarations render the loading page, not `LibraryDocView`; on a
+  `views: []` type an unknown member path shows "No document at this
+  path" with "‹ Back to {title}" naming the set response's title.
 - Failure (`SetPage failure`): an unknown set id shows the existing
   document not-found state; a failing set response, and a set response
   whose view request answers 500, show the unreadable error state with the
-  top bar and sidebar intact; a view that loads and whose refetch then
-  answers 500 keeps the navigation and open member on screen; on the set
-  URL, a cached view invalidated by a change event whose refetch answers
-  500 keeps the cached navigation and shows the unreadable error state in
-  the document area, not loading.
+  top bar and sidebar intact; on the set URL after the default has
+  latched, a view refetch answering 500 keeps the navigation and the open
+  default on screen; arriving at the set URL with a cached view that a
+  change event invalidated while the reader was away, whose refetch
+  answers 500, keeps the cached navigation and shows the unreadable error
+  state in the document area, not loading; a cached docs listing,
+  invalidated and lacking a newly created set, shows the loading page and
+  then that set, never the not-found state; deleting the whole set while
+  a member is open shows the existing document not-found state; an open
+  member whose body request answers 500 with nothing cached shows the
+  unreadable error state in the body area, not loading, and one whose
+  body refetch answers 500 keeps the cached body.
 - Navigation: given `topicPage`, the navigation shows each section's title,
   count and entries in order; level-note children are absent until their
   finding is open, present when the finding or one of its notes is open.
@@ -1571,20 +1621,30 @@ Component tests (supplied documents, through the real router with
   view's default and never shows not-found or removed; following the
   header title on the set URL after the view's default changed opens the
   new default.
-- `cache-standing.test.tsx` (`standingOf`, against a real `QueryClient`
-  built as `query-client.ts` builds it): a fetched query is `current`; an
+- `cache-standing.test.tsx` (`standingOf`, against a real client from
+  `createQueryClient({ retryDelay: 0 })`, fresh per test, keeping
+  production's `staleTime` and `retry`): a fetched query is `current`; an
   invalidated one is `awaiting` while it refetches and `current` after; a
-  request answering 404 or 500, with or without cached data, is `failed`
-  once its retry is spent; a disabled query with no data is `awaiting`;
-  `isSettled` holds for `current` and `failed` only.
+  request answering 404 or 500, with or without cached data, is
+  `awaiting` between its first failure and its retry and `failed` once
+  the retry is spent; a failed query invalidated again is `awaiting` while
+  it refetches; a disabled query with no data, and a disabled query with
+  invalidated data, are `awaiting`; `isSettled` holds for `current` and
+  `failed` only.
 - `use-default-member-latch.test.tsx` (`useDefaultMemberLatch`): it latches
   a current page's default and holds it across a re-requested view naming
   another; it stays `pending` while the page is invalidated and latches
   once the refetch lands; `null` latches `none`; `release()`, a member
-  path and another set each return it to `pending` and the next current
-  page latches; in the `listing` state it is the root's path.
-- `open-document.test.ts` (`openPathOf`, `openDocumentOf`): the member path
-  wins over the default; an unlatched default is `{ open: "pending" }` and
+  path and another set each let it go and the next current page latches;
+  the first render on another set's lookup never carries the old set's
+  default; returning from a member URL to the set URL with a current page
+  gives that page's default in the first render; a `resolving` lookup is
+  `pending`.
+- `open-document.test.ts` (`listsMember`, `openPathOf`, `openDocumentOf`):
+  the root, `manifest.md` and each document member are listed and an
+  unrecognised path is not; the member path wins over the default; in the
+  `listing` state the root's path opens; a latched default with a `failed`
+  page standing still opens its path; an unlatched default is `{ open: "pending" }` and
   shows `{ shows: "loading" }`, or `{ open: "unreadable" }` and
   `{ shows: "unreadable" }` when the page standing is `failed`; a path
   the cached set response lists shows `member` whatever the set standing;
@@ -1595,13 +1655,15 @@ Component tests (supplied documents, through the real router with
   set response or view and never shows the loading state; a change event
   for another member of the set keeps the open member on screen while the
   set and view refetch; navigating set A, then set B, then set A without
-  unmounting opens A's default, not B's; revisiting a member whose body is
+  unmounting opens A's default, not B's; moving from A's `brief.md` to
+  B's `brief.md` resets the document pane to the top and never shows A's
+  body or presence under B; revisiting a member whose body is
   cached shows it at once with no request; a revisited member whose body
   a change event invalidated while away shows the cached body, then the
   refetched one.
 - Loading (`SetPage dispatch`): while the first set or view request is in
-  flight, with nothing cached, the loading page shows, and neither "No document at this path"
-  nor `LibraryDocView` renders.
+  flight, with nothing cached, the loading page shows, and neither "No
+  document at this path" nor `LibraryDocView` renders.
 - Not-found: a member URL naming no member shows "No document at this
   path" and "`{set.id}` has no member at `{path}`." with the navigation
   present and "‹ Back to {header.title}" linking to the set URL.
@@ -1650,7 +1712,7 @@ Component tests (supplied documents, through the real router with
 #### Automated Verification
 
 - [ ] `mise run test:unit:frontend` passes (inner loop:
-      `--filter 'SetPage|standingOf|useDefaultMemberLatch|openPathOf|openDocumentOf|fetchSetView|useActiveDocRelPath|dispatchSseEvent|queryKeys|LibraryDocView|RootLayout|external-edit toast for a set member|library addressing boundary'`)
+      `--filter 'SetPage|standingOf|useDefaultMemberLatch|listsMember|openPathOf|openDocumentOf|fetchSetView|useActiveDocRelPath|dispatchSseEvent|queryKeys|LibraryDocView|RootLayout|external-edit toast for a set member|library addressing boundary'`)
 - [ ] `mise run test:e2e:visualiser` passes as a whole (the new set-page
       spec, the updated specs, and the resolved-styles project)
 - [ ] `e2e/fixture-snapshot.test.ts` covers deleting leftover
@@ -1712,14 +1774,17 @@ reference definition resolves only within its part; outline bodies use
 inline links, and this is accepted.
 
 **File**: `routes/library/set-page/use-member-body.ts` (new)
-**Changes**: `useMemberBody(path, presentation)` fetches the body and
-composes it. While the body or the view is being refetched, it keeps the
-last composition whose etags agreed for the same path, so a live edit
-never shows the checklist collapsing into raw markdown; it falls back to
-plain markdown only once both have settled and still disagree. A change
-of path discards the held composition: the new member shows the loading
-state until its own body arrives, and its first composition follows the
-rules above without waiting for the view.
+**Changes**: `useMemberBody(openMember, body, presentation, pageStanding)`
+composes the body `useOpenDocument` owns; it fetches nothing. While the
+body or the view is `awaiting`, it keeps the last composition whose etags
+agreed for the same `openMember`, so a live edit never shows the
+checklist collapsing into raw markdown; it falls back to plain markdown
+only once both are settled (`isSettled`) and still disagree. A change of
+`openMember` discards the held composition: the new member shows the
+loading state until its own body arrives, and its first composition
+follows the rules above without waiting for the view. A failed body
+request with nothing cached yields the unreadable outcome `MemberView`
+shows (Phase 6); a failed refetch keeps the cached body's composition.
 
 **File**: `routes/library/set-page/ChecklistBlock.tsx` (new)
 **Changes**: the summary bar, then per group a `section` labelled by its
@@ -1756,7 +1821,9 @@ finding.
   etags, plain markdown shows; on first load with disagreeing etags, plain
   markdown shows with its frontmatter stripped; switching from the outline
   to a finding while the view refetches never shows the checklist under
-  the finding.
+  the finding; moving from one set's `outline.md` to another set's never
+  shows the first set's checklist; a failed body with nothing cached
+  yields the unreadable outcome.
 - `ChecklistBlock.test.tsx` (`ChecklistBlock`): summary, group headings,
   the exact texts "ticked" and "unticked", tags, meta and chips render;
   each group is a region named by its heading; each item's chips are a
@@ -1815,23 +1882,26 @@ export function sightingOf(evidence: MemberEvidence): MemberSighting;
 export type MemberPresence = "unseen" | "present" | "absent" | "removed";
 
 export function useMemberPresence(
-  openPath: string | null,
+  openMember: string | null,
   sighting: MemberSighting,
 ): MemberPresence;
 ```
 
-`listedInSet` means the path is the set response's root or one of its
-document members; `bodyGoneFromServer` comes from the existing
+`listedInSet` is `listsMember` (Phase 6); `bodyGoneFromServer` comes from the existing
 `isGoneFromServer` on the body query's error. `sightingOf` gives
 `unlisted` once the set standing is settled and the path is unlisted, or
 once both standings are settled and the body is gone; `listed` once both
 are settled, the path listed and the body not gone; and `unsettled`
 otherwise. An `unsettled` sighting changes nothing, so invalidated cache
-never moves presence. Transitions:
+never moves presence. Presence is keyed by `openMember`, the project
+path, and derived during render: a presence stored for another open
+member reads as `unseen`, and the current sighting's transition applies
+in the same render, so no render shows one member's presence for
+another. Transitions:
 
 | From | Sighting | To |
 |---|---|---|
-| any | open path changes, or is `null` | `unseen` |
+| any | open member changes, or is `null` | `unseen` |
 | `unseen` | `listed` | `present` |
 | `unseen` | `unlisted` | `absent` |
 | `present` | `unlisted` | `removed` |
@@ -1844,7 +1914,7 @@ that was never a member is `absent`, never `removed`.
 **Changes**: `openDocumentOf(lookup, openPath, presence)` reads presence
 alone for an open path: `removed` shows `removed`; `absent` shows
 `no-member-at`; `present` shows `member`; `unseen` shows `member` when the
-cached set response lists the path, and `loading` otherwise. The set
+cached set response `listsMember` the path, and `loading` otherwise. The set
 standing rule from Phase 6 moves into `sightingOf`. `useOpenDocument`
 feeds `sightingOf` into the presence. `SetPage` keeps publishing a
 `removed` path through `OpenSetMember`, so the toasts keep watching it.
@@ -1862,18 +1932,18 @@ lists the member and marks nothing active.
 ```ts
 export function useReadingPlace(
   pane: RefObject<HTMLElement>,
-  openPath: string | null,
+  openMember: string | null,
   content: string | undefined,
 ): void;
 ```
 
-On scroll it records, for the current `openPath`, the topmost visible block
+On scroll it records, for the current `openMember`, the topmost visible block
 of the document pane (a heading, paragraph, list item or table) by its
 text, its occurrence index among blocks with that text, and its offset from
-the pane's top. When `content` changes under the same `openPath`, from one
+the pane's top. When `content` changes under the same `openMember`, from one
 defined value to another, it finds that occurrence of the same text and
 restores the offset, leaving `scrollTop` alone when none matches. A change
-of `openPath` clears the record, so the layout's reset to the top always
+of `openMember` clears the record, so the layout's reset to the top always
 wins on a new member. `DocumentArea` wires it to the document pane.
 
 **File**: `cli/visualiser/frontend/e2e/set-page-live.spec.ts` (new)
@@ -1898,8 +1968,11 @@ on `activity-live-badge` as `e2e/library-links.spec.ts` does:
   each combination of standings, listing and body gone gives its sighting,
   a `failed` standing counting as settled; each row of the transition
   table, including removed → present when the member reappears, absent →
-  present when it is created, and `null` open path → `unseen`; an
-  `unsettled` sighting leaves every presence unchanged.
+  present when it is created, and `null` open member → `unseen`; an
+  `unsettled` sighting leaves every presence unchanged; a body standing
+  `awaiting` over a prior 404 is `unsettled`; the first render after the
+  open member changes from a `removed` one to a listed one is `present`,
+  never `removed`.
 - `open-document.test.ts` (`openDocumentOf`): `removed` presence shows
   `removed`; `absent` shows `no-member-at`; `present` shows `member`;
   `unseen` shows `member` for a path the cached set response lists and
@@ -1930,7 +2003,7 @@ on `activity-live-badge` as `e2e/library-links.spec.ts` does:
   inserting a paragraph above it restores the pane so the heading is again
   at offset 12; with two headings of the same text, the recorded
   occurrence is restored; when no block matches, `scrollTop` is unchanged;
-  when `openPath` changes to a member sharing that heading, nothing is
+  when `openMember` changes to a member sharing that heading, nothing is
   restored.
 - The live end-to-end specs above, each seen to fail before this phase's
   code.
@@ -2038,11 +2111,16 @@ it by exactly one directory, the set view 8a mutates:
   with the host's uid and gid in two more. The container still runs as
   root, which its `npm ci` bootstrap needs. Its docstring records the one
   widened mount. A `tasks/` test pins the mount and the variables.
-- `e2e/fixture-snapshot.ts` gains `guardFixtures(directory, snapshotFile)`
-  and `releaseFixtures(directory, snapshotFile)`, the snapshot and restore
-  step taking its directory; the host lane's global setup and teardown
-  call them with the meta root and keep their port probe and `BASE_URL`
-  publishing.
+- `e2e/fixture-snapshot.ts` gains `guardFixtures(scope, snapshotFile)`
+  and `releaseFixtures(scope, snapshotFile)`, the snapshot and restore
+  step taking a fixture scope: `{ fixtures: "meta-root"; directory }`,
+  whose editable files are today's (`work`, the topic-research and
+  design-inventory sets), or `{ fixtures: "set"; directory }`, one set
+  directory whose every file is editable and restored even when absent.
+  The host lane's global setup and teardown pass the meta root and keep
+  their port probe and `BASE_URL` publishing. `fixture-snapshot.test.ts`
+  guards and releases a lone set directory and recreates a nested member
+  deleted after the snapshot.
 - `e2e/docker-global-setup.ts` and `e2e/docker-global-teardown.ts` (new),
   wired into `playwright.docker.config.ts`, read the mount path through the
   config's `required()` helper and only guard and release that directory,
@@ -2092,14 +2170,17 @@ the sets are added and the baselines generated.
 
 - Pure functions and hooks: `statusChipVariant`, `useStatusRamp`, the
   tolerance readers, `isOpenWithin`, `setMemberLink`, `openDocumentOf`,
-  `standingOf`, `useDefaultMemberLatch`, `openPathOf`,
+  `standingOf`, `useDefaultMemberLatch`, `listsMember`, `openPathOf`,
   `composeMemberBody`,
   `useMemberBody`,
   `sightingOf`, `useMemberPresence`, `useReadingPlace`.
 - Components with supplied documents from `server-contract.json`
   (`topicPage`, `untrustedTopicPage`, `everyElement`) and test-only
   set types, through the real router (`renderAt`, `createMemoryHistory`),
-  with `vi.spyOn(fetchModule, …)` as the existing suites do.
+  with `vi.spyOn(fetchModule, …)` as the existing suites do. Set-page
+  tests build their client with `createQueryClient`, overriding only
+  `retry` and `retryDelay`, because D18 rests on production's
+  `staleTime: Infinity`.
 - The boundary guard over every renderer module, including the `api/`
   modules the D7 addendum lists.
 - The style gates in `migration.test.ts`, extended for the lifecycle
