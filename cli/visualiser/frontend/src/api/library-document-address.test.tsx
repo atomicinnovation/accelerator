@@ -3,7 +3,7 @@ import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { LibraryLinkTo } from "../components/LibraryLinkTo/LibraryLinkTo";
 import { TOPIC_RESEARCH_SET } from "../test/doc-types";
-import { documentInSet } from "../test/notes-set";
+import { documentInSet, notesSet } from "../test/notes-set";
 import { renderWithRouterAt } from "../test/router-helpers";
 import {
   descriptiveSlugOf,
@@ -15,6 +15,7 @@ import {
   memberPathOf,
   resolveLibraryDocument,
   resolveSetMemberAddress,
+  setMemberLink,
 } from "./library-document-address";
 import { makeIndexEntry } from "./test-fixtures";
 import type { DocTypeSet, SetResponse } from "./types";
@@ -509,6 +510,36 @@ describe("resolveSetMemberAddress", () => {
     "/a/b/c/doc.md",
   ])("a traversal-shaped or absolute path names nothing (%s)", (path) => {
     expect(resolveSetMemberAddress(set, path)).toBeUndefined();
+  });
+});
+
+describe("setMemberLink", () => {
+  const set = notesSet("x", [documentInSet("a/b/c/doc.md")]);
+
+  it("routes a set-relative path to the member route beneath its set", () => {
+    expect(setMemberLink("notes", "x", "a/b/c/doc.md")).toEqual({
+      to: "/library/$type/$documentId/$",
+      params: { type: "notes", documentId: "x", _splat: "a/b/c/doc.md" },
+    });
+  });
+
+  it.each([
+    ["a member", "a/b/c/doc.md", "document"],
+    ["the root", "index.md", "root"],
+  ])("routes %s to a URL that resolves back to it", async (_, path, names) => {
+    const link = setMemberLink("notes", "x", path);
+    const { router } = renderWithRouterAt(
+      <LibraryLinkTo link={link}>doc</LibraryLinkTo>,
+    );
+
+    await router.navigate({ href: libraryHref(link) });
+    const splat = router.state.matches.at(-1)?.params as { _splat?: string };
+    const memberPath = memberPathOf(splat._splat);
+
+    expect(memberPath).toBe(path);
+    expect(resolveSetMemberAddress(set, memberPath ?? "")).toMatchObject({
+      names,
+    });
   });
 });
 
