@@ -829,6 +829,22 @@ const EXCEPTIONS: ReadonlyArray<
     kind: "irreducible",
     reason: "focus-ring outline width + outline-offset — below --sp-1 floor",
   },
+  {
+    file: "components/Breadcrumbs/Breadcrumbs.module.css",
+    literal: "2.5em",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "truncated crumb's minimum width — prototype app.css:160 `.ac-topbar__crumbs > button` min-width, scales with the crumb text",
+  },
+  {
+    file: "components/Breadcrumbs/Breadcrumbs.module.css",
+    literal: "240px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "non-final crumb's maximum width — prototype app.css:160 `.ac-topbar__crumbs > button` max-width, no layout-width token",
+  },
   // components/OriginPill/OriginPill.module.css
   {
     file: "components/OriginPill/OriginPill.module.css",
