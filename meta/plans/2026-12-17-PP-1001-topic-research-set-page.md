@@ -2626,3 +2626,16 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/visualiser/frontend/src/api/fetch.test.ts::fetchLibraryStructure reads a latest document from a server that predates statuses as having none`
   - `cli/visualiser/frontend/src/api/fetch.test.ts::fetchSearch reads a row from a server that predates statuses as having none`
+
+### DL22: A landing card or search row shows a status chip only for a declared ramp and a status
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: show every status through the semantic lexicon
+- **Why**: the gap asks for the ramp chip on ramp types while every other
+  card and row looks as it did; a pending ramp withholds the chip like
+  every other status chip.
+- **Cost**: a type without a ramp shows no status on its card or rows even
+  when its documents have one.
+- **Enforced at**: `cli/visualiser/frontend/src/components/StatusBadge/RampStatusBadge.tsx` — `if (reading.status !== "declared" || status === null) return null;`
+- **Pinned by**: `cli/visualiser/frontend/src/routes/library/LibraryOverviewHub.test.tsx::LibraryOverviewHub status on a card`

@@ -1301,6 +1301,14 @@ const EXCEPTIONS: ReadonlyArray<
   },
   {
     file: "routes/library/LibraryOverviewHub.module.css",
+    literal: "2px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "card status chip top margin over the body row gap, 6px from the latest line as in prototype view-library.jsx — below --sp-1 floor",
+  },
+  {
+    file: "routes/library/LibraryOverviewHub.module.css",
     literal: "0.12em",
     count: 1,
     kind: "irreducible",
