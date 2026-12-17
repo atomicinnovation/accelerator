@@ -753,16 +753,24 @@ def _step_index(job, name):
     return names.index(name)
 
 
-def test_the_integration_job_reports_its_cpu_counts_before_the_tests(wf):
-    job = wf["jobs"]["test-integration"]
+_TEST_RUN_BY_JOB = {
+    "test-unit": "Run unit tests",
+    "test-integration": "Run integration tests",
+}
+
+
+@pytest.mark.parametrize("job_name", sorted(_TEST_RUN_BY_JOB))
+def test_the_job_reports_its_cpu_counts_before_the_tests(wf, job_name):
+    job = wf["jobs"][job_name]
 
     assert _step_index(job, _CPU_COUNT_REPORT) < _step_index(
-        job, "Run integration tests"
+        job, _TEST_RUN_BY_JOB[job_name]
     )
 
 
-def test_the_cpu_count_report_is_the_host_task(wf):
-    job = wf["jobs"]["test-integration"]
+@pytest.mark.parametrize("job_name", sorted(_TEST_RUN_BY_JOB))
+def test_the_cpu_count_report_is_the_host_task(wf, job_name):
+    job = wf["jobs"][job_name]
     step = job["steps"][_step_index(job, _CPU_COUNT_REPORT)]
 
     assert step["run"] == "mise run host:cpu-counts"

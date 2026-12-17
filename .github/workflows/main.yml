@@ -70,6 +70,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes acl
 
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
+
       - name: Run unit tests
         run: mise run test:unit
 
