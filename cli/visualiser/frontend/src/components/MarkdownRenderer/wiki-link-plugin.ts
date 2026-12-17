@@ -120,7 +120,7 @@ function linkNode(href: string, title: string, bracketForm: string): Link {
     children: [{ type: "text", value: title }],
     // The hover/source-form fallback. `data.hProperties.title` becomes
     // the rendered `<a>`'s `title` attribute via mdast-to-hast.
-    data: { hProperties: { title: bracketForm } },
+    data: { hProperties: { title: bracketForm, className: "wiki-link" } },
   };
 }
 

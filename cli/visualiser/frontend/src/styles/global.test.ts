@@ -5,6 +5,7 @@ import {
   DOC_TYPE_LABELS_SINGULAR,
   isPhysicalDocTypeKey,
 } from "../api/types";
+import inlineLinkCss from "../components/InlineLink/InlineLink.module.css?raw";
 import { contrastRatio } from "./contrast";
 import prototypeTokens from "./fixtures/prototype-tokens.json";
 import globalCss from "./global.css?raw";
@@ -28,6 +29,7 @@ import {
   SPACING_TOKENS,
   TYPOGRAPHY_TOKENS,
 } from "./tokens";
+import wikiLinksCss from "./wiki-links.global.css?raw";
 
 type Scope = "root" | "dark";
 
@@ -496,6 +498,19 @@ function hoverRulesUnderlining(css: string): string[] {
     .map(([, selector]) => selector.trim());
 }
 
+function declarationsOf(css: string, selector: string): Record<string, string> {
+  const declarations: Record<string, string> = {};
+  for (const [, ruleSelector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (ruleSelector.trim() !== selector) continue;
+    for (const [, property, value] of body.matchAll(
+      /([\w-]+)\s*:\s*([^;]+);/g,
+    )) {
+      declarations[property] = value.trim();
+    }
+  }
+  return declarations;
+}
+
 describe("link system", () => {
   it("cancels the hover underline on every anchor", () => {
     const rule = /(?:^|\n)a:hover\s*\{([^}]*)\}/.exec(globalCss);
@@ -518,5 +533,20 @@ describe("link system", () => {
       "global.css",
       "wiki-links.global.css",
     ]);
+  });
+
+  it("gives a resolved wikilink the inline link's look", () => {
+    for (const state of ["", ":hover", ":focus-visible"]) {
+      expect(declarationsOf(wikiLinksCss, `.wiki-link${state}`)).toMatchObject(
+        declarationsOf(inlineLinkCss, `.inlineLink${state}`),
+      );
+    }
+  });
+
+  it("keeps a resolved wikilink monospace", () => {
+    expect(declarationsOf(wikiLinksCss, ".wiki-link")).toMatchObject({
+      "font-family": "var(--ac-font-mono)",
+      "font-size": "0.92em",
+    });
   });
 });
