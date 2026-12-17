@@ -1,5 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { renderWithRouterAt } from "../../test/router-helpers";
+import inlineLinkStyles from "../InlineLink/InlineLink.module.css";
 import { MarkdownRenderer } from "./MarkdownRenderer";
 import type { Resolver } from "./wiki-link-plugin";
 
@@ -115,6 +117,44 @@ describe("MarkdownRenderer", () => {
     );
     const anchor = container.querySelector("a");
     expect(anchor?.getAttribute("href") ?? "").not.toMatch(/^\s*javascript:/i);
+  });
+
+  describe("links", () => {
+    it("renders a markdown link to another site as an inline link", () => {
+      render(
+        <MarkdownRenderer content="See [the paper](https://example.com)." />,
+      );
+      const link = screen.getByRole("link", { name: "the paper" });
+      expect(link).toHaveAttribute("href", "https://example.com");
+      expect(link).toHaveClass(inlineLinkStyles.inlineLink);
+    });
+
+    it("routes a markdown link to an app page through the router", async () => {
+      const { router } = renderWithRouterAt(
+        <MarkdownRenderer content="See [the plan](/library/plans/first-plan)." />,
+      );
+      const link = await screen.findByRole("link", { name: "the plan" });
+      expect(link).toHaveClass(inlineLinkStyles.inlineLink);
+
+      link.click();
+      await expect
+        .poll(() => router.state.location.pathname)
+        .toBe("/library/plans/first-plan");
+    });
+
+    it("keeps a wikilink's own look rather than the inline link's", () => {
+      const resolver: Resolver = () => ({
+        kind: "resolved",
+        href: "/library/decisions/ADR-0001-foo",
+        title: "Example decision",
+      });
+      render(
+        <MarkdownRenderer content="[[ADR-0001]]" resolveWikiLink={resolver} />,
+      );
+      const link = screen.getByRole("link", { name: "Example decision" });
+      expect(link).toHaveClass("wiki-link");
+      expect(link).not.toHaveClass(inlineLinkStyles.inlineLink);
+    });
   });
 
   describe("0095 — theme-reactive task-list checkboxes", () => {
