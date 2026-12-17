@@ -161,6 +161,10 @@ impl IndexEntry {
         self.slug.as_deref()
     }
 
+    pub fn status(&self) -> Option<&str> {
+        self.frontmatter.field("status")?.as_str()
+    }
+
     pub fn set_placement(&self) -> Option<&SetPlacement> {
         self.set.as_ref().map(|set| &set.placement)
     }

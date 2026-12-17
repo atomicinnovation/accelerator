@@ -136,6 +136,9 @@ This document is the visualiser's contract.
   its assets and the removals the server has observed. Removals are
   remembered in memory only, so after a restart the latest time falls
   back to the files' modification times, and can move backwards.
+- **The library's latest document** for a set type is a root, and its
+  `latest` on `/api/library/structure` carries that root's frontmatter
+  `status`, `null` when absent.
 - **`/api/docs/{path}`** returns not-found for an asset, for a file in a
   set directory that fits no slot, for a file in a directory that has no
   root, and for a directory.
