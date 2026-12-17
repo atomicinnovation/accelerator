@@ -34,9 +34,12 @@ export type LibraryDocumentLookup =
 
 export function useLibraryDocument(
   address: LibraryAddress | undefined,
+  { enabled = true }: { enabled?: boolean } = {},
 ): LibraryDocumentLookup {
-  const listed = useListedDocumentStep(address);
-  const member = useSetMemberStep(setToRead(address, listed));
+  const listed = useListedDocumentStep(enabled ? address : undefined);
+  const member = useSetMemberStep(
+    enabled ? setToRead(address, listed) : undefined,
+  );
   return combineLookup(address, listed, member);
 }
 

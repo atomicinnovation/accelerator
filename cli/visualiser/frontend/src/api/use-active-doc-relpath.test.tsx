@@ -20,8 +20,13 @@ import {
   NOTES_SET,
   notesRoot,
   notesSet,
+  PAGED_NOTES_SET,
 } from "../test/notes-set";
 import * as fetchModule from "./fetch";
+import {
+  OpenSetMemberProvider,
+  usePublishOpenSetMember,
+} from "./open-set-member";
 import { queryKeys } from "./query-keys";
 import type { IndexEntry } from "./types";
 import { useActiveDocRelPath } from "./use-active-doc-relpath";
@@ -53,8 +58,24 @@ function entry(overrides: Partial<IndexEntry>): IndexEntry {
   };
 }
 
-function makeRouterWrapper(atUrl: string) {
-  const root = createRootRoute({ component: () => <Outlet /> });
+interface SetPagePublishing {
+  watchedMember: string | null;
+}
+
+function Publisher({ watchedMember }: SetPagePublishing) {
+  usePublishOpenSetMember(watchedMember);
+  return null;
+}
+
+function makeRouterWrapper(atUrl: string, publishing?: SetPagePublishing) {
+  const root = createRootRoute({
+    component: () => (
+      <OpenSetMemberProvider>
+        {publishing && <Publisher {...publishing} />}
+        <Outlet />
+      </OpenSetMemberProvider>
+    ),
+  });
   const Capture = ({
     captureRef,
   }: {
@@ -92,8 +113,12 @@ function makeRouterWrapper(atUrl: string) {
   return { router, captureRef };
 }
 
-function makeWrapper(qc: QueryClient, atUrl: string) {
-  const { router, captureRef } = makeRouterWrapper(atUrl);
+function makeWrapper(
+  qc: QueryClient,
+  atUrl: string,
+  publishing?: SetPagePublishing,
+) {
+  const { router, captureRef } = makeRouterWrapper(atUrl, publishing);
   function Wrapper({ children: _children }: { children?: React.ReactNode }) {
     return (
       <QueryClientProvider client={qc}>
@@ -104,9 +129,9 @@ function makeWrapper(qc: QueryClient, atUrl: string) {
   return { Wrapper, captureRef };
 }
 
-function renderAt(atUrl: string) {
+function renderAt(atUrl: string, publishing?: SetPagePublishing) {
   const qc = new QueryClient();
-  const { Wrapper, captureRef } = makeWrapper(qc, atUrl);
+  const { Wrapper, captureRef } = makeWrapper(qc, atUrl, publishing);
   const utils = renderHook(() => null, { wrapper: Wrapper as any });
   return { captureRef, utils, qc };
 }
@@ -222,5 +247,35 @@ describe("useActiveDocRelPath", () => {
       expect(captureRef.current).toBeUndefined();
     });
     expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe("useActiveDocRelPath while a set page is mounted", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    declareSet("notes", PAGED_NOTES_SET);
+  });
+
+  it("is the member the set page watches, reading no set on its behalf", async () => {
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([notesRoot("x")]);
+    const set = vi.spyOn(fetchModule, "fetchSet");
+    const { captureRef, qc } = renderAt("/library/notes/x/brief.md", {
+      watchedMember: "meta/notes/x/brief.md",
+    });
+
+    await waitFor(() =>
+      expect(qc.getQueryState(queryKeys.docs("notes"))?.status).toBe("success"),
+    );
+    expect(captureRef.current).toBe("meta/notes/x/brief.md");
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it("is nothing while the set page watches no member", async () => {
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([notesRoot("x")]);
+    const { captureRef } = renderAt("/library/notes/x", {
+      watchedMember: null,
+    });
+
+    await waitFor(() => expect(captureRef.current).toBeUndefined());
   });
 });

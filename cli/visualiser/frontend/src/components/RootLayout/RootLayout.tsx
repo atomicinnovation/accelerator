@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Outlet } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { fetchLibraryStructure, fetchTypes } from "../../api/fetch";
+import { OpenSetMemberProvider } from "../../api/open-set-member";
 import { queryKeys } from "../../api/query-keys";
 import { DocEventsContext, useDocEvents } from "../../api/use-doc-events";
 import { FontModeContext, useFontMode } from "../../api/use-font-mode";
@@ -122,41 +123,43 @@ export function RootLayout() {
       <FontModeContext.Provider value={fontMode}>
         <DocEventsContext.Provider value={docEvents}>
           <UnseenDocTypesContext.Provider value={unseen}>
-            <ToastContext.Provider value={toast}>
-              <DevActivationProvider value={devActivation}>
-                <div className={styles.root}>
-                  <Topbar />
-                  <WorkItemProblemBanner />
-                  <div className={styles.body}>
-                    <Sidebar
-                      docTypes={docTypes}
-                      phases={libraryStructure?.phases ?? []}
-                      templates={libraryStructure?.templates ?? null}
-                      searchInputRef={searchInputRef}
-                    />
-                    {/* `data-scroll-root` is the explicit scroll-spy root (Phase
+            <OpenSetMemberProvider>
+              <ToastContext.Provider value={toast}>
+                <DevActivationProvider value={devActivation}>
+                  <div className={styles.root}>
+                    <Topbar />
+                    <WorkItemProblemBanner />
+                    <div className={styles.body}>
+                      <Sidebar
+                        docTypes={docTypes}
+                        phases={libraryStructure?.phases ?? []}
+                        templates={libraryStructure?.templates ?? null}
+                        searchInputRef={searchInputRef}
+                      />
+                      {/* `data-scroll-root` is the explicit scroll-spy root (Phase
                         5 binds the IntersectionObserver to it rather than
                         `closest("main")`); `data-app-focus-anchor` + tabIndex
                         give exit-from-dev a stable focus target. */}
-                    <main
-                      className={styles.main}
-                      data-scroll-root
-                      data-app-focus-anchor
-                      tabIndex={-1}
-                    >
-                      <Outlet />
-                    </main>
+                      <main
+                        className={styles.main}
+                        data-scroll-root
+                        data-app-focus-anchor
+                        tabIndex={-1}
+                      >
+                        <Outlet />
+                      </main>
+                    </div>
                   </div>
-                </div>
-              </DevActivationProvider>
-              {/* INVARIANT: <ExternalEditToast/> and <Toaster/> must stay inside
+                </DevActivationProvider>
+                {/* INVARIANT: <ExternalEditToast/> and <Toaster/> must stay inside
             <ToastContext.Provider>. Toaster portals to document.body, so its DOM
             position is irrelevant, but if it falls outside this provider it
             silently reads the no-op handle and all toasts vanish with no type
             error. Keep these two adjacent and inside the provider. */}
-              <ExternalEditToast />
-              <Toaster />
-            </ToastContext.Provider>
+                <ExternalEditToast />
+                <Toaster />
+              </ToastContext.Provider>
+            </OpenSetMemberProvider>
           </UnseenDocTypesContext.Provider>
         </DocEventsContext.Provider>
       </FontModeContext.Provider>
