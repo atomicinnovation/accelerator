@@ -100,6 +100,34 @@ describe("NavigationEntry", () => {
     expect(screen.getByText("shouting")).toHaveAttribute("data-style", "plain");
   });
 
+  it("leads with its tag line when it has a tag, and with its label when not", async () => {
+    renderInSet(
+      <ul>
+        <NavigationEntry
+          entry={entry({
+            href: "tagged.md",
+            tag: "1",
+            label: [{ kind: "plain", text: "tagged label" }],
+            tokens: [{ style: "muted", text: "tagged token" }],
+          })}
+          openPath={null}
+        />
+        <NavigationEntry
+          entry={entry({
+            href: "untagged.md",
+            label: [{ kind: "plain", text: "untagged label" }],
+            tokens: [{ style: "muted", text: "untagged token" }],
+          })}
+          openPath={null}
+        />
+      </ul>,
+    );
+
+    const [tagged, untagged] = await screen.findAllByRole("link");
+    expect(tagged).toHaveTextContent(/^1tagged tokentagged label$/);
+    expect(untagged).toHaveTextContent(/^untagged labeluntagged token$/);
+  });
+
   it("renders its marks and notes", async () => {
     renderEntry(
       entry({
