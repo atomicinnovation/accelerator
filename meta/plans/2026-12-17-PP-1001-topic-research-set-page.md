@@ -2383,3 +2383,81 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/visualiser/server/tests/api_types.rs::a_topic_research_type_carries_its_set_shape_presentation_and_status_ramp`
   - `cli/visualiser/frontend/src/api/fetch.test.ts::fetchTypes reads a set from a server that predates status ramps as declaring none`
+
+### D3: A status's position on the declared ramp picks a stage-named chip variant
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - variants named by research status (`lifecycle-briefed` …)
+  - a per-type chip scale map in the frontend
+- **Why**: the frontend names no research status; a status off the ramp,
+  or a position beyond the fifth stage, is neutral, and a type with no ramp
+  keeps the shared semantic lexicon.
+- **Cost**: a ramp's chips are coloured by order alone, so two types'
+  ramps cannot give one status a colour of its own.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/api/status-variant.ts` — `const LIFECYCLE_STAGE_VARIANTS = [`
+  - `cli/visualiser/frontend/src/components/Chip/Chip.tsx` — `| "lifecycle-stage-1"`
+- **Pinned by**: `cli/visualiser/frontend/src/api/status-variant.test.ts::statusChipVariant`
+
+### D4: A status chip is withheld while the status ramp is pending
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - colour by the semantic lexicon until the ramp arrives
+  - make `StatusBadge` read the ramp itself
+- **Why**: no chip shows a colour it will not keep. The table cell and
+  facet option keep their text; the document header omits its status chip.
+  An unreadable `/api/types` reads as no ramp, so a failure never withholds
+  chips for good.
+- **Cost**: every type's status chips appear a moment after the rest of a
+  collection on a cold load.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/api/use-status-ramp.ts` — `export type StatusRampReading = { status: "pending" } | KnownStatusRamp;`
+  - `cli/visualiser/frontend/src/routes/library/LibraryTypeView.tsx` — `const statusChipUnlessPending = (value: unknown): ChipVariant | null =>`
+  - `cli/visualiser/frontend/src/components/FilterPill/FilterPill.tsx` — `export type StatusVariantFor = (status: unknown) => ChipVariant | null;`
+  - `cli/visualiser/frontend/src/components/FrontmatterChips/FrontmatterChips.tsx` — `props.statusVariant === null`
+- **Pinned by**:
+  - `cli/visualiser/frontend/src/api/use-status-ramp.test.tsx::useStatusRamp`
+  - `cli/visualiser/frontend/src/routes/library/LibraryTypeView.test.tsx::withholds every status chip while the declarations are pending`
+  - `cli/visualiser/frontend/src/routes/library/LibraryDocView.test.tsx::shows no status chip until the ramp is declared`
+
+### D5: The collection table keeps its raw chip
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: render the status column through `StatusBadge`
+- **Why**: `StatusBadge` sentence-cases its label, which would change every
+  type's status column when only its colours were asked for.
+- **Cost**: the table and the document header render status through two
+  components.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/LibraryTypeView.tsx` — `return <Chip variant={variant}>{status}</Chip>;`
+- **Pinned by**: `cli/visualiser/frontend/src/routes/library/LibraryTypeView.test.tsx::colours the status column by its stage on a declared ramp`
+
+### D6: A view with no known doc type reads no status ramp
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `useStatusRamp(type: DocTypeKey)` as the plan typed it,
+  with the collection view splitting into a component per known type
+- **Why**: the collection view calls its hooks before it knows its type is
+  valid; taking `undefined` and reading it as no ramp keeps the hook call
+  unconditional.
+- **Cost**: the hook's signature admits a type that is not there.
+- **Enforced at**: `cli/visualiser/frontend/src/api/use-status-ramp.ts` — `export function useStatusRamp(type: DocTypeKey | undefined): StatusRampReading {`
+- **Pinned by**: `cli/visualiser/frontend/src/api/use-status-ramp.test.tsx::reads none for a type that is not a set`
+
+### D7: The topic-research status-vocabulary fixture is retired
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep the JSON fixture and its Rust guard
+- **Why**: its only reader was the frontend drift test against the retired
+  status map; the research crate now pins the declared ramp to the schema
+  row's vocabulary directly (D1).
+- **Cost**: none beyond losing a cross-language file the frontend no longer
+  reads.
+- **Enforced at**: `cli/research/src/topic/lifecycle.rs` — `fn the_declared_status_ramp_is_the_manifests_status_vocabulary() {`
+- **Pinned by**: `cli/research/src/topic/lifecycle.rs::the_declared_status_ramp_is_the_manifests_status_vocabulary`
