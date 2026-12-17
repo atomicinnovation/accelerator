@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-17-PP-1039-make-the-cargo-cache-self-c
 tags: ["build-system", "ci", "caching", "rust-cache", "cargo"]
 revision: "45e0f8543f27cb789b1bf72d88400ed669530156"
 repository: "accelerator"
-last_updated: "2026-12-17T15:09:18+00:00"
+last_updated: "2026-12-17T15:14:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -299,11 +299,12 @@ to the plan.
     invoke task and the guard) and by any non-cargo process that task starts
     in the same step. Stripping stops inheritance, not a deliberate read: on
     Linux a build script running as the same user can still read its parent
-    process's `/proc/<ppid>/environ`. The eight test and check jobs check out
-    with the default `persist-credentials: true`, so their job token,
-    widened to `actions: write`, also sits in the checkout's git
-    configuration on every run, pull requests included, where any build
-    script can read it (returned for decision after plan review 1, pass 2).
+    process's `/proc/<ppid>/environ`. The checkout no longer stores the
+    token: the eight test and check jobs check out with
+    `persist-credentials: false`, as `check-docs`, `prerelease`, `release`
+    and `build-docs` already do, so no job granted `actions: write` leaves
+    its token in the checkout's git configuration (coordinator decision
+    after plan review 1, pass 2).
 15. **`notices:update`** runs in the patch-removal phase, and its output is
     committed with the lockfile change.
 16. **`cargo public-api` output location** cannot be shown statically. Phase 4
@@ -378,7 +379,8 @@ same way:
 `TOOLCHAIN_INSTALLED_LATE`, `FINGERPRINT_VARIABLE_IN_TASK`,
 `UNVERIFIED_RUST_CACHE_COMMIT`, `CARGO_CALL_OUTSIDE_HELPER`,
 `CACHE_HIT_NOT_HANDED_TO_GUARD`, `CACHE_DELETION_NOT_PERMITTED`,
-`GUARD_WITHOUT_JOB_TOKEN`, `JOB_TOKEN_BESIDE_SIGNING_SECRET`. The test
+`CHECKOUT_PERSISTS_WRITE_TOKEN`, `GUARD_WITHOUT_JOB_TOKEN`,
+`JOB_TOKEN_BESIDE_SIGNING_SECRET`. The test
 asserts the real repository yields none,
 and that each named fixture yields exactly its own rule.
 
@@ -1332,6 +1334,9 @@ and token.
   task closure reaches `prerelease:prepare` or `release:prepare`, and that
   `CACHED_TARGET_DIRECTORIES` matches the rust-cache `workspaces` targets;
 - **(h)** each of the ten jobs has `actions: write`;
+- beside (h), `CHECKOUT_PERSISTS_WRITE_TOKEN`: a job granted
+  `actions: write` whose `actions/checkout` step does not set
+  `persist-credentials: false`;
 - **(i)** each step that runs the guard (Decision 10) has `GH_TOKEN` whose
   parsed value, with whitespace runs collapsed, is exactly
   `${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}`, so
@@ -1354,7 +1359,9 @@ Fixtures: the hand-over step removed from `test-e2e`; a hand-over whose key
 differs from the rust-cache key in `release`; the hand-over moved after
 "Run unit tests" in `test-unit`; a `shared-key` step whose hand-over writes
 `ACCELERATOR_RUST_CACHE_KEY` instead of the shared-key variable; `actions: write` dropped from
-`check-attribution`; for (i), `GH_TOKEN` dropped from "Run unit tests",
+`check-attribution`; `persist-credentials: false` dropped from
+`check-cli`'s checkout, expecting only `CHECKOUT_PERSISTS_WRITE_TOKEN`; for
+(i), `GH_TOKEN` dropped from "Run unit tests",
 dropped from a step that reaches the helper only through a mise `depends`
 edge, and set to plain `${{ secrets.GITHUB_TOKEN }}` on "Run unit tests";
 for (j), `GH_TOKEN` added to "Sign prerelease". Fixture (a) from Phase 2
@@ -1383,7 +1390,11 @@ Decision 14 in block style, and a block-style `env:` with
 on every step that runs the guard. The prepare steps change their existing
 `GH_TOKEN` to that spelling, which gives them the same token, since their
 jobs run only on pushes to `main`. The sign steps get no token, and the
-finalise steps keep theirs unchanged. The `GH_TOKEN` value is wrapped as a
+finalise steps keep theirs unchanged. The checkouts of the eight test and
+check jobs gain `with: persist-credentials: false`. Before this change, the
+implementer confirms that no step in those jobs needs authenticated git (no
+`git push`, `fetch` or `pull`, and no `gh` call, in their tasks' closures);
+the coordinator's search found none. The `GH_TOKEN` value is wrapped as a
 plain multi-line scalar where it would pass 80 columns; rule (i) compares
 its parsed value.
 
@@ -1391,7 +1402,8 @@ its parsed value.
 
 #### Automated Verification
 
-- [ ] Cases (g) to (i) fail before the workflow change and pass after;
+- [ ] Cases (g) to (i) and `CHECKOUT_PERSISTS_WRITE_TOKEN` fail before the
+      workflow change and pass after;
       case (j) passes on both, and its fixture fails until the rule exists:
       `mise run test:unit:tasks --filter "rust_cache or workflows"`
 - [ ] `mise run check`
@@ -1476,7 +1488,7 @@ while the Actions cache is read-only.
   stability, pin-change sensitivity, and a manifest hash that ignores the
   workspace version but follows each of its three sections.
 - Workflow and task rules: the real repository passes; each fixture reports
-  exactly its rule, for all ten rules, with `prerelease` and `release`
+  exactly its rule, for all eleven rules, with `prerelease` and `release`
   covered by fixtures for (a) to (e).
 - Guard: every case of requirement 8, the faults of Decision 18, the pty
   stream, the prefix built from real runner environments against real keys,

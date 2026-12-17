@@ -13,7 +13,7 @@ lenses: ["architecture", "code-quality", "test-coverage", "correctness", "securi
 review_number: 1
 review_pass: 2
 tags: ["build-system", "ci", "caching", "rust-cache", "cargo"]
-last_updated: "2026-12-17T15:09:18+00:00"
+last_updated: "2026-12-17T15:14:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -681,6 +681,14 @@ Considerations records the one-off cold start after a manifest-section
 edit.
 
 Counts for this pass: 0 critical, 3 major, 14 minor, 9 suggestions.
+
+**Coordinator decision (after pass 2):** the checkout-credential finding
+takes option (a). The eight test and check jobs check out with
+`persist-credentials: false`, a workflow rule beside case (h)
+(`CHECKOUT_PERSISTS_WRITE_TOKEN`) with its own fixture enforces it for every
+job granted `actions: write`, the implementer confirms no step in those
+jobs needs authenticated git, and Decision 14's threat model now says the
+checkout no longer stores the token.
 
 ### Assessment
 
