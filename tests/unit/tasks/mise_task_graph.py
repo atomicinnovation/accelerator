@@ -37,6 +37,19 @@ def invoke_module(task: str) -> str | None:
     return None
 
 
+@functools.cache
+def _tasks_by_module() -> Mapping[str, frozenset[str]]:
+    by_module: dict[str, set[str]] = {}
+    for task in _run_lines():
+        if (module := invoke_module(task)) is not None:
+            by_module.setdefault(module, set()).add(task)
+    return {module: frozenset(names) for module, names in by_module.items()}
+
+
+def tasks_in_module(module: str) -> frozenset[str]:
+    return _tasks_by_module().get(module, frozenset())
+
+
 def tasks_run_by(job: Mapping) -> tuple[str, ...]:
     return tuple(
         run["task"]
