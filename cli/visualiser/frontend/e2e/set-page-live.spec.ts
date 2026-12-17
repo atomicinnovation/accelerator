@@ -100,6 +100,24 @@ function openTitle(page: Page): Locator {
   return documentPane(page).getByRole("heading", { level: 1 });
 }
 
+function outlineItem(page: Page, question: string): Locator {
+  return documentPane(page)
+    .getByRole("region", { name: "Round 1" })
+    .locator("li")
+    .filter({ hasText: question })
+    .first();
+}
+
+function pairsOf(page: Page, question: string): Locator {
+  return documentPane(page)
+    .getByRole("list", { name: question })
+    .getByRole("listitem");
+}
+
+function pair(profile: string, state: string): RegExp {
+  return new RegExp(`^${profile}\\s*${state}$`);
+}
+
 function toasts(page: Page): Locator {
   return page.getByTestId("toaster-viewport");
 }
@@ -168,6 +186,46 @@ test.describe("set page live change", () => {
       );
       await expect(entry(page, set, "synthesis.md")).toContainText("stale");
       await expect(openTitle(page)).toHaveText("Synthesis");
+    });
+  });
+
+  test("turns a pair researched and ticks an item on the open outline without a reload", async ({
+    page,
+  }) => {
+    const set = researching("live-outline").build();
+    await withTopicSet(page, set, async () => {
+      await openLive(page, memberUrl(set, "outline.md"));
+      await expect(pairsOf(page, PLAN)).toHaveText([
+        pair("web", "researched"),
+        pair("arxiv", "outstanding"),
+      ]);
+      await expect(outlineItem(page, PLAN)).toContainText("unticked");
+
+      writeSetFile(
+        set,
+        PLAN_ARXIV,
+        builtFile(set, PLAN_ARXIV, (builder) =>
+          builder.finding({ question: PLAN, profile: "arxiv", round: 1 }),
+        ),
+      );
+      await expect(pairsOf(page, PLAN)).toHaveText([
+        pair("web", "researched"),
+        pair("arxiv", "researched"),
+      ]);
+
+      writeSetFile(
+        set,
+        "outline.md",
+        builtFile(set, "outline.md", (builder) =>
+          builder.outline([
+            [{ question: PLAN, profiles: ["web", "arxiv"], ticked: true }],
+          ]),
+        ),
+      );
+      await expect(
+        outlineItem(page, PLAN).locator("[data-tick-box]"),
+      ).toHaveAttribute("data-checked");
+      await expect(outlineItem(page, PLAN)).not.toContainText("unticked");
     });
   });
 
