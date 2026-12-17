@@ -1913,27 +1913,25 @@ cache behaves as in production):
 
 - [x] `mise run test:unit:frontend` passes (inner loop:
       `--filter 'SetPage|standingOf|useDefaultMemberLatch|listsMember|openPathOf|openDocumentOf|fetchSetView|useActiveDocRelPath|dispatchSseEvent|queryKeys|LibraryDocView|RootLayout|external-edit toast for a set member|library addressing boundary'`)
-- [ ] `mise run test:e2e:visualiser` passes as a whole (the new set-page
+- [x] `mise run test:e2e:visualiser` passes as a whole (the new set-page
       spec, the updated specs, and the resolved-styles project)
 - [x] `e2e/fixture-snapshot.test.ts` covers deleting leftover
       `e2e-runtime-*` sets, and restoring a member file deleted after a
       snapshot taken while it existed, in a nested directory
 - [ ] Every existing baseline the main pane's scrollbar gutter changes
       regenerated and reviewed; `mise run test:e2e:visualiser:docker` passes
-- [ ] `mise run check` exits 0
+- [x] `mise run check` exits 0
 
 #### Manual Verification
 
-- [ ] Opening a topic-research set from the library shows the navigation
+- [x] Opening a topic-research set from the library shows the navigation
       beside the default member, with only the document pane scrolling.
-- [ ] A design inventory still opens in `LibraryDocView`.
+- [x] A design inventory still opens in `LibraryDocView`.
 
-#### Implementation Notes (in progress)
+#### Implementation Notes
 
-Decisions a reasonable engineer could have made differently are DL40–DL49
+Decisions a reasonable engineer could have made differently are DL40–DL52
 in the Decision Log.
-
-Done (each committed with its tests):
 
 - Data: `createQueryClient`, `standingOf`/`isSettled`, `fetchSetView`,
   `pageViewOf`, `queryKeys.setView`, the extracted
@@ -1955,24 +1953,22 @@ Done (each committed with its tests):
   snapshot covering every file of a committed topic-research set and
   recreating a deleted one, the `e2e-runtime-*` prefix gitignored (in the
   root `.gitignore`, since the fixture root lies outside the frontend).
+- Runtime fixture harness: `e2e/topic-sets.ts` (`topicSet` builder,
+  `writeTopicSet`, `writeSetFile`, `removeTopicSet`), its builder pinned by
+  `e2e/topic-sets.test.ts` under Vitest.
+- `e2e/set-page.spec.ts`: 35 tests over every scenario of Changes
+  Required §5, each seen to fail (all 35) with the dispatch to `SetPage`
+  disabled, then pass with it.
+- `set-member-routes.spec.ts` and `library-links.spec.ts` assert the set
+  navigation on topic-research URLs; `fixture-coverage.spec.ts` names each
+  detail route's layout (DL51).
+- Verification: `mise run test:e2e:visualiser` passes as a whole (404
+  tests); `mise run check` exits 0; both manual checks done on the dev
+  stack against a temporary set written under `meta/research/topics/` and
+  removed afterwards (the dev server only saw the new directory after
+  `mise run dev:restart`, and was restarted again once it was removed).
 
-Remaining, in order:
-
-1. `e2e/topic-sets.ts` (the typed builder, `writeTopicSet`,
-   `removeTopicSet`).
-2. `e2e/set-page.spec.ts`, every scenario in Changes Required §5.
-3. Update `e2e/set-member-routes.spec.ts`, `e2e/library-links.spec.ts` and
-   `tests/resolved-styles/fixture-coverage.spec.ts` for what the
-   topic-research set and member URLs now show; then run
-   `mise run test:e2e:visualiser` as a whole (with
-   `E2E_HEALTH_PORT=19687`).
-4. Baselines: none is expected to change (DL48 keeps `.main`'s gutter),
-   but run `mise run test:e2e:visualiser:docker` to confirm.
-5. `mise run check`, then the manual checks (the dev stack serves this
-   workspace's own `meta/`, which holds no topic-research set: write a
-   temporary one there for the check and remove it after).
-
-Deviations so far:
+Deviations:
 
 - `.main` keeps `overflow-y: scroll` and gains no `scrollbar-gutter`
   (DL48).
@@ -1992,6 +1988,17 @@ Deviations so far:
   passed on their first run: the behaviour they pin was built under
   `SetPage.test.tsx` and the hook tests.
 - `AC5_FLOOR` not bumped; no test required it.
+- `TopicSetBuilder.finding` numbers findings by question in the order they
+  are added and takes an optional `body`; `levelNote` takes the `.levels`
+  directory, so an orphaned note is written with `raw`. A file can be
+  bytes, for the unreadable (non-UTF-8) outline.
+- The `misnamed` example is `findings/cost.md` (a finding without its
+  number): a nested `reports/drafts/cost.md` is not listed by the set at
+  all, so it cannot show a reason.
+- The served view titles a manifest with no `title` by its file name and
+  heads the set with its id, so `library-links.spec.ts` checks a research
+  set's activity row by the set navigation's title (DL52), not a
+  humanised heading.
 
 ---
 
