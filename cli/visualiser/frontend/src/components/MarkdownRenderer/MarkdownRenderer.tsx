@@ -12,8 +12,13 @@ import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
 import { buildWikiLinkPattern } from "../../api/wiki-links";
 import { Icon } from "../Icon/Icon";
+import { InlineLink } from "../InlineLink/InlineLink";
 import styles from "./MarkdownRenderer.module.css";
-import { type Resolver, remarkWikiLinks } from "./wiki-link-plugin";
+import {
+  type Resolver,
+  remarkWikiLinks,
+  WIKI_LINK_CLASS,
+} from "./wiki-link-plugin";
 
 const DEFAULT_WIKI_LINK_PATTERN = buildWikiLinkPattern();
 
@@ -108,6 +113,13 @@ function TaskListItem({
 // where the prototype would not have it. The OS-window dots from the
 // prototype's `.ac-codeblock__head` are intentionally omitted.
 const MARKDOWN_COMPONENTS: Components = {
+  a({ node: _node, href = "", className, ...rest }) {
+    if (className === WIKI_LINK_CLASS) {
+      return <a href={href} className={className} {...rest} />;
+    }
+    return <InlineLink href={href} {...rest} />;
+  },
+
   pre({ children, node: _node, ...rest }) {
     const lang = fenceLanguageOf(children);
     if (!lang) {
