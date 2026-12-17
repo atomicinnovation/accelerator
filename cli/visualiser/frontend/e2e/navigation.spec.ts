@@ -77,6 +77,12 @@ test("a long member path truncates its crumbs and keeps the top bar's controls i
   expect(
     await lastCrumb.evaluate((el) => el.scrollWidth > el.clientWidth),
   ).toBe(true);
+  for (const name of ["Library", "prompt-caching-economics"]) {
+    const earlierCrumb = breadcrumb.getByRole("link", { name });
+    expect(
+      await earlierCrumb.evaluate((el) => el.scrollWidth > el.clientWidth),
+    ).toBe(false);
+  }
 
   const themeToggle = page.locator('[data-slot="theme-toggle"]');
   const box = await themeToggle.boundingBox();
