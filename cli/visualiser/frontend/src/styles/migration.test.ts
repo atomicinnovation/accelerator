@@ -685,9 +685,10 @@ const EXCEPTIONS: ReadonlyArray<
   {
     file: "components/Sidebar/Sidebar.module.css",
     literal: "3px",
-    count: 1,
+    count: 2,
     kind: "irreducible",
-    reason: "input focus-ring spread — below --sp-1 floor",
+    reason:
+      "input focus-ring spread, result-row status chip top margin (prototype search.jsx) — below --sp-1 floor",
   },
   {
     file: "components/Sidebar/Sidebar.module.css",
