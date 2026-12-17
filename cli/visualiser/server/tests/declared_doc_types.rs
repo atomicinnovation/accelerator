@@ -162,7 +162,8 @@ async fn a_declared_set_type_lists_its_sets_and_describes_its_shape() {
             "root": "cover.md",
             "documentSlots": [],
             "assetSlots": ["clippings/*.jpg"],
-            "presentation": "set-page"
+            "presentation": "set-page",
+            "statusRamp": null
         })
     );
 }

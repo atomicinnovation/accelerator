@@ -4,6 +4,7 @@ import type {
   ActivityResponse,
   DocType,
   DocTypeKey,
+  DocTypeSet,
   IndexEntry,
   LibrarySelection,
   LibraryStructureResponse,
@@ -115,11 +116,20 @@ export async function fetchTypes(): Promise<DocType[]> {
   const r = await fetch("/api/types");
   if (!r.ok) throw new FetchError(r.status, `GET /api/types: ${r.status}`);
   const body: { types: WireDocType[] } = await r.json();
-  return body.types.map((type) => ({ ...type, set: type.set ?? null }));
+  return body.types.map((type) => ({
+    ...type,
+    set: type.set
+      ? { ...type.set, statusRamp: type.set.statusRamp ?? null }
+      : null,
+  }));
 }
 
-/** Servers that predate sets omit `set`. */
-type WireDocType = Omit<DocType, "set"> & { set?: DocType["set"] };
+/** Servers that predate sets omit `set`, and those that predate status
+ *  ramps omit `statusRamp`. */
+type WireDocType = Omit<DocType, "set"> & { set?: WireDocTypeSet };
+type WireDocTypeSet = Omit<DocTypeSet, "statusRamp"> & {
+  statusRamp?: string[] | null;
+};
 
 /** Wire-shape variant of `IndexEntry` — older servers may omit the
  *  `completeness` and `linkedCount` fields. The exported `IndexEntry`

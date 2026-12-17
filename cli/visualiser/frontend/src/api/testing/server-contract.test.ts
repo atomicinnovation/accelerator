@@ -86,6 +86,7 @@ const docTypeSetKeys: Record<keyof DocTypeSet, true> = {
   documentSlots: true,
   assetSlots: true,
   presentation: true,
+  statusRamp: true,
 };
 
 const setPageDocumentKeys: Record<keyof SetPageDocument, true> = {
