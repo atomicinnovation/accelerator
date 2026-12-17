@@ -2698,3 +2698,22 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/visualiser/frontend/src/routes/library/set-page/Mark.module.css` — `.mark[data-look='strong'] {`
   - `cli/visualiser/frontend/src/styles/migration.test.ts` — `// A set page mark is drawn in a tone the served document names, which`
 - **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/Mark.test.tsx::Mark`
+
+### DL32: Inside a navigation link, a link span or linked mark renders unlinked
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - render every link and let anchors nest
+  - lift inner links out beside the entry's own link
+- **Why**: an anchor inside an anchor is invalid HTML, and the entry's own
+  link already opens a member; the inner text and the mark's look stay.
+- **Cost**: a link the document puts inside a link entry cannot be
+  followed on its own.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/routes/library/set-page/inside-link.tsx` — `export function useIsInsideLink(): boolean {`
+  - `cli/visualiser/frontend/src/routes/library/set-page/PageText.tsx` — `if (insideLink) return span.text;`
+  - `cli/visualiser/frontend/src/routes/library/set-page/Mark.tsx` — `return mark.href === null || insideLink ? (`
+- **Pinned by**:
+  - `cli/visualiser/frontend/src/routes/library/set-page/PageText.test.tsx::PageText inside a link`
+  - `cli/visualiser/frontend/src/routes/library/set-page/Mark.test.tsx::Mark inside a link`
