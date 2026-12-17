@@ -218,6 +218,12 @@ describe("RootLayout", () => {
       expect(rootLayoutCss).toMatch(/\.root\s*\{[^}]*min-height:\s*100vh/);
     });
 
+    it("stops main scrolling while it holds a set page, whose panes scroll instead", () => {
+      expect(rootLayoutCss).toMatch(
+        /\.main:has\(> \[data-set-page\]\)\s*\{[^}]*overflow:\s*hidden/,
+      );
+    });
+
     it(".body declares flex: 1", () => {
       expect(rootLayoutCss).toMatch(/\.body\s*\{[^}]*flex:\s*1/);
     });

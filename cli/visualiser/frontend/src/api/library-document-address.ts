@@ -82,6 +82,13 @@ function memberPlacementOf(
   return { setId, setRelativePath };
 }
 
+export function setLink(type: DocTypeKey, setId: string): ListedDocumentLink {
+  return {
+    to: "/library/$type/$documentId",
+    params: { type, documentId: setId },
+  };
+}
+
 export function setMemberLink(
   type: DocTypeKey,
   setId: string,

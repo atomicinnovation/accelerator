@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import { libraryHref } from "../../../api/library-document-address";
 import type { PageLink, PageNotice } from "../../../api/types";
 import { Icon } from "../../../components/Icon/Icon";
@@ -15,18 +15,18 @@ interface NoticeProps {
 
 export function Notice({ notice, children }: NoticeProps) {
   const tone = noticeToneOf(notice.tone);
-  return (
-    <div
-      className={styles.notice}
-      data-tone={tone}
-      role={tone === "error" ? "alert" : "status"}
-    >
+  const titleId = useId();
+  const labelledBy = notice.title === null ? undefined : titleId;
+  const content = (
+    <>
       <span className={styles.icon}>
         <Icon name={tone === "neutral" ? "doc" : "alert"} size={18} />
       </span>
       <div>
         {notice.title !== null && (
-          <div className={styles.title}>{notice.title}</div>
+          <div id={titleId} className={styles.title}>
+            {notice.title}
+          </div>
         )}
         <div className={styles.body}>
           <PageText text={notice.body} />
@@ -34,6 +34,25 @@ export function Notice({ notice, children }: NoticeProps) {
         {notice.link !== null && <NoticeLink link={notice.link} />}
         {children}
       </div>
+    </>
+  );
+  return tone === "error" ? (
+    <div
+      className={styles.notice}
+      data-tone={tone}
+      role="alert"
+      aria-labelledby={labelledBy}
+    >
+      {content}
+    </div>
+  ) : (
+    <div
+      className={styles.notice}
+      data-tone={tone}
+      role="status"
+      aria-labelledby={labelledBy}
+    >
+      {content}
     </div>
   );
 }

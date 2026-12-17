@@ -1,0 +1,38 @@
+.head {
+  margin-bottom: 20px;
+  padding-bottom: var(--sp-4);
+  border-bottom: 1px solid var(--ac-stroke);
+}
+
+.path {
+  margin-bottom: 6px;
+  font-family: var(--ac-font-mono);
+  font-size: var(--size-110);
+  color: var(--ac-fg-muted);
+  word-break: break-all;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--ac-font-display);
+  font-weight: 600;
+  font-size: var(--size-280);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: var(--ac-fg-strong);
+  text-wrap: pretty;
+}
+
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--sp-2);
+}
+
+.note {
+  margin-top: var(--sp-2);
+  font-size: var(--size-115);
+  color: var(--ac-fg-muted);
+}

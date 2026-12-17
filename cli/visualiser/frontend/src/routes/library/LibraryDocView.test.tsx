@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as fetchModule from "../../api/fetch";
 import type { LibraryAddress } from "../../api/library-document-address";
 import { libraryHref, libraryLink } from "../../api/library-document-address";
+import { createQueryClient } from "../../api/query-client";
 import { queryKeys } from "../../api/query-keys";
 import { makeIndexEntry, makeLifecycleCluster } from "../../api/test-fixtures";
 import type { DocTypeKey, IndexEntry } from "../../api/types";
@@ -1139,9 +1140,7 @@ describe("LibraryDocView at a set member's URL", () => {
   }
 
   function renderAt(url: string) {
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
+    const queryClient = createQueryClient({ retry: false });
     const router = createRouter({
       ...routerOptions,
       history: createMemoryHistory({ initialEntries: [url] }),
