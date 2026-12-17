@@ -407,18 +407,18 @@ const EXCEPTIONS: ReadonlyArray<
   {
     file: "routes/library/set-page/NavigationEntry.module.css",
     literal: "10px",
-    count: 3,
+    count: 2,
     kind: "irreducible",
     reason:
-      "row and note-card horizontal padding and the follow-up indent — prototype app.css .ac-rset__item / .ac-rset__empty / .ac-rset__fu-q, between --sp-2 and --sp-3",
+      "row horizontal padding and the follow-up indent — prototype app.css .ac-rset__item / .ac-rset__fu-q, between --sp-2 and --sp-3",
   },
   {
     file: "routes/library/set-page/NavigationEntry.module.css",
     literal: "2px",
-    count: 7,
+    count: 5,
     kind: "irreducible",
     reason:
-      "focus-ring outline + inset offset, follow-up gap and dash offset, note-card margin and body gap, child-list top margin — prototype app.css .ac-rset__*, below --sp-1 floor",
+      "focus-ring outline + inset offset, follow-up gap and dash offset, child-list top margin — prototype app.css .ac-rset__*, below --sp-1 floor",
   },
   {
     file: "routes/library/set-page/NavigationEntry.module.css",
@@ -431,10 +431,10 @@ const EXCEPTIONS: ReadonlyArray<
   {
     file: "routes/library/set-page/NavigationEntry.module.css",
     literal: "1px",
-    count: 5,
+    count: 4,
     kind: "irreducible",
     reason:
-      "emphasis token border, follow-up dash height, note-card dashed border, child-list rule and gap — below --sp-1 floor",
+      "emphasis token border, follow-up dash height, child-list rule and gap — below --sp-1 floor",
   },
   {
     file: "routes/library/set-page/NavigationEntry.module.css",
@@ -459,6 +459,102 @@ const EXCEPTIONS: ReadonlyArray<
     kind: "irreducible",
     reason:
       "follow-up dash width — prototype app.css .ac-rset__fu-q::before, a glyph not a gap",
+  },
+  // routes/library/set-page/NavigationGroup.module.css
+  {
+    file: "routes/library/set-page/NavigationGroup.module.css",
+    literal: "7px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "tag-to-heading gap — prototype app.css .ac-rset__focus-h, between --sp-1 and --sp-2",
+  },
+  {
+    file: "routes/library/set-page/NavigationGroup.module.css",
+    literal: "10px",
+    count: 3,
+    kind: "irreducible",
+    reason:
+      "heading, subheading and empty-text horizontal padding — prototype app.css .ac-rset__focus-*, between --sp-2 and --sp-3",
+  },
+  {
+    file: "routes/library/set-page/NavigationGroup.module.css",
+    literal: "34px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "subheading and empty-text indent past the tag — prototype app.css .ac-rset__focus-rounds / .ac-rset__focus-none",
+  },
+  {
+    file: "routes/library/set-page/NavigationGroup.module.css",
+    literal: "1px",
+    count: 2,
+    kind: "irreducible",
+    reason: "tag baseline nudge and entry gap — below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/NavigationGroup.module.css",
+    literal: "2px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "subheading and empty-text top padding — prototype app.css .ac-rset__focus-*, below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/NavigationGroup.module.css",
+    literal: "3px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "subheading bottom padding — prototype app.css .ac-rset__focus-rounds, below --sp-1 floor",
+  },
+  // routes/library/set-page/NavigationSection.module.css
+  {
+    file: "routes/library/set-page/NavigationSection.module.css",
+    literal: "10px",
+    count: 4,
+    kind: "irreducible",
+    reason:
+      "section top margin, heading and note horizontal padding, group gap — prototype app.css .ac-rset__section*, between --sp-2 and --sp-3",
+  },
+  {
+    file: "routes/library/set-page/NavigationSection.module.css",
+    literal: "6px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "heading vertical padding and note bottom padding — prototype app.css .ac-rset__section-h / -note, between --sp-1 and --sp-2",
+  },
+  {
+    file: "routes/library/set-page/NavigationSection.module.css",
+    literal: "1px",
+    count: 1,
+    kind: "irreducible",
+    reason: "entry gap — prototype app.css .ac-rset__list, below --sp-1 floor",
+  },
+  // routes/library/set-page/NoteCard.module.css
+  {
+    file: "routes/library/set-page/NoteCard.module.css",
+    literal: "2px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "card margin and line gap — prototype app.css .ac-rset__empty, below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/NoteCard.module.css",
+    literal: "10px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "card horizontal padding — prototype app.css .ac-rset__empty, between --sp-2 and --sp-3",
+  },
+  {
+    file: "routes/library/set-page/NoteCard.module.css",
+    literal: "1px",
+    count: 1,
+    kind: "irreducible",
+    reason: "dashed card border — below --sp-1 floor",
   },
   // components/MarkdownRenderer/MarkdownRenderer.module.css
   {
