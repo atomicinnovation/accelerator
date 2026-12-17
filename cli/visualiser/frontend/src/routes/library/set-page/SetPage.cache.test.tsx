@@ -1,102 +1,28 @@
-import type { QueryClient } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as fetchModule from "../../../api/fetch";
 import { createQueryClient } from "../../../api/query-client";
 import { queryKeys } from "../../../api/query-keys";
-import type { SetPageDocument, SetResponse } from "../../../api/types";
 import { declareSet } from "../../../test/doc-types";
-import { PAGED_NOTES_SET, pageViewHref } from "../../../test/notes-set";
+import { PAGED_NOTES_SET } from "../../../test/notes-set";
 import {
   bodyPathOf,
+  cacheSet,
+  invalidateSet,
+  openMemberTitled,
   presentedSet,
-  presentedSetRoot,
   renderAppAt,
+  type ServedTopicSets,
+  serveTopicSets,
+  setNavigation,
   stubAppChrome,
   TOPIC_PAGE,
 } from "../../../test/set-page";
 
 const SET_URL = "/library/notes/x";
 
-interface Served {
-  pages: Record<string, SetPageDocument | number>;
-  sets: Record<string, SetResponse | number>;
-  bodies: Record<string, string | number>;
-}
-
-let served: Served;
-
-function failure(status: number, what: string) {
-  return Promise.reject(
-    new fetchModule.FetchError(status, `${what}: ${status}`),
-  );
-}
-
-function serve(setIds: string[]) {
-  served = {
-    pages: Object.fromEntries(setIds.map((id) => [id, TOPIC_PAGE])),
-    sets: Object.fromEntries(
-      setIds.map((id) => [id, presentedSet(id, TOPIC_PAGE)]),
-    ),
-    bodies: Object.fromEntries(
-      setIds.flatMap((id) =>
-        TOPIC_PAGE.members.map((member) => [
-          bodyPathOf(id, member.path),
-          `The body of ${id}/${member.path}.`,
-        ]),
-      ),
-    ),
-  };
-  vi.spyOn(fetchModule, "fetchDocs").mockImplementation(async () =>
-    Object.keys(served.sets).map(presentedSetRoot),
-  );
-  vi.spyOn(fetchModule, "fetchSet").mockImplementation(async (_, setId) => {
-    const set = served.sets[setId];
-    return typeof set === "number" || set === undefined
-      ? failure(set ?? 404, setId)
-      : set;
-  });
-  vi.spyOn(fetchModule, "fetchSetView").mockImplementation(async (view) => {
-    const id = Object.keys(served.pages).find(
-      (setId) => pageViewHref(setId) === view.href,
-    );
-    const page = id === undefined ? 404 : served.pages[id];
-    return typeof page === "number" ? failure(page, view.href) : page;
-  });
-  vi.spyOn(fetchModule, "fetchDocContent").mockImplementation(
-    async (relPath) => {
-      const body = served.bodies[relPath];
-      return typeof body === "number" || body === undefined
-        ? failure(body ?? 404, relPath)
-        : { content: body, etag: `"e-${relPath}"` };
-    },
-  );
-}
-
-function openMemberTitled(title: string) {
-  return screen.findByRole("heading", { level: 1, name: title });
-}
-
-function setNavigation() {
-  return screen.findByRole("navigation", { name: "Set navigation" });
-}
-
-async function invalidateSet(client: QueryClient, setId = "x") {
-  await act(() =>
-    client.invalidateQueries({ queryKey: queryKeys.set("notes", setId) }),
-  );
-}
-
-function cacheSet(client: QueryClient, setId = "x") {
-  const set = presentedSet(setId, TOPIC_PAGE);
-  client.setQueryData(queryKeys.docs("notes"), [presentedSetRoot(setId)]);
-  client.setQueryData(queryKeys.set("notes", setId), set);
-  client.setQueryData(
-    queryKeys.setView("notes", setId, set.set.views[0]),
-    TOPIC_PAGE,
-  );
-}
+let served: ServedTopicSets;
 
 async function expectLoadError() {
   expect(
@@ -110,7 +36,7 @@ async function expectLoadError() {
 beforeEach(() => {
   stubAppChrome();
   declareSet("notes", PAGED_NOTES_SET);
-  serve(["x", "y"]);
+  served = serveTopicSets(["x", "y"]);
 });
 
 describe("SetPage failure", () => {
