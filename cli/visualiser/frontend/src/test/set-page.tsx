@@ -114,17 +114,3 @@ export function serveBodies(bodies: Record<string, string>) {
           ),
     );
 }
-
-export function stubScrollBox(
-  element: HTMLElement,
-  box: { scrollHeight: number; clientHeight: number },
-) {
-  Object.defineProperty(element, "scrollHeight", {
-    configurable: true,
-    value: box.scrollHeight,
-  });
-  Object.defineProperty(element, "clientHeight", {
-    configurable: true,
-    value: box.clientHeight,
-  });
-}
