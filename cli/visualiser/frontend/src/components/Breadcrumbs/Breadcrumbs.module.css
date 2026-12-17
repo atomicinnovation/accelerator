@@ -29,7 +29,7 @@
 }
 
 .crumb:last-child {
-  flex-shrink: 100;
+  flex: 1 1 0;
   max-width: none;
 }
 
