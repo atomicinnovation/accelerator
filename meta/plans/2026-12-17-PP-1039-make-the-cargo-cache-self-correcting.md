@@ -1751,3 +1751,18 @@ append-only; a changed decision is a new entry that supersedes the old.
   `_SAFE_VERSION = re.compile(r"[A-Za-z0-9.+_-]+")`
 - **Pinned by**:
   `tests/unit/tasks/shared/test_cache_pins.py::test_an_unsafe_pin_version_is_refused`
+
+### D6: Print the whole key input from a module the workflow runs
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - a mise task
+  - a key expression written in the workflow
+- **Why**: one module owns the key, so rust-cache and the later hand-over
+  step read the same output; `uv run --only-group build` needs no new task
+  and leaves the environment later tasks run in unchanged.
+- **Cost**: the step pays a `uv run` start-up in every rust-cache job.
+- **Enforced at**: `tasks/shared/cache_pins.py` — `print(f"key={key}")`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_cache_pins.py::test_main_prints_the_named_jobs_key_input_as_a_step_output`

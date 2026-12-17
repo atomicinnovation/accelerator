@@ -1,13 +1,15 @@
+import argparse
 import ast
 import dataclasses
 import hashlib
 import json
 import re
+import sys
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from tasks.shared.paths import REPO_ROOT
+from tasks.shared.paths import CLI_WORKSPACE_CARGO_TOML, REPO_ROOT
 
 _SAFE_VERSION = re.compile(r"[A-Za-z0-9.+_-]+")
 
@@ -185,3 +187,27 @@ def pin_fragment(job: str, sources: PinSources) -> str:
     return "".join(
         f"-{pin.tool}-{pin.version}" for pin in job_pins(job, sources)
     )
+
+
+def key_input(job: str, manifest: Path, sources: PinSources) -> str:
+    return manifest_hash(manifest) + pin_fragment(job, sources)
+
+
+def main(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="python -m tasks.shared.cache_pins",
+        description="Print a job's rust-cache key input as a step output.",
+    )
+    parser.add_argument("job", help="the workflow job id, as in $GITHUB_JOB")
+    job = parser.parse_args(argv).job
+    try:
+        key = key_input(job, CLI_WORKSPACE_CARGO_TOML, REPOSITORY_PIN_SOURCES)
+    except CachePinsError as error:
+        print(error, file=sys.stderr)
+        return 1
+    print(f"key={key}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

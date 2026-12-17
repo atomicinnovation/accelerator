@@ -22,10 +22,12 @@ from tasks.shared.cache_pins import (
     UnsafePinVersionError,
     UvLockPackage,
     job_pins,
+    key_input,
+    main,
     manifest_hash,
     pin_fragment,
 )
-from tasks.shared.paths import REPO_ROOT
+from tasks.shared.paths import CLI_WORKSPACE_CARGO_TOML, REPO_ROOT
 from tests.unit.tasks.mise_task_graph import tasks_reached_by
 
 WORKFLOW = REPO_ROOT / ".github/workflows/main.yml"
@@ -319,3 +321,37 @@ def test_an_unsafe_pin_version_is_refused(tmp_path, version):
 def test_an_unknown_job_is_refused():
     with pytest.raises(UnknownRustCacheJobError, match="check-docs"):
         pin_fragment("check-docs", REPOSITORY_PIN_SOURCES)
+
+
+def test_the_key_input_is_the_manifest_hash_followed_by_the_fragment(
+    tmp_path,
+):
+    manifest = _manifest(tmp_path, WORKSPACE_MANIFEST)
+
+    assert key_input(
+        "check-attribution", manifest, REPOSITORY_PIN_SOURCES
+    ) == manifest_hash(manifest) + pin_fragment(
+        "check-attribution", REPOSITORY_PIN_SOURCES
+    )
+
+
+def test_main_prints_the_named_jobs_key_input_as_a_step_output(capsys):
+    assert main(["check-architecture"]) == 0
+
+    assert capsys.readouterr().out == (
+        "key="
+        + key_input(
+            "check-architecture",
+            CLI_WORKSPACE_CARGO_TOML,
+            REPOSITORY_PIN_SOURCES,
+        )
+        + "\n"
+    )
+
+
+def test_main_fails_for_an_unknown_job(capsys):
+    assert main(["check-docs"]) != 0
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "check-docs" in captured.err
