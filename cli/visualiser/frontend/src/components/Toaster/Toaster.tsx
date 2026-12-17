@@ -32,6 +32,7 @@ function renderMessage(text: string): ReactNode {
 const SEVERITY_PREFIX: Record<ToastKind, string> = {
   info: "",
   ok: "Success: ",
+  warn: "Warning: ",
   error: "Error: ",
 };
 
@@ -59,6 +60,16 @@ function ToastIcon({ kind }: { kind: ToastKind }) {
           strokeLinecap="round"
           strokeLinejoin="round"
         />
+      </svg>
+    );
+  }
+  if (kind === "warn") {
+    return (
+      <svg {...common}>
+        <title>Warning</title>
+        <path d="M12 3 2 21h20z" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M12 10v5" strokeWidth="2" strokeLinecap="round" />
+        <circle cx="12" cy="18" r=".5" strokeWidth="2" />
       </svg>
     );
   }
