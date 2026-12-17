@@ -5,7 +5,7 @@ title: "Topic-Research Set Page Implementation Plan"
 date: "2026-12-17T09:48:53+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "ready"
 work_item_id: "work-item:PP-1001"
 parent: "work-item:PP-1001"
 derived_from: ["codebase-research:2026-12-17-PP-1001-topic-research-set-page"]
