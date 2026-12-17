@@ -8,6 +8,7 @@ import {
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import indexHtml from "../../../index.html?raw";
 import { MemoryRouter } from "../../test/router-helpers";
 import { RootLayout } from "./RootLayout";
 import rootLayoutCss from "./RootLayout.module.css?raw";
@@ -342,5 +343,54 @@ describe("RootLayout — dev activation (chord + Escape)", () => {
     expect(spy).not.toHaveBeenCalled();
     expect(router.state.location.pathname).toBe("/dev");
     input.remove();
+  });
+});
+
+describe("RootLayout tab title", () => {
+  function buildRouter() {
+    const root = createRootRoute({ component: RootLayout });
+    const library = createRoute({
+      getParentRoute: () => root,
+      path: "/library",
+      component: () => <div data-testid="route-library" />,
+    });
+    const kanban = createRoute({
+      getParentRoute: () => root,
+      path: "/kanban",
+      component: () => <div data-testid="route-kanban" />,
+    });
+    return createRouter({
+      routeTree: root.addChildren([library, kanban]),
+      history: createMemoryHistory({ initialEntries: ["/library"] }),
+    });
+  }
+
+  async function renderAtLibrary() {
+    const router = buildRouter();
+    render(<RouterProvider router={router} />);
+    await screen.findByTestId("route-library");
+    return router;
+  }
+
+  it("names the app in the served page's title", () => {
+    expect(indexHtml).toContain("<title>Accelerator · Visualiser</title>");
+  });
+
+  it("titles the tab after navigating between routes", async () => {
+    document.title = "";
+    const router = await renderAtLibrary();
+    await act(() => router.navigate({ to: "/kanban" }));
+    await screen.findByTestId("route-kanban");
+    expect(document.title).toBe("Accelerator · Visualiser");
+  });
+
+  it("restores the tab title another page set before navigating", async () => {
+    const router = await renderAtLibrary();
+    document.title = "Some other title";
+    await act(() => router.navigate({ to: "/kanban" }));
+    await screen.findByTestId("route-kanban");
+    await waitFor(() =>
+      expect(document.title).toBe("Accelerator · Visualiser"),
+    );
   });
 });
