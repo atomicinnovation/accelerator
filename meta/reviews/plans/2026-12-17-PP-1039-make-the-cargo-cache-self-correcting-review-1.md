@@ -8,12 +8,12 @@ producer: "review-plan"
 status: "complete"
 target: "plan:2026-12-17-PP-1039-make-the-cargo-cache-self-correcting"
 reviewer: "Toby Clemson"
-verdict: "REVISE"
+verdict: "COMMENT"
 lenses: ["architecture", "code-quality", "test-coverage", "correctness", "security", "safety", "standards", "performance"]
 review_number: 1
-review_pass: 2
+review_pass: 3
 tags: ["build-system", "ci", "caching", "rust-cache", "cargo"]
-last_updated: "2026-12-17T15:14:02+00:00"
+last_updated: "2026-12-17T15:16:23+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -698,3 +698,82 @@ now fixed in the plan; one, setting `persist-credentials: false` on the
 eight test and check checkouts, changes workflow behaviour and is
 returned for decision. Once it is settled, the plan should be ready for
 implementation.
+
+## Re-Review (Pass 3) — 2026-12-17T15:16:23+00:00
+
+**Verdict:** COMMENT
+
+Lenses re-run: architecture, code-quality, test-coverage, correctness,
+security, safety, standards and performance (every lens with a pass-2
+finding).
+
+### Previously Identified Issues
+
+- 🟡 **Security**: `actions: write` reaches the checkout's persisted
+  credential — Resolved (`persist-credentials: false` on the eight test and
+  check checkouts, enforced by `CHECKOUT_PERSISTS_WRITE_TOKEN`; safety and
+  correctness confirmed no step in those jobs needs authenticated git)
+- 🟡 **Code Quality**: Idle and incomplete cache states share one `None` —
+  Resolved
+- 🟡 **Correctness**: `cargo install` runs third-party build scripts with the
+  token — Resolved
+- All 14 pass-2 minor findings and 9 suggestions — Resolved
+
+In all, 26 of 26 pass-2 findings are resolved. Safety and performance report
+nothing further.
+
+### New Issues Introduced
+
+Major:
+
+- 🟡 **Security**: The job token mise-action exports bypasses the token
+  controls. Verified against the pinned `jdx/mise-action@e6a8b397…`: its
+  `github_token` input defaults to `${{ github.token }}` and `setEnvVars`
+  exports it as `MISE_GITHUB_TOKEN` through `core.exportVariable`, so every
+  later step in every job, on every ref, the sign steps included, holds the
+  token. Once all ten jobs grant `actions: write`, the main-only spelling,
+  `cargo_environment`'s stripping and case (j) leave that copy untouched.
+  Not fixed: returned for decision; Decision 14 now records it as open.
+
+Minor (all fixed):
+
+- 🔵 **Architecture**: Per-call guard construction conflicted with
+  per-process state — `run_cargo` builds its default guard once per process
+  (`default_guard()`), `resolved_dependencies()` is memoised at module level,
+  and a test drives two calls through the real wiring.
+- 🔵 **Code Quality**: A memoised count sat behind a protocol returning
+  entry lists — `CacheEntries` gains `count_on_main`, the only operation
+  `CountMemoisedEntries` memoises.
+- 🔵 **Code Quality**: The fault types put the guard, the client and
+  `cargo_metadata.py` in an import cycle — the shared types move to
+  `tasks/shared/cache_entries.py`, the protocol takes a `str` prefix, and the
+  loader's `CalledProcessError` is translated by the guard.
+- 🔵 **Standards**: The guard's exception names lacked the `Error` suffix
+  that ruff N818 and every `tasks/` exception use — all renamed
+  (`StaleCacheEntryError`, `CacheGuardFaultError`, and so on).
+- 🔵 **Test Coverage**: `MockContext` cannot observe the streaming echo —
+  the line-filtering stream is tested as its own unit.
+- 🔵 **Test Coverage**: The production default path had no test — a
+  `run_cargo` test without an injected guard, and exact-output `JobReport`
+  tests.
+- 🔵 **Correctness**: `CHECKOUT_PERSISTS_WRITE_TOKEN` could not fail before
+  the workflow change — listed with case (j) in Phase 7's criteria.
+- 🔵 **Correctness**: The shared-key fixture for case (a) would also break
+  (g) — it now rewrites the hand-over's variable name too.
+- 🔵 **Correctness**: Phase 4 step 10's parenthetical was wrong about what
+  rust-cache hashes — corrected, and the check names the entry most
+  recently saved on `main`.
+
+Suggestions (all fixed): `cargo_environment` takes an explicit base mapping,
+so the command model reads no ambient state; the incomplete-state warning is
+written once per process.
+
+Counts for this pass: 0 critical, 1 major, 9 minor, 2 suggestions.
+
+### Assessment
+
+The pass-2 findings are all resolved and the plan's structure is sound.
+Pass 3's minor findings and suggestions are fixed in the plan. One major
+remains, the `MISE_GITHUB_TOKEN` that mise-action exports, and it is returned
+for decision because each fix changes how the workflow handles the token.
+Once it is settled the plan is ready for implementation.

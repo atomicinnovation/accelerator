@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-17-PP-1039-make-the-cargo-cache-self-c
 tags: ["build-system", "ci", "caching", "rust-cache", "cargo"]
 revision: "45e0f8543f27cb789b1bf72d88400ed669530156"
 repository: "accelerator"
-last_updated: "2026-12-17T15:14:02+00:00"
+last_updated: "2026-12-17T15:16:23+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -293,7 +293,17 @@ to the plan.
     `tasks/deps.py` (cargo-pup, cargo-public-api, cargo-about), which run in
     the same steps and build third-party code after a pin bump, run in the
     same token-free environment, built by one shared function,
-    `cargo_environment(environment)` in `tasks/shared/cargo_command.py`.
+    `cargo_environment(base, environment)` in
+    `tasks/shared/cargo_command.py`, which overlays `environment` on the
+    `base` mapping its caller passes (`os.environ`), so the command model
+    reads no ambient state.
+    Open (returned for decision after plan review 1, pass 3): the pinned
+    mise-action (`e6a8b397…`) defaults its `github_token` input to
+    `${{ github.token }}` and exports it as `MISE_GITHUB_TOKEN` to
+    `$GITHUB_ENV`, so every step after it, on every ref and in every job,
+    the sign steps included, holds the job token under that name. Once all
+    ten jobs grant `actions: write`, the main-only spelling, the stripping
+    and case (j) do not cover that copy.
     Threat model: on `main` the token, with `actions: write` and the job's
     other scopes, stays readable by code in the helper's own process (the
     invoke task and the guard) and by any non-cargo process that task starts
@@ -322,12 +332,21 @@ to the plan.
     task closures and task-to-module resolution.
 18. **The guard's own faults.** Only a found recompile and a failed deletion
     act as requirement 5 says. Every other guard fault is a subclass of
-    `CacheGuardFault`: `IncompleteCacheState`, `CacheListingFailed` (from
-    `GhActionsCache`), `DependencyGraphUnavailable` (from the loader),
-    `UnreadableBuildOutput` (a successful guarded build with no
+    `CacheGuardFaultError`: `IncompleteCacheStateError`,
+    `CacheListingError` (from `GhActionsCache`),
+    `DependencyGraphUnavailableError` (from the guard's loader, which
+    translates the `subprocess.CalledProcessError` that
+    `resolved_dependencies()` raises, as `workspace_packages()` does),
+    `UnreadableBuildOutputError` (a successful guarded build with no
     `compiler-artifact` message at all, from `RecompiledCrates.from_build`),
-    `MissingJobToken` (on `main`, no `GH_TOKEN`) and `InvalidCachePrefix`.
-    The guard catches only `CacheGuardFault`, so any other exception is a
+    `MissingJobTokenError` (on `main`, no `GH_TOKEN`) and
+    `InvalidCachePrefixError`. The fault hierarchy, `CacheDeletionError`,
+    `CacheEntry` and the `CacheEntries` protocol live in
+    `tasks/shared/cache_entries.py`, which imports nothing from the guard,
+    the client or `cargo_metadata.py`, so the guard can wire the client and
+    the loader without an import cycle. Every exception name ends in
+    `Error`, as ruff's N818 and every exception under `tasks/` do.
+    The guard catches only `CacheGuardFaultError`, so any other exception is a
     bug and propagates. A fault writes a warning annotation naming the
     fault, the prefix when there is one and the failing command, in every
     job class and on every ref, deletes nothing, and leaves the build's
@@ -335,7 +354,7 @@ to the plan.
     therefore never fails because of the guard, and a read-only listing
     never turns a clean `main` run red. `CacheState.from_environment` has
     three outcomes: `None` when `ACCELERATOR_RUST_CACHE_HIT` is unset
-    (idle, nothing happens), a `CacheState`, or `IncompleteCacheState`
+    (idle, nothing happens), a `CacheState`, or `IncompleteCacheStateError`
     raised, naming the missing or invalid variables, for an empty key
     input, a missing `GITHUB_JOB`, `RUNNER_OS` or `RUNNER_ARCH`, or a job
     outside `RUST_CACHE_JOBS`; it never builds a prefix from them, and its
@@ -345,14 +364,22 @@ to the plan.
     deletion the guard checks the prefix is `v0-rust-`, then either a
     64-hex manifest hash and a pin fragment ending in `-<job>-<OS>-<arch>-`,
     or a shared key ending in `-<OS>-<arch>-`; a prefix that fails is
-    `InvalidCachePrefix`.
+    `InvalidCachePrefixError`.
 19. **Listing once per job.** The read-only `main` listing runs once per job
     and prefix: the first guarded call writes its count to a marker file
     named by the prefix, and later calls log that count. A deletion always
-    lists afresh. The memo sits behind the `CacheEntries` seam, as
-    `CountMemoisedEntries(entries, marker_directory)`, which
-    `CacheGuard.for_ci` wires with `$RUNNER_TEMP`; when `RUNNER_TEMP` is
-    unset it lists on every call.
+    lists afresh. The seam says which is which: `CacheEntries` has
+    `count_on_main(prefix) -> int`, which the guard uses for the logged
+    count, and `on_main(prefix) -> list[CacheEntry]`, which it uses before
+    deleting. `CountMemoisedEntries(entries, marker_directory)` memoises
+    only `count_on_main` and passes `on_main` and `delete` straight through;
+    `CacheGuard.for_ci` wires it with `$RUNNER_TEMP`, and when `RUNNER_TEMP`
+    is unset it counts on every call.
+    Per-process state does not depend on how many guards exist: `run_cargo`
+    builds its default guard once per process (`default_guard()`, memoised),
+    so the incomplete-state warning is written once per process, and
+    `resolved_dependencies()` is memoised at module level, so a process runs
+    `cargo metadata` at most once.
 20. **A release-path recompile may be a false positive, and still deletes.**
     `prerelease:prepare` and `release:prepare` pull and bump before they
     build, so they build a newer HEAD than the checkout rust-cache keyed. A
@@ -832,8 +859,9 @@ only after the user confirms. The Actions cache must be writable throughout
     compiles zero third-party crates; the first 8 qualifying `main` runs keep
     the manifest-hash segment across their prerelease version bumps, and a
     `main` run after a version bump with no dependency change restores with
-    `full match: true` on the key the previous run saved (the bump also
-    rewrites the members' `Cargo.lock` entries, which rust-cache hashes).
+    `full match: true` the entry most recently saved on `main` (rust-cache
+    hashes only the registry packages of `Cargo.lock` and normalises member
+    versions, so a version-only bump leaves its full key unchanged).
     Record these in pull request 1, with the `prerelease` primary key and
     its runner variables for Phase 5's `keys.toml`.
 
@@ -888,9 +916,17 @@ dependency-graph loader. Plus:
 
 - the prefix is logged on every CI call whatever the hit state, and an empty
   or non-`true` hit value counts as no exact hit;
-- the read-only listing count is logged on `main`; through
-  `CountMemoisedEntries`, a second call with the same marker directory
-  reuses it, and with no marker directory every call lists (Decision 19);
+- the read-only listing count is logged on `main` through
+  `count_on_main`, and a deletion uses `on_main` (the fake records which
+  operation each path calls); through `CountMemoisedEntries`, a second
+  `count_on_main` with the same marker directory reuses the count, with no
+  marker directory every call counts, and `on_main` always reaches the
+  wrapped entries (Decision 19);
+- `JobReport`, against the `tmp_path` `GITHUB_STEP_SUMMARY`, writes the
+  exact `::warning title=…::…` and `::error title=…::…` lines and appends
+  the summary line;
+- `resolved_dependencies()` failing with `subprocess.CalledProcessError`
+  becomes `DependencyGraphUnavailableError` in the guard's loader;
 - nothing at all happens when `ACCELERATOR_RUST_CACHE_HIT` is unset;
 - the out-of-cache rule, with already-resolved paths inside `cli/target`,
   inside `cli/.pup`, and in a `tmp_path` outside every cached directory;
@@ -900,10 +936,10 @@ dependency-graph loader. Plus:
   validation with a recompile found) writes a warning naming the fault,
   and neither fails nor deletes, in both job classes;
 - `CacheState.from_environment` returns `None` with the hit variable
-  unset, and raises `IncompleteCacheState` naming the variable for an
+  unset, and raises `IncompleteCacheStateError` naming the variable for an
   empty key input, each missing runner variable and an unknown job, whose
   warning names no prefix;
-- an exception that is not a `CacheGuardFault` propagates out of
+- an exception that is not a `CacheGuardFaultError` propagates out of
   `inspect`;
 - two `inspect` calls that both find third-party recompiles call the
   recording dependency-graph loader once;
@@ -962,22 +998,35 @@ deleted.
   workspace default; and `CargoCommand` rejecting `builds_into` together
   with a `--target-dir` argument;
 - it keeps `+toolchain`, `cwd`, `environment`, `pty`, `hide` and `warn`;
-- the echo, parametrised over `hide` `None`, `"out"` and `True` and over
-  `pty`: non-JSON lines reach the terminal as they arrive unless `hide`
-  suppresses them, and `result.stdout` always holds the unfiltered stream;
-- a failing guarded call still echoes its output, is handed to the guard,
-  and then raises `UnexpectedExit` unless the caller passed `warn=True`;
+- the line-filtering stream, tested as its own unit (`MockContext` never
+  writes to an `out_stream`): fed chunks that split lines, CRLF endings and
+  JSON lines interleaved with rendered diagnostics, it writes each complete
+  non-JSON line as soon as the line ends and never a JSON line;
+- `run_cargo` passes that stream to `context.run` unless `hide` suppresses
+  stdout, parametrised over `hide` `None`, `"out"` and `True` and over
+  `pty` (asserted on the `MockContext` call arguments), and
+  `result.stdout` always holds the unfiltered stream;
+- a failing guarded call is handed to the guard, and then raises
+  `UnexpectedExit` unless the caller passed `warn=True`;
 - with an injected recording guard: a guarded call is inspected with the
   right `GuardedBuild` (command, effective environment, resolved target
   directory, captured output); nothing is inspected when no guard is
   injected and the cache variables are unset; `nextest list` and
   `public-api` are never inspected;
-- a `StaleCacheEntryFound` from the guard becomes `Exit` with the job-facing
+- with no injected guard and, through `monkeypatch`, an exact hit, a key,
+  `GITHUB_JOB`, a pull-request `GITHUB_REF` and the runner variables set,
+  a guarded call whose output recompiles a registry crate logs the prefix
+  and writes the warning annotation through the real `CacheGuard.for_ci`
+  wiring, with no `gh` call (a stub `gh` on `PATH` that records any call);
+  two such calls load the dependency graph once, and with the key unset
+  two calls write the incomplete-state warning once;
+- a `StaleCacheEntryError` from the guard becomes `Exit` with the job-facing
   message;
 - with `GH_TOKEN` and `GITHUB_TOKEN` set in `os.environ` and passed in
   `environment`, the environment cargo runs in holds neither, for guarded
   and unguarded calls alike, while every other variable reaches it;
-- `cargo_environment` gives the same token-free environment, and the
+- `cargo_environment(base, environment)` gives the same token-free
+  environment from the `base` it is passed, and the
   `cargo install` calls of `deps:install:pup`, `deps:install:public-api`
   and `deps:install:cargo-about` run in it (in
   `tests/unit/tasks/test_deps.py`);
@@ -1050,27 +1099,13 @@ class Verdict(StrEnum):
 def verdict(state: CacheState, recompiled: RecompiledCrates) -> Verdict: ...
 
 
-class CacheEntries(Protocol):
-    def on_main(self, prefix: JobCachePrefix) -> list[CacheEntry]: ...
-    def delete(self, entry: CacheEntry) -> None: ...
-
-
 class CountMemoisedEntries:
     def __init__(
         self, entries: CacheEntries, marker_directory: Path | None
     ) -> None: ...
 
 
-class StaleCacheEntryFound(Exception): ...
-
-
-class CacheGuardFault(Exception): ...
-class IncompleteCacheState(CacheGuardFault): ...
-class CacheListingFailed(CacheGuardFault): ...
-class DependencyGraphUnavailable(CacheGuardFault): ...
-class UnreadableBuildOutput(CacheGuardFault): ...
-class MissingJobToken(CacheGuardFault): ...
-class InvalidCachePrefix(CacheGuardFault): ...
+class StaleCacheEntryError(Exception): ...
 
 
 class CacheGuard:
@@ -1088,16 +1123,48 @@ class CacheGuard:
     def inspect(self, build: GuardedBuild) -> None: ...
 ```
 
-The guard imports `CargoCommand` from `tasks/shared/cargo_command.py` and
-nothing from `tasks/shared/cargo.py`, so the dependency runs one way: the
-helper depends on the guard and the command model, the guard only on the
-command model.
+**File**: `tasks/shared/cache_entries.py` (new)
+**Changes**: the types the guard, the cache client and their tests share,
+importing nothing from them (Decision 18).
+
+```python
+@dataclasses.dataclass(frozen=True)
+class CacheEntry:
+    id: int
+    key: str
+    ref: str
+
+
+class CacheEntries(Protocol):
+    def count_on_main(self, prefix: str) -> int: ...
+    def on_main(self, prefix: str) -> list[CacheEntry]: ...
+    def delete(self, entry: CacheEntry) -> None: ...
+
+
+class CacheDeletionError(Exception): ...
+
+
+class CacheGuardFaultError(Exception): ...
+class IncompleteCacheStateError(CacheGuardFaultError): ...
+class CacheListingError(CacheGuardFaultError): ...
+class DependencyGraphUnavailableError(CacheGuardFaultError): ...
+class UnreadableBuildOutputError(CacheGuardFaultError): ...
+class MissingJobTokenError(CacheGuardFaultError): ...
+class InvalidCachePrefixError(CacheGuardFaultError): ...
+```
+
+The guard imports `CargoCommand` from `tasks/shared/cargo_command.py`, its
+cache types from `tasks/shared/cache_entries.py`, and nothing from
+`tasks/shared/cargo.py`, so the dependency runs one way: the helper depends
+on the guard and the command model; the guard on the command model, the
+cache types, the client and the metadata loader; the client only on the
+cache types. `cargo_metadata.py` gains no guard import.
 
 `CacheState.from_environment` reads `ACCELERATOR_RUST_CACHE_HIT`,
 `ACCELERATOR_RUST_CACHE_KEY`, `ACCELERATOR_RUST_CACHE_SHARED_KEY`,
 `GITHUB_JOB`, `GITHUB_REF`, `RUNNER_OS` and `RUNNER_ARCH`, converting the
 runner values to the spelling rust-cache writes in the key; a job outside
-`tasks.shared.cache_pins.RUST_CACHE_JOBS` raises `IncompleteCacheState`
+`tasks.shared.cache_pins.RUST_CACHE_JOBS` raises `IncompleteCacheStateError`
 (Decision 18), never defaulted to a class. `RecompiledCrates.from_build`
 keeps `compiler-artifact` messages with `fresh: false` whose `package_id`
 starts with `registry+`, `git+` or `sparse+`. It reads each line after
@@ -1105,20 +1172,23 @@ stripping a trailing `\r` and leading terminal control sequences. It then
 drops every crate that depends on a path crate with `fresh: false` in the
 same build, found in one reverse-dependency traversal from those path
 crates. The dependency graph is loaded through the injected loader only when
-a third-party recompile is found, and is cached for the process. The loader
-is a new `resolved_dependencies()` in `tasks/shared/cargo_metadata.py`, which
-uses the module's existing `--format-version 1 --locked --manifest-path`
-flags. `CacheGuard.inspect` skips a build whose target directory lies outside
-`CACHED_TARGET_DIRECTORIES`, logs the prefix, logs the `main` listing count
-(Decision 19), and carries out `verdict(...)` through `CacheEntries` and a
+a third-party recompile is found. The loader is a new, module-level
+memoised `resolved_dependencies()` in `tasks/shared/cargo_metadata.py`,
+which uses the module's existing `--format-version 1 --locked
+--manifest-path` flags, so the graph is loaded at most once per process
+however many guards exist (Decision 19); the guard's loader wraps it and
+translates its `subprocess.CalledProcessError` into
+`DependencyGraphUnavailableError`. `CacheGuard.inspect` skips a build whose
+target directory lies outside `CACHED_TARGET_DIRECTORIES`, logs the prefix,
+logs the `main` listing count from `count_on_main` (Decision 19), and carries out `verdict(...)` through `CacheEntries` and a
 `JobReport` that writes `::warning title=…::…` or `::error title=…::…`
 annotations and appends a line to `$GITHUB_STEP_SUMMARY`. The release-path
 warning carries Decision 20's explanation. A test or check
-job on `main` raises `StaleCacheEntryFound`, carrying the crates and the
+job on `main` raises `StaleCacheEntryError`, carrying the crates and the
 deleted entries, after deleting. Faults follow Decision 18.
 `CacheGuard.for_ci` returns `None` when `CacheState.from_environment` does,
-writes the warning and returns `None` when it raises `IncompleteCacheState`,
-and otherwise wires the real `GhActionsCache` inside
+writes the warning and returns `None` when it raises
+`IncompleteCacheStateError`, and otherwise wires the real `GhActionsCache` inside
 `CountMemoisedEntries` with `$RUNNER_TEMP`, `JobReport` and
 `resolved_dependencies`.
 
@@ -1127,10 +1197,11 @@ and otherwise wires the real `GhActionsCache` inside
 **File**: `tasks/shared/github_actions_cache.py` (new)
 **Changes**: `GhActionsCache(run=run_gh)` in the shape of
 `tasks/shared/vendor/pin_guard/github_issues.py:32-62`, raising
-`CacheListingFailed` for a failed listing and `CacheDeletionError` for a
+`CacheListingError` for a failed listing and `CacheDeletionError` for a
 failed deletion, with a not-found answer to `gh cache delete` counted as
-deleted. It keeps only entries whose `ref` is `refs/heads/main` and whose key
-starts with the prefix.
+deleted. It implements `CacheEntries` from `tasks/shared/cache_entries.py`
+(`count_on_main` is the length of `on_main`), and keeps only entries whose
+`ref` is `refs/heads/main` and whose key starts with the prefix.
 
 #### 5. The helper
 
@@ -1158,12 +1229,14 @@ class CargoCommand:
     ) -> Path: ...
 
 
-def cargo_environment(environment: Mapping[str, str]) -> dict[str, str]: ...
+def cargo_environment(
+    base: Mapping[str, str], environment: Mapping[str, str]
+) -> dict[str, str]: ...
 ```
 
-`cargo_environment` is `os.environ` overlaid with `environment`, minus
-`GH_TOKEN` and `GITHUB_TOKEN`. `tasks/deps.py`'s `cargo install` calls run
-in it, with `replace_env=True`.
+`cargo_environment` is `base` overlaid with `environment`, minus
+`GH_TOKEN` and `GITHUB_TOKEN`; callers pass `os.environ` as `base`.
+`tasks/deps.py`'s `cargo install` calls run in it, with `replace_env=True`.
 
 **File**: `tasks/shared/cargo.py` (new)
 **Changes**:
@@ -1196,7 +1269,8 @@ def run_cargo(
 ) -> Result: ...
 ```
 `environment` is the only way to pass an environment; there is no untyped
-passthrough. Cargo runs in `cargo_environment(environment)`, passed with
+passthrough. Cargo runs in `cargo_environment(os.environ, environment)`,
+passed with
 invoke's `replace_env=True` so neither token reaches cargo's child
 processes (Decision 14). The guard receives
 `command.target_directory(...)` already resolved (Decision 12). `argv` renders
@@ -1204,10 +1278,11 @@ processes (Decision 14). The guard receives
 sets it to `None`), and never renders `builds_into`. Every compiling call passes
 through `run_cargo`. A guarded call gets the message-format flag
 `MESSAGE_FORMATS` gives its subcommand, and runs with `warn=True` internally and
-a line-filtering `out_stream`. That stream echoes non-JSON lines as they arrive
+a line-filtering `out_stream`, a small class of its own. That stream echoes non-JSON lines as they arrive
 unless `hide` suppresses stdout, while `Result.stdout` keeps the unfiltered
 stream. The call is then handed to the guard, `guard` or else
-`CacheGuard.for_ci(os.environ)`, as a `GuardedBuild`. A `StaleCacheEntryFound`
+`default_guard()`, which calls `CacheGuard.for_ci(os.environ)` once per
+process (Decision 19), as a `GuardedBuild`. A `StaleCacheEntryError`
 becomes `Exit`, and a failed command then raises `UnexpectedExit` unless the
 caller passed `warn=True`.
 
@@ -1364,9 +1439,12 @@ differs from the rust-cache key in `release`; the hand-over moved after
 (i), `GH_TOKEN` dropped from "Run unit tests",
 dropped from a step that reaches the helper only through a mise `depends`
 edge, and set to plain `${{ secrets.GITHUB_TOKEN }}` on "Run unit tests";
-for (j), `GH_TOKEN` added to "Sign prerelease". Fixture (a) from Phase 2
-changes the hand-over value together with the `key` input, so it still
-breaks only case (a).
+for (j), `GH_TOKEN` added to "Sign prerelease". Fixtures (a) from Phase 2
+change the hand-over together with the input they break, so each still
+breaks only case (a): the `key` fixtures change the hand-over value, and
+the `shared-key` fixture also rewrites the hand-over to write
+`ACCELERATOR_RUST_CACHE_SHARED_KEY` with that fixture's `shared-key`
+value.
 
 #### 2. The workflow
 
@@ -1402,9 +1480,10 @@ its parsed value.
 
 #### Automated Verification
 
-- [ ] Cases (g) to (i) and `CHECKOUT_PERSISTS_WRITE_TOKEN` fail before the
-      workflow change and pass after;
-      case (j) passes on both, and its fixture fails until the rule exists:
+- [ ] Cases (g) to (i) fail before the workflow change and pass after;
+      case (j) and `CHECKOUT_PERSISTS_WRITE_TOKEN`, which fires only once a
+      job is granted `actions: write`, pass on both, and their fixtures fail
+      until the rules exist:
       `mise run test:unit:tasks --filter "rust_cache or workflows"`
 - [ ] `mise run check`
 - [ ] Full suite: `mise run`
@@ -1493,8 +1572,9 @@ while the Actions cache is read-only.
 - Guard: every case of requirement 8, the faults of Decision 18, the pty
   stream, the prefix built from real runner environments against real keys,
   the stub `gh` client, and the unguarded-call list.
-- Helper: the hand-over from `run_cargo` to an injected guard, the echo over
-  `hide` and `pty`, a failing guarded call, target-directory resolution,
+- Helper: the hand-over from `run_cargo` to an injected guard and to the
+  real `CacheGuard.for_ci` wiring, the line-filtering stream on its own and
+  its use over `hide` and `pty`, a failing guarded call, target-directory resolution,
   and the job token kept out of the environment of cargo and of
   `cargo install`.
 - No unit test sees the CI cache variables or `GH_TOKEN` (the autouse
