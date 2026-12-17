@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-953", "codebase-research:2026-12-16-PP-1014-ci-pipeli
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/303"
 pr_number: 303
 tags: ["build-system", "ci", "performance", "work-items", "research", "linear"]
-revision: "66fa4e7de0daea6f40760beec39426ea9b9c1ce6"
+revision: "47d85fd29ebbf06871c08c14abea515c04bf85c9"
 repository: "accelerator"
-last_updated: "2026-12-17T09:15:09+00:00"
+last_updated: "2026-12-17T09:28:42+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -115,9 +115,25 @@ PP-1015 to PP-1043. The PR contains no code changes.
 - **Two corrective pushes.** Promoting the drafts one at a time rewrote
   references in children whose issues had already been created. A second,
   targeted sync pushed 15 of them again so that Linear's bodies name PP IDs.
-- **Open questions are for the user.** The epic lists them: the agent
-  budget, the cache plan, the version-stamp design, which gate changes to
-  propose first, and the Actions budget.
-- **The Actions budget blocks every cache-writing workstream.** At the
-  current rate it runs out between 22 and 28 December, after which the
-  Actions cache becomes read-only.
+- **The user answered the epic's open questions.** The answers are
+  recorded in the epic and carried into 16 children, and those 17 items
+  are synced to Linear:
+  - The agent budget is confirmed as proposed. Off-peak means no real run
+    has been queued or in progress for the last 30 minutes.
+  - The cache plan is confirmed. The stale `main` entries are deleted now,
+    the Rust cache is saved only on `main`, and experiments get their own
+    prefix with a 20 GB quota. sccache tries its free GitHub Actions
+    backend before R2.
+  - The version stamp moves into one small leaf crate, and PP-1042
+    measures the saving first.
+  - Two gate changes are approved to propose and proceed: redesigning or
+    removing `release-guard`, and moving time-driven checks to a schedule
+    plus `main`. Path-based skipping and a macOS subset on pull requests
+    need an evidence case first. Coverage on ubuntu only is not proposed
+    now.
+  - Runtime tarballs move to a separate release per pin, once every reader
+    of the current layout is found.
+- **The Actions budget is a risk, not a blocker.** At the current rate it
+  runs out between 22 and 28 December, after which the Actions cache
+  becomes read-only. The user will raise it when it is needed, and the
+  cache plan should cut its cost by about $11 a month.
