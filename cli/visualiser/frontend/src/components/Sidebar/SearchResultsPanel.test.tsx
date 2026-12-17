@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as fetchModule from "../../api/fetch";
@@ -7,7 +7,10 @@ import { FetchError } from "../../api/fetch";
 import {
   declareNoSets,
   declareSet,
+  declareSets,
+  TEST_RAMP,
   TOPIC_RESEARCH_SET,
+  withTestRamp,
 } from "../../test/doc-types";
 import { NOTES_SET } from "../../test/notes-set";
 import { MemoryRouter } from "../../test/router-helpers";
@@ -867,5 +870,85 @@ describe("SearchResultsPanel", () => {
     expect(capturedSignal?.aborted).toBe(false);
     unmount();
     expect(capturedSignal?.aborted).toBe(true);
+  });
+
+  describe("status on a row", () => {
+    const row = (
+      docType: fetchModule.SearchResult["docType"],
+      title: string,
+      status: string | null,
+    ): fetchModule.SearchResult => ({
+      docType,
+      title,
+      slug: title.toLowerCase(),
+      id: title.toLowerCase(),
+      relPath: `meta/${title.toLowerCase()}.md`,
+      mtimeMs: 1,
+      setId: null,
+      setRelativePath: null,
+      status,
+    });
+
+    async function searchFinding(rows: fetchModule.SearchResult[]) {
+      vi.spyOn(fetchModule, "fetchSearch").mockResolvedValue(rows);
+      render(
+        <Wrap qc={makeClient()}>
+          <SearchResultsPanel query="caching" />
+        </Wrap>,
+      );
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+      });
+      await flushMicrotasks();
+    }
+
+    const rowTitled = (title: string) =>
+      screen
+        .getAllByRole("option")
+        .find((option) => option.textContent?.includes(title)) as HTMLElement;
+
+    it("shows a ramp type's status as its stage chip in sentence case", async () => {
+      declareSets({ "topic-research": withTestRamp(TOPIC_RESEARCH_SET) });
+
+      await searchFinding([row("topic-research", "Caching", TEST_RAMP[1])]);
+
+      const chip = within(rowTitled("Caching")).getByTestId("status-badge");
+      expect(chip).toHaveAttribute("data-variant", "lifecycle-stage-2");
+      expect(chip).toHaveTextContent("Inked");
+    });
+
+    it("shows no chip on a row whose type declares no ramp", async () => {
+      declareSets({ "topic-research": withTestRamp(TOPIC_RESEARCH_SET) });
+
+      await searchFinding([
+        row("topic-research", "Caching", TEST_RAMP[1]),
+        row("decisions", "Caching ADR", "accepted"),
+      ]);
+
+      expect(
+        within(rowTitled("Caching ADR")).queryByTestId("status-badge"),
+      ).toBeNull();
+      expect(screen.getAllByTestId("status-badge")).toHaveLength(1);
+    });
+
+    it("shows no chip on a ramp type's row without a status", async () => {
+      declareSets({ "topic-research": withTestRamp(TOPIC_RESEARCH_SET) });
+
+      await searchFinding([row("topic-research", "Caching", null)]);
+
+      expect(screen.getAllByRole("option")).toHaveLength(1);
+      expect(screen.queryByTestId("status-badge")).toBeNull();
+    });
+
+    it("shows no chip while the ramp is pending", async () => {
+      vi.spyOn(fetchModule, "fetchTypes").mockReturnValue(
+        new Promise(() => {}),
+      );
+
+      await searchFinding([row("topic-research", "Caching", TEST_RAMP[1])]);
+
+      expect(screen.getAllByRole("option")).toHaveLength(1);
+      expect(screen.queryByTestId("status-badge")).toBeNull();
+    });
   });
 });
