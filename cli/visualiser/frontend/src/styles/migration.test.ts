@@ -309,6 +309,51 @@ const EXCEPTIONS: ReadonlyArray<
     kind: "irreducible",
     reason: "focus-ring outline width + outline-offset — below --sp-1 floor",
   },
+  // routes/library/set-page/Mark.module.css
+  {
+    file: "routes/library/set-page/Mark.module.css",
+    literal: "22px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "one fixed badge height across the set page — prototype app.css .ac-rset .ac-rmark height: 22px",
+  },
+  {
+    file: "routes/library/set-page/Mark.module.css",
+    literal: "6px",
+    count: 3,
+    kind: "irreducible",
+    reason:
+      "pip dot width + height and the pip-to-text gap — prototype app.css .ac-pair::before / .ac-pair gap, between --sp-1 and --sp-2",
+  },
+  {
+    file: "routes/library/set-page/Mark.module.css",
+    literal: "1px",
+    count: 2,
+    kind: "irreducible",
+    reason: "mark border + split detail hairline — below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/Mark.module.css",
+    literal: "1.5px",
+    count: 1,
+    kind: "irreducible",
+    reason: "hollow pip ring — prototype app.css .ac-pair--outstanding::before",
+  },
+  {
+    file: "routes/library/set-page/Mark.module.css",
+    literal: "0.02em",
+    count: 1,
+    kind: "irreducible",
+    reason: "mark letter-spacing — prototype app.css .ac-rmark, as the chip's",
+  },
+  {
+    file: "routes/library/set-page/Mark.module.css",
+    literal: "2px",
+    count: 2,
+    kind: "irreducible",
+    reason: "focus-ring outline width + outline-offset — below --sp-1 floor",
+  },
   // components/MarkdownRenderer/MarkdownRenderer.module.css
   {
     file: "components/MarkdownRenderer/MarkdownRenderer.module.css",
@@ -2221,6 +2266,9 @@ describe("0038: --radius-pill is reserved for non-status surfaces", () => {
     "components/FilterPill/FilterPill.module.css",
     "routes/kanban/KanbanColumn.module.css",
     "routes/lifecycle/LifecycleIndex.module.css",
+    // A set page mark is drawn in a tone the served document names, which
+    // the chip's variants do not cover.
+    "routes/library/set-page/Mark.module.css",
   ]);
 
   it("no module outside the allow-list defines a pill-radius element", () => {
