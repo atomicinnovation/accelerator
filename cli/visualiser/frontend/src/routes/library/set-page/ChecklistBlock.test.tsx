@@ -125,6 +125,20 @@ describe("ChecklistBlock", () => {
     expect(within(chips).getByText("outstanding")).toBeInTheDocument();
   });
 
+  it("draws its chips as tags, not as status pills", async () => {
+    renderBlock();
+
+    const chips = await screen.findByRole("list", {
+      name: "How do agents plan?",
+    });
+
+    for (const text of ["researched", "outstanding"]) {
+      expect(
+        within(chips).getByText(text).closest("[data-look]"),
+      ).toHaveAttribute("data-shape", "tag");
+    }
+  });
+
   it("links a chip with an href to its member", async () => {
     renderBlock();
 
