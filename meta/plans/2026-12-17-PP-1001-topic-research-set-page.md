@@ -2731,3 +2731,41 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: an entry's layout turns on whether its tag is present.
 - **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/NavigationEntry.tsx` — `const headedByTag = entry.tag !== null;`
 - **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/NavigationEntry.test.tsx::NavigationEntry`
+
+### DL34: Every module of the set page directory is set-agnostic, and writes no served wording
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - add each set-page module to the opt-in filename list, duplicated in
+    its test
+  - ban only doc-type names, as the guard did before
+- **Why**: a new renderer module is guarded the moment it exists; the
+  served document owns every label, so a status from a declared ramp or a
+  label from the contract's topic pages, quoted or written as JSX text,
+  means the renderer composed wording it must read.
+- **Cost**: the ban list is only as wide as the contract fixture's topic
+  pages; a label they do not carry is not caught.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/api/testing/library-addressing-boundary.ts` — `const SET_AGNOSTIC_DIRECTORY = "/routes/library/set-page/";`
+  - `cli/visualiser/frontend/src/api/testing/library-addressing-boundary.ts` — `export const SET_PAGE_WORDING: SetPageWord[] = [`
+- **Pinned by**:
+  - `cli/visualiser/frontend/src/api/testing/library-addressing-boundary.test.ts::set page wording in set-agnostic modules`
+  - `cli/visualiser/frontend/src/api/library-addressing-boundary.test.ts::library addressing boundary`
+
+### DL35: The shared status lexicon may colour `complete`, a ramp status every type shares
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - leave `status-variant.ts` off the set-agnostic list
+  - drop from the ban list every status the shared lexicon colours
+  - remove `complete` from the shared lexicon
+- **Why**: `status-variant.ts` joins the set-agnostic list (D7 addendum),
+  and its shared lexicon colours `complete` for every type with no ramp,
+  plans among them; the allowance is named, holds in that one module, and
+  still bans every other ramp status there and `complete` everywhere else.
+- **Cost**: the lexicon could name `complete` for a research reason
+  unnoticed.
+- **Enforced at**: `cli/visualiser/frontend/src/api/testing/library-addressing-boundary.ts` — `const STATUSES_EVERY_TYPE_SHARES = ["complete"];`
+- **Pinned by**: `cli/visualiser/frontend/src/api/testing/library-addressing-boundary.test.ts::lets the shared status lexicon colour a ramp status every type shares`

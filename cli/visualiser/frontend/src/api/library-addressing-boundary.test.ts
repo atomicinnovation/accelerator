@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isLibraryDocumentAddressModule,
+  isSetAgnosticModule,
   libraryAddressingViolations,
   SET_AGNOSTIC_MODULE_FILENAMES,
 } from "./testing/library-addressing-boundary";
@@ -34,6 +35,17 @@ describe("library addressing boundary", () => {
     SET_AGNOSTIC_MODULE_FILENAMES,
   )("scans the set-agnostic module %s", (filename) => {
     expect(scannedPaths.filter((p) => p.endsWith(filename))).toHaveLength(1);
+  });
+
+  it.each([
+    "/set-page/Mark.tsx",
+    "/set-page/tolerance.ts",
+    "/status-variant.ts",
+    "/use-status-ramp.ts",
+  ])("scans %s as a set-agnostic module", (filename) => {
+    const scanned = scannedPaths.filter((p) => p.endsWith(filename));
+    expect(scanned).toHaveLength(1);
+    expect(isSetAgnosticModule(scanned[0])).toBe(true);
   });
 
   it("does not scan the boundary rules themselves", () => {
