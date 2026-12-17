@@ -97,7 +97,8 @@ fn set_of<'a>(
 }
 
 #[tokio::test]
-async fn a_topic_research_type_carries_its_set_shape_and_presentation() {
+async fn a_topic_research_type_carries_its_set_shape_presentation_and_status_ramp(
+) {
     let types = served_types().await;
 
     assert_eq!(
@@ -113,13 +114,20 @@ async fn a_topic_research_type_carries_its_set_shape_and_presentation() {
                 "reports/*.md"
             ],
             "assetSlots": [],
-            "presentation": "set-page"
+            "presentation": "set-page",
+            "statusRamp": [
+                "briefed",
+                "outlined",
+                "researching",
+                "synthesised",
+                "complete"
+            ]
         })
     );
 }
 
 #[tokio::test]
-async fn a_design_inventories_type_carries_its_set_shape_and_presentation() {
+async fn a_design_inventories_type_carries_its_set_shape_and_no_status_ramp() {
     let types = served_types().await;
 
     assert_eq!(
@@ -128,7 +136,8 @@ async fn a_design_inventories_type_carries_its_set_shape_and_presentation() {
             "root": "inventory.md",
             "documentSlots": [],
             "assetSlots": ["screenshots/*.png"],
-            "presentation": "entry-point"
+            "presentation": "entry-point",
+            "statusRamp": null
         })
     );
 }

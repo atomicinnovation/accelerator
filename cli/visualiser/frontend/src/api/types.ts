@@ -130,6 +130,7 @@ export interface DocTypeSet {
   documentSlots: string[];
   assetSlots: string[];
   presentation: "set-page" | "entry-point";
+  statusRamp: string[] | null;
 }
 
 export interface IndexEntry {

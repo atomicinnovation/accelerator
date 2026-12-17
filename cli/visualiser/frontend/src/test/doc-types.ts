@@ -7,6 +7,7 @@ export const TOPIC_RESEARCH_SET: DocTypeSet = {
   documentSlots: ["findings/*.md"],
   assetSlots: [],
   presentation: "set-page",
+  statusRamp: null,
 };
 
 export function declareNoSets() {
