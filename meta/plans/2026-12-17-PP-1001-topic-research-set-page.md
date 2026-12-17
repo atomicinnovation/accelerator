@@ -954,19 +954,54 @@ export function documentDeletedMessage(relPath: string): string {
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:frontend` passes (inner loop:
+- [x] `mise run test:unit:frontend` passes (inner loop:
       `--filter 'Breadcrumbs truncation|RootLayout|Sidebar|useExternalEditToast|externalEditMessage|external-edit|Toaster'`)
-- [ ] `mise run test:e2e:visualiser --filter navigation` passes
-- [ ] Every existing baseline showing the top bar or sidebar (crumbs, zero
+- [x] `mise run test:e2e:visualiser --filter navigation` passes
+- [x] Every existing baseline showing the top bar or sidebar (crumbs, zero
       counts) regenerated and reviewed; `mise run test:e2e:visualiser:docker`
       passes
-- [ ] `mise run check` exits 0
+- [x] `mise run check` exits 0
 
 #### Manual Verification
 
-- [ ] On a narrow window a long member URL truncates crumbs with
+- [x] On a narrow window a long member URL truncates crumbs with
       ellipses, last crumb first, and the controls never leave the top bar.
-- [ ] The browser tab reads "Accelerator · Visualiser" on every route.
+- [x] The browser tab reads "Accelerator · Visualiser" on every route.
+
+#### Implementation Notes
+
+- **The last crumb takes the remaining width** (`flex: 1 1 0`) instead of
+  the prototype's `flex-shrink: 100`. With proportional shrinking every
+  earlier crumb lost a fraction of a pixel and showed an ellipsis
+  ("Libra…") while the last crumb was still wide; now earlier crumbs keep
+  their full text until the last has shrunk to its 2.5em floor. The
+  navigation spec pins it: at 900px the "Library" and set-id crumbs are
+  not truncated.
+- **The breadcrumb sits in a `crumbs` slot** in `Topbar.tsx`
+  (`flex: 0 1 auto; min-width: 0`, hidden when empty); every other top-bar
+  child takes `flex: none` through `.topbar > *`, so `Brand`, `OriginPill`
+  and `SseIndicator` needed no change.
+- **The crumb `title` sits on the `<li>`**, so hovering the separator or
+  the text shows the full crumb.
+- **The sidebar always renders its count.** `LibraryDocType.count` is a
+  required number, so "whenever it is a number" is every type; the old
+  "count missing" test, whose helper turned a missing count into 0, was
+  removed.
+- **`externalEditMessage` takes only `created` or `edited`**
+  (`Exclude<ActionKind, "deleted">`); a deletion goes through
+  `documentDeletedMessage`, so the old "was deleted while you were looking
+  at it" wording cannot be produced.
+- **The warn toast's alert icon is drawn inline in `ToastIcon`**, with the
+  `Icon` registry's `alert` geometry, following the other kinds' inline
+  SVGs (they carry the `toaster-icon` test id `Icon` does not accept).
+- **`useTabTitle` subscribes to the router's `onResolved` event** and also
+  titles the tab on mount.
+- **`AC5_FLOOR` was not bumped**: the observed count (1626) was already
+  well above the committed floor (1533), and leaving the line alone keeps
+  the parallel phases' merges clean.
+- **No baseline needed regenerating**: every existing visual-regression
+  spec passed against the changed chrome within its `maxDiffPixelRatio`,
+  so `--update-snapshots` would rewrite nothing.
 
 ---
 
