@@ -2611,18 +2611,55 @@ the sets are added and the baselines generated.
 
 #### Automated Verification
 
-- [ ] `mise run test:e2e:visualiser:docker` passes with 24 new baselines
-      under `set-page.spec.ts-snapshots/`
-- [ ] `mise run` (the bare default task) exits 0
+- [x] `mise run test:e2e:visualiser:docker` passes with 24 new baselines
+      under `set-page.spec.ts-snapshots/`: 249 passed (no existing
+      baseline moved)
+- [ ] `mise run` (the bare default task) exits 0 — not run by the
+      implementing agent; its lanes were run one by one instead:
+      `mise run check`, `test:unit:frontend` (3571 passed),
+      `test:unit:visualiser`, `test:integration:visualiser`,
+      `test:unit:tasks`, `test:e2e:visualiser` (418 passed, 1 skipped)
+      and `test:e2e:visualiser:docker`, all green
 
 #### Manual Verification
 
+- [x] Each of the twelve views, light and dark, compared by the
+      implementing agent with the export's rendering of the same view at
+      1440×900; the differences that were bugs against the design were
+      fixed (DL101–DL104) and the remaining ones are listed below
 - [ ] The author compares each of the twelve views, light and dark, with
       the approved export
       (`meta/prototypes/2026-12-10-224350-claude-design-prototype/prototype-standalone.html`,
       renderings 1–9) and the in-scope gaps' shell surfaces, and the
       acceptance is recorded as a dated line in the work item's Drafting
       Notes naming the approved export's commit (`76103a7692d7`).
+
+Implemented apart from the author's acceptance. Deviations:
+
+- The sets were generated once from the export's
+  `data-research-sets.jsx` and committed as static files; each
+  variant's `id` and `slug` are its directory name (DL100). No count
+  assertion outside `indexer.rs` moved, and no corpus-wide validity test
+  reads the fixture root, so none needed an exemption.
+- The Docker lane reads its environment through `e2e/required-environment.ts`,
+  the config's `required()` moved out so the global setup and teardown
+  share it without loading the config.
+- `detail-route-slugs.ts` needed no change.
+- Comparing the views against the export found four differences that were
+  bugs against the design, each fixed before the baselines were taken:
+  the set header's eyebrow (DL101), pair chips drawn as pills (DL102),
+  level notes drawn at full entry size (DL103) and the set-level error's
+  link on its own line at 16px (DL104).
+- Remaining differences, judged acceptable: the shell's sidebar width,
+  counts, unread dots and Activity section (out of scope); the
+  frontmatter table's alphabetical keys and the markdown body's measure
+  and bold weight (the existing document view); findings ordered by round
+  then path and the outline summary counting a pair once (PP-1002's
+  rules); report sources unstyled and view 6a's Sources masked (PP-1000);
+  "unrecognised" for the export's "unplaced" (the plan's rename); the
+  removed state's project path and the text chevron on "‹ Back to …" (the
+  plan's wording).
+- `AC5_FLOOR` bumped to the observed 1852.
 
 ---
 
@@ -3630,3 +3667,17 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/visualiser/frontend/e2e/docker-global-fixtures.test.ts::the Docker lane's guard over its mutable set > recreates a member a view deleted, and hands every path back to the host`
   - `cli/visualiser/frontend/e2e/docker-global-fixtures.test.ts::the Docker lane's guard over its mutable set > leaves the origin alone and needs no port file`
+
+### DL108: View 6a masks its Sources heading and everything after it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - capture 6a's Sources as the app draws them today
+- **Why**: Sources rendering is PP-1000's; a baseline of today's plain
+  list would fail the moment PP-1000 lands without saying anything about
+  the set page.
+- **Cost**: the baseline says nothing about the finding's Sources until
+  PP-1000 replaces the mask.
+- **Enforced at**: `cli/visualiser/frontend/tests/visual-regression/set-page.spec.ts` — `masks: (page) => [sourcesOnwards(page)],`
+- **Pinned by**: `cli/visualiser/frontend/tests/visual-regression/set-page.spec.ts::view 6a finding-with-level-notes (light)`
