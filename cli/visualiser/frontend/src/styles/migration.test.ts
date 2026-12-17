@@ -354,6 +354,47 @@ const EXCEPTIONS: ReadonlyArray<
     kind: "irreducible",
     reason: "focus-ring outline width + outline-offset — below --sp-1 floor",
   },
+  // routes/library/set-page/Notice.module.css
+  {
+    file: "routes/library/set-page/Notice.module.css",
+    literal: "10px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "icon-to-text gap and link margin — prototype app.css .ac-rset__state / .ac-rset__state-link, between --sp-2 and --sp-3",
+  },
+  {
+    file: "routes/library/set-page/Notice.module.css",
+    literal: "14px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "notice horizontal padding — prototype app.css .ac-rset__state, between --sp-3 and --sp-4",
+  },
+  {
+    file: "routes/library/set-page/Notice.module.css",
+    literal: "20px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "notice bottom margin — prototype app.css .ac-rset__state, between --sp-4 and --sp-5",
+  },
+  {
+    file: "routes/library/set-page/Notice.module.css",
+    literal: "1px",
+    count: 3,
+    kind: "irreducible",
+    reason:
+      "notice border, icon nudge and inline code border — below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/Notice.module.css",
+    literal: "3px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "the notice's left rule and the body's top margin — prototype app.css .ac-rset__state / .ac-rset__state-b, below --sp-1 floor",
+  },
   // components/MarkdownRenderer/MarkdownRenderer.module.css
   {
     file: "components/MarkdownRenderer/MarkdownRenderer.module.css",
