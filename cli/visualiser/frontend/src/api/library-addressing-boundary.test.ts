@@ -42,6 +42,10 @@ describe("library addressing boundary", () => {
     "/set-page/tolerance.ts",
     "/status-variant.ts",
     "/use-status-ramp.ts",
+    "/cache-standing.ts",
+    "/open-document.ts",
+    "/use-set-page.ts",
+    "/use-default-member-latch.ts",
   ])("scans %s as a set-agnostic module", (filename) => {
     const scanned = scannedPaths.filter((p) => p.endsWith(filename));
     expect(scanned).toHaveLength(1);
