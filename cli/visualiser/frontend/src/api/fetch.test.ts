@@ -717,6 +717,35 @@ describe("fetchLibraryStructure", () => {
     expect(url).toContain("clusterSlug%5D=a%2Cb");
   });
 
+  it("reads a latest document from a server that predates statuses as having none", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        phases: [
+          {
+            id: "define",
+            label: "Define",
+            docTypes: [
+              {
+                id: "decisions",
+                label: "Decisions",
+                count: 1,
+                filteredCount: 1,
+                latest: { title: "Foo", slug: "foo", modifiedAt: 1 },
+                filterFacets: [],
+              },
+            ],
+          },
+        ],
+        templates: null,
+      }),
+    });
+
+    const structure = await fetchLibraryStructure();
+
+    expect(structure.phases[0].docTypes[0].latest?.status).toBeNull();
+  });
+
   it("produces the same URL for empty-array selections and empty selection", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
@@ -774,6 +803,30 @@ describe("fetchSearch", () => {
     expect([row.setId, row.setRelativePath]).toEqual([null, null]);
   });
 
+  it("reads a row from a server that predates statuses as having none", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        results: [
+          {
+            docType: "plans",
+            title: "Foo",
+            slug: "foo",
+            id: null,
+            relPath: "meta/plans/2026-01-01-foo.md",
+            mtimeMs: 1,
+            setId: null,
+            setRelativePath: null,
+          },
+        ],
+      }),
+    });
+
+    const [row] = await fetchSearch("foo");
+
+    expect(row.status).toBeNull();
+  });
+
   it("returns results on 2xx", async () => {
     const row = {
       docType: "topic-research",
@@ -784,6 +837,7 @@ describe("fetchSearch", () => {
       mtimeMs: 1,
       setId: "prompt-caching",
       setRelativePath: "findings/01-cost.md",
+      status: null,
     };
     mockFetch.mockResolvedValueOnce({
       ok: true,
