@@ -1,0 +1,94 @@
+.checklist {
+  margin: 6px 0 10px;
+}
+
+.summary {
+  padding: var(--sp-2) var(--sp-3);
+  font-family: var(--ac-font-mono);
+  font-size: var(--size-110);
+  color: var(--ac-fg-muted);
+  background: var(--ac-bg-sunken);
+  border: 1px solid var(--ac-stroke);
+  border-radius: var(--radius-4);
+}
+
+.heading {
+  margin: 22px 0 var(--sp-2);
+  font-family: var(--ac-font-display);
+  font-size: var(--size-180);
+  font-weight: 600;
+  color: var(--ac-fg-strong);
+}
+
+.items {
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+  list-style: none;
+  background: var(--ac-bg-card);
+  border: 1px solid var(--ac-stroke);
+  border-radius: var(--radius-6);
+}
+
+.item {
+  display: grid;
+  grid-template-columns: 17px 1fr;
+  gap: 10px;
+  padding: var(--sp-3) 14px;
+  border-top: 1px solid var(--ac-stroke-soft);
+}
+
+.item:first-child {
+  border-top: none;
+}
+
+.tickBox {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+  color: #ffffff;
+  background: var(--ac-bg-card);
+  border: 1.5px solid var(--ac-stroke-strong);
+  border-radius: var(--radius-4);
+}
+
+.item[data-checked] .tickBox {
+  background: var(--ac-accent);
+  border-color: var(--ac-accent);
+}
+
+.text {
+  font-size: var(--size-140);
+  line-height: 1.45;
+  color: var(--ac-fg-strong);
+}
+
+.tag {
+  margin-right: var(--sp-1);
+  font-family: var(--ac-font-mono);
+  font-size: var(--size-110);
+  font-weight: 500;
+  color: var(--ac-fg-muted);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  margin-top: 3px;
+  font-family: var(--ac-font-mono);
+  font-size: var(--size-110);
+  color: var(--ac-fg-muted);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+  list-style: none;
+}

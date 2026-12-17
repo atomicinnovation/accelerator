@@ -588,6 +588,86 @@ const EXCEPTIONS: ReadonlyArray<
     kind: "irreducible",
     reason: "focus ring width — below --sp-1 floor",
   },
+  // routes/library/set-page/ChecklistBlock.module.css
+  {
+    file: "routes/library/set-page/ChecklistBlock.module.css",
+    literal: "6px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "checklist's top margin and chip gap — prototype app.css .ac-outline / .ac-oitem__pairs, between --sp-1 and --sp-2",
+  },
+  {
+    file: "routes/library/set-page/ChecklistBlock.module.css",
+    literal: "10px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "checklist's bottom margin and tick box gap — prototype app.css .ac-outline / .ac-oitem, between --sp-2 and --sp-3",
+  },
+  {
+    file: "routes/library/set-page/ChecklistBlock.module.css",
+    literal: "1px",
+    count: 3,
+    kind: "irreducible",
+    reason: "summary, card and item rule borders — below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/ChecklistBlock.module.css",
+    literal: "22px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "group heading's top margin — prototype app.css .ac-outline__round .ac-md-h2, between --sp-5 and --sp-6",
+  },
+  {
+    file: "routes/library/set-page/ChecklistBlock.module.css",
+    literal: "17px",
+    count: 3,
+    kind: "irreducible",
+    reason:
+      "tick box column, width and height — prototype app.css .ac-oitem__box, fixed component dimension",
+  },
+  {
+    file: "routes/library/set-page/ChecklistBlock.module.css",
+    literal: "14px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "item's horizontal padding — prototype app.css .ac-oitem, between --sp-3 and --sp-4",
+  },
+  {
+    file: "routes/library/set-page/ChecklistBlock.module.css",
+    literal: "2px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "tick box's top offset — prototype app.css .ac-oitem__box, below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/ChecklistBlock.module.css",
+    literal: "1.5px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "tick box border — prototype app.css .ac-oitem__box, below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/ChecklistBlock.module.css",
+    literal: "3px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "meta line's top margin — prototype app.css .ac-oitem__meta, below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/ChecklistBlock.module.css",
+    literal: "#ffffff",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "tick on --ac-accent — theme-invariant white (mirrors the markdown task box)",
+  },
   // routes/library/set-page/MemberBody.module.css
   {
     file: "routes/library/set-page/MemberBody.module.css",
