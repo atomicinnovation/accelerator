@@ -565,3 +565,46 @@ async fn a_member_without_readable_frontmatter_is_found_in_search_titled_by_thei
     assert_eq!(rows[0]["setRelativePath"], "findings/01-cost-model.md");
     assert_eq!(rows[0]["title"], "01-cost-model.md");
 }
+
+#[tokio::test]
+async fn a_manifests_row_carries_its_status_and_a_findings_row_none() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut cfg = common::seeded_cfg(tmp.path());
+    let topics = tmp.path().join("meta/research/topics");
+    cfg.doc_paths
+        .insert("research_topics".into(), topics.clone());
+    let topic = topics.join("2026-05-26-wombat");
+    std::fs::create_dir_all(topic.join("findings")).unwrap();
+    std::fs::write(
+        topic.join("manifest.md"),
+        "---\nid: \"wombat\"\ntitle: Wombat economics\nstatus: outlined\n---\n",
+    )
+    .unwrap();
+    std::fs::write(
+        topic.join("findings/01-wombat-costs-web.md"),
+        "---\nkind: finding\ntitle: Wombat costs\nstatus: complete\n---\n",
+    )
+    .unwrap();
+    let state = AppState::build(cfg, Arc::new(Activity::new()))
+        .await
+        .unwrap();
+
+    let results =
+        fetch_search("/api/search?q=wombat", state).await["results"].clone();
+
+    let status_of = |relative_path: &str| {
+        results
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["setRelativePath"] == relative_path)
+            .unwrap_or_else(|| panic!("no {relative_path} row in {results}"))
+            ["status"]
+            .clone()
+    };
+    assert_eq!(status_of("manifest.md"), "outlined");
+    assert_eq!(
+        status_of("findings/01-wombat-costs-web.md"),
+        serde_json::Value::Null
+    );
+}

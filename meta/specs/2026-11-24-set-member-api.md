@@ -125,7 +125,10 @@ This document is the visualiser's contract.
   filename stem and first paragraph. A member's row carries the set's
   slug and `setId` as its link keys, and its own `setRelativePath`. The
   link keys are never matched against a query, and no member ranks as an
-  exact match for its set's slug. Assets are never search results.
+  exact match for its set's slug. Assets are never search results. Every
+  row carries `status`: a listed document's frontmatter `status`, `null`
+  when it has none, and always `null` for a member, whose status is in a
+  vocabulary of its own rather than its set's ramp.
 - **Related items.** A member document's declared linkage belongs to that
   member, not to its root or its set. Members take no part in inferred
   related items. A related item that is a member carries `setId`.
