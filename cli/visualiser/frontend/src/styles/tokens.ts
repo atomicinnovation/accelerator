@@ -115,6 +115,15 @@ export const LIGHT_COLOR_TOKENS = {
   "ac-lifecycle-researching": "#96d2de",
   "ac-lifecycle-synthesised": "#72c4d5",
   "ac-lifecycle-complete": "#4cb7cd",
+  "ac-mark-green": "#23704a",
+  "ac-mark-green-bg": "rgba(46,139,87,0.08)",
+  "ac-mark-green-bd": "rgba(46,139,87,0.28)",
+  "ac-mark-amber": "#8a5a12",
+  "ac-mark-amber-bg": "rgba(217,143,46,0.10)",
+  "ac-mark-amber-bd": "rgba(217,143,46,0.34)",
+  "ac-mark-red": "#a83536",
+  "ac-mark-red-bg": "rgba(203,70,71,0.07)",
+  "ac-mark-red-bd": "rgba(203,70,71,0.28)",
 } as const;
 
 // Dark-theme overrides — same resolved-hex invariant as LIGHT_COLOR_TOKENS
@@ -195,6 +204,15 @@ export const DARK_COLOR_TOKENS = {
   "ac-lifecycle-researching": "#285862",
   "ac-lifecycle-synthesised": "#2f6d79",
   "ac-lifecycle-complete": "#368291",
+  "ac-mark-green": "#79d9a6",
+  "ac-mark-green-bg": "rgba(121,217,166,0.10)",
+  "ac-mark-green-bd": "rgba(121,217,166,0.24)",
+  "ac-mark-amber": "#e4b76e",
+  "ac-mark-amber-bg": "rgba(228,183,110,0.10)",
+  "ac-mark-amber-bd": "rgba(228,183,110,0.26)",
+  "ac-mark-red": "#f2a9a9",
+  "ac-mark-red-bg": "rgba(242,169,169,0.08)",
+  "ac-mark-red-bd": "rgba(242,169,169,0.26)",
 } as const;
 
 export const LIGHT_LIFECYCLE_MIX_TOKENS = {

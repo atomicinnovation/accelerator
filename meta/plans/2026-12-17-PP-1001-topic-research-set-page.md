@@ -2659,3 +2659,20 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/visualiser/frontend/src/routes/library/LibraryOverviewHub.test.tsx::LibraryOverviewHub status on a card`
   - `cli/visualiser/frontend/src/components/Sidebar/SearchResultsPanel.test.tsx::SearchResultsPanel status on a row`
+
+### DL30: Set page mark colours are global tokens named by tone
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - the prototype's `--rs-*` properties scoped to the set page's root
+  - tokens named by research meaning (stale, coverage, unrecognised)
+- **Why**: the served document names marks by tone, not by meaning, so the
+  renderer can name no research concept; as global tokens they sit in the
+  hand-mirrored theme blocks and `tokens.ts` the parity tests already guard.
+- **Cost**: nine more tokens in each of the three theme blocks, used only
+  by the set page.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/styles/global.css` — `--ac-mark-green:     #23704a;`
+  - `cli/visualiser/frontend/src/styles/tokens.ts` — `"ac-mark-green": "#23704a",`
+- **Pinned by**: `cli/visualiser/frontend/src/styles/global.test.ts::set page mark tokens`

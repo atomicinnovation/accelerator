@@ -550,3 +550,58 @@ describe("link system", () => {
     });
   });
 });
+
+describe("set page mark tokens", () => {
+  const MARK_TOKEN_NAMES = ["green", "amber", "red"].flatMap((tone) => [
+    `ac-mark-${tone}`,
+    `ac-mark-${tone}-bg`,
+    `ac-mark-${tone}-bd`,
+  ]);
+
+  it("hold the prototype's light marks", () => {
+    expect(
+      Object.fromEntries(
+        MARK_TOKEN_NAMES.map((name) => [
+          name,
+          LIGHT_COLOR_TOKENS[name as keyof typeof LIGHT_COLOR_TOKENS],
+        ]),
+      ),
+    ).toEqual({
+      "ac-mark-green": "#23704a",
+      "ac-mark-green-bg": "rgba(46,139,87,0.08)",
+      "ac-mark-green-bd": "rgba(46,139,87,0.28)",
+      "ac-mark-amber": "#8a5a12",
+      "ac-mark-amber-bg": "rgba(217,143,46,0.10)",
+      "ac-mark-amber-bd": "rgba(217,143,46,0.34)",
+      "ac-mark-red": "#a83536",
+      "ac-mark-red-bg": "rgba(203,70,71,0.07)",
+      "ac-mark-red-bd": "rgba(203,70,71,0.28)",
+    });
+  });
+
+  it("hold the prototype's dark marks", () => {
+    expect(
+      Object.fromEntries(
+        MARK_TOKEN_NAMES.map((name) => [
+          name,
+          DARK_COLOR_TOKENS[name as keyof typeof DARK_COLOR_TOKENS],
+        ]),
+      ),
+    ).toEqual({
+      "ac-mark-green": "#79d9a6",
+      "ac-mark-green-bg": "rgba(121,217,166,0.10)",
+      "ac-mark-green-bd": "rgba(121,217,166,0.24)",
+      "ac-mark-amber": "#e4b76e",
+      "ac-mark-amber-bg": "rgba(228,183,110,0.10)",
+      "ac-mark-amber-bd": "rgba(228,183,110,0.26)",
+      "ac-mark-red": "#f2a9a9",
+      "ac-mark-red-bg": "rgba(242,169,169,0.08)",
+      "ac-mark-red-bd": "rgba(242,169,169,0.26)",
+    });
+  });
+
+  it.each(MARK_TOKEN_NAMES)("--%s is declared in every theme block", (name) => {
+    expect(readCssVar(name, "root")).not.toBeNull();
+    expect(readCssVar(name, "dark")).not.toBeNull();
+  });
+});
