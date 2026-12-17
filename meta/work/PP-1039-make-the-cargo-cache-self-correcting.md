@@ -15,7 +15,7 @@ blocks: ["work-item:PP-1022", "work-item:PP-1021", "work-item:PP-1017", "work-it
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1017", "work-item:PP-1028", "work-item:PP-958", "work-item:PP-1023", "work-item:PP-1026", "work-item:PP-1029", "work-item:PP-1033", "work-item:PP-1015", "work-item:PP-1030", "work-item:PP-1020", "work-item:PP-961", "work-item:PP-1024", "work-item:PP-1027", "work-item:PP-1034"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "caching", "rust", "rust-cache", "urgent"]
-last_updated: "2026-12-17T12:57:18+00:00"
+last_updated: "2026-12-17T15:01:52+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -101,8 +101,8 @@ any runner size, because past `test-unit` jobs report no CPU count.
    cargo's fingerprints, and the pins of the tools rust-cache restores.
    These are:
    - the `cli` root manifest's `[profile.*]`, `[patch]` and
-     `[workspace.dependencies]` sections, through
-     `${{ hashFiles('cli/Cargo.toml') }}` at the start of the `key`
+     `[workspace.dependencies]` sections, through the **manifest hash**,
+     a hash of those three sections only, at the start of the `key`
      input, or of the `shared-key` input when a step sets one, since
      `shared-key` replaces `key` in the pinned rust-cache. The manifest
      hash stays after a rust-cache release contains PR #395;
@@ -307,14 +307,16 @@ any runner size, because past `test-unit` jobs report no CPU count.
 
 These criteria decide when the item is done.
 
-- [ ] Given any change to `cli/Cargo.toml`, a `[profile.*]` change
-      included, when CI runs, then every rust-cache step computes a new
-      key, and the first `main` run after that change merges saves a new
-      entry. The evidence for the save is that `gh cache list --ref
-      refs/heads/main` shows, for each job that ran, an entry whose key
-      starts with `v0-rust-` followed by the new manifest hash.
-      Pull request 1, which changes `cli/Cargo.toml`, shows the new keys
-      on its first run for every job that runs on a pull request.
+- [ ] Given any change to the `[profile.*]`, `[patch]` or
+      `[workspace.dependencies]` sections of `cli/Cargo.toml`, when CI
+      runs, then every rust-cache step computes a new key, and the first
+      `main` run after that change merges saves a new entry. Given a
+      change only to `[workspace.package].version`, the manifest hash
+      does not change. The evidence for the save is that `gh cache list
+      --ref refs/heads/main` shows, for each job that ran, an entry whose
+      key starts with `v0-rust-` followed by the new manifest hash. Pull
+      request 1, which changes `[patch]`, shows the new keys on its first
+      run for every job that runs on a pull request.
       Requirement 7 case (a) covers `prerelease` and `release`.
 - [ ] Before the purge, pull request 1's description holds the pre-purge
       cache list and every field requirement 2 names for each
@@ -408,7 +410,7 @@ These criteria decide when the item is done.
 - [ ] Given pull request 1 has merged, then in the first 8 qualifying
       `main` runs, the key that each rust-cache step that runs computes
       (its primary key in the log) starts with `v0-rust-` followed by the
-      hash of `cli/Cargo.toml`. That segment is the same in every step of
+      manifest hash. That segment is the same in every step of
       a run; keys on the commit before the merge have no such segment. A
       run qualifies by the epic's definition, with one change until
       PP-1020 adds CPU counts to every job: the 3-CPU condition for macOS
@@ -626,6 +628,9 @@ None.
   explained and removed (user decision).
 - After the seventh review: the remaining findings were fixed, the
   review was approved and the status set to ready (user decision).
+- After plan review 1: the key hashes only the profile, patch and
+  workspace-dependency sections of `cli/Cargo.toml`, because every
+  prerelease bumps the workspace version (user decision).
 
 ## References
 

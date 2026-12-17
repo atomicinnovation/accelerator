@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-17-PP-1039-make-the-cargo-cache-self-c
 tags: ["build-system", "ci", "caching", "rust-cache", "cargo"]
 revision: "45e0f8543f27cb789b1bf72d88400ed669530156"
 repository: "accelerator"
-last_updated: "2026-12-17T14:47:59+00:00"
+last_updated: "2026-12-17T15:01:52+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -62,6 +62,9 @@ to the plan, and those decisions are listed in "Decisions this plan makes".
   `__CARGO_LLVM_COV_RUSTC_WRAPPER_RUSTFLAGS`, through which the wrapper applies
   the instrumentation flags (checked locally against 0.8.7). The task merges
   every printed line into `env=` (`tasks/test/cli.py:484-498`).
+- `cli/Cargo.toml:57` holds `[workspace.package].version`, which
+  `tasks/version.py:89` rewrites on every `main` push in a `[skip ci]`
+  commit, so a hash of the whole file changes on every prerelease.
 - `cli/Cargo.toml:54` excludes `patches/include-flate-compress`, and
   `:316-321` holds `[patch.crates-io]`. `cli/Cargo.lock` has
   `include-flate-compress` 0.3.4 as a path crate and zstd 0.14.3.
@@ -77,8 +80,10 @@ to the plan, and those decisions are listed in "Decisions this plan makes".
 After pull request 1:
 
 - Every rust-cache step has `id: rust-cache` and
-  `key: ${{ hashFiles('cli/Cargo.toml') }}${{ steps.cache-pins.outputs.fragment }}`,
-  fed by a `cache-pins` step that prints only that job's pins.
+  `key: ${{ steps.cache-pins.outputs.key }}`, fed by a `cache-pins` step that
+  prints the manifest hash (the hash of the `[profile.*]`, `[patch]` and
+  `[workspace.dependencies]` sections of `cli/Cargo.toml`) followed by only
+  that job's pins.
 - `check-architecture` installs nightly before rust-cache and caches
   `cli -> .pup`. `test-unit` reports its CPU counts.
 - The `include-flate-compress` patch is gone; `deny:check` and
@@ -93,9 +98,12 @@ After pull request 2:
   third-party crate warns (pull requests), fails and deletes (`main`, test or
   check job), or deletes and warns (`main`, release-path job).
 - All ten jobs grant `contents: read` (or their existing `contents: write`)
-  plus `actions: write`; every step that runs the guard carries
-  `GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}`.
-- The workflow test also enforces cases (f) to (i).
+  plus `actions: write`; every step that runs the guard carries the job token
+  as `GH_TOKEN` on `main` runs only, and the helper strips it from the
+  environment cargo runs in. No step carries both the token and the signing
+  secret.
+- The workflow test also enforces cases (f) to (i), and case (j): no step
+  carries both `ACCELERATOR_RELEASE_SECRET_KEY` and `GH_TOKEN`.
 
 Verify with `mise run` (the bare default task) and the manual CI evidence each
 phase lists.
@@ -132,25 +140,34 @@ phase lists.
 These settle the research's open questions and the choices the work item left
 to the plan.
 
-1. **Pin-fragment entry point.** A module, `tasks/shared/cache_pins.py`, run
+1. **Key-input entry point.** A module, `tasks/shared/cache_pins.py`, run
    as
    `uv run --frozen --only-group build python -m tasks.shared.cache_pins "$GITHUB_JOB"`,
-   prints `fragment=<value>` and the step appends it to `$GITHUB_OUTPUT`. No
+   prints `key=<manifest hash><pin fragment>`, the whole `key` input, and the
+   step appends it to `$GITHUB_OUTPUT`. The workflow never writes a key
+   expression of its own: rust-cache and the hand-over step both read
+   `steps.cache-pins.outputs.key`. No
    mise task, no invoke registration. `uv run` is used because importing
    `tasks.shared` imports `tasks/__init__.py`, which needs the project's
    Python dependencies; `--only-group build` matches mise's `postinstall`
    sync, so the step neither installs the `dev` group nor changes the
    environment later tasks run in.
-2. **Pin-fragment format.** Empty when the job depends on no pin; otherwise
-   `-<tool>-<version>` per pin, in table order, for example
-   `-cargo-pup-0.1.8-cargo-public-api-0.52.0`. The leading hyphen lets the key
-   input be the manifest hash followed directly by the fragment. A version
-   that does not match `^[A-Za-z0-9.+_-]+$` makes the module fail, so no pin
-   value can inject a line into `$GITHUB_OUTPUT`.
-3. **Pin sources are read as text, not imported.** `tasks/shared/rust.py`
-   is read with `ast` (module-level string assignments), `mise.toml` and
-   `uv.lock` with `tomllib`. The tests can then change an unrelated line in a
-   copy and check that no fragment changes.
+2. **Key-input format.** The manifest hash followed directly by the pin
+   fragment. The **manifest hash** is the SHA-256 hex digest (64 characters)
+   of the `profile`, `patch` and `workspace.dependencies` tables of
+   `cli/Cargo.toml`, as `tomllib` reads them, serialised as JSON with sorted
+   keys and no whitespace; an absent table serialises as absent. It leaves
+   out `[workspace.package].version`, which every prerelease bumps, and
+   comments and layout, which change no fingerprint (user decision after
+   plan review 1). The pin fragment is empty when the job depends on no pin;
+   otherwise `-<tool>-<version>` per pin, in table order, for example
+   `-cargo-pup-0.1.8-cargo-public-api-0.52.0`. A version that does not match
+   `^[A-Za-z0-9.+_-]+$` makes the module fail, so no pin value can inject a
+   line into `$GITHUB_OUTPUT`.
+3. **Key sources are read as text, not imported.** `tasks/shared/rust.py` is
+   read with `ast` (module-level string assignments), `cli/Cargo.toml`,
+   `mise.toml` and `uv.lock` with `tomllib`. The tests can then change an
+   unrelated line in a copy and check that no fragment changes.
 4. **zigbuild pins join the release-path fragment.** `prerelease` and
    `release` get the `cargo-zigbuild` and `ziglang` versions from `uv.lock`.
    zigbuild points `CC` and the linker at wrapper scripts that live in a
@@ -206,14 +223,20 @@ to the plan.
    is idle when `ACCELERATOR_RUST_CACHE_HIT` is unset, so locally. Any value
    other than `true`, the empty string included, means no exact hit: the
    guard still logs the prefix and does nothing else.
-10. **Which steps run the guard (cases g and i).** A step runs the guard when
-    it is after the rust-cache step and its `mise run` task closure (mise
-    `depends` edges) reaches a task whose `invoke` module imports
-    `tasks.shared.cargo`, directly or through other `tasks` modules. Module
-    granularity makes the sign steps of `prerelease` and `release` count (they
-    share `tasks/release.py` with the prepare tasks), so they also get the job
-    token. That token is already in the prepare and finalise steps of the same
-    jobs; the signing secret stays scoped to the sign steps.
+10. **Which steps run the guard (cases g, i and j).** A step runs the guard
+    when it is after the rust-cache step and a task in its `mise run` closure
+    (mise `depends` edges) reaches `tasks.shared.cargo.run_cargo` along its
+    call path, not merely through module imports. The call graph is built
+    from the AST of the `tasks` modules: from a task's body, an edge goes to
+    every module-level function it references, called or passed as a value,
+    that resolves to a function in the same module, a name imported from a
+    `tasks` module, or an attribute of an imported `tasks` module
+    (`build.server_cross_compile`). A reference through any other object is
+    not followed. So `prerelease:prepare` and `release:prepare` run the guard
+    (through `build.server_cross_compile` and `build.cli_cross_compile`),
+    while the sign and finalise steps do not, though they share
+    `tasks/release.py`. The job token therefore never joins the signing
+    secret, and case (j) forbids any step from carrying both.
 11. **Case (f) scope.** The rule scans every module under `tasks/` except
     `tasks/shared/cargo.py`, and has one exclusion: `tasks/measure.py`, which
     the rule itself shows no rust-cache job reaches. It flags string and
@@ -240,11 +263,22 @@ to the plan.
     test. Requirement 9 lists requirement 8 under pull request 2, but the
     repository's TDD rule forbids shipping the step's code without its tests.
     Pull request 2 keeps every other part of requirement 8.
-14. **Permissions.** The eight jobs that declare none get
-    `contents: read` and `actions: write` permissions; `prerelease` and
+14. **Permissions and the token's reach.** The eight jobs that declare none
+    get `contents: read` and `actions: write` permissions; `prerelease` and
     `release` add `actions: write` to their existing set. No job step uses the
     token beyond checkout, mise-action and the guard; the first pull request 2
-    run confirms all ten jobs still pass.
+    run confirms all ten jobs still pass. Each step that runs the guard sets
+    `GH_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}`,
+    so a pull-request run, where the guard only warns and never calls `gh`,
+    carries no token at all. `prerelease` and `release` run only on pushes to
+    `main`, so the same spelling gives their prepare steps the token they
+    already have. `run_cargo` removes `GH_TOKEN` and `GITHUB_TOKEN` from the
+    environment it runs cargo in, so build scripts, proc macros and test
+    binaries never see the token. Threat model: on `main` the token, with
+    `actions: write` and the job's other scopes, stays readable by code in
+    the helper's own process (the invoke task and the guard) and by any
+    non-cargo process that task starts in the same step. All of it is code
+    merged to `main`. On pull requests nothing in the job holds it.
 15. **`notices:update`** runs in the patch-removal phase, and its output is
     committed with the lockfile change.
 16. **`cargo public-api` output location** cannot be shown statically. Phase 4
@@ -253,10 +287,11 @@ to the plan.
     its `run = "invoke <name> ..."` line, resolving `<name>` through the
     invoke collection `tasks.ns`, and taking the task body's `__module__`;
     invoke names do not map to file names (`prerelease.prepare` lives in
-    `tasks/release.py`). Import reachability follows static `import` edges
-    between `tasks` submodules and excludes the package `tasks/__init__.py`,
-    which imports every module. Decisions 10 and 11 both use this
-    resolution.
+    `tasks/release.py`). Decision 11's exclusion check uses import
+    reachability: static `import` edges between `tasks` submodules,
+    excluding the package `tasks/__init__.py`, which imports every module.
+    Decision 10 starts its call graph from the task body this resolution
+    finds.
 18. **The guard's own faults.** Only a found recompile and a failed deletion
     act as requirement 5 says. Every other guard fault (an incomplete cache
     state, a failed `gh cache list`, an unavailable `cargo metadata`, or a
@@ -277,6 +312,14 @@ to the plan.
     and prefix: the first guarded call writes its count to a marker file
     under `$RUNNER_TEMP` named by the prefix, and later calls log that
     count. A deletion always lists afresh.
+20. **A release-path recompile may be a false positive, and still deletes.**
+    `prerelease:prepare` and `release:prepare` pull and bump before they
+    build, so they build a newer HEAD than the checkout rust-cache keyed. A
+    dependency bump merged in between makes the build recompile crates the
+    entry never held. The guard still deletes: the entries belong to a key
+    the next `main` run, which checks out that newer HEAD, will not use. Its
+    release-path warning says that `prepare` builds a newer HEAD than the
+    checkout, so a dependency bump in between can cause the recompile.
 
 ## Implementation Approach
 
@@ -289,11 +332,12 @@ Within the workflow test, a rules module
 (`tests/unit/tasks/rust_cache_rules.py`) returns a list of `Finding`s, each
 tagged with a `Rule(StrEnum)` member whose value states the rule in words, as
 `tasks/lint/crate_dependencies.py` does. Each member names the violation:
-`KEY_WITHOUT_LEADING_MANIFEST_HASH`, `HASHED_VARIABLE_SET_LATE`,
+`KEY_INPUT_NOT_FROM_CACHE_PINS`, `HASHED_VARIABLE_SET_LATE`,
 `TOOLCHAIN_INSTALLED_LATE`, `FINGERPRINT_VARIABLE_IN_TASK`,
 `UNVERIFIED_RUST_CACHE_COMMIT`, `CARGO_CALL_OUTSIDE_HELPER`,
 `CACHE_HIT_NOT_HANDED_TO_GUARD`, `CACHE_DELETION_NOT_PERMITTED`,
-`GUARD_WITHOUT_JOB_TOKEN`. The test asserts the real repository yields none,
+`GUARD_WITHOUT_JOB_TOKEN`, `JOB_TOKEN_BESIDE_SIGNING_SECRET`. The test
+asserts the real repository yields none,
 and that each named fixture yields exactly its own rule.
 
 The rules module holds only the rules and `Finding`. Its inputs live in three
@@ -312,8 +356,8 @@ composite action, so that every rule reads the steps it checks directly.
 
 ### Overview
 
-A tested module that prints one job's pin fragment, reading only that job's
-pins.
+A tested module that prints one job's whole `key` input: the manifest hash
+followed by the job's pin fragment, reading only that job's pins.
 
 ### Changes Required
 
@@ -346,8 +390,15 @@ adds none. Tests:
   or `uv.lock` leaves every fragment unchanged;
 - a changed pin changes the fragment of exactly the jobs that need it (covers
   the cargo-llvm-cov and tool-pin acceptance criteria);
-- `main` prints `fragment=<value>` for the job named on the command line and
-  fails for an unknown job;
+- `main` prints `key=<value>` for the job named on the command line, where
+  the value is the manifest hash followed by that job's fragment, and fails
+  for an unknown job;
+- in a copy of `cli/Cargo.toml`, a changed `[workspace.package].version`
+  leaves the manifest hash unchanged;
+- in a copy of `cli/Cargo.toml`, a change in each of `[profile.*]`,
+  `[patch]` and `[workspace.dependencies]` changes the manifest hash
+  (parametrised over the three sections);
+- the manifest hash is 64 lowercase hex characters;
 - a pin version with a newline or a shell metacharacter makes it fail;
 - the keys of `JOB_PINS` together with `RUST_CACHE_JOBS_WITHOUT_PINS` equal
   the jobs with a rust-cache step.
@@ -394,6 +445,13 @@ class PinSources:
     def read(self, location: PinLocation) -> Pin: ...
 
 
+HASHED_MANIFEST_SECTIONS = (
+    ("profile",),
+    ("patch",),
+    ("workspace", "dependencies"),
+)
+
+
 CARGO_PUP = PinLocation("cargo-pup", RustModuleConstant("PUP_VERSION"))
 CARGO_PUBLIC_API = PinLocation(
     "cargo-public-api", RustModuleConstant("PUBLIC_API_VERSION")
@@ -413,10 +471,25 @@ JOB_PINS: Mapping[str, tuple[PinLocation, ...]] = {
 RUST_CACHE_JOBS_WITHOUT_PINS = frozenset({...})
 
 
+def manifest_hash(manifest: Path) -> str:
+    parsed = tomllib.loads(manifest.read_text())
+    sections = {
+        ".".join(path): table
+        for path in HASHED_MANIFEST_SECTIONS
+        if (table := _table_at(parsed, path)) is not None
+    }
+    canonical = json.dumps(sections, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
 def pin_fragment(job: str, sources: PinSources) -> str:
     return "".join(
         f"-{pin.tool}-{pin.version}" for pin in _pins_of(job, sources)
     )
+
+
+def key_input(job: str, manifest: Path, sources: PinSources) -> str:
+    return manifest_hash(manifest) + pin_fragment(job, sources)
 ```
 
 `PinSources.read` has one reader per source kind (an `ast` module-level
@@ -435,7 +508,9 @@ unknown job raises.
 #### Manual Verification
 
 - [ ] `uv run --frozen python -m tasks.shared.cache_pins check-architecture`
-      prints `fragment=-cargo-pup-0.1.8-cargo-public-api-0.52.0`.
+      prints `key=<64 hex>-cargo-pup-0.1.8-cargo-public-api-0.52.0`, and the
+      hex part is unchanged after `mise run version:bump` in a scratch
+      workspace.
 
 ---
 
@@ -453,11 +528,11 @@ and 3 that turn them green.
 **File**: `tests/unit/tasks/rust_cache_rules.py`
 **Changes**: `rust_cache_findings(workflow, repository) -> list[Finding]`:
 
-- **(a)** each rust-cache step's `key` input, or `shared-key` when set,
-  starts with `${{ hashFiles('cli/Cargo.toml') }}` and is exactly that
-  followed by `${{ steps.cache-pins.outputs.fragment }}`, and the job's
-  `cache-pins` step comes before rust-cache and runs the module with
-  `"$GITHUB_JOB"`;
+- **(a)** each rust-cache step's `key` input, or `shared-key` when set, is
+  exactly `${{ steps.cache-pins.outputs.key }}`, and the job's `cache-pins`
+  step comes before rust-cache and runs the module with `"$GITHUB_JOB"`. The
+  module's own tests (Phase 1) show that output starts with the manifest
+  hash and carries the job's pin fragment;
 - **(b)** a variable named with a hashed prefix (`CARGO`, `CC`, `CFLAGS`,
   `CXX`, `CMAKE`, `RUST`) set in a step `env:` block, or by an
   `>> "$GITHUB_ENV"` write in a `run:` script, on a step after the job's
@@ -516,21 +591,23 @@ def test_each_fixture_reports_only_the_rule_it_breaks(
     )} == {rule}
 ```
 
-Fixtures, each breaking one rule: (a) a `key` without the hash, the hash
-moved after the fragment, and the fragment dropped, in `prerelease`, and a
-`shared-key` without the hash; (b) `CARGO_INCREMENTAL` in a step `env:` after
-rust-cache in `release`, and a `RUSTFLAGS` `$GITHUB_ENV` write after it in
-`check-cli`; (c) the nightly step moved after rust-cache, and mise-action
-moved after rust-cache; (d) one fixture per assignment form (dict-literal
-key, `dict(...)` keyword, `os.environ[...] =`, `setdefault`, and a
-`parse_build_environment` merge in a task other than `test:unit:cli`), one
-per variable pattern (`CARGO_PROFILE_DEV_DEBUG`,
+Fixtures, each breaking one rule: (a) in `prerelease`, a `key` of `${{
+hashFiles('cli/Cargo.toml') }}${{ steps.cache-pins.outputs.key }}`, a `key` with
+no `cache-pins` output, the `cache-pins` step moved after rust-cache, and the
+module run with a literal job name instead of `"$GITHUB_JOB"`; and a
+`shared-key` that is not the `cache-pins` output; (b) `CARGO_INCREMENTAL` in a
+step `env:` after rust-cache in `release`, and a `RUSTFLAGS` `$GITHUB_ENV` write
+after it in `check-cli`; (c) the nightly step moved after rust-cache, and
+mise-action moved after rust-cache; (d) one fixture per assignment form
+(dict-literal key, `dict(...)` keyword, `os.environ[...] =`, `setdefault`, and a
+`parse_build_environment` merge in a task other than `test:unit:cli`), one per
+variable pattern (`CARGO_PROFILE_DEV_DEBUG`,
 `CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS`), a `mise.toml` `[env]`
 `RUSTFLAGS`, a mise task `env` table, and the cargo-llvm-cov pin removed from
 `test-unit`'s fragment table; (e) another 40-hex commit in `prerelease`. A
-passing fixture sets a `CARGO` variable in a job-level `env:` block and
-reports nothing. Source fixtures are written into a `tmp_path` copy of the
-scanned files rather than the real tree.
+passing fixture sets a `CARGO` variable in a job-level `env:` block and reports
+nothing. Source fixtures are written into a `tmp_path` copy of the scanned files
+rather than the real tree.
 
 Also a test that `llvm-cov-show-env.version` equals the `mise.toml`
 cargo-llvm-cov pin.
@@ -546,7 +623,7 @@ cargo-llvm-cov pin.
 **Changes** in each of the ten jobs, after mise-action:
 
 ```yaml
-      - name: Read this job's cache-key pins
+      - name: Compute this job's cache key input
         id: cache-pins
         run: uv run --frozen --only-group build python -m tasks.shared.cache_pins "$GITHUB_JOB" >> "$GITHUB_OUTPUT"
 
@@ -554,7 +631,7 @@ cargo-llvm-cov pin.
         id: rust-cache
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
         with:
-          key: ${{ hashFiles('cli/Cargo.toml') }}${{ steps.cache-pins.outputs.fragment }}
+          key: ${{ steps.cache-pins.outputs.key }}
           workspaces: cli
 ```
 
@@ -665,7 +742,8 @@ only after the user confirms. The Actions cache must be writable throughout
    `gh cache list --ref refs/heads/main --key v0-rust --limit 1000 --json id`
    and confirm its intersection with the recorded IDs is empty.
 5. Check the first run of pull request 1 (read-only): every job's rust-cache
-   log shows a key starting `v0-rust-<hash of cli/Cargo.toml>`, the stable
+   log shows a key starting `v0-rust-<manifest hash>`, the hash
+   `python -m tasks.shared.cache_pins` prints for that head, the stable
    rustc in its toolchain list, and nightly in `check-architecture`; every
    `test-unit` leg logs `host:cpu-counts`. Record each job's entry size
    (`gh cache list --key v0-rust --json key,sizeInBytes`) and the
@@ -693,7 +771,8 @@ only after the user confirms. The Actions cache must be writable throughout
 10. After the merge (read-only): the first `main` run saves an entry per job
     whose key starts `v0-rust-<new hash>`; the first `prerelease` exact hit
     compiles zero third-party crates; the first 8 qualifying `main` runs keep
-    the manifest-hash segment. Record these in pull request 1.
+    the manifest-hash segment across their prerelease version bumps. Record
+    these in pull request 1.
 
 ### Success Criteria
 
@@ -759,7 +838,10 @@ dependency-graph loader. Plus:
   `Compiling` lines and rendered warnings interleaved with compiler-artifact
   JSON) still yields its registry recompiles;
 - `verdict(state, recompiled)` as a table over ref, job class and
-  recompile.
+  recompile;
+- the release-path warning says that `prepare` builds a newer HEAD than the
+  checkout, so a dependency bump in between can cause the recompile
+  (Decision 20).
 
 **File**: `tests/unit/tasks/shared/test_job_cache_prefix.py` (new)
 **Changes**: for each fixture key in
@@ -808,6 +890,9 @@ deleted.
   `public-api` are never inspected;
 - a `StaleCacheEntryFound` from the guard becomes `Exit` with the job-facing
   message;
+- with `GH_TOKEN` and `GITHUB_TOKEN` set in `os.environ` and passed in
+  `environment`, the environment cargo runs in holds neither, for guarded
+  and unguarded calls alike, while every other variable reaches it;
 - `UNGUARDED_CALLS` equals exactly
   `{("nextest", "list"): ..., ("public-api",): ...}` with their reasons, so
   adding to it is a reviewed test change.
@@ -918,7 +1003,8 @@ flags. `CacheGuard.inspect` skips a build whose target directory lies outside
 `CACHED_TARGET_DIRECTORIES`, logs the prefix, logs the `main` listing count
 (Decision 19), and carries out `verdict(...)` through `CacheEntries` and a
 `JobReport` that writes `::warning title=…::…` or `::error title=…::…`
-annotations and appends a line to `$GITHUB_STEP_SUMMARY`. A test or check
+annotations and appends a line to `$GITHUB_STEP_SUMMARY`. The release-path
+warning carries Decision 20's explanation. A test or check
 job on `main` raises `StaleCacheEntryFound`, carrying the crates and the
 deleted entries, after deleting. Faults follow Decision 18.
 `CacheGuard.for_ci` returns `None` when `CacheState.from_environment` does,
@@ -982,18 +1068,20 @@ def run_cargo(
     guard: CacheGuard | None = None,
 ) -> Result: ...
 ```
-
 `environment` is the only way to pass an environment; there is no untyped
-passthrough. `argv` renders `--manifest-path` only when `manifest` is set
-(`cargo pup` runs by `cwd` and sets it to `None`), and never renders
-`builds_into`. Every compiling call passes through `run_cargo`. A guarded
-call gets the message-format flag `MESSAGE_FORMATS` gives its subcommand,
-and runs with `warn=True` internally and a line-filtering `out_stream`. That
-stream echoes non-JSON lines as they arrive unless `hide` suppresses stdout,
-while `Result.stdout` keeps the unfiltered stream. The call is then handed
-to the guard, `guard` or else `CacheGuard.for_ci(os.environ)`, as a
-`GuardedBuild`. A `StaleCacheEntryFound` becomes `Exit`, and a failed command
-then raises `UnexpectedExit` unless the caller passed `warn=True`.
+passthrough. Cargo runs in `os.environ` overlaid with `environment`, minus
+`GH_TOKEN` and `GITHUB_TOKEN`, passed with invoke's `replace_env=True` so
+neither token reaches cargo's child processes (Decision 14). `argv` renders
+`--manifest-path` only when `manifest` is set (`cargo pup` runs by `cwd` and
+sets it to `None`), and never renders `builds_into`. Every compiling call passes
+through `run_cargo`. A guarded call gets the message-format flag
+`MESSAGE_FORMATS` gives its subcommand, and runs with `warn=True` internally and
+a line-filtering `out_stream`. That stream echoes non-JSON lines as they arrive
+unless `hide` suppresses stdout, while `Result.stdout` keeps the unfiltered
+stream. The call is then handed to the guard, `guard` or else
+`CacheGuard.for_ci(os.environ)`, as a `GuardedBuild`. A `StaleCacheEntryFound`
+becomes `Exit`, and a failed command then raises `UnexpectedExit` unless the
+caller passed `warn=True`.
 
 ### Success Criteria
 
@@ -1092,7 +1180,7 @@ goes through `tasks/shared/cargo.py`.
 
 ### Overview
 
-Cases (g) to (i), then the workflow changes that hand the guard its inputs
+Cases (g) to (j), then the workflow changes that hand the guard its inputs
 and token.
 
 ### Changes Required
@@ -1112,16 +1200,32 @@ and token.
   task closure reaches `prerelease:prepare` or `release:prepare`, and that
   `CACHED_TARGET_DIRECTORIES` matches the rust-cache `workspaces` targets;
 - **(h)** each of the ten jobs has `actions: write`;
-- **(i)** each step that runs the guard has `GH_TOKEN` set to
-  `${{ secrets.GITHUB_TOKEN }}`, the one spelling the workflow already
-  uses.
+- **(i)** each step that runs the guard (Decision 10) has `GH_TOKEN` set to
+  exactly
+  `${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}`, so
+  the token is present on `main` runs only (Decision 14);
+- **(j)** no step's effective environment (workflow, job and step `env:`
+  blocks) holds both `ACCELERATOR_RELEASE_SECRET_KEY` and `GH_TOKEN`. This
+  case goes beyond requirement 7's list (user decision after plan
+  review 1).
+
+**File**: `tests/unit/tasks/mise_task_graph.py`,
+`tests/unit/tasks/test_mise_task_graph.py`
+**Changes**: `reaches_run_cargo(task)`, the call graph of Decision 10. Tests:
+`prerelease:prepare` and `release:prepare` reach it through
+`build.server_cross_compile`; `prerelease:sign`, `release:sign` and both
+finalise tasks do not; and, over `tmp_path` modules, a reach through a
+same-module call, an imported name, a module attribute and a function
+passed as a value, and no reach through an import alone.
 
 Fixtures: the hand-over step removed from `test-e2e`; a hand-over whose key
 differs from the rust-cache key in `release`; `actions: write` dropped from
-`check-attribution`; `GH_TOKEN` dropped from "Run unit tests", and from a
-step that reaches the helper only through a mise `depends` edge. Fixture (a)
-from Phase 2 changes the hand-over value together with the `key` input, so it
-still breaks only case (a).
+`check-attribution`; for (i), `GH_TOKEN` dropped from "Run unit tests",
+dropped from a step that reaches the helper only through a mise `depends`
+edge, and set to plain `${{ secrets.GITHUB_TOKEN }}` on "Run unit tests";
+for (j), `GH_TOKEN` added to "Sign prerelease". Fixture (a) from Phase 2
+changes the hand-over value together with the `key` input, so it still
+breaks only case (a).
 
 #### 2. The workflow
 
@@ -1132,7 +1236,7 @@ still breaks only case (a).
       - name: Hand the cache state to the cargo guard
         env:
           CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
-          CACHE_KEY: ${{ hashFiles('cli/Cargo.toml') }}${{ steps.cache-pins.outputs.fragment }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
         run: |
           echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
           echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
@@ -1141,14 +1245,18 @@ still breaks only case (a).
 The values pass through `env:` rather than being interpolated into the
 script; case (g) reads them there. In all ten jobs, `permissions` per
 Decision 14 in block style, and a block-style `env:` with
-`GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}` on every step that runs the guard
-(the prepare and finalise steps already pass it).
+`GH_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}`
+on every step that runs the guard. The prepare steps change their existing
+`GH_TOKEN` to that spelling, which gives them the same token, since their
+jobs run only on pushes to `main`. The sign steps get no token, and the
+finalise steps keep theirs unchanged.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] Cases (g) to (i) fail before the workflow change and pass after:
+- [ ] Cases (g) to (i) fail before the workflow change and pass after;
+      case (j) passes on both, and its fixture fails until the rule exists:
       `mise run test:unit:tasks --filter "rust_cache or workflows"`
 - [ ] `mise run check`
 - [ ] Full suite: `mise run`
@@ -1157,7 +1265,8 @@ Decision 14 in block style, and a block-style `env:` with
 
 - [ ] Every job on pull request 2's first run passes, its log shows the
       guard's prefix line, and that prefix is a prefix of the key in the
-      job's rust-cache log.
+      job's rust-cache log. `GH_TOKEN` is empty in every step there, and the
+      guard makes no `gh` call.
 
 ---
 
@@ -1176,8 +1285,10 @@ while the Actions cache is read-only.
    `test-unit` and `test-integration` (both OS legs), `test-e2e` (both legs),
    `test-visual-regression`, `check-visualiser-server`, `check-cli` and
    `check-architecture` (`pup:check`). `check-attribution` makes no guarded
-   call and is not expected to warn. Re-derive this list from the code at the
-   time; this list is the plan's expectation, not the record.
+   call and is not expected to warn. On a pull request the guard warns
+   without the job token, which those runs never carry. Re-derive this list
+   from the code at the time; this list is the plan's expectation, not the
+   record.
 3. Before the probe, confirm (read-only) that pull request 2's latest
    non-probe run saved an entry for every job, or re-run it
    (**[needs confirmation]**) until each job's rust-cache log shows
@@ -1224,16 +1335,18 @@ while the Actions cache is read-only.
 
 ### Unit Tests
 
-- Pin fragment: derived expectations, empty fragments, unrelated-line
-  stability, pin-change sensitivity.
+- Key input: derived expectations, empty fragments, unrelated-line
+  stability, pin-change sensitivity, and a manifest hash that ignores the
+  workspace version but follows each of its three sections.
 - Workflow and task rules: the real repository passes; each fixture reports
-  exactly its rule, for all nine rules, with `prerelease` and `release`
+  exactly its rule, for all ten rules, with `prerelease` and `release`
   covered by fixtures for (a) to (e).
 - Guard: every case of requirement 8, the faults of Decision 18, the pty
   stream, the prefix built from real runner environments against real keys,
   the stub `gh` client, and the unguarded-call list.
 - Helper: the hand-over from `run_cargo` to an injected guard, the echo over
-  `hide` and `pty`, and a failing guarded call.
+  `hide` and `pty`, a failing guarded call, and the job token kept out of
+  cargo's environment.
 - No unit test sees the CI cache variables or `GH_TOKEN` (the autouse
   fixture in `tests/unit/tasks/conftest.py`).
 
