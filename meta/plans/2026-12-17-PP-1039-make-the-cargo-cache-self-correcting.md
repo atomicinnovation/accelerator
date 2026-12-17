@@ -1792,3 +1792,101 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tasks/shared/cache_pins.py` — `print(f"key={key}")`
 - **Pinned by**:
   `tests/unit/tasks/shared/test_cache_pins.py::test_main_prints_the_named_jobs_key_input_as_a_step_output`
+
+### D7: Key every rust-cache step on its job's cache-pins output
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - a `hashFiles` key expression written in the workflow
+  - a `shared-key` shared across jobs
+- **Why**: the module owns the whole key input, so the workflow cannot drift
+  from what the pin-fragment tests check; a step before rust-cache is the
+  only place rust-cache can see it.
+- **Cost**: every rust-cache job runs one extra step before its cache
+  restores.
+- **Enforced at**: `tests/unit/tasks/rust_cache_rules.py` —
+  `CACHE_PINS_OUTPUT = "${{ steps.cache-pins.outputs.key }}"`
+- **Pinned by**:
+  `tests/unit/tasks/test_rust_cache_workflow.py::test_the_workflow_and_tasks_break_no_rust_cache_rule`
+
+### D8: Require the cache-pins step to run exactly the planned command
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: accept any command that names the module and
+  `"$GITHUB_JOB"`
+- **Why**: a literal job name, another output file or another dependency
+  group each changes what the key holds or the environment later tasks run
+  in; comparing the whitespace-normalised command catches all of them, and a
+  folded scalar still wraps freely.
+- **Cost**: a reworded but equivalent command fails the rule until
+  `CACHE_PINS_COMMAND` is changed with it.
+- **Enforced at**: `tests/unit/tasks/rust_cache_rules.py` —
+  `CACHE_PINS_COMMAND = (`
+- **Pinned by**:
+  `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[cache-pins-for-a-literal-job]`
+
+### D9: Install nightly in its own step before rust-cache
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep provisioning nightly only behind the tool install
+  tasks
+- **Why**: rust-cache keys on the toolchains installed when it runs, so a
+  nightly installed later never reaches the key.
+- **Cost**: `check-architecture` runs one more `mise run` step.
+- **Enforced at**:
+  - `.github/workflows/main.yml` — `run: mise run deps:install:nightly`
+  - `tests/unit/tasks/rust_cache_rules.py` —
+    `NIGHTLY_INSTALL = "deps:install:nightly"`
+- **Pinned by**:
+  `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[nightly-after-rust-cache]`
+
+### D10: Model cargo-llvm-cov's build environment from a pinned capture
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: except `test:unit:cli` by a literal `RUSTFLAGS` the task
+  never writes
+- **Why**: the task merges whatever `show-env` prints, and the wrapper's
+  rustflags variable is the `RUSTFLAGS` it applies; the exception holds only
+  while every job running the task keys on the cargo-llvm-cov pin.
+- **Cost**: a cargo-llvm-cov bump needs a re-capture before the version test
+  passes.
+- **Enforced at**: `tests/unit/tasks/rust_cache_rules.py` —
+  `("test:unit:cli", "RUSTFLAGS"): ("cargo-llvm-cov",),`
+- **Pinned by**:
+  - `tests/unit/tasks/test_rust_cache_workflow.py::test_the_show_env_capture_was_taken_with_the_pinned_llvm_cov`
+  - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[the-llvm-cov-pin-dropped-from-test-unit]`
+
+### D11: Count any setdefault and constant-named keys as setting a variable
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: only `os.environ.setdefault` and string-literal keys
+- **Why**: tasks build an environment as a copy of `os.environ` before
+  passing it as `env=`, and a key named by a module constant is the same
+  assignment spelt differently.
+- **Cost**: a `setdefault` on a mapping that is no environment, keyed by a
+  fingerprint variable's name, is reported.
+- **Enforced at**:
+  - `tests/unit/tasks/task_source_scan.py` —
+    `func=ast.Attribute(attr="setdefault"), args=[name, *_]`
+  - `tests/unit/tasks/task_source_scan.py` —
+    `def _module_string_constants(tree: ast.Module) -> Mapping[str, str]:`
+- **Pinned by**:
+  `tests/unit/tasks/test_task_source_scan.py::test_a_key_named_by_a_module_constant_assigns_the_constants_value`
+
+### D12: Attribute a setting in a module with no task body to the module
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: skip modules no mise task resolves to
+- **Why**: such a module is reached only as shared code, like
+  `tasks/shared/`, so no named exception can cover it.
+- **Cost**: none beyond a finding naming a module rather than a task.
+- **Enforced at**: `tests/unit/tasks/rust_cache_rules.py` —
+  `return tasks_in_module(module) or frozenset({module})`
+- **Pinned by**:
+  `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[a-module-defining-no-task]`
