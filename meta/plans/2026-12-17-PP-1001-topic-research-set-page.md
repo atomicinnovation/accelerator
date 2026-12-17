@@ -2717,3 +2717,17 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/visualiser/frontend/src/routes/library/set-page/PageText.test.tsx::PageText inside a link`
   - `cli/visualiser/frontend/src/routes/library/set-page/Mark.test.tsx::Mark inside a link`
+
+### DL33: A navigation entry's tag heads its token line, above its label
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: one fixed order for every entry (label, then tag and
+  tokens)
+- **Why**: the export puts a level note's lineage and level above its
+  question, and an unmatched finding's question above its profile and
+  depth; an entry with a tag leads with it, one without leads with its
+  label, which covers both without the renderer knowing either kind.
+- **Cost**: an entry's layout turns on whether its tag is present.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/NavigationEntry.tsx` — `const headedByTag = entry.tag !== null;`
+- **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/NavigationEntry.test.tsx::NavigationEntry`
