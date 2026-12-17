@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-17-PP-1039-make-the-cargo-cache-self-c
 tags: ["build-system", "ci", "caching", "rust-cache", "cargo"]
 revision: "45e0f8543f27cb789b1bf72d88400ed669530156"
 repository: "accelerator"
-last_updated: "2026-12-17T15:16:23+00:00"
+last_updated: "2026-12-17T15:26:48+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -100,10 +100,12 @@ After pull request 2:
 - All ten jobs grant `contents: read` (or their existing `contents: write`)
   plus `actions: write`; every step that runs the guard carries the job token
   as `GH_TOKEN` on `main` runs only, and the helper strips it from the
-  environment cargo runs in. No step carries both the token and the signing
-  secret.
+  environment cargo runs in. mise-action receives the same main-only token,
+  so pull-request runs export no `MISE_GITHUB_TOKEN`. No step carries both
+  the token and the signing secret.
 - The workflow test also enforces cases (f) to (i), and case (j): no step
-  carries both `ACCELERATOR_RELEASE_SECRET_KEY` and `GH_TOKEN`.
+  that carries `ACCELERATOR_RELEASE_SECRET_KEY` also carries `GH_TOKEN` or
+  can receive `MISE_GITHUB_TOKEN`.
 
 Verify with `mise run` (the bare default task) and the manual CI evidence each
 phase lists.
@@ -287,8 +289,8 @@ to the plan.
     so a pull-request run, where the guard only warns and never calls `gh`,
     carries no token at all. `prerelease` and `release` run only on pushes to
     `main`, so the same spelling gives their prepare steps the token they
-    already have. `run_cargo` removes `GH_TOKEN` and `GITHUB_TOKEN` from the
-    environment it runs cargo in, so build scripts, proc macros and test
+    already have. `run_cargo` removes `GH_TOKEN`, `GITHUB_TOKEN` and
+    `MISE_GITHUB_TOKEN` from the environment it runs cargo in, so build scripts, proc macros and test
     binaries do not inherit the token. The `cargo install` calls in
     `tasks/deps.py` (cargo-pup, cargo-public-api, cargo-about), which run in
     the same steps and build third-party code after a pin bump, run in the
@@ -297,17 +299,24 @@ to the plan.
     `tasks/shared/cargo_command.py`, which overlays `environment` on the
     `base` mapping its caller passes (`os.environ`), so the command model
     reads no ambient state.
-    Open (returned for decision after plan review 1, pass 3): the pinned
-    mise-action (`e6a8b397…`) defaults its `github_token` input to
-    `${{ github.token }}` and exports it as `MISE_GITHUB_TOKEN` to
-    `$GITHUB_ENV`, so every step after it, on every ref and in every job,
-    the sign steps included, holds the job token under that name. Once all
-    ten jobs grant `actions: write`, the main-only spelling, the stripping
-    and case (j) do not cover that copy.
-    Threat model: on `main` the token, with `actions: write` and the job's
-    other scopes, stays readable by code in the helper's own process (the
-    invoke task and the guard) and by any non-cargo process that task starts
-    in the same step. Stripping stops inheritance, not a deliberate read: on
+    The pinned mise-action (`e6a8b397…`) defaults its `github_token` input
+    to `${{ github.token }}` and exports it as `MISE_GITHUB_TOKEN` to
+    `$GITHUB_ENV` for every later step; it exports nothing when the input
+    is empty. Every job therefore passes mise-action
+    `github_token: ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}`,
+    so pull-request runs, which install mise's tools without
+    authentication, carry no `MISE_GITHUB_TOKEN`. Each sign step sets
+    `MISE_GITHUB_TOKEN: ""` in its step `env:`, so the exported copy never
+    sits beside the signing secret (user decision after plan review 1,
+    pass 3).
+    Threat model: `actions: write` lets the token delete caches, artifacts
+    and workflow logs and cancel or re-run workflows; it cannot write cache
+    entries. On `main` the token, with that scope and the job's other
+    scopes, sits as `MISE_GITHUB_TOKEN` in every step after mise-action
+    except the sign steps, and as `GH_TOKEN` in the steps that run the
+    guard. It stays readable by any non-cargo process in those steps,
+    including the invoke task, the guard and the Node and Python tooling the
+    test jobs run, and by code in the helper's own process. Stripping stops inheritance, not a deliberate read: on
     Linux a build script running as the same user can still read its parent
     process's `/proc/<ppid>/environ`. The checkout no longer stores the
     token: the eight test and check jobs check out with
@@ -1022,8 +1031,9 @@ deleted.
   two calls write the incomplete-state warning once;
 - a `StaleCacheEntryError` from the guard becomes `Exit` with the job-facing
   message;
-- with `GH_TOKEN` and `GITHUB_TOKEN` set in `os.environ` and passed in
-  `environment`, the environment cargo runs in holds neither, for guarded
+- with `GH_TOKEN`, `GITHUB_TOKEN` and `MISE_GITHUB_TOKEN` set in
+  `os.environ` and passed in `environment`, the environment cargo runs in
+  holds none of them, for guarded
   and unguarded calls alike, while every other variable reaches it;
 - `cargo_environment(base, environment)` gives the same token-free
   environment from the `base` it is passed, and the
@@ -1235,7 +1245,8 @@ def cargo_environment(
 ```
 
 `cargo_environment` is `base` overlaid with `environment`, minus
-`GH_TOKEN` and `GITHUB_TOKEN`; callers pass `os.environ` as `base`.
+`GH_TOKEN`, `GITHUB_TOKEN` and `MISE_GITHUB_TOKEN`; callers pass
+`os.environ` as `base`.
 `tasks/deps.py`'s `cargo install` calls run in it, with `replace_env=True`.
 
 **File**: `tasks/shared/cargo.py` (new)
@@ -1416,10 +1427,13 @@ and token.
   parsed value, with whitespace runs collapsed, is exactly
   `${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}`, so
   the token is present on `main` runs only (Decision 14);
-- **(j)** no step's effective environment (workflow, job and step `env:`
-  blocks) holds both `ACCELERATOR_RELEASE_SECRET_KEY` and `GH_TOKEN`. This
-  case goes beyond requirement 7's list (user decision after plan
-  review 1).
+- **(j)** no step whose effective environment (workflow, job and step
+  `env:` blocks) holds `ACCELERATOR_RELEASE_SECRET_KEY` also holds
+  `GH_TOKEN`, or can receive `MISE_GITHUB_TOKEN`. A step can receive it when
+  it follows a mise-action step whose `github_token` input is absent or not
+  the empty string, unless its own `env:` sets `MISE_GITHUB_TOKEN` to `""`.
+  This case goes beyond requirement 7's list (user decisions after plan
+  review 1, passes 1 and 3).
 
 **File**: `tests/unit/tasks/task_call_graph.py`,
 `tests/unit/tasks/test_task_call_graph.py`
@@ -1439,7 +1453,8 @@ differs from the rust-cache key in `release`; the hand-over moved after
 (i), `GH_TOKEN` dropped from "Run unit tests",
 dropped from a step that reaches the helper only through a mise `depends`
 edge, and set to plain `${{ secrets.GITHUB_TOKEN }}` on "Run unit tests";
-for (j), `GH_TOKEN` added to "Sign prerelease". Fixtures (a) from Phase 2
+for (j), `GH_TOKEN` added to "Sign prerelease", and
+`MISE_GITHUB_TOKEN: ""` dropped from "Sign stable release". Fixtures (a) from Phase 2
 change the hand-over together with the input they break, so each still
 breaks only case (a): the `key` fixtures change the hand-over value, and
 the `shared-key` fixture also rewrites the hand-over to write
@@ -1467,8 +1482,20 @@ Decision 14 in block style, and a block-style `env:` with
 `GH_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}`
 on every step that runs the guard. The prepare steps change their existing
 `GH_TOKEN` to that spelling, which gives them the same token, since their
-jobs run only on pushes to `main`. The sign steps get no token, and the
-finalise steps keep theirs unchanged. The checkouts of the eight test and
+jobs run only on pushes to `main`. The sign steps get no `GH_TOKEN` and
+set `MISE_GITHUB_TOKEN: ""` in a block-style `env:`, and the finalise steps
+keep theirs unchanged. Every mise-action step gains
+`github_token: ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}`
+(Decision 14).
+
+Before relying on the sign steps' blank value, the implementer confirms on
+a CI run of pull request 2 that a step's `env:` value overrides a value
+exported through `$GITHUB_ENV`: a temporary step writes
+`ACCELERATOR_ENV_PRECEDENCE_PROBE=exported` to `$GITHUB_ENV`, and a later
+step that sets it to `""` in its `env:` prints whether it is empty. The
+probe steps are removed before merge. If the exported value wins, the
+implementer stops and reports to the coordinator rather than relying on
+the blank. The checkouts of the eight test and
 check jobs gain `with: persist-credentials: false`. Before this change, the
 implementer confirms that no step in those jobs needs authenticated git (no
 `git push`, `fetch` or `pull`, and no `gh` call, in their tasks' closures);
@@ -1490,10 +1517,14 @@ its parsed value.
 
 #### Manual Verification
 
+- [ ] On a pull request 2 run, a step's `env:` value is shown to override
+      a value exported through `$GITHUB_ENV`, and the probe steps are gone
+      from the merged head.
 - [ ] Every job on pull request 2's first run passes, its log shows the
       guard's prefix line, and that prefix is a prefix of the key in the
-      job's rust-cache log. `GH_TOKEN` is empty in every step there, and the
-      guard makes no `gh` call.
+      job's rust-cache log. `GH_TOKEN` is empty in every step there,
+      mise-action exports no `MISE_GITHUB_TOKEN`, and the guard makes no
+      `gh` call.
 
 ---
 

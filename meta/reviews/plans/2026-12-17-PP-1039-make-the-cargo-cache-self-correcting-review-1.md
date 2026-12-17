@@ -13,7 +13,7 @@ lenses: ["architecture", "code-quality", "test-coverage", "correctness", "securi
 review_number: 1
 review_pass: 3
 tags: ["build-system", "ci", "caching", "rust-cache", "cargo"]
-last_updated: "2026-12-17T15:16:23+00:00"
+last_updated: "2026-12-17T15:26:48+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -733,7 +733,16 @@ Major:
   later step in every job, on every ref, the sign steps included, holds the
   token. Once all ten jobs grant `actions: write`, the main-only spelling,
   `cargo_environment`'s stripping and case (j) leave that copy untouched.
-  Not fixed: returned for decision; Decision 14 now records it as open.
+  Resolved by user decision after pass 3: every mise-action step gets the
+  main-only `github_token`, so pull-request runs export no
+  `MISE_GITHUB_TOKEN`; `cargo_environment` also strips `MISE_GITHUB_TOKEN`;
+  each sign step sets `MISE_GITHUB_TOKEN: ""` in its `env:`, once the
+  implementer has confirmed on CI that a step's `env:` overrides a
+  `$GITHUB_ENV` export (otherwise they stop and report); case (j) fails a
+  signing step that `MISE_GITHUB_TOKEN` can reach, with a fixture; and
+  Decision 14's threat model names `MISE_GITHUB_TOKEN` and states what
+  `actions: write` allows (deleting caches, artifacts and logs, cancelling
+  and re-running workflows).
 
 Minor (all fixed):
 
@@ -773,7 +782,6 @@ Counts for this pass: 0 critical, 1 major, 9 minor, 2 suggestions.
 ### Assessment
 
 The pass-2 findings are all resolved and the plan's structure is sound.
-Pass 3's minor findings and suggestions are fixed in the plan. One major
-remains, the `MISE_GITHUB_TOKEN` that mise-action exports, and it is returned
-for decision because each fix changes how the workflow handles the token.
-Once it is settled the plan is ready for implementation.
+Pass 3's minor findings and suggestions are fixed in the plan, and its one
+major, the `MISE_GITHUB_TOKEN` that mise-action exports, is resolved by the
+user's decision. The plan is ready for implementation.
