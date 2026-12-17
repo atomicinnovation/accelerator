@@ -3254,3 +3254,25 @@ append-only; a changed decision is a new entry that supersedes the old.
   underline too.
 - **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/Mark.module.css` — `text-decoration: none;`
 - **Pinned by**: `cli/visualiser/frontend/e2e/set-page.spec.ts::draws a linked pair without an underline`
+
+### DL70: The open member's presence moves only on settled sightings, keyed by its project path
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - read removal straight from a 404 on the body, or from the set response
+  - key presence by the set-relative path
+  - hold presence in a ref, or update it in an effect
+- **Why**: an invalidated cache never moves presence, so a refetch cannot
+  flash a removed state; only a member seen present can become removed, so
+  a path that never was a member reads absent, and one saved by
+  delete-and-rename returns to present. A body the server just served
+  outranks a failed set request. Every topic set shares paths such as
+  `brief.md`, so presence is keyed by the project path; derived during
+  render, no render shows one member's presence for another.
+- **Cost**: a member removed and its set request failing reads present
+  until the set answers again.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/api/use-member-presence.ts` — `if (setStanding === "failed" && bodyStanding === "current") return "listed";`
+  - `cli/visualiser/frontend/src/api/use-member-presence.ts` — `const from = held?.openMember === openMember ? held.presence : "unseen";`
+- **Pinned by**: `cli/visualiser/frontend/src/api/use-member-presence.test.ts::useMemberPresence`
