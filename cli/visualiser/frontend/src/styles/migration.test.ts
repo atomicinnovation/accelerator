@@ -1736,9 +1736,26 @@ const EXCEPTIONS: ReadonlyArray<
   {
     file: "styles/wiki-links.global.css",
     literal: "1px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "unresolved dotted + resolved dashed border-bottom widths — below --sp-1 floor",
+  },
+  {
+    file: "styles/wiki-links.global.css",
+    literal: "2px",
+    count: 3,
+    kind: "irreducible",
+    reason:
+      "resolved wikilink inline padding (prototype app.css:964) + focus-ring outline width + outline-offset — below --sp-1 floor",
+  },
+  {
+    file: "styles/wiki-links.global.css",
+    literal: "0.92em",
     count: 1,
     kind: "irreducible",
-    reason: "border-bottom width — below --sp-1 floor",
+    reason:
+      "resolved wikilink sized relative to its surrounding text (prototype app.css:964), so it tracks headings and body alike",
   },
   // components/Toaster/Toaster.module.css
   {
@@ -2251,7 +2268,16 @@ const FONT_SIZE_LITERAL_EXCEPTIONS: ReadonlyArray<{
   count: number;
   reason: string;
   reference: string;
-}> = [];
+}> = [
+  {
+    file: "styles/wiki-links.global.css",
+    literal: "0.92em",
+    count: 1,
+    reason:
+      "a resolved wikilink is sized relative to its surrounding text, so it tracks headings and body alike",
+    reference: "prototype app.css:964 (.ac-md-wikilink)",
+  },
+];
 
 // Shared by both literal-ban gates (font-size + border-radius). Hoisted to
 // module scope so the AC4 / 0090 radius gate reuses one definition rather than
@@ -2285,8 +2311,9 @@ describe("AC2 / 0075: no font-size literals in module or global CSS", () => {
       );
 
       const exemptForFile = new Map<string, number>();
+      const file = path === "styles/global.css" ? path : srcRelative(path);
       for (const e of FONT_SIZE_LITERAL_EXCEPTIONS) {
-        if (e.file === path) {
+        if (e.file === file) {
           exemptForFile.set(
             e.literal,
             (exemptForFile.get(e.literal) ?? 0) + e.count,
