@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-17-PP-1039-make-the-cargo-cache-self-c
 tags: ["build-system", "ci", "caching", "rust-cache", "cargo"]
 revision: "45e0f8543f27cb789b1bf72d88400ed669530156"
 repository: "accelerator"
-last_updated: "2026-12-17T13:56:07+00:00"
+last_updated: "2026-12-17T14:47:59+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -94,7 +94,7 @@ After pull request 2:
   check job), or deletes and warns (`main`, release-path job).
 - All ten jobs grant `contents: read` (or their existing `contents: write`)
   plus `actions: write`; every step that runs the guard carries
-  `GH_TOKEN: ${{ github.token }}`.
+  `GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}`.
 - The workflow test also enforces cases (f) to (i).
 
 Verify with `mise run` (the bare default task) and the manual CI evidence each
@@ -133,15 +133,20 @@ These settle the research's open questions and the choices the work item left
 to the plan.
 
 1. **Pin-fragment entry point.** A module, `tasks/shared/cache_pins.py`, run
-   as `uv run --frozen python -m tasks.shared.cache_pins "$GITHUB_JOB"`, prints
-   `fragment=<value>` and the step appends it to `$GITHUB_OUTPUT`. No mise
-   task, no invoke registration. `uv run` is used because importing
+   as
+   `uv run --frozen --only-group build python -m tasks.shared.cache_pins "$GITHUB_JOB"`,
+   prints `fragment=<value>` and the step appends it to `$GITHUB_OUTPUT`. No
+   mise task, no invoke registration. `uv run` is used because importing
    `tasks.shared` imports `tasks/__init__.py`, which needs the project's
-   Python dependencies.
+   Python dependencies; `--only-group build` matches mise's `postinstall`
+   sync, so the step neither installs the `dev` group nor changes the
+   environment later tasks run in.
 2. **Pin-fragment format.** Empty when the job depends on no pin; otherwise
    `-<tool>-<version>` per pin, in table order, for example
    `-cargo-pup-0.1.8-cargo-public-api-0.52.0`. The leading hyphen lets the key
-   input be the manifest hash followed directly by the fragment.
+   input be the manifest hash followed directly by the fragment. A version
+   that does not match `^[A-Za-z0-9.+_-]+$` makes the module fail, so no pin
+   value can inject a line into `$GITHUB_OUTPUT`.
 3. **Pin sources are read as text, not imported.** `tasks/shared/rust.py`
    is read with `ast` (module-level string assignments), `mise.toml` and
    `uv.lock` with `tomllib`. The tests can then change an unrelated line in a
@@ -185,9 +190,11 @@ to the plan.
    every variable in a captured `show-env` fixture
    (`tests/unit/tasks/fixtures/rust-cache/llvm-cov-show-env.txt`, captured from
    the pinned cargo-llvm-cov). `__CARGO_LLVM_COV_RUSTC_WRAPPER_RUSTFLAGS`
-   counts as `RUSTFLAGS`, because it is the `RUSTFLAGS` the wrapper applies. A
-   test checks the fixture records the `mise.toml` cargo-llvm-cov version, so a
-   pin bump forces a re-capture. This keeps the named exception
+   counts as `RUSTFLAGS`, because it is the `RUSTFLAGS` the wrapper applies.
+   The capture's version sits beside it in `llvm-cov-show-env.version`, as
+   `nextest-list.version` does for the nextest capture, and a test modelled on
+   `test_the_capture_was_taken_with_the_pinned_nextest` checks it equals the
+   `mise.toml` cargo-llvm-cov pin, so a pin bump forces a re-capture. This keeps the named exception
    (`test:unit:cli`, `RUSTFLAGS`) tied to what the task really does rather than
    to a literal that never appears.
 9. **Where the guard gets its inputs.** A step straight after rust-cache,
@@ -196,7 +203,9 @@ to the plan.
    `ACCELERATOR_RUST_CACHE_KEY=<the rust-cache key input>` to `$GITHUB_ENV`.
    Neither name starts with a hashed prefix. Case (g) checks that this step
    exists and that its key value equals the rust-cache `key` input. The guard
-   is idle when `ACCELERATOR_RUST_CACHE_HIT` is unset, so locally.
+   is idle when `ACCELERATOR_RUST_CACHE_HIT` is unset, so locally. Any value
+   other than `true`, the empty string included, means no exact hit: the
+   guard still logs the prefix and does nothing else.
 10. **Which steps run the guard (cases g and i).** A step runs the guard when
     it is after the rust-cache step and its `mise run` task closure (mise
     `depends` edges) reaches a task whose `invoke` module imports
@@ -216,15 +225,23 @@ to the plan.
     helper's `CargoCommand`, and `tests/support/artefacts.py` renders its argv.
 12. **Cached target directories.** The out-of-cache rule takes the cached
     directories as a domain constant in the guard: `cli/target` and `cli/.pup`
-    (the release-guard directory lies inside `cli/target`). A build's target
-    directory is its `--target-dir`, else `CARGO_TARGET_DIR` in its
-    environment, else the workspace's `target`.
+    (the release-guard directory lies inside `cli/target`). A test checks the
+    constant against every rust-cache step's `workspaces` targets. A build's
+    target directory is `CargoCommand.builds_into` when set, else
+    `CARGO_TARGET_DIR` in its environment, else the `target` directory of the
+    enclosing workspace: the nearest manifest at or above the build's manifest
+    (or `cwd`) that has a `[workspace]` table, so a member-manifest build such
+    as `build:server:dev` resolves to `cli/target`. `builds_into` only tells
+    the guard where the build writes; it is never rendered into argv, because
+    cargo-pup passes its own `--target-dir .pup`. A command that sets its
+    target directory on the command line carries it in `arguments`, and
+    `builds_into` names the same path.
 13. **The pin-fragment tests ship in pull request 1**, beside the module they
     test. Requirement 9 lists requirement 8 under pull request 2, but the
     repository's TDD rule forbids shipping the step's code without its tests.
     Pull request 2 keeps every other part of requirement 8.
 14. **Permissions.** The eight jobs that declare none get
-    `permissions: { contents: read, actions: write }`; `prerelease` and
+    `contents: read` and `actions: write` permissions; `prerelease` and
     `release` add `actions: write` to their existing set. No job step uses the
     token beyond checkout, mise-action and the guard; the first pull request 2
     run confirms all ten jobs still pass.
@@ -232,6 +249,34 @@ to the plan.
     committed with the lockfile change.
 16. **`cargo public-api` output location** cannot be shown statically. Phase 4
     checks it on pull request 1's first exact-hit re-run (see there).
+17. **Task-to-module resolution.** A mise task's module is found by reading
+    its `run = "invoke <name> ..."` line, resolving `<name>` through the
+    invoke collection `tasks.ns`, and taking the task body's `__module__`;
+    invoke names do not map to file names (`prerelease.prepare` lives in
+    `tasks/release.py`). Import reachability follows static `import` edges
+    between `tasks` submodules and excludes the package `tasks/__init__.py`,
+    which imports every module. Decisions 10 and 11 both use this
+    resolution.
+18. **The guard's own faults.** Only a found recompile and a failed deletion
+    act as requirement 5 says. Every other guard fault (an incomplete cache
+    state, a failed `gh cache list`, an unavailable `cargo metadata`, or a
+    successful guarded build with no `compiler-artifact` message at all,
+    which means the stream could not be read) writes a warning annotation
+    naming the prefix and the failing command, in every job class and on
+    every ref, and leaves the build's result unchanged. A release-path job
+    therefore never fails because of the guard, and a read-only listing
+    never turns a clean `main` run red. An incomplete cache state covers an
+    empty key input, a missing `GITHUB_JOB`, `RUNNER_OS` or `RUNNER_ARCH`,
+    and a job that is in neither job class; the guard never builds a prefix
+    from them. A `gh cache delete` that answers not-found counts as deleted,
+    since parallel guarded calls in one job, and overlapping `main` runs,
+    delete the same entries. Before any deletion the guard asserts the prefix
+    is `v0-rust-` followed by a 64-hex manifest hash and ends in
+    `-<job>-<OS>-<arch>-`.
+19. **Listing once per job.** The read-only `main` listing runs once per job
+    and prefix: the first guarded call writes its count to a marker file
+    under `$RUNNER_TEMP` named by the prefix, and later calls log that
+    count. A deletion always lists afresh.
 
 ## Implementation Approach
 
@@ -241,14 +286,25 @@ guard on) and a manual phase. Each code phase is test-first and leaves
 `mise run` green, so each could merge on its own.
 
 Within the workflow test, a rules module
-(`tests/unit/tasks/rust_cache_rules.py`) returns a list of `Violation`s, each
-tagged with a `RustCacheRule` member (`MANIFEST_HASH_FIRST`,
-`HASHED_VARIABLE_SET_LATE`, `TOOLCHAIN_INSTALLED_LATE`,
-`FINGERPRINT_VARIABLE_IN_TASK`, `UNVERIFIED_RUST_CACHE_COMMIT`,
-`CARGO_CALL_OUTSIDE_HELPER`, `CACHE_HIT_NOT_HANDED_TO_GUARD`,
-`CACHE_DELETION_NOT_PERMITTED`, `GUARD_WITHOUT_JOB_TOKEN`). The test asserts
-the real repository yields none, and that each named fixture yields exactly
-its own rule.
+(`tests/unit/tasks/rust_cache_rules.py`) returns a list of `Finding`s, each
+tagged with a `Rule(StrEnum)` member whose value states the rule in words, as
+`tasks/lint/crate_dependencies.py` does. Each member names the violation:
+`KEY_WITHOUT_LEADING_MANIFEST_HASH`, `HASHED_VARIABLE_SET_LATE`,
+`TOOLCHAIN_INSTALLED_LATE`, `FINGERPRINT_VARIABLE_IN_TASK`,
+`UNVERIFIED_RUST_CACHE_COMMIT`, `CARGO_CALL_OUTSIDE_HELPER`,
+`CACHE_HIT_NOT_HANDED_TO_GUARD`, `CACHE_DELETION_NOT_PERMITTED`,
+`GUARD_WITHOUT_JOB_TOKEN`. The test asserts the real repository yields none,
+and that each named fixture yields exactly its own rule.
+
+The rules module holds only the rules and `Finding`. Its inputs live in three
+test-support modules, each with its own small unit tests:
+`tests/unit/tasks/mise_task_graph.py` (the task graph and task-to-module
+resolution), `tests/unit/tasks/workflow_model.py` (jobs, steps, `env:`
+blocks and `$GITHUB_ENV` writes) and `tests/unit/tasks/task_source_scan.py`
+(the AST scanners for environment assignments and cargo-call literals).
+
+The workflow stays inline rather than moving the per-job cache steps into a
+composite action, so that every rule reads the steps it checks directly.
 
 ---
 
@@ -263,11 +319,16 @@ pins.
 
 #### 1. Mise task graph test support
 
-**File**: `tests/unit/tasks/rust_cache_rules.py` (new)
-**Changes**: `MiseTaskGraph.load(mise_toml)` with `closure(task)` over
-`depends` edges and `invoke_module(task)` from `run = "invoke <module>.<task>"`
-lines; `tasks_run_by(job)` from a workflow job's `mise run <task>` steps. Phase
-2 adds the rules to this module.
+**File**: `tests/unit/tasks/mise_task_graph.py` (new),
+`tests/unit/tasks/test_mise_task_graph.py` (new)
+**Changes**: no new graph model. The existing
+`tasks.shared.build_measurement.task_graph.TaskGraph` is built from
+`tests/support/mise.py`'s `load_mise_config()` (its `depends` and `run`
+entries), and its `closure(root)`, which excludes the root, gives the
+closures. The module adds only two functions: `invoke_module(task)`, per
+Decision 17, and `tasks_run_by(job)`, from a workflow job's
+`mise run <task>` steps. Tests cover a `prerelease.*` task resolving to
+`tasks/release.py` and a run line with extra arguments.
 
 #### 2. Pin-fragment tests
 
@@ -286,7 +347,10 @@ adds none. Tests:
 - a changed pin changes the fragment of exactly the jobs that need it (covers
   the cargo-llvm-cov and tool-pin acceptance criteria);
 - `main` prints `fragment=<value>` for the job named on the command line and
-  fails for an unknown job.
+  fails for an unknown job;
+- a pin version with a newline or a shell metacharacter makes it fail;
+- the keys of `JOB_PINS` together with `RUST_CACHE_JOBS_WITHOUT_PINS` equal
+  the jobs with a rust-cache step.
 
 #### 3. The module
 
@@ -301,28 +365,50 @@ class Pin:
 
 
 @dataclasses.dataclass(frozen=True)
+class RustModuleConstant:
+    name: str
+
+
+@dataclasses.dataclass(frozen=True)
+class MiseTool:
+    name: str
+
+
+@dataclasses.dataclass(frozen=True)
+class UvLockPackage:
+    name: str
+
+
+@dataclasses.dataclass(frozen=True)
+class PinLocation:
+    tool: str
+    source: RustModuleConstant | MiseTool | UvLockPackage
+
+
+@dataclasses.dataclass(frozen=True)
 class PinSources:
     mise_toml: Path
     rust_pins: Path
     uv_lock: Path
 
-    def cargo_pup(self) -> Pin: ...
-    def cargo_public_api(self) -> Pin: ...
-    def cargo_about(self) -> Pin: ...
-    def cargo_llvm_cov(self) -> Pin: ...
-    def cargo_zigbuild(self) -> Pin: ...
-    def ziglang(self) -> Pin: ...
+    def read(self, location: PinLocation) -> Pin: ...
 
 
-JOB_PINS: Mapping[str, Callable[[PinSources], tuple[Pin, ...]]] = {
-    "test-unit": lambda pins: (pins.cargo_llvm_cov(),),
-    "check-architecture": lambda pins: (
-        pins.cargo_pup(),
-        pins.cargo_public_api(),
-    ),
-    "check-attribution": lambda pins: (pins.cargo_about(),),
-    "prerelease": lambda pins: (pins.cargo_zigbuild(), pins.ziglang()),
-    "release": lambda pins: (pins.cargo_zigbuild(), pins.ziglang()),
+CARGO_PUP = PinLocation("cargo-pup", RustModuleConstant("PUP_VERSION"))
+CARGO_PUBLIC_API = PinLocation(
+    "cargo-public-api", RustModuleConstant("PUBLIC_API_VERSION")
+)
+CARGO_ABOUT = PinLocation("cargo-about", RustModuleConstant("ABOUT_VERSION"))
+CARGO_LLVM_COV = PinLocation("cargo-llvm-cov", MiseTool("cargo-llvm-cov"))
+CARGO_ZIGBUILD = PinLocation("cargo-zigbuild", UvLockPackage("cargo-zigbuild"))
+ZIGLANG = PinLocation("ziglang", UvLockPackage("ziglang"))
+
+JOB_PINS: Mapping[str, tuple[PinLocation, ...]] = {
+    "test-unit": (CARGO_LLVM_COV,),
+    "check-architecture": (CARGO_PUP, CARGO_PUBLIC_API),
+    "check-attribution": (CARGO_ABOUT,),
+    "prerelease": (CARGO_ZIGBUILD, ZIGLANG),
+    "release": (CARGO_ZIGBUILD, ZIGLANG),
 }
 RUST_CACHE_JOBS_WITHOUT_PINS = frozenset({...})
 
@@ -333,8 +419,10 @@ def pin_fragment(job: str, sources: PinSources) -> str:
     )
 ```
 
-Each accessor reads only its own value, so a job's fragment never depends on
-another line. An unknown job raises.
+`PinSources.read` has one reader per source kind (an `ast` module-level
+constant, a `mise.toml` tool, a `uv.lock` package), and each read touches
+only its own value, so a job's fragment never depends on another line. An
+unknown job raises.
 
 ### Success Criteria
 
@@ -363,10 +451,13 @@ and 3 that turn them green.
 #### 1. Rules for cases (a) to (e)
 
 **File**: `tests/unit/tasks/rust_cache_rules.py`
-**Changes**: `rust_cache_violations(workflow, repository) -> list[Violation]`:
+**Changes**: `rust_cache_findings(workflow, repository) -> list[Finding]`:
 
 - **(a)** each rust-cache step's `key` input, or `shared-key` when set,
-  starts with `${{ hashFiles('cli/Cargo.toml') }}`;
+  starts with `${{ hashFiles('cli/Cargo.toml') }}` and is exactly that
+  followed by `${{ steps.cache-pins.outputs.fragment }}`, and the job's
+  `cache-pins` step comes before rust-cache and runs the module with
+  `"$GITHUB_JOB"`;
 - **(b)** a variable named with a hashed prefix (`CARGO`, `CC`, `CFLAGS`,
   `CXX`, `CMAKE`, `RUST`) set in a step `env:` block, or by an
   `>> "$GITHUB_ENV"` write in a `run:` script, on a step after the job's
@@ -393,14 +484,16 @@ and 3 that turn them green.
 - **(e)** the rust-cache action is pinned to
   `VERIFIED_RUST_CACHE_COMMIT = "c19371144df3bb44fab255c43d04cbc2ab54d1c4"`.
 
-The `rust_cache_jobs` list (`test-unit`, `test-integration`, `test-e2e`,
+The `RUST_CACHE_JOBS` constant (`test-unit`, `test-integration`, `test-e2e`,
 `test-visual-regression`, `check-visualiser-server`, `check-cli`,
-`check-architecture`, `check-attribution`, `prerelease`, `release`) is a
-constant; a test checks it equals the set of jobs with a rust-cache step.
+`check-architecture`, `check-attribution`, `prerelease`, `release`) is
+checked by a test to equal the set of jobs with a rust-cache step.
 
-**File**: `tests/unit/tasks/fixtures/rust-cache/llvm-cov-show-env.txt` (new)
+**File**: `tests/unit/tasks/fixtures/rust-cache/llvm-cov-show-env.txt` (new),
+`tests/unit/tasks/fixtures/rust-cache/llvm-cov-show-env.version` (new)
 **Changes**: the real `cargo llvm-cov show-env --manifest-path cli/Cargo.toml`
-output of 0.8.7, values replaced by placeholders, headed by the version.
+output of 0.8.7, values replaced by placeholders; the version in the
+sidecar.
 
 #### 2. The workflow test
 
@@ -409,7 +502,7 @@ output of 0.8.7, values replaced by placeholders, headed by the version.
 
 ```python
 def test_the_workflow_and_tasks_break_no_rust_cache_rule(wf, repository):
-    assert rust_cache_violations(wf, repository) == []
+    assert rust_cache_findings(wf, repository) == []
 
 
 @pytest.mark.parametrize(("fixture", "rule"), RULE_FIXTURES, ids=...)
@@ -418,21 +511,28 @@ def test_each_fixture_reports_only_the_rule_it_breaks(
 ):
     broken_wf, broken_repository = fixture(copy.deepcopy(wf), repository)
 
-    assert {v.rule for v in rust_cache_violations(
+    assert {f.rule for f in rust_cache_findings(
         broken_wf, broken_repository
     )} == {rule}
 ```
 
-Fixtures, each breaking one rule: (a) a `key` without the hash, and the hash
-moved after the fragment, in `prerelease`; (b) `CARGO_INCREMENTAL` in a step
-`env:` after rust-cache in `release`, and a `RUSTFLAGS` `$GITHUB_ENV` write
-after it in `check-cli`; (c) the nightly step moved after rust-cache; (d) a
-task module that sets `CARGO_PROFILE_DEV_DEBUG`, a `mise.toml` `[env]`
-`RUSTFLAGS`, and the cargo-llvm-cov pin removed from `test-unit`'s fragment
-table; (e) another 40-hex commit in `prerelease`. Source fixtures are written
-into a `tmp_path` copy of the scanned files rather than the real tree.
+Fixtures, each breaking one rule: (a) a `key` without the hash, the hash
+moved after the fragment, and the fragment dropped, in `prerelease`, and a
+`shared-key` without the hash; (b) `CARGO_INCREMENTAL` in a step `env:` after
+rust-cache in `release`, and a `RUSTFLAGS` `$GITHUB_ENV` write after it in
+`check-cli`; (c) the nightly step moved after rust-cache, and mise-action
+moved after rust-cache; (d) one fixture per assignment form (dict-literal
+key, `dict(...)` keyword, `os.environ[...] =`, `setdefault`, and a
+`parse_build_environment` merge in a task other than `test:unit:cli`), one
+per variable pattern (`CARGO_PROFILE_DEV_DEBUG`,
+`CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS`), a `mise.toml` `[env]`
+`RUSTFLAGS`, a mise task `env` table, and the cargo-llvm-cov pin removed from
+`test-unit`'s fragment table; (e) another 40-hex commit in `prerelease`. A
+passing fixture sets a `CARGO` variable in a job-level `env:` block and
+reports nothing. Source fixtures are written into a `tmp_path` copy of the
+scanned files rather than the real tree.
 
-Also a test that the `show-env` fixture's version equals the `mise.toml`
+Also a test that `llvm-cov-show-env.version` equals the `mise.toml`
 cargo-llvm-cov pin.
 
 **File**: `tests/unit/tasks/test_workflows.py`
@@ -448,7 +548,7 @@ cargo-llvm-cov pin.
 ```yaml
       - name: Read this job's cache-key pins
         id: cache-pins
-        run: uv run --frozen python -m tasks.shared.cache_pins "$GITHUB_JOB" >> "$GITHUB_OUTPUT"
+        run: uv run --frozen --only-group build python -m tasks.shared.cache_pins "$GITHUB_JOB" >> "$GITHUB_OUTPUT"
 
       - name: Cache cargo build
         id: rust-cache
@@ -556,14 +656,21 @@ only after the user confirms. The Actions cache must be writable throughout
    committed.
 3. **[needs confirmation]** Push the branch and raise pull request 1 with
    the `raise-pr` skill; put steps 1 and 2 in its description.
-4. **[needs confirmation]** Run the purge with the user-provided token:
+4. **[needs confirmation]** Run the purge with the user-provided token, a
+   fine-grained token limited to this repository with only Actions read and
+   write and a short expiry, revoked once the purge is confirmed:
    `gh cache delete <id>` for every `v0-rust` entry on `refs/heads/main` in
-   the step 1 list. Then confirm with `gh cache list --ref refs/heads/main`
-   that none of the recorded IDs remains.
+   the step 1 list, recording each exit status and retrying any failure.
+   Then list
+   `gh cache list --ref refs/heads/main --key v0-rust --limit 1000 --json id`
+   and confirm its intersection with the recorded IDs is empty.
 5. Check the first run of pull request 1 (read-only): every job's rust-cache
    log shows a key starting `v0-rust-<hash of cli/Cargo.toml>`, the stable
    rustc in its toolchain list, and nightly in `check-architecture`; every
-   `test-unit` leg logs `host:cpu-counts`.
+   `test-unit` leg logs `host:cpu-counts`. Record each job's entry size
+   (`gh cache list --key v0-rust --json key,sizeInBytes`) and the
+   `check-architecture` rust-cache restore and save durations, before and
+   after `cli -> .pup` joins its workspaces.
 6. **[needs confirmation]** Re-run pull request 1 (`gh run rerun <run-id>`)
    until each of `build:cli:dev` (in `test-integration`) and `test:unit:cli`
    (in `test-unit`) has at least 5 exact-hit runs per stratum; a macOS run
@@ -611,30 +718,59 @@ cache client, and their tests.
 
 #### 1. Guard domain tests
 
+**File**: `tests/unit/tasks/conftest.py`
+**Changes**: an autouse fixture that removes `ACCELERATOR_RUST_CACHE_HIT`,
+`ACCELERATOR_RUST_CACHE_KEY` and `GH_TOKEN` from the environment, as
+`shared_fixture_roots` does for the shared-fixture variables. "Run unit
+tests" receives all three once Phase 7 lands, and no unit test may list or
+delete real cache entries. Tests that need them set them with `monkeypatch`.
+
 **File**: `tests/unit/tasks/shared/test_cargo_cache_guard.py` (new)
 **Changes**: drive `CacheGuard` with fixture cargo JSON (variants derived from
 `tests/unit/tasks/fixtures/coverage/cargo-units.jsonl`, as
 `test_instrumented_build.py:17-59` does), fixture `cargo metadata` resolve
 graphs (dict builders, as `test_crate_dependencies.py:19-70`), a fake
-`CacheEntries` and a recording `JobReport`. One test per case: no exact hit;
-exact hit, no recompile; pull-request warning; `main` failure with deletion;
-release-path warning with deletion; failed deletion in a test or check job
-(error naming the entries) and in a release-path job (warning); the
-out-of-cache rule; the path-dependency rule. Deletion tests assert exactly the
-entries with the job cache prefix are deleted; the no-hit and clean-hit tests
-assert no annotation, no summary line and no deletion. Plus: the prefix is
-logged on every CI call whatever the hit state, the read-only listing count is
-logged on `main`, and nothing at all happens when
-`ACCELERATOR_RUST_CACHE_HIT` is unset.
+`CacheEntries`, a recording `JobReport` and a recording dependency-graph
+loader. One test per case: no exact hit; exact hit, no recompile;
+pull-request warning; `main` failure with deletion; release-path warning with
+deletion; failed deletion in a test or check job (error naming the entries)
+and in a release-path job (warning); one of several deletions failing (every
+deletion attempted, only the failed entry named); a not-found deletion
+counting as deleted; the path-dependency rule. Deletion tests assert exactly
+the entries with the job cache prefix are deleted; the no-hit and clean-hit
+tests assert no annotation, no summary line, no deletion and no call to the
+dependency-graph loader. Plus:
+
+- the prefix is logged on every CI call whatever the hit state, and an empty
+  or non-`true` hit value counts as no exact hit;
+- the read-only listing count is logged on `main`, and a second guarded call
+  in the same job reuses it from the `$RUNNER_TEMP` marker (Decision 19);
+- nothing at all happens when `ACCELERATOR_RUST_CACHE_HIT` is unset;
+- the out-of-cache rule, parametrised over `builds_into` `.pup` with `cwd`
+  `cli`, `CARGO_TARGET_DIR=cli/target/llvm-cov-target`, a member manifest
+  (`cli/visualiser/server/Cargo.toml`) resolving to `cli/target`, the
+  workspace default, and a `tmp_path` outside every cached directory;
+- each fault of Decision 18 (incomplete cache state, a failed listing on a
+  clean hit, an unavailable dependency graph, a build with no
+  `compiler-artifact` message) writes a warning and neither fails nor
+  deletes, in both job classes;
+- a prefix that fails validation deletes nothing;
+- a captured pty stream fixture (CRLF line endings, ANSI-coloured
+  `Compiling` lines and rendered warnings interleaved with compiler-artifact
+  JSON) still yields its registry recompiles;
+- `verdict(state, recompiled)` as a table over ref, job class and
+  recompile.
 
 **File**: `tests/unit/tasks/shared/test_job_cache_prefix.py` (new)
 **Changes**: for each fixture key in
 `tests/unit/tasks/fixtures/rust-cache/keys.toml` (real primary keys copied
-from pull request 1's rust-cache logs, each stored with its `key` input, job
-id, OS and arch), the prefix built from those inputs is a prefix of the key.
-`prerelease` and `release` use keys from their last `main` runs before pull
-request 1 to verify the format, with an empty key input. The file records the
-rust-cache commit; a test asserts it equals `VERIFIED_RUST_CACHE_COMMIT`. The
+from pull request 1's rust-cache logs, each stored with the raw runner
+environment it came from: `ACCELERATOR_RUST_CACHE_KEY`, `GITHUB_JOB`,
+`RUNNER_OS` and `RUNNER_ARCH`), the prefix built through
+`CacheState.from_environment` is a prefix of the key. `prerelease` and
+`release` use keys from their last `main` runs before pull request 1 to
+verify the format, with an empty key input. The file records the rust-cache
+commit; a test asserts it equals `VERIFIED_RUST_CACHE_COMMIT`. The
 `shared-key` form is tested against the Technical Notes format only, since no
 step sets one yet.
 
@@ -644,21 +780,37 @@ in `tmp_path`, which writes each argument on its own line to a log and prints
 canned JSON. Assert the listing argv
 (`cache list --ref refs/heads/main --key <prefix> --limit 1000 --json id,key,ref`),
 one `cache delete <id>` per matching entry, a failed delete raising
-`CacheDeletionError` that names the entry, and that an entry with the same
-prefix on a pull-request ref is not deleted.
+`CacheDeletionError` that names the entry, a not-found delete counting as
+deleted, and that an entry with the same prefix on a pull-request ref is not
+deleted.
 
 #### 2. Helper tests
 
 **File**: `tests/unit/tasks/shared/test_cargo.py` (new)
-**Changes**: with invoke's `MockContext`, assert the helper adds
-`--message-format=json-render-diagnostics` before any `--` separator for
-`build`, `check`, `clippy`, `test`, `zigbuild` and `pup`, and
-`--cargo-message-format json-render-diagnostics` for `nextest run` and
-`llvm-cov nextest`; keeps `+toolchain`, `cwd`, `env`, `pty`, `hide` and `warn`;
-echoes non-JSON stdout lines and keeps the full stdout on the result; runs an
-unguarded call unchanged; and that `UNGUARDED_CALLS` equals exactly
-`{"nextest list": ..., "public-api": ...}` with their reasons, so adding to it
-is a reviewed test change.
+**Changes**: with invoke's `MockContext`, assert:
+
+- the helper adds `--message-format=json-render-diagnostics` before any `--`
+  separator for `build`, `check`, `clippy`, `test`, `zigbuild` and `pup`, and
+  `--cargo-message-format json-render-diagnostics` for `nextest run` and
+  `llvm-cov nextest`;
+- the exact argv of `cargo +nightly pup` from `cwd` `cli`, with neither
+  `--manifest-path` nor `--target-dir` rendered;
+- it keeps `+toolchain`, `cwd`, `environment`, `pty`, `hide` and `warn`;
+- the echo, parametrised over `hide` `None`, `"out"` and `True` and over
+  `pty`: non-JSON lines reach the terminal as they arrive unless `hide`
+  suppresses them, and `result.stdout` always holds the unfiltered stream;
+- a failing guarded call still echoes its output, is handed to the guard,
+  and then raises `UnexpectedExit` unless the caller passed `warn=True`;
+- with an injected recording guard: a guarded call is inspected with the
+  right `GuardedBuild` (command, effective environment, resolved target
+  directory, captured output); nothing is inspected when no guard is
+  injected and the cache variables are unset; `nextest list` and
+  `public-api` are never inspected;
+- a `StaleCacheEntryFound` from the guard becomes `Exit` with the job-facing
+  message;
+- `UNGUARDED_CALLS` equals exactly
+  `{("nextest", "list"): ..., ("public-api",): ...}` with their reasons, so
+  adding to it is a reviewed test change.
 
 #### 3. The guard
 
@@ -666,7 +818,7 @@ is a reviewed test change.
 **Changes**:
 
 ```python
-class JobClass(enum.Enum):
+class JobClass(StrEnum):
     TEST_OR_CHECK = "test or check"
     RELEASE_PATH = "release path"
 
@@ -698,13 +850,31 @@ class CacheState:
 
 
 @dataclasses.dataclass(frozen=True)
+class GuardedBuild:
+    command: CargoCommand
+    environment: Mapping[str, str]
+    target_directory: Path
+    output: str
+
+
+@dataclasses.dataclass(frozen=True)
 class RecompiledCrates:
     package_ids: tuple[str, ...]
 
     @classmethod
     def from_build(
-        cls, messages: str, dependencies: DependencyGraph
+        cls, messages: str, dependencies: Callable[[], DependencyGraph]
     ) -> RecompiledCrates: ...
+
+
+class Verdict(StrEnum):
+    NOTHING = "nothing"
+    WARN = "warn"
+    FAIL_AND_DELETE = "fail and delete"
+    DELETE_AND_WARN = "delete and warn"
+
+
+def verdict(state: CacheState, recompiled: RecompiledCrates) -> Verdict: ...
 
 
 class CacheEntries(Protocol):
@@ -712,29 +882,57 @@ class CacheEntries(Protocol):
     def delete(self, entry: CacheEntry) -> None: ...
 
 
+class StaleCacheEntryFound(Exception): ...
+
+
 class CacheGuard:
+    def __init__(
+        self,
+        state: CacheState,
+        entries: CacheEntries,
+        report: JobReport,
+        dependencies: Callable[[], DependencyGraph],
+    ) -> None: ...
+
+    @classmethod
+    def for_ci(cls, environ: Mapping[str, str]) -> CacheGuard | None: ...
+
     def inspect(self, build: GuardedBuild) -> None: ...
 ```
 
-`RecompiledCrates.from_build` keeps `compiler-artifact` messages with
-`fresh: false` whose `package_id` starts with `registry+`, `git+` or
-`sparse+`, then drops any whose dependency closure contains a path crate that
-also has `fresh: false` in the same build. `DependencyGraph` loads lazily from
-`cargo metadata --format-version 1` (with dependencies) only when a
-third-party recompile is found. `CacheGuard.inspect` skips a build whose target
-directory lies outside `CACHED_TARGET_DIRECTORIES`, logs the prefix, logs the
-`main` listing count, and acts by ref and job class through a `JobReport`
-that writes `::warning title=…::…` or `::error title=…::…` annotations and
-appends a line to `$GITHUB_STEP_SUMMARY`. A test or check job on `main` ends
-in `Exit` after deleting.
+`CacheState.from_environment` reads `ACCELERATOR_RUST_CACHE_HIT`,
+`ACCELERATOR_RUST_CACHE_KEY`, `GITHUB_JOB`, `GITHUB_REF`, `RUNNER_OS` and
+`RUNNER_ARCH`, converting the runner values to the spelling rust-cache writes
+in the key; a job outside `RUST_CACHE_JOBS` is an incomplete state
+(Decision 18), never defaulted to a class. `RecompiledCrates.from_build`
+keeps `compiler-artifact` messages with `fresh: false` whose `package_id`
+starts with `registry+`, `git+` or `sparse+`. It reads each line after
+stripping a trailing `\r` and leading terminal control sequences. It then
+drops every crate that depends on a path crate with `fresh: false` in the
+same build, found in one reverse-dependency traversal from those path
+crates. The dependency graph is loaded through the injected loader only when
+a third-party recompile is found, and is cached for the process. The loader
+is a new `resolved_dependencies()` in `tasks/shared/cargo_metadata.py`, which
+uses the module's existing `--format-version 1 --locked --manifest-path`
+flags. `CacheGuard.inspect` skips a build whose target directory lies outside
+`CACHED_TARGET_DIRECTORIES`, logs the prefix, logs the `main` listing count
+(Decision 19), and carries out `verdict(...)` through `CacheEntries` and a
+`JobReport` that writes `::warning title=…::…` or `::error title=…::…`
+annotations and appends a line to `$GITHUB_STEP_SUMMARY`. A test or check
+job on `main` raises `StaleCacheEntryFound`, carrying the crates and the
+deleted entries, after deleting. Faults follow Decision 18.
+`CacheGuard.for_ci` returns `None` when `CacheState.from_environment` does,
+and otherwise wires the real `GhActionsCache`, `JobReport` and
+`resolved_dependencies`.
 
 #### 4. The cache client
 
 **File**: `tasks/shared/github_actions_cache.py` (new)
 **Changes**: `GhActionsCache(run=run_gh)` in the shape of
 `tasks/shared/vendor/pin_guard/github_issues.py:32-62`, raising
-`CacheDeletionError`. It keeps only entries whose `ref` is
-`refs/heads/main` and whose key starts with the prefix.
+`CacheDeletionError`, with a not-found answer to `gh cache delete` counted as
+deleted. It keeps only entries whose `ref` is `refs/heads/main` and whose key
+starts with the prefix.
 
 #### 5. The helper
 
@@ -742,23 +940,30 @@ in `Exit` after deleting.
 **Changes**:
 
 ```python
+class MessageFormat(StrEnum):
+    CARGO = "--message-format=json-render-diagnostics"
+    FORWARDED = "--cargo-message-format json-render-diagnostics"
+
+
 @dataclasses.dataclass(frozen=True)
 class CargoCommand:
     subcommand: tuple[str, ...]
     arguments: tuple[str, ...] = ()
     toolchain: str | None = None
-    target_dir: Path | None = None
-    manifest: Path = CLI_WORKSPACE_CARGO_TOML
+    builds_into: Path | None = None
+    manifest: Path | None = CLI_WORKSPACE_CARGO_TOML
 
     def argv(self) -> tuple[str, ...]: ...
 
 
-UNGUARDED_CALLS: Mapping[str, str] = {
-    "nextest list": (
+MESSAGE_FORMATS: Mapping[tuple[str, ...], MessageFormat] = {...}
+
+UNGUARDED_CALLS: Mapping[tuple[str, ...], str] = {
+    ("nextest", "list"): (
         "its stdout must be the one JSON document nextest prints for the "
         "listing, so cargo's messages cannot share it"
     ),
-    "public-api": (
+    ("public-api",): (
         "its stdout is the rendered API compared byte for byte with the "
         "snapshot, and it passes no message format to its rustdoc build"
     ),
@@ -770,14 +975,25 @@ def run_cargo(
     command: CargoCommand,
     *,
     environment: Mapping[str, str] | None = None,
-    **run_options: Any,
+    cwd: Path | None = None,
+    pty: bool = False,
+    hide: bool | str | None = None,
+    warn: bool = False,
+    guard: CacheGuard | None = None,
 ) -> Result: ...
 ```
 
-Every compiling call passes through `run_cargo`: guarded calls get the
-message-format flag and a stdout echo that drops cargo's JSON lines, then the
-guard inspects the result when `CacheState.from_environment(os.environ)` is
-not `None`.
+`environment` is the only way to pass an environment; there is no untyped
+passthrough. `argv` renders `--manifest-path` only when `manifest` is set
+(`cargo pup` runs by `cwd` and sets it to `None`), and never renders
+`builds_into`. Every compiling call passes through `run_cargo`. A guarded
+call gets the message-format flag `MESSAGE_FORMATS` gives its subcommand,
+and runs with `warn=True` internally and a line-filtering `out_stream`. That
+stream echoes non-JSON lines as they arrive unless `hide` suppresses stdout,
+while `Result.stdout` keeps the unfiltered stream. The call is then handed
+to the guard, `guard` or else `CacheGuard.for_ci(os.environ)`, as a
+`GuardedBuild`. A `StaleCacheEntryFound` becomes `Exit`, and a failed command
+then raises `UnexpectedExit` unless the caller passed `warn=True`.
 
 ### Success Criteria
 
@@ -811,8 +1027,10 @@ workflow step sets `ACCELERATOR_RUST_CACHE_HIT` yet.
 **Changes**: the `CARGO_CALL_OUTSIDE_HELPER` rule per Decision 11, with the
 `tasks/measure.py` exclusion checked against the task graph (no rust-cache
 job's closure reaches a task whose `invoke` module is, or imports, it). Its
-fixture adds a module running `cargo check` through `context.run`. The rule
-fails on the current tree, listing each call below.
+fixture adds a module running `cargo check` through `context.run`; a second
+fixture makes a rust-cache job's closure reach `tasks/measure.py` and expects
+the exclusion check to fail. The rule fails on the current tree, listing each
+call below.
 
 #### 2. Call sites
 
@@ -827,7 +1045,7 @@ fails on the current tree, listing each call below.
 | settled build, unit listing | `tasks/test/cli.py:63, 331-343, 501-515` | `run_cargo`; `--message-format=json` replaced by the helper's flag |
 | nextest run, llvm-cov nextest, nextest list | `tasks/test/cli.py:141-241` | `run_cargo` |
 | tracker-contract, arxiv-queue-stress | `tasks/test/integration.py:160-167, 237-242` | `run_cargo` (via `run_nextest_lane`) |
-| `cargo pup` | `tasks/pup.py:18-22` | `run_cargo` with `target_dir=CLI_DIR / ".pup"`, `cwd` kept |
+| `cargo pup` | `tasks/pup.py:18-22` | `run_cargo` with `builds_into=CLI_DIR / ".pup"`, `manifest=None`, `cwd` kept |
 | `cargo public-api` | `tasks/public_api.py:116-129` | `run_cargo` (unguarded) |
 
 **File**: `tests/support/artefacts.py`
@@ -843,7 +1061,14 @@ fails on the current tree, listing each call below.
 **File**: `tasks/README.md`
 **Changes**: a short section, "Compiling cargo calls", saying every compiling
 cargo call in a task goes through `tasks/shared/cargo.py`, how to add an
-unguarded call, and that the workflow test enforces it.
+unguarded call, that the workflow test enforces it, and how to stop the
+guard if it keeps failing `main`: remove the "Hand the cache state to the
+cargo guard" step from the affected job, which leaves the guard idle, then
+diagnose the dirty crate with `cargo build -v` (`Dirty` lines).
+
+**File**: `tasks/CLAUDE.md`
+**Changes**: one line pointing to that section: every compiling cargo call
+goes through `tasks/shared/cargo.py`.
 
 ### Success Criteria
 
@@ -880,16 +1105,23 @@ and token.
 
 - **(g)** each rust-cache job has, after rust-cache and before the first step
   that runs the guard (Decision 10), a step writing
-  `ACCELERATOR_RUST_CACHE_HIT=${{ steps.rust-cache.outputs.cache-hit }}` and
-  `ACCELERATOR_RUST_CACHE_KEY=` followed by exactly the rust-cache `key`
-  input to `$GITHUB_ENV`;
+  `ACCELERATOR_RUST_CACHE_HIT` from `${{ steps.rust-cache.outputs.cache-hit }}`
+  and `ACCELERATOR_RUST_CACHE_KEY` from exactly the rust-cache `key` input to
+  `$GITHUB_ENV`;
+- a test checks that `RELEASE_PATH_JOBS` equals the rust-cache jobs whose
+  task closure reaches `prerelease:prepare` or `release:prepare`, and that
+  `CACHED_TARGET_DIRECTORIES` matches the rust-cache `workspaces` targets;
 - **(h)** each of the ten jobs has `actions: write`;
 - **(i)** each step that runs the guard has `GH_TOKEN` set to
-  `${{ github.token }}` or `${{ secrets.GITHUB_TOKEN }}`.
+  `${{ secrets.GITHUB_TOKEN }}`, the one spelling the workflow already
+  uses.
 
 Fixtures: the hand-over step removed from `test-e2e`; a hand-over whose key
 differs from the rust-cache key in `release`; `actions: write` dropped from
-`check-attribution`; `GH_TOKEN` dropped from "Run unit tests".
+`check-attribution`; `GH_TOKEN` dropped from "Run unit tests", and from a
+step that reaches the helper only through a mise `depends` edge. Fixture (a)
+from Phase 2 changes the hand-over value together with the `key` input, so it
+still breaks only case (a).
 
 #### 2. The workflow
 
@@ -898,14 +1130,19 @@ differs from the rust-cache key in `release`; `actions: write` dropped from
 
 ```yaml
       - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ hashFiles('cli/Cargo.toml') }}${{ steps.cache-pins.outputs.fragment }}
         run: |
-          echo "ACCELERATOR_RUST_CACHE_HIT=${{ steps.rust-cache.outputs.cache-hit }}" >> "$GITHUB_ENV"
-          echo "ACCELERATOR_RUST_CACHE_KEY=${{ hashFiles('cli/Cargo.toml') }}${{ steps.cache-pins.outputs.fragment }}" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
 ```
 
-in all ten jobs, `permissions` per Decision 14, and
-`env: { GH_TOKEN: ${{ github.token }} }` on every step that runs the guard
-(the prepare and finalise steps already pass `secrets.GITHUB_TOKEN`).
+The values pass through `env:` rather than being interpolated into the
+script; case (g) reads them there. In all ten jobs, `permissions` per
+Decision 14 in block style, and a block-style `env:` with
+`GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}` on every step that runs the guard
+(the prepare and finalise steps already pass it).
 
 ### Success Criteria
 
@@ -918,8 +1155,9 @@ in all ten jobs, `permissions` per Decision 14, and
 
 #### Manual Verification
 
-- [ ] Every job on pull request 2's first run passes, and its log shows the
-      guard's prefix line.
+- [ ] Every job on pull request 2's first run passes, its log shows the
+      guard's prefix line, and that prefix is a prefix of the key in the
+      job's rust-cache log.
 
 ---
 
@@ -940,17 +1178,30 @@ while the Actions cache is read-only.
    `check-architecture` (`pup:check`). `check-attribution` makes no guarded
    call and is not expected to warn. Re-derive this list from the code at the
    time; this list is the plan's expectation, not the record.
-3. **[needs confirmation]** Push a temporary commit that sets
+3. Before the probe, confirm (read-only) that pull request 2's latest
+   non-probe run saved an entry for every job, or re-run it
+   (**[needs confirmation]**) until each job's rust-cache log shows
+   `full match: true`. The probe's evidence must come from an exact hit on
+   an entry built without the probe.
+4. **[needs confirmation]** Push a temporary commit that sets
    `RUSTFLAGS="--cfg cargo_cache_guard_probe"` in the environment `run_cargo`
    passes to every guarded call. The workflow test fails on it by case (d),
-   as expected.
-4. **[needs confirmation]** Re-run that commit's run once its entries are
-   saved, so every job restores an exact hit.
-5. Check (read-only) that the jobs writing the guard's warning annotation and
-   job-summary line are exactly the expected warning jobs, and that nothing
-   was deleted. Record the re-run ID and the warning jobs in pull request 2.
+   as expected. So that this failure cannot stop `test:unit:cli` in the same
+   job before its guarded build finishes, the same commit runs "Run unit
+   tests" with mise's continue-on-error option. RUSTFLAGS is invisible to the
+   key, so the probe run restores the clean entry as an exact hit. Never
+   re-run a probe run whose rust-cache step missed: it saves probe-built
+   entries, and a re-run of it would show no warnings.
+5. Check (read-only), on the probe run or an exact-hit re-run of it, that each
+   job's rust-cache log shows `full match: true`, that each expected warning
+   job's guarded build ran to completion, and that the jobs writing the guard's
+   warning annotation and job-summary line are exactly the expected warning
+   jobs. Check also that nothing was deleted. Record the run ID and the warning
+   jobs in pull request 2.
 6. **[needs confirmation]** Remove the probe commit and force-push.
-7. **[needs confirmation]** Merge pull request 2.
+7. Confirm (read-only) that the CI run for the new head of pull request 2 is
+   green and that `rg cargo_cache_guard_probe tasks/ .github/` finds
+   nothing; then, **[needs confirmation]**, merge pull request 2.
 8. On the first `main` run after the merge (read-only): in each job, the
    logged prefix is a prefix of the key in its rust-cache log, and the guard
    logs its read-only listing count with the job token. Record in pull
@@ -960,8 +1211,9 @@ while the Actions cache is read-only.
 
 #### Manual Verification
 
-- [ ] The warning jobs on the probe re-run equal the recorded expected
+- [ ] The warning jobs on the probe run equal the recorded expected
       warning jobs.
+- [ ] The merged head carries no probe.
 - [ ] The first `main` run's prefixes and listing counts are recorded.
 - [ ] The follow-up checks (first `release` run, first tool-pin bump) are
       noted on the work item when they happen.
@@ -977,8 +1229,13 @@ while the Actions cache is read-only.
 - Workflow and task rules: the real repository passes; each fixture reports
   exactly its rule, for all nine rules, with `prerelease` and `release`
   covered by fixtures for (a) to (e).
-- Guard: every case of requirement 8, the prefix against real keys, the stub
-  `gh` client, and the unguarded-call list.
+- Guard: every case of requirement 8, the faults of Decision 18, the pty
+  stream, the prefix built from real runner environments against real keys,
+  the stub `gh` client, and the unguarded-call list.
+- Helper: the hand-over from `run_cargo` to an injected guard, the echo over
+  `hide` and `pty`, and a failing guarded call.
+- No unit test sees the CI cache variables or `GH_TOKEN` (the autouse
+  fixture in `tests/unit/tasks/conftest.py`).
 
 ### Integration Tests
 
@@ -994,10 +1251,14 @@ while the Actions cache is read-only.
 
 ## Performance Considerations
 
-- The guard adds one `gh cache list` per guarded call on `main` and one
-  `cargo metadata` only when a third-party recompile is found.
-- The pin step adds a `uv run` before rust-cache; it reuses the environment
-  mise-action prepared, and later steps would sync it anyway.
+- The guard adds one `gh cache list` per job on `main` (Decision 19), and
+  one `cargo metadata` per process only when a third-party recompile is
+  found.
+- The pin step adds a `uv run --only-group build` before rust-cache; it
+  syncs only the group mise's `postinstall` already synced, so it is a
+  no-op install.
+- The guarded echo streams line by line, so long builds and test lanes keep
+  their live progress.
 - Caching `cli/.pup` grows the `check-architecture` entry by one nightly
   `cargo check` tree, which the epic's cache plan absorbs.
 
