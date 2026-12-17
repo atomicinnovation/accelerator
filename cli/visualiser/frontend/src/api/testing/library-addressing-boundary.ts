@@ -63,6 +63,10 @@ export const SET_AGNOSTIC_MODULE_FILENAMES = [
   "/use-library-link.ts",
   "/status-variant.ts",
   "/use-status-ramp.ts",
+  "/cache-standing.ts",
+  "/open-document.ts",
+  "/use-set-page.ts",
+  "/use-default-member-latch.ts",
 ];
 
 const SET_AGNOSTIC_DIRECTORY = "/routes/library/set-page/";
