@@ -3579,3 +3579,19 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/visualiser/frontend/src/routes/library/set-page/Notice.test.tsx::runs its link on from its body's last sentence`
   - `cli/visualiser/frontend/tests/resolved-styles/set-page-resolved-styles.spec.ts::a set-level error's link reads at its sentence's size`
+
+### DL105: The visual-regression container mounts one fixture set read-write
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - mount the whole fixture root
+  - delete the member through the host before the container captures
+- **Why**: view 8a deletes the open finding while the page shows it, and
+  only the container's spec knows when the page is open; mounting just
+  `llm-agent-planning` keeps the container's reach to the one directory
+  it changes.
+- **Cost**: the container, running as root, can write that set; teardown
+  must restore it and hand it back to the host's uid and gid.
+- **Enforced at**: `tasks/test/e2e.py` — `"-v", f"{MUTABLE_FIXTURE_SET}:{MUTABLE_SET_MOUNT}",`
+- **Pinned by**: `tests/unit/tasks/test_e2e_docker.py::TestDockerVisualCommand::test_mounts_the_set_a_view_deletes_from_read_write`
