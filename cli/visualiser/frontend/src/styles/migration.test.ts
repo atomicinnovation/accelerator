@@ -395,6 +395,71 @@ const EXCEPTIONS: ReadonlyArray<
     reason:
       "the notice's left rule and the body's top margin — prototype app.css .ac-rset__state / .ac-rset__state-b, below --sp-1 floor",
   },
+  // routes/library/set-page/NavigationEntry.module.css
+  {
+    file: "routes/library/set-page/NavigationEntry.module.css",
+    literal: "6px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "row vertical padding and child-list bottom margin — prototype app.css .ac-rset__item / .ac-rset__levels, between --sp-1 and --sp-2",
+  },
+  {
+    file: "routes/library/set-page/NavigationEntry.module.css",
+    literal: "10px",
+    count: 3,
+    kind: "irreducible",
+    reason:
+      "row and note-card horizontal padding and the follow-up indent — prototype app.css .ac-rset__item / .ac-rset__empty / .ac-rset__fu-q, between --sp-2 and --sp-3",
+  },
+  {
+    file: "routes/library/set-page/NavigationEntry.module.css",
+    literal: "2px",
+    count: 7,
+    kind: "irreducible",
+    reason:
+      "focus-ring outline + inset offset, follow-up gap and dash offset, note-card margin and body gap, child-list top margin — prototype app.css .ac-rset__*, below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/NavigationEntry.module.css",
+    literal: "22px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "one fixed badge height across the set page — prototype app.css .ac-rset__profile height: 22px",
+  },
+  {
+    file: "routes/library/set-page/NavigationEntry.module.css",
+    literal: "1px",
+    count: 5,
+    kind: "irreducible",
+    reason:
+      "emphasis token border, follow-up dash height, note-card dashed border, child-list rule and gap — below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/NavigationEntry.module.css",
+    literal: "5px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "mark row gap — prototype app.css .ac-rset__marks, between --sp-1 and --sp-2",
+  },
+  {
+    file: "routes/library/set-page/NavigationEntry.module.css",
+    literal: "0.6em",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "follow-up dash aligned to the first line's x-height — prototype app.css .ac-rset__fu-q::before",
+  },
+  {
+    file: "routes/library/set-page/NavigationEntry.module.css",
+    literal: "4px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "follow-up dash width — prototype app.css .ac-rset__fu-q::before, a glyph not a gap",
+  },
   // components/MarkdownRenderer/MarkdownRenderer.module.css
   {
     file: "components/MarkdownRenderer/MarkdownRenderer.module.css",
