@@ -72,6 +72,25 @@ describe("Notice", () => {
     ).toHaveAttribute("href", memberHref("manifest.md"));
   });
 
+  it("runs its link on from its body's last sentence", async () => {
+    renderInSet(
+      <Notice
+        notice={notice({
+          tone: "error",
+          title: "Set manifest unreadable",
+          body: [{ kind: "plain", text: "Every member is still listed." }],
+          link: { href: "manifest.md", text: "Open manifest.md" },
+        })}
+      />,
+    );
+
+    const link = await screen.findByRole("link", { name: "Open manifest.md" });
+
+    expect(link.parentElement).toHaveTextContent(
+      "Every member is still listed. Open manifest.md",
+    );
+  });
+
   it("renders no title or link when it has none", async () => {
     renderInSet(<Notice notice={notice({})} />);
 

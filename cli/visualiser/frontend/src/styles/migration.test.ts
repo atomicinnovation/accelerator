@@ -358,10 +358,10 @@ const EXCEPTIONS: ReadonlyArray<
   {
     file: "routes/library/set-page/Notice.module.css",
     literal: "10px",
-    count: 2,
+    count: 1,
     kind: "irreducible",
     reason:
-      "icon-to-text gap and link margin — prototype app.css .ac-rset__state / .ac-rset__state-link, between --sp-2 and --sp-3",
+      "icon-to-text gap — prototype app.css .ac-rset__state, between --sp-2 and --sp-3",
   },
   {
     file: "routes/library/set-page/Notice.module.css",
