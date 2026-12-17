@@ -10,6 +10,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  type FixtureScope,
+  guardFixtures,
+  releaseFixtures,
   removeRuntimeSets,
   restoreFixtures,
   snapshotFixtures,
@@ -25,6 +28,7 @@ const INVENTORY = join(
 );
 
 let metaDir: string;
+let metaRoot: FixtureScope;
 
 function writeFixture(file: string, content: string): void {
   mkdirSync(dirname(join(metaDir, file)), { recursive: true });
@@ -37,6 +41,7 @@ function readFixture(file: string): string {
 
 beforeEach(() => {
   metaDir = mkdtempSync(join(tmpdir(), "fixture-snapshot-"));
+  metaRoot = { fixtures: "meta-root", directory: metaDir };
   writeFixture(WORK_ITEM, "original work item");
   writeFixture(RESEARCH_SET, "original research set");
   writeFixture(INVENTORY, "original inventory");
@@ -48,12 +53,12 @@ afterEach(() => {
 
 describe("restoreFixtures", () => {
   it("puts back every edited fixture a snapshot holds", () => {
-    const snapshot = snapshotFixtures(metaDir);
+    const snapshot = snapshotFixtures(metaRoot);
     writeFixture(WORK_ITEM, "edited");
     writeFixture(RESEARCH_SET, "edited");
     writeFixture(INVENTORY, "edited");
 
-    restoreFixtures(metaDir, snapshot);
+    restoreFixtures(metaRoot, snapshot);
 
     expect(readFixture(WORK_ITEM)).toBe("original work item");
     expect(readFixture(RESEARCH_SET)).toBe("original research set");
@@ -67,7 +72,9 @@ describe("restoreFixtures", () => {
       "0001-x.md": "from an older snapshot layout",
     };
 
-    expect(() => restoreFixtures(metaDir, staleSnapshot)).toThrow(/0001-x\.md/);
+    expect(() => restoreFixtures(metaRoot, staleSnapshot)).toThrow(
+      /0001-x\.md/,
+    );
     expect(readFixture(WORK_ITEM)).toBe("edited");
     expect(existsSync(join(metaDir, "0001-x.md"))).toBe(false);
   });
@@ -85,12 +92,12 @@ describe("restoreFixtures for a topic-research set's members", () => {
 
   it("recreates a nested member deleted after the snapshot", () => {
     writeFixture(NESTED_MEMBER, "a level note");
-    const snapshot = snapshotFixtures(metaDir);
+    const snapshot = snapshotFixtures(metaRoot);
     rmSync(join(metaDir, "research", "topics", "a", "findings"), {
       recursive: true,
     });
 
-    restoreFixtures(metaDir, snapshot);
+    restoreFixtures(metaRoot, snapshot);
 
     expect(readFixture(NESTED_MEMBER)).toBe("a level note");
   });
@@ -101,7 +108,7 @@ describe("restoreFixtures for a topic-research set's members", () => {
       "x",
     );
 
-    expect(Object.keys(snapshotFixtures(metaDir))).not.toContain(
+    expect(Object.keys(snapshotFixtures(metaRoot))).not.toContain(
       join("research", "topics", "e2e-runtime-x", "manifest.md"),
     );
   });
@@ -127,5 +134,58 @@ describe("removeRuntimeSets", () => {
       existsSync(join(metaDir, "research", "topics", "e2e-runtime-b-2")),
     ).toBe(false);
     expect(readFixture(RESEARCH_SET)).toBe("original research set");
+  });
+});
+
+describe("guardFixtures and releaseFixtures for a lone set directory", () => {
+  const SET = join("research", "topics", "a");
+  const MANIFEST = join(SET, "manifest.md");
+  const LEVEL_NOTE = join(SET, "findings", "01-x.levels", "1.md");
+  let set: FixtureScope;
+  let snapshotFile: string;
+
+  beforeEach(() => {
+    writeFixture(LEVEL_NOTE, "a level note");
+    set = { fixtures: "set", directory: join(metaDir, SET) };
+    snapshotFile = join(metaDir, "snapshot.json");
+  });
+
+  it("restores every file of the set, recreating a nested member deleted after the guard", () => {
+    guardFixtures(set, snapshotFile);
+    writeFixture(MANIFEST, "edited");
+    rmSync(join(metaDir, SET, "findings"), { recursive: true });
+
+    releaseFixtures(set, snapshotFile);
+
+    expect(readFixture(MANIFEST)).toBe("original research set");
+    expect(readFixture(LEVEL_NOTE)).toBe("a level note");
+    expect(existsSync(snapshotFile)).toBe(false);
+  });
+
+  it("restores an interrupted run's set before guarding it again", () => {
+    guardFixtures(set, snapshotFile);
+    rmSync(join(metaDir, LEVEL_NOTE));
+
+    guardFixtures(set, snapshotFile);
+    releaseFixtures(set, snapshotFile);
+
+    expect(readFixture(LEVEL_NOTE)).toBe("a level note");
+  });
+
+  it("leaves the rest of the meta root alone", () => {
+    guardFixtures(set, snapshotFile);
+    writeFixture(WORK_ITEM, "edited");
+
+    releaseFixtures(set, snapshotFile);
+
+    expect(readFixture(WORK_ITEM)).toBe("edited");
+  });
+
+  it("releases nothing when no guard was taken", () => {
+    writeFixture(MANIFEST, "edited");
+
+    releaseFixtures(set, snapshotFile);
+
+    expect(readFixture(MANIFEST)).toBe("edited");
   });
 });
