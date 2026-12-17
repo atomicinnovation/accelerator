@@ -1096,11 +1096,14 @@ its `empty` (`topic_page.rs:216-288`). A group with `entries: []` shows its
 #### 2. Member links
 
 **File**: `cli/visualiser/frontend/src/api/library-document-address.ts`
-**Changes**: `setMemberLink(type, setDeclaration, setId, setRelativePath):
-LibraryLink`, expressed through `libraryLink`'s declaration-aware overload,
-so the root's path opens the listed route and every other path the member
-route. It is the only place a document's set-relative `href` becomes a
-route.
+**Changes**: `setMemberLink(type, setId, setRelativePath): SetMemberLink`
+gives every set-relative path, the root's included, the member route
+(`/library/$type/$documentId/$`): on a set page the set's own URL opens
+the default member, so the manifest must be reachable at
+`{setId}/manifest.md`, which `resolveSetMemberAddress` already resolves as
+the root. It is the only place a document's set-relative `href` becomes a
+route; entry-point types keep `libraryLink`'s listed route for their
+root.
 
 **File**: `routes/library/set-page/set-member-links.tsx` (new)
 **Changes**: a `SetMemberLinks` context the page provides with
@@ -1173,8 +1176,11 @@ and the same for `amber` and `red`, light and dark values from prototype
   object span without are read as the spec says; a section with neither
   key, with `groups: []`, or with `entries: []` holds nothing.
 - `setMemberLink` in `library-document-address.test.tsx`: a set-relative
-  path becomes the member route; the declaration's root path becomes the
-  listed route.
+  path becomes the member route, and so does the root's path, which
+  resolves back to the root.
+- `SetPage` (Phase 6, `SetPage navigation`): with the brief as default,
+  following the Manifest entry, and the banner's manifest link, opens the
+  manifest with its entry marked current.
 - `Mark.test.tsx` (`Mark`): every known tone yields its look; `stage-3`
   renders the `lifecycle-stage-3` chip; `pip: "filled"` draws a filled
   dot; `detail` renders both parts; `href` renders a link to the member
@@ -1952,11 +1958,10 @@ it by exactly one directory, the set view 8a mutates:
 
 - `docker_visual_command` (`tasks/test/e2e.py`) also mounts
   `cli/visualiser/server/tests/fixtures/meta/research/topics/llm-agent-planning`
-  read-write, passes its container path in an environment variable, and
-  on a Linux host runs the container as the invoking user
-  (`--user <uid>:<gid>`) so restored files keep their owner. Its
-  docstring records the one widened mount. A `tasks/` test pins the mount,
-  the variable and the user flag.
+  read-write and passes its container path in an environment variable,
+  with the host's uid and gid in two more. The container still runs as
+  root, which its `npm ci` bootstrap needs. Its docstring records the one
+  widened mount. A `tasks/` test pins the mount and the variables.
 - `e2e/fixture-snapshot.ts` gains `guardFixtures(directory, snapshotFile)`
   and `releaseFixtures(directory, snapshotFile)`, the snapshot and restore
   step taking its directory; the host lane's global setup and teardown
@@ -1965,8 +1970,11 @@ it by exactly one directory, the set view 8a mutates:
 - `e2e/docker-global-setup.ts` and `e2e/docker-global-teardown.ts` (new),
   wired into `playwright.docker.config.ts`, read the mount path through the
   config's `required()` helper and only guard and release that directory,
-  with their own snapshot file. They neither read `.e2e-port` nor change
-  `BASE_URL`, and a test pins that. View 8b loads
+  with their own snapshot file, `.e2e-docker-fixture-snapshot.json`
+  (gitignored in the same change). After restoring, teardown gives every
+  file and directory under the mount back to the host's uid and gid, so a
+  recreated file is never left root-owned. They neither read `.e2e-port`
+  nor change `BASE_URL`, and a test pins that. View 8b loads
 `findings/07-how-do-agents-share-plans-across-sessions-web.md`.
 
 **File**: `cli/visualiser/frontend/tests/lib/detail-route-slugs.ts`

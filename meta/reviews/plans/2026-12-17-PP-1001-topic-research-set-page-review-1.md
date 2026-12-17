@@ -11,9 +11,9 @@ reviewer: "Toby Clemson"
 verdict: "REVISE"
 lenses: ["architecture", "code-quality", "test-coverage", "correctness", "standards", "usability", "compatibility"]
 review_number: 1
-review_pass: 3
+review_pass: 4
 tags: ["visualiser", "frontend", "set-page", "topic-research"]
-last_updated: "2026-12-17T10:52:00+00:00"
+last_updated: "2026-12-17T10:44:40+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -680,4 +680,69 @@ The pass-2 machinery held together. Its edges are fixed in this pass:
   `guardFixtures` and `releaseFixtures`.
 
 A fourth pass verifies them.
+
+## Re-Review (Pass 4) — 2026-12-17
+
+**Verdict:** REVISE
+
+### Previously Identified Issues
+
+- 🟡 **Correctness**: The Back link loops on the set URL. Resolved
+  (`BackToSet` restarts the visit; TanStack's same-URL behaviour was
+  confirmed).
+- 🟡 **Architecture**: Two anchors for a visit. Resolved (one
+  `useSetPageVisit`).
+- 🟡 **Test Coverage**: No test that cached data cannot seed presence.
+  Resolved.
+- 🟡 **Compatibility**: The host global setup in Docker. Resolved (a
+  separate Docker setup and teardown).
+- 🔵 All the minor findings from pass 3 are resolved except one: body
+  freshness was still a hidden input (partially resolved).
+- Standards: clean in pass 3, so not re-run.
+
+### New Issues Introduced
+
+- 🟡 **Architecture + Code Quality + Usability**: `isFreshFor` drops to
+  false on every refetch, but it gates the whole document area to
+  `loading`. The open member blanks on every live change, which defeats
+  `useReadingPlace`, the held composition and D17.
+- 🟡 **Architecture + Usability**: A visit starts on every location key,
+  so every member click inside the set refetches the set and view and
+  flashes `loading`.
+- 🟡 **Correctness + Test Coverage**: The member body is never refetched
+  for a visit, so a revisited member stays on `loading`.
+- 🟡 **Correctness**: `isFreshFor` ignores failed requests. A 404 body (an
+  unknown member path) or a failed set refetch never settles.
+- 🟡 **Correctness**: The root's link went to the set URL, which shows the
+  default member, so the manifest could not be opened. **Fixed in this
+  pass**: on a set page the root uses the member route
+  `{setId}/manifest.md`.
+- 🟡 **Compatibility**: `--user` breaks the container's `npm ci` on Linux.
+  **Fixed in this pass**: the container stays root, and teardown chowns
+  the restored files to the host uid and gid.
+- 🔵 **Compatibility**: The Docker snapshot file was unnamed and not
+  gitignored. **Fixed** (`.e2e-docker-fixture-snapshot.json`).
+- 🔵 **Code Quality**: `openDocumentOf` repeats presence's rule; the
+  `LatchedDefault` union is only partly specified; `useSetPageVisit` does
+  not name the queries it invalidates; the open-document chain should
+  move into one hook.
+- 🔵 **Test Coverage**: The freshness tests depend on the clock.
+- 🔵 **Correctness**: When `startedAt` advances is unspecified.
+- 🔵 **Usability**: A revisit can replace a good cached page with the
+  unreadable state.
+
+### Assessment
+
+The plan is not converging in one area. Since pass 2, each fix to the
+set-URL default-member latch and its stale-cache guard has produced new
+majors in the same machinery: the latch and presence, then the visit
+anchor, then freshness semantics. The rest of the plan has converged.
+Every other lens finding is resolved, or was fixed mechanically in this
+pass.
+
+The remaining design question is escalated to the author rather than
+patched a fifth time. Should the guard against stale cached data rely on
+TanStack's invalidation state, with SSE invalidating the set, view and
+body queries on change, instead of a visit clock? Or should D10 be
+revisited, so that the set URL redirects to its default member's URL?
 
