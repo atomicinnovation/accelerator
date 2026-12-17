@@ -50,9 +50,7 @@ def test_the_manifest_hash_is_a_sha256_hex_digest(tmp_path):
 def test_a_version_bump_leaves_the_manifest_hash_unchanged(tmp_path):
     bumped = _rewritten('version = "1.24.0"', 'version = "1.25.0-pre.1"')
 
-    assert _hash_of(tmp_path, bumped) == _hash_of(
-        tmp_path, WORKSPACE_MANIFEST
-    )
+    assert _hash_of(tmp_path, bumped) == _hash_of(tmp_path, WORKSPACE_MANIFEST)
 
 
 @pytest.mark.parametrize(
@@ -95,9 +93,7 @@ def test_a_change_in_a_hashed_section_changes_the_manifest_hash(
         ),
     ],
 )
-def test_removing_a_hashed_section_changes_the_manifest_hash(
-    tmp_path, section
-):
+def test_removing_a_hashed_section_changes_the_manifest_hash(tmp_path, section):
     assert _hash_of(tmp_path, _rewritten(section, "")) != _hash_of(
         tmp_path, WORKSPACE_MANIFEST
     )

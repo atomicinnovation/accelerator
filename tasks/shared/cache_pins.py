@@ -11,7 +11,9 @@ HASHED_MANIFEST_SECTIONS = (
 )
 
 
-def _table_at(document: Mapping, path: tuple[str, ...]) -> object | None:
+def _table_at(
+    document: Mapping[str, object], path: tuple[str, ...]
+) -> object | None:
     table: object = document
     for key in path:
         if not isinstance(table, Mapping) or key not in table:
