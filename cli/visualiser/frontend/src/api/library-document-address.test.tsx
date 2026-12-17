@@ -15,6 +15,7 @@ import {
   memberPathOf,
   resolveLibraryDocument,
   resolveSetMemberAddress,
+  setLink,
   setMemberLink,
 } from "./library-document-address";
 import { makeIndexEntry } from "./test-fixtures";
@@ -510,6 +511,12 @@ describe("resolveSetMemberAddress", () => {
     "/a/b/c/doc.md",
   ])("a traversal-shaped or absolute path names nothing (%s)", (path) => {
     expect(resolveSetMemberAddress(set, path)).toBeUndefined();
+  });
+});
+
+describe("setLink", () => {
+  it("routes to the set's own URL by its id", () => {
+    expect(libraryHref(setLink("notes", "a b"))).toBe("/library/notes/a%20b");
   });
 });
 

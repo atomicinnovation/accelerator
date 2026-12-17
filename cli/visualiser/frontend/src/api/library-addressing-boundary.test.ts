@@ -39,6 +39,7 @@ describe("library addressing boundary", () => {
 
   it.each([
     "/set-page/Mark.tsx",
+    "/set-page/SetPage.tsx",
     "/set-page/tolerance.ts",
     "/status-variant.ts",
     "/use-status-ramp.ts",
@@ -48,6 +49,7 @@ describe("library addressing boundary", () => {
     "/use-default-member-latch.ts",
     "/library-document-steps.ts",
     "/open-set-member.tsx",
+    "/use-open-document.ts",
   ])("scans %s as a set-agnostic module", (filename) => {
     const scanned = scannedPaths.filter((p) => p.endsWith(filename));
     expect(scanned).toHaveLength(1);
