@@ -1,19 +1,26 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { type CacheStanding, standingOf } from "./cache-standing";
-import { fetchDocContent } from "./fetch";
+import { fetchDocContent, isGoneFromServer } from "./fetch";
 import {
   type LibraryAddress,
   listedDocumentIdOf,
 } from "./library-document-address";
 import {
+  listsMember,
   type OpenDocument,
   type OpenPath,
   openDocumentOf,
   openPathOf,
+  projectPathOf,
 } from "./open-document";
 import { queryKeys } from "./query-keys";
 import { useDefaultMemberLatch } from "./use-default-member-latch";
+import {
+  type MemberSighting,
+  sightingOf,
+  useMemberPresence,
+} from "./use-member-presence";
 import { type SetPageLookup, useSetPage } from "./use-set-page";
 
 export interface FetchedBody {
@@ -41,8 +48,12 @@ export function useOpenDocument(address: LibraryAddress): OpenDocumentReading {
   const latch = useDefaultMemberLatch(lookup);
   const openPath = openPathOf(lookup, latch.latchedDefault);
   const openMember = openMemberOf(lookup, openPath);
-  const body = useMemberBodyQuery(openMember);
-  const openDocument = openDocumentOf(lookup, openPath);
+  const { body, goneFromServer } = useMemberBodyQuery(openMember);
+  const presence = useMemberPresence(
+    openMember,
+    sightingOfOpenPath(lookup, openPath, body.standing, goneFromServer),
+  );
+  const openDocument = openDocumentOf(lookup, openPath, presence);
   const { release } = latch;
   const releaseDefault = useCallback(() => {
     release();
@@ -62,7 +73,7 @@ export function useOpenDocument(address: LibraryAddress): OpenDocumentReading {
     openDocument,
     openMember,
     body,
-    watchedMember: openDocument.shows === "member" ? openMember : null,
+    watchedMember: isWatched(openDocument) ? openMember : null,
     releaseDefault,
   };
 }
@@ -73,10 +84,37 @@ function openMemberOf(
 ): string | null {
   if (openPath.open !== "path") return null;
   if (lookup.status !== "listing" && lookup.status !== "presented") return null;
-  return `${lookup.set.set.directory}/${openPath.path}`;
+  return projectPathOf(lookup.set, openPath.path);
 }
 
-function useMemberBodyQuery(openMember: string | null): MemberBodyReading {
+function sightingOfOpenPath(
+  lookup: SetPageLookup,
+  openPath: OpenPath,
+  bodyStanding: CacheStanding,
+  bodyGoneFromServer: boolean,
+): MemberSighting {
+  if (openPath.open !== "path") return "unsettled";
+  if (lookup.status !== "listing" && lookup.status !== "presented") {
+    return "unsettled";
+  }
+  return sightingOf({
+    setStanding: lookup.setStanding,
+    listedInSet: listsMember(lookup.set, openPath.path),
+    bodyStanding,
+    bodyGoneFromServer,
+  });
+}
+
+function isWatched(openDocument: OpenDocument): boolean {
+  return openDocument.shows === "member" || openDocument.shows === "removed";
+}
+
+interface MemberBodyQuery {
+  body: MemberBodyReading;
+  goneFromServer: boolean;
+}
+
+function useMemberBodyQuery(openMember: string | null): MemberBodyQuery {
   const query = useQuery({
     queryKey:
       openMember === null
@@ -86,7 +124,10 @@ function useMemberBodyQuery(openMember: string | null): MemberBodyReading {
     queryFn: () => fetchDocContent(openMember!),
     enabled: openMember !== null,
   });
-  return { fetched: query.data, standing: standingOf(query) };
+  return {
+    body: { fetched: query.data, standing: standingOf(query) },
+    goneFromServer: query.isError && isGoneFromServer(query.error),
+  };
 }
 
 function startsWith(key: readonly unknown[], prefix: readonly unknown[]) {

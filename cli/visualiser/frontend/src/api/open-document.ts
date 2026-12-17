@@ -1,7 +1,7 @@
-import { isSettled } from "./cache-standing";
 import { resolveSetMemberAddress } from "./library-document-address";
 import type { SetResponse } from "./types";
 import type { LatchedDefault } from "./use-default-member-latch";
+import type { MemberPresence } from "./use-member-presence";
 import type { SetPageLookup } from "./use-set-page";
 
 export type OpenPath =
@@ -14,11 +14,16 @@ export type OpenDocument =
   | { shows: "loading" }
   | { shows: "member"; path: string }
   | { shows: "no-member-at"; path: string }
+  | { shows: "removed"; path: string }
   | { shows: "unreadable" }
   | { shows: "nothing" };
 
 export function listsMember(set: SetResponse, path: string): boolean {
   return resolveSetMemberAddress(set, path) !== undefined;
+}
+
+export function projectPathOf(set: SetResponse, path: string): string {
+  return `${set.set.directory}/${path}`;
 }
 
 export function openPathOf(
@@ -63,6 +68,7 @@ function defaultPathOf(
 export function openDocumentOf(
   lookup: SetPageLookup,
   openPath: OpenPath,
+  presence: MemberPresence,
 ): OpenDocument {
   switch (openPath.open) {
     case "pending":
@@ -72,16 +78,32 @@ export function openDocumentOf(
     case "none":
       return { shows: "nothing" };
     case "path":
-      return documentAt(lookup, openPath.path);
+      return documentAt(lookup, openPath.path, presence);
   }
 }
 
-function documentAt(lookup: SetPageLookup, path: string): OpenDocument {
-  if (lookup.status !== "listing" && lookup.status !== "presented") {
-    return { shows: "loading" };
+function documentAt(
+  lookup: SetPageLookup,
+  path: string,
+  presence: MemberPresence,
+): OpenDocument {
+  switch (presence) {
+    case "removed":
+      return { shows: "removed", path };
+    case "absent":
+      return { shows: "no-member-at", path };
+    case "present":
+      return { shows: "member", path };
+    case "unseen":
+      return isListedInCache(lookup, path)
+        ? { shows: "member", path }
+        : { shows: "loading" };
   }
-  if (listsMember(lookup.set, path)) return { shows: "member", path };
-  return isSettled(lookup.setStanding)
-    ? { shows: "no-member-at", path }
-    : { shows: "loading" };
+}
+
+function isListedInCache(lookup: SetPageLookup, path: string): boolean {
+  return (
+    (lookup.status === "listing" || lookup.status === "presented") &&
+    listsMember(lookup.set, path)
+  );
 }

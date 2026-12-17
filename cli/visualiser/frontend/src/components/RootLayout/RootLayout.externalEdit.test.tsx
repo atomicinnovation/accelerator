@@ -523,8 +523,50 @@ describe("external-edit toast for a set member", () => {
         </DocEventsContext.Provider>
       </QueryClientProvider>,
     );
-    return { listeners, router };
+    return { listeners, router, qc };
   }
+
+  function announce(
+    harness: { listeners: Set<(e: SseEvent) => void>; qc: QueryClient },
+    path: string,
+    action: ActionKind,
+  ) {
+    const event: SseEvent = {
+      type: "doc-changed",
+      action,
+      docType: "notes",
+      path,
+      etag: `fresh-${path}`,
+      timestamp: "2026-05-30T00:00:00Z",
+    };
+    act(() => {
+      for (const listener of harness.listeners) listener(event);
+      dispatchSseEvent(event, harness.qc);
+    });
+  }
+
+  it("warns Document deleted for the open default member on the set URL", async () => {
+    const harness = renderBesideTheLibrary("/library/notes/x");
+    await screen.findByText("Body.");
+
+    announce(harness, "meta/notes/x/synthesis.md", "deleted");
+
+    await expectDocumentDeletedToast("meta/notes/x/synthesis.md");
+  });
+
+  it.each<ActionKind>([
+    "created",
+    "deleted",
+  ])("raises no toast when another member is %s on the set URL", async (action) => {
+    const harness = renderBesideTheLibrary("/library/notes/x");
+    await screen.findByText("Body.");
+
+    announce(harness, "meta/notes/x/brief.md", action);
+    await waitFor(() => expect(harness.qc.isFetching()).toBe(0));
+
+    expect(screen.queryByText("Document deleted")).toBeNull();
+    expect(screen.queryByText("External edit detected")).toBeNull();
+  });
 
   it("raises no toast for a member left behind once an entry-point document is open", async () => {
     const { listeners, router } = renderBesideTheLibrary(
