@@ -14,7 +14,7 @@ blocked_by: ["work-item:draft-69g05w", "work-item:draft-bq6fn3", "work-item:draf
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "release", "versioning"]
-last_updated: "2026-12-16T23:01:50+00:00"
+last_updated: "2026-12-17T09:08:33+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -58,7 +58,7 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Dependencies
 
-- Blocked by: draft-69g05w, draft-bq6fn3, draft-0fgbcx, PR #301's merge.
+- Blocked by: draft-69g05w, draft-bq6fn3, draft-0fgbcx.
 - Blocks: draft-777g22
 
 ## Drafting Notes

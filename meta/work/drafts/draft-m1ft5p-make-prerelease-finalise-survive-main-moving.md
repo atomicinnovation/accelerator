@@ -12,7 +12,7 @@ parent: "work-item:PP-1014"
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "prerelease", "release", "urgent"]
-last_updated: "2026-12-16T23:01:50+00:00"
+last_updated: "2026-12-17T09:08:33+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -27,9 +27,7 @@ schema_version: 1
 
 7 of 29 recent prereleases failed at the push after about 90 minutes
 because `main` had moved. Make finalise pull or rebase and retry before
-pushing. Urgent; may merge before the CI timing tool. It also helps the
-first prerelease through `publish` succeed so the repository-level secrets
-can be deleted.
+pushing. Urgent; may merge before the CI timing tool.
 
 ## Context
 

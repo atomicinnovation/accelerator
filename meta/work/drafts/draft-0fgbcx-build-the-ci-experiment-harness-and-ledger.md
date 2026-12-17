@@ -13,7 +13,7 @@ blocks: ["work-item:draft-ydjsy4", "work-item:draft-6vrc83", "work-item:draft-6a
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "experiments", "caching", "security"]
-last_updated: "2026-12-16T23:01:50+00:00"
+last_updated: "2026-12-17T09:08:33+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -67,8 +67,11 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 ## Dependencies
 
 - Blocked by: The confirmed cache plan (epic open question); A writable
-  Actions cache (organisation Actions budget); Free agent iteration also
-  waits on PR #301 and deletion of the repository-level release secrets.
+  Actions cache (organisation Actions budget).
+- The release-secrets precondition is met: PR #301 merged and the release
+  secrets live only in the main-only `publish` environment; one
+  prerelease after the repository-level copies' deletion remains to
+  confirm it.
 - Blocks: draft-ydjsy4, draft-6vrc83, draft-6aywba, draft-ry2x6v,
   draft-8dr057, draft-24edks, draft-bqv8qn, draft-d05re5, draft-m7ehee,
   draft-p2xpr8, draft-rwj4sv, draft-1ph14y, draft-f0zbfj, draft-a0jznn,

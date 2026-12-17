@@ -13,7 +13,7 @@ priority: "high"
 relates_to: ["work-item:PP-953", "work-item:PP-955", "work-item:PP-961", "codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-953"
 tags: ["build-system", "performance", "ci"]
-last_updated: "2026-12-16T23:02:31+00:00"
+last_updated: "2026-12-17T09:08:33+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -83,11 +83,13 @@ the whole pipeline in mid-December. Its key facts:
 
 Two conditions limit how freely agents can experiment:
 
-- **Release secrets.** The releaser App key and the signing key are
-  repository-level, so any same-repository branch run can read them. PR
-  #301 moves them to a `publish` environment that only `main` may deploy
-  to; the repository-level copies are deleted after a prerelease succeeds
-  through it.
+- **Release secrets.** The releaser App key and the signing key were
+  repository-level, so any same-repository branch run could read them. PR
+  #301, merged, moved them to a `publish` environment that only `main` may
+  deploy to, and the repository-level copies are deleted. Prerelease
+  v1.24.0-pre.125 succeeded through `publish` on 17 December 2026; one
+  more prerelease after the deletion confirms that nothing still reads
+  the old copies.
 - **Actions budget.** Runner minutes are free for this public repository,
   but cache storage beyond the free allowance is billed. The organisation's
   Actions budget is $50 a month with further usage prevented, and it is
@@ -325,7 +327,9 @@ estimate is recorded but does not hold the loop open.
 ### Preconditions for free agent iteration
 
 - The release secrets are read only from the `publish` environment, and
-  the repository-level copies are deleted.
+  the repository-level copies are deleted. Met: PR #301 merged and the
+  copies are deleted; one prerelease after the deletion remains to
+  confirm it.
 - The organisation's Actions budget is raised, or split from the private
   repository, so the cache stays writable.
 - The CI timing tool and the experiment harness, with its guard test and
@@ -345,7 +349,8 @@ one is proposed for the user's decision.
 External preconditions, tracked under Dependencies rather than as
 children:
 - Scope the release secrets to the main-only `publish` environment and
-  delete the repository-level copies (PR #301 open).
+  delete the repository-level copies. Met (PR #301 merged); one prerelease
+  after the deletion remains to confirm it.
 - Raise or split the organisation's Actions budget so the cache stays
   writable.
 
@@ -353,8 +358,7 @@ children:
 timing tool, the experiment harness and the baseline inventory. Every
 improvement except [1] and [2] waits for this group's tool, inventory and
 harness. The harness in turn waits on the cache-plan decision and a
-writable cache, and free agent iteration on PR #301 and the deletion of
-the repository-level secrets.
+writable cache.
 - draft-69g05w: Build the CI timing tool, with CPU counts reported by
   every job. Refinement: it includes the release estimate and the accuracy
   check, and maps each reference figure to a tool output.
@@ -572,11 +576,13 @@ target.
   workstream that writes the cache ([1], [4], [11], [12], [17] and the
   harness's own cache), not only agent iteration. Raising or splitting it
   is for the organisation's administrator.
-- Free agent iteration also waits on PR #301 and the deletion of the
-  repository-level secrets. Restructuring the prerelease and release jobs
-  ([4], [5], [13], [18]) follows PR #301's merge, and fixing the finalise
-  race [2] helps the first prerelease through `publish` succeed so the
-  secrets can be deleted.
+- The release-secrets precondition is met: PR #301 merged, the secrets
+  live only in the main-only `publish` environment, and the
+  repository-level copies are deleted. Prerelease v1.24.0-pre.125
+  succeeded through `publish` on 17 December 2026; one more prerelease
+  after the deletion is the final confirmation. Restructuring the
+  prerelease and release jobs ([4], [5], [13], [18]) builds on the merged
+  workflows.
 - The CI timing tool and the agents need a GitHub token that can read
   runs, push branches, trigger workflows and delete caches; the user
   provisions it, scoped no wider than the guardrails allow. Adopting
@@ -679,7 +685,7 @@ target.
 
 - Codebase research: `meta/research/codebase/2026-12-16-PP-1014-ci-pipeline-speed.md`
 - Source: `meta/work/PP-953-speed-up-the-full-build-without-losing-confidence.md`
-- Related: PP-953, PP-955, PP-961, PR #240 (cut CI contention), PR #301 (release
-  secrets in the `publish` environment)
+- Related: PP-953, PP-955, PP-961, PR #240 (cut CI contention), PR #301
+  (release secrets in the `publish` environment, merged)
 - Decisions: ADR-0049 (bash 3.2 floor), ADR-0050 (mise and invoke,
   `default` mirrors CI)
