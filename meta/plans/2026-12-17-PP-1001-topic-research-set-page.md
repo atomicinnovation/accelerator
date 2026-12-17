@@ -2365,17 +2365,72 @@ on `activity-live-badge` as `e2e/library-links.spec.ts` does:
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:frontend` passes (inner loop:
+- [x] `mise run test:unit:frontend` passes (inner loop:
       `--filter 'sightingOf|useMemberPresence|openDocumentOf|useActiveDocRelPath|useDocumentPanePlace|SetPage live change|external-edit toast for a set member|library addressing boundary'`)
-- [ ] `mise run test:e2e:visualiser --filter set-page-live` passes
-- [ ] `mise run check` exits 0
+- [x] `mise run test:e2e:visualiser --filter set-page-live` passes
+- [x] `mise run check` exits 0
 
 #### Manual Verification
 
-- [ ] Editing the open member on disk updates it in place, raises
+- [x] Editing the open member on disk updates it in place, raises
       "External edit detected", and keeps the heading being read in view.
-- [ ] Deleting it shows "Document removed" and the "Document deleted"
+- [x] Deleting it shows "Document removed" and the "Document deleted"
       toast.
+
+#### Implementation Notes
+
+Decisions a reasonable engineer could have made differently are DL70–DL73
+in the Decision Log.
+
+- `api/use-member-presence.ts`: `sightingOf` and `useMemberPresence`,
+  registered as set-agnostic in the boundary guard.
+- `openDocumentOf(lookup, openPath, presence)`, with `projectPathOf(set,
+  path)` naming the one project-path rule; `useOpenDocument` feeds the
+  sighting into the presence and watches a `removed` member.
+- `MemberRemoved` (a `warn` `Notice` named "Document removed") rendered by
+  `DocumentArea` for `removed`.
+- `use-document-pane-place.ts` holds `useDocumentPanePlace(openMember,
+  renderedBody)`; `document-pane.tsx` keeps only the pane's context. The
+  layout-box helper is `src/test/stub-scroll-box.ts`.
+- Component tests: `use-member-presence.test.ts`,
+  `use-document-pane-place.test.tsx`, `SetPage.live.test.tsx` (`SetPage
+  live change`), the new `openDocumentOf` cases, `useActiveDocRelPath`'s
+  removed member, and the set-URL cases of `external-edit toast for a set
+  member`. The cache test's in-memory server moved to
+  `src/test/set-page.tsx` (`serveTopicSets`) for both cache and live tests.
+- `e2e/set-page-live.spec.ts`: five tests; the two removed-state tests
+  and the reading-place test fail against the code before this phase and
+  pass with it. `mise run test:e2e:visualiser --filter
+  'set-page|set-member-routes|library-links'` (50 tests) also passes.
+- Manual checks done on the dev stack with a temporary set under
+  `meta/research/topics/`, removed afterwards.
+
+Deviations:
+
+- Phase 7 had not landed here, so `DocumentArea` passes the fetched body
+  (`reading.body.fetched`) as `RenderedBody` (typed `object | undefined`),
+  and the `SetPage live change` test of a held outline composition is
+  left to Phase 7's merge, which passes `useMemberBody`'s parts.
+- The e2e assertions that need Phase 7's checklist (an `arxiv` pair chip
+  turning researched, an outline item's tick box updating) are left to
+  Phase 7's merge; the derived-state test checks what this phase renders
+  instead: the new finding's navigation entry, the header's finding count,
+  the status label and the synthesis `stale` mark.
+- The derived-state and navigation e2e tests pass against Phase 6's code
+  too: live navigation and marks already came from the view's
+  invalidation (Key Discoveries), so only the removed-state and
+  reading-place tests could be seen to fail first.
+- The specs wait on the top bar's "SSE connection: open" indicator rather
+  than `activity-live-badge`, which renders only on the library landing.
+- The reading-place spec turns Chromium's own scroll anchoring off on the
+  document pane (DL73).
+- The navigation's "marks nothing active" is checked by its open marker
+  (`data-open`); the router still marks the set title and the removed
+  member's link (while a view still lists it) as the current URL.
+- Several unit tests passed on first run (the toast tests on the set URL,
+  and the live tests that pin Phase 6 behaviour); they pin behaviour the
+  presence work must keep.
+- `AC5_FLOOR` not bumped; no test required it.
 
 ---
 
