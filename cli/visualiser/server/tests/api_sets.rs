@@ -601,6 +601,7 @@ static ALBUM: SetDeclaration = SetDeclaration {
         ],
     },
     presentation: Presentation::SetPage,
+    status_ramp: None,
 };
 
 #[tokio::test]
