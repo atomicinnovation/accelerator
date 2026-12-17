@@ -406,9 +406,10 @@ jobs:
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
         with:
           key: ${{ steps.cache-pins.outputs.key }}
-          # pup:check, test:integration:pup and public-api:check all build the
-          # cli workspace (under the nightly toolchain).
-          workspaces: cli
+          # cargo-pup builds into its own target directory, .pup.
+          workspaces: |
+            cli
+            cli -> .pup
 
       # cargo-pup and cargo-public-api have no trustworthy per-OS prebuilt
       # checksum, so they are built from source; rust-cache restores them from

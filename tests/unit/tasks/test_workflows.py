@@ -883,3 +883,17 @@ def _run_gate(wf, results):
 )
 def test_the_gate_passes_only_when_every_check_succeeded(wf, results, passes):
     assert (_run_gate(wf, results) == 0) is passes
+
+
+def test_the_architecture_job_caches_cargo_pups_build_directory(wf):
+    job = wf["jobs"]["check-architecture"]
+    rust_cache = next(
+        step
+        for step in job["steps"]
+        if _step_action(step) == "Swatinem/rust-cache"
+    )
+
+    assert rust_cache["with"]["workspaces"].splitlines() == [
+        "cli",
+        "cli -> .pup",
+    ]

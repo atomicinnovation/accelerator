@@ -1890,3 +1890,19 @@ append-only; a changed decision is a new entry that supersedes the old.
   `return tasks_in_module(module) or frozenset({module})`
 - **Pinned by**:
   `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[a-module-defining-no-task]`
+
+### D13: Cache cargo-pup's build directory as a second rust-cache workspace
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - a separate `actions/cache` step for `cli/.pup`
+  - leave `.pup` uncached
+- **Why**: cargo-pup passes its own `--target-dir .pup`, so every exact hit
+  rebuilt the whole workspace there; as a rust-cache workspace it is keyed on
+  the same inputs and pruned like `target`.
+- **Cost**: a larger `check-architecture` entry and slower restore and save,
+  which the measurement phase records.
+- **Enforced at**: `.github/workflows/main.yml` — `cli -> .pup`
+- **Pinned by**:
+  `tests/unit/tasks/test_workflows.py::test_the_architecture_job_caches_cargo_pups_build_directory`
