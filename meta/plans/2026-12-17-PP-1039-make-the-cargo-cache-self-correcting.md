@@ -1688,3 +1688,21 @@ append-only; a changed decision is a new entry that supersedes the old.
   `return tasks.ns[invocation["name"]].body.__module__`
 - **Pinned by**:
   `tests/unit/tasks/test_mise_task_graph.py::test_a_prerelease_task_resolves_to_the_release_module`
+
+### D2: Hash only the fingerprint-bearing tables of the workspace manifest
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - hash the whole `cli/Cargo.toml` file
+  - hash the sections' raw text
+- **Why**: every prerelease bumps `[workspace.package].version`, so a
+  whole-file hash would key a cold cache on every `main` push; hashing the
+  parsed tables as sorted JSON ignores comments and layout, which change no
+  fingerprint.
+- **Cost**: an edit outside `[profile.*]`, `[patch]` and
+  `[workspace.dependencies]` that does change a fingerprint is not keyed.
+- **Enforced at**: `tasks/shared/cache_pins.py` —
+  `canonical = json.dumps(sections, sort_keys=True, separators=(",", ":"))`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_cache_pins.py::test_a_version_bump_leaves_the_manifest_hash_unchanged`
