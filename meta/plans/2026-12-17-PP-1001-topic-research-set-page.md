@@ -3513,3 +3513,17 @@ append-only; a changed decision is a new entry that supersedes the old.
   Planning" in the library listing.
 - **Enforced at**: `cli/visualiser/server/tests/fixtures/meta/research/topics/llm-agent-planning-reopened/manifest.md` — `slug: "llm-agent-planning-reopened"`
 - **Pinned by**: `cli/visualiser/server/src/indexer.rs::topic_research_indexes_its_root_and_slotted_members`
+
+### DL101: The set header's eyebrow takes the page eyebrow's recipe
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - the export's own eyebrow: 10.5px in the muted colour
+- **Why**: the export draws the set header's eyebrow in mono caps, as
+  every page eyebrow is drawn; the app already settles that recipe at
+  11px in the faint colour, and one eyebrow across pages keeps it.
+- **Cost**: the set eyebrow is half a pixel larger and a step fainter
+  than the export's.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/SetHeader.module.css` — `color: var(--ac-fg-faint);`
+- **Pinned by**: `cli/visualiser/frontend/tests/resolved-styles/set-page-resolved-styles.spec.ts::the set header's eyebrow shares the page eyebrow's recipe`
