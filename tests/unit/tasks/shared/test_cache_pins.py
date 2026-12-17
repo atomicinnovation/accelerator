@@ -1,9 +1,51 @@
 import re
+import shutil
 from pathlib import Path
 
 import pytest
+import yaml
 
-from tasks.shared.cache_pins import manifest_hash
+from tasks.shared.cache_pins import (
+    CARGO_ABOUT,
+    CARGO_LLVM_COV,
+    CARGO_PUBLIC_API,
+    CARGO_PUP,
+    CARGO_ZIGBUILD,
+    REPOSITORY_PIN_SOURCES,
+    RUST_CACHE_JOBS,
+    ZIGLANG,
+    MiseTool,
+    PinLocation,
+    PinSources,
+    RustModuleConstant,
+    UnknownRustCacheJobError,
+    UnsafePinVersionError,
+    UvLockPackage,
+    job_pins,
+    manifest_hash,
+    pin_fragment,
+)
+from tasks.shared.paths import REPO_ROOT
+from tests.unit.tasks.mise_task_graph import tasks_reached_by
+
+WORKFLOW = REPO_ROOT / ".github/workflows/main.yml"
+
+PINS_NEEDED_BY_TASK = {
+    "deps:install:pup": {CARGO_PUP},
+    "deps:install:public-api": {CARGO_PUBLIC_API},
+    "deps:install:cargo-about": {CARGO_ABOUT},
+    "test:unit:cli": {CARGO_LLVM_COV},
+    "prerelease:prepare": {CARGO_ZIGBUILD, ZIGLANG},
+    "release:prepare": {CARGO_ZIGBUILD, ZIGLANG},
+}
+ALL_PINS = (
+    CARGO_PUP,
+    CARGO_PUBLIC_API,
+    CARGO_ABOUT,
+    CARGO_LLVM_COV,
+    CARGO_ZIGBUILD,
+    ZIGLANG,
+)
 
 WORKSPACE_MANIFEST = """\
 [workspace]
@@ -112,3 +154,168 @@ def test_comments_key_order_and_layout_leave_the_manifest_hash_unchanged(
     assert _hash_of(tmp_path, reformatted) == _hash_of(
         tmp_path, WORKSPACE_MANIFEST
     )
+
+
+def _rust_cache_jobs() -> dict[str, dict]:
+    jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
+    return {
+        name: job
+        for name, job in jobs.items()
+        if any(
+            "Swatinem/rust-cache" in step.get("uses", "")
+            for step in job.get("steps", [])
+        )
+    }
+
+
+def _pins_needed_by(job: dict) -> set[PinLocation]:
+    return {
+        pin
+        for task in tasks_reached_by(job)
+        for pin in PINS_NEEDED_BY_TASK.get(task, set())
+    }
+
+
+def _copied_sources(tmp_path: Path) -> PinSources:
+    copies = tmp_path / "pin-sources"
+    copies.mkdir()
+    return PinSources(
+        mise_toml=Path(
+            shutil.copy(REPOSITORY_PIN_SOURCES.mise_toml, copies / "mise.toml")
+        ),
+        rust_pins=Path(
+            shutil.copy(REPOSITORY_PIN_SOURCES.rust_pins, copies / "rust.py")
+        ),
+        uv_lock=Path(
+            shutil.copy(REPOSITORY_PIN_SOURCES.uv_lock, copies / "uv.lock")
+        ),
+    )
+
+
+def _rewrite(path: Path, old: str, new: str) -> None:
+    text = path.read_text()
+    assert text.count(old) == 1, f"{old!r} is not on exactly one line"
+    path.write_text(text.replace(old, new))
+
+
+def _set_pin(sources: PinSources, location: PinLocation, version: str) -> None:
+    current = sources.read(location).version
+    match location.source:
+        case RustModuleConstant(name):
+            _rewrite(
+                sources.rust_pins,
+                f'{name} = "{current}"',
+                f'{name} = "{version}"',
+            )
+        case MiseTool(name):
+            _rewrite(
+                sources.mise_toml,
+                f'"{name}" = "{current}"',
+                f'"{name}" = "{version}"',
+            )
+        case UvLockPackage(name):
+            _rewrite(
+                sources.uv_lock,
+                f'name = "{name}"\nversion = "{current}"',
+                f'name = "{name}"\nversion = "{version}"',
+            )
+
+
+def _fragments(sources: PinSources) -> dict[str, str]:
+    return {job: pin_fragment(job, sources) for job in RUST_CACHE_JOBS}
+
+
+def test_the_rust_cache_jobs_are_the_jobs_with_a_rust_cache_step():
+    assert set(_rust_cache_jobs()) == RUST_CACHE_JOBS
+
+
+@pytest.mark.parametrize("job", sorted(RUST_CACHE_JOBS))
+def test_a_job_is_keyed_on_exactly_the_pins_its_tasks_need(job):
+    pinned_tools = {pin.tool for pin in job_pins(job, REPOSITORY_PIN_SOURCES)}
+
+    assert pinned_tools == {
+        pin.tool for pin in _pins_needed_by(_rust_cache_jobs()[job])
+    }
+
+
+def test_a_job_needing_no_pin_has_an_empty_fragment():
+    assert pin_fragment("test-e2e", REPOSITORY_PIN_SOURCES) == ""
+
+
+def test_a_fragment_names_each_pinned_tool_and_version_in_order(tmp_path):
+    sources = _copied_sources(tmp_path)
+    _set_pin(sources, CARGO_PUP, "1.2.3")
+    _set_pin(sources, CARGO_PUBLIC_API, "4.5.6")
+
+    assert (
+        pin_fragment("check-architecture", sources)
+        == "-cargo-pup-1.2.3-cargo-public-api-4.5.6"
+    )
+
+
+@pytest.mark.parametrize(
+    ("source", "old", "new"),
+    [
+        pytest.param("mise_toml", 'jq = "1.7.1"', 'jq = "1.8.0"', id="mise"),
+        pytest.param(
+            "rust_pins",
+            'LAUNCHER_CRATE = "accelerator"',
+            'LAUNCHER_CRATE = "renamed"',
+            id="rust",
+        ),
+        pytest.param(
+            "uv_lock",
+            'name = "circus"\nversion = "0.19.0"',
+            'name = "circus"\nversion = "0.20.0"',
+            id="uv-lock",
+        ),
+    ],
+)
+def test_an_unrelated_change_leaves_every_fragment_unchanged(
+    tmp_path, source, old, new
+):
+    sources = _copied_sources(tmp_path)
+    before = _fragments(sources)
+
+    _rewrite(getattr(sources, source), old, new)
+
+    assert _fragments(sources) == before
+
+
+@pytest.mark.parametrize("pin", ALL_PINS, ids=lambda pin: pin.tool)
+def test_a_pin_bump_changes_the_fragment_of_exactly_the_jobs_needing_it(
+    tmp_path, pin
+):
+    sources = _copied_sources(tmp_path)
+    before = _fragments(sources)
+
+    _set_pin(sources, pin, "99.0.0")
+
+    after = _fragments(sources)
+    changed = {job for job in RUST_CACHE_JOBS if after[job] != before[job]}
+    assert changed == {
+        job
+        for job, definition in _rust_cache_jobs().items()
+        if pin in _pins_needed_by(definition)
+    }
+
+
+@pytest.mark.parametrize(
+    "version",
+    ["1.0\nkey=injected", "1.0;rm", "$(id)", "1.0 2.0", "`id`"],
+)
+def test_an_unsafe_pin_version_is_refused(tmp_path, version):
+    sources = _copied_sources(tmp_path)
+    _rewrite(
+        sources.rust_pins,
+        f'PUP_VERSION = "{sources.read(CARGO_PUP).version}"',
+        f"PUP_VERSION = {version!r}",
+    )
+
+    with pytest.raises(UnsafePinVersionError, match="cargo-pup"):
+        pin_fragment("check-architecture", sources)
+
+
+def test_an_unknown_job_is_refused():
+    with pytest.raises(UnknownRustCacheJobError, match="check-docs"):
+        pin_fragment("check-docs", REPOSITORY_PIN_SOURCES)

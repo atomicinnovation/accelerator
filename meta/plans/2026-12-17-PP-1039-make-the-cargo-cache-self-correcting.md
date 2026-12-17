@@ -1706,3 +1706,48 @@ append-only; a changed decision is a new entry that supersedes the old.
   `canonical = json.dumps(sections, sort_keys=True, separators=(",", ":"))`
 - **Pinned by**:
   `tests/unit/tasks/shared/test_cache_pins.py::test_a_version_bump_leaves_the_manifest_hash_unchanged`
+
+### D3: Read each pin from its source as text, one value at a time
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: import `tasks.shared.rust` and hash whole source files
+- **Why**: a job's fragment must change only when one of its own pins does,
+  so each reader touches only its own value, and reading `rust.py` with
+  `ast` lets the tests change an unrelated line in a copy.
+- **Cost**: a pin moved out of a module-level string assignment, the
+  `[tools]` table or the `uv.lock` package list is reported as not found
+  rather than followed.
+- **Enforced at**: `tasks/shared/cache_pins.py` —
+  `def read(self, location: PinLocation) -> Pin:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_cache_pins.py::test_an_unrelated_change_leaves_every_fragment_unchanged`
+
+### D4: Key the release-path jobs on the zigbuild and ziglang pins
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: leave the release-path fragment empty
+- **Why**: zigbuild points `CC` and the linker at wrappers in a versioned
+  directory, and C-compiling build scripts fingerprint them, so a bump would
+  rebuild them on every exact hit.
+- **Cost**: a zigbuild or ziglang bump starts `prerelease` and `release`
+  cold once.
+- **Enforced at**: `tasks/shared/cache_pins.py` —
+  `"prerelease": (CARGO_ZIGBUILD, ZIGLANG),`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_cache_pins.py::test_a_job_is_keyed_on_exactly_the_pins_its_tasks_need`
+
+### D5: Refuse a pin version a cache key cannot carry safely
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: escape or strip unexpected characters
+- **Why**: the key is appended to `$GITHUB_OUTPUT`, so a newline in a pin
+  could inject an output line.
+- **Cost**: a pin with a character outside `[A-Za-z0-9.+_-]` fails the job's
+  key step until renamed.
+- **Enforced at**: `tasks/shared/cache_pins.py` —
+  `_SAFE_VERSION = re.compile(r"[A-Za-z0-9.+_-]+")`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_cache_pins.py::test_an_unsafe_pin_version_is_refused`
