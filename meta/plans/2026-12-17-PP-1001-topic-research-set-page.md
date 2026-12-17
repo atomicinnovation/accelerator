@@ -3319,3 +3319,21 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/visualiser/frontend/src/routes/library/set-page/use-document-pane-place.ts` — `function returnTo(pane: HTMLElement, place: ReadingPlace): void {`
   - `cli/visualiser/frontend/src/routes/library/set-page/DocumentArea.tsx` — `useDocumentPanePlace(reading.openMember, reading.body.fetched);`
 - **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/use-document-pane-place.test.tsx::useDocumentPanePlace`
+
+### DL73: The live reading-place spec turns the browser's own scroll anchoring off
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - let Chromium's scroll anchoring keep the place, as it does unaided
+  - turn scroll anchoring off in the app, so only the app keeps the place
+- **Why**: Chromium's `overflow-anchor` already keeps the heading in view
+  when a paragraph is inserted above it, so the spec passed without the
+  app keeping the place at all; not every browser anchors, and anchoring
+  can lose its node when the markdown re-renders. With anchoring off in
+  the spec alone, it fails without the app's reading place and passes
+  with it, and the app still gains the browser's anchoring where it
+  exists.
+- **Cost**: the spec checks the page under a style it does not ship with.
+- **Enforced at**: `cli/visualiser/frontend/e2e/set-page-live.spec.ts` — `async function withoutNativeScrollAnchoring(page: Page): Promise<void> {`
+- **Pinned by**: `cli/visualiser/frontend/e2e/set-page-live.spec.ts::updates the open member in place, toasts its path and keeps the heading being read in view`
