@@ -439,10 +439,26 @@ const EXCEPTIONS: ReadonlyArray<
   {
     file: "routes/library/set-page/NavigationEntry.module.css",
     literal: "5px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "mark row gap and a level note's vertical padding — prototype app.css .ac-rset__marks / .ac-rset__level, between --sp-1 and --sp-2",
+  },
+  {
+    file: "routes/library/set-page/NavigationEntry.module.css",
+    literal: "3px",
     count: 1,
     kind: "irreducible",
     reason:
-      "mark row gap — prototype app.css .ac-rset__marks, between --sp-1 and --sp-2",
+      "a level note's line gap — prototype app.css .ac-rset__level, below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/NavigationEntry.module.css",
+    literal: "2.6em",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "a level note's lineage column, wide enough for 3-1-1 — prototype app.css .ac-rset__lineage min-width",
   },
   {
     file: "routes/library/set-page/NavigationEntry.module.css",

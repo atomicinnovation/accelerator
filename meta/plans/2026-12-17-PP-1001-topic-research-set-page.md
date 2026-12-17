@@ -3547,3 +3547,20 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/visualiser/frontend/src/routes/library/set-page/ChecklistBlock.test.tsx::draws its chips as tags, not as status pills`
   - `cli/visualiser/frontend/tests/resolved-styles/set-page-resolved-styles.spec.ts::an outline's pair is drawn as a tag with square corners`
+
+### DL103: An entry nested under another is drawn compact, as the export draws a level note
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - a level-note look carried by the view
+  - nested entries drawn as their parents are, as Phase 6 left them
+- **Why**: the only entries the view nests are a finding's level notes,
+  which the export draws tighter, their question at 12px in the body
+  colour and "no follow-ups" in italics; drawing by nesting keeps the
+  renderer free of member kinds.
+- **Cost**: any entry a later view nests is drawn as a level note is.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/NavigationEntry.module.css` — `.children .label {`
+- **Pinned by**:
+  - `cli/visualiser/frontend/tests/resolved-styles/set-page-resolved-styles.spec.ts::a level note reads its question small in the body colour`
+  - `cli/visualiser/frontend/tests/resolved-styles/set-page-resolved-styles.spec.ts::a level note with no follow-ups says so in italics`
