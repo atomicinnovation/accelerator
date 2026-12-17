@@ -239,6 +239,27 @@ const longMember = topicSet("long")
   })
   .build();
 
+const outlinePairs = topicSet("outline-pairs")
+  .manifest({ status: "researching", primary: "brief.md", roundCount: 3 })
+  .brief({ sourceProfiles: ["web", "openalex"] })
+  .outline([
+    [
+      { question: PLAN, profiles: ["web", "openalex", "arxiv"], ticked: true },
+      { question: FRAMEWORKS, ticked: true },
+    ],
+    [{ question: CONTEXT, profiles: ["web", "arxiv"], dash: "–" }],
+    [{ question: PLAN, profiles: ["web", "arxiv"], dash: "--" }],
+  ])
+  .finding({ question: PLAN, profile: "web", round: 1 })
+  .finding({ question: CONTEXT, profile: "arxiv", round: 2 })
+  .build();
+
+const outlineBesideBareBrief = topicSet("outline-bare-brief")
+  .manifest({ status: "outlined", primary: "brief.md", roundCount: 1 })
+  .brief()
+  .outline([[{ question: PLAN, profiles: ["web", "openalex"] }]])
+  .build();
+
 function writtenForTheseTests(...sets: TopicSetOnDisk[]): void {
   test.beforeAll(async ({ playwright }) => {
     const request = await playwright.request.newContext({
@@ -814,6 +835,104 @@ test.describe("set page outline and brief states", () => {
     const set = section(page, "Set");
     await expect(set).toContainText("No outline.md");
     await expect(set).toContainText("No brief.md");
+  });
+});
+
+function round(page: Page, number: number): Locator {
+  return documentPane(page).getByRole("region", { name: `Round ${number}` });
+}
+
+function outlineItem(round: Locator, question: string): Locator {
+  return round.locator("li").filter({ hasText: question });
+}
+
+function pairsOf(round: Locator, question: string): Locator {
+  return round.getByRole("list", { name: question }).getByRole("listitem");
+}
+
+function pair(profile: string, state: string): RegExp {
+  return new RegExp(`^${profile}\\s*${state}$`);
+}
+
+test.describe("set page outline", () => {
+  writtenForTheseTests(outlinePairs, outlineBesideBareBrief);
+
+  test("shows each round's outline items with their own checkbox state", async ({
+    page,
+  }) => {
+    await page.goto(memberUrl(outlinePairs, "outline.md"));
+
+    const first = outlineItem(round(page, 1), PLAN);
+    await expect(first).toContainText("ticked");
+    await expect(first).not.toContainText("unticked");
+    await expect(outlineItem(round(page, 1), FRAMEWORKS)).not.toContainText(
+      "unticked",
+    );
+    await expect(outlineItem(round(page, 2), CONTEXT)).toContainText(
+      "unticked",
+    );
+    await expect(outlineItem(round(page, 3), PLAN)).toContainText("unticked");
+    await expect(documentPane(page)).not.toContainText("profiles:");
+  });
+
+  test("shows each pair researched, outstanding or skipped", async ({
+    page,
+  }) => {
+    await page.goto(memberUrl(outlinePairs, "outline.md"));
+
+    await expect(pairsOf(round(page, 1), PLAN)).toHaveText([
+      pair("web", "researched"),
+      pair("openalex", "outstanding"),
+      pair("arxiv", "skipped"),
+    ]);
+    await expect(pairsOf(round(page, 2), CONTEXT)).toHaveText([
+      pair("web", "outstanding"),
+      pair("arxiv", "researched"),
+    ]);
+  });
+
+  test("reads every profile-suffix dash alike, and no suffix as web", async ({
+    page,
+  }) => {
+    await page.goto(memberUrl(outlinePairs, "outline.md"));
+
+    await expect(pairsOf(round(page, 1), FRAMEWORKS)).toHaveText([
+      pair("web", "outstanding"),
+    ]);
+    await expect(pairsOf(round(page, 2), CONTEXT)).toHaveText([
+      pair("web", "outstanding"),
+      pair("arxiv", "researched"),
+    ]);
+    await expect(pairsOf(round(page, 3), PLAN)).toHaveText([
+      pair("web", "researched"),
+      pair("arxiv", "skipped"),
+    ]);
+  });
+
+  test("researches only web for a brief with no source profiles", async ({
+    page,
+  }) => {
+    await page.goto(memberUrl(outlineBesideBareBrief, "outline.md"));
+
+    await expect(pairsOf(round(page, 1), PLAN)).toHaveText([
+      pair("web", "outstanding"),
+      pair("openalex", "skipped"),
+    ]);
+  });
+
+  test("links a researched pair to its finding", async ({ page }) => {
+    await page.goto(memberUrl(outlinePairs, "outline.md"));
+
+    await round(page, 1)
+      .getByRole("list", { name: PLAN })
+      .getByRole("link")
+      .click();
+
+    await expect(page).toHaveURL(memberUrl(outlinePairs, PLAN_WEB));
+    await expect(entry(page, outlinePairs, PLAN_WEB)).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 });
 
