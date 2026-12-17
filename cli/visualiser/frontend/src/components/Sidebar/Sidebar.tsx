@@ -109,9 +109,7 @@ export function Sidebar({
                       {hasUnseen && (
                         <span className={styles.dot} aria-hidden="true" />
                       )}
-                      {dt.count > 0 && (
-                        <span className={styles.count}>{dt.count}</span>
-                      )}
+                      <span className={styles.count}>{dt.count}</span>
                     </Link>
                   </li>
                 );
