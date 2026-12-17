@@ -300,11 +300,13 @@
   color: var(--ac-accent);
   background: transparent;
   border: 0;
+  border-bottom: 1px dashed currentColor;
+  border-radius: var(--radius-2);
   padding: 0;
   cursor: pointer;
 }
 .link:hover {
-  text-decoration: underline;
+  background: var(--ac-accent-faint);
 }
 .caption {
   font-family: var(--ac-font-mono);
