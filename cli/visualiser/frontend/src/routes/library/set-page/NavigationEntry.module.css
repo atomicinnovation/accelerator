@@ -147,28 +147,6 @@
   border-color: var(--ac-accent-tint);
 }
 
-.noteCard {
-  margin: 2px;
-  padding: var(--sp-2) 10px;
-  border: 1px dashed var(--ac-stroke);
-  border-radius: var(--radius-6);
-  background: var(--ac-bg-sunken);
-}
-
-.noteTitle {
-  font-family: var(--ac-font-display);
-  font-size: var(--size-125);
-  font-weight: 600;
-  color: var(--ac-fg);
-}
-
-.noteBody {
-  margin-top: 2px;
-  font-size: var(--size-115);
-  line-height: 1.4;
-  color: var(--ac-fg-muted);
-}
-
 .children {
   list-style: none;
   display: flex;
