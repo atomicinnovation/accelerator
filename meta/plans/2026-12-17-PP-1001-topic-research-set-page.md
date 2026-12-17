@@ -1918,7 +1918,7 @@ cache behaves as in production):
 - [x] `e2e/fixture-snapshot.test.ts` covers deleting leftover
       `e2e-runtime-*` sets, and restoring a member file deleted after a
       snapshot taken while it existed, in a nested directory
-- [ ] Every existing baseline the main pane's scrollbar gutter changes
+- [x] Every existing baseline the main pane's scrollbar gutter changes
       regenerated and reviewed; `mise run test:e2e:visualiser:docker` passes
 - [x] `mise run check` exits 0
 
