@@ -2500,14 +2500,34 @@ they are.
 
 #### Automated Verification
 
-- [ ] `mise run test:e2e:visualiser --filter set-page-requests` passes
-- [ ] `mise run test:e2e:visualiser` passes as a whole, twice in a row
-      (no run leaves `e2e-runtime-*` sets or a deleted member behind)
-- [ ] `mise run check` exits 0
+- [x] `mise run test:e2e:visualiser --filter set-page-requests` passes
+- [x] `mise run test:e2e:visualiser` passes as a whole, twice in a row
+      (no run leaves `e2e-runtime-*` sets or a deleted member behind):
+      418 passed, 1 skipped, both runs
+- [x] `mise run check` exits 0
 
 #### Manual Verification
 
-- [ ] None beyond the specs.
+- [x] None beyond the specs.
+
+Implemented. Deviations:
+
+- The spec passed on its first run: Phases 6–8 were already in this
+  workspace, so it was never seen red against a base without the set
+  page. To check it measures something, its counted URLs were printed
+  once (eleven per set: the shell's requests, the set response, the view
+  and the open member's body), and the network wait was swapped once for
+  Playwright's `networkidle`, which never settles (DL91).
+- Both sets also hold a manifest and a brief, so each opens on the same
+  default member, the brief; the minimal set's other members are one
+  finding and one level note.
+- The one skipped test is `legacy-schema.spec.ts` "PATCH from Other
+  (non-configured status) to a configured column succeeds". It skips
+  itself when `/api/docs?type=work-items` lists no
+  `tests/fixtures/meta/work/0003-third-work-item.md`; the server serves
+  that file as `meta/work/0003-third-work-item.md`, so the lookup never
+  matches and the test never runs. The stale path predates this plan (it
+  is on `main`) and is left for a separate fix.
 
 ---
 
