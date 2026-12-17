@@ -51,33 +51,32 @@
   border-color: color-mix(in srgb, var(--ac-violet) 30%, var(--ac-bg));
 }
 
-/* Lifecycle ordinal ramp. Filled teal steps (hue 190) whose
-   lightness carries the five-state progression — distinct from the semantic
-   ok/warn/err tones and the indigo/violet variants. Fills and their matching
-   borders are plain tokens (no color-mix) so the accessibility gate resolves
-   them directly and the locked-in color-mix conventions stay untouched. */
 .chip[data-variant='lifecycle-stage-1'] {
-  color: var(--ac-lifecycle-fg);
-  background: var(--ac-lifecycle-briefed);
-  border-color: var(--ac-lifecycle-briefed);
+  --chip-lifecycle-stage: var(--ac-lifecycle-briefed);
 }
 .chip[data-variant='lifecycle-stage-2'] {
-  color: var(--ac-lifecycle-fg);
-  background: var(--ac-lifecycle-outlined);
-  border-color: var(--ac-lifecycle-outlined);
+  --chip-lifecycle-stage: var(--ac-lifecycle-outlined);
 }
 .chip[data-variant='lifecycle-stage-3'] {
-  color: var(--ac-lifecycle-fg);
-  background: var(--ac-lifecycle-researching);
-  border-color: var(--ac-lifecycle-researching);
+  --chip-lifecycle-stage: var(--ac-lifecycle-researching);
 }
 .chip[data-variant='lifecycle-stage-4'] {
-  color: var(--ac-lifecycle-fg);
-  background: var(--ac-lifecycle-synthesised);
-  border-color: var(--ac-lifecycle-synthesised);
+  --chip-lifecycle-stage: var(--ac-lifecycle-synthesised);
 }
 .chip[data-variant='lifecycle-stage-5'] {
+  --chip-lifecycle-stage: var(--ac-lifecycle-complete);
+}
+
+.chip[data-variant^='lifecycle-stage-'] {
   color: var(--ac-lifecycle-fg);
-  background: var(--ac-lifecycle-complete);
-  border-color: var(--ac-lifecycle-complete);
+  background: color-mix(
+    in oklab,
+    var(--chip-lifecycle-stage) var(--ac-lifecycle-fill-mix),
+    var(--ac-bg-raised)
+  );
+  border-color: color-mix(
+    in oklab,
+    var(--chip-lifecycle-stage) var(--ac-lifecycle-edge-mix),
+    var(--ac-lifecycle-fg)
+  );
 }
