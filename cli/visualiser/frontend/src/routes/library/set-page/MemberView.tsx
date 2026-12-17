@@ -4,17 +4,17 @@ import type {
   PageMemberPresentation,
   SetResponse,
 } from "../../../api/types";
-import type { MemberBodyReading } from "../../../api/use-open-document";
 import { Mark } from "./Mark";
 import { MemberBody } from "./MemberBody";
 import styles from "./MemberView.module.css";
 import { PageText } from "./PageText";
+import type { ComposedBody } from "./use-member-body";
 
 interface MemberViewProps {
   set: SetResponse;
   path: string;
   presentation: PageMemberPresentation | undefined;
-  body: MemberBodyReading;
+  body: ComposedBody;
 }
 
 export function MemberView({ set, path, presentation, body }: MemberViewProps) {

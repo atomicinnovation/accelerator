@@ -1,13 +1,14 @@
-import { stripFrontmatter } from "../../../api/frontmatter-block";
 import type { PageNotice } from "../../../api/types";
-import type { MemberBodyReading } from "../../../api/use-open-document";
 import { useWikiLinkResolver } from "../../../api/use-wiki-link-resolver";
 import { FrontmatterTable } from "../../../components/FrontmatterTable/FrontmatterTable";
 import { MarkdownRenderer } from "../../../components/MarkdownRenderer/MarkdownRenderer";
+import { ChecklistBlock } from "./ChecklistBlock";
 import { DocumentLoadingState } from "./DocumentLoadingState";
 import styles from "./MemberBody.module.css";
+import type { BodyPart } from "./member-body";
 import { Notice } from "./Notice";
 import { UnreadableDocument } from "./UnreadableDocument";
+import type { ComposedBody } from "./use-member-body";
 
 export interface MemberFile {
   frontmatter: Record<string, unknown>;
@@ -19,12 +20,12 @@ type BodyState =
   | { shows: "loading" }
   | { shows: "unreadable" }
   | { shows: "raw"; content: string }
-  | { shows: "markdown"; content: string };
+  | { shows: "parts"; parts: BodyPart[] };
 
 interface MemberBodyProps {
   file: MemberFile;
   unreadable: PageNotice | null;
-  body: MemberBodyReading;
+  body: ComposedBody;
 }
 
 export function MemberBody({ file, unreadable, body }: MemberBodyProps) {
@@ -38,34 +39,36 @@ export function MemberBody({ file, unreadable, body }: MemberBodyProps) {
       return <UnreadableDocument />;
     case "raw":
       return <pre className={styles.raw}>{state.content}</pre>;
-    case "markdown":
-      return <MarkdownBody file={file} content={state.content} />;
+    case "parts":
+      return <ComposedParts file={file} parts={state.parts} />;
   }
 }
 
 function bodyStateOf(
   file: MemberFile,
   unreadable: PageNotice | null,
-  body: MemberBodyReading,
+  body: ComposedBody,
 ): BodyState {
   if (unreadable !== null)
     return { shows: "served-unreadable", notice: unreadable };
-  if (body.fetched === undefined) {
-    return body.standing === "failed"
-      ? { shows: "unreadable" }
-      : { shows: "loading" };
+  switch (body.composed) {
+    case "awaiting":
+      return { shows: "loading" };
+    case "unreadable":
+      return { shows: "unreadable" };
+    case "parts":
+      return file.frontmatterState === "malformed"
+        ? { shows: "raw", content: body.content }
+        : { shows: "parts", parts: body.parts };
   }
-  return file.frontmatterState === "malformed"
-    ? { shows: "raw", content: body.fetched.content }
-    : { shows: "markdown", content: body.fetched.content };
 }
 
-function MarkdownBody({
+function ComposedParts({
   file,
-  content,
+  parts,
 }: {
   file: MemberFile;
-  content: string;
+  parts: BodyPart[];
 }) {
   const { resolver, pattern, bareIdPattern } = useWikiLinkResolver();
   return (
@@ -78,11 +81,20 @@ function MarkdownBody({
         />
       )}
       <div className={styles.markdown}>
-        <MarkdownRenderer
-          content={stripFrontmatter(content)}
-          resolveWikiLink={resolver}
-          wikiLinkPattern={pattern}
-        />
+        {parts.map((part, index) =>
+          part.kind === "checklist" ? (
+            // biome-ignore lint/suspicious/noArrayIndexKey: parts are positional and carry no identity
+            <ChecklistBlock key={index} block={part.block} />
+          ) : (
+            <MarkdownRenderer
+              // biome-ignore lint/suspicious/noArrayIndexKey: parts are positional and carry no identity
+              key={index}
+              content={part.text}
+              resolveWikiLink={resolver}
+              wikiLinkPattern={pattern}
+            />
+          ),
+        )}
       </div>
     </>
   );
