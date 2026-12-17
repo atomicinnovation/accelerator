@@ -1593,6 +1593,7 @@ pub fn corpus::set::MemberSlot::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> 
 pub struct corpus::set::SetDeclaration
 pub corpus::set::SetDeclaration::presentation: corpus::set::Presentation
 pub corpus::set::SetDeclaration::shape: corpus::set::SetShape
+pub corpus::set::SetDeclaration::status_ramp: core::option::Option<corpus::set::StatusRamp>
 impl core::fmt::Debug for corpus::set::SetDeclaration
 pub fn corpus::set::SetDeclaration::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct corpus::set::SetMatcher
@@ -1602,6 +1603,7 @@ pub fn corpus::set::SetMatcher::may_contain_members(&self, set_relative_dir: &st
 pub const fn corpus::set::SetMatcher::presentation(&self) -> corpus::set::Presentation
 pub const fn corpus::set::SetMatcher::root(&self) -> &'static str
 pub const fn corpus::set::SetMatcher::shape(&self) -> &'static corpus::set::SetShape
+pub const fn corpus::set::SetMatcher::status_ramp(&self) -> core::option::Option<corpus::set::StatusRamp>
 impl core::clone::Clone for corpus::set::SetMatcher
 pub fn corpus::set::SetMatcher::clone(&self) -> corpus::set::SetMatcher
 impl core::fmt::Debug for corpus::set::SetMatcher
@@ -1618,6 +1620,20 @@ impl core::clone::Clone for corpus::set::SlotPattern
 pub fn corpus::set::SlotPattern::clone(&self) -> corpus::set::SlotPattern
 impl core::fmt::Debug for corpus::set::SlotPattern
 pub fn corpus::set::SlotPattern::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct corpus::set::StatusRamp(_)
+impl corpus::set::StatusRamp
+pub const fn corpus::set::StatusRamp::of(statuses: &'static [&'static str]) -> Self
+pub const fn corpus::set::StatusRamp::statuses(self) -> &'static [&'static str]
+impl core::clone::Clone for corpus::set::StatusRamp
+pub fn corpus::set::StatusRamp::clone(&self) -> corpus::set::StatusRamp
+impl core::cmp::Eq for corpus::set::StatusRamp
+impl core::cmp::PartialEq for corpus::set::StatusRamp
+pub fn corpus::set::StatusRamp::eq(&self, other: &corpus::set::StatusRamp) -> bool
+impl core::fmt::Debug for corpus::set::StatusRamp
+pub fn corpus::set::StatusRamp::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for corpus::set::StatusRamp
+impl core::marker::StructuralPartialEq for corpus::set::StatusRamp
+pub const corpus::set::MAX_RAMP_STAGES: usize
 pub fn corpus::set::pair_case_only_renames<T>(removed: alloc::vec::Vec<T>, added: alloc::vec::Vec<T>, set_place_of: impl for<'t> core::ops::function::Fn(&'t T) -> core::option::Option<corpus::set::MemberPath<'t>>) -> corpus::set::CaseOnlyPairing<T>
 pub mod corpus::slug
 pub enum corpus::slug::SlugRule

@@ -21,6 +21,32 @@ pub use crate::set::shape::SlotPatternError;
 pub struct SetDeclaration {
     pub shape: SetShape,
     pub presentation: Presentation,
+    pub status_ramp: Option<StatusRamp>,
+}
+
+pub const MAX_RAMP_STAGES: usize = 5;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StatusRamp(&'static [&'static str]);
+
+impl StatusRamp {
+    /// # Panics
+    ///
+    /// With more than [`MAX_RAMP_STAGES`] statuses, which fails the build
+    /// where the ramp is declared in a `static`.
+    #[must_use]
+    pub const fn of(statuses: &'static [&'static str]) -> Self {
+        assert!(
+            statuses.len() <= MAX_RAMP_STAGES,
+            "a status ramp has at most MAX_RAMP_STAGES statuses",
+        );
+        Self(statuses)
+    }
+
+    #[must_use]
+    pub const fn statuses(self) -> &'static [&'static str] {
+        self.0
+    }
 }
 
 /// The files a set directory holds: its root, named exactly, and the slots

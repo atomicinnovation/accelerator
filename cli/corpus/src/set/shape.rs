@@ -4,6 +4,7 @@ use crate::set::MemberKind;
 use crate::set::Presentation;
 use crate::set::SetDeclaration;
 use crate::set::SetShape;
+use crate::set::StatusRamp;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SetPlace {
@@ -203,6 +204,11 @@ impl SetMatcher {
     }
 
     #[must_use]
+    pub const fn status_ramp(&self) -> Option<StatusRamp> {
+        self.declaration.status_ramp
+    }
+
+    #[must_use]
     pub const fn root(&self) -> &'static str {
         self.declaration.shape.root
     }
@@ -246,6 +252,7 @@ mod tests {
     use super::{SetMatcher, SetPlace, SlotPattern, SlotPatternError};
     use crate::set::{
         MemberKind, MemberSlot, Presentation, SetDeclaration, SetShape,
+        StatusRamp,
     };
 
     static INDEXED: SetDeclaration = SetDeclaration {
@@ -267,6 +274,7 @@ mod tests {
             ],
         },
         presentation: Presentation::SetPage,
+        status_ramp: None,
     };
 
     static PHOTOGRAPHED: SetDeclaration = SetDeclaration {
@@ -278,6 +286,7 @@ mod tests {
             }],
         },
         presentation: Presentation::EntryPoint,
+        status_ramp: None,
     };
 
     static WILD: SetDeclaration = SetDeclaration {
@@ -289,6 +298,16 @@ mod tests {
             }],
         },
         presentation: Presentation::SetPage,
+        status_ramp: None,
+    };
+
+    static RAMPED: SetDeclaration = SetDeclaration {
+        shape: SetShape {
+            root: "index.md",
+            member_slots: &[],
+        },
+        presentation: Presentation::SetPage,
+        status_ramp: Some(StatusRamp::of(&["drafted", "printed"])),
     };
 
     static DASHED: SetDeclaration = SetDeclaration {
@@ -300,6 +319,7 @@ mod tests {
             }],
         },
         presentation: Presentation::SetPage,
+        status_ramp: None,
     };
 
     type Outcome = Result<(), (&'static str, SlotPatternError)>;
@@ -440,5 +460,29 @@ mod tests {
         assert_eq!(slots, ["img/*.jpg"]);
         assert_eq!(matcher.presentation(), Presentation::EntryPoint);
         Ok(())
+    }
+
+    #[test]
+    fn a_matcher_answers_its_declarations_status_ramp() -> Outcome {
+        let ramp = SetMatcher::new(&RAMPED)?.status_ramp();
+        assert_eq!(
+            ramp.map(StatusRamp::statuses),
+            Some(["drafted", "printed"].as_slice())
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_matcher_of_a_declaration_without_a_ramp_answers_none() -> Outcome {
+        assert_eq!(SetMatcher::new(&PHOTOGRAPHED)?.status_ramp(), None);
+        Ok(())
+    }
+
+    #[test]
+    #[should_panic(expected = "a status ramp has at most")]
+    fn a_status_ramp_longer_than_the_chip_stages_is_refused() {
+        let statuses: &'static [&'static str] =
+            Box::leak(Box::new(["a", "b", "c", "d", "e", "f"]));
+        let _ = StatusRamp::of(statuses);
     }
 }

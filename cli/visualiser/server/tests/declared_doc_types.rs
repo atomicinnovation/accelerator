@@ -37,6 +37,7 @@ static SCRAPBOOK: SetDeclaration = SetDeclaration {
         }],
     },
     presentation: Presentation::SetPage,
+    status_ramp: None,
 };
 
 async fn served_with_notebooks() -> (tempfile::TempDir, Arc<AppState>) {

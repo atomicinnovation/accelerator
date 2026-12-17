@@ -363,6 +363,7 @@ mod tests {
             }],
         },
         presentation: Presentation::EntryPoint,
+        status_ramp: None,
     };
 
     static ALBUM_AGAIN: SetDeclaration = SetDeclaration {
@@ -374,6 +375,7 @@ mod tests {
             }],
         },
         presentation: Presentation::EntryPoint,
+        status_ramp: None,
     };
 
     static DOSSIER: SetDeclaration = SetDeclaration {
@@ -385,6 +387,7 @@ mod tests {
             }],
         },
         presentation: Presentation::SetPage,
+        status_ramp: None,
     };
 
     static SPRAWLING_DOSSIER: SetDeclaration = SetDeclaration {
@@ -396,6 +399,7 @@ mod tests {
             }],
         },
         presentation: Presentation::SetPage,
+        status_ramp: None,
     };
 
     const fn key(declaration: &'static DocType) -> DocTypeKey {
