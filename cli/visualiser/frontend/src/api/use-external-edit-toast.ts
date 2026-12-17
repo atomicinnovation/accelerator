@@ -3,27 +3,49 @@ import { useSelfCauseRegistry } from "./self-cause";
 import type { ActionKind, SseEvent } from "./types";
 import { useActiveDocRelPath } from "./use-active-doc-relpath";
 import { useDocEventsContext } from "./use-doc-events";
-import { useToast } from "./use-toast";
+import { type ShowToastInput, useToast } from "./use-toast";
 
-const ACTION_VERB: Record<ActionKind, string> = {
+type ExternalEdit = Exclude<ActionKind, "deleted">;
+
+const ACTION_VERB: Record<ExternalEdit, string> = {
   created: "created",
   edited: "updated",
-  deleted: "deleted",
 };
 
 export const EXTERNAL_EDIT_HEADING = "External edit detected";
 
 export function externalEditMessage(
   relPath: string,
-  action: ActionKind,
+  action: ExternalEdit,
 ): string {
   return `\`${relPath}\` was ${ACTION_VERB[action]} while you were looking at it.`;
 }
 
+export const DOCUMENT_DELETED_HEADING = "Document deleted";
+
+export function documentDeletedMessage(relPath: string): string {
+  return `\`${relPath}\` was deleted from disk.`;
+}
+
+function toastFor(relPath: string, action: ActionKind): ShowToastInput {
+  if (action === "deleted") {
+    return {
+      heading: DOCUMENT_DELETED_HEADING,
+      message: documentDeletedMessage(relPath),
+      kind: "warn",
+    };
+  }
+  return {
+    heading: EXTERNAL_EDIT_HEADING,
+    message: externalEditMessage(relPath, action),
+  };
+}
+
 /**
  * Headless subscriber — mount once inside the Toast + DocEvents providers.
- * Raises an external-edit toast when a non-self-caused doc-changed event
- * targets the document currently being viewed.
+ * Raises an external-edit toast, or a deletion warning, when a
+ * non-self-caused doc-changed event targets the document currently being
+ * viewed.
  *
  * Sits in the pre-drop `subscribe` slot (use-doc-events.ts) so it can do its
  * own self-cause check; the shared `defaultSelfCauseRegistry` makes the
@@ -45,10 +67,7 @@ export function useExternalEditToast(): void {
       if (relPath === undefined) return;
       if (event.path !== relPath) return;
       if (registry.has(event.etag)) return;
-      showToast({
-        heading: EXTERNAL_EDIT_HEADING,
-        message: externalEditMessage(relPath, event.action),
-      });
+      showToast(toastFor(relPath, event.action));
     });
     return unsubscribe;
   }, [subscribe]);

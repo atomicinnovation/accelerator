@@ -172,6 +172,17 @@ function fireDocChanged(
   });
 }
 
+async function expectDocumentDeletedToast(path: string): Promise<void> {
+  const heading = await screen.findByText("Document deleted");
+  const card = heading.closest("[data-kind]");
+  expect(card).toHaveAttribute("data-kind", "warn");
+  const code = await screen.findByText(path);
+  expect(code.tagName.toLowerCase()).toBe("code");
+  expect(code.parentElement?.textContent).toBe(
+    `${path} was deleted from disk.`,
+  );
+}
+
 async function waitForRelPathResolved(qc: QueryClient): Promise<void> {
   // The substitute tree mounts ExternalEditToast which calls useActiveDocRelPath.
   // That hook reads cached docs('work-items'); we seeded the cache so it
@@ -218,13 +229,14 @@ describe("RootLayout external-edit integration (substitute tree)", () => {
     harness.unmount();
   });
 
-  it('positive correlation: action=deleted raises "deleted" toast (delete-ordering regression guard)', async () => {
+  it('positive correlation: action=deleted raises a "Document deleted" warning (delete-ordering regression guard)', async () => {
     const harness = renderSubstituteTree(`/library/work-items/${SLUG}`, [
       entry(),
     ]);
     await waitForRelPathResolved(harness.qc);
     fireDocChanged(harness.listeners, RELPATH, "deleted", "fresh-etag");
-    await expectExternalEditToast("deleted");
+    await expectDocumentDeletedToast(RELPATH);
+    expect(screen.queryByText("External edit detected")).toBeNull();
     harness.unmount();
   });
 
@@ -407,7 +419,7 @@ describe("external-edit toast for a set member (substitute tree)", () => {
     harness.unmount();
   });
 
-  it("toasts deleted for the open member when it is removed", async () => {
+  it("warns Document deleted for the open member when it is removed", async () => {
     vi.spyOn(fetchModule, "fetchSet").mockResolvedValue(
       notesSet("x", [documentInSet("a/b/c/other.md")]),
     );
@@ -415,7 +427,7 @@ describe("external-edit toast for a set member (substitute tree)", () => {
 
     fireNotesChange(harness, MEMBER_REL_PATH, "deleted");
 
-    await expectToastFor(MEMBER_REL_PATH, "deleted");
+    await expectDocumentDeletedToast(MEMBER_REL_PATH);
     harness.unmount();
   });
 
