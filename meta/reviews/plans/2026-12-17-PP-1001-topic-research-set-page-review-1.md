@@ -11,9 +11,9 @@ reviewer: "Toby Clemson"
 verdict: "REVISE"
 lenses: ["architecture", "code-quality", "test-coverage", "correctness", "standards", "usability", "compatibility"]
 review_number: 1
-review_pass: 2
+review_pass: 3
 tags: ["visualiser", "frontend", "set-page", "topic-research"]
-last_updated: "2026-12-17T10:58:00+00:00"
+last_updated: "2026-12-17T10:52:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -612,4 +612,72 @@ the held composition. All of them were fixed mechanically in this pass:
 - the corrected `setMemberLink` signature and global-stylesheet invariant.
 
 A third pass verifies them.
+
+## Re-Review (Pass 3) — 2026-12-17
+
+**Verdict:** REVISE
+
+### Previously Identified Issues
+
+- 🟡 **Architecture + Code Quality + Correctness**: `OpenDocument`'s
+  inputs are computed twice. Resolved (`OpenSetMember`, with `SetPage` as
+  the only owner).
+- 🟡 **Correctness**: The latch and presence are seeded from stale cache.
+  Partially resolved: freshness was gated, but nothing triggered a fresh
+  fetch, and the anchor for "opened" was ambiguous.
+- 🟡 **Correctness**: The Back link loops on the set URL. Still present:
+  TanStack Router mints no new location key for a same-URL navigation.
+- 🟡 **Correctness**: `useMemberBody`'s held composition is not scoped to
+  its path. Resolved.
+- 🟡 **Compatibility**: View 8a in the Docker lane. Partially resolved:
+  the mount was added, but the host global setup cannot run in the
+  container.
+- 🔵 All the minor findings from pass 2 are resolved: the presence table,
+  the restore contract, the pending-chip flash, D17 on refetch, the
+  global-stylesheet invariant, the guard's phasing, the mark height,
+  `openPathOf`, the refetch orders, and the spec's `latest.status`.
+
+### New Issues Introduced
+
+- 🟡 **Architecture**: Freshness was anchored to "page opened" while the
+  latch was anchored to the location key, and `SetPage` is not remounted
+  across sets.
+- 🟡 **Test Coverage**: No test showed that cached data cannot seed
+  member presence.
+- 🟡 **Compatibility**: The host lane's `global-setup.ts` cannot run
+  inside the container as written.
+- 🔵 **Code Quality + Test Coverage**: The loading state and `pending`
+  sat outside the `OpenDocument` and open-path types.
+- 🔵 **Code Quality**: One freshness flag had three meanings, and body
+  freshness was a hidden input.
+- 🔵 **Architecture**: `OpenSetMember`'s `undefined` was ambiguous.
+- 🔵 **Architecture + Compatibility**: The Docker mount was wider than
+  needed, and restored files were root-owned on Linux.
+- 🔵 **Test Coverage**: Clearing `OpenSetMember` on navigation was
+  untested.
+- 🔵 **Correctness**: Nothing triggered the fresh fetch, and a failed
+  first refetch hung on loading.
+- 🔵 **Usability**: The presenters could not express a withheld chip, and
+  a facet option would lose its label.
+- Standards: no findings.
+
+### Assessment
+
+The pass-2 machinery held together. Its edges are fixed in this pass:
+
+- one **set page visit** anchor (`useSetPageVisit`), started by a new
+  location key or `restart()`, which invalidates the set and view queries;
+  freshness is `isFreshFor(visit, query)`, per source (`setFresh`,
+  `viewFresh`, and `freshForVisit` in the presence observation);
+- `BackToSet` restarts the visit when it targets the current URL;
+- a failed first refetch is `unreadable`;
+- `{ shows: "loading" }` and a tagged `openPathOf` result;
+- a tagged `OpenSetMember` value, with a test for clearing it on
+  navigation;
+- the withheld-chip presenter contract;
+- a Docker lane that mounts only `llm-agent-planning`, runs as the
+  invoking user on Linux, and has its own setup and teardown through
+  `guardFixtures` and `releaseFixtures`.
+
+A fourth pass verifies them.
 
