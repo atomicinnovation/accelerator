@@ -11,9 +11,9 @@ reviewer: "Toby Clemson"
 verdict: "REVISE"
 lenses: ["architecture", "code-quality", "test-coverage", "correctness", "standards", "usability", "compatibility"]
 review_number: 1
-review_pass: 5
+review_pass: 6
 tags: ["visualiser", "frontend", "set-page", "topic-research"]
-last_updated: "2026-12-17T11:11:42+00:00"
+last_updated: "2026-12-17T11:16:23+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -806,3 +806,53 @@ Option A resolved every pass-4 finding about the visit clock. The new
 issues are refinements of that model, not further oscillation, and each
 was fixed in place. A further pass should confirm that the plan now
 converges.
+
+## Re-Review (Pass 6) — 2026-12-17
+
+**Verdict:** REVISE
+
+### Previously Identified Issues
+
+- 🟡 **Architecture + Correctness**: State was keyed by the path within
+  the set, and resets ran in effects. Resolved.
+- 🟡 **Usability + Correctness**: A failed body had no defined state.
+  Resolved, though the fix brought in a nested page (see below).
+- 🟡 **Compatibility + Correctness**: `isStale` is false for disabled
+  queries. Resolved.
+- 🟡 **Test Coverage**: The test client did not use production's
+  `staleTime`. Resolved.
+- 🔵 All the pass-5 minor findings are resolved. Compatibility is now
+  clean.
+
+### New Issues Introduced
+
+All were fixed in this pass:
+
+- 🟡 **Usability**: The unreadable state reused inside the set page was a
+  full page nested in the column. **Fixed**: an inline error `Notice`
+  with `LoadErrorSurface`'s sentence and `BackToSet`. The full page is
+  kept only for the whole-page lookup.
+- 🟡 **Correctness**: A latched `none` blanked the document area after a
+  set-level error was repaired. **Fixed**: a `null` default never
+  latches.
+- 🟡 **Architecture**: The reading place watched the raw body rather than
+  the held composition. **Fixed**: it watches what the pane renders, and
+  the second of Phases 7 and 8 to land wires and tests it.
+- 🟡 **Test Coverage**: The presence keying test could not fail, and
+  Phase 6 asserted outcomes that only arrive in Phase 8. **Fixed**: there
+  are now discriminating keying cases, and the Phase 8 page-level cases
+  moved to Phase 8.
+- 🔵 Also fixed: whole-set deletion flashing the removed state (a set 404
+  now means `missing`); retry by reopening; one path for the toast and the
+  removed state; `openMember` and `watchedMember` defined; the
+  adjust-state-while-rendering pattern named, with `StrictMode` cases;
+  `useMemberBody`'s page union; the scroll-reset stub; the failed-refetch
+  composition tests; the set-id label and teardown ownership tests; the
+  `useLibraryDocument` `enabled` option; the misplaced Phase 5 test moved;
+  the `StatusBadge` comment deleted.
+
+### Assessment
+
+The findings keep shrinking in scope. They are now edge cases of the
+option-A model, not structural problems, and no further design question
+needs the author. One more pass will check for convergence.
