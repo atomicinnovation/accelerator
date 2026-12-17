@@ -556,6 +556,197 @@ const EXCEPTIONS: ReadonlyArray<
     kind: "irreducible",
     reason: "dashed card border — below --sp-1 floor",
   },
+  // routes/library/set-page/BackToSet.module.css
+  {
+    file: "routes/library/set-page/BackToSet.module.css",
+    literal: "10px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "command link's top margin and horizontal padding — prototype app.css .ac-rset__state-link / .ac-topbar__btn, between --sp-2 and --sp-3",
+  },
+  {
+    file: "routes/library/set-page/BackToSet.module.css",
+    literal: "6px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "command link's icon gap and vertical padding — prototype app.css .ac-topbar__btn, between --sp-1 and --sp-2",
+  },
+  {
+    file: "routes/library/set-page/BackToSet.module.css",
+    literal: "1px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "command link border — prototype app.css .ac-sort-btn, below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/BackToSet.module.css",
+    literal: "2px",
+    count: 1,
+    kind: "irreducible",
+    reason: "focus ring width — below --sp-1 floor",
+  },
+  // routes/library/set-page/MemberBody.module.css
+  {
+    file: "routes/library/set-page/MemberBody.module.css",
+    literal: "14px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "raw file's horizontal padding — prototype app.css .ac-rset__raw, between --sp-3 and --sp-4",
+  },
+  {
+    file: "routes/library/set-page/MemberBody.module.css",
+    literal: "1px",
+    count: 1,
+    kind: "irreducible",
+    reason: "raw file border — below --sp-1 floor",
+  },
+  // routes/library/set-page/MemberView.module.css
+  {
+    file: "routes/library/set-page/MemberView.module.css",
+    literal: "20px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "member head's bottom margin — prototype app.css .ac-rset__dochead, between --sp-4 and --sp-5",
+  },
+  {
+    file: "routes/library/set-page/MemberView.module.css",
+    literal: "6px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "path line's bottom margin and the marks' gap — prototype app.css .ac-rset__docpath / .ac-rset__chips, between --sp-1 and --sp-2",
+  },
+  {
+    file: "routes/library/set-page/MemberView.module.css",
+    literal: "1px",
+    count: 1,
+    kind: "irreducible",
+    reason: "member head's rule — below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/MemberView.module.css",
+    literal: "0.01em",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "title tracking — prototype app.css .ac-rset__doctitle, no tracking token",
+  },
+  // routes/library/set-page/PlainMemberListing.module.css
+  {
+    file: "routes/library/set-page/PlainMemberListing.module.css",
+    literal: "1px",
+    count: 1,
+    kind: "irreducible",
+    reason: "entry gap — prototype app.css .ac-rset__list, below --sp-1 floor",
+  },
+  // routes/library/set-page/SetHeader.module.css
+  {
+    file: "routes/library/set-page/SetHeader.module.css",
+    literal: "10px",
+    count: 2,
+    kind: "irreducible",
+    reason:
+      "head's horizontal padding and the marks' top margin — prototype app.css .ac-rset__head / .ac-rset__statusrow, between --sp-2 and --sp-3",
+  },
+  {
+    file: "routes/library/set-page/SetHeader.module.css",
+    literal: "14px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "head's bottom padding — prototype app.css .ac-rset__head, between --sp-3 and --sp-4",
+  },
+  {
+    file: "routes/library/set-page/SetHeader.module.css",
+    literal: "6px",
+    count: 3,
+    kind: "irreducible",
+    reason:
+      "title's bleed and horizontal padding, and the marks' gap — prototype app.css .ac-rset__title / .ac-rset__statusrow, between --sp-1 and --sp-2",
+  },
+  {
+    file: "routes/library/set-page/SetHeader.module.css",
+    literal: "3px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "title's vertical padding — prototype app.css .ac-rset__title, below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/SetHeader.module.css",
+    literal: "1px",
+    count: 1,
+    kind: "irreducible",
+    reason: "head's rule — below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/SetHeader.module.css",
+    literal: "2px",
+    count: 1,
+    kind: "irreducible",
+    reason: "focus ring width — below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/SetHeader.module.css",
+    literal: "0.005em",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "title tracking — prototype app.css .ac-rset__title, no tracking token",
+  },
+  // routes/library/set-page/SetPageLayout.module.css
+  {
+    file: "routes/library/set-page/SetPageLayout.module.css",
+    literal: "304px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "navigation column width — prototype app.css .ac-rset, no layout token",
+  },
+  {
+    file: "routes/library/set-page/SetPageLayout.module.css",
+    literal: "336px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "navigation column width on wide screens — prototype app.css .ac-rset, no layout token",
+  },
+  {
+    file: "routes/library/set-page/SetPageLayout.module.css",
+    literal: "1536px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "wide-screen breakpoint — prototype app.css .ac-rset media query, no breakpoint token",
+  },
+  {
+    file: "routes/library/set-page/SetPageLayout.module.css",
+    literal: "820px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "document column measure — prototype app.css .ac-rset__docinner, no layout token",
+  },
+  {
+    file: "routes/library/set-page/SetPageLayout.module.css",
+    literal: "28px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "document column top padding — prototype app.css .ac-rset__docinner, between --sp-5 and --sp-6",
+  },
+  {
+    file: "routes/library/set-page/SetPageLayout.module.css",
+    literal: "1px",
+    count: 1,
+    kind: "irreducible",
+    reason: "navigation pane's rule — below --sp-1 floor",
+  },
   // components/MarkdownRenderer/MarkdownRenderer.module.css
   {
     file: "components/MarkdownRenderer/MarkdownRenderer.module.css",

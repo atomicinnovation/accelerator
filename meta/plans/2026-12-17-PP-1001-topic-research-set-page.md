@@ -2905,3 +2905,76 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/visualiser/frontend/src/api/use-active-doc-relpath.ts` — `if (setPageMounted) return openSetMember.watchedMember ?? undefined;`
   - `cli/visualiser/frontend/src/components/RootLayout/RootLayout.tsx` — `<OpenSetMemberProvider>`
 - **Pinned by**: `cli/visualiser/frontend/src/api/use-active-doc-relpath.test.tsx::useActiveDocRelPath while a set page is mounted`
+
+### DL45: A set-page type's set URL and member URLs both render the set page
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - route the set page through the member route's outlet only
+  - render the plain document view until the view loads
+- **Why**: the set page shows the navigation beside one open member at
+  every URL of the set, the set URL included; an entry-point type keeps
+  the plain document view, and pending declarations show the loading page
+  so neither view flashes before the other.
+- **Cost**: dispatch waits on `/api/types` for every library document.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/LibraryDocLayout.tsx` — `if (presentation === "set-page") return <SetPage />;`
+- **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/SetPage.test.tsx::SetPage dispatch`
+
+### DL46: The set page uses generic accessible names and shows no aside or header actions
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - the prototype's research wording ("Research set", "Level notes")
+  - keep the document view's aside and Open-in-editor / Copy-path buttons
+- **Why**: the renderer names no doc type or research concept, and the
+  export's set member shows neither the aside nor the header actions.
+- **Cost**: a set member loses the related-artifacts and file panels the
+  plain document view offers.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/routes/library/set-page/SetNavigation.tsx` — `<nav aria-label="Set navigation">`
+  - `cli/visualiser/frontend/src/routes/library/set-page/MemberView.tsx` — `{presentation?.title || member?.title || fileNameOf(path)}`
+- **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/SetPage.test.tsx::SetPage member view`
+
+### DL47: A malformed-frontmatter member renders its file raw
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: the document view's warning banner over a markdown body
+- **Why**: export view 7 shows the raw file, and the set response's
+  `frontmatterState` is generic, so the renderer names no research case.
+- **Cost**: a malformed member's markdown is not rendered.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/MemberBody.tsx` — `return <pre className={styles.raw}>{state.content}</pre>;`
+- **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/SetPage.test.tsx::SetPage member view`
+
+### DL48: Only the set page's own panes scroll; main keeps its reserved gutter elsewhere
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: as the plan wrote, give `.main` `scrollbar-gutter: stable`
+  and reset it to `auto` beside the set page
+- **Why**: `.main` already declares `overflow-y: scroll`, which reserves the
+  gutter on every page; adding `scrollbar-gutter` would change nothing
+  there, and `overflow: hidden` alone removes the gutter beside the set
+  page. No existing baseline changes.
+- **Cost**: none beyond departing from the plan's CSS.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/components/RootLayout/RootLayout.module.css` — `.main:has(> [data-set-page]) {`
+  - `cli/visualiser/frontend/src/routes/library/set-page/SetPageLayout.module.css` — `scrollbar-gutter: stable;`
+- **Pinned by**:
+  - `cli/visualiser/frontend/src/components/RootLayout/RootLayout.test.tsx::stops main scrolling while it holds a set page, whose panes scroll instead`
+  - `cli/visualiser/frontend/src/routes/library/set-page/SetPage.test.tsx::SetPage layout`
+
+### DL49: A set page notice is named by its title
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: leave the status and alert regions unnamed
+- **Why**: a reader of assistive tech hears which state the document area
+  is in ("No document at this path", the banner's title), and the tests
+  find each notice by that name; the role is written out per branch so
+  the lint can check the label is supported.
+- **Cost**: two near-identical branches in `Notice`.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/Notice.tsx` — `const labelledBy = notice.title === null ? undefined : titleId;`
+- **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/Notice.test.tsx::is named by its title`

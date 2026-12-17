@@ -69,6 +69,7 @@ export const SET_AGNOSTIC_MODULE_FILENAMES = [
   "/use-default-member-latch.ts",
   "/library-document-steps.ts",
   "/open-set-member.tsx",
+  "/use-open-document.ts",
 ];
 
 const SET_AGNOSTIC_DIRECTORY = "/routes/library/set-page/";

@@ -32,6 +32,14 @@ describe("Notice", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("is named by its title", async () => {
+    renderInSet(<Notice notice={notice({ title: "A title" })} />);
+
+    expect(
+      await screen.findByRole("status", { name: "A title" }),
+    ).toBeInTheDocument();
+  });
+
   it("draws an unknown tone as neutral", async () => {
     renderInSet(<Notice notice={notice({ tone: "unknown" })} />);
 

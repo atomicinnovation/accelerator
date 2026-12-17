@@ -1,0 +1,5 @@
+.loading {
+  margin: 0;
+  color: var(--ac-fg-muted);
+  font-size: var(--size-130);
+}
