@@ -75,6 +75,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 1,
         setId: null,
         setRelativePath: null,
+        status: null,
       },
     ]);
     render(
@@ -114,6 +115,7 @@ describe("SearchResultsPanel", () => {
       mtimeMs: 1,
       setId: "caching",
       setRelativePath: relativePath,
+      status: null,
     });
     vi.spyOn(fetchModule, "fetchSearch").mockResolvedValue([
       setRow("manifest.md"),
@@ -147,6 +149,7 @@ describe("SearchResultsPanel", () => {
       mtimeMs: 1,
       setId: "caching",
       setRelativePath,
+      status: null,
     });
 
     beforeEach(() => {
@@ -206,6 +209,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 1,
         setId: "x",
         setRelativePath: "a/b/c/doc.md",
+        status: null,
       },
     ]);
     render(
@@ -236,6 +240,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 1,
         setId: null,
         setRelativePath: null,
+        status: null,
       },
       {
         docType: "decisions",
@@ -246,6 +251,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 2,
         setId: null,
         setRelativePath: null,
+        status: null,
       },
       {
         docType: "codebase-research",
@@ -256,6 +262,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 3,
         setId: null,
         setRelativePath: null,
+        status: null,
       },
       {
         docType: "topic-research",
@@ -266,6 +273,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 4,
         setId: null,
         setRelativePath: null,
+        status: null,
       },
     ]);
     render(
@@ -306,6 +314,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 1,
         setId: null,
         setRelativePath: null,
+        status: null,
       },
       {
         docType: "plan-reviews",
@@ -316,6 +325,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 2,
         setId: null,
         setRelativePath: null,
+        status: null,
       },
     ]);
     render(
@@ -381,6 +391,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 1,
         setId: null,
         setRelativePath: null,
+        status: null,
       },
       {
         docType: "work-items",
@@ -391,6 +402,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 2,
         setId: null,
         setRelativePath: null,
+        status: null,
       },
     ]);
     const { container } = render(
@@ -422,6 +434,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 1,
         setId: null,
         setRelativePath: null,
+        status: null,
       },
     ]);
     const { container } = render(
@@ -450,6 +463,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 1,
         setId: null,
         setRelativePath: null,
+        status: null,
       },
     ]);
     render(
@@ -480,6 +494,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 1,
         setId: null,
         setRelativePath: null,
+        status: null,
       },
     ]);
     const { container } = render(
@@ -508,6 +523,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 1,
         setId: null,
         setRelativePath: null,
+        status: null,
       },
     ]);
     const { container } = render(
@@ -536,6 +552,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 1,
         setId: null,
         setRelativePath: null,
+        status: null,
       },
       {
         docType: "plans",
@@ -546,6 +563,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 2,
         setId: null,
         setRelativePath: null,
+        status: null,
       },
     ]);
     const { container } = render(
@@ -578,6 +596,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 1,
         setId: null,
         setRelativePath: null,
+        status: null,
       },
     ]);
     const { container } = render(
@@ -605,6 +624,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 1,
         setId: null,
         setRelativePath: null,
+        status: null,
       },
     ]);
     render(
@@ -675,6 +695,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 1,
         setId: null,
         setRelativePath: null,
+        status: null,
       },
     ]);
     render(
@@ -703,6 +724,7 @@ describe("SearchResultsPanel", () => {
         mtimeMs: 1,
         setId: null,
         setRelativePath: null,
+        status: null,
       },
     ]);
     const { rerender } = render(
@@ -742,6 +764,7 @@ describe("SearchResultsPanel", () => {
             mtimeMs: 1,
             setId: null,
             setRelativePath: null,
+            status: null,
           },
           {
             docType: "plans",
@@ -752,6 +775,7 @@ describe("SearchResultsPanel", () => {
             mtimeMs: 2,
             setId: null,
             setRelativePath: null,
+            status: null,
           },
         ] as fetchModule.SearchResult[]);
       }

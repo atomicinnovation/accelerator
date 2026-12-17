@@ -2597,3 +2597,32 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/visualiser/frontend/src/styles/lifecycle-chip.test.ts::lifecycle chip blend lightness`
   - `cli/visualiser/frontend/src/styles/contrast.test.ts::oklabMix`
+
+### DL20: Only a listed document's search row carries a status
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: carry every row's frontmatter `status`, members' too
+- **Why**: a member's `status` is in a vocabulary of its own, not its set's
+  ramp, so a chip coloured by the ramp would mislead; the prototype
+  searches manifests only.
+- **Cost**: a member row shows no status even when its frontmatter has one.
+- **Enforced at**: `cli/visualiser/server/src/api/search.rs` — `fn listed_status_of(entry: &IndexEntry) -> Option<String> {`
+- **Pinned by**:
+  - `cli/visualiser/server/src/api/search.rs::a_set_members_row_carries_no_status`
+  - `cli/visualiser/server/tests/api_search.rs::a_manifests_row_carries_its_status_and_a_findings_row_none`
+
+### DL21: A landing card's and a search row's status is read as none from a server that omits it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: make the frontend's `status` optional
+- **Why**: the frontend reads every other field an older server omits as
+  `null` at the fetch boundary, so the components meet one shape.
+- **Cost**: none beyond the normalisation.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/api/fetch.ts` — `latest: raw.latest && { ...raw.latest, status: raw.latest.status ?? null },`
+  - `cli/visualiser/frontend/src/api/fetch.ts` — `    status: raw.status ?? null,`
+- **Pinned by**:
+  - `cli/visualiser/frontend/src/api/fetch.test.ts::fetchLibraryStructure reads a latest document from a server that predates statuses as having none`
+  - `cli/visualiser/frontend/src/api/fetch.test.ts::fetchSearch reads a row from a server that predates statuses as having none`
