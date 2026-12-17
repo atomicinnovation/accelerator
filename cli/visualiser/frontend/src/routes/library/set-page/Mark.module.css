@@ -112,6 +112,7 @@
 .link {
   display: inline-flex;
   border-radius: var(--radius-pill);
+  text-decoration: none;
 }
 
 .link:hover .mark[data-look='accent'] {
