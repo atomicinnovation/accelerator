@@ -677,6 +677,7 @@ export interface LatestPreview {
   title: string;
   slug: string | null;
   modifiedAt: number;
+  status: string | null;
 }
 
 export interface LibraryFacet {

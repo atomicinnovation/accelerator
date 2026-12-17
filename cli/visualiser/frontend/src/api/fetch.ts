@@ -6,6 +6,9 @@ import type {
   DocTypeKey,
   DocTypeSet,
   IndexEntry,
+  LatestPreview,
+  LibraryDocType,
+  LibraryPhase,
   LibrarySelection,
   LibraryStructureResponse,
   LifecycleCluster,
@@ -223,7 +226,36 @@ export async function fetchLibraryStructure(
   const url = qs ? `/api/library/structure?${qs}` : "/api/library/structure";
   const r = await fetch(url);
   if (!r.ok) throw new FetchError(r.status, `GET ${url}: ${r.status}`);
-  return r.json();
+  const body: WireLibraryStructure = await r.json();
+  return {
+    phases: body.phases.map((phase) => ({
+      ...phase,
+      docTypes: phase.docTypes.map(normaliseLibraryDocType),
+    })),
+    templates: body.templates && normaliseLibraryDocType(body.templates),
+  };
+}
+
+type WireLatestPreview = Omit<LatestPreview, "status"> & {
+  status?: string | null;
+};
+
+type WireLibraryDocType = Omit<LibraryDocType, "latest"> & {
+  latest: WireLatestPreview | null;
+};
+
+interface WireLibraryStructure {
+  phases: (Omit<LibraryPhase, "docTypes"> & {
+    docTypes: WireLibraryDocType[];
+  })[];
+  templates: WireLibraryDocType | null;
+}
+
+function normaliseLibraryDocType(raw: WireLibraryDocType): LibraryDocType {
+  return {
+    ...raw,
+    latest: raw.latest && { ...raw.latest, status: raw.latest.status ?? null },
+  };
 }
 
 export async function fetchTemplates(): Promise<TemplateSummaryListResponse> {
@@ -303,33 +335,47 @@ export interface SearchResult {
   mtimeMs: number;
   setId: string | null;
   setRelativePath: string | null;
+  status: string | null;
 }
 
 type WireSearchResult = Omit<
   SearchResult,
-  "documentId" | "workItemId" | "relPath" | "setId" | "setRelativePath"
+  | "documentId"
+  | "workItemId"
+  | "relPath"
+  | "setId"
+  | "setRelativePath"
+  | "status"
 > & {
   documentId?: string;
   workItemId?: string | null;
   relPath?: string;
   setId?: string | null;
   setRelativePath?: string | null;
+  status?: string | null;
 };
 
 /** A server that predates ids sends neither `documentId` nor `relPath`, so its rows
  *  are addressed by their slug, which the library still resolves. */
 function normaliseSearchResult(raw: WireSearchResult): SearchResult {
   const workItemId = raw.workItemId ?? null;
-  const set = {
+  const absentAsNull = {
     setId: raw.setId ?? null,
     setRelativePath: raw.setRelativePath ?? null,
+    status: raw.status ?? null,
   };
   if (raw.relPath === undefined) {
-    return { ...raw, ...set, documentId: raw.slug, workItemId, relPath: "" };
+    return {
+      ...raw,
+      ...absentAsNull,
+      documentId: raw.slug,
+      workItemId,
+      relPath: "",
+    };
   }
   return {
     ...raw,
-    ...set,
+    ...absentAsNull,
     workItemId,
     documentId: raw.documentId ?? legacyDocumentIdOf(raw.relPath),
     relPath: raw.relPath,

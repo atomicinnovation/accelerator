@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { SearchResult } from "../fetch";
 import type {
   AssetInSet,
   DocType,
   DocTypeSet,
   DocumentInSet,
+  LatestPreview,
   PageChecklistBlock,
   PageChecklistGroup,
   PageChecklistItem,
@@ -87,6 +89,24 @@ const docTypeSetKeys: Record<keyof DocTypeSet, true> = {
   assetSlots: true,
   presentation: true,
   statusRamp: true,
+};
+
+const latestPreviewKeys: Record<keyof LatestPreview, true> = {
+  title: true,
+  slug: true,
+  modifiedAt: true,
+  status: true,
+};
+const searchResultKeys: Record<keyof SearchResult, true> = {
+  docType: true,
+  title: true,
+  slug: true,
+  id: true,
+  relPath: true,
+  mtimeMs: true,
+  setId: true,
+  setRelativePath: true,
+  status: true,
 };
 
 const setPageDocumentKeys: Record<keyof SetPageDocument, true> = {
@@ -458,5 +478,20 @@ describe("the server contract fixture", () => {
     for (const set of sets) {
       expect(keysOf(set)).toEqual(keysOf(docTypeSetKeys));
     }
+  });
+
+  it("serves each doc type's latest document in the frontend's latest preview type", () => {
+    const latests = contract.libraryStructure.phases.flatMap((phase) =>
+      phase.docTypes.flatMap((docType) =>
+        docType.latest ? [docType.latest] : [],
+      ),
+    );
+    expect(keySets(latests)).toEqual([keysOf(latestPreviewKeys)]);
+  });
+
+  it("serves search rows in the frontend's search result type", () => {
+    expect(keySets(contract.search.results)).toEqual([
+      keysOf(searchResultKeys),
+    ]);
   });
 });

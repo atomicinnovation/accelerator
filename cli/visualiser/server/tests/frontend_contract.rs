@@ -31,11 +31,24 @@ fn fixture() -> PathBuf {
         .join("../frontend/src/api/testing/server-contract.json")
 }
 
+const PINNED_MTIME_MS: i64 = 1_700_000_000_000;
+
 fn write_at(root: &Path, file: &str, content: &str) {
     let path = root.join(file);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, content).unwrap();
-    common::set_mtime_ms(&path, 1_700_000_000_000).unwrap();
+    common::set_mtime_ms(&path, PINNED_MTIME_MS).unwrap();
+}
+
+fn pin_every_mtime_under(dir: &Path) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            pin_every_mtime_under(&path);
+        } else {
+            common::set_mtime_ms(&path, PINNED_MTIME_MS).unwrap();
+        }
+    }
 }
 
 async fn served(state: &Arc<AppState>, uri: &str) -> Value {
@@ -367,6 +380,7 @@ async fn the_frontend_contract_fixture_matches_what_the_server_serves() {
     for (file, content) in topic_sets() {
         write_at(&root, &file, &content);
     }
+    pin_every_mtime_under(&root);
     let state = AppState::build(cfg, Arc::new(Activity::new()))
         .await
         .unwrap();
@@ -377,6 +391,8 @@ async fn the_frontend_contract_fixture_matches_what_the_server_serves() {
         "documentSet": served(&state, "/api/sets/topic-research/s").await,
         "assetSet": served(&state, "/api/sets/design-inventories/i").await,
         "types": served(&state, "/api/types").await,
+        "libraryStructure": served(&state, "/api/library/structure").await,
+        "search": served(&state, "/api/search?q=topic").await,
         "topicPage": served_view(
             &state,
             "/api/sets/topic-research/rich",
