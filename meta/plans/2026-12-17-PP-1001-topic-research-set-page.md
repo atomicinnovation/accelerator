@@ -1911,11 +1911,11 @@ cache behaves as in production):
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:frontend` passes (inner loop:
+- [x] `mise run test:unit:frontend` passes (inner loop:
       `--filter 'SetPage|standingOf|useDefaultMemberLatch|listsMember|openPathOf|openDocumentOf|fetchSetView|useActiveDocRelPath|dispatchSseEvent|queryKeys|LibraryDocView|RootLayout|external-edit toast for a set member|library addressing boundary'`)
 - [ ] `mise run test:e2e:visualiser` passes as a whole (the new set-page
       spec, the updated specs, and the resolved-styles project)
-- [ ] `e2e/fixture-snapshot.test.ts` covers deleting leftover
+- [x] `e2e/fixture-snapshot.test.ts` covers deleting leftover
       `e2e-runtime-*` sets, and restoring a member file deleted after a
       snapshot taken while it existed, in a nested directory
 - [ ] Every existing baseline the main pane's scrollbar gutter changes
@@ -1927,6 +1927,71 @@ cache behaves as in production):
 - [ ] Opening a topic-research set from the library shows the navigation
       beside the default member, with only the document pane scrolling.
 - [ ] A design inventory still opens in `LibraryDocView`.
+
+#### Implementation Notes (in progress)
+
+Decisions a reasonable engineer could have made differently are DL40–DL49
+in the Decision Log.
+
+Done (each committed with its tests):
+
+- Data: `createQueryClient`, `standingOf`/`isSettled`, `fetchSetView`,
+  `pageViewOf`, `queryKeys.setView`, the extracted
+  `library-document-steps.ts` (the listed step reports its standing; the
+  set step answers `vanished` for a 404 before any cached data),
+  `useSetPage`, `useDefaultMemberLatch`, `listsMember`/`openPathOf`/
+  `openDocumentOf`, `OpenSetMember` with `useActiveDocRelPath` deferring
+  to it, `useLibraryDocument`'s `enabled` option, `useOpenDocument`.
+- Dispatch in `LibraryDocLayout`; the page (`SetPage`, `SetPageLayout`,
+  `DocumentArea`, `SetHeader`, `SetNavigation`, `MemberView`,
+  `MemberBody`, `MemberNotFound`, `UnreadableDocument`, `SetUrlLink`,
+  `BackToSet`, `PlainMemberListing`), `.main:has(> [data-set-page])`.
+- Component tests: `SetPage.test.tsx` (dispatch, layout, navigation,
+  header, not-found, banner, member view, non-derivation, outline and
+  brief states) and `SetPage.cache.test.tsx` (failure, default member,
+  cache); `useActiveDocRelPath beside the set page`; `external-edit toast
+  for a set member`; the boundary guard over every new module.
+- Fixture lifecycle: `removeRuntimeSets` in global setup and teardown, the
+  snapshot covering every file of a committed topic-research set and
+  recreating a deleted one, the `e2e-runtime-*` prefix gitignored (in the
+  root `.gitignore`, since the fixture root lies outside the frontend).
+
+Remaining, in order:
+
+1. `e2e/topic-sets.ts` (the typed builder, `writeTopicSet`,
+   `removeTopicSet`).
+2. `e2e/set-page.spec.ts`, every scenario in Changes Required §5.
+3. Update `e2e/set-member-routes.spec.ts`, `e2e/library-links.spec.ts` and
+   `tests/resolved-styles/fixture-coverage.spec.ts` for what the
+   topic-research set and member URLs now show; then run
+   `mise run test:e2e:visualiser` as a whole (with
+   `E2E_HEALTH_PORT=19687`).
+4. Baselines: none is expected to change (DL48 keeps `.main`'s gutter),
+   but run `mise run test:e2e:visualiser:docker` to confirm.
+5. `mise run check`, then the manual checks (the dev stack serves this
+   workspace's own `meta/`, which holds no topic-research set: write a
+   temporary one there for the check and remove it after).
+
+Deviations so far:
+
+- `.main` keeps `overflow-y: scroll` and gains no `scrollbar-gutter`
+  (DL48).
+- `Notice` is named by its title (DL49), so the states and banner are
+  found by name.
+- The test helper is `serveSetViews({ [href]: page })` rather than
+  `serveSetView(type, setId, view)`; the set fixtures for set-page tests
+  are `pagedNotesSet`/`plainNotesSet`/`presentedSet` in `src/test/`.
+- The open body is exposed as `body.fetched` (`{ content, etag }` or
+  `undefined`) with `body.standing`.
+- `stubScrollBox` was not needed: jsdom keeps an assigned `scrollTop`, so
+  the scroll-reset test assigns it directly. Phase 8 adds the helper if
+  its reading-place tests need layout boxes.
+- `releaseDefault` also invalidates every failed query under the set's key
+  and the open body's key, so "‹ Back to …" retries.
+- `SetPage.cache.test.tsx` and the `useActiveDocRelPath`/toast tests
+  passed on their first run: the behaviour they pin was built under
+  `SetPage.test.tsx` and the hook tests.
+- `AC5_FLOOR` not bumped; no test required it.
 
 ---
 
