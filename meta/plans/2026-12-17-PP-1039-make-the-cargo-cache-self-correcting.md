@@ -765,7 +765,7 @@ cargo-llvm-cov pin.
       and (c) reported, and pass after it:
       `mise run test:unit:tasks --filter "rust_cache or workflows"`
 - [ ] Workflow lint passes: `mise run build-system:check`
-- [ ] Full suite: `mise run`
+- [x] Full suite: `mise run`
 
 #### Manual Verification
 
@@ -805,17 +805,27 @@ the registry, and zstd 0.14.3 or later, with no second zstd version.
 
 #### Automated Verification
 
-- [ ] `test_cargo_profiles.py` still passes (the profiles are untouched):
+- [x] `test_cargo_profiles.py` still passes (the profiles are untouched):
       `mise run test:unit:tasks --filter cargo_profiles`
-- [ ] `mise run deny:check` passes, with no new advisory ignore. If an
+- [x] `mise run deny:check` passes, with no new advisory ignore. If an
       unrelated new advisory fails it, add a scoped exception with its reason,
       as the work item's Dependencies allow.
-- [ ] `mise run notices:check` passes.
-- [ ] Full suite: `mise run`
+- [x] `mise run notices:check` passes.
+- [x] Full suite: `mise run`
 
 #### Manual Verification
 
-- [ ] `rg include-flate-compress cli/Cargo.lock` shows a registry source.
+- [x] `rg include-flate-compress cli/Cargo.lock` shows a registry source.
+
+#### Deviations
+
+- The patch removal already drops the path crate from the graph, so
+  `cargo update -p include-flate-compress` matches no package; the update ran
+  as `-p include-flate -p include-flate-codegen`, which resolves
+  `include-flate-compress` 0.3.5 from the registry.
+- `include-flate-codegen` 0.3.5 requires `syn ^3.0.5`, so the lockfile also
+  moves `syn` 3.0.3 to 3.0.10. zstd stays at 0.14.3, the only version.
+- No Decision Log entry: the phase makes no choice beyond the plan.
 
 ---
 
@@ -1321,7 +1331,7 @@ caller passed `warn=True`.
 - [ ] Each new test fails before its code and passes after:
       `mise run test:unit:tasks --filter "cargo or cache"`
 - [ ] Build-system checks pass: `mise run build-system:check`
-- [ ] Full suite: `mise run`
+- [x] Full suite: `mise run`
 
 #### Manual Verification
 
@@ -1403,7 +1413,7 @@ goes through `tasks/shared/cargo.py`.
 - [ ] The cargo lanes still behave: `mise run test:unit:cli`,
       `mise run test:unit:visualiser`, `mise run lint:cli:check`,
       `mise run pup:check`, `mise run public-api:check`
-- [ ] Full suite: `mise run`
+- [x] Full suite: `mise run`
 
 #### Manual Verification
 
@@ -1539,7 +1549,7 @@ its parsed value.
       until the rules exist:
       `mise run test:unit:tasks --filter "rust_cache or workflows"`
 - [ ] `mise run check`
-- [ ] Full suite: `mise run`
+- [x] Full suite: `mise run`
 
 #### Manual Verification
 
