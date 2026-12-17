@@ -58,6 +58,21 @@ describe("topicSet", () => {
     expect(textOf(set, "outline.md")).toContain("## Round 2\n- [ ] How?\n");
   });
 
+  it("writes an outline item's profiles after the dash it names", () => {
+    const set = topicSet("o")
+      .outline([
+        [
+          { question: "Why?", profiles: ["web", "arxiv"], dash: "–" },
+          { question: "How?", profiles: ["web", "arxiv"], dash: "--" },
+        ],
+      ])
+      .build();
+
+    expect(textOf(set, "outline.md")).toContain(
+      "- [ ] Why? – profiles: web, arxiv\n- [ ] How? -- profiles: web, arxiv\n",
+    );
+  });
+
   it("numbers findings by question and names them by question and profile", () => {
     const set = topicSet("f")
       .finding({ question: "Why now?", profile: "web", round: 1 })

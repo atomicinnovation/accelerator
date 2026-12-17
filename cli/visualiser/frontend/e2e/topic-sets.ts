@@ -17,6 +17,7 @@ export interface OutlineItem {
   question: string;
   profiles?: string[];
   ticked?: boolean;
+  dash?: string;
 }
 
 export interface LevelNote {
@@ -291,7 +292,7 @@ function outlineLine(item: OutlineItem): string {
   const profiles =
     item.profiles === undefined
       ? ""
-      : ` — profiles: ${item.profiles.join(", ")}`;
+      : ` ${item.dash ?? "—"} profiles: ${item.profiles.join(", ")}`;
   return `- ${box} ${item.question}${profiles}\n`;
 }
 
