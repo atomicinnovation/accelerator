@@ -12,6 +12,7 @@ import { createQueryClient } from "../api/query-client";
 import { queryKeys } from "../api/query-keys";
 import contract from "../api/testing/server-contract.json";
 import type { IndexEntry, SetPageDocument, SetResponse } from "../api/types";
+import type { FetchedBody } from "../api/use-open-document";
 import { routerOptions } from "../router";
 import { SetMemberLinksProvider } from "../routes/library/set-page/set-member-links";
 import {
@@ -124,7 +125,7 @@ export function serveBodies(bodies: Record<string, string>) {
 export interface ServedTopicSets {
   pages: Record<string, SetPageDocument | number>;
   sets: Record<string, SetResponse | number>;
-  bodies: Record<string, string | number>;
+  bodies: Record<string, string | FetchedBody | number>;
 }
 
 function failure(status: number, what: string) {
@@ -167,9 +168,12 @@ export function serveTopicSets(setIds: string[]): ServedTopicSets {
   vi.spyOn(fetchModule, "fetchDocContent").mockImplementation(
     async (relPath) => {
       const body = served.bodies[relPath];
-      return typeof body === "number" || body === undefined
-        ? failure(body ?? 404, relPath)
-        : { content: body, etag: `"e-${relPath}"` };
+      if (typeof body === "number" || body === undefined) {
+        return failure(body ?? 404, relPath);
+      }
+      return typeof body === "string"
+        ? { content: body, etag: `"e-${relPath}"` }
+        : body;
     },
   );
   return served;
