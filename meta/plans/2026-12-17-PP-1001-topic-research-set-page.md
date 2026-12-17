@@ -2170,6 +2170,16 @@ Deviations:
   (DL68), pinned by a sixth outline test.
 - `AC5_FLOOR` not bumped; no test required it.
 
+Integration with Phase 8 (landed second here):
+
+- [x] `DocumentArea` hands `useDocumentPanePlace` the composition's
+      parts (DL80).
+- [x] `SetPage live change` pins the held outline composition: the
+      heading being read keeps its offset once the view's refetch swaps
+      the edited outline in.
+- [x] The live e2e spec checks the `arxiv` pair turning researched and an
+      outline item's tick box updating.
+
 ---
 
 ## Phase 8: Live Change on the Set Page
@@ -2431,6 +2441,29 @@ Deviations:
   and the live tests that pin Phase 6 behaviour); they pin behaviour the
   presence work must keep.
 - `AC5_FLOOR` not bumped; no test required it.
+
+Integration with Phase 7:
+
+- [x] `DocumentArea` calls `useMemberBody` once above the keyed
+      `MemberView`, renders the removed state, and passes the composed
+      parts to `useDocumentPanePlace` (DL80); the rebase conflicts in it
+      were the two phases' imports and the hook's argument.
+- [x] `SetPage live change` gains the held outline composition test, red
+      against `reading.body.fetched` (the heading moved by one block) and
+      green with the parts.
+- [x] `e2e/set-page-live.spec.ts` gains `turns a pair researched and
+      ticks an item on the open outline without a reload`.
+- [x] `mise run test:unit:frontend` (3562 tests), `E2E_HEALTH_PORT=19687
+      mise run test:e2e:visualiser` (416 passed, 1 skipped) and `mise run
+      check` pass.
+
+Integration deviations:
+
+- The new live e2e test passed on its first run: with both phases in
+  place there is no code left for it to demand, and it was not run
+  against either phase alone.
+- `serveTopicSets` serves a body with its own etag when given one, so a
+  test can edit a member under a new etag.
 
 ---
 
@@ -3365,14 +3398,13 @@ append-only; a changed decision is a new entry that supersedes the old.
   occurrence among blocks with that text, survives edits elsewhere. When
   no block matches the pane is left alone rather than jumping. The body is
   compared by reference, so a composition held across a refetch restores
-  only when what the pane renders swaps; until the member's body
-  composition lands, the fetched body is what the pane renders.
+  only when what the pane renders swaps.
 - **Cost**: a block whose own text was edited is not found, and the pane
   stays where it was.
 - **Enforced at**:
   - `cli/visualiser/frontend/src/routes/library/set-page/use-document-pane-place.ts` — `const READING_BLOCKS = "h1, h2, h3, h4, h5, h6, p, li, table";`
   - `cli/visualiser/frontend/src/routes/library/set-page/use-document-pane-place.ts` — `function returnTo(pane: HTMLElement, place: ReadingPlace): void {`
-  - `cli/visualiser/frontend/src/routes/library/set-page/DocumentArea.tsx` — `useDocumentPanePlace(reading.openMember, reading.body.fetched);`
+  - `cli/visualiser/frontend/src/routes/library/set-page/DocumentArea.tsx` — `useDocumentPanePlace(reading.openMember, partsOf(body));`
 - **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/use-document-pane-place.test.tsx::useDocumentPanePlace`
 
 ### DL73: The live reading-place spec turns the browser's own scroll anchoring off
@@ -3392,3 +3424,23 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the spec checks the page under a style it does not ship with.
 - **Enforced at**: `cli/visualiser/frontend/e2e/set-page-live.spec.ts` — `async function withoutNativeScrollAnchoring(page: Page): Promise<void> {`
 - **Pinned by**: `cli/visualiser/frontend/e2e/set-page-live.spec.ts::updates the open member in place, toasts its path and keeps the heading being read in view`
+
+### DL80: The reading place follows the composed parts, and nothing while no parts are shown
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - hand the hook the whole composed body, `awaiting` and `unreadable`
+    included
+  - keep handing it the fetched body
+- **Why**: the fetched body changes when the raw file arrives, while a
+  held composition keeps the pane unchanged, so the place was restored
+  too early and the swap moved the reader; the parts keep one reference
+  while held and change only when what the pane renders does. An
+  `awaiting` or `unreadable` composition is a fresh value each render
+  and renders no body, so it reads as no body, which the hook already
+  never restores to or from.
+- **Cost**: a member moving from unreadable back to parts keeps no place,
+  as on its first load.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/DocumentArea.tsx` — `useDocumentPanePlace(reading.openMember, partsOf(body));`
+- **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/SetPage.live.test.tsx::keeps the heading being read at its offset when an outline edited during the view's refetch swaps in`
