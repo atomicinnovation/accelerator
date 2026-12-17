@@ -9,6 +9,7 @@ import { DocumentLoadingState } from "./DocumentLoadingState";
 import { MemberNotFound } from "./MemberNotFound";
 import { MemberRemoved } from "./MemberRemoved";
 import { MemberView } from "./MemberView";
+import type { BodyPart } from "./member-body";
 import { Notice } from "./Notice";
 import { UnreadableDocument } from "./UnreadableDocument";
 import { useDocumentPanePlace } from "./use-document-pane-place";
@@ -25,13 +26,13 @@ interface DocumentAreaProps {
 }
 
 export function DocumentArea({ set, page, reading }: DocumentAreaProps) {
-  useDocumentPanePlace(reading.openMember, reading.body.fetched);
   const presentation = presentationOf(page, reading);
   const body = useMemberBody(
     reading.openMember,
     reading.body,
     memberBodyPageOf(reading.lookup, presentation),
   );
+  useDocumentPanePlace(reading.openMember, partsOf(body));
   return (
     <>
       {page?.banner && <Notice notice={page.banner} />}
@@ -91,4 +92,8 @@ function presentationOf(
 ): PageMemberPresentation | undefined {
   if (openDocument.shows !== "member") return undefined;
   return page?.members.find((member) => member.path === openDocument.path);
+}
+
+function partsOf(body: ComposedBody): BodyPart[] | undefined {
+  return body.composed === "parts" ? body.parts : undefined;
 }
