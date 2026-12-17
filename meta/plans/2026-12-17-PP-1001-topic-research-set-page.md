@@ -3093,3 +3093,110 @@ append-only; a changed decision is a new entry that supersedes the old.
   fixtures, rather than the humanised name the library card shows.
 - **Enforced at**: `cli/visualiser/frontend/e2e/library-links.spec.ts` — `function setNavigationTitled(title: string): (page: Page) => Locator {`
 - **Pinned by**: `cli/visualiser/frontend/e2e/library-links.spec.ts::activity rows for edited research sets each open their own set`
+
+### DL60: A member's line replacements apply only to the body whose etag the view counted lines in
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - apply the replacements to whatever body is fetched
+  - wait for both requests to agree before showing the body
+- **Why**: the replacements name line numbers of one version of the file;
+  applied to another they would cut the wrong lines. Shown plainly, the
+  body is still correct, and the next view corrects it.
+- **Cost**: until the view is re-requested after an edit, the member shows
+  its raw markdown where its checklist would be.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/member-body.ts` — `const replacements = etagsAgree(fetched, body)`
+- **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/member-body.test.ts::composeMemberBody`
+
+### DL61: A view that read no body for a member still has its replacements applied
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: treat a `null` etag as disagreeing, so the body shows
+  plainly
+- **Why**: the spec's rule is "a renderer whose fetched body has another
+  etag", and `null` names no etag; a replacement whose lines the body no
+  longer holds is still dropped by the line count.
+- **Cost**: a replacement from a view that never read the body may land on
+  lines that have changed.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/member-body.ts` — `return body.etag === null || body.etag === unquoted(fetched.etag);`
+- **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/member-body.test.ts::applies the replacements when the view read no body`
+
+### DL62: Each markdown part of a composed body renders as its own markdown document
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: render the whole body as one markdown document with
+  placeholders the checklist replaces
+- **Why**: a block in place of lines is simplest to show between separately
+  rendered parts, and outline bodies use inline links.
+- **Cost**: a link reference definition resolves only within its own part.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/MemberBody.tsx` — `part.kind === "checklist" ? (`
+- **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/SetPage.test.tsx::SetPage outline`
+
+### DL63: While the body or the view is refetching, the member keeps its last agreeing composition
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: show plain markdown whenever the two etags disagree
+- **Why**: a live edit refetches the body and the view separately, so the
+  etags disagree between the two answers; holding the last agreeing
+  composition for the same open member stops the checklist collapsing
+  into raw markdown and back. Only once both are settled and still
+  disagree does the body show plainly, a failed request counting as
+  settled.
+- **Cost**: for the moment between the two answers, the reader sees the
+  body as it was before the edit.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/use-member-body.ts` — `return heldForMember !== null && stillSettling`
+- **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/use-member-body.test.tsx::useMemberBody`
+
+### DL64: The held composition is state adjusted during render, keyed by the open member's project path
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - a ref written during render
+  - rely on `MemberView`'s `key` to discard it
+- **Why**: every topic set shares paths such as `outline.md`, and the hook
+  runs above the keyed member view, so only the project path keeps one
+  set's checklist from showing under another's; state adjusted while
+  rendering holds under `StrictMode` without an effect's late frame.
+- **Cost**: storing a newly agreeing composition costs one extra render.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/use-member-body.ts` — `const heldForMember = held?.openMember === openMember ? held : null;`
+- **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/use-member-body.test.tsx::never shows one set's checklist under another set's outline`
+
+### DL65: A checklist item's ticked and unticked text is the renderer's own wording
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: have the view word it, as it words every other label
+- **Why**: the spec's Wording convention lists it among the page's own
+  chrome, worded as the approved export words it.
+- **Cost**: the renderer holds two words of its own.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/ChecklistBlock.tsx` — `<span>{item.checked ? "ticked" : "unticked"}</span>`
+- **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/ChecklistBlock.test.tsx::words each item as ticked or unticked`
+
+### DL66: A checklist item's chips are a list named by the item's text, and each group a region named by its heading
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: the prototype's research wording ("Profiles")
+- **Why**: the renderer names no research concept, and the item's own text
+  tells the chips of one item from another's.
+- **Cost**: an item asked in two rounds names two lists alike.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/routes/library/set-page/ChecklistBlock.tsx` — `<ul className={styles.chips} aria-labelledby={textId}>`
+  - `cli/visualiser/frontend/src/routes/library/set-page/ChecklistBlock.tsx` — `<section className={styles.group} aria-labelledby={labelledBy}>`
+- **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/ChecklistBlock.test.tsx::ChecklistBlock`
+
+### DL67: The checklist's tick box takes the 4px radius token, not the export's 5px
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: add a `--radius-5` token, or a counted exception
+- **Why**: the style gates ban radius literals, and no 5px radius token
+  exists; one pixel on a 17px box is not worth a new token.
+- **Cost**: a one-pixel difference from the export's box corners.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/ChecklistBlock.module.css` — `.tickBox {`
+- **Pinned by**: none; the outline's visual-regression baseline will show it
