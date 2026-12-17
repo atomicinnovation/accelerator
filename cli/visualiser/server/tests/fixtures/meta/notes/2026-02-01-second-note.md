@@ -8,3 +8,5 @@ status: complete
 # Second Note
 
 A well-formed note with frontmatter.
+
+It builds on [the first plan](/library/plans/first-plan).
