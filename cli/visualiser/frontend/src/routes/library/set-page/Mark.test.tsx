@@ -2,6 +2,7 @@ import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { PageMark } from "../../../api/types";
 import { memberHref, renderInSet } from "../../../test/set-page";
+import { InsideLink } from "./inside-link";
 import { Mark } from "./Mark";
 
 function mark(overrides: Partial<PageMark>): PageMark {
@@ -93,6 +94,19 @@ describe("Mark", () => {
   it("is no link without an href", async () => {
     await renderedMark({ text: "plain" });
 
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+});
+
+describe("Mark inside a link", () => {
+  it("draws its look but no link of its own", async () => {
+    renderInSet(
+      <InsideLink>
+        <Mark mark={mark({ text: "web", href: "findings/01-web.md" })} />
+      </InsideLink>,
+    );
+
+    expect(await screen.findByText("web")).toBeInTheDocument();
     expect(screen.queryByRole("link")).toBeNull();
   });
 });
