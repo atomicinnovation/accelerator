@@ -30,8 +30,13 @@ export function Notice({ notice, children }: NoticeProps) {
         )}
         <div className={styles.body}>
           <PageText text={notice.body} />
+          {notice.link !== null && (
+            <>
+              {" "}
+              <NoticeLink link={notice.link} />
+            </>
+          )}
         </div>
-        {notice.link !== null && <NoticeLink link={notice.link} />}
         {children}
       </div>
     </>
@@ -60,10 +65,8 @@ export function Notice({ notice, children }: NoticeProps) {
 function NoticeLink({ link }: { link: PageLink }) {
   const linkToMember = useLinkToMember();
   return (
-    <div className={styles.link}>
-      <InlineLink href={libraryHref(linkToMember(link.href))}>
-        {link.text}
-      </InlineLink>
-    </div>
+    <InlineLink href={libraryHref(linkToMember(link.href))}>
+      {link.text}
+    </InlineLink>
   );
 }

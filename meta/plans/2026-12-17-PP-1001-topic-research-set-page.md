@@ -3564,3 +3564,18 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/visualiser/frontend/tests/resolved-styles/set-page-resolved-styles.spec.ts::a level note reads its question small in the body colour`
   - `cli/visualiser/frontend/tests/resolved-styles/set-page-resolved-styles.spec.ts::a level note with no follow-ups says so in italics`
+
+### DL104: A notice's link runs on from its body's last sentence
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - the link on a line of its own below the body, as Phase 6 drew it
+- **Why**: the export's set-level error ends its sentence with "Open
+  manifest.md" in the body's own size; a separate line drew it larger
+  than the sentence it belongs to.
+- **Cost**: none beyond the layout.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/Notice.tsx` — `<NoticeLink link={notice.link} />`
+- **Pinned by**:
+  - `cli/visualiser/frontend/src/routes/library/set-page/Notice.test.tsx::runs its link on from its body's last sentence`
+  - `cli/visualiser/frontend/tests/resolved-styles/set-page-resolved-styles.spec.ts::a set-level error's link reads at its sentence's size`
