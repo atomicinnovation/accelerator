@@ -492,3 +492,70 @@ describe("SetPage outline and brief states", () => {
     ).toBeNull();
   });
 });
+
+describe("SetPage outline", () => {
+  const OUTLINE = TOPIC_PAGE.members.find(
+    (member) => member.path === "outline.md",
+  );
+  const OUTLINE_CONTENT = [
+    "---",
+    "title: Outline",
+    "---",
+    "Research rounds for this set.",
+    "## Round 1",
+    "- [x] How do agents plan? — profiles: web, openalex",
+    "## Round 2",
+    "- [ ] How do agents plan? — profiles: web",
+    "",
+    "Closing words.",
+    "",
+  ].join("\n");
+
+  function serveOutline(page: SetPageDocument) {
+    servePresentedSet("x", page);
+    const bodies = bodiesOf("x", page);
+    vi.spyOn(fetchModule, "fetchDocContent").mockImplementation((relPath) =>
+      relPath === bodyPathOf("x", "outline.md")
+        ? Promise.resolve({
+            content: OUTLINE_CONTENT,
+            etag: `"${OUTLINE?.body.etag}"`,
+          })
+        : Promise.resolve({ content: bodies[relPath] ?? "", etag: '"e"' }),
+    );
+  }
+
+  it("shows the checklist in place of its round lines, and the rest as markdown", async () => {
+    serveOutline(TOPIC_PAGE);
+
+    renderAppAt(`${SET_URL}/outline.md`);
+
+    const round = await screen.findByRole("region", { name: "Round 1" });
+    expect(within(round).getByText("ticked", { exact: true })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Round 2" })).toBeInTheDocument();
+    expect(
+      screen.getByText("Research rounds for this set."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Closing words.")).toBeInTheDocument();
+    expect(screen.queryByText(/profiles: web/)).toBeNull();
+  });
+
+  it("leaves the lines of a replacement whose block it does not know as markdown", async () => {
+    serveOutline(
+      withMember(TOPIC_PAGE, "outline.md", {
+        body: {
+          ...(OUTLINE?.body ?? { unreadable: null, etag: null }),
+          replacements: [
+            { firstLine: 5, lastLine: 8, block: { kind: "timeline" } },
+          ],
+        },
+      }),
+    );
+
+    renderAppAt(`${SET_URL}/outline.md`);
+
+    expect(
+      await screen.findByText(/How do agents plan\? — profiles: web, openalex/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Round 1" })).toBeNull();
+  });
+});
