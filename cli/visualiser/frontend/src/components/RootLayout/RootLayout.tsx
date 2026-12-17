@@ -22,6 +22,7 @@ import { Toaster } from "../Toaster/Toaster";
 import { Topbar } from "../Topbar/Topbar";
 import { WorkItemProblemBanner } from "../WorkItemProblemBanner/WorkItemProblemBanner";
 import styles from "./RootLayout.module.css";
+import { useTabTitle } from "./use-tab-title";
 
 function isPlainSlashKey(event: KeyboardEvent): boolean {
   return (
@@ -56,6 +57,7 @@ export function RootLayout() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const devActivation = useDevActivation();
   const { toggleDev, exitDev, getIsDevActive } = devActivation;
+  useTabTitle();
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
