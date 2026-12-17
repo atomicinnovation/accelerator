@@ -6,9 +6,13 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, sep } from "node:path";
 
 export type FixtureSnapshot = Record<string, string>;
+
+export type FixtureScope =
+  | { fixtures: "meta-root"; directory: string }
+  | { fixtures: "set"; directory: string };
 
 export const TOPIC_SETS_DIR = join("research", "topics");
 export const RUNTIME_SET_PREFIX = "e2e-runtime-";
@@ -49,49 +53,72 @@ function committedTopicSets(metaDir: string): string[] {
     .map((entry) => join(TOPIC_SETS_DIR, entry.name));
 }
 
-function editableFixtures(metaDir: string): string[] {
+function editableFixtures(scope: FixtureScope): string[] {
+  const { directory } = scope;
+  if (scope.fixtures === "set") return filesBeneath(directory, "");
   return [
-    ...workItemFixtures(metaDir),
-    ...committedTopicSets(metaDir).flatMap((set) => filesBeneath(metaDir, set)),
+    ...workItemFixtures(directory),
+    ...committedTopicSets(directory).flatMap((set) =>
+      filesBeneath(directory, set),
+    ),
     ...setManifestFixtures(
-      metaDir,
+      directory,
       join("research", "design-inventories"),
       "inventory.md",
     ),
   ];
 }
 
-function isUnderCommittedTopicSet(metaDir: string, file: string): boolean {
-  return committedTopicSets(metaDir).some((set) => file.startsWith(`${set}/`));
+function isRestorable(scope: FixtureScope, file: string): boolean {
+  if (scope.fixtures === "set") {
+    return !isAbsolute(file) && !file.split(sep).includes("..");
+  }
+  return committedTopicSets(scope.directory).some((set) =>
+    file.startsWith(`${set}/`),
+  );
 }
 
-export function snapshotFixtures(metaDir: string): FixtureSnapshot {
+export function snapshotFixtures(scope: FixtureScope): FixtureSnapshot {
   const snapshot: FixtureSnapshot = {};
-  for (const file of editableFixtures(metaDir)) {
-    snapshot[file] = readFileSync(join(metaDir, file), "utf-8");
+  for (const file of editableFixtures(scope)) {
+    snapshot[file] = readFileSync(join(scope.directory, file), "utf-8");
   }
   return snapshot;
 }
 
 export function restoreFixtures(
-  metaDir: string,
+  scope: FixtureScope,
   snapshot: FixtureSnapshot,
 ): void {
-  const editable = new Set(editableFixtures(metaDir));
+  const editable = new Set(editableFixtures(scope));
   const unknown = Object.keys(snapshot).filter(
-    (file) => !editable.has(file) && !isUnderCommittedTopicSet(metaDir, file),
+    (file) => !editable.has(file) && !isRestorable(scope, file),
   );
   if (unknown.length > 0) {
     throw new Error(
       `[e2e] The fixture snapshot names files that are not editable ` +
         `fixtures: ${unknown.join(", ")}. It predates the current fixture ` +
-        `layout; delete .e2e-fixture-snapshot.json and rerun.`,
+        `layout; delete the snapshot file and rerun.`,
     );
   }
   for (const [file, content] of Object.entries(snapshot)) {
-    mkdirSync(dirname(join(metaDir, file)), { recursive: true });
-    writeFileSync(join(metaDir, file), content);
+    mkdirSync(dirname(join(scope.directory, file)), { recursive: true });
+    writeFileSync(join(scope.directory, file), content);
   }
+}
+
+export function guardFixtures(scope: FixtureScope, snapshotFile: string): void {
+  if (existsSync(snapshotFile)) releaseFixtures(scope, snapshotFile);
+  writeFileSync(snapshotFile, JSON.stringify(snapshotFixtures(scope), null, 2));
+}
+
+export function releaseFixtures(
+  scope: FixtureScope,
+  snapshotFile: string,
+): void {
+  if (!existsSync(snapshotFile)) return;
+  restoreFixtures(scope, JSON.parse(readFileSync(snapshotFile, "utf-8")));
+  rmSync(snapshotFile);
 }
 
 export function removeRuntimeSets(metaDir: string): void {

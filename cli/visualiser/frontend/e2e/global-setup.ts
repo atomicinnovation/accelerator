@@ -7,14 +7,14 @@
  * Also snapshots fixture files so globalTeardown can restore them,
  * guarding against interrupted runs leaving modified fixtures on disk.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  type FixtureScope,
+  guardFixtures,
   removeRuntimeSets,
-  restoreFixtures,
-  snapshotFixtures,
 } from "./fixture-snapshot.js";
 
 const E2E_DIR = dirname(fileURLToPath(import.meta.url));
@@ -29,6 +29,10 @@ export const FIXTURE_META_DIR = join(
   "meta",
 );
 export const SNAPSHOT_FILE = join(E2E_DIR, "..", ".e2e-fixture-snapshot.json");
+export const FIXTURE_META_ROOT: FixtureScope = {
+  fixtures: "meta-root",
+  directory: FIXTURE_META_DIR,
+};
 
 // Probe that something is actually listening on the origin. A successful TCP
 // connect is exactly the condition whose absence surfaces as
@@ -51,20 +55,7 @@ function probeOrigin(port: number): Promise<void> {
 export default async function globalSetup() {
   removeRuntimeSets(FIXTURE_META_DIR);
 
-  // If a snapshot exists from a previous interrupted run, restore fixture
-  // files to their pre-run state before snapshotting again.
-  if (existsSync(SNAPSHOT_FILE)) {
-    restoreFixtures(
-      FIXTURE_META_DIR,
-      JSON.parse(readFileSync(SNAPSHOT_FILE, "utf-8")),
-    );
-  }
-
-  // Snapshot current fixture state so globalTeardown can restore it.
-  writeFileSync(
-    SNAPSHOT_FILE,
-    JSON.stringify(snapshotFixtures(FIXTURE_META_DIR), null, 2),
-  );
+  guardFixtures(FIXTURE_META_ROOT, SNAPSHOT_FILE);
 
   if (!existsSync(portFile)) {
     throw new Error(

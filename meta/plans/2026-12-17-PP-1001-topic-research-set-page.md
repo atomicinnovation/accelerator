@@ -3595,3 +3595,17 @@ append-only; a changed decision is a new entry that supersedes the old.
   must restore it and hand it back to the host's uid and gid.
 - **Enforced at**: `tasks/test/e2e.py` — `"-v", f"{MUTABLE_FIXTURE_SET}:{MUTABLE_SET_MOUNT}",`
 - **Pinned by**: `tests/unit/tasks/test_e2e_docker.py::TestDockerVisualCommand::test_mounts_the_set_a_view_deletes_from_read_write`
+
+### DL106: A fixture guard names its scope: the meta root, or one set directory
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - a second snapshot module for the Docker lane
+- **Why**: the host lane guards the editable files of the whole meta
+  root, the Docker lane only the one set it may change; one guard taking
+  the scope keeps a single snapshot and restore step, and a set scope
+  restores every file of the set even when it is gone.
+- **Cost**: none beyond the scope argument.
+- **Enforced at**: `cli/visualiser/frontend/e2e/fixture-snapshot.ts` — `export function guardFixtures(scope: FixtureScope, snapshotFile: string): void {`
+- **Pinned by**: `cli/visualiser/frontend/e2e/fixture-snapshot.test.ts::guardFixtures and releaseFixtures for a lone set directory > restores every file of the set, recreating a nested member deleted after the guard`
