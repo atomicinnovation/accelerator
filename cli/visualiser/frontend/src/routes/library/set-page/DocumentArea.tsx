@@ -1,3 +1,4 @@
+import { projectPathOf } from "../../../api/open-document";
 import type {
   PageMemberPresentation,
   SetPageDocument,
@@ -7,6 +8,7 @@ import type { OpenDocumentReading } from "../../../api/use-open-document";
 import { DocumentLoadingState } from "./DocumentLoadingState";
 import { useDocumentPanePlace } from "./document-pane";
 import { MemberNotFound } from "./MemberNotFound";
+import { MemberRemoved } from "./MemberRemoved";
 import { MemberView } from "./MemberView";
 import { Notice } from "./Notice";
 import { UnreadableDocument } from "./UnreadableDocument";
@@ -72,6 +74,10 @@ function OpenDocumentShown({
       );
     case "no-member-at":
       return <MemberNotFound setId={set.set.id} path={openDocument.path} />;
+    case "removed":
+      return (
+        <MemberRemoved projectPath={projectPathOf(set, openDocument.path)} />
+      );
     case "unreadable":
       return <UnreadableDocument />;
     case "nothing":

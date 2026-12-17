@@ -378,6 +378,24 @@ describe("useActiveDocRelPath beside the set page", () => {
     expect(captured.current).toBeUndefined();
   });
 
+  it("is still a member removed while it is being read", async () => {
+    const { captured, client } = renderBesideSetPage(
+      "/library/notes/x/brief.md",
+    );
+    await screen.findByText("Body.");
+    vi.spyOn(fetchModule, "fetchSet").mockResolvedValue({
+      ...presentedSet("x", TOPIC_PAGE),
+      members: presentedSet("x", TOPIC_PAGE).members.filter(
+        (member) => member.setRelativePath !== "brief.md",
+      ),
+    });
+
+    await client.invalidateQueries({ queryKey: queryKeys.set("notes", "x") });
+
+    await screen.findByRole("status", { name: "Document removed" });
+    expect(captured.current).toBe("meta/notes/x/brief.md");
+  });
+
   it("is still the member being shown after the view's default changes and the page remounts", async () => {
     const { captured, client, router } =
       renderBesideSetPage("/library/notes/x");

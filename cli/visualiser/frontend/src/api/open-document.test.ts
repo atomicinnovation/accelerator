@@ -3,6 +3,7 @@ import { documentInSet, notesSet } from "../test/notes-set";
 import type { CacheStanding } from "./cache-standing";
 import {
   listsMember,
+  type OpenDocument,
   type OpenPath,
   openDocumentOf,
   openPathOf,
@@ -10,6 +11,7 @@ import {
 import contract from "./testing/server-contract.json";
 import type { SetPageDocument, SetResponse } from "./types";
 import type { LatchedDefault } from "./use-default-member-latch";
+import type { MemberPresence } from "./use-member-presence";
 import type { SetPageLookup } from "./use-set-page";
 
 const SET: SetResponse = notesSet("x", [
@@ -141,55 +143,64 @@ describe("openDocumentOf", () => {
   const atPath = (path: string): OpenPath => ({ open: "path", path });
 
   it("shows loading for a pending path", () => {
-    expect(openDocumentOf(presented(), { open: "pending" })).toEqual({
+    expect(openDocumentOf(presented(), { open: "pending" }, "unseen")).toEqual({
       shows: "loading",
     });
   });
 
   it("shows unreadable for an unreadable path", () => {
-    expect(openDocumentOf(presented(), { open: "unreadable" })).toEqual({
-      shows: "unreadable",
-    });
+    expect(
+      openDocumentOf(presented(), { open: "unreadable" }, "unseen"),
+    ).toEqual({ shows: "unreadable" });
   });
 
   it("shows nothing for no open path", () => {
-    expect(openDocumentOf(presented(), { open: "none" })).toEqual({
+    expect(openDocumentOf(presented(), { open: "none" }, "unseen")).toEqual({
       shows: "nothing",
     });
+  });
+
+  it.each<[MemberPresence, OpenDocument]>([
+    ["removed", { shows: "removed", path: "brief.md" }],
+    ["absent", { shows: "no-member-at", path: "brief.md" }],
+    ["present", { shows: "member", path: "brief.md" }],
+  ])("shows a %s path as %o, whatever the cached set lists", (presence, shown) => {
+    expect(
+      openDocumentOf(
+        presented({ set: notesSet("x", []) }),
+        atPath("brief.md"),
+        presence,
+      ),
+    ).toEqual(shown);
   });
 
   it.each<CacheStanding>([
     "current",
     "awaiting",
     "failed",
-  ])("shows a path the cached set lists as a member, whatever the set standing (%s)", (setStanding) => {
+  ])("shows an unseen path the cached set lists as a member, whatever the set standing (%s)", (setStanding) => {
     expect(
-      openDocumentOf(presented({ setStanding }), atPath("brief.md")),
+      openDocumentOf(presented({ setStanding }), atPath("brief.md"), "unseen"),
     ).toEqual({ shows: "member", path: "brief.md" });
   });
 
-  it("shows the root as a member", () => {
-    expect(openDocumentOf(listing(), atPath("index.md"))).toEqual({
+  it("shows loading for an unseen path the cached set does not list", () => {
+    expect(
+      openDocumentOf(presented(), atPath("findings/new.md"), "unseen"),
+    ).toEqual({ shows: "loading" });
+  });
+
+  it("shows an unseen root as a member", () => {
+    expect(openDocumentOf(listing(), atPath("index.md"), "unseen")).toEqual({
       shows: "member",
       path: "index.md",
     });
   });
 
-  it("shows loading for an unlisted path while the set standing is awaiting", () => {
+  it("shows an unseen manifest root as a member", () => {
+    const set = { ...SET, root: documentInSet("manifest.md") };
     expect(
-      openDocumentOf(
-        presented({ setStanding: "awaiting" }),
-        atPath("findings/new.md"),
-      ),
-    ).toEqual({ shows: "loading" });
-  });
-
-  it.each<CacheStanding>([
-    "current",
-    "failed",
-  ])("shows no member at an unlisted path once the set standing is %s", (setStanding) => {
-    expect(
-      openDocumentOf(presented({ setStanding }), atPath("findings/new.md")),
-    ).toEqual({ shows: "no-member-at", path: "findings/new.md" });
+      openDocumentOf(presented({ set }), atPath("manifest.md"), "unseen"),
+    ).toEqual({ shows: "member", path: "manifest.md" });
   });
 });
