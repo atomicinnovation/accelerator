@@ -48,8 +48,13 @@ function ChecklistGroup({ group }: { group: PageChecklistGroup }) {
 function ChecklistItem({ item }: { item: PageChecklistItem }) {
   const textId = useId();
   return (
-    <li className={styles.item} data-checked={item.checked || undefined}>
-      <span className={styles.tickBox} aria-hidden="true" data-tick-box>
+    <li className={styles.item}>
+      <span
+        className={styles.tickBox}
+        aria-hidden="true"
+        data-tick-box
+        data-checked={item.checked || undefined}
+      >
         {item.checked && <Icon name="check" size={11} />}
       </span>
       <div>
