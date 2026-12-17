@@ -589,16 +589,32 @@ guard and the workflow rules import it from here.
 
 #### Automated Verification
 
-- [ ] Pin-fragment tests pass:
+- [x] Pin-fragment tests pass:
       `mise run test:unit:tasks --filter cache_pins`
-- [ ] Build-system checks pass: `mise run build-system:check`
+- [x] Build-system checks pass: `mise run build-system:check`
 
 #### Manual Verification
 
-- [ ] `uv run --frozen --only-group build python -m tasks.shared.cache_pins check-architecture`
+- [x] `uv run --frozen --only-group build python -m tasks.shared.cache_pins check-architecture`
       prints `key=<64 hex>-cargo-pup-0.1.8-cargo-public-api-0.52.0`, and the
       hex part is unchanged after `mise run version:bump` in a scratch
       workspace.
+
+#### Deviations
+
+- `CARGO_LLVM_COV` reads the `mise.toml` tool `aqua:taiki-e/cargo-llvm-cov`,
+  the key the pin is declared under, not `cargo-llvm-cov`.
+- `mise_task_graph.py` also exposes `task_graph()` (the memoised
+  `TaskGraph`) and `tasks_reached_by(job)` (the job's `mise run` tasks and
+  their closures), which the pin-fragment tests use to derive each job's
+  expected pins.
+- The module adds `job_pins(job, sources)`, which `pin_fragment` renders,
+  `REPOSITORY_PIN_SOURCES`, and a `CachePinsError` hierarchy
+  (`UnknownRustCacheJobError`, `PinNotFoundError`, `UnsafePinVersionError`);
+  `main` reports one on stderr and exits 1.
+- The manifest-hash tests use a synthetic workspace manifest rather than a
+  copy of `cli/Cargo.toml`, so they keep a `[patch]` table to change and
+  remove after Phase 3 deletes the real one.
 
 ---
 
