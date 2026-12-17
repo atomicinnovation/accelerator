@@ -934,6 +934,14 @@ test.describe("set page outline", () => {
       "page",
     );
   });
+
+  test("draws a linked pair without an underline", async ({ page }) => {
+    await page.goto(memberUrl(outlinePairs, "outline.md"));
+
+    await expect(
+      round(page, 1).getByRole("list", { name: PLAN }).getByRole("link"),
+    ).toHaveCSS("text-decoration-line", "none");
+  });
 });
 
 test.describe("set page scrolling", () => {

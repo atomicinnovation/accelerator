@@ -3200,3 +3200,17 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a one-pixel difference from the export's box corners.
 - **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/ChecklistBlock.module.css` — `.tickBox {`
 - **Pinned by**: none; the outline's visual-regression baseline will show it
+
+### DL68: A linked mark resets its own underline, not every link's
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: reset `a { text-decoration: none }` app-wide, as the
+  prototype's stylesheet does
+- **Why**: a checklist's pair chips are the first marks shown as links,
+  and the browser underlined them; the app's link system keeps its other
+  links' decoration, so the reset belongs to the mark.
+- **Cost**: any other component wrapping content in a link resets its own
+  underline too.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/Mark.module.css` — `text-decoration: none;`
+- **Pinned by**: `cli/visualiser/frontend/e2e/set-page.spec.ts::draws a linked pair without an underline`
