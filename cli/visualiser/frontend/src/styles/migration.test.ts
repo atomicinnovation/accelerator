@@ -3,9 +3,11 @@ import {
   CODE_SURFACE_TOKENS,
   CODE_SYNTAX_TOKENS,
   DARK_COLOR_TOKENS,
+  DARK_LIFECYCLE_MIX_TOKENS,
   DARK_SHADOW_TOKENS,
   LAYOUT_TOKENS,
   LIGHT_COLOR_TOKENS,
+  LIGHT_LIFECYCLE_MIX_TOKENS,
   LIGHT_SHADOW_TOKENS,
   RADIUS_TOKENS,
   SPACING_TOKENS,
@@ -1853,20 +1855,61 @@ describe("color-mix() convention (Phase 4 special conventions)", () => {
   const PIPELINE_COLOR_MIX_RE =
     /color-mix\(\s*in\s+srgb\s*,\s*currentColor\s+(\d+)%\s*,\s*(var\(--ac-bg-card\)|transparent)\s*\)/g;
   const PIPELINE_ALLOWED_PERCENTAGES = new Set([14, 22, 30]);
+  // Lifecycle-blend family: a chip's stage colour mixed in oklab over the
+  // raised surface (fill) or the chip text (edge), by the theme's mix tokens.
+  const LIFECYCLE_BLEND_COLOR_MIX_RE =
+    /color-mix\(\s*in\s+oklab\s*,\s*var\(--chip-lifecycle-stage\)\s+var\(--ac-lifecycle-(fill|edge)-mix\)\s*,\s*var\(--(ac-bg-raised|ac-lifecycle-fg)\)\s*\)/g;
   const COLOR_MIX_ANY_RE = /color-mix\(/g;
+
+  function followsConvention(css: string): boolean {
+    const totalSites = (css.match(COLOR_MIX_ANY_RE) ?? []).length;
+    const statusSites = [...css.matchAll(STATUS_COLOR_MIX_RE)];
+    const pipelineSites = [...css.matchAll(PIPELINE_COLOR_MIX_RE)];
+    const blendSites = [...css.matchAll(LIFECYCLE_BLEND_COLOR_MIX_RE)];
+    return (
+      statusSites.length + pipelineSites.length + blendSites.length ===
+        totalSites &&
+      statusSites.every((m) =>
+        STATUS_ALLOWED_PERCENTAGES.has(parseInt(m[2], 10)),
+      ) &&
+      pipelineSites.every((m) =>
+        PIPELINE_ALLOWED_PERCENTAGES.has(parseInt(m[1], 10)),
+      )
+    );
+  }
+
+  it("accepts the lifecycle blend's fill and edge", () => {
+    expect(
+      followsConvention(`
+        background: color-mix(
+          in oklab,
+          var(--chip-lifecycle-stage) var(--ac-lifecycle-fill-mix),
+          var(--ac-bg-raised)
+        );
+        border-color: color-mix(
+          in oklab,
+          var(--chip-lifecycle-stage) var(--ac-lifecycle-edge-mix),
+          var(--ac-lifecycle-fg)
+        );`),
+    ).toBe(true);
+  });
+
+  it("rejects any other oklab mix", () => {
+    expect(
+      followsConvention(
+        "background: color-mix(in oklab, var(--ac-ok) 32%, var(--ac-bg));",
+      ),
+    ).toBe(false);
+    expect(
+      followsConvention(
+        "background: color-mix(in oklab, var(--chip-lifecycle-stage) 32%, var(--ac-bg-raised));",
+      ),
+    ).toBe(false);
+  });
 
   for (const [path, css] of Object.entries(allCss)) {
     it(`${path} color-mix sites use the locked-in convention`, () => {
-      const totalSites = (css.match(COLOR_MIX_ANY_RE) ?? []).length;
-      const statusSites = [...css.matchAll(STATUS_COLOR_MIX_RE)];
-      const pipelineSites = [...css.matchAll(PIPELINE_COLOR_MIX_RE)];
-      expect(statusSites.length + pipelineSites.length).toBe(totalSites);
-      for (const m of statusSites) {
-        expect(STATUS_ALLOWED_PERCENTAGES.has(parseInt(m[2], 10))).toBe(true);
-      }
-      for (const m of pipelineSites) {
-        expect(PIPELINE_ALLOWED_PERCENTAGES.has(parseInt(m[1], 10))).toBe(true);
-      }
+      expect(followsConvention(css)).toBe(true);
     });
   }
 });
@@ -1883,6 +1926,8 @@ describe("var(--NAME) references resolve to declared tokens", () => {
     ...Object.keys(LAYOUT_TOKENS),
     ...Object.keys(CODE_SURFACE_TOKENS),
     ...Object.keys(CODE_SYNTAX_TOKENS),
+    ...Object.keys(LIGHT_LIFECYCLE_MIX_TOKENS),
+    ...Object.keys(DARK_LIFECYCLE_MIX_TOKENS),
   ]);
   // File-scoped local custom properties — declared at the top of the
   // module's own stylesheet and consumed only within that file. These
@@ -1906,6 +1951,7 @@ describe("var(--NAME) references resolve to declared tokens", () => {
     ]),
     "components/Pipeline/Pipeline.module.css": new Set(["next-accent"]),
     "components/Toaster/Toaster.module.css": new Set(["toast-accent"]),
+    "components/Chip/Chip.module.css": new Set(["chip-lifecycle-stage"]),
     // --kanban-cols is set inline (React style) on the .columns grid from the
     // configured column count; consumed only here as the grid track repeat.
     "routes/kanban/KanbanBoard.module.css": new Set(["kanban-cols"]),
@@ -1929,7 +1975,7 @@ describe("var(--NAME) references resolve to declared tokens", () => {
 //   AC5_REGRESSION_SLACK). The implementer bumps AC5_FLOOR upward in
 //   the same commit that adds new var(--*) references.
 // - `AC5_TARGET = 300` is the work-item contract.
-const AC5_FLOOR = 1533; // 0083: P11 retired the 5 showcase modules (1622→1546); prototype-fidelity passes removed the deviations panel + dead .tocActions (1546→1529) then re-added the shared .row helper + TOC line-height (1529→1532); the empty/banner + custom-checkbox convergence nets +1 (1532→1533). Coverage in surviving files is unchanged.
+const AC5_FLOOR = 1622; // the lifecycle chip's oklab blend raises it to the observed count (1533→1622). 0083: P11 retired the 5 showcase modules (1622→1546); prototype-fidelity passes removed the deviations panel + dead .tocActions (1546→1529) then re-added the shared .row helper + TOC line-height (1529→1532); the empty/banner + custom-checkbox convergence nets +1 (1532→1533). Coverage in surviving files is unchanged.
 const AC5_TARGET = 300; // contract from work item AC5
 const AC5_REGRESSION_SLACK = 0;
 

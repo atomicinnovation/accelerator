@@ -2461,3 +2461,41 @@ append-only; a changed decision is a new entry that supersedes the old.
   reads.
 - **Enforced at**: `cli/research/src/topic/lifecycle.rs` — `fn the_declared_status_ramp_is_the_manifests_status_vocabulary() {`
 - **Pinned by**: `cli/research/src/topic/lifecycle.rs::the_declared_status_ramp_is_the_manifests_status_vocabulary`
+
+### D8: The lifecycle chip blends its stage colour in oklab by per-theme mix tokens
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - paint the raw `--ac-lifecycle-*` colour as fill and edge
+  - five precomputed hex fills per theme
+- **Why**: it is the prototype's chip: each stage names its colour once
+  through a file-local `--chip-lifecycle-stage`, one shared rule mixes it
+  over the raised surface (fill) and the chip text (edge), and the mix
+  tokens sit apart from the hex colour maps in `tokens.ts`.
+- **Cost**: the style gate admits a third `color-mix` family, and the
+  accessibility gate needs an oklab resolver to check the blended fill.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/components/Chip/Chip.module.css` — `.chip[data-variant^='lifecycle-stage-'] {`
+  - `cli/visualiser/frontend/src/styles/tokens.ts` — `export const LIGHT_LIFECYCLE_MIX_TOKENS = {`
+  - `cli/visualiser/frontend/src/styles/migration.test.ts` — `const LIFECYCLE_BLEND_COLOR_MIX_RE =`
+- **Pinned by**:
+  - `cli/visualiser/frontend/src/styles/lifecycle-chip.test.ts::lifecycle chip stylesheet`
+  - `cli/visualiser/frontend/src/styles/global.test.ts::lifecycle chip mix tokens`
+  - `cli/visualiser/frontend/src/styles/migration.test.ts::rejects any other oklab mix`
+
+### D9: The chip's accessibility gate checks text on the blended fill
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep the 3:1 text contrast and saturation bounds on the
+  raw ramp colours
+- **Why**: the blend is what a reader sees; on it the text clears 4.5:1 in
+  both themes, and the blends' oklab lightness steps strictly across the
+  stages (down in light, up in dark).
+- **Cost**: the gate depends on `oklabMix` matching the browser's
+  `color-mix`, which its own tests pin to values Chromium computes.
+- **Enforced at**: `cli/visualiser/frontend/src/styles/contrast.ts` — `export function oklabMix(stage: string, percent: number, base: string): string {`
+- **Pinned by**:
+  - `cli/visualiser/frontend/src/styles/lifecycle-chip.test.ts::lifecycle chip blend lightness`
+  - `cli/visualiser/frontend/src/styles/contrast.test.ts::oklabMix`

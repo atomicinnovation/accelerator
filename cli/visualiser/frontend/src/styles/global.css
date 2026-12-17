@@ -155,15 +155,16 @@ body {
   --ac-stage-pr-reviews:        #952cc5;
   --ac-stage-decisions:         #c5273f;
 
-  /* Topic-research lifecycle chips (light). Ordinal teal ramp (hue 190) —
-     lightness carries the five-state progression; each fill clears >=15% HSL
-     saturation and >=3:1 contrast against --ac-lifecycle-fg. */
+  /* Lifecycle chip ramp (light). An ordinal teal hue (190), off the semantic
+     ok/warn/err tones: lightness carries the progression. */
   --ac-lifecycle-fg:            #0d3d47;
   --ac-lifecycle-briefed:       #d9eef2;
   --ac-lifecycle-outlined:      #bae0e8;
   --ac-lifecycle-researching:   #96d2de;
   --ac-lifecycle-synthesised:   #72c4d5;
   --ac-lifecycle-complete:      #4cb7cd;
+  --ac-lifecycle-fill-mix:      32%;
+  --ac-lifecycle-edge-mix:      90%;
 
   /* Typography fonts */
   --ac-font-display:  "Sora", system-ui, sans-serif;
@@ -429,14 +430,14 @@ body {
   --ac-stage-pr-descriptions:   #60c2e2;
   --ac-stage-pr-reviews:        #c060e2;
   --ac-stage-decisions:         #e26077;
-  /* Topic-research lifecycle chips (dark). Light teal text on deepening teal
-     fills; each fill clears >=15% HSL saturation and >=3:1 text contrast. */
   --ac-lifecycle-fg:            #d5eff4;
   --ac-lifecycle-briefed:       #183035;
   --ac-lifecycle-outlined:      #20444b;
   --ac-lifecycle-researching:   #285862;
   --ac-lifecycle-synthesised:   #2f6d79;
   --ac-lifecycle-complete:      #368291;
+  --ac-lifecycle-fill-mix:      36%;
+  --ac-lifecycle-edge-mix:      74%;
   --ac-shadow-soft:    0 1px 2px rgba(0,0,0,0.3), 0 8px 28px rgba(0,0,0,0.4);
   --ac-shadow-lift:    0 2px 4px rgba(0,0,0,0.4), 0 20px 60px rgba(0,0,0,0.55);
   color-scheme: dark;
@@ -513,6 +514,8 @@ body {
     --ac-lifecycle-researching:   #285862;
     --ac-lifecycle-synthesised:   #2f6d79;
     --ac-lifecycle-complete:      #368291;
+    --ac-lifecycle-fill-mix:      36%;
+    --ac-lifecycle-edge-mix:      74%;
     --ac-shadow-soft:    0 1px 2px rgba(0,0,0,0.3), 0 8px 28px rgba(0,0,0,0.4);
     --ac-shadow-lift:    0 2px 4px rgba(0,0,0,0.4), 0 20px 60px rgba(0,0,0,0.55);
     color-scheme: dark;

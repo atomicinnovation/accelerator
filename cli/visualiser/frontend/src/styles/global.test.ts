@@ -17,9 +17,11 @@ import {
   CODE_SURFACE_TOKENS,
   CODE_SYNTAX_TOKENS,
   DARK_COLOR_TOKENS,
+  DARK_LIFECYCLE_MIX_TOKENS,
   DARK_SHADOW_TOKENS,
   LAYOUT_TOKENS,
   LIGHT_COLOR_TOKENS,
+  LIGHT_LIFECYCLE_MIX_TOKENS,
   LIGHT_SHADOW_TOKENS,
   MONO_FONT_TOKENS,
   RADIUS_TOKENS,
@@ -96,6 +98,31 @@ describe('tokens.ts ↔ global.css [data-theme="dark"] parity (dark colour)', ()
 describe('tokens.ts ↔ global.css [data-theme="dark"] parity (dark shadow)', () => {
   for (const [name, value] of Object.entries(DARK_SHADOW_TOKENS)) {
     it(`--${name} matches DARK_SHADOW_TOKENS.${name}`, () => {
+      expectMatches(readCssVar(name, "dark"), value);
+    });
+  }
+});
+
+describe("lifecycle chip mix tokens", () => {
+  it("hold the prototype's light and dark mixes", () => {
+    expect(LIGHT_LIFECYCLE_MIX_TOKENS).toEqual({
+      "ac-lifecycle-fill-mix": "32%",
+      "ac-lifecycle-edge-mix": "90%",
+    });
+    expect(DARK_LIFECYCLE_MIX_TOKENS).toEqual({
+      "ac-lifecycle-fill-mix": "36%",
+      "ac-lifecycle-edge-mix": "74%",
+    });
+  });
+
+  for (const [name, value] of Object.entries(LIGHT_LIFECYCLE_MIX_TOKENS)) {
+    it(`--${name} matches LIGHT_LIFECYCLE_MIX_TOKENS.${name}`, () => {
+      expectMatches(readCssVar(name, "root"), value);
+    });
+  }
+
+  for (const [name, value] of Object.entries(DARK_LIFECYCLE_MIX_TOKENS)) {
+    it(`--${name} matches DARK_LIFECYCLE_MIX_TOKENS.${name}`, () => {
       expectMatches(readCssVar(name, "dark"), value);
     });
   }

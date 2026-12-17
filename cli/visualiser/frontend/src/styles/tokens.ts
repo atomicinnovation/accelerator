@@ -106,11 +106,9 @@ export const LIGHT_COLOR_TOKENS = {
   "ac-stage-pr-descriptions": "#2796c5",
   "ac-stage-pr-reviews": "#952cc5",
   "ac-stage-decisions": "#c5273f",
-  // Topic-research lifecycle chips (light). A dedicated ordinal ramp on a
-  // non-green teal hue (190), off the semantic ok/warn/err tones — lightness
-  // carries the five-state progression, so it stays legible under colour-vision
-  // deficiency. Each fill clears >=15% HSL saturation and >=3:1 text contrast
-  // against `--ac-lifecycle-fg`.
+  // Lifecycle chip ramp (light). An ordinal teal hue (190), off the semantic
+  // ok/warn/err tones: lightness carries the progression, so it stays legible
+  // under colour-vision deficiency.
   "ac-lifecycle-fg": "#0d3d47",
   "ac-lifecycle-briefed": "#d9eef2",
   "ac-lifecycle-outlined": "#bae0e8",
@@ -191,14 +189,22 @@ export const DARK_COLOR_TOKENS = {
   "ac-stage-pr-descriptions": "#60c2e2",
   "ac-stage-pr-reviews": "#c060e2",
   "ac-stage-decisions": "#e26077",
-  // Topic-research lifecycle chips (dark). Light teal text on five deepening
-  // teal fills; every fill clears >=15% HSL saturation and >=3:1 text contrast.
   "ac-lifecycle-fg": "#d5eff4",
   "ac-lifecycle-briefed": "#183035",
   "ac-lifecycle-outlined": "#20444b",
   "ac-lifecycle-researching": "#285862",
   "ac-lifecycle-synthesised": "#2f6d79",
   "ac-lifecycle-complete": "#368291",
+} as const;
+
+export const LIGHT_LIFECYCLE_MIX_TOKENS = {
+  "ac-lifecycle-fill-mix": "32%",
+  "ac-lifecycle-edge-mix": "90%",
+} as const;
+
+export const DARK_LIFECYCLE_MIX_TOKENS = {
+  "ac-lifecycle-fill-mix": "36%",
+  "ac-lifecycle-edge-mix": "74%",
 } as const;
 
 export const TYPOGRAPHY_TOKENS = {

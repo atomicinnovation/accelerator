@@ -5,6 +5,8 @@ import {
   contrastRatioComposed,
   formatRgba,
   hexToRgbString,
+  oklabLightness,
+  oklabMix,
   parseHex,
   parseRgba,
 } from "./contrast";
@@ -212,5 +214,36 @@ describe("design-token contrast (WCAG 2.2 AA, dark)", () => {
     expect(
       contrastRatio(LIGHT_COLOR_TOKENS["ac-violet"], darkBg),
     ).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("oklabLightness", () => {
+  it.each([
+    ["#ffffff", 1],
+    ["#000000", 0],
+    ["#d9eef2", 0.934832],
+  ])("%s has oklab lightness ≈ %d", (hex, lightness) => {
+    expect(oklabLightness(hex)).toBeCloseTo(lightness, 3);
+  });
+});
+
+describe("oklabMix", () => {
+  it("is the base colour at 0%", () => {
+    expect(oklabMix("#d9eef2", 0, "#ffffff")).toBe("#ffffff");
+  });
+
+  it("is the stage colour at 100%", () => {
+    expect(oklabMix("#d9eef2", 100, "#ffffff")).toBe("#d9eef2");
+  });
+
+  it.each([
+    ["#d9eef2", 32, "#ffffff", 0.979142],
+    ["#4cb7cd", 32, "#ffffff", 0.91239],
+    ["#183035", 36, "#0e0f19", 0.215551],
+  ])("mixes %s at %d%% over %s as a browser does (lightness ≈ %d)", (stage, percent, base, lightness) => {
+    expect(oklabLightness(oklabMix(stage, percent, base))).toBeCloseTo(
+      lightness,
+      2,
+    );
   });
 });
