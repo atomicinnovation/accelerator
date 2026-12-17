@@ -475,3 +475,48 @@ describe("global body/html token consumption", () => {
     expect(root!).toMatch(/color-scheme:\s*light\s+dark/);
   });
 });
+
+const cssModuleSources = import.meta.glob("../**/*.module.css", {
+  eager: true,
+  query: "?raw",
+  import: "default",
+}) as Record<string, string>;
+
+const unscopedStylesheets = Object.keys(
+  import.meta.glob(["../**/global.css", "../**/*.global.css"]),
+);
+
+function hoverRulesUnderlining(css: string): string[] {
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(
+      ([, selector, body]) =>
+        selector.includes(":hover") &&
+        /text-decoration(-line)?:\s*underline/.test(body),
+    )
+    .map(([, selector]) => selector.trim());
+}
+
+describe("link system", () => {
+  it("cancels the hover underline on every anchor", () => {
+    const rule = /(?:^|\n)a:hover\s*\{([^}]*)\}/.exec(globalCss);
+    expect(rule?.[1]).toMatch(/text-decoration:\s*none/);
+  });
+
+  it("no CSS module underlines a link on hover", () => {
+    const underlining = Object.entries(cssModuleSources).flatMap(
+      ([path, css]) =>
+        hoverRulesUnderlining(css).map((selector) => `${path}: ${selector}`),
+    );
+    expect(underlining).toEqual([]);
+  });
+
+  it("adds no unscoped stylesheet beyond the three it allows", () => {
+    expect(
+      unscopedStylesheets.map((path) => path.split("/").pop()).sort(),
+    ).toEqual([
+      "code-syntax.global.css",
+      "global.css",
+      "wiki-links.global.css",
+    ]);
+  });
+});

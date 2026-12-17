@@ -70,10 +70,10 @@ const EXCEPTIONS: ReadonlyArray<
   {
     file: "components/DevDesignSystem/DevDesignSystem.module.css",
     literal: "1px",
-    count: 45,
+    count: 46,
     kind: "irreducible",
     reason:
-      "hairline borders — chrome (marquee/TOC/section/footer 7) + TOC list hairline gap (1px) + token/type cards + glyph card + glyph-card dashed size divider + mark cards (17, deviations aside removed) + interactive primitives (tier pill, topbar button, search input, search kbd, nav demo = 5) + composites & chrome (13) + the big-glyph cell hover translateY(-1px) lift + custom checkbox box border + checkmark translate(-1px) nudge — below --sp-1 floor, no border-width token",
+      "hairline borders — chrome (marquee/TOC/section/footer 7) + TOC list hairline gap (1px) + token/type cards + glyph card + glyph-card dashed size divider + mark cards (17, deviations aside removed) + interactive primitives (tier pill, topbar button, search input, search kbd, nav demo, ds-link dashed rule = 6) + composites & chrome (13) + the big-glyph cell hover translateY(-1px) lift + custom checkbox box border + checkmark translate(-1px) nudge — below --sp-1 floor, no border-width token",
   },
   // Prototype-fidelity convergence: off-scale dev-page measurements ported
   // verbatim from the prototype `ds-*` chrome (no --sp-* / token equivalent).
