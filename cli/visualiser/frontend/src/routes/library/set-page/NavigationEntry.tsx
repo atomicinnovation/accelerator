@@ -10,6 +10,7 @@ import { LibraryLinkTo } from "../../../components/LibraryLinkTo/LibraryLinkTo";
 import { InsideLink } from "./inside-link";
 import { Mark } from "./Mark";
 import styles from "./NavigationEntry.module.css";
+import { NoteCard } from "./NoteCard";
 import { isOpenWithin } from "./navigation-entry";
 import { PageText } from "./PageText";
 import { useLinkToMember } from "./set-member-links";
@@ -28,7 +29,13 @@ export function NavigationEntry({ entry, openPath }: NavigationEntryProps) {
   return (
     <li>
       {entry.href === null ? (
-        <NoteCard entry={entry} id={entryId} />
+        <NoteCard
+          id={entryId}
+          title={entry.label && <PageText text={entry.label} />}
+          lines={entry.notes}
+        >
+          <Marks marks={entry.marks} />
+        </NoteCard>
       ) : (
         <EntryLink
           entry={entry}
@@ -79,25 +86,6 @@ function EntryLink({ entry, href, isOpen, id }: EntryLinkProps) {
         {entry.details !== null && <Details details={entry.details} />}
       </InsideLink>
     </LibraryLinkTo>
-  );
-}
-
-function NoteCard({ entry, id }: { entry: PageEntry; id: string }) {
-  return (
-    <div id={id} className={styles.noteCard} data-note-card>
-      {entry.label !== null && (
-        <div className={styles.noteTitle}>
-          <PageText text={entry.label} />
-        </div>
-      )}
-      {entry.notes.map((note, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: notes are positional and carry no identity
-        <div key={index} className={styles.noteBody}>
-          <PageText text={note} />
-        </div>
-      ))}
-      <Marks marks={entry.marks} />
-    </div>
   );
 }
 

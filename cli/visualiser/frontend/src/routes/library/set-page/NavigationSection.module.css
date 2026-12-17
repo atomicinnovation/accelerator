@@ -1,0 +1,43 @@
+.section {
+  margin-top: 10px;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: 6px 10px;
+  font-family: var(--ac-font-mono);
+  font-size: var(--size-105);
+  font-weight: 500;
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+  color: var(--ac-fg-muted);
+}
+
+.count {
+  font-size: var(--size-110);
+  letter-spacing: 0;
+}
+
+.note {
+  padding: 0 10px 6px;
+  font-size: var(--size-115);
+  color: var(--ac-fg-muted);
+}
+
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.entries {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+}
