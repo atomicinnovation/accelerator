@@ -202,21 +202,68 @@ Decisions made while planning (structural or mechanical):
 - **D10 — the open member on the set URL is the view's `defaultMember`**,
   and the URL stays the set's own (no redirect), as export views 1, 4a, 5
   and 9 show. `useActiveDocRelPath` resolves that member, so external-edit
-  and deletion toasts watch the member being read.
+  and deletion toasts watch the member being read. The default member is
+  **latched for the visit**: it is taken from the first view received for
+  the set URL and held until the location changes, so a re-requested view
+  naming another default (the open member deleted, `primary` edited) never
+  swaps the document under the reader; the removed state shows instead.
 - **D11 — a malformed-frontmatter member renders its file raw in a
   `<pre>`** (export view 7), keyed off the set response's
   `frontmatterState`, which is generic.
 - **D12 — toasts gain a `warn` kind**, used by the deletion toast (export
   view 8a).
 - **D13 — fixtures.** End-to-end scenarios that mutate or need bespoke sets
-  write them at runtime through a typed builder and remove them in
-  `finally`. Visual-regression sets are committed static fixtures that
+  write them at runtime through a typed builder, under ids prefixed
+  `e2e-runtime-`, and remove them in `afterAll`. The harness owns the
+  lifecycle so an interrupted run cannot leave them behind: global setup
+  and teardown delete every `research/topics/e2e-runtime-*` directory, the
+  fixture snapshot covers every file of the committed topic-research sets
+  (so a member a live spec or view 8a deletes is restored), and the prefix
+  is gitignored. Visual-regression sets are committed static fixtures that
   mirror the prototype's `data-research-sets.jsx`, under the prototype's
   ids, except view 2's: `prompt-caching-economics` is taken by an existing
   fixture, so view 2's outlined set is `prompt-caching-economics-outlined`.
   The `llm-agent-planning` variants for views 4c, 5, 7 and 9 are separate
   sets suffixed `-complete`, `-reopened`, `-unrecognised` and
   `-set-error`.
+
+Decisions made in plan review (structural or mechanical):
+
+- **D14 — the status ramp is read in three states.** `useStatusRamp(type)`
+  returns `{ status: "pending" } | { status: "declared"; ramp } |
+  { status: "none" }`. A pending ramp colours a chip `neutral`, so a ramp
+  type never flashes its semantic colours before `/api/types` resolves.
+  `StatusBadge` keeps its single `variant` prop; callers pass
+  `statusChipVariant(reading, status)`. A declared ramp holds at most five
+  statuses (`MAX_RAMP_STAGES`), asserted where it is declared.
+- **D15 — one link system without a second unscoped stylesheet.** The
+  `a:hover` reset goes in `global.css`; the plugin-emitted `.wiki-link`
+  rules go in the existing `wiki-links.global.css`, keeping the export's
+  monospace wikilink; the inline-link look is a CSS module behind an
+  `InlineLink` component, which `MarkdownRenderer` uses for every markdown
+  link (an `a` override) and `FrontmatterTable` for its value links.
+- **D16 — one domain type for the document area.** A pure
+  `openDocumentOf(lookup, latchedDefault, presence)` in
+  `api/open-document.ts`, beside the hooks that read it, returns
+  `OpenDocument = { shows: "member"; path } | { shows: "no-member-at";
+  path } | { shows: "removed"; path } | { shows: "nothing" }`. (The
+  existing `api/document-being-read.ts` describes a resolved document's
+  metadata, a different question.) `DocumentArea`, `useActiveDocRelPath`
+  and the toasts all read `OpenDocument`; the lookup's `missing` status
+  means only that the set itself is absent. A set-page type with no view
+  opens its root on the set URL.
+- **D7 addendum — the renderer's data modules are guarded too.**
+  `api/use-set-page.ts`, `api/open-document.ts`,
+  `api/use-latched-default-member.ts`, `api/use-member-presence.ts`,
+  `api/use-status-ramp.ts`, `api/status-variant.ts` and the extracted
+  `api/library-document-steps.ts` join the set-agnostic filename list, and the status and label rule
+  applies to that list as well as to the directory. Modules that exist by
+  Phase 5 join the list there; each later one joins it in the phase that
+  creates it, with a guard test that it is scanned.
+- **D17 — a failing view degrades to the existing unreadable state.** A
+  set response that loads but whose view request fails renders the error
+  state `LibraryDocView` already shows for an unreadable document, so the
+  renderer gains no wording the spec does not list.
 
 ## Design Gap Mapping
 
@@ -282,26 +329,59 @@ first and seen to fail, then the minimum code makes it pass, then the code
 is refactored under the tests. Criteria whose Given names a document are
 verified with a supplied set page document (Vitest); criteria whose Given
 names files or frontmatter are verified end to end (Playwright against the
-real server).
+real server). End-to-end specs are the outer acceptance loop: each
+criterion's spec is written in the phase that implements it, and is seen
+to fail against the `LibraryDocView` rendering it replaces before that
+phase's code is written. Phase 6 builds the runtime fixture harness for
+them.
+
+### Repository gates every phase keeps
+
+- **Style gates.** `src/styles/migration.test.ts` bans `font-size` and
+  `border-radius` literals, allows px/rem/em literals only as counted,
+  reasoned `EXCEPTIONS`, allows `color-mix` only in its declared families,
+  requires every `var(--…)` to resolve to a declared token or a registered
+  file-local property, and ratchets `AC5_FLOOR`. Every CSS snippet below
+  uses tokens (`--size-*`, `--sp-*`, `--radius-*`, layout tokens) where the
+  export's value has one; each remaining off-scale value (for example the
+  304px and 336px navigation widths, the 820px column, the 17px tick box,
+  the 3px notice rule) is an `EXCEPTIONS` entry citing the prototype line.
+  Each phase that adds CSS updates `EXCEPTIONS`, `LOCAL_CUSTOM_PROPS` and
+  `AC5_FLOOR` in the same change.
+- **Filters.** `mise run test:unit:frontend --filter` is a Vitest `-t`
+  test-name regex, not a file pattern; `test:e2e:visualiser --filter` is a
+  Playwright `--grep`, which also matches the spec's file name. Every new
+  test file opens with a `describe` named after its subject (the component,
+  hook or function), and each phase's filter lists those names and the
+  existing describe titles it changes. Each phase's gate still runs the
+  whole unit lane.
+- **Baselines.** Any phase that changes shared chrome (2, 3, 4 and 6)
+  regenerates the affected existing baselines with
+  `mise run test:e2e:visualiser:docker:update` and reviews the diffs in the
+  same change, so `mise run test:e2e:visualiser:docker` stays green after
+  every phase.
 
 ### Phase dependencies and parallelism
 
 ```
-Phase 1 ──┬── Phase 2 ─────────────────────────────┐
-          └── Phase 5 ── Phase 6 ──┬── Phase 7 ──┐  │
-Phase 3 ───────────────────────────│─────────────┼──┼── Phase 9 ── Phase 10
-Phase 4 ───────────────────────────└── Phase 8 ──┘  │
+Phase 1 ─┬─ Phase 2 ─────────────────────────────────────────┐
+         └─ Phase 5 ─ Phase 6 ─┬─ Phase 7 ─────────┐         │
+                               └─ Phase 8 ─┐       ├─ Phase 9 ┼─ Phase 10
+Phase 3 ─────────────────────────┴─────────┴───────┘         │
+Phase 4 ─────────────────────────────────────────────────────┘
 ```
+
+(Phase 3 feeds Phases 8 and 9; Phases 2 and 4 feed Phase 10.)
 
 - **Independent from the start:** Phases 1, 3 and 4. They touch disjoint
   files and can run in parallel workspaces.
 - **After Phase 1:** Phases 2 and 5, in parallel with each other (and with
   3 and 4 if those are still running).
 - **After Phase 5:** Phase 6.
-- **After Phase 6:** Phases 7 and 8, in parallel. Both touch the member
-  view (`MemberView.tsx`); Phase 7 changes how its body is composed and
-  Phase 8 how it reacts to loss and change, so expect a small merge in that
-  file.
+- **After Phase 6:** Phase 7. **After Phases 3 and 6:** Phase 8, which
+  asserts Phase 3's "Document deleted" toast on the set page. Phases 7 and
+  8 can run in parallel; they touch separate files (Phase 7 the member's
+  body composition, Phase 8 `DocumentArea` and its hooks).
 - **Phase 9** needs Phases 3, 7 and 8. **Phase 10** needs every other
   phase, because its baselines capture the shell chrome, links and chips.
 
@@ -320,9 +400,12 @@ oklab blend. Removes `CHIP_SCALE` and `LIFECYCLE_TO_VARIANT`.
 #### 1. Rust declaration and wire
 
 **File**: `cli/corpus/src/set.rs`
-**Changes**: add a `StatusRamp` value and a `status_ramp` field.
+**Changes**: add a `StatusRamp` value and a `status_ramp` field. A ramp
+longer than the chip's five stages fails to compile.
 
 ```rust
+pub const MAX_RAMP_STAGES: usize = 5;
+
 #[derive(Debug)]
 pub struct SetDeclaration {
     pub shape: SetShape,
@@ -336,6 +419,10 @@ pub struct StatusRamp(&'static [&'static str]);
 impl StatusRamp {
     #[must_use]
     pub const fn of(statuses: &'static [&'static str]) -> Self {
+        assert!(
+            statuses.len() <= MAX_RAMP_STAGES,
+            "a status ramp has at most MAX_RAMP_STAGES statuses",
+        );
         Self(statuses)
     }
 
@@ -359,8 +446,14 @@ lists them) gains `status_ramp: None`. `SetMatcher` exposes
 
 **File**: `cli/research/src/topic/lifecycle.rs` (tests)
 **Changes**: a test that `research_declarations::topic::SET.status_ramp`'s
-statuses equal `SetStatus::ALL` names in order, so the ramp cannot drift
-from the domain.
+statuses equal `SetStatus::ALL` names in order, and equal the
+topic-research schema row's `status_vocab`, so no status vocabulary can
+drift from the one the chip reads.
+
+**Files**: `cli/corpus/tests/fixtures/topic-research-status-vocab.json` and
+its guard in `corpus/src/frontmatter_validation/schema.rs`
+**Changes**: retired. Their only reader was the frontend drift test this
+phase removes; the research test above replaces the link.
 
 **File**: `cli/visualiser/server/src/doc_type_view.rs`
 **Changes**: `SetView` gains `status_ramp: Option<Vec<&'static str>>`
@@ -369,12 +462,31 @@ from the domain.
 **File**: `cli/visualiser/frontend/src/api/testing/server-contract.json`
 **Changes**: regenerate with `ACCELERATOR_REFRESH_FRONTEND_CONTRACT=1`.
 
+**File**: `meta/specs/2026-11-24-set-member-api.md`, "Doc types response"
+**Changes**: `set` gains `statusRamp: string[] | null` — the statuses in
+ramp order, at most five, `null` when the type declares no ramp.
+
 Public API snapshots for `corpus` change: `mise run public-api:update`.
 
 #### 2. Frontend ramp reading
 
-**File**: `cli/visualiser/frontend/src/api/types.ts`
-**Changes**: `DocTypeSet` gains `statusRamp: string[] | null`.
+**File**: `cli/visualiser/frontend/src/api/types.ts`, `api/fetch.ts`
+**Changes**: `DocTypeSet` gains `statusRamp: string[] | null`; `fetchTypes`
+normalises an absent `statusRamp` to `null`.
+
+**File**: `cli/visualiser/frontend/src/api/use-status-ramp.ts` (new)
+**Changes**: the three-state reading (D14), from `useSetDeclarations()`:
+
+```ts
+export type StatusRampReading =
+  | { status: "pending" }
+  | { status: "declared"; ramp: readonly string[] }
+  | { status: "none" };
+
+export function useStatusRamp(type: DocTypeKey): StatusRampReading;
+```
+
+An unreadable `/api/types` reads as `none`.
 
 **File**: `cli/visualiser/frontend/src/api/status-variant.ts`
 **Changes**: replace `LIFECYCLE_TO_VARIANT`, `lifecycleToVariant`,
@@ -394,54 +506,89 @@ export function lifecycleStageVariant(stage: number): ChipVariant {
 }
 
 export function statusChipVariant(
-  statusRamp: readonly string[] | null,
+  reading: StatusRampReading,
   status: unknown,
 ): ChipVariant {
-  if (statusRamp === null) return statusToVariant(status);
-  const stage =
-    statusRamp.findIndex((step) => normaliseValue(step) === normaliseValue(status)) + 1;
-  return stage === 0 ? "neutral" : lifecycleStageVariant(stage);
+  switch (reading.status) {
+    case "pending":
+      return "neutral";
+    case "none":
+      return statusToVariant(status);
+    case "declared":
+      return lifecycleStageVariant(stageOf(reading.ramp, status));
+  }
+}
+
+function stageOf(ramp: readonly string[], status: unknown): number {
+  const wanted = normaliseValue(status);
+  return ramp.findIndex((step) => normaliseValue(step) === wanted) + 1;
 }
 ```
 
-**File**: `cli/visualiser/frontend/src/api/use-status-ramp.ts` (new)
-**Changes**: `useStatusRamp(type): readonly string[] | null`, reading
-`useSetDeclarations()`; `null` while pending or unreadable.
+Remove the comments that described the retired map and the drift fixture.
 
 **Files**: `routes/library/LibraryTypeView.tsx`,
 `routes/library/LibraryDocView.tsx`
 **Changes**: call `statusChipVariant(useStatusRamp(type), value)` where they
-call `chipVariantFor` today.
+call `chipVariantFor` today. In `LibraryTypeView` the existing local
+closure named `statusChipVariant` is renamed `variantOfStatus`, so it
+cannot shadow the import.
 
 **File**: `cli/visualiser/frontend/src/components/StatusBadge/StatusBadge.tsx`
-**Changes**: accept an optional `statusRamp`; when given, the variant is
-`statusChipVariant(statusRamp, value)`.
+**Changes**: none to its props: callers keep passing `variant` (D14). Its
+doc comment stops naming topic research.
 
 **File**: `cli/visualiser/frontend/src/test/doc-types.ts`
-**Changes**: test declarations gain `statusRamp: null`; add a
-`declareSetWithRamp` helper for ramp tests using a test-only status list.
+**Changes**: one composable entry point replaces the single-type mock:
+`declareSets({ [type]: declaration, … })` mocks `fetchTypes` with every
+type given, and `declareSet(type, declaration)` becomes a call to it.
+`TOPIC_RESEARCH_SET` and other test declarations gain `statusRamp: null`;
+a `withTestRamp(declaration)` helper adds a test-only status list.
 
 #### 3. Blended chip
 
 **File**: `cli/visualiser/frontend/src/components/Chip/Chip.tsx`,
 `Chip.module.css`
-**Changes**: rename the five variants (D2) and blend:
+**Changes**: rename the five variants (D2). Each stage names its colour;
+the blend is written once:
 
 ```css
 .chip[data-variant='lifecycle-stage-1'] {
+  --chip-lifecycle-stage: var(--ac-lifecycle-briefed);
+}
+
+.chip[data-variant^='lifecycle-stage-'] {
   color: var(--ac-lifecycle-fg);
-  background: color-mix(in oklab, var(--ac-lifecycle-briefed) var(--ac-lifecycle-fill-mix), var(--ac-bg-raised));
-  border-color: color-mix(in oklab, var(--ac-lifecycle-briefed) var(--ac-lifecycle-edge-mix), var(--ac-lifecycle-fg));
+  background: color-mix(
+    in oklab,
+    var(--chip-lifecycle-stage) var(--ac-lifecycle-fill-mix),
+    var(--ac-bg-raised)
+  );
+  border-color: color-mix(
+    in oklab,
+    var(--chip-lifecycle-stage) var(--ac-lifecycle-edge-mix),
+    var(--ac-lifecycle-fg)
+  );
 }
 ```
 
-and likewise for stages 2–5 over `outlined`, `researching`, `synthesised`,
-`complete`.
+and stages 2–5 name `outlined`, `researching`, `synthesised`, `complete`.
+Remove the comment that says the lifecycle fills use no `color-mix`.
 
 **File**: `cli/visualiser/frontend/src/styles/global.css`, `styles/tokens.ts`
 **Changes**: `--ac-lifecycle-fill-mix: 32%` / `--ac-lifecycle-edge-mix: 90%`
 (light); `36%` / `74%` in the `[data-theme="dark"]` block and the
-prefers-color-scheme mirror.
+prefers-color-scheme mirror. In `tokens.ts` they go in a new
+`LIGHT_LIFECYCLE_MIX_TOKENS` / `DARK_LIFECYCLE_MIX_TOKENS` pair, outside
+the hex colour maps.
+
+**File**: `cli/visualiser/frontend/src/styles/migration.test.ts`
+**Changes**: the `color-mix() convention` gate gains a lifecycle-blend
+family (`in oklab`, `var(--chip-lifecycle-stage)` at one of the two mix
+tokens over `--ac-bg-raised` or `--ac-lifecycle-fg`); the declared-token
+set includes the mix-token maps; `chip-lifecycle-stage` is registered in
+`LOCAL_CUSTOM_PROPS` for `Chip.module.css`; `AC5_FLOOR` moves to the
+observed count.
 
 **File**: `cli/visualiser/frontend/src/styles/contrast.ts`
 **Changes**: an `oklabMix(stage, percent, base)` resolver and
@@ -450,32 +597,47 @@ prefers-color-scheme mirror.
 ### Tests first (red)
 
 - `cli/corpus`: a `SetMatcher` built from a declaration with a ramp
-  exposes it; one without reports `None`.
-- `cli/research`: the declared ramp equals `SetStatus::ALL` in order.
+  exposes it; one without reports `None`; `StatusRamp::of` with six
+  statuses panics (a `#[should_panic]` test of the non-const call).
+- `cli/research`: the declared ramp equals `SetStatus::ALL` in order and
+  the schema row's `status_vocab`.
 - `cli/visualiser/server`: `GET /api/types` gives topic research
   `statusRamp: ["briefed", …, "complete"]` and design inventories
-  `statusRamp: null` (extend the existing types API test);
+  `statusRamp: null` — update the exact-object assertions in
+  `tests/declared_doc_types.rs` and `tests/api_types.rs`;
   `frontend_contract.rs` fails until the fixture is refreshed.
-- `status-variant.test.ts`: `statusChipVariant(["a","b","c"], "b")` is
-  `lifecycle-stage-2`; an off-ramp status is `neutral`; a sixth position is
-  `neutral`; `null` ramp falls back to the semantic lexicon (`done` →
-  `green`); casing and separators normalise. Remove the drift-fixture test
-  against `LIFECYCLE_TO_VARIANT`.
-- `StatusBadge.test.tsx`: with a ramp the badge takes the stage variant;
-  without, unchanged.
-- `LibraryTypeView.test.tsx` / `FilterPill` tests: a type declared with a
-  test ramp colours its status column and facets by stage; a type with no
-  ramp keeps the semantic colours.
+- `fetch.test.ts` (`fetchTypes`): a set declaration without `statusRamp`
+  normalises to `null`.
+- `use-status-ramp.test.tsx` (`useStatusRamp`): pending while declarations
+  load; `declared` with the ramp; `none` for a type without one and when
+  `/api/types` fails.
+- `status-variant.test.ts` (`statusChipVariant`): a declared
+  `["a","b","c"]` gives `lifecycle-stage-2` for `"b"`; an off-ramp status
+  is `neutral`; a sixth position is `neutral`; `none` falls back to the
+  semantic lexicon (`done` → `green`); `pending` is `neutral` for every
+  status, including `complete`; casing and separators normalise. Remove the
+  drift-fixture test against `LIFECYCLE_TO_VARIANT`.
+- `LibraryTypeView.test.tsx` and `FilterPill.test.tsx`: a type declared
+  with a test ramp colours its status column and facets by stage; a type
+  with no ramp keeps the semantic colours; a ramp type never shows a
+  semantic variant before declarations resolve.
 - `LibraryDocView.test.tsx`: the header chip of a ramp type takes the stage
   variant.
+- `contrast.test.ts` (`oklabMix`, `oklabLightness`): known values — the 0%
+  and 100% endpoints, and stage 1 at 32% over `--ac-bg-raised` equal to the
+  value the prototype's browser computes.
 - `lifecycle-chip.test.ts`: rewrite the gate around the blended background:
   for each theme and stage, text contrast of `--ac-lifecycle-fg` on the
   blend is at least 4.5:1; light blends' oklab lightness steps down from
   ≈0.979 (stage 1) to ≈0.912 (stage 5) and is strictly monotonic; dark
-  blends are strictly monotonic in the opposite direction.
+  blends are strictly monotonic in the opposite direction. It also parses
+  `Chip.module.css` and asserts `lifecycle-stage-N` names the Nth ramp
+  token and the shared rule uses both mix tokens.
+- `migration.test.ts`: the lifecycle-blend family is accepted and any
+  other `in oklab` mix is still rejected.
 - `Chip.test.tsx`: the five `lifecycle-stage-N` variants render with
   `data-variant`; `global.test.ts` asserts the two mix tokens exist in all
-  three blocks with their values.
+  three blocks with their values and match the `tokens.ts` maps.
 
 ### Success Criteria
 
@@ -483,8 +645,11 @@ prefers-color-scheme mirror.
 
 - [ ] `mise run test:unit:cli --filter 'test(status_ramp) | test(ramp)'` passes
 - [ ] `mise run test:unit:visualiser` and `mise run test:integration:visualiser` pass
-- [ ] `mise run test:unit:frontend` passes
+- [ ] `mise run test:unit:frontend` passes (inner loop:
+      `--filter 'statusChipVariant|useStatusRamp|fetchTypes|oklab|lifecycle|Chip|LibraryTypeView|FilterPill|LibraryDocView|color-mix|tokens'`)
 - [ ] `mise run public-api:check` passes after `public-api:update`
+- [ ] `mise run test:e2e:visualiser:docker` passes (the topic-research
+      collection's chips change only where a baseline shows them)
 - [ ] `mise run check` exits 0
 - [ ] `rg -n "CHIP_SCALE|LIFECYCLE_TO_VARIANT|lifecycle-briefed'" cli/visualiser/frontend/src` finds nothing
 
@@ -523,17 +688,29 @@ entry's frontmatter `status` (the same field the status facet reads,
 fills it from the entry's frontmatter `status` when `!entry.is_member()`,
 otherwise `None` (D4).
 
+**File**: `cli/visualiser/server/tests/frontend_contract.rs`,
+`frontend/src/api/testing/server-contract.json`,
+`server-contract.test.ts`
+**Changes**: the contract gains a `/api/library/structure` sample and a
+`/api/search` sample; `server-contract.test.ts` pins the key sets of
+`LatestPreview` and `SearchResult` as it does `DocTypeSet`'s.
+
+**File**: `meta/specs/2026-11-24-set-member-api.md`, "Members in other
+responses"
+**Changes**: a search row carries `status`, `null` for a set member (D4).
+
 #### 2. Frontend
 
 **File**: `cli/visualiser/frontend/src/api/types.ts`, `api/fetch.ts`
-**Changes**: `LatestPreview.status: string | null`; `SearchResult.status:
-string | null`, normalised to `null` when an older server omits it.
+**Changes**: `LatestPreview.status: string | null`, normalised in
+`fetchLibraryStructure`; `SearchResult.status: string | null`, normalised
+in `fetchSearch`; each `null` when an older server omits it.
 
 **File**: `cli/visualiser/frontend/src/routes/library/LibraryOverviewHub.tsx`
-**Changes**: `HubCard` renders
-`<StatusBadge value={latest.status} statusRamp={ramp} />` under the
-"latest ·" line when `useStatusRamp(docType.id)` is non-null and
-`latest.status` is non-null (D5).
+**Changes**: when `useStatusRamp(docType.id)` is `declared` and
+`latest.status` is non-null (D5), `HubCard` renders
+`<StatusBadge value={latest.status} variant={statusChipVariant(reading,
+latest.status)} />` under the "latest ·" line.
 
 **File**: `cli/visualiser/frontend/src/components/Sidebar/SearchResultsPanel.tsx`
 **Changes**: the same rule beneath each row's sub-line.
@@ -542,21 +719,28 @@ string | null`, normalised to `null` when an older server omits it.
 
 - Server unit: `LatestPreview::from_entry` carries a root's `status`, and
   `None` when absent.
-- Server integration: `/api/library` gives topic research's `latest.status`
-  from its manifest; `/api/search` gives a manifest row its status and a
-  finding row `status: null`.
-- `fetch.test.ts`: a search row without `status` normalises to `null`.
+- Server integration: `/api/library/structure` gives topic research's
+  `latest.status` from its manifest; `/api/search` gives a manifest row its
+  status and a finding row `status: null`.
+- `server-contract.test.ts`: the `LatestPreview` and `SearchResult` key
+  sets match the served samples.
+- `fetch.test.ts`: a search row and a `latest` without `status` normalise
+  to `null`.
 - `LibraryOverviewHub.test.tsx`: a ramp type's card shows the stage chip
   with the sentence-cased status; a non-ramp type's card shows no chip even
-  with a status; a ramp type with `latest.status: null` shows none.
-- `SearchResultsPanel.test.tsx`: the same three cases for rows.
+  with a status; a ramp type with `latest.status: null` shows none; a ramp
+  type shows no chip while declarations are pending.
+- `SearchResultsPanel.test.tsx`: the same four cases for rows.
 
 ### Success Criteria
 
 #### Automated Verification
 
 - [ ] `mise run test:unit:visualiser` and `mise run test:integration:visualiser` pass
-- [ ] `mise run test:unit:frontend --filter 'LibraryOverviewHub|SearchResultsPanel|fetch'` passes
+- [ ] `mise run test:unit:frontend` passes (inner loop:
+      `--filter 'LibraryOverviewHub|SearchResultsPanel|fetchLibraryStructure|fetchSearch|server contract'`)
+- [ ] Affected baselines (the library landing in `tokens.spec.ts`)
+      regenerated and reviewed; `mise run test:e2e:visualiser:docker` passes
 - [ ] `mise run check` exits 0
 
 #### Manual Verification
@@ -583,16 +767,46 @@ Four small shell gaps that every page shares.
 `Breadcrumbs.module.css`
 **Changes**: each crumb carries `title={crumb}`; the separator becomes the
 chevron icon (`Icon name="chevron-right" size={12}`, `aria-hidden`); 13px
-text; truncation per prototype `app.css:155-165`:
+text (`--size-130`); truncation per prototype `app.css:155-165`:
 
 ```css
-.breadcrumbs { min-width: 0; overflow: hidden; }
-.list { min-width: 0; overflow: hidden; white-space: nowrap; font-size: 13px; }
-.crumb { flex: 0 1 auto; min-width: 2.5em; max-width: 240px; overflow: hidden; }
-.crumb:last-child { flex-shrink: 100; max-width: none; }
-.link, .current { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sep { flex: none; }
+.breadcrumbs {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.list {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: var(--size-130);
+}
+
+.crumb {
+  flex: 0 1 auto;
+  min-width: 2.5em;
+  max-width: 240px;
+  overflow: hidden;
+}
+
+.crumb:last-child {
+  flex-shrink: 100;
+  max-width: none;
+}
+
+.link,
+.current {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sep {
+  flex: none;
+}
 ```
+
+`2.5em` and `240px` are counted `EXCEPTIONS` entries citing the prototype.
 
 **File**: `cli/visualiser/frontend/src/components/Topbar/Topbar.module.css`,
 `Topbar.tsx`
@@ -618,7 +832,10 @@ and sets `document.title = APP_TAB_TITLE` on every change.
 **File**: `cli/visualiser/frontend/src/api/use-toast.ts`,
 `components/Toaster/*`
 **Changes**: `ToastKind` gains `"warn"`, styled with a `--ac-warn` left
-rule and icon colour (prototype `app.css:1398-1401`), announced politely.
+rule and icon colour (prototype `app.css:1398-1401`), drawn with the
+`alert` icon as the export's toast is, announced politely, and given the
+visually hidden severity prefix `"Warning: "` in `SEVERITY_PREFIX`, so its
+severity does not rest on colour.
 
 **File**: `cli/visualiser/frontend/src/api/use-external-edit-toast.ts`
 **Changes**: a `deleted` event for the active document raises
@@ -635,8 +852,9 @@ export function documentDeletedMessage(relPath: string): string {
 
 ### Tests first (red)
 
-- `Breadcrumbs.test.tsx`: every crumb has a `title` equal to its text;
-  separators are the chevron icon and hidden from assistive tech.
+- `Breadcrumbs.test.tsx`, in a new `describe("Breadcrumbs truncation")`:
+  every crumb has a `title` equal to its text; separators are the chevron
+  icon and hidden from assistive tech.
 - A Playwright check in `e2e/navigation.spec.ts`: at a 900px viewport, a
   member URL with a 70-character path keeps the theme toggle inside the
   viewport and the last crumb's `scrollWidth > clientWidth`.
@@ -649,15 +867,20 @@ export function documentDeletedMessage(relPath: string): string {
   a `deleted` event on the active document raises "Document deleted" with
   "`<path>` was deleted from disk." and kind `warn`; an `edited` event still
   raises "External edit detected".
-- `Toaster.test.tsx`: a `warn` toast renders with `data-kind="warn"` in the
-  polite region.
+- `Toaster.test.tsx`: a `warn` toast renders with `data-kind="warn"` and
+  the `alert` icon in the polite region, and reads "Warning: Document
+  deleted" to assistive tech.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:frontend --filter 'Breadcrumbs|RootLayout|Sidebar|external-edit|Toaster'` passes
+- [ ] `mise run test:unit:frontend` passes (inner loop:
+      `--filter 'Breadcrumbs truncation|RootLayout|Sidebar|useExternalEditToast|externalEditMessage|external-edit|Toaster'`)
 - [ ] `mise run test:e2e:visualiser --filter navigation` passes
+- [ ] Every existing baseline showing the top bar or sidebar (crumbs, zero
+      counts) regenerated and reviewed; `mise run test:e2e:visualiser:docker`
+      passes
 - [ ] `mise run check` exits 0
 
 #### Manual Verification
@@ -674,79 +897,122 @@ export function documentDeletedMessage(relPath: string): string {
 
 ### Overview
 
-Cancel hover underlines globally, add a shared inline-link look, and bring
-wikilinks, frontmatter links and the remaining underlining links onto it.
+Cancel hover underlines globally, give every inline text link one look
+(D15), and bring wikilinks, frontmatter links, markdown body links and the
+remaining underlining links onto it. The export's two link kinds are the
+inline link (`.ac-link`) and the row link; a command link is a top-bar
+button (prototype `app.css:968-985`).
 
 ### Changes Required
 
-**File**: `cli/visualiser/frontend/src/styles/links.global.css` (new,
-imported where `wiki-links.global.css` is)
-**Changes**: the reset and the inline link class (prototype
-`app.css:964-985`):
+**File**: `cli/visualiser/frontend/src/styles/global.css`
+**Changes**: the element reset (prototype `app.css:108-111`):
 
 ```css
-a:hover { text-decoration: none; }
-.ac-link, .wiki-link {
+a:hover {
+  text-decoration: none;
+}
+```
+
+**File**: `cli/visualiser/frontend/src/components/InlineLink/InlineLink.tsx`,
+`InlineLink.module.css` (new)
+**Changes**: `InlineLink` renders a router link for an in-app target and
+an `<a>` otherwise, with the inline look:
+
+```css
+.inlineLink {
   color: var(--ac-accent);
   text-decoration: none;
   border-bottom: 1px dashed currentColor;
-  border-radius: 2px;
+  border-radius: var(--radius-2);
   transition: background 120ms ease;
 }
-.ac-link:hover, .wiki-link:hover { background: var(--ac-accent-faint); }
-.ac-link:focus-visible, .wiki-link:focus-visible {
+
+.inlineLink:hover {
+  background: var(--ac-accent-faint);
+}
+
+.inlineLink:focus-visible {
   outline: 2px solid var(--ac-accent);
   outline-offset: 2px;
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .ac-link, .wiki-link { transition: none; }
+  .inlineLink {
+    transition: none;
+  }
 }
 ```
+
+The `1px` and `2px` widths follow the existing focus-ring and wikilink
+rules' counted `EXCEPTIONS`.
+
+**File**: `cli/visualiser/frontend/src/styles/wiki-links.global.css`
+**Changes**: the resolved `.wiki-link` takes the same colour, dashed rule,
+hover tint, focus ring and reduced-motion rule, plus the export's own
+wikilink look: monospace at `0.92em` with `0 2px` padding (prototype
+`app.css:964`). This file stays the only unscoped stylesheet.
 
 **File**: `components/MarkdownRenderer/wiki-link-plugin.ts`
 **Changes**: a resolved wikilink's `hProperties.className` includes
 `wiki-link`.
 
+**File**: `components/MarkdownRenderer/MarkdownRenderer.tsx`
+**Changes**: an `a` component override renders every non-wikilink
+markdown link as `InlineLink`.
+
 **File**: `components/FrontmatterTable/FrontmatterTable.module.css`,
 `FrontmatterTable.tsx`
-**Changes**: value links take `ac-link`; drop the `--ac-accent-2` hover
-recolour.
+**Changes**: value links render as `InlineLink`; drop the `--ac-accent-2`
+hover recolour and the module's own link rules.
 
 **Files**: `lifecycle/LifecycleClusterView.module.css`,
 `DevDesignSystem/DevDesignSystem.module.css`
 **Changes**: remove the hover underlines.
 
 **File**: `components/DevDesignSystem/DevDesignSystem.tsx`
-**Changes**: "Link" becomes "Links": an inline link (`ac-link`), a
+**Changes**: "Link" becomes "Links": an inline link (`InlineLink`), a
 wikilink, the ds-link button, a row link ("Row link" / "whole row is the
 target · hover surface"), a command link ("‹ Command link") and the
 caption "No link is underlined on hover." (prototype `view-dev.jsx:591-610`).
 
 ### Tests first (red)
 
+- `InlineLink.test.tsx` (`InlineLink`): an in-app target renders a router
+  link, an external one an `<a>`; both carry the inline-link class.
 - `wiki-link-plugin.test.ts`: a resolved wikilink carries `wiki-link`.
-- `FrontmatterTable.test.tsx`: a value link carries `ac-link`.
-- `global.test.ts` (or a new `links.global.test.ts` reading the CSS): `a:hover`
-  sets `text-decoration: none`; no `*.module.css` declares
-  `text-decoration: underline` under `:hover`.
+- `MarkdownRenderer.test.tsx`: a `[text](url)` link renders as
+  `InlineLink`; a wikilink keeps `wiki-link` and no inline-link class.
+- `FrontmatterTable.test.tsx`: a value link renders as `InlineLink`.
+- `global.test.ts`, in a new `describe("link system")`: `a:hover` sets
+  `text-decoration: none`; no `*.module.css` declares
+  `text-decoration: underline` under `:hover`; `wiki-links.global.css` is
+  the only `*.global.css` besides `global.css`.
 - `DevDesignSystem.test.tsx`: a "Links" heading, the inline, row and command
   links and the caption exist; update the `[data-btn]` count.
 - `e2e/dev-design-system.spec.ts`: hovering the inline link gives a
   computed `text-decoration-line` of `none` and an `accent-faint`
   background.
+- `e2e/wiki-links.spec.ts`: hovering a markdown body link in a document
+  gives the same computed look.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:frontend --filter 'wiki-link|FrontmatterTable|DevDesignSystem|global'` passes
-- [ ] `mise run test:e2e:visualiser --filter dev-design-system` passes
+- [ ] `mise run test:unit:frontend` passes (inner loop:
+      `--filter 'InlineLink|remarkWikiLinks|MarkdownRenderer|FrontmatterTable|DevDesignSystem|link system|AC4|color-mix'`)
+- [ ] `mise run test:e2e:visualiser --filter 'dev-design-system|wiki-links'` passes
+- [ ] Every existing baseline that shows a link (document views,
+      frontmatter, lifecycle cluster) regenerated and reviewed;
+      `mise run test:e2e:visualiser:docker` passes
 - [ ] `mise run check` exits 0
 
 #### Manual Verification
 
-- [ ] No link anywhere underlines on hover; wikilinks and frontmatter links
-      share the dashed look, tint and focus ring.
+- [ ] No link anywhere underlines on hover; markdown body links,
+      wikilinks and frontmatter links share the dashed look, tint and focus
+      ring, and wikilinks stay monospace.
 
 ---
 
@@ -766,40 +1032,66 @@ routed yet.
 #### 1. Tolerance
 
 **File**: `cli/visualiser/frontend/src/routes/library/set-page/tolerance.ts` (new)
+**Changes**: readers that return what they read, so no caller re-parses:
 
 ```ts
-export function markToneOf(tone: unknown): KnownMarkTone;
+export type MarkLook =
+  | { look: "neutral" | "quiet" | "strong" | "accent" }
+  | { look: "green" | "amber" | "red" }
+  | { look: "stage"; stage: number };
+
+export type SectionContent =
+  | { holds: "groups"; groups: PageGroup[] }
+  | { holds: "entries"; entries: PageEntry[] }
+  | { holds: "nothing" };
+
+export function markLookOf(tone: unknown): MarkLook;
 export function noticeToneOf(tone: unknown): KnownNoticeTone;
 export function pipOf(pip: unknown): KnownPip | null;
 export function tokenStyleOf(style: unknown): KnownTokenStyle | "plain";
 export function revealOf(reveal: unknown): "while-open" | "always";
 export function spansOf(text: unknown): ReadableSpan[];
 export function sectionContentOf(section: PageSection): SectionContent;
+export function groupHoldsEntries(group: PageGroup): boolean;
 ```
 
 `spansOf` reads a bare string span as plain text, an object span as its
 `text` when that is a string, and drops anything else; `code` spans are
-monospace and `link` spans link to a member. `SectionContent` is
-`{ holds: "groups" | "entries" | "nothing" }`, "nothing" when both are
-`null` or absent.
+monospace and `link` spans link to a member. A section holds nothing when
+both `groups` and `entries` are `null` or absent, or when the list it
+holds is empty — the topic page sends a zero-finding Findings section as
+`groups: []` and a report-less Reports section as `entries: []`, each with
+its `empty` (`topic_page.rs:216-288`). A group with `entries: []` shows its
+`empty` the same way.
 
-#### 2. Components
+#### 2. Member links
+
+**File**: `cli/visualiser/frontend/src/api/library-document-address.ts`
+**Changes**: `setMemberLink(type, setId, setRelativePath): SetMemberLink`,
+the only place a document's set-relative `href` becomes a route.
+
+**File**: `routes/library/set-page/set-member-links.tsx` (new)
+**Changes**: a `SetMemberLinks` context the page provides with
+`linkToMember(path)`, so primitives take a set-relative path and render
+it through `LibraryLinkTo`, and tests supply a stub.
+
+#### 3. Components
 
 All under `routes/library/set-page/`, each with a `*.module.css` built from
-prototype `app.css:2013-2333`:
+prototype `app.css:2013-2333` under the style gates (Implementation
+Approach): sizes from `--size-*` (marks are `--size-220` high at
+`--size-105`), spacing from `--sp-*`, radii from `--radius-*`, and each
+remaining off-scale value a counted exception.
 
-- `PageText.tsx` — renders `Text`; a link span links to the member's route,
-  built with `libraryLink` from the set's type, set id and set-relative
-  path.
-- `Mark.tsx` — tone → look: `neutral`, `quiet`, `strong`, `accent`, `green`,
-  `amber`, `red` use the mark looks over `--ac-mark-*` tokens; `stage-N`
-  renders `<Chip variant={lifecycleStageVariant(N)}>`. A `pip` draws a
-  filled, ring or faded dot before the text; a `detail` renders the
-  split look (`text | detail`); an `href` makes the mark a link. Every mark
-  is 22px high at 10.5px (prototype :2323-2332).
-- `Notice.tsx` — tone `neutral` | `warn` | `error` with a 3px left rule;
+- `PageText.tsx` — renders `Text`; a link span is a member link.
+- `Mark.tsx` — `markLookOf(tone)`: the named looks use the mark looks over
+  `--ac-mark-*` tokens; a stage renders
+  `<Chip variant={lifecycleStageVariant(stage)}>`. A `pip` draws a filled,
+  hollow or faded dot before the text; a `detail` renders the split look
+  (`text | detail`); an `href` makes the mark a member link.
+- `Notice.tsx` — tone `neutral` | `warn` | `error` with a left rule;
   `role="alert"` for `error`, `role="status"` otherwise; optional title,
-  body text, optional link.
+  body text, optional member link.
 - `NavigationEntry.tsx` — a link entry (`href` non-null) is a row link with
   label, right-aligned mono `path`, `tag`, tokens, marks, notes and
   `details` (heading plus dash list); `aria-current="page"` when its href is
@@ -809,60 +1101,83 @@ prototype `app.css:2013-2333`:
   labelled by its parent (D8).
 - `NavigationGroup.tsx` — tag, heading, subheading, entries or `empty`.
 - `NavigationSection.tsx` — mono uppercase `h2`, count when non-null, note,
-  then groups, entries, or the `empty` card.
+  then what `sectionContentOf` says it holds, or the `empty` card.
 - `isOpenWithin(entry, openPath)` in `navigation-entry.ts` decides
   `while-open` reveal and is unit-tested on its own.
 
-#### 3. Tokens
+#### 4. Tokens
 
 **File**: `styles/global.css` (three blocks), `styles/tokens.ts`
 **Changes**: `--ac-mark-green`, `--ac-mark-green-bg`, `--ac-mark-green-bd`,
 and the same for `amber` and `red`, light and dark values from prototype
-`app.css:2020-2033` (D6).
+`app.css:2020-2033` (D6), in `LIGHT_COLOR_TOKENS` / `DARK_COLOR_TOKENS`.
 
-#### 4. Guard
+#### 5. Guard
 
 **File**: `api/testing/library-addressing-boundary.ts` and its test
-**Changes**: every module under `/routes/library/set-page/` is set-agnostic
-(D7); add the rule banning quoted literals of every ramp status and every
-label text found in the contract's `topicPage` and `untrustedTopicPage`
-(mark texts, section and group titles, notice titles, empty-state titles).
+**Changes**:
+
+- every module under `/routes/library/set-page/` is set-agnostic (D7),
+  as are the `api/` modules the D7 addendum lists;
+- a rule banning, in every set-agnostic module, each status of the
+  contract fixture's declared `statusRamp`s and each label text of its
+  `topicPage` and `untrustedTopicPage` (mark texts, section and group
+  titles, notice titles, empty-state titles), whether quoted as a string
+  literal or written as JSX text (`>label<`, whitespace allowed);
+- each breach names the label, where it came from and the remedy, for
+  example "`set-page/SetHeader.tsx` writes the label 'Unmatched findings'
+  from the contract's topicPage; set page text must come from the served
+  document".
 
 ### Tests first (red)
 
-- `tolerance.test.ts`: each fallback in the spec's Tolerance list — an
-  unknown mark tone and notice tone are `neutral`; an unknown pip is none;
-  an unknown style is plain; an unknown reveal is `always`; a string span,
-  an object span with string `text`, and an object span without are read
-  as the spec says; a section with neither groups nor entries holds
-  nothing.
-- `Mark.test.tsx`: every known tone yields its look; `stage-3` renders the
-  `lifecycle-stage-3` chip; `pip: "filled"` draws a filled dot; `detail`
-  renders both parts; `href` renders a link to the member route.
-- `Notice.test.tsx`: `error` is an alert, `warn` and `neutral` are status;
-  title, body and link render.
-- `NavigationEntry.test.tsx`: active entry has `aria-current="page"`; a
-  `while-open` child shows only while the entry or a descendant is open;
-  an `always` child always shows; a note entry renders as a card with its
-  label above its notes; details render as a headed list.
-- `NavigationSection.test.tsx`: count shown when non-null and hidden when
-  `null`; a section with neither groups nor entries shows its `empty`.
-- `every-element.test.tsx`: render every section of the contract's
-  `everyElement` document and assert each element, tone, pip, style,
-  reveal and notice tone appears; render a mutated copy with an unknown
-  tone, pip, style, reveal, span and a sectionless section and assert the
-  tolerance outcomes.
-- `library-addressing-boundary.test.ts`: a set-page module containing
-  `"researching"` or `"Unmatched findings"` breaches the guard; the same
-  module without them passes; a set-page module is set-agnostic without
-  being listed by filename.
-- `global.test.ts`: the nine mark tokens exist in all three theme blocks.
+- `tolerance.test.ts` (`markLookOf`, `noticeToneOf`, `pipOf`,
+  `tokenStyleOf`, `revealOf`, `spansOf`, `sectionContentOf`): each
+  fallback in the spec's Tolerance list — an unknown mark tone and notice
+  tone are `neutral`; `stage-3` is stage 3 and `stage-9` neutral; an
+  unknown pip is none; an unknown style is plain; an unknown reveal is
+  `always`; a string span, an object span with string `text`, and an
+  object span without are read as the spec says; a section with neither
+  key, with `groups: []`, or with `entries: []` holds nothing.
+- `setMemberLink` in `library-document-address.test.tsx`: a set-relative
+  path becomes the member route, `manifest.md` the root's.
+- `Mark.test.tsx` (`Mark`): every known tone yields its look; `stage-3`
+  renders the `lifecycle-stage-3` chip; `pip: "filled"` draws a filled
+  dot; `detail` renders both parts; `href` renders a link to the member
+  route.
+- `Notice.test.tsx` (`Notice`): `error` is an alert, `warn` and `neutral`
+  are status; title, body and link render.
+- `NavigationEntry.test.tsx` (`NavigationEntry`, `isOpenWithin`): active
+  entry has `aria-current="page"`; a `while-open` child shows only while
+  the entry or a descendant is open; an `always` child always shows; a
+  note entry renders as a card with its label above its notes; details
+  render as a headed list.
+- `NavigationSection.test.tsx` (`NavigationSection`): count shown when
+  non-null and hidden when `null`; a section with neither key, with
+  `groups: []` or with `entries: []` shows its `empty`; a group with
+  `entries: []` shows its `empty`.
+- `every-element.test.tsx` (`every element`): render every section of the
+  contract's `everyElement` document and assert each element, tone, pip,
+  style, reveal and notice tone appears; render a mutated copy with an
+  unknown mark tone, notice tone, pip, style, reveal, span and a
+  sectionless section and assert the tolerance outcomes.
+- `library-addressing-boundary.test.ts` (`libraryAddressingViolations`):
+  a set-page module quoting `"researching"`, or writing
+  `<h2>Unmatched findings</h2>`, breaches with the worded message; the
+  same module without them passes; a set-page module is set-agnostic
+  without being listed by filename; the scanned sources include
+  `SetPage.tsx`, `Mark.tsx`, `tolerance.ts` and each listed `api/` module,
+  and each is set-agnostic; the derived ban list holds the five ramp
+  statuses and "Unmatched findings".
+- `global.test.ts`: the nine mark tokens exist in all three theme blocks
+  and in `tokens.ts`.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:frontend --filter 'set-page|boundary|global'` passes
+- [ ] `mise run test:unit:frontend` passes (inner loop:
+      `--filter 'markLookOf|noticeToneOf|pipOf|tokenStyleOf|revealOf|spansOf|sectionContentOf|setMemberLink|Mark|Notice|NavigationEntry|isOpenWithin|NavigationSection|every element|libraryAddressingViolations|AC4|color-mix|tokens'`)
 - [ ] `mise run check` exits 0
 
 #### Manual Verification
@@ -880,7 +1195,9 @@ label text found in the contract's `topicPage` and `untrustedTopicPage`
 Route set-page types to the renderer, fetch the set and its view, lay out
 the navigation beside the open member with the export's scrolling, and
 render the header, banner, default member, member view, not-found state,
-set-level error, unrecognised member and plain listing.
+set-level error, unrecognised member and plain listing. Build the runtime
+fixture harness, and write the end-to-end specs for every file-level
+criterion this phase implements.
 
 ### Changes Required
 
@@ -889,36 +1206,63 @@ set-level error, unrecognised member and plain listing.
 **File**: `cli/visualiser/frontend/src/api/query-keys.ts`
 
 ```ts
-setView: (type: DocTypeKey, setId: string, name: string) =>
-  ["set", type, setId, "view", name] as const,
+setView: (type: DocTypeKey, setId: string, view: SetView) =>
+  ["set", type, setId, "view", view.name] as const,
 ```
 
 **File**: `cli/visualiser/frontend/src/api/fetch.ts`
-**Changes**: `fetchSetView(href: string): Promise<SetPageDocument>` over
-`set.views[0].href`; a non-2xx is a `FetchError`.
+**Changes**: `fetchSetView(view: SetView): Promise<SetPageDocument>` over
+`view.href`; a non-2xx is a `FetchError`. `pageViewOf(set)` names the
+rule that a set type's first view is its page, so the key and the request
+come from one value.
+
+**File**: `cli/visualiser/frontend/src/api/library-document-steps.ts` (new)
+**Changes**: `useListedDocumentStep` and `useSetMemberStep` move here from
+`use-library-document.ts`, which imports them. The set step is
+parameterised by the set to read rather than by address kind, so it also
+reads the set on the set's own URL.
 
 **File**: `cli/visualiser/frontend/src/api/use-set-page.ts` (new)
-**Changes**: `useSetPage(address)` resolves the root through the same
-listing-plus-declaration step `useLibraryDocument` uses (extract
-`useListedDocumentStep` and `useSetMemberStep` into a shared module rather
-than duplicate them), fetches the set, then its one view when
-`set.views` is non-empty. It returns:
+**Changes**: `useSetPage(address)` resolves the root through those steps,
+fetches the set, then its page view when `set.views` is non-empty:
 
 ```ts
 export type SetPageLookup =
   | { status: "resolving" }
   | { status: "unreadable"; error: unknown }
   | { status: "missing"; missing: MissingDocument }
-  | { status: "listing"; set: SetResponse; openPath: string | null }
-  | { status: "presented"; set: SetResponse; page: SetPageDocument; openPath: string | null };
+  | { status: "listing"; set: SetResponse; memberPath: string | null }
+  | {
+      status: "presented";
+      set: SetResponse;
+      page: SetPageDocument;
+      memberPath: string | null;
+    };
 ```
 
-`openPath` is the address's member path, or the page's `defaultMember` on
-the set's own URL (`manifest.md` addresses the root).
+`memberPath` is the address's member path, or `null` on the set's own URL.
+`missing` means the set itself is absent. A view request that fails makes
+the lookup `unreadable` (D17).
+
+**File**: `cli/visualiser/frontend/src/api/use-latched-default-member.ts` (new)
+**Changes**: `useLatchedDefaultMember(lookup, location)` holds the first
+`defaultMember` received for a set URL until the location changes (D10).
+In the `listing` state the default is the root's `setRelativePath`.
+
+**File**: `cli/visualiser/frontend/src/api/open-document.ts` (new)
+**Changes**: `openDocumentOf(lookup, latchedDefault)` (D16). The open path
+is the member path, else the latched default. It shows `member` when the
+path is the root or a document member of the set response, `no-member-at`
+when it is not, and `nothing` when there is no open path. Phase 8 adds
+`removed`.
 
 **File**: `cli/visualiser/frontend/src/api/use-active-doc-relpath.ts`
 **Changes**: for a `set-page` type, the active document is
-`set.directory/openPath` from `useSetPage` (D10); otherwise unchanged.
+`set.directory/path` while `OpenDocument` shows `member` (or, from Phase 8,
+`removed`), and `undefined` for `no-member-at`, `nothing` and every
+non-presented lookup state. This hook is the one place that chooses
+between `useLibraryDocument` and `useSetPage`; `useLibraryDocument` is not
+consulted on set-page routes. Other types are unchanged.
 
 #### 2. Dispatch
 
@@ -931,62 +1275,163 @@ the loading page.
 **File**: `cli/visualiser/frontend/src/test/doc-types.ts`,
 `LibraryDocView.test.tsx`
 **Changes**: the plain-member tests declare their `notes` set as
-`entry-point`, so they keep testing `LibraryDocView`; add a
-`declareSetPage(type, view)` helper that serves a supplied view through a
-`fetchSetView` spy.
+`entry-point` through `declareSets`, so they keep testing
+`LibraryDocView`; add `serveSetView(type, setId, view)`, which serves a
+supplied view through a `fetchSetView` spy and composes with
+`declareSets`.
 
 #### 3. Page
 
-All under `routes/library/set-page/`:
+All under `routes/library/set-page/`, styled under the style gates:
 
-- `SetPage.tsx` — the grid `304px minmax(0,1fr)` (336px at ≥1536px),
-  `height: 100%`; the navigation pane (`overflow-y: auto`, hidden
-  scrollbar, `padding: 16px 8px 40px`, 13px, sidebar background) and the
-  document pane (`overflow-y: auto; scrollbar-gutter: stable`, inner column
-  `max-width: 820px; padding: 28px 40px 80px`). The document pane resets
-  `scrollTop` to 0 when `openPath` changes. It renders the banner above
-  whatever is open.
-- `SetHeader.tsx` — `EyebrowLabel` glyph and type label, the title as a
-  link to the set URL, `header.marks` in a status row, `header.meta`.
+- `SetPage.tsx` — reads `useSetPage`, the latched default and
+  `openDocumentOf`; provides `SetMemberLinks`; renders `SetPageLayout`
+  with `SetNavigation` and `DocumentArea`. `resolving` renders the loading
+  page; `unreadable` the error state `LibraryDocView` shows for an
+  unreadable document (D17); `missing` the existing document not-found
+  state.
+- `SetPageLayout.tsx` — the grid `304px minmax(0,1fr)` (336px at
+  ≥1536px), `height: 100%`, marked `data-set-page`; the navigation pane
+  (`overflow-y: auto`, hidden scrollbar, sidebar background) and the
+  document pane (`overflow-y: auto; scrollbar-gutter: stable`, inner
+  column `max-width: 820px`), paddings from `--sp-*`. The document pane
+  resets `scrollTop` to 0 when the open path changes.
+- `DocumentArea.tsx` — renders the banner (a `Notice`) above whatever
+  `OpenDocument` shows: `member` → `MemberView`; `no-member-at` →
+  `MemberNotFound`; `nothing` → the banner alone.
+- `SetHeader.tsx` — `EyebrowLabel` glyph and type label inside a
+  `data-slot="eyebrow"` wrapper (the slot the resolved-styles eyebrow spec
+  reads), the title as a link to the set URL, `header.marks` in a status
+  row, `header.meta`.
 - `SetNavigation.tsx` — `nav[aria-label="Set navigation"]` holding the
   header and `sections` through `NavigationSection`.
 - `MemberView.tsx` — `article`: mono path line `{set.id}/{path}`, `h1` title
   (the member presentation's `title`, else the set response's `title`, else
-  the file name), marks row, notes, then: `body.unreadable` as a `Notice`;
-  else a malformed-frontmatter member's raw file in a `<pre>` (D11); else
-  `FrontmatterTable` and the markdown body with its frontmatter stripped.
-  No aside and no header actions (settled; D9). A member absent from
-  `members[]` presents the same way with no marks or notes.
+  the file name), marks row, notes, then the body area: `body.unreadable`
+  as a `Notice`; else a malformed-frontmatter member's raw file in a `<pre>`
+  (D11); else `FrontmatterTable` and the markdown body with its frontmatter
+  stripped. No aside and no header actions (settled; D9). A member absent
+  from `members[]` presents the same way with no marks or notes.
 - `MemberNotFound.tsx` — `Notice`-styled state, tone neutral, `role=status`:
   "No document at this path" / "`{set.id}` has no member at `{path}`.", and
   the command link "‹ Back to {header.title}" to the set URL.
 - `PlainMemberListing.tsx` — for `views: []`: a navigation of the root and
-  every document member by `setRelativePath`, no derived marks.
+  every document member by `setRelativePath`, no derived marks; the set URL
+  opens the root.
 
 **File**: `components/RootLayout/RootLayout.module.css`
 **Changes**: `.main` gains `scrollbar-gutter: stable`;
 `.main:has(> [data-set-page]) { overflow: hidden; scrollbar-gutter: auto; }`.
 `data-scroll-root` stays on `main` for every other page.
 
+#### 4. Runtime fixture harness
+
+**File**: `cli/visualiser/frontend/e2e/topic-sets.ts` (new)
+**Changes**: a typed builder and lifecycle for sets written under the
+served fixture root (D13):
+
+```ts
+export interface TopicSetOnDisk {
+  id: RuntimeSetId;
+  files: Record<string, string>;
+}
+
+export function topicSet(name: string): TopicSetBuilder;
+export async function writeTopicSet(
+  request: APIRequestContext,
+  set: TopicSetOnDisk,
+): Promise<void>;
+export async function removeTopicSet(set: TopicSetOnDisk): Promise<void>;
+```
+
+`topicSet(name)` mints `e2e-runtime-<name>-<unique suffix>`.
+`TopicSetBuilder` offers `manifest({status, primary, roundCount})`,
+`brief({sourceProfiles})`, `outline(rounds)`, `finding({question, profile,
+round, depth, levels})`, `levelNote(...)`, `synthesis({roundsCovered})`,
+`report({question, coverage, roundsCovered, gaps})` and `raw(path, text)`.
+`writeTopicSet` writes the members, then the manifest, and waits until
+`GET /api/sets/topic-research/{id}` lists every written path. Specs write
+their sets in `beforeAll` and remove them in `afterAll`; a spec that
+deletes or edits a file restores it in `finally`.
+
+**Files**: `e2e/fixture-snapshot.ts`, `e2e/global-setup.ts`,
+`e2e/global-teardown.ts`, `cli/visualiser/frontend/.gitignore`
+**Changes**: setup and teardown delete every
+`research/topics/e2e-runtime-*` directory; the snapshot covers every file
+of every committed topic-research set, not only its manifest; the prefix
+is gitignored.
+
+#### 5. End-to-end specs for this phase
+
+**File**: `cli/visualiser/frontend/e2e/set-page.spec.ts` (new)
+**Changes**: one test per work-item criterion that names files or
+frontmatter and that this phase renders:
+
+- navigation links and level-note reveal (finding open; level note loaded
+  directly); `primary` defaults (synthesis, brief, missing → brief; no
+  brief → manifest);
+- each of the five statuses' labels; briefed and outlined empty states;
+  stale synthesis (reopened, counts below, equal counts not stale);
+- set-level error: unclosed frontmatter and `status: bogus` with the brief
+  open; no brief → banner alone; a finding URL → finding with the banner;
+- findings under focus areas: two findings one question; legacy
+  `<nn>-<slug>.md`; whitespace and compatibility folding versus case and
+  trailing `?`; a question asked in rounds 1 and 3; the unassigned
+  profile; unmatched findings; depth 3 and unstamped depth 1; level notes
+  `1`, `2-1`, `2-2`, `3-1-1` in order with level and follow-ups; no
+  `.levels/`;
+- report stale, reopened note, both marks, coverage labels and a partial
+  report's Gaps section;
+- unrecognised members with each of the six reasons, as links that open
+  the body titled as the plain view titles it; the unreadable and
+  unrecognised outline; the unrecognised brief; "No outline.md" and
+  "No brief.md";
+- an extra `state: superseded` and an unknown `source_profile`;
+- Sources rendered as a literal markdown list
+  (`— tier-2 — blog.example`);
+- every member kind loaded directly; an unknown member path;
+- scrolling: on a long member, scrolling the document pane leaves
+  `main.scrollTop` at 0 and the navigation pane unmoved; opening another
+  member puts the document pane back at the top.
+
+**Files**: `e2e/set-member-routes.spec.ts`, `e2e/library-links.spec.ts`,
+`tests/resolved-styles/fixture-coverage.spec.ts`
+**Changes**: assert what the topic-research set URL and member URLs now
+show (the default member's heading, the set navigation) instead of the
+plain view. `tests/resolved-styles/detail-eyebrow-resolved-colours.spec.ts`
+stays unchanged and passes through `SetHeader`'s eyebrow slot.
+
 ### Tests first (red)
 
 Component tests (supplied documents, through the real router with
 `renderAt`):
 
-- Dispatch: a test-only type declared `set-page` with a supplied view
-  opens the set page at its set URL and at a member URL; a `set-page` type
-  with `views: []` shows the plain member listing; an `entry-point` type
-  renders `LibraryDocView`.
+- Dispatch (`SetPage dispatch`): a test-only type declared `set-page` with
+  a supplied view opens the set page at its set URL and at a member URL; a
+  `set-page` type with `views: []` shows the plain member listing with its
+  root open; an `entry-point` type renders `LibraryDocView`; pending
+  declarations render the loading page, not `LibraryDocView`.
+- Failure (`SetPage failure`): an unknown set id shows the existing
+  document not-found state; a failing set response, and a set response
+  whose view request answers 500, show the unreadable error state with the
+  top bar and sidebar intact.
 - Navigation: given `topicPage`, the navigation shows each section's title,
   count and entries in order; level-note children are absent until their
   finding is open, present when the finding or one of its notes is open.
 - Default member: the set URL opens `defaultMember`; given
   `defaultMember: null` and a banner, the document area holds the banner
-  alone.
-- Not-found: a member URL naming no member shows the not-found state with
-  the navigation present and the back link.
+  alone; when a re-requested view names another default, the open member
+  does not change (`useLatchedDefaultMember` and `openDocumentOf` are also
+  unit-tested on their own).
+- Not-found: a member URL naming no member shows "No document at this
+  path" and "`{set.id}` has no member at `{path}`." with the navigation
+  present and "‹ Back to {header.title}" linking to the set URL.
 - Banner: given `untrustedTopicPage`, the error banner is an alert above
   the open member, and above a member opened directly.
+- Outline and brief states: supplied copies of `topicPage` marking the
+  outline unreadable, the outline unrecognised, and the brief unrecognised
+  show the note card in the outline's or brief's place with its path and
+  reason text, and every finding in the unmatched group.
 - Member view: marks and notes of the open member render in its header;
   a member with `unreadable` shows that notice instead of its body; a
   member absent from `members[]` shows its body plainly; a malformed member
@@ -999,20 +1444,31 @@ Component tests (supplied documents, through the real router with
   manifest's, stale where counts are equal, a `synthesised` set marked
   reopened, a default member other than `primary`) shows the document's
   version of each.
-- `use-active-doc-relpath.test.tsx`: on a set-page type's set URL the
-  active path is the default member's project path.
+- `fetch.test.ts` (`fetchSetView`): a non-2xx is a `FetchError`.
+- `use-active-doc-relpath.test.tsx` (`useActiveDocRelPath`): on a set-page
+  type's set URL the active path is the default member's project path; on
+  a member URL, that member's; `defaultMember: null` and an unknown member
+  path give `undefined`; an entry-point type is unchanged.
+- `use-doc-events.test.ts` (`dispatchSseEvent`): a change event of a set's
+  doc type invalidates `queryKeys.setView(type, setId, view)`.
 - Scrolling: `RootLayout.test.tsx` asserts `main` holds the set page
-  marker while the set page is mounted (the CSS `:has()` rule itself is
-  covered by Phase 10's capture and Phase 9's scroll assertion).
-- Update `e2e/set-member-routes.spec.ts` to the set page's headings where
-  the topic-research set now renders through it.
+  marker while the set page is mounted; the end-to-end scrolling test
+  above covers the CSS.
+- The end-to-end specs listed above, each seen to fail against the plain
+  `LibraryDocView` rendering first.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:frontend --filter 'set-page|LibraryDocView|LibraryDocLayout|active-doc|query-keys|fetch'` passes
-- [ ] `mise run test:e2e:visualiser --filter set-member-routes` passes
+- [ ] `mise run test:unit:frontend` passes (inner loop:
+      `--filter 'SetPage|useLatchedDefaultMember|openDocumentOf|fetchSetView|useActiveDocRelPath|dispatchSseEvent|queryKeys|LibraryDocView|RootLayout'`)
+- [ ] `mise run test:e2e:visualiser` passes as a whole (the new set-page
+      spec, the updated specs, and the resolved-styles project)
+- [ ] `e2e/fixture-snapshot.test.ts` covers deleting leftover
+      `e2e-runtime-*` sets and restoring a deleted member file
+- [ ] Every existing baseline the main pane's scrollbar gutter changes
+      regenerated and reviewed; `mise run test:e2e:visualiser:docker` passes
 - [ ] `mise run check` exits 0
 
 #### Manual Verification
@@ -1031,7 +1487,8 @@ Component tests (supplied documents, through the real router with
 
 Apply a member's line replacements to the body fetched from `/api/docs`,
 render the checklist block in their place and the rest as markdown, and
-fall back as the spec and the work item require.
+fall back as the spec and the work item require. Write the end-to-end
+specs for the outline.
 
 ### Changes Required
 
@@ -1048,43 +1505,79 @@ export function composeMemberBody(
 ): BodyPart[];
 ```
 
-Rules, in order: split the content into lines (a `\r` before `\n` belongs
-to the line ending); if `body.etag` is non-null and differs from the
-fetched etag with its quotes removed, return the whole content as markdown;
-drop a replacement whose `lastLine` exceeds the line count; a replacement
-whose block kind is unknown keeps its lines as markdown; then strip the
-frontmatter from the leading markdown part.
+Rules, in order:
+
+1. Split the content into lines as Rust's `str::lines()` does, the rule
+   the server counts by: a line ends at `\n`, a `\r` just before it
+   belongs to the line ending, and the empty remainder after a final `\n`
+   is not a line.
+2. If `body.etag` is non-null and differs from the fetched etag with its
+   quotes removed, the whole content is one markdown part.
+3. Otherwise drop a replacement whose `lastLine` exceeds the line count;
+   a replacement whose block kind is unknown keeps its lines as markdown;
+   the rest become checklist parts between markdown parts.
+4. On every path, strip the frontmatter from the leading markdown part.
+
+Each markdown part renders as its own markdown document, so a link
+reference definition resolves only within its part; outline bodies use
+inline links, and this is accepted.
+
+**File**: `routes/library/set-page/use-member-body.ts` (new)
+**Changes**: `useMemberBody(member, presentation)` fetches the body and
+composes it. While the body or the view is being refetched, it keeps the
+last composition whose etags agreed, so a live edit never shows the
+checklist collapsing into raw markdown; it falls back to plain markdown
+only once both have settled and still disagree.
 
 **File**: `routes/library/set-page/ChecklistBlock.tsx` (new)
-**Changes**: the summary bar, then per group an `h2` heading and a card
-list; each item a 17px tick box (`aria-hidden` span, check icon when
-`checked`), `tag`, its text, the renderer's own "ticked" / "unticked", each
-`meta` text, and its `chips` as marks (pair chips: pip dot, divider before
-`detail`, a link when `href`).
+**Changes**: the summary bar, then per group a `section` labelled by its
+`h2` heading (when the heading is non-null) holding a card list; each item
+a tick box (`aria-hidden` span, check icon when `checked`), `tag`, its
+text, the renderer's own "ticked" / "unticked" (prototype
+`view-research-set.jsx:109-110`), each `meta` text, and its `chips` as
+marks in a list labelled by the item's text (`aria-labelledby`, D8). Pair
+chips draw a pip dot, a divider before `detail`, and a member link when
+`href` is set.
 
 **File**: `routes/library/set-page/MemberView.tsx`
-**Changes**: render `composeMemberBody` parts in order.
+**Changes**: its body area renders `useMemberBody`'s parts in order.
+
+**File**: `cli/visualiser/frontend/e2e/set-page.spec.ts`
+**Changes**: outline tests, each seen to fail before this phase's code:
+outline rounds and per-item checkbox state; researched, outstanding and
+skipped pairs; the brief without `source_profiles`; the three
+profile-suffix dashes and the default `web`; a pair chip linking to its
+finding.
 
 ### Tests first (red)
 
-- `member-body.test.ts`: a replacement of lines 5–9 yields markdown,
-  checklist, markdown with the right lines; a body without line 9 yields
-  plain markdown; a differing etag yields plain markdown; a quoted fetched
-  etag equal to the unquoted `body.etag` applies replacements; CRLF line
-  endings count lines correctly; an unknown block keeps its lines; the
-  frontmatter is stripped only from the leading part.
-- `ChecklistBlock.test.tsx`: summary, group headings, ticked and unticked
-  text, tags, meta and chips render; a chip with `href` links to its
-  member; the tick box is hidden from assistive tech.
-- `SetPage` component test: given `topicPage`, opening `outline.md` shows the
-  checklist in place of its round lines and the rest of the outline as
-  markdown.
+- `member-body.test.ts` (`composeMemberBody`): a replacement of lines 5–9
+  yields markdown, checklist, markdown with the right lines; an 8-line body
+  ending in `\n` drops a 5–9 replacement and the same body with 9 lines
+  keeps it; a differing etag yields plain markdown with its frontmatter
+  stripped; a quoted fetched etag equal to the unquoted `body.etag` applies
+  replacements; CRLF line endings count lines correctly; an unknown block
+  keeps its lines; the frontmatter is stripped only from the leading part.
+- `use-member-body.test.tsx` (`useMemberBody`): when the body is refetched
+  before the view and then the view, the checklist is present at every
+  render; when both settle with different etags, plain markdown shows.
+- `ChecklistBlock.test.tsx` (`ChecklistBlock`): summary, group headings,
+  the exact texts "ticked" and "unticked", tags, meta and chips render;
+  each group is a region named by its heading; each item's chips are a
+  list named by its text; a chip with `href` links to its member; the tick
+  box is hidden from assistive tech.
+- `SetPage` component test (`SetPage outline`): given `topicPage`, opening
+  `outline.md` shows the checklist in place of its round lines and the rest
+  of the outline as markdown; a replacement with an unknown block kind
+  leaves its lines rendered as markdown on the page.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:frontend --filter 'member-body|ChecklistBlock|SetPage'` passes
+- [ ] `mise run test:unit:frontend` passes (inner loop:
+      `--filter 'composeMemberBody|useMemberBody|ChecklistBlock|SetPage outline'`)
+- [ ] `mise run test:e2e:visualiser --filter set-page` passes
 - [ ] `mise run check` exits 0
 
 #### Manual Verification
@@ -1096,66 +1589,132 @@ list; each item a 17px tick box (`aria-hidden` span, check icon when
 
 ## Phase 8: Live Change on the Set Page
 
-**Depends on Phase 6.** Can run in parallel with Phase 7.
+**Depends on Phases 3 and 6.** Can run in parallel with Phase 7.
 
 ### Overview
 
 The removed state, the reader's place kept by content on an external edit,
 and navigation that follows additions and removals without a toast. The
-view and set re-request on change events already (Key Discoveries).
+view and set re-request on change events already (Key Discoveries). Write
+the live end-to-end specs.
 
 ### Changes Required
 
-**File**: `routes/library/set-page/use-member-presence.ts` (new)
-**Changes**: tracks whether the open path has been seen as a member since
-it was opened, resetting when `openPath` changes:
+**File**: `cli/visualiser/frontend/src/api/use-member-presence.ts` (new)
+**Changes**: tracks the open path's presence from a named observation:
 
 ```ts
-export type MemberPresence = "present" | "removed" | "never-found";
-export function useMemberPresence(openPath: string | null, isMember: boolean, bodyGone: boolean): MemberPresence;
+export type MemberPresence = "unseen" | "present" | "removed";
+
+export interface MemberObservation {
+  listedInSet: boolean;
+  bodyGoneFromServer: boolean;
+}
+
+export function useMemberPresence(
+  openPath: string | null,
+  observation: MemberObservation,
+): MemberPresence;
 ```
 
-`removed` when the path was present and is now absent from the set
-response or its body fetch is gone from the server; `never-found` when it
-was never present.
+`bodyGoneFromServer` comes from the existing `isGoneFromServer` on the body
+query's error. Transitions:
+
+| From | Observation | To |
+|---|---|---|
+| any | open path changes, or is `null` | `unseen` |
+| `unseen` | listed, body not gone | `present` |
+| `unseen` | not listed | `unseen` |
+| `present` | not listed, or body gone | `removed` |
+| `removed` | listed, body not gone | `present` |
+
+So a member saved by delete-and-rename returns to `present`, and a stale
+set response that briefly lacks a fresh member leaves it `unseen` rather
+than not-found until the next response.
+
+**File**: `cli/visualiser/frontend/src/api/open-document.ts`
+**Changes**: `openDocumentOf(lookup, latchedDefault, presence)` shows
+`removed` when presence is `removed`; `no-member-at` only when presence is
+`unseen` and the set response does not list the path.
+`useActiveDocRelPath` keeps watching a `removed` path.
 
 **File**: `routes/library/set-page/MemberRemoved.tsx` (new)
 **Changes**: warn state, `role=status`: "Document removed" /
 "`{path}` was deleted from disk while you were reading it.", with
-"‹ Back to {header.title}". The URL is unchanged; the navigation (from the
-re-requested view) no longer lists the member and marks nothing active.
+"‹ Back to {header.title}". `DocumentArea` renders it for `removed`. The
+URL is unchanged; the navigation (from the re-requested view) no longer
+lists the member and marks nothing active.
 
 **File**: `routes/library/set-page/use-reading-place.ts` (new)
 
 ```ts
-export function useReadingPlace(pane: RefObject<HTMLElement>, content: string | undefined): void;
+export function useReadingPlace(
+  pane: RefObject<HTMLElement>,
+  openPath: string | null,
+  content: string | undefined,
+): void;
 ```
 
-On scroll it records the topmost visible block of the document pane (a
-heading, paragraph, list item or table) by its text and its offset from the
-pane's top; after `content` changes it finds the block with the same text
-and restores that offset, leaving `scrollTop` alone when none matches.
+On scroll it records, for the current `openPath`, the topmost visible block
+of the document pane (a heading, paragraph, list item or table) by its
+text, its occurrence index among blocks with that text, and its offset from
+the pane's top. When `content` changes under the same `openPath`, from one
+defined value to another, it finds that occurrence of the same text and
+restores the offset, leaving `scrollTop` alone when none matches. A change
+of `openPath` clears the record, so the layout's reset to the top always
+wins on a new member. `DocumentArea` wires it to the document pane.
+
+**File**: `cli/visualiser/frontend/e2e/set-page-live.spec.ts` (new)
+**Changes**: live tests, each restoring its files in `finally` and waiting
+on `activity-live-badge` as `e2e/library-links.spec.ts` does:
+
+- adding an `arxiv` finding turns `arxiv` researched; a manifest `status`
+  change and a `round_count` rise update the status and stale marks;
+  ticking an outline item updates its box — all without a reload;
+- adding documents and removing a member not being read updates the
+  navigation with no toast in either toast region;
+- editing the open member: new content appears, "External edit detected"
+  names its path, and a heading in the lower half stays inside the document
+  pane's viewport after a paragraph is inserted above it;
+- deleting the open member at its member URL, and deleting the default
+  member while it is open on the set URL: the URL is unchanged, the removed
+  state links back, and "Document deleted" names its path.
 
 ### Tests first (red)
 
-- `use-member-presence.test.ts`: present → removed when the member leaves
-  the set response; present → removed when its body 404s; an unknown path
-  is never-found; a new open path resets the state.
-- `SetPage` component test: when the open member's body starts returning
-  404 and the set response drops it, the removed state shows with its back
-  link and the URL is unchanged; the navigation no longer lists it.
-- `RootLayout.externalEdit.test.tsx`: a `deleted` event for a set page's
-  open default member raises "Document deleted" naming its path; a
-  `created` or `deleted` event for another member raises no toast.
-- `use-reading-place.test.tsx` (jsdom with stubbed layout boxes): with a
-  heading recorded as topmost at offset 12, inserting a paragraph above it
-  restores the pane so the heading is again at offset 12.
+- `use-member-presence.test.ts` (`useMemberPresence`): each row of the
+  transition table, including removed → present when the member reappears
+  and `null` open path → `unseen`.
+- `open-document.test.ts` (`openDocumentOf`): `removed` presence shows
+  `removed`; an `unseen` path the set response lacks shows `no-member-at`.
+- `SetPage` component test (`SetPage live change`): when the open member's
+  body starts returning 404 and the set response drops it, "Document
+  removed" and "`{path}` was deleted from disk while you were reading it."
+  show with "‹ Back to {header.title}" and the URL is unchanged; the
+  navigation no longer lists it; on the set URL, when the default member is
+  removed and the re-requested view names another default, the removed
+  state shows rather than the new default.
+- `RootLayout.externalEdit.test.tsx` (`external-edit toast for a set
+  member`): a `deleted` event for a set page's open default member raises
+  "Document deleted" naming its path; a `created` or `deleted` event for
+  another member raises no toast.
+- `use-reading-place.test.tsx` (`useReadingPlace`, jsdom with stubbed
+  layout boxes): with a heading recorded as topmost at offset 12,
+  inserting a paragraph above it restores the pane so the heading is again
+  at offset 12; with two headings of the same text, the recorded
+  occurrence is restored; when no block matches, `scrollTop` is unchanged;
+  when `openPath` changes to a member sharing that heading, nothing is
+  restored.
+- The live end-to-end specs above, each seen to fail before this phase's
+  code.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:frontend --filter 'member-presence|reading-place|SetPage|externalEdit'` passes
+- [ ] `mise run test:unit:frontend` passes (inner loop:
+      `--filter 'useMemberPresence|openDocumentOf|useReadingPlace|SetPage live change|external-edit toast for a set member'`)
+- [ ] `mise run test:e2e:visualiser --filter set-page-live` passes
 - [ ] `mise run check` exits 0
 
 #### Manual Verification
@@ -1167,106 +1726,42 @@ and restores that offset, leaving `scrollTop` alone when none matches.
 
 ---
 
-## Phase 9: End-to-End Verification on Sets On Disk
+## Phase 9: Request Count and Whole-Suite Verification
 
 **Depends on Phases 3, 7 and 8.**
 
 ### Overview
 
-Verify every criterion whose Given names files or frontmatter against
-sets on disk through the real server, so they exercise PP-1002's topic view
-too.
+The file-level criteria are specified in the phases that implement them
+(6, 7 and 8). This phase adds the one criterion that needs the whole page
+in place, the request count, and confirms that no other spec is broken by
+the runtime sets.
 
 ### Changes Required
 
-**File**: `cli/visualiser/frontend/e2e/topic-sets.ts` (new)
-**Changes**: a typed builder and lifecycle for sets written under the
-served fixture root (D13):
-
-```ts
-export interface TopicSetOnDisk {
-  id: string;
-  files: Record<string, string>;
-}
-
-export function topicSet(id: string): TopicSetBuilder;
-export async function writeTopicSet(request: APIRequestContext, set: TopicSetOnDisk): Promise<void>;
-export async function removeTopicSet(set: TopicSetOnDisk): Promise<void>;
-```
-
-`TopicSetBuilder` offers `manifest({status, primary, roundCount})`,
-`brief({sourceProfiles})`, `outline(rounds)`, `finding({question, profile,
-round, depth, levels})`, `levelNote(...)`, `synthesis({roundsCovered})`,
-`report({question, coverage, roundsCovered, gaps})` and `raw(path, text)`.
-`writeTopicSet` waits until `GET /api/sets/topic-research/{id}` answers 200.
-Each spec writes its sets in `beforeAll` and removes them in `afterAll`,
-with unique ids.
-
-**File**: `cli/visualiser/frontend/e2e/set-page.spec.ts` (new), and
-`e2e/set-page-live.spec.ts` (new)
-**Changes**: one test per work-item criterion verified end to end:
-
-- navigation links and level-note reveal (finding open; level note loaded
-  directly); `primary` defaults (synthesis, brief, missing → brief; no
-  brief → manifest);
-- each of the five statuses' labels; briefed and outlined empty states;
-  stale synthesis (reopened, counts below, equal counts not stale);
-- set-level error: unclosed frontmatter and `status: bogus` with the brief
-  open; no brief → banner alone; a finding URL → finding with the banner;
-- outline rounds and per-item checkbox state; researched, outstanding and
-  skipped pairs; the brief without `source_profiles`; the unassigned
-  profile; the three profile-suffix dashes and the default `web`; two
-  findings one question; legacy `<nn>-<slug>.md`; whitespace and
-  compatibility folding versus case and trailing `?`; a question asked in
-  rounds 1 and 3; unmatched findings; depth 3 and unstamped depth 1; level
-  notes `1`, `2-1`, `2-2`, `3-1-1` in order with level and follow-ups; no
-  `.levels/`;
-- report stale, reopened note, both marks, coverage labels and a partial
-  report's Gaps section;
-- unrecognised members with each of the six reasons, as links that open
-  the body titled as the plain view titles it; the unreadable and
-  unrecognised outline; the unrecognised brief; "No outline.md" and
-  "No brief.md";
-- an extra `state: superseded` and an unknown `source_profile`;
-- Sources rendered as a literal markdown list
-  (`— tier-2 — blog.example`);
-- every member kind loaded directly; an unknown member path.
-
-Live (in `set-page-live.spec.ts`, each restoring its files in `finally`,
-waiting on `activity-live-badge` as `e2e/library-links.spec.ts` does):
-
-- adding an `arxiv` finding turns `arxiv` researched; a manifest `status`
-  change and a `round_count` rise update the status and stale marks; ticking
-  an outline item updates its box — all without a reload;
-- adding documents and removing a member not being read updates the
-  navigation with no toast in either toast region;
-- editing the open member: new content appears, "External edit detected"
-  names its path, and a heading in the lower half stays inside the document
-  pane's viewport after a paragraph is inserted above it;
-- deleting the open member: the URL is unchanged, the removed state links
-  back, and "Document deleted" names its path.
-
 **File**: `cli/visualiser/frontend/e2e/set-page-requests.spec.ts` (new)
 **Changes**: writes a set of 60 findings, 600 level notes and 10 reports
-and a set of one finding and one level note; counts `page.on("request")`
-URLs under `/api/` except `/api/events` from navigation until the open
-member's heading shows; asserts no level-note body was requested and the
-two counts are equal; opening one level note then requests that note's
-body.
+and a set of one finding and one level note, through `writeTopicSet`
+(which waits until every written member is listed), then waits until the
+activity feed has been quiet for a second. From navigation it counts
+`page.on("request")` URLs under `/api/` except `/api/events`, until the
+open member's heading shows and the network is idle. It asserts no
+level-note body was requested and the two counts are equal; opening one
+level note then requests that note's body.
 
 ### Tests first (red)
 
-The specs above are the tests; each is written and seen to fail against a
-build without the phase's dependencies (or with the assertion inverted
-where the behaviour already exists), then passes against Phases 3–8.
+The spec is written before Phases 6–8 are merged into this workspace's
+base, and fails there because the set page does not exist; it passes once
+they are.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] `mise run test:e2e:visualiser --filter set-page` passes
-- [ ] `mise run test:e2e:visualiser` passes as a whole (no other spec
-      broken by the runtime sets)
+- [ ] `mise run test:e2e:visualiser --filter set-page-requests` passes
+- [ ] `mise run test:e2e:visualiser` passes as a whole, twice in a row
+      (no run leaves `e2e-runtime-*` sets or a deleted member behind)
 - [ ] `mise run check` exits 0
 
 #### Manual Verification
@@ -1305,16 +1800,18 @@ and exempt the deliberately malformed members of the `-unrecognised` and
 `maxDiffPixelRatio: 0.05`, `relativeTimeMask`). View 6a masks the Sources
 heading and everything after it in the article. View 8a opens the finding,
 deletes it from disk, waits for the removed state and the toast, captures,
-and restores the file in `finally`. View 8b loads
+and restores the file in `finally` (the harness snapshot restores it too
+if the run is interrupted). View 8b loads
 `findings/07-how-do-agents-share-plans-across-sessions-web.md`.
 
 **File**: `cli/visualiser/frontend/tests/lib/detail-route-slugs.ts`
 **Changes**: the topic-research detail route still finds an `<article>`
 (the member view is one).
 
-Regenerate every baseline the new sets or the shell phases changed
-(sidebar counts, crumbs, chips, links):
-`mise run test:e2e:visualiser:docker:update`.
+Regenerate the baselines the new committed sets change (sidebar and
+collection counts) and capture the new ones:
+`mise run test:e2e:visualiser:docker:update`. The shell phases have
+already regenerated theirs.
 
 ### Tests first (red)
 
@@ -1344,29 +1841,39 @@ the sets are added and the baselines generated.
 
 ### Unit and component tests (Vitest)
 
-- Pure functions: `statusChipVariant`, tolerance readers, `isOpenWithin`,
-  `composeMemberBody`, `useMemberPresence`, `useReadingPlace`.
+- Pure functions and hooks: `statusChipVariant`, `useStatusRamp`, the
+  tolerance readers, `isOpenWithin`, `setMemberLink`, `openDocumentOf`,
+  `useLatchedDefaultMember`, `composeMemberBody`, `useMemberBody`,
+  `useMemberPresence`, `useReadingPlace`.
 - Components with supplied documents from `server-contract.json`
   (`topicPage`, `untrustedTopicPage`, `everyElement`) and test-only
   set types, through the real router (`renderAt`, `createMemoryHistory`),
   with `vi.spyOn(fetchModule, …)` as the existing suites do.
-- The boundary guard over every renderer module.
+- The boundary guard over every renderer module, including the `api/`
+  modules the D7 addendum lists.
+- The style gates in `migration.test.ts`, extended for the lifecycle
+  blend.
 
 ### Server and Rust tests
 
-- `statusRamp` on the declaration and on `/api/types`; the ramp equals the
-  research domain's statuses; `latest.status` and search-row `status`.
+- `statusRamp` on the declaration and on `/api/types`; at most five
+  statuses; the ramp equals the research domain's statuses and the schema
+  row's vocabulary; `latest.status` and search-row `status`.
 - The frontend contract fixture refreshed and checked by
-  `frontend_contract.rs`.
+  `frontend_contract.rs`, now with library-structure and search samples.
 
 ### End-to-end (Playwright)
 
-- Every file-or-frontmatter criterion against sets on disk, live change
-  with SSE, and the request-count scenario (Phase 9).
+- Every file-or-frontmatter criterion against sets on disk, written in
+  the phase that implements it (6, 7 and 8), live change with SSE
+  (Phase 8), and the request-count scenario (Phase 9). Runtime sets are
+  `e2e-runtime-*` and the harness removes them; the snapshot restores
+  every committed topic-research file.
 
 ### Visual regression
 
-- Twelve views × light and dark (Phase 10).
+- Twelve views × light and dark (Phase 10); existing baselines
+  regenerated in each shell phase that changes them.
 
 ### Manual Testing Steps
 
@@ -1389,8 +1896,12 @@ the sets are added and the baselines generated.
 
 ## Migration Notes
 
-- `/api/types`, `/api/library` and `/api/search` gain fields; the frontend
-  normalises their absence from an older server to `null`.
+- `/api/types`, `/api/library/structure` and `/api/search` gain fields;
+  `fetchTypes`, `fetchLibraryStructure` and `fetchSearch` normalise their
+  absence from an older server to `null`, each with a test. The spec
+  records all three.
+- The topic-research status-vocab JSON fixture and its guard are retired
+  (Phase 1).
 - Chip variant names change (D2); no persisted data names them.
 
 ## References
