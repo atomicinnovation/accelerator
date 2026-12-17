@@ -203,10 +203,13 @@ Decisions made while planning (structural or mechanical):
   and the URL stays the set's own (no redirect), as export views 1, 4a, 5
   and 9 show. `useActiveDocRelPath` resolves that member, so external-edit
   and deletion toasts watch the member being read. The default member is
-  **latched for the visit**: it is taken from the first view received for
-  the set URL and held until the location changes, so a re-requested view
-  naming another default (the open member deleted, `primary` edited) never
-  swaps the document under the reader; the removed state shows instead.
+  **latched for the visit**: it is taken from the first view fetched after
+  the page opened (never from a cached view the query client still holds)
+  and held for that history entry, keyed by the router's location key. A
+  re-requested view naming another default (the open member deleted,
+  `primary` edited) never swaps the document under the reader; the removed
+  state shows instead. Following "‹ Back to …" pushes a new history entry
+  for the set URL, so it re-latches and opens the current default.
 - **D11 — a malformed-frontmatter member renders its file raw in a
   `<pre>`** (export view 7), keyed off the set response's
   `frontmatterState`, which is generic.
@@ -231,10 +234,10 @@ Decisions made in plan review (structural or mechanical):
 
 - **D14 — the status ramp is read in three states.** `useStatusRamp(type)`
   returns `{ status: "pending" } | { status: "declared"; ramp } |
-  { status: "none" }`. A pending ramp colours a chip `neutral`, so a ramp
-  type never flashes its semantic colours before `/api/types` resolves.
-  `StatusBadge` keeps its single `variant` prop; callers pass
-  `statusChipVariant(reading, status)`. A declared ramp holds at most five
+  { status: "none" }`. While it is pending a status chip is withheld, so no
+  type's chip shows a colour it will not keep. `StatusBadge` keeps its
+  single `variant` prop; callers pass `statusChipVariant(reading, status)`,
+  which takes only a known reading. A declared ramp holds at most five
   statuses (`MAX_RAMP_STAGES`), asserted where it is declared.
 - **D15 — one link system without a second unscoped stylesheet.** The
   `a:hover` reset goes in `global.css`; the plugin-emitted `.wiki-link`
@@ -242,19 +245,25 @@ Decisions made in plan review (structural or mechanical):
   monospace wikilink; the inline-link look is a CSS module behind an
   `InlineLink` component, which `MarkdownRenderer` uses for every markdown
   link (an `a` override) and `FrontmatterTable` for its value links.
-- **D16 — one domain type for the document area.** A pure
-  `openDocumentOf(lookup, latchedDefault, presence)` in
-  `api/open-document.ts`, beside the hooks that read it, returns
+- **D16 — one domain type for the document area.** Pure
+  `openPathOf(lookup, latchedDefault)` and
+  `openDocumentOf(lookup, openPath, presence)` in `api/open-document.ts`
+  give it; `openDocumentOf` returns
   `OpenDocument = { shows: "member"; path } | { shows: "no-member-at";
   path } | { shows: "removed"; path } | { shows: "nothing" }`. (The
   existing `api/document-being-read.ts` describes a resolved document's
-  metadata, a different question.) `DocumentArea`, `useActiveDocRelPath`
-  and the toasts all read `OpenDocument`; the lookup's `missing` status
-  means only that the set itself is absent. A set-page type with no view
-  opens its root on the set URL.
+  metadata, a different question.) `SetPage` alone computes it, holding
+  the latch and the presence; it publishes the open member's project path
+  through an `OpenSetMember` context that `RootLayout` provides above both
+  the outlet and the toasts, and `useActiveDocRelPath` reads that context
+  on set-page routes (`undefined` when no set page is mounted). So the
+  document area and the toasts can never disagree. The lookup's `missing`
+  status means only that the set itself is absent. A set-page type with no
+  view opens its root on the set URL.
 - **D7 addendum — the renderer's data modules are guarded too.**
   `api/use-set-page.ts`, `api/open-document.ts`,
   `api/use-latched-default-member.ts`, `api/use-member-presence.ts`,
+  `api/open-set-member.tsx`,
   `api/use-status-ramp.ts`, `api/status-variant.ts` and the extracted
   `api/library-document-steps.ts` join the set-agnostic filename list, and the status and label rule
   applies to that list as well as to the directory. Modules that exist by
@@ -263,7 +272,9 @@ Decisions made in plan review (structural or mechanical):
 - **D17 — a failing view degrades to the existing unreadable state.** A
   set response that loads but whose view request fails renders the error
   state `LibraryDocView` already shows for an unreadable document, so the
-  renderer gains no wording the spec does not list.
+  renderer gains no wording the spec does not list. This applies only
+  while no page document has loaded: a refetch that fails after one has
+  keeps the last page on screen.
 
 ## Design Gap Mapping
 
@@ -478,10 +489,11 @@ normalises an absent `statusRamp` to `null`.
 **Changes**: the three-state reading (D14), from `useSetDeclarations()`:
 
 ```ts
-export type StatusRampReading =
-  | { status: "pending" }
+export type KnownStatusRamp =
   | { status: "declared"; ramp: readonly string[] }
   | { status: "none" };
+
+export type StatusRampReading = { status: "pending" } | KnownStatusRamp;
 
 export function useStatusRamp(type: DocTypeKey): StatusRampReading;
 ```
@@ -506,12 +518,10 @@ export function lifecycleStageVariant(stage: number): ChipVariant {
 }
 
 export function statusChipVariant(
-  reading: StatusRampReading,
+  reading: KnownStatusRamp,
   status: unknown,
 ): ChipVariant {
   switch (reading.status) {
-    case "pending":
-      return "neutral";
     case "none":
       return statusToVariant(status);
     case "declared":
@@ -529,8 +539,10 @@ Remove the comments that described the retired map and the drift fixture.
 
 **Files**: `routes/library/LibraryTypeView.tsx`,
 `routes/library/LibraryDocView.tsx`
-**Changes**: call `statusChipVariant(useStatusRamp(type), value)` where they
-call `chipVariantFor` today. In `LibraryTypeView` the existing local
+**Changes**: where they call `chipVariantFor` today, read
+`useStatusRamp(type)`; while it is pending render no status chip (the
+cell, facet count and header keep their place), otherwise call
+`statusChipVariant(reading, value)`. In `LibraryTypeView` the existing local
 closure named `statusChipVariant` is renamed `variantOfStatus`, so it
 cannot shadow the import.
 
@@ -614,13 +626,13 @@ observed count.
 - `status-variant.test.ts` (`statusChipVariant`): a declared
   `["a","b","c"]` gives `lifecycle-stage-2` for `"b"`; an off-ramp status
   is `neutral`; a sixth position is `neutral`; `none` falls back to the
-  semantic lexicon (`done` → `green`); `pending` is `neutral` for every
-  status, including `complete`; casing and separators normalise. Remove the
+  semantic lexicon (`done` → `green`); casing and separators normalise.
+  Remove the
   drift-fixture test against `LIFECYCLE_TO_VARIANT`.
 - `LibraryTypeView.test.tsx` and `FilterPill.test.tsx`: a type declared
   with a test ramp colours its status column and facets by stage; a type
-  with no ramp keeps the semantic colours; a ramp type never shows a
-  semantic variant before declarations resolve.
+  with no ramp keeps the semantic colours; while declarations are pending
+  no status chip renders, for a ramp type or any other.
 - `LibraryDocView.test.tsx`: the header chip of a ramp type takes the stage
   variant.
 - `contrast.test.ts` (`oklabMix`, `oklabLightness`): known values — the 0%
@@ -697,7 +709,9 @@ otherwise `None` (D4).
 
 **File**: `meta/specs/2026-11-24-set-member-api.md`, "Members in other
 responses"
-**Changes**: a search row carries `status`, `null` for a set member (D4).
+**Changes**: a search row carries `status`, `null` for a set member (D4);
+a set type's `latest` on `/api/library/structure` carries its root's
+frontmatter `status`, `null` when absent.
 
 #### 2. Frontend
 
@@ -951,7 +965,7 @@ rules' counted `EXCEPTIONS`.
 **Changes**: the resolved `.wiki-link` takes the same colour, dashed rule,
 hover tint, focus ring and reduced-motion rule, plus the export's own
 wikilink look: monospace at `0.92em` with `0 2px` padding (prototype
-`app.css:964`). This file stays the only unscoped stylesheet.
+`app.css:964`). No new unscoped stylesheet is added.
 
 **File**: `components/MarkdownRenderer/wiki-link-plugin.ts`
 **Changes**: a resolved wikilink's `hProperties.className` includes
@@ -986,8 +1000,9 @@ caption "No link is underlined on hover." (prototype `view-dev.jsx:591-610`).
 - `FrontmatterTable.test.tsx`: a value link renders as `InlineLink`.
 - `global.test.ts`, in a new `describe("link system")`: `a:hover` sets
   `text-decoration: none`; no `*.module.css` declares
-  `text-decoration: underline` under `:hover`; `wiki-links.global.css` is
-  the only `*.global.css` besides `global.css`.
+  `text-decoration: underline` under `:hover`; the `*.global.css` files
+  are exactly `global.css`, `code-syntax.global.css` and
+  `wiki-links.global.css`, so no new unscoped stylesheet appears.
 - `DevDesignSystem.test.tsx`: a "Links" heading, the inline, row and command
   links and the caption exist; update the `[data-btn]` count.
 - `e2e/dev-design-system.spec.ts`: hovering the inline link gives a
@@ -1067,8 +1082,11 @@ its `empty` (`topic_page.rs:216-288`). A group with `entries: []` shows its
 #### 2. Member links
 
 **File**: `cli/visualiser/frontend/src/api/library-document-address.ts`
-**Changes**: `setMemberLink(type, setId, setRelativePath): SetMemberLink`,
-the only place a document's set-relative `href` becomes a route.
+**Changes**: `setMemberLink(type, setDeclaration, setId, setRelativePath):
+LibraryLink`, expressed through `libraryLink`'s declaration-aware overload,
+so the root's path opens the listed route and every other path the member
+route. It is the only place a document's set-relative `href` becomes a
+route.
 
 **File**: `routes/library/set-page/set-member-links.tsx` (new)
 **Changes**: a `SetMemberLinks` context the page provides with
@@ -1079,9 +1097,10 @@ it through `LibraryLinkTo`, and tests supply a stub.
 
 All under `routes/library/set-page/`, each with a `*.module.css` built from
 prototype `app.css:2013-2333` under the style gates (Implementation
-Approach): sizes from `--size-*` (marks are `--size-220` high at
-`--size-105`), spacing from `--sp-*`, radii from `--radius-*`, and each
-remaining off-scale value a counted exception.
+Approach): font sizes from `--size-*` (marks are set at `--size-105`),
+spacing from `--sp-*`, radii from `--radius-*`, and each remaining
+off-scale box dimension (the marks' 22px height among them) a counted
+exception.
 
 - `PageText.tsx` — renders `Text`; a link span is a member link.
 - `Mark.tsx` — `markLookOf(tone)`: the named looks use the mark looks over
@@ -1140,7 +1159,8 @@ and the same for `amber` and `red`, light and dark values from prototype
   object span without are read as the spec says; a section with neither
   key, with `groups: []`, or with `entries: []` holds nothing.
 - `setMemberLink` in `library-document-address.test.tsx`: a set-relative
-  path becomes the member route, `manifest.md` the root's.
+  path becomes the member route; the declaration's root path becomes the
+  listed route.
 - `Mark.test.tsx` (`Mark`): every known tone yields its look; `stage-3`
   renders the `lifecycle-stage-3` chip; `pip: "filled"` draws a filled
   dot; `detail` renders both parts; `href` renders a link to the member
@@ -1165,10 +1185,12 @@ and the same for `amber` and `red`, light and dark values from prototype
   a set-page module quoting `"researching"`, or writing
   `<h2>Unmatched findings</h2>`, breaches with the worded message; the
   same module without them passes; a set-page module is set-agnostic
-  without being listed by filename; the scanned sources include
-  `SetPage.tsx`, `Mark.tsx`, `tolerance.ts` and each listed `api/` module,
-  and each is set-agnostic; the derived ban list holds the five ramp
-  statuses and "Unmatched findings".
+  without being listed by filename; the derived ban list holds the five
+  ramp statuses and "Unmatched findings".
+- `api/library-addressing-boundary.test.ts` (`library addressing
+  boundary`): the scanned sources include `Mark.tsx`, `tolerance.ts`,
+  `status-variant.ts` and `use-status-ramp.ts`, and each is set-agnostic.
+  Phases 6 and 8 extend this test for the modules they create.
 - `global.test.ts`: the nine mark tokens exist in all three theme blocks
   and in `tokens.ts`.
 
@@ -1177,7 +1199,7 @@ and the same for `amber` and `red`, light and dark values from prototype
 #### Automated Verification
 
 - [ ] `mise run test:unit:frontend` passes (inner loop:
-      `--filter 'markLookOf|noticeToneOf|pipOf|tokenStyleOf|revealOf|spansOf|sectionContentOf|setMemberLink|Mark|Notice|NavigationEntry|isOpenWithin|NavigationSection|every element|libraryAddressingViolations|AC4|color-mix|tokens'`)
+      `--filter 'markLookOf|noticeToneOf|pipOf|tokenStyleOf|revealOf|spansOf|sectionContentOf|setMemberLink|Mark|Notice|NavigationEntry|isOpenWithin|NavigationSection|every element|libraryAddressingViolations|library addressing boundary|AC4|color-mix|tokens'`)
 - [ ] `mise run check` exits 0
 
 #### Manual Verification
@@ -1241,28 +1263,48 @@ export type SetPageLookup =
 ```
 
 `memberPath` is the address's member path, or `null` on the set's own URL.
-`missing` means the set itself is absent. A view request that fails makes
-the lookup `unreadable` (D17).
+`missing` means the set itself is absent. A view request that fails before
+any page has loaded makes the lookup `unreadable`; a failed refetch keeps
+the last page (D17). The lookup also reports whether the set response and
+the view have been fetched since the page opened and are settled
+(`freshSinceOpened`), since the query client keeps data indefinitely
+(`staleTime: Infinity`) and a revisit first shows what it cached.
 
 **File**: `cli/visualiser/frontend/src/api/use-latched-default-member.ts` (new)
-**Changes**: `useLatchedDefaultMember(lookup, location)` holds the first
-`defaultMember` received for a set URL until the location changes (D10).
-In the `listing` state the default is the root's `setRelativePath`.
+**Changes**: `useLatchedDefaultMember(lookup, locationKey)` latches the
+`defaultMember` of the first view that is fresh since the page opened, and
+holds it for that history entry (D10); a new location key, including a
+push to the same set URL, releases it. Until it latches it returns
+`pending`. In the `listing` state the default is the root's
+`setRelativePath`.
 
 **File**: `cli/visualiser/frontend/src/api/open-document.ts` (new)
-**Changes**: `openDocumentOf(lookup, latchedDefault)` (D16). The open path
-is the member path, else the latched default. It shows `member` when the
-path is the root or a document member of the set response, `no-member-at`
-when it is not, and `nothing` when there is no open path. Phase 8 adds
-`removed`.
+**Changes**: two pure functions (D16). `openPathOf(lookup,
+latchedDefault)` is the member path, else the latched default, else
+`null` (or `pending` while the default is unlatched). `openDocumentOf(
+lookup, openPath)` shows `member` when the path is the root or a document
+member of the set response, `no-member-at` when it is neither and the set
+response is fresh since the page opened, and `nothing` when there is no
+open path; while the path is pending, or the set response is not yet
+fresh, the document area shows the loading state. The chain is: open path,
+then the member's body query, then (Phase 8) presence, then
+`openDocumentOf`.
+
+**File**: `cli/visualiser/frontend/src/api/open-set-member.tsx` (new)
+**Changes**: the `OpenSetMember` context (D16): `RootLayout` provides it
+above the outlet and the toasts; `usePublishOpenSetMember(relPath)` is
+called by `SetPage` with `set.directory/path` while `OpenDocument` shows a
+member, and with `undefined` otherwise and on unmount;
+`useOpenSetMember()` reads it.
 
 **File**: `cli/visualiser/frontend/src/api/use-active-doc-relpath.ts`
-**Changes**: for a `set-page` type, the active document is
-`set.directory/path` while `OpenDocument` shows `member` (or, from Phase 8,
-`removed`), and `undefined` for `no-member-at`, `nothing` and every
-non-presented lookup state. This hook is the one place that chooses
-between `useLibraryDocument` and `useSetPage`; `useLibraryDocument` is not
-consulted on set-page routes. Other types are unchanged.
+**Changes**: for a `set-page` type, the active document is what
+`useOpenSetMember()` holds, so it is exactly the member the document area
+shows (or, from Phase 8, the removed one), and `undefined` otherwise. This
+hook is the one place that chooses between `useLibraryDocument` and the
+set page; it never computes a set page's open member itself, and
+`useLibraryDocument` is not consulted on set-page routes. Other types are
+unchanged.
 
 #### 2. Dispatch
 
@@ -1284,8 +1326,9 @@ supplied view through a `fetchSetView` spy and composes with
 
 All under `routes/library/set-page/`, styled under the style gates:
 
-- `SetPage.tsx` — reads `useSetPage`, the latched default and
-  `openDocumentOf`; provides `SetMemberLinks`; renders `SetPageLayout`
+- `SetPage.tsx` — reads `useSetPage`, the latched default, `openPathOf`
+  and `openDocumentOf`; publishes the open member through
+  `OpenSetMember`; provides `SetMemberLinks`; renders `SetPageLayout`
   with `SetNavigation` and `DocumentArea`. `resolving` renders the loading
   page; `unreadable` the error state `LibraryDocView` shows for an
   unreadable document (D17); `missing` the existing document not-found
@@ -1357,9 +1400,12 @@ deletes or edits a file restores it in `finally`.
 **Files**: `e2e/fixture-snapshot.ts`, `e2e/global-setup.ts`,
 `e2e/global-teardown.ts`, `cli/visualiser/frontend/.gitignore`
 **Changes**: setup and teardown delete every
-`research/topics/e2e-runtime-*` directory; the snapshot covers every file
-of every committed topic-research set, not only its manifest; the prefix
-is gitignored.
+`research/topics/e2e-runtime-*` directory before anything else; the
+snapshot walks every committed topic-research set recursively, so it
+covers every file, not only the manifest. The restore contract changes: a
+snapshot key under a committed topic-research set is restored even when
+the file is absent, recreating its directories, instead of being rejected
+as unknown. The prefix is gitignored.
 
 #### 5. End-to-end specs for this phase
 
@@ -1414,15 +1460,27 @@ Component tests (supplied documents, through the real router with
 - Failure (`SetPage failure`): an unknown set id shows the existing
   document not-found state; a failing set response, and a set response
   whose view request answers 500, show the unreadable error state with the
-  top bar and sidebar intact.
+  top bar and sidebar intact; a view that loads and whose refetch then
+  answers 500 keeps the navigation and open member on screen.
 - Navigation: given `topicPage`, the navigation shows each section's title,
   count and entries in order; level-note children are absent until their
   finding is open, present when the finding or one of its notes is open.
 - Default member: the set URL opens `defaultMember`; given
   `defaultMember: null` and a banner, the document area holds the banner
   alone; when a re-requested view names another default, the open member
-  does not change (`useLatchedDefaultMember` and `openDocumentOf` are also
-  unit-tested on their own).
+  does not change; given a cached view naming a default since deleted, the
+  page opens the fresh view's default and never shows not-found or removed.
+- `use-latched-default-member.test.tsx` (`useLatchedDefaultMember`): it
+  holds across a second view; it ignores a cached view and latches the
+  first fresh one; a new location key for the same URL releases and
+  re-latches; in the `listing` state it is the root's path.
+- `open-document.test.ts` (`openPathOf`, `openDocumentOf`): the member path
+  wins over the default; `manifest.md` shows the root as a member; an
+  unlisted path shows `no-member-at` only once the set response is fresh;
+  no open path shows `nothing`.
+- Loading (`SetPage dispatch`): while the set or view request is in
+  flight the loading page shows, and neither "No document at this path"
+  nor `LibraryDocView` renders.
 - Not-found: a member URL naming no member shows "No document at this
   path" and "`{set.id}` has no member at `{path}`." with the navigation
   present and "‹ Back to {header.title}" linking to the set URL.
@@ -1448,7 +1506,12 @@ Component tests (supplied documents, through the real router with
 - `use-active-doc-relpath.test.tsx` (`useActiveDocRelPath`): on a set-page
   type's set URL the active path is the default member's project path; on
   a member URL, that member's; `defaultMember: null` and an unknown member
-  path give `undefined`; an entry-point type is unchanged.
+  path give `undefined`; an entry-point type is unchanged; after the
+  view's default changes and `SetPage` remounts, the active path still
+  equals the member the document area shows.
+- `api/library-addressing-boundary.test.ts` (`library addressing
+  boundary`): the scanned sources include `SetPage.tsx` and each `api/`
+  module this phase creates, and each is set-agnostic.
 - `use-doc-events.test.ts` (`dispatchSseEvent`): a change event of a set's
   doc type invalidates `queryKeys.setView(type, setId, view)`.
 - Scrolling: `RootLayout.test.tsx` asserts `main` holds the set page
@@ -1462,11 +1525,12 @@ Component tests (supplied documents, through the real router with
 #### Automated Verification
 
 - [ ] `mise run test:unit:frontend` passes (inner loop:
-      `--filter 'SetPage|useLatchedDefaultMember|openDocumentOf|fetchSetView|useActiveDocRelPath|dispatchSseEvent|queryKeys|LibraryDocView|RootLayout'`)
+      `--filter 'SetPage|useLatchedDefaultMember|openPathOf|openDocumentOf|fetchSetView|useActiveDocRelPath|dispatchSseEvent|queryKeys|LibraryDocView|RootLayout|library addressing boundary'`)
 - [ ] `mise run test:e2e:visualiser` passes as a whole (the new set-page
       spec, the updated specs, and the resolved-styles project)
 - [ ] `e2e/fixture-snapshot.test.ts` covers deleting leftover
-      `e2e-runtime-*` sets and restoring a deleted member file
+      `e2e-runtime-*` sets, and restoring a member file deleted after a
+      snapshot taken while it existed, in a nested directory
 - [ ] Every existing baseline the main pane's scrollbar gutter changes
       regenerated and reviewed; `mise run test:e2e:visualiser:docker` passes
 - [ ] `mise run check` exits 0
@@ -1523,11 +1587,14 @@ reference definition resolves only within its part; outline bodies use
 inline links, and this is accepted.
 
 **File**: `routes/library/set-page/use-member-body.ts` (new)
-**Changes**: `useMemberBody(member, presentation)` fetches the body and
+**Changes**: `useMemberBody(path, presentation)` fetches the body and
 composes it. While the body or the view is being refetched, it keeps the
-last composition whose etags agreed, so a live edit never shows the
-checklist collapsing into raw markdown; it falls back to plain markdown
-only once both have settled and still disagree.
+last composition whose etags agreed for the same path, so a live edit
+never shows the checklist collapsing into raw markdown; it falls back to
+plain markdown only once both have settled and still disagree. A change
+of path discards the held composition: the new member shows the loading
+state until its own body arrives, and its first composition follows the
+rules above without waiting for the view.
 
 **File**: `routes/library/set-page/ChecklistBlock.tsx` (new)
 **Changes**: the summary bar, then per group a `section` labelled by its
@@ -1559,8 +1626,12 @@ finding.
   replacements; CRLF line endings count lines correctly; an unknown block
   keeps its lines; the frontmatter is stripped only from the leading part.
 - `use-member-body.test.tsx` (`useMemberBody`): when the body is refetched
-  before the view and then the view, the checklist is present at every
-  render; when both settle with different etags, plain markdown shows.
+  before the view, and when the view is refetched before the body, the
+  checklist is present at every render; when both settle with different
+  etags, plain markdown shows; on first load with disagreeing etags, plain
+  markdown shows with its frontmatter stripped; switching from the outline
+  to a finding while the view refetches never shows the checklist under
+  the finding.
 - `ChecklistBlock.test.tsx` (`ChecklistBlock`): summary, group headings,
   the exact texts "ticked" and "unticked", tags, meta and chips render;
   each group is a region named by its heading; each item's chips are a
@@ -1620,23 +1691,27 @@ export function useMemberPresence(
 `bodyGoneFromServer` comes from the existing `isGoneFromServer` on the body
 query's error. Transitions:
 
+`listedInSet` means the path is the set response's root or one of its
+document members. Observations count only once the set response is fresh
+since the page opened (Phase 6), so cached data never seeds presence.
+
 | From | Observation | To |
 |---|---|---|
 | any | open path changes, or is `null` | `unseen` |
 | `unseen` | listed, body not gone | `present` |
-| `unseen` | not listed | `unseen` |
+| `unseen` | not listed, or listed with body gone | `unseen` |
 | `present` | not listed, or body gone | `removed` |
 | `removed` | listed, body not gone | `present` |
 
-So a member saved by delete-and-rename returns to `present`, and a stale
-set response that briefly lacks a fresh member leaves it `unseen` rather
-than not-found until the next response.
+So a member saved by delete-and-rename returns to `present`.
 
 **File**: `cli/visualiser/frontend/src/api/open-document.ts`
-**Changes**: `openDocumentOf(lookup, latchedDefault, presence)` shows
-`removed` when presence is `removed`; `no-member-at` only when presence is
-`unseen` and the set response does not list the path.
-`useActiveDocRelPath` keeps watching a `removed` path.
+**Changes**: `openDocumentOf(lookup, openPath, presence)` shows `removed`
+when presence is `removed`; while presence is `unseen` it shows
+`no-member-at` only once the set response and the body request have both
+settled fresh since the page opened and the path is unlisted or its body
+gone, and the loading state before that. `SetPage` keeps publishing a
+`removed` path through `OpenSetMember`, so the toasts keep watching it.
 
 **File**: `routes/library/set-page/MemberRemoved.tsx` (new)
 **Changes**: warn state, `role=status`: "Document removed" /
@@ -1686,14 +1761,21 @@ on `activity-live-badge` as `e2e/library-links.spec.ts` does:
   transition table, including removed → present when the member reappears
   and `null` open path → `unseen`.
 - `open-document.test.ts` (`openDocumentOf`): `removed` presence shows
-  `removed`; an `unseen` path the set response lacks shows `no-member-at`.
+  `removed`; an `unseen` path the settled, fresh set response lacks shows
+  `no-member-at`, and the loading state while a refetch is in flight;
+  `manifest.md` is listed.
+- `use-active-doc-relpath.test.tsx` (`useActiveDocRelPath`): a `removed`
+  member's path is still the active path.
+- `api/library-addressing-boundary.test.ts` (`library addressing
+  boundary`): `use-member-presence.ts` is scanned and set-agnostic.
 - `SetPage` component test (`SetPage live change`): when the open member's
   body starts returning 404 and the set response drops it, "Document
   removed" and "`{path}` was deleted from disk while you were reading it."
   show with "‹ Back to {header.title}" and the URL is unchanged; the
   navigation no longer lists it; on the set URL, when the default member is
   removed and the re-requested view names another default, the removed
-  state shows rather than the new default.
+  state shows rather than the new default, and following "‹ Back to …"
+  then opens the new default.
 - `RootLayout.externalEdit.test.tsx` (`external-edit toast for a set
   member`): a `deleted` event for a set page's open default member raises
   "Document deleted" naming its path; a `created` or `deleted` event for
@@ -1713,7 +1795,7 @@ on `activity-live-badge` as `e2e/library-links.spec.ts` does:
 #### Automated Verification
 
 - [ ] `mise run test:unit:frontend` passes (inner loop:
-      `--filter 'useMemberPresence|openDocumentOf|useReadingPlace|SetPage live change|external-edit toast for a set member'`)
+      `--filter 'useMemberPresence|openDocumentOf|useActiveDocRelPath|useReadingPlace|SetPage live change|external-edit toast for a set member|library addressing boundary'`)
 - [ ] `mise run test:e2e:visualiser --filter set-page-live` passes
 - [ ] `mise run check` exits 0
 
@@ -1800,8 +1882,14 @@ and exempt the deliberately malformed members of the `-unrecognised` and
 `maxDiffPixelRatio: 0.05`, `relativeTimeMask`). View 6a masks the Sources
 heading and everything after it in the article. View 8a opens the finding,
 deletes it from disk, waits for the removed state and the toast, captures,
-and restores the file in `finally` (the harness snapshot restores it too
-if the run is interrupted). View 8b loads
+and restores the file in `finally`. The visual-regression lane runs in a
+container that mounts only the frontend, while the server on the host
+serves the fixture root, so this phase changes the lane:
+`docker_visual_command` (`tasks/test/e2e.py`) also mounts
+`cli/visualiser/server/tests/fixtures/meta` read-write and passes its
+container path in an environment variable; `playwright.docker.config.ts`
+gains the same fixture snapshot and restore global setup and teardown as
+the host lane, reading that path. A `tasks/` test pins the mount. View 8b loads
 `findings/07-how-do-agents-share-plans-across-sessions-web.md`.
 
 **File**: `cli/visualiser/frontend/tests/lib/detail-route-slugs.ts`
@@ -1843,7 +1931,8 @@ the sets are added and the baselines generated.
 
 - Pure functions and hooks: `statusChipVariant`, `useStatusRamp`, the
   tolerance readers, `isOpenWithin`, `setMemberLink`, `openDocumentOf`,
-  `useLatchedDefaultMember`, `composeMemberBody`, `useMemberBody`,
+  `useLatchedDefaultMember`, `openPathOf`, `composeMemberBody`,
+  `useMemberBody`,
   `useMemberPresence`, `useReadingPlace`.
 - Components with supplied documents from `server-contract.json`
   (`topicPage`, `untrustedTopicPage`, `everyElement`) and test-only
