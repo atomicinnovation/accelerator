@@ -2804,3 +2804,22 @@ append-only; a changed decision is a new entry that supersedes the old.
   unnoticed.
 - **Enforced at**: `cli/visualiser/frontend/src/api/testing/library-addressing-boundary.ts` — `const STATUSES_EVERY_TYPE_SHARES = ["complete"];`
 - **Pinned by**: `cli/visualiser/frontend/src/api/testing/library-addressing-boundary.test.ts::lets the shared status lexicon colour a ramp status every type shares`
+
+### DL40: A cached query is trusted unless it is invalidated
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - a visit clock that distrusts cache older than the reader's arrival
+  - invalidate the set page's queries on every navigation
+- **Why**: server-sent events invalidate every query whose files change and
+  a reconnect resyncs everything, so under `staleTime: Infinity` a cached
+  query is untrustworthy exactly while it is invalidated; the page then
+  renders from cache at once and waits only where a default member could
+  be swapped.
+- **Cost**: correctness rests on SSE invalidation, the assumption the
+  whole app already makes.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/api/cache-standing.ts` — `if (query.isEnabled && query.status === "success" && !query.isStale) {`
+  - `cli/visualiser/frontend/src/api/query-client.ts` — `export function createQueryClient(overrides: QueryOverrides = {}): QueryClient {`
+- **Pinned by**: `cli/visualiser/frontend/src/api/cache-standing.test.tsx::standingOf`
