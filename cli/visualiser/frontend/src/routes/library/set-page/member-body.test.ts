@@ -1,0 +1,140 @@
+import { describe, expect, it } from "vitest";
+import type {
+  PageChecklistBlock,
+  PageMemberBody,
+  PageReplacement,
+} from "../../../api/types";
+import { composeMemberBody } from "./member-body";
+
+const CHECKLIST: PageChecklistBlock = {
+  kind: "checklist",
+  summary: null,
+  groups: [{ heading: "Round 1", items: [] }],
+};
+
+function numberedLines(count: number): string {
+  return Array.from({ length: count }, (_, at) => `line ${at + 1}\n`).join("");
+}
+
+function replacing(
+  firstLine: number,
+  lastLine: number,
+  block: PageReplacement["block"] = CHECKLIST,
+): PageReplacement {
+  return { firstLine, lastLine, block };
+}
+
+function bodyOf(
+  replacements: PageReplacement[],
+  etag: string | null = "abc",
+): PageMemberBody {
+  return { replacements, unreadable: null, etag };
+}
+
+function fetched(content: string, etag = '"abc"') {
+  return { content, etag };
+}
+
+describe("composeMemberBody", () => {
+  it("puts a checklist in place of the lines it replaces, between markdown", () => {
+    const parts = composeMemberBody(
+      fetched(numberedLines(12)),
+      bodyOf([replacing(5, 9)]),
+    );
+
+    expect(parts).toEqual([
+      { kind: "markdown", text: "line 1\nline 2\nline 3\nline 4\n" },
+      { kind: "checklist", block: CHECKLIST },
+      { kind: "markdown", text: "line 10\nline 11\nline 12\n" },
+    ]);
+  });
+
+  it("drops a replacement whose last line the body no longer holds", () => {
+    const content = numberedLines(8);
+
+    expect(
+      composeMemberBody(fetched(content), bodyOf([replacing(5, 9)])),
+    ).toEqual([{ kind: "markdown", text: content }]);
+  });
+
+  it("keeps a replacement ending on the body's last line", () => {
+    const parts = composeMemberBody(
+      fetched(numberedLines(9)),
+      bodyOf([replacing(5, 9)]),
+    );
+
+    expect(parts.map((part) => part.kind)).toEqual(["markdown", "checklist"]);
+  });
+
+  it("shows a body whose etag differs as plain markdown with its frontmatter stripped", () => {
+    const content = "---\ntitle: Outline\n---\nline 4\nline 5\n";
+
+    expect(
+      composeMemberBody(fetched(content, '"other"'), bodyOf([replacing(4, 5)])),
+    ).toEqual([{ kind: "markdown", text: "line 4\nline 5\n" }]);
+  });
+
+  it("applies the replacements when the quoted fetched etag is the body's etag", () => {
+    const parts = composeMemberBody(
+      fetched(numberedLines(3), '"abc"'),
+      bodyOf([replacing(2, 2)], "abc"),
+    );
+
+    expect(parts).toContainEqual({ kind: "checklist", block: CHECKLIST });
+  });
+
+  it("applies the replacements when the view read no body", () => {
+    const parts = composeMemberBody(
+      fetched(numberedLines(3)),
+      bodyOf([replacing(2, 2)], null),
+    );
+
+    expect(parts).toContainEqual({ kind: "checklist", block: CHECKLIST });
+  });
+
+  it("counts lines ending in CRLF as the server does", () => {
+    const parts = composeMemberBody(
+      fetched("line 1\r\nline 2\r\nline 3\r\nline 4\r\n"),
+      bodyOf([replacing(2, 3)]),
+    );
+
+    expect(parts).toEqual([
+      { kind: "markdown", text: "line 1\r\n" },
+      { kind: "checklist", block: CHECKLIST },
+      { kind: "markdown", text: "line 4\r\n" },
+    ]);
+  });
+
+  it("counts a last line with no line ending", () => {
+    const parts = composeMemberBody(
+      fetched("line 1\nline 2\nline 3"),
+      bodyOf([replacing(3, 3)]),
+    );
+
+    expect(parts.map((part) => part.kind)).toEqual(["markdown", "checklist"]);
+  });
+
+  it("keeps the lines of a replacement whose block it does not know", () => {
+    const content = numberedLines(4);
+
+    expect(
+      composeMemberBody(
+        fetched(content),
+        bodyOf([replacing(2, 3, { kind: "timeline", rows: [] })]),
+      ),
+    ).toEqual([{ kind: "markdown", text: content }]);
+  });
+
+  it("strips the frontmatter from the leading part only", () => {
+    const content =
+      "---\ntitle: Outline\n---\nintro\nreplaced\n---\nnot: frontmatter\n---\n";
+
+    expect(
+      composeMemberBody(fetched(content), bodyOf([replacing(5, 5)])),
+    ).toEqual([
+      { kind: "markdown", text: "intro\n" },
+      { kind: "checklist", block: CHECKLIST },
+      { kind: "markdown", text: "---\nnot: frontmatter\n---\n" },
+    ]);
+  });
+});
