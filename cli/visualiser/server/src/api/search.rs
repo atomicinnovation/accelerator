@@ -36,6 +36,7 @@ pub(crate) struct SearchResultRow {
     mtime_ms: i64,
     set_id: Option<String>,
     set_relative_path: Option<String>,
+    status: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -100,7 +101,17 @@ fn project(entry: &IndexEntry) -> Option<SearchResultRow> {
         mtime_ms: entry.mtime_ms,
         set_id: placement.map(|p| p.context.set_id.clone()),
         set_relative_path: placement.map(|p| p.set_relative_path.clone()),
+        status: listed_status_of(entry),
     })
+}
+
+/// A member's status is in its own vocabulary, not its set's ramp, so only
+/// a listed document's row carries one.
+fn listed_status_of(entry: &IndexEntry) -> Option<String> {
+    if entry.is_member() {
+        return None;
+    }
+    entry.status().map(str::to_owned)
 }
 
 pub(crate) async fn search(
@@ -238,6 +249,35 @@ mod tests {
         assert!(rows
             .iter()
             .all(|row| row["setRelativePath"] != "notes/a.md"));
+    }
+
+    #[test]
+    fn a_listed_documents_row_carries_its_status() {
+        let mut root = dossier("dossier-a");
+        root.frontmatter = crate::test_support::parsed_frontmatter(
+            serde_json::json!({ "status": "outlined" }),
+        );
+
+        let rows = row_json(&ranked(&[root], "dossier-a"));
+
+        assert_eq!(rows[0]["status"], "outlined");
+    }
+
+    #[test]
+    fn a_set_members_row_carries_no_status() {
+        let root = dossier("dossier-a");
+        let mut member = set_member_for_test(&root, "findings/01-cost.md");
+        member.slug = None;
+        member.title = "Cost model".into();
+        member.frontmatter = crate::test_support::parsed_frontmatter(
+            serde_json::json!({ "status": "complete" }),
+        );
+
+        let rows = row_json(&ranked(&[root, member], "cost model"));
+
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].as_object().unwrap().contains_key("status"));
+        assert_eq!(rows[0]["status"], serde_json::Value::Null);
     }
 
     #[test]
