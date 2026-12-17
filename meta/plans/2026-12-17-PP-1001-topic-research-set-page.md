@@ -3043,3 +3043,30 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: two near-identical branches in `Notice`.
 - **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/Notice.tsx` — `const labelledBy = notice.title === null ? undefined : titleId;`
 - **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/Notice.test.tsx::is named by its title`
+
+### DL51: The fixture-coverage spec names the layout each detail route renders
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep the renders-an-article flag, which the set page's
+  member view still satisfies
+- **Why**: a topic-research set URL now renders the set page, and the
+  flag could not tell it from the document view; naming the layout lets
+  the spec assert the set navigation beside the open member.
+- **Cost**: a new doc type must be given a layout by hand.
+- **Enforced at**: `cli/visualiser/frontend/tests/lib/detail-route-slugs.ts` — `export const DETAIL_ROUTE_LAYOUT: Record<DocTypeKey, DetailRouteLayout> = {`
+- **Pinned by**: `cli/visualiser/frontend/tests/resolved-styles/fixture-coverage.spec.ts::detail route renders for topic-research`
+
+### DL52: A topic-research set's activity row is checked by the set navigation's title
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: assert the open member's heading, as for a plain document
+- **Why**: the set page titles the open member from the served view, and a
+  manifest with neither a `title` nor a leading H1 is titled by its file
+  name, so the heading no longer names the set; the navigation header's
+  title, the view's `header.title`, does.
+- **Cost**: the spec pins the served header title, the set id for these
+  fixtures, rather than the humanised name the library card shows.
+- **Enforced at**: `cli/visualiser/frontend/e2e/library-links.spec.ts` — `function setNavigationTitled(title: string): (page: Page) => Locator {`
+- **Pinned by**: `cli/visualiser/frontend/e2e/library-links.spec.ts::activity rows for edited research sets each open their own set`

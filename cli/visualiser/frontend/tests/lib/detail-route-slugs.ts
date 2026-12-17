@@ -36,26 +36,22 @@ export const DETAIL_ROUTE_SLUGS: Record<DocTypeKey, string> = {
   templates: "plan", // template NAME (must exist in e2e fixture template set), not a fixture file slug
 };
 
-/**
- * Doc types whose detail route renders an `<article>` element. The
- * virtual `templates` detail route is served by LibraryTemplatesView,
- * which renders a tiers/preview layout (no `<article>`), so callers
- * asserting on `<article>` must exclude it.
- */
-export const DETAIL_ROUTE_RENDERS_ARTICLE: Record<DocTypeKey, boolean> = {
-  decisions: true,
-  "work-items": true,
-  plans: true,
-  "codebase-research": true,
-  "plan-reviews": true,
-  "pr-reviews": true,
-  "work-item-reviews": true,
-  validations: true,
-  notes: true,
-  "pr-descriptions": true,
-  "design-gaps": true,
-  "design-inventories": true,
-  "topic-research": true,
-  "root-cause-analyses": true,
-  templates: false,
+export type DetailRouteLayout = "document" | "set-page" | "templates";
+
+export const DETAIL_ROUTE_LAYOUT: Record<DocTypeKey, DetailRouteLayout> = {
+  decisions: "document",
+  "work-items": "document",
+  plans: "document",
+  "codebase-research": "document",
+  "plan-reviews": "document",
+  "pr-reviews": "document",
+  "work-item-reviews": "document",
+  validations: "document",
+  notes: "document",
+  "pr-descriptions": "document",
+  "design-gaps": "document",
+  "design-inventories": "document",
+  "topic-research": "set-page",
+  "root-cause-analyses": "document",
+  templates: "templates",
 };

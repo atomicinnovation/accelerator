@@ -1,13 +1,23 @@
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.js";
 
 const SET_URL = "/library/topic-research/prompt-caching-economics";
 const INVENTORY = "2026-05-26-example";
+
+function setNavigation(page: Page): Locator {
+  return page.getByRole("navigation", { name: "Set navigation" });
+}
 
 test("a member opens at its own URL", async ({ page }) => {
   await page.goto(`${SET_URL}/findings/01-cost-model.md`);
   await expect(
     page.getByRole("heading", { level: 1, name: "Cost model" }).first(),
   ).toBeVisible();
+  await expect(
+    setNavigation(page).locator(
+      `a[href="${SET_URL}/findings/01-cost-model.md"]`,
+    ),
+  ).toHaveAttribute("aria-current", "page");
 
   await page
     .getByRole("navigation", { name: "Breadcrumb" })
@@ -19,6 +29,9 @@ test("a member opens at its own URL", async ({ page }) => {
       .getByRole("heading", { level: 1, name: "Prompt caching economics" })
       .first(),
   ).toBeVisible();
+  await expect(
+    setNavigation(page).locator(`a[href="${SET_URL}/manifest.md"]`),
+  ).toHaveAttribute("aria-current", "page");
 });
 
 test("a member path beneath a non-set document is not found", async ({
