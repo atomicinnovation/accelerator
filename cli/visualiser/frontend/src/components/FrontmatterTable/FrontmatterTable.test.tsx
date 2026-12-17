@@ -1,6 +1,9 @@
 import { render, screen } from "@testing-library/react";
+import type React from "react";
 import { describe, expect, it } from "vitest";
 import { buildBareIdPattern } from "../../api/wiki-links";
+import { renderWithRouterAt } from "../../test/router-helpers";
+import inlineLinkStyles from "../InlineLink/InlineLink.module.css";
 import type { Resolver } from "../MarkdownRenderer/wiki-link-plugin";
 import { FrontmatterTable } from "./FrontmatterTable";
 import css from "./FrontmatterTable.module.css?raw";
@@ -17,6 +20,12 @@ const baseProps = {
   resolveWikiLink: passThroughResolver,
   bareIdPattern,
 };
+
+async function renderInApp(ui: React.ReactNode) {
+  const rendered = renderWithRouterAt(ui);
+  await screen.findByLabelText("Document metadata");
+  return rendered;
+}
 
 describe("FrontmatterTable", () => {
   it("renders one row per frontmatter key in source order", () => {
@@ -108,8 +117,8 @@ describe("FrontmatterTable", () => {
     expect(screen.getByText('{"a":1,"b":"two"}')).toBeInTheDocument();
   });
 
-  it("linkifies WORK-ITEM tokens embedded inside an object value", () => {
-    const { container } = render(
+  it("linkifies WORK-ITEM tokens embedded inside an object value", async () => {
+    const { container } = await renderInApp(
       <FrontmatterTable
         {...baseProps}
         frontmatter={{ refs: { related: "WORK-ITEM-0041" } }}
@@ -120,8 +129,8 @@ describe("FrontmatterTable", () => {
     expect(link?.textContent).toBe("WORK-ITEM-0041");
   });
 
-  it("linkifies a scalar value that is exactly a WORK-ITEM token", () => {
-    render(
+  it("linkifies a scalar value that is exactly a WORK-ITEM token", async () => {
+    await renderInApp(
       <FrontmatterTable
         {...baseProps}
         frontmatter={{ parent: "WORK-ITEM-0041" }}
@@ -131,8 +140,8 @@ describe("FrontmatterTable", () => {
     expect(link).toHaveAttribute("href", "/library/work-items/0041");
   });
 
-  it("linkifies a WORK-ITEM token embedded in free text, leaving the rest plain", () => {
-    const { container } = render(
+  it("linkifies a WORK-ITEM token embedded in free text, leaving the rest plain", async () => {
+    const { container } = await renderInApp(
       <FrontmatterTable
         {...baseProps}
         frontmatter={{ note: "see WORK-ITEM-0041 for context" }}
@@ -145,8 +154,8 @@ describe("FrontmatterTable", () => {
     expect(container.textContent).toContain(" for context");
   });
 
-  it("linkifies array elements that match a token, leaving non-matching elements as text", () => {
-    const { container } = render(
+  it("linkifies array elements that match a token, leaving non-matching elements as text", async () => {
+    const { container } = await renderInApp(
       <FrontmatterTable
         {...baseProps}
         frontmatter={{ refs: ["WORK-ITEM-0001", "misc", "ADR-0017"] }}
@@ -196,6 +205,22 @@ describe("FrontmatterTable", () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it("renders a value link as an inline link that navigates within the app", async () => {
+    const { router } = await renderInApp(
+      <FrontmatterTable
+        {...baseProps}
+        frontmatter={{ parent: "WORK-ITEM-0041" }}
+      />,
+    );
+    const link = screen.getByRole("link", { name: "WORK-ITEM-0041" });
+    expect(link).toHaveClass(inlineLinkStyles.inlineLink);
+
+    link.click();
+    await expect
+      .poll(() => router.state.location.pathname)
+      .toBe("/library/work-items/0041");
+  });
+
   it('labels the container as "Document metadata" to match the malformed-banner wording', () => {
     render(<FrontmatterTable {...baseProps} frontmatter={{ kind: "story" }} />);
     expect(screen.getByLabelText("Document metadata")).toBeInTheDocument();
@@ -222,9 +247,6 @@ describe("FrontmatterTable", () => {
     });
     it("appends a colon after each key via ::after (decorative, not in DOM)", () => {
       expect(css).toMatch(/\.key::after\s*\{[^}]*content:\s*['"]:['"]/);
-    });
-    it("styles anchor children with an accent colour (not the inherited body colour)", () => {
-      expect(css).toMatch(/\.value a\s*\{[^}]*color:\s*var\(--ac-accent\)/);
     });
   });
 });

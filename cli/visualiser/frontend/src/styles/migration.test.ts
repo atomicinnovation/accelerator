@@ -282,17 +282,9 @@ const EXCEPTIONS: ReadonlyArray<
   {
     file: "components/FrontmatterTable/FrontmatterTable.module.css",
     literal: "1px",
-    count: 2,
+    count: 1,
     kind: "irreducible",
-    reason:
-      "container border + anchor dashed border-bottom — below --sp-1 floor",
-  },
-  {
-    file: "components/FrontmatterTable/FrontmatterTable.module.css",
-    literal: "2px",
-    count: 2,
-    kind: "irreducible",
-    reason: "focus-ring outline width + outline-offset — below --sp-1 floor",
+    reason: "container border — below --sp-1 floor",
   },
   // components/InlineLink/InlineLink.module.css
   {
