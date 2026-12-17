@@ -761,15 +761,35 @@ cargo-llvm-cov pin.
 
 #### Automated Verification
 
-- [ ] The new workflow tests fail before the workflow change, with cases (a)
+- [x] The new workflow tests fail before the workflow change, with cases (a)
       and (c) reported, and pass after it:
       `mise run test:unit:tasks --filter "rust_cache or workflows"`
-- [ ] Workflow lint passes: `mise run build-system:check`
+- [x] Workflow lint passes: `mise run build-system:check`
 - [x] Full suite: `mise run`
 
 #### Manual Verification
 
-- [ ] The diff to `main.yml` touches only the steps listed above.
+- [x] The diff to `main.yml` touches only the steps listed above.
+
+#### Deviations
+
+- Before the workflow change the real repository reported exactly cases (a)
+  and (c): two `KEY_INPUT_NOT_FROM_CACHE_PINS` findings in each of the ten
+  jobs (no `key` input, no `cache-pins` step) and one
+  `TOOLCHAIN_INSTALLED_LATE` (nightly in `check-architecture`).
+- Only the two test-support modules these rules read were added:
+  `workflow_model.py` and `task_source_scan.py`. `task_call_graph.py`
+  arrives with the guard rules that need it. `mise_task_graph.py` gains
+  `tasks_in_module(module)`, the tasks whose bodies a module defines.
+- `Repository` carries the repository root and the `cache_pins.JOB_PINS`
+  table, so the fixture dropping the cargo-llvm-cov pin replaces the table
+  rather than patching the module. A breakage takes `tmp_path` as well as
+  the workflow and repository, for the source fixtures' copies.
+- Two fixtures beyond the plan's list: a fingerprint variable set in a module
+  that defines no task (D12), and a `parse_build_environment` merge in
+  `tasks/shared/`. The mise-action fixture moves it in `check-cli`.
+- `test-unit`'s rust-cache comment, which still spoke of two workspaces, is
+  cut to why `workspaces` must be named.
 
 ---
 
