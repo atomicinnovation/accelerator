@@ -1366,13 +1366,48 @@ and the same for `amber` and `red`, light and dark values from prototype
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:frontend` passes (inner loop:
+- [x] `mise run test:unit:frontend` passes (inner loop:
       `--filter 'markLookOf|noticeToneOf|pipOf|tokenStyleOf|revealOf|spansOf|sectionContentOf|setMemberLink|Mark|Notice|NavigationEntry|isOpenWithin|NavigationSection|every element|libraryAddressingViolations|library addressing boundary|AC4|color-mix|tokens'`)
-- [ ] `mise run check` exits 0
+- [x] `mise run check` exits 0
 
 #### Manual Verification
 
-- [ ] None beyond review; the primitives are not yet reachable.
+- [x] None beyond review; the primitives are not yet reachable.
+
+#### Implementation Notes
+
+Deviations and decisions made while implementing this phase; the ones a
+reasonable engineer could have made differently are DL30–DL35 in the
+Decision Log.
+
+- **Mark looks** (DL31): `quiet`, `strong` and `accent` take the export's
+  unassigned, reopened and researched-pair looks; a stage renders
+  `Chip`, wrapped so the set page's 22px badge height applies to it.
+  `Mark.module.css` joins the pill-radius allow-list.
+- **No nested anchors** (DL32): an `InsideLink` context, provided by a
+  navigation entry's link, makes `PageText` render a link span as text
+  and `Mark` drop its own link, so `everyElement`'s linked marks and
+  link-span labels inside a link entry stay valid HTML.
+- **Entry layout** (DL33): a tagged entry leads with its tag and tokens,
+  then its label; an untagged one leads with label and path, then tokens.
+  Note entries and a section's `empty` share one `NoteCard`.
+- **`Notice`** takes optional `children` after its link, for Phase 6's
+  chrome states (`BackToSet`). Its warn and error fills use the status
+  `color-mix` family at 8% over `--ac-bg` (the export's translucent 6%
+  fills are not an allowed `color-mix` family), and its radius is
+  `--radius-6` (the export's 5px has no radius token). Neutral shows the
+  `doc` icon, warn and error `alert`.
+- **Guard** (DL34, DL35): the ban list also takes a note entry's plain
+  label (a note entry is how a section shows an empty state) and every
+  checklist chip's text. `status-variant.ts` may write `complete`, which
+  its shared lexicon colours for every rampless type. The `api/` modules
+  are listed by basename (`/status-variant.ts`), as the guard's other
+  filenames are.
+- **Tests**: `src/test/set-page.tsx` gives `renderInSet` and
+  `memberHref` over a stub `SetMemberLinks`; `PageText.test.tsx` was
+  added. `every-element.test.tsx` was written after the primitives it
+  composes and passed on its first run.
+- **`AC5_FLOOR` not bumped**: the coordinator bumps it after the merge.
 
 ---
 
