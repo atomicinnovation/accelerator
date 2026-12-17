@@ -9,10 +9,7 @@ type FrontmatterChipsProps = (
   | { state: "malformed" }
   | { state: "parsed"; frontmatter: Record<string, unknown> }
 ) & {
-  /** Resolved status-chip variant override, forwarded to `StatusBadge`.
-   *  Supplied by the route-level, type-aware parent so this presenter never
-   *  handles a `DocTypeKey` itself. */
-  statusVariant?: ChipVariant;
+  statusVariant?: ChipVariant | null;
 };
 
 // The chip whitelist. Drawn from ADR-0033's unified base frontmatter
@@ -52,8 +49,12 @@ export function FrontmatterChips(props: FrontmatterChipsProps) {
     );
   }
 
-  const entries =
+  const canonical =
     props.state === "parsed" ? pickCanonical(props.frontmatter) : [];
+  const entries =
+    props.statusVariant === null
+      ? canonical.filter(([key]) => key !== "status")
+      : canonical;
 
   // The empty container is a deliberate spacer reserving subtitle
   // height when no canonical chips qualify (see .chips min-height in
@@ -69,7 +70,11 @@ export function FrontmatterChips(props: FrontmatterChipsProps) {
     >
       {entries.map(([key, value]) =>
         key === "status" ? (
-          <StatusBadge key={key} value={value} variant={props.statusVariant} />
+          <StatusBadge
+            key={key}
+            value={value}
+            variant={props.statusVariant ?? undefined}
+          />
         ) : key === "date" ? (
           <FrontmatterChip key={key} name={key} value={formatChipDate(value)} />
         ) : (

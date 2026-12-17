@@ -19,7 +19,11 @@ import { routerOptions } from "../../router";
 import {
   declareNoSets,
   declareSet,
+  declareSets,
+  TEST_RAMP,
   TOPIC_RESEARCH_SET,
+  typesDeclaring,
+  withTestRamp,
 } from "../../test/doc-types";
 import {
   assetInSet,
@@ -970,6 +974,61 @@ describe("LibraryDocView", () => {
       );
 
       expect(await screen.findByText("Set manifest")).toBeInTheDocument();
+    });
+
+    it("colours a set root's status chip by its stage on the declared ramp", async () => {
+      declareSets({ "topic-research": withTestRamp(TOPIC_RESEARCH_SET) });
+      vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
+        {
+          ...setRoot("topic-research", "x", "manifest.md"),
+          frontmatter: { status: TEST_RAMP[1] },
+        },
+      ]);
+
+      renderWithRouterAndQueryAt(
+        <LibraryDocView />,
+        "/library/topic-research/x",
+      );
+
+      expect(await screen.findByTestId("status-badge")).toHaveAttribute(
+        "data-variant",
+        "lifecycle-stage-2",
+      );
+    });
+
+    it("shows no status chip until the ramp is declared", async () => {
+      let declare: (
+        types: Awaited<ReturnType<typeof fetchModule.fetchTypes>>,
+      ) => void = () => {};
+      vi.spyOn(fetchModule, "fetchTypes").mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            declare = resolve;
+          }),
+      );
+      vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
+        {
+          ...setRoot("topic-research", "x", "manifest.md"),
+          frontmatter: { status: TEST_RAMP[1] },
+        },
+      ]);
+
+      renderWithRouterAndQueryAt(
+        <LibraryDocView />,
+        "/library/topic-research/x",
+      );
+
+      await waitFor(() => expect(fetchModule.fetchTypes).toHaveBeenCalled());
+      expect(screen.queryByTestId("status-badge")).toBeNull();
+
+      declare(
+        typesDeclaring({ "topic-research": withTestRamp(TOPIC_RESEARCH_SET) }),
+      );
+
+      expect(await screen.findByTestId("status-badge")).toHaveAttribute(
+        "data-variant",
+        "lifecycle-stage-2",
+      );
     });
 
     it("a work item's related items open a member whose parent names it", async () => {
