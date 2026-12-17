@@ -2365,3 +2365,21 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/corpus/src/set/shape.rs::a_status_ramp_longer_than_the_chip_stages_is_refused`
   - `cli/research/src/topic/lifecycle.rs::the_declared_status_ramp_is_every_status_in_order`
   - `cli/research/src/topic/lifecycle.rs::the_declared_status_ramp_is_the_manifests_status_vocabulary`
+
+### D2: A doc type's status ramp is served on `/api/types`, absent read as none
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a separate endpoint for status ramps
+- **Why**: the lifecycle chip already reads `/api/types` for set
+  declarations; a server that predates ramps omits the field, and the
+  frontend reads that as declaring no ramp so its chips keep the semantic
+  colours.
+- **Cost**: every `/api/types` response carries the ramp, even where no
+  chip is shown.
+- **Enforced at**:
+  - `cli/visualiser/server/src/doc_type_view.rs` — `pub status_ramp: Option<Vec<&'static str>>,`
+  - `cli/visualiser/frontend/src/api/fetch.ts` — `? { ...type.set, statusRamp: type.set.statusRamp ?? null }`
+- **Pinned by**:
+  - `cli/visualiser/server/tests/api_types.rs::a_topic_research_type_carries_its_set_shape_presentation_and_status_ramp`
+  - `cli/visualiser/frontend/src/api/fetch.test.ts::fetchTypes reads a set from a server that predates status ramps as declaring none`

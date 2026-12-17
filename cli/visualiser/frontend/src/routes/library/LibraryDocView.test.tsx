@@ -946,6 +946,7 @@ describe("LibraryDocView", () => {
         documentSlots: ["a/b/c/*.md"],
         assetSlots: ["a/*.png"],
         presentation: "entry-point",
+        statusRamp: null,
       });
       vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
         setRoot("notes", "x", "index.md"),

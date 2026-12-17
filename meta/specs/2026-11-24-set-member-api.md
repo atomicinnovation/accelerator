@@ -351,7 +351,12 @@ set: {
   documentSlots: string[];
   assetSlots: string[];
   presentation: "set-page" | "entry-point";
+  statusRamp: string[] | null;
 } | null
 ```
 
 It is `null` for every doc type that is not a set.
+
+`statusRamp` lists the statuses a set of the type moves through, in ramp
+order, at most five; it is `null` when the type declares no ramp. A client
+reading a response that omits it treats the type as declaring no ramp.

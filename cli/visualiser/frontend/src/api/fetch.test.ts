@@ -73,6 +73,7 @@ describe("fetchTypes", () => {
       documentSlots: [],
       assetSlots: ["screenshots/*.png"],
       presentation: "entry-point",
+      statusRamp: ["drafted", "printed"],
     };
     mockFetch.mockResolvedValueOnce({
       ok: true,
@@ -92,6 +93,32 @@ describe("fetchTypes", () => {
     });
     const types = await fetchTypes();
     expect(types[0].set).toEqual(set);
+  });
+
+  it("reads a set from a server that predates status ramps as declaring none", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        types: [
+          {
+            key: "topic-research",
+            label: "Topic research",
+            dirPath: "/p",
+            inLifecycle: true,
+            inKanban: false,
+            virtual: false,
+            set: {
+              root: "manifest.md",
+              documentSlots: [],
+              assetSlots: [],
+              presentation: "set-page",
+            },
+          },
+        ],
+      }),
+    });
+    const types = await fetchTypes();
+    expect(types[0].set?.statusRamp).toBeNull();
   });
 
   it("throws on non-200", async () => {

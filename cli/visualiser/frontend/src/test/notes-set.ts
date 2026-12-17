@@ -13,6 +13,7 @@ export const NOTES_SET: DocTypeSet = {
   documentSlots: ["a/b/c/*.md"],
   assetSlots: ["a/*.png"],
   presentation: "entry-point",
+  statusRamp: null,
 };
 
 export function notesRoot(
