@@ -5,7 +5,7 @@ title: "Topic-Research Set Page Implementation Plan"
 date: "2026-12-17T09:48:53+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "ready"
+status: "in-progress"
 work_item_id: "work-item:PP-1001"
 parent: "work-item:PP-1001"
 derived_from: ["codebase-research:2026-12-17-PP-1001-topic-research-set-page"]
@@ -726,7 +726,7 @@ Implemented. Deviations from the steps above:
 
 - `useStatusRamp` takes `DocTypeKey | undefined`, reading an absent type
   as no ramp, because `LibraryTypeView` calls it before it knows its type
-  is valid (Decision Log D6).
+  is valid (Decision Log DL6).
 - `FrontmatterChips` takes `statusVariant: null` as its withheld state, the
   same `null` `FilterPill`'s `statusVariantFor` returns.
 - The unused `hslFromHex` and its golden tests are removed with the old
@@ -2443,7 +2443,7 @@ Kept by implement-plan as this plan was implemented: each choice a
 reasonable engineer could have made differently. Not a phase. Entries are
 append-only; a changed decision is a new entry that supersedes the old.
 
-### D1: A set declaration declares its status ramp as its statuses in order
+### DL1: A set declaration declares its status ramp as its statuses in order
 
 - **Decided in**: plan
 - **Status**: active
@@ -2464,7 +2464,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research/src/topic/lifecycle.rs::the_declared_status_ramp_is_every_status_in_order`
   - `cli/research/src/topic/lifecycle.rs::the_declared_status_ramp_is_the_manifests_status_vocabulary`
 
-### D2: A doc type's status ramp is served on `/api/types`, absent read as none
+### DL2: A doc type's status ramp is served on `/api/types`, absent read as none
 
 - **Decided in**: plan
 - **Status**: active
@@ -2482,7 +2482,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/visualiser/server/tests/api_types.rs::a_topic_research_type_carries_its_set_shape_presentation_and_status_ramp`
   - `cli/visualiser/frontend/src/api/fetch.test.ts::fetchTypes reads a set from a server that predates status ramps as declaring none`
 
-### D3: A status's position on the declared ramp picks a stage-named chip variant
+### DL3: A status's position on the declared ramp picks a stage-named chip variant
 
 - **Decided in**: plan
 - **Status**: active
@@ -2499,7 +2499,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/visualiser/frontend/src/components/Chip/Chip.tsx` — `| "lifecycle-stage-1"`
 - **Pinned by**: `cli/visualiser/frontend/src/api/status-variant.test.ts::statusChipVariant`
 
-### D4: A status chip is withheld while the status ramp is pending
+### DL4: A status chip is withheld while the status ramp is pending
 
 - **Decided in**: plan
 - **Status**: active
@@ -2522,7 +2522,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/visualiser/frontend/src/routes/library/LibraryTypeView.test.tsx::withholds every status chip while the declarations are pending`
   - `cli/visualiser/frontend/src/routes/library/LibraryDocView.test.tsx::shows no status chip until the ramp is declared`
 
-### D5: The collection table keeps its raw chip
+### DL5: The collection table keeps its raw chip
 
 - **Decided in**: plan
 - **Status**: active
@@ -2534,7 +2534,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/visualiser/frontend/src/routes/library/LibraryTypeView.tsx` — `return <Chip variant={variant}>{status}</Chip>;`
 - **Pinned by**: `cli/visualiser/frontend/src/routes/library/LibraryTypeView.test.tsx::colours the status column by its stage on a declared ramp`
 
-### D6: A view with no known doc type reads no status ramp
+### DL6: A view with no known doc type reads no status ramp
 
 - **Decided in**: implementation
 - **Status**: active
@@ -2547,20 +2547,20 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/visualiser/frontend/src/api/use-status-ramp.ts` — `export function useStatusRamp(type: DocTypeKey | undefined): StatusRampReading {`
 - **Pinned by**: `cli/visualiser/frontend/src/api/use-status-ramp.test.tsx::reads none for a type that is not a set`
 
-### D7: The topic-research status-vocabulary fixture is retired
+### DL7: The topic-research status-vocabulary fixture is retired
 
 - **Decided in**: plan
 - **Status**: active
 - **Alternatives**: keep the JSON fixture and its Rust guard
 - **Why**: its only reader was the frontend drift test against the retired
   status map; the research crate now pins the declared ramp to the schema
-  row's vocabulary directly (D1).
+  row's vocabulary directly (DL1).
 - **Cost**: none beyond losing a cross-language file the frontend no longer
   reads.
 - **Enforced at**: `cli/research/src/topic/lifecycle.rs` — `fn the_declared_status_ramp_is_the_manifests_status_vocabulary() {`
 - **Pinned by**: `cli/research/src/topic/lifecycle.rs::the_declared_status_ramp_is_the_manifests_status_vocabulary`
 
-### D8: The lifecycle chip blends its stage colour in oklab by per-theme mix tokens
+### DL8: The lifecycle chip blends its stage colour in oklab by per-theme mix tokens
 
 - **Decided in**: plan
 - **Status**: active
@@ -2582,7 +2582,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/visualiser/frontend/src/styles/global.test.ts::lifecycle chip mix tokens`
   - `cli/visualiser/frontend/src/styles/migration.test.ts::rejects any other oklab mix`
 
-### D9: The chip's accessibility gate checks text on the blended fill
+### DL9: The chip's accessibility gate checks text on the blended fill
 
 - **Decided in**: plan
 - **Status**: active
