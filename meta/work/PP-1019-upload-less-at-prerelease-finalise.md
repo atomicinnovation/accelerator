@@ -15,7 +15,7 @@ blocked_by: ["work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "prerelease", "release-assets"]
-last_updated: "2026-12-17T09:08:33+00:00"
+last_updated: "2026-12-17T09:24:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -40,18 +40,26 @@ guardrails this item is judged by.
 
 ## Requirements
 
-- Per-pin publishing is a distribution design change.
+- Per-pin publishing is a distribution design change, approached as the
+  user accepted:
+  1. First find every reader of the release asset layout.
+  2. Publish the runtime tarballs as a separate release per pin, with each
+     prerelease pointing at it.
+  3. Keep the old layout readable until every reader has moved.
 
 ## Acceptance Criteria
 
 Skeleton; detailed criteria are left to `/refine-work-item`.
 
+- [ ] Every reader of the release asset layout is listed.
+- [ ] Each runtime pin is published once, as its own release, and each
+      prerelease points at it.
+- [ ] The old layout stays readable until every listed reader has moved.
 - [ ] Finalise upload time falls, shown by the CI timing tool.
 
 ## Open Questions
 
-- Should the runtime tarballs be published once per pin, and what consumes
-  the release assets' current layout?
+- None yet.
 
 ## Dependencies
 

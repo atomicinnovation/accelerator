@@ -13,7 +13,7 @@ priority: "high"
 relates_to: ["work-item:PP-953", "work-item:PP-955", "work-item:PP-961", "codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-953"
 tags: ["build-system", "performance", "ci"]
-last_updated: "2026-12-17T09:08:33+00:00"
+last_updated: "2026-12-17T09:24:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -95,7 +95,9 @@ Two conditions limit how freely agents can experiment:
   Actions budget is $50 a month with further usage prevented, and it is
   shared with a private repository. At the current rate it runs out between
   22 and 28 December, after which the GitHub Actions cache becomes
-  read-only.
+  read-only. The user will raise the organisation's budget when it is
+  needed. The cache plan below should cut cache storage from about $17 to
+  about $6 a month, a saving of about $11.
 
 ## Requirements
 
@@ -160,8 +162,8 @@ binding, except the release time, which is a recorded estimate.
 
 ### Confidence principles
 
-The principles below say which gate changes may be proposed; none of them
-is pre-approved.
+The principles below say which gate changes may be proposed. The user's
+decisions on the candidate gate changes follow them.
 
 - Cross-platform confidence is kept. macOS is the primary platform and its
   coverage stays, except where the user approves a gate change.
@@ -192,11 +194,37 @@ is pre-approved.
   that moves lane or level still counts, and lane counts are compared
   after applying those mappings.
 
+### Gate-change decisions
+
+The user decided which candidate gate changes go ahead:
+
+- **Approved to propose and proceed:**
+  - redesigning or removing `release-guard` [3], once the release-guard
+    timing experiment (E1) has run
+  - moving time-driven policy checks to a schedule plus `main` [10]
+
+  The concrete change is still recorded in the ledger with what replaces
+  it and the baseline tests its replacements cover.
+- **Needs a persuasive evidence case first:** path-based suite skipping
+  [16] and the platform-sensitive macOS subset on pull requests [19]. No
+  implementation starts until the case has been presented to the user and
+  accepted. The case gives:
+  - the measured saving on the critical path, from experiments under the
+    decision rule
+  - a mapping from every baseline test to where it still runs, showing no
+    coverage is lost on `main`
+  - an analysis of past failures: which failures the narrower pull-request
+    set would have missed, and how late `main` would have caught them
+- **Not proposed now:** coverage on ubuntu only [9] could work in future
+  and stays a noted option. It conflicts with PP-955, which requires
+  coverage on both platforms, so taking it up would revisit PP-955 too.
+
 ### Constraints and non-goals
 
 - No paid or self-hosted runners. Paid caching is in scope if cheap; extra
-  GitHub Actions cache storage is already paid for, and sccache on
-  Cloudflare R2, at about $2–6 a month, is a candidate.
+  GitHub Actions cache storage is already paid for. sccache on Cloudflare
+  R2, at about $2–6 a month, is adopted only if sccache's free GitHub
+  Actions backend reaches its limits (see the cache plan).
 - Merge commits stay. There is no merge queue and pull requests need not be
   up to date with `main`, so `main` cannot reuse a pull request's results
   by tree equality alone.
@@ -254,6 +282,19 @@ is pre-approved.
   for a merged change, the post-merge comparison. An iteration is complete
   once its decision is recorded and, if merged, its post-merge comparison.
 
+### Cache plan
+
+Confirmed by the user:
+
+1. Delete the stale `main` rust-cache entries once, now.
+2. Save the Rust cache only on `main`; pull requests restore only.
+3. Experiments save under their own key prefix, within a 20 GB quota.
+4. Do not adopt sccache on Cloudflare R2 yet. First try sccache's free
+   GitHub Actions backend as an experiment, and move to R2, at about $2–6
+   a month, only if that backend reaches its limits.
+
+The plan should cut cache storage from about $17 to about $6 a month.
+
 ### The improvement loop
 
 Long-running agents improve CI in a repeating loop, using the repository's
@@ -290,8 +331,8 @@ estimate is recorded but does not hold the loop open.
 **Guardrails.**
 
 - Agents may push branches, trigger runs, open pull requests, change
-  workflows and delete experiment caches; other caches only as the
-  confirmed cache plan allows. They never merge, push to `main`, approve an
+  workflows and delete experiment caches; other caches only as the cache
+  plan allows. They never merge, push to `main`, approve an
   environment or run a release job.
 - A gate change is proposed, with its evidence, in the ledger and a pull
   request for the user's decision; an agent never makes one on its own
@@ -303,9 +344,11 @@ estimate is recorded but does not hold the loop open.
   run has a macOS job queued or running, or while 3 or more real runs are
   in progress.
 
-**Budget** (proposed defaults):
+**Budget** (confirmed by the user):
 
-- at most 1 macOS experiment job at a time, or 2 off-peak
+- at most 1 macOS experiment job at a time, or 2 off-peak. Off-peak is
+  judged by the live queue, not the clock: no real run has been queued or
+  in progress for the last 30 minutes.
 - at most 5 concurrent experiment jobs in all
 - at most 24 experiment runs a day, and at most 2 in flight
 - at most 4 macOS job-hours a day
@@ -330,8 +373,8 @@ estimate is recorded but does not hold the loop open.
   the repository-level copies are deleted. Met: PR #301 merged and the
   copies are deleted; one prerelease after the deletion remains to
   confirm it.
-- The organisation's Actions budget is raised, or split from the private
-  repository, so the cache stays writable.
+- The organisation's Actions budget keeps the cache writable. The user
+  will raise it when it is needed.
 - The CI timing tool and the experiment harness, with its guard test and
   cache-prefix check, exist.
 
@@ -351,14 +394,13 @@ children:
 - Scope the release secrets to the main-only `publish` environment and
   delete the repository-level copies. Met (PR #301 merged); one prerelease
   after the deletion remains to confirm it.
-- Raise or split the organisation's Actions budget so the cache stays
-  writable.
+- Keep the organisation's Actions budget high enough that the cache stays
+  writable; the user will raise it when it is needed.
 
 **Tooling and preconditions.** Closes against the criteria for the CI
 timing tool, the experiment harness and the baseline inventory. Every
 improvement except [1] and [2] waits for this group's tool, inventory and
-harness. The harness in turn waits on the cache-plan decision and a
-writable cache.
+harness. The harness in turn needs a writable cache.
 - PP-1020: Build the CI timing tool, with CPU counts reported by
   every job. Refinement: it includes the release estimate and the accuracy
   check, and maps each reference figure to a tool output.
@@ -368,8 +410,8 @@ writable cache.
 - PP-1027: Record the baseline inventory with it before any
   improvement other than [1] and [2] merges.
 - PP-1015: Build the experiment harness, its guard test and its
-  cache-prefix check, once the cache plan is confirmed, and create the
-  experiment ledger. Refinement: the guard derives its secrets and
+  cache-prefix check, following the cache plan, and create the experiment
+  ledger. Refinement: the guard derives its secrets and
   environments from the real workflows, and each check is shown failing on
   a violating fixture.
 
@@ -377,29 +419,32 @@ writable cache.
 user closes it below target.
 - PP-1039: Make the cargo cache self-correcting: key it on the
   profile sections, purge the stale `main` entries, and flag a full match
-  that recompiles third-party crates. Urgent; may merge before the CI
-  timing tool. [1]
+  that recompiles third-party crates. The stale entries are deleted now,
+  as the cache plan's first step. Urgent; may merge before the CI timing
+  tool. [1]
 - PP-1043: Run the research's release-guard timing experiment (E1),
   which confirms where release-guard's time goes before [3] is designed.
 - PP-1022: Redesign or remove `release-guard` so pull requests do not
   pay for two LTO release builds, for example a minimal canary crate plus
-  per-package release checks (gate change). Its low risk relies on the
-  prerelease's real marker scan staying. [3], after [1] and the research's
-  release-guard timing experiment (E1)
+  per-package release checks (gate change, approved to propose and
+  proceed). Its low risk relies on the prerelease's real marker scan
+  staying. [3], after [1] and the research's release-guard timing
+  experiment (E1)
 - PP-1021: Shard the integration job within the runner budget. [7],
   after [1], [3] and [10]
 - PP-1041: Parallelise the serial suites that become critical. [8],
   after [3]
 - PP-1024: Fix the recurring flakes, and move time-driven policy
-  checks to a schedule plus `main` (gate change). [10] To be split at
-  refinement into the flake fixes and the gate change.
-- PP-1017: Cache hygiene: limit pull-request saves, share keys where
-  builds coincide, drop redundant entries. [11], after [1] and the
-  cache-plan decision
+  checks to a schedule plus `main` (gate change, approved to propose and
+  proceed). [10] To be split at refinement into the flake fixes and the
+  gate change.
+- PP-1017: Cache hygiene, following the cache plan: save the Rust cache
+  only on `main`, with pull requests restoring only; share keys where
+  builds coincide; drop redundant entries. [11], after [1]
 - PP-1028: Cache what every run downloads: Playwright browsers, npm,
   uv, the Rust toolchain, and the mise cache keyed on tool pins. [12]
-  Refinement: consider ordering it after the cache-plan decision, as it
-  adds entries to an over-full store.
+  Refinement: consider ordering it after [11], as it adds entries to an
+  over-full store.
 - PP-1030: Consolidate the short check jobs to cut per-run job
   demand. [14]
 - PP-1034: Probe how macOS runner labels and sizes are assigned. [15]
@@ -410,14 +455,15 @@ user closes it below target.
 target holds or the user closes it below target.
 - PP-1040: Cut the unit lane's instrumented build: fewer test
   binaries, a faster linker, the frontend tests not waiting for the Rust
-  lanes; coverage on ubuntu only would be a gate change. [9], after [1].
-  To be split at refinement into the build work and the coverage gate
-  change.
-- PP-1016: Build once and fan out, or share compiles through a remote
-  cache such as sccache on R2. [17], after [1] and [7]
+  lanes. [9], after [1]. Coverage on ubuntu only, a gate change that
+  conflicts with PP-955, is not proposed now and stays a future option.
+- PP-1016: Build once and fan out, or share compiles through sccache,
+  trying its free GitHub Actions backend first and R2 only if that
+  backend reaches its limits. [17], after [1] and [7]
 - PP-1031: Run a platform-sensitive macOS subset on pull requests,
   pushing tests down from integration to unit level, with the full macOS
-  set on `main` (gate change). [19], after [3]
+  set on `main` (gate change, needing a persuasive evidence case before
+  any implementation). [19], after [3]
 - PP-1025: Run the stage 2 improvement loop until stage 2's targets
   hold.
 
@@ -425,7 +471,8 @@ target holds or the user closes it below target.
 hold or the user closes it below target.
 - PP-1018: Skip suites whose inputs a pull request did not change, by
   path or input hash, with the full set on `main` and a pull-request label
-  that disables skipping (gate change; L effort and ADR-level). [16],
+  that disables skipping (gate change, needing a persuasive evidence case
+  before any implementation; L effort and ADR-level). [16],
   after [7], the CI timing tool and an ADR on input-hash result reuse.
   Refinement: may become a child epic; its criteria include that the label
   makes every suite run.
@@ -457,9 +504,16 @@ target.
   merge-to-prerelease target should then wait on [16].
 - PP-1042: Decouple the version stamp from compilation, so a version
   bump does not recompile the workspace and the release reuses the
-  prerelease build. [13] Refinement: may become a child epic.
+  prerelease build. The version goes into one small leaf crate, so only
+  it and the link step rebuild, keeping the launcher's compile-time
+  version and commit assertions; the post-stable prerelease can reuse the
+  stable build when only the version crate changes. It first measures the
+  saving of this design. [13] Refinement: may become a child epic.
 - PP-1019: Upload less at finalise: parallel uploads, and the runtime
-  tarballs published once per pin. [18]
+  tarballs published once per pin, as a separate release per pin that
+  each prerelease points at. It first finds every reader of the release
+  asset layout, and keeps the old layout readable until all of them have
+  moved. [18]
 - PP-1036: Run the merge-to-release improvement loop until its
   targets hold over 8 qualifying merges. Refinement: whether it runs
   alongside a stage loop, and how the two share the budget.
@@ -541,23 +595,6 @@ target.
 
 ## Open Questions
 
-- Confirm the agent budget proposed under "The improvement loop", or
-  adjust it, including what counts as off-peak.
-- Confirm the cache plan: purge the stale `main` rust-cache entries, limit
-  pull-request saves, give experiments their own prefix and 20 GB quota,
-  and whether to adopt sccache on Cloudflare R2.
-- How should the version stamp be decoupled from compilation, for example
-  injected into a leaf crate or at link time, while keeping the launcher's
-  version and commit assertions? Can the post-stable prerelease reuse the
-  stable build?
-- Which gate changes should be proposed first? Candidates: redesigning or
-  removing `release-guard`, moving time-driven policy checks to a
-  schedule, a platform-sensitive macOS subset on pull requests, coverage
-  on ubuntu only, and path-based suite skipping.
-- Should the runtime tarballs be published once per pin ([18]), and what
-  consumes the release assets' current layout?
-- Will the Actions budget be raised for the whole organisation or split
-  from the private repository, and by when?
 - Deferred to refinement of the stage loop children: the tolerance within
   which a post-merge comparison confirms a prediction, where the loop is
   documented for agents, and how unsupervised running, the guardrails and
@@ -571,11 +608,12 @@ target.
 
 ## Dependencies
 
-- Blocked by: the organisation's Actions budget, which runs out between 22
-  and 28 December and then makes the cache read-only. It blocks every
-  workstream that writes the cache ([1], [4], [11], [12], [17] and the
-  harness's own cache), not only agent iteration. Raising or splitting it
-  is for the organisation's administrator.
+- Risk: the organisation's Actions budget, which at the current rate runs
+  out between 22 and 28 December and then makes the cache read-only. That
+  would block every workstream that writes the cache ([1], [4], [11],
+  [12], [17] and the harness's own cache), not only agent iteration. The
+  user will raise the organisation's budget when it is needed, and the
+  cache plan should cut its cost by about $11 a month.
 - The release-secrets precondition is met: PR #301 merged, the secrets
   live only in the main-only `publish` environment, and the
   repository-level copies are deleted. Prerelease v1.24.0-pre.125
@@ -585,15 +623,15 @@ target.
   workflows.
 - The CI timing tool and the agents need a GitHub token that can read
   runs, push branches, trigger workflows and delete caches; the user
-  provisions it, scoped no wider than the guardrails allow. Adopting
-  sccache on R2 needs a Cloudflare account, an owner for its bill and CI
-  secrets, and waits on the cache-plan question.
+  provisions it, scoped no wider than the guardrails allow. Moving
+  sccache to R2, if its GitHub Actions backend reaches its limits, needs
+  a Cloudflare account, an owner for its bill and CI secrets.
 - Blocks: none
 - Related: PP-953, whose CI criterion this epic took over; PP-961, which
   adds CI-only tasks to `default`. Every child that restructures CI keeps
   `default` mirroring it and coordinates with PP-961. PP-955 requires
-  coverage on both platforms, so [9]'s ubuntu-only coverage option would
-  revisit its requirement and needs the user's decision on both items.
+  coverage on both platforms, so [9]'s ubuntu-only coverage option, not
+  proposed now, would revisit its requirement if it is ever taken up.
 
 ## Assumptions
 
@@ -680,6 +718,19 @@ target.
   bullet, with the dependency edges as `blocks`/`blocked_by`. [9] and [10]
   stay single children until refinement splits them, and the external
   preconditions stay under Dependencies.
+- Recorded the user's answers to the open questions and carried them into
+  the affected children:
+  - the agent budget, confirmed as proposed, with off-peak judged by the
+    live queue
+  - the cache plan, confirmed, with sccache's GitHub Actions backend tried
+    before R2
+  - the version stamp in a leaf crate, measured first
+  - the gate-change decisions: [3] and [10] approved, [16] and [19]
+    awaiting an evidence case, [9]'s ubuntu-only coverage deferred
+  - the runtime tarballs as a separate release per pin, after finding
+    every reader of the layout
+  - the Actions budget, which the user will raise when needed, now
+    recorded as a risk rather than a blocker
 
 ## References
 

@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "flakes", "policy-checks", "gate-change"]
-last_updated: "2026-12-16T23:01:50+00:00"
+last_updated: "2026-12-17T09:24:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -35,7 +35,9 @@ change. Fix the recurring flakes the research names, and move the
 time-driven checks to a schedule plus `main`.
 
 **Gate change**: Moving time-driven policy checks to a schedule plus
-`main`. Proposed for the user's decision, never made unilaterally.
+`main`. The user is confident in this gate change and has approved it to
+be proposed and to proceed. The concrete change is still recorded in the
+ledger with its evidence.
 
 ## Context
 
@@ -49,7 +51,8 @@ guardrails this item is judged by.
 - Flakes: Vitest RPC, `fetch_doi`/`arxiv_pacing`, design-automation ARIA,
   lexer-differential control, `test_build_runner` reap, entrypoint cold
   cache, Playwright install.
-- Policy checks move to a schedule plus `main` (gate change).
+- Policy checks move to a schedule plus `main` (gate change, approved to
+  propose and proceed).
 
 ## Acceptance Criteria
 

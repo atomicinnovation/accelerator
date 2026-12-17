@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "release", "versioning"]
-last_updated: "2026-12-17T09:08:33+00:00"
+last_updated: "2026-12-17T09:24:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -42,12 +42,19 @@ guardrails this item is judged by.
 
 ## Requirements
 
-- Keep the launcher's version and commit assertions.
+- Put the version into one small leaf crate, so a version bump rebuilds
+  only that crate and the link step.
+- Keep the launcher's compile-time version and commit assertions.
+- Let the post-stable prerelease reuse the stable build when only the
+  version crate changes.
+- First, as a spike-style step, measure the saving of the leaf-crate
+  design.
 
 ## Acceptance Criteria
 
 Skeleton; detailed criteria are left to `/refine-work-item`.
 
+- [ ] The saving of the leaf-crate design is measured before it is built.
 - [ ] A version bump no longer recompiles the workspace.
 - [ ] The release reuses the prerelease build, reflected in the release
       estimate.
@@ -55,8 +62,6 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 ## Open Questions
 
 - Refinement (epic): may become a child epic.
-- How is the stamp decoupled — a leaf crate or link time — and can the
-  post-stable prerelease reuse the stable build?
 
 ## Dependencies
 
@@ -67,6 +72,8 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 - Kept as a story; the design question could make it a spike first. Effort
   L, confidence low-medium in the research.
+- The user chose the leaf-crate design and a measured first step, so the
+  spike is that step rather than a separate item.
 
 Extracted from source documents without interactive enrichment.
 Acceptance criteria, dependencies, and kind may need refinement before

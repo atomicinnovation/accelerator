@@ -15,7 +15,7 @@ blocked_by: ["work-item:PP-1039", "work-item:PP-1020", "work-item:PP-1027", "wor
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "unit-tests", "linker", "coverage", "gate-change"]
-last_updated: "2026-12-16T23:01:50+00:00"
+last_updated: "2026-12-17T09:24:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -32,8 +32,8 @@ Fewer test binaries (494 link steps), a faster Linux linker, and the
 frontend tests no longer waiting for the Rust lanes. Expected saving: 2–5
 min ubuntu, 4–8 min macOS.
 
-**Gate change**: Only the coverage-on-ubuntu-only option. Proposed for the
-user's decision, never made unilaterally.
+**Gate change**: Only the coverage-on-ubuntu-only option, which the user
+judged could work in future but is not proposed now.
 
 ## Context
 
@@ -44,8 +44,9 @@ guardrails this item is judged by.
 
 ## Requirements
 
-- Coverage on ubuntu only, with macOS running plain nextest, is a gate
-  change and revisits PP-955's requirement.
+- Coverage on ubuntu only, with macOS running plain nextest, is out of
+  scope for now. It stays a future option: a gate change that conflicts
+  with PP-955's requirement of coverage on both platforms.
 
 ## Acceptance Criteria
 
@@ -56,10 +57,7 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Open Questions
 
-- Refinement (epic): to be split into the build work and the coverage gate
-  change.
-- PP-955 requires coverage on both platforms; the user decides on both
-  items.
+- None yet.
 
 ## Dependencies
 

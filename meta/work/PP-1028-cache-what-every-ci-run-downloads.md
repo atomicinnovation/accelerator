@@ -15,7 +15,7 @@ blocked_by: ["work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "caching"]
-last_updated: "2026-12-16T23:01:50+00:00"
+last_updated: "2026-12-17T09:24:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -52,13 +52,14 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Open Questions
 
-- Refinement (epic): consider ordering it after the cache-plan decision,
-  as it adds entries to an over-full store.
+- Refinement (epic): consider ordering it after PP-1017's cache hygiene,
+  as it adds entries to an over-full store. The cache plan is confirmed.
 
 ## Dependencies
 
-- Blocked by: PP-1020, PP-1027, PP-1015, A writable Actions
-  cache.
+- Blocked by: PP-1020, PP-1027, PP-1015; a writable Actions cache, which
+  the user will keep by raising the organisation's budget when it is
+  needed.
 - Blocks: none
 
 ## Drafting Notes

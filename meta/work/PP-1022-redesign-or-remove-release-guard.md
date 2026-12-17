@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1039", "work-item:PP-1043", "work-item:PP-1020", "wor
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "release-guard", "gate-change"]
-last_updated: "2026-12-16T23:01:50+00:00"
+last_updated: "2026-12-17T09:24:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -37,8 +37,10 @@ prerelease's real marker scan staying. Expected saving: 8–11 min ubuntu,
 8–16 min macOS on the integration critical path.
 
 **Gate change**: Redesigning or removing release-guard; moving it to
-`main` and nightly is also a gate change. Proposed for the user's
-decision, never made unilaterally.
+`main` and nightly is also a gate change. The user is confident in this
+gate change and has approved it to be proposed and to proceed once the
+timing experiment (PP-1043) has run. The concrete design is still
+recorded in the ledger with its evidence.
 
 ## Context
 

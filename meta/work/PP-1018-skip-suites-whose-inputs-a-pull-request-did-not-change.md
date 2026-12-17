@@ -15,7 +15,7 @@ blocked_by: ["work-item:PP-1021", "work-item:PP-1037", "work-item:PP-1020", "wor
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "result-reuse", "test-selection", "gate-change"]
-last_updated: "2026-12-16T23:01:50+00:00"
+last_updated: "2026-12-17T09:24:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -34,7 +34,8 @@ skipping. Required for stage 3's 3–5 minute target; most suites would be
 skipped on a typical pull request.
 
 **Gate change**: Skipping suites on pull requests (L effort, ADR-level).
-Proposed for the user's decision, never made unilaterally.
+The user needs to be convinced: no implementation starts until a
+persuasive evidence case has been presented to the user and accepted.
 
 ## Context
 
@@ -47,11 +48,21 @@ guardrails this item is judged by.
 
 - Path-based skipping belongs in job- or task-level conditions;
   workflow-level path filters leave `CI passed` pending.
+- Before any implementation, present the evidence case:
+  - the measured saving on skipping and full-suite runs, from experiments
+    under the decision rule
+  - a mapping from each suite to the inputs that decide it, and from every
+    baseline test to where it still runs, showing no coverage is lost on
+    `main`
+  - an analysis of past failures: which ones a skipping run would have
+    missed, and how late `main` would have caught them
 
 ## Acceptance Criteria
 
 Skeleton; detailed criteria are left to `/refine-work-item`.
 
+- [ ] The user has accepted the evidence case before implementation
+      starts.
 - [ ] Skipping runs meet stage 3's target with full-suite runs still under
       8 minutes.
 - [ ] The label makes every suite run.

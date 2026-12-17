@@ -15,7 +15,7 @@ blocks: ["work-item:PP-1022", "work-item:PP-1021", "work-item:PP-1017", "work-it
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "caching", "rust", "urgent"]
-last_updated: "2026-12-16T23:01:50+00:00"
+last_updated: "2026-12-17T09:24:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -49,7 +49,8 @@ guardrails this item is judged by.
 
 - Key over the profile sections (or move them where rust-cache hashes
   them).
-- Purge the stale `main` entries once.
+- Delete the stale `main` rust-cache entries once, now, as the first step
+  of the cache plan the user confirmed on the epic.
 - A CI guard fails or warns when a full match recompiles third-party
   crates.
 
@@ -67,7 +68,8 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Dependencies
 
-- Blocked by: A writable Actions cache (organisation Actions budget).
+- Blocked by: A writable Actions cache. The user will raise the
+  organisation's Actions budget when it is needed.
 - Blocks: PP-1022, PP-1021, PP-1017, PP-1040,
   PP-1016
 

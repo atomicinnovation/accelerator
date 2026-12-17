@@ -15,7 +15,7 @@ blocked_by: ["work-item:PP-1025", "work-item:PP-1020", "work-item:PP-1027", "wor
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "improvement-loop"]
-last_updated: "2026-12-16T23:01:50+00:00"
+last_updated: "2026-12-17T09:24:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -41,6 +41,14 @@ guardrails this item is judged by.
 ## Requirements
 
 - Starts when the user starts it, after stage 2 closes.
+- Follow the agent budget the user confirmed on the epic: at most 1
+  macOS experiment job at a time, or 2 off-peak; at most 5 concurrent
+  experiment jobs; at most 24 experiment runs a day and 2 in flight; at
+  most 4 macOS job-hours a day; and the epic's pause rule. Off-peak is
+  judged by the live queue, not the clock: no real run has been queued or
+  in progress for the last 30 minutes.
+- PP-1018's gate change needs a persuasive evidence case accepted by the
+  user before it is implemented.
 
 ## Acceptance Criteria
 

@@ -15,7 +15,7 @@ blocks: ["work-item:PP-1043", "work-item:PP-1022", "work-item:PP-1021", "work-it
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "experiments", "caching", "security"]
-last_updated: "2026-12-17T09:08:33+00:00"
+last_updated: "2026-12-17T09:24:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -40,7 +40,11 @@ guardrails this item is judged by.
 ## Requirements
 
 - Experiment caches restore from `main` but never write its entries; saves
-  use the experiments' own key prefix within a 20 GB quota.
+  use the experiments' own key prefix within a 20 GB quota, as the
+  confirmed cache plan sets out.
+- Enforce the agent budget the user confirmed on the epic, including its
+  off-peak rule: off-peak means no real run has been queued or in progress
+  for the last 30 minutes.
 - A test pins that no experiment workflow contains a release job, declares
   a secret-holding environment or references a release secret.
 - A separate check pins the experiments' cache key prefix.
@@ -68,8 +72,8 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Dependencies
 
-- Blocked by: The confirmed cache plan (epic open question); A writable
-  Actions cache (organisation Actions budget).
+- Blocked by: A writable Actions cache. The user will raise the
+  organisation's Actions budget when it is needed.
 - The release-secrets precondition is met: PR #301 merged and the release
   secrets live only in the main-only `publish` environment; one
   prerelease after the repository-level copies' deletion remains to

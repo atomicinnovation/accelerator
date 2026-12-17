@@ -15,7 +15,7 @@ blocked_by: ["work-item:PP-1039", "work-item:PP-1020", "work-item:PP-1027", "wor
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "caching"]
-last_updated: "2026-12-16T23:01:50+00:00"
+last_updated: "2026-12-17T09:24:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -42,7 +42,12 @@ guardrails this item is judged by.
 
 ## Requirements
 
-- Follow the confirmed cache plan.
+- Follow the cache plan the user confirmed on the epic:
+  - save the Rust cache only on `main`; pull requests restore only
+  - experiments save under their own key prefix, within a 20 GB quota
+  - the stale `main` rust-cache entries are deleted once, now, under
+    PP-1039
+- The plan should cut cache storage from about $17 to about $6 a month.
 
 ## Acceptance Criteria
 
@@ -57,8 +62,9 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Dependencies
 
-- Blocked by: PP-1039, PP-1020, PP-1027, PP-1015, The
-  confirmed cache plan (epic open question); A writable Actions cache.
+- Blocked by: PP-1039, PP-1020, PP-1027, PP-1015; a writable Actions
+  cache, which the user will keep by raising the organisation's budget
+  when it is needed.
 - Blocks: none
 
 ## Drafting Notes
