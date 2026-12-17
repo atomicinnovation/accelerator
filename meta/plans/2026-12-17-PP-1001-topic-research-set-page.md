@@ -2338,3 +2338,30 @@ the sets are added and the baselines generated.
 - Decision: ADR-0081; ADR-0078
 - Related plans: `meta/plans/2026-12-16-PP-998-set-member-routes-and-view.md`,
   `meta/plans/2026-12-12-PP-1002-topic-view-for-topic-research-sets.md`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: A set declaration declares its status ramp as its statuses in order
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - a named ramp (`statusRamp: "lifecycle"`) with the status list kept in
+    the frontend
+  - a per-type chip scale map in the frontend
+- **Why**: the frontend can then colour a chip by a status's position and
+  name no research status; the research crate pins the declared ramp to its
+  own status vocabulary so the two cannot drift.
+- **Cost**: a ramp longer than the chip's five stages cannot be declared;
+  a longer lifecycle needs more chip stages first.
+- **Enforced at**:
+  - `cli/corpus/src/set.rs` — `pub struct StatusRamp(&'static [&'static str]);`
+  - `cli/research-declarations/src/topic.rs` — `status_ramp: Some(StatusRamp::of(&[`
+- **Pinned by**:
+  - `cli/corpus/src/set/shape.rs::a_status_ramp_longer_than_the_chip_stages_is_refused`
+  - `cli/research/src/topic/lifecycle.rs::the_declared_status_ramp_is_every_status_in_order`
+  - `cli/research/src/topic/lifecycle.rs::the_declared_status_ramp_is_the_manifests_status_vocabulary`

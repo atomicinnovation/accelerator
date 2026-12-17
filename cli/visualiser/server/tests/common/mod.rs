@@ -170,6 +170,7 @@ pub static JOURNAL: SetDeclaration = SetDeclaration {
         ],
     },
     presentation: Presentation::SetPage,
+    status_ramp: None,
 };
 
 #[allow(dead_code)]
