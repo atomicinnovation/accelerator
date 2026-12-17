@@ -2885,3 +2885,23 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/visualiser/frontend/src/api/use-default-member-latch.ts` — `const next = nextHeldDefault(held, lookup);`
   - `cli/visualiser/frontend/src/api/use-default-member-latch.ts` — `if (held !== null && isHeldFor(held, lookup)) return held;`
 - **Pinned by**: `cli/visualiser/frontend/src/api/use-default-member-latch.test.tsx::useDefaultMemberLatch`
+
+### DL44: A mounted set page publishes the member it shows, and the active document defers to it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - let `useActiveDocRelPath` work out a set page's open member itself
+  - consult the set declarations in `useActiveDocRelPath`
+- **Why**: only the set page knows which member its document area shows
+  (the latched default, not-found, loading), so the toasts read exactly
+  that; while it is mounted the hook's own lookup is disabled and makes no
+  request on its behalf. Published in a layout effect, so no toast watches
+  another document after the first paint.
+- **Cost**: the root layout holds one more provider above the outlet and
+  the toasts.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/api/open-set-member.tsx` — `export function usePublishOpenSetMember(watchedMember: string | null): void {`
+  - `cli/visualiser/frontend/src/api/use-active-doc-relpath.ts` — `if (setPageMounted) return openSetMember.watchedMember ?? undefined;`
+  - `cli/visualiser/frontend/src/components/RootLayout/RootLayout.tsx` — `<OpenSetMemberProvider>`
+- **Pinned by**: `cli/visualiser/frontend/src/api/use-active-doc-relpath.test.tsx::useActiveDocRelPath while a set page is mounted`
