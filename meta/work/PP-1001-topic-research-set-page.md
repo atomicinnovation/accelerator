@@ -13,7 +13,7 @@ priority: "high"
 parent: "work-item:PP-868"
 blocked_by: ["work-item:PP-994", "work-item:PP-999", "work-item:PP-998", "work-item:PP-1002"]
 tags: ["research", "visualiser"]
-last_updated: "2026-12-13T11:00:00+00:00"
+last_updated: "2026-12-17T00:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 blocks: ["work-item:PP-1000"]
@@ -268,6 +268,15 @@ and the author approves. Its views are listed in that task's Requirements.
   not-found state. The toast that says the document was deleted still
   appears.
 
+### Design gaps
+
+- Close every gap that the design gap analysis
+  `meta/research/design-gaps/2026-12-11-current-app-vs-claude-design-prototype.md`
+  records, except the Sources gaps, which belong to PP-1000. This covers its
+  token, component, screen, net-new and removed-feature drift, whether or not
+  a requirement above names the gap. The drift that the 2026-09-10 analysis
+  records and this analysis does not restate is out of scope.
+
 ## Acceptance Criteria
 
 - [ ] Given a set with a brief, an outline, findings, level notes, a synthesis,
@@ -462,6 +471,12 @@ and the author approves. Its views are listed in that task's Requirements.
       set page opens, then it requests no level note's body until that
       note is opened, and it makes the same number of requests as it does
       for a set of one finding and one level note.
+
+- [ ] Every gap that the 2026-12-11 design gap analysis records, other than
+      the Sources gaps, is closed: the running visualiser matches the
+      approved export
+      (`meta/prototypes/2026-12-10-224350-claude-design-prototype/`) for
+      that gap.
 
 ## Open Questions
 
