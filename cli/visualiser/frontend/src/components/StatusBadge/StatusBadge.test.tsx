@@ -138,16 +138,14 @@ describe("StatusBadge", () => {
 
   describe("variant override", () => {
     it("renders the supplied variant instead of the semantic default", () => {
-      // `synthesised` is not in the shared lexicon (would be neutral); the
-      // override routes it to the topic-research lifecycle ramp.
       const { container } = render(
-        <StatusBadge value="synthesised" variant="lifecycle-synthesised" />,
+        <StatusBadge value="inked" variant="lifecycle-stage-2" />,
       );
       expect(
         container
           .querySelector('[data-testid="status-badge"]')
           ?.getAttribute("data-variant"),
-      ).toBe("lifecycle-synthesised");
+      ).toBe("lifecycle-stage-2");
     });
 
     it("falls back to statusToVariant when no override is given", () => {

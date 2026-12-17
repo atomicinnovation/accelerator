@@ -5,7 +5,7 @@ import {
   type LibraryAddress,
   listedDocumentIdOf,
 } from "../../api/library-document-address";
-import { chipVariantFor } from "../../api/status-variant";
+import { statusChipVariant } from "../../api/status-variant";
 import type { DocTypeKey } from "../../api/types";
 import { useDeferredFetchingHint } from "../../api/use-deferred-fetching-hint";
 import { useDocCluster } from "../../api/use-doc-cluster";
@@ -16,6 +16,7 @@ import {
   type MissingDocument,
   useLibraryDocument,
 } from "../../api/use-library-document";
+import { useStatusRamp } from "../../api/use-status-ramp";
 import { useWikiLinkResolver } from "../../api/use-wiki-link-resolver";
 import { CopyPathButton } from "../../components/DetailHeaderActions/CopyPathButton";
 import { OpenInEditorButton } from "../../components/DetailHeaderActions/OpenInEditorButton";
@@ -178,6 +179,7 @@ function DocumentPage({
     bareIdPattern,
   } = useWikiLinkResolver();
   const showUpdatingHint = useDeferredFetchingHint(related);
+  const statusRamp = useStatusRamp(type);
 
   if (content.isError && isGoneFromServer(content.error)) {
     return <DocumentMissing type={type} missing={missingOnceGone} />;
@@ -200,10 +202,14 @@ function DocumentPage({
         <FrontmatterChips
           frontmatter={document.frontmatter}
           state={document.frontmatterState}
-          statusVariant={chipVariantFor(
-            type,
-            statusFromFrontmatter(document.frontmatter),
-          )}
+          statusVariant={
+            statusRamp.status === "pending"
+              ? null
+              : statusChipVariant(
+                  statusRamp,
+                  statusFromFrontmatter(document.frontmatter),
+                )
+          }
         />
       }
       actions={

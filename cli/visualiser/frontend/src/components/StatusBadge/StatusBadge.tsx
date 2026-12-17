@@ -4,10 +4,6 @@ import { FrontmatterChip } from "../FrontmatterChip/FrontmatterChip";
 
 export interface StatusBadgeProps {
   value: unknown;
-  /** Resolved chip variant override. When absent, the shared semantic
-   *  `statusToVariant` lexicon applies. Supplied by a type-aware parent for
-   *  doc types on a bespoke chip scale (e.g. topic-research's lifecycle ramp),
-   *  keeping this presenter doc-type-agnostic. */
   variant?: ChipVariant;
 }
 

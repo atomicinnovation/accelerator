@@ -8,11 +8,11 @@ export type ChipVariant =
   | "amber"
   | "red"
   | "violet"
-  | "lifecycle-briefed"
-  | "lifecycle-outlined"
-  | "lifecycle-researching"
-  | "lifecycle-synthesised"
-  | "lifecycle-complete";
+  | "lifecycle-stage-1"
+  | "lifecycle-stage-2"
+  | "lifecycle-stage-3"
+  | "lifecycle-stage-4"
+  | "lifecycle-stage-5";
 
 export type ChipSize = "sm" | "md";
 
