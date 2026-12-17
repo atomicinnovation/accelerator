@@ -815,18 +815,36 @@ latest.status)} />` under the "latest ·" line.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:visualiser` and `mise run test:integration:visualiser` pass
-- [ ] `mise run test:unit:frontend` passes (inner loop:
+- [x] `mise run test:unit:visualiser` and `mise run test:integration:visualiser` pass
+- [x] `mise run test:unit:frontend` passes (inner loop:
       `--filter 'LibraryOverviewHub|SearchResultsPanel|fetchLibraryStructure|fetchSearch|server contract'`)
-- [ ] Affected baselines (the library landing in `tokens.spec.ts`)
+- [x] Affected baselines (the library landing in `tokens.spec.ts`)
       regenerated and reviewed; `mise run test:e2e:visualiser:docker` passes
-- [ ] `mise run check` exits 0
+- [x] `mise run check` exits 0
 
 #### Manual Verification
 
-- [ ] The library landing shows a ramp chip on the Topic research card
+- [x] The library landing shows a ramp chip on the Topic research card
       only; sidebar search for a set title shows its chip on the manifest
       row only.
+
+#### Progress
+
+Implemented. Deviations from the steps above:
+
+- The status is read once, by `IndexEntry::status()`, which the status
+  facet now uses too.
+- The D5 rule lives in one component, `RampStatusBadge`, that both the
+  landing card and the search row render, rather than being repeated in
+  each.
+- The frontend contract test pins every file's modification time, since
+  the library structure sample carries the seeded documents' `modifiedAt`.
+- The chip sits 6px under the "latest ·" line and 3px under a search
+  row's sub-line, as the prototype places it; each margin is an
+  `EXCEPTIONS` entry. `AC5_FLOOR` is unchanged.
+- The library landing baselines (light and dark) differ by under the
+  spec's 5% tolerance, so a plain update kept them; they were deleted and
+  regenerated so they show the chip.
 
 ---
 
