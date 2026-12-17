@@ -77,3 +77,14 @@ test("a level note with no follow-ups says so in italics", async ({ page }) => {
 
   expect(await style(none, "fontStyle")).toBe("italic");
 });
+
+test("a set-level error's link reads at its sentence's size", async ({
+  page,
+}) => {
+  await page.goto("/library/topic-research/llm-agent-planning-set-error");
+  const link = page
+    .getByRole("alert")
+    .getByRole("link", { name: "Open manifest.md" });
+
+  expect(await style(link, "fontSize")).toBe("13px");
+});
