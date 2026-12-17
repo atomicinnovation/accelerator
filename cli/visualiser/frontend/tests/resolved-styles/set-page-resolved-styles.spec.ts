@@ -1,7 +1,12 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { LIGHT_COLOR_TOKENS } from "../../src/styles/tokens";
 import { DETAIL_ROUTE_SLUGS } from "../lib/detail-route-slugs";
+import { hexToRgb } from "../lib/expected-colours";
 
 const PLANNING = "/library/topic-research/llm-agent-planning";
+const DECOMPOSITION_WEB =
+  "findings/01-how-do-llm-agents-decompose-and-plan-multi-step-tasks-web.md";
+const DEEPEST_FOLLOW_UP = "Where do decomposed plans first break down?";
 
 function setNavigation(page: Page): Locator {
   return page.getByRole("navigation", { name: "Set navigation" });
@@ -52,4 +57,23 @@ test("an outline's pair is drawn as a tag with square corners", async ({
     .locator("xpath=ancestor::*[@data-look][1]");
 
   expect(await style(pair, "borderTopLeftRadius")).toBe("4px");
+});
+
+test("a level note reads its question small in the body colour", async ({
+  page,
+}) => {
+  await page.goto(`${PLANNING}/${DECOMPOSITION_WEB}`);
+  const question = setNavigation(page).getByText(DEEPEST_FOLLOW_UP).last();
+
+  expect(await style(question, "fontSize")).toBe("12px");
+  expect(await style(question, "color")).toBe(
+    hexToRgb(LIGHT_COLOR_TOKENS["ac-fg"]),
+  );
+});
+
+test("a level note with no follow-ups says so in italics", async ({ page }) => {
+  await page.goto(`${PLANNING}/${DECOMPOSITION_WEB}`);
+  const none = setNavigation(page).getByText("no follow-ups").first();
+
+  expect(await style(none, "fontStyle")).toBe("italic");
 });
