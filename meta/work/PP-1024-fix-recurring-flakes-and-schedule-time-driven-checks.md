@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-8dr057"
+id: "PP-1024"
+external_id: "PP-1024"
+aliases: ["draft-8dr057"]
 title: "Fix recurring flakes and schedule time-driven checks"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
@@ -9,8 +11,8 @@ status: "draft"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
-blocks: ["work-item:draft-6aywba"]
-blocked_by: ["work-item:draft-69g05w", "work-item:draft-bq6fn3", "work-item:draft-0fgbcx"]
+blocks: ["work-item:PP-1021"]
+blocked_by: ["work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "flakes", "policy-checks", "gate-change"]
@@ -18,7 +20,7 @@ last_updated: "2026-12-16T23:01:50+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-8dr057: Fix recurring flakes and schedule time-driven checks
+# PP-1024: Fix recurring flakes and schedule time-driven checks
 
 **Kind**: Story
 **Status**: Draft
@@ -66,8 +68,8 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Dependencies
 
-- Blocked by: draft-69g05w, draft-bq6fn3, draft-0fgbcx
-- Blocks: draft-6aywba
+- Blocked by: PP-1020, PP-1027, PP-1015
+- Blocks: PP-1021
 
 ## Drafting Notes
 

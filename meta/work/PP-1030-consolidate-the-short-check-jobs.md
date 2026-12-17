@@ -1,7 +1,9 @@
 ---
 type: "work-item"
-id: "draft-p2ry6x"
-title: "Write the ADR on input-hash result reuse"
+id: "PP-1030"
+external_id: "PP-1030"
+aliases: ["draft-d05re5"]
+title: "Consolidate the short check jobs"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
@@ -9,15 +11,15 @@ status: "draft"
 kind: "task"
 priority: "medium"
 parent: "work-item:PP-1014"
-blocks: ["work-item:draft-512cjy", "work-item:draft-n51n2k"]
+blocked_by: ["work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
-tags: ["build-system", "ci", "performance", "adr", "result-reuse"]
+tags: ["build-system", "ci", "performance", "job-demand"]
 last_updated: "2026-12-16T23:01:50+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-p2ry6x: Write the ADR on input-hash result reuse
+# PP-1030: Consolidate the short check jobs
 
 **Kind**: Task
 **Status**: Draft
@@ -26,28 +28,27 @@ schema_version: 1
 
 ## Summary
 
-Decide, as an ADR, how CI reuses a known result by hashing a suite's
-declared inputs. It gates [16] and the input-hash variant of [6].
+Each pull-request run asks for 15 jobs against a 20-job organisation
+limit. Consolidate the seven sub-2-minute check jobs into one or two jobs
+with separate steps. Expected saving: less queueing, about 30–60 s setup
+per removed job.
 
 ## Context
 
-Child of PP-1014, group "Stage 3: reusing known results". Research
+Child of PP-1014, group "Stage 1: tuning what exists". Research
 ranked-list
-reference: [16] / [6]. See the epic for the targets, decision rule and
+reference: [14]. See the epic for the targets, decision rule and
 guardrails this item is judged by.
 
 ## Requirements
 
-- Covers undeclared inputs and false skips, with the full run on `main` as
-  the mitigation.
-- Merge commits stay; pull requests need not be up to date with `main`.
+- Keep separate steps; update `CI passed` and `test_workflows.py`.
 
 ## Acceptance Criteria
 
 Skeleton; detailed criteria are left to `/refine-work-item`.
 
-- [ ] An ADR on input-hash result reuse is written and decided by the
-      user.
+- [ ] Per-run job demand falls with every check still running.
 
 ## Open Questions
 
@@ -55,13 +56,10 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Dependencies
 
-- Blocked by: none
-- Blocks: draft-512cjy, draft-n51n2k
+- Blocked by: PP-1020, PP-1027, PP-1015
+- Blocks: none
 
 ## Drafting Notes
-
-- A task to write the ADR, not a spike: the epic names the ADR as its
-  deliverable.
 
 Extracted from source documents without interactive enrichment.
 Acceptance criteria, dependencies, and kind may need refinement before

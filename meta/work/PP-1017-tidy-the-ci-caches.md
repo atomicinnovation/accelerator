@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-24edks"
+id: "PP-1017"
+external_id: "PP-1017"
+aliases: ["draft-24edks"]
 title: "Tidy the CI caches"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
@@ -9,7 +11,7 @@ status: "draft"
 kind: "task"
 priority: "medium"
 parent: "work-item:PP-1014"
-blocked_by: ["work-item:draft-r2yg4q", "work-item:draft-69g05w", "work-item:draft-bq6fn3", "work-item:draft-0fgbcx"]
+blocked_by: ["work-item:PP-1039", "work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "caching"]
@@ -17,7 +19,7 @@ last_updated: "2026-12-16T23:01:50+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-24edks: Tidy the CI caches
+# PP-1017: Tidy the CI caches
 
 **Kind**: Task
 **Status**: Draft
@@ -55,7 +57,7 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Dependencies
 
-- Blocked by: draft-r2yg4q, draft-69g05w, draft-bq6fn3, draft-0fgbcx, The
+- Blocked by: PP-1039, PP-1020, PP-1027, PP-1015, The
   confirmed cache plan (epic open question); A writable Actions cache.
 - Blocks: none
 

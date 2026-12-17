@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-ydjsy4"
+id: "PP-1043"
+external_id: "PP-1043"
+aliases: ["draft-ydjsy4"]
 title: "Run the release-guard timing experiment (E1)"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
@@ -9,8 +11,8 @@ status: "draft"
 kind: "spike"
 priority: "medium"
 parent: "work-item:PP-1014"
-blocks: ["work-item:draft-6vrc83"]
-blocked_by: ["work-item:draft-69g05w", "work-item:draft-0fgbcx"]
+blocks: ["work-item:PP-1022"]
+blocked_by: ["work-item:PP-1020", "work-item:PP-1015"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "release-guard", "experiments"]
@@ -18,7 +20,7 @@ last_updated: "2026-12-16T23:01:50+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-ydjsy4: Run the release-guard timing experiment (E1)
+# PP-1043: Run the release-guard timing experiment (E1)
 
 **Kind**: Spike
 **Status**: Draft
@@ -58,8 +60,8 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Dependencies
 
-- Blocked by: draft-69g05w, draft-0fgbcx
-- Blocks: draft-6vrc83
+- Blocked by: PP-1020, PP-1015
+- Blocks: PP-1022
 
 ## Drafting Notes
 

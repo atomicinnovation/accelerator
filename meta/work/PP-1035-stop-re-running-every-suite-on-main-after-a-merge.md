@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-n51n2k"
+id: "PP-1035"
+external_id: "PP-1035"
+aliases: ["draft-n51n2k"]
 title: "Stop re-running every suite on `main` after a merge"
 date: "2026-12-16T23:01:51+00:00"
 author: "Toby Clemson"
@@ -9,7 +11,7 @@ status: "draft"
 kind: "story"
 priority: "medium"
 parent: "work-item:PP-1014"
-blocked_by: ["work-item:draft-p2ry6x", "work-item:draft-69g05w", "work-item:draft-bq6fn3", "work-item:draft-0fgbcx"]
+blocked_by: ["work-item:PP-1037", "work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "result-reuse", "prerelease"]
@@ -17,7 +19,7 @@ last_updated: "2026-12-16T23:01:51+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-n51n2k: Stop re-running every suite on `main` after a merge
+# PP-1035: Stop re-running every suite on `main` after a merge
 
 **Kind**: Story
 **Status**: Draft
@@ -59,7 +61,7 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Dependencies
 
-- Blocked by: draft-p2ry6x, draft-69g05w, draft-bq6fn3, draft-0fgbcx
+- Blocked by: PP-1037, PP-1020, PP-1027, PP-1015
 - Blocks: none
 
 ## Drafting Notes

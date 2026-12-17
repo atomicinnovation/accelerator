@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-1ph14y"
+id: "PP-1016"
+external_id: "PP-1016"
+aliases: ["draft-1ph14y"]
 title: "Build once and fan out, or share compiles"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
@@ -9,7 +11,7 @@ status: "draft"
 kind: "story"
 priority: "medium"
 parent: "work-item:PP-1014"
-blocked_by: ["work-item:draft-r2yg4q", "work-item:draft-6aywba", "work-item:draft-69g05w", "work-item:draft-bq6fn3", "work-item:draft-0fgbcx"]
+blocked_by: ["work-item:PP-1039", "work-item:PP-1021", "work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "caching", "artefacts", "sccache"]
@@ -17,7 +19,7 @@ last_updated: "2026-12-16T23:01:50+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-1ph14y: Build once and fan out, or share compiles
+# PP-1016: Build once and fan out, or share compiles
 
 **Kind**: Story
 **Status**: Draft
@@ -56,8 +58,8 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Dependencies
 
-- Blocked by: draft-r2yg4q, draft-6aywba, draft-69g05w, draft-bq6fn3,
-  draft-0fgbcx, The cache-plan decision on sccache on R2.
+- Blocked by: PP-1039, PP-1021, PP-1020, PP-1027,
+  PP-1015, The cache-plan decision on sccache on R2.
 - Blocks: none
 
 ## Drafting Notes

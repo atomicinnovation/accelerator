@@ -1,7 +1,9 @@
 ---
 type: "work-item"
-id: "draft-a0jznn"
-title: "Run the stage 2 CI improvement loop"
+id: "PP-1028"
+external_id: "PP-1028"
+aliases: ["draft-bqv8qn"]
+title: "Cache what every CI run downloads"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
@@ -9,16 +11,15 @@ status: "draft"
 kind: "task"
 priority: "medium"
 parent: "work-item:PP-1014"
-blocks: ["work-item:draft-gye7sz"]
-blocked_by: ["work-item:draft-p2xpr8", "work-item:draft-69g05w", "work-item:draft-bq6fn3", "work-item:draft-0fgbcx"]
+blocked_by: ["work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
-tags: ["build-system", "ci", "performance", "improvement-loop"]
+tags: ["build-system", "ci", "performance", "caching"]
 last_updated: "2026-12-16T23:01:50+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-a0jznn: Run the stage 2 CI improvement loop
+# PP-1028: Cache what every CI run downloads
 
 **Kind**: Task
 **Status**: Draft
@@ -27,37 +28,38 @@ schema_version: 1
 
 ## Summary
 
-Run the bounded improvement loop until stage 2's target holds or the user
-closes stage 2 below target: the median of 8 consecutive full-suite runs
-under 8 minutes of execution time.
+Cache Playwright browsers, npm, uv and the Rust toolchain, and key the
+mise cache on tool pins rather than the whole `mise.toml`. Expected
+saving: 0.5–1.5 min per affected job.
 
 ## Context
 
-Child of PP-1014, group "Stage 2: restructuring jobs, builds and caches".
-Research ranked-list
-reference: loop. See the epic for the targets, decision rule and
+Child of PP-1014, group "Stage 1: tuning what exists". Research
+ranked-list
+reference: [12]. See the epic for the targets, decision rule and
 guardrails this item is judged by.
 
 ## Requirements
 
-- Starts when the user starts it, after stage 1 closes.
+- Route `RUSTUP_HOME` in E2E and visual regression.
 
 ## Acceptance Criteria
 
 Skeleton; detailed criteria are left to `/refine-work-item`.
 
-- [ ] Stage 2's criterion is met, or the user closes the stage below
-      target with the shortfall in the ledger.
-- [ ] Stage 2 is recorded with the CI timing tool when met.
+- [ ] Affected jobs no longer download these on a warm run, shown by the
+      decision rule.
 
 ## Open Questions
 
-- None yet.
+- Refinement (epic): consider ordering it after the cache-plan decision,
+  as it adds entries to an over-full store.
 
 ## Dependencies
 
-- Blocked by: draft-p2xpr8, draft-69g05w, draft-bq6fn3, draft-0fgbcx
-- Blocks: draft-gye7sz
+- Blocked by: PP-1020, PP-1027, PP-1015, A writable Actions
+  cache.
+- Blocks: none
 
 ## Drafting Notes
 

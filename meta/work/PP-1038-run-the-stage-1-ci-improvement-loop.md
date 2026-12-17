@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-p2xpr8"
+id: "PP-1038"
+external_id: "PP-1038"
+aliases: ["draft-p2xpr8"]
 title: "Run the stage 1 CI improvement loop"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
@@ -9,8 +11,8 @@ status: "draft"
 kind: "task"
 priority: "medium"
 parent: "work-item:PP-1014"
-blocks: ["work-item:draft-a0jznn"]
-blocked_by: ["work-item:draft-69g05w", "work-item:draft-bq6fn3", "work-item:draft-0fgbcx"]
+blocks: ["work-item:PP-1025"]
+blocked_by: ["work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "improvement-loop"]
@@ -18,7 +20,7 @@ last_updated: "2026-12-16T23:01:50+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-p2xpr8: Run the stage 1 CI improvement loop
+# PP-1038: Run the stage 1 CI improvement loop
 
 **Kind**: Task
 **Status**: Draft
@@ -65,8 +67,8 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Dependencies
 
-- Blocked by: draft-69g05w, draft-bq6fn3, draft-0fgbcx
-- Blocks: draft-a0jznn
+- Blocked by: PP-1020, PP-1027, PP-1015
+- Blocks: PP-1025
 
 ## Drafting Notes
 

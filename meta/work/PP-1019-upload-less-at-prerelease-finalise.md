@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-5s06ee"
+id: "PP-1019"
+external_id: "PP-1019"
+aliases: ["draft-5s06ee"]
 title: "Upload less at prerelease finalise"
 date: "2026-12-16T23:01:51+00:00"
 author: "Toby Clemson"
@@ -9,7 +11,7 @@ status: "draft"
 kind: "story"
 priority: "medium"
 parent: "work-item:PP-1014"
-blocked_by: ["work-item:draft-69g05w", "work-item:draft-bq6fn3", "work-item:draft-0fgbcx"]
+blocked_by: ["work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "prerelease", "release-assets"]
@@ -17,7 +19,7 @@ last_updated: "2026-12-17T09:08:33+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-5s06ee: Upload less at prerelease finalise
+# PP-1019: Upload less at prerelease finalise
 
 **Kind**: Story
 **Status**: Draft
@@ -53,7 +55,7 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Dependencies
 
-- Blocked by: draft-69g05w, draft-bq6fn3, draft-0fgbcx.
+- Blocked by: PP-1020, PP-1027, PP-1015.
 - Blocks: none
 
 ## Drafting Notes

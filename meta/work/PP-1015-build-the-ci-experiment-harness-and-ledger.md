@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-0fgbcx"
+id: "PP-1015"
+external_id: "PP-1015"
+aliases: ["draft-0fgbcx"]
 title: "Build the CI experiment harness and ledger"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
@@ -9,7 +11,7 @@ status: "draft"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
-blocks: ["work-item:draft-ydjsy4", "work-item:draft-6vrc83", "work-item:draft-6aywba", "work-item:draft-ry2x6v", "work-item:draft-8dr057", "work-item:draft-24edks", "work-item:draft-bqv8qn", "work-item:draft-d05re5", "work-item:draft-m7ehee", "work-item:draft-p2xpr8", "work-item:draft-rwj4sv", "work-item:draft-1ph14y", "work-item:draft-f0zbfj", "work-item:draft-a0jznn", "work-item:draft-512cjy", "work-item:draft-gye7sz", "work-item:draft-a0vaya", "work-item:draft-s07m7g", "work-item:draft-777g22", "work-item:draft-n51n2k", "work-item:draft-5s06ee", "work-item:draft-nep66z"]
+blocks: ["work-item:PP-1043", "work-item:PP-1022", "work-item:PP-1021", "work-item:PP-1041", "work-item:PP-1024", "work-item:PP-1017", "work-item:PP-1028", "work-item:PP-1030", "work-item:PP-1034", "work-item:PP-1038", "work-item:PP-1040", "work-item:PP-1016", "work-item:PP-1031", "work-item:PP-1025", "work-item:PP-1018", "work-item:PP-1032", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1019", "work-item:PP-1036"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "experiments", "caching", "security"]
@@ -17,7 +19,7 @@ last_updated: "2026-12-17T09:08:33+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-0fgbcx: Build the CI experiment harness and ledger
+# PP-1015: Build the CI experiment harness and ledger
 
 **Kind**: Story
 **Status**: Draft
@@ -72,11 +74,11 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
   secrets live only in the main-only `publish` environment; one
   prerelease after the repository-level copies' deletion remains to
   confirm it.
-- Blocks: draft-ydjsy4, draft-6vrc83, draft-6aywba, draft-ry2x6v,
-  draft-8dr057, draft-24edks, draft-bqv8qn, draft-d05re5, draft-m7ehee,
-  draft-p2xpr8, draft-rwj4sv, draft-1ph14y, draft-f0zbfj, draft-a0jznn,
-  draft-512cjy, draft-gye7sz, draft-a0vaya, draft-s07m7g, draft-777g22,
-  draft-n51n2k, draft-5s06ee, draft-nep66z
+- Blocks: PP-1043, PP-1022, PP-1021, PP-1041,
+  PP-1024, PP-1017, PP-1028, PP-1030, PP-1034,
+  PP-1038, PP-1040, PP-1016, PP-1031, PP-1025,
+  PP-1018, PP-1032, PP-1026, PP-1042, PP-1023,
+  PP-1035, PP-1019, PP-1036
 
 ## Drafting Notes
 

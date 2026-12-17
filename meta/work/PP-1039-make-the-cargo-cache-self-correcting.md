@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-r2yg4q"
+id: "PP-1039"
+external_id: "PP-1039"
+aliases: ["draft-r2yg4q"]
 title: "Make the cargo cache self-correcting"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
@@ -9,7 +11,7 @@ status: "draft"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
-blocks: ["work-item:draft-6vrc83", "work-item:draft-6aywba", "work-item:draft-24edks", "work-item:draft-rwj4sv", "work-item:draft-1ph14y"]
+blocks: ["work-item:PP-1022", "work-item:PP-1021", "work-item:PP-1017", "work-item:PP-1040", "work-item:PP-1016"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "caching", "rust", "urgent"]
@@ -17,7 +19,7 @@ last_updated: "2026-12-16T23:01:50+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-r2yg4q: Make the cargo cache self-correcting
+# PP-1039: Make the cargo cache self-correcting
 
 **Kind**: Story
 **Status**: Draft
@@ -66,8 +68,8 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 ## Dependencies
 
 - Blocked by: A writable Actions cache (organisation Actions budget).
-- Blocks: draft-6vrc83, draft-6aywba, draft-24edks, draft-rwj4sv,
-  draft-1ph14y
+- Blocks: PP-1022, PP-1021, PP-1017, PP-1040,
+  PP-1016
 
 ## Drafting Notes
 

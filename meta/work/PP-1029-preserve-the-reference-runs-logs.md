@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-c3fa56"
+id: "PP-1029"
+external_id: "PP-1029"
+aliases: ["draft-c3fa56"]
 title: "Preserve the reference runs' logs"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
@@ -16,7 +18,7 @@ last_updated: "2026-12-16T23:01:50+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-c3fa56: Preserve the reference runs' logs
+# PP-1029: Preserve the reference runs' logs
 
 **Kind**: Task
 **Status**: Draft

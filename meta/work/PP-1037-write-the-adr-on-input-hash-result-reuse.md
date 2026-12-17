@@ -1,7 +1,9 @@
 ---
 type: "work-item"
-id: "draft-gye7sz"
-title: "Run the stage 3 CI improvement loop"
+id: "PP-1037"
+external_id: "PP-1037"
+aliases: ["draft-p2ry6x"]
+title: "Write the ADR on input-hash result reuse"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
@@ -9,15 +11,15 @@ status: "draft"
 kind: "task"
 priority: "medium"
 parent: "work-item:PP-1014"
-blocked_by: ["work-item:draft-a0jznn", "work-item:draft-69g05w", "work-item:draft-bq6fn3", "work-item:draft-0fgbcx"]
+blocks: ["work-item:PP-1018", "work-item:PP-1035"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
-tags: ["build-system", "ci", "performance", "improvement-loop"]
+tags: ["build-system", "ci", "performance", "adr", "result-reuse"]
 last_updated: "2026-12-16T23:01:50+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-gye7sz: Run the stage 3 CI improvement loop
+# PP-1037: Write the ADR on input-hash result reuse
 
 **Kind**: Task
 **Status**: Draft
@@ -26,30 +28,28 @@ schema_version: 1
 
 ## Summary
 
-Run the bounded improvement loop until both of stage 3's targets hold or
-the user closes stage 3 below target.
+Decide, as an ADR, how CI reuses a known result by hashing a suite's
+declared inputs. It gates [16] and the input-hash variant of [6].
 
 ## Context
 
 Child of PP-1014, group "Stage 3: reusing known results". Research
 ranked-list
-reference: loop. See the epic for the targets, decision rule and
+reference: [16] / [6]. See the epic for the targets, decision rule and
 guardrails this item is judged by.
 
 ## Requirements
 
-- Starts when the user starts it, after stage 2 closes.
+- Covers undeclared inputs and false skips, with the full run on `main` as
+  the mitigation.
+- Merge commits stay; pull requests need not be up to date with `main`.
 
 ## Acceptance Criteria
 
 Skeleton; detailed criteria are left to `/refine-work-item`.
 
-- [ ] Given 8 consecutive skipping runs, at least half changing Rust or
-      frontend sources, the median is at most 5 minutes, and 8 consecutive
-      full-suite runs stay under 8 minutes.
-- [ ] Both figures and the share of pull requests that skip a suite are
-      recorded with the CI timing tool, or the user closes the stage below
-      target with the shortfall in the ledger.
+- [ ] An ADR on input-hash result reuse is written and decided by the
+      user.
 
 ## Open Questions
 
@@ -57,10 +57,13 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Dependencies
 
-- Blocked by: draft-a0jznn, draft-69g05w, draft-bq6fn3, draft-0fgbcx
-- Blocks: none
+- Blocked by: none
+- Blocks: PP-1018, PP-1035
 
 ## Drafting Notes
+
+- A task to write the ADR, not a spike: the epic names the ADR as its
+  deliverable.
 
 Extracted from source documents without interactive enrichment.
 Acceptance criteria, dependencies, and kind may need refinement before

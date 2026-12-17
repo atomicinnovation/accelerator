@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-s07m7g"
+id: "PP-1042"
+external_id: "PP-1042"
+aliases: ["draft-s07m7g"]
 title: "Decouple the version stamp from compilation"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
@@ -9,8 +11,8 @@ status: "draft"
 kind: "story"
 priority: "medium"
 parent: "work-item:PP-1014"
-blocks: ["work-item:draft-777g22"]
-blocked_by: ["work-item:draft-69g05w", "work-item:draft-bq6fn3", "work-item:draft-0fgbcx"]
+blocks: ["work-item:PP-1023"]
+blocked_by: ["work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "release", "versioning"]
@@ -18,7 +20,7 @@ last_updated: "2026-12-17T09:08:33+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-s07m7g: Decouple the version stamp from compilation
+# PP-1042: Decouple the version stamp from compilation
 
 **Kind**: Story
 **Status**: Draft
@@ -58,8 +60,8 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Dependencies
 
-- Blocked by: draft-69g05w, draft-bq6fn3, draft-0fgbcx.
-- Blocks: draft-777g22
+- Blocked by: PP-1020, PP-1027, PP-1015.
+- Blocks: PP-1023
 
 ## Drafting Notes
 

@@ -1,53 +1,56 @@
 ---
 type: "work-item"
-id: "draft-ry2x6v"
-title: "Parallelise the serial suites"
+id: "PP-1025"
+external_id: "PP-1025"
+aliases: ["draft-a0jznn"]
+title: "Run the stage 2 CI improvement loop"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
 status: "draft"
-kind: "story"
+kind: "task"
 priority: "medium"
 parent: "work-item:PP-1014"
-blocked_by: ["work-item:draft-6vrc83", "work-item:draft-69g05w", "work-item:draft-bq6fn3", "work-item:draft-0fgbcx"]
+blocks: ["work-item:PP-1032"]
+blocked_by: ["work-item:PP-1038", "work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
-tags: ["build-system", "ci", "performance", "test-parallelism"]
+tags: ["build-system", "ci", "performance", "improvement-loop"]
 last_updated: "2026-12-16T23:01:50+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-ry2x6v: Parallelise the serial suites
+# PP-1025: Run the stage 2 CI improvement loop
 
-**Kind**: Story
+**Kind**: Task
 **Status**: Draft
 **Priority**: Medium
 **Author**: Toby Clemson
 
 ## Summary
 
-Once [3] lands, serial suites become critical: `skill-invocation` (122
-sequential bootstrap calls), `conformance`, `entrypoint`,
-`test:integration:tasks`, `test:unit:tasks`. Parallelise them with xdist
-or thread pools. Expected saving: 2–5 min on lanes that become critical.
+Run the bounded improvement loop until stage 2's target holds or the user
+closes stage 2 below target: the median of 8 consecutive full-suite runs
+under 8 minutes of execution time.
 
 ## Context
 
-Child of PP-1014, group "Stage 1: tuning what exists". Research
-ranked-list
-reference: [8]. See the epic for the targets, decision rule and
+Child of PP-1014, group "Stage 2: restructuring jobs, builds and caches".
+Research ranked-list
+reference: loop. See the epic for the targets, decision rule and
 guardrails this item is judged by.
 
 ## Requirements
 
-- Only the suites that become critical after [3].
+- Starts when the user starts it, after stage 1 closes.
 
 ## Acceptance Criteria
 
 Skeleton; detailed criteria are left to `/refine-work-item`.
 
-- [ ] Each parallelised suite's time falls, shown by the decision rule.
-- [ ] No lane's test count falls.
+- [ ] Stage 2's criterion is met, or the user closes the stage below
+      target with the shortfall in the ledger.
+- [ ] Stage 2 is recorded with the CI timing tool when met.
 
 ## Open Questions
 
@@ -55,12 +58,10 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Dependencies
 
-- Blocked by: draft-6vrc83, draft-69g05w, draft-bq6fn3, draft-0fgbcx
-- Blocks: none
+- Blocked by: PP-1038, PP-1020, PP-1027, PP-1015
+- Blocks: PP-1032
 
 ## Drafting Notes
-
-- May expose flakes (PP-956 precedent).
 
 Extracted from source documents without interactive enrichment.
 Acceptance criteria, dependencies, and kind may need refinement before
