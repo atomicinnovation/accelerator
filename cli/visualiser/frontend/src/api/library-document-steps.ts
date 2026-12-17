@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { type CacheStanding, standingOf } from "./cache-standing";
 import { fetchDocs, fetchSet, isGoneFromServer } from "./fetch";
 import {
   documentsClaiming,
@@ -18,6 +19,7 @@ export type ListedDocumentStep =
       setDeclaration: DocTypeSet | null;
       entry: IndexEntry | undefined;
       holders: IndexEntry[];
+      standing: CacheStanding;
     };
 
 export type SetMemberStep =
@@ -25,7 +27,12 @@ export type SetMemberStep =
   | { status: "resolving" }
   | { status: "vanished" }
   | { status: "unreadable"; error: unknown }
-  | { status: "read"; set: SetResponse; root: IndexEntry };
+  | {
+      status: "read";
+      set: SetResponse;
+      root: IndexEntry;
+      standing: CacheStanding;
+    };
 
 export interface SetToRead {
   type: DocTypeKey;
@@ -51,6 +58,7 @@ export function useListedDocumentStep(
       setDeclaration: null,
       entry: undefined,
       holders: [],
+      standing: "current",
     };
   }
   if (listing.data === undefined && listing.isError) {
@@ -75,6 +83,7 @@ export function useListedDocumentStep(
       setDeclaration,
     ),
     holders: documentsClaiming(listing.data, listedDocumentIdOf(address)),
+    standing: standingOf(listing),
   };
 }
 
@@ -88,13 +97,17 @@ export function useSetMemberStep(set: SetToRead | undefined): SetMemberStep {
     enabled: set !== undefined,
   });
   if (set === undefined) return { status: "not-addressed" };
+  if (query.isError && isGoneFromServer(query.error)) {
+    return { status: "vanished" };
+  }
   if (query.data !== undefined) {
-    return { status: "read", set: query.data, root: set.root };
+    return {
+      status: "read",
+      set: query.data,
+      root: set.root,
+      standing: standingOf(query),
+    };
   }
-  if (query.isError) {
-    return isGoneFromServer(query.error)
-      ? { status: "vanished" }
-      : { status: "unreadable", error: query.error };
-  }
+  if (query.isError) return { status: "unreadable", error: query.error };
   return { status: "resolving" };
 }

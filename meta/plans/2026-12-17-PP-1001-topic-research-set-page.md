@@ -2842,3 +2842,24 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/visualiser/frontend/src/api/open-document.ts` — `export function openDocumentOf(`
   - `cli/visualiser/frontend/src/api/open-document.ts` — `export function listsMember(set: SetResponse, path: string): boolean {`
 - **Pinned by**: `cli/visualiser/frontend/src/api/open-document.test.ts::openDocumentOf`
+
+### DL42: A failing view degrades to the unreadable state; a failing refetch keeps the cached page
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - word a view failure of the renderer's own
+  - drop cached data whenever a refetch fails
+- **Why**: the renderer gains no wording the spec does not list, and
+  TanStack Query keeps data on error, so a reader never loses a page to a
+  transient failure. A set answering 404 is missing at once, even over a
+  cached set, so deleting a whole set never passes through a removed
+  state; a set absent from a listing that is still refetching resolves
+  rather than reading as missing.
+- **Cost**: a page kept over a failed refetch may be out of date until the
+  next change event.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/api/use-set-page.ts` — `if (query.isError) return { status: "unreadable", error: query.error };`
+  - `cli/visualiser/frontend/src/api/library-document-steps.ts` — `if (query.isError && isGoneFromServer(query.error)) {`
+  - `cli/visualiser/frontend/src/api/use-set-page.ts` — `return isSettled(listed.standing)`
+- **Pinned by**: `cli/visualiser/frontend/src/api/use-set-page.test.tsx::useSetPage`
