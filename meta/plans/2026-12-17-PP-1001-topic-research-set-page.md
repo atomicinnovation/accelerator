@@ -3276,3 +3276,24 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/visualiser/frontend/src/api/use-member-presence.ts` — `if (setStanding === "failed" && bodyStanding === "current") return "listed";`
   - `cli/visualiser/frontend/src/api/use-member-presence.ts` — `const from = held?.openMember === openMember ? held.presence : "unseen";`
 - **Pinned by**: `cli/visualiser/frontend/src/api/use-member-presence.test.ts::useMemberPresence`
+
+### DL71: The document area reads an open path's presence alone, and a removed member stays watched
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - keep reading the cached set response and its standing for every path
+  - stop watching a removed member, so its toasts end with the removal
+- **Why**: one rule then decides member, not-found and removed, so a
+  refetch never flashes not-found over a member being read; an unseen path
+  shows the member at once when the cached set lists it, so moving within
+  a set never shows loading. The removed state and the "Document deleted"
+  toast name the same project path, so one deletion never shows under two
+  paths, and the toasts keep watching a member that may be recreated.
+- **Cost**: the removed state names the project path where the export's
+  view 8a shows the set-relative one.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/api/open-document.ts` — `return isListedInCache(lookup, path)`
+  - `cli/visualiser/frontend/src/api/use-open-document.ts` — `return openDocument.shows === "member" || openDocument.shows === "removed";`
+  - `cli/visualiser/frontend/src/routes/library/set-page/DocumentArea.tsx` — `<MemberRemoved projectPath={projectPathOf(set, openDocument.path)} />`
+- **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/SetPage.live.test.tsx::SetPage live change`
