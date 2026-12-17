@@ -3044,6 +3044,22 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/Notice.tsx` — `const labelledBy = notice.title === null ? undefined : titleId;`
 - **Pinned by**: `cli/visualiser/frontend/src/routes/library/set-page/Notice.test.tsx::is named by its title`
 
+### DL50: End-to-end specs write their own topic-research sets and wait for the set listing to hold them
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - commit one fixture set per scenario under the served fixture root
+  - write files and wait a fixed time for the watcher
+- **Why**: each scenario needs a set whose files contradict or omit
+  something, and committed fixtures would be read by every other spec;
+  waiting on `GET /api/sets/topic-research/{id}` to list every written
+  path waits exactly as long as the watcher takes.
+- **Cost**: every describe block pays a watcher round trip in `beforeAll`,
+  and a set the server never lists fails the block after 15 seconds.
+- **Enforced at**: `cli/visualiser/frontend/e2e/topic-sets.ts` — `.toEqual(expect.arrayContaining(paths));`
+- **Pinned by**: `cli/visualiser/frontend/e2e/set-page.spec.ts::set page navigation`
+
 ### DL51: The fixture-coverage spec names the layout each detail route renders
 
 - **Decided in**: implementation
