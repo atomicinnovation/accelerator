@@ -21,6 +21,7 @@ import {
   stubAppChrome,
   TOPIC_PAGE,
 } from "../../../test/set-page";
+import { stubScrollBox } from "../../../test/stub-scroll-box";
 
 const SET_URL = "/library/notes/x";
 
@@ -58,6 +59,63 @@ async function announceChange(
       }),
     ]),
   );
+}
+
+const OUTLINE_PATH = bodyPathOf("x", "outline.md");
+
+const ROUNDS = [
+  "## Round 1",
+  "- [x] How do agents plan? — profiles: web, openalex",
+  "## Round 2",
+  "- [ ] How do agents plan? — profiles: web",
+];
+
+const OUTLINE = [
+  "---",
+  "title: Outline",
+  "---",
+  "Research rounds for this set.",
+  ...ROUNDS,
+  "",
+].join("\n");
+
+const OUTLINE_WITH_A_PARAGRAPH_ABOVE_THE_ROUNDS = [
+  "---",
+  "title: Outline",
+  "---",
+  "Research rounds for this set.",
+  "",
+  "A paragraph written above the rounds.",
+  ...ROUNDS,
+  "",
+].join("\n");
+
+function outlineViewAt(etag: string, roundsFrom: number): SetPageDocument {
+  return {
+    ...TOPIC_PAGE,
+    members: TOPIC_PAGE.members.map((member) =>
+      member.path === "outline.md"
+        ? {
+            ...member,
+            body: {
+              ...member.body,
+              etag,
+              replacements: member.body.replacements.map((replacement) => ({
+                ...replacement,
+                firstLine: roundsFrom,
+                lastLine: roundsFrom + ROUNDS.length - 1,
+              })),
+            },
+          }
+        : member,
+    ),
+  };
+}
+
+function documentPaneIn(container: HTMLElement): HTMLElement {
+  const pane = container.querySelector<HTMLElement>("[data-document-pane]");
+  if (pane === null) throw new Error("no document pane");
+  return pane;
 }
 
 function removedState() {
@@ -234,5 +292,57 @@ describe("SetPage live change", () => {
       }),
     ).toBeInTheDocument();
     expect(removed.wasSeen()).toBe(false);
+  });
+
+  it("keeps the heading being read at its offset when an outline edited during the view's refetch swaps in", async () => {
+    served.pages.x = outlineViewAt("outline-1", 5);
+    served.bodies[OUTLINE_PATH] = { content: OUTLINE, etag: '"outline-1"' };
+    const { queryClient, container } = renderAppAt(`${SET_URL}/outline.md`);
+    await screen.findByRole("region", { name: "Round 2" });
+    const pane = documentPaneIn(container);
+    stubScrollBox(pane, { height: 200, rowHeight: 20, rowGap: 20 });
+    const roundTwo = () => screen.getByRole("heading", { name: "Round 2" });
+    const offsetOfRoundTwo = () =>
+      roundTwo().getBoundingClientRect().top - pane.getBoundingClientRect().top;
+    act(() => {
+      pane.scrollTop += offsetOfRoundTwo() - 12;
+      pane.dispatchEvent(new Event("scroll"));
+    });
+
+    let answerTheView: (page: SetPageDocument) => void = () => {};
+    vi.mocked(fetchModule.fetchSetView).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answerTheView = resolve;
+        }),
+    );
+    served.bodies[OUTLINE_PATH] = {
+      content: OUTLINE_WITH_A_PARAGRAPH_ABOVE_THE_ROUNDS,
+      etag: '"outline-2"',
+    };
+    act(() => {
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.set("notes", "x"),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.docContent(OUTLINE_PATH),
+      });
+    });
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryData(queryKeys.docContent(OUTLINE_PATH)),
+      ).toEqual(expect.objectContaining({ etag: '"outline-2"' })),
+    );
+    expect(
+      screen.queryByText("A paragraph written above the rounds."),
+    ).toBeNull();
+
+    await act(async () => answerTheView(outlineViewAt("outline-2", 7)));
+
+    expect(
+      await screen.findByText("A paragraph written above the rounds."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Round 2" })).toBeInTheDocument();
+    expect(offsetOfRoundTwo()).toBe(12);
   });
 });
