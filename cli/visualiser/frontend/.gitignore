@@ -5,4 +5,5 @@ test-results/
 playwright-report/
 .e2e-port
 .e2e-fixture-snapshot.json
+.e2e-docker-fixture-snapshot.json
 *.tsbuildinfo
