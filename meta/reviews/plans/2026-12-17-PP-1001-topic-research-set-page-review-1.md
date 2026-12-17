@@ -8,12 +8,12 @@ producer: "review-plan"
 status: "complete"
 target: "plan:2026-12-17-PP-1001-topic-research-set-page"
 reviewer: "Toby Clemson"
-verdict: "REVISE"
+verdict: "COMMENT"
 lenses: ["architecture", "code-quality", "test-coverage", "correctness", "standards", "usability", "compatibility"]
 review_number: 1
-review_pass: 6
+review_pass: 7
 tags: ["visualiser", "frontend", "set-page", "topic-research"]
-last_updated: "2026-12-17T11:16:23+00:00"
+last_updated: "2026-12-17T11:20:58+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -856,3 +856,51 @@ All were fixed in this pass:
 The findings keep shrinking in scope. They are now edge cases of the
 option-A model, not structural problems, and no further design question
 needs the author. One more pass will check for convergence.
+
+## Re-Review (Pass 7) — 2026-12-17
+
+**Verdict:** COMMENT
+
+Lenses re-run: architecture, code quality, correctness, test coverage and
+usability. Compatibility was clean in pass 6.
+
+### Previously Identified Issues
+
+- 🟡 **Usability**: The nested full-page error. Resolved.
+- 🟡 **Correctness**: A latched `none` blanked the document area.
+  Resolved.
+- 🟡 **Architecture**: The reading place watched the raw body. Resolved.
+- 🟡 **Test Coverage**: The keying test could not fail, and Phase 6
+  asserted Phase 8 outcomes. Resolved.
+- 🔵 All the pass-6 minor findings are resolved.
+
+### New Issues Introduced
+
+There are no major findings. The minor findings and suggestions were
+fixed in this pass:
+
+- 🔵 **Usability**: "‹ Back to …" did nothing on the set URL's error
+  notice. It now also requests a failed view or body again. The inline
+  notice carries `LoadErrorSurface`'s title.
+- 🔵 **Correctness**: A `null` default flashed loading on every refetch.
+  It now opens nothing whatever the standing. A failed set refetch with a
+  current body counts as listed.
+- 🔵 **Architecture + Code Quality**: The pane's scroll had two owners.
+  One `useDocumentPanePlace` hook now owns the reset and the reading
+  place, reading the pane through a `DocumentPane` context, and
+  `DocumentArea` owns `useMemberBody`. The published member now has one
+  name (`watchedMember`), published in a layout effect.
+- 🔵 **Code Quality**: The `SetUrl` readers are split; `MemberBody` is
+  extracted; the closure is renamed `statusChipUnlessPending`.
+- 🔵 **Test Coverage**: A shared `stubScrollBox` helper; the
+  held-composition test is listed in both Phases 7 and 8; the removed
+  state asserts the full project path; there is a `LibraryDocView`
+  pending-chip case.
+- Not changed: the not-found state keeps the set-relative path. Its
+  wording is the spec's, and the difference is deliberate.
+
+### Assessment
+
+The plan has converged. No lens raises a major finding, and the D18 model
+holds in every scenario the correctness lens walked. The plan is ready
+for implementation.
