@@ -29,22 +29,6 @@
   overflow-wrap: break-word;
 }
 
-.value a {
-  color: var(--ac-accent);
-  text-decoration: none;
-  border-bottom: 1px dashed currentColor;
-}
-
-.value a:hover {
-  color: var(--ac-accent-2);
-}
-
-.value a:focus-visible {
-  outline: 2px solid var(--ac-accent);
-  outline-offset: 2px;
-  border-radius: var(--radius-4);
-}
-
 .empty {
   color: var(--ac-fg-muted);
 }
