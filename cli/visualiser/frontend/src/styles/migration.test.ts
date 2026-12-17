@@ -294,6 +294,21 @@ const EXCEPTIONS: ReadonlyArray<
     kind: "irreducible",
     reason: "focus-ring outline width + outline-offset — below --sp-1 floor",
   },
+  // components/InlineLink/InlineLink.module.css
+  {
+    file: "components/InlineLink/InlineLink.module.css",
+    literal: "1px",
+    count: 1,
+    kind: "irreducible",
+    reason: "dashed border-bottom width — below --sp-1 floor",
+  },
+  {
+    file: "components/InlineLink/InlineLink.module.css",
+    literal: "2px",
+    count: 2,
+    kind: "irreducible",
+    reason: "focus-ring outline width + outline-offset — below --sp-1 floor",
+  },
   // components/MarkdownRenderer/MarkdownRenderer.module.css
   {
     file: "components/MarkdownRenderer/MarkdownRenderer.module.css",
