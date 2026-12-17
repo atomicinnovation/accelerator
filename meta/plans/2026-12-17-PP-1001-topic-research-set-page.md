@@ -2823,3 +2823,22 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/visualiser/frontend/src/api/cache-standing.ts` — `if (query.isEnabled && query.status === "success" && !query.isStale) {`
   - `cli/visualiser/frontend/src/api/query-client.ts` — `export function createQueryClient(overrides: QueryOverrides = {}): QueryClient {`
 - **Pinned by**: `cli/visualiser/frontend/src/api/cache-standing.test.tsx::standingOf`
+
+### DL41: What the document area shows is one domain value, computed by two pure functions
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - let the document area and the toasts each work out the open member
+  - branch on loose booleans in the components
+- **Why**: `openPathOf` decides which path is open (the member path, a set
+  with no view's root, or the latched default) and `openDocumentOf` what
+  that path shows, so the document area switches exhaustively and the
+  toasts read the same answer. A path the cached set lists shows at once;
+  an unlisted one shows not-found only once the set standing is settled.
+- **Cost**: two small types to learn before the components read.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/api/open-document.ts` — `export function openPathOf(`
+  - `cli/visualiser/frontend/src/api/open-document.ts` — `export function openDocumentOf(`
+  - `cli/visualiser/frontend/src/api/open-document.ts` — `export function listsMember(set: SetResponse, path: string): boolean {`
+- **Pinned by**: `cli/visualiser/frontend/src/api/open-document.test.ts::openDocumentOf`
