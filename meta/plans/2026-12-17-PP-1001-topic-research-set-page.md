@@ -3609,3 +3609,24 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none beyond the scope argument.
 - **Enforced at**: `cli/visualiser/frontend/e2e/fixture-snapshot.ts` — `export function guardFixtures(scope: FixtureScope, snapshotFile: string): void {`
 - **Pinned by**: `cli/visualiser/frontend/e2e/fixture-snapshot.test.ts::guardFixtures and releaseFixtures for a lone set directory > restores every file of the set, recreating a nested member deleted after the guard`
+
+### DL107: The Docker lane guards only its mounted set and hands it back to the host's owner
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - reuse the host lane's setup, which reads `.e2e-port` and publishes
+    `BASE_URL`
+  - run the container as the host's user
+- **Why**: inside the container only the mounted set exists and the
+  origin is fixed by the invoke task; the container runs as root for
+  `npm ci`, so a file it recreates would otherwise stay root-owned on the
+  host.
+- **Cost**: the guard's snapshot file is the Docker lane's own,
+  `.e2e-docker-fixture-snapshot.json`.
+- **Enforced at**:
+  - `cli/visualiser/frontend/e2e/docker-global-teardown.ts` — `for (const path of pathsWithin(set.directory)) changeOwner(path, uid, gid);`
+  - `cli/visualiser/frontend/playwright.docker.config.ts` — `globalSetup: "./e2e/docker-global-setup.ts",`
+- **Pinned by**:
+  - `cli/visualiser/frontend/e2e/docker-global-fixtures.test.ts::the Docker lane's guard over its mutable set > recreates a member a view deleted, and hands every path back to the host`
+  - `cli/visualiser/frontend/e2e/docker-global-fixtures.test.ts::the Docker lane's guard over its mutable set > leaves the origin alone and needs no port file`
