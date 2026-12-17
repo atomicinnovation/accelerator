@@ -4166,9 +4166,17 @@ mod tests {
             titles,
             vec![
                 "AC2 Coverage (topic research)",
+                "Llm Agent Planning Set Error",
                 "MCP Transport Layer",
                 "Model Context Protocol",
                 "Prompt caching economics",
+                "Research Topic: Agentic Evaluation Harnesses",
+                "Research Topic: LLM Agent Planning",
+                "Research Topic: LLM Agent Planning",
+                "Research Topic: LLM Agent Planning",
+                "Research Topic: LLM Agent Planning",
+                "Research Topic: Prompt Caching Economics",
+                "Research Topic: SSE vs WebSocket Transports",
             ]
         );
         for entry in &entries {
@@ -4199,7 +4207,7 @@ mod tests {
                 ("reports/summary.md".into(), "Summary report".into()),
             ]
         );
-        assert_eq!(idx.documents_including_members().await.len(), 6);
+        assert_eq!(idx.documents_including_members().await.len(), 139);
     }
 
     // A tripwire for an algorithmic blowup in the scan, not a latency budget.
