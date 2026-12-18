@@ -136,10 +136,10 @@ export function RootLayout() {
                         templates={libraryStructure?.templates ?? null}
                         searchInputRef={searchInputRef}
                       />
-                      {/* `data-scroll-root` is the explicit scroll-spy root (Phase
-                        5 binds the IntersectionObserver to it rather than
-                        `closest("main")`); `data-app-focus-anchor` + tabIndex
-                        give exit-from-dev a stable focus target. */}
+                      {/* `data-scroll-root` is the scroll-spy's root, so the
+                          IntersectionObserver does not rely on
+                          `closest("main")`; `data-app-focus-anchor` and
+                          tabIndex give exit-from-dev a stable focus target. */}
                       <main
                         className={styles.main}
                         data-scroll-root
