@@ -1,4 +1,4 @@
-import { chownSync, readdirSync } from "node:fs";
+import { chownSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { DOCKER_SNAPSHOT_FILE, mutableSet } from "./docker-global-setup.js";
 import { releaseFixtures } from "./fixture-snapshot.js";
@@ -22,10 +22,16 @@ export function releaseMutableSet(
   changeOwner: ChangeOwner = chownSync,
 ): void {
   const set = mutableSet(environment);
-  releaseFixtures(set, snapshotFile);
   const uid = Number(required("E2E_HOST_UID", environment));
   const gid = Number(required("E2E_HOST_GID", environment));
-  for (const path of pathsWithin(set.directory)) changeOwner(path, uid, gid);
+  try {
+    releaseFixtures(set, snapshotFile);
+  } finally {
+    const keptSnapshot = existsSync(snapshotFile) ? [snapshotFile] : [];
+    for (const path of [...pathsWithin(set.directory), ...keptSnapshot]) {
+      changeOwner(path, uid, gid);
+    }
+  }
 }
 
 export default function dockerGlobalTeardown() {
