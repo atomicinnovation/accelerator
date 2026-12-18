@@ -1194,6 +1194,25 @@ describe("LibraryDocView at a set member's URL", () => {
     );
   });
 
+  it("colours a member's status by the shared lexicon, since a ramp covers its set's root alone", async () => {
+    declareSet("notes", withTestRamp(NOTES_SET));
+    vi.spyOn(fetchModule, "fetchSet").mockResolvedValue(
+      notesSet("x", [
+        documentInSet("a/b/c/doc.md", {
+          title: "Deep doc",
+          frontmatter: { status: TEST_RAMP[1] },
+        }),
+      ]),
+    );
+
+    renderAt(MEMBER_URL);
+
+    expect(await screen.findByTestId("status-badge")).toHaveAttribute(
+      "data-variant",
+      "neutral",
+    );
+  });
+
   it("renders the root through its set-relative path and keeps that URL", async () => {
     const { router } = renderAt("/library/notes/x/index.md");
 
