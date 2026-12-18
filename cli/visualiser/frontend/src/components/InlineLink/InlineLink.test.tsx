@@ -37,6 +37,19 @@ describe("InlineLink", () => {
     );
   });
 
+  it.each([
+    ["a server endpoint", "/api/docs/meta/notes/a.md"],
+    ["a target with a query", "/library/plans/first-plan?view=raw"],
+    ["a target with a fragment", "/library/plans/first-plan#scope"],
+  ])("leaves %s to the browser", (_, href) => {
+    render(<InlineLink href={href}>target</InlineLink>);
+
+    expect(screen.getByRole("link", { name: "target" })).toHaveAttribute(
+      "href",
+      href,
+    );
+  });
+
   it("keeps the title it is given", () => {
     render(
       <InlineLink href="https://example.com" title="Example">

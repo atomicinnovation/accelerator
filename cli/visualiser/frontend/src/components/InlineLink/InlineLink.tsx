@@ -9,12 +9,17 @@ type InlineLinkProps = Omit<
   href: string;
 };
 
-function isInAppTarget(href: string): boolean {
-  return href.startsWith("/") && !href.startsWith("//");
+function isRoutedTarget(href: string): boolean {
+  return (
+    href.startsWith("/") &&
+    !href.startsWith("//") &&
+    !href.startsWith("/api/") &&
+    !/[?#]/.test(href)
+  );
 }
 
 export function InlineLink({ href, ...anchor }: InlineLinkProps) {
-  if (isInAppTarget(href)) {
+  if (isRoutedTarget(href)) {
     return <Link {...anchor} to={href} className={styles.inlineLink} />;
   }
   return <a {...anchor} href={href} className={styles.inlineLink} />;
