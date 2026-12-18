@@ -266,6 +266,7 @@ describe("useLibraryDocument for a set member", () => {
       frontmatterState: "parsed",
       etag: "sha256-doc",
       size: null,
+      isSetMember: true,
     });
   });
 
@@ -325,6 +326,7 @@ describe("useLibraryDocument for a set member", () => {
       frontmatterState: root.frontmatterState,
       etag: root.etag,
       size: root.size,
+      isSetMember: false,
     });
   });
 
