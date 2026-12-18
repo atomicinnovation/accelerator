@@ -2,11 +2,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { type CacheStanding, standingOf } from "./cache-standing";
 import { fetchDocContent, isGoneFromServer } from "./fetch";
+import type { LibraryAddress } from "./library-document-address";
 import {
-  type LibraryAddress,
-  listedDocumentIdOf,
-} from "./library-document-address";
-import {
+  isFailedReadOfOpenSet,
   listsMember,
   type OpenDocument,
   type OpenPath,
@@ -44,7 +42,7 @@ export interface OpenDocumentReading {
 
 export function useOpenDocument(address: LibraryAddress): OpenDocumentReading {
   const queryClient = useQueryClient();
-  const lookup = useSetPage(address);
+  const { lookup, readsSet } = useSetPage(address);
   const latch = useDefaultMemberLatch(lookup);
   const openPath = openPathOf(lookup, latch.latchedDefault);
   const openMember = openMemberOf(lookup, openPath);
@@ -58,16 +56,9 @@ export function useOpenDocument(address: LibraryAddress): OpenDocumentReading {
   const releaseDefault = useCallback(() => {
     release();
     void queryClient.invalidateQueries({
-      predicate: (query) =>
-        query.state.status === "error" &&
-        (startsWith(
-          query.queryKey,
-          queryKeys.set(address.type, listedDocumentIdOf(address)),
-        ) ||
-          (openMember !== null &&
-            startsWith(query.queryKey, queryKeys.docContent(openMember)))),
+      predicate: (query) => isFailedReadOfOpenSet(query, readsSet, openMember),
     });
-  }, [release, queryClient, address, openMember]);
+  }, [release, queryClient, readsSet, openMember]);
   return {
     lookup,
     openDocument,
@@ -128,8 +119,4 @@ function useMemberBodyQuery(openMember: string | null): MemberBodyQuery {
     body: { fetched: query.data, standing: standingOf(query) },
     goneFromServer: query.isError && isGoneFromServer(query.error),
   };
-}
-
-function startsWith(key: readonly unknown[], prefix: readonly unknown[]) {
-  return prefix.every((part, index) => key[index] === part);
 }
