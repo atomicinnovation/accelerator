@@ -14,7 +14,7 @@ parent: "work-item:PP-868"
 blocked_by: ["work-item:PP-995", "work-item:PP-994", "work-item:PP-999", "work-item:PP-998", "work-item:PP-1002", "work-item:PP-1001"]
 relates_to: ["work-item:PP-924", "work-item:PP-891", "work-item:PP-897", "work-item:PP-892", "work-item:PP-864", "work-item:PP-936"]
 tags: ["research", "visualiser"]
-last_updated: "2026-11-24T13:29:23+00:00"
+last_updated: "2026-12-15T21:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -32,9 +32,10 @@ document that lists Sources to show its reputation tier, its venue, and its
 marks as distinct elements, so that I can judge how far to trust a
 claim without decoding `— tier-3 (retracted) —` by eye.
 
-The visualiser server reads a document's Sources through the Sources parser
-and the frontend renders everything it returns, wherever a topic-research
-document is shown: tiers, retracted and withdrawn marks, `also` tiers,
+Topic research's set view presents a document's Sources through the
+Sources parser, as a block of the set page document, and the frontend
+renders everything it returns, wherever the set page shows a
+topic-research document: tiers, retracted and withdrawn marks, `also` tiers,
 venue, metadata, and the lines it could not read.
 
 ## Context
@@ -71,8 +72,9 @@ finding's sources came from: `web`, `openalex`, or `arxiv`.
   select by itself, and its whole text is its label; the written tier text, with its parentheses and semicolons,
   appears nowhere in a parsed entry. A venue is a named venue or a bare domain, and may be
   absent.
-- Render what the Sources parser returns. The server calls it and serves
-  each source as structured fields: title, URL, either a parsed tier or
+- Render what the Sources parser returns. `research-views` calls it and
+  presents each source as structured fields, in a `sources` block of the
+  set page document: title, URL, either a parsed tier or
   the rejected tier text as written, venue, and metadata, with the unread
   lines and the section state beside them. The frontend parses no entry text.
 - Show the base tier, a retracted mark, a withdrawn mark, and each `also`
@@ -111,23 +113,19 @@ finding's sources came from: `web`, `openalex`, or `arxiv`.
   expands to show each line as written: its exact characters, leading
   spaces kept, with no markdown rendered. Show no notice when there are
   none.
-- Render Sources in one new Sources component, used by every view that
-  shows a document whose response carries structured sources. Two views
-  use it: the set page's member view, where topic-research documents are
-  shown, and the shared `LibraryDocView`, which no topic-research document
-  reaches once the set page has landed and which uses the component for
-  any other doc type whose response carries sources.
-- Decide on the server which documents get structured sources: the server
-  attaches them for topic-research documents only, and the frontend renders
-  them whenever the response carries them, so no view names a doc type.
+- Render Sources in one new Sources component, which the set page's
+  member view uses for a `sources` block, as it renders any block.
+- Let the topic-research presenter decide which documents get structured
+  sources: only it emits a `sources` block, and the frontend renders the
+  block wherever a set page document carries one, so no view and no server
+  code names a doc type.
 - Show each source once: where sources are rendered structurally, the
-  literal Sources section is not also shown. The server passes the body it
-  serves to `SourcesSection::parse` (`research::topic::sources_section`)
-  and cuts that same body around the section with the reported span's
-  `LineSpan::split`, rendering the text before the span, then the
-  structured Sources, then the text after it, so the Sources sit where the
-  literal section did. It reads no section boundary and counts no lines of
-  its own.
+  literal Sources section is not also shown. `research-views` passes each
+  member body the server hands it to `SourcesSection::parse`
+  (`research::topic::sources_section`) and places the `sources` block as a
+  member body replacement over the reported span's lines, so the Sources
+  sit where the literal section did. It reads no section boundary and
+  counts no lines of its own.
 - Add three visual-regression baselines, one for each of the reference
   design's views 6a, 6b, and 6c. View 6a's document shows all three tiers,
   a retracted source, a withdrawn source, an `also` suffix, a metadata
@@ -239,11 +237,10 @@ finding's sources came from: `web`, `openalex`, or `arxiv`.
 
 ## Open Questions
 
-- How do structured sources reach the frontend (planning-time): on the
-  document response, or from a separate request? PP-994 settles the member
-  API shape first and leaves room for sources; this story then settles the
-  answer at its own planning. Settled already: the served body does not
-  keep its raw Sources section.
+- Settled on 2026-12-15: structured sources reach the frontend as a
+  `sources` block in a member's `body.replacements` in the set page
+  document. The body `/api/docs` serves is unchanged; the replacement
+  covers its Sources lines.
 
 ## Dependencies
 
@@ -251,13 +248,12 @@ finding's sources came from: `web`, `openalex`, or `arxiv`.
   rendered at their own URLs.
 - Blocked by: PP-995, the Sources parser, for a document's sources as
   structured entries, each with a parsed tier or the tier text as written,
-  and for the section's line span and its `split`, by which the server
-  cuts the literal section out and puts the structured Sources in its
-  place.
+  and for the section's line span, by which `research-views` places the
+  structured Sources over the literal section.
 - Closing this story needs the author's acceptance of each baseline
   against the export at the approved commit.
-- This story changes the body the document endpoint serves for a
-  topic-research document, which the set page (PP-1001) shows.
+- This story adds a `sources` block to the topic page's member bodies,
+  which the set page (PP-1001) renders.
 - Blocked by: PP-994, the set model, for the member API shape this
   story's sources ride on. That shape is settled before this story is
   planned; within the room it leaves, this story owns how sources are
@@ -274,9 +270,10 @@ finding's sources came from: `web`, `openalex`, or `arxiv`.
 - Related, still draft: PP-891 and PP-897 change which tier a source is
   given, not the grammar. PP-924 adds metadata keys to the block this story
   renders.
-- Blocked by: PP-1002, the derived set response, which adds the
-  visualiser server's dependency on `research`. This story calls the
-  Sources parser across that edge and adds no edge of its own.
+- Blocked by: PP-1002, which adds the topic view whose member bodies carry
+  the Sources. This story calls the Sources parser from `research-views`
+  and adds no crate edge: ADR-0081's fence keeps the visualiser server
+  from depending on any research crate.
 - Upstream format: the entry and tier grammar come from the citing-once and
   finding-outputter skills by way of the parser; a format change reaches
   this story's fixtures.
@@ -292,9 +289,9 @@ finding's sources came from: `web`, `openalex`, or `arxiv`.
 
 ## Technical Notes
 
-**Size**: M — one server call into the parser, structured sources on the
-wire, and one new frontend component, wired into the set page and the
-shared `LibraryDocView`, with three baselines taken in the set page.
+**Size**: M — one presenter call into the parser, a `sources` block added
+to the set page vocabulary, and one new frontend component, wired into the
+set page, with three baselines taken in the set page.
 
 - `MarkdownRenderer` renders a document body today
   (`cli/visualiser/frontend/src/components/MarkdownRenderer/MarkdownRenderer.tsx`).
@@ -303,9 +300,11 @@ shared `LibraryDocView`, with three baselines taken in the set page.
   `Present`, the last two carrying the `LineSpan`; entries are
   `CitedSource`s, each tier a `TierReading`. The span's line numbers count
   lines of the string passed in, not of the file.
-- The visualiser server does not depend on `research` today
-  (`cli/visualiser/server/Cargo.toml:24-33`); the dependency lint permits
-  the edge (`tasks/lint/crate_dependencies.py:392-397`).
+- The visualiser server depends on no research crate, and ADR-0081's
+  fence keeps it so. A `sources` block widens the set page block
+  vocabulary in `corpus::set::page`, which holds only `checklist` today:
+  a deliberate widening of that port, reaching `set_page_wire.rs`,
+  `types.ts` and the set member API spec together.
 - Chip and badge components exist for labelled elements
   (`components/Chip/`, `components/StatusBadge/`).
 - The reference design for the set page shows a finding with tiered sources;
@@ -355,6 +354,13 @@ shared `LibraryDocView`, with three baselines taken in the set page.
   `split` in place of `remove_from`, so the structured Sources can sit
   where the literal section did; PP-995 dropped `remove_from` after the
   first review of PR #262, as no caller needs the section gone.
+
+- Re-scoped on 2026-12-15, after PR #296's review: ADR-0081's fence
+  forbids the visualiser server any research crate, so the Sources reach
+  the page through the topic-research presenter as a `sources` block of
+  the set page document, not through a server call into the parser. The
+  shared `LibraryDocView` path and the server's dependency on `research`
+  are dropped.
 
 ## References
 

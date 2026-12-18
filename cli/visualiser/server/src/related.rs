@@ -162,7 +162,9 @@ mod tests {
     ) -> (IndexEntry, IndexEntry, IndexEntry) {
         let root = dossier("dossier-a");
         let mut member = set_member_for_test(&root, "notes/a.md");
-        member.frontmatter = serde_json::json!({ "parent": "0042" });
+        member.frontmatter = crate::test_support::parsed_frontmatter(
+            serde_json::json!({ "parent": "0042" }),
+        );
         member.work_item_refs = vec!["0042".into()];
         let sibling = set_member_for_test(&root, "notes/b.md");
         (root, member, sibling)

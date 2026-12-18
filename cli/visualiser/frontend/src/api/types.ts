@@ -198,9 +198,206 @@ export interface SetSummary {
   id: string;
   directory: string;
   presentation: DocTypeSet["presentation"];
+  /** Ordered by `name`; `[]` for a set type with no view. A set type
+   *  presents at most one view, which the set page renders. */
+  views: ViewLink[];
+}
+
+/** `href` is an API path carrying the `setId` percent-encoded as one
+ *  segment, unlike a set page document's set-relative paths. */
+export interface ViewLink {
+  name: string;
+  href: string;
 }
 
 export type SetMember = DocumentInSet | AssetInSet;
+
+/** A set view, served at `GET /api/sets/{type}/{setId}/views/{name}`: the
+ *  set page's layout and presentation as data, which the set's owning
+ *  context presents. Every key is present and an absent value is `null`.
+ *  Each enumerated value is open, so a renderer must fall back on one it
+ *  does not know, and every `href` and `path` is set-relative. */
+export interface SetPageDocument {
+  header: PageHeader;
+  banner: PageNotice | null;
+  defaultMember: string | null;
+  sections: PageSection[];
+  members: PageMemberPresentation[];
+}
+
+export interface PageHeader {
+  title: string;
+  marks: PageMark[];
+  meta: PageText | null;
+}
+
+/** Holds either `groups` or `entries`; the other is `null`. */
+export interface PageSection {
+  title: string;
+  count: number | null;
+  note: PageText | null;
+  empty: PageEmptyState | null;
+  groups: PageGroup[] | null;
+  entries: PageEntry[] | null;
+}
+
+export interface PageEmptyState {
+  title: string;
+  body: PageText;
+}
+
+export interface PageGroup {
+  tag: string | null;
+  heading: string;
+  subheading: string | null;
+  empty: PageText | null;
+  entries: PageEntry[];
+}
+
+/** A link to a member when `href` holds its path, and a note in its place
+ *  when `href` is `null`. */
+export interface PageEntry {
+  href: string | null;
+  label: PageText | null;
+  path: string | null;
+  tag: string | null;
+  tokens: PageToken[];
+  marks: PageMark[];
+  notes: PageText[];
+  details: PageDetails | null;
+  reveal: PageReveal;
+  children: PageEntry[];
+}
+
+export const PAGE_REVEALS = ["while-open", "always"] as const;
+export type PageReveal = (typeof PAGE_REVEALS)[number] | (string & {});
+
+export interface PageToken {
+  style: PageTokenStyle;
+  text: string;
+}
+
+export const PAGE_TOKEN_STYLES = ["emphasis", "muted", "mono"] as const;
+export type PageTokenStyle = (typeof PAGE_TOKEN_STYLES)[number] | (string & {});
+
+export interface PageDetails {
+  heading: string;
+  items: PageText[];
+}
+
+export interface PageMemberPresentation {
+  path: string;
+  title: string | null;
+  marks: PageMark[];
+  notes: PageText[];
+  body: PageMemberBody;
+}
+
+/** `etag` is the `/api/docs` etag, unquoted, of the body the replacements
+ *  count lines in, or `null` when the view read none; a renderer whose
+ *  fetched body has another etag shows it without the replacements. */
+export interface PageMemberBody {
+  replacements: PageReplacement[];
+  unreadable: PageNotice | null;
+  etag: string | null;
+}
+
+/** Lines counted from 1 in the file `/api/docs` serves, frontmatter
+ *  included, from `firstLine` to `lastLine` inclusive. */
+export interface PageReplacement {
+  firstLine: number;
+  lastLine: number;
+  block: PageBlock;
+}
+
+export const PAGE_BLOCK_KINDS = ["checklist"] as const;
+export type PageBlock =
+  | PageChecklistBlock
+  | ({ kind: string } & Record<string, unknown>);
+
+export interface PageChecklistBlock {
+  kind: "checklist";
+  summary: PageText | null;
+  groups: PageChecklistGroup[];
+}
+
+export interface PageChecklistGroup {
+  heading: string | null;
+  items: PageChecklistItem[];
+}
+
+export interface PageChecklistItem {
+  checked: boolean;
+  tag: string | null;
+  text: PageText;
+  meta: PageText[];
+  chips: PageMark[];
+}
+
+export interface PageMark {
+  tone: PageTone;
+  pip: PagePip | null;
+  text: string;
+  detail: string | null;
+  href: string | null;
+}
+
+export const PAGE_TONES = [
+  "neutral",
+  "quiet",
+  "strong",
+  "accent",
+  "green",
+  "amber",
+  "red",
+  "stage-1",
+  "stage-2",
+  "stage-3",
+  "stage-4",
+  "stage-5",
+] as const;
+export type PageTone = (typeof PAGE_TONES)[number] | (string & {});
+
+export const PAGE_PIPS = ["filled", "hollow", "faded"] as const;
+export type PagePip = (typeof PAGE_PIPS)[number] | (string & {});
+
+export interface PageNotice {
+  tone: PageNoticeTone;
+  title: string | null;
+  body: PageText;
+  link: PageLink | null;
+}
+
+export const PAGE_NOTICE_TONES = ["neutral", "warn", "error"] as const;
+export type PageNoticeTone = (typeof PAGE_NOTICE_TONES)[number] | (string & {});
+
+export type PageText = PageSpan[];
+
+export const PAGE_SPAN_KINDS = ["plain", "code", "link"] as const;
+export type PageSpan =
+  | PagePlainSpan
+  | PageCodeSpan
+  | PageLinkSpan
+  | ({ kind: string } & Record<string, unknown>);
+
+export interface PagePlainSpan {
+  kind: "plain";
+  text: string;
+}
+
+export interface PageCodeSpan {
+  kind: "code";
+  text: string;
+}
+
+export interface PageLinkSpan extends PageLink {
+  kind: "link";
+}
+
+export interface PageLink {
+  href: string;
+  text: string;
+}
 
 /** `setRelativePath` is never percent-encoded; a consumer building a
  *  `/api/docs` URL from it encodes each segment. */

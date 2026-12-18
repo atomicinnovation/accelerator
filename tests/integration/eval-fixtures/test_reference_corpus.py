@@ -91,10 +91,34 @@ def test_the_harness_takes_as_findings_what_the_cli_does(
         text=True,
         check=True,
     )
-    opened = json.loads(listed.stdout).get("findings", [])
+    verdict = json.loads(listed.stdout)
+    assert verdict["consultable"] is True, verdict
+    opened = verdict["findings"]
 
     assert [str(set_root / path) for path in on_disk if is_finding(path)] == (
         sorted(opened)
+    )
+
+
+def test_neither_the_harness_nor_the_cli_takes_an_upper_case_extension(
+    tmp_path: Path,
+) -> None:
+    set_root = build_project(Setup(variant="base"), tmp_path, REPO_ROOT)
+    (set_root / "findings" / "10-x-web.MD").write_text("x")
+
+    refused = subprocess.run(
+        [str(TOOLCHAIN.research), "topic", "consultable", SLUG],
+        cwd=tmp_path,
+        env=os.environ | {"ACCELERATOR_PLUGIN_ROOT": str(REPO_ROOT)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert not is_finding("findings/10-x-web.MD")
+    assert refused.returncode == 1, refused.stdout
+    assert refused.stderr.startswith("E_TOPIC_RESEARCH_MISNAMED_EXTENSION:"), (
+        refused.stderr
     )
 
 

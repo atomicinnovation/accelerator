@@ -96,6 +96,7 @@ fn config_for(
         log_path: tmp.join("server.log"),
         doc_paths,
         doc_types: Some(declarations::catalogue().unwrap()),
+        set_presenters: None,
         templates,
         work_item: accelerator_visualiser::config::WorkItemScheme::Configured(
             work_item,
@@ -355,6 +356,7 @@ async fn default_numeric_pattern_indexes_bare_numeric_files() {
         log_path: tmp.join("server.log"),
         doc_paths,
         doc_types: Some(declarations::catalogue().unwrap()),
+        set_presenters: None,
         templates,
         work_item: accelerator_visualiser::config::WorkItemScheme::Default,
         kanban_columns: None,

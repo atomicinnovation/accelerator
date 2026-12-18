@@ -2169,7 +2169,7 @@ a:hover { text-decoration: none; }
 .ac-rmark--cov-answered { color: var(--rs-green); background: var(--rs-green-bg); border-color: var(--rs-green-bd); }
 .ac-rmark--cov-partial  { color: var(--rs-amber); background: var(--rs-amber-bg); border-color: var(--rs-amber-bd); }
 .ac-rmark--unassigned   { color: var(--ac-fg-muted); background: transparent; border-color: var(--ac-stroke); font-weight: 400; }
-.ac-rmark--unplaced, .ac-rmark--error { color: var(--rs-red); background: var(--rs-red-bg); border-color: var(--rs-red-bd); }
+.ac-rmark--unrecognised, .ac-rmark--error { color: var(--rs-red); background: var(--rs-red-bg); border-color: var(--rs-red-bd); }
 .ac-rmark-reason { font-family: var(--ac-font-mono); font-size: 11px; color: var(--rs-red); line-height: 1.4; font-weight: 400; }
 .ac-rmark-note { display: inline-flex; align-items: flex-start; gap: 5px; font-size: 11.5px; line-height: 1.35; color: var(--rs-amber); font-weight: 400; }
 .ac-rmark-note .ac-icon { flex: none; margin-top: 2px; }

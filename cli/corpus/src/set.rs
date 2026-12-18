@@ -1,6 +1,7 @@
 //! The set model: a doc type whose entries are directories, each holding a
 //! root document and the members its declared shape names.
 
+pub mod page;
 mod rename;
 mod shape;
 

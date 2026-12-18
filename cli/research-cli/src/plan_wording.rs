@@ -1,15 +1,21 @@
 //! How a round plan's warnings, trims, skipped pairs, held-back items and
 //! refused notes read to whoever runs `conduct`, `ask` or `report`.
 
+use std::path::Path;
+
 use config::TemplateFallback;
 use research::conduct::template::ConductTemplate;
 use research::topic::evidence::NoteRejection;
+use research::topic::layout::entry::MisnamedExtension;
+use research::topic::outline::DEFAULT_PROFILE;
+use research::topic::plan::ConductStop;
 use research::topic::plan::HoldBack;
 use research::topic::plan::Skip;
 use research::topic::plan::SkipReason;
 use research::topic::plan::Warning;
 use research::topic::question::PlainQuestionRule;
 use research::topic::question::LONGEST_PLAIN_QUESTION;
+use research::topic::round_documents::UnreadDocument;
 use research::topic::tree::Trim;
 
 const NO_INDEX_LEFT: &str = "no finding index is left to allocate to";
@@ -146,12 +152,80 @@ pub fn template_fallback(
     )
 }
 
+const NOT_LOWER_CASE_MD: &str = "not lower-case .md";
+pub const RE_RUN_CONDUCT: &str = "then re-run conduct";
+pub const RE_RUN: &str = "then re-run";
+
+pub fn unread_message(unread: &UnreadDocument, path: &str) -> String {
+    format!("{path} was not read: {}", unread.cause())
+}
+
+pub fn outline_not_read(unread: &UnreadDocument, set_root: &Path) -> String {
+    let path = set_root.join(&unread.path);
+    format!(
+        "E_TOPIC_RESEARCH_OUTLINE_NOT_READ: {}; {}, {RE_RUN_CONDUCT}",
+        unread_message(unread, &path.to_string_lossy()),
+        unread.fix()
+    )
+}
+
+pub fn unread_brief(unread: &UnreadDocument) -> String {
+    format!(
+        "{}, so only {DEFAULT_PROFILE} is researched, and ask and report \
+         will refuse until it is fixed; {}",
+        unread_message(unread, &unread.path),
+        unread.fix()
+    )
+}
+
+pub fn misnamed_extensions(
+    misnamed: &[MisnamedExtension],
+    set_root: &Path,
+    re_run: &str,
+) -> String {
+    let absolute = |entry: &MisnamedExtension| {
+        set_root.join(entry.path()).to_string_lossy().into_owned()
+    };
+    if let [entry] = misnamed {
+        return format!(
+            "E_TOPIC_RESEARCH_MISNAMED_EXTENSION: {} has an extension that is \
+             {NOT_LOWER_CASE_MD} and was not read; {}, {re_run}",
+            absolute(entry),
+            entry.remedy().fix()
+        );
+    }
+    let entries: Vec<String> = misnamed
+        .iter()
+        .map(|entry| format!("{}, {}", absolute(entry), entry.remedy().fix()))
+        .collect();
+    format!(
+        "E_TOPIC_RESEARCH_MISNAMED_EXTENSION: entries whose extension is \
+         {NOT_LOWER_CASE_MD} were not read: {}; {re_run}",
+        entries.join("; ")
+    )
+}
+
+pub fn conduct_stop(stop: &ConductStop, set_root: &Path) -> String {
+    match stop {
+        ConductStop::OutlineNotRead(unread) => {
+            outline_not_read(unread, set_root)
+        }
+        ConductStop::MisnamedExtensions(misnamed) => {
+            misnamed_extensions(misnamed, set_root, RE_RUN_CONDUCT)
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
     use std::num::NonZeroUsize;
+    use std::path::Path;
 
     use research::topic::evidence::NoteRejection;
+    use research::topic::layout::entry::MisnamedExtension;
+    use research::topic::layout::kind::RoundDocument;
+    use research::topic::layout::kind::TopicMemberKind;
     use research::topic::layout::lineage::Lineage;
     use research::topic::layout::note_ref::NoteRef;
     use research::topic::layout::stem::Stem;
@@ -161,13 +235,20 @@ mod tests {
     use research::topic::plan::SkipReason;
     use research::topic::plan::Warning;
     use research::topic::question::PlainQuestionRule;
+    use research::topic::recognition::UnrecognisedReason;
+    use research::topic::round_documents::DocumentRemedy;
+    use research::topic::round_documents::UnreadDocument;
     use research::topic::tree::Trim;
 
     use super::hold_back_recoveries;
+    use super::misnamed_extensions;
+    use super::outline_not_read;
     use super::rejection;
     use super::skip_reason;
     use super::trim;
+    use super::unread_brief;
     use super::warning;
+    use super::RE_RUN_CONDUCT;
 
     #[test]
     fn every_warning_reads_with_what_it_concerns() {
@@ -318,6 +399,104 @@ mod tests {
                 "Add 'pubmed' to the brief's source_profiles, or fix its name \
                  in the outline.",
             ]
+        );
+    }
+
+    fn unread(
+        document: RoundDocument,
+        path: &str,
+        reason: UnrecognisedReason,
+        exact_name_taken: bool,
+    ) -> UnreadDocument {
+        UnreadDocument {
+            document,
+            path: path.to_owned(),
+            remedy: DocumentRemedy::of(document, &reason, exact_name_taken),
+            reason,
+        }
+    }
+
+    #[test]
+    fn an_unread_outline_stops_conduct_naming_its_absolute_path_and_fix() {
+        let given = unread(
+            RoundDocument::Outline,
+            "outline.md",
+            UnrecognisedReason::NoKind,
+            false,
+        );
+
+        assert_eq!(
+            outline_not_read(&given, Path::new("/p/s")),
+            "E_TOPIC_RESEARCH_OUTLINE_NOT_READ: /p/s/outline.md was not read: \
+             it names no kind; add 'kind: outline' to its frontmatter, then \
+             re-run conduct"
+        );
+    }
+
+    #[test]
+    fn an_unread_brief_warns_of_its_consequence_and_fix() {
+        let given = unread(
+            RoundDocument::Brief,
+            "Brief.md",
+            UnrecognisedReason::Misnamed {
+                kind: TopicMemberKind::Brief,
+            },
+            false,
+        );
+
+        assert_eq!(
+            unread_brief(&given),
+            "Brief.md was not read: it is not named exactly brief.md, so only \
+             web is researched, and ask and report will refuse until it is \
+             fixed; rename it to brief.md"
+        );
+    }
+
+    fn misnamed(
+        directory: &str,
+        name: &str,
+        siblings: &[&str],
+    ) -> MisnamedExtension {
+        let siblings: Vec<String> =
+            siblings.iter().map(|&sibling| sibling.to_owned()).collect();
+        MisnamedExtension::of(directory, name, &siblings).expect("misnamed")
+    }
+
+    #[test]
+    fn the_misnamed_extension_line_is_worded_in_both_remedies() {
+        let renamed = misnamed("findings", "07-a-web.MD", &["07-a-web.MD"]);
+        let merged = misnamed("reports", "cost.MD", &["cost.MD", "cost.md"]);
+
+        assert_eq!(
+            misnamed_extensions(
+                std::slice::from_ref(&renamed),
+                Path::new("/p/s"),
+                RE_RUN_CONDUCT
+            ),
+            "E_TOPIC_RESEARCH_MISNAMED_EXTENSION: /p/s/findings/07-a-web.MD \
+             has an extension that is not lower-case .md and was not read; \
+             rename it to 07-a-web.md, then re-run conduct"
+        );
+        assert_eq!(
+            misnamed_extensions(
+                std::slice::from_ref(&merged),
+                Path::new("/p/s"),
+                RE_RUN_CONDUCT
+            ),
+            "E_TOPIC_RESEARCH_MISNAMED_EXTENSION: /p/s/reports/cost.MD has an \
+             extension that is not lower-case .md and was not read; remove it \
+             or merge it into cost.md, then re-run conduct"
+        );
+        assert_eq!(
+            misnamed_extensions(
+                &[renamed, merged],
+                Path::new("/p/s"),
+                RE_RUN_CONDUCT
+            ),
+            "E_TOPIC_RESEARCH_MISNAMED_EXTENSION: entries whose extension is \
+             not lower-case .md were not read: /p/s/findings/07-a-web.MD, \
+             rename it to 07-a-web.md; /p/s/reports/cost.MD, remove it or \
+             merge it into cost.md; then re-run conduct"
         );
     }
 }

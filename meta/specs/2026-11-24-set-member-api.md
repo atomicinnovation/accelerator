@@ -3,7 +3,7 @@ title: Set member API
 type: spec
 status: draft
 date: "2026-11-24"
-last_updated: "2026-11-27"
+last_updated: "2026-12-15"
 author: Toby Clemson
 slug: set-member-api
 ---
@@ -15,9 +15,11 @@ slug: set-member-api
 Serve a set's root and every member in one response, so the set page,
 member routes, Sources rendering and screenshot rendering read a set
 without walking its directory, and state how members appear in the
-visualiser's other responses. The set model is ADR-0077, and set shapes
-and presentations are declared under ADR-0078. This document is the
-visualiser's contract.
+visualiser's other responses, and serve a set's views: set page
+documents that the set's owning context presents and the visualiser
+renders without knowing the set's type, under ADR-0081. The set model is
+ADR-0077, and set shapes and presentations are declared under ADR-0078.
+This document is the visualiser's contract.
 
 ## Endpoint
 
@@ -40,7 +42,13 @@ visualiser's contract.
     "type": "topic-research",
     "id": "prompt-caching-economics",
     "directory": "meta/research/topics/prompt-caching-economics",
-    "presentation": "set-page"
+    "presentation": "set-page",
+    "views": [
+      {
+        "name": "topic",
+        "href": "/api/sets/topic-research/prompt-caching-economics/views/topic"
+      }
+    ]
   },
   "root": {
     "kind": "document",
@@ -72,6 +80,12 @@ visualiser's contract.
 ```
 
 - `set.presentation` is `set-page` or `entry-point`.
+- `set.views` is `{ name: string; href: string }[]`: the views the set's
+  owning context presents of it, ordered by `name`. It is always present,
+  and `[]` for a set type with no registered view. An `href` carries the
+  `setId` percent-encoded as one path segment. A set type presents at most
+  one view, and the set page renders it; a second view needs a decision on
+  which one the set page renders.
 - A document's `frontmatterState` is `parsed`, `malformed` or `absent`.
   The root is served whatever its state, and so are its members.
 - An asset carries its byte `size` and `mtimeMs`, and no `etag`.
@@ -129,9 +143,193 @@ mean the path was deleted. Change events carry a path and no `id`.
 - **Structured sources.** A document member's structured sources attach
   as an optional `sources` field on a document object. The field is
   absent until Sources rendering (PP-1000) defines it.
-- **The derived set response.** It is a sibling resource at
-  `GET /api/sets/{type}/{setId}/derived` (PP-1002), unregistered until
-  then.
+
+## Set views
+
+A set view is a page the set's owning context presents of one set: a
+**set page document**, which describes the set page's layout and
+presentation as data. The visualiser serves it without knowing the set's
+type, and the frontend renders it with one generic renderer (ADR-0081).
+The document's model and the port a context implements live in
+`corpus::set::page`. Topic research presents one view, `topic`, whose
+contents are PP-1002's: the topic page, a set page document that
+`research-views` lays out from the research domain's topic reading. The
+topic reading itself is never served.
+
+### Route
+
+`GET /api/sets/{type}/{setId}/views/{name}`
+
+- `type` and `setId` are decoded and matched as on the set endpoint, and
+  `name` is a view's name from `set.views`.
+- `400` when `type` is not a known wire token.
+- `404`, with the body `{ "error": "<message>" }`, when the type is not a
+  set type, no set matches `setId`, or the type has no view called
+  `name`.
+
+### The set page document
+
+```json
+{
+  "header": {
+    "title": "LLM agent planning",
+    "marks": [
+      { "tone": "stage-3", "pip": null, "text": "Researching",
+        "detail": null, "href": null },
+      { "tone": "strong", "pip": null, "text": "reopened",
+        "detail": null, "href": null }
+    ],
+    "meta": [{ "kind": "plain", "text": "2 rounds · 10 findings" }]
+  },
+  "banner": null,
+  "defaultMember": "synthesis.md",
+  "sections": [
+    { "title": "Findings", "count": 10, "note": null, "empty": null,
+      "groups": [
+        { "tag": "Q1", "heading": "How do agents plan?",
+          "subheading": "round 1", "empty": null,
+          "entries": [
+            { "href": "findings/01-how-do-agents-plan-web.md",
+              "label": null, "path": null, "tag": null,
+              "tokens": [
+                { "style": "emphasis", "text": "web" },
+                { "style": "muted", "text": "depth 2" },
+                { "style": "muted", "text": "round 1" } ],
+              "marks": [], "notes": [], "details": null,
+              "reveal": "while-open",
+              "children": [
+                { "href": "findings/01-how-do-agents-plan-web.levels/1.md",
+                  "label": [{ "kind": "plain", "text": "What is a plan?" }],
+                  "path": null,
+                  "tag": "1",
+                  "tokens": [{ "style": "muted", "text": "level 1" }],
+                  "marks": [], "notes": [],
+                  "details": { "heading": "follow-ups",
+                    "items": [[{ "kind": "plain",
+                                 "text": "How deep do plans go?" }]] },
+                  "reveal": "always", "children": [] } ] } ] } ],
+      "entries": null }
+  ],
+  "members": [
+    { "path": "synthesis.md", "title": null,
+      "marks": [
+        { "tone": "amber", "pip": null, "text": "stale",
+          "detail": "covers 1 of 2 rounds", "href": null } ],
+      "notes": [],
+      "body": { "replacements": [], "unreadable": null, "etag": null } }
+  ]
+}
+```
+
+- **`header`**: `title`; `marks`, shown beside the title; `meta`, a line of
+  text under it, or `null`. The set's glyph comes from its type, as in the
+  library.
+- **`banner`**: a notice shown above whichever member is open, or `null`.
+- **`defaultMember`**: the member the set's own URL opens, or `null` to
+  open none and show the banner alone.
+- **`sections[]`**: the set navigation, in order. A section has `title`,
+  `count` (a number shown beside the title, or `null`), `note` (text, or
+  `null`) and `empty` (an empty state `{ title, body }`, its `title` a
+  string and its `body` text, shown when it holds nothing, or `null`). It
+  holds either
+  `groups` or `entries`; the other is `null`.
+- **A group** has `tag` (a short code, or `null`), `heading`,
+  `subheading` (or `null`), `empty` (text shown when it holds no entry, or
+  `null`) and `entries`.
+- **An entry** is a link to a member when `href` holds that member's
+  set-relative path, and a note in its place when `href` is `null`. A note
+  entry is drawn as a boxed note, its `label`, if any, as a title above
+  its `notes`; it is how a place in a section shows an empty state or a
+  document it cannot link. It carries:
+  - `label`, its main text, or `null`, in which case a link entry shows
+    no main text and its tokens, marks and path carry it; `path`, a path
+    shown in monospace, or `null`; and `tag`, a short code, or `null`;
+  - `tokens`, short styled words (`emphasis`, `muted` or `mono`);
+  - `marks`, and `notes`, a list of text;
+  - `details`, a headed list of text, or `null`;
+  - `children`, nested entries. With `"reveal": "while-open"`, the
+    children show only while the entry, or one of its descendants, is the
+    open member; with `"always"`, they always show.
+- **`members[]`**: how a member presents when it is open, by `path`. A
+  member the document does not list presents as the plain member view.
+  Each has:
+  - `title`, overriding the plain member view's title, or `null`;
+  - `marks` beside the title, and `notes`, a list of text, under it;
+  - `body`: `replacements`, each `{ firstLine, lastLine, block }`, puts a
+    block in place of the member's own lines from `firstLine` to
+    `lastLine` inclusive, counted from 1 in the file `/api/docs` serves,
+    frontmatter included. A line ends at `\n`, and a `\r` just before it
+    belongs to the line ending. The rest of the body renders as markdown,
+    as in the plain member view.
+    `unreadable`, when not `null`, is a notice shown in place of the whole
+    body. Replacements never overlap, and are ordered by `firstLine`.
+    `etag` is the etag of the body the replacements count lines in, as
+    `/api/docs` sends it in its `ETag` header without the quotes, or `null`
+    when the view read no body for the member. A renderer whose fetched
+    body has another etag shows that body without the replacements.
+- **A block** is `{ "kind": "checklist", summary, groups }`. `summary` is text
+  or `null`. Each group has a `heading` (or `null`) and `items`. An item
+  has `checked`, `tag` (or `null`), `text` (text), `meta` (a list of
+  text) and `chips` (marks, which may link).
+- **A mark** is `{ tone, pip, text, detail, href }`:
+  - `tone` is `neutral`, `quiet`, `strong`, `accent`, `green`, `amber`,
+    `red`, or `stage-1` to `stage-5`, an ordinal ramp;
+  - `pip` is `filled`, `hollow`, `faded` or `null`, a dot before the text;
+  - `detail` is a second part, shown split from `text`, or `null`;
+  - `href` links the mark to a member, or is `null`.
+- **A notice** is `{ tone, title, body, link }`: `tone` is `neutral`,
+  `warn` or `error`, `title` is a heading or `null`, `body` is text, and
+  `link` is `{ href, text }` to a member, or `null`. An `error` notice is
+  announced as an alert.
+- **Text** is a list of spans, each tagged by its `kind`, as a set member
+  is: `{ "kind": "plain", "text": "…" }`, `{ "kind": "code", "text": "…" }`,
+  shown in monospace, and `{ "kind": "link", "href": "…", "text": "…" }` to
+  a member.
+
+Conventions:
+
+- **Absence.** Every key of a shape is always present. An absent value is
+  `null`.
+- **Wording.** Every label and line of text about the set's content is
+  finished wording, chosen by the owning context. The frontend composes no
+  such label. The page's own chrome is the renderer's, worded as the
+  approved export words it, from the set's title and the member's path:
+  - the removed state, and the toast that says a document was deleted;
+  - the not-found state;
+  - the link back to the set;
+  - a checklist item's ticked and unticked text.
+- **Paths.** Every `href` and `path` in a document is set-relative and
+  never percent-encoded. It joins onto `root.setRelativePath` or
+  `members[].setRelativePath` in the set response. This differs from
+  `set.views[].href`, which is an API path with the `setId`
+  percent-encoded.
+- **Tolerance.** A renderer shows:
+  - an unknown mark or notice `tone` as `neutral`;
+  - an unknown `pip` as none;
+  - an unknown `style` as plain text;
+  - an unknown `reveal` as `always`;
+  - an unknown span whose value is a string as that string; one whose
+    value is an object as its `text`, when that is a string; and
+    otherwise as nothing;
+  - a section holding neither `groups` nor `entries` as its `empty`
+    state;
+  - a replacement with an unknown block as the lines it would replace.
+
+  It ignores keys it does not know. The vocabulary only widens, and each
+  value it gains has a fallback here.
+- **No body.** The document holds no member body. A replacement names
+  lines of the body instead, so the body is fetched, as for any member,
+  from `/api/docs/{directory}/{setRelativePath}`. A replacement whose
+  lines the fetched body no longer holds is dropped, and the next
+  document, requested on the change event, corrects it.
+- **Derivation.** A document is derived per request from the member index
+  as it stands, and nothing is cached across requests. A consumer
+  re-requests it when a change event arrives for the set; that is how
+  derived state updates live. The owning context may read member bodies
+  it names, after the snapshot, so a body removed in between reads as
+  unreadable.
+- **Snapshots.** The set response and a set view are separate snapshots,
+  and may briefly disagree.
 
 ## Doc types response
 
