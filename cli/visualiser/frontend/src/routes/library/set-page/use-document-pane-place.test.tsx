@@ -13,17 +13,18 @@ interface Block {
 interface Shown {
   openMember: string;
   blocks: Block[];
+  header?: Block[];
 }
 
 const ROW = 20;
 const GAP = 20;
 const PITCH = ROW + GAP;
 
-function Body({ openMember, blocks }: Shown) {
-  useDocumentPanePlace(openMember, blocks);
+function Body({ openMember, blocks, header = [] }: Shown) {
+  useDocumentPanePlace(openMember);
   return (
     <article>
-      {blocks.map((block, index) =>
+      {[...header, ...blocks].map((block, index) =>
         block.tag === "h2" ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: test blocks are positional
           <h2 key={index}>{block.text}</h2>
@@ -81,6 +82,19 @@ describe("useDocumentPanePlace", () => {
       openMember: "a/brief.md",
       blocks: [paragraph("inserted"), ...blocks],
     });
+
+    expect(offsetOf(getByRole("heading", { name: "Findings" }))).toBe(12);
+  });
+
+  it("keeps the heading being read at its offset when the header above the body grows", () => {
+    const blocks = [...LEAD, heading("Findings"), paragraph("four")];
+    const { scrollTo, show, getByRole, offsetOf } = renderPane({
+      openMember: "a/brief.md",
+      blocks,
+    });
+    scrollTo(3 * PITCH - 12);
+
+    show({ openMember: "a/brief.md", blocks, header: [paragraph("a mark")] });
 
     expect(offsetOf(getByRole("heading", { name: "Findings" }))).toBe(12);
   });
