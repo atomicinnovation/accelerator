@@ -15,7 +15,7 @@ blocks: ["work-item:PP-1022", "work-item:PP-1021", "work-item:PP-1017", "work-it
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1017", "work-item:PP-1028", "work-item:PP-958", "work-item:PP-1023", "work-item:PP-1026", "work-item:PP-1029", "work-item:PP-1033", "work-item:PP-1015", "work-item:PP-1030", "work-item:PP-1020", "work-item:PP-961", "work-item:PP-1024", "work-item:PP-1027", "work-item:PP-1034"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "caching", "rust", "rust-cache", "urgent"]
-last_updated: "2026-12-18T00:30:00+00:00"
+last_updated: "2026-12-18T01:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -318,7 +318,8 @@ These criteria decide when the item is done.
       request 1, which changes `[patch]`, shows the new keys on its first
       run for every job that runs on a pull request.
       Requirement 7 case (a) covers `prerelease` and `release`.
-- [ ] Before the purge, pull request 1's description holds the pre-purge
+- [ ] Before the purge, pull request 1's description, or the committed
+      record under `meta/measurements/` it links to, holds the pre-purge
       cache list and every field requirement 2 names for each
       baseline-arm job, with a count of jobs per stratum.
 - [ ] Given each exact-hit re-run of pull request 1 used in the timing

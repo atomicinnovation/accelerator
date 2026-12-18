@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-17-PP-1039-make-the-cargo-cache-self-c
 tags: ["build-system", "ci", "caching", "rust-cache", "cargo"]
 revision: "45e0f8543f27cb789b1bf72d88400ed669530156"
 repository: "accelerator"
-last_updated: "2026-12-18T00:30:00+00:00"
+last_updated: "2026-12-18T01:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -927,8 +927,9 @@ only after the user confirms. The Actions cache must be writable throughout
 
 #### Manual Verification
 
-- [ ] Pull request 1's description holds the pre-purge list, the baseline
-      arm and per-stratum counts, recorded before the purge.
+- [ ] Pull request 1's description, or the committed record under
+      `meta/measurements/` it links to, holds the pre-purge list, the
+      baseline arm and per-stratum counts, recorded before the purge.
 - [ ] No recorded pre-purge ID remains on `refs/heads/main`.
 - [ ] The acceptance criteria for pull request 1 are each evidenced in its
       description.
