@@ -5,7 +5,7 @@ title: "Topic-Research Set Page Implementation Plan"
 date: "2026-12-17T09:48:53+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "in-progress"
+status: "done"
 work_item_id: "work-item:PP-1001"
 parent: "work-item:PP-1001"
 derived_from: ["codebase-research:2026-12-17-PP-1001-topic-research-set-page"]
@@ -13,7 +13,7 @@ relates_to: ["design-gap:2026-12-11-current-app-vs-claude-design-prototype"]
 tags: ["visualiser", "frontend", "server", "set-page", "topic-research", "design-gaps"]
 revision: "8dc4db70cc0dc561860ee8cfb2c0d7dafcd08674"
 repository: "accelerator"
-last_updated: "2026-12-17T12:05:00+00:00"
+last_updated: "2026-12-18T00:26:33+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -2614,12 +2614,13 @@ the sets are added and the baselines generated.
 - [x] `mise run test:e2e:visualiser:docker` passes with 24 new baselines
       under `set-page.spec.ts-snapshots/`: 249 passed (no existing
       baseline moved)
-- [ ] `mise run` (the bare default task) exits 0 — not run by the
-      implementing agent; its lanes were run one by one instead:
-      `mise run check`, `test:unit:frontend` (3571 passed),
-      `test:unit:visualiser`, `test:integration:visualiser`,
-      `test:unit:tasks`, `test:e2e:visualiser` (418 passed, 1 skipped)
-      and `test:e2e:visualiser:docker`, all green
+- [x] `mise run` (the bare default task) exits 0 — run at validation on
+      2026-12-18: `test:unit:frontend` 3571 passed, `test:unit:cli` 9361
+      passed, `test:e2e:visualiser` 423 passed and 1 skipped, and no file
+      reformatted. The first run failed `test:integration:research`
+      because `cli/target/debug/accelerator-research` was missing while
+      `test:unit:cli` rebuilt it, a race between the two lanes; the rerun
+      passed
 
 #### Manual Verification
 
