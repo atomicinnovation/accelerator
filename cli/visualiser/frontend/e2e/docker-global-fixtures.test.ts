@@ -70,6 +70,27 @@ describe("the Docker lane's guard over its mutable set", () => {
     }
   });
 
+  it("hands every path and the kept snapshot back to the host when the restore fails", () => {
+    const handedBack: string[] = [];
+    writeFileSync(snapshotFile, JSON.stringify({ "../escaped.md": "x" }));
+
+    expect(() =>
+      releaseMutableSet(environment, snapshotFile, (path) =>
+        handedBack.push(path),
+      ),
+    ).toThrow(/not editable/);
+
+    expect(handedBack.sort()).toEqual(
+      [
+        setDirectory,
+        join(setDirectory, MANIFEST),
+        join(setDirectory, "findings"),
+        join(setDirectory, FINDING),
+        snapshotFile,
+      ].sort(),
+    );
+  });
+
   it("leaves the origin alone and needs no port file", () => {
     const before = { ...environment };
 
