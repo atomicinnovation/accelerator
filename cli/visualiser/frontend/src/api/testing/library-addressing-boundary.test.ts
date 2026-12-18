@@ -103,14 +103,8 @@ describe("libraryAddressingViolations", () => {
   it.each([
     "/router.ts",
     "/LibraryDocView.tsx",
-    "/use-active-doc-relpath.ts",
-    "/use-library-address.ts",
-    "/use-library-document.ts",
-    "/use-set-declarations.ts",
-    "/document-being-read.ts",
     "/LibraryDocLayout.tsx",
     "/LibraryLinkTo.tsx",
-    "/use-library-link.ts",
   ])("flags a set doc type named in any set-agnostic module (%s)", (filename) => {
     const path = `../somewhere${filename}`;
     for (const name of SET_DOC_TYPE_NAMES) {
@@ -139,12 +133,17 @@ describe("libraryAddressingViolations", () => {
     ]);
   });
 
-  it("treats the status ramp's modules as set-agnostic", () => {
-    for (const filename of ["/status-variant.ts", "/use-status-ramp.ts"]) {
-      expect(
-        violationsOf(`../api${filename}`, 'const t = "topic-research";'),
-      ).toEqual([`../api${filename} names the topic-research doc type`]);
-    }
+  it("treats an api module as set-agnostic without listing it by name", () => {
+    expect(
+      violationsOf("/src/api/use-anything.ts", 'const t = "topic-research";'),
+    ).toEqual(["/src/api/use-anything.ts names the topic-research doc type"]);
+  });
+
+  it.each([
+    "/src/api/types.ts",
+    "/src/api/result-variant.ts",
+  ])("lets the set-aware api module %s name set doc types", (path) => {
+    expect(violationsOf(path, 'const t = "topic-research";')).toEqual([]);
   });
 });
 
