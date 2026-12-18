@@ -1633,7 +1633,7 @@ impl core::fmt::Debug for corpus::set::StatusRamp
 pub fn corpus::set::StatusRamp::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for corpus::set::StatusRamp
 impl core::marker::StructuralPartialEq for corpus::set::StatusRamp
-pub const corpus::set::MAX_RAMP_STAGES: usize
+pub const corpus::set::MAX_RAMP_STATUSES: usize
 pub fn corpus::set::pair_case_only_renames<T>(removed: alloc::vec::Vec<T>, added: alloc::vec::Vec<T>, set_place_of: impl for<'t> core::ops::function::Fn(&'t T) -> core::option::Option<corpus::set::MemberPath<'t>>) -> corpus::set::CaseOnlyPairing<T>
 pub mod corpus::slug
 pub enum corpus::slug::SlugRule
