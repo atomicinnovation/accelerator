@@ -69,10 +69,13 @@ function editableFixtures(scope: FixtureScope): string[] {
   ];
 }
 
+function staysWithin(file: string): boolean {
+  return !isAbsolute(file) && !file.split(sep).includes("..");
+}
+
 function isRestorable(scope: FixtureScope, file: string): boolean {
-  if (scope.fixtures === "set") {
-    return !isAbsolute(file) && !file.split(sep).includes("..");
-  }
+  if (!staysWithin(file)) return false;
+  if (scope.fixtures === "set") return true;
   return committedTopicSets(scope.directory).some((set) =>
     file.startsWith(`${set}/`),
   );

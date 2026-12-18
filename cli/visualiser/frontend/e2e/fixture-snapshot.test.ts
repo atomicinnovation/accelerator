@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   type FixtureScope,
@@ -102,6 +102,17 @@ describe("restoreFixtures for a topic-research set's members", () => {
     expect(readFixture(NESTED_MEMBER)).toBe("a level note");
   });
 
+  it("refuses a member path that climbs out of its set, writing nothing", () => {
+    const escaping = ["research", "topics", "a", "..", "..", "escaped.md"].join(
+      sep,
+    );
+
+    expect(() => restoreFixtures(metaRoot, { [escaping]: "x" })).toThrow(
+      /not editable/,
+    );
+    expect(existsSync(join(metaDir, "research", "escaped.md"))).toBe(false);
+  });
+
   it("leaves runtime sets out of the snapshot", () => {
     writeFixture(
       join("research", "topics", "e2e-runtime-x", "manifest.md"),
@@ -179,6 +190,16 @@ describe("guardFixtures and releaseFixtures for a lone set directory", () => {
     releaseFixtures(set, snapshotFile);
 
     expect(readFixture(WORK_ITEM)).toBe("edited");
+  });
+
+  it.each([
+    ["a path that climbs out of the set", join("..", "escaped.md")],
+    ["an absolute path", join(tmpdir(), "escaped.md")],
+  ])("refuses a snapshot naming %s, writing nothing", (_, file) => {
+    const target = join(metaDir, SET, file);
+
+    expect(() => restoreFixtures(set, { [file]: "x" })).toThrow(/not editable/);
+    expect(existsSync(target)).toBe(false);
   });
 
   it("releases nothing when no guard was taken", () => {
