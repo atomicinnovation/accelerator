@@ -78,6 +78,50 @@ describe("composeMemberBody", () => {
     ]);
   });
 
+  it("carries the body's link reference definitions into every markdown part", () => {
+    const content =
+      "See [the paper][p].\n- [ ] one\n- [ ] two\nAfter.\n[p]: https://example.com\n";
+
+    const parts = composeMemberBody(
+      fetched(content),
+      bodyOf([replacing(2, 3)]),
+    );
+
+    expect(parts).toEqual([
+      {
+        kind: "markdown",
+        text: "See [the paper][p].\n\n[p]: https://example.com\n",
+      },
+      { kind: "checklist", block: CHECKLIST },
+      { kind: "markdown", text: "After.\n[p]: https://example.com\n" },
+    ]);
+  });
+
+  it("sets a carried definition apart from a last line with no line ending", () => {
+    const content = "[p]: https://example.com\n- [ ] one\nSee [the paper][p].";
+
+    const parts = composeMemberBody(
+      fetched(content),
+      bodyOf([replacing(2, 2)]),
+    );
+
+    expect(parts[2]).toEqual({
+      kind: "markdown",
+      text: "See [the paper][p].\n\n[p]: https://example.com\n",
+    });
+  });
+
+  it("does not copy a footnote's definition, which would render twice", () => {
+    const content = "A claim.[^1]\n- [ ] one\n[^1]: A source.\n";
+
+    const parts = composeMemberBody(
+      fetched(content),
+      bodyOf([replacing(2, 2)]),
+    );
+
+    expect(parts[0]).toEqual({ kind: "markdown", text: "A claim.[^1]\n" });
+  });
+
   it("drops a replacement whose last line the body no longer holds", () => {
     const content = numberedLines(8);
 
