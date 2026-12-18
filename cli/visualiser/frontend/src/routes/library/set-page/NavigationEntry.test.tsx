@@ -82,6 +82,33 @@ describe("NavigationEntry", () => {
     }
   });
 
+  it("names its link by its label line and describes it by the rest", async () => {
+    renderEntry(
+      entry({
+        href: "findings/01-web.md",
+        label: [{ kind: "plain", text: "How do agents plan?" }],
+        path: "findings/01-web.md",
+        tag: "Q1",
+        tokens: [{ style: "emphasis", text: "web" }],
+        marks: [
+          {
+            tone: "neutral",
+            pip: null,
+            text: "researched",
+            detail: null,
+            href: null,
+          },
+        ],
+        notes: [[{ kind: "plain", text: "A note" }]],
+      }),
+    );
+
+    const link = await screen.findByRole("link", {
+      name: "How do agents plan? findings/01-web.md",
+    });
+    expect(link).toHaveAccessibleDescription(/Q1 web.*researched.*A note/);
+  });
+
   it("styles each token by its style, an unknown one as plain", async () => {
     renderEntry(
       entry({
