@@ -7,20 +7,20 @@ title: "Reference Design for the Topic-Research Set Page"
 date: "2026-11-23T17:29:32+00:00"
 author: "Toby Clemson"
 producer: "refine-work-item"
-status: "ready"
+status: "done"
 kind: "task"
 priority: "high"
 parent: "work-item:PP-868"
 blocks: ["work-item:PP-1001", "work-item:PP-1000"]
 tags: ["research", "visualiser"]
-last_updated: "2026-11-24T00:06:25+00:00"
+last_updated: "2026-12-11T15:11:09+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-999: Reference Design for the Topic-Research Set Page
 
 **Kind**: Task
-**Status**: Draft
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -91,7 +91,7 @@ A set's manifest moves through five statuses (`briefed`, `outlined`,
      out of date: the set has been reopened"; one report carrying both that
      mark and the stale mark.
   6. **Finding with level notes and tiered sources**: (6a) the finding's
-     level notes `1`, `2-1`, `2-2`, and `2-10` linked in that lineage
+     level notes `1`, `2-1`, `2-2`, and `3-1-1` linked in that lineage
      order, each with its `level` and `follow_ups`; all three tiers; a retracted and a withdrawn source; an
      `also` suffix naming two tiers; a metadata block of two keys; a source
      with no venue; a source whose tier text is not a recognised tier, such
@@ -130,55 +130,48 @@ to Sources rendering (PP-1000).
 
 ## Acceptance Criteria
 
-- [ ] The standalone HTML file is committed under
+- [x] The standalone HTML file is committed under
       `meta/prototypes/<date-slug>-claude-design-prototype`; opened from
       disk with networking disabled, it makes no request to any host and
       every view and sub-view renders: it shows the content listed for it,
       with no error in the browser console.
-- [ ] The same directory, at the same commit, holds the source form: its
+- [x] The same directory, at the same commit, holds the source form: its
       entry page and its `src/` view sources, exported from the same
       revision of the prototype as the standalone file.
-- [ ] The export has an index of fourteen entries (1, 2, 3, 4a, 4b, 4c, 5,
+- [x] The export has an index of fourteen entries (1, 2, 3, 4a, 4b, 4c, 5,
       6a, 6b, 6c, 7, 8a, 8b, 9), from which each opens on its own, titled with
       its number and name.
-- [ ] Each of these shows a visible text label in one or more views: the
+- [x] Each of these shows a visible text label in one or more views: the
       five statuses; stale; the reopened mark; `answered` and `partial`;
       researched, outstanding, skipped; retracted, withdrawn, `also`; the
       unplaced and its four reasons; unmatched; removed; not-found; the set-level
       error; the four empty states of view 1; the Sources empty state; the
       unrecognised tier; and the unread-lines notice. This list is the
       full extent of "every mark and state".
-- [ ] These labels read as the two stories state them: view 5 shows "may be
+- [x] These labels read as the two stories state them: view 5 shows "may be
       out of date: the set has been reopened"; view 6a's collapsed notice
       reads "2 lines in this section could not be read"; its unrecognised
       tier carries the label "unrecognised tier";
       view 6b's empty state reads "No sources found.";
       and view 6a shows `retracted`, `withdrawn`, and `also` followed by a
       tier's name, each as its own label.
-- [ ] Every view and sub-view shows the set navigation.
-- [ ] Views 1 to 3 each show every element Requirements lists for them.
-- [ ] Views 4a, 4b, 4c, and 5 each show every element Requirements lists
+- [x] Every view and sub-view shows the set navigation.
+- [x] Views 1 to 3 each show every element Requirements lists for them.
+- [x] Views 4a, 4b, 4c, and 5 each show every element Requirements lists
       for them.
-- [ ] Views 6a, 6b, and 6c each show every element Requirements lists for
+- [x] Views 6a, 6b, and 6c each show every element Requirements lists for
       them.
-- [ ] Views 7, 8a, 8b, and 9 each show every element Requirements lists for
+- [x] Views 7, 8a, 8b, and 9 each show every element Requirements lists for
       them.
-- [ ] In view 6a, every source with a recognised tier shows it as visible
+- [x] In view 6a, every source with a recognised tier shows it as visible
       text, and the text
       differs between `tier-1`, `tier-2`, and `tier-3`, so the tiers are
       told apart in a greyscale rendering.
-- [ ] This work item's Drafting Notes carry a dated line that records four
+- [x] This work item's Drafting Notes carry a dated line that records four
       things: the author's approval of the committed export, the export's
       path, the commit that holds it, and the commits of PP-1001 and
       PP-1000 that it was approved against. At that date the latest review
       of each of those two stories has the verdict APPROVE or COMMENT.
-
-## Open Questions
-
-- Awaiting the author's confirmation, and stated as settled in
-  Requirements until then: the views show the set navigation, checkbox
-  states, `depth`, an `answered` report, and each report's `question`;
-  and the export directory's slug takes the earlier export's date form.
 
 ## Dependencies
 
@@ -266,6 +259,40 @@ not yet cover topic research; no production code.
   change that alters a view is raised as a new task under PP-868, which
   commits a new dated export; the affected story re-accepts its baselines
   against it.
+- On 2026-12-10, at the author's direction, view 6a's level notes became
+  `1`, `2-1`, `2-2`, and `3-1-1`, a tree `conduct` can write. A level-1
+  note keeps at most four follow-ups, so no level-2 note is numbered
+  `2-10`; and `3-1-1` after `2-2` shows that lineage order takes the
+  level first.
+- On 2026-12-11 the committed standalone export
+  (`meta/prototypes/2026-12-10-224350-claude-design-prototype`, commit
+  `76103a7692d7`) was verified offline. It was opened from disk in the
+  vendored headless Chromium, with the browser context offline and every
+  request not to `file:`, `data:`, `blob:` or `about:` logged and aborted.
+  The library landing, the index and all fourteen renderings made no
+  request to any host and logged no console or page error. The index lists
+  the fourteen entries by number and name, each rendering's title carries
+  them, every rendering shows the set navigation, and each shows the labels
+  the criteria list; view 7's four unplaced entries are links. The check
+  read text, not layout, and used headless Chromium only.
+- On 2026-12-11 the author confirmed the drafting agent's calls from the
+  second review: the views show the set navigation, checkbox states,
+  `depth`, an `answered` report, and each report's `question`; and the
+  export directory's slug takes the earlier export's date form. The open
+  question they raised is closed.
+- On 2026-12-11, at the author's direction, the index's label table was
+  accepted as it stands. Its outline-summary entry, "2 rounds · 4 outline
+  items · 5 of 9 pairs researched", is built from the same template as
+  renderings 2 and 3 with sample figures; the stories take its wording,
+  not its figures, which differ from those renderings' "0 of 6" and
+  "5 of 8".
+- On 2026-12-11 the author approved the committed export at
+  `meta/prototypes/2026-12-10-224350-claude-design-prototype`, held in
+  commit `76103a7692d7`, against PP-1001 at commit `0603c5b58ce5` and
+  PP-1000 at commit `0fb0a0deb896`. At this date the latest review of each
+  story, review 2 of 2026-11-23, has the verdict APPROVE; PP-1001's
+  level-note change of 2026-12-10 came after that review and is taken as
+  settled by the author's direction of that day.
 
 ## References
 
