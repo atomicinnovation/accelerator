@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import type { PageNotice } from "../../../api/types";
 import { useWikiLinkResolver } from "../../../api/use-wiki-link-resolver";
 import { FrontmatterTable } from "../../../components/FrontmatterTable/FrontmatterTable";
@@ -71,6 +72,24 @@ function ComposedParts({
   parts: BodyPart[];
 }) {
   const { resolver, pattern, bareIdPattern } = useWikiLinkResolver();
+  const rendered = useMemo(
+    () =>
+      parts.map((part, index) =>
+        part.kind === "checklist" ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: parts are positional and carry no identity
+          <ChecklistBlock key={index} block={part.block} />
+        ) : (
+          <MarkdownRenderer
+            // biome-ignore lint/suspicious/noArrayIndexKey: parts are positional and carry no identity
+            key={index}
+            content={part.text}
+            resolveWikiLink={resolver}
+            wikiLinkPattern={pattern}
+          />
+        ),
+      ),
+    [parts, resolver, pattern],
+  );
   return (
     <>
       {file.frontmatterState === "parsed" && (
@@ -80,22 +99,7 @@ function ComposedParts({
           bareIdPattern={bareIdPattern}
         />
       )}
-      <div className={styles.markdown}>
-        {parts.map((part, index) =>
-          part.kind === "checklist" ? (
-            // biome-ignore lint/suspicious/noArrayIndexKey: parts are positional and carry no identity
-            <ChecklistBlock key={index} block={part.block} />
-          ) : (
-            <MarkdownRenderer
-              // biome-ignore lint/suspicious/noArrayIndexKey: parts are positional and carry no identity
-              key={index}
-              content={part.text}
-              resolveWikiLink={resolver}
-              wikiLinkPattern={pattern}
-            />
-          ),
-        )}
-      </div>
+      <div className={styles.markdown}>{rendered} </div>
     </>
   );
 }
