@@ -55,12 +55,12 @@ export function useLibraryDocumentWhen(
 function useLookupSteps(address: LibraryAddress | undefined, lookUp: boolean) {
   const listed = useListedDocumentStep(lookUp ? address : undefined);
   const member = useSetMemberStep(
-    lookUp ? setToRead(address, listed) : undefined,
+    lookUp ? setHoldingMember(address, listed) : undefined,
   );
   return { listed, member };
 }
 
-function setToRead(
+function setHoldingMember(
   address: LibraryAddress | undefined,
   listed: ListedDocumentStep,
 ): SetToRead | undefined {
