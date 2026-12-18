@@ -9,11 +9,11 @@ import {
 } from "./tokens";
 
 const RAMP_TOKENS = [
-  "ac-lifecycle-briefed",
-  "ac-lifecycle-outlined",
-  "ac-lifecycle-researching",
-  "ac-lifecycle-synthesised",
-  "ac-lifecycle-complete",
+  "ac-lifecycle-stage-1",
+  "ac-lifecycle-stage-2",
+  "ac-lifecycle-stage-3",
+  "ac-lifecycle-stage-4",
+  "ac-lifecycle-stage-5",
 ] as const;
 
 function percentOf(mix: string): number {

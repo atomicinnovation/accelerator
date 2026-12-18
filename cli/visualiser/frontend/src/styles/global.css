@@ -158,11 +158,11 @@ body {
   /* Lifecycle chip ramp (light). An ordinal teal hue (190), off the semantic
      ok/warn/err tones: lightness carries the progression. */
   --ac-lifecycle-fg:            #0d3d47;
-  --ac-lifecycle-briefed:       #d9eef2;
-  --ac-lifecycle-outlined:      #bae0e8;
-  --ac-lifecycle-researching:   #96d2de;
-  --ac-lifecycle-synthesised:   #72c4d5;
-  --ac-lifecycle-complete:      #4cb7cd;
+  --ac-lifecycle-stage-1:       #d9eef2;
+  --ac-lifecycle-stage-2:       #bae0e8;
+  --ac-lifecycle-stage-3:       #96d2de;
+  --ac-lifecycle-stage-4:       #72c4d5;
+  --ac-lifecycle-stage-5:       #4cb7cd;
   --ac-lifecycle-fill-mix:      32%;
   --ac-lifecycle-edge-mix:      90%;
 
@@ -441,11 +441,11 @@ body {
   --ac-stage-pr-reviews:        #c060e2;
   --ac-stage-decisions:         #e26077;
   --ac-lifecycle-fg:            #d5eff4;
-  --ac-lifecycle-briefed:       #183035;
-  --ac-lifecycle-outlined:      #20444b;
-  --ac-lifecycle-researching:   #285862;
-  --ac-lifecycle-synthesised:   #2f6d79;
-  --ac-lifecycle-complete:      #368291;
+  --ac-lifecycle-stage-1:       #183035;
+  --ac-lifecycle-stage-2:       #20444b;
+  --ac-lifecycle-stage-3:       #285862;
+  --ac-lifecycle-stage-4:       #2f6d79;
+  --ac-lifecycle-stage-5:       #368291;
   --ac-lifecycle-fill-mix:      36%;
   --ac-lifecycle-edge-mix:      74%;
   --ac-mark-green:     #79d9a6;
@@ -528,11 +528,11 @@ body {
     --ac-stage-pr-reviews:        #c060e2;
     --ac-stage-decisions:         #e26077;
     --ac-lifecycle-fg:            #d5eff4;
-    --ac-lifecycle-briefed:       #183035;
-    --ac-lifecycle-outlined:      #20444b;
-    --ac-lifecycle-researching:   #285862;
-    --ac-lifecycle-synthesised:   #2f6d79;
-    --ac-lifecycle-complete:      #368291;
+    --ac-lifecycle-stage-1:       #183035;
+    --ac-lifecycle-stage-2:       #20444b;
+    --ac-lifecycle-stage-3:       #285862;
+    --ac-lifecycle-stage-4:       #2f6d79;
+    --ac-lifecycle-stage-5:       #368291;
     --ac-lifecycle-fill-mix:      36%;
     --ac-lifecycle-edge-mix:      74%;
     --ac-mark-green:     #79d9a6;
