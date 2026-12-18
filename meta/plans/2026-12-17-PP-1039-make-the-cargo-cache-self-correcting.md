@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-17-PP-1039-make-the-cargo-cache-self-c
 tags: ["build-system", "ci", "caching", "rust-cache", "cargo"]
 revision: "45e0f8543f27cb789b1bf72d88400ed669530156"
 repository: "accelerator"
-last_updated: "2026-12-17T15:27:26+00:00"
+last_updated: "2026-12-18T00:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -862,8 +862,10 @@ only after the user confirms. The Actions cache must be writable throughout
 
 1. Record the pre-purge list (read-only):
    `gh cache list --ref refs/heads/main --key v0-rust --json id,key,createdAt,lastAccessedAt --limit 1000`.
-2. Record the baseline arm (read-only): list pull-request runs from 12
-   December (`gh run list --event pull_request --created '>=2026-12-12' --json databaseId,headBranch,createdAt --limit 1000`),
+2. Record the baseline arm (read-only): list pull-request runs created from
+   the merge of #292 (`gh pr view 292 --json mergedAt`, 2026-12-12T11:53:12Z;
+   `gh run list --event pull_request --created '>=2026-12-12' --json databaseId,headBranch,createdAt --limit 1000`,
+   dropping runs created before it),
    and for each job whose rust-cache log restored a key the step 1 list shows
    with `createdAt` before 12 December, extract run ID, stratum, restored key,
    job duration, each Rust task's `Finished in` time, each lane's test count,
@@ -1926,3 +1928,19 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `.github/workflows/main.yml` — `cli -> .pup`
 - **Pinned by**:
   `tests/unit/tasks/test_workflows.py::test_the_architecture_job_caches_cargo_pups_build_directory`
+
+### D14: Start the baseline window at the merge of #292
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: start the window at the start of 12 December
+- **Why**: pull-request runs on 12 December before #292 merged restored
+  the pre-12-December entries while those still matched their builds, so
+  they compiled no third-party crates and would set the baseline minimum
+  at a warm build (11.5 s for `build:cli:dev` on ubuntu) (user decision).
+- **Cost**: 47 earlier jobs leave the arm; every stratum still has at
+  least 33 jobs per judged task.
+- **Enforced at**:
+  `meta/measurements/2026-12-18-PP-1039-baseline-arm.md` — the window
+  start `2026-12-12T11:53:12Z`
+- **Pinned by**: none; the baseline is recorded once, before the purge.

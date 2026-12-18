@@ -15,7 +15,7 @@ blocks: ["work-item:PP-1022", "work-item:PP-1021", "work-item:PP-1017", "work-it
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1017", "work-item:PP-1028", "work-item:PP-958", "work-item:PP-1023", "work-item:PP-1026", "work-item:PP-1029", "work-item:PP-1033", "work-item:PP-1015", "work-item:PP-1030", "work-item:PP-1020", "work-item:PP-961", "work-item:PP-1024", "work-item:PP-1027", "work-item:PP-1034"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "caching", "rust", "rust-cache", "urgent"]
-last_updated: "2026-12-17T15:01:52+00:00"
+last_updated: "2026-12-18T00:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -146,11 +146,11 @@ any runner size, because past `test-unit` jobs report no CPU count.
    request 1's description:
    - the output of `gh cache list --ref refs/heads/main --key v0-rust
      --json id,key,createdAt,lastAccessedAt --limit 1000`;
-   - the **baseline arm**: every job of a pull-request run from 12
-     December until the purge whose rust-cache step restored a key that
-     the list above shows with a `createdAt` before 12 December. A run
-     can have some jobs in the arm and others not. Every such job is in
-     the arm; reference runs from the research's appendix are listed
+   - the **baseline arm**: every job of a pull-request run from the
+     merge of #292 until the purge whose rust-cache step restored a key
+     that the list above shows with a `createdAt` before 12 December. A
+     run can have some jobs in the arm and others not. Every such job is
+     in the arm; reference runs from the research's appendix are listed
      first. For each job, the record gives its run ID, stratum, restored
      key, job duration, the mise `Finished in` time of each Rust task,
      each lane's test count, and the third-party crates each build
@@ -338,7 +338,8 @@ These criteria decide when the item is done.
       stratum, then the epic's decision rule has been applied to
       `build:cli:dev` and `test:unit:cli`, and its verdict is recorded with
       the measured figures. The figures it is judged against are the ones
-      requirement 2 records. The verdict is one of:
+      requirement 2 records, from the merge of #292. The verdict is one
+      of:
       - **accepted**: the median mise `Finished in` time is below the
         minimum of the baseline arm in the same stratum, with no
         regression;
@@ -631,6 +632,9 @@ None.
 - After plan review 1: the key hashes only the profile, patch and
   workspace-dependency sections of `cli/Cargo.toml`, because every
   prerelease bumps the workspace version (user decision).
+- After plan Phase 4 step 2: the baseline window starts at the merge of
+  #292, because earlier jobs on 12 December restored entries that still
+  matched (user decision).
 
 ## References
 
