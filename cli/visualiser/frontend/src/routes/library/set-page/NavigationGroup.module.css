@@ -6,6 +6,7 @@
 .heading {
   display: flex;
   gap: 7px;
+  margin: 0;
   padding: 0 10px;
   font-size: var(--size-125);
   line-height: 1.35;

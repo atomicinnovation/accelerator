@@ -96,6 +96,17 @@ describe("NavigationSection", () => {
     expect(within(group).queryByText("No findings yet.")).toBeNull();
   });
 
+  it("heads each group below its section, and names the group's list by that heading", async () => {
+    renderSection(section({ groups: [GROUP] }));
+
+    const heading = await screen.findByRole("heading", {
+      level: 3,
+      name: "Q1 How do agents plan?",
+    });
+    const list = screen.getByRole("list", { name: "Q1 How do agents plan?" });
+    expect(heading.closest("[data-group]")).toContainElement(list);
+  });
+
   it.each([
     ["neither key", {}],
     ["no groups", { groups: [] }],
