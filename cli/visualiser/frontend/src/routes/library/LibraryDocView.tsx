@@ -152,7 +152,7 @@ function DocumentPage({
             statusRamp.status === "pending"
               ? null
               : statusChipVariant(
-                  statusRamp,
+                  document.isSetMember ? { status: "none" } : statusRamp,
                   statusFromFrontmatter(document.frontmatter),
                 )
           }
