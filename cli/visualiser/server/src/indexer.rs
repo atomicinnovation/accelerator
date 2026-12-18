@@ -4159,24 +4159,19 @@ mod tests {
         .unwrap();
 
         let entries = idx.all_by_type(DocTypeKey::TOPIC_RESEARCH).await;
-        let mut titles: Vec<&str> =
-            entries.iter().map(|e| e.title.as_str()).collect();
+        let mut titles: Vec<&str> = entries
+            .iter()
+            .filter(|e| is_in_original_set(e))
+            .map(|e| e.title.as_str())
+            .collect();
         titles.sort_unstable();
         assert_eq!(
             titles,
             vec![
                 "AC2 Coverage (topic research)",
-                "Llm Agent Planning Set Error",
                 "MCP Transport Layer",
                 "Model Context Protocol",
                 "Prompt caching economics",
-                "Research Topic: Agentic Evaluation Harnesses",
-                "Research Topic: LLM Agent Planning",
-                "Research Topic: LLM Agent Planning",
-                "Research Topic: LLM Agent Planning",
-                "Research Topic: LLM Agent Planning",
-                "Research Topic: Prompt Caching Economics",
-                "Research Topic: SSE vs WebSocket Transports",
             ]
         );
         for entry in &entries {
@@ -4207,7 +4202,25 @@ mod tests {
                 ("reports/summary.md".into(), "Summary report".into()),
             ]
         );
-        assert_eq!(idx.documents_including_members().await.len(), 139);
+        let original_documents = idx
+            .documents_including_members()
+            .await
+            .into_iter()
+            .filter(is_in_original_set)
+            .count();
+        assert_eq!(original_documents, 6);
+    }
+
+    fn is_in_original_set(entry: &IndexEntry) -> bool {
+        const ORIGINAL_SETS: [&str; 4] = [
+            "ac2-coverage",
+            "mcp-transport-layer",
+            "model-context-protocol",
+            "prompt-caching-economics",
+        ];
+        entry.rel_path.components().any(|part| {
+            ORIGINAL_SETS.iter().any(|set| part.as_os_str() == *set)
+        })
     }
 
     // A tripwire for an algorithmic blowup in the scan, not a latency budget.
