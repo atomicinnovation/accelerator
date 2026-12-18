@@ -49,6 +49,35 @@ describe("composeMemberBody", () => {
     ]);
   });
 
+  it("puts each of several checklists in place, keeping the markdown between them", () => {
+    const parts = composeMemberBody(
+      fetched(numberedLines(10)),
+      bodyOf([replacing(3, 4), replacing(7, 8)]),
+    );
+
+    expect(parts).toEqual([
+      { kind: "markdown", text: "line 1\nline 2\n" },
+      { kind: "checklist", block: CHECKLIST },
+      { kind: "markdown", text: "line 5\nline 6\n" },
+      { kind: "checklist", block: CHECKLIST },
+      { kind: "markdown", text: "line 9\nline 10\n" },
+    ]);
+  });
+
+  it("puts adjacent checklists side by side with no markdown between", () => {
+    const parts = composeMemberBody(
+      fetched(numberedLines(6)),
+      bodyOf([replacing(2, 3), replacing(4, 5)]),
+    );
+
+    expect(parts).toEqual([
+      { kind: "markdown", text: "line 1\n" },
+      { kind: "checklist", block: CHECKLIST },
+      { kind: "checklist", block: CHECKLIST },
+      { kind: "markdown", text: "line 6\n" },
+    ]);
+  });
+
   it("drops a replacement whose last line the body no longer holds", () => {
     const content = numberedLines(8);
 
