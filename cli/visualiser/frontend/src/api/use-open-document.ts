@@ -19,7 +19,7 @@ import {
   sightingOf,
   useMemberPresence,
 } from "./use-member-presence";
-import { type SetPageLookup, useSetPage } from "./use-set-page";
+import { readsASet, type SetPageLookup, useSetPage } from "./use-set-page";
 
 export interface FetchedBody {
   content: string;
@@ -74,7 +74,7 @@ function openMemberOf(
   openPath: OpenPath,
 ): string | null {
   if (openPath.open !== "path") return null;
-  if (lookup.status !== "listing" && lookup.status !== "presented") return null;
+  if (!readsASet(lookup)) return null;
   return projectPathOf(lookup.set, openPath.path);
 }
 
@@ -85,9 +85,7 @@ function sightingOfOpenPath(
   bodyGoneFromServer: boolean,
 ): MemberSighting {
   if (openPath.open !== "path") return "unsettled";
-  if (lookup.status !== "listing" && lookup.status !== "presented") {
-    return "unsettled";
-  }
+  if (!readsASet(lookup)) return "unsettled";
   return sightingOf({
     setStanding: lookup.setStanding,
     listedInSet: listsMember(lookup.set, openPath.path),

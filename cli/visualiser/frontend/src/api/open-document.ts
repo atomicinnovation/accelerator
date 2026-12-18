@@ -4,7 +4,7 @@ import { queryKeys } from "./query-keys";
 import type { SetResponse } from "./types";
 import type { LatchedDefault, SetKey } from "./use-default-member-latch";
 import type { MemberPresence } from "./use-member-presence";
-import type { SetPageLookup } from "./use-set-page";
+import { readsASet, type SetPageLookup } from "./use-set-page";
 
 export type OpenPath =
   | { open: "pending" }
@@ -128,8 +128,5 @@ function documentAt(
 }
 
 function isListedInCache(lookup: SetPageLookup, path: string): boolean {
-  return (
-    (lookup.status === "listing" || lookup.status === "presented") &&
-    listsMember(lookup.set, path)
-  );
+  return readsASet(lookup) && listsMember(lookup.set, path);
 }
