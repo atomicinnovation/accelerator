@@ -19,7 +19,10 @@ import type { LibraryAddress } from "./library-document-address";
 import { queryKeys } from "./query-keys";
 import { makeIndexEntry } from "./test-fixtures";
 import type { DocTypeKey, IndexEntry, SetResponse } from "./types";
-import { useLibraryDocument } from "./use-library-document";
+import {
+  useLibraryDocument,
+  useLibraryDocumentWhen,
+} from "./use-library-document";
 
 const plan = makeIndexEntry({
   type: "plans",
@@ -447,5 +450,40 @@ describe("useLibraryDocument for a set member", () => {
         },
       }),
     );
+  });
+});
+
+describe("useLibraryDocumentWhen", () => {
+  function renderLookupWhen(address: LibraryAddress, lookUp: boolean) {
+    const queryClient = newQueryClient();
+    function Wrapper({ children }: { children: React.ReactNode }) {
+      return (
+        <QueryClientProvider client={queryClient}>
+          {children}
+        </QueryClientProvider>
+      );
+    }
+    return renderHook(() => useLibraryDocumentWhen(address, lookUp), {
+      wrapper: Wrapper,
+    });
+  }
+
+  it("reports that it did not look a document up, and requests nothing, while told not to", () => {
+    declareNoSets();
+    const fetchDocs = listing([plan]);
+
+    const { result } = renderLookupWhen(listed("plans", "PP-1"), false);
+
+    expect(result.current).toEqual({ status: "not-looked-up" });
+    expect(fetchDocs).not.toHaveBeenCalled();
+  });
+
+  it("finds the document while told to look it up", async () => {
+    declareNoSets();
+    listing([plan]);
+
+    const { result } = renderLookupWhen(listed("plans", "PP-1"), true);
+
+    await waitFor(() => expect(result.current.status).toBe("found"));
   });
 });
