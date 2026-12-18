@@ -1,4 +1,9 @@
-import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import type {
+  APIRequestContext,
+  Browser,
+  Locator,
+  Page,
+} from "@playwright/test";
 import { expect, test } from "./fixtures.js";
 import {
   type LevelNote,
@@ -173,6 +178,22 @@ async function openSet(
   return requests;
 }
 
+async function settledRequestsOf(
+  browser: Browser,
+  set: TopicSetOnDisk,
+): Promise<{ urls: string[]; levelNoteBodies: string[] }> {
+  const page = await browser.newPage();
+  try {
+    const requests = await openSet(page, set);
+    return {
+      urls: [...requests.urls],
+      levelNoteBodies: requests.levelNoteBodies(),
+    };
+  } finally {
+    await page.close();
+  }
+}
+
 test.describe("set page requests", () => {
   const largeSet = large();
   const minimalSet = minimal();
@@ -199,14 +220,12 @@ test.describe("set page requests", () => {
     browser,
   }) => {
     test.setTimeout(90_000);
-    const largePage = await browser.newPage();
-    const minimalPage = await browser.newPage();
 
-    const largeRequests = await openSet(largePage, largeSet);
-    const minimalRequests = await openSet(minimalPage, minimalSet);
+    const large = await settledRequestsOf(browser, largeSet);
+    const minimal = await settledRequestsOf(browser, minimalSet);
 
-    expect(largeRequests.levelNoteBodies()).toEqual([]);
-    expect(largeRequests.urls.length).toBe(minimalRequests.urls.length);
+    expect(large.levelNoteBodies).toEqual([]);
+    expect(large.urls.length).toBe(minimal.urls.length);
   });
 
   test("opening a level note requests that note's body alone", async ({
