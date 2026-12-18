@@ -2627,7 +2627,7 @@ the sets are added and the baselines generated.
       implementing agent with the export's rendering of the same view at
       1440×900; the differences that were bugs against the design were
       fixed (DL101–DL104) and the remaining ones are listed below
-- [ ] The author compares each of the twelve views, light and dark, with
+- [x] The author compares each of the twelve views, light and dark, with
       the approved export
       (`meta/prototypes/2026-12-10-224350-claude-design-prototype/prototype-standalone.html`,
       renderings 1–9) and the in-scope gaps' shell surfaces, and the
