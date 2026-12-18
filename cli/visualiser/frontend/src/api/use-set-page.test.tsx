@@ -35,7 +35,10 @@ function renderLookup(
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return { ...renderHook(() => useSetPage(address), { wrapper }), client };
+  return {
+    ...renderHook(() => useSetPage(address).lookup, { wrapper }),
+    client,
+  };
 }
 
 function failWith(status: number) {
