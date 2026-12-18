@@ -32,15 +32,32 @@ export type LibraryDocumentLookup =
       missingOnceGone: MissingDocument;
     };
 
+export type LibraryDocumentLookupWhen =
+  | LibraryDocumentLookup
+  | { status: "not-looked-up" };
+
 export function useLibraryDocument(
   address: LibraryAddress | undefined,
-  { enabled = true }: { enabled?: boolean } = {},
 ): LibraryDocumentLookup {
-  const listed = useListedDocumentStep(enabled ? address : undefined);
-  const member = useSetMemberStep(
-    enabled ? setToRead(address, listed) : undefined,
-  );
+  const { listed, member } = useLookupSteps(address, true);
   return combineLookup(address, listed, member);
+}
+
+export function useLibraryDocumentWhen(
+  address: LibraryAddress | undefined,
+  lookUp: boolean,
+): LibraryDocumentLookupWhen {
+  const { listed, member } = useLookupSteps(address, lookUp);
+  if (!lookUp) return { status: "not-looked-up" };
+  return combineLookup(address, listed, member);
+}
+
+function useLookupSteps(address: LibraryAddress | undefined, lookUp: boolean) {
+  const listed = useListedDocumentStep(lookUp ? address : undefined);
+  const member = useSetMemberStep(
+    lookUp ? setToRead(address, listed) : undefined,
+  );
+  return { listed, member };
 }
 
 function setToRead(
