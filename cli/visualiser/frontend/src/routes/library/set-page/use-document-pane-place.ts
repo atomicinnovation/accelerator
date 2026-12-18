@@ -1,8 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useRef } from "react";
 import { DocumentPaneContext } from "./document-pane";
 
-export type RenderedBody = object | undefined;
-
 interface ReadingPlace {
   openMember: string | null;
   text: string;
@@ -10,49 +8,34 @@ interface ReadingPlace {
   offset: number;
 }
 
-interface Shown {
-  openMember: string | null;
-  renderedBody: RenderedBody;
-}
-
 const READING_BLOCKS = "h1, h2, h3, h4, h5, h6, p, li, table";
 
-export function useDocumentPanePlace(
-  openMember: string | null,
-  renderedBody: RenderedBody,
-): void {
+export function useDocumentPanePlace(openMember: string | null): void {
   const pane = useContext(DocumentPaneContext);
   const place = useRef<ReadingPlace | null>(null);
-  const shown = useRef<Shown>({ openMember, renderedBody });
+  const shownMember = useRef(openMember);
 
   useEffect(() => {
     if (pane === null) return;
     const record = () => {
-      place.current = readingPlaceIn(pane, shown.current.openMember);
+      place.current = readingPlaceIn(pane, shownMember.current);
     };
     pane.addEventListener("scroll", record);
     return () => pane.removeEventListener("scroll", record);
   }, [pane]);
 
   useLayoutEffect(() => {
-    const before = shown.current;
-    shown.current = { openMember, renderedBody };
+    const memberBefore = shownMember.current;
+    shownMember.current = openMember;
     if (pane === null) return;
-    if (before.openMember !== openMember) {
+    if (memberBefore !== openMember) {
       place.current = null;
       pane.scrollTop = 0;
       return;
     }
     const recorded = place.current;
-    if (
-      recorded?.openMember === openMember &&
-      before.renderedBody !== undefined &&
-      renderedBody !== undefined &&
-      before.renderedBody !== renderedBody
-    ) {
-      returnTo(pane, recorded);
-    }
-  }, [pane, openMember, renderedBody]);
+    if (recorded?.openMember === openMember) returnTo(pane, recorded);
+  });
 }
 
 function readingBlocksIn(pane: HTMLElement): Element[] {
