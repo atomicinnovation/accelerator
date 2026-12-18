@@ -15,6 +15,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as fetchModule from "../../api/fetch";
 import { queryKeys } from "../../api/query-keys";
 import {
   createSelfCauseRegistry,
@@ -27,6 +28,12 @@ import {
   dispatchSseEvent,
 } from "../../api/use-doc-events";
 import { ToastContext, useToastDispatcher } from "../../api/use-toast";
+import {
+  documentInSet,
+  NOTES_SET,
+  notesRoot,
+  notesSet,
+} from "../../test/notes-set";
 import { ExternalEditToast } from "../Toaster/ExternalEditToast";
 import { Toaster } from "../Toaster/Toaster";
 
@@ -89,11 +96,15 @@ function makeDocEventsHandle(): {
 function renderSubstituteTree(
   atUrl: string,
   seedEntries: IndexEntry[],
+  seed: (qc: QueryClient) => void = (qc) => {
+    qc.setQueryData(queryKeys.docs("work-items"), seedEntries);
+    qc.setQueryData(queryKeys.types(), []);
+  },
 ): Harness {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  qc.setQueryData(queryKeys.docs("work-items"), seedEntries);
+  seed(qc);
 
   const registry = createSelfCauseRegistry();
   const { handle: docEventsHandle, listeners } = makeDocEventsHandle();
@@ -118,7 +129,12 @@ function renderSubstituteTree(
     path: "/",
     component: Tree,
   });
-  const tree = root.addChildren([indexRoute, docRoute]);
+  const memberRoute = createRoute({
+    getParentRoute: () => root,
+    path: "/library/$type/$documentId/$",
+    component: Tree,
+  });
+  const tree = root.addChildren([indexRoute, docRoute, memberRoute]);
   const router = createRouter({
     routeTree: tree,
     history: createMemoryHistory({ initialEntries: [atUrl] }),
@@ -307,6 +323,120 @@ describe("RootLayout external-edit integration (substitute tree)", () => {
     await waitFor(() => {
       expect(screen.queryByText("External edit detected")).toBeNull();
     });
+    harness.unmount();
+  });
+});
+
+describe("external-edit toast for a set member (substitute tree)", () => {
+  const MEMBER_REL_PATH = "meta/notes/x/a/b/c/doc.md";
+  const OTHER_REL_PATH = "meta/notes/x/a/b/c/other.md";
+  const setX = notesSet("x", [
+    documentInSet("a/b/c/doc.md"),
+    documentInSet("a/b/c/other.md"),
+  ]);
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.spyOn(fetchModule, "fetchTypes").mockResolvedValue(declaredNotesSet);
+    vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([notesRoot("x")]);
+    vi.spyOn(fetchModule, "fetchSet").mockResolvedValue(setX);
+  });
+
+  const declaredNotesSet = [
+    {
+      key: "notes" as const,
+      label: "Notes",
+      dirPath: null,
+      inLifecycle: false,
+      inKanban: false,
+      virtual: false,
+      set: NOTES_SET,
+    },
+  ];
+
+  async function renderMemberTree(atUrl: string): Promise<Harness> {
+    const harness = renderSubstituteTree(atUrl, [], (qc) => {
+      qc.setQueryData(queryKeys.types(), declaredNotesSet);
+      qc.setQueryData(queryKeys.docs("notes"), [notesRoot("x")]);
+      qc.setQueryData(queryKeys.set("notes", "x"), setX);
+    });
+    await waitFor(() => expect(harness.listeners.size).toBeGreaterThan(0));
+    return harness;
+  }
+
+  function fireNotesChange(
+    harness: Harness,
+    path: string,
+    action: ActionKind,
+  ): void {
+    const event: SseEvent = {
+      type: "doc-changed",
+      action,
+      docType: "notes",
+      path,
+      etag: `fresh-${path}`,
+      timestamp: "2026-05-30T00:00:00Z",
+    };
+    act(() => {
+      for (const l of harness.listeners) l(event);
+      dispatchSseEvent(event, harness.qc);
+    });
+  }
+
+  async function invalidatedQueriesSettle(qc: QueryClient): Promise<void> {
+    await waitFor(() => expect(qc.isFetching()).toBe(0));
+  }
+
+  async function expectToastFor(path: string, verb: string): Promise<void> {
+    expect(
+      await screen.findByText("External edit detected"),
+    ).toBeInTheDocument();
+    const code = await screen.findByText(path);
+    expect(code.tagName.toLowerCase()).toBe("code");
+    expect(code.parentElement?.textContent).toContain(
+      `was ${verb} while you were looking at it.`,
+    );
+  }
+
+  it("toasts for the open member when it changes, naming its path", async () => {
+    const harness = await renderMemberTree("/library/notes/x/a/b/c/doc.md");
+
+    fireNotesChange(harness, MEMBER_REL_PATH, "edited");
+
+    await expectToastFor(MEMBER_REL_PATH, "updated");
+    harness.unmount();
+  });
+
+  it("toasts deleted for the open member when it is removed", async () => {
+    vi.spyOn(fetchModule, "fetchSet").mockResolvedValue(
+      notesSet("x", [documentInSet("a/b/c/other.md")]),
+    );
+    const harness = await renderMemberTree("/library/notes/x/a/b/c/doc.md");
+
+    fireNotesChange(harness, MEMBER_REL_PATH, "deleted");
+
+    await expectToastFor(MEMBER_REL_PATH, "deleted");
+    harness.unmount();
+  });
+
+  it("does not toast when another member of the same set changes", async () => {
+    const harness = await renderMemberTree("/library/notes/x/a/b/c/doc.md");
+
+    fireNotesChange(harness, OTHER_REL_PATH, "edited");
+    await invalidatedQueriesSettle(harness.qc);
+
+    expect(fetchModule.fetchSet).toHaveBeenCalled();
+    expect(screen.queryByText("External edit detected")).toBeNull();
+    harness.unmount();
+  });
+
+  it("does not toast for a member's change while the set's root is open", async () => {
+    const harness = await renderMemberTree("/library/notes/x");
+
+    fireNotesChange(harness, MEMBER_REL_PATH, "edited");
+    await invalidatedQueriesSettle(harness.qc);
+
+    expect(screen.queryByText("External edit detected")).toBeNull();
     harness.unmount();
   });
 });

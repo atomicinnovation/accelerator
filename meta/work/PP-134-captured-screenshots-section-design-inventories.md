@@ -10,12 +10,12 @@ kind: "story"
 priority: "medium"
 relates_to: ["work-item:PP-119", "work-item:PP-133", "work-item:PP-792"]
 tags: ["visualiser", "frontend", "polish", "markdown", "milestone-closeout"]
-last_updated: "2026-11-23T21:27:22+00:00"
+last_updated: "2026-12-16T08:23:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 external_id: "PP-134"
 aliases: ["0112"]
-blocked_by: ["work-item:PP-994"]
+blocked_by: ["work-item:PP-994", "work-item:PP-998"]
 ---
 
 # PP-134: Captured Screenshots Section on Design Inventory Pages
@@ -109,6 +109,8 @@ The authoritative reference for the intended look is the design prototype at
   asset members and lists them through its member API. It gives an asset no
   URL: this story adds the asset route, under the member route shape PP-998
   settles, together with serving the bytes.
+- Blocked by: PP-998, whose member route shape this story's asset route
+  follows. That shape is now settled, so planning can proceed.
 - Blocks: General release of the first visualiser version (shared with 0111).
 
 ## Assumptions
@@ -157,6 +159,12 @@ The authoritative reference for the intended look is the design prototype at
 - Caption/count/click behaviour (filename caption, count-present,
   open-in-new-tab) were chosen by the author over the prototype's hardcoded
   equivalents.
+- PP-998 settled the member route shape on 2026-12-16: a member at
+  set-relative path `a/b/c/doc.md` in set `x` is at
+  `/library/<type>/x/a/b/c/doc.md`, `.md` kept and no kind prefix. A
+  document and an asset never share a path, so the asset route can take the
+  same shape, `/library/<type>/x/screenshots/a.png`, matched by one splat
+  beneath the set's URL.
 
 ## References
 

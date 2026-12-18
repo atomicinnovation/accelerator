@@ -34,6 +34,11 @@ function buildTestRouter(ui: React.ReactNode, atUrl = "/") {
     path: "/library/$type/$documentId",
     component: () => <>{ui}</>,
   });
+  const librarySetMemberRoute = createRoute({
+    getParentRoute: () => root,
+    path: "/library/$type/$documentId/$",
+    component: () => <>{ui}</>,
+  });
   // Mirror the production `/lifecycle/$slug` route so `<Link to="/lifecycle/$slug">`
   // resolves to the expected href in tests (e.g. the Cluster block).
   const lifecycleClusterRoute = createRoute({
@@ -46,6 +51,7 @@ function buildTestRouter(ui: React.ReactNode, atUrl = "/") {
     libraryRoute,
     libraryTypeRoute,
     libraryDocRoute,
+    librarySetMemberRoute,
     lifecycleClusterRoute,
   ]);
   return createRouter({

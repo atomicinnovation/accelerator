@@ -1978,12 +1978,8 @@ fn build_entry(
                 None,
             )
         };
-    let title_fallback_stem = markdown_stem(&slug_filename);
-    let title = frontmatter::title_from(
-        &parsed.state,
-        &parsed.body,
-        title_fallback_stem,
-    );
+    let title =
+        title_of(&placement, &parsed, filename, markdown_stem(&slug_filename));
     let body_preview = frontmatter::body_preview_from(&parsed.body);
     let work_item_refs = frontmatter::read_ref_keys(&parsed.state);
 
@@ -2033,6 +2029,23 @@ fn build_entry(
         linked_count: 0,
         cluster_key: None,
         set,
+    }
+}
+
+fn title_of(
+    placement: &Placement<'_>,
+    parsed: &frontmatter::Parsed,
+    filename: &str,
+    fallback_stem: &str,
+) -> String {
+    match (placement, &parsed.state) {
+        (
+            Placement::SetMember(..),
+            FrontmatterState::Absent | FrontmatterState::Malformed,
+        ) => filename.to_owned(),
+        _ => {
+            frontmatter::title_from(&parsed.state, &parsed.body, fallback_stem)
+        }
     }
 }
 
@@ -6765,13 +6778,70 @@ mod set_enumeration_tests {
             .get(&directory.join("findings/01-cost-model.md"))
             .await
             .unwrap();
+        assert_eq!(finding.title, "01-cost-model.md");
+    }
+
+    #[tokio::test]
+    async fn a_member_with_readable_frontmatter_but_no_title_keeps_the_title_cascade(
+    ) {
+        let (_tmp, root, indexer) = layout(&[
+            ("meta/research/topics/s/manifest.md", ROOT),
+            (
+                "meta/research/topics/s/findings/01-headed.md",
+                "---\nstatus: draft\n---\n# The heading\n",
+            ),
+            (
+                "meta/research/topics/s/findings/02-cost-model.md",
+                "---\nstatus: draft\n---\nplain\n",
+            ),
+        ])
+        .await;
+        let findings = root.join(TOPICS).join("s").join("findings");
+        let title_of = |file: &str| {
+            let path = findings.join(file);
+            let indexer = &indexer;
+            async move { indexer.get(&path).await.unwrap().title }
+        };
+
+        assert_eq!(title_of("01-headed.md").await, "The heading");
+        assert_eq!(title_of("02-cost-model.md").await, "Cost Model");
+    }
+
+    #[tokio::test]
+    async fn a_root_and_a_flat_document_with_unreadable_frontmatter_keep_the_title_cascade(
+    ) {
+        let (_tmp, root, indexer) = layout(&[
+            (
+                "meta/research/topics/broken-set/manifest.md",
+                "---\nid: \"broken\"\n",
+            ),
+            (
+                "meta/research/topics/bare-set/manifest.md",
+                "# A bare root\n",
+            ),
+            (
+                "meta/plans/2026-05-26-broken-plan.md",
+                "---\ntitle: \"open\n",
+            ),
+        ])
+        .await;
+        let title_of = |file: &str| {
+            let path = root.join(file);
+            let indexer = &indexer;
+            async move { indexer.get(&path).await.unwrap().title }
+        };
+
         assert_eq!(
-            finding.title,
-            frontmatter::title_from(
-                &FrontmatterState::Absent,
-                "",
-                "01-cost-model"
-            )
+            title_of("meta/research/topics/broken-set/manifest.md").await,
+            "Broken Set"
+        );
+        assert_eq!(
+            title_of("meta/research/topics/bare-set/manifest.md").await,
+            "A bare root"
+        );
+        assert_eq!(
+            title_of("meta/plans/2026-05-26-broken-plan.md").await,
+            "Broken Plan"
         );
     }
 

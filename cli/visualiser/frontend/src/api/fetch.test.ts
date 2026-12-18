@@ -10,12 +10,15 @@ import {
   fetchLifecycleClusters,
   fetchRelated,
   fetchSearch,
+  fetchSet,
   fetchTemplateDetail,
   fetchTemplates,
   fetchTypes,
+  isGoneFromServer,
   patchWorkItemFrontmatter,
 } from "./fetch";
 import { libraryHref, libraryLink } from "./library-document-address";
+import type { SetResponse } from "./types";
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
@@ -340,6 +343,70 @@ describe("fetchRelated", () => {
     expect(mockFetch).toHaveBeenCalledWith(
       "/api/related/meta/plans/100%25-coverage.md",
     );
+  });
+});
+
+describe("fetchSet", () => {
+  const set: SetResponse = {
+    set: {
+      type: "notes",
+      id: "a b/c",
+      directory: "meta/notes/a b/c",
+      presentation: "set-page",
+      views: [],
+    },
+    root: {
+      kind: "document",
+      setRelativePath: "manifest.md",
+      title: "Manifest",
+      frontmatter: { id: "a b/c" },
+      frontmatterState: "parsed",
+      mtimeMs: 1,
+      etag: "sha256-root",
+    },
+    members: [
+      {
+        kind: "asset",
+        setRelativePath: "figures/chart.png",
+        size: 10,
+        mtimeMs: 2,
+      },
+    ],
+  };
+
+  it("requests the set by type and percent-encoded id", async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true, json: async () => set });
+    await fetchSet("notes", "a b/c");
+    expect(mockFetch).toHaveBeenCalledWith("/api/sets/notes/a%20b%2Fc");
+  });
+
+  it("returns the set, root and members", async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true, json: async () => set });
+    await expect(fetchSet("notes", "a b/c")).resolves.toEqual(set);
+  });
+
+  it("throws a FetchError carrying 404 for an unknown set", async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 404 });
+    await expect(fetchSet("notes", "missing")).rejects.toMatchObject({
+      name: "FetchError",
+      status: 404,
+    });
+  });
+});
+
+describe("isGoneFromServer", () => {
+  it("a 404 from the server means the resource is gone", () => {
+    expect(
+      isGoneFromServer(new FetchError(404, "GET /api/docs/a.md: 404")),
+    ).toBe(true);
+  });
+
+  it.each([
+    new FetchError(500, "GET /api/docs/a.md: 500"),
+    new Error("offline"),
+    undefined,
+  ])("any other failure does not mean the resource is gone (%s)", (error) => {
+    expect(isGoneFromServer(error)).toBe(false);
   });
 });
 

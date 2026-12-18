@@ -136,13 +136,16 @@ describe("rankSlugSuggestions", () => {
     );
   });
 
-  it("excludes an exact-slug match (never suggests a found document)", () => {
+  it("ranks an exact-slug match above newer prefix matches", () => {
     const candidates: SlugCandidate[] = [
-      cand({ slug: "error-screen" }), // exact
-      cand({ slug: "error-screen-v2", mtimeMs: 5 }), // prefix
+      cand({ slug: "error-screen-v2", mtimeMs: 5 }),
+      cand({ slug: "error-screen", mtimeMs: 0 }),
     ];
     const ranked = rankSlugSuggestions("error-screen", candidates);
-    expect(ranked.map((c) => c.slug)).toEqual(["error-screen-v2"]);
+    expect(ranked.map((c) => c.slug)).toEqual([
+      "error-screen",
+      "error-screen-v2",
+    ]);
   });
 
   it("returns [] when no candidate matches", () => {

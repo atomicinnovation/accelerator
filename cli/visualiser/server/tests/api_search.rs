@@ -531,3 +531,37 @@ async fn a_file_the_shape_does_not_hold_is_not_searchable() {
 
     assert!(results.is_empty(), "{results:?}");
 }
+
+#[tokio::test]
+async fn a_member_without_readable_frontmatter_is_found_in_search_titled_by_their_filename(
+) {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut cfg = common::seeded_cfg(tmp.path());
+    let topic = tmp.path().join("meta/research/topics/2026-05-26-topic");
+    cfg.doc_paths.insert(
+        "research_topics".into(),
+        tmp.path().join("meta/research/topics"),
+    );
+    std::fs::create_dir_all(topic.join("findings")).unwrap();
+    std::fs::write(
+        topic.join("manifest.md"),
+        "---\nid: \"topic\"\ntitle: Topic\n---\n",
+    )
+    .unwrap();
+    std::fs::write(
+        topic.join("findings/01-cost-model.md"),
+        "Only a numbat costs this much.\n",
+    )
+    .unwrap();
+    let state = AppState::build(cfg, Arc::new(Activity::new()))
+        .await
+        .unwrap();
+
+    let results =
+        fetch_search("/api/search?q=numbat", state).await["results"].clone();
+
+    let rows = results.as_array().unwrap();
+    assert_eq!(rows.len(), 1, "{results}");
+    assert_eq!(rows[0]["setRelativePath"], "findings/01-cost-model.md");
+    assert_eq!(rows[0]["title"], "01-cost-model.md");
+}

@@ -1,3 +1,5 @@
+import contract from "./server-contract.json";
+
 const ADDRESS_MODULE_FILENAME = "/library-document-address.ts";
 
 interface BoundaryRule {
@@ -31,30 +33,69 @@ const RULES_FOR_EVERY_OTHER_MODULE: BoundaryRule[] = [
   },
 ];
 
-const DOC_TYPE_NAMES_THE_ADDRESS_MODULE_MUST_NOT_KNOW = [
-  "TopicResearch",
-  "DesignInventories",
-  "topic-research",
-  "design-inventories",
+const SET_DOC_TYPE_KEYS = contract.types.types
+  .filter((type) => type.set !== null)
+  .map((type) => type.key);
+
+function pascalCaseOf(docTypeKey: string): string {
+  return docTypeKey
+    .split("-")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join("");
+}
+
+export const SET_DOC_TYPE_NAMES = SET_DOC_TYPE_KEYS.flatMap((key) => [
+  pascalCaseOf(key),
+  key,
+]);
+
+export const SET_AGNOSTIC_MODULE_FILENAMES = [
+  "/router.ts",
+  "/LibraryDocView.tsx",
+  "/use-active-doc-relpath.ts",
+  "/use-library-address.ts",
+  "/use-library-document.ts",
+  "/use-set-declarations.ts",
+  "/document-being-read.ts",
+  "/LibraryDocLayout.tsx",
+  "/LibraryLinkTo.tsx",
+  "/use-library-link.ts",
 ];
 
-const RULES_FOR_THE_ADDRESS_MODULE: BoundaryRule[] =
-  DOC_TYPE_NAMES_THE_ADDRESS_MODULE_MUST_NOT_KNOW.map((name) => ({
+const RULES_AGAINST_NAMING_A_SET_DOC_TYPE: BoundaryRule[] =
+  SET_DOC_TYPE_NAMES.map((name) => ({
     breach: `names the ${name} doc type`,
     isBrokenBy: containsAny(name),
   }));
 
+const RULES_FOR_A_SET_AGNOSTIC_MODULE: BoundaryRule[] = [
+  ...RULES_FOR_EVERY_OTHER_MODULE,
+  ...RULES_AGAINST_NAMING_A_SET_DOC_TYPE,
+];
+
 export function isLibraryDocumentAddressModule(path: string): boolean {
   return path.endsWith(ADDRESS_MODULE_FILENAME);
+}
+
+function isSetAgnosticModule(path: string): boolean {
+  return SET_AGNOSTIC_MODULE_FILENAMES.some((filename) =>
+    path.endsWith(filename),
+  );
+}
+
+function rulesFor(path: string): BoundaryRule[] {
+  if (isLibraryDocumentAddressModule(path)) {
+    return RULES_AGAINST_NAMING_A_SET_DOC_TYPE;
+  }
+  if (isSetAgnosticModule(path)) return RULES_FOR_A_SET_AGNOSTIC_MODULE;
+  return RULES_FOR_EVERY_OTHER_MODULE;
 }
 
 export function libraryAddressingViolations(
   sources: Record<string, string>,
 ): string[] {
   return Object.entries(sources).flatMap(([path, source]) => {
-    const rules = isLibraryDocumentAddressModule(path)
-      ? RULES_FOR_THE_ADDRESS_MODULE
-      : RULES_FOR_EVERY_OTHER_MODULE;
+    const rules = rulesFor(path);
     return rules
       .filter((rule) => rule.isBrokenBy(source))
       .map((rule) => `${path} ${rule.breach}`);

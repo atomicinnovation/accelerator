@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import type { CSSProperties, ReactNode } from "react";
-import { FetchError, fetchLifecycleCluster } from "../../api/fetch";
+import { fetchLifecycleCluster, isGoneFromServer } from "../../api/fetch";
 import { formatMtime } from "../../api/format";
 import {
   displayedIdentifierOf,
@@ -64,7 +64,7 @@ export function LifecycleClusterContent({ slug }: { slug: string }) {
   }
 
   if (isError || !cluster) {
-    const isNotFound = error instanceof FetchError && error.status === 404;
+    const isNotFound = isGoneFromServer(error);
     return (
       <Page
         eyebrow={eyebrow}

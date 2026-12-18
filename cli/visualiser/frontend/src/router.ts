@@ -45,9 +45,11 @@ export function withCrumb<TParentRoute extends AnyRoute, TPath extends string>(
 }
 
 import { type DocTypeKey, isDocTypeKey } from "./api/types";
+import { NO_CRUMB } from "./components/Breadcrumbs/no-crumb";
 import { DevDesignSystem } from "./components/DevDesignSystem/DevDesignSystem";
 import { RootLayout } from "./components/RootLayout/RootLayout";
 import { KanbanBoard } from "./routes/kanban/KanbanBoard";
+import { LibraryDocLayout } from "./routes/library/LibraryDocLayout";
 import { LibraryDocView } from "./routes/library/LibraryDocView";
 import { LibraryLayout } from "./routes/library/LibraryLayout";
 import { LibraryOverviewHub } from "./routes/library/LibraryOverviewHub";
@@ -116,6 +118,12 @@ const libraryTypeRoute = withCrumb(({ params }) => params.type, {
 const libraryDocRoute = withCrumb(({ params }) => params.documentId, {
   getParentRoute: () => libraryTypeRoute,
   path: "/$documentId",
+  component: LibraryDocLayout,
+});
+
+const setMemberRoute = withCrumb(({ params }) => params._splat || NO_CRUMB, {
+  getParentRoute: () => libraryDocRoute,
+  path: "$",
   component: LibraryDocView,
 });
 
@@ -170,7 +178,9 @@ export const routeTree = rootRoute.addChildren([
     // literal-path specificity means the router matches these first.
     libraryTemplatesIndexRoute,
     libraryTemplateDetailRoute,
-    libraryTypeRoute.addChildren([libraryDocRoute]),
+    libraryTypeRoute.addChildren([
+      libraryDocRoute.addChildren([setMemberRoute]),
+    ]),
   ]),
   lifecycleRoute.addChildren([lifecycleIndexRoute, lifecycleClusterRoute]),
   kanbanRoute,
