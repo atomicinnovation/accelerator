@@ -59,8 +59,17 @@ const LIFECYCLE_STAGE_VARIANTS = [
   "lifecycle-stage-5",
 ] as const satisfies readonly ChipVariant[];
 
+export function isLifecycleStage(stage: number): boolean {
+  return (
+    Number.isInteger(stage) &&
+    stage >= 1 &&
+    stage <= LIFECYCLE_STAGE_VARIANTS.length
+  );
+}
+
 export function lifecycleStageVariant(stage: number): ChipVariant {
-  return LIFECYCLE_STAGE_VARIANTS[stage - 1] ?? "neutral";
+  if (!isLifecycleStage(stage)) return "neutral";
+  return LIFECYCLE_STAGE_VARIANTS[stage - 1];
 }
 
 export function statusChipVariant(
@@ -70,12 +79,15 @@ export function statusChipVariant(
   switch (reading.status) {
     case "none":
       return statusToVariant(status);
-    case "declared":
-      return lifecycleStageVariant(stageOf(reading.ramp, status));
+    case "declared": {
+      const stage = stageOf(reading.ramp, status);
+      return stage === null ? "neutral" : lifecycleStageVariant(stage);
+    }
   }
 }
 
-function stageOf(ramp: readonly string[], status: unknown): number {
+function stageOf(ramp: readonly string[], status: unknown): number | null {
   const wanted = normaliseValue(status);
-  return ramp.findIndex((step) => normaliseValue(step) === wanted) + 1;
+  const position = ramp.findIndex((step) => normaliseValue(step) === wanted);
+  return position === -1 ? null : position + 1;
 }

@@ -1,3 +1,4 @@
+import { isLifecycleStage } from "../../../api/status-variant";
 import {
   PAGE_NOTICE_TONES,
   PAGE_PIPS,
@@ -10,7 +11,7 @@ import {
 
 const NAMED_LOOKS = ["neutral", "quiet", "strong", "accent"] as const;
 const TINTED_LOOKS = ["green", "amber", "red"] as const;
-const STAGE_TONE = /^stage-([1-5])$/;
+const STAGE_TONE = /^stage-(\d+)$/;
 
 export type MarkLook =
   | { look: (typeof NAMED_LOOKS)[number] }
@@ -42,8 +43,10 @@ function isOneOf<T extends string>(
 export function markLookOf(tone: unknown): MarkLook {
   if (isOneOf(NAMED_LOOKS, tone)) return { look: tone };
   if (isOneOf(TINTED_LOOKS, tone)) return { look: tone };
-  const stage = typeof tone === "string" ? STAGE_TONE.exec(tone) : null;
-  if (stage) return { look: "stage", stage: Number(stage[1]) };
+  const stage = Number(
+    typeof tone === "string" ? STAGE_TONE.exec(tone)?.[1] : undefined,
+  );
+  if (isLifecycleStage(stage)) return { look: "stage", stage };
   return { look: "neutral" };
 }
 

@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { normaliseValue } from "./normalise-value";
 import {
   __SETS_FOR_TEST,
+  isLifecycleStage,
   statusChipVariant,
   statusToVariant,
 } from "./status-variant";
+import contract from "./testing/server-contract.json";
 
 describe("statusToVariant", () => {
   describe("green (terminal success)", () => {
@@ -138,5 +140,16 @@ describe("statusChipVariant", () => {
   it("falls back to the semantic lexicon when no ramp is declared", () => {
     expect(statusChipVariant({ status: "none" }, "done")).toBe("green");
     expect(statusChipVariant({ status: "none" }, "blocked")).toBe("red");
+  });
+});
+
+describe("the lifecycle stages", () => {
+  it("cover every status ramp the server declares", () => {
+    const ramps = contract.types.types.flatMap((type) =>
+      type.set?.statusRamp ? [type.set.statusRamp] : [],
+    );
+
+    expect(ramps).not.toEqual([]);
+    for (const ramp of ramps) expect(isLifecycleStage(ramp.length)).toBe(true);
   });
 });
