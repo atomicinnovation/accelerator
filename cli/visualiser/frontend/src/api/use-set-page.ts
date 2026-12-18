@@ -50,7 +50,7 @@ export interface SetPageReading {
 
 export function useSetPage(address: LibraryAddress): SetPageReading {
   const listed = useListedDocumentStep(address);
-  const toRead = setToRead(address, listed);
+  const toRead = setRootedAt(address, listed);
   const set = useSetMemberStep(toRead);
   const pageView = usePageViewStep(set);
   const readsSet = useSetKey(toRead);
@@ -63,7 +63,7 @@ function useSetKey(toRead: SetToRead | undefined): SetKey | null {
   return useMemo(() => (type && setId ? { type, setId } : null), [type, setId]);
 }
 
-function setToRead(
+function setRootedAt(
   address: LibraryAddress,
   listed: ListedDocumentStep,
 ): SetToRead | undefined {
