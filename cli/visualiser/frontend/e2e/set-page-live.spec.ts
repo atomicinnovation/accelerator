@@ -137,6 +137,7 @@ async function expectRemoved(
     `${projectPath(set, path)} was deleted from disk while you were reading it.`,
   );
   await expect(page).toHaveURL(new RegExp(`${url}$`));
+  await expect(entry(page, set, path)).toHaveCount(0);
   await expect(toasts(page)).toContainText("Document deleted");
   await expect(toasts(page)).toContainText(projectPath(set, path));
   await removed.getByRole("link", { name: /^‹ Back to / }).click();
