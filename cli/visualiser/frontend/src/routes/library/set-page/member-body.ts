@@ -26,7 +26,10 @@ export function composeMemberBody(
         appliedReplacementOf(replacement, lines.length),
       )
     : [];
-  return withLeadingFrontmatterStripped(partsOf(lines, replacements));
+  return withLinkDefinitionsInEveryPart(
+    withLeadingFrontmatterStripped(partsOf(lines, replacements)),
+    linkDefinitionsOf(lines),
+  );
 }
 
 export function etagsAgree(
@@ -83,4 +86,30 @@ function withLeadingFrontmatterStripped(parts: BodyPart[]): BodyPart[] {
   if (leading?.kind !== "markdown") return parts;
   const text = stripFrontmatter(leading.text);
   return text === "" ? rest : [{ kind: "markdown", text }, ...rest];
+}
+
+const LINK_REFERENCE_DEFINITION = /^ {0,3}\[(?!\^)[^\]]+\]:[ \t]*\S/;
+
+function linkDefinitionsOf(lines: string[]): string[] {
+  return lines
+    .filter((line) => LINK_REFERENCE_DEFINITION.test(line))
+    .map((line) => (line.endsWith("\n") ? line : `${line}\n`));
+}
+
+function withLinkDefinitionsInEveryPart(
+  parts: BodyPart[],
+  definitions: string[],
+): BodyPart[] {
+  return parts.map((part) => {
+    if (part.kind !== "markdown") return part;
+    const missing = definitions.filter(
+      (definition) => !part.text.includes(definition),
+    );
+    if (missing.length === 0) return part;
+    const separator = part.text.endsWith("\n") ? "\n" : "\n\n";
+    return {
+      kind: "markdown",
+      text: `${part.text}${separator}${missing.join("")}`,
+    };
+  });
 }
