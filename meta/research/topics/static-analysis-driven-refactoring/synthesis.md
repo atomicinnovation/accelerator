@@ -10,7 +10,7 @@ kind: "synthesis"
 rounds_covered: 1
 parent: "work-item:PP-159"
 tags: ["research", "topic-research", "synthesis"]
-last_updated: "2026-12-18T00:41:32+00:00"
+last_updated: "2026-12-18T12:37:54+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -77,6 +77,16 @@ reduces later defects or effort. Every ranking is a well-motivated heuristic,
 not a validated intervention. The workflow should therefore measure its own
 outcomes.
 
+The peer-reviewed literature, practitioner sources and arXiv preprints agree
+on this picture. The preprint record adds little new measurement: several
+classic studies were never deposited there, and many preprints restate
+results such as "process beats product" as background rather than testing
+them again. Where the preprints do add evidence, it sharpens the caveats:
+summing method metrics to file level inflates the link between size and
+complexity, change-history models lose accuracy as projects evolve, and
+refactoring engines and detectors have bugs and coverage limits of their
+own.
+
 ## Findings
 
 ### Static signals: what survives control for size
@@ -104,10 +114,21 @@ models built from the full static metric set (Zhou and colleagues, 2018), and
 Menzies and colleagues found that *which* attributes are used matters less
 than *how* they are used. No study reports a replicated gain in AUC or in
 effort-aware recall from adding complexity to a model that already contains
-lines of code. Cognitive complexity correlates with comprehension time and
-rated difficulty in a meta-analysis (Muñoz Barón, Wyrich and Wagner), but
-that analysis did not control for size and has no defect outcome. Complexity
-thresholds are best treated as readability heuristics.
+lines of code. Part of the overlap is an artefact of measurement: defect data
+mostly exists per file, so studies sum method metrics up to file level, and
+that summing inflates the correlation between size and complexity (Abou
+Assi, building on Landman and colleagues). Method-level prediction avoids
+the summing, but its bug labels are noisy because tangled commits mix bug
+fixes with refactorings and other edits (Opu and colleagues). Cognitive
+complexity correlates with comprehension time and rated difficulty in a
+meta-analysis (Muñoz Barón, Wyrich and Wagner), but that analysis did not
+control for size and has no defect outcome. Lin and Robles describe the
+predictive performance of readability and understandability models as far from
+satisfactory, and Feitelson lists design hazards that make cross-study
+comparisons of comprehension fragile. Effort-aware defect prediction itself
+assumes that inspection effort is proportional to lines of code, an assumption
+Lavazza, Rotoloni and Morasca have begun to test. Complexity thresholds are best
+treated as readability heuristics.
 
 **Code smells: consistent raw links, small adjusted effects.** Khomh and
 colleagues, and the large study by Palomba and colleagues (395 releases of 30
@@ -122,12 +143,16 @@ professional developers working on four equivalent systems: no smell was
 significantly associated with more effort once file size and number of
 changes were controlled, and Refused Bequest was linked to slightly *less*
 effort. Message Chains has the most consistent residual link to faults across
-studies. Interacting and co-occurring smells, and classes that depend on
-antipattern classes, carry more risk than single smells, and a smell-intensity
-measure improves bug prediction for smelly classes. The fault labels in most
-of these studies come from SZZ-style heuristics, which are known to be noisy,
-and a 2026 cohort study has begun testing whether smells *cause* change- and
-fault-proneness. Smell rankings should be treated as provisional.
+studies. Concentrated responsibility has direct support in one domain: Lelli
+and colleagues derived the Blob listener smell, a GUI listener that handles
+too many commands, from change- and fault-proneness data across 13 Java
+Swing systems. Whether that study controls for size is not known. Interacting
+and co-occurring smells, and classes that depend on antipattern classes, carry
+more risk than single smells, and a smell-intensity measure improves bug
+prediction for smelly classes. The fault labels in most of these studies come
+from SZZ-style heuristics, which are known to be noisy, and a 2026 cohort study
+has begun testing whether smells *cause* change- and fault-proneness. Smell
+rankings should be treated as provisional.
 
 **Coupling, cohesion, duplication and architecture.** Coupling (CBO) is among
 the most useful single object-oriented predictors alongside size, and it
@@ -137,7 +162,9 @@ model, structural metrics add a few points of accuracy at most, and often
 none. For duplication, about half of all changes to clone groups are
 inconsistent (Krinke), and many of those are deliberate. Faults concentrate in
 the *unintentionally* inconsistent changes (Juergens and colleagues) and in
-late propagation, where a sibling clone is patched only later. Results on
+late propagation, where a sibling clone is patched only later. Studies of
+clones in deep-learning code describe the same mechanism: developers often
+fail to carry a change to every copy (Jebnoun and colleagues). Results on
 whether cloned code is more change- or fault-prone conflict across studies.
 At architecture level, the strongest results come from patterns that combine
 dependency structure with revision history: Mo, Cai, Kazman and colleagues
@@ -146,10 +173,15 @@ change-prone, and that the history-informed patterns, such as Unstable
 Interface, contribute by far the most. Cyclic dependencies have targeted
 studies of component defect profiles (Oyetoyan, Cruzes and Conradi), and
 architectural decay predicts future issue- and change-proneness across 10
-systems (Le, Medvidović and colleagues). Hub-like dependency is studied mainly
+systems (Le, Medvidović and colleagues), although the baseline that
+prediction was compared against is not reported in the sources reviewed.
+Hub-like dependency is studied mainly
 through the Arcan tools, with change-cost evidence its authors describe as
 not yet thoroughly investigated. Architectural smells also co-locate, which
-confounds attribution to any single smell.
+confounds attribution to any single smell. Newer tools recommend or apply
+fixes for architectural smells, such as ROSE for God Class, Cyclic
+Dependency and Hub-like Dependency, but they report recommendation accuracy,
+not what happened to the code afterwards.
 
 ### Change history: the stronger signal, if cleaned and normalised
 
@@ -168,6 +200,15 @@ metrics follow where development, and so defect injection, is happening now.
 Majumder, Mody and Menzies repeated the comparison on 700 GitHub projects and
 722,471 commits, with median AUC of about 95% for process metrics against about
 54% for product metrics.
+
+Change-history models are not stable over time. Just-in-time defect models,
+which score each commit for risk, suffer concept drift from changes in the
+development process, in code complexity and in class balance. Approaches
+such as CPI-JIT and CodeFlowLM retrain incrementally or continually to cope.
+Defect labels also arrive late, so the most recent history is the least
+reliable. No source compares how stable change-history and static-metric
+models are over the same period. A ranking built on history will therefore
+need periodic recomputation.
 
 **Effort-aware evaluation narrows the gap.** Most size-blind measures reward
 models that simply rank big files first. Mende and Koschke showed that once
@@ -203,7 +244,11 @@ observational and use a proprietary metric.
 **Change coupling sees what structure cannot.** Logical and structural
 coupling show no strong linear correlation across 79 Java projects (Ajienka
 and Capiluppi): many co-changing pairs have no structural link. Change
-coupling correlates with defects, with strength varying by system. History
+coupling correlates with defects, with strength varying by system. Co-change
+graph entropy, which measures how scattered a file's co-changes are,
+correlates significantly with defects across eight Apache projects. No
+source shows that change coupling predicts defects independently of churn,
+size and commit size, which creates co-change links in the first place. History
 dominates the detection of smells defined by how code changes. HIST reached
 an F-measure of 76% against 10% for Divergent Change, and 100% against 0% for
 Shotgun Surgery, compared with snapshot-based detectors. Structural detection
@@ -244,7 +289,11 @@ by default (Schumacher and colleagues).
 
 No single false-positive rate transfers across tools, because rates depend on
 the tool, the rule set, the language and above all on whether "false" is
-judged against the rule definition or against developer intent. Two failure
+judged against the rule definition or against developer intent. The one
+quantified actionability figure in the corpus comes from a FindBugs
+dataset, in which developers acted on 5,675 of 31,058 warnings, about 18%.
+The violations developers fix also follow a different mix of categories from
+the violations the tool reports (Liu and colleagues). Two failure
 kinds need to be kept apart: flags on code that is not problematic, and
 technically correct flags that are not worth acting on, such as
 framework-imposed or generated code. Most alerts are never acted on. Only a
@@ -254,8 +303,11 @@ more rules associate with change-proneness than with faults. Built-in
 severity and aggregate debt indices are therefore poor guides to fault risk.
 Classifiers that learn from developers' triage history looked near-perfect at
 first, but Kang, Aw and Lo found those results inflated by data leakage and
-duplicate warnings. They are a project-local aid that must be validated on
-time-ordered data, not a solved problem.
+duplicate warnings. LLM-based false-alarm filters show the same weakness:
+Deshapriya, Licorish and Woodford report that they do well on public
+datasets but underperform on datasets they have not seen. Neither kind of
+filter has been shown to beat the other. Learned filters are a project-local
+aid that must be validated on time-ordered data, not a solved problem.
 
 Where findings appear matters more than how they are scored. At Facebook,
 Infer findings delivered as batch lists had a fix rate close to zero, while
@@ -284,7 +336,13 @@ Interactive recommendation, where each suggestion is approved, modified or
 rejected and the feedback re-ranks the rest, significantly outperformed batch
 search-based techniques in Alizadeh, Kessentini and colleagues' evaluation.
 This is the main empirical case for a human in the loop at recommendation
-time.
+time. Recommenders rank by single signals, such as identifier relatedness,
+co-occurrence with architectural smells or clone co-evolution; no
+recommender in the corpus combines metrics, change history, defect data and
+developer perception into one score. The main recorded reason developers
+reject recommendations is that they do not match how the developer would
+refactor. About 70% of the variable names IDEs suggest for Extract Local
+Variable differ from the names developers choose, for example.
 
 **Planning.** Search-based planners produce Pareto fronts of refactoring
 sequences that trade quality gain against change effort and design
@@ -292,9 +350,20 @@ coherence, and their results depend heavily on algorithm configuration.
 Technical-debt prioritisation reviews find many approaches, no consensus on
 which factors matter or how to measure them, and few empirically validated
 tools. Proposed criteria such as change-proneness, defect association and
-fix effort have not been validated against observed repayment. In practice,
+fix effort have not been validated against observed repayment. The most
+fully described planning workflow is Tracy, which maps debt items to the
+business processes they affect and ranks them with business and technical
+stakeholders together; a five-month industrial case study reported better
+alignment and less debt affecting high-value business assets. MORCoRA treats
+reviewer availability as a planning constraint, because a refactoring that
+no reviewer approves is never applied. In practice,
 repayment is driven by context, deadlines and debt type, and much of it is
 incidental, made by the original author during bug-fix or feature work.
+Adoption of debt-management tools and processes is low, and introducing
+systematic debt management in a large company is reported as very
+challenging. Facilitated workshops, evaluated through action research, are
+the main reported way in. At Meta, code improvement shows up as continuous
+practice in the change history rather than as a separate debt process.
 
 **Delivery and application.** Recommendations get acted on when they arrive
 inside an existing workflow step at the moment of change, and ignored when
@@ -325,9 +394,10 @@ dismissed findings. Most of this evidence is practitioner documentation.
 ### How far an LLM-driven workflow should go towards applying refactorings
 
 **Raw LLM refactorings are not safe to apply unchecked.** Up to 76.3% of LLM
-Extract Method suggestions and up to 80% of Move Method suggestions were
-hallucinations: invalid ranges, invalid targets or changes the IDE could not
-legally apply. Of 313 refactorings that ChatGPT and Gemini proposed for 180
+Extract Method suggestions were hallucinations: 57.4% were invalid, because
+they would break compilation or scoping rules, and 18.9% were not useful. Up
+to 80% of Move Method suggestions were hallucinated, with invalid or
+immovable targets. Of 313 refactorings that ChatGPT and Gemini proposed for 180
 real Java refactorings, about 7% were unsafe: they changed semantics or failed
 to compile. Single-prompt refactoring compiled, passed tests and was confirmed
 as the intended refactoring in only 8.7% of 703 cases, and the best
@@ -364,7 +434,9 @@ in Eclipse, IntelliJ IDEA and NetBeans found compile errors, crashes and 66
 silent behaviour changes. Engine execution swaps the LLM's error rate for a
 much lower one, and still needs an oracle. Today, rename is available to
 agents across languages through the Language Server Protocol; most other
-refactorings are engine-backed only in particular IDEs.
+refactorings are engine-backed only in particular IDEs. The evidence for
+engine delegation covers Extract Method and Move Method in the IntelliJ and
+JVM ecosystem; no source evaluates it for other languages.
 
 **Layered gates.** Where no engine supports a refactoring, compile-test-repair
 loops lift success from rare to typical: MANTRA's multi-agent pipeline reached
@@ -372,7 +444,15 @@ loops lift success from rare to typical: MANTRA's multi-agent pipeline reached
 tests to the developer's suite. Each gate catches failures the others miss.
 In MANTRA, 636 refactorings compiled and passed tests but only 604 were
 confirmed by RefactoringMiner as the intended refactoring. Sampling several
-candidates and keeping one that passes is a cheap multiplier. Formal
+candidates and keeping one that passes is a cheap multiplier. A detector
+names the refactorings in a change, but does not certify that the rest of
+the change keeps behaviour. Detectors miss composite refactorings, are
+described as limited in accuracy and coverage, and mostly cover Java only.
+Tests generated by an LLM to fill coverage gaps carry their own risk:
+Charoosaei and colleagues show that such regression tests can encode faulty
+behaviour. Language rules add hazards of their own; in Rust, ownership,
+borrowing and lifetimes make extract and move refactorings harder to get
+through the compiler. Formal
 equivalence checking verifies LLM rewrites at scale only in narrow domains,
 such as compiler IR; no published system gives general source-level LLM
 refactorings a formal guarantee.
@@ -406,7 +486,8 @@ applies only within a narrow, gated envelope.
    designs.
 2. **Clean the history** before using it: exclude bots, generated, vendored
    and formatting-only commits, follow renames, and down-weight tangled
-   commits.
+   commits. Recompute the history signals periodically, because
+   change-history models drift as a project evolves.
 3. **Rank** by the overlap of static findings with size-normalised change
    frequency. Add change coupling to surface cross-file design problems,
    inconsistent-change history to rank clones, and co-change to rank
@@ -465,7 +546,14 @@ LLM-applied refactoring passes tests while changing behaviour.
   engine-backed tool calls against free-form edits on the same tasks, no
   measurement of how far mutation-based or generated tests close the
   one-fifth gap, and no evaluation of purity checking on LLM output.
-  Detect-and-reapply rests on one small Java study.
+  Detect-and-reapply rests on one small Java study. Engine delegation is
+  evaluated only for the JVM, and no source measures a refactoring detector
+  as a checker of LLM edits.
+- **The preprint record.** In the arXiv profile, most searches returned no
+  records and the fetched abstracts stopped before their results, so many
+  figures there are marked unsupported. Reading the full papers behind
+  those preprints, such as the six-tool comparison of static analysers and
+  the Golden Features re-examination, would close several of these gaps.
 - **Language-agnostic tooling.** The evidence is dominated by Java and
   object-oriented metrics. A next round could examine which signals and
   engine-backed refactorings are available across languages, through the
@@ -563,10 +651,12 @@ LLM-applied refactoring passes tests while changing behaviour.
   - openalex_id: W7123340585
   - published: 2025-10-02
   - accessed: 2026-12-18
-- [Some SonarQube issues have a significant but small effect on faults and changes. A large-scale empirical study](https://doi.org/10.1016/j.jss.2020.110750) — tier-1 — Journal of Systems and Software
+- [Some SonarQube issues have a significant but small effect on faults and changes. A large-scale empirical study](https://doi.org/10.1016/j.jss.2020.110750) — tier-2 (also tier-1) — Journal of Systems and Software
   - doi: 10.1016/j.jss.2020.110750
+  - arxiv_id: 1908.11590v1
   - openalex_id: W2970665562
   - published: 2020-07-23
+  - updated: 2019-08-30
   - accessed: 2026-12-18
 - [Evaluating the impact of design pattern and anti-pattern dependencies on changes and faults](https://doi.org/10.1007/s10664-015-9361-0) — tier-1 — Empirical Software Engineering
   - doi: 10.1007/s10664-015-9361-0
@@ -612,6 +702,72 @@ LLM-applied refactoring passes tests while changing behaviour.
   - doi: 10.1007/s10664-025-10616-2
   - openalex_id: W4408069583
   - published: 2025-03-01
+  - accessed: 2026-12-18
+- [Are SonarQube Rules Inducing Bugs?](https://arxiv.org/abs/1907.00376) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 1907.00376v2
+  - published: 2019-06-30
+  - updated: 2019-12-19
+  - accessed: 2026-12-18
+- [Fault Prediction based on Software Metrics and SonarQube Rules. Machine or Deep Learning?](https://arxiv.org/abs/2103.11321) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2103.11321v1
+  - published: 2021-03-21
+  - updated: 2021-03-21
+  - accessed: 2026-12-18
+- [Does Code Smell Frequency Have a Relationship with Fault-proneness?](https://arxiv.org/abs/2305.05572) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2305.05572v1
+  - published: 2023-04-28
+  - updated: 2023-04-28
+  - accessed: 2026-12-18
+- [Are Multi-language Design Smells Fault-prone? An Empirical Study](https://arxiv.org/abs/2010.14331) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2010.14331v2
+  - published: 2020-10-27
+  - updated: 2020-11-02
+  - accessed: 2026-12-18
+- [Automatic Detection of GUI Design Smells: The Case of Blob Listener](https://arxiv.org/abs/1703.08803) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1145/2933242.2933260
+  - arxiv_id: 1703.08803v1
+  - published: 2017-03-26
+  - updated: 2017-03-26
+  - accessed: 2026-12-18
+- [User Interface Design Smell: Automatic Detection and Refactoring of Blob Listeners](https://arxiv.org/abs/1703.10674) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1016/j.infsof.2018.05.005
+  - arxiv_id: 1703.10674v3
+  - published: 2017-03-30
+  - updated: 2018-05-25
+  - accessed: 2026-12-18
+- [Developers perception on the severity of test smells: an empirical study](https://arxiv.org/abs/2107.13902) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2107.13902v1
+  - published: 2021-07-29
+  - updated: 2021-07-29
+  - accessed: 2026-12-18
+- [On the Relationship between Refactoring Actions and Bugs: A Differentiated Replication](https://arxiv.org/abs/2009.11685) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2009.11685v1
+  - published: 2020-09-24
+  - updated: 2020-09-24
+  - accessed: 2026-12-18
+- [PHP code smells in web apps: survival and anomalies](https://arxiv.org/abs/2101.00090) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1016/j.jss.2023.111644
+  - arxiv_id: 2101.00090v1
+  - published: 2020-12-31
+  - updated: 2020-12-31
+  - accessed: 2026-12-18
+- [Code Smells and Refactoring: A Tertiary Systematic Review of Challenges and Observations](https://arxiv.org/abs/2004.10777) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1016/j.jss.2020.110610
+  - arxiv_id: 2004.10777v1
+  - published: 2020-04-22
+  - updated: 2020-04-22
+  - accessed: 2026-12-18
+- [Evaluating the impact of code smell refactoring on the energy consumption of Android applications](https://arxiv.org/abs/2509.26031) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1109/seaa.2019.00021
+  - arxiv_id: 2509.26031v1
+  - published: 2025-09-30
+  - updated: 2025-09-30
+  - accessed: 2026-12-18
+- [The Impact of Auto-Refactoring Code Smells on the Resource Utilization of Cloud Software](https://arxiv.org/abs/2008.06214) — tier-2 — arXiv (cs.SE)
+  - doi: 10.18293/seke2020-138
+  - arxiv_id: 2008.06214v1
+  - published: 2020-08-14
+  - updated: 2020-08-14
   - accessed: 2026-12-18
 - [Comments on "The confounding effect of class size on the validity of object-oriented metrics"](https://doi.org/10.1109/tse.2003.1214331) — tier-1 — IEEE Transactions on Software Engineering
   - doi: 10.1109/tse.2003.1214331
@@ -739,10 +895,12 @@ LLM-applied refactoring passes tests while changing behaviour.
   - openalex_id: W2749460454
   - published: 2017-10-01
   - accessed: 2026-12-18
-- [An Empirical Validation of Cognitive Complexity as a Measure of Source Code Understandability](https://doi.org/10.1145/3382494.3410636) — tier-1 — ACM-IEEE International Symposium on Empirical Software Engineering and Measurement (ESEM)
+- [An Empirical Validation of Cognitive Complexity as a Measure of Source Code Understandability](https://doi.org/10.1145/3382494.3410636) — tier-2 (also tier-1) — ACM-IEEE International Symposium on Empirical Software Engineering and Measurement (ESEM)
   - doi: 10.1145/3382494.3410636
+  - arxiv_id: 2007.12520v1
   - openalex_id: W3044934120
   - published: 2020-10-05
+  - updated: 2020-07-24
   - accessed: 2026-12-18
 - [Path Complexity Correlates with Source Code Comprehension Effort Indicators](https://doi.org/10.1109/icpc58990.2023.00041) — tier-1 — IEEE International Conference on Program Comprehension (ICPC)
   - doi: 10.1109/icpc58990.2023.00041
@@ -773,6 +931,113 @@ LLM-applied refactoring passes tests while changing behaviour.
   - doi: 10.1109/icpc.2017.38
   - openalex_id: W2725758135
   - published: 2017-05-01
+  - accessed: 2026-12-18
+- [Investigating the Impact of Metric Aggregation Techniques on Defect Prediction](https://arxiv.org/abs/1503.08504) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 1503.08504v1
+  - published: 2015-03-29
+  - updated: 2015-03-29
+  - accessed: 2026-12-18
+- [The Repeat Offenders: Characterizing and Predicting Extremely Bug-Prone Source Methods](https://arxiv.org/abs/2511.22726) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2511.22726v2
+  - published: 2025-11-27
+  - updated: 2026-02-27
+  - accessed: 2026-12-18
+- [LLM-Based Detection of Tangled Code Changes for Higher-Quality Method-Level Bug Datasets](https://arxiv.org/abs/2505.08263) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2505.08263v3
+  - published: 2025-05-13
+  - updated: 2025-10-25
+  - accessed: 2026-12-18
+- [An Empirical Study on Bug Severity Estimation using Source Code Metrics and Static Analysis](https://arxiv.org/abs/2206.12927) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2206.12927v2
+  - published: 2022-06-26
+  - updated: 2024-08-02
+  - accessed: 2026-12-18
+- [Method-Level Bug Severity Prediction using Source Code Metrics and LLMs](https://arxiv.org/abs/2309.03044) — tier-2 — arXiv (cs.SE)
+  - doi: 10.5281/zenodo.8267597
+  - arxiv_id: 2309.03044v1
+  - published: 2023-09-06
+  - updated: 2023-09-06
+  - accessed: 2026-12-18
+- [Privacy-Preserving Methods for Bug Severity Prediction](https://arxiv.org/abs/2506.22752) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2506.22752v1
+  - published: 2025-06-28
+  - updated: 2025-06-28
+  - accessed: 2026-12-18
+- [Unveiling Hybrid Cyclomatic Complexity: A Comprehensive Analysis and Evaluation as an Integral Feature in Automatic Defect Prediction Models](https://arxiv.org/abs/2504.00477) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2504.00477v1
+  - published: 2025-04-01
+  - updated: 2025-04-01
+  - accessed: 2026-12-18
+- [A deep tree-based model for software defect prediction](https://arxiv.org/abs/1802.00921) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 1802.00921v1
+  - published: 2018-02-03
+  - updated: 2018-02-03
+  - accessed: 2026-12-18
+- [Defect Prediction with Content-based Features](https://arxiv.org/abs/2409.18365) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2409.18365v1
+  - published: 2024-09-27
+  - updated: 2024-09-27
+  - accessed: 2026-12-18
+- [Considerations and Pitfalls in Controlled Experiments on Code Comprehension](https://arxiv.org/abs/2103.08769) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1007/s10664-022-10160-3
+  - arxiv_id: 2103.08769v1
+  - published: 2021-03-15
+  - updated: 2021-03-15
+  - accessed: 2026-12-18
+- [Investigating the Impact of Vocabulary Difficulty and Code Naturalness on Program Comprehension](https://arxiv.org/abs/2308.13429) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2308.13429v1
+  - published: 2023-08-25
+  - updated: 2023-08-25
+  - accessed: 2026-12-18
+- [What really changes when developers intend to improve their source code: a commit-level study of static metric value and static analysis warning changes](https://arxiv.org/abs/2109.03544) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2109.03544v5
+  - published: 2021-09-08
+  - updated: 2022-05-30
+  - accessed: 2026-12-18
+- [A Large Scale Empirical Study of the Impact of Spaghetti Code and Blob Anti-patterns on Program Comprehension](https://arxiv.org/abs/2009.02438) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1016/j.infsof.2020.106278
+  - arxiv_id: 2009.02438v1
+  - published: 2020-09-05
+  - updated: 2020-09-05
+  - accessed: 2026-12-18
+- [Critical Considerations on Effort-aware Software Defect Prediction Metrics](https://arxiv.org/abs/2504.19181) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2504.19181v1
+  - published: 2025-04-27
+  - updated: 2025-04-27
+  - accessed: 2026-12-18
+- [Revisiting Unsupervised Learning for Defect Prediction](https://arxiv.org/abs/1703.00132) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1145/3106237.3106257
+  - arxiv_id: 1703.00132v2
+  - published: 2017-03-01
+  - updated: 2017-06-24
+  - accessed: 2026-12-18
+- [Feature Sets in Just-in-Time Defect Prediction: An Empirical Evaluation](https://arxiv.org/abs/2209.13978) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1145/3558489.3559068
+  - arxiv_id: 2209.13978v1
+  - published: 2022-09-28
+  - updated: 2022-09-28
+  - accessed: 2026-12-18
+- [Refactoring $\neq$ Bug-Inducing: Improving Defect Prediction with Code Change Tactics Analysis](https://arxiv.org/abs/2507.19714) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2507.19714v1
+  - published: 2025-07-25
+  - updated: 2025-07-25
+  - accessed: 2026-12-18
+- [Do Design Metrics Capture Developers Perception of Quality? An Empirical Study on Self-Affirmed Refactoring Activities](https://arxiv.org/abs/1907.04797) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1109/esem.2019.8870177
+  - arxiv_id: 1907.04797v1
+  - published: 2019-07-10
+  - updated: 2019-07-10
+  - accessed: 2026-12-18
+- [Refactoring for Reuse: An Empirical Study](https://arxiv.org/abs/2111.07002) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2111.07002v1
+  - published: 2021-11-13
+  - updated: 2021-11-13
+  - accessed: 2026-12-18
+- [Unveiling process insights from refactoring practices](https://arxiv.org/abs/2010.15692) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1016/j.csi.2021.103587
+  - arxiv_id: 2010.15692v1
+  - published: 2020-10-29
+  - updated: 2020-10-29
   - accessed: 2026-12-18
 - [A validation of object-oriented design metrics as quality indicators](https://doi.org/10.1109/32.544352) — tier-1 — IEEE Transactions on Software Engineering
   - doi: 10.1109/32.544352
@@ -917,6 +1182,78 @@ LLM-applied refactoring passes tests while changing behaviour.
   - openalex_id: W2200579066
   - published: 2012-01-01
   - accessed: 2026-12-18
+- [Architectural Decay as Predictor of Issue- and Change-Proneness](https://arxiv.org/abs/2102.09835) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2102.09835v1
+  - published: 2021-02-19
+  - updated: 2021-02-19
+  - accessed: 2026-12-18
+- [EnseSmells: Deep ensemble and programming language models for automated code smells detection](https://arxiv.org/abs/2502.05012) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2502.05012v1
+  - published: 2025-02-07
+  - updated: 2025-02-07
+  - accessed: 2026-12-18
+- [Clones in Deep Learning Code: What, Where, and Why?](https://arxiv.org/abs/2107.13614) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2107.13614v1
+  - published: 2021-07-28
+  - updated: 2021-07-28
+  - accessed: 2026-12-18
+- [Unraveling Code Clone Dynamics in Deep Learning Frameworks](https://arxiv.org/abs/2404.17046) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2404.17046v1
+  - published: 2024-04-25
+  - updated: 2024-04-25
+  - accessed: 2026-12-18
+- [Towards Understanding the Capability of Large Language Models on Code Clone Detection: A Survey](https://arxiv.org/abs/2308.01191) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2308.01191v3
+  - published: 2023-08-02
+  - updated: 2023-08-06
+  - accessed: 2026-12-18
+- [StoneDetector: Conventional and versatile code clone detection for Java](https://arxiv.org/abs/2508.03435) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1016/j.jss.2026.112799
+  - arxiv_id: 2508.03435v2
+  - published: 2025-08-05
+  - updated: 2026-01-31
+  - accessed: 2026-12-18
+- [Detecting Code Clones with Graph Neural Networkand Flow-Augmented Abstract Syntax Tree](https://arxiv.org/abs/2002.08653) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2002.08653v1
+  - published: 2020-02-20
+  - updated: 2020-02-20
+  - accessed: 2026-12-18
+- [CC2Vec: Combining Typed Tokens with Contrastive Learning for Effective Code Clone Detection](https://arxiv.org/abs/2405.00428) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2405.00428v1
+  - published: 2024-05-01
+  - updated: 2024-05-01
+  - accessed: 2026-12-18
+- [ROSE: Transformer-Based Refactoring Recommendation for Architectural Smells](https://arxiv.org/abs/2507.12561) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2507.12561v2
+  - published: 2025-07-16
+  - updated: 2025-07-20
+  - accessed: 2026-12-18
+- [SmellBench: Evaluating LLM Agents on Architectural Code Smell Repair](https://arxiv.org/abs/2605.07001) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2605.07001v2
+  - published: 2026-05-07
+  - updated: 2026-05-12
+  - accessed: 2026-12-18
+- [On the evolution and impact of Architectural Smells -- An industrial case study](https://arxiv.org/abs/2203.08702) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2203.08702v1
+  - published: 2022-03-16
+  - updated: 2022-03-16
+  - accessed: 2026-12-18
+- [An architectural technical debt index based on machine learning and architectural smells](https://arxiv.org/abs/2301.06341) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2301.06341v2
+  - published: 2023-01-16
+  - updated: 2023-10-17
+  - accessed: 2026-12-18
+- [Towards Anticipation of Architectural Smells using Link Prediction Techniques](https://arxiv.org/abs/1808.06362) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 1808.06362v1
+  - published: 2018-08-20
+  - updated: 2018-08-20
+  - accessed: 2026-12-18
+- [Design principles, architectural smells and refactorings for microservices: A multivocal review](https://arxiv.org/abs/1906.01553) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1007/s00450-019-00407-8
+  - arxiv_id: 1906.01553v2
+  - published: 2019-06-04
+  - updated: 2019-09-10
+  - accessed: 2026-12-18
 - [Do They Really Smell Bad? A Study on Developers' Perception of Bad Code Smells](https://doi.org/10.1109/icsme.2014.32) — tier-1 — IEEE International Conference on Software Maintenance (ICSM)
   - doi: 10.1109/icsme.2014.32
   - openalex_id: W2140504739
@@ -1000,10 +1337,12 @@ LLM-applied refactoring passes tests while changing behaviour.
   - openalex_id: W4298156561
   - published: 2022-10-01
   - accessed: 2026-12-18
-- [Detecting false alarms from automatic static analysis tools: how far are we?](https://doi.org/10.1145/3510003.3510214) — tier-1 — ACM/IEEE International Conference on Software Engineering (ICSE)
+- [Detecting false alarms from automatic static analysis tools: how far are we?](https://doi.org/10.1145/3510003.3510214) — tier-2 (also tier-1) — ACM/IEEE International Conference on Software Engineering (ICSE)
   - doi: 10.1145/3510003.3510214
+  - arxiv_id: 2202.05982v1
   - openalex_id: W4220988989
   - published: 2022-05-21
+  - updated: 2022-02-12
   - accessed: 2026-12-18
 - [Is there a "golden" feature set for static warning identification? an experimental evaluation](https://doi.org/10.1145/3239235.3239523) — tier-1 — ACM-IEEE International Symposium on Empirical Software Engineering and Measurement (ESEM)
   - doi: 10.1145/3239235.3239523
@@ -1060,6 +1399,107 @@ LLM-applied refactoring passes tests while changing behaviour.
   - doi: 10.1109/vissoft64034.2024.00028
   - openalex_id: W4405522305
   - published: 2024-10-06
+  - accessed: 2026-12-18
+- [Learning to Recognize Actionable Static Code Warnings (is Intrinsically Easy)](https://arxiv.org/abs/2006.00444) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2006.00444v3
+  - published: 2020-05-31
+  - updated: 2021-01-10
+  - accessed: 2026-12-18
+- [Mining Fix Patterns for FindBugs Violations](https://arxiv.org/abs/1712.03201) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 1712.03201v2
+  - published: 2017-12-08
+  - updated: 2018-10-09
+  - accessed: 2026-12-18
+- [Does Code Quality Affect Pull Request Acceptance? An empirical study](https://arxiv.org/abs/1908.09321) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 1908.09321v1
+  - published: 2019-08-25
+  - updated: 2019-08-25
+  - accessed: 2026-12-18
+- [A Critical Comparison on Six Static Analysis Tools: Detection, Agreement, and Precision](https://arxiv.org/abs/2101.08832) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2101.08832v1
+  - published: 2021-01-21
+  - updated: 2021-01-21
+  - accessed: 2026-12-18
+- [Taking a Closer Look at Warnings Generated by PMD and SonarQube, their Rules and Compliance to Established Coding Standards](https://arxiv.org/abs/2603.00821) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2603.00821v1
+  - published: 2026-02-28
+  - updated: 2026-02-28
+  - accessed: 2026-12-18
+- [Machine Learning for Actionable Warning Identification: A Comprehensive Survey](https://arxiv.org/abs/2312.00324) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2312.00324v2
+  - published: 2023-12-01
+  - updated: 2024-10-06
+  - accessed: 2026-12-18
+- [Pre-trained Model-based Actionable Warning Identification: A Feasibility Study](https://arxiv.org/abs/2403.02716) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2403.02716v1
+  - published: 2024-03-05
+  - updated: 2024-03-05
+  - accessed: 2026-12-18
+- [SkipAnalyzer: A Tool for Static Code Analysis with Large Language Models](https://arxiv.org/abs/2310.18532) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2310.18532v2
+  - published: 2023-10-27
+  - updated: 2023-12-18
+  - accessed: 2026-12-18
+- [Utilizing Precise and Complete Code Context to Guide LLM in Automatic False Positive Mitigation](https://arxiv.org/abs/2411.03079) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2411.03079v2
+  - published: 2024-11-05
+  - updated: 2025-05-31
+  - accessed: 2026-12-18
+- [CodeCureAgent: Automatic Classification and Repair of Static Analysis Warnings](https://arxiv.org/abs/2509.11787) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2509.11787v5
+  - published: 2025-09-15
+  - updated: 2026-04-13
+  - accessed: 2026-12-18
+- [Beyond Benchmarks: Evaluating Large Language Models and Agentic Patterns for Static Code Analysis Warning Classification](https://arxiv.org/abs/2611.19086) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2611.19086v1
+  - published: 2026-11-14
+  - updated: 2026-11-14
+  - accessed: 2026-12-18
+- [Ghost Echoes Revealed: Benchmarking Maintainability Metrics and Machine Learning Predictions Against Human Assessments](https://arxiv.org/abs/2408.10754) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2408.10754v1
+  - published: 2024-08-20
+  - updated: 2024-08-20
+  - accessed: 2026-12-18
+- [SmellCC: A Tool for Automated Code Smells Remediation](https://arxiv.org/abs/2608.09477) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1145/3832783.3834611
+  - arxiv_id: 2608.09477v1
+  - published: 2026-08-10
+  - updated: 2026-08-10
+  - accessed: 2026-12-18
+- [Code Smells Detection via Modern Code Review: A Study of the OpenStack and Qt Communities](https://arxiv.org/abs/2205.07535) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2205.07535v1
+  - published: 2022-05-16
+  - updated: 2022-05-16
+  - accessed: 2026-12-18
+- [Understanding Code Smell Detection via Code Review: A Study of the OpenStack Community](https://arxiv.org/abs/2103.11446) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2103.11446v1
+  - published: 2021-03-21
+  - updated: 2021-03-21
+  - accessed: 2026-12-18
+- [Hearing the voice of experts: Unveiling Stack Exchange communities' knowledge of test smells](https://arxiv.org/abs/2305.03431) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2305.03431v1
+  - published: 2023-05-05
+  - updated: 2023-05-05
+  - accessed: 2026-12-18
+- [Untangling the Spaghetti Code in Game Development: A Review of Challenges and Academic Solutions](https://arxiv.org/abs/2609.30349) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2609.30349v1
+  - published: 2026-09-24
+  - updated: 2026-09-24
+  - accessed: 2026-12-18
+- ["Project smells" -- Experiences in Analysing the Software Quality of ML Projects with mllint](https://arxiv.org/abs/2201.08246) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2201.08246v1
+  - published: 2022-01-20
+  - updated: 2022-01-20
+  - accessed: 2026-12-18
+- [Empirical Characterization of Logging Smells in Machine Learning Code](https://arxiv.org/abs/2601.05540) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2601.05540v1
+  - published: 2026-01-09
+  - updated: 2026-01-09
+  - accessed: 2026-12-18
+- [Leveraging Game-Based Platform to Teach Code Refactoring: An Experience with Refactoria](https://arxiv.org/abs/2609.40086) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2609.40086v1
+  - published: 2026-09-30
+  - updated: 2026-09-30
   - accessed: 2026-12-18
 - [An extensive comparison of bug prediction approaches](https://doi.org/10.1109/msr.2010.5463279) — tier-1 — International Conference on Mining Software Repositories (MSR)
   - doi: 10.1109/msr.2010.5463279
@@ -1242,13 +1682,6 @@ LLM-applied refactoring passes tests while changing behaviour.
   - publisher: Institute of Electrical and Electronics Engineers (IEEE)
 - [An Extensive Analysis of Efficient Bug Prediction Configurations](https://scg.unibe.ch/assets/archive/papers/Osma17f-EfficientBugPrediction.pdf) — tier-2 — scg.unibe.ch
 - [Supervised vs Unsupervised Models: A Holistic Look at Effort-Aware Just-in-Time Defect Prediction](https://xin-xia.github.io/publication/icsme173.pdf) — tier-3 — xin-xia.github.io
-- [Revisiting Unsupervised Learning for Defect Prediction](https://arxiv.org/abs/1703.00132) — tier-2 — arxiv.org
-  - doi: 10.1145/3106237.3106257
-  - published: 2017-03-01
-  - accessed: 2026-12-18
-- [Critical Considerations on Effort-aware Software Defect Prediction Metrics](https://arxiv.org/abs/2504.19181) — tier-2 — arxiv.org
-  - published: 2025-04-27
-  - accessed: 2026-12-18
 - [On effort-aware metrics for defect prediction (ASE 2023 journal-first)](https://www.se.cs.uni-saarland.de/conferences/ASE/ase2023/details/ase-2023/ase-2023-journal-first-papers/18/On-effort-aware-metrics-for-defect-prediction.html) — tier-2 — se.cs.uni-saarland.de
   - accessed: 2026-12-18
 - [Understanding the Interplay between the Logical and Structural Coupling of Software Classes (Ajienka, Capiluppi; JSS preprint)](https://bura.brunel.ac.uk/bitstream/2438/20225/1/FullText.pdf) — tier-2 — bura.brunel.ac.uk
@@ -1265,11 +1698,15 @@ LLM-applied refactoring passes tests while changing behaviour.
   - published: 2022-10-17
   - updated: 2022-10-17
   - accessed: 2026-12-18
-- [Code Red: The Business Impact of Code Quality](https://arxiv.org/abs/2203.04374) — tier-2 — arxiv.org
+- [Code Red: The Business Impact of Code Quality -- A Quantitative Study of 39 Proprietary Production Codebases](https://arxiv.org/abs/2203.04374) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2203.04374v1
   - published: 2022-03-08
+  - updated: 2022-03-08
   - accessed: 2026-12-18
-- [Increasing, not Diminishing: Investigating the Returns of Highly Maintainable Code](https://arxiv.org/abs/2401.13407) — tier-2 — arxiv.org
+- [Increasing, not Diminishing: Investigating the Returns of Highly Maintainable Code](https://arxiv.org/abs/2401.13407) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2401.13407v1
   - published: 2024-01-24
+  - updated: 2024-01-24
   - accessed: 2026-12-18
 - [Source Code Hotspots: A Diagnostic Method for Quality Issues](https://arxiv.org/abs/2602.13170) — tier-2 — arxiv.org
   - doi: 10.1145/3793302.3793334
@@ -1305,8 +1742,10 @@ LLM-applied refactoring passes tests while changing behaviour.
   - doi: 10.1109/icse-seip.2019.00026
   - published: 2019-05
   - accessed: 2026-12-18
-- [Technical Debt Friction for Maintenance Prioritization: An Industrial Multi-Case Study](https://arxiv.org/abs/2607.01850) — tier-2 — arxiv.org
+- [Technical Debt Friction for Maintenance Prioritization: An Industrial Multi-Case Study](https://arxiv.org/abs/2607.01850) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2607.01850v1
   - published: 2026-07-02
+  - updated: 2026-07-02
   - accessed: 2026-12-18
 - [Impact of Refactoring on Quality Metrics in Android Applications](https://etsmtl.ca/en/news/impact-refactoring-quality-metrics-android-applications) — tier-2 — etsmtl.ca (ÉTS Montréal news)
   - published: 2021-11-24
@@ -1314,6 +1753,79 @@ LLM-applied refactoring passes tests while changing behaviour.
   - accessed: 2026-12-18
 - [Assessing the Bug-Proneness of Refactored Code: A Longitudinal Multi-Project Study](https://arxiv.org/abs/2505.08005) — tier-2 — arxiv.org
   - published: 2025-05-12
+  - accessed: 2026-12-18
+- [Co-Change Graph Entropy: A New Process Metric for Defect Prediction](https://arxiv.org/abs/2504.18511) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2504.18511v1
+  - published: 2025-04-25
+  - updated: 2025-04-25
+  - accessed: 2026-12-18
+- [Continuous Defect Prediction: The Idea and a Related Dataset](https://arxiv.org/abs/1703.04142) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1109/msr.2017.46
+  - arxiv_id: 1703.04142v2
+  - published: 2017-03-12
+  - updated: 2017-06-22
+  - accessed: 2026-12-18
+- [Will It Break in Production? Metric-Driven Prediction of Residual Defects in Python Systems](https://arxiv.org/abs/2604.26667) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2604.26667v1
+  - published: 2026-04-29
+  - updated: 2026-04-29
+  - accessed: 2026-12-18
+- [Defect prediction with bad smells in code](https://arxiv.org/abs/1703.06300) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 1703.06300v1
+  - published: 2017-03-18
+  - updated: 2017-03-18
+  - accessed: 2026-12-18
+- [Use of Source Code Similarity Metrics in Software Defect Prediction](https://arxiv.org/abs/1808.10033) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 1808.10033v1
+  - published: 2018-08-29
+  - updated: 2018-08-29
+  - accessed: 2026-12-18
+- [Predicting post-release defects with knowledge units (KUs) of programming languages: an empirical study](https://arxiv.org/abs/2412.02907) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2412.02907v2
+  - published: 2024-12-03
+  - updated: 2025-03-03
+  - accessed: 2026-12-18
+- [Cross Version Defect Prediction with Class Dependency Embeddings](https://arxiv.org/abs/2212.14404) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2212.14404v1
+  - published: 2022-12-29
+  - updated: 2022-12-29
+  - accessed: 2026-12-18
+- [Connecting Software Metrics across Versions to Predict Defects](https://arxiv.org/abs/1712.09835) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 1712.09835v1
+  - published: 2017-12-28
+  - updated: 2017-12-28
+  - accessed: 2026-12-18
+- [Guiding Testing Activities by Predicting Defect-prone Parts Using Product and Inspection Metrics](https://arxiv.org/abs/1312.0713) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1109/seaa.2012.30
+  - arxiv_id: 1312.0713v1
+  - published: 2013-12-03
+  - updated: 2013-12-03
+  - accessed: 2026-12-18
+- [Detecting Concept Drift for the reliability prediction of Software Defects using Instance Interpretation](https://arxiv.org/abs/2305.16323) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2305.16323v1
+  - published: 2023-05-06
+  - updated: 2023-05-06
+  - accessed: 2026-12-18
+- [Deep Incremental Learning of Imbalanced Data for Just-In-Time Software Defect Prediction](https://arxiv.org/abs/2310.12289) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2310.12289v1
+  - published: 2023-10-18
+  - updated: 2023-10-18
+  - accessed: 2026-12-18
+- [CodeFlowLM: Incremental Just-In-Time Defect Prediction with Pretrained Language Models and Exploratory Insights into Defect Localization](https://arxiv.org/abs/2512.00231) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2512.00231v1
+  - published: 2025-11-28
+  - updated: 2025-11-28
+  - accessed: 2026-12-18
+- [Leveraging Commit Size Context and Hyper Co-Change Graph Centralities for Defect Prediction](https://arxiv.org/abs/2604.01132) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2604.01132v1
+  - published: 2026-04-01
+  - updated: 2026-04-01
+  - accessed: 2026-12-18
+- [Problems with SZZ and Features: An empirical study of the state of practice of defect prediction data collection](https://arxiv.org/abs/1911.08938) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1007/s10664-021-10092-4
+  - arxiv_id: 1911.08938v3
+  - published: 2019-11-20
+  - updated: 2021-11-11
   - accessed: 2026-12-18
 - [Identification and management of technical debt: A systematic mapping study](https://doi.org/10.1016/j.infsof.2015.10.008) — tier-1 — Information and Software Technology
   - doi: 10.1016/j.infsof.2015.10.008
@@ -1481,10 +1993,12 @@ LLM-applied refactoring passes tests while changing behaviour.
   - openalex_id: W4206637743
   - published: 2021-11-01
   - accessed: 2026-12-18
-- [Sorald: Automatic Patch Suggestions for SonarQube Static Analysis Violations](https://doi.org/10.1109/tdsc.2022.3167316) — tier-1 — IEEE Transactions on Dependable and Secure Computing
+- [Sorald: Automatic Patch Suggestions for SonarQube Static Analysis Violations](https://doi.org/10.1109/tdsc.2022.3167316) — tier-2 (also tier-1) — IEEE Transactions on Dependable and Secure Computing
   - doi: 10.1109/tdsc.2022.3167316
+  - arxiv_id: 2103.12033v2
   - openalex_id: W3138622308
   - published: 2022-04-13
+  - updated: 2022-01-11
   - accessed: 2026-12-18
 - [Towards an Autonomous Bot for Automatic Source Code Refactoring](https://doi.org/10.1109/botse.2019.00015) — tier-1 — IEEE/ACM International Workshop on Bots in Software Engineering (BotSE)
   - doi: 10.1109/botse.2019.00015
@@ -1522,8 +2036,10 @@ LLM-applied refactoring passes tests while changing behaviour.
 - [An Interactive and Dynamic Search-Based Approach to Software Refactoring Recommendations](https://doi.org/10.1109/TSE.2018.2872711) — tier-1 — IEEE Transactions on Software Engineering
   - accessed: 2026-12-18
   - publisher: Institute of Electrical and Electronics Engineers (IEEE)
-- [Technical Debt Prioritization: State of the Art. A Systematic Literature Review](https://arxiv.org/abs/1904.12538) — tier-2 — arxiv.org
+- [Technical Debt Prioritization: State of the Art. A Systematic Literature Review](https://arxiv.org/abs/1904.12538) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 1904.12538v2
   - published: 2019-04-29
+  - updated: 2020-01-30
   - accessed: 2026-12-18
 - [Prioritize technical debt (CodeScene blog)](https://codescene.com/blog/prioritize-technical-debt/) — tier-3 — codescene.com
   - accessed: 2026-12-18
@@ -1541,14 +2057,13 @@ LLM-applied refactoring passes tests while changing behaviour.
 - [A Longitudinal Study of Identifying and Paying Down Architectural Debt](https://arxiv.org/abs/1811.12904) — tier-2 — arxiv.org
   - published: 2018-11-30
   - accessed: 2026-12-18
-- [On the Relationship between Refactoring Actions and Bugs: A Differentiated Replication](https://arxiv.org/abs/2009.11685) — tier-2 — arxiv.org
-  - published: 2020-09-24
-  - accessed: 2026-12-18
 - [RefAgent: A Multi-agent LLM-based Framework for Automatic Software Refactoring](https://arxiv.org/abs/2511.03153v1) — tier-2 — arxiv.org
   - published: 2025-11-05
   - accessed: 2026-12-18
-- [MANTRA: Enhancing Automated Method-Level Refactoring with Contextual RAG and Multi-Agent LLM Collaboration](https://arxiv.org/abs/2503.14340) — tier-2 — arxiv.org
+- [MANTRA: Enhancing Automated Method-Level Refactoring with Contextual RAG and Multi-Agent LLM Collaboration](https://arxiv.org/abs/2503.14340) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2503.14340v2
   - published: 2025-03-18
+  - updated: 2025-03-27
   - accessed: 2026-12-18
 - [A Differential Fuzzing-Based Evaluation of Functional Equivalence in LLM-Generated Code Refactorings](https://arxiv.org/html/2602.15761) — tier-2 — arxiv.org
   - accessed: 2026-12-18
@@ -1633,15 +2148,253 @@ LLM-applied refactoring passes tests while changing behaviour.
   - accessed: 2026-12-18
 - [Are We All Using Agents the Same Way? An Empirical Study of Core and Peripheral Developers' Use of Coding Agents](https://arxiv.org/html/2601.20106v1) — tier-2 — arxiv.org
   - accessed: 2026-12-18
+- [JExtract: An Eclipse Plug-in for Recommending Automated Extract Method Refactorings](https://arxiv.org/abs/1506.06086) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 1506.06086v1
+  - published: 2015-06-19
+  - updated: 2015-06-19
+  - accessed: 2026-12-18
+- [Recommendation of Move Method Refactoring Using Path-Based Representation of Code](https://arxiv.org/abs/2002.06392) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2002.06392v1
+  - published: 2020-02-15
+  - updated: 2020-02-15
+  - accessed: 2026-12-18
+- [RMove: Recommending Move Method Refactoring Opportunities using Structural and Semantic Representations of Code](https://arxiv.org/abs/2212.12195) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1109/icsme55016.2022.00033
+  - arxiv_id: 2212.12195v1
+  - published: 2022-12-23
+  - updated: 2022-12-23
+  - accessed: 2026-12-18
+- [Recommending Extract Method Refactoring Based on Confidence of Predicted Method Name](https://arxiv.org/abs/2108.11011) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2108.11011v2
+  - published: 2021-08-25
+  - updated: 2021-08-30
+  - accessed: 2026-12-18
+- [Automatic Clone Recommendation for Refactoring Based on the Present and the Past](https://arxiv.org/abs/1807.11184) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 1807.11184v1
+  - published: 2018-07-30
+  - updated: 2018-07-30
+  - accessed: 2026-12-18
+- [Recommending Variable Names for Extract Local Variable Refactorings](https://arxiv.org/abs/2507.00413) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1145/3712191
+  - arxiv_id: 2507.00413v1
+  - published: 2025-07-01
+  - updated: 2025-07-01
+  - accessed: 2026-12-18
+- [From Custom Logic to APIs: Understanding and Recommending API Replacement Refactorings](https://arxiv.org/abs/2606.06912) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2606.06912v1
+  - published: 2026-06-05
+  - updated: 2026-06-05
+  - accessed: 2026-12-18
+- [RENAS: Prioritizing Co-Renaming Opportunities of Identifiers](https://arxiv.org/abs/2408.09716) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1109/icsme58944.2024.00057
+  - arxiv_id: 2408.09716v2
+  - published: 2024-08-19
+  - updated: 2024-08-20
+  - accessed: 2026-12-18
+- [On the correlation between Architectural Smells and Static Analysis Warnings](https://arxiv.org/abs/2406.17354) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2406.17354v2
+  - published: 2024-06-25
+  - updated: 2025-09-01
+  - accessed: 2026-12-18
+- [Analyzing Dependency Distribution Changes Arising from Code Smell Interactions](https://arxiv.org/abs/2509.03896) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2509.03896v4
+  - published: 2025-09-04
+  - updated: 2026-03-04
+  - accessed: 2026-12-18
+- [In Search of Metrics to Guide Developer-Based Refactoring Recommendations](https://arxiv.org/abs/2407.18169) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2407.18169v1
+  - published: 2024-07-25
+  - updated: 2024-07-25
+  - accessed: 2026-12-18
+- [MORCoRA: Multi-Objective Refactoring Recommendation Considering Review Availability](https://arxiv.org/abs/2408.06568) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1142/s0218194024500438
+  - arxiv_id: 2408.06568v2
+  - published: 2024-08-13
+  - updated: 2026-03-08
+  - accessed: 2026-12-18
+- [Distributed Approach to Haskell Based Applications Refactoring with LLMs Based Multi-Agent Systems](https://arxiv.org/abs/2502.07928) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2502.07928v1
+  - published: 2025-02-11
+  - updated: 2025-02-11
+  - accessed: 2026-12-18
+- [C2HLSC: Leveraging Large Language Models to Bridge the Software-to-Hardware Design Gap](https://arxiv.org/abs/2412.00214) — tier-2 — arXiv (cs.AR)
+  - doi: 10.1145/3734524
+  - arxiv_id: 2412.00214v2
+  - published: 2024-11-29
+  - updated: 2025-05-17
+  - accessed: 2026-12-18
+- [ACE: Automated Technical Debt Remediation with Validated Large Language Model Refactorings](https://arxiv.org/abs/2507.03536) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2507.03536v1
+  - published: 2025-07-04
+  - updated: 2025-07-04
+  - accessed: 2026-12-18
+- [Leveraging LLMs, IDEs, and Semantic Embeddings for Automated Move Method Refactoring](https://arxiv.org/abs/2503.20934) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2503.20934v2
+  - published: 2025-03-26
+  - updated: 2025-10-16
+  - accessed: 2026-12-18
+- [Together We Go Further: LLMs and IDE Static Analysis for Extract Method Refactoring](https://arxiv.org/abs/2401.15298) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2401.15298v2
+  - published: 2024-01-27
+  - updated: 2024-04-24
+  - accessed: 2026-12-18
+- [EM-Assist: Safe Automated ExtractMethod Refactoring with LLMs](https://arxiv.org/abs/2405.20551) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1145/3663529.3663803
+  - arxiv_id: 2405.20551v1
+  - published: 2024-05-31
+  - updated: 2024-05-31
+  - accessed: 2026-12-18
+- [A Differential Fuzzing-Based Evaluation of Functional Equivalence in LLM-Generated Code Refactorings](https://arxiv.org/abs/2602.15761) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2602.15761v1
+  - published: 2026-02-17
+  - updated: 2026-02-17
+  - accessed: 2026-12-18
+- [CodeTaste: Can LLMs Generate Human-Level Code Refactorings?](https://arxiv.org/abs/2603.04177) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2603.04177v2
+  - published: 2026-03-04
+  - updated: 2026-06-08
+  - accessed: 2026-12-18
+- [SWE-Refactor: A Repository-Level Benchmark for Real-World LLM-Based Code Refactoring](https://arxiv.org/abs/2602.03712) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2602.03712v1
+  - published: 2026-02-03
+  - updated: 2026-02-03
+  - accessed: 2026-12-18
+- [Automated Extract Method Refactoring with Open-Source LLMs: A Comparative Study](https://arxiv.org/abs/2510.26480) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2510.26480v1
+  - published: 2025-10-30
+  - updated: 2025-10-30
+  - accessed: 2026-12-18
+- [Exploring the potential of general purpose LLMs in automated software refactoring: an empirical study](https://doi.org/10.1007/s10515-025-00500-0) — tier-2 (also tier-1) — Automated Software Engineering
+  - doi: 10.1007/s10515-025-00500-0
+  - arxiv_id: 2411.04444v1
+  - openalex_id: W4408077546
+  - published: 2025-03-01
+  - updated: 2024-11-07
+  - accessed: 2026-12-18
+- [An Empirical Study on the Code Refactoring Capability of Large Language Models](https://arxiv.org/abs/2411.02320) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2411.02320v1
+  - published: 2024-11-04
+  - updated: 2024-11-04
+  - accessed: 2026-12-18
+- ["Refactoring Runaway": Understanding and Mitigating Tangled Refactorings in Coding Agents for Issue Resolution](https://arxiv.org/abs/2605.22526) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2605.22526v1
+  - published: 2026-05-21
+  - updated: 2026-05-21
+  - accessed: 2026-12-18
+- [Software Refactoring Research with Large Language Models: A Systematic Literature Review](https://arxiv.org/abs/2611.14027) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2611.14027v1
+  - published: 2026-11-10
+  - updated: 2026-11-10
+  - accessed: 2026-12-18
+- [Empirical Evaluation of a Live Environment for Extract Method Refactoring](https://arxiv.org/abs/2307.11010) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2307.11010v1
+  - published: 2023-07-20
+  - updated: 2023-07-20
+  - accessed: 2026-12-18
+- [How Do I Refactor This? An Empirical Study on Refactoring Trends and Topics in Stack Overflow](https://arxiv.org/abs/2110.12229) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1007/s10664-021-10045-x
+  - arxiv_id: 2110.12229v1
+  - published: 2021-10-23
+  - updated: 2021-10-23
+  - accessed: 2026-12-18
+- [Aligning Technical Debt Prioritization with Business Objectives: A Multiple-Case Study](https://arxiv.org/abs/1807.05582) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1109/icsme.2018.00075
+  - arxiv_id: 1807.05582v1
+  - published: 2018-07-15
+  - updated: 2018-07-15
+  - accessed: 2026-12-18
+- [Tracy: A Business-driven Technical Debt Prioritization Framework](https://arxiv.org/abs/1908.00150) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1109/icsme.2019.00028
+  - arxiv_id: 1908.00150v1
+  - published: 2019-07-31
+  - updated: 2019-07-31
+  - accessed: 2026-12-18
+- [Business-Driven Technical Debt Prioritization](https://arxiv.org/abs/1908.01347) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1109/icsme.2019.00096
+  - arxiv_id: 1908.01347v1
+  - published: 2019-08-01
+  - updated: 2019-08-01
+  - accessed: 2026-12-18
+- [Business-Driven Technical Debt Prioritization: An Industrial Case Study](https://arxiv.org/abs/2010.09711) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1109/techdebt52882.2021.00017
+  - arxiv_id: 2010.09711v2
+  - published: 2020-10-19
+  - updated: 2021-03-22
+  - accessed: 2026-12-18
+- [SoHist: A Tool for Managing Technical Debt through Retro Perspective Code Analysis](https://arxiv.org/abs/2304.14464) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1145/3593434.3593460
+  - arxiv_id: 2304.14464v1
+  - published: 2023-04-27
+  - updated: 2023-04-27
+  - accessed: 2026-12-18
+- [Negativity in Self-Admitted Technical Debt: How Sentiment Influences Prioritization](https://arxiv.org/abs/2501.01068) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2501.01068v1
+  - published: 2025-01-02
+  - updated: 2025-01-02
+  - accessed: 2026-12-18
+- [Self-Admitted Technical Debt in Scientific Software: Prioritization, Sentiment, and Propagation Across Artifacts](https://arxiv.org/abs/2603.15883) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2603.15883v2
+  - published: 2026-03-16
+  - updated: 2026-06-25
+  - accessed: 2026-12-18
+- [Automating Technical Debt Management: Insights from Practitioner Discussions in Stack Exchange](https://arxiv.org/abs/2502.03153) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2502.03153v1
+  - published: 2025-02-05
+  - updated: 2025-02-05
+  - accessed: 2026-12-18
+- [The Need for Holistic Technical Debt Management across the Value Stream: Lessons Learnt and Open Challenges](https://arxiv.org/abs/2104.08075) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2104.08075v1
+  - published: 2021-04-16
+  - updated: 2021-04-16
+  - accessed: 2026-12-18
+- [Technical Debt Management: The Road Ahead for Successful Software Delivery](https://arxiv.org/abs/2403.06484) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1109/icse-fose59343.2023.00007
+  - arxiv_id: 2403.06484v1
+  - published: 2024-03-11
+  - updated: 2024-03-11
+  - accessed: 2026-12-18
+- [Prevalence, Common Causes and Effects of Technical Debt: Results from a Family of Surveys with the IT Industry](https://arxiv.org/abs/2109.13771) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1016/j.jss.2021.111114
+  - arxiv_id: 2109.13771v1
+  - published: 2021-09-28
+  - updated: 2021-09-28
+  - accessed: 2026-12-18
+- [Establishing Technical Debt Management -- A Five-Step Workshop Approach and an Action Research Study](https://arxiv.org/abs/2508.15570) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2508.15570v1
+  - published: 2025-08-21
+  - updated: 2025-08-21
+  - accessed: 2026-12-18
+- [Preventing technical debt with the TAP framework for Technical Debt Aware Management](https://arxiv.org/abs/2204.09623) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1016/j.infsof.2022.106926
+  - arxiv_id: 2204.09623v1
+  - published: 2022-04-20
+  - updated: 2022-04-20
+  - accessed: 2026-12-18
+- [Development and Adoption of SATD Detection Tools: A State-of-practice Report](https://arxiv.org/abs/2412.14217) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2412.14217v1
+  - published: 2024-12-18
+  - updated: 2024-12-18
+  - accessed: 2026-12-18
+- [Self-Admitted Technical Debt in the Embedded Systems Industry: An Exploratory Case Study](https://arxiv.org/abs/2205.13872) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2205.13872v2
+  - published: 2022-05-27
+  - updated: 2022-11-21
+  - accessed: 2026-12-18
+- [Technical debt and agile software development practices and processes: An industry practitioner survey](https://arxiv.org/abs/2104.14761) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1016/j.infsof.2017.11.015
+  - arxiv_id: 2104.14761v1
+  - published: 2021-04-30
+  - updated: 2021-04-30
+  - accessed: 2026-12-18
+- [Code Improvement Practices at Meta](https://arxiv.org/abs/2504.12517) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2504.12517v2
+  - published: 2025-04-16
+  - updated: 2025-04-23
+  - accessed: 2026-12-18
 - [Next-Generation Refactoring: Combining LLM Insights and IDE Capabilities for Extract Method](https://doi.org/10.1109/icsme58944.2024.00034) — tier-1 — IEEE International Conference on Software Maintenance (ICSM)
   - doi: 10.1109/icsme58944.2024.00034
   - openalex_id: W4405602392
   - published: 2024-10-06
-  - accessed: 2026-12-18
-- [Exploring the potential of general purpose LLMs in automated software refactoring: an empirical study](https://doi.org/10.1007/s10515-025-00500-0) — tier-2 (also tier-1) — Automated Software Engineering
-  - doi: 10.1007/s10515-025-00500-0
-  - openalex_id: W4408077546
-  - published: 2025-03-01
   - accessed: 2026-12-18
 - [An Empirical Study on the Code Refactoring Capability of Large Language Models](https://doi.org/10.1145/3801158) — tier-1 — ACM Transactions on Software Engineering and Methodology
   - doi: 10.1145/3801158
@@ -1784,24 +2537,19 @@ LLM-applied refactoring passes tests while changing behaviour.
   - accessed: 2026-12-18
 - [Together We Go Further: LLMs and IDE Static Analysis for Extract Method Refactoring (Pomian et al.)](https://arxiv.org/html/2401.15298v2) — tier-2 — arxiv.org
   - accessed: 2026-12-18
-- [Together We Go Further: LLMs and IDE Static Analysis for Extract Method Refactoring (EM-Assist)](https://arxiv.org/abs/2401.15298) — tier-2 — arxiv.org
-  - published: 2024-01-27
-  - accessed: 2026-12-18
-- [Together We Are Better: LLM, IDE and Semantic Embedding to Assist Move Method Refactoring (MM-Assist)](https://arxiv.org/abs/2503.20934) — tier-2 — arxiv.org
-  - published: 2025-03-26
-  - accessed: 2026-12-18
 - [MANTRA: Enhancing Automated Method-Level Refactoring with Contextual RAG and Multi-Agent LLM Collaboration](https://arxiv.org/html/2503.14340v2) — tier-2 — arxiv.org
   - accessed: 2026-12-18
 - [SWE-Refactor: A Repository-Level Benchmark for Real-World LLM-Based Code Refactoring (Xu, Yang and Chen)](https://arxiv.org/html/2602.03712v1) — tier-2 — arxiv.org
   - accessed: 2026-12-18
-- [RefactorBench: Evaluating Stateful Reasoning in Language Agents Through Code (Gautam et al.)](https://arxiv.org/abs/2503.07832) — tier-2 — arxiv.org
+- [RefactorBench: Evaluating Stateful Reasoning in Language Agents Through Code](https://arxiv.org/abs/2503.07832) — tier-2 — arXiv (cs.AI)
+  - arxiv_id: 2503.07832v1
   - published: 2025-03-10
+  - updated: 2025-03-10
   - accessed: 2026-12-18
-- [When LLM-Generated Refactorings Ripple: An Empirical Study of Repository Adoption Readiness (Waseem, Ahmad and Abrahamsson)](https://arxiv.org/abs/2610.24790) — tier-2 — arxiv.org
+- [When LLM-Generated Refactorings Ripple: An Empirical Study of Repository Adoption Readiness](https://arxiv.org/abs/2610.24790) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2610.24790v1
   - published: 2026-10-17
-  - accessed: 2026-12-18
-- [An Empirical Study on the Code Refactoring Capability of Large Language Models (Cordeiro, Noei and Zou)](https://arxiv.org/abs/2411.02320) — tier-2 — arxiv.org
-  - published: 2024-11-04
+  - updated: 2026-10-17
   - accessed: 2026-12-18
 - [Evaluating the Effectiveness of Small Language Models in Detecting Refactoring Bugs (Gheyi, Ribeiro and Oliveira)](https://arxiv.org/abs/2502.18454) — tier-2 — arxiv.org
   - published: 2025-02-25
@@ -1854,8 +2602,10 @@ LLM-applied refactoring passes tests while changing behaviour.
 - [Why Are Agentic Pull Requests Merged or Rejected? An Empirical Study](https://arxiv.org/abs/2605.22534) — tier-2 — arxiv.org
   - published: 2026-05-21
   - accessed: 2026-12-18
-- [RAID: Tool Support for Refactoring-Aware Code Reviews](https://arxiv.org/abs/2103.11453) — tier-2 — arxiv.org
+- [RAID: Tool Support for Refactoring-Aware Code Reviews](https://arxiv.org/abs/2103.11453) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2103.11453v1
   - published: 2021-03-21
+  - updated: 2021-03-21
   - accessed: 2026-12-18
 - [Testora: Using Natural Language Intent to Detect Behavioral Regressions](https://arxiv.org/abs/2503.18597) — tier-2 — arxiv.org
   - published: 2025-03-24
@@ -1863,8 +2613,10 @@ LLM-applied refactoring passes tests while changing behaviour.
 - [ChangeGuard: Validating Code Changes via Pairwise Learning-Guided Execution](https://arxiv.org/abs/2410.16092) — tier-2 — arxiv.org
   - published: 2024-10-21
   - accessed: 2026-12-18
-- [Foundation Models as Oracles for Refactoring Correctness Detection](https://arxiv.org/abs/2605.02096) — tier-2 — arxiv.org
+- [Foundation Models as Oracles for Refactoring Correctness Detection](https://arxiv.org/abs/2605.02096) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2605.02096v3
   - published: 2026-05-03
+  - updated: 2026-08-13
   - accessed: 2026-12-18
 - [Deep Learning-based Code Reviews: A Paradigm Shift or a Double-Edged Sword?](https://arxiv.org/abs/2411.11401) — tier-2 — arxiv.org
   - published: 2024-11-18
@@ -1873,4 +2625,78 @@ LLM-applied refactoring passes tests while changing behaviour.
   - accessed: 2026-12-18
 - [How to use generative AI for automating code remediation at scale (Moderne blog)](https://moderne.ai/blog/generative-ai-for-automating-code-remediation-at-scale) — tier-3 — moderne.ai
   - published: 2023-07-21
+  - accessed: 2026-12-18
+- [RefactorAssist: Agentic Refinement for Reliable Code Refactoring](https://arxiv.org/abs/2608.00924) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2608.00924v1
+  - published: 2026-08-02
+  - updated: 2026-08-02
+  - accessed: 2026-12-18
+- [RefAgent: A Multi-agent LLM-based Framework for Automatic Software Refactoring](https://arxiv.org/abs/2511.03153) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2511.03153v2
+  - published: 2025-11-05
+  - updated: 2026-03-04
+  - accessed: 2026-12-18
+- [Multi-Agent Coordinated Method-Level Refactoring of Rust Code](https://arxiv.org/abs/2611.29321) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2611.29321v2
+  - published: 2026-11-22
+  - updated: 2026-11-25
+  - accessed: 2026-12-18
+- [From Human to Machine Refactoring: Assessing GPT-4's Impact on Python Class Quality and Readability](https://arxiv.org/abs/2601.13139) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2601.13139v1
+  - published: 2026-01-19
+  - updated: 2026-01-19
+  - accessed: 2026-12-18
+- [On the Risks of using LLM-Generated Tests for Regression Testing](https://arxiv.org/abs/2610.11835) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2610.11835v1
+  - published: 2026-10-08
+  - updated: 2026-10-08
+  - accessed: 2026-12-18
+- [An Empirical Study of Refactoring Engine Bugs](https://arxiv.org/abs/2409.14610) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2409.14610v1
+  - published: 2024-09-22
+  - updated: 2024-09-22
+  - accessed: 2026-12-18
+- [Testing Refactoring Engine via Historical Bug Report driven LLM](https://arxiv.org/abs/2501.09879) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1109/forge66646.2025.00020
+  - arxiv_id: 2501.09879v2
+  - published: 2025-01-16
+  - updated: 2025-01-22
+  - accessed: 2026-12-18
+- [Bugs in the Shadows: Static Detection of Faulty Python Refactorings](https://arxiv.org/abs/2507.01103) — tier-2 — arXiv (cs.SE)
+  - doi: 10.5753/sbes.2025.9889
+  - arxiv_id: 2507.01103v1
+  - published: 2025-07-01
+  - updated: 2025-07-01
+  - accessed: 2026-12-18
+- [Diagnosing Refactoring Dangers](https://arxiv.org/abs/2411.08648) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2411.08648v1
+  - published: 2024-11-13
+  - updated: 2024-11-13
+  - accessed: 2026-12-18
+- [Refactoring Detection in C++ Programs with RefactoringMiner++](https://arxiv.org/abs/2502.17716) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2502.17716v1
+  - published: 2025-02-24
+  - updated: 2025-02-24
+  - accessed: 2026-12-18
+- [RefactorHub: A Commit Annotator for Refactoring](https://arxiv.org/abs/2103.11563) — tier-2 — arXiv (cs.SE)
+  - doi: 10.1109/icpc52881.2021.00058
+  - arxiv_id: 2103.11563v1
+  - published: 2021-03-22
+  - updated: 2021-03-22
+  - accessed: 2026-12-18
+- [Towards a Catalog of Composite Refactorings](https://arxiv.org/abs/2201.04599) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2201.04599v3
+  - published: 2022-01-12
+  - updated: 2022-11-15
+  - accessed: 2026-12-18
+- [Detecting Refactoring Commits in Machine Learning Python Projects: A Machine Learning-Based Approach](https://arxiv.org/abs/2404.06572) — tier-2 — arXiv (cs.SE)
+  - arxiv_id: 2404.06572v1
+  - published: 2024-04-09
+  - updated: 2024-04-09
+  - accessed: 2026-12-18
+- [RefModel: Detecting Refactorings using Foundation Models](https://arxiv.org/abs/2507.11346) — tier-2 — arXiv (cs.SE)
+  - doi: 10.5753/sbes.2025.11582
+  - arxiv_id: 2507.11346v1
+  - published: 2025-07-15
+  - updated: 2025-07-15
   - accessed: 2026-12-18
