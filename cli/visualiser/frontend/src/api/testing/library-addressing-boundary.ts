@@ -53,27 +53,16 @@ export const SET_DOC_TYPE_NAMES = SET_DOC_TYPE_KEYS.flatMap((key) => [
 export const SET_AGNOSTIC_MODULE_FILENAMES = [
   "/router.ts",
   "/LibraryDocView.tsx",
-  "/use-active-doc-relpath.ts",
-  "/use-library-address.ts",
-  "/use-library-document.ts",
-  "/use-set-declarations.ts",
-  "/document-being-read.ts",
   "/LibraryDocLayout.tsx",
   "/LibraryLinkTo.tsx",
-  "/use-library-link.ts",
-  "/status-variant.ts",
-  "/use-status-ramp.ts",
-  "/cache-standing.ts",
-  "/open-document.ts",
-  "/use-set-page.ts",
-  "/use-default-member-latch.ts",
-  "/library-document-steps.ts",
-  "/open-set-member.tsx",
-  "/use-open-document.ts",
-  "/use-member-presence.ts",
 ];
 
-const SET_AGNOSTIC_DIRECTORY = "/routes/library/set-page/";
+const SET_AGNOSTIC_DIRECTORIES = ["/api/", "/routes/library/set-page/"];
+
+const SET_AWARE_API_MODULE_FILENAMES = [
+  "/api/types.ts",
+  "/api/result-variant.ts",
+];
 
 const RULES_AGAINST_NAMING_A_SET_DOC_TYPE: BoundaryRule[] =
   SET_DOC_TYPE_NAMES.map((name) => ({
@@ -213,9 +202,16 @@ export function isLibraryDocumentAddressModule(path: string): boolean {
   return path.endsWith(ADDRESS_MODULE_FILENAME);
 }
 
+function isSetAwareApiModule(path: string): boolean {
+  return SET_AWARE_API_MODULE_FILENAMES.some((filename) =>
+    path.endsWith(filename),
+  );
+}
+
 export function isSetAgnosticModule(path: string): boolean {
+  if (isSetAwareApiModule(path)) return false;
   return (
-    path.includes(SET_AGNOSTIC_DIRECTORY) ||
+    SET_AGNOSTIC_DIRECTORIES.some((directory) => path.includes(directory)) ||
     SET_AGNOSTIC_MODULE_FILENAMES.some((filename) => path.endsWith(filename))
   );
 }

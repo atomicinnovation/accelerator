@@ -8,11 +8,11 @@ import {
 
 const productionModules = import.meta.glob(
   [
-    "../**/*.{ts,tsx}",
-    "!../**/*.test.{ts,tsx}",
-    "!../test/**",
-    "!../**/testing/**",
-    "!../**/test-fixtures.ts",
+    "/src/**/*.{ts,tsx}",
+    "!/src/**/*.test.{ts,tsx}",
+    "!/src/test/**",
+    "!/src/**/testing/**",
+    "!/src/**/test-fixtures.ts",
   ],
   { query: "?raw", import: "default", eager: true },
 ) as Record<string, string>;
@@ -41,20 +41,15 @@ describe("library addressing boundary", () => {
     "/set-page/Mark.tsx",
     "/set-page/SetPage.tsx",
     "/set-page/tolerance.ts",
-    "/status-variant.ts",
-    "/use-status-ramp.ts",
-    "/cache-standing.ts",
-    "/open-document.ts",
-    "/use-set-page.ts",
-    "/use-default-member-latch.ts",
-    "/library-document-steps.ts",
-    "/open-set-member.tsx",
-    "/use-open-document.ts",
-    "/use-member-presence.ts",
   ])("scans %s as a set-agnostic module", (filename) => {
     const scanned = scannedPaths.filter((p) => p.endsWith(filename));
     expect(scanned).toHaveLength(1);
     expect(isSetAgnosticModule(scanned[0])).toBe(true);
+  });
+
+  it("scans an api module under a path the directory rule can see", () => {
+    expect(scannedPaths).toContain("/src/api/use-set-page.ts");
+    expect(isSetAgnosticModule("/src/api/use-set-page.ts")).toBe(true);
   });
 
   it("does not scan the boundary rules themselves", () => {
