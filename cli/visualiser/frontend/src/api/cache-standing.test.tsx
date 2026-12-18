@@ -5,12 +5,13 @@ import {
 } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import type React from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { type CacheStanding, isSettled, standingOf } from "./cache-standing";
 import { FetchError } from "./fetch";
 import { createQueryClient } from "./query-client";
 
 const KEY = ["standing-probe"];
+const ONE_WEEK = 7 * 24 * 60 * 60 * 1000;
 
 const fetched = () => Promise.resolve("a");
 
@@ -41,11 +42,25 @@ function renderStanding(
 }
 
 describe("standingOf", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("is current once a query has fetched", async () => {
     const { result } = renderStanding(freshClient(), fetched);
 
     expect(result.current).toBe("awaiting");
     await waitFor(() => expect(result.current).toBe("current"));
+  });
+
+  it("stays current however long ago the query fetched, until it is invalidated", async () => {
+    const { result, rerender } = renderStanding(freshClient(), fetched);
+    await waitFor(() => expect(result.current).toBe("current"));
+
+    vi.setSystemTime(Date.now() + ONE_WEEK);
+    rerender({ enabled: true });
+
+    expect(result.current).toBe("current");
   });
 
   it("is awaiting while an invalidated query refetches, and current after", async () => {
