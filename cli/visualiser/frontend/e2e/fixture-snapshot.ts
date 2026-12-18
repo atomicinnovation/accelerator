@@ -34,14 +34,25 @@ function setManifestFixtures(
     .filter((file) => existsSync(join(metaDir, file)));
 }
 
-function filesBeneath(metaDir: string, directory: string): string[] {
-  return readdirSync(join(metaDir, directory), { withFileTypes: true }).flatMap(
+interface PathBeneath {
+  path: string;
+  isFile: boolean;
+}
+
+export function pathsBeneath(root: string, directory = ""): PathBeneath[] {
+  return readdirSync(join(root, directory), { withFileTypes: true }).flatMap(
     (entry) => {
       const path = join(directory, entry.name);
-      if (entry.isDirectory()) return filesBeneath(metaDir, path);
-      return entry.isFile() ? [path] : [];
+      if (!entry.isDirectory()) return [{ path, isFile: entry.isFile() }];
+      return [{ path, isFile: false }, ...pathsBeneath(root, path)];
     },
   );
+}
+
+function filesBeneath(metaDir: string, directory: string): string[] {
+  return pathsBeneath(metaDir, directory)
+    .filter((beneath) => beneath.isFile)
+    .map((beneath) => beneath.path);
 }
 
 function committedTopicSets(metaDir: string): string[] {
