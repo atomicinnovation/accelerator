@@ -684,6 +684,11 @@ layout and wording, are PP-1002.
   renderer's wording; it follows every tolerance rule of the spec; and
   criteria cover "No outline.md" beside findings and "No brief.md".
 
+- On 2026-12-18, the author accepted the set page's twelve
+  visual-regression views, light and dark, against the approved export
+  (commit `76103a7692d7`), with the remaining differences recorded in the
+  plan's Phase 10 notes.
+
 ## References
 
 - Parent: PP-868, under the epic PP-22 (the topic-research skillset)
