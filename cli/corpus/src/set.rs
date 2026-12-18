@@ -24,7 +24,7 @@ pub struct SetDeclaration {
     pub status_ramp: Option<StatusRamp>,
 }
 
-pub const MAX_RAMP_STAGES: usize = 5;
+pub const MAX_RAMP_STATUSES: usize = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StatusRamp(&'static [&'static str]);
@@ -32,13 +32,13 @@ pub struct StatusRamp(&'static [&'static str]);
 impl StatusRamp {
     /// # Panics
     ///
-    /// With more than [`MAX_RAMP_STAGES`] statuses, which fails the build
+    /// With more than [`MAX_RAMP_STATUSES`] statuses, which fails the build
     /// where the ramp is declared in a `static`.
     #[must_use]
     pub const fn of(statuses: &'static [&'static str]) -> Self {
         assert!(
-            statuses.len() <= MAX_RAMP_STAGES,
-            "a status ramp has at most MAX_RAMP_STAGES statuses",
+            statuses.len() <= MAX_RAMP_STATUSES,
+            "a status ramp has at most MAX_RAMP_STATUSES statuses",
         );
         Self(statuses)
     }
