@@ -230,7 +230,7 @@ test.describe("set page live change", () => {
     });
   });
 
-  test("follows added and removed members not being read, with no toast", async ({
+  test("follows added and removed members not being read, toasting only the member being read", async ({
     page,
   }) => {
     const set = researching("live-navigation").build();
@@ -253,9 +253,12 @@ test.describe("set page live change", () => {
 
       deleteSetFile(set, "outline.md");
       await expect(entry(page, set, "outline.md")).toHaveCount(0);
-
       await expect(openTitle(page)).toHaveText("Brief");
-      await expect(toasts(page)).toHaveText("");
+
+      writeSetFile(set, "brief.md", `${set.files["brief.md"]}\nAn edit.\n`);
+      await expect(toasts(page)).toContainText(projectPath(set, "brief.md"));
+      await expect(toasts(page)).not.toContainText("Document deleted");
+      await expect(toasts(page)).not.toContainText(PLAN_REPORT);
     });
   });
 
