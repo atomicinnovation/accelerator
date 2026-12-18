@@ -52,19 +52,19 @@
 }
 
 .chip[data-variant='lifecycle-stage-1'] {
-  --chip-lifecycle-stage: var(--ac-lifecycle-briefed);
+  --chip-lifecycle-stage: var(--ac-lifecycle-stage-1);
 }
 .chip[data-variant='lifecycle-stage-2'] {
-  --chip-lifecycle-stage: var(--ac-lifecycle-outlined);
+  --chip-lifecycle-stage: var(--ac-lifecycle-stage-2);
 }
 .chip[data-variant='lifecycle-stage-3'] {
-  --chip-lifecycle-stage: var(--ac-lifecycle-researching);
+  --chip-lifecycle-stage: var(--ac-lifecycle-stage-3);
 }
 .chip[data-variant='lifecycle-stage-4'] {
-  --chip-lifecycle-stage: var(--ac-lifecycle-synthesised);
+  --chip-lifecycle-stage: var(--ac-lifecycle-stage-4);
 }
 .chip[data-variant='lifecycle-stage-5'] {
-  --chip-lifecycle-stage: var(--ac-lifecycle-complete);
+  --chip-lifecycle-stage: var(--ac-lifecycle-stage-5);
 }
 
 .chip[data-variant^='lifecycle-stage-'] {
