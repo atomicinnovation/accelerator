@@ -7,7 +7,7 @@ author: "Toby Clemson"
 producer: "research-topic"
 status: "complete"
 kind: "brief"
-source_profiles: ["web", "openalex"]
+source_profiles: ["web", "openalex", "arxiv"]
 parent: "work-item:PP-159"
 tags: ["research", "topic-research", "brief"]
 last_updated: "2026-12-17T15:49:59+00:00"
