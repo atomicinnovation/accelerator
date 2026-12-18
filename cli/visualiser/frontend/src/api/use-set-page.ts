@@ -37,6 +37,15 @@ export type SetPageLookup =
       pageStanding: CacheStanding;
     };
 
+export type SetReadingLookup = Extract<
+  SetPageLookup,
+  { status: "listing" | "presented" }
+>;
+
+export function readsASet(lookup: SetPageLookup): lookup is SetReadingLookup {
+  return lookup.status === "listing" || lookup.status === "presented";
+}
+
 type PageViewStep =
   | { status: "none" }
   | { status: "resolving" }
