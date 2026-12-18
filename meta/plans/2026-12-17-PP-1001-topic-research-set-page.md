@@ -2660,6 +2660,9 @@ Implemented apart from the author's acceptance. Deviations:
   "unrecognised" for the export's "unplaced" (the plan's rename); the
   removed state's project path and the text chevron on "‹ Back to …" (the
   plan's wording).
+- The navigation pane hides its scrollbar, as the design does: an accepted
+  trade-off, since the pane still scrolls by wheel and touch, and each
+  entry is a link that scrolls into view as the keyboard reaches it.
 - `AC5_FLOOR` bumped to the observed 1852.
 
 ---
