@@ -2,15 +2,18 @@ import { describe, expect, it } from "vitest";
 import { documentInSet, notesSet } from "../test/notes-set";
 import type { CacheStanding } from "./cache-standing";
 import {
+  type CachedRead,
+  isFailedReadOfOpenSet,
   listsMember,
   type OpenDocument,
   type OpenPath,
   openDocumentOf,
   openPathOf,
 } from "./open-document";
+import { queryKeys } from "./query-keys";
 import contract from "./testing/server-contract.json";
 import type { SetPageDocument, SetResponse } from "./types";
-import type { LatchedDefault } from "./use-default-member-latch";
+import type { LatchedDefault, SetKey } from "./use-default-member-latch";
 import type { MemberPresence } from "./use-member-presence";
 import type { SetPageLookup } from "./use-set-page";
 
@@ -202,5 +205,60 @@ describe("openDocumentOf", () => {
     expect(
       openDocumentOf(presented({ set }), atPath("manifest.md"), "unseen"),
     ).toEqual({ shows: "member", path: "manifest.md" });
+  });
+});
+
+describe("isFailedReadOfOpenSet", () => {
+  const OPEN_SET: SetKey = { type: "notes", setId: "x-settled" };
+  const OPEN_MEMBER = "meta/notes/x/brief.md";
+  const VIEW = { name: "page", href: "/api/sets/notes/x-settled/page" };
+
+  function read(
+    queryKey: readonly unknown[],
+    status: CachedRead["state"]["status"] = "error",
+  ): CachedRead {
+    return { queryKey, state: { status } };
+  }
+
+  it.each<[string, boolean, CachedRead]>([
+    [
+      "the open set's failed read",
+      true,
+      read(queryKeys.set("notes", "x-settled")),
+    ],
+    [
+      "the open set's failed view",
+      true,
+      read(queryKeys.setView("notes", "x-settled", VIEW)),
+    ],
+    [
+      "the open member's failed body",
+      true,
+      read(queryKeys.docContent(OPEN_MEMBER)),
+    ],
+    [
+      "the open set's successful read",
+      false,
+      read(queryKeys.set("notes", "x-settled"), "success"),
+    ],
+    [
+      "the failed read of the set the URL names, when its id settled elsewhere",
+      false,
+      read(queryKeys.set("notes", "x")),
+    ],
+    ["another set's failed read", false, read(queryKeys.set("notes", "y"))],
+    [
+      "a sibling member's failed body",
+      false,
+      read(queryKeys.docContent("meta/notes/x/findings/a.md")),
+    ],
+  ])("retries %s: %s", (_, retried, query) => {
+    expect(isFailedReadOfOpenSet(query, OPEN_SET, OPEN_MEMBER)).toBe(retried);
+  });
+
+  it("retries no set read while the open set is not known", () => {
+    expect(
+      isFailedReadOfOpenSet(read(queryKeys.set("notes", "x")), null, null),
+    ).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { type CacheStanding, isSettled, standingOf } from "./cache-standing";
 import { fetchSetView, pageViewOf } from "./fetch";
 import {
@@ -14,6 +15,7 @@ import {
 } from "./library-document-steps";
 import { queryKeys } from "./query-keys";
 import type { SetPageDocument, SetResponse } from "./types";
+import type { SetKey } from "./use-default-member-latch";
 import type { MissingDocument } from "./use-library-document";
 
 export type SetPageLookup =
@@ -41,11 +43,24 @@ type PageViewStep =
   | { status: "unreadable"; error: unknown }
   | { status: "read"; page: SetPageDocument; standing: CacheStanding };
 
-export function useSetPage(address: LibraryAddress): SetPageLookup {
+export interface SetPageReading {
+  lookup: SetPageLookup;
+  readsSet: SetKey | null;
+}
+
+export function useSetPage(address: LibraryAddress): SetPageReading {
   const listed = useListedDocumentStep(address);
-  const set = useSetMemberStep(setToRead(address, listed));
+  const toRead = setToRead(address, listed);
+  const set = useSetMemberStep(toRead);
   const pageView = usePageViewStep(set);
-  return combineLookup(address, listed, set, pageView);
+  const readsSet = useSetKey(toRead);
+  return { lookup: combineLookup(address, listed, set, pageView), readsSet };
+}
+
+function useSetKey(toRead: SetToRead | undefined): SetKey | null {
+  const type = toRead?.type;
+  const setId = toRead?.setId;
+  return useMemo(() => (type && setId ? { type, setId } : null), [type, setId]);
 }
 
 function setToRead(

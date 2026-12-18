@@ -1,6 +1,8 @@
+import type { Query } from "@tanstack/react-query";
 import { resolveSetMemberAddress } from "./library-document-address";
+import { queryKeys } from "./query-keys";
 import type { SetResponse } from "./types";
-import type { LatchedDefault } from "./use-default-member-latch";
+import type { LatchedDefault, SetKey } from "./use-default-member-latch";
 import type { MemberPresence } from "./use-member-presence";
 import type { SetPageLookup } from "./use-set-page";
 
@@ -17,6 +19,30 @@ export type OpenDocument =
   | { shows: "removed"; path: string }
   | { shows: "unreadable" }
   | { shows: "nothing" };
+
+export interface CachedRead {
+  queryKey: Query["queryKey"];
+  state: Pick<Query["state"], "status">;
+}
+
+export function isFailedReadOfOpenSet(
+  query: CachedRead,
+  openSet: SetKey | null,
+  openMember: string | null,
+): boolean {
+  if (query.state.status !== "error") return false;
+  const readsOpenSet =
+    openSet !== null &&
+    startsWith(query.queryKey, queryKeys.set(openSet.type, openSet.setId));
+  const readsOpenMember =
+    openMember !== null &&
+    startsWith(query.queryKey, queryKeys.docContent(openMember));
+  return readsOpenSet || readsOpenMember;
+}
+
+function startsWith(key: readonly unknown[], prefix: readonly unknown[]) {
+  return prefix.every((part, index) => key[index] === part);
+}
 
 export function listsMember(set: SetResponse, path: string): boolean {
   return resolveSetMemberAddress(set, path) !== undefined;
