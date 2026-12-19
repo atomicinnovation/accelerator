@@ -1,0 +1,123 @@
+# Primary keys rust-cache logged, each with the runner environment it was
+# built from. The new-format keys come from pull request 306's first run.
+rust_cache_commit = "c19371144df3bb44fab255c43d04cbc2ab54d1c4"
+
+[[key]]
+run = 50196028545
+primary = "v0-rust-9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-cargo-llvm-cov-0.8.7-test-unit-Linux-x64-b1c81373-eaddbe4b"
+
+[key.environment]
+ACCELERATOR_RUST_CACHE_KEY = "9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-cargo-llvm-cov-0.8.7"
+GITHUB_JOB = "test-unit"
+RUNNER_OS = "Linux"
+RUNNER_ARCH = "X64"
+
+[[key]]
+run = 50196028545
+primary = "v0-rust-9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-cargo-llvm-cov-0.8.7-test-unit-Darwin-arm64-e4753c4d-eaddbe4b"
+
+[key.environment]
+ACCELERATOR_RUST_CACHE_KEY = "9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-cargo-llvm-cov-0.8.7"
+GITHUB_JOB = "test-unit"
+RUNNER_OS = "macOS"
+RUNNER_ARCH = "ARM64"
+
+[[key]]
+run = 50196028545
+primary = "v0-rust-9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-test-integration-Linux-x64-b1c81373-6c8ce6eb"
+
+[key.environment]
+ACCELERATOR_RUST_CACHE_KEY = "9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e"
+GITHUB_JOB = "test-integration"
+RUNNER_OS = "Linux"
+RUNNER_ARCH = "X64"
+
+[[key]]
+run = 50196028545
+primary = "v0-rust-9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-test-integration-Darwin-arm64-e4753c4d-6c8ce6eb"
+
+[key.environment]
+ACCELERATOR_RUST_CACHE_KEY = "9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e"
+GITHUB_JOB = "test-integration"
+RUNNER_OS = "macOS"
+RUNNER_ARCH = "ARM64"
+
+[[key]]
+run = 50196028545
+primary = "v0-rust-9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-test-e2e-Linux-x64-145e1758-eaddbe4b"
+
+[key.environment]
+ACCELERATOR_RUST_CACHE_KEY = "9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e"
+GITHUB_JOB = "test-e2e"
+RUNNER_OS = "Linux"
+RUNNER_ARCH = "X64"
+
+[[key]]
+run = 50196028545
+primary = "v0-rust-9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-test-e2e-Darwin-arm64-3eccf5f7-eaddbe4b"
+
+[key.environment]
+ACCELERATOR_RUST_CACHE_KEY = "9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e"
+GITHUB_JOB = "test-e2e"
+RUNNER_OS = "macOS"
+RUNNER_ARCH = "ARM64"
+
+[[key]]
+run = 50196028545
+primary = "v0-rust-9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-test-visual-regression-Linux-x64-145e1758-eaddbe4b"
+
+[key.environment]
+ACCELERATOR_RUST_CACHE_KEY = "9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e"
+GITHUB_JOB = "test-visual-regression"
+RUNNER_OS = "Linux"
+RUNNER_ARCH = "X64"
+
+[[key]]
+run = 50196028545
+primary = "v0-rust-9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-check-visualiser-server-Linux-x64-b1c81373-eaddbe4b"
+
+[key.environment]
+ACCELERATOR_RUST_CACHE_KEY = "9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e"
+GITHUB_JOB = "check-visualiser-server"
+RUNNER_OS = "Linux"
+RUNNER_ARCH = "X64"
+
+[[key]]
+run = 50196028545
+primary = "v0-rust-9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-check-cli-Linux-x64-b1c81373-eaddbe4b"
+
+[key.environment]
+ACCELERATOR_RUST_CACHE_KEY = "9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e"
+GITHUB_JOB = "check-cli"
+RUNNER_OS = "Linux"
+RUNNER_ARCH = "X64"
+
+[[key]]
+run = 50196028545
+primary = "v0-rust-9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-cargo-pup-0.1.8-cargo-public-api-0.52.0-check-architecture-Linux-x64-5ed02b92-6c8ce6eb"
+
+[key.environment]
+ACCELERATOR_RUST_CACHE_KEY = "9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-cargo-pup-0.1.8-cargo-public-api-0.52.0"
+GITHUB_JOB = "check-architecture"
+RUNNER_OS = "Linux"
+RUNNER_ARCH = "X64"
+
+[[key]]
+run = 50196028545
+primary = "v0-rust-9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-cargo-about-0.9.2-check-attribution-Linux-x64-b1c81373-eaddbe4b"
+
+[key.environment]
+ACCELERATOR_RUST_CACHE_KEY = "9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-cargo-about-0.9.2"
+GITHUB_JOB = "check-attribution"
+RUNNER_OS = "Linux"
+RUNNER_ARCH = "X64"
+
+# prerelease logged only keys from before its key input existed; release
+# has never run. Their format is verified with an empty key input.
+[[key_without_key_input]]
+primary = "v0-rust-prerelease-Darwin-arm64-3eccf5f7-0a1b5451"
+
+[key_without_key_input.environment]
+GITHUB_JOB = "prerelease"
+RUNNER_OS = "macOS"
+RUNNER_ARCH = "ARM64"

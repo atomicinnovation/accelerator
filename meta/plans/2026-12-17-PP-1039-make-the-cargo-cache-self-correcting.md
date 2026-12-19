@@ -2097,3 +2097,36 @@ append-only; a changed decision is a new entry that supersedes the old.
   `def resolved_dependencies() -> DependencyGraph:`
 - **Pinned by**:
   `tests/unit/tasks/shared/test_cargo_metadata.py::test_resolves_the_workspace_once_per_process`
+
+### D23: Rebuild the job cache prefix from the runner's own variables
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: hand the guard the restored key, which rust-cache does
+  not expose
+- **Why**: rust-cache exposes only `cache-hit`, so the guard rebuilds
+  `v0-rust-<key input>-<job>-<OS>-<arch>-` from the hand-over variables and
+  `RUNNER_OS` and `RUNNER_ARCH`, spelt as rust-cache writes them (`macOS` as
+  `Darwin`, `X64` as `x64`); real keys from the pinned commit pin the
+  format.
+- **Cost**: a rust-cache upgrade that changes the key format needs new
+  fixture keys.
+- **Enforced at**: `tasks/shared/cargo_cache_guard.py` —
+  `class JobCachePrefix:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_job_cache_prefix.py::test_the_prefix_from_a_runner_environment_starts_its_real_key`
+
+### D24: Refuse to build a cache state from an incomplete environment
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: default a missing job to a class, or build a prefix
+  from what is present
+- **Why**: a prefix built from a missing key input or runner variable could
+  match, and so delete, another job's entries.
+- **Cost**: a misconfigured hand-over makes the guard warn and do nothing
+  until it is fixed.
+- **Enforced at**: `tasks/shared/cargo_cache_guard.py` —
+  `raise IncompleteCacheStateError("; ".join(problems))`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_job_cache_prefix.py::test_an_incomplete_state_names_the_variable_and_no_prefix`
