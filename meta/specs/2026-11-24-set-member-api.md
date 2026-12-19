@@ -311,7 +311,8 @@ topic reading itself is never served.
     body. Replacements never overlap, and are ordered by `firstLine`.
     `etag` is the etag of the body the replacements count lines in, as
     `/api/docs` sends it in its `ETag` header without the quotes, or `null`
-    when the view read no body for the member. A renderer whose fetched
+    when the member has no replacements, whether or not the view read its
+    body. A renderer whose fetched
     body has another etag shows that body without the replacements.
 - **A block** is a checklist or a sources block, told apart by `kind`.
   - `{ "kind": "checklist", summary, groups }`. `summary` is text or
