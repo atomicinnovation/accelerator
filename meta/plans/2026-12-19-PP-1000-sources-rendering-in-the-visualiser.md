@@ -1242,3 +1242,18 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/corpus/src/set/page.rs` — `Tiered(Box<TieredSource>),`
   - `cli/visualiser/server/src/api/set_page_wire.rs` — `Tiered(Box<TieredSource>),`
 - **Pinned by**: `cli/visualiser/server/src/api/set_page_wire.rs::tests::a_member_body_writes_its_sources_replacement`
+
+### D4: A member's body etag is served only with its replacements
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - serve the etag of every body the view read
+  - stop reading bodies the presenter will not rewrite
+- **Why**: the etag vouches for replacement line numbers; once every
+  document's body is read, serving it for every member would engage the
+  renderer's settle-and-hold path for members it never rewrites.
+- **Cost**: a renderer cannot tell from the set page whether an
+  unrewritten member's body has changed since the view was read.
+- **Enforced at**: `cli/visualiser/server/src/api/set_page_wire.rs` — `let etag = if member.body.replacements.is_empty() {`
+- **Pinned by**: `cli/visualiser/server/src/api/set_page_wire.rs::tests::a_member_without_replacements_serves_no_etag`
