@@ -9,6 +9,7 @@ use research::topic::reading::TopicReading;
 use research::topic::recognition::Recognitions;
 use research::topic::round_documents::OutlineText;
 
+use crate::member_sources::MemberSources;
 use crate::topic_page::topic_page;
 use crate::unicode_tables::UnicodeTables;
 
@@ -39,13 +40,16 @@ impl SetPresenter for TopicPresenter {
                 Some(BodyRead::Read(text)) => OutlineText::Read(text.clone()),
                 Some(BodyRead::Unreadable) | None => OutlineText::Unreadable,
             });
-        topic_page(&TopicReading::of(
-            &set.set_id,
-            &root,
-            &recognitions,
-            outline,
-            &UnicodeTables,
-        ))
+        topic_page(
+            &TopicReading::of(
+                &set.set_id,
+                &root,
+                &recognitions,
+                outline,
+                &UnicodeTables,
+            ),
+            &MemberSources::read_from(set, bodies),
+        )
     }
 }
 
