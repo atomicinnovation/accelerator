@@ -1,4 +1,5 @@
 import json
+import os
 import shlex
 import subprocess
 import tempfile
@@ -30,6 +31,12 @@ from tasks.shared.paths import (
     vendored_shim_path,
 )
 from tasks.shared.targets import TARGETS, host_platform
+from tasks.shared.workflow_annotations import (
+    Annotation,
+    Severity,
+    annotate,
+    annotations_file,
+)
 
 
 def is_prerelease_version(version: str) -> bool:
@@ -43,7 +50,12 @@ def is_prerelease_version(version: str) -> bool:
 def _emit_forensic_alert(
     context: Context, tag: str, track: str, message: str
 ) -> None:
-    print(f"::error title={track} release {tag}::{message}", flush=True)
+    title = f"{track} release {tag}"
+    print(f"{title}: {message}", flush=True)
+    annotate(
+        Annotation(Severity.ERROR, title, message),
+        annotations_file(os.environ),
+    )
 
 
 class AssetVerificationError(Exception):
