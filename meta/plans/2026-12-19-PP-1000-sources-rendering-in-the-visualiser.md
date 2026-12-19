@@ -5,7 +5,7 @@ title: "Sources Rendering in the Visualiser Implementation Plan"
 date: "2026-12-19T01:02:02+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1000"
 parent: "work-item:PP-1000"
 derived_from: ["codebase-research:2026-12-19-PP-1000-sources-rendering-in-the-visualiser"]
@@ -13,7 +13,7 @@ relates_to: ["plan:2026-12-17-PP-1001-topic-research-set-page", "plan:2026-12-12
 tags: ["visualiser", "frontend", "server", "set-page", "topic-research", "sources", "research-views", "corpus"]
 revision: "b48347f1146120e5d82e14b42975aa7bd88c71b9"
 repository: "accelerator"
-last_updated: "2026-12-19T01:02:02+00:00"
+last_updated: "2026-12-19T20:51:06+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1115,7 +1115,7 @@ The two-way ternary (67-105) becomes a `switch (part.kind)` with
 - [x] `mise run test:e2e:visualiser --filter 'set page'` passes
 - [x] `mise run test:e2e:visualiser:docker` passes against the new baselines
 - [x] `mise run check` exits 0
-- [ ] `mise run` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
