@@ -14,7 +14,7 @@ pr_number: 306
 tags: ["build-system", "ci", "performance", "caching", "rust", "rust-cache"]
 revision: "1a1a1c610a4c1ffbc177281016f593d681504f4e"
 repository: "accelerator"
-last_updated: "2026-12-18T00:49:21+00:00"
+last_updated: "2026-12-19T01:41:01+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -119,26 +119,157 @@ patch, which upstream 0.3.5 has made unnecessary.
 - [x] `deny:check` and `notices:check` pass, with no new advisory ignore.
       `rg include-flate-compress cli/Cargo.lock` shows a registry source.
 - [x] The full suite (`mise run`) passed at the end of each code phase.
-- [ ] This PR's first CI run: every job's rust-cache key starts
+- [x] This PR's first CI run: every job's rust-cache key starts
       `v0-rust-<manifest hash>`, nightly appears in `check-architecture`, and
       every `test-unit` leg logs `host:cpu-counts` (plan Phase 4 step 5).
-- [ ] Re-runs reach at least 5 exact-hit runs per stratum for
-      `build:cli:dev` and `test:unit:cli`. On the first exact-hit run, no
-      build in the eight test and check jobs compiles a third-party crate.
-      The epic's decision rule is then applied against the baseline below
-      (plan Phase 4 steps 6–8).
+- [x] Re-runs reach at least 5 exact-hit runs per stratum for
+      `build:cli:dev` and `test:unit:cli`. No build in any of the 74
+      exact-hit jobs compiles a third-party crate. The epic's decision rule
+      gives three accepted cells, one missed saving and no regression
+      (plan Phase 4 steps 6–8; see Measurement evidence).
 
 ## Notes for Reviewers
 
-- **The purge of the stale `main` entries is a separate manual step.** It
-  runs after this PR is raised (plan Phase 4 step 4) and deletes the 36
-  `v0-rust` entries listed below. Until then, a pull request based on `main`
-  can still restore one of them only if its key matches. The new keys
-  differ, so this PR's own runs cannot.
+- **The stale `main` entries have been purged.** This was a separate
+  manual step (plan Phase 4 step 4). It deleted the 36 `v0-rust` entries
+  listed below, and none remains. The new keys never matched them, so this
+  PR's own runs could not restore them.
 - The rules read parsed YAML, not text, so line wrapping (the folded `>-`
   `cache-pins` command) never changes what they compare.
 - Requirement 7 cases (f) to (j), the shared cargo helper, the guard and the
   `actions: write` permissions all belong to PR 2.
+
+## Measurement evidence
+
+Plan Phase 4 steps 4–8. The full verdict, with every figure, is the last
+section of
+[`meta/measurements/2026-12-18-PP-1039-baseline-arm.md`](https://github.com/atomicinnovation/accelerator/blob/PP-1039-make-the-cargo-cache-self-correcting/meta/measurements/2026-12-18-PP-1039-baseline-arm.md).
+Times are in seconds.
+
+| Acceptance criterion (this PR) | Evidence |
+|---|---|
+| New keys on the first run for every job | First run |
+| Pre-purge list, baseline arm and per-stratum counts recorded before the purge | Baseline section below; Purge |
+| Exact-hit re-runs compile zero third-party crates | Re-runs |
+| `host:cpu-counts` in every `test-unit` leg; stable (and nightly) in the hashed toolchains | First run |
+| Decision rule applied, and the saving and patch removal effect recorded | Verdict; Patch removal |
+| First `main` save under the new hash, and the first `prerelease` exact hit | After merge (step 10) |
+
+### Purge
+
+All 36 `gh cache delete` calls for the listed `main` entries exited 0. At
+2026-12-18T15:02:55Z, `main` still held none of the recorded IDs. The token
+has been revoked.
+
+### First run
+
+Run [50196028545](https://github.com/atomicinnovation/accelerator/actions/runs/50196028545)
+ran at `3123a67d`. Every job's key input matches `cache_pins` byte for byte,
+and every primary key starts `v0-rust-9c762c5e…`. Every job logged
+`No cache found.`. Every toolchain list includes `1.90.0`, and
+`check-architecture` also lists `nightly-2026-01-22`. Both `test-unit` legs
+logged `host:cpu-counts`: Linux has 4 CPUs and macOS has 3.
+
+The ten new entries total 4.22 GiB. With `.pup` cached,
+`check-architecture`'s entry grows from 242 MiB to 404 MiB. Its first save
+took 6.0 s, against 4.1 s before. Its exact-hit restore took 6.6–8.7 s,
+against 3.0–6.1 s before.
+
+### Re-runs and zero-recompile check
+
+Attempts 3–9 gave 74 exact-hit jobs across all 11 Rust jobs. Every macOS
+`test-unit` and `test-integration` leg ran on 3 CPUs, and no entry was
+evicted.
+
+- **No third-party compiles.** None of the 74 jobs has a third-party
+  `Compiling`, `Checking` or `Documenting` line. That includes `pup:check`,
+  `public-api:check`, whose rustdoc target lies inside the cached
+  `cli/target`, and `build:cli:fixture-size`. No build is left for the
+  out-of-cache rule.
+- **Excluded samples.**
+  - Attempt 6, macOS `test:unit:cli`: nextest stopped at 1553 of 8848 tests
+    on a test defect.
+  - Attempt 4, macOS `test-integration` and `test-e2e`: no runner picked
+    them up.
+
+  Attempt 9's macOS `build:cli:dev` sample counts. The task finished before
+  an unrelated `design-automation` failure later in the job.
+- **Lane test counts.** Every lane's count in every re-run equals the
+  baseline's most common count, and none falls below the baseline minimum.
+
+### Decision-rule verdict
+
+| Task | Stratum | n | Median | Baseline min / median / max (jobs) | Verdict |
+|---|---|---|---|---|---|
+| `build:cli:dev` | ubuntu | 7 | **100.9** | 220.7 / 322.4 / 416.5 (41) | accepted |
+| `build:cli:dev` | macOS, 3 CPUs | 5 | **161.4** | 281.3 / 536.6 / 846.9 (33) | accepted |
+| `test:unit:cli` | ubuntu | 7 | **336.1** | 384.3 / 474.3 / 614.8 (40) | accepted |
+| `test:unit:cli` | macOS, all sizes | 6 | **658.0** | 321.7 / 921.1 / 1055.5 (36) | missed saving |
+
+- **The saving.** Against the baseline median, `build:cli:dev` falls 69%
+  on ubuntu and 70% on macOS, and `test:unit:cli` falls 29% on both. The
+  judged tasks compile 0 third-party crates, where the baseline compiled
+  260 and 268 (`build:cli:dev`) and 385 and 393 (`test:unit:cli`).
+- **macOS `test:unit:cli`.** Its baseline takes every runner size. Two of
+  those jobs probably ran on 5-CPU runners (runs 49718732040 and
+  49528648419). Without them the minimum is 606.4, and the verdict is
+  still a missed saving. On an exact hit the 47 workspace crates still
+  rebuild under `llvm-cov`, which takes 283–444 s.
+- **Regression check across the 11 Rust jobs.** The macOS `test-e2e` job
+  is recorded but not judged, because it logs no CPU count.
+  - No job median is above its baseline maximum, and no compile count
+    rises.
+  - Eight per-task medians rose more than 5%:
+    - `build:cli:fixture-size`: +6.2% (ubuntu) and +33.8% (macOS);
+    - `test:integration:design-automation`: +15.6% and +22.4%;
+    - `test:integration:evals`: +14.2% and +12.0%;
+    - `test:integration:eval-fixtures`: +5.7%;
+    - `format:cli:check`: +8.4%.
+
+  None of these tasks compiles a third-party crate. They start earlier now
+  that `build:cli:dev` is warm, so they overlap the release build. The user
+  ruled them explained contention, not regressions, because every job that
+  contains them got faster. `test-integration` fell from 1040.5 to 905 on
+  ubuntu and from 1889 to 1684.5 on macOS, and `check-cli` fell from 187.5
+  to 93.
+
+**Overall:** three cells are accepted and one is a missed saving, with its
+shortfall recorded. There is no regression and no lane's test count falls,
+so this PR may merge on its correctness criteria.
+
+### Patch removal effect
+
+In run 49756386066, every build restored its key with `full match: true`.
+Even so, five builds compiled each of `include-flate-compress` (a path
+crate), `include-flate-codegen`, `include-flate`, `rust-embed-utils` and
+`rust-embed` once:
+
+- `pup:check` (check-architecture);
+- `lint:cli:check` (check-cli);
+- `lint:server:check` (check-visualiser-server);
+- `test:unit:visualiser` (both `test-unit` legs).
+
+No other job compiled them. In this PR's 74 exact-hit jobs they compile 0
+times.
+
+### Follow-ups
+
+- **Unpinned rustc in two keys.** `test-e2e` and `test-visual-regression`
+  hash the runner image's preinstalled stable rustc (1.100.1), so an image
+  update changes their keys.
+- **Workspace rebuilds on macOS.** macOS `test-unit` exact hits still
+  rebuild 47 workspace crates, which takes 283–444 s.
+- **research-cli test defect.**
+  `fetch_doi polite_pool_calls_start_no_more_than_ten_a_second` panics with
+  `ParseIntError { kind: PosOverflow }` at
+  `research-cli/tests/support/mod.rs:374`.
+- **macOS runner capacity.** Jobs were cancelled with "not acquired by
+  Runner" in attempts 2 and 4.
+- **advisory-db fetch.** In attempt 9, `check-supply-chain` failed in
+  `deny:check`: the advisory-db checkout directory was missing when
+  `FETCH_HEAD` was read.
+- **Playwright flake.** The macOS `design-automation` subtests failed in
+  attempts 1 and 9.
 
 ## Baseline
 
