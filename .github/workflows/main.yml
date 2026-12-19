@@ -96,6 +96,12 @@ jobs:
             || '' }}
         run: mise run test:unit
 
+      - name: Raise the cargo guard's annotations
+        if: always()
+        run: >-
+          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
+          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
+
   test-integration:
     name: Run integration tests
     strategy:
@@ -187,6 +193,12 @@ jobs:
             || '' }}
         run: mise run test:integration
 
+      - name: Raise the cargo guard's annotations
+        if: always()
+        run: >-
+          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
+          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
+
   test-e2e:
     name: Run E2E tests
     strategy:
@@ -248,6 +260,12 @@ jobs:
             || '' }}
         run: mise run test:e2e
 
+      - name: Raise the cargo guard's annotations
+        if: always()
+        run: >-
+          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
+          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
+
   test-visual-regression:
     name: Run visual regression tests
     runs-on: ubuntu-latest
@@ -302,6 +320,12 @@ jobs:
             ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
             || '' }}
         run: mise run test:e2e:visualiser:docker
+
+      - name: Raise the cargo guard's annotations
+        if: always()
+        run: >-
+          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
+          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
 
   check-build-system:
     name: Check build system
@@ -398,6 +422,12 @@ jobs:
             || '' }}
         run: mise run server:check
 
+      - name: Raise the cargo guard's annotations
+        if: always()
+        run: >-
+          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
+          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
+
   check-cli:
     name: Check cli
     runs-on: ubuntu-latest
@@ -463,6 +493,12 @@ jobs:
             ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
             || '' }}
         run: mise run cli:check
+
+      - name: Raise the cargo guard's annotations
+        if: always()
+        run: >-
+          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
+          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
 
   check-supply-chain:
     name: Check supply chain
@@ -578,6 +614,12 @@ jobs:
             ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
             || '' }}
         run: mise run public-api:check
+
+      - name: Raise the cargo guard's annotations
+        if: always()
+        run: >-
+          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
+          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
 
   check-attribution:
     name: Check third-party attribution
@@ -1033,6 +1075,12 @@ jobs:
           RELEASER_TOKEN: ${{ steps.push-token.outputs.token }}
         run: mise run prerelease:finalise
 
+      - name: Raise the cargo guard's annotations
+        if: always()
+        run: >-
+          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
+          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
+
   approve-release:
     name: Approve release
     # Cheapest host for a no-op gate: this job runs one trivial step and needs
@@ -1247,6 +1295,12 @@ jobs:
   # code ever executes with those tokens in scope. Needing `release` means
   # docs are rebuilt and published only when a stable release ships; if the
   # release is not approved, both jobs skip.
+
+      - name: Raise the cargo guard's annotations
+        if: always()
+        run: >-
+          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
+          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
   build-docs:
     name: Build documentation site
     runs-on: ubuntu-latest

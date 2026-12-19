@@ -327,6 +327,22 @@ def _measure_task_in_a_cached_job(wf, repository, tmp_path) -> Broken:
     return wf, repository
 
 
+def _annotations_step_removed(wf, repository, tmp_path) -> Broken:
+    wf["jobs"]["check-cli"]["steps"].pop()
+    return wf, repository
+
+
+def _annotations_step_only_on_success(wf, repository, tmp_path) -> Broken:
+    del wf["jobs"]["test-unit"]["steps"][-1]["if"]
+    return wf, repository
+
+
+def _annotations_step_before_a_guarded_step(wf, repository, tmp_path) -> Broken:
+    steps = wf["jobs"]["release"]["steps"]
+    steps.insert(-2, steps.pop())
+    return wf, repository
+
+
 def _cargo_variable_in_a_job_env_block(wf, repository, tmp_path) -> Broken:
     wf["jobs"]["check-cli"]["env"] = {"CARGO_TERM_COLOR": "always"}
     return wf, repository
@@ -422,6 +438,21 @@ RULE_FIXTURES = [
         _mise_token_reaching_the_signing_secret,
         Rule.JOB_TOKEN_BESIDE_SIGNING_SECRET,
         id="mise-actions-token-reaching-the-signing-secret",
+    ),
+    pytest.param(
+        _annotations_step_removed,
+        Rule.GUARD_ANNOTATIONS_NOT_RAISED,
+        id="a-guarded-job-without-the-annotations-step",
+    ),
+    pytest.param(
+        _annotations_step_only_on_success,
+        Rule.GUARD_ANNOTATIONS_NOT_RAISED,
+        id="an-annotations-step-skipped-after-a-failure",
+    ),
+    pytest.param(
+        _annotations_step_before_a_guarded_step,
+        Rule.GUARD_ANNOTATIONS_NOT_RAISED,
+        id="an-annotations-step-before-the-job-ends",
     ),
     pytest.param(
         _incremental_set_after_rust_cache,
