@@ -19,6 +19,7 @@ const LEVEL_NOTES_PER_FINDING = 10;
 const REPORTS = 10;
 const QUIET_FEED = 1_000;
 const IDLE_NETWORK = 500;
+const REFETCH_ALLOWANCE = 2;
 
 const FIRST_FINDING = "findings/01-what-does-question-1-ask-web.md";
 const FIRST_LEVEL_NOTE = "findings/01-what-does-question-1-ask-web.levels/1.md";
@@ -137,11 +138,20 @@ class ServedDataRequests {
   }
 
   resourcesOf(set: TopicSetOnDisk): string[] {
-    const resources = this.urls.map((url) => {
+    return [...this.timesRequested(set).keys()].sort();
+  }
+
+  timesRequested(set: TopicSetOnDisk): Map<string, number> {
+    const times = new Map<string, number>();
+    for (const url of this.urls) {
       const { pathname, search } = new URL(url);
-      return decodeURIComponent(pathname + search).replaceAll(set.id, "{set}");
-    });
-    return [...new Set(resources)].sort();
+      const resource = decodeURIComponent(pathname + search).replaceAll(
+        set.id,
+        "{set}",
+      );
+      times.set(resource, (times.get(resource) ?? 0) + 1);
+    }
+    return times;
   }
 
   levelNoteBodies(): string[] {
@@ -211,6 +221,19 @@ function resourcesOnlyOneRequested(
   ];
 }
 
+function resourcesRequestedBeyondRefetches(
+  large: ServedDataRequests,
+  minimal: ServedDataRequests,
+): string[] {
+  const ofMinimal = minimal.timesRequested(minimalSet);
+  return [...large.timesRequested(largeSet)]
+    .filter(
+      ([resource, times]) =>
+        times > (ofMinimal.get(resource) ?? 0) + REFETCH_ALLOWANCE,
+    )
+    .map(([resource]) => resource);
+}
+
 const largeSet = large();
 const minimalSet = minimal();
 
@@ -246,6 +269,7 @@ test.describe("set page requests", () => {
         await Promise.all([large.idle(), minimal.idle()]);
 
         expect(resourcesOnlyOneRequested(large, minimal)).toEqual([]);
+        expect(resourcesRequestedBeyondRefetches(large, minimal)).toEqual([]);
         expect(large.levelNoteBodies()).toEqual([]);
       }),
     );
