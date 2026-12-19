@@ -13,18 +13,18 @@ import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
+from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.dev_builds import (
     DEV_BUILD,
     DEV_BUILD_NAMES,
     LAUNCHER,
     SHIM,
-    cargo_build_arguments,
-    cargo_package_build_arguments,
+    dev_build_command,
+    package_build_command,
 )
 from tests.support.tools import require
 
@@ -78,12 +78,12 @@ def claim_task_built(binary: str) -> Path:
     )
 
 
-def _cargo_build(arguments: Sequence[str], binary: str) -> Path:
+def _cargo_build(command: CargoCommand, binary: str) -> Path:
     if binary in _CLAIMED:
         return _CLAIMED[binary]
     require("cargo")
     subprocess.run(
-        [*arguments, "--quiet"],
+        [*command.argv(), "--quiet"],
         check=True,
         capture_output=True,
         text=True,
@@ -101,7 +101,7 @@ def build_shim() -> Path:
     Builds the shim's package alone, so a suite without the build:cli:dev
     edge does not compile the whole dev build for it.
     """
-    return _cargo_build(cargo_package_build_arguments(SHIM), SHIM.name)
+    return _cargo_build(package_build_command(SHIM), SHIM.name)
 
 
 def build_launcher() -> Path:
@@ -112,4 +112,4 @@ def build_launcher() -> Path:
     script and relink it. Built here as well as behind that edge, so a suite
     still runs standalone under a bare `uv run pytest`.
     """
-    return _cargo_build(cargo_build_arguments(DEV_BUILD), LAUNCHER.name)
+    return _cargo_build(dev_build_command(DEV_BUILD), LAUNCHER.name)

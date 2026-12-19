@@ -22,7 +22,9 @@ from tasks.build import (
 )
 from tasks.shared.errors import InvalidVersionError
 from tasks.shared.frontend_dist import PLACEHOLDER, FrontendDist
+from tasks.shared.paths import CARGO_TOML, CLI_WORKSPACE_CARGO_TOML
 from tasks.shared.targets import TARGETS
+from tests.unit.tasks.recording_context import RecordingContext
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -628,3 +630,117 @@ class TestFixtureSizeFloor:
 
         names = {path.name for path in _release_uploads()}
         assert "accelerator-third-party-notices.txt" in names
+
+
+# ── compiling builds ──────────────────────────────────────────────────
+
+
+_GUARDED = "--message-format=json-render-diagnostics"
+
+
+@pytest.fixture
+def cargo() -> RecordingContext:
+    return RecordingContext()
+
+
+@pytest.fixture
+def staging_nothing(monkeypatch, tmp_path):
+    monkeypatch.setattr(tb, "raise_descriptor_limit", lambda: None)
+    monkeypatch.setattr(tb, "RELEASE_STAGING", tmp_path / "release")
+    for check in (
+        "_assert_magic_bytes",
+        "_assert_no_e2e_insecure",
+        "_assert_no_test_loopback",
+        "_assert_static_elf",
+        "_assert_fixture_pair",
+    ):
+        monkeypatch.setattr(tb, check, lambda *_: None)
+    monkeypatch.setattr(tb.shutil, "copy2", lambda *_: None)
+
+
+class TestCompilingBuilds:
+    def test_the_dev_server_build_prints_cargos_messages(self, cargo):
+        tb.server_dev(cargo)
+
+        assert cargo.argvs == [
+            [
+                "cargo",
+                "build",
+                "--manifest-path",
+                str(CARGO_TOML),
+                "--no-default-features",
+                "--features",
+                "dev-frontend",
+                _GUARDED,
+            ]
+        ]
+
+    def test_the_release_server_build_prints_cargos_messages(self, cargo):
+        tb.server_release(cargo)
+
+        assert cargo.argvs == [
+            [
+                "cargo",
+                "build",
+                "--manifest-path",
+                str(CARGO_TOML),
+                "--release",
+                _GUARDED,
+            ]
+        ]
+
+    def test_the_fixture_size_build_prints_cargos_messages_through_a_pty(
+        self, cargo, monkeypatch, tmp_path
+    ):
+        monkeypatch.setattr(tb, "CLI_DIR", tmp_path)
+        release = tmp_path / "target" / "release"
+        release.mkdir(parents=True)
+        (release / "vcs-adapters-fixture").write_bytes(b"x" * 400)
+        (release / "vcs-adapters-fixture-stub").write_bytes(b"x" * 100)
+
+        tb.cli_fixture_size_check(cargo)
+
+        _, _, kwargs = cargo.only_call
+        assert kwargs["pty"] is True
+        assert cargo.argvs == [
+            [
+                "cargo",
+                "build",
+                "--manifest-path",
+                str(CLI_WORKSPACE_CARGO_TOML),
+                "--release",
+                "--bin",
+                "vcs-adapters-fixture",
+                "--bin",
+                "vcs-adapters-fixture-stub",
+                _GUARDED,
+            ]
+        ]
+
+    @pytest.mark.parametrize(
+        ("cross_compile", "manifest"),
+        [
+            (tb.server_cross_compile, CARGO_TOML),
+            (tb.cli_cross_compile, CLI_WORKSPACE_CARGO_TOML),
+        ],
+        ids=["server", "cli"],
+    )
+    def test_each_cross_compile_prints_cargos_messages_through_a_pty(
+        self, cargo, staging_nothing, cross_compile, manifest
+    ):
+        cross_compile(cargo)
+
+        assert cargo.argvs == [
+            [
+                "cargo",
+                "zigbuild",
+                "--manifest-path",
+                str(manifest),
+                "--release",
+                "--target",
+                triple,
+                _GUARDED,
+            ]
+            for triple, _ in TARGETS
+        ]
+        assert all(kwargs["pty"] is True for _, _, kwargs in cargo.calls)

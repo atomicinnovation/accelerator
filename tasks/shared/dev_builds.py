@@ -3,11 +3,11 @@
 From the model it selects the one debug build the test lanes and evals run.
 """
 
-import shlex
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.paths import CLI_WORKSPACE_CARGO_TOML, DISPATCHED_SUBBINARIES
 
 # The server builds through build:server:dev, which needs its dev-frontend
@@ -67,38 +67,24 @@ DEV_BUILD: tuple[DevBinary, ...] = (
 DEV_BUILD_NAMES = frozenset(binary.name for binary in DEV_BUILD)
 
 
-def cargo_build_arguments(
+def dev_build_command(
     binaries: Iterable[DevBinary],
     manifest: Path = CLI_WORKSPACE_CARGO_TOML,
-) -> tuple[str, ...]:
+) -> CargoCommand:
     binaries = tuple(binaries)
     features = [f for binary in binaries for f in binary.features]
-    return (
-        "cargo",
-        "build",
-        "--manifest-path",
-        str(manifest),
-        *(arg for binary in binaries for arg in ("--bin", binary.name)),
-        *(("--features", ",".join(features)) if features else ()),
+    return CargoCommand(
+        ("build",),
+        (
+            *(arg for binary in binaries for arg in ("--bin", binary.name)),
+            *(("--features", ",".join(features)) if features else ()),
+        ),
+        manifest=manifest,
     )
 
 
-def cargo_build_command(
-    binaries: Iterable[DevBinary],
-    manifest: Path = CLI_WORKSPACE_CARGO_TOML,
-) -> str:
-    return shlex.join(cargo_build_arguments(binaries, manifest))
-
-
-def cargo_package_build_arguments(
+def package_build_command(
     binary: DevBinary,
     manifest: Path = CLI_WORKSPACE_CARGO_TOML,
-) -> tuple[str, ...]:
-    return (
-        "cargo",
-        "build",
-        "--manifest-path",
-        str(manifest),
-        "-p",
-        binary.package,
-    )
+) -> CargoCommand:
+    return CargoCommand(("build",), ("-p", binary.package), manifest=manifest)

@@ -1,11 +1,10 @@
-import shlex
-
 import pytest
-from invoke import Context
 
 from tasks.build import cli_dev
-from tasks.shared.dev_builds import SHIM, cargo_package_build_arguments
+from tasks.shared.cargo_command import MessageFormat
+from tasks.shared.dev_builds import SHIM, package_build_command
 from tests.support import artefacts
+from tests.unit.tasks.recording_context import RecordingContext
 
 
 class _CargoReachedError(Exception):
@@ -30,23 +29,27 @@ def cargo_calls(monkeypatch, no_claims):
     return calls
 
 
-def test_the_in_pytest_launcher_build_is_the_mise_dev_build(
-    cargo_calls, mocker
-):
-    ctx = mocker.MagicMock(spec=Context)
-    cli_dev(ctx)
+def test_the_in_pytest_launcher_build_is_the_mise_dev_build(cargo_calls):
+    context = RecordingContext()
+    cli_dev(context)
+    [mise_build] = context.argvs
 
     with pytest.raises(_CargoReachedError):
         artefacts.build_launcher()
 
-    assert cargo_calls == [[*shlex.split(ctx.run.call_args.args[0]), "--quiet"]]
+    assert cargo_calls == [
+        [
+            *(word for word in mise_build if word != MessageFormat.CARGO),
+            "--quiet",
+        ]
+    ]
 
 
 def test_the_in_pytest_shim_build_builds_the_shim_alone(cargo_calls):
     with pytest.raises(_CargoReachedError):
         artefacts.build_shim()
 
-    assert cargo_calls == [[*cargo_package_build_arguments(SHIM), "--quiet"]]
+    assert cargo_calls == [[*package_build_command(SHIM).argv(), "--quiet"]]
 
 
 def test_a_claim_of_a_binary_the_dev_build_does_not_make_fails():
