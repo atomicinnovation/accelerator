@@ -190,6 +190,13 @@ def _llvm_cov_pin_dropped_from_test_unit(wf, repository, tmp_path) -> Broken:
     return wf, dataclasses.replace(repository, job_pins=job_pins)
 
 
+def _measure_task_in_a_cached_job(wf, repository, tmp_path) -> Broken:
+    _insert_after_rust_cache(
+        wf, "test-unit", {"run": "mise run measure:launcher-size"}
+    )
+    return wf, repository
+
+
 def _cargo_variable_in_a_job_env_block(wf, repository, tmp_path) -> Broken:
     wf["jobs"]["check-cli"]["env"] = {"CARGO_TERM_COLOR": "always"}
     return wf, repository
@@ -317,6 +324,19 @@ RULE_FIXTURES = [
         _unverified_rust_cache_commit,
         Rule.UNVERIFIED_RUST_CACHE_COMMIT,
         id="an-unverified-rust-cache-commit",
+    ),
+    pytest.param(
+        _appended_to_a_task_module(
+            'def lint(context):\n    context.run("cargo check")',
+            module_path="tasks/lint/cli.py",
+        ),
+        Rule.CARGO_CALL_OUTSIDE_HELPER,
+        id="a-cargo-call-through-context-run",
+    ),
+    pytest.param(
+        _measure_task_in_a_cached_job,
+        Rule.CARGO_CALL_OUTSIDE_HELPER,
+        id="a-cached-job-reaching-the-unscanned-measure-module",
     ),
 ]
 

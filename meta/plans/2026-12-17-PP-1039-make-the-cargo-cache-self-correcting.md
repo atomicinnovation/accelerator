@@ -2398,3 +2398,45 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/shared/test_cargo.py::test_cargo_inherits_only_the_environment_it_is_given`
   - `tests/unit/tasks/test_rust.py::TestTestUnitCli::test_handed_over_variables_from_outside_never_reach_the_run`
+
+### D40: Flag every compiling cargo command written outside the helper
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: flag only `context.run` calls whose first argument
+  starts with `cargo`
+- **Why**: a command can be built in a constant, an f-string, a
+  concatenation or an argv tuple well away from the call that runs it;
+  flagging the literal catches all of them, and a docstring or a
+  `--version` probe compiles nothing.
+- **Cost**: a message that starts with a compiling cargo command, rather
+  than mentioning one, would be flagged and must be reworded.
+- **Enforced at**:
+  - `tests/unit/tasks/rust_cache_rules.py` — `CARGO_CALL_OUTSIDE_HELPER = (`
+  - `tests/unit/tasks/task_source_scan.py` —
+    `_COMPILING_CARGO_CALL = re.compile(`
+  - `tests/unit/tasks/task_source_scan.py` —
+    `_VERSION_PROBE not in text.split()`
+- **Pinned by**:
+  - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[a-cargo-call-through-context-run]`
+  - `tests/unit/tasks/test_task_source_scan.py::test_each_compiling_cargo_invocation_is_found`
+  - `tests/unit/tasks/test_task_source_scan.py::test_a_text_that_compiles_nothing_is_not_an_invocation`
+
+### D41: Leave `tasks/measure.py` unscanned only while no cached job reaches it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: move `measure:build`'s cargo builds onto the helper
+- **Why**: the measure namespace is operator-run and times builds of its
+  own; no rust-cache job runs it, and the import graph proves so for every
+  task a cached job reaches, so the exclusion cannot hide a call the guard
+  should see.
+- **Cost**: a cached job that ever needs a measure task fails the workflow
+  test until measure's calls move onto the helper.
+- **Enforced at**:
+  - `tests/unit/tasks/rust_cache_rules.py` —
+    `UNREACHED_BY_CACHED_JOBS = "tasks.measure"`
+  - `tests/unit/tasks/task_call_graph.py` — `class ImportGraph:`
+- **Pinned by**:
+  - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[a-cached-job-reaching-the-unscanned-measure-module]`
+  - `tests/unit/tasks/test_task_call_graph.py::test_the_tasks_package_which_imports_every_module_is_not_followed`

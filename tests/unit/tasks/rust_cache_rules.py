@@ -8,9 +8,15 @@ from typing import Self
 
 from tasks.shared.cache_pins import JOB_PINS, RUST_CACHE_JOBS, PinLocation
 from tasks.shared.instrumented_build import parse_build_environment
-from tests.unit.tasks.mise_task_graph import tasks_in_module, tasks_reached_by
+from tests.unit.tasks.mise_task_graph import (
+    invoke_module,
+    tasks_in_module,
+    tasks_reached_by,
+)
+from tests.unit.tasks.task_call_graph import import_graph
 from tests.unit.tasks.task_source_scan import (
     build_environment_merges,
+    cargo_invocations,
     environment_assignments,
 )
 from tests.unit.tasks.workflow_model import (
@@ -30,6 +36,8 @@ CACHE_PINS_COMMAND = (
 VERIFIED_RUST_CACHE_COMMIT = "c19371144df3bb44fab255c43d04cbc2ab54d1c4"
 HASHED_PREFIXES = ("CARGO", "CC", "CFLAGS", "CXX", "CMAKE", "RUST")
 NIGHTLY_INSTALL = "deps:install:nightly"
+CARGO_HELPER = Path("tasks/shared/cargo.py")
+UNREACHED_BY_CACHED_JOBS = "tasks.measure"
 SHOW_ENV_CAPTURE = (
     Path(__file__).parent / "fixtures/rust-cache/llvm-cov-show-env.txt"
 )
@@ -62,6 +70,9 @@ class Rule(StrEnum):
     )
     UNVERIFIED_RUST_CACHE_COMMIT = (
         "rust-cache is pinned to a commit nobody has verified"
+    )
+    CARGO_CALL_OUTSIDE_HELPER = (
+        "a task runs a compiling cargo call outside the cargo helper"
     )
 
 
@@ -114,6 +125,12 @@ def rust_cache_findings(
         *(finding for job in jobs for finding in _late_toolchain_findings(job)),
         *_fingerprint_variable_findings(workflow, repository),
         *(finding for job in jobs for finding in _commit_findings(job)),
+        *_cargo_calls_outside_the_helper(repository),
+        *(
+            finding
+            for job in jobs
+            for finding in _unscanned_module_findings(job, repository)
+        ),
     ]
 
 
@@ -274,3 +291,36 @@ def _is_named_exception(
         for job, definition in workflow["jobs"].items()
         if setting.setter in tasks_reached_by(definition)
     )
+
+
+def _cargo_calls_outside_the_helper(
+    repository: Repository,
+) -> Iterator[Finding]:
+    for path in sorted((repository.root / "tasks").rglob("*.py")):
+        relative = path.relative_to(repository.root)
+        if relative == CARGO_HELPER or (
+            _module_name(relative) == UNREACHED_BY_CACHED_JOBS
+        ):
+            continue
+        for invocation in cargo_invocations(path.read_text()):
+            yield Finding(
+                Rule.CARGO_CALL_OUTSIDE_HELPER,
+                f"{relative}:{invocation.line} runs {invocation.text!r}",
+            )
+
+
+def _unscanned_module_findings(
+    job: CachedJob, repository: Repository
+) -> Iterator[Finding]:
+    graph = import_graph(repository.root)
+    for task in sorted(tasks_reached_by(job.definition)):
+        module = invoke_module(task)
+        if module is not None and UNREACHED_BY_CACHED_JOBS in {
+            module,
+            *graph.modules_imported_by(module),
+        }:
+            yield Finding(
+                Rule.CARGO_CALL_OUTSIDE_HELPER,
+                f"{job.name}: {task} reaches {UNREACHED_BY_CACHED_JOBS}, "
+                "whose cargo calls the rule does not scan",
+            )
