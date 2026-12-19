@@ -996,13 +996,13 @@ literal, each reason citing the prototype selector (e.g.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:frontend --filter 'SourcesBlock|Mark|migration'` passes, then the whole lane
-- [ ] `mise run frontend:check` exits 0
-- [ ] `mise run check` exits 0
+- [x] `mise run test:unit:frontend --filter 'SourcesBlock|Mark|migration'` passes, then the whole lane
+- [x] `mise run frontend:check` exits 0
+- [x] `mise run check` exits 0
 
 #### Manual Verification
 
-- [ ] None beyond review: the component is not yet reachable in the app
+- [x] None beyond review: the component is not yet reachable in the app
 
 ---
 
@@ -1399,3 +1399,49 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/visualiser/frontend/src/api/testing/library-addressing-boundary.test.ts::reports a set-page module writing the sources empty state`
   - `cli/visualiser/frontend/src/api/testing/server-contract.test.ts::no untrusted source serves a link other than http or https`
+
+### D12: A tier's meaning is the mark's hover text, beside a hidden copy
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: draw `detail` as the mark's split segment, as other
+  marks do
+- **Why**: the export shows a tier's meaning only on hover; a visually
+  hidden sibling keeps it in reading order for screen readers.
+- **Cost**: `Mark` gains a `detailShown` mode.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/Mark.tsx` — `export type DetailShown = "split" | "hover";`
+- **Pinned by**: `Mark.test.tsx`, `SourcesBlock.test.tsx::SourcesBlock`
+
+### D13: The frontend links a source title only for a web address
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: trust the server's `WebAddress` alone
+- **Why**: defence in depth for untrusted member bodies; the predicate
+  mirrors `WebAddress`'s rule and shares its test inputs.
+- **Cost**: the rule is written in two languages.
+- **Enforced at**: `cli/visualiser/frontend/src/api/types.ts` — `export function isWebAddress(url: string): boolean {`
+- **Pinned by**: `isWebAddress` tests, `SourcesBlock.test.tsx::SourcesBlock`
+
+### D14: The tier sources types are declared before their resolver
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: have `SourcesBlock` take `PageSourcesBlock` with a
+  default arm
+- **Why**: the component's tier switch can be exhaustive now; the
+  wiring phase adds `knownSourcesBlockOf` beside these types.
+- **Cost**: until the wiring phase, nothing produces them.
+- **Enforced at**: `cli/visualiser/frontend/src/routes/library/set-page/tolerance.ts` — `export type KnownSourceTier = PageTieredSource | PageRejectedTier;`
+- **Pinned by**: `SourcesBlock.test.tsx::SourcesBlock`
+
+### D15: A source entry's 13.5px size is a named type-scale step
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: round to `--size-130` or `--size-140`
+- **Why**: font-size literals are banned, and the scale's naming already
+  admits half steps.
+- **Cost**: one more token.
+- **Enforced at**: `cli/visualiser/frontend/src/styles/tokens.ts` — `"size-135": "13.5px",`
+- **Pinned by**: `styles/global.test.ts` (parity)
