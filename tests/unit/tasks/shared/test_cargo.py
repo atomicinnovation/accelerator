@@ -311,6 +311,25 @@ def test_cargo_runs_without_the_job_token(monkeypatch, command):
     assert environment["CARGO_PROFILE"] == "dev"
 
 
+def test_cargo_inherits_only_the_environment_it_is_given(monkeypatch):
+    monkeypatch.setenv("ACCELERATOR_HANDED_OVER", "from-outside")
+    monkeypatch.setenv("GH_TOKEN", "github")
+    context = RecordingContext()
+
+    run_cargo(
+        context,
+        CargoCommand(("build",)),
+        inherited={"PATH": "/bin", "GH_TOKEN": "github"},
+        environment={"CARGO_PROFILE": "dev"},
+        guard=RecordingGuard(),
+    )
+
+    assert context.only_call[2]["env"] == {
+        "PATH": "/bin",
+        "CARGO_PROFILE": "dev",
+    }
+
+
 class TestTheRealGuardOnAPullRequest:
     @pytest.fixture
     def pull_request_job(self, monkeypatch):

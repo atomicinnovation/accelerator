@@ -2378,3 +2378,23 @@ append-only; a changed decision is a new entry that supersedes the old.
   `def default_guard() -> CacheGuard | None:`
 - **Pinned by**:
   `tests/unit/tasks/shared/test_cargo.py::TestTheRealGuardOnAPullRequest::test_an_incomplete_state_warns_once_per_process`
+
+### D39: Let a caller choose the environment cargo inherits
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - always overlay the caller's variables on `os.environ`, as the plan's
+    helper did
+  - strip the shared-fixture handover variables inside the helper
+- **Why**: `test:unit:cli` withholds the handover variables a developer's
+  shell may export, so nextest sees only the session's; overlaying on
+  `os.environ` would bring them back. The helper knows nothing of shared
+  fixtures, so the caller names what cargo inherits.
+- **Cost**: a caller passing `inherited` must start from `os.environ`
+  itself; the job tokens are still stripped from whatever it passes.
+- **Enforced at**: `tasks/shared/cargo.py` —
+  `os.environ if inherited is None else inherited, environment or {}`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_cargo.py::test_cargo_inherits_only_the_environment_it_is_given`
+  - `tests/unit/tasks/test_rust.py::TestTestUnitCli::test_handed_over_variables_from_outside_never_reach_the_run`

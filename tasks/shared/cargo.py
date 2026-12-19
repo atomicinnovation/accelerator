@@ -86,6 +86,7 @@ def run_cargo(
     context: Context,
     command: CargoCommand,
     *,
+    inherited: Mapping[str, str] | None = None,
     environment: Mapping[str, str] | None = None,
     cwd: Path | None = None,
     pty: bool = False,
@@ -93,7 +94,9 @@ def run_cargo(
     warn: bool = False,
     guard: CacheGuard | None = None,
 ) -> Result:
-    effective_environment = cargo_environment(os.environ, environment or {})
+    effective_environment = cargo_environment(
+        os.environ if inherited is None else inherited, environment or {}
+    )
     working_directory = cwd or Path.cwd()
     directory = (
         context.cd(str(cwd)) if cwd is not None else contextlib.nullcontext()
