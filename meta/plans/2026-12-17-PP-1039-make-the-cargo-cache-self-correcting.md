@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-17-PP-1039-make-the-cargo-cache-self-c
 tags: ["build-system", "ci", "caching", "rust-cache", "cargo"]
 revision: "45e0f8543f27cb789b1bf72d88400ed669530156"
 repository: "accelerator"
-last_updated: "2026-12-19T02:57:24+00:00"
+last_updated: "2026-12-19T03:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -932,8 +932,10 @@ only after the user confirms. The Actions cache must be writable throughout
    **Result**: three cells are accepted and macOS `test:unit:cli` is a missed
    saving, with no regression (D15–D17). The verdict and the patch removal's
    effect are appended to the measurement record.
-9. **[needs confirmation]** Merge pull request 1. Rebase on PP-1033 first if
+9. [x] **[needs confirmation]** Merge pull request 1. Rebase on PP-1033 first if
    it merged earlier (both change `prerelease`).
+   **Result**: #303 merged first and GitHub rebased #306 onto `main`; #306
+   merged at 2026-12-19T02:33:12Z as 81e65679.
 10. After the merge (read-only): the first `main` run saves an entry per job
     whose key starts `v0-rust-<new hash>`; the first `prerelease` exact hit
     compiles zero third-party crates; the first 8 qualifying `main` runs keep
@@ -944,6 +946,14 @@ only after the user confirms. The Actions cache must be writable throughout
     versions, so a version-only bump leaves its full key unchanged).
     Record these in pull request 1, with the `prerelease` primary key and
     its runner variables for Phase 5's `keys.toml`.
+    **Result so far**: the first `main` run, 50432304878, saved all 11
+    rust-cache entries under keys starting `v0-rust-9c762c5e…d843e`, the
+    hash `cache_pins` gives at 81e65679. Its `prerelease` was queued behind
+    the pre-merge run's and will miss, so three checks wait for later `main`
+    runs: the first `prerelease` exact hit compiling zero third-party
+    crates, the `prerelease` primary key and runner variables for
+    `keys.toml`, and the 8-run and version-only-bump checks (0 of 8
+    qualifying runs so far).
 
 ### Success Criteria
 
