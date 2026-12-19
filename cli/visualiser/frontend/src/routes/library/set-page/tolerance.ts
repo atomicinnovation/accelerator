@@ -3,6 +3,7 @@ import {
   PAGE_NOTICE_TONES,
   PAGE_PIPS,
   type PAGE_REVEALS,
+  PAGE_SOURCE_TIER_KINDS,
   PAGE_TOKEN_STYLES,
   type PageEntry,
   type PageGroup,
@@ -10,6 +11,7 @@ import {
   type PageSection,
   type PageSourceEntry,
   type PageSourcesBlock,
+  type PageSourceTier,
   type PageTieredSource,
 } from "../../../api/types";
 
@@ -111,4 +113,19 @@ export function sectionContentOf(section: PageSection): SectionContent {
 
 export function groupHoldsEntries(group: PageGroup): boolean {
   return isNonEmptyList(group.entries);
+}
+
+function isKnownSourceTier(tier: PageSourceTier): tier is KnownSourceTier {
+  return isOneOf(PAGE_SOURCE_TIER_KINDS, tier.kind);
+}
+
+function isKnownSourceEntry(entry: PageSourceEntry): entry is KnownSourceEntry {
+  return isKnownSourceTier(entry.tier);
+}
+
+export function knownSourcesBlockOf(
+  block: PageSourcesBlock,
+): KnownSourcesBlock | null {
+  const { entries } = block;
+  return entries.every(isKnownSourceEntry) ? { ...block, entries } : null;
 }

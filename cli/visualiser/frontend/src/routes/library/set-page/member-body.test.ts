@@ -3,8 +3,37 @@ import type {
   PageChecklistBlock,
   PageMemberBody,
   PageReplacement,
+  PageSourcesBlock,
 } from "../../../api/types";
 import { composeMemberBody } from "./member-body";
+
+const SOURCES: PageSourcesBlock = {
+  kind: "sources",
+  heading: "Sources",
+  entries: [
+    {
+      title: "Planning survey",
+      url: "https://a.example/",
+      tier: {
+        kind: "tiered",
+        base: {
+          tone: "accent",
+          pip: "filled",
+          text: "tier-1",
+          detail: null,
+          href: null,
+        },
+        retracted: null,
+        withdrawn: null,
+        also: [],
+      },
+      venue: null,
+      metadata: [],
+    },
+  ],
+  emptyState: null,
+  unread: null,
+};
 
 const CHECKLIST: PageChecklistBlock = {
   kind: "checklist",
@@ -209,5 +238,72 @@ describe("composeMemberBody", () => {
       { kind: "checklist", block: CHECKLIST },
       { kind: "markdown", text: "---\nnot: frontmatter\n---\n" },
     ]);
+  });
+
+  it("puts a sources block in place of the lines it replaces, between markdown", () => {
+    const parts = composeMemberBody(
+      fetched(numberedLines(6)),
+      bodyOf([replacing(3, 4, SOURCES)]),
+    );
+
+    expect(parts).toEqual([
+      { kind: "markdown", text: "line 1\nline 2\n" },
+      { kind: "sources", block: SOURCES },
+      { kind: "markdown", text: "line 5\nline 6\n" },
+    ]);
+  });
+
+  it("puts a checklist and a sources block on one body in order", () => {
+    const parts = composeMemberBody(
+      fetched(numberedLines(7)),
+      bodyOf([replacing(2, 3), replacing(5, 6, SOURCES)]),
+    );
+
+    expect(parts).toEqual([
+      { kind: "markdown", text: "line 1\n" },
+      { kind: "checklist", block: CHECKLIST },
+      { kind: "markdown", text: "line 4\n" },
+      { kind: "sources", block: SOURCES },
+      { kind: "markdown", text: "line 7\n" },
+    ]);
+  });
+
+  it("ends a CRLF body with a sources block running to its last line", () => {
+    const parts = composeMemberBody(
+      fetched("intro\r\n## Sources\r\n- [T](https://a.example/)"),
+      bodyOf([replacing(2, 3, SOURCES)]),
+    );
+
+    expect(parts).toEqual([
+      { kind: "markdown", text: "intro\r\n" },
+      { kind: "sources", block: SOURCES },
+    ]);
+  });
+
+  it("keeps the lines of a sources block holding a tier of unknown kind", () => {
+    const content = numberedLines(4);
+    const [known] = SOURCES.entries;
+    const unknownTier = {
+      ...SOURCES,
+      entries: [known, { ...known, tier: { kind: "graded" } }],
+    } as PageSourcesBlock;
+
+    expect(
+      composeMemberBody(
+        fetched(content),
+        bodyOf([replacing(2, 3, unknownTier)]),
+      ),
+    ).toEqual([{ kind: "markdown", text: content }]);
+  });
+
+  it("applies neither a checklist nor a sources block under a stale etag", () => {
+    const content = numberedLines(6);
+
+    expect(
+      composeMemberBody(
+        fetched(content, '"other"'),
+        bodyOf([replacing(2, 3), replacing(5, 6, SOURCES)]),
+      ),
+    ).toEqual([{ kind: "markdown", text: content }]);
   });
 });
