@@ -5,6 +5,8 @@ from pathlib import Path
 from invoke import Context, Exit, task
 
 from tasks.shared import frontend_dist
+from tasks.shared.cargo import run_cargo
+from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.paths import (
     CARGO_TOML,
     CLI_TARGET_DIR,
@@ -49,8 +51,17 @@ def visualiser(context: Context, filter_: str | None = None) -> None:
     run_libtest_lane(
         context,
         [
-            f"cargo test --manifest-path {CARGO_TOML} --test '*' "
-            f"--no-default-features --features dev-frontend"
+            CargoCommand(
+                ("test",),
+                (
+                    "--test",
+                    "*",
+                    "--no-default-features",
+                    "--features",
+                    "dev-frontend",
+                ),
+                manifest=CARGO_TOML,
+            )
         ],
         mise_task="test:integration:visualiser",
         filter_=filter_,
@@ -68,11 +79,23 @@ def visualiser_os_watcher(context: Context) -> None:
     bare default task. Run it on a quiet machine after changing the watcher's
     OS adapter or the `notify` dependency.
     """
-    context.run(
-        f"cargo test --manifest-path {CARGO_TOML} --lib "
-        f"--no-default-features --features dev-frontend -- --include-ignored "
-        f"--exact watcher::tests::"
-        f"the_os_watcher_reports_a_write_under_a_registered_directory"
+    run_cargo(
+        context,
+        CargoCommand(
+            ("test",),
+            (
+                "--lib",
+                "--no-default-features",
+                "--features",
+                "dev-frontend",
+                "--",
+                "--include-ignored",
+                "--exact",
+                "watcher::tests::"
+                "the_os_watcher_reports_a_write_under_a_registered_directory",
+            ),
+            manifest=CARGO_TOML,
+        ),
     )
 
 

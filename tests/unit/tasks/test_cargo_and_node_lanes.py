@@ -42,17 +42,27 @@ def context(mocker):
     return context
 
 
+_CARGO_FORMAT = "--message-format=json-render-diagnostics"
+_FORWARDED_FORMAT = "--cargo-message-format=json-render-diagnostics"
+
+
 def _commands_run(context):
     return [call.args[0] for call in context.run.call_args_list]
+
+
+def _cargo_words(command: str, message_format: str) -> list[str]:
+    words = shlex.split(command)
+    assert message_format in words
+    return [word for word in words if word != message_format]
 
 
 def test_the_unit_visualiser_lane_runs_both_feature_sets_unchanged(context):
     unit.visualiser(context)
 
-    assert [shlex.split(command)[-1] for command in _commands_run(context)] == [
-        "dev-frontend",
-        "--lib",
-    ]
+    assert [
+        _cargo_words(command, _CARGO_FORMAT)[-1]
+        for command in _commands_run(context)
+    ] == ["dev-frontend", "--lib"]
 
 
 def test_the_unit_visualiser_lane_ends_both_runs_with_the_filter(context):
@@ -61,21 +71,50 @@ def test_the_unit_visualiser_lane_ends_both_runs_with_the_filter(context):
     commands = _commands_run(context)
     assert len(commands) == 2
     for command in commands:
-        assert shlex.split(command)[-1] == "path_normalisation"
+        assert _cargo_words(command, _CARGO_FORMAT)[-1] == "path_normalisation"
 
 
 def test_the_integration_visualiser_lane_runs_its_command_unchanged(context):
     integration.visualiser(context)
 
-    assert shlex.split(_commands_run(context)[0])[-1] == "dev-frontend"
+    assert (
+        _cargo_words(_commands_run(context)[0], _CARGO_FORMAT)[-1]
+        == "dev-frontend"
+    )
 
 
 def test_the_integration_visualiser_filter_follows_its_test_targets(context):
     integration.visualiser(context, filter_="spa serving")
 
-    tokens = shlex.split(_commands_run(context)[0])
+    tokens = _cargo_words(_commands_run(context)[0], _CARGO_FORMAT)
     assert tokens[-1] == "spa serving"
     assert tokens.index("--test") < len(tokens) - 1
+
+
+def test_a_libtest_lane_counts_its_tests_among_cargos_messages(context):
+    context.run.return_value = Result(
+        stdout='{"reason":"compiler-artifact","fresh":true}\n'
+        + _NO_TESTS
+        + '{"reason":"build-finished","success":true}\n'
+        + _SOME_TESTS
+    )
+
+    unit.visualiser(context, filter_="embed")
+
+
+def test_the_os_watcher_lane_prints_cargos_messages_before_libtest_s_flags(
+    context,
+):
+    integration.visualiser_os_watcher(context)
+
+    [command] = _commands_run(context)
+    words = shlex.split(command)
+    assert words[:2] == ["cargo", "test"]
+    assert (
+        words.index(_CARGO_FORMAT)
+        < words.index("--")
+        < words.index("--include-ignored")
+    )
 
 
 @pytest.mark.parametrize("mise_task", sorted(_LIBTEST_LANES))

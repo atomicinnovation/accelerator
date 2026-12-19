@@ -1,10 +1,14 @@
+import dataclasses
 import re
+import shlex
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
 from invoke import Context, Exit, UnexpectedExit
 
+from tasks.shared.cargo import run_cargo
+from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.selection import Selection
 
 
@@ -148,7 +152,7 @@ def _environment(
 
 def run_libtest_lane(
     context: Context,
-    commands: Sequence[str],
+    commands: Sequence[CargoCommand],
     *,
     mise_task: str,
     filter_: str | None,
@@ -157,8 +161,16 @@ def run_libtest_lane(
     selection = selection_from(filter_)
     tests_run = 0
     for command in commands:
-        result = context.run(
-            command_line(command, selection.libtest()), **_environment(env)
+        result = run_cargo(
+            context,
+            dataclasses.replace(
+                command,
+                arguments=(
+                    *command.arguments,
+                    *shlex.split(selection.libtest()),
+                ),
+            ),
+            environment=env,
         )
         tests_run += libtest_tests_run(result.stdout)
     if selection.is_filtered and tests_run == 0:
