@@ -100,9 +100,15 @@ class TestCoverageEnabled:
 
 
 class TestPupCheck:
-    def test_runs_pup_on_the_pinned_nightly(self, ctx: MagicMock):
+    def test_runs_pup_on_the_pinned_nightly_printing_cargos_messages(
+        self, ctx: MagicMock
+    ):
         pup.check(ctx)
-        assert ctx.run.call_args.args[0] == f"cargo +{RUST_NIGHTLY} pup"
+        assert ctx.run.call_args.args[0] == (
+            f"cargo +{RUST_NIGHTLY} pup "
+            "--message-format=json-render-diagnostics"
+        )
+        ctx.cd.assert_called_once_with(str(CLI_DIR))
 
     def test_deny_mode_raises_on_findings(
         self, ctx: MagicMock, monkeypatch: pytest.MonkeyPatch
@@ -1162,6 +1168,21 @@ class TestPublicApiCheck:
             "--omit blanket-impls,auto-trait-impls "
             "--include function-parameter-names -p widget"
         )
+
+    def test_renders_from_the_workspace_without_the_job_token(
+        self,
+        ctx: MagicMock,
+        snapshot: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        monkeypatch.setenv("GH_TOKEN", "a-job-token")
+        snapshot.write_text("pub struct widget::Thing\n")
+        ctx.run.return_value = MagicMock(
+            exited=0, stdout="pub struct widget::Thing\n"
+        )
+        public_api.check(ctx)
+        ctx.cd.assert_called_once_with(str(snapshot.parents[3]))
+        assert "GH_TOKEN" not in ctx.run.call_args.kwargs["env"]
 
     def test_raises_when_snapshot_is_missing(
         self, ctx: MagicMock, snapshot: Path
