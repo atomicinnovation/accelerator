@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-17-PP-1039-make-the-cargo-cache-self-c
 tags: ["build-system", "ci", "caching", "rust-cache", "cargo"]
 revision: "45e0f8543f27cb789b1bf72d88400ed669530156"
 repository: "accelerator"
-last_updated: "2026-12-19T03:30:00+00:00"
+last_updated: "2026-12-19T04:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1676,13 +1676,20 @@ its parsed value.
 
 #### Automated Verification
 
-- [ ] Cases (g) to (i) and `MISE_TOKEN_NOT_MAIN_ONLY` fail before the
+- [x] Cases (g) to (i) and `MISE_TOKEN_NOT_MAIN_ONLY` fail before the
       workflow change and pass after;
       case (j) and `CHECKOUT_PERSISTS_WRITE_TOKEN`, which fires only once a
       job is granted `actions: write`, pass on both, and their fixtures fail
       until the rules exist:
       `mise run test:unit:tasks --filter "rust_cache or workflows"`
-- [ ] `mise run check`
+      **Result**: before each workflow change, (g) found 10 jobs without a
+      hand-over, (h) 10 jobs without `actions: write`, (i) 11 steps
+      running the guard without the main-only token (the three prepare
+      steps carried `secrets.GITHUB_TOKEN`), `MISE_TOKEN_NOT_MAIN_ONLY` 18
+      mise-action steps, and (j) the 3 sign steps (see Deviations).
+      `CHECKOUT_PERSISTS_WRITE_TOKEN` found nothing on the real workflow
+      before or after. All 134 selected tests pass after.
+- [x] `mise run check`
 - [x] Full suite: `mise run`
 
 #### Manual Verification
@@ -1695,6 +1702,45 @@ its parsed value.
       job's rust-cache log. `GH_TOKEN` is empty in every step there,
       mise-action exports no `MISE_GITHUB_TOKEN`, and the guard makes no
       `gh` call.
+
+Both wait for pull request 2's CI runs (Phase 8); the env-precedence
+probe steps have not been added, since no CI run is made here.
+
+#### Deviations
+
+- Each rule landed in its own commit with the workflow change that turns
+  it green: (g) with the hand-over steps, (h) and
+  `CHECKOUT_PERSISTS_WRITE_TOKEN` with the permissions and checkouts, (i)
+  and `MISE_TOKEN_NOT_MAIN_ONLY` with the tokens, and (j) with the sign
+  steps' blank `MISE_GITHUB_TOKEN`. Each was red against the real
+  workflow before its change.
+- Case (j) does not pass before the workflow change: whether
+  mise-action's `github_token` is absent, as before this phase, or the
+  main-only expression, every sign step can receive `MISE_GITHUB_TOKEN`.
+  It found the 3 sign steps until each set `MISE_GITHUB_TOKEN: ""`.
+- The main-only expression is folded as a `>-` block scalar rather than a
+  plain multi-line scalar (D46).
+- `reaches_run_cargo` sits on `CallGraph` in
+  `tests/unit/tasks/task_call_graph.py`, starting from `invoke_body`, which
+  `mise_task_graph.py` gains; `invoke_module` now reads the body's module.
+  `workflow_model.py` gains `github_env_writes`, which reads a written
+  `$VAR` through the step's `env:`.
+- Steps that run the guard: `Run unit tests`, `Run integration tests`,
+  `Run E2E tests` and `Run visual regression tests` (through
+  `build:server:dev`), `Run cli checks`, `Run visualiser server checks`,
+  `Run architecture check` and `Pin each named crate's public API`
+  (whose `public-api` call reaches `run_cargo` though it is unguarded), and
+  the three prepare steps. `check-attribution` has none: `notices:check`
+  reaches no `run_cargo`, so it has the hand-over and `actions: write` but
+  no step with `GH_TOKEN`.
+- No task in the eight test and check jobs' closures reaches `tasks.git`,
+  `tasks.github` or the vendored `github_issues` client through the call
+  graph, and no `mise.toml` run line there fetches, pulls or pushes, so
+  `persist-credentials: false` takes nothing those jobs use.
+- Rule (j) also counts a non-empty `MISE_GITHUB_TOKEN` set in the
+  workflow, job or step `env:`; only the step's own blank stops an
+  exported one.
+- D1's anchor followed `invoke_body`'s extraction.
 
 ---
 
@@ -1845,7 +1891,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   in `tasks/release.py`), so only the collection knows the body's module.
 - **Cost**: the tests import the whole `tasks` collection.
 - **Enforced at**: `tests/unit/tasks/mise_task_graph.py` —
-  `return tasks.ns[invocation["name"]].body.__module__`
+  `return tasks.ns[invocation["name"]].body`
 - **Pinned by**:
   `tests/unit/tasks/test_mise_task_graph.py::test_a_prerelease_task_resolves_to_the_release_module`
 
