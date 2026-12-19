@@ -2533,3 +2533,27 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/test_rust_cache_workflow.py::test_the_workflow_and_tasks_break_no_rust_cache_rule`
   - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[a-hand-over-of-another-key]`
   - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[a-hand-over-after-a-step-running-the-guard]`
+
+### D44: Grant every cached job `actions: write`, and keep it out of the checkout
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - grant `actions: write` only on `main`, which job permissions cannot
+    express
+  - leave the checkout's default `persist-credentials`
+- **Why**: deleting a stale entry needs `actions: write`; the eight test
+  and check jobs otherwise need only `contents: read`. With the token able
+  to delete caches, artifacts and logs, no job keeps it in the checkout's
+  git configuration, where any process in the job could read it.
+- **Cost**: a pull-request run's token can delete the run's own caches,
+  though nothing there hands it to the guard; a step needing authenticated
+  git in those jobs would have to supply its own credential.
+- **Enforced at**:
+  - `tests/unit/tasks/rust_cache_rules.py` —
+    `CACHE_DELETION_NOT_PERMITTED = (`
+  - `tests/unit/tasks/rust_cache_rules.py` —
+    `CHECKOUT_PERSISTS_WRITE_TOKEN = (`
+- **Pinned by**:
+  - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[a-cached-job-without-actions-write]`
+  - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[a-checkout-persisting-an-actions-write-token]`

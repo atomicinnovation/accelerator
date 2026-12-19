@@ -3,6 +3,7 @@ from collections.abc import Mapping, Sequence
 
 RUST_CACHE_ACTION = "Swatinem/rust-cache@"
 MISE_ACTION = "jdx/mise-action@"
+CHECKOUT_ACTION = "actions/checkout@"
 
 _GITHUB_ENV_WRITE = re.compile(r'>>\s*"?\$GITHUB_ENV\b')
 _ASSIGNED_NAME = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)=")

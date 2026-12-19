@@ -24,10 +24,15 @@ jobs:
       matrix:
         os: [ ubuntu-latest, macos-latest ]
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      actions: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
 
       # test:unit:cli compiles Rust on BOTH matrix legs (previously only the
       # ubuntu server-check compiled Rust), so the toolchain-cache race applies
@@ -91,10 +96,15 @@ jobs:
       matrix:
         os: [ ubuntu-latest, macos-latest ]
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      actions: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
 
       # test:integration:deny (and the visualiser cargo tests) run cargo on
       # BOTH matrix legs, so route rustup into the cached mise data dir before
@@ -172,10 +182,15 @@ jobs:
     # ubuntu-latest is Ubuntu 26.04, which the pinned Playwright cannot
     # install Chromium on.
     runs-on: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}
+    permissions:
+      contents: read
+      actions: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
 
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
@@ -215,10 +230,15 @@ jobs:
   test-visual-regression:
     name: Run visual regression tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
 
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
@@ -280,10 +300,15 @@ jobs:
   check-visualiser-server:
     name: Check visualiser server
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
 
       # Route the rustup toolchain inside the mise data dir, which mise-action
       # caches in full, so the rustfmt/clippy components persist across runs.
@@ -338,10 +363,15 @@ jobs:
   check-cli:
     name: Check cli
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
 
       # Route the rustup toolchain inside the mise data dir (which mise-action
       # caches in full) so the rustfmt/clippy components persist across runs.
@@ -420,10 +450,15 @@ jobs:
   check-architecture:
     name: Check architecture
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
 
       - name: Route the rust toolchain into the cached mise data dir
         run: echo "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"
@@ -488,10 +523,15 @@ jobs:
   check-attribution:
     name: Check third-party attribution
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
 
       # notices:check reads the cli/ closure through cargo-about, so this job
       # runs cargo: route rustup into the cached mise data dir before install,
@@ -804,6 +844,7 @@ jobs:
       id-token: write
       contents: write
       attestations: write
+      actions: write
 
     steps:
       - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
@@ -967,6 +1008,7 @@ jobs:
       id-token: write
       contents: write
       attestations: write
+      actions: write
 
     steps:
       - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1

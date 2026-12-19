@@ -20,6 +20,7 @@ from tests.unit.tasks.task_source_scan import (
     environment_assignments,
 )
 from tests.unit.tasks.workflow_model import (
+    CHECKOUT_ACTION,
     MISE_ACTION,
     RUST_CACHE_ACTION,
     github_env_writes,
@@ -84,6 +85,12 @@ class Rule(StrEnum):
     CACHE_HIT_NOT_HANDED_TO_GUARD = (
         "no step hands the rust-cache hit and key input to the cargo guard "
         "before a step runs it"
+    )
+    CACHE_DELETION_NOT_PERMITTED = (
+        "a job restoring the cargo cache may not delete a stale entry"
+    )
+    CHECKOUT_PERSISTS_WRITE_TOKEN = (
+        "a job whose token may delete caches leaves it in the checkout"
     )
 
 
@@ -155,6 +162,8 @@ def rust_cache_findings(
         *_fingerprint_variable_findings(workflow, repository),
         *(finding for job in jobs for finding in _commit_findings(job)),
         *(finding for job in jobs for finding in _hand_over_findings(job)),
+        *(finding for job in jobs for finding in _permission_findings(job)),
+        *_checkout_findings(workflow),
         *_cargo_calls_outside_the_helper(repository),
         *(
             finding
@@ -265,6 +274,37 @@ def _hand_over_findings(job: CachedJob) -> Iterator[Finding]:
             Rule.CACHE_HIT_NOT_HANDED_TO_GUARD,
             f"{job.name}: the hand-over writes {handed}, not {expected}",
         )
+
+
+def _permission_findings(job: CachedJob) -> Iterator[Finding]:
+    if not _may_delete_caches(job.definition):
+        yield Finding(
+            Rule.CACHE_DELETION_NOT_PERMITTED,
+            f"{job.name}: its permissions do not grant actions: write",
+        )
+
+
+def _may_delete_caches(job: Mapping) -> bool:
+    permissions = job.get("permissions")
+    return isinstance(permissions, Mapping) and (
+        permissions.get("actions") == "write"
+    )
+
+
+def _checkout_findings(workflow: Mapping) -> Iterator[Finding]:
+    for name, job in workflow["jobs"].items():
+        if not _may_delete_caches(job):
+            continue
+        for step in steps_of(job):
+            inputs = step.get("with") or {}
+            if step.get("uses", "").startswith(CHECKOUT_ACTION) and (
+                inputs.get("persist-credentials") is not False
+            ):
+                yield Finding(
+                    Rule.CHECKOUT_PERSISTS_WRITE_TOKEN,
+                    f"{name}: {step.get('name', 'a checkout')!r} does not "
+                    "set persist-credentials: false",
+                )
 
 
 @dataclasses.dataclass(frozen=True)

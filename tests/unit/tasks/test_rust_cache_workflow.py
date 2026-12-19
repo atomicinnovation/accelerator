@@ -23,6 +23,7 @@ from tests.unit.tasks.rust_cache_rules import (
     rust_cache_findings,
 )
 from tests.unit.tasks.workflow_model import (
+    CHECKOUT_ACTION,
     MISE_ACTION,
     RUST_CACHE_ACTION,
     index_of_step_using,
@@ -164,6 +165,19 @@ def _hand_over_after_the_unit_tests(wf, repository, tmp_path) -> Broken:
 def _shared_key_handed_over_as_a_key(wf, repository, tmp_path) -> Broken:
     inputs = _rust_cache_inputs(wf, "check-cli")
     inputs["shared-key"] = inputs.pop("key")
+    return wf, repository
+
+
+def _cache_deletion_not_permitted(wf, repository, tmp_path) -> Broken:
+    del wf["jobs"]["check-attribution"]["permissions"]["actions"]
+    return wf, repository
+
+
+def _checkout_persists_the_token(wf, repository, tmp_path) -> Broken:
+    job = wf["jobs"]["check-cli"]
+    checkout = index_of_step_using(job, CHECKOUT_ACTION)
+    assert checkout is not None
+    del job["steps"][checkout]["with"]["persist-credentials"]
     return wf, repository
 
 
@@ -309,6 +323,16 @@ RULE_FIXTURES = [
         _shared_key_handed_over_as_a_key,
         Rule.CACHE_HIT_NOT_HANDED_TO_GUARD,
         id="a-shared-key-handed-over-as-a-key",
+    ),
+    pytest.param(
+        _cache_deletion_not_permitted,
+        Rule.CACHE_DELETION_NOT_PERMITTED,
+        id="a-cached-job-without-actions-write",
+    ),
+    pytest.param(
+        _checkout_persists_the_token,
+        Rule.CHECKOUT_PERSISTS_WRITE_TOKEN,
+        id="a-checkout-persisting-an-actions-write-token",
     ),
     pytest.param(
         _incremental_set_after_rust_cache,
