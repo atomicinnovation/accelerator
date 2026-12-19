@@ -1445,3 +1445,22 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: one more token.
 - **Enforced at**: `cli/visualiser/frontend/src/styles/tokens.ts` — `"size-135": "13.5px",`
 - **Pinned by**: `styles/global.test.ts` (parity)
+
+### D16: A sources block with a tier of unknown kind renders as its lines
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - drop only the entry whose tier is unknown
+  - draw the unknown tier as plain text
+- **Why**: falling the whole replacement back to the lines it replaces
+  loses no content, as an unknown block already does, and lets the tier
+  switch stay exhaustive.
+- **Cost**: one unknown tier hides the structure of every other entry in
+  that section.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/routes/library/set-page/tolerance.ts` — `return entries.every(isKnownSourceEntry) ? { ...block, entries } : null;`
+  - `cli/visualiser/frontend/src/routes/library/set-page/member-body.ts` — `if (isSources(block)) return knownSourcesBlockOf(block);`
+- **Pinned by**:
+  - `cli/visualiser/frontend/src/routes/library/set-page/tolerance.test.ts::does not know a block with any tier of an unknown kind`
+  - `cli/visualiser/frontend/src/routes/library/set-page/member-body.test.ts::keeps the lines of a sources block holding a tier of unknown kind`

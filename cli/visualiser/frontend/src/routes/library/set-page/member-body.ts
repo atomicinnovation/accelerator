@@ -1,19 +1,25 @@
 import { stripFrontmatter } from "../../../api/frontmatter-block";
 import type {
+  PageBlock,
   PageChecklistBlock,
   PageMemberBody,
   PageReplacement,
+  PageSourcesBlock,
 } from "../../../api/types";
 import type { FetchedBody } from "../../../api/use-open-document";
+import { type KnownSourcesBlock, knownSourcesBlockOf } from "./tolerance";
 
 export type BodyPart =
   | { kind: "markdown"; text: string }
-  | { kind: "checklist"; block: PageChecklistBlock };
+  | { kind: "checklist"; block: PageChecklistBlock }
+  | { kind: "sources"; block: KnownSourcesBlock };
 
-interface ChecklistReplacement {
+type RenderableBlock = PageChecklistBlock | KnownSourcesBlock;
+
+interface RenderableReplacement {
   firstLine: number;
   lastLine: number;
-  block: PageChecklistBlock;
+  block: RenderableBlock;
 }
 
 export function composeMemberBody(
@@ -50,27 +56,45 @@ function linesOf(content: string): string[] {
 function appliedReplacementOf(
   replacement: PageReplacement,
   lineCount: number,
-): ChecklistReplacement[] {
-  const { block, lastLine } = replacement;
-  if (lastLine > lineCount || !isChecklist(block)) return [];
-  return [{ ...replacement, block }];
+): RenderableReplacement[] {
+  const { firstLine, lastLine } = replacement;
+  const block = renderableBlockOf(replacement.block);
+  if (lastLine > lineCount || block === null) return [];
+  return [{ firstLine, lastLine, block }];
 }
 
-function isChecklist(
-  block: PageReplacement["block"],
-): block is PageChecklistBlock {
+function renderableBlockOf(block: PageBlock): RenderableBlock | null {
+  if (isChecklist(block)) return block;
+  if (isSources(block)) return knownSourcesBlockOf(block);
+  return null;
+}
+
+function isChecklist(block: PageBlock): block is PageChecklistBlock {
   return block.kind === "checklist";
+}
+
+function isSources(block: PageBlock): block is PageSourcesBlock {
+  return block.kind === "sources";
+}
+
+function partOf(block: RenderableBlock): BodyPart {
+  switch (block.kind) {
+    case "checklist":
+      return { kind: "checklist", block };
+    case "sources":
+      return { kind: "sources", block };
+  }
 }
 
 function partsOf(
   lines: string[],
-  replacements: ChecklistReplacement[],
+  replacements: RenderableReplacement[],
 ): BodyPart[] {
   const parts: BodyPart[] = [];
   let nextLine = 1;
   for (const { firstLine, lastLine, block } of replacements) {
     parts.push(markdownOf(lines, nextLine, firstLine - 1));
-    parts.push({ kind: "checklist", block });
+    parts.push(partOf(block));
     nextLine = lastLine + 1;
   }
   parts.push(markdownOf(lines, nextLine, lines.length));

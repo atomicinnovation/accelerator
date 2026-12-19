@@ -3,11 +3,13 @@ import type { PageNotice } from "../../../api/types";
 import { useWikiLinkResolver } from "../../../api/use-wiki-link-resolver";
 import { FrontmatterTable } from "../../../components/FrontmatterTable/FrontmatterTable";
 import { MarkdownRenderer } from "../../../components/MarkdownRenderer/MarkdownRenderer";
+import type { Resolver } from "../../../components/MarkdownRenderer/wiki-link-plugin";
 import { ChecklistBlock } from "./ChecklistBlock";
 import { DocumentLoadingState } from "./DocumentLoadingState";
 import styles from "./MemberBody.module.css";
 import type { BodyPart } from "./member-body";
 import { Notice } from "./Notice";
+import { SourcesBlock } from "./SourcesBlock";
 import { UnreadableDocument } from "./UnreadableDocument";
 import type { ComposedBody } from "./use-member-body";
 
@@ -74,20 +76,15 @@ function ComposedParts({
   const { resolver, pattern, bareIdPattern } = useWikiLinkResolver();
   const rendered = useMemo(
     () =>
-      parts.map((part, index) =>
-        part.kind === "checklist" ? (
+      parts.map((part, index) => (
+        <ComposedPart
           // biome-ignore lint/suspicious/noArrayIndexKey: parts are positional and carry no identity
-          <ChecklistBlock key={index} block={part.block} />
-        ) : (
-          <MarkdownRenderer
-            // biome-ignore lint/suspicious/noArrayIndexKey: parts are positional and carry no identity
-            key={index}
-            content={part.text}
-            resolveWikiLink={resolver}
-            wikiLinkPattern={pattern}
-          />
-        ),
-      ),
+          key={index}
+          part={part}
+          resolver={resolver}
+          pattern={pattern}
+        />
+      )),
     [parts, resolver, pattern],
   );
   return (
@@ -102,4 +99,29 @@ function ComposedParts({
       <div className={styles.markdown}>{rendered} </div>
     </>
   );
+}
+
+function ComposedPart({
+  part,
+  resolver,
+  pattern,
+}: {
+  part: BodyPart;
+  resolver: Resolver;
+  pattern: RegExp;
+}) {
+  switch (part.kind) {
+    case "checklist":
+      return <ChecklistBlock block={part.block} />;
+    case "sources":
+      return <SourcesBlock block={part.block} />;
+    case "markdown":
+      return (
+        <MarkdownRenderer
+          content={part.text}
+          resolveWikiLink={resolver}
+          wikiLinkPattern={pattern}
+        />
+      );
+  }
 }
