@@ -963,8 +963,8 @@ only after the user confirms. The Actions cache must be writable throughout
       `meta/measurements/` it links to, holds the pre-purge list, the
       baseline arm and per-stratum counts, recorded before the purge.
 - [x] No recorded pre-purge ID remains on `refs/heads/main`.
-- [ ] The acceptance criteria for pull request 1 are each evidenced in its
-      description.
+- [x] The acceptance criteria for pull request 1 are each evidenced in its
+      description. (Pull request #306's description.)
 
 ---
 
@@ -1697,14 +1697,14 @@ its parsed value.
 - [ ] On a pull request 2 run, a step's `env:` value is shown to override
       a value exported through `$GITHUB_ENV`, and the probe steps are gone
       from the merged head.
-- [ ] Every job on pull request 2's first run passes, its log shows the
+- [x] Every job on pull request 2's first run passes, its log shows the
       guard's prefix line, and that prefix is a prefix of the key in the
       job's rust-cache log. `GH_TOKEN` is empty in every step there,
       mise-action exports no `MISE_GITHUB_TOKEN`, and the guard makes no
-      `gh` call.
+      `gh` call. (Phase 8 step 3: pull request #309 run 50466776732.)
 
-Both wait for pull request 2's CI runs (Phase 8); the env-precedence
-probe steps have not been added, since no CI run is made here.
+The env-precedence check waits for a CI run (Phase 8's open follow-ups);
+its probe steps have not been added, since no CI run is made here.
 
 #### Deviations
 
