@@ -46,13 +46,20 @@ jobs:
           cache_key_prefix: mise-test-unit-${{ matrix.os }}-v1
           experimental: true
 
+      - name: Compute this job's cache key input
+        id: cache-pins
+        run: >-
+          uv run --frozen --only-group build
+          python -m tasks.shared.cache_pins "$GITHUB_JOB"
+          >> "$GITHUB_OUTPUT"
+
       - name: Cache cargo build
+        id: rust-cache
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
         with:
-          # Both Cargo workspaces live OFF the repo root, so rust-cache's
-          # default (./target) caches no build artifacts — the workspace root(s)
-          # each job compiles must be named explicitly. test:unit:cli builds the
-          # cli workspace.
+          key: ${{ steps.cache-pins.outputs.key }}
+          # The Cargo workspace lives off the repo root, so rust-cache's
+          # default (./target) caches no build artifacts; it must be named.
           workspaces: cli
 
       # The launcher's ACL test sets a POSIX ACL with setfacl, which the
@@ -62,6 +69,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes acl
+
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
 
       - name: Run unit tests
         run: mise run test:unit
@@ -93,9 +103,18 @@ jobs:
           cache_key_prefix: mise-test-integration-${{ matrix.os }}-v1
           experimental: true
 
+      - name: Compute this job's cache key input
+        id: cache-pins
+        run: >-
+          uv run --frozen --only-group build
+          python -m tasks.shared.cache_pins "$GITHUB_JOB"
+          >> "$GITHUB_OUTPUT"
+
       - name: Cache cargo build
+        id: rust-cache
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
         with:
+          key: ${{ steps.cache-pins.outputs.key }}
           # test:integration:visualiser compiles the server, now a cli/
           # workspace member; test:integration:deny only reads cli metadata (no
           # build) and fetches its own locked closure through
@@ -150,11 +169,20 @@ jobs:
           cache: true
           experimental: true
 
+      - name: Compute this job's cache key input
+        id: cache-pins
+        run: >-
+          uv run --frozen --only-group build
+          python -m tasks.shared.cache_pins "$GITHUB_JOB"
+          >> "$GITHUB_OUTPUT"
+
       # test:e2e builds the dev server (build:server:dev) on the host before the
       # Playwright run, so cache the cli/ workspace target/ across runs.
       - name: Cache cargo build
+        id: rust-cache
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
         with:
+          key: ${{ steps.cache-pins.outputs.key }}
           workspaces: cli
 
       - name: Run E2E tests
@@ -176,11 +204,20 @@ jobs:
           cache: true
           experimental: true
 
+      - name: Compute this job's cache key input
+        id: cache-pins
+        run: >-
+          uv run --frozen --only-group build
+          python -m tasks.shared.cache_pins "$GITHUB_JOB"
+          >> "$GITHUB_OUTPUT"
+
       # The build:server:dev dependency compiles the server on the host (only
       # the Playwright compare step runs in Docker), so cache its target/.
       - name: Cache cargo build
+        id: rust-cache
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
         with:
+          key: ${{ steps.cache-pins.outputs.key }}
           workspaces: cli
 
       - name: Run visual regression tests
@@ -237,13 +274,22 @@ jobs:
           cache_key_prefix: mise-server-v1
           experimental: true
 
+      - name: Compute this job's cache key input
+        id: cache-pins
+        run: >-
+          uv run --frozen --only-group build
+          python -m tasks.shared.cache_pins "$GITHUB_JOB"
+          >> "$GITHUB_OUTPUT"
+
       # server:check runs one clippy pass, which is a cold compile, so cache
       # the server workspace's target/. Complementary to the RUSTUP_HOME
       # routing above: that isolates the toolchain, this caches build
       # artifacts.
       - name: Cache cargo build
+        id: rust-cache
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
         with:
+          key: ${{ steps.cache-pins.outputs.key }}
           workspaces: cli
 
       - name: Run visualiser server checks
@@ -276,11 +322,20 @@ jobs:
           cache_key_prefix: mise-cli-v1
           experimental: true
 
+      - name: Compute this job's cache key input
+        id: cache-pins
+        run: >-
+          uv run --frozen --only-group build
+          python -m tasks.shared.cache_pins "$GITHUB_JOB"
+          >> "$GITHUB_OUTPUT"
+
       # Complementary to the RUSTUP_HOME routing above: that isolates the
       # toolchain, this caches the cli workspace's target/.
       - name: Cache cargo build
+        id: rust-cache
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
         with:
+          key: ${{ steps.cache-pins.outputs.key }}
           workspaces: cli
 
       - name: Run cli checks
@@ -334,18 +389,31 @@ jobs:
           cache_key_prefix: mise-architecture-v1
           experimental: true
 
+      # The only nightly-consuming job. rust-cache keys on the toolchains
+      # installed when it runs, so nightly must be installed before it.
+      - name: Install the nightly toolchain
+        run: mise run deps:install:nightly
+
+      - name: Compute this job's cache key input
+        id: cache-pins
+        run: >-
+          uv run --frozen --only-group build
+          python -m tasks.shared.cache_pins "$GITHUB_JOB"
+          >> "$GITHUB_OUTPUT"
+
       - name: Cache cargo build
+        id: rust-cache
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
         with:
-          # pup:check, test:integration:pup and public-api:check all build the
-          # cli workspace (under the nightly toolchain).
-          workspaces: cli
+          key: ${{ steps.cache-pins.outputs.key }}
+          # cargo-pup builds into its own target directory, .pup.
+          workspaces: |
+            cli
+            cli -> .pup
 
-      # This is the only nightly-consuming job. Every step below reaches the
-      # pinned nightly through deps:install:nightly, pulled in behind its
-      # tool's install task, so the toolchain is provisioned once and no two
-      # steps race on ~/.rustup. Both tools are rebuilt from source each run —
-      # neither has a trustworthy per-OS prebuilt checksum.
+      # cargo-pup and cargo-public-api have no trustworthy per-OS prebuilt
+      # checksum, so they are built from source; rust-cache restores them from
+      # ${CARGO_HOME}/bin, keyed on their pins.
       #
       # The first step sets no ACCELERATOR_PUP_MODE, so CI runs the fail-closed
       # `deny` default — `warn` can never be the CI default.
@@ -386,9 +454,18 @@ jobs:
           cache_key_prefix: mise-attribution-v1
           experimental: true
 
+      - name: Compute this job's cache key input
+        id: cache-pins
+        run: >-
+          uv run --frozen --only-group build
+          python -m tasks.shared.cache_pins "$GITHUB_JOB"
+          >> "$GITHUB_OUTPUT"
+
       - name: Cache cargo build
+        id: rust-cache
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
         with:
+          key: ${{ steps.cache-pins.outputs.key }}
           # notices:check builds cargo-about from source and reads the cli
           # workspace's licence closure.
           workspaces: cli
@@ -691,13 +768,22 @@ jobs:
           cache: true
           experimental: true
 
-      # prerelease:prepare cross-compiles server + cli for all four targets, so
-      # cache both workspaces' target/ (each triple's artifacts live under the
-      # workspace's own target/). The signing secret is scoped to the Sign step
-      # below, never present during this cached compile.
+      - name: Compute this job's cache key input
+        id: cache-pins
+        run: >-
+          uv run --frozen --only-group build
+          python -m tasks.shared.cache_pins "$GITHUB_JOB"
+          >> "$GITHUB_OUTPUT"
+
+      # prerelease:prepare cross-compiles server + cli for all four targets,
+      # each triple's artifacts under the cli workspace's target/. The signing
+      # secret is scoped to the Sign step below, never present during this
+      # cached compile.
       - name: Cache cargo build
+        id: rust-cache
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
         with:
+          key: ${{ steps.cache-pins.outputs.key }}
           workspaces: |
             cli
 
@@ -837,13 +923,22 @@ jobs:
           cache: true
           experimental: true
 
+      - name: Compute this job's cache key input
+        id: cache-pins
+        run: >-
+          uv run --frozen --only-group build
+          python -m tasks.shared.cache_pins "$GITHUB_JOB"
+          >> "$GITHUB_OUTPUT"
+
       # release:prepare (and the post-stable prerelease:prepare below)
-      # cross-compile server + cli for all four targets, so cache both
-      # workspaces' target/. The signing secret is scoped to the Sign steps,
+      # cross-compile server + cli for all four targets into the cli
+      # workspace's target/. The signing secret is scoped to the Sign steps,
       # never present during this cached compile.
       - name: Cache cargo build
+        id: rust-cache
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
         with:
+          key: ${{ steps.cache-pins.outputs.key }}
           workspaces: |
             cli
 

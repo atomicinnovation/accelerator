@@ -753,16 +753,24 @@ def _step_index(job, name):
     return names.index(name)
 
 
-def test_the_integration_job_reports_its_cpu_counts_before_the_tests(wf):
-    job = wf["jobs"]["test-integration"]
+_TEST_RUN_BY_JOB = {
+    "test-unit": "Run unit tests",
+    "test-integration": "Run integration tests",
+}
+
+
+@pytest.mark.parametrize("job_name", sorted(_TEST_RUN_BY_JOB))
+def test_the_job_reports_its_cpu_counts_before_the_tests(wf, job_name):
+    job = wf["jobs"][job_name]
 
     assert _step_index(job, _CPU_COUNT_REPORT) < _step_index(
-        job, "Run integration tests"
+        job, _TEST_RUN_BY_JOB[job_name]
     )
 
 
-def test_the_cpu_count_report_is_the_host_task(wf):
-    job = wf["jobs"]["test-integration"]
+@pytest.mark.parametrize("job_name", sorted(_TEST_RUN_BY_JOB))
+def test_the_cpu_count_report_is_the_host_task(wf, job_name):
+    job = wf["jobs"][job_name]
     step = job["steps"][_step_index(job, _CPU_COUNT_REPORT)]
 
     assert step["run"] == "mise run host:cpu-counts"
@@ -875,3 +883,17 @@ def _run_gate(wf, results):
 )
 def test_the_gate_passes_only_when_every_check_succeeded(wf, results, passes):
     assert (_run_gate(wf, results) == 0) is passes
+
+
+def test_the_architecture_job_caches_cargo_pups_build_directory(wf):
+    job = wf["jobs"]["check-architecture"]
+    rust_cache = next(
+        step
+        for step in job["steps"]
+        if _step_action(step) == "Swatinem/rust-cache"
+    )
+
+    assert rust_cache["with"]["workspaces"].splitlines() == [
+        "cli",
+        "cli -> .pup",
+    ]
