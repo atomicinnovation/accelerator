@@ -46,6 +46,7 @@ RELEASE_PATH_JOBS = frozenset({"prerelease", "release"})
 CACHED_TARGET_DIRECTORIES = (CLI_DIR / "target", CLI_DIR / ".pup")
 THIRD_PARTY_SOURCES = ("registry+", "git+", "sparse+")
 PATH_SOURCE = "path+"
+CRATES_NAMED_IN_A_FINDING = 20
 STALE_ENTRY_TITLE = "Stale cargo cache entry"
 GUARD_FAULT_TITLE = "Cargo cache guard fault"
 ANNOTATIONS_FILE_NAME = "cargo-cache-guard-annotations"
@@ -188,6 +189,22 @@ class RecompiledCrates:
         return cls(
             tuple(p for p in third_party if p not in above_rebuilt_paths)
         )
+
+    def condensed(self) -> str:
+        named = ", ".join(
+            _crate_name(package_id)
+            for package_id in self.package_ids[:CRATES_NAMED_IN_A_FINDING]
+        )
+        unnamed = len(self.package_ids) - CRATES_NAMED_IN_A_FINDING
+        return f"{named} and {unnamed} more" if unnamed > 0 else named
+
+
+def _crate_name(package_id: str) -> str:
+    url, _, name_and_version = package_id.partition("#")
+    if "@" in name_and_version:
+        return name_and_version
+    url_name = url.partition("?")[0].rstrip("/").rpartition("/")[2]
+    return f"{url_name}@{name_and_version}"
 
 
 class Verdict(StrEnum):
@@ -407,10 +424,16 @@ class CacheGuard:
         return self._graph
 
     def _act_on(self, action: Verdict, recompiled: RecompiledCrates) -> None:
+        if action is Verdict.NOTHING:
+            return
+        self._report.log(
+            "recompiled third-party crates: "
+            + ", ".join(recompiled.package_ids)
+        )
         finding = (
             f"An exact cache hit on {self._state.prefix} recompiled "
             f"{len(recompiled.package_ids)} third-party crates: "
-            f"{', '.join(recompiled.package_ids)}."
+            f"{recompiled.condensed()}."
         )
         match action:
             case Verdict.NOTHING:

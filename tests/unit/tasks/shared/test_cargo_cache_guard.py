@@ -265,10 +265,58 @@ class TestPullRequest:
 
         [annotation] = _annotations()
         assert annotation.startswith("::warning title=")
-        assert SERDE in annotation
+        assert "serde@1.0.0" in annotation
         assert _prefix_of(state) in annotation
         assert len(_summary_lines(summary)) == 1
         assert entries.deleted == []
+
+
+class TestCondensedFinding:
+    def test_each_crate_is_named_by_name_and_version_alone(self, summary):
+        state = _state()
+
+        _guard(state, FakeEntries()).inspect(
+            _build(_build_output(SERDE, GIT_CRATE))
+        )
+
+        [annotation] = _annotations()
+        [summary_line] = _summary_lines(summary)
+        for reported in (annotation, summary_line):
+            assert "2 third-party crates: serde@1.0.0, crate@0.1.0." in (
+                reported
+            )
+            assert "registry+" not in reported
+            assert "https://" not in reported
+
+    def test_a_crate_its_package_id_names_by_url_takes_the_url_s_name(self):
+        state = _state()
+        unnamed = "git+https://github.com/example/widget?rev=abc#0.2.0"
+
+        _guard(state, FakeEntries()).inspect(_build(_build_output(unnamed)))
+
+        [annotation] = _annotations()
+        assert "1 third-party crates: widget@0.2.0." in annotation
+
+    def test_only_the_first_twenty_crates_are_named(self, summary):
+        state = _state()
+        crates = [f"{INDEX}#crate{index}@1.0.{index}" for index in range(25)]
+
+        _guard(state, FakeEntries()).inspect(_build(_build_output(*crates)))
+
+        [annotation] = _annotations()
+        [summary_line] = _summary_lines(summary)
+        named = ", ".join(f"crate{index}@1.0.{index}" for index in range(20))
+        for reported in (annotation, summary_line):
+            assert f"25 third-party crates: {named} and 5 more." in reported
+
+    def test_the_job_log_keeps_every_package_id(self, capsys):
+        state = _state()
+        crates = [f"{INDEX}#crate{index}@1.0.{index}" for index in range(25)]
+
+        _guard(state, FakeEntries()).inspect(_build(_build_output(*crates)))
+
+        output = capsys.readouterr().out
+        assert all(crate in output for crate in crates)
 
 
 class TestMainTestOrCheckJob:
@@ -283,7 +331,7 @@ class TestMainTestOrCheckJob:
 
         assert entries.deleted == [1, 2]
         assert ("list", _prefix_of(state)) in entries.operations
-        assert SERDE in str(raised.value)
+        assert "serde@1.0.0" in str(raised.value)
         [annotation] = _annotations()
         assert annotation.startswith("::error title=")
         assert len(_summary_lines(summary)) == 1
