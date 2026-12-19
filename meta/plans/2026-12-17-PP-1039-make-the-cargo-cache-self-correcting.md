@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-17-PP-1039-make-the-cargo-cache-self-c
 tags: ["build-system", "ci", "caching", "rust-cache", "cargo"]
 revision: "45e0f8543f27cb789b1bf72d88400ed669530156"
 repository: "accelerator"
-last_updated: "2026-12-19T04:30:00+00:00"
+last_updated: "2026-12-19T21:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -963,8 +963,8 @@ only after the user confirms. The Actions cache must be writable throughout
       `meta/measurements/` it links to, holds the pre-purge list, the
       baseline arm and per-stratum counts, recorded before the purge.
 - [x] No recorded pre-purge ID remains on `refs/heads/main`.
-- [ ] The acceptance criteria for pull request 1 are each evidenced in its
-      description.
+- [x] The acceptance criteria for pull request 1 are each evidenced in its
+      description. (Pull request #306's description.)
 
 ---
 
@@ -1697,14 +1697,14 @@ its parsed value.
 - [ ] On a pull request 2 run, a step's `env:` value is shown to override
       a value exported through `$GITHUB_ENV`, and the probe steps are gone
       from the merged head.
-- [ ] Every job on pull request 2's first run passes, its log shows the
+- [x] Every job on pull request 2's first run passes, its log shows the
       guard's prefix line, and that prefix is a prefix of the key in the
       job's rust-cache log. `GH_TOKEN` is empty in every step there,
       mise-action exports no `MISE_GITHUB_TOKEN`, and the guard makes no
-      `gh` call.
+      `gh` call. (Phase 8 step 3: pull request #309 run 50466776732.)
 
-Both wait for pull request 2's CI runs (Phase 8); the env-precedence
-probe steps have not been added, since no CI run is made here.
+The env-precedence check waits for a CI run (Phase 8's open follow-ups);
+its probe steps have not been added, since no CI run is made here.
 
 #### Deviations
 
@@ -1765,8 +1765,9 @@ while the Actions cache is read-only.
 
 ### Steps
 
-1. **[needs confirmation]** Push and raise pull request 2.
-2. Record the expected warning jobs in pull request 2's description, worked
+1. [x] **[needs confirmation]** Push and raise pull request 2.
+   **Result**: pull request #309.
+2. [x] Record the expected warning jobs in pull request 2's description, worked
    out from the helper's guarded calls with no skip rule covering them:
    `test-unit` and `test-integration` (both OS legs), `test-e2e` (both legs),
    `test-visual-regression`, `check-visualiser-server`, `check-cli` and
@@ -1775,12 +1776,15 @@ while the Actions cache is read-only.
    without the job token, which those runs never carry. Re-derive this list
    from the code at the time; this list is the plan's expectation, not the
    record.
-3. Before the probe, confirm (read-only) that pull request 2's latest
+   **Result**: #309's description records these 10 jobs.
+3. [x] Before the probe, confirm (read-only) that pull request 2's latest
    non-probe run saved an entry for every job, or re-run it
    (**[needs confirmation]**) until each job's rust-cache log shows
    `full match: true`. The probe's evidence must come from an exact hit on
    an entry built without the probe.
-4. **[needs confirmation]** Push a temporary commit that sets
+   **Result**: every job restored, with `full match: true`, an entry
+   `main` run 50432304878 built without the probe.
+4. [x] **[needs confirmation]** Push a temporary commit that sets
    `RUSTFLAGS="--cfg cargo_cache_guard_probe"` in the environment `run_cargo`
    passes to every guarded call. The workflow test fails on it by case (d),
    as expected. So that this failure cannot stop `test:unit:cli` in the same
@@ -1789,39 +1793,74 @@ while the Actions cache is read-only.
    key, so the probe run restores the clean entry as an exact hit. Never
    re-run a probe run whose rust-cache step missed: it saves probe-built
    entries, and a re-run of it would show no warnings.
-5. Check (read-only), on the probe run or an exact-hit re-run of it, that each
-   job's rust-cache log shows `full match: true`, that each expected warning
-   job's guarded build ran to completion, and that the jobs writing the guard's
-   warning annotation and job-summary line are exactly the expected warning
-   jobs. Check also that nothing was deleted. Record the run ID and the warning
-   jobs in pull request 2.
-6. Re-probe after the annotations change (D48): the guard's annotations
+5. [x] Check (read-only), on the probe run or an exact-hit re-run of it, that
+   each job's rust-cache log shows `full match: true`, that each expected
+   warning job's guarded build ran to completion, and that the jobs writing
+   the guard's warning annotation and job-summary line are exactly the
+   expected warning jobs. Check also that nothing was deleted. Record the run
+   ID and the warning jobs in pull request 2.
+   **Result**: probe run 50470744705 logged the stale-cache warning in
+   exactly the 10 expected jobs, none in `check-attribution`, all 11
+   restores `full match: true`, nothing deleted; but no warning became an
+   annotation (D48).
+6. [x] Re-probe after the annotations change (D48): the guard's annotations
    appear, as GitHub annotations on the run, in exactly the expected
    warning jobs, each from its job's `Raise the cargo guard's annotations`
    step, and naming crates as `name@version` (D49). Record the run ID in
    pull request 2.
-7. **[needs confirmation]** Remove the probe commit and force-push.
-8. Confirm (read-only) that the CI run for the new head of pull request 2 is
-   green, that `rg cargo_cache_guard_probe tasks/ .github/` finds nothing,
+   **Result**: re-probe run 50500660089 raised "Stale cargo cache entry"
+   annotations in exactly the 10 expected jobs, none in
+   `check-attribution`; all 11 restores `full match: true`; nothing
+   deleted or saved.
+7. [x] **[needs confirmation]** Remove the probe commit and force-push.
+8. [x] Confirm (read-only) that the CI run for the new head of pull request 2
+   is green, that `rg cargo_cache_guard_probe tasks/ .github/` finds nothing,
    and that `.github/workflows/main.yml` at the new head equals its
-   pre-probe version, so the continue-on-error change is gone too; then, **[needs confirmation]**, merge pull request 2.
-9. On the first `main` run after the merge (read-only): in each job, the
+   pre-probe version, so the continue-on-error change is gone too; then,
+   **[needs confirmation]**, merge pull request 2.
+   **Result**: probe-free run 50527808811 on head c0323a17 was green with
+   no stale-cache annotation; #309 merged at 2026-12-19T19:43:21Z as
+   7bd7a1b6, where `rg cargo_cache_guard_probe tasks/ .github/` finds
+   nothing.
+9. [x] On the first `main` run after the merge (read-only): in each job, the
    logged prefix is a prefix of the key in its rust-cache log, and the guard
    logs its read-only listing count with the job token. Record in pull
    request 2.
+   **Result**: in run 50531386176 all 10 guarded jobs logged a prefix of
+   their restored key and `1 entries on refs/heads/main`, with no
+   stale-cache annotation and nothing deleted. macOS `test-integration`
+   failed on the design-automation Playwright flake, so only its
+   `build:cli:dev` and `build:server:dev` calls logged. Recorded here, since
+   #309 had merged.
 
 ### Success Criteria
 
 #### Manual Verification
 
-- [ ] The warning jobs on the probe run equal the recorded expected
-      warning jobs.
-- [ ] On the re-probe, the jobs carrying the guard's annotations equal
-      the recorded expected warning jobs.
-- [ ] The merged head carries no probe.
-- [ ] The first `main` run's prefixes and listing counts are recorded.
+- [x] The warning jobs on the probe run equal the recorded expected
+      warning jobs. (Run 50470744705.)
+- [x] On the re-probe, the jobs carrying the guard's annotations equal
+      the recorded expected warning jobs. (Run 50500660089.)
+- [x] The merged head carries no probe. (7bd7a1b6; run 50527808811 green.)
+- [x] The first `main` run's prefixes and listing counts are recorded.
+      (Run 50531386176, step 9.)
 - [ ] The follow-up checks (first `release` run, first tool-pin bump) are
       noted on the work item when they happen.
+
+#### Open follow-ups
+
+These wait for later `main` runs or events:
+
+- The first `prerelease` exact hit compiling zero third-party crates, and
+  its primary key and runner variables for `keys.toml` (Phase 4 step 10).
+- The 8-run manifest-hash check and the version-only-bump `full match`
+  check (Phase 4 step 10).
+- The first `release` run.
+- A CI run showing a sign step's blank `MISE_GITHUB_TOKEN` in its `env:`
+  overriding the value exported through `$GITHUB_ENV` (Phase 7).
+- The first real tool-pin bump.
+- `tasks/github.py`'s `::error` lines under `mise run` (Phase 7
+  Deviations).
 
 ---
 
