@@ -2084,3 +2084,16 @@ append-only; a changed decision is a new entry that supersedes the old.
   `def target_directory(`
 - **Pinned by**:
   `tests/unit/tasks/shared/test_cargo_command.py::test_resolves_the_directory_a_build_writes_into`
+
+### D22: Resolve the workspace dependency graph at most once per process
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: resolve it in each guard, or on every inspected build
+- **Why**: a task can make many guarded calls, and `cargo metadata` over the
+  whole resolve costs seconds; the graph cannot change within one process.
+- **Cost**: none; the lockfile is fixed for the life of a task.
+- **Enforced at**: `tasks/shared/cargo_metadata.py` —
+  `def resolved_dependencies() -> DependencyGraph:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_cargo_metadata.py::test_resolves_the_workspace_once_per_process`
