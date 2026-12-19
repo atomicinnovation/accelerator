@@ -3,6 +3,7 @@
 
 use corpus::set::page::Span;
 use corpus::set::page::Text;
+use research::sources::record::Tier;
 use research::topic::coverage::Coverage;
 use research::topic::layout::entry::NameRemedy;
 use research::topic::layout::kind::RoundDocument;
@@ -40,6 +41,11 @@ pub const MANIFEST_LABEL: &str = "Manifest";
 pub const BRIEF_LABEL: &str = "Brief";
 pub const OUTLINE_LABEL: &str = "Outline";
 pub const SYNTHESIS_LABEL: &str = "Synthesis";
+pub const SOURCES_HEADING: &str = "Sources";
+pub const SOURCES_EMPTY: &str = "No sources found.";
+pub const REJECTED_TIER: &str = "unrecognised tier";
+pub const RETRACTED: &str = "retracted";
+pub const WITHDRAWN: &str = "withdrawn";
 
 const FINDING_NAME: &str = "NN-question-profile.md";
 const LEVEL_NOTE_NAME: &str = "<finding>.levels/<lineage>.md";
@@ -186,6 +192,37 @@ pub const fn pair_state(state: PairState) -> &'static str {
         PairState::Outstanding => "outstanding",
         PairState::Skipped => "skipped",
     }
+}
+
+#[must_use]
+pub const fn tier_label(tier: Tier) -> &'static str {
+    match tier {
+        Tier::One => "tier-1",
+        Tier::Two => "tier-2",
+        Tier::Three => "tier-3",
+    }
+}
+
+#[must_use]
+pub fn also_tier(tier: Tier) -> String {
+    format!("also {}", tier_label(tier))
+}
+
+#[must_use]
+pub const fn tier_meaning(tier: Tier) -> &'static str {
+    match tier {
+        Tier::One => "authoritative primary",
+        Tier::Two => "reputable secondary",
+        Tier::Three => "unvetted",
+    }
+}
+
+#[must_use]
+pub fn unread_lines(count: usize) -> String {
+    format!(
+        "{count} line{} in this section could not be read",
+        plural(count)
+    )
 }
 
 #[must_use]

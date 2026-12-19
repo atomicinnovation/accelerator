@@ -94,3 +94,19 @@ focus-area-tag	index=0	Q1
 focus-area-rounds	rounds=1	round 1
 focus-area-rounds	rounds=1,3	rounds 1, 3
 checklist-heading	n=4	Round 4
+sources-heading		Sources
+sources-empty		No sources found.
+rejected-tier		unrecognised tier
+retracted		retracted
+withdrawn		withdrawn
+tier	n=1	tier-1
+tier	n=2	tier-2
+tier	n=3	tier-3
+also-tier	n=1	also tier-1
+also-tier	n=2	also tier-2
+also-tier	n=3	also tier-3
+tier-meaning	n=1	authoritative primary
+tier-meaning	n=2	reputable secondary
+tier-meaning	n=3	unvetted
+unread-lines	n=1	1 line in this section could not be read
+unread-lines	n=2	2 lines in this section could not be read
