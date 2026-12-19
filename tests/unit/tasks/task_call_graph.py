@@ -55,6 +55,7 @@ class Function:
 
 
 RUN_CARGO = Function("tasks.shared.cargo", "run_cargo")
+ANNOTATE = Function("tasks.shared.workflow_annotations", "annotate")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -106,9 +107,17 @@ def call_graph(root: Path) -> CallGraph:
 
 
 def reaches_run_cargo(task: str) -> bool:
+    return _task_reaches(task, RUN_CARGO)
+
+
+def reaches_annotate(task: str) -> bool:
+    return _task_reaches(task, ANNOTATE)
+
+
+def _task_reaches(task: str, target: Function) -> bool:
     body = invoke_body(task)
     return body is not None and call_graph(REPO_ROOT).reaches(
-        Function(body.__module__, body.__name__), RUN_CARGO
+        Function(body.__module__, body.__name__), target
     )
 
 

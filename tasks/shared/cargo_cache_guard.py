@@ -1,12 +1,10 @@
 """The guard that catches an exact cargo cache hit that still recompiles."""
 
 import dataclasses
-import fcntl
 import hashlib
 import re
 import shlex
 import subprocess
-import sys
 from collections.abc import Callable, Mapping
 from enum import StrEnum
 from pathlib import Path
@@ -29,6 +27,12 @@ from tasks.shared.cargo_command import CargoCommand, cargo_message
 from tasks.shared.cargo_metadata import DependencyGraph, resolved_dependencies
 from tasks.shared.github_actions_cache import GhActionsCache
 from tasks.shared.paths import CLI_DIR
+from tasks.shared.workflow_annotations import (
+    Annotation,
+    Severity,
+    annotate,
+    annotations_file,
+)
 
 RUST_CACHE_PREFIX_KEY = "v0-rust"
 RUST_CACHE_OS: Mapping[str, str] = {
@@ -49,7 +53,6 @@ PATH_SOURCE = "path+"
 CRATES_NAMED_IN_A_FINDING = 20
 STALE_ENTRY_TITLE = "Stale cargo cache entry"
 GUARD_FAULT_TITLE = "Cargo cache guard fault"
-ANNOTATIONS_FILE_NAME = "cargo-cache-guard-annotations"
 _KEY_INPUT = re.compile(r"[0-9a-f]{64}(?:-[A-Za-z0-9.+_-]+)?")
 
 
@@ -229,61 +232,38 @@ class StaleCacheEntryError(Exception):
 
 
 class JobReport:
-    """Reports the guard's findings to the job.
-
-    A workflow command only becomes an annotation at the start of a log line,
-    and mise prefixes every line a task prints with the task's name, so the
-    commands go to a file a final step of the job prints unprefixed.
-    """
-
     def __init__(self, summary: Path | None, annotations: Path | None) -> None:
         self._summary = summary
         self._annotations = annotations
 
     @classmethod
     def from_environment(cls, environ: Mapping[str, str]) -> JobReport:
-        runner_temp = _path_or_none(environ.get("RUNNER_TEMP"))
         return cls(
             _path_or_none(environ.get("GITHUB_STEP_SUMMARY")),
-            runner_temp / ANNOTATIONS_FILE_NAME if runner_temp else None,
+            annotations_file(environ),
         )
 
     def log(self, message: str) -> None:
         print(f"cargo cache guard: {message}", flush=True)
 
     def warning(self, title: str, message: str) -> None:
-        self._annotate("warning", title, message)
+        self._annotate(Annotation(Severity.WARNING, title, message))
 
     def error(self, title: str, message: str) -> None:
-        self._annotate("error", title, message)
+        self._annotate(Annotation(Severity.ERROR, title, message))
 
-    def _annotate(self, level: str, title: str, message: str) -> None:
-        command = (
-            f"::{level} title={_escaped_property(title)}::"
-            f"{_escaped_data(message)}\n"
-        )
-        if self._annotations is None:
-            print(command, end="", file=sys.stderr, flush=True)
-        else:
-            self.log(f"{level}: {title}: {message}")
-            _append_whole(self._annotations, command)
+    def _annotate(self, annotation: Annotation) -> None:
+        if self._annotations is not None:
+            self.log(
+                f"{annotation.severity}: {annotation.title}: "
+                f"{annotation.message}"
+            )
+        annotate(annotation, self._annotations)
         if self._summary is not None:
             with self._summary.open("a") as summary:
-                summary.write(f"- **{title}**: {message}\n")
-
-
-def _append_whole(path: Path, line: str) -> None:
-    with path.open("a") as file:
-        fcntl.flock(file, fcntl.LOCK_EX)
-        file.write(line)
-
-
-def _escaped_data(text: str) -> str:
-    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-
-
-def _escaped_property(text: str) -> str:
-    return _escaped_data(text).replace(":", "%3A").replace(",", "%2C")
+                summary.write(
+                    f"- **{annotation.title}**: {annotation.message}\n"
+                )
 
 
 class CountMemoisedEntries:

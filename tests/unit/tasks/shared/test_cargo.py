@@ -14,14 +14,11 @@ from tasks.shared.cargo import (
     UnknownCargoCallError,
     run_cargo,
 )
-from tasks.shared.cargo_cache_guard import (
-    ANNOTATIONS_FILE_NAME,
-    GuardedBuild,
-    StaleCacheEntryError,
-)
+from tasks.shared.cargo_cache_guard import GuardedBuild, StaleCacheEntryError
 from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.cargo_metadata import DependencyGraph
 from tasks.shared.paths import CLI_DIR, CLI_WORKSPACE_CARGO_TOML, REPO_ROOT
+from tasks.shared.workflow_annotations import ANNOTATIONS_FILE_NAME
 from tests.unit.tasks import recording_context
 from tests.unit.tasks.stub_gh import StubGh
 

@@ -27,6 +27,7 @@ from tasks.shared.paths import (
     TREE_ARTEFACTS,
 )
 from tasks.shared.targets import TARGETS
+from tasks.shared.workflow_annotations import ANNOTATIONS_FILE_NAME
 from tests.support.artefacts import build_shim
 from tests.support.tools import require
 
@@ -63,6 +64,18 @@ _SUBBINARY_DESCRIPTIONS: Mapping[str, str] = MappingProxyType(
         "shortcut": "The shortcut init|show|search sub-binary.",
     }
 )
+
+
+@pytest.fixture(autouse=True)
+def runner_temp(tmp_path_factory, monkeypatch) -> Path:
+    runner_temp = tmp_path_factory.mktemp("runner-temp")
+    monkeypatch.setenv("RUNNER_TEMP", str(runner_temp))
+    return runner_temp
+
+
+def _annotations(runner_temp: Path) -> list[str]:
+    annotations = runner_temp / ANNOTATIONS_FILE_NAME
+    return annotations.read_text().splitlines() if annotations.exists() else []
 
 
 @pytest.fixture
@@ -519,6 +532,42 @@ class TestUploadAndVerifyRelease:
         assert "--draft=false" not in cmds
         out = capsys.readouterr().out
         assert "PRESERVED" in out
+
+    def test_a_reverify_failure_raises_an_annotation_on_the_job(
+        self, ctx, mocker, tmp_path, capsys, runner_temp
+    ):
+        _setup_release(mocker, tmp_path)
+        mocker.patch.object(gh, "download_and_verify")
+        mocker.patch.object(gh, "_reverify_via_shim")
+        mocker.patch.object(
+            gh,
+            "_reverify_subbinary",
+            side_effect=AssetVerificationError("bad"),
+        )
+        with pytest.raises(AssetVerificationError):
+            upload_and_verify_release(ctx, "1.20.0")
+        output = capsys.readouterr()
+        assert "::error" not in output.out + output.err
+        assert _annotations(runner_temp) == [
+            "::error title=Launcher/manifest release v1.20.0::"
+            "AssetVerificationError — draft + tag PRESERVED for triage"
+        ]
+
+    def test_a_generic_failure_raises_an_annotation_on_the_job(
+        self, ctx, mocker, tmp_path, runner_temp
+    ):
+        _setup_release(mocker, tmp_path)
+        mocker.patch.object(gh, "download_and_verify")
+        mocker.patch.object(gh, "_reverify_via_shim")
+        mocker.patch.object(
+            gh, "_reverify_subbinary", side_effect=RuntimeError("transient")
+        )
+        with pytest.raises(RuntimeError):
+            upload_and_verify_release(ctx, "1.20.0")
+        assert _annotations(runner_temp) == [
+            "::error title=Launcher/manifest release v1.20.0::"
+            "AssetVerificationError — draft + tag PRESERVED for triage"
+        ]
 
     def test_no_path_deletes_a_published_tag(self, ctx, mocker, tmp_path):
         _setup_release(mocker, tmp_path)

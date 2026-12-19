@@ -15,7 +15,6 @@ from tasks.shared.cache_entries import (
     MissingJobTokenError,
 )
 from tasks.shared.cargo_cache_guard import (
-    ANNOTATIONS_FILE_NAME,
     CacheGuard,
     CacheState,
     CountMemoisedEntries,
@@ -32,6 +31,7 @@ from tasks.shared.cargo_cache_guard import (
 from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.cargo_metadata import DependencyGraph
 from tasks.shared.paths import CLI_DIR, REPO_ROOT
+from tasks.shared.workflow_annotations import ANNOTATIONS_FILE_NAME
 from tests.unit.tasks.stub_gh import StubGh
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"

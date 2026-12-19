@@ -1750,9 +1750,16 @@ its probe steps have not been added, since no CI run is made here.
   not end with that step; it found all 9 such jobs before the workflow
   change. A stale-cache finding names at most twenty crates as
   `name@version`; the job log keeps every package id (D49).
-- **Follow-up, not fixed here**: `tasks/github.py`'s `_emit_forensic_alert`
-  prints `::error …` from a task run under `mise run`, so its release
-  annotations are most likely lost to the same `[<task>] ` prefix.
+- **Follow-up, fixed since**: `tasks/github.py`'s `_emit_forensic_alert`
+  printed `::error …` from a task run under `mise run`, so its release
+  annotations were lost to the same `[<task>] ` prefix. Fixed by "Share the
+  guard's annotation file so any task can raise annotations under mise"
+  (the file is now `$RUNNER_TEMP/workflow-annotations`, written by
+  `tasks/shared/workflow_annotations.py`, and the step is `Raise the job's
+  annotations`), "Raise the release's forensic alert through the job's
+  annotations file so it survives mise" and "Require every job whose tasks
+  annotate to raise the annotations, not just guarded jobs" (the rule is
+  now `ANNOTATIONS_NOT_RAISED`).
 
 ---
 

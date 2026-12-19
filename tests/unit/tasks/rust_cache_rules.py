@@ -7,14 +7,18 @@ from pathlib import Path
 from typing import Self
 
 from tasks.shared.cache_pins import JOB_PINS, RUST_CACHE_JOBS, PinLocation
-from tasks.shared.cargo_cache_guard import ANNOTATIONS_FILE_NAME
 from tasks.shared.instrumented_build import parse_build_environment
+from tasks.shared.workflow_annotations import ANNOTATIONS_FILE_NAME
 from tests.unit.tasks.mise_task_graph import (
     invoke_module,
     tasks_in_module,
     tasks_reached_by,
 )
-from tests.unit.tasks.task_call_graph import import_graph, reaches_run_cargo
+from tests.unit.tasks.task_call_graph import (
+    import_graph,
+    reaches_annotate,
+    reaches_run_cargo,
+)
 from tests.unit.tasks.task_source_scan import (
     build_environment_merges,
     cargo_invocations,
@@ -46,9 +50,9 @@ CACHE_PINS_COMMAND = (
     "uv run --frozen --only-group build python -m tasks.shared.cache_pins "
     '"$GITHUB_JOB" >> "$GITHUB_OUTPUT"'
 )
-GUARD_ANNOTATIONS = f'"$RUNNER_TEMP/{ANNOTATIONS_FILE_NAME}"'
-RAISE_GUARD_ANNOTATIONS_COMMAND = (
-    f"if [ -f {GUARD_ANNOTATIONS} ]; then cat {GUARD_ANNOTATIONS}; fi"
+JOB_ANNOTATIONS = f'"$RUNNER_TEMP/{ANNOTATIONS_FILE_NAME}"'
+RAISE_JOB_ANNOTATIONS_COMMAND = (
+    f"if [ -f {JOB_ANNOTATIONS} ]; then cat {JOB_ANNOTATIONS}; fi"
 )
 VERIFIED_RUST_CACHE_COMMIT = "c19371144df3bb44fab255c43d04cbc2ab54d1c4"
 HASHED_PREFIXES = ("CARGO", "CC", "CFLAGS", "CXX", "CMAKE", "RUST")
@@ -111,9 +115,9 @@ class Rule(StrEnum):
     JOB_TOKEN_BESIDE_SIGNING_SECRET = (
         "a step carrying the signing secret holds or can receive the job token"
     )
-    GUARD_ANNOTATIONS_NOT_RAISED = (
-        "a job running the cargo guard does not end with an always() step "
-        "printing the guard's annotations"
+    ANNOTATIONS_NOT_RAISED = (
+        "a job running the cargo guard or another task that annotates does "
+        "not end with an always() step printing the job's annotations"
     )
 
 
@@ -188,7 +192,7 @@ def rust_cache_findings(
         *(finding for job in jobs for finding in _permission_findings(job)),
         *_checkout_findings(workflow),
         *(finding for job in jobs for finding in _job_token_findings(job)),
-        *(finding for job in jobs for finding in _annotation_findings(job)),
+        *_annotation_findings(workflow, jobs),
         *_mise_token_findings(workflow),
         *_signing_secret_findings(workflow),
         *_cargo_calls_outside_the_helper(repository),
@@ -350,18 +354,27 @@ def _job_token_findings(job: CachedJob) -> Iterator[Finding]:
             )
 
 
-def _annotation_findings(job: CachedJob) -> Iterator[Finding]:
-    if not job.steps_running_the_guard():
-        return
-    last = job.steps[-1]
-    if not (
-        last.get("if") == "always()"
-        and _normalised(last.get("run", "")) == RAISE_GUARD_ANNOTATIONS_COMMAND
-    ):
-        yield Finding(
-            Rule.GUARD_ANNOTATIONS_NOT_RAISED,
-            f"{job.name}: its last step is {last.get('name', 'unnamed')!r}",
-        )
+def _annotation_findings(
+    workflow: Mapping, cached_jobs: Sequence[CachedJob]
+) -> Iterator[Finding]:
+    guarded = {job.name for job in cached_jobs if job.steps_running_the_guard()}
+    for name, job in workflow["jobs"].items():
+        if name not in guarded and not _annotates(job):
+            continue
+        last = steps_of(job)[-1]
+        if not (
+            last.get("if") == "always()"
+            and _normalised(last.get("run", ""))
+            == RAISE_JOB_ANNOTATIONS_COMMAND
+        ):
+            yield Finding(
+                Rule.ANNOTATIONS_NOT_RAISED,
+                f"{name}: its last step is {last.get('name', 'unnamed')!r}",
+            )
+
+
+def _annotates(job: Mapping) -> bool:
+    return any(reaches_annotate(task) for task in tasks_reached_by(job))
 
 
 def _mise_token_findings(workflow: Mapping) -> Iterator[Finding]:
