@@ -2050,3 +2050,37 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tests/unit/tasks/conftest.py` —
   `def outside_a_ci_cache_job(`
 - **Pinned by**: none; the fixture is autouse.
+
+### D20: Run cargo and `cargo install` without the job token
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: let cargo inherit the task's whole environment
+- **Why**: build scripts, proc macros, test binaries and the third-party
+  code a tool install builds would otherwise inherit a token that can
+  delete caches and cancel runs.
+- **Cost**: a deliberate read of the parent's environment
+  (`/proc/<ppid>/environ`) still reaches it; stripping stops only
+  inheritance.
+- **Enforced at**:
+  - `tasks/shared/cargo_command.py` — `JOB_TOKEN_VARIABLES = frozenset(`
+  - `tasks/deps.py` — `env=cargo_environment(os.environ, {}),`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_cargo_command.py::test_the_cargo_environment_holds_no_job_token`
+  - `tests/unit/tasks/test_deps.py::test_a_tool_builds_in_an_environment_without_the_job_token`
+
+### D21: Resolve a build's target directory in one pure method
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: let each caller tell the guard where its build writes
+- **Why**: the out-of-cache rule needs the directory cargo really writes
+  into: a tool's own directory, then a `--target-dir` argument, then
+  `CARGO_TARGET_DIR`, then the enclosing workspace's `target`, so a member
+  manifest resolves to `cli/target`.
+- **Cost**: a tool that picks its directory some other way must declare it
+  through `builds_into`.
+- **Enforced at**: `tasks/shared/cargo_command.py` —
+  `def target_directory(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_cargo_command.py::test_resolves_the_directory_a_build_writes_into`

@@ -1,5 +1,8 @@
-from invoke import Context, Exit, task
+import os
 
+from invoke import Context, Exit, Result, task
+
+from tasks.shared.cargo_command import cargo_environment
 from tasks.shared.paths import CLI_DIR, DOCS_SITE, FRONTEND
 from tasks.shared.rust import (
     ABOUT_VERSION,
@@ -11,6 +14,16 @@ from tasks.shared.targets import TARGETS
 from tasks.shared.terminal import without_ansi_escapes
 
 _CROSS_TARGETS = tuple(triple for triple, _ in TARGETS)
+
+
+def _install_tool(context: Context, command: str) -> Result:
+    return context.run(
+        command,
+        env=cargo_environment(os.environ, {}),
+        replace_env=True,
+        warn=True,
+        pty=False,
+    )
 
 
 @task
@@ -112,11 +125,10 @@ def install_pup(context: Context) -> None:
     """
     if _pup_already_installed(context):
         return
-    install = context.run(
+    install = _install_tool(
+        context,
         f"cargo +{RUST_NIGHTLY} install cargo_pup "
         f"--version {PUP_VERSION} --locked",
-        warn=True,
-        pty=False,
     )
     if install.exited != 0:
         raise Exit(f"failed to install cargo-pup {PUP_VERSION}", code=1)
@@ -141,11 +153,10 @@ def install_public_api(context: Context) -> None:
     """
     if _public_api_already_installed(context):
         return
-    install = context.run(
+    install = _install_tool(
+        context,
         f"cargo install cargo-public-api --version {PUBLIC_API_VERSION} "
         "--locked",
-        warn=True,
-        pty=False,
     )
     if install.exited != 0:
         raise Exit(
@@ -173,11 +184,10 @@ def install_cargo_about(context: Context) -> None:
     """
     if _cargo_about_already_installed(context):
         return
-    install = context.run(
+    install = _install_tool(
+        context,
         f"cargo install cargo-about --version {ABOUT_VERSION} --locked "
         "--features cli",
-        warn=True,
-        pty=False,
     )
     if install.exited != 0:
         raise Exit(f"failed to install cargo-about {ABOUT_VERSION}", code=1)

@@ -1,3 +1,4 @@
+import os
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -180,3 +181,35 @@ class TestInstallPublicApi:
         )
         deps.install_public_api(ctx)
         assert any("install cargo-public-api" in c for c in _commands(ctx))
+
+
+_JOB_TOKENS = ("GH_TOKEN", "GITHUB_TOKEN", "MISE_GITHUB_TOKEN")
+
+
+@pytest.mark.parametrize(
+    ("install", "command"),
+    [
+        (deps.install_pup, "install cargo_pup"),
+        (deps.install_public_api, "install cargo-public-api"),
+        (deps.install_cargo_about, "install cargo-about"),
+    ],
+)
+def test_a_tool_builds_in_an_environment_without_the_job_token(
+    ctx: MagicMock, monkeypatch: pytest.MonkeyPatch, install, command
+):
+    for token in _JOB_TOKENS:
+        monkeypatch.setenv(token, "secret")
+    ctx.run.side_effect = _runner(
+        version_stdout=_ABSENT_VERSION,
+        public_api_version_stdout=_PUBLIC_API_ABSENT_VERSION,
+    )
+
+    install(ctx)
+
+    [installing] = [
+        call for call in ctx.run.call_args_list if command in call.args[0]
+    ]
+    assert installing.kwargs["replace_env"] is True
+    environment = installing.kwargs["env"]
+    assert not set(_JOB_TOKENS) & set(environment)
+    assert environment["PATH"] == os.environ["PATH"]
