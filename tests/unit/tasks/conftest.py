@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from tasks.shared import cargo_metadata, frontend_dist
+from tasks.shared import cargo, cargo_metadata, frontend_dist
 from tasks.shared.frontend_dist import FrontendDist
 from tasks.test import cli as test_cli
 from tests.support.mise import load_mise_config
@@ -48,6 +48,7 @@ def outside_a_ci_cache_job(
     monkeypatch.setenv("RUNNER_TEMP", str(runner_temp))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(runner_temp / "summary"))
     cargo_metadata.resolved_dependencies.cache_clear()
+    cargo.default_guard.cache_clear()
 
 
 @pytest.fixture(autouse=True)

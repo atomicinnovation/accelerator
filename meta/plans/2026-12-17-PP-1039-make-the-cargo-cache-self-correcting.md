@@ -2276,3 +2276,62 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/shared/test_cargo_command.py::test_reads_a_cargo_message_drawn_over_a_progress_bar`
   - `tests/unit/tasks/shared/test_cargo_cache_guard.py::TestRecompiledCrates::test_reads_the_recompiles_of_a_captured_pty_stream`
+
+### D35: Guard every compiling cargo call but two reviewed exceptions
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: guard only the builds known to compile third-party
+  crates
+- **Why**: any compiling call in a cached job can expose a stale entry;
+  `cargo nextest list` and `cargo public-api` cannot print cargo's messages
+  without breaking the stdout their tasks parse, so they are listed with
+  their reasons and a test pins the list.
+- **Cost**: a recompile in those two calls goes unseen.
+- **Enforced at**: `tasks/shared/cargo.py` —
+  `UNGUARDED_CALLS: Mapping[tuple[str, ...], str] = {`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_cargo.py::test_the_unguarded_calls_are_exactly_the_reviewed_ones`
+
+### D36: Refuse a cargo call that is neither guarded nor a reviewed exception
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: run an unknown subcommand unguarded
+- **Why**: a new compiling subcommand would otherwise slip past the guard
+  silently; refusing it forces a choice between a message format and a
+  reviewed entry in `UNGUARDED_CALLS`.
+- **Cost**: a non-compiling call such as `cargo metadata` cannot go through
+  the helper, which it need not.
+- **Enforced at**: `tasks/shared/cargo.py` —
+  `class UnknownCargoCallError(Exception):`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_cargo.py::test_an_unknown_compiling_call_is_refused`
+
+### D37: Echo a guarded build without cargo's messages, keep them in the result
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: hide stdout and print a summary afterwards
+- **Why**: long builds and test lanes keep their live progress, people see
+  no JSON, and the guard and callers still read every message from
+  `Result.stdout`.
+- **Cost**: a line is echoed only once it ends.
+- **Enforced at**: `tasks/shared/cargo.py` —
+  `class HumanReadableEcho(io.TextIOBase):`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_cargo.py::test_echoes_through_the_message_free_stream_unless_stdout_is_hidden`
+
+### D38: Build the default guard once per process
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: build a guard on every guarded call
+- **Why**: an incomplete hand-over warns once per process rather than once
+  per call, and the guard's remembered dependency graph serves every call.
+- **Cost**: a test that changes the CI variables must clear the cache,
+  which the autouse fixture does.
+- **Enforced at**: `tasks/shared/cargo.py` —
+  `def default_guard() -> CacheGuard | None:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_cargo.py::TestTheRealGuardOnAPullRequest::test_an_incomplete_state_warns_once_per_process`
