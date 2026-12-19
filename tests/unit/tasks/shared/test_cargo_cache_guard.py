@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,7 @@ from tasks.shared.cache_entries import (
     MissingJobTokenError,
 )
 from tasks.shared.cargo_cache_guard import (
+    ANNOTATIONS_FILE_NAME,
     CacheGuard,
     CacheState,
     CountMemoisedEntries,
@@ -29,7 +31,7 @@ from tasks.shared.cargo_cache_guard import (
 )
 from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.cargo_metadata import DependencyGraph
-from tasks.shared.paths import CLI_DIR
+from tasks.shared.paths import CLI_DIR, REPO_ROOT
 from tests.unit.tasks.stub_gh import StubGh
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
@@ -169,17 +171,28 @@ def summary() -> Path:
     return Path(os.environ["GITHUB_STEP_SUMMARY"])
 
 
+@pytest.fixture
+def annotations_file() -> Path:
+    return Path(os.environ["RUNNER_TEMP"]) / ANNOTATIONS_FILE_NAME
+
+
 def _guard(state, entries, loader=None, summary_path=None) -> CacheGuard:
     return CacheGuard(
         state,
         entries,
-        JobReport(summary_path or Path(os.environ["GITHUB_STEP_SUMMARY"])),
+        JobReport(
+            summary_path or Path(os.environ["GITHUB_STEP_SUMMARY"]),
+            Path(os.environ["RUNNER_TEMP"]) / ANNOTATIONS_FILE_NAME,
+        ),
         loader or RecordingLoader(),
     )
 
 
-def _annotations(output: str) -> list[str]:
-    return [line for line in output.splitlines() if line.startswith("::")]
+def _annotations() -> list[str]:
+    annotations = Path(os.environ["RUNNER_TEMP"]) / ANNOTATIONS_FILE_NAME
+    if not annotations.exists():
+        return []
+    return annotations.read_text().splitlines()
 
 
 def _summary_lines(summary: Path) -> list[str]:
@@ -188,22 +201,23 @@ def _summary_lines(summary: Path) -> list[str]:
 
 class TestNothingToActOn:
     @pytest.mark.parametrize("on_main", [False, True])
-    def test_no_exact_hit_does_nothing_but_log(self, capsys, summary, on_main):
+    def test_no_exact_hit_does_nothing_but_log(
+        self, annotations_file, summary, on_main
+    ):
         state = _state(exact_hit=False, on_main=on_main)
         entries = FakeEntries(_main_entries(state))
         loader = RecordingLoader()
 
         _guard(state, entries, loader).inspect(_build(RECOMPILES_SERDE))
 
-        output = capsys.readouterr().out
-        assert _annotations(output) == []
+        assert not annotations_file.exists()
         assert _summary_lines(summary) == []
         assert entries.deleted == []
         assert loader.calls == 0
 
     @pytest.mark.parametrize("on_main", [False, True])
     def test_a_clean_exact_hit_does_nothing_but_log(
-        self, capsys, summary, on_main
+        self, annotations_file, summary, on_main
     ):
         state = _state(on_main=on_main)
         entries = FakeEntries(_main_entries(state))
@@ -211,7 +225,7 @@ class TestNothingToActOn:
 
         _guard(state, entries, loader).inspect(_build(CLEAN))
 
-        assert _annotations(capsys.readouterr().out) == []
+        assert not annotations_file.exists()
         assert _summary_lines(summary) == []
         assert entries.deleted == []
         assert loader.calls == 0
@@ -249,7 +263,7 @@ class TestPullRequest:
 
         _guard(state, entries).inspect(_build(RECOMPILES_SERDE))
 
-        [annotation] = _annotations(capsys.readouterr().out)
+        [annotation] = _annotations()
         assert annotation.startswith("::warning title=")
         assert SERDE in annotation
         assert _prefix_of(state) in annotation
@@ -270,7 +284,7 @@ class TestMainTestOrCheckJob:
         assert entries.deleted == [1, 2]
         assert ("list", _prefix_of(state)) in entries.operations
         assert SERDE in str(raised.value)
-        [annotation] = _annotations(capsys.readouterr().out)
+        [annotation] = _annotations()
         assert annotation.startswith("::error title=")
         assert len(_summary_lines(summary)) == 1
 
@@ -286,7 +300,7 @@ class TestMainTestOrCheckJob:
         undeleted = str(raised.value).partition("could not delete")[2]
         assert main_entries[1].key in undeleted
         assert main_entries[0].key not in undeleted
-        [annotation] = _annotations(capsys.readouterr().out)
+        [annotation] = _annotations()
         assert annotation.startswith("::error title=")
         assert main_entries[1].key in annotation
 
@@ -301,7 +315,7 @@ class TestMainReleasePathJob:
         _guard(state, entries).inspect(_build(RECOMPILES_SERDE))
 
         assert entries.deleted == [1, 2]
-        [annotation] = _annotations(capsys.readouterr().out)
+        [annotation] = _annotations()
         assert annotation.startswith("::warning title=")
         assert "newer HEAD than the checkout" in annotation
         assert "dependency bump" in annotation
@@ -314,7 +328,7 @@ class TestMainReleasePathJob:
 
         _guard(state, entries).inspect(_build(RECOMPILES_SERDE))
 
-        [annotation] = _annotations(capsys.readouterr().out)
+        [annotation] = _annotations()
         assert annotation.startswith("::warning title=")
         undeleted = annotation.partition("could not delete")[2]
         assert main_entries[0].key in undeleted
@@ -330,7 +344,7 @@ class TestSkipRules:
             _build(RECOMPILES_SERDE, CLI_DIR / target)
         )
 
-        assert _annotations(capsys.readouterr().out) != []
+        assert _annotations() != []
 
     def test_a_build_outside_every_cached_directory_is_skipped(
         self, capsys, summary, tmp_path
@@ -351,7 +365,7 @@ class TestSkipRules:
 
         _guard(state, FakeEntries()).inspect(_build(output))
 
-        assert _annotations(capsys.readouterr().out) == []
+        assert _annotations() == []
 
     def test_only_the_crates_above_a_rebuilt_path_crate_are_dropped(self):
         recompiled = RecompiledCrates.from_build(
@@ -436,7 +450,7 @@ class TestFaults:
         return request.param
 
     def _assert_fault_warned(self, capsys, summary, entries, fault_name):
-        [annotation] = _annotations(capsys.readouterr().out)
+        [annotation] = _annotations()
         assert annotation.startswith("::warning title=")
         assert fault_name in annotation
         assert "cargo build" in annotation
@@ -503,7 +517,7 @@ class TestFaults:
 
         _guard(_state(), FakeEntries()).inspect(failed)
 
-        assert _annotations(capsys.readouterr().out) == []
+        assert _annotations() == []
 
     def test_an_invalid_prefix_with_a_recompile_warns(
         self, capsys, summary, job_class
@@ -583,40 +597,101 @@ class TestCountMemoisedEntries:
 
 
 class TestJobReport:
-    def test_a_warning_is_an_annotation_and_a_summary_line(
-        self, capsys, tmp_path
-    ):
+    def test_a_warning_is_an_annotation_and_a_summary_line(self, tmp_path):
         summary = tmp_path / "summary"
+        annotations = tmp_path / "annotations"
 
-        JobReport(summary).warning("Stale cargo cache", "serde recompiled")
+        JobReport(summary, annotations).warning(
+            "Stale cargo cache", "serde recompiled"
+        )
 
-        assert capsys.readouterr().out == (
+        assert annotations.read_text() == (
             "::warning title=Stale cargo cache::serde recompiled\n"
         )
         assert summary.read_text() == (
             "- **Stale cargo cache**: serde recompiled\n"
         )
 
-    def test_an_error_is_an_annotation_and_a_summary_line(
-        self, capsys, tmp_path
-    ):
+    def test_an_error_is_an_annotation_and_a_summary_line(self, tmp_path):
         summary = tmp_path / "summary"
         summary.write_text("earlier\n")
+        annotations = tmp_path / "annotations"
+        annotations.write_text("::warning title=Earlier::finding\n")
 
-        JobReport(summary).error("Stale cargo cache", "serde recompiled")
+        JobReport(summary, annotations).error(
+            "Stale cargo cache", "serde recompiled"
+        )
 
-        assert capsys.readouterr().out == (
+        assert annotations.read_text() == (
+            "::warning title=Earlier::finding\n"
             "::error title=Stale cargo cache::serde recompiled\n"
         )
         assert summary.read_text() == (
             "earlier\n- **Stale cargo cache**: serde recompiled\n"
         )
 
-    def test_an_annotation_escapes_what_would_end_it(self, capsys):
-        JobReport(None).warning("a: b, c", "50%\nnext")
+    def test_a_job_log_never_carries_the_workflow_command(
+        self, capsys, tmp_path
+    ):
+        JobReport(None, tmp_path / "annotations").warning(
+            "Stale cargo cache", "serde recompiled"
+        )
 
-        assert capsys.readouterr().out == (
+        output = capsys.readouterr()
+        assert "::warning" not in output.out + output.err
+        assert "Stale cargo cache: serde recompiled" in output.out
+
+    def test_an_annotation_escapes_what_would_end_it(self, tmp_path):
+        annotations = tmp_path / "annotations"
+
+        JobReport(None, annotations).warning("a: b, c", "50%\nnext")
+
+        assert annotations.read_text() == (
             "::warning title=a%3A b%2C c::50%25%0Anext\n"
+        )
+
+    def test_outside_a_runner_the_annotation_goes_to_stderr(self, capsys):
+        JobReport(None, None).warning("Stale cargo cache", "serde recompiled")
+
+        assert capsys.readouterr().err == (
+            "::warning title=Stale cargo cache::serde recompiled\n"
+        )
+
+    def test_reports_appending_at_once_keep_every_annotation_whole(
+        self, tmp_path
+    ):
+        annotations = tmp_path / "annotations"
+        reporters = 8
+        message = "x" * 100 * 1024
+        script = (
+            "import sys\n"
+            "from pathlib import Path\n"
+            "from tasks.shared.cargo_cache_guard import JobReport\n"
+            "report = JobReport(None, Path(sys.argv[1]))\n"
+            "for _ in range(4):\n"
+            "    report.warning(sys.argv[2], sys.argv[3])\n"
+        )
+
+        processes = [
+            subprocess.Popen(
+                [
+                    sys.executable,
+                    "-c",
+                    script,
+                    str(annotations),
+                    f"reporter {reporter}",
+                    message,
+                ],
+                cwd=REPO_ROOT,
+            )
+            for reporter in range(reporters)
+        ]
+        assert [process.wait() for process in processes] == [0] * reporters
+
+        assert sorted(annotations.read_text().splitlines()) == sorted(
+            f"::warning title=reporter {reporter}::{message}"
+            for reporter in range(reporters)
+            for _ in range(4)
         )
 
 
@@ -645,22 +720,28 @@ class TestForCi:
         assert CacheGuard.for_ci({}) is None
         assert stub_gh.calls == []
 
-    def test_an_incomplete_state_warns_and_gives_no_guard(self, capsys):
-        environment = {**FOR_CI_ENVIRONMENT, "ACCELERATOR_RUST_CACHE_KEY": ""}
+    def test_an_incomplete_state_warns_and_gives_no_guard(self):
+        environment = {
+            **FOR_CI_ENVIRONMENT,
+            "ACCELERATOR_RUST_CACHE_KEY": "",
+            "RUNNER_TEMP": os.environ["RUNNER_TEMP"],
+        }
 
         assert CacheGuard.for_ci(environment) is None
 
-        [annotation] = _annotations(capsys.readouterr().out)
+        [annotation] = _annotations()
         assert "IncompleteCacheStateError" in annotation
         assert "v0-rust" not in annotation
 
-    def test_main_without_the_job_token_warns(self, capsys, stub_gh: StubGh):
-        guard = CacheGuard.for_ci(FOR_CI_ENVIRONMENT)
+    def test_main_without_the_job_token_warns(self, stub_gh: StubGh):
+        guard = CacheGuard.for_ci(
+            {**FOR_CI_ENVIRONMENT, "RUNNER_TEMP": os.environ["RUNNER_TEMP"]}
+        )
 
         assert guard is not None
         guard.inspect(_build(CLEAN))
 
-        [annotation] = _annotations(capsys.readouterr().out)
+        [annotation] = _annotations()
         assert "MissingJobTokenError" in annotation
         assert stub_gh.calls == []
 

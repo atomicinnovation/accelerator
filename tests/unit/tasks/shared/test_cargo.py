@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import shlex
 from pathlib import Path
 
@@ -13,7 +14,11 @@ from tasks.shared.cargo import (
     UnknownCargoCallError,
     run_cargo,
 )
-from tasks.shared.cargo_cache_guard import GuardedBuild, StaleCacheEntryError
+from tasks.shared.cargo_cache_guard import (
+    ANNOTATIONS_FILE_NAME,
+    GuardedBuild,
+    StaleCacheEntryError,
+)
 from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.cargo_metadata import DependencyGraph
 from tasks.shared.paths import CLI_DIR, CLI_WORKSPACE_CARGO_TOML, REPO_ROOT
@@ -365,8 +370,14 @@ class TestTheRealGuardOnAPullRequest:
             )
 
         output = capsys.readouterr().out
+        annotations = Path(os.environ["RUNNER_TEMP"]) / ANNOTATIONS_FILE_NAME
         assert output.count("job cache prefix v0-rust-") == 2
-        assert output.count("::warning title=Stale cargo cache entry::") == 2
+        assert (
+            annotations.read_text().count(
+                "::warning title=Stale cargo cache entry::"
+            )
+            == 2
+        )
         assert graph_loads == [1]
         assert stub_gh.calls == []
 
