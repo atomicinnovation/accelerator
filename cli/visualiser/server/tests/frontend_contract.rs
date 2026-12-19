@@ -78,6 +78,10 @@ fn document(frontmatter: &str) -> String {
     format!("---\n{frontmatter}\n---\n\nBody.\n")
 }
 
+fn citing(document: &str, sources: &str) -> String {
+    format!("{document}\n## Sources\n\n{sources}")
+}
+
 const RICH: &str = "meta/research/topics/rich";
 const UNTRUSTED: &str = "meta/research/topics/untrusted";
 
@@ -105,10 +109,20 @@ fn topic_sets() -> Vec<(String, String)> {
         ),
         (
             rich("findings/01-how-do-agents-plan-web.md"),
-            document(
-                "kind: finding\nquestion: How do agents plan?\n\
-                 source_profile: web\nround: 1\ndepth: 2\n\
-                 date: \"2026-05-05T10:00:00+00:00\"",
+            citing(
+                &document(
+                    "kind: finding\nquestion: How do agents plan?\n\
+                     source_profile: web\nround: 1\ndepth: 2\n\
+                     date: \"2026-05-05T10:00:00+00:00\"",
+                ),
+                "- [Planning survey](https://a.example/survey) — tier-1 — \
+                 Journal of Agents\n  - doi: 10.1/survey\n\
+                 - [Agent blog](https://blog.example/post) — tier-3 \
+                 (retracted; also tier-2) — Example Blog\n\
+                 - [Withdrawn preprint](http://b.example/preprint) — tier-2 \
+                 (withdrawn)\n\
+                 - [Untiered notes](https://c.example/notes) — tier-4 — \
+                 c.example\nSee also the framework docs.\n",
             ),
         ),
         (
@@ -128,9 +142,12 @@ fn topic_sets() -> Vec<(String, String)> {
         ),
         (
             rich("reports/how-do-agents-plan.md"),
-            document(
-                "kind: report\nquestion: How do agents plan?\n\
-                 coverage: partial\nrounds_covered: 2",
+            citing(
+                &document(
+                    "kind: report\nquestion: How do agents plan?\n\
+                     coverage: partial\nrounds_covered: 2",
+                ),
+                "None found.\n",
             ),
         ),
         (rich("findings/02-stray-web.md"), document("kind: bogus")),
@@ -146,8 +163,13 @@ fn topic_sets() -> Vec<(String, String)> {
         ),
         (
             untrusted("findings/01-a-web.md"),
-            document(
-                "kind: finding\nquestion: A?\nsource_profile: web\nround: 1",
+            citing(
+                &document(
+                    "kind: finding\nquestion: A?\nsource_profile: web\n\
+                     round: 1",
+                ),
+                "- [x](javascript:void0) — tier-2 — v\n\
+                 - [y](data:text/html,x) — tier-2 — v\n",
             ),
         ),
     ]

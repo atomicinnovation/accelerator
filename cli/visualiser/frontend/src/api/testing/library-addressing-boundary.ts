@@ -1,4 +1,12 @@
-import type { PageEntry, PageMark, SetPageDocument } from "../types";
+import type {
+  PageEntry,
+  PageMark,
+  PageRejectedTier,
+  PageSourcesBlock,
+  PageSourceTier,
+  PageTieredSource,
+  SetPageDocument,
+} from "../types";
 import contract from "./server-contract.json";
 
 const ADDRESS_MODULE_FILENAME = "/library-document-address.ts";
@@ -105,6 +113,23 @@ function entryLabelsOf(entry: PageEntry): string[] {
   ];
 }
 
+function sourceTierLabelsOf(tier: PageSourceTier): string[] {
+  if (tier.kind !== "tiered") return [(tier as PageRejectedTier).label];
+  const tiered = tier as PageTieredSource;
+  return [tiered.base, tiered.retracted, tiered.withdrawn, ...tiered.also]
+    .filter((mark): mark is PageMark => mark !== null)
+    .flatMap((mark) => [mark.text, ...(mark.detail ? [mark.detail] : [])]);
+}
+
+function sourcesLabelsOf(block: PageSourcesBlock): string[] {
+  return [
+    block.heading,
+    ...(block.emptyState ? [block.emptyState] : []),
+    ...(block.unread ? [block.unread.summary] : []),
+    ...block.entries.flatMap((entry) => sourceTierLabelsOf(entry.tier)),
+  ];
+}
+
 function labelsOf(page: SetPageDocument): string[] {
   const notices = [
     page.banner,
@@ -116,6 +141,13 @@ function labelsOf(page: SetPageDocument): string[] {
         ? (replacement.block.groups as { items: { chips: PageMark[] }[] }[])
             .flatMap((group) => group.items)
             .flatMap((item) => marksOf(item.chips))
+        : [],
+    ),
+  );
+  const sources = page.members.flatMap((member) =>
+    member.body.replacements.flatMap((replacement) =>
+      replacement.block.kind === "sources"
+        ? sourcesLabelsOf(replacement.block as PageSourcesBlock)
         : [],
     ),
   );
@@ -133,6 +165,7 @@ function labelsOf(page: SetPageDocument): string[] {
     ]),
     ...page.members.flatMap((member) => marksOf(member.marks)),
     ...checklistChips,
+    ...sources,
   ];
 }
 
