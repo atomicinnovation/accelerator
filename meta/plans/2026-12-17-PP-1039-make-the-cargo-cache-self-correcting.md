@@ -2557,3 +2557,41 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[a-cached-job-without-actions-write]`
   - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[a-checkout-persisting-an-actions-write-token]`
+
+### D45: Hand the job token to the guard and to mise-action on `main` only
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - give the steps that run the guard `secrets.GITHUB_TOKEN` on every ref
+  - leave mise-action's `github_token` at its default, `github.token`
+- **Why**: only a `main` run lists or deletes entries, so a pull-request
+  run need carry no token at all; mise-action otherwise exports the token
+  as `MISE_GITHUB_TOKEN` to every later step, on every ref.
+- **Cost**: pull-request runs install mise's tools without
+  authentication, so they share the runner's anonymous GitHub API rate
+  limit.
+- **Enforced at**:
+  - `tests/unit/tasks/rust_cache_rules.py` — `GUARD_WITHOUT_JOB_TOKEN = (`
+  - `tests/unit/tasks/rust_cache_rules.py` — `MISE_TOKEN_NOT_MAIN_ONLY = (`
+  - `tests/unit/tasks/rust_cache_rules.py` —
+    `"${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}"`
+- **Pinned by**:
+  - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[a-step-reaching-the-guard-through-a-dependency-without-the-token]`
+  - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[a-step-running-the-guard-with-the-token-on-every-ref]`
+  - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[a-mise-action-given-the-token-on-every-ref]`
+
+### D46: Fold the main-only token expression as a `>-` block scalar
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a plain multi-line scalar, as the plan wrote
+- **Why**: the expression passes 80 columns at its indentation; the
+  workflow already folds long values with `>-`, and a block scalar leaves
+  no doubt how a continuation line starting with `||` parses.
+- **Cost**: none beyond the extra line; the rules compare the folded
+  value with whitespace runs collapsed.
+- **Enforced at**: `tests/unit/tasks/rust_cache_rules.py` —
+  `return isinstance(value, str) and _normalised(value) == MAIN_ONLY_JOB_TOKEN`
+- **Pinned by**:
+  `tests/unit/tasks/test_rust_cache_workflow.py::test_the_workflow_and_tasks_break_no_rust_cache_rule`

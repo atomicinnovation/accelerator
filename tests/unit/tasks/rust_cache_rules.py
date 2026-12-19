@@ -32,6 +32,9 @@ from tests.unit.tasks.workflow_model import (
 
 CACHE_PINS_OUTPUT = "${{ steps.cache-pins.outputs.key }}"
 CACHE_HIT_OUTPUT = "${{ steps.rust-cache.outputs.cache-hit }}"
+MAIN_ONLY_JOB_TOKEN = (
+    "${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}"
+)
 HANDED_CACHE_HIT = "ACCELERATOR_RUST_CACHE_HIT"
 HANDED_KEY_INPUTS = {
     "key": "ACCELERATOR_RUST_CACHE_KEY",
@@ -91,6 +94,13 @@ class Rule(StrEnum):
     )
     CHECKOUT_PERSISTS_WRITE_TOKEN = (
         "a job whose token may delete caches leaves it in the checkout"
+    )
+    GUARD_WITHOUT_JOB_TOKEN = (
+        "a step running the cargo guard lacks the job token on main, or "
+        "carries it off main"
+    )
+    MISE_TOKEN_NOT_MAIN_ONLY = (
+        "mise-action exports the job token on runs outside main"
     )
 
 
@@ -164,6 +174,8 @@ def rust_cache_findings(
         *(finding for job in jobs for finding in _hand_over_findings(job)),
         *(finding for job in jobs for finding in _permission_findings(job)),
         *_checkout_findings(workflow),
+        *(finding for job in jobs for finding in _job_token_findings(job)),
+        *_mise_token_findings(workflow),
         *_cargo_calls_outside_the_helper(repository),
         *(
             finding
@@ -304,6 +316,35 @@ def _checkout_findings(workflow: Mapping) -> Iterator[Finding]:
                     Rule.CHECKOUT_PERSISTS_WRITE_TOKEN,
                     f"{name}: {step.get('name', 'a checkout')!r} does not "
                     "set persist-credentials: false",
+                )
+
+
+def _is_main_only_job_token(value: object) -> bool:
+    return isinstance(value, str) and _normalised(value) == MAIN_ONLY_JOB_TOKEN
+
+
+def _job_token_findings(job: CachedJob) -> Iterator[Finding]:
+    for index in job.steps_running_the_guard():
+        step = job.steps[index]
+        token = (step.get("env") or {}).get("GH_TOKEN")
+        if not _is_main_only_job_token(token):
+            yield Finding(
+                Rule.GUARD_WITHOUT_JOB_TOKEN,
+                f"{job.name}: {step.get('name', 'a step')!r} sets GH_TOKEN "
+                f"to {token!r}",
+            )
+
+
+def _mise_token_findings(workflow: Mapping) -> Iterator[Finding]:
+    for name, job in workflow["jobs"].items():
+        for step in steps_of(job):
+            if not step.get("uses", "").startswith(MISE_ACTION):
+                continue
+            token = (step.get("with") or {}).get("github_token")
+            if not _is_main_only_job_token(token):
+                yield Finding(
+                    Rule.MISE_TOKEN_NOT_MAIN_ONLY,
+                    f"{name}: mise-action's github_token is {token!r}",
                 )
 
 

@@ -43,6 +43,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -87,6 +90,10 @@ jobs:
         run: mise run host:cpu-counts
 
       - name: Run unit tests
+        env:
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run test:unit
 
   test-integration:
@@ -115,6 +122,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -171,6 +181,10 @@ jobs:
         run: mise run host:cpu-counts
 
       - name: Run integration tests
+        env:
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run test:integration
 
   test-e2e:
@@ -195,6 +209,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -225,6 +242,10 @@ jobs:
           echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
 
       - name: Run E2E tests
+        env:
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run test:e2e
 
   test-visual-regression:
@@ -243,6 +264,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -273,6 +297,10 @@ jobs:
           echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
 
       - name: Run visual regression tests
+        env:
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run test:e2e:visualiser:docker
 
   check-build-system:
@@ -286,6 +314,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -322,6 +353,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -358,6 +392,10 @@ jobs:
           echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
 
       - name: Run visualiser server checks
+        env:
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run server:check
 
   check-cli:
@@ -384,6 +422,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -417,6 +458,10 @@ jobs:
           echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
 
       - name: Run cli checks
+        env:
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run cli:check
 
   check-supply-chain:
@@ -435,6 +480,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -466,6 +514,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -509,6 +560,10 @@ jobs:
       # The first step sets no ACCELERATOR_PUP_MODE, so CI runs the fail-closed
       # `deny` default — `warn` can never be the CI default.
       - name: Run architecture check (self-provisions the nightly lane)
+        env:
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run pup:check
 
       - name: Run cargo-pup behavioural regression
@@ -518,6 +573,10 @@ jobs:
       # for rustdoc's JSON output, and a job of its own would only provision
       # that toolchain a second time.
       - name: Pin each named crate's public API
+        env:
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run public-api:check
 
   check-attribution:
@@ -543,6 +602,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -592,6 +654,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -634,6 +699,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -662,6 +730,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -713,6 +784,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -786,6 +860,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -868,6 +945,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -914,7 +994,9 @@ jobs:
 
       - name: Prepare prerelease
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run prerelease:prepare
 
       # Only this step carries the signing secret — the Prepare step above runs
@@ -1032,6 +1114,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -1084,7 +1169,9 @@ jobs:
       # separate job.
       - name: Prepare stable release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run release:prepare
 
       - name: Sign stable release
@@ -1118,7 +1205,9 @@ jobs:
 
       - name: Prepare post-stable prerelease
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run prerelease:prepare
 
       - name: Sign post-stable prerelease
@@ -1174,6 +1263,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true

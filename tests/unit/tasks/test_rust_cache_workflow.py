@@ -181,6 +181,47 @@ def _checkout_persists_the_token(wf, repository, tmp_path) -> Broken:
     return wf, repository
 
 
+def _step_named(wf: Workflow, job: str, name: str) -> dict:
+    return wf["jobs"][job]["steps"][_index_of_step_named(wf, job, name)]
+
+
+def _job_token_dropped_from_the_unit_tests(wf, repository, tmp_path) -> Broken:
+    del _step_named(wf, "test-unit", "Run unit tests")["env"]["GH_TOKEN"]
+    return wf, repository
+
+
+def _job_token_dropped_from_a_dependent_build(
+    wf, repository, tmp_path
+) -> Broken:
+    del _step_named(wf, "test-e2e", "Run E2E tests")["env"]["GH_TOKEN"]
+    return wf, repository
+
+
+def _job_token_on_every_ref(wf, repository, tmp_path) -> Broken:
+    _step_named(wf, "test-unit", "Run unit tests")["env"]["GH_TOKEN"] = (
+        "${{ secrets.GITHUB_TOKEN }}"
+    )
+    return wf, repository
+
+
+def _mise_action_inputs(wf: Workflow, job: str) -> dict:
+    index = index_of_step_using(wf["jobs"][job], MISE_ACTION)
+    assert index is not None
+    return wf["jobs"][job]["steps"][index]["with"]
+
+
+def _mise_token_left_to_its_default(wf, repository, tmp_path) -> Broken:
+    del _mise_action_inputs(wf, "check-cli")["github_token"]
+    return wf, repository
+
+
+def _mise_token_on_every_ref(wf, repository, tmp_path) -> Broken:
+    _mise_action_inputs(wf, "test-e2e")["github_token"] = (
+        "${{ secrets.GITHUB_TOKEN }}"
+    )
+    return wf, repository
+
+
 def _incremental_set_after_rust_cache(wf, repository, tmp_path) -> Broken:
     _insert_after_rust_cache(
         wf,
@@ -333,6 +374,31 @@ RULE_FIXTURES = [
         _checkout_persists_the_token,
         Rule.CHECKOUT_PERSISTS_WRITE_TOKEN,
         id="a-checkout-persisting-an-actions-write-token",
+    ),
+    pytest.param(
+        _job_token_dropped_from_the_unit_tests,
+        Rule.GUARD_WITHOUT_JOB_TOKEN,
+        id="a-step-running-the-guard-without-the-job-token",
+    ),
+    pytest.param(
+        _job_token_dropped_from_a_dependent_build,
+        Rule.GUARD_WITHOUT_JOB_TOKEN,
+        id="a-step-reaching-the-guard-through-a-dependency-without-the-token",
+    ),
+    pytest.param(
+        _job_token_on_every_ref,
+        Rule.GUARD_WITHOUT_JOB_TOKEN,
+        id="a-step-running-the-guard-with-the-token-on-every-ref",
+    ),
+    pytest.param(
+        _mise_token_left_to_its_default,
+        Rule.MISE_TOKEN_NOT_MAIN_ONLY,
+        id="a-mise-action-left-to-its-default-token",
+    ),
+    pytest.param(
+        _mise_token_on_every_ref,
+        Rule.MISE_TOKEN_NOT_MAIN_ONLY,
+        id="a-mise-action-given-the-token-on-every-ref",
     ),
     pytest.param(
         _incremental_set_after_rust_cache,
