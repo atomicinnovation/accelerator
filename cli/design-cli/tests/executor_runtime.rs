@@ -12,6 +12,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process::Command;
 use std::process::Output;
+use std::sync::OnceLock;
 use std::time::Duration;
 use std::time::Instant;
 
@@ -43,6 +44,56 @@ case "$2" in
   *) exit 0 ;;
 esac
 "#;
+
+/// One stub `node` shared by every runtime and already run once, so the
+/// daemon's start deadline never covers macOS assessing a new executable.
+fn settled_stub_node() -> Result<&'static Path, TestError> {
+    static SETTLED: OnceLock<Result<PathBuf, String>> = OnceLock::new();
+    SETTLED
+        .get_or_init(|| settle_stub_node().map_err(|error| error.to_string()))
+        .as_deref()
+        .map_err(|error| error.clone().into())
+}
+
+fn settle_stub_node() -> Result<PathBuf, TestError> {
+    let dir = std::env::temp_dir().join("accelerator-design-stub-node");
+    fs::create_dir_all(&dir)?;
+    let node = dir.join(format!("node-{:016x}", fingerprint(STUB_NODE)));
+    if !node.is_file() {
+        publish_executable(&dir, STUB_NODE, &node)?;
+    }
+    let status = Command::new(&node).status()?;
+    if !status.success() {
+        return Err(format!("the settled stub node failed: {status}").into());
+    }
+    Ok(node)
+}
+
+fn fingerprint(content: &str) -> u64 {
+    use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+    let mut hasher = DefaultHasher::new();
+    content.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Links a finished draft into place, so a concurrent test never executes a
+/// file still open for writing.
+fn publish_executable(
+    dir: &Path,
+    content: &str,
+    destination: &Path,
+) -> Result<(), TestError> {
+    let drafts = tempfile::tempdir_in(dir)?;
+    let draft = drafts.path().join("draft");
+    fs::write(&draft, content)?;
+    fs::set_permissions(&draft, fs::Permissions::from_mode(0o755))?;
+    match fs::hard_link(&draft, destination) {
+        Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
+            Err(error.into())
+        }
+        _ => Ok(()),
+    }
+}
 
 /// On a host the platform classifier rejects, the executor downgrades before
 /// it spawns, so these tests would fail for reasons unrelated to leases.
@@ -76,9 +127,10 @@ impl Runtime {
         fs::create_dir_all(runtime.plugin())?;
         fs::create_dir_all(runtime.driver_tree())?;
         fs::create_dir_all(runtime.browser_tree())?;
-        let node = runtime.driver_tree().join("node");
-        fs::write(&node, STUB_NODE)?;
-        fs::set_permissions(&node, fs::Permissions::from_mode(0o755))?;
+        std::os::unix::fs::symlink(
+            settled_stub_node()?,
+            runtime.driver_tree().join("node"),
+        )?;
         Ok(runtime)
     }
 
