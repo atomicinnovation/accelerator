@@ -41,6 +41,7 @@ pub struct SetView {
     pub document_slots: Vec<&'static str>,
     pub asset_slots: Vec<&'static str>,
     pub presentation: PresentationView,
+    pub status_ramp: Option<Vec<&'static str>>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -65,6 +66,7 @@ impl From<&SetMatcher> for SetView {
             document_slots: slots_of(MemberKind::Document),
             asset_slots: slots_of(MemberKind::Asset),
             presentation: set.presentation().into(),
+            status_ramp: set.status_ramp().map(|ramp| ramp.statuses().to_vec()),
         }
     }
 }

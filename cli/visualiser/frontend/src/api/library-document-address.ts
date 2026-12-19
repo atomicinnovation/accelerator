@@ -60,14 +60,11 @@ export function libraryLink(
 ): LibraryLink {
   const placement = memberPlacementOf(document, setDeclaration);
   if (placement) {
-    return {
-      to: "/library/$type/$documentId/$",
-      params: {
-        type: document.type,
-        documentId: placement.setId,
-        _splat: placement.setRelativePath,
-      },
-    };
+    return setMemberLink(
+      document.type,
+      placement.setId,
+      placement.setRelativePath,
+    );
   }
   return {
     to: "/library/$type/$documentId",
@@ -83,6 +80,24 @@ function memberPlacementOf(
   if (!setDeclaration || !setId || !setRelativePath) return undefined;
   if (setRelativePath === setDeclaration.root) return undefined;
   return { setId, setRelativePath };
+}
+
+export function setLink(type: DocTypeKey, setId: string): ListedDocumentLink {
+  return {
+    to: "/library/$type/$documentId",
+    params: { type, documentId: setId },
+  };
+}
+
+export function setMemberLink(
+  type: DocTypeKey,
+  setId: string,
+  setRelativePath: string,
+): SetMemberLink {
+  return {
+    to: "/library/$type/$documentId/$",
+    params: { type, documentId: setId, _splat: setRelativePath },
+  };
 }
 
 export function libraryHref(link: LibraryLink): string {

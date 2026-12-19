@@ -52,6 +52,7 @@ static NOTEBOOKS_SET: SetDeclaration = SetDeclaration {
         ],
     },
     presentation: Presentation::SetPage,
+    status_ramp: None,
 };
 
 const NOTEBOOK: &str = "meta/notebooks/lab";

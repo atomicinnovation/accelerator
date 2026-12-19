@@ -16,6 +16,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as fetchModule from "../../api/fetch";
+import { OpenSetMemberProvider } from "../../api/open-set-member";
+import { createQueryClient } from "../../api/query-client";
 import { queryKeys } from "../../api/query-keys";
 import {
   createSelfCauseRegistry,
@@ -28,12 +30,22 @@ import {
   dispatchSseEvent,
 } from "../../api/use-doc-events";
 import { ToastContext, useToastDispatcher } from "../../api/use-toast";
+import { LibraryDocLayout } from "../../routes/library/LibraryDocLayout";
+import { declareSets, serveSetViews } from "../../test/doc-types";
 import {
   documentInSet,
   NOTES_SET,
   notesRoot,
   notesSet,
+  PAGED_NOTES_SET,
+  pageViewHref,
 } from "../../test/notes-set";
+import {
+  presentedSet,
+  presentedSetRoot,
+  stubAppChrome,
+  TOPIC_PAGE,
+} from "../../test/set-page";
 import { ExternalEditToast } from "../Toaster/ExternalEditToast";
 import { Toaster } from "../Toaster/Toaster";
 
@@ -172,6 +184,17 @@ function fireDocChanged(
   });
 }
 
+async function expectDocumentDeletedToast(path: string): Promise<void> {
+  const heading = await screen.findByText("Document deleted");
+  const card = heading.closest("[data-kind]");
+  expect(card).toHaveAttribute("data-kind", "warn");
+  const code = await screen.findByText(path);
+  expect(code.tagName.toLowerCase()).toBe("code");
+  expect(code.parentElement?.textContent).toBe(
+    `${path} was deleted from disk.`,
+  );
+}
+
 async function waitForRelPathResolved(qc: QueryClient): Promise<void> {
   // The substitute tree mounts ExternalEditToast which calls useActiveDocRelPath.
   // That hook reads cached docs('work-items'); we seeded the cache so it
@@ -218,13 +241,14 @@ describe("RootLayout external-edit integration (substitute tree)", () => {
     harness.unmount();
   });
 
-  it('positive correlation: action=deleted raises "deleted" toast (delete-ordering regression guard)', async () => {
+  it('positive correlation: action=deleted raises a "Document deleted" warning (delete-ordering regression guard)', async () => {
     const harness = renderSubstituteTree(`/library/work-items/${SLUG}`, [
       entry(),
     ]);
     await waitForRelPathResolved(harness.qc);
     fireDocChanged(harness.listeners, RELPATH, "deleted", "fresh-etag");
-    await expectExternalEditToast("deleted");
+    await expectDocumentDeletedToast(RELPATH);
+    expect(screen.queryByText("External edit detected")).toBeNull();
     harness.unmount();
   });
 
@@ -407,7 +431,7 @@ describe("external-edit toast for a set member (substitute tree)", () => {
     harness.unmount();
   });
 
-  it("toasts deleted for the open member when it is removed", async () => {
+  it("warns Document deleted for the open member when it is removed", async () => {
     vi.spyOn(fetchModule, "fetchSet").mockResolvedValue(
       notesSet("x", [documentInSet("a/b/c/other.md")]),
     );
@@ -415,7 +439,7 @@ describe("external-edit toast for a set member (substitute tree)", () => {
 
     fireNotesChange(harness, MEMBER_REL_PATH, "deleted");
 
-    await expectToastFor(MEMBER_REL_PATH, "deleted");
+    await expectDocumentDeletedToast(MEMBER_REL_PATH);
     harness.unmount();
   });
 
@@ -438,6 +462,136 @@ describe("external-edit toast for a set member (substitute tree)", () => {
 
     expect(screen.queryByText("External edit detected")).toBeNull();
     harness.unmount();
+  });
+});
+
+describe("external-edit toast for a set member", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    stubAppChrome();
+    declareSets({ notes: PAGED_NOTES_SET });
+    vi.spyOn(fetchModule, "fetchDocs").mockImplementation(async (type) =>
+      type === "notes" ? [presentedSetRoot("x")] : [entry()],
+    );
+    vi.spyOn(fetchModule, "fetchSet").mockResolvedValue(
+      presentedSet("x", TOPIC_PAGE),
+    );
+    serveSetViews({ [pageViewHref("x")]: TOPIC_PAGE });
+    vi.spyOn(fetchModule, "fetchDocContent").mockResolvedValue({
+      content: "Body.",
+      etag: '"e"',
+    });
+  });
+
+  function renderBesideTheLibrary(atUrl: string) {
+    const { handle, listeners } = makeDocEventsHandle();
+    const root = createRootRoute({
+      component: () => {
+        const toast = useToastDispatcher();
+        return (
+          <OpenSetMemberProvider>
+            <ToastContext.Provider value={toast}>
+              <Outlet />
+              <ExternalEditToast />
+              <Toaster />
+            </ToastContext.Provider>
+          </OpenSetMemberProvider>
+        );
+      },
+    });
+    const routes = [
+      "/library/$type/$documentId",
+      "/library/$type/$documentId/$",
+    ].map((path) =>
+      createRoute({
+        getParentRoute: () => root,
+        path,
+        component: LibraryDocLayout,
+      }),
+    );
+    const router = createRouter({
+      routeTree: root.addChildren(routes),
+      history: createMemoryHistory({ initialEntries: [atUrl] }),
+    });
+    const qc = createQueryClient({ retry: false });
+    render(
+      <QueryClientProvider client={qc}>
+        <DocEventsContext.Provider value={handle}>
+          <SelfCauseContext.Provider value={createSelfCauseRegistry()}>
+            <RouterProvider router={router} />
+          </SelfCauseContext.Provider>
+        </DocEventsContext.Provider>
+      </QueryClientProvider>,
+    );
+    return { listeners, router, qc };
+  }
+
+  function announce(
+    harness: { listeners: Set<(e: SseEvent) => void>; qc: QueryClient },
+    path: string,
+    action: ActionKind,
+  ) {
+    const event: SseEvent = {
+      type: "doc-changed",
+      action,
+      docType: "notes",
+      path,
+      etag: `fresh-${path}`,
+      timestamp: "2026-05-30T00:00:00Z",
+    };
+    act(() => {
+      for (const listener of harness.listeners) listener(event);
+      dispatchSseEvent(event, harness.qc);
+    });
+  }
+
+  it("warns Document deleted for the open default member on the set URL", async () => {
+    const harness = renderBesideTheLibrary("/library/notes/x");
+    await screen.findByText("Body.");
+
+    announce(harness, "meta/notes/x/synthesis.md", "deleted");
+
+    await expectDocumentDeletedToast("meta/notes/x/synthesis.md");
+  });
+
+  it.each<ActionKind>([
+    "created",
+    "deleted",
+  ])("raises no toast when another member is %s on the set URL", async (action) => {
+    const harness = renderBesideTheLibrary("/library/notes/x");
+    await screen.findByText("Body.");
+
+    announce(harness, "meta/notes/x/brief.md", action);
+    await waitFor(() => expect(harness.qc.isFetching()).toBe(0));
+
+    expect(screen.queryByText("Document deleted")).toBeNull();
+    expect(screen.queryByText("External edit detected")).toBeNull();
+  });
+
+  it("raises no toast for a member left behind once an entry-point document is open", async () => {
+    const { listeners, router } = renderBesideTheLibrary(
+      "/library/notes/x/brief.md",
+    );
+    await screen.findByRole("heading", { level: 1, name: "brief.md" });
+
+    act(() => router.history.push(`/library/work-items/${SLUG}`));
+    await screen.findByRole("heading", { level: 1, name: "Foo" });
+    act(() => {
+      for (const listener of listeners)
+        listener({
+          type: "doc-changed",
+          action: "deleted",
+          docType: "notes",
+          path: "meta/notes/x/brief.md",
+          timestamp: "2026-05-30T00:00:00Z",
+        });
+    });
+
+    expect(screen.queryByText("Document deleted")).toBeNull();
+    fireDocChanged(listeners, RELPATH, "edited", "etag-v2");
+    expect(
+      await screen.findByText("External edit detected"),
+    ).toBeInTheDocument();
   });
 });
 

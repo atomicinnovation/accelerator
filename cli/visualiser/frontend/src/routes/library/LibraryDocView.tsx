@@ -1,8 +1,9 @@
 import type { DocumentBeingRead } from "../../api/document-being-read";
 import { isGoneFromServer } from "../../api/fetch";
 import { formatBytes, formatEtagShort } from "../../api/format";
+import { stripFrontmatter } from "../../api/frontmatter-block";
 import type { LibraryAddress } from "../../api/library-document-address";
-import { chipVariantFor } from "../../api/status-variant";
+import { statusChipVariant } from "../../api/status-variant";
 import type { DocTypeKey } from "../../api/types";
 import { useDeferredFetchingHint } from "../../api/use-deferred-fetching-hint";
 import { useDocCluster } from "../../api/use-doc-cluster";
@@ -13,6 +14,7 @@ import {
   type MissingDocument,
   useLibraryDocument,
 } from "../../api/use-library-document";
+import { useStatusRamp } from "../../api/use-status-ramp";
 import { useWikiLinkResolver } from "../../api/use-wiki-link-resolver";
 import { CopyPathButton } from "../../components/DetailHeaderActions/CopyPathButton";
 import { OpenInEditorButton } from "../../components/DetailHeaderActions/OpenInEditorButton";
@@ -23,21 +25,11 @@ import { MarkdownRenderer } from "../../components/MarkdownRenderer/MarkdownRend
 import { Page } from "../../components/Page/Page";
 import { RelatedArtifacts } from "../../components/RelatedArtifacts/RelatedArtifacts";
 import { RelatedCluster } from "../../components/RelatedCluster/RelatedCluster";
+import { DocumentLoading, DocumentMissing } from "./document-states";
 import styles from "./LibraryDocView.module.css";
 import { errorMessage } from "./recovery/error-message";
 import { LoadErrorSurface } from "./recovery/LoadErrorSurface";
 import { NotFoundSurface } from "./recovery/NotFoundSurface";
-
-/** Strip a leading YAML frontmatter block (`---\n…\n---\n`) from the
- *  raw document content. The server returns the file verbatim, so
- *  markdown parsers would otherwise render the closing `---` as a
- *  horizontal rule and the title line as a setext heading. The
- *  frontmatter is already surfaced via the FrontmatterTable above the
- *  body. */
-const FRONTMATTER_RE = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/;
-function stripFrontmatter(content: string): string {
-  return content.replace(FRONTMATTER_RE, "");
-}
 
 /** Case-insensitive `status` lookup, matching `FrontmatterChips`' folding, so
  *  the chip-variant override keys off the same value the badge renders. */
@@ -98,51 +90,6 @@ function DocumentNotRead({
   }
 }
 
-function DocumentMissing({
-  type,
-  missing,
-}: {
-  type: DocTypeKey;
-  missing: MissingDocument;
-}) {
-  switch (missing.names) {
-    case "page":
-      return <NotFoundSurface />;
-    case "document":
-      return (
-        <NotFoundSurface
-          missingDocument={missing.documentId}
-          knownType={type}
-        />
-      );
-    case "path":
-      return (
-        <NotFoundSurface
-          missingDocument={missing.path}
-          knownType={type}
-          suggestNearbyDocuments={false}
-        />
-      );
-    case "member":
-      return (
-        <NotFoundSurface
-          missingDocument={missing.memberPath}
-          knownType={type}
-          suggestNearbyDocuments={false}
-          inSet={missing.set}
-        />
-      );
-  }
-}
-
-function DocumentLoading() {
-  return (
-    <Page title="Loading…">
-      <p>Loading…</p>
-    </Page>
-  );
-}
-
 function DocumentPage({
   type,
   document,
@@ -166,6 +113,7 @@ function DocumentPage({
     bareIdPattern,
   } = useWikiLinkResolver();
   const showUpdatingHint = useDeferredFetchingHint(related);
+  const statusRamp = useStatusRamp(type);
 
   if (content.isError && isGoneFromServer(content.error)) {
     return <DocumentMissing type={type} missing={missingOnceGone} />;
@@ -188,10 +136,14 @@ function DocumentPage({
         <FrontmatterChips
           frontmatter={document.frontmatter}
           state={document.frontmatterState}
-          statusVariant={chipVariantFor(
-            type,
-            statusFromFrontmatter(document.frontmatter),
-          )}
+          statusVariant={
+            statusRamp.status === "pending"
+              ? null
+              : statusChipVariant(
+                  document.isSetMember ? { status: "none" } : statusRamp,
+                  statusFromFrontmatter(document.frontmatter),
+                )
+          }
         />
       }
       actions={

@@ -1,19 +1,20 @@
-import { useQuery } from "@tanstack/react-query";
 import {
   type DocumentBeingRead,
   libraryEntryBeingRead,
   setMemberBeingRead,
 } from "./document-being-read";
-import { fetchDocs, fetchSet, isGoneFromServer } from "./fetch";
 import {
   type LibraryAddress,
-  listedDocumentIdOf,
-  resolveLibraryDocument,
   resolveSetMemberAddress,
 } from "./library-document-address";
-import { queryKeys } from "./query-keys";
-import type { DocTypeKey, DocTypeSet, IndexEntry, SetResponse } from "./types";
-import { useSetDeclarations } from "./use-set-declarations";
+import {
+  type ListedDocumentStep,
+  type SetMemberStep,
+  type SetToRead,
+  useListedDocumentStep,
+  useSetMemberStep,
+} from "./library-document-steps";
+import type { IndexEntry, SetResponse } from "./types";
 
 export type MissingDocument =
   | { names: "page" }
@@ -31,76 +32,35 @@ export type LibraryDocumentLookup =
       missingOnceGone: MissingDocument;
     };
 
-type ListedDocumentStep =
-  | { status: "resolving" }
-  | { status: "unreadable"; error: unknown }
-  | {
-      status: "listed";
-      setDeclaration: DocTypeSet | null;
-      entry: IndexEntry | undefined;
-    };
-
-type SetMemberStep =
-  | { status: "not-addressed" }
-  | { status: "resolving" }
-  | { status: "vanished" }
-  | { status: "unreadable"; error: unknown }
-  | { status: "read"; set: SetResponse; root: IndexEntry };
-
-interface SetToRead {
-  type: DocTypeKey;
-  setId: string;
-  root: IndexEntry;
-}
+export type LibraryDocumentLookupWhen =
+  | LibraryDocumentLookup
+  | { status: "not-looked-up" };
 
 export function useLibraryDocument(
   address: LibraryAddress | undefined,
 ): LibraryDocumentLookup {
-  const listed = useListedDocumentStep(address);
-  const member = useSetMemberStep(setToRead(address, listed));
+  const { listed, member } = useLookupSteps(address, true);
   return combineLookup(address, listed, member);
 }
 
-function useListedDocumentStep(
+export function useLibraryDocumentWhen(
   address: LibraryAddress | undefined,
-): ListedDocumentStep {
-  const declarations = useSetDeclarations();
-  const listing = useQuery({
-    queryKey: address
-      ? queryKeys.docs(address.type)
-      : queryKeys.disabled("docs"),
-    // biome-ignore lint/style/noNonNullAssertion: queryFn only runs while `enabled: address !== undefined`
-    queryFn: () => fetchDocs(address!.type),
-    enabled: address !== undefined,
-  });
-  if (address === undefined) {
-    return { status: "listed", setDeclaration: null, entry: undefined };
-  }
-  if (listing.data === undefined && listing.isError) {
-    return { status: "unreadable", error: listing.error };
-  }
-  if (declarations.status === "unreadable" && address.names === "set-member") {
-    return { status: "unreadable", error: declarations.error };
-  }
-  if (listing.data === undefined || declarations.status === "pending") {
-    return { status: "resolving" };
-  }
-  const setDeclaration =
-    declarations.status === "known"
-      ? declarations.setDeclarationOf(address.type)
-      : null;
-  return {
-    status: "listed",
-    setDeclaration,
-    entry: resolveLibraryDocument(
-      listing.data,
-      listedDocumentIdOf(address),
-      setDeclaration,
-    ),
-  };
+  lookUp: boolean,
+): LibraryDocumentLookupWhen {
+  const { listed, member } = useLookupSteps(address, lookUp);
+  if (!lookUp) return { status: "not-looked-up" };
+  return combineLookup(address, listed, member);
 }
 
-function setToRead(
+function useLookupSteps(address: LibraryAddress | undefined, lookUp: boolean) {
+  const listed = useListedDocumentStep(lookUp ? address : undefined);
+  const member = useSetMemberStep(
+    lookUp ? setHoldingMember(address, listed) : undefined,
+  );
+  return { listed, member };
+}
+
+function setHoldingMember(
   address: LibraryAddress | undefined,
   listed: ListedDocumentStep,
 ): SetToRead | undefined {
@@ -110,27 +70,6 @@ function setToRead(
   const root = listed.entry;
   if (listed.setDeclaration === null || !root?.setId) return undefined;
   return { type: address.type, setId: root.setId, root };
-}
-
-function useSetMemberStep(set: SetToRead | undefined): SetMemberStep {
-  const query = useQuery({
-    queryKey: set
-      ? queryKeys.set(set.type, set.setId)
-      : queryKeys.disabled("set"),
-    // biome-ignore lint/style/noNonNullAssertion: queryFn only runs while `enabled: set !== undefined`
-    queryFn: () => fetchSet(set!.type, set!.setId),
-    enabled: set !== undefined,
-  });
-  if (set === undefined) return { status: "not-addressed" };
-  if (query.data !== undefined) {
-    return { status: "read", set: query.data, root: set.root };
-  }
-  if (query.isError) {
-    return isGoneFromServer(query.error)
-      ? { status: "vanished" }
-      : { status: "unreadable", error: query.error };
-  }
-  return { status: "resolving" };
 }
 
 function combineLookup(

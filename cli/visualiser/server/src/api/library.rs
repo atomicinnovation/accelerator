@@ -46,6 +46,7 @@ pub struct LatestPreviewWire {
     pub title: String,
     pub slug: Option<String>,
     pub modified_at: i64,
+    pub status: Option<String>,
 }
 
 impl From<&LatestPreview> for LatestPreviewWire {
@@ -54,6 +55,7 @@ impl From<&LatestPreview> for LatestPreviewWire {
             title: value.title.clone(),
             slug: value.slug.clone(),
             modified_at: value.modified_at,
+            status: value.status.clone(),
         }
     }
 }

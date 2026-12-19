@@ -9,7 +9,6 @@
 .eyebrowLink:hover,
 .eyebrowLink:focus-visible {
   color: var(--ac-fg);
-  text-decoration: underline;
 }
 
 /* Sub-row under the title: status chip + updated-time meta. */

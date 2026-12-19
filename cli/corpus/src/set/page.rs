@@ -535,6 +535,7 @@ mod tests {
                 member_slots: &[],
             },
             presentation: Presentation::SetPage,
+            status_ramp: None,
         };
 
         let presenter: std::sync::Arc<dyn SetPresenter> =

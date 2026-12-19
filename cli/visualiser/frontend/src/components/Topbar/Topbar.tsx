@@ -11,7 +11,9 @@ export function Topbar() {
     <header className={styles.topbar}>
       <Brand />
       <div className={styles.divider} />
-      <Breadcrumbs />
+      <div className={styles.crumbs}>
+        <Breadcrumbs />
+      </div>
       <div className={styles.spacer} />
       <OriginPill />
       <SseIndicator />

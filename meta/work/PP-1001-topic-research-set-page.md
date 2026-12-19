@@ -7,13 +7,13 @@ title: "Topic-Research Set Page"
 date: "2026-11-23T16:12:42+00:00"
 author: "Toby Clemson"
 producer: "refine-work-item"
-status: "ready"
+status: "done"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-868"
 blocked_by: ["work-item:PP-994", "work-item:PP-999", "work-item:PP-998", "work-item:PP-1002"]
 tags: ["research", "visualiser"]
-last_updated: "2026-12-13T11:00:00+00:00"
+last_updated: "2026-12-18T00:40:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 blocks: ["work-item:PP-1000"]
@@ -22,7 +22,7 @@ relates_to: ["work-item:PP-923", "work-item:PP-997"]
 # PP-1001: Topic-Research Set Page
 
 **Kind**: Story
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -268,6 +268,35 @@ and the author approves. Its views are listed in that task's Requirements.
   not-found state. The toast that says the document was deleted still
   appears.
 
+### Design gaps
+
+- Close every gap that the design gap analysis
+  `meta/research/design-gaps/2026-12-11-current-app-vs-claude-design-prototype.md`
+  records, except the Sources gaps, which belong to PP-1000. This covers its
+  token, component, screen, net-new and removed-feature drift, whether or not
+  a requirement above names the gap. The drift that the 2026-09-10 analysis
+  records and this analysis does not restate is out of scope.
+
+### Design decisions
+
+- The author confirmed on 2026-12-17: with no brief under a set-level
+  error the document area shows the error state alone; the reader's place
+  is kept by content, not scroll offset; the deletion toast still appears
+  beside the removed state; and the reopened mark also shows beside the
+  status.
+- A set member shows no document aside (Related artifacts, File, Cluster),
+  as the reference design gives. The lifecycle cluster page and the
+  existing document not-found state stay.
+- A set declaration declares its `statusRamp`, and `/api/types` carries it.
+  The lifecycle chip reads the declared ramp; no per-type scale map
+  remains in the frontend.
+- The deletion toast reads "Document deleted" across the whole app, not
+  only on the set page.
+- The sidebar shows a zero count. The tab title is
+  "Accelerator · Visualiser" and is set on every route change.
+- Each of the twelve visual-regression views has a light and a dark
+  baseline.
+
 ## Acceptance Criteria
 
 - [ ] Given a set with a brief, an outline, findings, level notes, a synthesis,
@@ -463,13 +492,14 @@ and the author approves. Its views are listed in that task's Requirements.
       note is opened, and it makes the same number of requests as it does
       for a set of one finding and one level note.
 
+- [ ] Every gap that the 2026-12-11 design gap analysis records, other than
+      the Sources gaps, is closed: the running visualiser matches the
+      approved export
+      (`meta/prototypes/2026-12-10-224350-claude-design-prototype/`) for
+      that gap.
+
 ## Open Questions
 
-- Awaiting the author's confirmation, and stated as settled in
-  Requirements until then: with no brief under a set-level error the
-  document area shows the error state alone; the reader's place is kept
-  by content, not scroll offset; the deletion toast still appears beside
-  the removed state; and the reopened mark also shows beside the status.
 - It inherits three more, each owned elsewhere: the
   member API shape (PP-994), the member route shape (PP-998), and the
   shape of the derived set response (PP-1002). The last is resolved: it is
@@ -653,6 +683,11 @@ layout and wording, are PP-1002.
   not-found, back to the set, the deletion toast and checkbox text) is the
   renderer's wording; it follows every tolerance rule of the spec; and
   criteria cover "No outline.md" beside findings and "No brief.md".
+
+- On 2026-12-18, the author accepted the set page's twelve
+  visual-regression views, light and dark, against the approved export
+  (commit `76103a7692d7`), with the remaining differences recorded in the
+  plan's Phase 10 notes.
 
 ## References
 

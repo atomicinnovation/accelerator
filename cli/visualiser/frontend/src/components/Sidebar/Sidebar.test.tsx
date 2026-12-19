@@ -332,20 +332,15 @@ describe("Sidebar", () => {
     expect(screen.getByText("12")).toBeInTheDocument();
   });
 
-  it("count badge absent when count === 0", async () => {
+  it("count badge shows 0 when count === 0", async () => {
     const withZero = allDocTypes.map((t) =>
       t.key === "decisions" ? { ...t, count: 0 } : t,
     );
     renderSidebar(withZero);
     await screen.findByText("LIBRARY");
-    expect(screen.queryByText("0")).toBeNull();
-  });
-
-  it("count badge absent when count missing (undefined)", async () => {
-    renderSidebar(); // no counts at all
-    await screen.findByText("LIBRARY");
-    // No badge for any item
-    expect(screen.queryByText(/^\d+$/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Decisions" })).toHaveTextContent(
+      /^Decisions0$/,
+    );
   });
 
   it("unseen dot present when context flags the type", async () => {

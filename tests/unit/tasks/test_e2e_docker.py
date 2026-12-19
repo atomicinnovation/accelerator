@@ -72,6 +72,27 @@ class TestDockerVisualCommand:
     def _volumes_for(self, **kw):
         return _volumes(self._tokens(**kw))
 
+    def test_mounts_the_set_a_view_deletes_from_read_write(self):
+        from tasks.test.e2e import MUTABLE_FIXTURE_SET
+
+        volumes = self._volumes_for()
+        assert f"{MUTABLE_FIXTURE_SET}:/mutable-set" in volumes
+        assert MUTABLE_FIXTURE_SET.name == "llm-agent-planning"
+
+    def test_mounts_nothing_beyond_the_frontend_and_the_mutable_set(self):
+        volumes = [
+            volume
+            for volume in self._volumes_for()
+            if volume != "/work/node_modules"
+        ]
+        assert len(volumes) == 2
+
+    def test_env_names_the_mutable_set_and_the_host_owner(self):
+        env = _env_map(self._tokens(host_owner=(501, 20)))
+        assert env["E2E_MUTABLE_SET_DIR"] == "/mutable-set"
+        assert env["E2E_HOST_UID"] == "501"
+        assert env["E2E_HOST_GID"] == "20"
+
     def test_node_modules_anonymous_mask_by_default(self):
         volumes = self._volumes_for()
         assert "/work/node_modules" in volumes

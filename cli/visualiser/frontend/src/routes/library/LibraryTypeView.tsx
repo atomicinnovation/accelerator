@@ -5,7 +5,7 @@ import { fetchDocs, fetchLibraryStructure } from "../../api/fetch";
 import { formatDate, formatMtime } from "../../api/format";
 import { libraryLink } from "../../api/library-document-address";
 import { queryKeys } from "../../api/query-keys";
-import { chipVariantFor, statusToVariant } from "../../api/status-variant";
+import { statusChipVariant } from "../../api/status-variant";
 import type {
   DocTypeKey,
   IndexEntry,
@@ -13,8 +13,9 @@ import type {
   LibrarySelectionPerType,
 } from "../../api/types";
 import { DOC_TYPE_LABELS, isDocTypeKey } from "../../api/types";
+import { useStatusRamp } from "../../api/use-status-ramp";
 import { useMarkDocTypeSeen } from "../../api/use-unseen-doc-types";
-import { Chip } from "../../components/Chip/Chip";
+import { Chip, type ChipVariant } from "../../components/Chip/Chip";
 import { EyebrowLabel } from "../../components/EyebrowLabel/EyebrowLabel";
 import { FilterPill } from "../../components/FilterPill/FilterPill";
 import { Page } from "../../components/Page/Page";
@@ -110,11 +111,11 @@ export function LibraryTypeView({ type: propType }: Props) {
   const rawType = propType ?? params.type;
   const type: DocTypeKey | undefined =
     rawType && isDocTypeKey(rawType) ? rawType : undefined;
-  // Route-level, type-aware resolver: lifecycle-classified types (topic
-  // research) get the ordinal chip ramp, every other type the shared semantic
-  // lexicon. The generic Chip/FilterPill presenters stay doc-type-agnostic.
-  const statusChipVariant = (value: unknown) =>
-    type ? chipVariantFor(type, value) : statusToVariant(value);
+  const statusRamp = useStatusRamp(type);
+  const statusChipUnlessPending = (value: unknown): ChipVariant | null =>
+    statusRamp.status === "pending"
+      ? null
+      : statusChipVariant(statusRamp, value);
   const hasDocumentId = Boolean(params.documentId);
 
   useMarkDocTypeSeen(hasDocumentId ? undefined : type);
@@ -226,7 +227,7 @@ export function LibraryTypeView({ type: propType }: Props) {
             selection={selection}
             onChange={setSelection}
             isFetching={structureQuery.isFetching}
-            statusVariantFor={statusChipVariant}
+            statusVariantFor={statusChipUnlessPending}
           />
         </>
       }
@@ -279,13 +280,10 @@ export function LibraryTypeView({ type: propType }: Props) {
                 </span>
                 {/* biome-ignore lint/a11y/useSemanticElements: ARIA grid cell — div/span layout preserved */}
                 <span role="cell">
-                  {statusValue(entry) ? (
-                    <Chip variant={statusChipVariant(statusValue(entry))}>
-                      {statusValue(entry)}
-                    </Chip>
-                  ) : (
-                    "—"
-                  )}
+                  <StatusCell
+                    status={statusValue(entry)}
+                    variant={statusChipUnlessPending(statusValue(entry))}
+                  />
                 </span>
                 {/* biome-ignore lint/a11y/useSemanticElements: ARIA grid cell — div/span layout preserved */}
                 <span role="cell" className={styles.slug}>
@@ -302,4 +300,16 @@ export function LibraryTypeView({ type: propType }: Props) {
       )}
     </Page>
   );
+}
+
+function StatusCell({
+  status,
+  variant,
+}: {
+  status: string;
+  variant: ChipVariant | null;
+}) {
+  if (!status) return "—";
+  if (variant === null) return status;
+  return <Chip variant={variant}>{status}</Chip>;
 }

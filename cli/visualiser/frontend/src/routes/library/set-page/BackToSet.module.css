@@ -1,0 +1,25 @@
+.backToSet {
+  margin-top: 10px;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--ac-stroke);
+  border-radius: var(--radius-4);
+  color: var(--ac-fg);
+  font-size: var(--size-120);
+  text-decoration: none;
+}
+
+.link:hover {
+  background: var(--ac-bg-hover);
+  border-color: var(--ac-stroke-strong);
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--ac-accent);
+  outline-offset: 0;
+}

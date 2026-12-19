@@ -13,6 +13,7 @@ export const NOTES_SET: DocTypeSet = {
   documentSlots: ["a/b/c/*.md"],
   assetSlots: ["a/*.png"],
   presentation: "entry-point",
+  statusRamp: null,
 };
 
 export function notesRoot(
@@ -64,4 +65,36 @@ export function notesSet(setId: string, members: SetMember[]): SetResponse {
     root: documentInSet("index.md", { title: `Set ${setId}` }),
     members,
   };
+}
+
+export const PAGED_NOTES_SET: DocTypeSet = {
+  ...NOTES_SET,
+  presentation: "set-page",
+};
+
+export function pageViewHref(setId: string): string {
+  return `/api/sets/notes/${encodeURIComponent(setId)}/views/page`;
+}
+
+export function pagedNotesSet(
+  setId: string,
+  members: SetMember[],
+): SetResponse {
+  const set = notesSet(setId, members);
+  return {
+    ...set,
+    set: {
+      ...set.set,
+      presentation: "set-page",
+      views: [{ name: "page", href: pageViewHref(setId) }],
+    },
+  };
+}
+
+export function plainNotesSet(
+  setId: string,
+  members: SetMember[],
+): SetResponse {
+  const set = notesSet(setId, members);
+  return { ...set, set: { ...set.set, presentation: "set-page" } };
 }

@@ -4,14 +4,21 @@ import type {
   ActivityResponse,
   DocType,
   DocTypeKey,
+  DocTypeSet,
   IndexEntry,
+  LatestPreview,
+  LibraryDocType,
+  LibraryPhase,
   LibrarySelection,
   LibraryStructureResponse,
   LifecycleCluster,
   RelatedArtifactsResponse,
+  SetPageDocument,
   SetResponse,
+  SetSummary,
   TemplateDetail,
   TemplateSummaryListResponse,
+  ViewLink,
 } from "./types";
 
 /** Typed error thrown by fetch helpers on non-2xx responses, so
@@ -115,11 +122,20 @@ export async function fetchTypes(): Promise<DocType[]> {
   const r = await fetch("/api/types");
   if (!r.ok) throw new FetchError(r.status, `GET /api/types: ${r.status}`);
   const body: { types: WireDocType[] } = await r.json();
-  return body.types.map((type) => ({ ...type, set: type.set ?? null }));
+  return body.types.map((type) => ({
+    ...type,
+    set: type.set
+      ? { ...type.set, statusRamp: type.set.statusRamp ?? null }
+      : null,
+  }));
 }
 
-/** Servers that predate sets omit `set`. */
-type WireDocType = Omit<DocType, "set"> & { set?: DocType["set"] };
+/** Servers that predate sets omit `set`, and those that predate status
+ *  ramps omit `statusRamp`. */
+type WireDocType = Omit<DocType, "set"> & { set?: WireDocTypeSet };
+type WireDocTypeSet = Omit<DocTypeSet, "statusRamp"> & {
+  statusRamp?: string[] | null;
+};
 
 /** Wire-shape variant of `IndexEntry` — older servers may omit the
  *  `completeness` and `linkedCount` fields. The exported `IndexEntry`
@@ -179,6 +195,16 @@ export async function fetchSet(
   return r.json() as Promise<SetResponse>;
 }
 
+export function pageViewOf(set: SetSummary): ViewLink | undefined {
+  return set.views[0];
+}
+
+export async function fetchSetView(view: ViewLink): Promise<SetPageDocument> {
+  const r = await fetch(view.href);
+  if (!r.ok) throw new FetchError(r.status, `GET ${view.href}: ${r.status}`);
+  return r.json() as Promise<SetPageDocument>;
+}
+
 export async function fetchDocContent(
   relPath: string,
 ): Promise<{ content: string; etag: string }> {
@@ -210,7 +236,36 @@ export async function fetchLibraryStructure(
   const url = qs ? `/api/library/structure?${qs}` : "/api/library/structure";
   const r = await fetch(url);
   if (!r.ok) throw new FetchError(r.status, `GET ${url}: ${r.status}`);
-  return r.json();
+  const body: WireLibraryStructure = await r.json();
+  return {
+    phases: body.phases.map((phase) => ({
+      ...phase,
+      docTypes: phase.docTypes.map(normaliseLibraryDocType),
+    })),
+    templates: body.templates && normaliseLibraryDocType(body.templates),
+  };
+}
+
+type WireLatestPreview = Omit<LatestPreview, "status"> & {
+  status?: string | null;
+};
+
+type WireLibraryDocType = Omit<LibraryDocType, "latest"> & {
+  latest: WireLatestPreview | null;
+};
+
+interface WireLibraryStructure {
+  phases: (Omit<LibraryPhase, "docTypes"> & {
+    docTypes: WireLibraryDocType[];
+  })[];
+  templates: WireLibraryDocType | null;
+}
+
+function normaliseLibraryDocType(raw: WireLibraryDocType): LibraryDocType {
+  return {
+    ...raw,
+    latest: raw.latest && { ...raw.latest, status: raw.latest.status ?? null },
+  };
 }
 
 export async function fetchTemplates(): Promise<TemplateSummaryListResponse> {
@@ -278,29 +333,32 @@ export interface SearchResult {
   mtimeMs: number;
   setId: string | null;
   setRelativePath: string | null;
+  status: string | null;
 }
 
 type WireSearchResult = Omit<
   SearchResult,
-  "id" | "relPath" | "setId" | "setRelativePath"
+  "id" | "relPath" | "setId" | "setRelativePath" | "status"
 > & {
   id?: string | null;
   relPath?: string;
   setId?: string | null;
   setRelativePath?: string | null;
+  status?: string | null;
 };
 
 /** A server that predates ids sends neither `id` nor `relPath`, so its rows
  *  are addressed by their slug, which the library still resolves. */
 function normaliseSearchResult(raw: WireSearchResult): SearchResult {
-  const set = {
+  const absentAsNull = {
     setId: raw.setId ?? null,
     setRelativePath: raw.setRelativePath ?? null,
+    status: raw.status ?? null,
   };
   if (raw.relPath === undefined) {
-    return { ...raw, ...set, id: raw.slug, relPath: "" };
+    return { ...raw, ...absentAsNull, id: raw.slug, relPath: "" };
   }
-  return { ...raw, ...set, id: raw.id ?? null, relPath: raw.relPath };
+  return { ...raw, ...absentAsNull, id: raw.id ?? null, relPath: raw.relPath };
 }
 
 export async function fetchSearch(

@@ -5,6 +5,7 @@ import { Glyph } from "../Glyph/Glyph";
 import { DOC_TYPE_COLOR_VAR } from "../Glyph/Glyph.constants";
 import { Icon } from "../Icon/Icon";
 import { LibraryLinkTo } from "../LibraryLinkTo/LibraryLinkTo";
+import { RampStatusBadge } from "../StatusBadge/RampStatusBadge";
 import styles from "./Sidebar.module.css";
 
 /**
@@ -96,6 +97,11 @@ export function SearchResultsPanel({ query }: { query: string }) {
                       {r.docType}/{r.slug}
                     </span>
                   </div>
+                  <RampStatusBadge
+                    type={r.docType}
+                    status={r.status}
+                    className={styles.searchRowStatus}
+                  />
                 </div>
                 <ChevronRight />
               </LibraryLinkTo>

@@ -214,6 +214,7 @@ mod tests {
             ],
         },
         presentation: Presentation::SetPage,
+        status_ramp: None,
     };
 
     static PHOTOGRAPHED: SetDeclaration = SetDeclaration {
@@ -225,6 +226,7 @@ mod tests {
             }],
         },
         presentation: Presentation::EntryPoint,
+        status_ramp: None,
     };
 
     struct FakeLister(Vec<&'static str>);

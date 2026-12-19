@@ -7,6 +7,7 @@ import { Glyph } from "../../components/Glyph/Glyph";
 import { IconFrame, iconFrameInner } from "../../components/Glyph/IconFrame";
 import { Icon } from "../../components/Icon/Icon";
 import { Page } from "../../components/Page/Page";
+import { RampStatusBadge } from "../../components/StatusBadge/RampStatusBadge";
 import styles from "./LibraryOverviewHub.module.css";
 
 export function LibraryOverviewHub() {
@@ -76,6 +77,11 @@ function HubCard({ docType }: { docType: LibraryDocType }) {
         <p className={styles.cardLatest}>
           {docType.latest ? `latest · ${docType.latest.title}` : "no docs yet"}
         </p>
+        <RampStatusBadge
+          type={docType.id}
+          status={docType.latest?.status ?? null}
+          className={styles.cardStatus}
+        />
       </div>
     </Link>
   );

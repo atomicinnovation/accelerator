@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 
-export type ToastKind = "info" | "ok" | "error";
+export type ToastKind = "info" | "ok" | "warn" | "error";
 
 export interface Toast {
   id: number;

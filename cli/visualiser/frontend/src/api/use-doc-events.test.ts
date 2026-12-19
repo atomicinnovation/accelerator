@@ -216,6 +216,25 @@ describe("dispatchSseEvent", () => {
       expect(isInvalidated(queryKeys.set("notes", "x"))).toBe(true);
     });
 
+    it("a doc-changed event invalidates the views of its doc type's sets", () => {
+      const view = { name: "topic", href: "/api/sets/notes/x/views/topic" };
+      queryClient.setQueryData(queryKeys.setView("notes", "x", view), null);
+
+      dispatchSseEvent(
+        {
+          type: "doc-changed",
+          action: "edited",
+          docType: "notes",
+          path: "meta/notes/x/findings/a.md",
+          etag: "sha256-x",
+          timestamp: "2026-12-16T00:00:00Z",
+        },
+        queryClient,
+      );
+
+      expect(isInvalidated(queryKeys.setView("notes", "x", view))).toBe(true);
+    });
+
     it("an event of another doc type leaves a set untouched", () => {
       dispatchSseEvent(
         {

@@ -26,6 +26,7 @@ describe("libraryEntryBeingRead", () => {
       frontmatterState: "parsed",
       etag: "sha256-a",
       size: 100,
+      isSetMember: false,
     });
   });
 });
@@ -83,6 +84,7 @@ describe("setMemberBeingRead", () => {
       frontmatterState: "parsed",
       etag: "sha256-member",
       size: null,
+      isSetMember: true,
     });
   });
 

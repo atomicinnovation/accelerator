@@ -281,6 +281,7 @@ static ANOTHER_JOURNAL: SetDeclaration = SetDeclaration {
         member_slots: JOURNAL.shape.member_slots,
     },
     presentation: Presentation::SetPage,
+    status_ramp: None,
 };
 
 #[tokio::test]

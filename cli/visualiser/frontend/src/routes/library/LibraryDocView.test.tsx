@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as fetchModule from "../../api/fetch";
 import type { LibraryAddress } from "../../api/library-document-address";
 import { libraryHref, libraryLink } from "../../api/library-document-address";
+import { createQueryClient } from "../../api/query-client";
 import { queryKeys } from "../../api/query-keys";
 import { makeIndexEntry, makeLifecycleCluster } from "../../api/test-fixtures";
 import type { DocTypeKey, IndexEntry } from "../../api/types";
@@ -19,7 +20,11 @@ import { routerOptions } from "../../router";
 import {
   declareNoSets,
   declareSet,
+  declareSets,
+  TEST_RAMP,
   TOPIC_RESEARCH_SET,
+  typesDeclaring,
+  withTestRamp,
 } from "../../test/doc-types";
 import {
   assetInSet,
@@ -946,6 +951,7 @@ describe("LibraryDocView", () => {
         documentSlots: ["a/b/c/*.md"],
         assetSlots: ["a/*.png"],
         presentation: "entry-point",
+        statusRamp: null,
       });
       vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
         setRoot("notes", "x", "index.md"),
@@ -969,6 +975,61 @@ describe("LibraryDocView", () => {
       );
 
       expect(await screen.findByText("Set manifest")).toBeInTheDocument();
+    });
+
+    it("colours a set root's status chip by its stage on the declared ramp", async () => {
+      declareSets({ "topic-research": withTestRamp(TOPIC_RESEARCH_SET) });
+      vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
+        {
+          ...setRoot("topic-research", "x", "manifest.md"),
+          frontmatter: { status: TEST_RAMP[1] },
+        },
+      ]);
+
+      renderWithRouterAndQueryAt(
+        <LibraryDocView />,
+        "/library/topic-research/x",
+      );
+
+      expect(await screen.findByTestId("status-badge")).toHaveAttribute(
+        "data-variant",
+        "lifecycle-stage-2",
+      );
+    });
+
+    it("shows no status chip until the ramp is declared", async () => {
+      let declare: (
+        types: Awaited<ReturnType<typeof fetchModule.fetchTypes>>,
+      ) => void = () => {};
+      vi.spyOn(fetchModule, "fetchTypes").mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            declare = resolve;
+          }),
+      );
+      vi.spyOn(fetchModule, "fetchDocs").mockResolvedValue([
+        {
+          ...setRoot("topic-research", "x", "manifest.md"),
+          frontmatter: { status: TEST_RAMP[1] },
+        },
+      ]);
+
+      renderWithRouterAndQueryAt(
+        <LibraryDocView />,
+        "/library/topic-research/x",
+      );
+
+      await waitFor(() => expect(fetchModule.fetchTypes).toHaveBeenCalled());
+      expect(screen.queryByTestId("status-badge")).toBeNull();
+
+      declare(
+        typesDeclaring({ "topic-research": withTestRamp(TOPIC_RESEARCH_SET) }),
+      );
+
+      expect(await screen.findByTestId("status-badge")).toHaveAttribute(
+        "data-variant",
+        "lifecycle-stage-2",
+      );
     });
 
     it("a work item's related items open a member whose parent names it", async () => {
@@ -1079,9 +1140,7 @@ describe("LibraryDocView at a set member's URL", () => {
   }
 
   function renderAt(url: string) {
-    const queryClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
+    const queryClient = createQueryClient({ retry: false });
     const router = createRouter({
       ...routerOptions,
       history: createMemoryHistory({ initialEntries: [url] }),
@@ -1132,6 +1191,25 @@ describe("LibraryDocView at a set member's URL", () => {
     expect(within(breadcrumb).getByText("a/b/c/doc.md")).toHaveAttribute(
       "aria-current",
       "page",
+    );
+  });
+
+  it("colours a member's status by the shared lexicon, since a ramp covers its set's root alone", async () => {
+    declareSet("notes", withTestRamp(NOTES_SET));
+    vi.spyOn(fetchModule, "fetchSet").mockResolvedValue(
+      notesSet("x", [
+        documentInSet("a/b/c/doc.md", {
+          title: "Deep doc",
+          frontmatter: { status: TEST_RAMP[1] },
+        }),
+      ]),
+    );
+
+    renderAt(MEMBER_URL);
+
+    expect(await screen.findByTestId("status-badge")).toHaveAttribute(
+      "data-variant",
+      "neutral",
     );
   });
 

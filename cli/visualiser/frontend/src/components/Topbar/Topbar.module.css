@@ -8,11 +8,24 @@
   background: var(--ac-bg-chrome);
 }
 
+.topbar > * {
+  flex: none;
+}
+
+.crumbs {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.crumbs:empty {
+  display: none;
+}
+
 .divider {
   width: 1px;
   height: var(--sp-5);
   background: var(--ac-stroke);
-  flex-shrink: 0;
 }
 
 .spacer { flex: 1; }

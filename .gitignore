@@ -96,3 +96,6 @@ bin/trees/
 
 # Raw Shortcut live-test responses; only sanitised fixtures are committed.
 cli/shortcut-client/tests/captures/
+
+# Topic-research sets the visualiser e2e specs write at runtime.
+cli/visualiser/server/tests/fixtures/meta/research/topics/e2e-runtime-*/

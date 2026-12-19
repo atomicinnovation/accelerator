@@ -124,6 +124,7 @@ mod tests {
             member_slots: &[],
         },
         presentation: Presentation::SetPage,
+        status_ramp: None,
     };
 
     static SCRAPBOOK: SetDeclaration = SetDeclaration {
@@ -132,6 +133,7 @@ mod tests {
             member_slots: &[],
         },
         presentation: Presentation::SetPage,
+        status_ramp: None,
     };
 
     static UNCATALOGUED: SetDeclaration = SetDeclaration {
@@ -140,6 +142,7 @@ mod tests {
             member_slots: &[],
         },
         presentation: Presentation::SetPage,
+        status_ramp: None,
     };
 
     struct Presenter {

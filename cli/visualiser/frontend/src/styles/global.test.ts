@@ -5,6 +5,7 @@ import {
   DOC_TYPE_LABELS_SINGULAR,
   isPhysicalDocTypeKey,
 } from "../api/types";
+import inlineLinkCss from "../components/InlineLink/InlineLink.module.css?raw";
 import { contrastRatio } from "./contrast";
 import prototypeTokens from "./fixtures/prototype-tokens.json";
 import globalCss from "./global.css?raw";
@@ -17,15 +18,18 @@ import {
   CODE_SURFACE_TOKENS,
   CODE_SYNTAX_TOKENS,
   DARK_COLOR_TOKENS,
+  DARK_LIFECYCLE_MIX_TOKENS,
   DARK_SHADOW_TOKENS,
   LAYOUT_TOKENS,
   LIGHT_COLOR_TOKENS,
+  LIGHT_LIFECYCLE_MIX_TOKENS,
   LIGHT_SHADOW_TOKENS,
   MONO_FONT_TOKENS,
   RADIUS_TOKENS,
   SPACING_TOKENS,
   TYPOGRAPHY_TOKENS,
 } from "./tokens";
+import wikiLinksCss from "./wiki-links.global.css?raw";
 
 type Scope = "root" | "dark";
 
@@ -96,6 +100,31 @@ describe('tokens.ts ↔ global.css [data-theme="dark"] parity (dark colour)', ()
 describe('tokens.ts ↔ global.css [data-theme="dark"] parity (dark shadow)', () => {
   for (const [name, value] of Object.entries(DARK_SHADOW_TOKENS)) {
     it(`--${name} matches DARK_SHADOW_TOKENS.${name}`, () => {
+      expectMatches(readCssVar(name, "dark"), value);
+    });
+  }
+});
+
+describe("lifecycle chip mix tokens", () => {
+  it("hold the prototype's light and dark mixes", () => {
+    expect(LIGHT_LIFECYCLE_MIX_TOKENS).toEqual({
+      "ac-lifecycle-fill-mix": "32%",
+      "ac-lifecycle-edge-mix": "90%",
+    });
+    expect(DARK_LIFECYCLE_MIX_TOKENS).toEqual({
+      "ac-lifecycle-fill-mix": "36%",
+      "ac-lifecycle-edge-mix": "74%",
+    });
+  });
+
+  for (const [name, value] of Object.entries(LIGHT_LIFECYCLE_MIX_TOKENS)) {
+    it(`--${name} matches LIGHT_LIFECYCLE_MIX_TOKENS.${name}`, () => {
+      expectMatches(readCssVar(name, "root"), value);
+    });
+  }
+
+  for (const [name, value] of Object.entries(DARK_LIFECYCLE_MIX_TOKENS)) {
+    it(`--${name} matches DARK_LIFECYCLE_MIX_TOKENS.${name}`, () => {
       expectMatches(readCssVar(name, "dark"), value);
     });
   }
@@ -446,5 +475,133 @@ describe("global body/html token consumption", () => {
     const root = findBlockBodyForSelector(globalCss, ":root");
     expect(root).not.toBeNull();
     expect(root!).toMatch(/color-scheme:\s*light\s+dark/);
+  });
+});
+
+const cssModuleSources = import.meta.glob("../**/*.module.css", {
+  eager: true,
+  query: "?raw",
+  import: "default",
+}) as Record<string, string>;
+
+const unscopedStylesheets = Object.keys(
+  import.meta.glob(["../**/global.css", "../**/*.global.css"]),
+);
+
+function hoverRulesUnderlining(css: string): string[] {
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(
+      ([, selector, body]) =>
+        selector.includes(":hover") &&
+        /text-decoration(-line)?:\s*underline/.test(body),
+    )
+    .map(([, selector]) => selector.trim());
+}
+
+function declarationsOf(css: string, selector: string): Record<string, string> {
+  const declarations: Record<string, string> = {};
+  for (const [, ruleSelector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (ruleSelector.trim() !== selector) continue;
+    for (const [, property, value] of body.matchAll(
+      /([\w-]+)\s*:\s*([^;]+);/g,
+    )) {
+      declarations[property] = value.trim();
+    }
+  }
+  return declarations;
+}
+
+describe("link system", () => {
+  it("cancels the hover underline on every anchor", () => {
+    const rule = /(?:^|\n)a:hover\s*\{([^}]*)\}/.exec(globalCss);
+    expect(rule?.[1]).toMatch(/text-decoration:\s*none/);
+  });
+
+  it("no CSS module underlines a link on hover", () => {
+    const underlining = Object.entries(cssModuleSources).flatMap(
+      ([path, css]) =>
+        hoverRulesUnderlining(css).map((selector) => `${path}: ${selector}`),
+    );
+    expect(underlining).toEqual([]);
+  });
+
+  it("adds no unscoped stylesheet beyond the three it allows", () => {
+    expect(
+      unscopedStylesheets.map((path) => path.split("/").pop()).sort(),
+    ).toEqual([
+      "code-syntax.global.css",
+      "global.css",
+      "wiki-links.global.css",
+    ]);
+  });
+
+  it("gives a resolved wikilink the inline link's look", () => {
+    for (const state of ["", ":hover", ":focus-visible"]) {
+      expect(declarationsOf(wikiLinksCss, `.wiki-link${state}`)).toMatchObject(
+        declarationsOf(inlineLinkCss, `.inlineLink${state}`),
+      );
+    }
+  });
+
+  it("keeps a resolved wikilink monospace", () => {
+    expect(declarationsOf(wikiLinksCss, ".wiki-link")).toMatchObject({
+      "font-family": "var(--ac-font-mono)",
+      "font-size": "0.92em",
+    });
+  });
+});
+
+describe("set page mark tokens", () => {
+  const MARK_TOKEN_NAMES = ["green", "amber", "red"].flatMap((tone) => [
+    `ac-mark-${tone}`,
+    `ac-mark-${tone}-bg`,
+    `ac-mark-${tone}-bd`,
+  ]);
+
+  it("hold the prototype's light marks", () => {
+    expect(
+      Object.fromEntries(
+        MARK_TOKEN_NAMES.map((name) => [
+          name,
+          LIGHT_COLOR_TOKENS[name as keyof typeof LIGHT_COLOR_TOKENS],
+        ]),
+      ),
+    ).toEqual({
+      "ac-mark-green": "#23704a",
+      "ac-mark-green-bg": "rgba(46,139,87,0.08)",
+      "ac-mark-green-bd": "rgba(46,139,87,0.28)",
+      "ac-mark-amber": "#8a5a12",
+      "ac-mark-amber-bg": "rgba(217,143,46,0.10)",
+      "ac-mark-amber-bd": "rgba(217,143,46,0.34)",
+      "ac-mark-red": "#a83536",
+      "ac-mark-red-bg": "rgba(203,70,71,0.07)",
+      "ac-mark-red-bd": "rgba(203,70,71,0.28)",
+    });
+  });
+
+  it("hold the prototype's dark marks", () => {
+    expect(
+      Object.fromEntries(
+        MARK_TOKEN_NAMES.map((name) => [
+          name,
+          DARK_COLOR_TOKENS[name as keyof typeof DARK_COLOR_TOKENS],
+        ]),
+      ),
+    ).toEqual({
+      "ac-mark-green": "#79d9a6",
+      "ac-mark-green-bg": "rgba(121,217,166,0.10)",
+      "ac-mark-green-bd": "rgba(121,217,166,0.24)",
+      "ac-mark-amber": "#e4b76e",
+      "ac-mark-amber-bg": "rgba(228,183,110,0.10)",
+      "ac-mark-amber-bd": "rgba(228,183,110,0.26)",
+      "ac-mark-red": "#f2a9a9",
+      "ac-mark-red-bg": "rgba(242,169,169,0.08)",
+      "ac-mark-red-bd": "rgba(242,169,169,0.26)",
+    });
+  });
+
+  it.each(MARK_TOKEN_NAMES)("--%s is declared in every theme block", (name) => {
+    expect(readCssVar(name, "root")).not.toBeNull();
+    expect(readCssVar(name, "dark")).not.toBeNull();
   });
 });

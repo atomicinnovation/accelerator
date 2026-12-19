@@ -11,13 +11,16 @@ import {
   fetchRelated,
   fetchSearch,
   fetchSet,
+  fetchSetView,
   fetchTemplateDetail,
   fetchTemplates,
   fetchTypes,
   isGoneFromServer,
+  pageViewOf,
   patchWorkItemFrontmatter,
 } from "./fetch";
 import { libraryHref, libraryLink } from "./library-document-address";
+import contract from "./testing/server-contract.json";
 import type { SetResponse } from "./types";
 
 const mockFetch = vi.fn();
@@ -73,6 +76,7 @@ describe("fetchTypes", () => {
       documentSlots: [],
       assetSlots: ["screenshots/*.png"],
       presentation: "entry-point",
+      statusRamp: ["drafted", "printed"],
     };
     mockFetch.mockResolvedValueOnce({
       ok: true,
@@ -92,6 +96,32 @@ describe("fetchTypes", () => {
     });
     const types = await fetchTypes();
     expect(types[0].set).toEqual(set);
+  });
+
+  it("reads a set from a server that predates status ramps as declaring none", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        types: [
+          {
+            key: "topic-research",
+            label: "Topic research",
+            dirPath: "/p",
+            inLifecycle: true,
+            inKanban: false,
+            virtual: false,
+            set: {
+              root: "manifest.md",
+              documentSlots: [],
+              assetSlots: [],
+              presentation: "set-page",
+            },
+          },
+        ],
+      }),
+    });
+    const types = await fetchTypes();
+    expect(types[0].set?.statusRamp).toBeNull();
   });
 
   it("throws on non-200", async () => {
@@ -394,6 +424,47 @@ describe("fetchSet", () => {
   });
 });
 
+describe("fetchSetView", () => {
+  const view = {
+    name: "topic",
+    href: "/api/sets/notes/a%20b%2Fc/views/topic",
+  };
+
+  it("requests the view at its href", async () => {
+    const page = contract.topicPage;
+    mockFetch.mockResolvedValueOnce({ ok: true, json: async () => page });
+    await expect(fetchSetView(view)).resolves.toEqual(page);
+    expect(mockFetch).toHaveBeenCalledWith(view.href);
+  });
+
+  it("throws a FetchError carrying the status of a non-2xx answer", async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 500 });
+    await expect(fetchSetView(view)).rejects.toMatchObject({
+      name: "FetchError",
+      status: 500,
+    });
+  });
+});
+
+describe("pageViewOf", () => {
+  const summary = (views: { name: string; href: string }[]) => ({
+    type: "notes" as const,
+    id: "x",
+    directory: "meta/notes/x",
+    presentation: "set-page" as const,
+    views,
+  });
+
+  it("is a set's first view", () => {
+    const first = { name: "a", href: "/a" };
+    expect(pageViewOf(summary([first, { name: "b", href: "/b" }]))).toBe(first);
+  });
+
+  it("is absent for a set with no view", () => {
+    expect(pageViewOf(summary([]))).toBeUndefined();
+  });
+});
+
 describe("isGoneFromServer", () => {
   it("a 404 from the server means the resource is gone", () => {
     expect(
@@ -690,6 +761,35 @@ describe("fetchLibraryStructure", () => {
     expect(url).toContain("clusterSlug%5D=a%2Cb");
   });
 
+  it("reads a latest document from a server that predates statuses as having none", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        phases: [
+          {
+            id: "define",
+            label: "Define",
+            docTypes: [
+              {
+                id: "decisions",
+                label: "Decisions",
+                count: 1,
+                filteredCount: 1,
+                latest: { title: "Foo", slug: "foo", modifiedAt: 1 },
+                filterFacets: [],
+              },
+            ],
+          },
+        ],
+        templates: null,
+      }),
+    });
+
+    const structure = await fetchLibraryStructure();
+
+    expect(structure.phases[0].docTypes[0].latest?.status).toBeNull();
+  });
+
   it("produces the same URL for empty-array selections and empty selection", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
@@ -747,6 +847,30 @@ describe("fetchSearch", () => {
     expect([row.setId, row.setRelativePath]).toEqual([null, null]);
   });
 
+  it("reads a row from a server that predates statuses as having none", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        results: [
+          {
+            docType: "plans",
+            title: "Foo",
+            slug: "foo",
+            id: null,
+            relPath: "meta/plans/2026-01-01-foo.md",
+            mtimeMs: 1,
+            setId: null,
+            setRelativePath: null,
+          },
+        ],
+      }),
+    });
+
+    const [row] = await fetchSearch("foo");
+
+    expect(row.status).toBeNull();
+  });
+
   it("returns results on 2xx", async () => {
     const row = {
       docType: "topic-research",
@@ -757,6 +881,7 @@ describe("fetchSearch", () => {
       mtimeMs: 1,
       setId: "prompt-caching",
       setRelativePath: "findings/01-cost.md",
+      status: null,
     };
     mockFetch.mockResolvedValueOnce({
       ok: true,
