@@ -311,9 +311,10 @@ export interface PageReplacement {
   block: PageBlock;
 }
 
-export const PAGE_BLOCK_KINDS = ["checklist"] as const;
+export const PAGE_BLOCK_KINDS = ["checklist", "sources"] as const;
 export type PageBlock =
   | PageChecklistBlock
+  | PageSourcesBlock
   | ({ kind: string } & Record<string, unknown>);
 
 export interface PageChecklistBlock {
@@ -333,6 +334,56 @@ export interface PageChecklistItem {
   text: PageText;
   meta: PageText[];
   chips: PageMark[];
+}
+
+/** `emptyState` and `unread` are `null` when they are not shown. */
+export interface PageSourcesBlock {
+  kind: "sources";
+  heading: string;
+  entries: PageSourceEntry[];
+  emptyState: string | null;
+  unread: PageUnreadLines | null;
+}
+
+/** `url` is an `http` or `https` address, or `null` when the source was
+ *  written with any other. */
+export interface PageSourceEntry {
+  title: string;
+  url: string | null;
+  tier: PageSourceTier;
+  venue: string | null;
+  metadata: PageSourceMetadataPair[];
+}
+
+export const PAGE_SOURCE_TIER_KINDS = ["tiered", "rejected"] as const;
+export type PageSourceTier =
+  | PageTieredSource
+  | PageRejectedTier
+  | ({ kind: string } & Record<string, unknown>);
+
+export interface PageTieredSource {
+  kind: "tiered";
+  base: PageMark;
+  retracted: PageMark | null;
+  withdrawn: PageMark | null;
+  also: PageMark[];
+}
+
+export interface PageRejectedTier {
+  kind: "rejected";
+  label: string;
+  text: string;
+}
+
+export interface PageSourceMetadataPair {
+  key: string;
+  value: string;
+}
+
+/** Lines exactly as written, never rendered as markdown. */
+export interface PageUnreadLines {
+  summary: string;
+  lines: string[];
 }
 
 export interface PageMark {

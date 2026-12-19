@@ -156,9 +156,10 @@ mean the path was deleted. Change events carry a path and no `id`.
 
 ## Extension points
 
-- **Structured sources.** A document member's structured sources attach
-  as an optional `sources` field on a document object. The field is
-  absent until Sources rendering (PP-1000) defines it.
+- **Structured sources.** A document member's structured sources are
+  served by a set view, as a `sources` block in that member's
+  `body.replacements` (see "A block" below). A document object on the set
+  endpoint carries no `sources` field.
 
 ## Set views
 
@@ -232,7 +233,36 @@ topic reading itself is never served.
         { "tone": "amber", "pip": null, "text": "stale",
           "detail": "covers 1 of 2 rounds", "href": null } ],
       "notes": [],
-      "body": { "replacements": [], "unreadable": null, "etag": null } }
+      "body": {
+        "replacements": [
+          { "firstLine": 24, "lastLine": 28,
+            "block": {
+              "kind": "sources", "heading": "Sources",
+              "entries": [
+                { "title": "Planning survey",
+                  "url": "https://blog.example/planning",
+                  "tier": {
+                    "kind": "tiered",
+                    "base": { "tone": "strong", "pip": "hollow",
+                      "text": "tier-2", "detail": "reputable secondary",
+                      "href": null },
+                    "retracted": null, "withdrawn": null,
+                    "also": [
+                      { "tone": "quiet", "pip": null,
+                        "text": "also tier-1", "detail": null,
+                        "href": null } ] },
+                  "venue": "blog.example",
+                  "metadata": [{ "key": "accessed", "value": "2026-12-01" }] },
+                { "title": "Agent notes", "url": null,
+                  "tier": { "kind": "rejected",
+                    "label": "unrecognised tier", "text": "tier-4" },
+                  "venue": null, "metadata": [] } ],
+              "emptyState": null,
+              "unread": {
+                "summary": "1 line in this section could not be read",
+                "lines": ["See the appendix for more."] } } } ],
+        "unreadable": null,
+        "etag": "sha256-1f2e3d4c" } }
   ]
 }
 ```
@@ -283,15 +313,39 @@ topic reading itself is never served.
     `/api/docs` sends it in its `ETag` header without the quotes, or `null`
     when the view read no body for the member. A renderer whose fetched
     body has another etag shows that body without the replacements.
-- **A block** is `{ "kind": "checklist", summary, groups }`. `summary` is text
-  or `null`. Each group has a `heading` (or `null`) and `items`. An item
-  has `checked`, `tag` (or `null`), `text` (text), `meta` (a list of
-  text) and `chips` (marks, which may link).
+- **A block** is a checklist or a sources block, told apart by `kind`.
+  - `{ "kind": "checklist", summary, groups }`. `summary` is text or
+    `null`. Each group has a `heading` (or `null`) and `items`. An item
+    has `checked`, `tag` (or `null`), `text` (text), `meta` (a list of
+    text) and `chips` (marks, which may link).
+  - `{ "kind": "sources", heading, entries, emptyState, unread }`, the
+    sources a member cites. `heading` is a string. Each entry is
+    `{ title, url, tier, venue, metadata }`: `title` is a string; `url`
+    is the address as written when it begins `http://` or `https://`,
+    in any case, and `null` otherwise, in which case the title is shown
+    without a link; `venue` is a string or `null`; `metadata` is a list
+    of `{ key, value }` strings in written order. `tier` is one of:
+    - `{ "kind": "tiered", base, retracted, withdrawn, also }`: `base`
+      is a mark; `retracted` and `withdrawn` are marks, or `null` when
+      the source is not so marked; `also` is a list of marks, in written
+      order;
+    - `{ "kind": "rejected", label, text }`: a tier that could not be
+      read, `label` naming it so and `text` the tier as written.
+
+    `emptyState` is a line of text shown when the section lists no
+    source, and `null` when it is not shown. `unread`, when not `null`,
+    is `{ summary, lines }`: lines of the section that could not be read
+    as a source, exactly as written and never rendered as markdown,
+    behind a disclosure whose summary is `summary`. A section's state is
+    reported only as far as the rendering needs it: a member with no
+    Sources section has no `sources` block, and a section declared empty
+    is a block with no entries and its `emptyState` set.
 - **A mark** is `{ tone, pip, text, detail, href }`:
   - `tone` is `neutral`, `quiet`, `strong`, `accent`, `green`, `amber`,
     `red`, or `stage-1` to `stage-5`, an ordinal ramp;
   - `pip` is `filled`, `hollow`, `faded` or `null`, a dot before the text;
-  - `detail` is a second part, shown split from `text`, or `null`;
+  - `detail` is a second part, shown split from `text`, or `null`; on a
+    source's tier it is instead the tier's hover text;
   - `href` links the mark to a member, or is `null`.
 - **A notice** is `{ tone, title, body, link }`: `tone` is `neutral`,
   `warn` or `error`, `title` is a heading or `null`, `body` is text, and
@@ -329,7 +383,9 @@ Conventions:
     otherwise as nothing;
   - a section holding neither `groups` nor `entries` as its `empty`
     state;
-  - a replacement with an unknown block as the lines it would replace.
+  - a replacement with an unknown block as the lines it would replace;
+  - a `sources` block holding a tier of an unknown `kind` as the lines it
+    would replace.
 
   It ignores keys it does not know. The vocabulary only widens, and each
   value it gains has a fallback here.

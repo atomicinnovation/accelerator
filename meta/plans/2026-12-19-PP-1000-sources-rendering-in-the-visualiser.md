@@ -586,18 +586,30 @@ Regenerate `frontend/src/api/testing/server-contract.json` with
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:cli --filter 'package(corpus) | package(research-views)'` passes
-- [ ] `mise run test:unit:visualiser --filter set_page_wire` and `mise run test:integration:visualiser --filter frontend_contract` pass
-- [ ] `mise run test:unit:frontend --filter 'server contract'` passes
-- [ ] `mise run public-api:check` passes after `public-api:update`
-- [ ] `mise run pup:check` passes (no new crate edge)
-- [ ] `mise run check` exits 0
+- [x] `mise run test:unit:cli --filter 'package(corpus) | package(research-views)'` passes
+- [x] `mise run test:unit:visualiser --filter set_page_wire` and `mise run test:integration:visualiser --filter frontend_contract` pass
+- [x] `mise run test:unit:frontend --filter 'server contract'` passes
+- [x] `mise run public-api:check` passes after `public-api:update`
+- [x] `mise run pup:check` passes (no new crate edge)
+- [x] `mise run check` exits 0
 
 #### Manual Verification
 
-- [ ] The regenerated contract fixture's diff holds only `everyElement`'s
+- [x] The regenerated contract fixture's diff holds only `everyElement`'s
       new sources blocks
-- [ ] The spec reads as one consistent description of the block
+- [x] The spec reads as one consistent description of the block
+
+#### Deviations
+
+- `SourceTier::Tiered` boxes its `TieredSource`, in `corpus` and on the
+  wire (D3).
+- The spec's JSON example gives `synthesis.md` a `sources` replacement
+  and, since a replacement implies a body was read, an illustrative etag
+  (`sha256-1f2e3d4c`); `the_spec_example_serialises_as_written` serves
+  the example with that etag.
+- `Showcase` serves its two sources blocks on members it invents
+  (`entries/thursday.md`, `entries/friday.md`), as it already does for
+  its unreadable members.
 
 ---
 
@@ -1186,3 +1198,47 @@ append-only; a changed decision is a new entry that supersedes the old.
   `//` form is served without a link.
 - **Enforced at**: `cli/corpus/src/set/page.rs` — `const SCHEMES: [&'static str; 2] = ["http://", "https://"];`
 - **Pinned by**: `cli/corpus/src/set/page.rs::tests::a_web_address_is_http_or_https`
+
+### D2: A sources block carries the cited-source grammar field by field
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - a `sources` field on a document object, as the spec's old extension
+    point proposed
+  - booleans for retracted and withdrawn, with the frontend wording them
+  - a served `state` field naming absent, declared empty or listed
+- **Why**: a block in a member's replacements reuses the set page's
+  line-replacement mechanism; marks keep every label served wording;
+  `emptyState` and `unread` are set only when shown, so the renderer
+  draws what is non-null. The rejected tier is discriminated as
+  `rejected`, the parser's own term, because `unrecognised` is already
+  served wording the boundary guard would refuse to see dispatched on.
+- **Cost**: the named `retracted`, `withdrawn` and `also` slots widen the
+  generic vocabulary with one grammar's states; a second adopter with
+  other states widens the block again.
+- **Enforced at**:
+  - `cli/corpus/src/set/page.rs` — `pub struct Sources {`
+  - `cli/visualiser/server/src/api/set_page_wire.rs` — `struct Sources {`
+  - `cli/visualiser/frontend/src/api/types.ts` — `export interface PageSourcesBlock {`
+- **Pinned by**:
+  - `cli/visualiser/server/src/api/set_page_wire.rs::tests::a_member_body_writes_its_sources_replacement`
+  - `cli/visualiser/server/src/api/set_page_wire.rs::tests::the_spec_example_serialises_as_written`
+  - `cli/visualiser/frontend/src/api/testing/server-contract.test.ts::serves every known value of each open enumeration, and no other`
+
+### D3: A tiered source is boxed inside its tier
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - `SourceTier::Tiered(TieredSource)` unboxed, as the plan sketched,
+    with `clippy::large_enum_variant` allowed
+- **Why**: a tiered source holds three marks and a list, over 250 bytes
+  beside a rejected tier's 48, and the server's clippy lint refuses the
+  difference; boxing follows the research crate's
+  `Parsed(Box<Fields>)`.
+- **Cost**: a presenter writes `SourceTier::Tiered(Box::new(…))`.
+- **Enforced at**:
+  - `cli/corpus/src/set/page.rs` — `Tiered(Box<TieredSource>),`
+  - `cli/visualiser/server/src/api/set_page_wire.rs` — `Tiered(Box<TieredSource>),`
+- **Pinned by**: `cli/visualiser/server/src/api/set_page_wire.rs::tests::a_member_body_writes_its_sources_replacement`

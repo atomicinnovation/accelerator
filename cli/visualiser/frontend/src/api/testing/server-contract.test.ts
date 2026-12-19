@@ -22,10 +22,16 @@ import type {
   PageMemberPresentation,
   PageNotice,
   PagePlainSpan,
+  PageRejectedTier,
   PageReplacement,
   PageSection,
+  PageSourceEntry,
+  PageSourceMetadataPair,
+  PageSourcesBlock,
   PageText,
+  PageTieredSource,
   PageToken,
+  PageUnreadLines,
   SetPageDocument,
   SetResponse,
   SetSummary,
@@ -36,6 +42,7 @@ import {
   PAGE_NOTICE_TONES,
   PAGE_PIPS,
   PAGE_REVEALS,
+  PAGE_SOURCE_TIER_KINDS,
   PAGE_SPAN_KINDS,
   PAGE_TOKEN_STYLES,
   PAGE_TONES,
@@ -190,6 +197,40 @@ const checklistItemKeys: Record<keyof PageChecklistItem, true> = {
   meta: true,
   chips: true,
 };
+const sourcesBlockKeys: Record<keyof PageSourcesBlock, true> = {
+  kind: true,
+  heading: true,
+  entries: true,
+  emptyState: true,
+  unread: true,
+};
+const sourceEntryKeys: Record<keyof PageSourceEntry, true> = {
+  title: true,
+  url: true,
+  tier: true,
+  venue: true,
+  metadata: true,
+};
+const tieredSourceKeys: Record<keyof PageTieredSource, true> = {
+  kind: true,
+  base: true,
+  retracted: true,
+  withdrawn: true,
+  also: true,
+};
+const rejectedTierKeys: Record<keyof PageRejectedTier, true> = {
+  kind: true,
+  label: true,
+  text: true,
+};
+const sourceMetadataPairKeys: Record<keyof PageSourceMetadataPair, true> = {
+  key: true,
+  value: true,
+};
+const unreadLinesKeys: Record<keyof PageUnreadLines, true> = {
+  summary: true,
+  lines: true,
+};
 const markKeys: Record<keyof PageMark, true> = {
   tone: true,
   pip: true,
@@ -241,6 +282,12 @@ interface Served {
   checklistBlocks: PageChecklistBlock[];
   checklistGroups: PageChecklistGroup[];
   checklistItems: PageChecklistItem[];
+  sourcesBlocks: PageSourcesBlock[];
+  sourceEntries: PageSourceEntry[];
+  tieredSources: PageTieredSource[];
+  rejectedTiers: PageRejectedTier[];
+  sourceMetadataPairs: PageSourceMetadataPair[];
+  unreadLines: PageUnreadLines[];
   marks: PageMark[];
   notices: PageNotice[];
   links: PageLink[];
@@ -262,6 +309,12 @@ const served = (documents: SetPageDocument[]): Served => {
     checklistBlocks: [],
     checklistGroups: [],
     checklistItems: [],
+    sourcesBlocks: [],
+    sourceEntries: [],
+    tieredSources: [],
+    rejectedTiers: [],
+    sourceMetadataPairs: [],
+    unreadLines: [],
     marks: [],
     notices: [],
     links: [],
@@ -287,6 +340,39 @@ const served = (documents: SetPageDocument[]): Served => {
       value.details.items.forEach(text);
     }
     value.children.forEach(entry);
+  };
+  const checklist = (block: PageChecklistBlock) => {
+    found.checklistBlocks.push(block);
+    text(block.summary);
+    for (const group of block.groups) {
+      found.checklistGroups.push(group);
+      for (const item of group.items) {
+        found.checklistItems.push(item);
+        text(item.text);
+        item.meta.forEach(text);
+        found.marks.push(...item.chips);
+      }
+    }
+  };
+  const tier = (value: PageSourceEntry["tier"]) => {
+    if (value.kind === "tiered") {
+      const tiered = value as PageTieredSource;
+      found.tieredSources.push(tiered);
+      found.marks.push(tiered.base, ...tiered.also);
+      if (tiered.retracted) found.marks.push(tiered.retracted);
+      if (tiered.withdrawn) found.marks.push(tiered.withdrawn);
+    } else {
+      found.rejectedTiers.push(value as PageRejectedTier);
+    }
+  };
+  const sources = (block: PageSourcesBlock) => {
+    found.sourcesBlocks.push(block);
+    for (const entry of block.entries) {
+      found.sourceEntries.push(entry);
+      tier(entry.tier);
+      found.sourceMetadataPairs.push(...entry.metadata);
+    }
+    if (block.unread) found.unreadLines.push(block.unread);
   };
   for (const document of documents) {
     found.headers.push(document.header);
@@ -315,18 +401,9 @@ const served = (documents: SetPageDocument[]): Served => {
       notice(member.body.unreadable);
       for (const replacement of member.body.replacements) {
         found.replacements.push(replacement);
-        const block = replacement.block as PageChecklistBlock;
-        found.checklistBlocks.push(block);
-        text(block.summary);
-        for (const group of block.groups) {
-          found.checklistGroups.push(group);
-          for (const item of group.items) {
-            found.checklistItems.push(item);
-            text(item.text);
-            item.meta.forEach(text);
-            found.marks.push(...item.chips);
-          }
-        }
+        const block = replacement.block;
+        if (block.kind === "sources") sources(block as PageSourcesBlock);
+        else checklist(block as PageChecklistBlock);
       }
     }
   }
@@ -418,6 +495,31 @@ describe("the server contract fixture", () => {
         keysOf(checklistItemKeys),
       ]);
     });
+    it("serves sources blocks", () => {
+      expect(keySets(found.sourcesBlocks)).toEqual([keysOf(sourcesBlockKeys)]);
+    });
+    it("serves source entries", () => {
+      expect(keySets(found.sourceEntries)).toEqual([keysOf(sourceEntryKeys)]);
+    });
+    it("serves tiered sources", () => {
+      expect(keySets(found.tieredSources)).toEqual([keysOf(tieredSourceKeys)]);
+    });
+    it("serves rejected tiers", () => {
+      expect(keySets(found.rejectedTiers)).toEqual([keysOf(rejectedTierKeys)]);
+    });
+    it("serves source metadata pairs", () => {
+      expect(keySets(found.sourceMetadataPairs)).toEqual([
+        keysOf(sourceMetadataPairKeys),
+      ]);
+    });
+    it("serves unread lines", () => {
+      expect(keySets(found.unreadLines)).toEqual([keysOf(unreadLinesKeys)]);
+    });
+    it("serves sources blocks with and without their empty state", () => {
+      expect(
+        distinct(found.sourcesBlocks.map((block) => block.emptyState === null)),
+      ).toEqual([false, true]);
+    });
     it("serves marks", () => {
       expect(keySets(found.marks)).toEqual([keysOf(markKeys)]);
     });
@@ -465,6 +567,9 @@ describe("the server contract fixture", () => {
           found.replacements.map((replacement) => replacement.block.kind),
         ),
       ).toEqual(distinct([...PAGE_BLOCK_KINDS]));
+      expect(
+        distinct(found.sourceEntries.map((entry) => entry.tier.kind)),
+      ).toEqual(distinct([...PAGE_SOURCE_TIER_KINDS]));
     });
   });
 

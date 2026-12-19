@@ -12,9 +12,10 @@ use common::{journal_cfg, JOURNAL, JOURNALS_DIR};
 use corpus::set::page::{
     Block, Bodies, Checklist, ChecklistGroup, ChecklistItem, Details,
     EmptyState, Entry, Group, Link, Mark, MemberBody, MemberPresentation,
-    Notice, NoticeTone, PageHeader, Pip, Replacement, Reveal, Section,
-    SectionContent, SetPageDocument, SetPresenter, SetSnapshot, Span, Stage,
-    Text, Token, TokenStyle, Tone,
+    Notice, NoticeTone, PageHeader, Pip, RejectedTier, Replacement, Reveal,
+    Section, SectionContent, SetPageDocument, SetPresenter, SetSnapshot,
+    SourceEntry, SourceMetadataPair, SourceTier, Sources, Span, Stage, Text,
+    TieredSource, Token, TokenStyle, Tone, UnreadLines, WebAddress,
 };
 use corpus::set::SetDeclaration;
 use http_body_util::BodyExt;
@@ -209,6 +210,76 @@ fn unreadable(path: &str, tone: NoticeTone) -> MemberPresentation {
     }
 }
 
+fn cites(path: &str, sources: Sources) -> MemberPresentation {
+    MemberPresentation {
+        path: path.to_owned(),
+        title: None,
+        marks: Vec::new(),
+        notes: Vec::new(),
+        body: MemberBody {
+            replacements: vec![Replacement {
+                first_line: 5,
+                last_line: 9,
+                block: Block::Sources(sources),
+            }],
+            unreadable: None,
+        },
+    }
+}
+
+fn every_source_element() -> Sources {
+    let tiered = SourceEntry {
+        title: "A survey".to_owned(),
+        url: WebAddress::parse("https://a.example/survey"),
+        tier: SourceTier::Tiered(Box::new(TieredSource {
+            base: Mark {
+                pip: Some(Pip::Faded),
+                detail: Some("unvetted".to_owned()),
+                ..Mark::new(Tone::Quiet, "tier-3")
+            },
+            retracted: Some(Mark::new(Tone::Red, "retracted")),
+            withdrawn: Some(Mark::new(Tone::Red, "withdrawn")),
+            also: vec![
+                Mark::new(Tone::Quiet, "also tier-2"),
+                Mark::new(Tone::Quiet, "also tier-1"),
+            ],
+        })),
+        venue: Some("a.example".to_owned()),
+        metadata: vec![SourceMetadataPair {
+            key: "doi".to_owned(),
+            value: "10.1/x".to_owned(),
+        }],
+    };
+    let rejected = SourceEntry {
+        title: "An odd source".to_owned(),
+        url: None,
+        tier: SourceTier::Rejected(RejectedTier {
+            label: "unrecognised tier".to_owned(),
+            text: "tier-4".to_owned(),
+        }),
+        venue: None,
+        metadata: Vec::new(),
+    };
+    Sources {
+        heading: "Sources".to_owned(),
+        entries: vec![tiered, rejected],
+        empty_state: None,
+        unread: Some(UnreadLines {
+            summary: "1 line in this section could not be read".to_owned(),
+            lines: vec!["  - doi: 10.1/y".to_owned()],
+        }),
+    }
+}
+
+fn no_sources_found() -> Sources {
+    Sources {
+        heading: "Sources".to_owned(),
+        entries: Vec::new(),
+        empty_state: Some("No sources found.".to_owned()),
+        unread: None,
+    }
+}
+
 /// Presents a journal as a document holding every element, span kind,
 /// tone, pip, style, reveal and notice tone, including the ones the topic
 /// page never emits.
@@ -334,6 +405,8 @@ impl SetPresenter for Showcase {
                 },
                 unreadable("entries/tuesday.md", NoticeTone::Neutral),
                 unreadable("entries/wednesday.md", NoticeTone::Warn),
+                cites("entries/thursday.md", every_source_element()),
+                cites("entries/friday.md", no_sources_found()),
             ],
         }
     }
