@@ -217,8 +217,10 @@ fn all<T, U: From<T>>(items: Vec<T>) -> Vec<U> {
 
 impl SetPageDocumentResponse {
     /// `body_etags` holds, by member path, the etag of each body the view
-    /// read, so a renderer can tell whether its replacements' line numbers
-    /// still count lines in the body `/api/docs` serves.
+    /// read. A member is served its body's etag only when it has
+    /// replacements, so a renderer can tell whether their line numbers still
+    /// count lines in the body `/api/docs` serves; a member it need not
+    /// rewrite is served none.
     pub(crate) fn of(
         document: page::SetPageDocument,
         body_etags: &HashMap<String, String>,
@@ -232,7 +234,11 @@ impl SetPageDocumentResponse {
                 .members
                 .into_iter()
                 .map(|member| {
-                    let etag = body_etags.get(&member.path).cloned();
+                    let etag = if member.body.replacements.is_empty() {
+                        None
+                    } else {
+                        body_etags.get(&member.path).cloned()
+                    };
                     MemberPresentation::of(member, etag)
                 })
                 .collect(),
@@ -996,6 +1002,44 @@ mod tests {
                 unreadable: None,
             },
         }
+    }
+
+    #[test]
+    fn a_member_without_replacements_serves_no_etag() {
+        let checklist = Replacement {
+            first_line: 1,
+            last_line: 1,
+            block: Block::Checklist(Checklist {
+                summary: None,
+                groups: Vec::new(),
+            }),
+        };
+        let rewritten = MemberPresentation {
+            path: "outline.md".to_owned(),
+            ..member_with(vec![checklist])
+        };
+        let untouched = member_with(Vec::new());
+        let etags = HashMap::from([
+            ("outline.md".to_owned(), "sha256-a".to_owned()),
+            ("findings/01-a-web.md".to_owned(), "sha256-b".to_owned()),
+        ]);
+
+        let served = serde_json::to_value(SetPageDocumentResponse::of(
+            SetPageDocument {
+                members: vec![rewritten, untouched],
+                ..document(Vec::new())
+            },
+            &etags,
+        ))
+        .unwrap();
+
+        let served_etags: Vec<&Value> = served["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|member| &member["body"]["etag"])
+            .collect();
+        assert_eq!(served_etags, [&json!("sha256-a"), &Value::Null]);
     }
 
     fn metadata(key: &str, value: &str) -> SourceMetadataPair {
