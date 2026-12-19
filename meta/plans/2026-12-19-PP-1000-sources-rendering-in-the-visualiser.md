@@ -1111,8 +1111,8 @@ The two-way ternary (67-105) becomes a `switch (part.kind)` with
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:frontend` passes
-- [ ] `mise run test:e2e:visualiser --filter 'set page'` passes
+- [x] `mise run test:unit:frontend` passes
+- [x] `mise run test:e2e:visualiser --filter 'set page'` passes
 - [ ] `mise run test:e2e:visualiser:docker` passes against the new baselines
 - [ ] `mise run check` exits 0
 - [ ] `mise run` exits 0
@@ -1121,10 +1121,10 @@ The two-way ternary (67-105) becomes a `switch (part.kind)` with
 
 - [ ] 6a, 6b and 6c match the export's views, light and dark; the author
       has accepted each and the Drafting Notes line is written
-- [ ] Hovering a tier shows its meaning; the notice opens and closes by
+- [x] Hovering a tier shows its meaning; the notice opens and closes by
       mouse and keyboard
-- [ ] A report and the synthesis show their Sources structured
-- [ ] A non-topic document's Sources are unchanged in the library view
+- [x] A report and the synthesis show their Sources structured
+- [x] A non-topic document's Sources are unchanged in the library view
 
 ---
 
@@ -1464,3 +1464,31 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/visualiser/frontend/src/routes/library/set-page/tolerance.test.ts::does not know a block with any tier of an unknown kind`
   - `cli/visualiser/frontend/src/routes/library/set-page/member-body.test.ts::keeps the lines of a sources block holding a tier of unknown kind`
+
+### D17: A visual view restores the recovery finding only when it says so
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: restore the file around every view that arranges
+  itself, as before
+- **Why**: views 6b and 6c now arrange themselves without touching disk;
+  tying the restore to `arrange` would rewrite the mutable finding for
+  them.
+- **Cost**: a view that changes a file on disk must also mark itself.
+- **Enforced at**: `cli/visualiser/frontend/tests/visual-regression/set-page.spec.ts` — `restoresRecoveryFinding?: true;`
+- **Pinned by**: `tests/visual-regression/set-page.spec.ts::view 8a document-removed`
+
+### D18: View 6c frames the expanded unread lines once the scroll settles
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: capture 6c at the document's top, as 6a and 6b are
+- **Why**: the notice sits at the end of a long finding, below the first
+  screen, so a capture at the top would not show what the view is for.
+  The notice is opened by a dispatched click and the nearest scrolling
+  ancestor is scrolled by hand, because Playwright's own click and
+  `scrollIntoView` also scroll the overflow-hidden app shell, shifting
+  the top bar and sidebars off the capture.
+- **Cost**: 6c's framing depends on the finding's length.
+- **Enforced at**: `cli/visualiser/frontend/tests/visual-regression/set-page.spec.ts` — `async function openTheUnreadLines(page: Page): Promise<void> {`
+- **Pinned by**: `tests/visual-regression/set-page.spec.ts::view 6c unread-lines-expanded`
