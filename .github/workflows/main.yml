@@ -96,11 +96,11 @@ jobs:
             || '' }}
         run: mise run test:unit
 
-      - name: Raise the cargo guard's annotations
+      - name: Raise the job's annotations
         if: always()
         run: >-
-          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
-          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
+          if [ -f "$RUNNER_TEMP/workflow-annotations" ]; then
+          cat "$RUNNER_TEMP/workflow-annotations"; fi
 
   test-integration:
     name: Run integration tests
@@ -193,11 +193,11 @@ jobs:
             || '' }}
         run: mise run test:integration
 
-      - name: Raise the cargo guard's annotations
+      - name: Raise the job's annotations
         if: always()
         run: >-
-          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
-          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
+          if [ -f "$RUNNER_TEMP/workflow-annotations" ]; then
+          cat "$RUNNER_TEMP/workflow-annotations"; fi
 
   test-e2e:
     name: Run E2E tests
@@ -260,11 +260,11 @@ jobs:
             || '' }}
         run: mise run test:e2e
 
-      - name: Raise the cargo guard's annotations
+      - name: Raise the job's annotations
         if: always()
         run: >-
-          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
-          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
+          if [ -f "$RUNNER_TEMP/workflow-annotations" ]; then
+          cat "$RUNNER_TEMP/workflow-annotations"; fi
 
   test-visual-regression:
     name: Run visual regression tests
@@ -321,11 +321,11 @@ jobs:
             || '' }}
         run: mise run test:e2e:visualiser:docker
 
-      - name: Raise the cargo guard's annotations
+      - name: Raise the job's annotations
         if: always()
         run: >-
-          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
-          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
+          if [ -f "$RUNNER_TEMP/workflow-annotations" ]; then
+          cat "$RUNNER_TEMP/workflow-annotations"; fi
 
   check-build-system:
     name: Check build system
@@ -422,11 +422,11 @@ jobs:
             || '' }}
         run: mise run server:check
 
-      - name: Raise the cargo guard's annotations
+      - name: Raise the job's annotations
         if: always()
         run: >-
-          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
-          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
+          if [ -f "$RUNNER_TEMP/workflow-annotations" ]; then
+          cat "$RUNNER_TEMP/workflow-annotations"; fi
 
   check-cli:
     name: Check cli
@@ -494,11 +494,11 @@ jobs:
             || '' }}
         run: mise run cli:check
 
-      - name: Raise the cargo guard's annotations
+      - name: Raise the job's annotations
         if: always()
         run: >-
-          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
-          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
+          if [ -f "$RUNNER_TEMP/workflow-annotations" ]; then
+          cat "$RUNNER_TEMP/workflow-annotations"; fi
 
   check-supply-chain:
     name: Check supply chain
@@ -615,11 +615,11 @@ jobs:
             || '' }}
         run: mise run public-api:check
 
-      - name: Raise the cargo guard's annotations
+      - name: Raise the job's annotations
         if: always()
         run: >-
-          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
-          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
+          if [ -f "$RUNNER_TEMP/workflow-annotations" ]; then
+          cat "$RUNNER_TEMP/workflow-annotations"; fi
 
   check-attribution:
     name: Check third-party attribution
@@ -1075,11 +1075,11 @@ jobs:
           RELEASER_TOKEN: ${{ steps.push-token.outputs.token }}
         run: mise run prerelease:finalise
 
-      - name: Raise the cargo guard's annotations
+      - name: Raise the job's annotations
         if: always()
         run: >-
-          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
-          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
+          if [ -f "$RUNNER_TEMP/workflow-annotations" ]; then
+          cat "$RUNNER_TEMP/workflow-annotations"; fi
 
   approve-release:
     name: Approve release
@@ -1296,11 +1296,11 @@ jobs:
   # docs are rebuilt and published only when a stable release ships; if the
   # release is not approved, both jobs skip.
 
-      - name: Raise the cargo guard's annotations
+      - name: Raise the job's annotations
         if: always()
         run: >-
-          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
-          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
+          if [ -f "$RUNNER_TEMP/workflow-annotations" ]; then
+          cat "$RUNNER_TEMP/workflow-annotations"; fi
   build-docs:
     name: Build documentation site
     runs-on: ubuntu-latest

@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Self
 
 from tasks.shared.cache_pins import JOB_PINS, RUST_CACHE_JOBS, PinLocation
-from tasks.shared.cargo_cache_guard import ANNOTATIONS_FILE_NAME
 from tasks.shared.instrumented_build import parse_build_environment
+from tasks.shared.workflow_annotations import ANNOTATIONS_FILE_NAME
 from tests.unit.tasks.mise_task_graph import (
     invoke_module,
     tasks_in_module,
