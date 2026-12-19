@@ -2130,3 +2130,149 @@ append-only; a changed decision is a new entry that supersedes the old.
   `raise IncompleteCacheStateError("; ".join(problems))`
 - **Pinned by**:
   `tests/unit/tasks/shared/test_job_cache_prefix.py::test_an_incomplete_state_names_the_variable_and_no_prefix`
+
+### D25: Act on a recompile by ref and job class
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: fail every job on every ref
+- **Why**: only `main` entries are restored by other branches, so a pull
+  request only warns; a release-path job never fails because of the cache,
+  so a cache fault never loses a version.
+- **Cost**: a stale entry seen only on a pull request survives until `main`
+  sees it.
+- **Enforced at**: `tasks/shared/cargo_cache_guard.py` —
+  `def verdict(state: CacheState, recompiled: RecompiledCrates) -> Verdict:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_cargo_cache_guard.py::test_the_verdict_follows_ref_job_class_and_recompile`
+
+### D26: Still delete on a release-path recompile that may be a false positive
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: only warn in a release-path job
+- **Why**: `prepare` builds a newer HEAD than the checkout rust-cache keyed,
+  but the entries belong to a key the next `main` run will not use, so
+  deleting them costs nothing; the warning says why the recompile may
+  not mean a stale entry.
+- **Cost**: none beyond a cold release-path build after a real fault.
+- **Enforced at**: `tasks/shared/cargo_cache_guard.py` —
+  `"prepare builds a newer HEAD than the checkout rust-cache "`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_cargo_cache_guard.py::TestMainReleasePathJob::test_a_recompile_deletes_and_warns_without_failing`
+
+### D27: Skip a third-party crate above a rebuilt path crate
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: report every third-party recompile
+- **Why**: a crate that depends on a rebuilt path crate (a future
+  `[patch]`) recompiles for a reason the key already covers, so it must
+  not fail `main`.
+- **Cost**: a stale third-party crate above a rebuilt path crate goes
+  unreported.
+- **Enforced at**: `tasks/shared/cargo_cache_guard.py` —
+  `above_rebuilt_paths = dependencies().dependents_of(rebuilt_paths)`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_cargo_cache_guard.py::TestSkipRules::test_a_crate_above_a_rebuilt_path_crate_is_not_reported`
+
+### D28: Skip a build that writes outside every cached directory
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: inspect every guarded build
+- **Why**: a build outside `cli/target` and `cli/.pup` never restored
+  anything, so its recompiles say nothing about the entry.
+- **Cost**: a new cached directory must join the constant.
+- **Enforced at**: `tasks/shared/cargo_cache_guard.py` —
+  `CACHED_TARGET_DIRECTORIES = (CLI_DIR / "target", CLI_DIR / ".pup")`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_cargo_cache_guard.py::TestSkipRules::test_a_build_outside_every_cached_directory_is_skipped`
+
+### D29: Make every guard fault a warning that neither fails nor deletes
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: fail the job on any guard error
+- **Why**: only a found recompile and a failed deletion act as requirement
+  5 says; a failed listing, missing token, unreadable output, unavailable
+  graph or invalid prefix must not turn a clean `main` run red or delete
+  on a guess. Any other exception is a bug and propagates.
+- **Cost**: a broken guard is seen only as a warning annotation.
+- **Enforced at**: `tasks/shared/cargo_cache_guard.py` —
+  `except CacheGuardFaultError as fault:`
+- **Pinned by**: `tests/unit/tasks/shared/test_cargo_cache_guard.py::TestFaults`
+
+### D30: Validate the job cache prefix before any deletion
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: trust the hand-over variables
+- **Why**: a malformed prefix could match another job's entries, so only a
+  prefix the guard could have built (`v0-rust-`, a 64-hex manifest hash
+  with a safe pin fragment, a known job, OS and arch) may delete.
+- **Cost**: a rust-cache key format change stops deletions until the
+  validation follows it.
+- **Enforced at**: `tasks/shared/cargo_cache_guard.py` —
+  `self._state.prefix.validate()`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_cargo_cache_guard.py::TestFaults::test_an_invalid_prefix_with_a_recompile_warns`
+
+### D31: List `main`'s entries once per job, but afresh before deleting
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: list on every guarded call
+- **Why**: a job makes many guarded calls; one read-only count proves the
+  token and client work, and a marker file under `$RUNNER_TEMP` shares it
+  across processes. A deletion must see the current entries.
+- **Cost**: the logged count may be stale by the end of the job.
+- **Enforced at**: `tasks/shared/cargo_cache_guard.py` —
+  `class CountMemoisedEntries:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_cargo_cache_guard.py::TestCountMemoisedEntries`
+
+### D32: Treat a failed build with no compiler artefact as no fault
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: report every build without a `compiler-artifact`
+  message as unreadable, as the plan's `GuardedBuild` would
+- **Why**: a build that fails before it compiles anything prints no
+  artefact, and the failure is already the job's; only a successful build
+  with none means the guard cannot read the output. `GuardedBuild` gains
+  `succeeded` to say which.
+- **Cost**: a failed build whose output is unreadable goes unreported.
+- **Enforced at**: `tasks/shared/cargo_cache_guard.py` —
+  `if build.succeeded:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_cargo_cache_guard.py::TestFaults::test_a_failed_build_with_no_compiler_artefact_is_no_fault`
+
+### D33: Stand in for the cache with a token fault on an unauthenticated run
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: check `GH_TOKEN` inside the guard on every call
+- **Why**: the guard reaches the cache only on `main`, so wiring an entries
+  stand-in that raises `MissingJobTokenError` when `GH_TOKEN` is unset
+  makes a pull-request run, which never carries the token, fault-free.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/cargo_cache_guard.py` —
+  `class EntriesWithoutJobToken:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_cargo_cache_guard.py::TestForCi::test_main_without_the_job_token_warns`
+
+### D34: Read a cargo message from the text drawn last on its line
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: strip only leading control sequences, as the plan said
+- **Why**: a captured pty build shows cargo drawing each JSON message over
+  its progress bar, after a carriage return and an erase, on the same line.
+- **Cost**: a JSON message followed by a carriage return and more text on
+  one line would be missed; cargo never writes one.
+- **Enforced at**: `tasks/shared/cargo_command.py` —
+  `drawn_last = line.rstrip("\r").rpartition("\r")[2]`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_cargo_command.py::test_reads_a_cargo_message_drawn_over_a_progress_bar`
+  - `tests/unit/tasks/shared/test_cargo_cache_guard.py::TestRecompiledCrates::test_reads_the_recompiles_of_a_captured_pty_stream`
