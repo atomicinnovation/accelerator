@@ -4,7 +4,7 @@ import shlex
 from pathlib import Path
 
 import pytest
-from invoke import Exit, MockContext, Result, UnexpectedExit
+from invoke import Exit, UnexpectedExit
 
 from tasks.shared import cargo_cache_guard
 from tasks.shared.cargo import (
@@ -17,6 +17,7 @@ from tasks.shared.cargo_cache_guard import GuardedBuild, StaleCacheEntryError
 from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.cargo_metadata import DependencyGraph
 from tasks.shared.paths import CLI_DIR, CLI_WORKSPACE_CARGO_TOML, REPO_ROOT
+from tests.unit.tasks import recording_context
 from tests.unit.tasks.stub_gh import StubGh
 
 CARGO_FORMAT = "--message-format=json-render-diagnostics"
@@ -52,22 +53,9 @@ class RecordingGuard:
             raise self.fault
 
 
-class RecordingContext(MockContext):
+class RecordingContext(recording_context.RecordingContext):
     def __init__(self, stdout: str = CLEAN, exited: int = 0):
-        super().__init__(run=Result(stdout=stdout, exited=exited))
-        self.calls: list[tuple[str, str, dict]] = []
-        result = Result(stdout=stdout, exited=exited)
-
-        def record(command, **kwargs):
-            self.calls.append((command, self.cwd, kwargs))
-            return result
-
-        self.run.side_effect = record
-
-    @property
-    def only_call(self) -> tuple[str, str, dict]:
-        [call] = self.calls
-        return call
+        super().__init__(stdout=stdout, exited=exited)
 
 
 def _argv(context: RecordingContext) -> list[str]:
