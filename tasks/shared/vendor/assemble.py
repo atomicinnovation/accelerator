@@ -209,7 +209,25 @@ def structural_check(
             raise ValueError(f"NOTICES/{component} is empty or missing")
 
 
-def smoke_check(tree: Path, *, executables: Iterable[str]) -> None:
+type VersionProbe = Callable[[Path], None]
+
+
+def run_version(binary: Path) -> None:
+    """Execute ``binary --version``, raising unless it exits cleanly."""
+    subprocess.run(
+        [str(binary), "--version"],
+        check=True,
+        capture_output=True,
+        timeout=_SMOKE_TIMEOUT,
+    )
+
+
+def smoke_check(
+    tree: Path,
+    *,
+    executables: Iterable[str],
+    version_probe: VersionProbe = run_version,
+) -> None:
     """Fail unless every named binary in ``tree`` runs ``--version``.
 
     Executing the artifact is a stronger gate than extracting it — a
@@ -218,14 +236,8 @@ def smoke_check(tree: Path, *, executables: Iterable[str]) -> None:
     no signing credentials.
     """
     for name in executables:
-        binary = tree / name
         try:
-            subprocess.run(
-                [str(binary), "--version"],
-                check=True,
-                capture_output=True,
-                timeout=_SMOKE_TIMEOUT,
-            )
+            version_probe(tree / name)
         except (OSError, subprocess.SubprocessError) as exc:
             raise ValueError(f"{name} did not execute: {exc}") from exc
 
@@ -297,6 +309,7 @@ def assemble_tree_artifacts(
     dist_dir: Path = RELEASE_STAGING,
     spec_builder: SpecBuilder,
     run_smoke: bool = True,
+    version_probe: VersionProbe = run_version,
     pins_path: Path = PINS_TOML,
 ) -> dict[str, ArchiveStats]:
     """Extract, compose, pack, attest and gate the tree artifacts.
@@ -339,7 +352,11 @@ def assemble_tree_artifacts(
             notice_components=[source.component for source in spec.notices],
         )
         if run_smoke:
-            smoke_check(tree, executables=spec.executables)
+            smoke_check(
+                tree,
+                executables=spec.executables,
+                version_probe=version_probe,
+            )
         archive = tree_artifact_asset_path(spec.artifact, platform, dist_dir)
         archive.with_name(archive.name + ".sealed").write_bytes(
             build_attestation(spec.artifact, platform, stats[spec.artifact])
