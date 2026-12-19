@@ -98,7 +98,7 @@ def run_pytest_lane(
 
 def run_nextest_lane(
     context: Context,
-    command: str,
+    command: CargoCommand,
     *,
     mise_task: str,
     filter_: str | None,
@@ -106,8 +106,11 @@ def run_nextest_lane(
 ) -> None:
     selection = selection_from(filter_)
     with nothing_selected_on_exit(_NEXTEST_NO_TESTS_RUN, selection, mise_task):
-        context.run(
-            command_line(command, selection.nextest()), env=dict(env), pty=True
+        run_cargo(
+            context,
+            _with_selection(command, selection.nextest()),
+            environment=env,
+            pty=True,
         )
 
 
@@ -163,18 +166,18 @@ def run_libtest_lane(
     for command in commands:
         result = run_cargo(
             context,
-            dataclasses.replace(
-                command,
-                arguments=(
-                    *command.arguments,
-                    *shlex.split(selection.libtest()),
-                ),
-            ),
+            _with_selection(command, selection.libtest()),
             environment=env,
         )
         tests_run += libtest_tests_run(result.stdout)
     if selection.is_filtered and tests_run == 0:
         raise Exit(selection.nothing_selected(mise_task), code=1)
+
+
+def _with_selection(command: CargoCommand, selected: str) -> CargoCommand:
+    return dataclasses.replace(
+        command, arguments=(*command.arguments, *shlex.split(selected))
+    )
 
 
 def libtest_tests_run(output: str) -> int:

@@ -10,9 +10,8 @@ from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.paths import (
     CARGO_TOML,
     CLI_TARGET_DIR,
-    CLI_WORKSPACE_CARGO_TOML,
 )
-from tasks.test.cli import _MANIFEST
+from tasks.test.cli import ALL_BUT_THE_VISUALISER
 from tasks.test.filters import (
     LIBTEST_INTEGRATION_FILTER_HELP,
     NEXTEST_CONTRACT_FILTER_HELP,
@@ -183,7 +182,10 @@ def tracker_contract(context: Context, filter_: str | None = None) -> None:
     with frontend_dist.FRONTEND_DIST.held_for_compiling():
         run_nextest_lane(
             context,
-            f"cargo nextest run --profile contract {_MANIFEST}",
+            CargoCommand(
+                ("nextest", "run"),
+                ("--profile", "contract", *ALL_BUT_THE_VISUALISER),
+            ),
             mise_task="test:integration:tracker-contract",
             filter_=filter_,
             env={"ACCELERATOR_TRACKER_CONTRACT": "1"},
@@ -257,10 +259,21 @@ def research(context: Context, filter_: str | None = None) -> None:
 @task
 def arxiv_queue_stress(context: Context) -> None:
     """Run 30 arXiv fetches through the queue in real time (minutes)."""
-    context.run(
-        f"cargo nextest run --manifest-path {CLI_WORKSPACE_CARGO_TOML} "
-        "-p accelerator-research --features test-loopback "
-        "--run-ignored only -E 'binary(=arxiv_queue_stress)'",
+    run_cargo(
+        context,
+        CargoCommand(
+            ("nextest", "run"),
+            (
+                "-p",
+                "accelerator-research",
+                "--features",
+                "test-loopback",
+                "--run-ignored",
+                "only",
+                "-E",
+                "binary(=arxiv_queue_stress)",
+            ),
+        ),
         pty=True,
     )
 

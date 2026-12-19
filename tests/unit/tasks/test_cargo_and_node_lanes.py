@@ -5,10 +5,10 @@ from pathlib import Path
 import pytest
 from invoke import Context, Exit, Result, UnexpectedExit
 
-from tasks.shared.paths import FRONTEND
+from tasks.shared.paths import CLI_WORKSPACE_CARGO_TOML, FRONTEND
 from tasks.shared.selection import Selection
 from tasks.test import e2e, integration, unit
-from tasks.test.cli import _MANIFEST
+from tasks.test.cli import ALL_BUT_THE_VISUALISER
 
 _NO_TESTS = (
     "running 0 tests\n"
@@ -184,16 +184,24 @@ def test_the_integration_visualiser_lane_keeps_its_environment(context):
     assert "env" in context.run.call_args.kwargs
 
 
-def _failing_with(exit_code):
-    return UnexpectedExit(Result(exited=exit_code))
+_TRACKER_CONTRACT = [
+    "cargo",
+    "nextest",
+    "run",
+    "--manifest-path",
+    str(CLI_WORKSPACE_CARGO_TOML),
+    "--profile",
+    "contract",
+    *ALL_BUT_THE_VISUALISER,
+]
 
 
 def test_the_tracker_contract_lane_runs_its_command_unchanged(context):
     integration.tracker_contract(context)
 
-    assert _commands_run(context) == [
-        f"cargo nextest run --profile contract {_MANIFEST}"
-    ]
+    [command] = _commands_run(context)
+    assert _cargo_words(command, _FORWARDED_FORMAT) == _TRACKER_CONTRACT
+    assert context.run.call_args.kwargs["pty"] is True
 
 
 def test_the_tracker_contract_lane_intersects_the_filter_with_its_profile(
@@ -202,16 +210,17 @@ def test_the_tracker_contract_lane_intersects_the_filter_with_its_profile(
     integration.tracker_contract(context, filter_="test(a b)")
 
     [command] = _commands_run(context)
-    assert command.startswith(
-        f"cargo nextest run --profile contract {_MANIFEST} "
-    )
-    assert shlex.split(command)[-2:] == ["-E", "test(a b)"]
+    assert _cargo_words(command, _FORWARDED_FORMAT) == [
+        *_TRACKER_CONTRACT,
+        "-E",
+        "test(a b)",
+    ]
 
 
 def test_a_filtered_tracker_contract_run_with_no_tests_names_the_lane(
     context,
 ):
-    context.run.side_effect = _failing_with(4)
+    context.run.return_value = Result(exited=4)
 
     with pytest.raises(Exit) as exc_info:
         integration.tracker_contract(context, filter_="test(x)")
@@ -228,21 +237,33 @@ def test_a_filtered_tracker_contract_run_with_no_tests_names_the_lane(
 def test_the_tracker_contract_lane_reports_other_failures_as_they_are(
     context, filter_, exit_code
 ):
-    failure = _failing_with(exit_code)
-    context.run.side_effect = failure
+    context.run.return_value = Result(exited=exit_code)
 
     with pytest.raises(UnexpectedExit) as exc_info:
         integration.tracker_contract(context, filter_=filter_)
 
-    assert exc_info.value is failure
+    assert exc_info.value.result.exited == exit_code
 
 
 def test_the_tracker_contract_lane_keeps_its_environment(context):
     integration.tracker_contract(context, filter_="test(x)")
 
-    assert context.run.call_args.kwargs["env"] == {
-        "ACCELERATOR_TRACKER_CONTRACT": "1"
-    }
+    assert (
+        context.run.call_args.kwargs["env"]["ACCELERATOR_TRACKER_CONTRACT"]
+        == "1"
+    )
+
+
+def test_the_arxiv_queue_stress_lane_prints_cargos_messages_through_a_pty(
+    context,
+):
+    integration.arxiv_queue_stress(context)
+
+    [command] = _commands_run(context)
+    words = _cargo_words(command, _FORWARDED_FORMAT)
+    assert words[:3] == ["cargo", "nextest", "run"]
+    assert words[-2:] == ["-E", "binary(=arxiv_queue_stress)"]
+    assert context.run.call_args.kwargs["pty"] is True
 
 
 def test_the_tracker_contract_help_names_nextest_s_filterset():

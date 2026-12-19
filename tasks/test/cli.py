@@ -57,7 +57,13 @@ from tasks.test.filters import selection_from
 # suites under the wrong feature combination and env.
 _VISUALISER = "accelerator-visualiser"
 _WORKSPACE = f"--manifest-path {CLI_WORKSPACE_CARGO_TOML}"
-_MANIFEST = f"{_WORKSPACE} --workspace --exclude {_VISUALISER} --all-features"
+ALL_BUT_THE_VISUALISER = (
+    "--workspace",
+    "--exclude",
+    _VISUALISER,
+    "--all-features",
+)
+_MANIFEST = f"{_WORKSPACE} {shlex.join(ALL_BUT_THE_VISUALISER)}"
 _PERMISSION_SKIP = "ACCELERATOR_TEST_SKIP_PERMISSION_TESTS"
 _INSTRUMENTED_BUILD = CLI_INSTRUMENTED_BUILD_DIR
 _UNIT_LISTING = f"cargo test {_MANIFEST} --no-run --message-format=json"
