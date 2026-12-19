@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-17-PP-1039-make-the-cargo-cache-self-c
 tags: ["build-system", "ci", "caching", "rust-cache", "cargo"]
 revision: "45e0f8543f27cb789b1bf72d88400ed669530156"
 repository: "accelerator"
-last_updated: "2026-12-19T01:41:01+00:00"
+last_updated: "2026-12-19T02:57:24+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1373,16 +1373,59 @@ caller passed `warn=True`.
 
 #### Automated Verification
 
-- [ ] Each new test fails before its code and passes after:
+- [x] Each new test fails before its code and passes after:
       `mise run test:unit:tasks --filter "cargo or cache"`
-- [ ] Build-system checks pass: `mise run build-system:check`
+- [x] Build-system checks pass: `mise run build-system:check`
 - [x] Full suite: `mise run`
 
 #### Manual Verification
 
-- [ ] Fixture keys in `keys.toml` are copied verbatim from pull request 1's
+- [x] Fixture keys in `keys.toml` are copied verbatim from pull request 1's
       run logs and the post-merge `prerelease` run (read-only
       `gh run view --log`).
+      **Result**: each new-format key is the primary key logged in run
+      50196028545. No post-merge `prerelease` key existed yet (see
+      Deviations).
+
+#### Deviations
+
+- Tests sit beside the module they test: the command model in
+  `test_cargo_command.py`, `CacheState` and `JobCachePrefix` in
+  `test_job_cache_prefix.py`, and the dependency graph in
+  `test_cargo_metadata.py`. The stub `gh` is `tests/unit/tasks/stub_gh.py`
+  with a `stub_gh` fixture in `conftest.py`; it logs each call as one JSON
+  array per line.
+- The autouse fixture places `RUNNER_TEMP` and `GITHUB_STEP_SUMMARY` under
+  `tmp_path_factory`, not `tmp_path`, because tests list their own
+  `tmp_path`. It also clears the memoised graph and default guard.
+- `keys.toml` has no `prerelease` key in the new format: the first `main`
+  run after the merge (50432304878) had not reached `prerelease`. `release`
+  has never run, so it has no key at all. Both are checked with an empty key
+  input through `JobCachePrefix`, against `prerelease`'s pre-change key
+  `v0-rust-prerelease-Darwin-arm64-3eccf5f7-0a1b5451` from the pre-purge
+  list. Logs do not print `RUNNER_OS` or `RUNNER_ARCH`, so the fixture uses
+  the values GitHub documents (`Linux` or `macOS`, `X64` or `ARM64`).
+- `GuardedBuild` gains `succeeded` (D32), and the guard reads a missing
+  token through `EntriesWithoutJobToken` (D33).
+- `JobReport` is concrete: it prints annotations and log lines to stdout
+  and appends to the summary path it is given, so tests read `capsys`
+  rather than a recording report.
+- `CacheEntry.is_on_main_under(prefix)` is shared: the client filters its
+  listing with it, and the guard filters again before deleting.
+- `cargo_metadata.py` gains `DependencyGraph`; `workspace_packages` and
+  `resolved_dependencies` share one `cargo metadata` runner.
+- `cargo_message(line)` lives in `cargo_command.py` and reads the text drawn
+  last on a line (D34), found in a real pty capture of a registry build. The
+  capture, with paths replaced, is
+  `tests/unit/tasks/fixtures/rust-cache/pty-build.txt`; the interleaved
+  rendered warnings are added by the test.
+- `run_cargo` refuses a subcommand that is neither guarded nor in
+  `UNGUARDED_CALLS` (D36).
+- A not-found deletion is tested on the client only; the guard sees it as
+  a successful deletion.
+- `tasks/deps.py`'s three `cargo install` calls already run in
+  `cargo_environment(...)` here, as this phase's helper section says, so
+  Phase 6's table row for them is done.
 
 ---
 
