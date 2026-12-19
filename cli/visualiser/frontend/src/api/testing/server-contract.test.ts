@@ -544,6 +544,20 @@ describe("the server contract fixture", () => {
         keysOf(linkSpanKeys),
       ]);
     });
+    it("no untrusted source serves a link other than http or https", () => {
+      const untrusted = served([
+        contract.untrustedTopicPage as unknown as SetPageDocument,
+      ]).sourceEntries;
+      expect(untrusted.map((entry) => [entry.title, entry.url])).toEqual([
+        ["x", null],
+        ["y", null],
+      ]);
+      const urls = found.sourceEntries.flatMap((entry) =>
+        entry.url === null ? [] : [entry.url],
+      );
+      expect(urls).not.toHaveLength(0);
+      for (const url of urls) expect(url).toMatch(/^https?:\/\//);
+    });
     it("serves every known value of each open enumeration, and no other", () => {
       const pips = found.marks.flatMap((mark) => (mark.pip ? [mark.pip] : []));
       expect(distinct(found.marks.map((mark) => mark.tone))).toEqual(

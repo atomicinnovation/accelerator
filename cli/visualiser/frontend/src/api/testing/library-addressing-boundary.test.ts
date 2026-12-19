@@ -180,6 +180,37 @@ describe("set page wording in set-agnostic modules", () => {
     ]);
   });
 
+  it("derives the ban list from the sources a topic page serves", () => {
+    expect(SET_PAGE_WORDING.map((word) => word.text)).toEqual(
+      expect.arrayContaining([
+        "Sources",
+        "No sources found.",
+        "1 line in this section could not be read",
+        "unrecognised tier",
+        "tier-1",
+        "authoritative primary",
+        "retracted",
+        "withdrawn",
+        "also tier-2",
+      ]),
+    );
+  });
+
+  it("reports a set-page module writing the sources empty state", () => {
+    expect(violationsOf(SET_PAGE_MODULE, "<p>No sources found.</p>")).toEqual([
+      `${SET_PAGE_MODULE} writes the label 'No sources found.' from the contract's topicPage; set page text must come from the served document`,
+    ]);
+  });
+
+  it("allows a set-page module to dispatch on a source tier's kind", () => {
+    expect(
+      violationsOf(
+        SET_PAGE_MODULE,
+        'if (tier.kind === "tiered") {} else if (tier.kind === "rejected") {}',
+      ),
+    ).toEqual([]);
+  });
+
   it("allows a set-page module that writes neither", () => {
     expect(
       violationsOf(

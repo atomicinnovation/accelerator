@@ -1326,8 +1326,117 @@
       },
       {
         "body": {
-          "etag": null,
-          "replacements": [],
+          "etag": "sha256-c40f457cf39fa666f2cb1bd8191dcbfb5286e97464af9405b9c2cbbd2979590c",
+          "replacements": [
+            {
+              "block": {
+                "emptyState": null,
+                "entries": [
+                  {
+                    "metadata": [
+                      {
+                        "key": "doi",
+                        "value": "10.1/survey"
+                      }
+                    ],
+                    "tier": {
+                      "also": [],
+                      "base": {
+                        "detail": "authoritative primary",
+                        "href": null,
+                        "pip": "filled",
+                        "text": "tier-1",
+                        "tone": "accent"
+                      },
+                      "kind": "tiered",
+                      "retracted": null,
+                      "withdrawn": null
+                    },
+                    "title": "Planning survey",
+                    "url": "https://a.example/survey",
+                    "venue": "Journal of Agents"
+                  },
+                  {
+                    "metadata": [],
+                    "tier": {
+                      "also": [
+                        {
+                          "detail": null,
+                          "href": null,
+                          "pip": null,
+                          "text": "also tier-2",
+                          "tone": "quiet"
+                        }
+                      ],
+                      "base": {
+                        "detail": "unvetted",
+                        "href": null,
+                        "pip": "faded",
+                        "text": "tier-3",
+                        "tone": "quiet"
+                      },
+                      "kind": "tiered",
+                      "retracted": {
+                        "detail": null,
+                        "href": null,
+                        "pip": null,
+                        "text": "retracted",
+                        "tone": "red"
+                      },
+                      "withdrawn": null
+                    },
+                    "title": "Agent blog",
+                    "url": "https://blog.example/post",
+                    "venue": "Example Blog"
+                  },
+                  {
+                    "metadata": [],
+                    "tier": {
+                      "also": [],
+                      "base": {
+                        "detail": "reputable secondary",
+                        "href": null,
+                        "pip": "hollow",
+                        "text": "tier-2",
+                        "tone": "strong"
+                      },
+                      "kind": "tiered",
+                      "retracted": null,
+                      "withdrawn": {
+                        "detail": null,
+                        "href": null,
+                        "pip": null,
+                        "text": "withdrawn",
+                        "tone": "red"
+                      }
+                    },
+                    "title": "Withdrawn preprint",
+                    "url": "http://b.example/preprint",
+                    "venue": null
+                  },
+                  {
+                    "metadata": [],
+                    "tier": {
+                      "kind": "rejected",
+                      "label": "unrecognised tier",
+                      "text": "tier-4"
+                    },
+                    "title": "Untiered notes",
+                    "url": "https://c.example/notes",
+                    "venue": "c.example"
+                  }
+                ],
+                "heading": "Sources",
+                "kind": "sources",
+                "unread": {
+                  "lines": ["See also the framework docs."],
+                  "summary": "1 line in this section could not be read"
+                }
+              },
+              "firstLine": 12,
+              "lastLine": 19
+            }
+          ],
           "unreadable": null
         },
         "marks": [
@@ -1503,8 +1612,20 @@
       },
       {
         "body": {
-          "etag": null,
-          "replacements": [],
+          "etag": "sha256-349ff82cc23de4b4756b249e13ceb4eeebcce32f7938d8f0588727b82c694a24",
+          "replacements": [
+            {
+              "block": {
+                "emptyState": "No sources found.",
+                "entries": [],
+                "heading": "Sources",
+                "kind": "sources",
+                "unread": null
+              },
+              "firstLine": 10,
+              "lastLine": 12
+            }
+          ],
           "unreadable": null
         },
         "marks": [
@@ -2042,8 +2163,59 @@
       },
       {
         "body": {
-          "etag": null,
-          "replacements": [],
+          "etag": "sha256-b6f9e6d54c75c51f14f865b1f0abb0d3751cc29cd150441171303ecd00657aa0",
+          "replacements": [
+            {
+              "block": {
+                "emptyState": null,
+                "entries": [
+                  {
+                    "metadata": [],
+                    "tier": {
+                      "also": [],
+                      "base": {
+                        "detail": "reputable secondary",
+                        "href": null,
+                        "pip": "hollow",
+                        "text": "tier-2",
+                        "tone": "strong"
+                      },
+                      "kind": "tiered",
+                      "retracted": null,
+                      "withdrawn": null
+                    },
+                    "title": "x",
+                    "url": null,
+                    "venue": "v"
+                  },
+                  {
+                    "metadata": [],
+                    "tier": {
+                      "also": [],
+                      "base": {
+                        "detail": "reputable secondary",
+                        "href": null,
+                        "pip": "hollow",
+                        "text": "tier-2",
+                        "tone": "strong"
+                      },
+                      "kind": "tiered",
+                      "retracted": null,
+                      "withdrawn": null
+                    },
+                    "title": "y",
+                    "url": null,
+                    "venue": "v"
+                  }
+                ],
+                "heading": "Sources",
+                "kind": "sources",
+                "unread": null
+              },
+              "firstLine": 10,
+              "lastLine": 13
+            }
+          ],
           "unreadable": null
         },
         "marks": [

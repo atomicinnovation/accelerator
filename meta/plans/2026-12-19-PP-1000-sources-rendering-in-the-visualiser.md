@@ -1356,3 +1356,23 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `cli/research-views/tests/topic_presenter.rs::the_presenter_asks_for_every_document_of_the_set`
   - `cli/visualiser/server/tests/api_topic_page.rs::the_sources_replace_the_lines_api_docs_serves`
+
+### D11: The boundary guard bans the Sources wording the topic page serves
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - list the Sources labels in the guard by hand
+- **Why**: the contract fixture's topic pages serve every Sources label,
+  including an empty state and an unread-lines notice, so the guard reads
+  them from what the server serves and a set-page module that writes one
+  fails; the tier kinds `tiered` and `rejected` are no served wording, so
+  dispatching on them passes.
+- **Cost**: a Sources label the fixture does not serve, such as the
+  two-line notice, is not banned.
+- **Enforced at**:
+  - `cli/visualiser/frontend/src/api/testing/library-addressing-boundary.ts` — `function sourcesLabelsOf(block: PageSourcesBlock): string[] {`
+  - `cli/visualiser/server/tests/frontend_contract.rs` — `fn citing(document: &str, sources: &str) -> String {`
+- **Pinned by**:
+  - `cli/visualiser/frontend/src/api/testing/library-addressing-boundary.test.ts::reports a set-page module writing the sources empty state`
+  - `cli/visualiser/frontend/src/api/testing/server-contract.test.ts::no untrusted source serves a link other than http or https`
