@@ -1257,3 +1257,21 @@ append-only; a changed decision is a new entry that supersedes the old.
   unrewritten member's body has changed since the view was read.
 - **Enforced at**: `cli/visualiser/server/src/api/set_page_wire.rs` — `let etag = if member.body.replacements.is_empty() {`
 - **Pinned by**: `cli/visualiser/server/src/api/set_page_wire.rs::tests::a_member_without_replacements_serves_no_etag`
+
+### D5: The topic presenter words every Sources label
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - serve booleans for retracted and withdrawn and let the frontend word
+    them, as the work item suggested
+  - word tiers with the grammar's own `Display`
+- **Why**: the set member API's wording convention gives every label about
+  a set's content to its owning context, and the boundary guard refuses a
+  set-page module that writes one; matching on the tier keeps the shown
+  label independent of the grammar's spelling.
+- **Cost**: a tier added to the grammar needs a label and a meaning here.
+- **Enforced at**:
+  - `cli/research-views/src/wording.rs` — `pub const SOURCES_HEADING: &str = "Sources";`
+  - `cli/research-views/src/wording.rs` — `pub const fn tier_label(tier: Tier) -> &'static str {`
+- **Pinned by**: `cli/research-views/tests/wording.rs::every_label_reads_as_the_export_words_it`
