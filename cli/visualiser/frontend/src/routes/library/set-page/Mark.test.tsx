@@ -80,6 +80,27 @@ describe("Mark", () => {
     expect(screen.getByText("1 of 2")).toBeInTheDocument();
   });
 
+  it("shows a detail asked for on hover as its title, not split", async () => {
+    renderInSet(
+      <Mark
+        mark={mark({ text: "tier-1", detail: "authoritative primary" })}
+        detailShown="hover"
+      />,
+    );
+
+    const hovered = (await screen.findByText("tier-1")).closest("[data-look]");
+
+    expect(hovered).toHaveAttribute("title", "authoritative primary");
+    expect(hovered).not.toHaveAttribute("data-split");
+    expect(hovered).toHaveTextContent(/^tier-1$/);
+  });
+
+  it("gives a split detail no title", async () => {
+    const split = await renderedMark({ text: "stale", detail: "1 of 2" });
+
+    expect(split).not.toHaveAttribute("title");
+  });
+
   it("links to a member when it has an href", async () => {
     renderInSet(
       <Mark mark={mark({ text: "web", href: "findings/01-web.md" })} />,
