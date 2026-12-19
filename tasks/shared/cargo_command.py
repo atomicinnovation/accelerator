@@ -17,7 +17,7 @@ JOB_TOKEN_VARIABLES = frozenset(
 _ARGUMENT_SEPARATOR = "--"
 _TARGET_DIR = "--target-dir"
 _LEADING_TERMINAL_CONTROL = re.compile(
-    r"^(?:\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\r)*"
+    r"^(?:\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07)*"
 )
 
 
@@ -108,7 +108,8 @@ def cargo_environment(
 
 
 def cargo_message(line: str) -> dict[str, Any] | None:
-    text = _LEADING_TERMINAL_CONTROL.sub("", line).rstrip("\r")
+    drawn_last = line.rstrip("\r").rpartition("\r")[2]
+    text = _LEADING_TERMINAL_CONTROL.sub("", drawn_last)
     if not text.startswith("{"):
         return None
     try:

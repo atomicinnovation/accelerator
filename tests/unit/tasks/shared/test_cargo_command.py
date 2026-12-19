@@ -189,3 +189,12 @@ def test_reads_a_cargo_message_through_a_carriage_return_and_colours():
 )
 def test_a_line_that_is_no_json_object_is_no_cargo_message(line):
     assert cargo_message(line) is None
+
+
+def test_reads_a_cargo_message_drawn_over_a_progress_bar():
+    line = (
+        "\x1b[1m\x1b[36m    Building\x1b[0m [=>   ] 1/11: memchr\r"
+        '\x1b[K{"reason":"build-finished"}\r'
+    )
+
+    assert cargo_message(line) == {"reason": "build-finished"}
