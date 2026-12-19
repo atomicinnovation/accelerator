@@ -1005,6 +1005,7 @@ jobs:
       - name: Sign prerelease
         env:
           ACCELERATOR_RELEASE_SECRET_KEY: ${{ secrets.ACCELERATOR_RELEASE_SECRET_KEY }}
+          MISE_GITHUB_TOKEN: ""
         run: mise run prerelease:sign
 
       - name: Attest binary provenance
@@ -1177,6 +1178,7 @@ jobs:
       - name: Sign stable release
         env:
           ACCELERATOR_RELEASE_SECRET_KEY: ${{ secrets.ACCELERATOR_RELEASE_SECRET_KEY }}
+          MISE_GITHUB_TOKEN: ""
         run: mise run release:sign
 
       - name: Attest stable binary provenance
@@ -1213,6 +1215,7 @@ jobs:
       - name: Sign post-stable prerelease
         env:
           ACCELERATOR_RELEASE_SECRET_KEY: ${{ secrets.ACCELERATOR_RELEASE_SECRET_KEY }}
+          MISE_GITHUB_TOKEN: ""
         run: mise run prerelease:sign
 
       - name: Attest post-stable binary provenance

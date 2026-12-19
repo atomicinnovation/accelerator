@@ -222,6 +222,19 @@ def _mise_token_on_every_ref(wf, repository, tmp_path) -> Broken:
     return wf, repository
 
 
+def _job_token_beside_the_signing_secret(wf, repository, tmp_path) -> Broken:
+    _step_named(wf, "prerelease", "Sign prerelease")["env"]["GH_TOKEN"] = (
+        "${{ secrets.GITHUB_TOKEN }}"
+    )
+    return wf, repository
+
+
+def _mise_token_reaching_the_signing_secret(wf, repository, tmp_path) -> Broken:
+    sign = _step_named(wf, "release", "Sign stable release")
+    del sign["env"]["MISE_GITHUB_TOKEN"]
+    return wf, repository
+
+
 def _incremental_set_after_rust_cache(wf, repository, tmp_path) -> Broken:
     _insert_after_rust_cache(
         wf,
@@ -399,6 +412,16 @@ RULE_FIXTURES = [
         _mise_token_on_every_ref,
         Rule.MISE_TOKEN_NOT_MAIN_ONLY,
         id="a-mise-action-given-the-token-on-every-ref",
+    ),
+    pytest.param(
+        _job_token_beside_the_signing_secret,
+        Rule.JOB_TOKEN_BESIDE_SIGNING_SECRET,
+        id="the-job-token-beside-the-signing-secret",
+    ),
+    pytest.param(
+        _mise_token_reaching_the_signing_secret,
+        Rule.JOB_TOKEN_BESIDE_SIGNING_SECRET,
+        id="mise-actions-token-reaching-the-signing-secret",
     ),
     pytest.param(
         _incremental_set_after_rust_cache,

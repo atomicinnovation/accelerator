@@ -2595,3 +2595,22 @@ append-only; a changed decision is a new entry that supersedes the old.
   `return isinstance(value, str) and _normalised(value) == MAIN_ONLY_JOB_TOKEN`
 - **Pinned by**:
   `tests/unit/tasks/test_rust_cache_workflow.py::test_the_workflow_and_tasks_break_no_rust_cache_rule`
+
+### D47: Keep the job token out of every step that holds the signing secret
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: rely on `test_signing_secret_only_in_sign_steps` and
+  on the sign tasks not reaching the guard
+- **Why**: the sign steps run after mise-action, which on `main` exports
+  the token as `MISE_GITHUB_TOKEN` through `$GITHUB_ENV`; each sign step
+  blanks it in its own `env:`, and the rule fails on any step that holds
+  the signing secret beside `GH_TOKEN` or a `MISE_GITHUB_TOKEN` it can
+  receive.
+- **Cost**: the blank relies on a step's `env:` overriding a value
+  exported through `$GITHUB_ENV`, which only a CI run can confirm.
+- **Enforced at**: `tests/unit/tasks/rust_cache_rules.py` —
+  `JOB_TOKEN_BESIDE_SIGNING_SECRET = (`
+- **Pinned by**:
+  - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[the-job-token-beside-the-signing-secret]`
+  - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[mise-actions-token-reaching-the-signing-secret]`

@@ -32,6 +32,7 @@ from tests.unit.tasks.workflow_model import (
 
 CACHE_PINS_OUTPUT = "${{ steps.cache-pins.outputs.key }}"
 CACHE_HIT_OUTPUT = "${{ steps.rust-cache.outputs.cache-hit }}"
+SIGNING_SECRET = "ACCELERATOR_RELEASE_SECRET_KEY"
 MAIN_ONLY_JOB_TOKEN = (
     "${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN || '' }}"
 )
@@ -101,6 +102,9 @@ class Rule(StrEnum):
     )
     MISE_TOKEN_NOT_MAIN_ONLY = (
         "mise-action exports the job token on runs outside main"
+    )
+    JOB_TOKEN_BESIDE_SIGNING_SECRET = (
+        "a step carrying the signing secret holds or can receive the job token"
     )
 
 
@@ -176,6 +180,7 @@ def rust_cache_findings(
         *_checkout_findings(workflow),
         *(finding for job in jobs for finding in _job_token_findings(job)),
         *_mise_token_findings(workflow),
+        *_signing_secret_findings(workflow),
         *_cargo_calls_outside_the_helper(repository),
         *(
             finding
@@ -345,6 +350,34 @@ def _mise_token_findings(workflow: Mapping) -> Iterator[Finding]:
                 yield Finding(
                     Rule.MISE_TOKEN_NOT_MAIN_ONLY,
                     f"{name}: mise-action's github_token is {token!r}",
+                )
+
+
+def _signing_secret_findings(workflow: Mapping) -> Iterator[Finding]:
+    for name, job in workflow["jobs"].items():
+        mise_exports_the_token = False
+        for step in steps_of(job):
+            if step.get("uses", "").startswith(MISE_ACTION):
+                token = (step.get("with") or {}).get("github_token")
+                mise_exports_the_token |= token != ""
+            environment = {
+                **(workflow.get("env") or {}),
+                **(job.get("env") or {}),
+                **(step.get("env") or {}),
+            }
+            if SIGNING_SECRET not in environment:
+                continue
+            blanks_mise_token = (step.get("env") or {}).get(
+                "MISE_GITHUB_TOKEN"
+            ) == ""
+            receives_mise_token = environment.get("MISE_GITHUB_TOKEN") or (
+                mise_exports_the_token and not blanks_mise_token
+            )
+            if "GH_TOKEN" in environment or receives_mise_token:
+                yield Finding(
+                    Rule.JOB_TOKEN_BESIDE_SIGNING_SECRET,
+                    f"{name}: {step.get('name', 'a step')!r} carries "
+                    f"{SIGNING_SECRET} beside the job token",
                 )
 
 
