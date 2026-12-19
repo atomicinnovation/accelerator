@@ -1256,7 +1256,9 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a renderer cannot tell from the set page whether an
   unrewritten member's body has changed since the view was read.
 - **Enforced at**: `cli/visualiser/server/src/api/set_page_wire.rs` — `let etag = if member.body.replacements.is_empty() {`
-- **Pinned by**: `cli/visualiser/server/src/api/set_page_wire.rs::tests::a_member_without_replacements_serves_no_etag`
+- **Pinned by**:
+  - `cli/visualiser/server/src/api/set_page_wire.rs::tests::a_member_without_replacements_serves_no_etag`
+  - `cli/visualiser/server/tests/api_topic_page.rs::a_member_without_replacements_serves_no_etag`
 
 ### D5: The topic presenter words every Sources label
 
@@ -1335,3 +1337,22 @@ append-only; a changed decision is a new entry that supersedes the old.
   `sources` replacement.
 - **Enforced at**: `cli/research-views/src/topic_page.rs` — `let span = section.span()?;`
 - **Pinned by**: `cli/research-views/tests/topic_page.rs::a_sources_heading_inside_a_code_fence_is_still_a_section`
+
+### D10: The topic presenter asks for the body of every document of the set
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - ask only for the recognised members whose kind carries Sources
+  - keep asking for the outline alone and serve Sources from another
+    route
+- **Why**: every topic-research document, recognised or not and the
+  manifest included, may list Sources; one list of document paths keys
+  both the bodies asked for and the sections parsed.
+- **Cost**: each topic view request reads, hashes and parses every body of
+  the set, one after another, and is refetched on every doc-changed event
+  of the type.
+- **Enforced at**: `cli/research-views/src/topic_presenter.rs` — `documents_of(set)`
+- **Pinned by**:
+  - `cli/research-views/tests/topic_presenter.rs::the_presenter_asks_for_every_document_of_the_set`
+  - `cli/visualiser/server/tests/api_topic_page.rs::the_sources_replace_the_lines_api_docs_serves`
