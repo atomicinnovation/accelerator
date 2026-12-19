@@ -10,7 +10,9 @@ from pathlib import Path
 from invoke import Context, task
 
 from tasks.shared import frontend_dist
-from tasks.shared.dev_builds import DEV_BUILD, cargo_build_command
+from tasks.shared.cargo import run_cargo
+from tasks.shared.cargo_command import CargoCommand
+from tasks.shared.dev_builds import DEV_BUILD, dev_build_command
 from tasks.shared.errors import InvalidVersionError
 from tasks.shared.files import atomic_write_text
 from tasks.shared.limits import raise_descriptor_limit
@@ -297,9 +299,13 @@ def server_dev(context: Context) -> None:
     Serves the frontend from the filesystem at runtime; used for local
     development and E2E tests. Not for release.
     """
-    context.run(
-        f"cargo build --manifest-path {CARGO_TOML} "
-        f"--no-default-features --features dev-frontend"
+    run_cargo(
+        context,
+        CargoCommand(
+            ("build",),
+            ("--no-default-features", "--features", "dev-frontend"),
+            manifest=CARGO_TOML,
+        ),
     )
 
 
@@ -310,7 +316,7 @@ def cli_dev(context: Context) -> None:
     One cargo invocation, so they compile in a single parallel pass rather
     than queueing on the target lock.
     """
-    context.run(cargo_build_command(DEV_BUILD))
+    run_cargo(context, dev_build_command(DEV_BUILD))
 
 
 @task
@@ -320,7 +326,9 @@ def server_release(context: Context) -> None:
     Uses the default embed-dist feature, which bakes the frontend assets
     into the binary at compile time for a self-contained release artifact.
     """
-    context.run(f"cargo build --manifest-path {CARGO_TOML} --release")
+    run_cargo(
+        context, CargoCommand(("build",), ("--release",), manifest=CARGO_TOML)
+    )
 
 
 def _assert_no_e2e_insecure(src: Path) -> None:
@@ -359,6 +367,12 @@ def _assert_no_test_loopback(src: Path) -> None:
         )
 
 
+def _cross_compile(triple: str, manifest: Path) -> CargoCommand:
+    return CargoCommand(
+        ("zigbuild",), ("--release", "--target", triple), manifest=manifest
+    )
+
+
 @task
 def server_cross_compile(context: Context) -> None:
     """Cross-compile the visualiser server for all four release targets.
@@ -371,11 +385,7 @@ def server_cross_compile(context: Context) -> None:
     raise_descriptor_limit()
     RELEASE_STAGING.mkdir(parents=True, exist_ok=True)
     for triple, platform in TARGETS:
-        context.run(
-            f"cargo zigbuild --release --target {triple} "
-            f"--manifest-path {CARGO_TOML}",
-            pty=True,
-        )
+        run_cargo(context, _cross_compile(triple, CARGO_TOML), pty=True)
         src = CLI_TARGET_DIR / triple / "release" / "accelerator-visualiser"
         _assert_magic_bytes(src, triple)
         _assert_no_e2e_insecure(src)
@@ -391,10 +401,19 @@ def cli_fixture_size_check(context: Context) -> None:
     again — sees green everywhere they look, and the guard first fires during a
     release.
     """
-    context.run(
-        "cargo build --release "
-        f"--manifest-path {CLI_WORKSPACE_CARGO_TOML} "
-        + " ".join(f"--bin {name}" for name in _CLI_FIXTURE_BINARIES),
+    run_cargo(
+        context,
+        CargoCommand(
+            ("build",),
+            (
+                "--release",
+                *(
+                    arg
+                    for name in _CLI_FIXTURE_BINARIES
+                    for arg in ("--bin", name)
+                ),
+            ),
+        ),
         pty=True,
     )
     directory = CLI_DIR / "target" / "release"
@@ -424,10 +443,8 @@ def cli_cross_compile(context: Context) -> None:
     raise_descriptor_limit()
     RELEASE_STAGING.mkdir(parents=True, exist_ok=True)
     for triple, platform in TARGETS:
-        context.run(
-            f"cargo zigbuild --release --target {triple} "
-            f"--manifest-path {CLI_WORKSPACE_CARGO_TOML}",
-            pty=True,
+        run_cargo(
+            context, _cross_compile(triple, CLI_WORKSPACE_CARGO_TOML), pty=True
         )
         for name in _CLI_RELEASE_BINARIES:
             src = CLI_DIR / "target" / triple / "release" / name

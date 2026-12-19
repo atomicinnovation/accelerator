@@ -616,8 +616,8 @@ edges. `claim_task_built` refuses any binary outside `DEV_BUILD`, and
 debug binary should claim it rather than read `cli/target/debug` directly, so
 the refusal covers it.
 
-`build_launcher()` runs the same command, so after the mise build it rebuilds
-nothing. A narrower selection would relink the launcher.
+`build_launcher()` runs the same build, without the guard's message format,
+which changes no fingerprint, so after the mise build it rebuilds nothing. A narrower selection would relink the launcher.
 
 `build_shim()` builds the shim's package alone. Its units are a subset of the
 dev build's only while no member enables a feature on `minisign-verify`, which
@@ -641,6 +641,37 @@ A debug launcher therefore trusts the test release key for a plain `http`
 release URL on `127.0.0.1`. Never point one at a cache root an installed
 release also uses, such as a shared `ACCELERATOR_CACHE_DIR`, so test-signed
 entries and the releases' own never meet in one root.
+
+### Compiling cargo calls
+
+Every cargo call in a task that compiles goes through `run_cargo` in
+`tasks/shared/cargo.py`, built as a `CargoCommand`
+(`tasks/shared/cargo_command.py`). The helper asks cargo for
+`json-render-diagnostics` messages, echoes everything but those messages, and
+hands them to the cache guard, which catches a rust-cache exact hit that
+still recompiles third-party crates. It runs cargo without the job token
+(`GH_TOKEN`, `GITHUB_TOKEN`, `MISE_GITHUB_TOKEN`). The guard is idle unless
+a workflow step hands it the cache state, so it never acts locally.
+
+A subcommand the helper does not know is refused. To add one, give it a
+message format in `MESSAGE_FORMATS`, or, when its stdout cannot carry
+cargo's messages, add it to `UNGUARDED_CALLS` with the reason;
+`test_cargo.py` pins that list, so the addition is a reviewed test change.
+
+`tests/unit/tasks/test_rust_cache_workflow.py` enforces the rule: it fails
+on any compiling cargo command written as a string or an argv literal
+anywhere under `tasks/` but the helper. Its one exclusion is
+`tasks/measure.py`, an operator-run namespace, and the same test fails if a
+job that restores the cargo cache ever reaches that module. The test finds
+the steps that run the guard by following each task's calls to `run_cargo`.
+It follows only a call within a module, an imported name, an attribute of
+an imported `tasks` module, or a function passed as a value, so a new route
+to `run_cargo` must be one of those.
+
+If the guard keeps failing `main`, stop it by removing the "Hand the cache
+state to the cargo guard" step from the affected job, which leaves the
+guard idle. Then find the dirty crate with `cargo build -v`, whose `Dirty`
+lines say why each unit rebuilt.
 
 ### The measure namespace
 

@@ -2,6 +2,8 @@ from pathlib import Path
 
 from invoke import Context, Exit, Result, task
 
+from tasks.shared.cargo import run_cargo
+from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.paths import CLI_DIR
 from tasks.shared.rust import RUST_NIGHTLY
 
@@ -118,15 +120,25 @@ def _render(context: Context, crate: str) -> Result:
     # function-parameter-names is load-bearing, not cosmetic — without it a
     # same-typed parameter swap (e.g. create's title/body) renders identically
     # and the pin would not catch it.
-    with context.cd(str(CLI_DIR)):
-        return context.run(
-            f"cargo +{RUST_NIGHTLY} public-api "
-            "--omit blanket-impls,auto-trait-impls "
-            f"--include function-parameter-names -p {crate}",
-            warn=True,
-            pty=False,
-            hide="out",
-        )
+    return run_cargo(
+        context,
+        CargoCommand(
+            ("public-api",),
+            (
+                "--omit",
+                "blanket-impls,auto-trait-impls",
+                "--include",
+                "function-parameter-names",
+                "-p",
+                crate,
+            ),
+            toolchain=RUST_NIGHTLY,
+            manifest=None,
+        ),
+        cwd=CLI_DIR,
+        warn=True,
+        hide="out",
+    )
 
 
 @task

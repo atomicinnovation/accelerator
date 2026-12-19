@@ -10,6 +10,7 @@ from tasks.lint import scripts as lint
 from tasks.lint import server as lint_server
 from tasks.lint import workflows
 from tasks.shared.paths import CARGO_TOML
+from tests.unit.tasks.recording_context import RecordingContext
 
 
 @pytest.fixture
@@ -181,28 +182,63 @@ class TestActionlintTask:
             workflows.actionlint(ctx)
 
 
+_GUARDED = "--message-format=json-render-diagnostics"
+
+
 class TestServerClippyTask:
-    def test_lints_the_default_feature_configuration_alone(self, ctx):
-        lint_server.check(ctx)
+    def test_lints_the_default_feature_configuration_alone(self):
+        context = RecordingContext()
 
-        ctx.run.assert_called_once_with(
-            f"cargo clippy --manifest-path {CARGO_TOML} --all-targets "
-            "-- -D warnings",
-            warn=True,
-            pty=False,
-        )
+        lint_server.check(context)
 
-    def test_a_clippy_finding_fails_the_check(self, ctx):
-        ctx.run.return_value = MagicMock(exited=101)
+        assert context.argvs == [
+            [
+                "cargo",
+                "clippy",
+                "--manifest-path",
+                str(CARGO_TOML),
+                "--all-targets",
+                _GUARDED,
+                "--",
+                "-D",
+                "warnings",
+            ]
+        ]
 
+    def test_a_clippy_finding_fails_the_check(self):
         with pytest.raises(Exit, match="clippy"):
-            lint_server.check(ctx)
+            lint_server.check(RecordingContext(exited=101))
+
+    def test_the_fix_prints_cargos_messages(self):
+        context = RecordingContext()
+
+        lint_server.fix(context)
+
+        [argv] = context.argvs
+        assert argv[:2] == ["cargo", "clippy"]
+        assert {"--fix", "--allow-dirty", _GUARDED} <= set(argv)
 
 
 class TestWorkspaceClippyTask:
-    def test_lints_the_visualisers_dev_frontend_arms(self, ctx):
-        lint_cli.check(ctx)
+    def test_lints_the_visualisers_dev_frontend_arms(self):
+        context = RecordingContext()
 
-        arguments = shlex.split(_command(ctx))
-        assert {"--workspace", "--all-features"} <= set(arguments)
+        lint_cli.check(context)
+
+        [arguments] = context.argvs
+        assert {"--workspace", "--all-features", _GUARDED} <= set(arguments)
         assert "--exclude" not in arguments
+        assert arguments[-3:] == ["--", "-D", "warnings"]
+
+    def test_a_clippy_finding_fails_the_check(self):
+        with pytest.raises(Exit, match="clippy"):
+            lint_cli.check(RecordingContext(exited=101))
+
+    def test_the_fix_prints_cargos_messages(self):
+        context = RecordingContext()
+
+        lint_cli.fix(context)
+
+        [argv] = context.argvs
+        assert argv[:2] == ["cargo", "clippy"]
+        assert {"--fix", "--allow-staged", _GUARDED} <= set(argv)

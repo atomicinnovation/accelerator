@@ -1,7 +1,4 @@
-import shlex
-
 import pytest
-from invoke import Context
 
 from tasks.build import cli_dev
 from tasks.shared.dev_builds import (
@@ -10,15 +7,15 @@ from tasks.shared.dev_builds import (
     SHIM,
     SUBBINARIES,
     DevBinary,
-    cargo_build_arguments,
-    cargo_build_command,
-    cargo_package_build_arguments,
+    dev_build_command,
+    package_build_command,
 )
 from tasks.shared.paths import (
     CLI_WORKSPACE_CARGO_TOML,
     cli_member_manifests,
     load_toml,
 )
+from tests.unit.tasks.recording_context import RecordingContext
 
 
 def _manifests_by_package() -> dict[str, dict]:
@@ -70,7 +67,7 @@ def test_an_unseamed_binary_builds_with_no_features():
 
 
 def test_one_cargo_build_covers_every_binary_and_feature():
-    arguments = cargo_build_arguments(
+    arguments = dev_build_command(
         (
             DevBinary("accelerator", package="accelerator"),
             DevBinary(
@@ -82,7 +79,7 @@ def test_one_cargo_build_covers_every_binary_and_feature():
                 loopback_seam=True,
             ),
         )
-    )
+    ).argv()
     assert arguments == (
         "cargo",
         "build",
@@ -101,7 +98,7 @@ def test_one_cargo_build_covers_every_binary_and_feature():
 
 def test_a_build_without_seams_passes_no_feature_flag():
     unseamed = DevBinary("accelerator-vcs", package="accelerator-vcs")
-    assert cargo_build_arguments((unseamed,)) == (
+    assert dev_build_command((unseamed,)).argv() == (
         "cargo",
         "build",
         "--manifest-path",
@@ -124,7 +121,7 @@ def test_the_dev_build_holds_every_binary_a_task_runs():
 
 
 def test_the_dev_build_is_one_cargo_build_with_its_loopback_seams():
-    assert cargo_build_arguments(DEV_BUILD) == (
+    assert dev_build_command(DEV_BUILD).argv() == (
         "cargo",
         "build",
         "--manifest-path",
@@ -148,14 +145,8 @@ def test_the_dev_build_is_one_cargo_build_with_its_loopback_seams():
     )
 
 
-def test_the_command_and_the_arguments_are_one_build():
-    assert shlex.split(cargo_build_command(DEV_BUILD)) == list(
-        cargo_build_arguments(DEV_BUILD)
-    )
-
-
 def test_the_shim_alone_is_its_package_from_the_workspace():
-    assert cargo_package_build_arguments(SHIM) == (
+    assert package_build_command(SHIM).argv() == (
         "cargo",
         "build",
         "--manifest-path",
@@ -208,11 +199,14 @@ def test_the_shim_built_alone_needs_no_unit_beyond_the_dev_build():
         )
 
 
-class TestCliDevTask:
-    @pytest.fixture
-    def ctx(self, mocker):
-        return mocker.MagicMock(spec=Context)
+def test_the_dev_build_task_runs_the_dev_build_printing_cargos_messages():
+    context = RecordingContext()
 
-    def test_runs_the_dev_build(self, ctx):
-        cli_dev(ctx)
-        ctx.run.assert_called_once_with(cargo_build_command(DEV_BUILD))
+    cli_dev(context)
+
+    assert context.argvs == [
+        [
+            *dev_build_command(DEV_BUILD).argv(),
+            "--message-format=json-render-diagnostics",
+        ]
+    ]

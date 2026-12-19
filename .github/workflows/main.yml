@@ -24,10 +24,15 @@ jobs:
       matrix:
         os: [ ubuntu-latest, macos-latest ]
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      actions: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
 
       # test:unit:cli compiles Rust on BOTH matrix legs (previously only the
       # ubuntu server-check compiled Rust), so the toolchain-cache race applies
@@ -38,6 +43,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -62,6 +70,14 @@ jobs:
           # default (./target) caches no build artifacts; it must be named.
           workspaces: cli
 
+      - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+        run: |
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
+
       # The launcher's ACL test sets a POSIX ACL with setfacl, which the
       # runner image does not promise to ship.
       - name: Install acl
@@ -74,7 +90,17 @@ jobs:
         run: mise run host:cpu-counts
 
       - name: Run unit tests
+        env:
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run test:unit
+
+      - name: Raise the cargo guard's annotations
+        if: always()
+        run: >-
+          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
+          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
 
   test-integration:
     name: Run integration tests
@@ -83,10 +109,15 @@ jobs:
       matrix:
         os: [ ubuntu-latest, macos-latest ]
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      actions: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
 
       # test:integration:deny (and the visualiser cargo tests) run cargo on
       # BOTH matrix legs, so route rustup into the cached mise data dir before
@@ -97,6 +128,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -126,6 +160,14 @@ jobs:
             cli
             cli -> target/release-guard
 
+      - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+        run: |
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
+
       # The design-automation lane's vendored driver and browser trees are a
       # ~325 MB download from the artefact host and not Cargo artefacts, so
       # rust-cache is not relied on to keep them.
@@ -145,7 +187,17 @@ jobs:
         run: mise run host:cpu-counts
 
       - name: Run integration tests
+        env:
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run test:integration
+
+      - name: Raise the cargo guard's annotations
+        if: always()
+        run: >-
+          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
+          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
 
   test-e2e:
     name: Run E2E tests
@@ -156,14 +208,22 @@ jobs:
     # ubuntu-latest is Ubuntu 26.04, which the pinned Playwright cannot
     # install Chromium on.
     runs-on: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}
+    permissions:
+      contents: read
+      actions: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
 
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -185,20 +245,46 @@ jobs:
           key: ${{ steps.cache-pins.outputs.key }}
           workspaces: cli
 
+      - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+        run: |
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
+
       - name: Run E2E tests
+        env:
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run test:e2e
+
+      - name: Raise the cargo guard's annotations
+        if: always()
+        run: >-
+          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
+          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
 
   test-visual-regression:
     name: Run visual regression tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
 
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -220,8 +306,26 @@ jobs:
           key: ${{ steps.cache-pins.outputs.key }}
           workspaces: cli
 
+      - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+        run: |
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
+
       - name: Run visual regression tests
+        env:
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run test:e2e:visualiser:docker
+
+      - name: Raise the cargo guard's annotations
+        if: always()
+        run: >-
+          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
+          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
 
   check-build-system:
     name: Check build system
@@ -234,6 +338,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -248,10 +355,15 @@ jobs:
   check-visualiser-server:
     name: Check visualiser server
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
 
       # Route the rustup toolchain inside the mise data dir, which mise-action
       # caches in full, so the rustfmt/clippy components persist across runs.
@@ -265,6 +377,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -292,16 +407,39 @@ jobs:
           key: ${{ steps.cache-pins.outputs.key }}
           workspaces: cli
 
+      - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+        run: |
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
+
       - name: Run visualiser server checks
+        env:
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run server:check
+
+      - name: Raise the cargo guard's annotations
+        if: always()
+        run: >-
+          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
+          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
 
   check-cli:
     name: Check cli
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
 
       # Route the rustup toolchain inside the mise data dir (which mise-action
       # caches in full) so the rustfmt/clippy components persist across runs.
@@ -314,6 +452,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -338,8 +479,26 @@ jobs:
           key: ${{ steps.cache-pins.outputs.key }}
           workspaces: cli
 
+      - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+        run: |
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
+
       - name: Run cli checks
+        env:
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run cli:check
+
+      - name: Raise the cargo guard's annotations
+        if: always()
+        run: >-
+          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
+          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
 
   check-supply-chain:
     name: Check supply chain
@@ -357,6 +516,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -372,10 +534,15 @@ jobs:
   check-architecture:
     name: Check architecture
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
 
       - name: Route the rust toolchain into the cached mise data dir
         run: echo "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"
@@ -383,6 +550,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -411,6 +581,14 @@ jobs:
             cli
             cli -> .pup
 
+      - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+        run: |
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
+
       # cargo-pup and cargo-public-api have no trustworthy per-OS prebuilt
       # checksum, so they are built from source; rust-cache restores them from
       # ${CARGO_HOME}/bin, keyed on their pins.
@@ -418,6 +596,10 @@ jobs:
       # The first step sets no ACCELERATOR_PUP_MODE, so CI runs the fail-closed
       # `deny` default — `warn` can never be the CI default.
       - name: Run architecture check (self-provisions the nightly lane)
+        env:
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run pup:check
 
       - name: Run cargo-pup behavioural regression
@@ -427,15 +609,30 @@ jobs:
       # for rustdoc's JSON output, and a job of its own would only provision
       # that toolchain a second time.
       - name: Pin each named crate's public API
+        env:
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run public-api:check
+
+      - name: Raise the cargo guard's annotations
+        if: always()
+        run: >-
+          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
+          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
 
   check-attribution:
     name: Check third-party attribution
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
 
       # notices:check reads the cli/ closure through cargo-about, so this job
       # runs cargo: route rustup into the cached mise data dir before install,
@@ -447,6 +644,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -470,6 +670,14 @@ jobs:
           # workspace's licence closure.
           workspaces: cli
 
+      - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+        run: |
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
+
       # notices:check provisions everything through its own task edges:
       # deps:install:cargo-sources warms the cli registry for the offline
       # cargo-about read, deps:install:node runs npm ci, and
@@ -488,6 +696,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -530,6 +741,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -558,6 +772,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -609,6 +826,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -682,6 +902,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -740,6 +963,7 @@ jobs:
       id-token: write
       contents: write
       attestations: write
+      actions: write
 
     steps:
       - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
@@ -763,6 +987,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -787,6 +1014,14 @@ jobs:
           workspaces: |
             cli
 
+      - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+        run: |
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
+
       # The tree archives arrive as opaque workflow artifacts, into dist/release
       # (gitignored, so invisible to the version-bump commit's leaked-artifact
       # guard). prerelease:prepare then gates each against pins.ASSEMBLED_SHA256
@@ -801,7 +1036,9 @@ jobs:
 
       - name: Prepare prerelease
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run prerelease:prepare
 
       # Only this step carries the signing secret — the Prepare step above runs
@@ -810,6 +1047,7 @@ jobs:
       - name: Sign prerelease
         env:
           ACCELERATOR_RELEASE_SECRET_KEY: ${{ secrets.ACCELERATOR_RELEASE_SECRET_KEY }}
+          MISE_GITHUB_TOKEN: ""
         run: mise run prerelease:sign
 
       - name: Attest binary provenance
@@ -836,6 +1074,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASER_TOKEN: ${{ steps.push-token.outputs.token }}
         run: mise run prerelease:finalise
+
+      - name: Raise the cargo guard's annotations
+        if: always()
+        run: >-
+          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
+          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
 
   approve-release:
     name: Approve release
@@ -895,6 +1139,7 @@ jobs:
       id-token: write
       contents: write
       attestations: write
+      actions: write
 
     steps:
       - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
@@ -918,6 +1163,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true
@@ -942,6 +1190,14 @@ jobs:
           workspaces: |
             cli
 
+      - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+        run: |
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
+
       # The assembled tree archives arrive as opaque workflow artifacts, checked
       # against pins.ASSEMBLED_SHA256 from this job's own clean checkout inside
       # release:prepare and re-signed here — the release job holds the key, the
@@ -962,12 +1218,15 @@ jobs:
       # separate job.
       - name: Prepare stable release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run release:prepare
 
       - name: Sign stable release
         env:
           ACCELERATOR_RELEASE_SECRET_KEY: ${{ secrets.ACCELERATOR_RELEASE_SECRET_KEY }}
+          MISE_GITHUB_TOKEN: ""
         run: mise run release:sign
 
       - name: Attest stable binary provenance
@@ -996,12 +1255,15 @@ jobs:
 
       - name: Prepare post-stable prerelease
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
         run: mise run prerelease:prepare
 
       - name: Sign post-stable prerelease
         env:
           ACCELERATOR_RELEASE_SECRET_KEY: ${{ secrets.ACCELERATOR_RELEASE_SECRET_KEY }}
+          MISE_GITHUB_TOKEN: ""
         run: mise run prerelease:sign
 
       - name: Attest post-stable binary provenance
@@ -1033,6 +1295,12 @@ jobs:
   # code ever executes with those tokens in scope. Needing `release` means
   # docs are rebuilt and published only when a stable release ships; if the
   # release is not approved, both jobs skip.
+
+      - name: Raise the cargo guard's annotations
+        if: always()
+        run: >-
+          if [ -f "$RUNNER_TEMP/cargo-cache-guard-annotations" ]; then
+          cat "$RUNNER_TEMP/cargo-cache-guard-annotations"; fi
   build-docs:
     name: Build documentation site
     runs-on: ubuntu-latest
@@ -1052,6 +1320,9 @@ jobs:
       - name: Install dependencies
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         with:
+          github_token: >-
+            ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
+            || '' }}
           version: "2026.10.8"
           install: true
           cache: true

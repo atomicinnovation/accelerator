@@ -1,0 +1,247 @@
+import textwrap
+from pathlib import Path
+
+import pytest
+
+from tests.unit.tasks.task_call_graph import (
+    RUN_CARGO,
+    CallGraph,
+    Function,
+    ImportGraph,
+    reaches_run_cargo,
+)
+
+
+def _write(root: Path, relative: str, source: str = "") -> None:
+    path = root / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(textwrap.dedent(source))
+
+
+@pytest.fixture
+def root(tmp_path: Path) -> Path:
+    _write(tmp_path, "tasks/__init__.py", "from tasks import build, measure\n")
+    _write(tmp_path, "tasks/measure.py")
+    _write(tmp_path, "tasks/shared/__init__.py")
+    _write(tmp_path, "tasks/shared/paths.py")
+    _write(tmp_path, "tasks/test/__init__.py")
+    return tmp_path
+
+
+def _imports(root: Path, module: str) -> frozenset[str]:
+    return ImportGraph.of(root).modules_imported_by(module)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param("import tasks.measure\n", id="import"),
+        pytest.param("from tasks.measure import build\n", id="from-module"),
+        pytest.param("from tasks import measure\n", id="from-package"),
+    ],
+)
+def test_each_import_form_reaches_its_module(root, source):
+    _write(root, "tasks/build.py", source)
+
+    assert "tasks.measure" in _imports(root, "tasks.build")
+
+
+def test_a_relative_import_resolves_against_its_package(root):
+    _write(root, "tasks/test/cli.py", "from .filters import run\n")
+    _write(root, "tasks/test/filters.py", "from ..measure import x\n")
+
+    assert _imports(root, "tasks.test.cli") >= {
+        "tasks.test.filters",
+        "tasks.measure",
+    }
+
+
+def test_imports_are_followed_transitively(root):
+    _write(root, "tasks/build.py", "from tasks.shared import dev_builds\n")
+    _write(root, "tasks/shared/dev_builds.py", "import tasks.measure\n")
+
+    assert "tasks.measure" in _imports(root, "tasks.build")
+
+
+def test_the_tasks_package_which_imports_every_module_is_not_followed(root):
+    _write(root, "tasks/build.py", "import tasks.shared.paths\n")
+
+    assert _imports(root, "tasks.build") == {
+        "tasks.shared",
+        "tasks.shared.paths",
+    }
+
+
+def test_an_import_from_outside_tasks_is_not_followed(root):
+    _write(root, "tasks/build.py", "import json\nfrom invoke import task\n")
+
+    assert _imports(root, "tasks.build") == frozenset()
+
+
+RUN_CARGO_MODULE = """
+def run_cargo(context, command):
+    pass
+"""
+
+
+@pytest.fixture
+def cargo_root(root: Path) -> Path:
+    _write(root, "tasks/shared/cargo.py", RUN_CARGO_MODULE)
+    return root
+
+
+def _reaches_run_cargo(root: Path, module: str, function: str) -> bool:
+    return CallGraph.of(root).reaches(Function(module, function), RUN_CARGO)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param(
+            """
+            from tasks.shared.cargo import run_cargo
+
+            def build(context):
+                run_cargo(context, "build")
+            """,
+            id="an-imported-name",
+        ),
+        pytest.param(
+            """
+            from tasks.shared.cargo import run_cargo
+
+            def build(context):
+                _compile(context)
+
+            def _compile(context):
+                run_cargo(context, "build")
+            """,
+            id="a-same-module-call",
+        ),
+        pytest.param(
+            """
+            from tasks.shared import cargo
+
+            def build(context):
+                cargo.run_cargo(context, "build")
+            """,
+            id="a-module-attribute",
+        ),
+        pytest.param(
+            """
+            import tasks.shared.cargo
+
+            def build(context):
+                tasks.shared.cargo.run_cargo(context, "build")
+            """,
+            id="a-dotted-module-attribute",
+        ),
+        pytest.param(
+            """
+            from tasks.shared.cargo import run_cargo
+
+            def build(context):
+                for_each_target(context, _compile)
+
+            def for_each_target(context, compile):
+                pass
+
+            def _compile(context):
+                run_cargo(context, "build")
+            """,
+            id="a-function-passed-as-a-value",
+        ),
+        pytest.param(
+            """
+            from .shared.cargo import run_cargo as cargo
+
+            def build(context):
+                cargo(context, "build")
+            """,
+            id="a-relative-import-under-another-name",
+        ),
+    ],
+)
+def test_each_followed_reference_reaches_run_cargo(cargo_root, source):
+    _write(cargo_root, "tasks/build.py", source)
+
+    assert _reaches_run_cargo(cargo_root, "tasks.build", "build")
+
+
+def test_a_call_into_another_tasks_module_is_followed(cargo_root):
+    _write(
+        cargo_root,
+        "tasks/build.py",
+        """
+        from tasks.shared.cargo import run_cargo
+
+        def cross_compile(context):
+            run_cargo(context, "zigbuild")
+        """,
+    )
+    _write(
+        cargo_root,
+        "tasks/release.py",
+        """
+        from . import build
+
+        def prepare(context):
+            build.cross_compile(context)
+        """,
+    )
+
+    assert _reaches_run_cargo(cargo_root, "tasks.release", "prepare")
+
+
+def test_an_import_alone_does_not_reach_run_cargo(cargo_root):
+    _write(
+        cargo_root,
+        "tasks/release.py",
+        """
+        from tasks.shared.cargo import run_cargo
+
+        def sign(context):
+            context.run("minisign")
+        """,
+    )
+
+    assert not _reaches_run_cargo(cargo_root, "tasks.release", "sign")
+
+
+def test_a_reference_through_any_other_object_is_not_followed(cargo_root):
+    _write(
+        cargo_root,
+        "tasks/build.py",
+        """
+        from tasks.shared.cargo import run_cargo
+
+        STEPS = {"compile": run_cargo}
+
+        def build(context):
+            STEPS["compile"](context, "build")
+        """,
+    )
+
+    assert not _reaches_run_cargo(cargo_root, "tasks.build", "build")
+
+
+@pytest.mark.parametrize("task", ["prerelease:prepare", "release:prepare"])
+def test_a_release_path_prepare_task_reaches_run_cargo(task):
+    assert reaches_run_cargo(task)
+
+
+@pytest.mark.parametrize(
+    "task",
+    [
+        "prerelease:sign",
+        "release:sign",
+        "prerelease:finalise",
+        "release:finalise",
+    ],
+)
+def test_a_sign_or_finalise_task_does_not_reach_run_cargo(task):
+    assert not reaches_run_cargo(task)
+
+
+def test_a_task_without_an_invoke_body_does_not_reach_run_cargo():
+    assert not reaches_run_cargo("check")

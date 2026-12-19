@@ -100,9 +100,15 @@ class TestCoverageEnabled:
 
 
 class TestPupCheck:
-    def test_runs_pup_on_the_pinned_nightly(self, ctx: MagicMock):
+    def test_runs_pup_on_the_pinned_nightly_printing_cargos_messages(
+        self, ctx: MagicMock
+    ):
         pup.check(ctx)
-        assert ctx.run.call_args.args[0] == f"cargo +{RUST_NIGHTLY} pup"
+        assert ctx.run.call_args.args[0] == (
+            f"cargo +{RUST_NIGHTLY} pup "
+            "--message-format=json-render-diagnostics"
+        )
+        ctx.cd.assert_called_once_with(str(CLI_DIR))
 
     def test_deny_mode_raises_on_findings(
         self, ctx: MagicMock, monkeypatch: pytest.MonkeyPatch
@@ -155,6 +161,13 @@ SHOW_ENV = "cargo llvm-cov show-env"
 UNIT_LISTING = "cargo test"
 _OUTPUTS = {REPORT: EXPORT, SHOW_ENV: BUILD_ENVIRONMENT, UNIT_LISTING: UNITS}
 CLASSIFY = "binary_id(vcs-adapters::classify)"
+CARGO_FORMAT = "--message-format=json-render-diagnostics"
+FORWARDED_FORMAT = "--cargo-message-format=json-render-diagnostics"
+CLI_TESTS = [
+    "--manifest-path",
+    str(CLI_WORKSPACE_CARGO_TOML),
+    *test_cli.ALL_BUT_THE_VISUALISER,
+]
 
 
 def _only_classify(binary: str, _name: str) -> bool:
@@ -274,9 +287,13 @@ class TestTestUnitCli:
         assert clean.startswith("cargo llvm-cov clean")
         assert "--profraw-only" in clean
         assert show_env == f"cargo llvm-cov show-env {test_cli._WORKSPACE}"
-        assert builder_listing == (
-            f"cargo test {test_cli._MANIFEST} --no-run --message-format=json"
-        )
+        assert shlex.split(builder_listing) == [
+            "cargo",
+            "test",
+            *CLI_TESTS,
+            "--no-run",
+            CARGO_FORMAT,
+        ]
         [executable, *flags] = shlex.split(builder)
         assert executable == str(build_dir / SHARED_FIXTURES)
         [
@@ -330,15 +347,16 @@ class TestTestUnitCli:
         ]
         assert len(listings) == 2
         for listing in listings:
-            environment = dict(listing.kwargs["env"])
-            environment.pop("CARGO_TERM_QUIET", None)
-            assert environment == {
-                "LLVM_PROFILE_FILE": (
-                    "/workspace/cli/target/cli-%p-%16m.profraw"
-                ),
-                "RUSTC_WRAPPER": "/opt/bin/cargo-llvm-cov",
-                "CARGO_TARGET_DIR": str(build_dir.parent),
-            }
+            assert (
+                listing.kwargs["env"].items()
+                >= {
+                    "LLVM_PROFILE_FILE": (
+                        "/workspace/cli/target/cli-%p-%16m.profraw"
+                    ),
+                    "RUSTC_WRAPPER": "/opt/bin/cargo-llvm-cov",
+                    "CARGO_TARGET_DIR": str(build_dir.parent),
+                }.items()
+            )
 
     def test_the_builder_runs_instrumented_and_logging(
         self, lane: MagicMock, build_dir: Path
@@ -839,17 +857,29 @@ class TestTestUnitCli:
         test_cli.run(lane, filter_=CLASSIFY)
 
         listing, units, builder, tests = self._commands(lane)
-        assert listing == (
-            f"cargo nextest list {test_cli._MANIFEST} -E '{CLASSIFY}' "
-            "--message-format json"
-        )
+        assert shlex.split(listing) == [
+            "cargo",
+            "nextest",
+            "list",
+            *CLI_TESTS,
+            "-E",
+            CLASSIFY,
+            "--message-format",
+            "json",
+        ]
         assert units.startswith(UNIT_LISTING)
         [executable, flag, _tree] = shlex.split(builder)
         assert executable == str(build_dir / SHARED_FIXTURES)
         assert flag == "--matrix"
-        assert (
-            tests == f"cargo nextest run {test_cli._MANIFEST} -E '{CLASSIFY}'"
-        )
+        assert shlex.split(tests) == [
+            "cargo",
+            "nextest",
+            "run",
+            *CLI_TESTS,
+            "-E",
+            CLASSIFY,
+            FORWARDED_FORMAT,
+        ]
         assert (
             MIGRATE_VARIABLE
             not in self._builder_call(lane, build_dir).kwargs["env"]
@@ -898,10 +928,16 @@ class TestTestUnitCli:
         assert listing.startswith("cargo nextest list")
         assert units.startswith(UNIT_LISTING)
         assert builder.startswith(str(build_dir / SHARED_FIXTURES))
-        assert tests == (
-            f"cargo llvm-cov nextest {test_cli._MANIFEST} --no-report "
-            f"-E '{CLASSIFY}'"
-        )
+        assert shlex.split(tests) == [
+            "cargo",
+            "llvm-cov",
+            "nextest",
+            *CLI_TESTS,
+            "--no-report",
+            "-E",
+            CLASSIFY,
+            FORWARDED_FORMAT,
+        ]
 
     def test_the_instrumented_listing_profiles_into_a_directory_it_removes(
         self, lane: MagicMock, build_dir: Path
@@ -1162,6 +1198,21 @@ class TestPublicApiCheck:
             "--omit blanket-impls,auto-trait-impls "
             "--include function-parameter-names -p widget"
         )
+
+    def test_renders_from_the_workspace_without_the_job_token(
+        self,
+        ctx: MagicMock,
+        snapshot: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        monkeypatch.setenv("GH_TOKEN", "a-job-token")
+        snapshot.write_text("pub struct widget::Thing\n")
+        ctx.run.return_value = MagicMock(
+            exited=0, stdout="pub struct widget::Thing\n"
+        )
+        public_api.check(ctx)
+        ctx.cd.assert_called_once_with(str(snapshot.parents[3]))
+        assert "GH_TOKEN" not in ctx.run.call_args.kwargs["env"]
 
     def test_raises_when_snapshot_is_missing(
         self, ctx: MagicMock, snapshot: Path

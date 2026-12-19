@@ -3,9 +3,14 @@ from collections.abc import Mapping, Sequence
 
 RUST_CACHE_ACTION = "Swatinem/rust-cache@"
 MISE_ACTION = "jdx/mise-action@"
+CHECKOUT_ACTION = "actions/checkout@"
 
 _GITHUB_ENV_WRITE = re.compile(r'>>\s*"?\$GITHUB_ENV\b')
 _ASSIGNED_NAME = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)=")
+_ASSIGNMENT = re.compile(
+    r"\b(?P<name>[A-Za-z_][A-Za-z0-9_]*)="
+    r"(?:\$\{?(?P<variable>[A-Za-z_][A-Za-z0-9_]*)\}?(?=[\"\s])|(?P<raw>\S*))"
+)
 
 
 def steps_of(job: Mapping) -> Sequence[Mapping]:
@@ -42,3 +47,18 @@ def variables_set_by(step: Mapping) -> frozenset[str]:
         for name in _ASSIGNED_NAME.findall(line)
     }
     return frozenset(step.get("env") or {}) | written
+
+
+def github_env_writes(step: Mapping) -> Mapping[str, str]:
+    environment = step.get("env") or {}
+    writes = {}
+    for line in step.get("run", "").splitlines():
+        if _GITHUB_ENV_WRITE.search(line):
+            for assignment in _ASSIGNMENT.finditer(line):
+                variable = assignment["variable"]
+                writes[assignment["name"]] = (
+                    environment.get(variable, f"${variable}")
+                    if variable
+                    else assignment["raw"]
+                )
+    return writes
