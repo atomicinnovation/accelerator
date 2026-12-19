@@ -1491,6 +1491,18 @@ pub fn corpus::set::page::Token::eq(&self, other: &corpus::set::page::Token) -> 
 impl core::fmt::Debug for corpus::set::page::Token
 pub fn corpus::set::page::Token::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for corpus::set::page::Token
+pub struct corpus::set::page::WebAddress(_)
+impl corpus::set::page::WebAddress
+pub fn corpus::set::page::WebAddress::as_str(&self) -> &str
+pub fn corpus::set::page::WebAddress::parse(written: &str) -> core::option::Option<Self>
+impl core::clone::Clone for corpus::set::page::WebAddress
+pub fn corpus::set::page::WebAddress::clone(&self) -> corpus::set::page::WebAddress
+impl core::cmp::Eq for corpus::set::page::WebAddress
+impl core::cmp::PartialEq for corpus::set::page::WebAddress
+pub fn corpus::set::page::WebAddress::eq(&self, other: &corpus::set::page::WebAddress) -> bool
+impl core::fmt::Debug for corpus::set::page::WebAddress
+pub fn corpus::set::page::WebAddress::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::WebAddress
 pub trait corpus::set::page::SetPresenter: core::marker::Send + core::marker::Sync
 pub fn corpus::set::page::SetPresenter::bodies_needed(&self, set: &corpus::set::page::SetSnapshot) -> alloc::vec::Vec<alloc::string::String>
 pub fn corpus::set::page::SetPresenter::declaration(&self) -> &'static corpus::set::SetDeclaration
