@@ -1119,7 +1119,7 @@ The two-way ternary (67-105) becomes a `switch (part.kind)` with
 
 #### Manual Verification
 
-- [ ] 6a, 6b and 6c match the export's views, light and dark; the author
+- [x] 6a, 6b and 6c match the export's views, light and dark; the author
       has accepted each and the Drafting Notes line is written
 - [x] Hovering a tier shows its meaning; the notice opens and closes by
       mouse and keyboard

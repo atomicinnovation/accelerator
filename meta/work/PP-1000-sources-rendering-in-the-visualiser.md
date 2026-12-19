@@ -370,6 +370,11 @@ set page, with three baselines taken in the set page.
   response is 683,630 bytes uncompressed, 24,353 bytes with gzip and
   15,629 bytes with brotli. No cache or concurrent reading is needed yet.
 
+- On 2026-12-19, the author accepted views 6a, 6b and 6c, light and dark,
+  against the approved export (commit `76103a7692d7`), with tier-2's
+  border tone (`--ac-stroke-strong`) the one remaining difference, as the
+  plan's Decision Log records.
+
 ## References
 
 - Parent: PP-868, under the epic PP-22
