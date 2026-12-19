@@ -2022,3 +2022,31 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `meta/measurements/2026-12-18-PP-1039-baseline-arm.md` —
   ``kept: the attempt 9 macOS `build:cli:dev` sample``
 - **Pinned by**: none; the verdict is recorded once, before the merge.
+
+### D18: Count a cache entry already gone as deleted
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: treat every failed `gh cache delete` as a failed deletion
+- **Why**: parallel guarded calls in one job, and overlapping `main` runs,
+  delete the same entries, so the second deletion of an entry answers
+  not-found.
+- **Cost**: an entry deleted by something else is reported as deleted by
+  the guard.
+- **Enforced at**: `tasks/shared/github_actions_cache.py` —
+  `_ALREADY_DELETED = "Could not find a cache matching"`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_github_actions_cache.py::test_an_entry_already_gone_counts_as_deleted`
+
+### D19: Keep the CI cache variables and job token out of every unit test
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: clear them only in the tests that drive the guard
+- **Why**: "Run unit tests" will receive the hand-over variables and
+  `GH_TOKEN` on `main`, so a test that reached the real guard could list or
+  delete real entries.
+- **Cost**: a test that needs a variable sets it with `monkeypatch`.
+- **Enforced at**: `tests/unit/tasks/conftest.py` —
+  `def outside_a_ci_cache_job(`
+- **Pinned by**: none; the fixture is autouse.

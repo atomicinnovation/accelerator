@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -6,6 +7,7 @@ from tasks.shared import frontend_dist
 from tasks.shared.frontend_dist import FrontendDist
 from tasks.test import cli as test_cli
 from tests.support.mise import load_mise_config
+from tests.unit.tasks.stub_gh import StubGh
 
 
 @pytest.fixture
@@ -31,6 +33,23 @@ def shared_fixture_roots(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
 
 @pytest.fixture(autouse=True)
+def outside_a_ci_cache_job(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Keep every unit test off the real Actions cache and its job token."""
+    for variable in (
+        "ACCELERATOR_RUST_CACHE_HIT",
+        "ACCELERATOR_RUST_CACHE_KEY",
+        "ACCELERATOR_RUST_CACHE_SHARED_KEY",
+        "GH_TOKEN",
+    ):
+        monkeypatch.delenv(variable, raising=False)
+    runner_temp = tmp_path_factory.mktemp("runner-temp")
+    monkeypatch.setenv("RUNNER_TEMP", str(runner_temp))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(runner_temp / "summary"))
+
+
+@pytest.fixture(autouse=True)
 def frontend_dist_in_tmp(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> FrontendDist:
@@ -41,3 +60,10 @@ def frontend_dist_in_tmp(
     )
     monkeypatch.setattr(frontend_dist, "FRONTEND_DIST", in_tmp)
     return in_tmp
+
+
+@pytest.fixture
+def stub_gh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> StubGh:
+    stub = StubGh.on_path_in(tmp_path / "stub-gh")
+    monkeypatch.setenv("PATH", f"{stub.directory}:{os.environ['PATH']}")
+    return stub
