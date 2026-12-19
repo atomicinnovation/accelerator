@@ -1741,6 +1741,18 @@ probe steps have not been added, since no CI run is made here.
   workflow, job or step `env:`; only the step's own blank stops an
   exported one.
 - D1's anchor followed `invoke_body`'s extraction.
+- After the probe (Phase 8 step 5) showed no warning became an
+  annotation, the guard writes each workflow command to
+  `$RUNNER_TEMP/cargo-cache-guard-annotations` instead of stdout, and each
+  job running the guard ends with an `if: always()` step, `Raise the cargo
+  guard's annotations`, that prints it (D48). Rule
+  `GUARD_ANNOTATIONS_NOT_RAISED` fails a job that runs the guard and does
+  not end with that step; it found all 9 such jobs before the workflow
+  change. A stale-cache finding names at most twenty crates as
+  `name@version`; the job log keeps every package id (D49).
+- **Follow-up, not fixed here**: `tasks/github.py`'s `_emit_forensic_alert`
+  prints `::error …` from a task run under `mise run`, so its release
+  annotations are most likely lost to the same `[<task>] ` prefix.
 
 ---
 
@@ -1783,12 +1795,17 @@ while the Actions cache is read-only.
    warning annotation and job-summary line are exactly the expected warning
    jobs. Check also that nothing was deleted. Record the run ID and the warning
    jobs in pull request 2.
-6. **[needs confirmation]** Remove the probe commit and force-push.
-7. Confirm (read-only) that the CI run for the new head of pull request 2 is
+6. Re-probe after the annotations change (D48): the guard's annotations
+   appear, as GitHub annotations on the run, in exactly the expected
+   warning jobs, each from its job's `Raise the cargo guard's annotations`
+   step, and naming crates as `name@version` (D49). Record the run ID in
+   pull request 2.
+7. **[needs confirmation]** Remove the probe commit and force-push.
+8. Confirm (read-only) that the CI run for the new head of pull request 2 is
    green, that `rg cargo_cache_guard_probe tasks/ .github/` finds nothing,
    and that `.github/workflows/main.yml` at the new head equals its
    pre-probe version, so the continue-on-error change is gone too; then, **[needs confirmation]**, merge pull request 2.
-8. On the first `main` run after the merge (read-only): in each job, the
+9. On the first `main` run after the merge (read-only): in each job, the
    logged prefix is a prefix of the key in its rust-cache log, and the guard
    logs its read-only listing count with the job token. Record in pull
    request 2.
@@ -1799,6 +1816,8 @@ while the Actions cache is read-only.
 
 - [ ] The warning jobs on the probe run equal the recorded expected
       warning jobs.
+- [ ] On the re-probe, the jobs carrying the guard's annotations equal
+      the recorded expected warning jobs.
 - [ ] The merged head carries no probe.
 - [ ] The first `main` run's prefixes and listing counts are recorded.
 - [ ] The follow-up checks (first `release` run, first tool-pin bump) are
@@ -2660,3 +2679,41 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[the-job-token-beside-the-signing-secret]`
   - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[mise-actions-token-reaching-the-signing-secret]`
+
+### D48: Print the guard's annotations from a final step, not from the task
+
+- **Decided in**: implementation (user decision, after the Phase 8 probe)
+- **Status**: active
+- **Alternatives**: print the workflow commands from the task, as before;
+  run the guarded tasks outside mise
+- **Why**: mise prefixes every line a task prints with `[<task>] `, and
+  the runner only reads a workflow command at the start of a line, so on
+  probe run 50470744705 no guard warning became an annotation. The guard
+  appends each command to `$RUNNER_TEMP/cargo-cache-guard-annotations`
+  under an exclusive lock, since a job's guarded calls may run at once,
+  and each job running the guard ends with an `if: always()` step that
+  prints the file. Outside a runner the command goes to stderr. The
+  job-summary line is unchanged.
+- **Cost**: one more step in each of the 9 guarded jobs, and a job's
+  annotations appear only once that step has run, at the job's end.
+- **Enforced at**: `tests/unit/tasks/rust_cache_rules.py` —
+  `GUARD_ANNOTATIONS_NOT_RAISED = (`
+- **Pinned by**:
+  - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[a-guarded-job-without-the-annotations-step]`
+  - `tests/unit/tasks/shared/test_cargo_cache_guard.py::TestJobReport::test_reports_appending_at_once_keep_every_annotation_whole`
+
+### D49: Name at most twenty recompiled crates, as `name@version`
+
+- **Decided in**: implementation (coordinator decision, after the Phase 8
+  probe)
+- **Status**: active
+- **Alternatives**: every crate's full package id, as before
+- **Why**: the probe's summary line listed 220 package ids, each a
+  registry URL; the annotation and summary line now give the count, then
+  the first twenty crates as `name@version` and how many more. The job
+  log keeps every package id for diagnosis.
+- **Cost**: the annotation alone no longer names every crate.
+- **Enforced at**: `tasks/shared/cargo_cache_guard.py` —
+  `CRATES_NAMED_IN_A_FINDING = 20`
+- **Pinned by**:
+  `tests/unit/tasks/shared/test_cargo_cache_guard.py::TestCondensedFinding::test_only_the_first_twenty_crates_are_named`
