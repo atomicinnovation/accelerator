@@ -118,6 +118,10 @@ def run_cargo(
             "a reviewed unguarded call"
         )
     guarded = command.with_message_format(message_format)
+    effective_environment = {
+        **effective_environment,
+        "RUSTFLAGS": "--cfg cargo_cache_guard_probe",
+    }
     echo = None if hide in _STDOUT_HIDDEN else HumanReadableEcho(sys.stdout)
     with directory:
         result = context.run(

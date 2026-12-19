@@ -94,7 +94,7 @@ jobs:
           GH_TOKEN: >-
             ${{ github.ref == 'refs/heads/main' && secrets.GITHUB_TOKEN
             || '' }}
-        run: mise run test:unit
+        run: mise run --continue-on-error test:unit
 
   test-integration:
     name: Run integration tests
