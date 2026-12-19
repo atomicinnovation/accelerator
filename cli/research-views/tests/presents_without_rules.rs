@@ -173,7 +173,12 @@ fn research_views_holds_no_layout_text_and_reads_no_frontmatter() {
         .filter_map(|path| path.file_name())
         .map(|name| name.to_string_lossy().into_owned())
         .collect();
-    for scanned in ["topic_page.rs", "wording.rs", "topic_presenter.rs"] {
+    for scanned in [
+        "topic_page.rs",
+        "wording.rs",
+        "topic_presenter.rs",
+        "member_sources.rs",
+    ] {
         assert!(
             names.iter().any(|name| name == scanned),
             "{scanned} {names:?}"

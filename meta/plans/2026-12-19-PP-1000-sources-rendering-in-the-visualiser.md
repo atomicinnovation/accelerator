@@ -1275,3 +1275,63 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `cli/research-views/src/wording.rs` — `pub const SOURCES_HEADING: &str = "Sources";`
   - `cli/research-views/src/wording.rs` — `pub const fn tier_label(tier: Tier) -> &'static str {`
 - **Pinned by**: `cli/research-views/tests/wording.rs::every_label_reads_as_the_export_words_it`
+
+### D6: A tier is an existing mark look, its meaning carried as the mark's detail
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - new tones drawn to the export's exact tier-2 border
+  - a separate field for a tier's meaning
+- **Why**: tier-1 `accent`/`filled`, tier-2 `strong`/`hollow` and tier-3
+  `quiet`/`faded` are the export's looks bar tier-2's one-pixel border
+  tone, left for the author's acceptance; `detail` already carries a
+  mark's second part.
+- **Cost**: tier-2's border is `--ac-stroke-strong`, not the export's
+  `--ac-stroke`.
+- **Enforced at**: `cli/research-views/src/topic_page.rs` — `Tier::Two => (Tone::Strong, Pip::Hollow),`
+- **Pinned by**: `cli/research-views/tests/topic_page.rs::a_tier_is_served_as_marks`
+
+### D7: Sources sections are parsed beside the topic reading
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - carry each member's Sources span in the topic reading, as the
+    outline's round lines are
+- **Why**: `research` stays unchanged; `MemberSources` is keyed by the same
+  document paths the presenter asks bodies for, so its keys match the
+  members' paths by construction.
+- **Cost**: the page takes two inputs where it took one.
+- **Enforced at**: `cli/research-views/src/member_sources.rs` — `pub struct MemberSources(BTreeMap<String, SourcesSection>);`
+- **Pinned by**: `cli/research-views/tests/topic_page.rs::every_kind_of_topic_research_document_serves_its_sources`
+
+### D8: An outline's checklist wins an overlap with its Sources, by a presenter-local rule
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - let a Sources section cut the checklist
+  - move the no-overlap rule into `corpus::set::page`
+- **Why**: the checklist is the outline's reason to be rewritten; a
+  Sources section's lines outside it stay literal markdown. Only this
+  presenter serves two block kinds, so the rule stays beside it until a
+  second one does.
+- **Cost**: a Sources section written among the rounds renders as
+  markdown.
+- **Enforced at**: `cli/research-views/src/topic_page.rs` — `fn without_overlaps(`
+- **Pinned by**:
+  - `cli/research-views/tests/topic_page.rs::an_outline_orders_its_checklist_and_sources`
+  - `cli/research-views/src/topic_page.rs::tests::of_spans_sharing_one_line_the_earlier_candidate_is_kept`
+
+### D9: A Sources heading inside a code fence is still a section
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - make Sources detection fence-aware
+- **Why**: the parser is fence-unaware and `research` is not changed.
+- **Cost**: a body quoting the grammar in a fence has the fence cut by a
+  `sources` replacement.
+- **Enforced at**: `cli/research-views/src/topic_page.rs` — `let span = section.span()?;`
+- **Pinned by**: `cli/research-views/tests/topic_page.rs::a_sources_heading_inside_a_code_fence_is_still_a_section`
