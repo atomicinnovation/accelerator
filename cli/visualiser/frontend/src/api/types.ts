@@ -355,6 +355,12 @@ export interface PageSourceEntry {
   metadata: PageSourceMetadataPair[];
 }
 
+const WEB_ADDRESS = /^https?:\/\//i;
+
+export function isWebAddress(url: string): boolean {
+  return WEB_ADDRESS.test(url);
+}
+
 export const PAGE_SOURCE_TIER_KINDS = ["tiered", "rejected"] as const;
 export type PageSourceTier =
   | PageTieredSource
