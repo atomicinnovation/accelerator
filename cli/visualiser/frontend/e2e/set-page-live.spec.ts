@@ -1,14 +1,12 @@
-import { rmSync } from "node:fs";
-import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures.js";
 import {
+  deleteIndexedSetFile,
   removeTopicSet,
   TopicSetBuilder,
   type TopicSetOnDisk,
   topicSet,
-  topicSetDirectory,
-  writeSetFile,
+  writeIndexedSetFile,
   writeTopicSet,
 } from "./topic-sets.js";
 
@@ -122,10 +120,6 @@ function toasts(page: Page): Locator {
   return page.getByTestId("toaster-viewport");
 }
 
-function deleteSetFile(set: TopicSetOnDisk, path: string): void {
-  rmSync(join(topicSetDirectory(set), path));
-}
-
 async function expectRemoved(
   page: Page,
   set: TopicSetOnDisk,
@@ -157,7 +151,8 @@ test.describe("set page live change", () => {
       const header = navigation(page).locator("header");
       await expect(header).toContainText("1 finding");
 
-      writeSetFile(
+      await writeIndexedSetFile(
+        page.request,
         set,
         PLAN_ARXIV,
         builtFile(set, PLAN_ARXIV, (builder) =>
@@ -171,13 +166,19 @@ test.describe("set page live change", () => {
         'status: "researching"',
         'status: "synthesised"',
       ];
-      writeSetFile(set, "manifest.md", editedManifest(set, [synthesised]));
+      await writeIndexedSetFile(
+        page.request,
+        set,
+        "manifest.md",
+        editedManifest(set, [synthesised]),
+      );
       await expect(
         header.getByText("Synthesised", { exact: true }),
       ).toBeVisible();
       await expect(entry(page, set, "synthesis.md")).not.toContainText("stale");
 
-      writeSetFile(
+      await writeIndexedSetFile(
+        page.request,
         set,
         "manifest.md",
         editedManifest(set, [
@@ -202,7 +203,8 @@ test.describe("set page live change", () => {
       ]);
       await expect(outlineItem(page, PLAN)).toContainText("unticked");
 
-      writeSetFile(
+      await writeIndexedSetFile(
+        page.request,
         set,
         PLAN_ARXIV,
         builtFile(set, PLAN_ARXIV, (builder) =>
@@ -214,7 +216,8 @@ test.describe("set page live change", () => {
         pair("arxiv", "researched"),
       ]);
 
-      writeSetFile(
+      await writeIndexedSetFile(
+        page.request,
         set,
         "outline.md",
         builtFile(set, "outline.md", (builder) =>
@@ -238,7 +241,8 @@ test.describe("set page live change", () => {
       await openLive(page, memberUrl(set, "brief.md"));
       await expect(openTitle(page)).toHaveText("Brief");
 
-      writeSetFile(
+      await writeIndexedSetFile(
+        page.request,
         set,
         PLAN_REPORT,
         builtFile(set, PLAN_REPORT, (builder) =>
@@ -251,11 +255,16 @@ test.describe("set page live change", () => {
       );
       await expect(entry(page, set, PLAN_REPORT)).toHaveCount(1);
 
-      deleteSetFile(set, "outline.md");
+      await deleteIndexedSetFile(page.request, set, "outline.md");
       await expect(entry(page, set, "outline.md")).toHaveCount(0);
       await expect(openTitle(page)).toHaveText("Brief");
 
-      writeSetFile(set, "brief.md", `${set.files["brief.md"]}\nAn edit.\n`);
+      await writeIndexedSetFile(
+        page.request,
+        set,
+        "brief.md",
+        `${set.files["brief.md"]}\nAn edit.\n`,
+      );
       await expect(toasts(page)).toContainText(projectPath(set, "brief.md"));
       await expect(toasts(page)).not.toContainText("Document deleted");
       await expect(toasts(page)).not.toContainText(PLAN_REPORT);
@@ -301,7 +310,7 @@ test.describe("set page live change", () => {
           pane.clientHeight * 0.6;
       });
 
-      writeSetFile(set, PLAN_WEB, edited);
+      await writeIndexedSetFile(page.request, set, PLAN_WEB, edited);
 
       await expect(documentPane(page)).toContainText(
         "An inserted paragraph that pushes",
@@ -330,7 +339,7 @@ test.describe("set page live change", () => {
       await openLive(page, memberUrl(set, "brief.md"));
       await expect(openTitle(page)).toHaveText("Brief");
 
-      deleteSetFile(set, "brief.md");
+      await deleteIndexedSetFile(page.request, set, "brief.md");
 
       await expectRemoved(page, set, "brief.md", memberUrl(set, "brief.md"));
     });
@@ -344,7 +353,7 @@ test.describe("set page live change", () => {
       await openLive(page, setUrl(set));
       await expect(openTitle(page)).toHaveText("Synthesis");
 
-      deleteSetFile(set, "synthesis.md");
+      await deleteIndexedSetFile(page.request, set, "synthesis.md");
 
       await expectRemoved(page, set, "synthesis.md", setUrl(set));
     });

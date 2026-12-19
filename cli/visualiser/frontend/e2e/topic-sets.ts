@@ -221,6 +221,10 @@ export function topicSetDirectory(set: TopicSetOnDisk): string {
   return join(FIXTURE_META_DIR, TOPIC_SETS_DIR, set.id);
 }
 
+// The server learns of a file written behind its back from the OS file
+// watcher, which a loaded machine can delay by several seconds.
+const INDEXING = { timeout: 15_000 };
+
 export async function writeTopicSet(
   request: APIRequestContext,
   set: TopicSetOnDisk,
@@ -234,7 +238,7 @@ export async function writeTopicSet(
     writeSetFile(set, path, set.files[path] ?? "");
   }
   await expect
-    .poll(() => listedPaths(request, set), { timeout: 15_000 })
+    .poll(() => listedPaths(request, set), INDEXING)
     .toEqual(expect.arrayContaining(paths));
 }
 
@@ -248,8 +252,44 @@ export function writeSetFile(
   writeFileSync(file, text);
 }
 
+export async function writeIndexedSetFile(
+  request: APIRequestContext,
+  set: TopicSetOnDisk,
+  path: string,
+  text: FileContent,
+): Promise<void> {
+  const indexedBefore = await indexedEtag(request, set, path);
+  writeSetFile(set, path, text);
+  await expect
+    .poll(() => indexedEtag(request, set, path), INDEXING)
+    .not.toBe(indexedBefore);
+}
+
+export async function deleteIndexedSetFile(
+  request: APIRequestContext,
+  set: TopicSetOnDisk,
+  path: string,
+): Promise<void> {
+  rmSync(join(topicSetDirectory(set), path));
+  await expect
+    .poll(() => listedPaths(request, set), INDEXING)
+    .not.toContain(path);
+}
+
 export async function removeTopicSet(set: TopicSetOnDisk): Promise<void> {
   rmSync(topicSetDirectory(set), { recursive: true, force: true });
+}
+
+async function indexedEtag(
+  request: APIRequestContext,
+  set: TopicSetOnDisk,
+  path: string,
+): Promise<string | null> {
+  if (!(await listedPaths(request, set)).includes(path)) return null;
+  const response = await request.get(
+    `/api/docs/meta/${TOPIC_SETS_DIR}/${set.id}/${path}`,
+  );
+  return response.ok() ? (response.headers().etag ?? null) : null;
 }
 
 async function listedPaths(
