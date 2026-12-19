@@ -136,6 +136,14 @@ class ServedDataRequests {
       .toBe(true);
   }
 
+  resourcesOf(set: TopicSetOnDisk): string[] {
+    const resources = this.urls.map((url) => {
+      const { pathname, search } = new URL(url);
+      return decodeURIComponent(pathname + search).replaceAll(set.id, "{set}");
+    });
+    return [...new Set(resources)].sort();
+  }
+
   levelNoteBodies(): string[] {
     return this.urls
       .filter(isLevelNoteBody)
@@ -178,26 +186,35 @@ async function openSet(
   return requests;
 }
 
-async function settledRequestsOf(
+async function withOpenSet<T>(
   browser: Browser,
   set: TopicSetOnDisk,
-): Promise<{ urls: string[]; levelNoteBodies: string[] }> {
+  run: (requests: ServedDataRequests) => Promise<T>,
+): Promise<T> {
   const page = await browser.newPage();
   try {
-    const requests = await openSet(page, set);
-    return {
-      urls: [...requests.urls],
-      levelNoteBodies: requests.levelNoteBodies(),
-    };
+    return await run(await openSet(page, set));
   } finally {
     await page.close();
   }
 }
 
-test.describe("set page requests", () => {
-  const largeSet = large();
-  const minimalSet = minimal();
+function resourcesOnlyOneRequested(
+  large: ServedDataRequests,
+  minimal: ServedDataRequests,
+): string[] {
+  const ofLarge = large.resourcesOf(largeSet);
+  const ofMinimal = minimal.resourcesOf(minimalSet);
+  return [
+    ...ofLarge.filter((resource) => !ofMinimal.includes(resource)),
+    ...ofMinimal.filter((resource) => !ofLarge.includes(resource)),
+  ];
+}
 
+const largeSet = large();
+const minimalSet = minimal();
+
+test.describe("set page requests", () => {
   test.beforeAll(async ({ playwright }) => {
     test.setTimeout(120_000);
     const request = await playwright.request.newContext({
@@ -221,11 +238,17 @@ test.describe("set page requests", () => {
   }) => {
     test.setTimeout(90_000);
 
-    const large = await settledRequestsOf(browser, largeSet);
-    const minimal = await settledRequestsOf(browser, minimalSet);
+    await withOpenSet(browser, minimalSet, (minimal) =>
+      withOpenSet(browser, largeSet, async (large) => {
+        await expect
+          .poll(() => resourcesOnlyOneRequested(large, minimal))
+          .toEqual([]);
+        await Promise.all([large.idle(), minimal.idle()]);
 
-    expect(large.levelNoteBodies).toEqual([]);
-    expect(large.urls.length).toBe(minimal.urls.length);
+        expect(resourcesOnlyOneRequested(large, minimal)).toEqual([]);
+        expect(large.levelNoteBodies()).toEqual([]);
+      }),
+    );
   });
 
   test("opening a level note requests that note's body alone", async ({
