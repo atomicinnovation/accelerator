@@ -2486,3 +2486,26 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[a-cached-job-reaching-the-unscanned-measure-module]`
   - `tests/unit/tasks/test_task_call_graph.py::test_the_tasks_package_which_imports_every_module_is_not_followed`
+
+### D42: Find the steps that run the guard by following calls to `run_cargo`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - treat every step whose task modules import the helper as running it
+  - give the token to every step after rust-cache
+- **Why**: the sign and finalise tasks share `tasks/release.py` with the
+  prepare tasks, which reach the helper; following only calls and
+  functions passed as values keeps the job token out of the steps that
+  never build, the sign steps among them.
+- **Cost**: a route to `run_cargo` through a dict of callables or
+  `functools.partial` is not followed, so its step would lack the token
+  and the guard would only warn on `main`.
+- **Enforced at**:
+  - `tests/unit/tasks/task_call_graph.py` — `class CallGraph:`
+  - `tests/unit/tasks/task_call_graph.py` —
+    `def reaches_run_cargo(task: str) -> bool:`
+- **Pinned by**:
+  - `tests/unit/tasks/test_task_call_graph.py::test_each_followed_reference_reaches_run_cargo`
+  - `tests/unit/tasks/test_task_call_graph.py::test_a_reference_through_any_other_object_is_not_followed`
+  - `tests/unit/tasks/test_task_call_graph.py::test_a_sign_or_finalise_task_does_not_reach_run_cargo`

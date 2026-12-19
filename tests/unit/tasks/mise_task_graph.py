@@ -1,7 +1,7 @@
 import functools
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 import tasks
 from tasks.shared.build_measurement.task_graph import TaskGraph
@@ -30,11 +30,16 @@ def _run_lines() -> Mapping[str, tuple[str, ...]]:
     }
 
 
-def invoke_module(task: str) -> str | None:
+def invoke_body(task: str) -> Callable[..., object] | None:
     for line in _run_lines()[task]:
         if invocation := _INVOKE_RUN.match(line):
-            return tasks.ns[invocation["name"]].body.__module__
+            return tasks.ns[invocation["name"]].body
     return None
+
+
+def invoke_module(task: str) -> str | None:
+    body = invoke_body(task)
+    return None if body is None else body.__module__
 
 
 @functools.cache
