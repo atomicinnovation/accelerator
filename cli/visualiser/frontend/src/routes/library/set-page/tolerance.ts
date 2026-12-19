@@ -6,7 +6,11 @@ import {
   PAGE_TOKEN_STYLES,
   type PageEntry,
   type PageGroup,
+  type PageRejectedTier,
   type PageSection,
+  type PageSourceEntry,
+  type PageSourcesBlock,
+  type PageTieredSource,
 } from "../../../api/types";
 
 const NAMED_LOOKS = ["neutral", "quiet", "strong", "accent"] as const;
@@ -27,6 +31,16 @@ export type ReadableSpan =
   | { kind: "plain"; text: string }
   | { kind: "code"; text: string }
   | { kind: "link"; href: string; text: string };
+
+export type KnownSourceTier = PageTieredSource | PageRejectedTier;
+
+export type KnownSourceEntry = Omit<PageSourceEntry, "tier"> & {
+  tier: KnownSourceTier;
+};
+
+export type KnownSourcesBlock = Omit<PageSourcesBlock, "entries"> & {
+  entries: KnownSourceEntry[];
+};
 
 export type SectionContent =
   | { holds: "groups"; groups: PageGroup[] }

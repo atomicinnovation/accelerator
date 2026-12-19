@@ -684,6 +684,63 @@ const EXCEPTIONS: ReadonlyArray<
     reason:
       "tick on --ac-accent — theme-invariant white (mirrors the markdown task box)",
   },
+  // routes/library/set-page/SourcesBlock.module.css
+  {
+    file: "routes/library/set-page/SourcesBlock.module.css",
+    literal: "26px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "section's top margin — prototype app.css .ac-sources, between --sp-5 and --sp-6",
+  },
+  {
+    file: "routes/library/set-page/SourcesBlock.module.css",
+    literal: "10px",
+    count: 4,
+    kind: "irreducible",
+    reason:
+      "list and notice top margins, metadata and unread lines horizontal padding — prototype app.css .ac-sources__list / .ac-sources__unread / .ac-source__meta / .ac-sources__lines, between --sp-2 and --sp-3",
+  },
+  {
+    file: "routes/library/set-page/SourcesBlock.module.css",
+    literal: "1px",
+    count: 9,
+    kind: "irreducible",
+    reason:
+      "list, entry rule, venue rule, metadata, rejected tier and divider, empty state, notice and unread lines borders — below --sp-1 floor",
+  },
+  {
+    file: "routes/library/set-page/SourcesBlock.module.css",
+    literal: "11px",
+    count: 1,
+    kind: "irreducible",
+    reason:
+      "entry's vertical padding — prototype app.css .ac-source padding, between --sp-2 and --sp-3",
+  },
+  {
+    file: "routes/library/set-page/SourcesBlock.module.css",
+    literal: "14px",
+    count: 3,
+    kind: "irreducible",
+    reason:
+      "entry, empty state and unread lines horizontal padding — prototype app.css .ac-source / .ac-sources__empty / .ac-sources__lines, between --sp-3 and --sp-4",
+  },
+  {
+    file: "routes/library/set-page/SourcesBlock.module.css",
+    literal: "6px",
+    count: 4,
+    kind: "irreducible",
+    reason:
+      "tier line gap and top margin, metadata vertical padding, summary gap — prototype app.css .ac-source__line / .ac-source__meta / .ac-sources__unread > summary, between --sp-1 and --sp-2",
+  },
+  {
+    file: "routes/library/set-page/SourcesBlock.module.css",
+    literal: "2px",
+    count: 4,
+    kind: "irreducible",
+    reason:
+      "metadata row gap, rejected tier vertical padding, focus-ring outline width + outline-offset — prototype app.css .ac-source__meta / .ac-tier-rejected__label, below --sp-1 floor",
+  },
   // routes/library/set-page/MemberBody.module.css
   {
     file: "routes/library/set-page/MemberBody.module.css",
@@ -2566,7 +2623,7 @@ describe("var(--NAME) references resolve to declared tokens", () => {
 //   AC5_REGRESSION_SLACK). The implementer bumps AC5_FLOOR upward in
 //   the same commit that adds new var(--*) references.
 // - `AC5_TARGET = 300` is the work-item contract.
-const AC5_FLOOR = 1852;
+const AC5_FLOOR = 1910;
 const AC5_TARGET = 300; // contract from work item AC5
 const AC5_REGRESSION_SLACK = 0;
 
