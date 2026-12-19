@@ -176,12 +176,13 @@ text and names no doc type.
       2026-12-19 against the export at commit `76103a7692d7`. The one
       remaining difference is tier-2's border tone, which is
       `--ac-stroke-strong` where the export uses `--ac-stroke` (plan D6).
-- [ ] The plan's manual steps in the running app have not been done:
-      - compare finding 01 with 6a;
-      - expand the notice and compare it with 6c;
-      - compare finding 06 with 6b;
-      - check that the synthesis and a report show structured Sources;
-      - toggle the notice from the keyboard.
+- [x] The author did the plan's manual steps in the running app on
+      2026-12-19, against the committed fixtures:
+      - compared finding 01 with 6a;
+      - expanded the notice and compared it with 6c;
+      - compared finding 06 with 6b;
+      - checked that the synthesis and a report show structured Sources;
+      - toggled the notice from the keyboard.
 - [ ] CI on the new head.
 
 ## Notes for Reviewers
