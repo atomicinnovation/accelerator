@@ -1,5 +1,7 @@
 .sources {
   margin-top: 26px;
+  line-height: var(--lh-prose);
+  color: var(--ac-fg);
 }
 
 .heading {

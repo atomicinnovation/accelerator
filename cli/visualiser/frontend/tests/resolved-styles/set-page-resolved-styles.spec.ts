@@ -205,11 +205,12 @@ test.describe("a member's sources", () => {
   });
 });
 
-test("a member with no sources draws its empty state with a dashed border", async ({
+test("a member with no sources draws its empty state with a dashed border, at the prose's line height", async ({
   page,
 }) => {
   await page.goto(`${PLANNING}/${HARDWARE_WEB}`);
   const empty = sourcesOf(page).getByText("No sources found.");
 
   expect(await style(empty, "borderTopStyle")).toBe("dashed");
+  expect(await style(empty, "lineHeight")).toBe("21.45px");
 });
