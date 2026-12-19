@@ -83,9 +83,6 @@ function SourceTierMarks({ tier }: { tier: PageTieredSource }) {
   return (
     <>
       <Mark mark={tier.base} shape="tag" detailShown="hover" />
-      {tier.base.detail !== null && (
-        <span className="srOnly">{tier.base.detail}</span>
-      )}
       {tier.retracted !== null && <Mark mark={tier.retracted} shape="tag" />}
       {tier.withdrawn !== null && <Mark mark={tier.withdrawn} shape="tag" />}
       {tier.also.map((also, index) => (

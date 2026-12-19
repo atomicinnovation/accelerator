@@ -36,6 +36,16 @@ export function Mark({
 }
 
 function DrawnMark({ mark, shape, detailShown }: Required<MarkProps>) {
+  const hoverDetail = detailShown === "hover" ? mark.detail : null;
+  return (
+    <>
+      <MarkFace mark={mark} shape={shape} detailShown={detailShown} />
+      {hoverDetail !== null && <span className="srOnly">{hoverDetail}</span>}
+    </>
+  );
+}
+
+function MarkFace({ mark, shape, detailShown }: Required<MarkProps>) {
   const look = markLookOf(mark.tone);
   const pip = pipOf(mark.pip);
   const splitDetail = detailShown === "split" ? mark.detail : null;

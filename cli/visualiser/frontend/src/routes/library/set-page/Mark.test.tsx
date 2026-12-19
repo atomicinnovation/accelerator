@@ -95,6 +95,29 @@ describe("Mark", () => {
     expect(hovered).toHaveTextContent(/^tier-1$/);
   });
 
+  it("gives a detail asked for on hover to assistive tech, just after the mark", async () => {
+    renderInSet(
+      <Mark
+        mark={mark({ text: "tier-1", detail: "authoritative primary" })}
+        detailShown="hover"
+      />,
+    );
+
+    const hovered = (await screen.findByText("tier-1")).closest("[data-look]");
+    const meaning = hovered?.nextElementSibling;
+
+    expect(meaning).toHaveTextContent(/^authoritative primary$/);
+    expect(meaning).toHaveClass("srOnly");
+  });
+
+  it("gives assistive tech nothing more when a hover mark has no detail", async () => {
+    renderInSet(<Mark mark={mark({ text: "tier-1" })} detailShown="hover" />);
+
+    const hovered = (await screen.findByText("tier-1")).closest("[data-look]");
+
+    expect(hovered?.nextElementSibling).toBeNull();
+  });
+
   it("gives a split detail no title", async () => {
     const split = await renderedMark({ text: "stale", detail: "1 of 2" });
 
