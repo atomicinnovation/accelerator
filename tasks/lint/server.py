@@ -1,7 +1,15 @@
 from invoke import Context, Exit, task
 
 from tasks.shared import frontend_dist
+from tasks.shared.cargo import run_cargo
+from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.paths import CARGO_TOML
+
+
+def _clippy(*arguments: str) -> CargoCommand:
+    return CargoCommand(
+        ("clippy",), ("--all-targets", *arguments), manifest=CARGO_TOML
+    )
 
 
 @task
@@ -14,12 +22,7 @@ def check(context: Context) -> None:
     `dev-frontend` arms.
     """
     with frontend_dist.FRONTEND_DIST.held_for_compiling():
-        result = context.run(
-            f"cargo clippy --manifest-path {CARGO_TOML} --all-targets "
-            "-- -D warnings",
-            warn=True,
-            pty=False,
-        )
+        result = run_cargo(context, _clippy("--", "-D", "warnings"), warn=True)
     if result.exited != 0:
         raise Exit("clippy reported findings", code=1)
 
@@ -33,9 +36,4 @@ def fix(context: Context) -> None:
     dev-frontend arms surface via `cli:check` and may need manual fixes.
     """
     with frontend_dist.FRONTEND_DIST.held_for_compiling():
-        context.run(
-            f"cargo clippy --fix --allow-dirty --manifest-path {CARGO_TOML} "
-            f"--all-targets",
-            warn=True,
-            pty=False,
-        )
+        run_cargo(context, _clippy("--fix", "--allow-dirty"), warn=True)
