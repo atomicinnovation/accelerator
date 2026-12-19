@@ -12,7 +12,7 @@ derived_from: ["codebase-research:2026-12-17-PP-1039-make-the-cargo-cache-self-c
 tags: ["build-system", "ci", "caching", "rust-cache", "cargo"]
 revision: "45e0f8543f27cb789b1bf72d88400ed669530156"
 repository: "accelerator"
-last_updated: "2026-12-18T01:00:00+00:00"
+last_updated: "2026-12-19T01:41:01+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -860,9 +860,11 @@ only after the user confirms. The Actions cache must be writable throughout
 
 ### Steps
 
-1. Record the pre-purge list (read-only):
+1. [x] Record the pre-purge list (read-only):
    `gh cache list --ref refs/heads/main --key v0-rust --json id,key,createdAt,lastAccessedAt --limit 1000`.
-2. Record the baseline arm (read-only): list pull-request runs created from
+   **Result**: 36 entries, all created before 12 December, recorded
+   2026-12-17T16:04Z and unchanged at 2026-12-18T00:14Z.
+2. [x] Record the baseline arm (read-only): list pull-request runs created from
    the merge of #292 (`gh pr view 292 --json mergedAt`, 2026-12-12T11:53:12Z;
    `gh run list --event pull_request --created '>=2026-12-12' --json databaseId,headBranch,createdAt --limit 1000`,
    dropping runs created before it),
@@ -874,9 +876,14 @@ only after the user confirms. The Actions cache must be writable throughout
    "macOS, 5 CPUs" or "macOS, unknown CPUs"; count jobs per stratum. A scratch
    script under the session scratchpad does the extraction; it is not
    committed.
-3. **[needs confirmation]** Push the branch and raise pull request 1 with
+   **Result**: the arm has 400 ubuntu jobs, 35 macOS 3-CPU, 12 macOS 5-CPU
+   and 89 macOS unknown-CPU jobs. It is committed as
+   `meta/measurements/2026-12-18-PP-1039-baseline-arm.md`.
+3. [x] **[needs confirmation]** Push the branch and raise pull request 1 with
    the `raise-pr` skill; put steps 1 and 2 in its description.
-4. **[needs confirmation]** Run the purge with the user-provided token, a
+   **Result**: pull request #306 was raised, with steps 1 and 2 in its
+   description.
+4. [x] **[needs confirmation]** Run the purge with the user-provided token, a
    fine-grained token limited to this repository with only Actions read and
    write and a short expiry, revoked once the purge is confirmed:
    `gh cache delete <id>` for every `v0-rust` entry on `refs/heads/main` in
@@ -884,7 +891,9 @@ only after the user confirms. The Actions cache must be writable throughout
    Then list
    `gh cache list --ref refs/heads/main --key v0-rust --limit 1000 --json id`
    and confirm its intersection with the recorded IDs is empty.
-5. Check the first run of pull request 1 (read-only): every job's rust-cache
+   **Result**: all 36 deletes exited 0. At 2026-12-18T15:02:55Z, no recorded
+   ID remained on `main`.
+5. [x] Check the first run of pull request 1 (read-only): every job's rust-cache
    log shows a key starting `v0-rust-<manifest hash>`, the hash
    `uv run --frozen --only-group build python -m tasks.shared.cache_pins <job>`
    prints for that head, the stable
@@ -893,23 +902,36 @@ only after the user confirms. The Actions cache must be writable throughout
    (`gh cache list --key v0-rust --json key,sizeInBytes`) and the
    `check-architecture` rust-cache restore and save durations, before and
    after `cli -> .pup` joins its workspaces.
-6. **[needs confirmation]** Re-run pull request 1 (`gh run rerun <run-id>`)
+   **Result**: run 50196028545 used `v0-rust-9c762c5e…` keys that match
+   `cache_pins`. Every job hashed stable 1.90.0 and `check-architecture` also
+   hashed nightly, and both `test-unit` legs logged CPU counts. The `.pup`
+   entry is 404 MiB and restores in 6.6–8.7 s.
+6. [x] **[needs confirmation]** Re-run pull request 1 (`gh run rerun <run-id>`)
    until each of `build:cli:dev` (in `test-integration`) and `test:unit:cli`
    (in `test-unit`) has at least 5 exact-hit runs per stratum; a macOS run
    counts only with a 3-CPU `host:cpu-counts` line, and an evicted entry is a
    miss.
-7. On the first exact-hit re-run, check (read-only) that every build in the
+   **Result**: attempts 3–9 gave 7/5 (ubuntu/macOS) exact-hit samples for
+   `build:cli:dev` and 7/6 for `test:unit:cli`, with every macOS leg on 3
+   CPUs and no evictions.
+7. [x] On the first exact-hit re-run, check (read-only) that every build in the
    eight test or check jobs compiles zero third-party crates, `pup:check`
    included. For `public-api:check`, find where its rustdoc build writes:
    if third-party `Compiling`/`Documenting` lines appear, rerun its command
    locally with `-v` to find the target directory, and if it lies outside
    `cli/target`, record it in pull request 1 as a build the out-of-cache rule
    covers (it is unguarded either way).
-8. Apply the epic's decision rule to the two tasks against the step 2
+   **Result**: none of the 74 exact-hit jobs compiled a third-party crate,
+   `pup:check` included. `public-api:check`'s rustdoc target is inside
+   `cli/target`.
+8. [x] Apply the epic's decision rule to the two tasks against the step 2
    baseline, record the verdict and figures, and record the patch removal's
    effect (compile counts of the five include-flate and rust-embed crates per
    job, run 49756386066 against the re-runs) in the experiment ledger, or in
    pull request 1 if the ledger does not exist. A regression blocks the merge.
+   **Result**: three cells are accepted and macOS `test:unit:cli` is a missed
+   saving, with no regression (D15–D17). The verdict and the patch removal's
+   effect are appended to the measurement record.
 9. **[needs confirmation]** Merge pull request 1. Rebase on PP-1033 first if
    it merged earlier (both change `prerelease`).
 10. After the merge (read-only): the first `main` run saves an entry per job
@@ -927,10 +949,10 @@ only after the user confirms. The Actions cache must be writable throughout
 
 #### Manual Verification
 
-- [ ] Pull request 1's description, or the committed record under
+- [x] Pull request 1's description, or the committed record under
       `meta/measurements/` it links to, holds the pre-purge list, the
       baseline arm and per-stratum counts, recorded before the purge.
-- [ ] No recorded pre-purge ID remains on `refs/heads/main`.
+- [x] No recorded pre-purge ID remains on `refs/heads/main`.
 - [ ] The acceptance criteria for pull request 1 are each evidenced in its
       description.
 
@@ -1945,3 +1967,58 @@ append-only; a changed decision is a new entry that supersedes the old.
   `meta/measurements/2026-12-18-PP-1039-baseline-arm.md` — the window
   start `2026-12-12T11:53:12Z`
 - **Pinned by**: none; the baseline is recorded once, before the purge.
+
+### D15: Count the per-task rises beside a faster `build:cli:dev` as contention
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: treat each per-task median rise of more than 5% as a
+  regression that blocks the merge
+- **Why**: eight medians rose: `build:cli:fixture-size` (+6.2% ubuntu,
+  +33.8% macOS), `test:integration:design-automation` (+15.6%, +22.4%),
+  `test:integration:evals` (+14.2%, +12.0%),
+  `test:integration:eval-fixtures` (+5.7%) and `format:cli:check` (+8.4%).
+  None of these tasks compiles a third-party crate in either arm. The test
+  tasks start up to 375 s earlier now that `build:cli:dev` is warm, so they
+  overlap the release build on the same CPUs. Every job that holds them got
+  faster: `test-integration` fell from 1040.5 to 905 s on ubuntu and from
+  1889 to 1684.5 s on macOS, and `check-cli` fell from 187.5 to 93 s (user
+  decision).
+- **Cost**: a real slowdown of these tasks would not show up in this
+  comparison while their job's median still falls.
+- **Enforced at**: `meta/measurements/2026-12-18-PP-1039-baseline-arm.md` —
+  `that these rises are explained contention, not regressions, because`
+- **Pinned by**: none; the verdict is recorded once, before the merge.
+
+### D16: Judge macOS `test:unit:cli` against every runner size and record a missed saving
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: drop the two baseline jobs that ran on likely 5-CPU
+  runners (runs 49718732040 and 49528648419)
+- **Why**: `test-unit` logged no CPU count before this change, so the
+  baseline cannot be split by runner size (user decision). The median of
+  658.0 s is not below the minimum of 321.7 s, and it is not below 606.4 s
+  without those two jobs either, so the verdict is a missed saving either
+  way. Pull request 1 merges on its correctness criteria.
+- **Cost**: the cell's shortfall partly reflects faster hardware in the
+  baseline. On an exact hit the 47 workspace crates still rebuild under
+  `llvm-cov`, which takes 283–444 s.
+- **Enforced at**: `meta/measurements/2026-12-18-PP-1039-baseline-arm.md` —
+  `macOS (all runner sizes) | 6 | 658.0`
+- **Pinned by**: none; the verdict is recorded once, before the merge.
+
+### D17: Count attempt 9's macOS `build:cli:dev` sample though its job failed
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: discard every sample from a failed job, which leaves 4
+  macOS samples (median 160.5 s), below the rule's 5
+- **Why**: `build:cli:dev` finished (162.2 s, from an exact hit, 3 CPUs,
+  zero third-party compiles) before an unrelated `design-automation` test
+  failed later in the same job (user decision).
+- **Cost**: none to the verdict: with or without the sample, the median is
+  below the baseline minimum of 281.3 s.
+- **Enforced at**: `meta/measurements/2026-12-18-PP-1039-baseline-arm.md` —
+  ``kept: the attempt 9 macOS `build:cli:dev` sample``
+- **Pinned by**: none; the verdict is recorded once, before the merge.

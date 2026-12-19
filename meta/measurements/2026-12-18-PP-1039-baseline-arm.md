@@ -3,7 +3,9 @@
 Recorded for plan Phase 4 steps 1 and 2, before the purge of the stale
 `main` rust-cache entries. Pull request 1's description carries the short
 form. Extracted from the GitHub Actions job logs of `Main` pull-request
-runs, which expire about 90 days after each run.
+runs, which expire about 90 days after each run. The last section adds
+the step 8 verdict: the exact-hit re-runs of pull request 1, judged against
+this arm.
 
 ## Pre-purge cache list
 
@@ -880,3 +882,93 @@ Crate names behind each count: `meta/measurements/2026-12-18-PP-1039-baseline-ar
 | 50018984558 (1) | Run unit tests (macos-latest) | `test-unit-Darwin-arm64-e4753c4d-0a1b5451` (true) | cancelled | 654.0 | `test:unit:cli` missing, 393 C / 0 K<br>`test:unit:visualiser` 318.3, 240 C / 0 K | `test:unit:design-automation` tests 118; pass 118; fail 0<br>`test:unit:frontend-licenses` 4 passed<br>`test:unit:tasks` 6450 passed, 3 skipped<br>`test:unit:vcs` 2 passed<br>`test:unit:visualiser` cargo test 739 passed, 0 failed, 2 ignored |
 | 50020943341 (1) | Run unit tests (macos-latest) | `test-unit-Darwin-arm64-e4753c4d-0a1b5451` (true) | success | 1174.0 | `test:unit:cli` 949.8, 393 C / 0 K<br>`test:unit:visualiser` 318.9, 240 C / 0 K | `test:unit:cli` nextest 8848 run: 8848 passed, 2 skipped<br>`test:unit:design-automation` tests 118; pass 118; fail 0<br>`test:unit:frontend` vitest 2697 passed (2697)<br>`test:unit:frontend-licenses` 4 passed<br>`test:unit:tasks` 6450 passed, 3 skipped<br>`test:unit:vcs` 2 passed<br>`test:unit:visualiser` cargo test 739 passed, 0 failed, 2 ignored |
 
+
+## Decision-rule verdict (pull request #306)
+
+The candidate arm is the exact-hit re-runs of pull request #306, run
+[50196028545](https://github.com/atomicinnovation/accelerator/actions/runs/50196028545)
+attempts 3–9, at head `3123a67d`. They give 74 exact-hit jobs, every macOS
+`test-unit` and `test-integration` leg logged 3 CPUs, and no entry was
+evicted. The figures are judged against the baseline arm above. Times are
+mise's `Finished in`, in seconds. Samples were excluded or kept as follows:
+
+- excluded: macOS `test:unit:cli` in attempt 6, which stopped at 1553 of
+  8848 tests on a `ParseIntError` test defect;
+- excluded: macOS `test-integration` and `test-e2e` in attempt 4, which no
+  runner picked up;
+- kept: the attempt 9 macOS `build:cli:dev` sample, because the task
+  finished before an unrelated `design-automation` failure.
+
+| Task | Stratum | Re-runs | Median | Baseline min / median / max (jobs) | Verdict |
+|---|---|---|---|---|---|
+| `build:cli:dev` | ubuntu | 7 | 100.9 | 220.7 / 322.4 / 416.5 (41) | accepted |
+| `build:cli:dev` | macOS, 3 CPUs | 5 | 161.4 | 281.3 / 536.6 / 846.9 (33) | accepted |
+| `test:unit:cli` | ubuntu | 7 | 336.1 | 384.3 / 474.3 / 614.8 (40) | accepted |
+| `test:unit:cli` | macOS (all runner sizes) | 6 | 658.0 | 321.7 / 921.1 / 1055.5 (36) | missed saving |
+
+- **Re-run values.**
+  - `build:cli:dev`, ubuntu: 72.8, 78.5, 81.7, 100.9, 109.5, 113.3, 148.5.
+  - `build:cli:dev`, macOS: 114.3, 159.6, 161.4, 162.2, 225.1. Without
+    attempt 9: 4 samples, median 160.5.
+  - `test:unit:cli`, ubuntu: 265.3, 274.2, 287.7, 336.1, 342.6, 367.2,
+    368.3.
+  - `test:unit:cli`, macOS: 565.6, 582.2, 647.0, 669.0, 675.2, 723.1.
+- **macOS `test:unit:cli`, context only.** Runs 49718732040 (321.7) and
+  49528648419 (359.3) ran their nextest phase in 119 s and 130 s, where
+  every other job took 198–278 s, so they were almost certainly on 5-CPU
+  runners. Without them, the 34 remaining jobs give 606.4 / 925.5 / 1055.5.
+  The median of 658.0 is still not below that minimum. On an exact hit this
+  task still recompiles the 47 workspace crates under `llvm-cov`, which took
+  283–444 s of the macOS samples.
+- **Third-party compiles.** The judged tasks compile 0 third-party crates
+  in every re-run. In the baseline, `build:cli:dev` compiled 260 (ubuntu)
+  and 268 (macOS), and `test:unit:cli` compiled 385 and 393. In all 74
+  exact-hit jobs, no build compiles, checks or documents a third-party
+  crate, `pup:check` and `public-api:check` included.
+- **Lane test counts.** Every lane's count in every re-run equals the
+  baseline arm's most common count for that lane, and none is below the
+  baseline minimum. No lane's count falls.
+- **Regression check across all 11 Rust jobs.** The macOS `test-e2e` job is
+  recorded but not judged, because it has no CPU count. No job median is
+  above the baseline maximum. No third-party compile count rises. Every
+  Rust task's timing falls, except `build:cli:fixture-size`. These medians
+  rise more than 5%:
+
+  | Job (stratum) | Task | Re-run / baseline median | Rise |
+  |---|---|---|---|
+  | test-integration (ubuntu) | `build:cli:fixture-size` | 186.4 / 175.5 | +6.2% |
+  | test-integration (macOS, 3) | `build:cli:fixture-size` | 485.0 (n=4) / 362.5 | +33.8% |
+  | test-integration (ubuntu) | `test:integration:design-automation` | 83.0 / 71.7 | +15.6% |
+  | test-integration (macOS, 3) | `test:integration:design-automation` | 132.0 (n=4) / 107.9 | +22.4% |
+  | test-integration (ubuntu) | `test:integration:evals` | 5.7 / 5.0 | +14.2% |
+  | test-integration (macOS, 3) | `test:integration:evals` | 8.8 / 7.9 | +12.0% |
+  | test-integration (ubuntu) | `test:integration:eval-fixtures` | 21.8 / 20.7 | +5.7% |
+  | check-cli (ubuntu) | `format:cli:check` | 5.4 / 5.0 | +8.4% |
+
+  None of these tasks compiles a third-party crate in either arm.
+  `build:cli:dev` now finishes 220–375 s sooner. The test tasks that depend
+  on it therefore start earlier, and now overlap the
+  `build:cli:fixture-size` release build on the same CPUs. The user ruled
+  that these rises are explained contention, not regressions, because
+  every job that contains them got faster. The `test-integration` median
+  fell from 1040.5 to 905 on ubuntu and from 1889 to 1684.5 on macOS, and
+  the `check-cli` median fell from 187.5 to 93.
+
+**Overall verdict.** Three cells are accepted. macOS `test:unit:cli` is a
+missed saving: its median of 658.0 is not below the baseline minimum of
+321.7, nor below 606.4 without the two likely 5-CPU jobs. That shortfall is
+recorded here. There is no regression and no lane's test count falls, so
+pull request 1 may merge on its correctness criteria.
+
+**Patch removal.** In run 49756386066, every build restored its key with
+`full match: true`. Even so, five builds compiled each of
+`include-flate-compress` (as a path crate), `include-flate-codegen`,
+`include-flate`, `rust-embed-utils` and `rust-embed` once:
+
+- `pup:check`;
+- `lint:cli:check`;
+- `lint:server:check`;
+- `test:unit:visualiser`, on ubuntu and on macOS.
+
+In those builds, these 5 crates were every third-party compile, except in
+`pup:check`. In the pull request's 74 exact-hit jobs, they compile 0 times.
