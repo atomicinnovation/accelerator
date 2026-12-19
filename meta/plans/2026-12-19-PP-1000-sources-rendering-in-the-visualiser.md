@@ -1113,8 +1113,8 @@ The two-way ternary (67-105) becomes a `switch (part.kind)` with
 
 - [x] `mise run test:unit:frontend` passes
 - [x] `mise run test:e2e:visualiser --filter 'set page'` passes
-- [ ] `mise run test:e2e:visualiser:docker` passes against the new baselines
-- [ ] `mise run check` exits 0
+- [x] `mise run test:e2e:visualiser:docker` passes against the new baselines
+- [x] `mise run check` exits 0
 - [ ] `mise run` exits 0
 
 #### Manual Verification
