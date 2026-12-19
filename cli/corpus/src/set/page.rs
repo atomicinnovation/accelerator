@@ -268,10 +268,10 @@ pub struct ChecklistItem {
     pub chips: Vec<Mark>,
 }
 
-/// An address a browser fetches over the web: one written with a literal
-/// `http://` or `https://` prefix, matched on the untrimmed input so that no
-/// character a browser strips before reading the scheme can smuggle in
-/// another.
+/// An address written with a literal `http://` or `https://` prefix.
+///
+/// The prefix is matched on the untrimmed input, so no character a browser
+/// strips before reading a scheme can smuggle in another.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WebAddress(String);
 
