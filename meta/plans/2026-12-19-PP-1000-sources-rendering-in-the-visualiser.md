@@ -857,20 +857,43 @@ rule.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:cli --filter 'package(research-views)'` passes
-- [ ] `mise run test:integration:visualiser --filter api_topic_page` and `--filter frontend_contract` pass
-- [ ] `mise run test:unit:frontend --filter 'boundary|server contract'` passes
-- [ ] `mise run pup:check` passes
-- [ ] `mise run test:e2e:visualiser:docker` passes with no baseline change
+- [x] `mise run test:unit:cli --filter 'package(research-views)'` passes
+- [x] `mise run test:integration:visualiser --filter api_topic_page` and `--filter frontend_contract` pass
+- [x] `mise run test:unit:frontend --filter 'boundary|server contract'` passes
+- [x] `mise run pup:check` passes
+- [x] `mise run test:e2e:visualiser:docker` passes with no baseline change
       (the frontend still renders the lines)
-- [ ] `mise run check` exits 0
+- [x] `mise run check` exits 0
 
 #### Manual Verification
 
-- [ ] `curl` the `llm-agent-planning` topic view and read the 6a
+- [x] `curl` the `llm-agent-planning` topic view and read the 6a
       finding's block against the export's view 6a
-- [ ] The performance measurement (see Performance Considerations) is
+- [x] The performance measurement (see Performance Considerations) is
       taken and its figures recorded in the work item's Drafting Notes
+
+#### Deviations
+
+- The libtest `--filter` matches test names, not files, so
+  `--filter api_topic_page` selects nothing; the `api_topic_page` and
+  `frontend_contract` binaries were run with
+  `cargo test -p accelerator-visualiser --test <name>`, and both
+  visualiser lanes were run whole.
+- `Page` resolves the recognised outline once through `outline_path()`
+  and `unreadable_outline()`; `checklist_of(path)` and
+  `sources_replacement(path)` are the candidates `without_overlaps`
+  takes.
+- `without_overlaps`'s unit tests are three named tests in
+  `topic_page.rs`'s `tests` module, one per rule.
+- The spec's `etag` sentence now says a member with no replacements is
+  served `null` whether or not its body was read.
+- The plan's D19, S1, the tier looks with D6 and S3, D7, D9 with D17,
+  D18, D8 and the guard's widening are logged as D4 to D11.
+- The manual `curl` of the fixture's 6a finding serves seven entries
+  (all three tiers, retracted, withdrawn, two `also` tiers, two metadata
+  keys, one with no venue, a rejected `tier-4`) and two unread lines,
+  as the export's view 6a shows; 19 of the set's 21 members carry a
+  sources block.
 
 ---
 
