@@ -1,5 +1,6 @@
 from invoke import Context, Exit, task
 
+from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.paths import CARGO_TOML, FRONTEND
 
 from .design_automation import (
@@ -41,9 +42,17 @@ def visualiser(context: Context, filter_: str | None = None) -> None:
     run_libtest_lane(
         context,
         [
-            f"cargo test --manifest-path {CARGO_TOML} --lib "
-            f"--no-default-features --features dev-frontend",
-            f"cargo test --manifest-path {CARGO_TOML} --lib",
+            CargoCommand(
+                ("test",),
+                (
+                    "--lib",
+                    "--no-default-features",
+                    "--features",
+                    "dev-frontend",
+                ),
+                manifest=CARGO_TOML,
+            ),
+            CargoCommand(("test",), ("--lib",), manifest=CARGO_TOML),
         ],
         mise_task="test:unit:visualiser",
         filter_=filter_,

@@ -1,6 +1,8 @@
 from invoke import Context, Exit, task
 
 from tasks.shared import frontend_dist
+from tasks.shared.cargo import run_cargo
+from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.paths import CLI_DIR
 from tasks.shared.rust import RUST_NIGHTLY, pup_mode
 
@@ -15,11 +17,18 @@ def check(context: Context) -> None:
     ACCELERATOR_PUP_MODE=warn downgrades a findings failure to advisory
     (local-only; CI always runs the fail-closed deny default).
     """
-    with (
-        frontend_dist.FRONTEND_DIST.held_for_compiling(),
-        context.cd(str(CLI_DIR)),
-    ):
-        result = context.run(f"cargo +{RUST_NIGHTLY} pup", warn=True, pty=False)
+    with frontend_dist.FRONTEND_DIST.held_for_compiling():
+        result = run_cargo(
+            context,
+            CargoCommand(
+                ("pup",),
+                toolchain=RUST_NIGHTLY,
+                builds_into=CLI_DIR / ".pup",
+                manifest=None,
+            ),
+            cwd=CLI_DIR,
+            warn=True,
+        )
     if result.exited != 0:
         if pup_mode() == "warn":
             print(

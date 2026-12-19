@@ -1,10 +1,14 @@
+import dataclasses
 import re
+import shlex
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
 from invoke import Context, Exit, UnexpectedExit
 
+from tasks.shared.cargo import run_cargo
+from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.selection import Selection
 
 
@@ -94,7 +98,7 @@ def run_pytest_lane(
 
 def run_nextest_lane(
     context: Context,
-    command: str,
+    command: CargoCommand,
     *,
     mise_task: str,
     filter_: str | None,
@@ -102,8 +106,11 @@ def run_nextest_lane(
 ) -> None:
     selection = selection_from(filter_)
     with nothing_selected_on_exit(_NEXTEST_NO_TESTS_RUN, selection, mise_task):
-        context.run(
-            command_line(command, selection.nextest()), env=dict(env), pty=True
+        run_cargo(
+            context,
+            _with_selection(command, selection.nextest()),
+            environment=env,
+            pty=True,
         )
 
 
@@ -148,7 +155,7 @@ def _environment(
 
 def run_libtest_lane(
     context: Context,
-    commands: Sequence[str],
+    commands: Sequence[CargoCommand],
     *,
     mise_task: str,
     filter_: str | None,
@@ -157,12 +164,20 @@ def run_libtest_lane(
     selection = selection_from(filter_)
     tests_run = 0
     for command in commands:
-        result = context.run(
-            command_line(command, selection.libtest()), **_environment(env)
+        result = run_cargo(
+            context,
+            _with_selection(command, selection.libtest()),
+            environment=env,
         )
         tests_run += libtest_tests_run(result.stdout)
     if selection.is_filtered and tests_run == 0:
         raise Exit(selection.nothing_selected(mise_task), code=1)
+
+
+def _with_selection(command: CargoCommand, selected: str) -> CargoCommand:
+    return dataclasses.replace(
+        command, arguments=(*command.arguments, *shlex.split(selected))
+    )
 
 
 def libtest_tests_run(output: str) -> int:

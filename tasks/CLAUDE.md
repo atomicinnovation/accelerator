@@ -17,3 +17,5 @@
   `tasks/README.md#adding-a-subcommand-to-an-existing-sub-binary`. Adding a
   shared VCS fixture family has its own checklist — see
   `tasks/README.md#registering-a-shared-fixture-family`.
+- Every compiling cargo call goes through `run_cargo` in
+  `tasks/shared/cargo.py` — see `tasks/README.md#compiling-cargo-calls`.

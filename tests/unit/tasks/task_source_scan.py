@@ -1,8 +1,18 @@
 import ast
 import dataclasses
+import re
 from collections.abc import Iterator, Mapping
 
 _BUILD_ENVIRONMENT_PARSER = "parse_build_environment"
+_COMPILING_SUBCOMMAND = (
+    r"(?:build|check|clippy|test|zigbuild|pup|public-api"
+    r"|nextest\s+(?:run|list)|llvm-cov\s+(?:nextest|test|run))"
+)
+_COMPILING_CARGO_CALL = re.compile(
+    rf"^cargo(?:\s+\+\S+)?\s+{_COMPILING_SUBCOMMAND}(?=\s|$)"
+)
+_VERSION_PROBE = "--version"
+_INTERPOLATION = "{}"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -28,6 +38,72 @@ def build_environment_merges(source: str) -> list[int]:
         if isinstance(node, ast.Call)
         and _called_name(node) == _BUILD_ENVIRONMENT_PARSER
     )
+
+
+@dataclasses.dataclass(frozen=True)
+class CargoInvocation:
+    text: str
+    line: int
+
+
+def cargo_invocations(source: str) -> list[CargoInvocation]:
+    tree = ast.parse(source)
+    not_invocations = _docstrings(tree) | _f_string_parts(tree)
+    return sorted(
+        (
+            CargoInvocation(text, node.lineno)
+            for node in ast.walk(tree)
+            if node not in not_invocations
+            and (text := _invocation_text(node)) is not None
+            and _COMPILING_CARGO_CALL.match(text)
+            and _VERSION_PROBE not in text.split()
+        ),
+        key=lambda invocation: invocation.line,
+    )
+
+
+def _docstrings(tree: ast.Module) -> set[ast.AST]:
+    return {
+        body[0].value
+        for node in ast.walk(tree)
+        if isinstance(
+            node,
+            ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef,
+        )
+        and (body := node.body)
+        and isinstance(body[0], ast.Expr)
+        and isinstance(body[0].value, ast.Constant)
+    }
+
+
+def _f_string_parts(tree: ast.Module) -> set[ast.AST]:
+    return {
+        part
+        for node in ast.walk(tree)
+        if isinstance(node, ast.JoinedStr)
+        for part in node.values
+    }
+
+
+def _invocation_text(node: ast.AST) -> str | None:
+    match node:
+        case ast.Constant(value=str() as value):
+            return value
+        case ast.JoinedStr(values=values):
+            return "".join(
+                part.value if isinstance(part, ast.Constant) else _INTERPOLATION
+                for part in values
+            )
+        case ast.Tuple(elts=elements) | ast.List(elts=elements):
+            words = [
+                element.value
+                for element in elements
+                if isinstance(element, ast.Constant)
+                and isinstance(element.value, str)
+            ]
+            if words[:1] == ["cargo"]:
+                return " ".join(words)
+    return None
 
 
 def _assigned_names(tree: ast.Module) -> Iterator[tuple[ast.AST, ast.AST]]:

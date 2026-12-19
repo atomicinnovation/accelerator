@@ -1,20 +1,24 @@
 from invoke import Context, Exit, task
 
 from tasks.shared import frontend_dist
-from tasks.shared.paths import CLI_WORKSPACE_CARGO_TOML
+from tasks.shared.cargo import run_cargo
+from tasks.shared.cargo_command import CargoCommand
 
-_BASE = (
-    f"cargo clippy --manifest-path {CLI_WORKSPACE_CARGO_TOML} "
-    "--workspace --all-targets --all-features"
-)
+_WORKSPACE_LINT = ("--workspace", "--all-targets", "--all-features")
+
+
+def _clippy(*arguments: str) -> CargoCommand:
+    return CargoCommand(("clippy",), (*_WORKSPACE_LINT, *arguments))
 
 
 @task
 def check(context: Context) -> None:
     """Lint the cli/ workspace with clippy (-D warnings, --locked)."""
     with frontend_dist.FRONTEND_DIST.held_for_compiling():
-        result = context.run(
-            f"{_BASE} --locked -- -D warnings", warn=True, pty=False
+        result = run_cargo(
+            context,
+            _clippy("--locked", "--", "-D", "warnings"),
+            warn=True,
         )
     if result.exited != 0:
         raise Exit(
@@ -34,6 +38,8 @@ def fix(context: Context) -> None:
     the recovery path).
     """
     with frontend_dist.FRONTEND_DIST.held_for_compiling():
-        context.run(
-            f"{_BASE} --fix --allow-dirty --allow-staged", warn=True, pty=False
+        run_cargo(
+            context,
+            _clippy("--fix", "--allow-dirty", "--allow-staged"),
+            warn=True,
         )

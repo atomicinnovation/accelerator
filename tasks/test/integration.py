@@ -5,12 +5,13 @@ from pathlib import Path
 from invoke import Context, Exit, task
 
 from tasks.shared import frontend_dist
+from tasks.shared.cargo import run_cargo
+from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.paths import (
     CARGO_TOML,
     CLI_TARGET_DIR,
-    CLI_WORKSPACE_CARGO_TOML,
 )
-from tasks.test.cli import _MANIFEST
+from tasks.test.cli import ALL_BUT_THE_VISUALISER
 from tasks.test.filters import (
     LIBTEST_INTEGRATION_FILTER_HELP,
     NEXTEST_CONTRACT_FILTER_HELP,
@@ -49,8 +50,17 @@ def visualiser(context: Context, filter_: str | None = None) -> None:
     run_libtest_lane(
         context,
         [
-            f"cargo test --manifest-path {CARGO_TOML} --test '*' "
-            f"--no-default-features --features dev-frontend"
+            CargoCommand(
+                ("test",),
+                (
+                    "--test",
+                    "*",
+                    "--no-default-features",
+                    "--features",
+                    "dev-frontend",
+                ),
+                manifest=CARGO_TOML,
+            )
         ],
         mise_task="test:integration:visualiser",
         filter_=filter_,
@@ -68,11 +78,23 @@ def visualiser_os_watcher(context: Context) -> None:
     bare default task. Run it on a quiet machine after changing the watcher's
     OS adapter or the `notify` dependency.
     """
-    context.run(
-        f"cargo test --manifest-path {CARGO_TOML} --lib "
-        f"--no-default-features --features dev-frontend -- --include-ignored "
-        f"--exact watcher::tests::"
-        f"the_os_watcher_reports_a_write_under_a_registered_directory"
+    run_cargo(
+        context,
+        CargoCommand(
+            ("test",),
+            (
+                "--lib",
+                "--no-default-features",
+                "--features",
+                "dev-frontend",
+                "--",
+                "--include-ignored",
+                "--exact",
+                "watcher::tests::"
+                "the_os_watcher_reports_a_write_under_a_registered_directory",
+            ),
+            manifest=CARGO_TOML,
+        ),
     )
 
 
@@ -160,7 +182,10 @@ def tracker_contract(context: Context, filter_: str | None = None) -> None:
     with frontend_dist.FRONTEND_DIST.held_for_compiling():
         run_nextest_lane(
             context,
-            f"cargo nextest run --profile contract {_MANIFEST}",
+            CargoCommand(
+                ("nextest", "run"),
+                ("--profile", "contract", *ALL_BUT_THE_VISUALISER),
+            ),
             mise_task="test:integration:tracker-contract",
             filter_=filter_,
             env={"ACCELERATOR_TRACKER_CONTRACT": "1"},
@@ -234,10 +259,21 @@ def research(context: Context, filter_: str | None = None) -> None:
 @task
 def arxiv_queue_stress(context: Context) -> None:
     """Run 30 arXiv fetches through the queue in real time (minutes)."""
-    context.run(
-        f"cargo nextest run --manifest-path {CLI_WORKSPACE_CARGO_TOML} "
-        "-p accelerator-research --features test-loopback "
-        "--run-ignored only -E 'binary(=arxiv_queue_stress)'",
+    run_cargo(
+        context,
+        CargoCommand(
+            ("nextest", "run"),
+            (
+                "-p",
+                "accelerator-research",
+                "--features",
+                "test-loopback",
+                "--run-ignored",
+                "only",
+                "-E",
+                "binary(=arxiv_queue_stress)",
+            ),
+        ),
         pty=True,
     )
 

@@ -9,6 +9,8 @@ from pathlib import Path
 
 from invoke import Context, Exit, Result, task
 
+from tasks.shared.cargo import run_cargo
+from tasks.shared.cargo_command import CargoCommand
 from tasks.shared.coverage import (
     CoverageFloor,
     CoverageReportError,
@@ -57,10 +59,16 @@ from tasks.test.filters import selection_from
 # suites under the wrong feature combination and env.
 _VISUALISER = "accelerator-visualiser"
 _WORKSPACE = f"--manifest-path {CLI_WORKSPACE_CARGO_TOML}"
-_MANIFEST = f"{_WORKSPACE} --workspace --exclude {_VISUALISER} --all-features"
+ALL_BUT_THE_VISUALISER = (
+    "--workspace",
+    "--exclude",
+    _VISUALISER,
+    "--all-features",
+)
+_MANIFEST = f"{_WORKSPACE} {shlex.join(ALL_BUT_THE_VISUALISER)}"
 _PERMISSION_SKIP = "ACCELERATOR_TEST_SKIP_PERMISSION_TESTS"
 _INSTRUMENTED_BUILD = CLI_INSTRUMENTED_BUILD_DIR
-_UNIT_LISTING = f"cargo test {_MANIFEST} --no-run --message-format=json"
+_UNIT_LISTING = CargoCommand(("test",), (*ALL_BUT_THE_VISUALISER, "--no-run"))
 _BUILDER = "shared-fixtures"
 _FIXTURE_LOGS = CLI_TARGET_DIR / "vcs-fixture-logs"
 _COMPILING = re.compile(r"^\s*Compiling ", re.MULTILINE)
@@ -150,7 +158,10 @@ def _run_plain(
     ) as handover:
         _run_tests(
             context,
-            _command_line("cargo nextest run", _MANIFEST, selection.nextest()),
+            CargoCommand(
+                ("nextest", "run"),
+                (*ALL_BUT_THE_VISUALISER, *_words(selection.nextest())),
+            ),
             handover,
         )
 
@@ -171,11 +182,13 @@ def _run_instrumented(
     ) as handover:
         _run_tests(
             context,
-            _command_line(
-                "cargo llvm-cov nextest",
-                _MANIFEST,
-                "--no-report",
-                selection.nextest(),
+            CargoCommand(
+                ("llvm-cov", "nextest"),
+                (
+                    *ALL_BUT_THE_VISUALISER,
+                    "--no-report",
+                    *_words(selection.nextest()),
+                ),
             ),
             handover,
         )
@@ -217,19 +230,22 @@ def _list_selected_tests(
     the tests' run counts towards the totals.
     """
     with tempfile.TemporaryDirectory() as discarded_profiles:
-        result = context.run(
-            _command_line(
-                "cargo nextest list",
-                _MANIFEST,
-                selection.nextest(),
-                "--message-format json",
+        result = run_cargo(
+            context,
+            CargoCommand(
+                ("nextest", "list"),
+                (
+                    *ALL_BUT_THE_VISUALISER,
+                    *_words(selection.nextest()),
+                    "--message-format",
+                    "json",
+                ),
+            ),
+            environment=_profiling_into(
+                Path(discarded_profiles), build_environment
             ),
             warn=True,
             hide="out",
-            pty=False,
-            **_running_in(
-                _profiling_into(Path(discarded_profiles), build_environment)
-            ),
         )
     if result.exited != 0:
         raise Exit(
@@ -252,14 +268,8 @@ def _profiling_into(
     }
 
 
-def _running_in(
-    environment: Mapping[str, str] | None,
-) -> dict[str, Mapping[str, str]]:
-    return {} if environment is None else {"env": environment}
-
-
-def _command_line(*parts: str) -> str:
-    return " ".join(part for part in parts if part)
+def _words(option: str) -> tuple[str, ...]:
+    return tuple(shlex.split(option))
 
 
 def _profiling_beside_the_tests(
@@ -331,12 +341,12 @@ def _settled_build(
 def _build_the_tests(
     context: Context, build_environment: Mapping[str, str] | None
 ) -> Result:
-    build = context.run(
+    build = run_cargo(
+        context,
         _UNIT_LISTING,
+        environment={**(build_environment or {}), **_COMPILES_SHOWN},
         warn=True,
         hide="out",
-        pty=False,
-        env={**(build_environment or {}), **_COMPILES_SHOWN},
     )
     if build.exited != 0:
         raise Exit("cargo: compiling the cli tests failed", code=1)
@@ -379,13 +389,14 @@ def _building_with(
 def _without_inherited_handover(
     variables: Mapping[str, str],
 ) -> dict[str, str]:
+    return {**_inherited_without_handover(), **variables}
+
+
+def _inherited_without_handover() -> dict[str, str]:
     return {
-        **{
-            name: value
-            for name, value in os.environ.items()
-            if name not in HANDOVER_VARIABLES
-        },
-        **variables,
+        name: value
+        for name, value in os.environ.items()
+        if name not in HANDOVER_VARIABLES
     }
 
 
@@ -412,14 +423,14 @@ def _clear_previous_profile_data(context: Context) -> None:
 
 
 def _run_tests(
-    context: Context, command: str, handover: Mapping[str, str]
+    context: Context, command: CargoCommand, handover: Mapping[str, str]
 ) -> None:
-    result = context.run(
+    result = run_cargo(
+        context,
         command,
+        inherited=_inherited_without_handover(),
+        environment={**handover, **_COMPILES_SHOWN},
         warn=True,
-        pty=False,
-        env=_without_inherited_handover({**handover, **_COMPILES_SHOWN}),
-        replace_env=True,
     )
     failures = [
         *(["nextest: cli tests failed"] if result.exited != 0 else []),
@@ -501,12 +512,12 @@ def _instrumented_environment(context: Context) -> Mapping[str, str]:
 def _list_units(
     context: Context, build_environment: Mapping[str, str]
 ) -> UnitListing:
-    listing = context.run(
+    listing = run_cargo(
+        context,
         _UNIT_LISTING,
+        environment=build_environment,
         warn=True,
         hide="out",
-        pty=False,
-        env=build_environment,
     )
     if listing.exited != 0:
         raise Exit(
