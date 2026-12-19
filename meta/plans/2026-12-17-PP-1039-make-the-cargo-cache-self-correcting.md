@@ -2509,3 +2509,27 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/test_task_call_graph.py::test_each_followed_reference_reaches_run_cargo`
   - `tests/unit/tasks/test_task_call_graph.py::test_a_reference_through_any_other_object_is_not_followed`
   - `tests/unit/tasks/test_task_call_graph.py::test_a_sign_or_finalise_task_does_not_reach_run_cargo`
+
+### D43: Hand the cache state to the guard from a step after rust-cache
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - have the guard read rust-cache's outputs some other way, which it
+    cannot: a step's outputs reach later steps only through expressions
+  - interpolate the outputs straight into the step's script
+- **Why**: one step per job writes the hit and the exact key input to
+  `$GITHUB_ENV` before any step runs the guard, so the guard rebuilds the
+  same prefix rust-cache used; the values pass through the step's `env:`,
+  so no output is spliced into shell.
+- **Cost**: ten copies of the step, kept equal to their rust-cache inputs
+  only by the workflow test.
+- **Enforced at**:
+  - `tests/unit/tasks/rust_cache_rules.py` —
+    `CACHE_HIT_NOT_HANDED_TO_GUARD = (`
+  - `tests/unit/tasks/rust_cache_rules.py` —
+    `def _hand_over_findings(job: CachedJob) -> Iterator[Finding]:`
+- **Pinned by**:
+  - `tests/unit/tasks/test_rust_cache_workflow.py::test_the_workflow_and_tasks_break_no_rust_cache_rule`
+  - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[a-hand-over-of-another-key]`
+  - `tests/unit/tasks/test_rust_cache_workflow.py::test_each_fixture_reports_only_the_rule_it_breaks[a-hand-over-after-a-step-running-the-guard]`

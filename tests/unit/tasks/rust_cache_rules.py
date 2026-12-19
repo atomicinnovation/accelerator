@@ -13,7 +13,7 @@ from tests.unit.tasks.mise_task_graph import (
     tasks_in_module,
     tasks_reached_by,
 )
-from tests.unit.tasks.task_call_graph import import_graph
+from tests.unit.tasks.task_call_graph import import_graph, reaches_run_cargo
 from tests.unit.tasks.task_source_scan import (
     build_environment_merges,
     cargo_invocations,
@@ -22,6 +22,7 @@ from tests.unit.tasks.task_source_scan import (
 from tests.unit.tasks.workflow_model import (
     MISE_ACTION,
     RUST_CACHE_ACTION,
+    github_env_writes,
     index_of_step_using,
     index_of_step_with_id,
     steps_of,
@@ -29,6 +30,12 @@ from tests.unit.tasks.workflow_model import (
 )
 
 CACHE_PINS_OUTPUT = "${{ steps.cache-pins.outputs.key }}"
+CACHE_HIT_OUTPUT = "${{ steps.rust-cache.outputs.cache-hit }}"
+HANDED_CACHE_HIT = "ACCELERATOR_RUST_CACHE_HIT"
+HANDED_KEY_INPUTS = {
+    "key": "ACCELERATOR_RUST_CACHE_KEY",
+    "shared-key": "ACCELERATOR_RUST_CACHE_SHARED_KEY",
+}
 CACHE_PINS_COMMAND = (
     "uv run --frozen --only-group build python -m tasks.shared.cache_pins "
     '"$GITHUB_JOB" >> "$GITHUB_OUTPUT"'
@@ -74,6 +81,10 @@ class Rule(StrEnum):
     CARGO_CALL_OUTSIDE_HELPER = (
         "a task runs a compiling cargo call outside the cargo helper"
     )
+    CACHE_HIT_NOT_HANDED_TO_GUARD = (
+        "no step hands the rust-cache hit and key input to the cargo guard "
+        "before a step runs it"
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -111,8 +122,26 @@ class CachedJob:
     def rust_cache_step(self) -> Mapping:
         return self.steps[self.rust_cache]
 
+    @property
+    def key_input(self) -> str:
+        inputs = self.rust_cache_step.get("with") or {}
+        return "shared-key" if "shared-key" in inputs else "key"
+
     def tasks_reached_before_rust_cache(self) -> frozenset[str]:
         return tasks_reached_by({"steps": self.steps[: self.rust_cache]})
+
+    def steps_running_the_guard(self) -> list[int]:
+        return [
+            index
+            for index, step in enumerate(self.steps)
+            if index > self.rust_cache and _runs_the_guard(step)
+        ]
+
+
+def _runs_the_guard(step: Mapping) -> bool:
+    return any(
+        reaches_run_cargo(task) for task in tasks_reached_by({"steps": [step]})
+    )
 
 
 def rust_cache_findings(
@@ -125,6 +154,7 @@ def rust_cache_findings(
         *(finding for job in jobs for finding in _late_toolchain_findings(job)),
         *_fingerprint_variable_findings(workflow, repository),
         *(finding for job in jobs for finding in _commit_findings(job)),
+        *(finding for job in jobs for finding in _hand_over_findings(job)),
         *_cargo_calls_outside_the_helper(repository),
         *(
             finding
@@ -144,7 +174,7 @@ def _cached_jobs(workflow: Mapping) -> Iterator[CachedJob]:
 
 def _key_input_findings(job: CachedJob) -> Iterator[Finding]:
     inputs = job.rust_cache_step.get("with") or {}
-    name = "shared-key" if "shared-key" in inputs else "key"
+    name = job.key_input
     if inputs.get(name) != CACHE_PINS_OUTPUT:
         yield Finding(
             Rule.KEY_INPUT_NOT_FROM_CACHE_PINS,
@@ -202,6 +232,38 @@ def _commit_findings(job: CachedJob) -> Iterator[Finding]:
     if action != RUST_CACHE_ACTION + VERIFIED_RUST_CACHE_COMMIT:
         yield Finding(
             Rule.UNVERIFIED_RUST_CACHE_COMMIT, f"{job.name}: uses {action}"
+        )
+
+
+def _hand_over_findings(job: CachedJob) -> Iterator[Finding]:
+    inputs = job.rust_cache_step.get("with") or {}
+    expected = {
+        HANDED_CACHE_HIT: CACHE_HIT_OUTPUT,
+        HANDED_KEY_INPUTS[job.key_input]: inputs.get(job.key_input),
+    }
+    first_guarded = min(job.steps_running_the_guard(), default=len(job.steps))
+    handed = next(
+        (
+            {
+                name: value
+                for name, value in github_env_writes(step).items()
+                if name.startswith("ACCELERATOR_RUST_CACHE_")
+            }
+            for step in job.steps[job.rust_cache + 1 : first_guarded]
+            if HANDED_CACHE_HIT in github_env_writes(step)
+        ),
+        None,
+    )
+    if handed is None:
+        yield Finding(
+            Rule.CACHE_HIT_NOT_HANDED_TO_GUARD,
+            f"{job.name}: no step between rust-cache and the first step "
+            "running the guard hands it the cache state",
+        )
+    elif handed != expected:
+        yield Finding(
+            Rule.CACHE_HIT_NOT_HANDED_TO_GUARD,
+            f"{job.name}: the hand-over writes {handed}, not {expected}",
         )
 
 

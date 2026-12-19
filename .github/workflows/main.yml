@@ -62,6 +62,14 @@ jobs:
           # default (./target) caches no build artifacts; it must be named.
           workspaces: cli
 
+      - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+        run: |
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
+
       # The launcher's ACL test sets a POSIX ACL with setfacl, which the
       # runner image does not promise to ship.
       - name: Install acl
@@ -126,6 +134,14 @@ jobs:
             cli
             cli -> target/release-guard
 
+      - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+        run: |
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
+
       # The design-automation lane's vendored driver and browser trees are a
       # ~325 MB download from the artefact host and not Cargo artefacts, so
       # rust-cache is not relied on to keep them.
@@ -185,6 +201,14 @@ jobs:
           key: ${{ steps.cache-pins.outputs.key }}
           workspaces: cli
 
+      - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+        run: |
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
+
       - name: Run E2E tests
         run: mise run test:e2e
 
@@ -219,6 +243,14 @@ jobs:
         with:
           key: ${{ steps.cache-pins.outputs.key }}
           workspaces: cli
+
+      - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+        run: |
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
 
       - name: Run visual regression tests
         run: mise run test:e2e:visualiser:docker
@@ -292,6 +324,14 @@ jobs:
           key: ${{ steps.cache-pins.outputs.key }}
           workspaces: cli
 
+      - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+        run: |
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
+
       - name: Run visualiser server checks
         run: mise run server:check
 
@@ -337,6 +377,14 @@ jobs:
         with:
           key: ${{ steps.cache-pins.outputs.key }}
           workspaces: cli
+
+      - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+        run: |
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
 
       - name: Run cli checks
         run: mise run cli:check
@@ -411,6 +459,14 @@ jobs:
             cli
             cli -> .pup
 
+      - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+        run: |
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
+
       # cargo-pup and cargo-public-api have no trustworthy per-OS prebuilt
       # checksum, so they are built from source; rust-cache restores them from
       # ${CARGO_HOME}/bin, keyed on their pins.
@@ -469,6 +525,14 @@ jobs:
           # notices:check builds cargo-about from source and reads the cli
           # workspace's licence closure.
           workspaces: cli
+
+      - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+        run: |
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
 
       # notices:check provisions everything through its own task edges:
       # deps:install:cargo-sources warms the cli registry for the offline
@@ -787,6 +851,14 @@ jobs:
           workspaces: |
             cli
 
+      - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+        run: |
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
+
       # The tree archives arrive as opaque workflow artifacts, into dist/release
       # (gitignored, so invisible to the version-bump commit's leaked-artifact
       # guard). prerelease:prepare then gates each against pins.ASSEMBLED_SHA256
@@ -941,6 +1013,14 @@ jobs:
           key: ${{ steps.cache-pins.outputs.key }}
           workspaces: |
             cli
+
+      - name: Hand the cache state to the cargo guard
+        env:
+          CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+          CACHE_KEY: ${{ steps.cache-pins.outputs.key }}
+        run: |
+          echo "ACCELERATOR_RUST_CACHE_HIT=$CACHE_HIT" >> "$GITHUB_ENV"
+          echo "ACCELERATOR_RUST_CACHE_KEY=$CACHE_KEY" >> "$GITHUB_ENV"
 
       # The assembled tree archives arrive as opaque workflow artifacts, checked
       # against pins.ASSEMBLED_SHA256 from this job's own clean checkout inside
