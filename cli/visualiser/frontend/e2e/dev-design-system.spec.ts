@@ -10,10 +10,17 @@ import { accentFaint, lookOf } from "./inline-link-look.js";
 // `data-scroll-root`.
 const SCROLL_ROOT = "[data-scroll-root]";
 
+// The landing scroll and the scroll-spy run on animation frames and
+// IntersectionObserver dispatches, which a loaded machine can starve for
+// several seconds.
+const FRAME_DRIVEN = { timeout: 20_000 };
+
 const hash = (page: import("@playwright/test").Page) =>
   page.evaluate(() => window.location.hash);
 const scrollTop = (root: import("@playwright/test").Locator) =>
   root.evaluate((el) => el.scrollTop);
+const activeSection = (page: import("@playwright/test").Page) =>
+  page.locator('nav a[aria-current="location"]');
 const theme = (page: import("@playwright/test").Page) =>
   page.evaluate(() => document.documentElement.dataset.theme ?? "");
 const bgColour = (chip: import("@playwright/test").Locator) =>
@@ -40,24 +47,26 @@ test.describe("DevDesignSystem (/dev)", () => {
     page,
   }) => {
     await page.goto("/dev");
-    // Overview ⇒ bare /dev (no hash written).
+    await expect(activeSection(page)).toHaveAttribute("href", "#overview");
     await expect.poll(() => hash(page)).toBe("");
 
-    // Scroll deep past the tall Colours section.
     await page.locator(SCROLL_ROOT).evaluate((el) => {
       el.scrollTo({ top: el.scrollHeight * 0.6, behavior: "auto" });
     });
 
     // The hash advances to a later section — never stuck on overview, and
     // crucially never pinned to #colors (the prototype's single-dispatch bug).
-    await expect.poll(() => hash(page), { timeout: 5000 }).not.toBe("");
-    expect(await hash(page)).not.toBe("#colors");
+    await expect
+      .poll(() => hash(page), FRAME_DRIVEN)
+      .toMatch(/^#(?!colors$|overview$)/);
 
     // Exactly one TOC entry is active, and it matches the written hash.
-    const active = page.locator('nav a[aria-current="location"]');
-    await expect(active).toHaveCount(1);
-    const activeHref = await active.getAttribute("href");
-    expect(activeHref).toBe(await hash(page));
+    await expect(activeSection(page)).toHaveCount(1);
+    await expect(activeSection(page)).toHaveAttribute(
+      "href",
+      await hash(page),
+      FRAME_DRIVEN,
+    );
   });
 
   test("scrolling back to the top clears the hash to bare /dev", async ({
@@ -65,11 +74,13 @@ test.describe("DevDesignSystem (/dev)", () => {
   }) => {
     await page.goto("/dev#code");
     const scrollRoot = page.locator(SCROLL_ROOT);
-    await expect.poll(() => scrollTop(scrollRoot)).toBeGreaterThan(0);
+    await expect
+      .poll(() => scrollTop(scrollRoot), FRAME_DRIVEN)
+      .toBeGreaterThan(0);
     await scrollRoot.evaluate((el) => {
       el.scrollTo({ top: 0, behavior: "auto" });
     });
-    await expect.poll(() => hash(page), { timeout: 5000 }).toBe("");
+    await expect.poll(() => hash(page), FRAME_DRIVEN).toBe("");
   });
 
   test("the Overview theme flip changes data-theme and the --ac-bg surface swatch", async ({
