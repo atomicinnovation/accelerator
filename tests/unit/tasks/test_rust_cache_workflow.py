@@ -343,6 +343,13 @@ def _annotations_step_before_a_guarded_step(wf, repository, tmp_path) -> Broken:
     return wf, repository
 
 
+def _release_finalised_in_an_uncached_job(wf, repository, tmp_path) -> Broken:
+    wf["jobs"]["check-build-system"]["steps"].append(
+        {"name": "Finalise", "run": "mise run prerelease:finalise"}
+    )
+    return wf, repository
+
+
 def _cargo_variable_in_a_job_env_block(wf, repository, tmp_path) -> Broken:
     wf["jobs"]["check-cli"]["env"] = {"CARGO_TERM_COLOR": "always"}
     return wf, repository
@@ -441,18 +448,23 @@ RULE_FIXTURES = [
     ),
     pytest.param(
         _annotations_step_removed,
-        Rule.GUARD_ANNOTATIONS_NOT_RAISED,
+        Rule.ANNOTATIONS_NOT_RAISED,
         id="a-guarded-job-without-the-annotations-step",
     ),
     pytest.param(
         _annotations_step_only_on_success,
-        Rule.GUARD_ANNOTATIONS_NOT_RAISED,
+        Rule.ANNOTATIONS_NOT_RAISED,
         id="an-annotations-step-skipped-after-a-failure",
     ),
     pytest.param(
         _annotations_step_before_a_guarded_step,
-        Rule.GUARD_ANNOTATIONS_NOT_RAISED,
+        Rule.ANNOTATIONS_NOT_RAISED,
         id="an-annotations-step-before-the-job-ends",
+    ),
+    pytest.param(
+        _release_finalised_in_an_uncached_job,
+        Rule.ANNOTATIONS_NOT_RAISED,
+        id="an-uncached-job-raising-annotations-without-the-step",
     ),
     pytest.param(
         _incremental_set_after_rust_cache,
