@@ -240,6 +240,7 @@ export const TYPOGRAPHY_TOKENS = {
   "size-160": "16px",
   "size-145": "14.5px",
   "size-140": "14px",
+  "size-135": "13.5px",
   "size-130": "13px",
   "size-125": "12.5px",
   "size-120": "12px",
