@@ -489,8 +489,9 @@ impl Page<'_> {
     fn unreadable_outline(&self) -> Option<&str> {
         match &self.reading.outline {
             Some(OutlineStanding::Recognised {
-                readable: false, ..
-            }) => self.outline_path(),
+                path,
+                readable: false,
+            }) => Some(path),
             Some(_) | None => None,
         }
     }
