@@ -9,15 +9,23 @@ import { useLinkToMember } from "./set-member-links";
 import { type KnownPip, markLookOf, pipOf } from "./tolerance";
 
 export type MarkShape = "pill" | "tag";
+export type DetailShown = "split" | "hover";
 
 interface MarkProps {
   mark: PageMark;
   shape?: MarkShape;
+  detailShown?: DetailShown;
 }
 
-export function Mark({ mark, shape = "pill" }: MarkProps) {
+export function Mark({
+  mark,
+  shape = "pill",
+  detailShown = "split",
+}: MarkProps) {
   const insideLink = useIsInsideLink();
-  const drawn = <DrawnMark mark={mark} shape={shape} />;
+  const drawn = (
+    <DrawnMark mark={mark} shape={shape} detailShown={detailShown} />
+  );
   return mark.href === null || insideLink ? (
     drawn
   ) : (
@@ -27,21 +35,29 @@ export function Mark({ mark, shape = "pill" }: MarkProps) {
   );
 }
 
-function DrawnMark({ mark, shape }: Required<MarkProps>) {
+function DrawnMark({ mark, shape, detailShown }: Required<MarkProps>) {
   const look = markLookOf(mark.tone);
   const pip = pipOf(mark.pip);
-  const split = mark.detail !== null || undefined;
+  const splitDetail = detailShown === "split" ? mark.detail : null;
+  const split = splitDetail !== null || undefined;
+  const title =
+    detailShown === "hover" ? (mark.detail ?? undefined) : undefined;
   const label = (
     <>
       <span className={styles.text}>{mark.text}</span>
-      {mark.detail !== null && (
-        <span className={styles.detail}>{mark.detail}</span>
+      {splitDetail !== null && (
+        <span className={styles.detail}>{splitDetail}</span>
       )}
     </>
   );
   if (look.look === "stage") {
     return (
-      <span className={styles.stage} data-look="stage" data-split={split}>
+      <span
+        className={styles.stage}
+        data-look="stage"
+        data-split={split}
+        title={title}
+      >
         <Chip
           variant={lifecycleStageVariant(look.stage)}
           leading={pip && <Pip pip={pip} />}
@@ -57,6 +73,7 @@ function DrawnMark({ mark, shape }: Required<MarkProps>) {
       data-look={look.look}
       data-shape={shape}
       data-split={split}
+      title={title}
     >
       {pip && <Pip pip={pip} />}
       {label}
