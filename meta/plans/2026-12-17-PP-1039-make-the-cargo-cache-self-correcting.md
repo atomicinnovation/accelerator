@@ -1496,17 +1496,53 @@ goes through `tasks/shared/cargo.py`.
 
 #### Automated Verification
 
-- [ ] Case (f) fails before the migration and passes after:
+- [x] Case (f) fails before the migration and passes after:
       `mise run test:unit:tasks --filter rust_cache`
-- [ ] The cargo lanes still behave: `mise run test:unit:cli`,
+      **Result**: before the migration it listed 22 calls: `tasks/build.py`
+      5, `tasks/shared/dev_builds.py` 2, `tasks/lint/{cli,server}.py` 3,
+      `tasks/pup.py` 1, `tasks/public_api.py` 1, `tasks/test/unit.py` 2,
+      `tasks/test/integration.py` 4 and `tasks/test/cli.py` 4.
+- [x] The cargo lanes still behave: `mise run test:unit:cli`,
       `mise run test:unit:visualiser`, `mise run lint:cli:check`,
       `mise run pup:check`, `mise run public-api:check`
+      **Result**: all pass, with no cargo message in their output; a
+      filtered `test:unit:cli` and `test:unit:visualiser` still select,
+      and a visualiser filter selecting nothing still names the lane.
 - [x] Full suite: `mise run`
 
 #### Manual Verification
 
-- [ ] `mise run build:cli:dev` output shows rendered diagnostics and
+- [x] `mise run build:cli:dev` output shows rendered diagnostics and
       `Compiling` lines but no JSON.
+      **Result**: with an unused variable added to `cli/verify` and then
+      removed, the build printed `Compiling accelerator-verify` and the
+      rendered `unused variable` error, and no JSON line.
+
+#### Deviations
+
+- `test:integration:visualiser-os-watcher`'s `cargo test`, missing from
+  the table, moved onto the helper too; its `--` arguments stay after the
+  message format.
+- `run_cargo` gains `inherited`, the environment cargo starts from, so
+  `test:unit:cli` keeps withholding handover variables a shell exports
+  (D39).
+- The import graph of Decision 17 is `ImportGraph` in
+  `tests/unit/tasks/task_call_graph.py`; the call graph joins it in
+  Phase 7.
+- `dev_builds` returns `CargoCommand`s from `dev_build_command` and
+  `package_build_command`. `tests/support/artefacts.py` renders their argv
+  without the message format, which changes no fingerprint, and
+  `test_artefacts.py` compares it with the task's argv less that flag.
+- The task tests read cargo calls through a shared `RecordingContext`
+  (`tests/unit/tasks/recording_context.py`), moved out of `test_cargo.py`.
+  `shared_fixture_doubles.py` needed no change: its prefix matching still
+  holds.
+- `--manifest-path` now comes straight after the subcommand, before each
+  command's own arguments; `test:unit:cli`'s workspace selection is the
+  tuple `ALL_BUT_THE_VISUALISER`, which `tracker-contract` shares.
+- The `cargo install` row was done in Phase 5.
+- The README section names the hand-over step and the call-graph routes,
+  both of which land in Phase 7.
 
 ---
 
