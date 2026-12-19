@@ -268,6 +268,34 @@ pub struct ChecklistItem {
     pub chips: Vec<Mark>,
 }
 
+/// An address a browser fetches over the web: one written with a literal
+/// `http://` or `https://` prefix, matched on the untrimmed input so that no
+/// character a browser strips before reading the scheme can smuggle in
+/// another.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebAddress(String);
+
+impl WebAddress {
+    const SCHEMES: [&'static str; 2] = ["http://", "https://"];
+
+    #[must_use]
+    pub fn parse(written: &str) -> Option<Self> {
+        Self::SCHEMES
+            .iter()
+            .any(|scheme| {
+                written
+                    .get(..scheme.len())
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case(scheme))
+            })
+            .then(|| Self(written.to_owned()))
+    }
+
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mark {
     pub tone: Tone,
@@ -436,6 +464,7 @@ mod tests {
     use super::Stage;
     use super::TokenStyle;
     use super::Tone;
+    use super::WebAddress;
     use crate::set::Presentation;
     use crate::set::SetDeclaration;
     use crate::set::SetShape;
@@ -573,5 +602,41 @@ mod tests {
 
         assert_eq!(bodies.body("outline.md"), Some(&BodyRead::Unreadable));
         assert_eq!(bodies.body("brief.md"), None);
+    }
+
+    #[test]
+    fn a_web_address_is_http_or_https() {
+        let accepted = ["https://a.example/x", "HTTP://A.EXAMPLE"];
+        let refused = [
+            "javascript:alert(1)",
+            "data:text/html,x",
+            "mailto:a@b",
+            "//a.example",
+            "ftp://a.example",
+            "https:a.example",
+            "",
+            " https://a.example",
+            "\u{0}javascript:x",
+            "ht\ttps://a.example",
+            "java\tscript:x",
+            "https:\\\\a.example",
+        ];
+
+        for written in accepted {
+            assert!(WebAddress::parse(written).is_some(), "{written:?}");
+        }
+        for written in refused {
+            assert!(WebAddress::parse(written).is_none(), "{written:?}");
+        }
+    }
+
+    #[test]
+    fn a_web_address_reads_as_written() {
+        let address = WebAddress::parse("HTTPS://A.example/Path?q=1#f");
+
+        assert_eq!(
+            address.as_ref().map(WebAddress::as_str),
+            Some("HTTPS://A.example/Path?q=1#f")
+        );
     }
 }

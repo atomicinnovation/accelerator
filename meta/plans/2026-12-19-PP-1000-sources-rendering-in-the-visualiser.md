@@ -1163,3 +1163,26 @@ renderer that does not know `sources` already falls back to the lines.
 - Parser plan: `meta/plans/2026-11-24-PP-995-sources-parser-in-the-research-crate.md`
 - ADR-0081: `meta/decisions/ADR-0081-a-sets-owning-context-presents-it-as-a-set-page-document.md`
 - Spec: `meta/specs/2026-11-24-set-member-api.md`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: A web address is a literal http or https prefix on the untrimmed input
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - parse the URL and accept any scheme a browser treats as navigable
+  - trim and normalise the input before reading its scheme
+- **Why**: member bodies are untrusted; a browser strips leading control
+  characters, whitespace and tabs before reading a scheme, so only a
+  literal prefix on the input as written leaves nothing to smuggle another
+  scheme through. Making the type the only way to hold a source's URL
+  means no presenter can serve another scheme.
+- **Cost**: an address written with a leading space or a scheme-relative
+  `//` form is served without a link.
+- **Enforced at**: `cli/corpus/src/set/page.rs` — `const SCHEMES: [&'static str; 2] = ["http://", "https://"];`
+- **Pinned by**: `cli/corpus/src/set/page.rs::tests::a_web_address_is_http_or_https`
