@@ -1075,6 +1075,7 @@ pub mod corpus::set
 pub mod corpus::set::page
 pub enum corpus::set::page::Block
 pub corpus::set::page::Block::Checklist(corpus::set::page::Checklist)
+pub corpus::set::page::Block::Sources(corpus::set::page::Sources)
 impl core::clone::Clone for corpus::set::page::Block
 pub fn corpus::set::page::Block::clone(&self) -> corpus::set::page::Block
 impl core::cmp::Eq for corpus::set::page::Block
@@ -1149,6 +1150,17 @@ pub fn corpus::set::page::SectionContent::eq(&self, other: &corpus::set::page::S
 impl core::fmt::Debug for corpus::set::page::SectionContent
 pub fn corpus::set::page::SectionContent::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for corpus::set::page::SectionContent
+pub enum corpus::set::page::SourceTier
+pub corpus::set::page::SourceTier::Rejected(corpus::set::page::RejectedTier)
+pub corpus::set::page::SourceTier::Tiered(alloc::boxed::Box<corpus::set::page::TieredSource>)
+impl core::clone::Clone for corpus::set::page::SourceTier
+pub fn corpus::set::page::SourceTier::clone(&self) -> corpus::set::page::SourceTier
+impl core::cmp::Eq for corpus::set::page::SourceTier
+impl core::cmp::PartialEq for corpus::set::page::SourceTier
+pub fn corpus::set::page::SourceTier::eq(&self, other: &corpus::set::page::SourceTier) -> bool
+impl core::fmt::Debug for corpus::set::page::SourceTier
+pub fn corpus::set::page::SourceTier::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::SourceTier
 pub enum corpus::set::page::Span
 pub corpus::set::page::Span::Code(alloc::string::String)
 pub corpus::set::page::Span::Link(corpus::set::page::Link)
@@ -1418,6 +1430,17 @@ pub fn corpus::set::page::PageHeader::eq(&self, other: &corpus::set::page::PageH
 impl core::fmt::Debug for corpus::set::page::PageHeader
 pub fn corpus::set::page::PageHeader::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for corpus::set::page::PageHeader
+pub struct corpus::set::page::RejectedTier
+pub corpus::set::page::RejectedTier::label: alloc::string::String
+pub corpus::set::page::RejectedTier::text: alloc::string::String
+impl core::clone::Clone for corpus::set::page::RejectedTier
+pub fn corpus::set::page::RejectedTier::clone(&self) -> corpus::set::page::RejectedTier
+impl core::cmp::Eq for corpus::set::page::RejectedTier
+impl core::cmp::PartialEq for corpus::set::page::RejectedTier
+pub fn corpus::set::page::RejectedTier::eq(&self, other: &corpus::set::page::RejectedTier) -> bool
+impl core::fmt::Debug for corpus::set::page::RejectedTier
+pub fn corpus::set::page::RejectedTier::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::RejectedTier
 pub struct corpus::set::page::Replacement
 pub corpus::set::page::Replacement::block: corpus::set::page::Block
 pub corpus::set::page::Replacement::first_line: usize
@@ -1469,6 +1492,44 @@ pub fn corpus::set::page::SetSnapshot::eq(&self, other: &corpus::set::page::SetS
 impl core::fmt::Debug for corpus::set::page::SetSnapshot
 pub fn corpus::set::page::SetSnapshot::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for corpus::set::page::SetSnapshot
+pub struct corpus::set::page::SourceEntry
+pub corpus::set::page::SourceEntry::metadata: alloc::vec::Vec<corpus::set::page::SourceMetadataPair>
+pub corpus::set::page::SourceEntry::tier: corpus::set::page::SourceTier
+pub corpus::set::page::SourceEntry::title: alloc::string::String
+pub corpus::set::page::SourceEntry::url: core::option::Option<corpus::set::page::WebAddress>
+pub corpus::set::page::SourceEntry::venue: core::option::Option<alloc::string::String>
+impl core::clone::Clone for corpus::set::page::SourceEntry
+pub fn corpus::set::page::SourceEntry::clone(&self) -> corpus::set::page::SourceEntry
+impl core::cmp::Eq for corpus::set::page::SourceEntry
+impl core::cmp::PartialEq for corpus::set::page::SourceEntry
+pub fn corpus::set::page::SourceEntry::eq(&self, other: &corpus::set::page::SourceEntry) -> bool
+impl core::fmt::Debug for corpus::set::page::SourceEntry
+pub fn corpus::set::page::SourceEntry::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::SourceEntry
+pub struct corpus::set::page::SourceMetadataPair
+pub corpus::set::page::SourceMetadataPair::key: alloc::string::String
+pub corpus::set::page::SourceMetadataPair::value: alloc::string::String
+impl core::clone::Clone for corpus::set::page::SourceMetadataPair
+pub fn corpus::set::page::SourceMetadataPair::clone(&self) -> corpus::set::page::SourceMetadataPair
+impl core::cmp::Eq for corpus::set::page::SourceMetadataPair
+impl core::cmp::PartialEq for corpus::set::page::SourceMetadataPair
+pub fn corpus::set::page::SourceMetadataPair::eq(&self, other: &corpus::set::page::SourceMetadataPair) -> bool
+impl core::fmt::Debug for corpus::set::page::SourceMetadataPair
+pub fn corpus::set::page::SourceMetadataPair::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::SourceMetadataPair
+pub struct corpus::set::page::Sources
+pub corpus::set::page::Sources::empty_state: core::option::Option<alloc::string::String>
+pub corpus::set::page::Sources::entries: alloc::vec::Vec<corpus::set::page::SourceEntry>
+pub corpus::set::page::Sources::heading: alloc::string::String
+pub corpus::set::page::Sources::unread: core::option::Option<corpus::set::page::UnreadLines>
+impl core::clone::Clone for corpus::set::page::Sources
+pub fn corpus::set::page::Sources::clone(&self) -> corpus::set::page::Sources
+impl core::cmp::Eq for corpus::set::page::Sources
+impl core::cmp::PartialEq for corpus::set::page::Sources
+pub fn corpus::set::page::Sources::eq(&self, other: &corpus::set::page::Sources) -> bool
+impl core::fmt::Debug for corpus::set::page::Sources
+pub fn corpus::set::page::Sources::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::Sources
 pub struct corpus::set::page::Text(pub alloc::vec::Vec<corpus::set::page::Span>)
 impl corpus::set::page::Text
 pub fn corpus::set::page::Text::plain(text: &str) -> Self
@@ -1480,6 +1541,19 @@ pub fn corpus::set::page::Text::eq(&self, other: &corpus::set::page::Text) -> bo
 impl core::fmt::Debug for corpus::set::page::Text
 pub fn corpus::set::page::Text::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for corpus::set::page::Text
+pub struct corpus::set::page::TieredSource
+pub corpus::set::page::TieredSource::also: alloc::vec::Vec<corpus::set::page::Mark>
+pub corpus::set::page::TieredSource::base: corpus::set::page::Mark
+pub corpus::set::page::TieredSource::retracted: core::option::Option<corpus::set::page::Mark>
+pub corpus::set::page::TieredSource::withdrawn: core::option::Option<corpus::set::page::Mark>
+impl core::clone::Clone for corpus::set::page::TieredSource
+pub fn corpus::set::page::TieredSource::clone(&self) -> corpus::set::page::TieredSource
+impl core::cmp::Eq for corpus::set::page::TieredSource
+impl core::cmp::PartialEq for corpus::set::page::TieredSource
+pub fn corpus::set::page::TieredSource::eq(&self, other: &corpus::set::page::TieredSource) -> bool
+impl core::fmt::Debug for corpus::set::page::TieredSource
+pub fn corpus::set::page::TieredSource::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::TieredSource
 pub struct corpus::set::page::Token
 pub corpus::set::page::Token::style: corpus::set::page::TokenStyle
 pub corpus::set::page::Token::text: alloc::string::String
@@ -1491,6 +1565,17 @@ pub fn corpus::set::page::Token::eq(&self, other: &corpus::set::page::Token) -> 
 impl core::fmt::Debug for corpus::set::page::Token
 pub fn corpus::set::page::Token::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for corpus::set::page::Token
+pub struct corpus::set::page::UnreadLines
+pub corpus::set::page::UnreadLines::lines: alloc::vec::Vec<alloc::string::String>
+pub corpus::set::page::UnreadLines::summary: alloc::string::String
+impl core::clone::Clone for corpus::set::page::UnreadLines
+pub fn corpus::set::page::UnreadLines::clone(&self) -> corpus::set::page::UnreadLines
+impl core::cmp::Eq for corpus::set::page::UnreadLines
+impl core::cmp::PartialEq for corpus::set::page::UnreadLines
+pub fn corpus::set::page::UnreadLines::eq(&self, other: &corpus::set::page::UnreadLines) -> bool
+impl core::fmt::Debug for corpus::set::page::UnreadLines
+pub fn corpus::set::page::UnreadLines::fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for corpus::set::page::UnreadLines
 pub struct corpus::set::page::WebAddress(_)
 impl corpus::set::page::WebAddress
 pub fn corpus::set::page::WebAddress::as_str(&self) -> &str

@@ -506,6 +506,118 @@
         "notes": [],
         "path": "entries/wednesday.md",
         "title": null
+      },
+      {
+        "body": {
+          "etag": null,
+          "replacements": [
+            {
+              "block": {
+                "emptyState": null,
+                "entries": [
+                  {
+                    "metadata": [
+                      {
+                        "key": "doi",
+                        "value": "10.1/x"
+                      }
+                    ],
+                    "tier": {
+                      "also": [
+                        {
+                          "detail": null,
+                          "href": null,
+                          "pip": null,
+                          "text": "also tier-2",
+                          "tone": "quiet"
+                        },
+                        {
+                          "detail": null,
+                          "href": null,
+                          "pip": null,
+                          "text": "also tier-1",
+                          "tone": "quiet"
+                        }
+                      ],
+                      "base": {
+                        "detail": "unvetted",
+                        "href": null,
+                        "pip": "faded",
+                        "text": "tier-3",
+                        "tone": "quiet"
+                      },
+                      "kind": "tiered",
+                      "retracted": {
+                        "detail": null,
+                        "href": null,
+                        "pip": null,
+                        "text": "retracted",
+                        "tone": "red"
+                      },
+                      "withdrawn": {
+                        "detail": null,
+                        "href": null,
+                        "pip": null,
+                        "text": "withdrawn",
+                        "tone": "red"
+                      }
+                    },
+                    "title": "A survey",
+                    "url": "https://a.example/survey",
+                    "venue": "a.example"
+                  },
+                  {
+                    "metadata": [],
+                    "tier": {
+                      "kind": "rejected",
+                      "label": "unrecognised tier",
+                      "text": "tier-4"
+                    },
+                    "title": "An odd source",
+                    "url": null,
+                    "venue": null
+                  }
+                ],
+                "heading": "Sources",
+                "kind": "sources",
+                "unread": {
+                  "lines": ["  - doi: 10.1/y"],
+                  "summary": "1 line in this section could not be read"
+                }
+              },
+              "firstLine": 5,
+              "lastLine": 9
+            }
+          ],
+          "unreadable": null
+        },
+        "marks": [],
+        "notes": [],
+        "path": "entries/thursday.md",
+        "title": null
+      },
+      {
+        "body": {
+          "etag": null,
+          "replacements": [
+            {
+              "block": {
+                "emptyState": "No sources found.",
+                "entries": [],
+                "heading": "Sources",
+                "kind": "sources",
+                "unread": null
+              },
+              "firstLine": 5,
+              "lastLine": 9
+            }
+          ],
+          "unreadable": null
+        },
+        "marks": [],
+        "notes": [],
+        "path": "entries/friday.md",
+        "title": null
       }
     ],
     "sections": [

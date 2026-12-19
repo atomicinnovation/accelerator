@@ -631,9 +631,7 @@ fn a_readable_outline_replaces_its_round_lines_with_a_checklist() {
         replacement.map(|r| (r.first_line, r.last_line)),
         Some((9, 12))
     );
-    let checklist = replacement
-        .map(|r| &r.block)
-        .map(|Block::Checklist(checklist)| checklist);
+    let checklist = replacement.and_then(|r| checklist_of(&r.block));
     let headings: Vec<Option<&str>> = checklist
         .iter()
         .flat_map(|checklist| &checklist.groups)
@@ -766,15 +764,28 @@ fn a_stale_document_shows_one_mark_detailed_by_its_first_cause() {
     );
 }
 
+const fn checklist_of(block: &Block) -> Option<&Checklist> {
+    match block {
+        Block::Checklist(checklist) => Some(checklist),
+        Block::Sources(_) => None,
+    }
+}
+
 fn checklist_items(page: &SetPageDocument) -> Vec<ChecklistItem> {
     member(page, "outline.md")
-        .and_then(|outline| outline.body.replacements.first())
-        .map(|replacement| match &replacement.block {
-            Block::Checklist(checklist) => checklist
+        .and_then(|outline| {
+            outline
+                .body
+                .replacements
+                .iter()
+                .find_map(|replacement| checklist_of(&replacement.block))
+        })
+        .map(|checklist| {
+            checklist
                 .groups
                 .iter()
                 .flat_map(|group| group.items.clone())
-                .collect(),
+                .collect()
         })
         .unwrap_or_default()
 }

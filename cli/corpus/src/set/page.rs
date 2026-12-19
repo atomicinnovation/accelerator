@@ -245,6 +245,62 @@ pub struct Replacement {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Block {
     Checklist(Checklist),
+    Sources(Sources),
+}
+
+/// The sources a member cites. `empty_state` and `unread` hold what is
+/// shown, and are `None` when it is not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sources {
+    pub heading: String,
+    pub entries: Vec<SourceEntry>,
+    pub empty_state: Option<String>,
+    pub unread: Option<UnreadLines>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceEntry {
+    pub title: String,
+    pub url: Option<WebAddress>,
+    pub tier: SourceTier,
+    pub venue: Option<String>,
+    pub metadata: Vec<SourceMetadataPair>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SourceTier {
+    Tiered(Box<TieredSource>),
+    Rejected(RejectedTier),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TieredSource {
+    pub base: Mark,
+    pub retracted: Option<Mark>,
+    pub withdrawn: Option<Mark>,
+    pub also: Vec<Mark>,
+}
+
+/// A tier that could not be read: `label` says so, and `text` is the tier
+/// as written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RejectedTier {
+    pub label: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceMetadataPair {
+    pub key: String,
+    pub value: String,
+}
+
+/// Lines of a Sources section that could not be read as a source, exactly
+/// as written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnreadLines {
+    pub summary: String,
+    pub lines: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
