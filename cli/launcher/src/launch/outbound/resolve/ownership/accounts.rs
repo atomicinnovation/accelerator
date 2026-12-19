@@ -333,6 +333,8 @@ mod libc_db {
 #[allow(clippy::expect_used, clippy::panic)]
 mod tests {
     use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use std::sync::OnceLock;
     use std::time::{Duration, Instant};
 
     use tempfile::TempDir;
@@ -349,24 +351,66 @@ mod tests {
         dir: TempDir,
     }
 
+    const SETTLED_SCRIPT: &str = "#!/bin/sh\n\
+        here=\"${0%/*}\"\n\
+        echo \"$$\" >> \"$here/ran\"\n\
+        . \"$here/body\"\n";
+
+    /// One `getent` script shared by every stub and already run once, so
+    /// a lookup's deadline never covers macOS assessing a new executable.
+    /// Each stub links to it; the script notes that it ran beside the link,
+    /// since its environment is cleared, then sources the stub's body.
+    fn settled_getent() -> &'static Path {
+        static SETTLED: OnceLock<PathBuf> = OnceLock::new();
+        SETTLED.get_or_init(|| {
+            let dir = std::env::temp_dir().join("accelerator-getent-stub");
+            std::fs::create_dir_all(&dir).expect("settled stub dir");
+            std::fs::write(dir.join("body"), "").expect("settled body");
+            let script = dir.join(format!("getent-{:016x}", fingerprint()));
+            if !script.is_file() {
+                publish_settled_script(&dir, &script);
+            }
+            Command::new(&script)
+                .status()
+                .expect("the settled stub ran");
+            script
+        })
+    }
+
+    fn fingerprint() -> u64 {
+        use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+        let mut hasher = DefaultHasher::new();
+        SETTLED_SCRIPT.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    fn publish_settled_script(dir: &Path, script: &Path) {
+        use std::os::unix::fs::PermissionsExt as _;
+        let draft_dir = tempfile::tempdir_in(dir).expect("draft dir");
+        let draft = draft_dir.path().join("getent");
+        std::fs::write(&draft, SETTLED_SCRIPT).expect("settled stub");
+        std::fs::set_permissions(
+            &draft,
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .expect("executable");
+        match std::fs::hard_link(&draft, script) {
+            Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
+                panic!("settling the stub: {error}")
+            }
+            _ => {}
+        }
+    }
+
     impl Stub {
-        /// Notes that it ran in a marker file, since its environment is
-        /// cleared.
         fn new(body: &str) -> Self {
-            use std::os::unix::fs::PermissionsExt as _;
             let dir = tempfile::tempdir().expect("stub dir");
-            let marker = dir.path().join("ran");
-            let script = format!(
-                "#!/bin/sh\necho \"$$\" >> '{}'\n{body}\n",
-                marker.display()
-            );
-            let path = dir.path().join("getent");
-            std::fs::write(&path, script).expect("stub");
-            std::fs::set_permissions(
-                &path,
-                std::fs::Permissions::from_mode(0o755),
+            std::fs::write(dir.path().join("body"), body).expect("body");
+            std::os::unix::fs::symlink(
+                settled_getent(),
+                dir.path().join("getent"),
             )
-            .expect("executable");
+            .expect("stub link");
             Self { dir }
         }
 
