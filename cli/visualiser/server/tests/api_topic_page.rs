@@ -627,10 +627,9 @@ async fn the_sources_replace_the_lines_api_docs_serves() {
             "## Sources",
             "",
             "- [Survey](https://a.example/) — tier-1 — a.example",
-            "",
         ]
     );
-    assert_eq!(after, ["## Appendix", "", "More.", ""]);
+    assert_eq!(after, ["", "## Appendix", "", "More.", ""]);
 }
 
 #[tokio::test]
@@ -643,8 +642,11 @@ async fn crlf_sources_count_lines_as_api_docs_serves_them() {
 
     assert!(before.contains(&"## Findings\r".to_owned()), "{before:?}");
     assert_eq!(sources.first().map(String::as_str), Some("## Sources\r"));
-    assert_eq!(sources.last().map(String::as_str), Some("\r"));
-    assert_eq!(after.first().map(String::as_str), Some("## Appendix\r"));
+    assert_eq!(
+        sources.last().map(String::as_str),
+        Some("- [Survey](https://a.example/) — tier-1 — a.example\r")
+    );
+    assert_eq!(after.first().map(String::as_str), Some("\r"));
 }
 
 #[tokio::test]
@@ -662,8 +664,8 @@ async fn a_set_page_member_s_rejected_tier_and_unread_lines_are_served() {
     let mut files = criterion_one();
     files[3].1 = SECTIONED_FINDING.replace(
         "a.example\n\n## Appendix",
-        "a.example\n- [Odd](https://b.example/) — tier-4 — b.example\n\
-         Some prose.\n\n## Appendix",
+        "a.example\nSome prose.\n\
+         - [Odd](https://b.example/) — tier-4 — b.example\n\n## Appendix",
     );
 
     let page = topic_page_of(&files).await;
