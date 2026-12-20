@@ -178,7 +178,7 @@ def run_libtest_pass(
     *,
     environment: Mapping[str, str] | None = None,
 ) -> Result:
-    print(test_pass.heading)
+    print(test_pass.heading, flush=True)
     return run_cargo(context, test_pass.command, environment=environment)
 
 

@@ -1,6 +1,10 @@
 import json
+import os
 import re
 import shlex
+import subprocess
+import sys
+import textwrap
 import tomllib
 from functools import partial
 from pathlib import Path
@@ -13,6 +17,7 @@ from tasks.shared.paths import (
     CARGO_TOML,
     CLI_WORKSPACE_CARGO_TOML,
     FRONTEND,
+    REPO_ROOT,
 )
 from tasks.shared.playwright import resolved_playwright_version
 from tasks.shared.selection import Selection
@@ -113,6 +118,43 @@ def test_the_os_watcher_lane_names_its_pass(context, capsys):
     integration.visualiser_os_watcher(context)
 
     assert capsys.readouterr().out == ("libtest pass: dev-frontend\nits run\n")
+
+
+_A_PASS_WHOSE_CARGO_WRITES_STRAIGHT_TO_STDERR = textwrap.dedent(
+    """
+    import subprocess
+
+    from invoke import Context
+
+    from tasks.shared.cargo_command import CargoCommand
+    from tasks.test import filters
+
+    filters.run_cargo = lambda context, command, environment: subprocess.run(
+        ["sh", "-c", "echo 'Compiling visualiser' >&2"]
+    )
+    filters.run_libtest_pass(
+        Context(), filters.LibtestPass("dev-frontend", CargoCommand(("test",)))
+    )
+    """
+)
+
+
+def test_a_pass_heading_reaches_a_piped_log_before_cargo_s_own_output():
+    log = subprocess.run(
+        [sys.executable, "-c", _A_PASS_WHOSE_CARGO_WRITES_STRAIGHT_TO_STDERR],
+        cwd=REPO_ROOT,
+        env={
+            name: value
+            for name, value in os.environ.items()
+            if name != "PYTHONUNBUFFERED"
+        },
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        check=True,
+    ).stdout
+
+    assert log == "libtest pass: dev-frontend\nCompiling visualiser\n"
 
 
 def _features_built_by(command: str) -> set[str]:
