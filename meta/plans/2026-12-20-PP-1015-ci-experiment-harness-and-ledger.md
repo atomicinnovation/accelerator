@@ -1301,14 +1301,14 @@ class CountedGh:
 
 #### Automated Verification
 
-- [ ] Record tests pass:
+- [x] Record tests pass:
       `mise run test:unit:tasks --filter "api_requests or github_repository"`
-- [ ] Build-system checks pass: `mise run build-system:check`
-- [ ] Full local CI mirror passes: `mise run`
+- [x] Build-system checks pass: `mise run build-system:check`
+- [x] Full local CI mirror passes: `mise run`
 
 #### Manual Verification
 
-- [ ] Running a reservation from two jj workspaces of this repository
+- [x] Running a reservation from two jj workspaces of this repository
       updates the same file under `~/.local/state/accelerator/ci-experiment/`.
 
 ---
@@ -2397,3 +2397,93 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the fake re-implements GitHub's status and creation filters.
 - **Enforced at**: `tests/unit/tasks/ci_experiment/actions_api.py` — `class FakeActionsApi:`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate.py::test_the_gate_steps_reject_a_breaching_state_naming_the_limit`
+
+### D38: The record keeps request times, and a request leaves the count exactly an hour after it was made
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - a counter per fixed clock hour
+  - keep a request in the count through its full hour, dropping it only past it
+- **Why**: GitHub's limit is a rolling hour, and only the times of the
+  requests say when the oldest leaves it. Every reservation rewrites the
+  record with only the hour's requests, so it never grows past the limit.
+- **Cost**: the record holds up to 1,000 timestamps.
+- **Enforced at**: `tasks/ci_experiment/api_requests.py` — `moment for moment in self._read() if now - moment < ROLLING_WINDOW`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_api_requests.py::test_a_request_drops_out_of_the_count_exactly_at_the_hour`
+
+### D39: A missing record is empty; any other record that cannot be read refuses every reservation
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: treat an unreadable record as empty, or replace it
+- **Why**: treating it as empty could let the harness pass the limit
+  unseen. Only a missing file is a fresh start, as on a machine's first
+  push. Read failures (a directory in its place, no permission) refuse as
+  a malformed record does.
+- **Cost**: a corrupt record blocks experiments until it is removed by
+  hand; the refusal says from when that is safe.
+- **Enforced at**:
+  - `tasks/ci_experiment/api_requests.py` — `except FileNotFoundError:`
+  - `tasks/ci_experiment/api_requests.py` — `class ApiRequestRecordUnreadableError(ChangeRequiredError):`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_api_requests.py::test_an_unreadable_record_refuses_every_reservation`
+
+### D40: An unset, empty or relative `XDG_STATE_HOME` falls back to `~/.local/state`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: honour any non-empty value, relative ones included
+- **Why**: the XDG base directory specification says relative paths are
+  invalid and must be ignored; a relative value would otherwise resolve
+  against each workspace's working directory and split the record.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/api_requests.py` — `state_home if state_home.is_absolute() else Path.home() / ".local/state"`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_api_requests.py::test_without_an_absolute_state_home_the_record_lives_in_local_state`
+
+### D41: `state_directory_of(repository)` is the one home of the harness's machine-wide state
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: build the record's path inline in `ApiRequestRecord`
+- **Why**: the push lock is a sibling of the record's lock, so both
+  resolve their directory from one function keyed by the repository, not
+  the working directory.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/api_requests.py` — `def state_directory_of(repository: GitHubRepository) -> Path:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_api_requests.py::test_the_record_lives_under_the_state_home_by_repository`
+
+### D42: Only a reservation takes the record's lock; a count reads without it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: take the lock to count as well
+- **Why**: the record is only ever replaced whole, by an atomic rename
+  under the lock, so a reader always sees a complete record. Only the
+  read-modify-write of a reservation needs exclusion.
+- **Cost**: a count may miss a reservation made while it reads.
+- **Enforced at**: `tasks/ci_experiment/api_requests.py` — `with held_exclusive_flock(self._lock):`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_api_requests.py::test_two_processes_reserving_at_once_lose_no_request`
+
+### D43: A paginated `gh` call is a harness fault, not a refusal
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a `ChangeRequiredError` refusal shown to the operator
+- **Why**: no operator input can produce `--paginate`; only harness code
+  can, and the fix is in that code, so it is a `ValueError` that fails
+  loudly in tests rather than a refusal in the operator's vocabulary.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/api_requests.py` — `class UncountedPaginationError(ValueError):`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_api_requests.py::test_counted_gh_refuses_a_paginated_request_it_could_not_count`
+
+### D44: An origin that names no GitHub repository is a refusal that needs a change
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: accept any host's `owner/name` path
+- **Why**: the harness talks only to GitHub's API, and the record and push
+  lock are keyed by the GitHub repository; another host's remote has no
+  Actions to experiment on.
+- **Cost**: GitHub Enterprise hosts are refused.
+- **Enforced at**: `tasks/ci_experiment/github_repository.py` — `class NotAGitHubRemoteError(ChangeRequiredError):`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_github_repository.py::test_a_url_that_names_no_github_repository_is_refused`
