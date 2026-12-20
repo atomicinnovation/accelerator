@@ -401,9 +401,12 @@ children:
 timing tool, the experiment harness and the baseline inventory. Every
 improvement except [1] and [2] waits for this group's tool, inventory and
 harness. The harness in turn needs a writable cache.
-- PP-1020: Build the CI timing tool, with CPU counts reported by
-  every job. Refinement: it includes the release estimate and the accuracy
+- draft-7ygd21: Make every CI job report its CPU count and every test
+  lane name its tests, before the tool and the baseline inventory.
+- PP-1020: Build the CI timing tool. Refinement: it includes the accuracy
   check, and maps each reference figure to a tool output.
+- draft-rrpnrv: Estimate the release time from prerelease runs, with the
+  tool, before the release items that are judged on it.
 - PP-1029: Read the reference runs' logs into tool records, or
   archive them under `meta/`, before the earliest expires in mid-February
   2027.

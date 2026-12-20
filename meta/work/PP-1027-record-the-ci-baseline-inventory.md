@@ -12,7 +12,7 @@ kind: "task"
 priority: "high"
 parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022", "work-item:PP-1021", "work-item:PP-1041", "work-item:PP-1024", "work-item:PP-1017", "work-item:PP-1028", "work-item:PP-1030", "work-item:PP-1038", "work-item:PP-1040", "work-item:PP-1016", "work-item:PP-1031", "work-item:PP-1025", "work-item:PP-1018", "work-item:PP-1032", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1019", "work-item:PP-1036"]
-blocked_by: ["work-item:PP-1020"]
+blocked_by: ["work-item:PP-1020", "work-item:draft-7ygd21"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "measurement", "confidence"]
@@ -61,7 +61,7 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Dependencies
 
-- Blocked by: PP-1020
+- Blocked by: PP-1020; draft-7ygd21 (CPU-count and test-reporter changes)
 - Blocks: PP-1022, PP-1021, PP-1041, PP-1024,
   PP-1017, PP-1028, PP-1030, PP-1038, PP-1040,
   PP-1016, PP-1031, PP-1025, PP-1018, PP-1032,

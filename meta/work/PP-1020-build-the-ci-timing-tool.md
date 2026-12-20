@@ -7,22 +7,23 @@ title: "Build the CI timing tool"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
-status: "draft"
+status: "ready"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
-blocks: ["work-item:PP-1027", "work-item:PP-1043", "work-item:PP-1022", "work-item:PP-1021", "work-item:PP-1041", "work-item:PP-1024", "work-item:PP-1017", "work-item:PP-1028", "work-item:PP-1030", "work-item:PP-1034", "work-item:PP-1038", "work-item:PP-1040", "work-item:PP-1016", "work-item:PP-1031", "work-item:PP-1025", "work-item:PP-1018", "work-item:PP-1032", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1019", "work-item:PP-1036"]
-relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1029", "work-item:PP-1015"]
+blocks: ["work-item:PP-1027", "work-item:PP-1043", "work-item:PP-1022", "work-item:PP-1021", "work-item:PP-1041", "work-item:PP-1024", "work-item:PP-1017", "work-item:PP-1028", "work-item:PP-1030", "work-item:PP-1034", "work-item:PP-1038", "work-item:PP-1040", "work-item:PP-1016", "work-item:PP-1031", "work-item:PP-1025", "work-item:PP-1018", "work-item:PP-1032", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1019", "work-item:PP-1036", "work-item:draft-rrpnrv"]
+relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1029", "work-item:PP-1015", "work-item:PP-1039", "work-item:PP-1033"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "measurement", "github-api"]
 last_updated: "2026-12-20T16:15:21+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
+blocked_by: ["work-item:draft-7ygd21"]
 ---
 # PP-1020: Build the CI timing tool
 
 **Kind**: Story
-**Status**: Draft
+**Status**: Ready
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -33,11 +34,17 @@ tool that turns a CI run into a record of where its time went and compares
 sets of runs under the epic's decision rule, so that every CI change is
 judged on measured figures rather than figures taken by hand.
 
-The tool reads a `Main` workflow run through the GitHub API, offline and
-without spending CI minutes, and records the figures every PP-1014 target,
-criterion and decision is judged on. It compares a baseline set of runs with
-a candidate set within one OS and runner-size stratum. Its one workflow
-change makes every job report its CPU count, so records can be stratified.
+The tool reads a workflow run through the GitHub API, offline and without
+spending CI minutes, and records the per-run figures and comparisons the
+PP-1014 targets, criteria and decisions are judged on. It leaves out
+classifying full-suite against skipping runs, which PP-1018 adds; the
+release estimate, which draft-rrpnrv adds; and figures aggregated over
+many runs, such as stage medians, which the loop items compute from its
+records. It compares a baseline set of
+runs with a candidate set within one OS and runner-size stratum, and checks
+its own accuracy against the research's reference runs. It relies on
+draft-7ygd21, which makes every job report its CPU count and every lane
+name each test it runs. The release estimate builds on it in draft-rrpnrv.
 
 ## Context
 
@@ -59,7 +66,8 @@ their figures by hand. The research found that the pieces largely exist:
 - Only `test-unit` and `test-integration` run `host:cpu-counts` today, so
   only those jobs can be placed in a runner-size stratum. macOS runners
   come with 3 or 5 CPUs, and the split is bimodal, so unstratified
-  comparisons mislead.
+  comparisons mislead. draft-7ygd21 makes every job report its CPU count
+  and every lane name each test it runs.
 
 The research's "Reference runs" appendix lists the runs behind its headline
 figures so that the tool can be checked against them. GitHub keeps a public
@@ -78,10 +86,15 @@ candidate is accepted and what counts as a regression.
 ### Reading a run
 
 - Builds a record from a run ID, and optionally an attempt, reading job
-  metadata, step timings and job logs through the GitHub API.
-- Saves what it fetched, so that a run can be re-read, and its record
+  metadata, step timings and job logs through the GitHub API. It reads
+  runs of any workflow in the repository, the `Main` workflow and PP-1015's
+  experiment workflows alike, taking the job graph from that workflow's
+  file at the run's commit.
+- Saves what it fetched as the raw API responses and job logs, unmodified,
+  in a directory per run, so that a run can be re-read, and its record
   rebuilt, with no network access and no API requests. The same reader
-  builds records from the copies PP-1029 preserves.
+  builds records from copies saved in that layout by other means, such as
+  PP-1029's preserved copies.
 - Reports how many API requests each invocation made, so that agents stay
   within the epic's budget of 1,000 requests an hour.
 - Costs no CI minutes: its commands run on a contributor's or an agent's
@@ -92,20 +105,30 @@ candidate is accepted and what counts as a regression.
 ### What a record holds
 
 - **Per job:** name, OS, runner labels, CPU count, queue time, execution
-  time, conclusion, and each step with its execution time.
+  time, conclusion, and each step with its name, its `run` command or
+  `uses` action from the workflow file, and its execution time.
 - **Per task:** the `Finished in` duration and outcome of every mise task,
   and the count of third-party crates it compiled, that is, `Compiling`
-  lines for crates outside the repository's own Cargo workspaces.
-- **Per lane:** the identity of every test run and the count of tests run.
+  lines for crates outside the repository's Cargo workspace (`cli/`, the
+  only one, as in the research's counts).
+- **Per lane:** the identity of every test the lane executed and the count
+  of tests executed.
 - **Rust cache:** for every restore, the cache key, whether it matched in
-  full, and whether the job saved.
-- **Per failed job:** the failing task or test, and its cause matched
-  against named signatures. The first signatures are a rejected push to
-  `main` (`! [rejected] HEAD -> main (fetch first)`) and a failed
-  time-driven policy check (`deny:check`, `test:integration:deny`,
-  `docs:audit:check`). A failure no signature matches is recorded as
-  unmatched, with its last error lines. Adding a signature needs no change
-  to the tool's logic.
+  full, and whether the job saved the Rust cache.
+- **Per failed job:** the step that failed, and within it the most
+  specific failing task or test the log shows, with its cause matched
+  against named signatures. A signature is an entry in a signatures file
+  that declares one or more of a failing step's name, a failing task's name
+  and a log-line pattern, and matches when all it declares hold; when
+  several match, the first in the file is used. The first signatures are
+  a rejected push to `main` (the line
+  `! [rejected] HEAD -> main (fetch first)`) and a failed time-driven
+  policy check (a failing `deny:check`, `test:integration:deny` or
+  `docs:audit:check` task). A failure no signature matches is recorded
+  as unmatched, with its last error lines. Adding a signature is an edit
+  to the signatures file alone, so the epic's criteria that rest on further
+  signatures, such as the research's recurring flakes, are met by adding
+  entries later.
 - **Critical paths**, derived from the job graph in the workflow file at
   the run's commit:
   - pull-request runs: the critical path to `CI passed`, summing execution
@@ -114,100 +137,175 @@ candidate is accepted and what counts as a regression.
   - `main` runs: the critical path from the merge push to the published
     prerelease, by execution time, with the time queued for runners and
     the time held by the release lock (`accelerator-release`) reported
-    separately
+    separately, and the wall times from the run's creation to the gate's
+    completion (the last of the jobs the prerelease job needs) and to the
+    published prerelease
 - **Qualification:** whether the run is a qualifying run under the epic's
-  definition, and if not, why.
+  definition, and if not, every reason it fails. A macOS job with no
+  reported CPU count is one such reason.
+- A figure a run's logs do not carry, such as the CPU count of a job in a
+  run made before draft-7ygd21 merges, is recorded as not reported, with
+  the reason, never as zero or omitted.
 
-### The workflow change
+### What the tool relies on
 
-- Every job in `.github/workflows/main.yml` reports its CPU count in its
-  log, in one form the tool reads. Jobs that set up the toolchain run
-  `mise run host:cpu-counts`; the few that do not (`ci-passed`,
-  `approve-release`, `deploy-docs`) print the same line without it.
-- A workflow invariant in `tests/unit/tasks/test_workflows.py` fails if any
-  job does not report its CPU count.
-- This change merges before PP-1027 records the baseline inventory. It is
-  the tool's only workflow change.
+- draft-7ygd21 makes every job in `main.yml` and in the experiment
+  workflows print the line `logical CPUs (psutil): <n>`, which the reader
+  matches with `logical CPUs \(psutil\): (\d+)`, pinned by a workflow
+  invariant. It also makes every lane name each test it executes once,
+  under a name unique within the lane, with a single-check leaf counted as
+  one test named by its leaf. It merges before this item, so the reader can
+  rely on both for runs made after it.
+- The tool reads the runs it is given by ID. Choosing which runs to read,
+  such as the 8 qualifying runs either side of a merge or an experiment's
+  arms, belongs to the caller: PP-1015's harness and ledger, and the loop
+  items.
 
 ### Comparing runs
 
 - Compares a baseline set of records with a candidate set within one
-  stratum, one OS and runner CPU count, and lists runs it left out and
-  why.
+  stratum: one OS and one runner CPU count. A stratum selects jobs, not
+  runs, since one run holds jobs on both OSes. A job is left out when it
+  ran on the stratum's OS at another CPU count, did not complete, or has no
+  reported CPU count; the comparison lists every left-out job, with its run
+  and the reason.
+- A critical path crosses both OSes, so a critical-path comparison names
+  only a macOS CPU count: a run's critical path is admitted when every
+  macOS job on it ran at that CPU count, and is otherwise listed as left
+  out. Its ubuntu jobs are not filtered by CPU count.
+- Qualification is not a filter by default, since experiment runs run only
+  the jobs under test and never qualify. When asked, as the post-merge
+  check asks, the comparison admits only qualifying runs and lists the
+  rest as left out.
 - Reports, for each job, task and lane in the stratum, the median, minimum
   and maximum of execution times, third-party crate compile counts and
-  test counts.
-- Applies the epic's decision rule and gives its verdict: accepted only
-  when each arm has at least 5 runs in the stratum, the candidate's median
-  is below the baseline's minimum, no lane's test count falls, and nothing
-  regresses. A job regresses when the candidate's median is above the
-  baseline's maximum; a per-task timing or a third-party crate compile
-  count regresses when its median rises by more than 5%. With too few runs
-  it says so rather than accept or reject.
-
-### The release estimate
-
-- Estimates the release time from approval to publication by summing,
-  along the release job's critical path, the median execution time of each
-  matching prerelease step over a given set of prerelease runs. A release
-  step matches a prerelease step when both invoke the same task.
-- Lists every release-only step with its allowance, read from a file in the
-  repository in which each allowance cites its evidence, such as the
-  measured time of the same command in another job. A release-only step
-  with no allowance marks the estimate incomplete and is named; it is never
-  counted as zero.
+  test counts. A task is identified by its job and its task name, since one
+  task can run in several jobs.
+- Applies the epic's decision rule to a figure under test, named when the
+  comparison is run: a job, a task or a critical path. A run counts towards
+  an arm when it contributes an admitted value of the figure under test.
+  Its verdicts:
+  - **too few runs:** an arm has fewer than 5 counted runs; nothing is
+    judged, even if a regression is visible
+  - **rejected:** a regression or a fallen lane test count, with every
+    cause named
+  - **accepted:** the candidate's median for the figure under test is
+    below the baseline's minimum, and nothing rejects it
+  - **within noise:** nothing rejects it, but the candidate's median is not
+    below the baseline's minimum
+- A job or a critical path regresses when the candidate's median is above
+  the baseline's maximum. A per-task timing or a third-party crate compile
+  count regresses when its median rises by more than 5%; a rise of exactly
+  5% does not, and any rise from a median of zero does. A lane's test count
+  falls when the candidate's lowest count for it is below the baseline's
+  lowest, or the lane is absent from the candidate. Regressions are judged
+  for every job, task and lane in the stratum, not only the figure under
+  test; one with fewer than 5 values in either arm is reported as not
+  judged rather than judged.
+- The post-merge check reuses this comparison, with the 8 qualifying runs
+  before the merge as the baseline and the next 8 as the candidate.
+  Comparing a measured saving with its prediction, recording a shortfall,
+  and applying gate-change test mappings belong to the experiment ledger
+  (PP-1015) and the baseline inventory (PP-1027), not to this tool.
 
 ### Checking the tool's accuracy
 
-- Holds a mapping from every figure in the research's "Reference runs"
-  appendix to the tool output that reproduces it, with its run or job ID
-  and expected value. The window figures the appendix marks as not
-  re-derivable are left out.
+- Holds a mapping that lists every figure in the research's "Reference
+  runs" appendix, confirmed against the appendix in review, and gives each
+  an identifier and either the tool output that reproduces it, with its
+  run or job ID and expected value, or the reason it is left out. A tool
+  output may be a record figure, or a median or sum of record figures,
+  such as a step median over the 8 prereleases or the cli cross-compile
+  tasks' total.
+- Leaves out, by name and with a reason, only these appendix figures,
+  which the tool does not produce: the "Batched" column and the median
+  over the runs not batched, which depends on it; the prerelease-race
+  window's 29 runs and their median; the `gh release` upload inside a
+  step; and the window figures the appendix marks as not re-derivable. Any
+  other figure left out fails the check.
 - An accuracy check reads the reference runs, live or from preserved
   copies, and reports each figure against its expected value: durations
-  within 5%, counts exact.
+  within 5%; counts, cache keys, CPU counts and yes/no figures such as a
+  full cache match exactly; and a range as its minimum and maximum, each
+  within 5%.
 
 ## Acceptance Criteria
 
 - [ ] Given a completed `Main` workflow run ID, when the tool reads it,
       then it writes a versioned record holding every per-job, per-task,
       per-lane, cache, failure, critical-path and qualification figure
-      listed under "What a record holds".
+      listed under "What a record holds", with each figure the run's logs
+      do not carry recorded as not reported, with the reason. Given run
+      49881498629, made before draft-7ygd21, then the CPU counts of
+      its jobs that do not run `host:cpu-counts` are recorded as not
+      reported, with the reason.
+- [ ] Given a `Main` run made after draft-7ygd21 merges, then its record
+      carries a CPU count for every job, and every
+      lane's test count equals both the number of test identities it lists
+      and the number of tests its test runner's summary reports as run,
+      excluding skipped and ignored tests.
+- [ ] Given a fixture run of a workflow other than `Main`, then the tool
+      reads it and derives its critical path from that workflow's file.
 - [ ] Given a run the tool has already read, when it rebuilds the record
       from its saved copy with the network unavailable, then the record is
       identical to the one built live and no API request is made.
-- [ ] Given any invocation, then it reports the number of GitHub API
-      requests it made.
+- [ ] Given an invocation against a recorded transport, then the request
+      count it reports equals the number of requests the transport
+      received, and an offline rebuild reports 0.
 - [ ] Given the mapping of reference figures, when the accuracy check runs,
-      then every figure in the "Reference runs" appendix other than the
-      window figures has a mapping, every duration is reproduced within 5%
-      and every count exactly, and the check fails naming any figure that
-      misses or has no mapping.
+      then every appendix figure has a mapping or is one of the figures
+      the Requirements allow to be left out, every duration is reproduced
+      within 5%, every count exactly and every range at both ends, and the
+      check fails naming any figure that misses, has no mapping, or is left
+      out without being allowed to be.
+- [ ] Given fixture inputs, then the tool's figures match their expected
+      values:
+      - a workflow file with a known `needs` graph and job timings gives
+        the expected execution-time critical path and the jobs on it
+      - a fixture log for each test runner (pytest `-v`, nextest,
+        `cargo test`, Playwright, Vitest), each with a skipped test, gives
+        the expected test identities and count
+      - run 48501144593 gives a release-lock wait of 91.5 minutes within
+        5%, reported apart from its runner queue time
 - [ ] Given the 7 November prerelease failures in the appendix, then each
-      record attributes the failure to `Finalise prerelease` with the
-      rejected-push signature. Given a job failed by `deny:check`,
-      `test:integration:deny` or `docs:audit:check`, then its record names
-      that task with the time-driven policy check signature. Given a
-      failure no signature matches, then it is recorded as unmatched with
-      its last error lines.
+      record attributes the failure to the step `Finalise prerelease`
+      with the rejected-push signature. Given a fixture log of a job
+      failed by each of `deny:check`, `test:integration:deny` and
+      `docs:audit:check`, then its record names that task with the
+      time-driven policy check signature. Given a failure no signature
+      matches, then it is recorded as unmatched with its last error lines.
+      Given a fixture log of a lane job failed by one test, then its
+      record names that test. Given a signature added only to the
+      signatures file, then a fixture failure it matches is attributed to
+      it.
 - [ ] Given a baseline set and a candidate set, when the tool compares
       them, then it reports each job's, task's and lane's figures within
-      one OS and CPU-count stratum, lists the runs it left out and why,
-      and gives the decision rule's verdict; a fixture set exercises each
-      outcome: accepted, within noise, a job regression, a per-task
-      regression of more than 5%, a fallen lane test count, and too few
-      runs.
-- [ ] Given a set of prerelease runs and the release allowances file, when
-      the tool estimates the release time, then it gives the sum along the
-      release job's critical path, lists each release-only step with its
-      allowance and cited evidence, and marks the estimate incomplete,
-      naming the step, when an allowance is missing.
-- [ ] Given `.github/workflows/main.yml`, then the workflow invariant fails
-      when any job does not report its CPU count, and every job's record
-      from a run after the change merges carries a CPU count.
-- [ ] Given a run in which a macOS job ran on a 5-CPU runner, or a required
-      job did not complete, then the record marks it not qualifying and
-      gives the reason.
+      one OS and CPU-count stratum, lists the jobs it left out and why,
+      and gives the decision rule's verdict. A fixture set exercises:
+      - accepted with a job, a task and a critical path as the figure
+        under test
+      - within noise, including a candidate median equal to the
+        baseline's minimum
+      - a job regression; a per-task regression of more than 5%; a
+        per-task rise of exactly 5% (no regression); a compile-count rise
+        from zero (a regression); a fallen lane test count; a lane absent
+        from the candidate; a critical path above the baseline's maximum
+      - a task under test that would be accepted while another task in
+        the stratum rises by more than 5%: rejected, naming that task
+      - too few runs, including an arm of 4 runs that also shows a
+        regression
+      - a 5-CPU macOS job, an incomplete job and a job with no reported
+        CPU count, each left out with its reason; a critical path with a
+        5-CPU macOS job on it, left out
+      - qualifying-only mode, listing each non-qualifying run as left out
+- [ ] Given a fixture run, then the record lists every reason it does not
+      qualify, and only those: a 5-CPU macOS job; a macOS job with no
+      reported CPU count and nothing else wrong; a red result; a required
+      job that did not complete; and all of these at once. Given a fixture
+      run that is green and complete with every macOS job on 3 CPUs, then
+      the record marks it qualifying. Given run 49686152022, its reasons
+      include the 5-CPU macOS job; given run 49722960117, its reasons
+      include the red result.
 - [ ] The tool's commands are absent from `check`, `default` and every
       workflow, and `mise run` exits 0.
 
@@ -217,13 +315,32 @@ candidate is accepted and what counts as a regression.
 
 ## Dependencies
 
-- Blocked by: none.
+- Blocked by: draft-7ygd21, the CPU-count and test-reporter changes.
 - Blocks: PP-1027, PP-1043, PP-1022, PP-1021, PP-1041, PP-1024, PP-1017,
   PP-1028, PP-1030, PP-1034, PP-1038, PP-1040, PP-1016, PP-1031, PP-1025,
-  PP-1018, PP-1032, PP-1026, PP-1042, PP-1023, PP-1035, PP-1019, PP-1036.
-- Related: PP-1029, which preserves the reference runs' logs that the
-  accuracy check reads; PP-1015, whose experiments are judged with this
-  tool's comparison.
+  PP-1018, PP-1032, PP-1026, PP-1042, PP-1023, PP-1035, PP-1019, PP-1036;
+  and draft-rrpnrv, the release estimate, which builds on this item's
+  records and job-graph reading.
+- PP-1029: the saved-copy layout, raw API responses and job logs in a
+  directory per run, is the contract between the two items, and PP-1029's
+  refinement should adopt it. PP-1029 can archive in that layout before
+  this tool exists, so archiving does not wait on it; PP-1029's criterion
+  that the accuracy check runs on its copies is verified once this item's
+  accuracy check lands.
+- PP-1015: its experiment workflows are read by this tool and compared
+  with its comparison; draft-7ygd21 makes their jobs print the CPU-count
+  line. The harness produces the labelled runs and the ledger; this tool
+  computes the timings and applies the decision rule.
+- PP-1018 extends this tool's record and comparison with the full-suite
+  against skipping classification, which stage 3's criteria need.
+- PP-1024 adds the recurring-flake signatures its attribution procedure
+  needs to the signatures file, and its refinement should record this.
+- PP-1039 changes the cache keys, so the Rust-cache figures are read from
+  runs both before and after its change. Its references to PP-1020 adding
+  CPU counts to every job now mean draft-7ygd21, and its refinement should
+  retarget them.
+- PP-1033 fixes the rejected push at `Finalise prerelease`; the
+  rejected-push signature is judged on the November runs before its fix.
 - Timing risk: the accuracy check needs the reference runs' logs. The
   November prerelease failures' logs expire around mid-February 2027, so
   the check runs before then or against PP-1029's preserved copies.
@@ -232,21 +349,18 @@ candidate is accepted and what counts as a regression.
 
 ## Assumptions
 
-- Every test lane names each test it runs in its CI log, or can be made to
-  by a change to its task's reporter rather than to the workflow. If a
-  lane needs a workflow change, such as an uploaded report, the epic's
-  "one workflow change" no longer holds.
 - The GitHub jobs API keeps exposing created, started and completed times,
   runner labels and step timings for a job.
 - `macos-latest` keeps assigning 3-CPU or 5-CPU runners, as the epic
   assumes.
+- The `gh` CLI, pinned in `mise.toml`, keeps serving a job's log through
+  `gh run view --log --job`.
 
 ## Technical Notes
 
 - Commands, following the research: `measure:ci-run <run-id>` and
-  `measure:compare-ci`, alongside the release estimate and the accuracy
-  check, under the `measure` namespace that is already kept out of `check`
-  and `default`.
+  `measure:compare-ci`, alongside the accuracy check, under the `measure`
+  namespace that is already kept out of `check` and `default`.
 - Reuse `timeline.py` for the stamped lines, task attribution, `Finished
   in` and cargo `Compiling` parsing, and `comparison.py`'s median and
   spread handling. The local record schema (`MeasuredBuild`, v1) is
@@ -260,39 +374,41 @@ candidate is accepted and what counts as a regression.
 - The `host:cpu-counts` line the appendix used is `logical CPUs (psutil)`.
 - Workspace members for the third-party compile count come from the Cargo
   manifests at the run's commit.
-- Playwright's default reporter on CI is `dot` and Vitest's default
-  reporter does not name passing tests, so those lanes' identities need a
-  reporter that names each test. pytest lanes run with `-v`, and nextest
-  and `cargo test` name each test by default.
+- Each lane names its tests in its runner's own format: pytest `-v`,
+  nextest and `cargo test` by default, and Playwright and Vitest through
+  the reporters draft-7ygd21 sets.
 
 ## Drafting Notes
 
 - Kept the kind as story and the priority as high; every improvement but
   [1] and [2] waits on this item.
-- Resolved the epic's refinement note: the item includes the release
-  estimate and the accuracy check, and maps each reference figure to a
-  tool output through a mapping the accuracy check reads.
+- Resolved the epic's refinement note: the item includes the accuracy
+  check, and maps each reference figure to a tool output through a mapping
+  the accuracy check reads. The release estimate, also named in that note,
+  moved to draft-rrpnrv so that it gates only the release items, and the
+  CPU-count and reporter changes moved to draft-7ygd21 so that they merge
+  and are tracked first.
 - Resolved the token question: the tool only reads, and the token the user
   provisions for the agents covers it, so no separate token is needed.
 - Added saving fetched data and building records offline, so that the
   accuracy check can run on PP-1029's preserved copies and reading a run
-  twice spends no API budget.
+  twice spends no API budget. The saved layout is raw API output so that
+  PP-1029 need not wait for the tool.
 - Put the epic's decision rule and qualifying-run classification in the
   tool, so that verdicts come from it rather than by hand, as the epic's
   "every figure comes from it" criterion requires. Classifying full-suite
   against skipping runs is left to PP-1018, since no suite skips yet.
-- Decided that jobs without the toolchain report their CPU count with a
-  plain shell step, and that a workflow invariant pins that every job
-  reports it.
-- Decided that lanes whose reporter does not name each test change their
-  task's reporter rather than the workflow, keeping the epic's single
-  workflow change.
+- Made the decision rule judge a figure under test that the caller names,
+  since an experiment targets one job, task or critical path, while
+  regressions are judged across the whole stratum.
+- Kept failure attribution with the core: the accuracy check covers the
+  November prerelease failures, and the epic's flake and policy-check
+  criteria read it from the same record.
+- Made stratum selection work on jobs and kept qualification out of the
+  default filter, since experiment runs run only the jobs under test.
 - Kept raw logs and fetched data out of the repository; the records that
   must last, such as the baseline inventory and the preserved reference
   runs, are committed by PP-1027 and PP-1029.
-- Release-only step allowances live in a file in the repository with cited
-  evidence, and a missing allowance makes the estimate incomplete rather
-  than silently low.
 
 ## References
 
@@ -300,6 +416,6 @@ candidate is accepted and what counts as a regression.
 - Codebase research: `meta/research/codebase/2026-12-16-PP-1014-ci-pipeline-speed.md`
   (sections "Measurement and fast experiments", "Measurement and experiment
   approach" and "Appendix: Reference runs")
-- Related: PP-1027, PP-1029, PP-1015
-- Code: `tasks/shared/build_measurement/`, `tasks/host.py`,
-  `.github/workflows/main.yml`, `tests/unit/tasks/test_workflows.py`
+- Related: draft-7ygd21, draft-rrpnrv, PP-1027, PP-1029, PP-1015, PP-1039,
+  PP-1033
+- Code: `tasks/shared/build_measurement/`, `.github/workflows/main.yml`
