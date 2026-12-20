@@ -1027,17 +1027,17 @@ Keep the generator a pipeline of named, non-mutating rewrites
 
 #### Automated Verification
 
-- [ ] Generator, run-plan, gate and command tests pass:
+- [x] Generator, run-plan, gate and command tests pass:
       `mise run test:unit:tasks --filter "ci_experiment"`
-- [ ] Build-system checks pass: `mise run build-system:check`
-- [ ] Full local CI mirror passes: `mise run`
+- [x] Build-system checks pass: `mise run build-system:check`
+- [x] Full local CI mirror passes: `mise run`
 
 #### Manual Verification
 
-- [ ] `mise run ci-experiment:generate -- --slug probe --arm baseline
+- [x] `mise run ci-experiment:generate -- --slug probe --arm baseline
       --attempt 1 --job check-cli --os ubuntu-latest` prints a workflow whose
       gate and job under test read as intended.
-- [ ] Asking `generate` for `release` exits 1 naming `release` and
+- [x] Asking `generate` for `release` exits 1 naming `release` and
       `publish`.
 
 ---
@@ -2041,3 +2041,167 @@ append-only; a changed decision is a new entry that supersedes the old.
   the permission and publishing-chain checks.
 - **Enforced at**: `tasks/ci_experiment/guard.py` — `_RELEASE_COMMAND = re.compile(`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_guard.py::test_each_breakage_reports_exactly_its_rules`
+
+### D11: Malformed branch parts are refusals that need a change
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep them as plain `ValueError`s and translate each one
+  in every command
+- **Why**: `generate` (and later `push`) takes the slug, arm and attempt from
+  the operator, so a bad one must leave through the same refusal-to-exit
+  translation as every other refusal; the gate reads them the same way.
+- **Cost**: `branches.py` imports `refusals.py`, both inside the closure.
+- **Enforced at**: `tasks/ci_experiment/branches.py` — `class InvalidSlugError(ChangeRequiredError):`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_branches.py::test_a_malformed_branch_is_a_refusal_that_needs_a_change`
+
+### D12: A job is supported when it can be repeated on its own
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a hand-kept list of supported job ids
+- **Why**: Decision 2; a job with `needs:`, an artifact action or a matrix
+  axis other than `os` cannot be repeated alone. An artifact action is one
+  whose name contains `artifact`.
+- **Cost**: a new `main.yml` job is supported or refused by its shape; the
+  test pinning the 13 ids makes that deliberate.
+- **Enforced at**: `tasks/ci_experiment/generator.py` — `def _why_it_cannot_repeat_alone(job: Job) -> str | None:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_generator.py::test_the_supported_jobs_are_those_with_no_upstream_or_hand_off`
+
+### D13: A publishing-chain refusal names the publishing job reached through `needs`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: name only the job refused
+- **Why**: Decision 2; the operator sees why a job such as `build-docs`
+  is in the chain (it needs `release`, which deploys to `publish`).
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/publishing.py` — `def publisher_reached_by(pipeline: Workflow, job_id: str) -> str | None:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_generator.py::test_a_publishing_job_is_refused_naming_the_publisher_it_reaches`
+
+### D14: Each cache action's restore-only form lives in `CACHE_ACTIONS`; `actions/cache/save` has none
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - drop an `actions/cache/save` step from the generated job
+  - keep the rewrite rules in the generator
+- **Why**: Decision 5 puts every cache step fact in one table. Dropping a
+  save step would silently change the job measured, so a step with no
+  restore-only form is refused with `UnsupportedCacheStepError`, as an
+  unlisted caching action is.
+- **Cost**: a job that saves through `actions/cache/save` cannot be tested
+  until its saving form is supported.
+- **Enforced at**:
+  - `tasks/ci_experiment/cache_actions.py` — `"actions/cache/save": CacheAction(key_inputs=("key",), restore_only=None),`
+  - `tasks/ci_experiment/generator.py` — `raise UnsupportedCacheStepError(job_id, step)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_generator.py::test_a_cache_step_with_no_restore_only_form_is_refused_naming_it`
+
+### D15: A job with no `os` matrix runs on its `runs-on` as its only OS
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: refuse jobs without an `os` axis
+- **Why**: most supported jobs run on `ubuntu-latest` without a matrix; the
+  job name needs `matrix.os`, so the generator adds the axis with that one
+  value and keeps `runs-on` as `main.yml` wrote it.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/generator.py` — `return (str(job.definition.get("runs-on")),)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_generator.py::test_the_matrix_runs_mains_own_os_strings`
+
+### D16: The CPU-count step goes after the mise-action step, or nowhere
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: append it as the job's first or last step
+- **Why**: `mise run host:cpu-counts` needs mise installed; every supported
+  job installs it through mise-action. A job that already reports its CPU
+  counts keeps its own step and gains none.
+- **Cost**: a future job without mise-action would report no CPU counts.
+- **Enforced at**: `tasks/ci_experiment/generator.py` — `if tools_installed is not None:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_generator.py::test_a_job_lacking_the_cpu_counts_reports_them_after_installing_tools`
+
+### D17: A gate run on anything but an attempt branch is rejected under the trigger rule
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a new gate fault for an unparseable branch
+- **Why**: such a run was started by a push the workflow should not admit,
+  which is what `TRIGGERS_BEYOND_EXPERIMENT_PUSHES` says, and the closed
+  vocabulary needs no new member.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/gate.py` — `GateReason(GuardRule.TRIGGERS_BEYOND_EXPERIMENT_PUSHES),`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate.py::test_the_gate_rejects_a_run_on_anything_but_an_attempt_branch`
+
+### D18: `GateFault` arrives with `MORE_REASONS` alone, which never decides the exit code
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a separate "carries weight" property beside
+  `is_transient`
+- **Why**: Decision 19 needs `MORE_REASONS` from the first rendering of more
+  than ten reasons; counting every reason that is not a guard rule as
+  transient leaves the exit code to the reasons shown.
+- **Cost**: `is_transient` is true for `MORE_REASONS`, which is not itself a
+  wait-and-retry reason.
+- **Enforced at**: `tasks/ci_experiment/gate_reasons.py` — `return not isinstance(self.member, GuardRule)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_annotations.py::test_more_reasons_never_decides_whether_waiting_would_help`
+
+### D19: Guard rules are annotated first, and the tenth annotation counts the rest
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: annotate in the order found and let GitHub drop the rest
+- **Why**: Decision 19; GitHub keeps ten error annotations per step.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/gate_reasons.py` — `kept = MAXIMUM_ANNOTATIONS - 1`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_annotations.py::test_reasons_past_what_github_keeps_are_counted_in_the_last`
+
+### D20: `GATE_JOB_ID` lives with the canonical gate job
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep it in `guard.py`, as Phase 1 placed it
+- **Why**: `run_plan.py` must skip the gate job without importing the guard;
+  `guard.py` re-exports the name.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/gate_job.py` — `GATE_JOB_ID = "experiment-gate"`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_run_plan.py::test_the_gate_job_adds_nothing_to_the_plan`
+
+### D21: The gate prints its annotations straight to its step's log
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: write them to the job's annotations file, as
+  `tasks/shared/workflow_annotations.py` does
+- **Why**: the gate step runs `uv run` directly, not through mise, so its
+  lines are not prefixed and become annotations where they are printed.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/gate.py` — `print(annotation.workflow_command(), end="", flush=True)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate.py::test_the_gate_steps_reject_a_violating_checkout`
+
+### D22: The gate-step test runs uv offline in one environment shared by its cases
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: let each case build `.venv` in its own gate directory
+- **Why**: the build group is large; `UV_PROJECT_ENVIRONMENT` points both
+  cases at one module-scoped environment, installed from the cache the
+  suite's own environment came from (`UV_OFFLINE=1`).
+- **Cost**: the test does not see uv create `.venv` inside the gate
+  directory, as it does on a runner.
+- **Enforced at**: `tests/unit/tasks/ci_experiment/test_gate.py` — `"UV_PROJECT_ENVIRONMENT": str(gate_environment),`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate.py::test_the_gate_steps_admit_a_compliant_checkout`
+
+### D23: `generate` requires `--os` and refuses non-numeric numbers itself
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: default to every OS the job runs on
+- **Why**: a first `push` requires `--os` (Decision 16), so `generate` asks
+  for the same; invoke passes untyped options as strings, so each number is
+  parsed with a refusal naming its option.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/commands.py` — `raise Exit("pass --os at least once", code=EXIT_CHANGE_REQUIRED)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_commands.py::test_a_refused_generation_exits_1_naming_the_cause`
+

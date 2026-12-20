@@ -11,6 +11,11 @@ from tasks.ci_experiment.branches import (
     UnknownArmError,
     push_filter_admits,
 )
+from tasks.ci_experiment.refusals import (
+    ChangeRequiredError,
+    ExperimentRefusedError,
+    TransientRefusalError,
+)
 
 BRANCH = "ci-experiment/warm-cache/candidate/3"
 
@@ -67,6 +72,23 @@ def test_an_arm_other_than_baseline_or_candidate_is_rejected():
 def test_an_attempt_below_one_is_rejected(attempt):
     with pytest.raises(InvalidAttemptError, match=str(attempt)):
         ExperimentBranch("warm-cache", Arm.BASELINE, attempt)
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda: ExperimentBranch.parse("main"),
+        lambda: ExperimentBranch("Warm", Arm.BASELINE, 1),
+        lambda: Arm.named("control"),
+        lambda: ExperimentBranch("warm-cache", Arm.BASELINE, 0),
+    ],
+)
+def test_a_malformed_branch_is_a_refusal_that_needs_a_change(build):
+    with pytest.raises(ExperimentRefusedError) as refused:
+        build()
+
+    assert isinstance(refused.value, ChangeRequiredError)
+    assert not isinstance(refused.value, TransientRefusalError)
 
 
 @pytest.mark.parametrize(

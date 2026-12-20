@@ -4,6 +4,8 @@ from collections.abc import Mapping
 from enum import StrEnum, unique
 from typing import Self
 
+from .refusals import ChangeRequiredError
+
 EXPERIMENT_BRANCH_ROOT = "ci-experiment/"
 SLUG_PATTERN = "[a-z0-9]+(-[a-z0-9]+)*"
 PUSH = "push"
@@ -15,26 +17,26 @@ _BRANCH = re.compile(
 )
 
 
-class InvalidSlugError(ValueError):
+class InvalidSlugError(ChangeRequiredError):
     def __init__(self, slug: str) -> None:
         super().__init__(
             f"the slug {slug!r} does not match the pattern {SLUG_PATTERN}"
         )
 
 
-class UnknownArmError(ValueError):
+class UnknownArmError(ChangeRequiredError):
     def __init__(self, arm: str) -> None:
         super().__init__(
             f"the arm {arm!r} is neither {Arm.BASELINE} nor {Arm.CANDIDATE}"
         )
 
 
-class InvalidAttemptError(ValueError):
+class InvalidAttemptError(ChangeRequiredError):
     def __init__(self, attempt: int) -> None:
         super().__init__(f"the attempt {attempt} is below 1")
 
 
-class NotAnExperimentBranchError(ValueError):
+class NotAnExperimentBranchError(ChangeRequiredError):
     def __init__(self, name: str) -> None:
         super().__init__(
             f"{name!r} is not {EXPERIMENT_BRANCH_ROOT}<slug>/<arm>/<attempt>"

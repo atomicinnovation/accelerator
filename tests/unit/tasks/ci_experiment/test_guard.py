@@ -9,11 +9,14 @@ import pytest
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.guard import (
     GATE_JOB_ID,
+    GuardFinding,
     GuardRule,
+    GuardViolatedError,
     experiment_workflows,
     guard_findings,
     guard_workflows,
 )
+from tasks.ci_experiment.refusals import ChangeRequiredError
 from tasks.ci_experiment.workflow import Workflow
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -798,3 +801,22 @@ def test_an_unreadable_pipeline_is_a_finding_naming_it(workflows):
 
     assert [finding.rule for finding in findings] == [Rule.CANNOT_BE_READ]
     assert "main.yml" in findings[0].where
+
+
+def test_a_violated_guard_gives_one_reason_and_line_per_finding():
+    findings = [
+        GuardFinding(Rule.RELEASES, "check-cli: grants contents: write"),
+        GuardFinding(Rule.BYPASSES_THE_GATE, "the workflow: has no gate"),
+    ]
+
+    refusal = GuardViolatedError(findings)
+
+    assert isinstance(refusal, ChangeRequiredError)
+    assert refusal.reasons == [
+        (Rule.RELEASES, "check-cli: grants contents: write"),
+        (Rule.BYPASSES_THE_GATE, "the workflow: has no gate"),
+    ]
+    assert str(refusal).splitlines() == [
+        f"{Rule.RELEASES}: check-cli: grants contents: write",
+        f"{Rule.BYPASSES_THE_GATE}: the workflow: has no gate",
+    ]

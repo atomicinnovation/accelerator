@@ -1,5 +1,6 @@
 import dataclasses
 from collections.abc import Mapping
+from typing import Any
 
 from .workflow import MISE_ACTION, RUST_CACHE_ACTION, Step
 
@@ -14,11 +15,28 @@ CACHING_SETUP_ACTIONS = frozenset(
 
 
 @dataclasses.dataclass(frozen=True)
+class RestoreOnlyForm:
+    action: str | None = None
+    inputs: Mapping[str, object] = dataclasses.field(
+        default_factory=dict[str, object]
+    )
+
+    def of(self, step: Step) -> dict[str, Any]:
+        restoring = dict(step.definition)
+        if self.action is not None:
+            restoring["uses"] = f"{self.action}@{step.ref}"
+        if self.inputs:
+            restoring["with"] = {**step.inputs, **self.inputs}
+        return restoring
+
+
+@dataclasses.dataclass(frozen=True)
 class CacheAction:
     key_inputs: tuple[str, ...]
     default_key: str = ""
     save_switches: tuple[str, ...] = ()
     saves: bool = True
+    restore_only: RestoreOnlyForm | None = RestoreOnlyForm()
 
     def saves_in(self, step: Step) -> bool:
         return self.saves and not any(
@@ -42,14 +60,19 @@ CACHE_ACTIONS: Mapping[str, CacheAction] = {
         key_inputs=("prefix-key",),
         default_key="v0-rust",
         save_switches=("save-if",),
+        restore_only=RestoreOnlyForm(inputs={"save-if": False}),
     ),
     MISE_ACTION: CacheAction(
         key_inputs=("cache_key", "cache_key_prefix"),
         default_key="mise-v1",
         save_switches=("cache", "cache_save"),
+        restore_only=RestoreOnlyForm(inputs={"cache_save": False}),
     ),
-    "actions/cache": CacheAction(key_inputs=("key",)),
-    "actions/cache/save": CacheAction(key_inputs=("key",)),
+    "actions/cache": CacheAction(
+        key_inputs=("key",),
+        restore_only=RestoreOnlyForm(action="actions/cache/restore"),
+    ),
+    "actions/cache/save": CacheAction(key_inputs=("key",), restore_only=None),
     "actions/cache/restore": CacheAction(key_inputs=("key",), saves=False),
 }
 

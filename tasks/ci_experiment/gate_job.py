@@ -4,6 +4,7 @@ from typing import Any
 from .branches import ExperimentBranch
 from .workflow import CHECKOUT_ACTION, MISE_ACTION, Workflow
 
+GATE_JOB_ID = "experiment-gate"
 GATE_TOOLS: Mapping[str, str] = {"uv": "0.11.6", "python": "3.14.4"}
 VERIFIED_MISE_ACTION_REF = "e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
 GATE_DIRECTORY = "${{ runner.temp }}/gate"

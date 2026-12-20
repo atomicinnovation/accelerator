@@ -1,6 +1,6 @@
 import dataclasses
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from enum import StrEnum, unique
 from pathlib import Path
 from typing import Any
@@ -14,8 +14,9 @@ from .branches import (
     push_filter_admits,
 )
 from .cache_actions import CACHE_ACTIONS, is_cache_step
-from .gate_job import ActionNotPinnedError, canonical_gate_job
+from .gate_job import GATE_JOB_ID, ActionNotPinnedError, canonical_gate_job
 from .publishing import PublishingChain
+from .refusals import ChangeRequiredError
 from .workflow import (
     Job,
     Permissions,
@@ -25,7 +26,6 @@ from .workflow import (
 )
 
 EXPERIMENT_CACHE_PREFIX = "ci-experiment-"
-GATE_JOB_ID = "experiment-gate"
 PIPELINE_FILE = "main.yml"
 RELEASE_SCOPES = ("contents", "packages", "id-token", "attestations")
 CACHE_WRITE_SCOPE = "actions"
@@ -66,6 +66,16 @@ class GuardRule(StrEnum):
 class GuardFinding:
     rule: GuardRule
     where: str
+
+
+class GuardViolatedError(ChangeRequiredError):
+    def __init__(self, findings: Sequence[GuardFinding]) -> None:
+        self.reasons: list[tuple[GuardRule, str]] = [
+            (finding.rule, finding.where) for finding in findings
+        ]
+        super().__init__(
+            "\n".join(f"{rule}: {detail}" for rule, detail in self.reasons)
+        )
 
 
 def guard_workflows(

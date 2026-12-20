@@ -30,3 +30,19 @@ class PublishingChain:
 
     def __contains__(self, job_id: object) -> bool:
         return job_id in self.jobs
+
+
+def publisher_reached_by(pipeline: Workflow, job_id: str) -> str | None:
+    jobs = pipeline.jobs
+    reached: set[str] = set()
+    pending = [job_id]
+    while pending:
+        current = pending.pop(0)
+        job = jobs.get(current)
+        if current in reached or job is None:
+            continue
+        if job.environment_name == PUBLISH_ENVIRONMENT:
+            return current
+        reached.add(current)
+        pending.extend(job.needs)
+    return None

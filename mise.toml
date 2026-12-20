@@ -286,6 +286,10 @@ run = "invoke vendor.build-archive"
 description = "Report runtime-pin-guard findings for the vendored-runtime pins and keyring (networked; prints drafts unless --open-issues)"
 run = "invoke vendor.guard-pins"
 
+[tasks."ci-experiment:generate"]
+description = "Print a CI experiment attempt's workflow from main.yml (offline; arguments after --)"
+run = "invoke ci-experiment.generate"
+
 [tasks."test:unit:visualiser"]
 description = "Run visualiser unit tests"
 depends = ["build:frontend"]

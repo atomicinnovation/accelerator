@@ -1,0 +1,295 @@
+import copy
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from typing import Any
+
+from .branches import EXPERIMENT_BRANCH_ROOT, PUSH, ExperimentBranch
+from .cache_actions import CACHE_ACTIONS, is_cache_step
+from .design import ExperimentDesign
+from .gate_job import GATE_JOB_ID, canonical_gate_job
+from .publishing import PUBLISH_ENVIRONMENT, publisher_reached_by
+from .refusals import ChangeRequiredError
+from .run_plan import OS_AXIS, REPETITION_AXIS
+from .workflow import MISE_ACTION, TRIGGERS_KEY, Document, Job, Step, Workflow
+
+WORKFLOW_NAME = "CI experiment"
+REPORT_CPU_COUNTS = "mise run host:cpu-counts"
+CPU_COUNTS_STEP: Mapping[str, str] = {
+    "name": "Report the runner's CPU counts",
+    "run": REPORT_CPU_COUNTS,
+}
+JOB_UNDER_TEST_PERMISSIONS: Mapping[str, str] = {"contents": "read"}
+ARTIFACT = "artifact"
+
+type Rewrite = Callable[[Workflow], Workflow]
+
+_JOB_READING_ORDER = (
+    "name",
+    "needs",
+    "if",
+    "strategy",
+    "runs-on",
+    "timeout-minutes",
+    "permissions",
+    "continue-on-error",
+    "env",
+)
+
+
+class PublishingJobRefusedError(ChangeRequiredError):
+    def __init__(self, job_id: str, publisher: str) -> None:
+        reach = (
+            "deploys"
+            if job_id == publisher
+            else f"needs {publisher}, which deploys"
+        )
+        super().__init__(
+            f"the job {job_id} {reach} to the {PUBLISH_ENVIRONMENT} "
+            "environment, so no experiment may run it"
+        )
+
+
+class UnsupportedJobError(ChangeRequiredError):
+    def __init__(
+        self, job_id: str, reason: str, supported: Iterable[str]
+    ) -> None:
+        super().__init__(
+            f"the job {job_id} {reason}, so it cannot be repeated on its "
+            f"own; the jobs an experiment can test are "
+            f"{', '.join(supported)}"
+        )
+
+
+class UnsupportedOsError(ChangeRequiredError):
+    def __init__(self, job_id: str, os: str, oses: Iterable[str]) -> None:
+        super().__init__(
+            f"the job {job_id} does not run on {os}; it runs on "
+            f"{', '.join(oses)}"
+        )
+
+
+class UnsupportedCacheStepError(ChangeRequiredError):
+    def __init__(self, job_id: str, step: Step) -> None:
+        super().__init__(
+            f"the job {job_id}'s step {step.name!r} caches through "
+            f"{step.action}, which the harness cannot make restore-only"
+        )
+
+
+def oses_of(job: Job) -> tuple[str, ...]:
+    oses = _matrix_of(job).get(OS_AXIS)
+    if isinstance(oses, list):
+        return tuple(map(str, oses))
+    return (str(job.definition.get("runs-on")),)
+
+
+def supported_job_ids(pipeline: Workflow) -> tuple[str, ...]:
+    return tuple(
+        job_id
+        for job_id, job in pipeline.jobs.items()
+        if publisher_reached_by(pipeline, job_id) is None
+        and _why_it_cannot_repeat_alone(job) is None
+    )
+
+
+def experiment_workflow(
+    arm_pipeline: Workflow, base_pipeline: Workflow, design: ExperimentDesign
+) -> Workflow:
+    _require_testable(arm_pipeline, design)
+    rewrites: Sequence[Rewrite] = (
+        keep_only_job(design.job_id),
+        trigger_on_experiment_pushes,
+        repeat_over(design),
+        name_by_repetition(design.branch),
+        gate_behind(canonical_gate_job(design.branch, base_pipeline)),
+        restore_only_caches,
+        report_cpu_counts,
+        narrow_permissions,
+        bound_by_timeout(design.timeout_minutes),
+        in_reading_order,
+    )
+    workflow = arm_pipeline
+    for rewrite in rewrites:
+        workflow = rewrite(workflow)
+    return workflow
+
+
+def _require_testable(pipeline: Workflow, design: ExperimentDesign) -> None:
+    job_id = design.job_id
+    publisher = publisher_reached_by(pipeline, job_id)
+    if publisher is not None:
+        raise PublishingJobRefusedError(job_id, publisher)
+    job = pipeline.jobs.get(job_id)
+    if job is None:
+        raise UnsupportedJobError(
+            job_id, "is not defined in main.yml", supported_job_ids(pipeline)
+        )
+    reason = _why_it_cannot_repeat_alone(job)
+    if reason is not None:
+        raise UnsupportedJobError(job_id, reason, supported_job_ids(pipeline))
+    for os in design.oses:
+        if os not in oses_of(job):
+            raise UnsupportedOsError(job_id, os, oses_of(job))
+
+
+def _why_it_cannot_repeat_alone(job: Job) -> str | None:
+    if job.needs:
+        return f"needs {', '.join(job.needs)}"
+    if any(ARTIFACT in (step.action or "") for step in job.steps):
+        return f"hands off {ARTIFACT}s"
+    if set(_matrix_of(job)) - {OS_AXIS}:
+        return "varies its matrix over more than the os"
+    return None
+
+
+def _matrix_of(job: Job) -> Mapping[str, Any]:
+    strategy = job.definition.get("strategy")
+    matrix = strategy.get("matrix") if isinstance(strategy, Mapping) else None
+    return matrix if isinstance(matrix, Mapping) else {}
+
+
+def _the_job(document: Document) -> tuple[str, dict[str, Any]]:
+    return next(
+        (job_id, job)
+        for job_id, job in document["jobs"].items()
+        if job_id != GATE_JOB_ID
+    )
+
+
+def _rewriting_the_job(
+    change: Callable[[dict[str, Any]], None],
+) -> Rewrite:
+    def rewrite(workflow: Workflow) -> Workflow:
+        document = copy.deepcopy(workflow.document)
+        change(_the_job(document)[1])
+        return Workflow(document)
+
+    return rewrite
+
+
+def keep_only_job(job_id: str) -> Rewrite:
+    def rewrite(workflow: Workflow) -> Workflow:
+        document = copy.deepcopy(workflow.document)
+        job = document["jobs"][job_id]
+        inherited = document.get("env") or {}
+        if inherited:
+            job["env"] = {**inherited, **(job.get("env") or {})}
+        return Workflow({"jobs": {job_id: job}})
+
+    return rewrite
+
+
+def trigger_on_experiment_pushes(workflow: Workflow) -> Workflow:
+    return Workflow(
+        {
+            "name": WORKFLOW_NAME,
+            TRIGGERS_KEY: {PUSH: {"branches": [f"{EXPERIMENT_BRANCH_ROOT}**"]}},
+            **copy.deepcopy(workflow.document),
+        }
+    )
+
+
+def repeat_over(design: ExperimentDesign) -> Rewrite:
+    def change(job: dict[str, Any]) -> None:
+        job["strategy"] = {
+            "fail-fast": False,
+            "max-parallel": design.max_parallel,
+            "matrix": {
+                OS_AXIS: list(design.oses),
+                REPETITION_AXIS: list(design.repetitions.repetitions),
+            },
+        }
+
+    return _rewriting_the_job(change)
+
+
+def name_by_repetition(branch: ExperimentBranch) -> Rewrite:
+    def rewrite(workflow: Workflow) -> Workflow:
+        document = copy.deepcopy(workflow.document)
+        _, job = _the_job(document)
+        job["name"] = (
+            f"{branch.slug} / {branch.arm} / ${{{{ matrix.{OS_AXIS} }}}} / "
+            f"rep ${{{{ matrix.{REPETITION_AXIS} }}}}"
+        )
+        return Workflow(
+            {
+                "name": document.pop("name"),
+                "run-name": f"{branch.slug} / {branch.arm} / attempt "
+                f"{branch.attempt}",
+                **document,
+            }
+        )
+
+    return rewrite
+
+
+def gate_behind(gate: Mapping[str, Any]) -> Rewrite:
+    def rewrite(workflow: Workflow) -> Workflow:
+        document = copy.deepcopy(workflow.document)
+        job_id, job = _the_job(document)
+        job["needs"] = GATE_JOB_ID
+        document["jobs"] = {GATE_JOB_ID: copy.deepcopy(gate), job_id: job}
+        return Workflow(document)
+
+    return rewrite
+
+
+def restore_only_caches(workflow: Workflow) -> Workflow:
+    document = copy.deepcopy(workflow.document)
+    job_id, job = _the_job(document)
+    job["steps"] = [
+        _restoring_only(job_id, Step(step)) for step in job["steps"]
+    ]
+    return Workflow(document)
+
+
+def _restoring_only(job_id: str, step: Step) -> Mapping[str, Any]:
+    if not is_cache_step(step):
+        return step.definition
+    action = CACHE_ACTIONS.get(step.action or "")
+    if action is None or action.restore_only is None:
+        raise UnsupportedCacheStepError(job_id, step)
+    return action.restore_only.of(step)
+
+
+def _report_cpu_counts(job: dict[str, Any]) -> None:
+    steps: list[dict[str, Any]] = job["steps"]
+    if any(Step(step).run_text == REPORT_CPU_COUNTS for step in steps):
+        return
+    tools_installed = next(
+        (
+            index + 1
+            for index, step in enumerate(steps)
+            if Step(step).action == MISE_ACTION
+        ),
+        None,
+    )
+    if tools_installed is not None:
+        steps.insert(tools_installed, dict(CPU_COUNTS_STEP))
+
+
+report_cpu_counts = _rewriting_the_job(_report_cpu_counts)
+
+
+def narrow_permissions(workflow: Workflow) -> Workflow:
+    document = copy.deepcopy(workflow.document)
+    _, job = _the_job(document)
+    job["permissions"] = dict(JOB_UNDER_TEST_PERMISSIONS)
+    jobs = document.pop("jobs")
+    return Workflow({**document, "permissions": {}, "jobs": jobs})
+
+
+def bound_by_timeout(default_minutes: int) -> Rewrite:
+    def change(job: dict[str, Any]) -> None:
+        job.setdefault("timeout-minutes", default_minutes)
+
+    return _rewriting_the_job(change)
+
+
+def _put_in_reading_order(job: dict[str, Any]) -> None:
+    leading = {key: job[key] for key in _JOB_READING_ORDER if key in job}
+    trailing = {key: job[key] for key in job if key not in leading}
+    job.clear()
+    job.update({**leading, **trailing})
+
+
+in_reading_order = _rewriting_the_job(_put_in_reading_order)

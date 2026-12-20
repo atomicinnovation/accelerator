@@ -8,7 +8,19 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 PACKAGE = REPO_ROOT / "tasks/ci_experiment"
-EXPECTED_CLOSURE = {"gate"}
+FIXTURES = REPO_ROOT / "tests/unit/tasks/fixtures/ci-experiment"
+EXPECTED_CLOSURE = {
+    "annotations",
+    "branches",
+    "cache_actions",
+    "gate",
+    "gate_job",
+    "gate_reasons",
+    "guard",
+    "publishing",
+    "refusals",
+    "workflow",
+}
 ALLOWED_THIRD_PARTY = {"yaml"}
 
 
@@ -74,10 +86,13 @@ def _copied_gate(tmp_path: Path) -> Path:
     return gate_root
 
 
-def _isolated_python(gate_root: Path, *arguments: str):
+def _isolated_python(
+    gate_root: Path, *arguments: str, environ: dict[str, str] | None = None
+):
     return subprocess.run(
         [sys.executable, "-E", "-s", *arguments],
         cwd=gate_root,
+        env=environ,
         capture_output=True,
         text=True,
         check=False,
@@ -108,3 +123,23 @@ def test_the_copied_gate_sees_the_standard_library_and_no_user_site(
     types_file, user_site = result.stdout.splitlines()
     assert Path(types_file).parent == Path(sysconfig.get_paths()["stdlib"])
     assert user_site == "False"
+
+
+def test_the_copied_gate_rejects_a_guard_violating_attempt(tmp_path):
+    gate_root = _copied_gate(tmp_path)
+    workflows = tmp_path / "workflows"
+    workflows.mkdir()
+    (workflows / "main.yml").write_text((FIXTURES / "pipeline.yml").read_text())
+    (workflows / "rogue.yml").write_text("on: push\njobs: {}\n")
+
+    result = _isolated_python(
+        gate_root,
+        "-m",
+        "ci_experiment.gate",
+        "--workflows",
+        str(workflows),
+        environ={"GITHUB_REF_NAME": "ci-experiment/aa-check/baseline/1"},
+    )
+
+    assert result.returncode == 1, result.stderr
+    assert result.stdout.startswith("::error title=")
