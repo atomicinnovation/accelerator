@@ -217,10 +217,7 @@ fn all<T, U: From<T>>(items: Vec<T>) -> Vec<U> {
 
 impl SetPageDocumentResponse {
     /// `body_etags` holds, by member path, the etag of each body the view
-    /// read. A member is served its body's etag only when it has
-    /// replacements, so a renderer can tell whether their line numbers still
-    /// count lines in the body `/api/docs` serves; a member it need not
-    /// rewrite is served none.
+    /// read.
     pub(crate) fn of(
         document: page::SetPageDocument,
         body_etags: &HashMap<String, String>,
@@ -234,11 +231,12 @@ impl SetPageDocumentResponse {
                 .members
                 .into_iter()
                 .map(|member| {
-                    let etag = if member.body.replacements.is_empty() {
-                        None
-                    } else {
-                        body_etags.get(&member.path).cloned()
-                    };
+                    let etag = member
+                        .body
+                        .etag_vouched_for(
+                            body_etags.get(&member.path).map(String::as_str),
+                        )
+                        .map(str::to_owned);
                     MemberPresentation::of(member, etag)
                 })
                 .collect(),

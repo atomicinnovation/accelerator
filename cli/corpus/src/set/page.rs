@@ -232,6 +232,23 @@ pub struct MemberBody {
     pub unreadable: Option<Notice>,
 }
 
+impl MemberBody {
+    /// The etag vouches that the replacements' line numbers count lines in
+    /// the body it names. A body with nothing to rewrite needs no such
+    /// promise, and a renderer given none never holds it back.
+    #[must_use]
+    pub const fn etag_vouched_for<'etag>(
+        &self,
+        body_etag: Option<&'etag str>,
+    ) -> Option<&'etag str> {
+        if self.replacements.is_empty() {
+            None
+        } else {
+            body_etag
+        }
+    }
+}
+
 /// A block shown in place of lines `first_line` to `last_line`, inclusive and
 /// counted from 1, of the body served for the member. A member's
 /// replacements never overlap, and are ordered by `first_line`.
@@ -508,11 +525,15 @@ pub struct Link {
 
 #[cfg(test)]
 mod tests {
+    use super::Block;
     use super::Bodies;
     use super::BodyRead;
+    use super::Checklist;
+    use super::MemberBody;
     use super::NoticeTone;
     use super::PageHeader;
     use super::Pip;
+    use super::Replacement;
     use super::Reveal;
     use super::SetPageDocument;
     use super::SetPresenter;
@@ -564,6 +585,29 @@ mod tests {
                 .map(NoticeTone::name),
             ["neutral", "warn", "error"]
         );
+    }
+
+    #[test]
+    fn a_body_etag_vouches_only_for_a_body_with_replacements() {
+        let rewritten = MemberBody {
+            replacements: vec![Replacement {
+                first_line: 1,
+                last_line: 1,
+                block: Block::Checklist(Checklist {
+                    summary: None,
+                    groups: Vec::new(),
+                }),
+            }],
+            unreadable: None,
+        };
+        let untouched = MemberBody::default();
+
+        assert_eq!(
+            rewritten.etag_vouched_for(Some("sha256-a")),
+            Some("sha256-a")
+        );
+        assert_eq!(rewritten.etag_vouched_for(None), None);
+        assert_eq!(untouched.etag_vouched_for(Some("sha256-a")), None);
     }
 
     #[test]
