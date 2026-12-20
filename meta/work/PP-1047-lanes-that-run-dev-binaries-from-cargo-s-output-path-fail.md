@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-bp3vee"
+id: "PP-1047"
+external_id: "PP-1047"
+aliases: ["draft-bp3vee"]
 title: "Lanes that run dev binaries from cargo's output path fail during concurrent builds"
 date: "2026-12-20T19:43:36+00:00"
 author: "Toby Clemson"
@@ -16,7 +18,7 @@ last_updated: "2026-12-21T00:20:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-bp3vee: Lanes that run dev binaries from cargo's output path fail during concurrent builds
+# PP-1047: Lanes that run dev binaries from cargo's output path fail during concurrent builds
 
 **Kind**: Bug
 **Status**: Ready

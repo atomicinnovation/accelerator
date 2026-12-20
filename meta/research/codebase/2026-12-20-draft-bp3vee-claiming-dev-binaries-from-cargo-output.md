@@ -6,8 +6,8 @@ date: "2026-12-20T20:04:55+00:00"
 author: "Toby Clemson"
 producer: "research-codebase"
 status: "complete"
-work_item_id: "draft-bp3vee"
-parent: "work-item:draft-bp3vee"
+work_item_id: "PP-1047"
+parent: "work-item:PP-1047"
 topic: "Claiming dev binaries instead of reading cargo's output path: helpers, readers, lanes, task-side claim and guard"
 tags: ["research", "codebase", "build-system", "tests-support", "artefacts", "dev-builds", "flakes", "guard"]
 revision: "de7fc1db0adce1e8f8f4a195d8fa02f67446fd3f"
@@ -28,7 +28,7 @@ schema_version: 1
 ## Research Question
 
 For the work item
-`meta/work/drafts/draft-bp3vee-lanes-that-run-dev-binaries-from-cargo-s-output-path-fail.md`
+`meta/work/PP-1047-lanes-that-run-dev-binaries-from-cargo-s-output-path-fail.md`
 (a ready bug, parent epic PP-1014):
 
 - How do `claim_artefact`, `claim_task_built`, `build_launcher` and
