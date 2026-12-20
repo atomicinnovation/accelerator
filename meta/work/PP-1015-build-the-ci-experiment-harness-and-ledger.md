@@ -7,22 +7,22 @@ title: "Build the CI experiment harness and ledger"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
-status: "draft"
+status: "ready"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1043", "work-item:PP-1022", "work-item:PP-1021", "work-item:PP-1041", "work-item:PP-1024", "work-item:PP-1017", "work-item:PP-1028", "work-item:PP-1030", "work-item:PP-1034", "work-item:PP-1038", "work-item:PP-1040", "work-item:PP-1016", "work-item:PP-1031", "work-item:PP-1025", "work-item:PP-1018", "work-item:PP-1032", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1019", "work-item:PP-1036"]
-relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1020", "work-item:PP-1017", "work-item:PP-1039"]
+relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1039"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "experiments", "caching", "security"]
-last_updated: "2026-12-20T16:15:11+00:00"
+last_updated: "2026-12-20T17:26:19+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1015: Build the CI experiment harness and ledger
 
 **Kind**: Story
-**Status**: Draft
+**Status**: Ready
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -30,12 +30,13 @@ schema_version: 1
 
 As an agent running a PP-1014 improvement loop, I want to test a CI change
 on a branch, against a paired baseline and with enough repetitions for the
-decision rule, without merging and without any risk to releases or to
-`main`'s caches, so that every candidate is judged on evidence before a
+decision rule, without merging and, for every run made through the
+harness, without risk to releases or to `main`'s caches, so that every candidate is judged on evidence before a
 pull request is raised. This item builds the branch-only experiment
-harness on `ci-experiment/**`, the guard and budget gate that every
-experiment run passes first, and the experiment ledger under `meta/` in
-which every loop iteration is recorded.
+harness on `ci-experiment/**` with the command that pushes its arms, the
+guard and budget gate that every experiment passes first, the quota
+command that keeps experiment caches within 20 GB, and the experiment
+ledger under `meta/` in which every loop iteration is recorded.
 
 ## Context
 
@@ -43,7 +44,12 @@ Child of PP-1014, group "Tooling and preconditions"; the research names it
 the experiment harness. Every improvement except [1] (PP-1039) and [2]
 (PP-1033) waits for it, together with the CI timing tool (PP-1020) and the
 baseline inventory (PP-1027). The epic's targets, decision rule,
-guardrails, budget and cache plan bind this item.
+guardrails, budget and cache plan bind this item. The epic's "Measurement
+approach" section defines the decision rule (at least 5 runs per arm,
+compared within one stratum, an OS and runner-CPU-count pair) and the
+ledger's purpose; its "Confidence principles" and "Gate-change decisions"
+sections define the gate changes and closures below target the ledger
+records.
 
 The research's section 6 compares the ways to run a targeted pipeline and
 finds a branch-only workflow, triggered by pushes to `ci-experiment/**`,
@@ -52,7 +58,7 @@ can carry a repetitions matrix. A same-repository draft pull request runs
 the whole pipeline; `gh run rerun` samples against a warmer cache; and
 `workflow_dispatch` must first reach `main`, which publishes a prerelease.
 The research recommends PP-956's paired comparison: both arms from the
-same `main` commit, run in the same window.
+same `main` commit, run concurrently.
 
 Two hazards shape the harness:
 
@@ -75,24 +81,35 @@ Two hazards shape the harness:
 - An experiment is one hypothesis tested as two arms, baseline and
   candidate, from the same base commit on `main`. The candidate differs
   from the baseline only by the change under test.
-- Pushing an experiment's arms to `ci-experiment/<slug>/…` branches runs
-  only the jobs under test, each repeated over a repetitions matrix. No
-  other trigger starts an experiment workflow, and no experiment branch
-  starts the main pipeline.
-- Each arm runs its own definition of the jobs under test, taken from that
-  arm's `.github/workflows/main.yml`, so an experiment measures what the
+- Each arm is pushed as one or more attempts, each on its own branch
+  `ci-experiment/<slug>/<arm>/<attempt>`, where `<arm>` is `baseline` or
+  `candidate` and `<attempt>` counts from 1. An attempt's commit holds the
+  arm's tree plus the experiment workflow the harness produces for it.
+- A push of an attempt branch runs only the jobs under test, each
+  repeated over a repetitions matrix. No other trigger starts an
+  experiment workflow, and no experiment branch starts the main pipeline.
+- The harness produces each arm's experiment workflow from that arm's own
+  `.github/workflows/main.yml`, so an experiment measures what the
   pipeline would run and the candidate can change a job's definition.
 - The jobs under test, the operating systems and the repetition count are
   chosen per experiment. The repetition count defaults to the decision
   rule's minimum of 5 runs per arm.
-- An arm can be topped up with further repetitions when too few runs land
-  in the stratum being judged, for example when macOS jobs draw 5-CPU
-  runners.
-- Every experiment job's name carries its experiment slug, arm and
-  repetition, and the job reports its runner's CPU count, so the CI timing
-  tool can group runs by arm and stratum.
-- Both arms run in the same window, with their repetitions interleaved
-  rather than one arm after the other.
+- An arm is topped up, when too few runs land in the stratum being judged
+  (for example when macOS jobs draw 5-CPU runners), by pushing a further
+  attempt of that arm on the same arm tree. Its repetitions continue the
+  arm's numbering, and the other arm is not re-run. A run its gate
+  rejected is retried the same way, as a new attempt; its skipped
+  repetitions' numbers are not reused.
+- Every job under test is named `<slug> / <arm> / <os> / rep <n>`, unique
+  within the experiment across attempts, and reports its runner's CPU
+  count in its log. Each run's gate job is named
+  `<slug> / <arm> / gate / attempt <a>` and runs on ubuntu. The harness adds the CPU-count report to any job
+  under test that lacks it. PP-1020's CI timing tool parses this name to
+  group runs by arm and stratum.
+- Both arms' repetitions are interleaved in time rather than one arm
+  after the other. Where the budget allows only one experiment job at a
+  time, as for macOS outside off-peak, the arms' attempts alternate (see
+  the push command below).
 
 ### Caches
 
@@ -101,47 +118,95 @@ Two hazards shape the harness:
 - By default an experiment saves no cache. An experiment whose hypothesis
   concerns saving opts in, and then saves only under the experiments' own
   key prefix.
-- Experiment caches stay within a 20 GB quota: a command lists the entries
-  under the experiments' prefix and deletes the least recently used until
-  their total is within the quota. It deletes nothing outside the prefix.
+- Experiment caches stay within a 20 GB (20 × 10^9 bytes) quota: a quota
+  command lists the entries under the experiments' prefix and deletes the
+  least recently used, oldest created first among ties, until their
+  total is within the quota. It deletes nothing outside
+  the prefix. The push command runs it before pushing an experiment that
+  opts in to saving, and an agent can run it by hand. Immediately after
+  either run, the prefix totals at most 20 × 10^9 bytes.
 - No experiment job holds a permission that can delete or write another
   branch's caches, such as `actions: write`.
 
 ### Guard and budget gate
 
 - The **experiment guard** fails if any experiment workflow:
-  - contains a job that releases, publishes, signs or tags
+  - contains a job that releases, publishes, signs or tags: one that
+    grants `contents`, `packages`, `id-token` or `attestations` write,
+    runs `gh release`, creates or pushes a git tag, or copies a `main.yml`
+    job that deploys to the `publish` environment or needs one that does
   - declares an environment
-  - references a secret other than `GITHUB_TOKEN`
-  - saves a cache under a key outside the experiments' own prefix
+  - references a secret other than `GITHUB_TOKEN`, including through
+    `secrets: inherit`
+  - grants `actions: write` or `write-all` to any job
+  - saves a cache, through any of the cache actions `main.yml` uses,
+    under a key outside the experiments' own prefix
   - triggers on anything but pushes to `ci-experiment/**`
   - lacks the gate job described below, or lets a job under test start
     without it
 - A workflow counts as an experiment workflow if it triggers on
   `ci-experiment/**`, whatever its file name.
-- The guard derives the secrets and environments it forbids from the real
-  workflows, so a secret or environment added to `main.yml` later is
+- Because the guard allows no secret but `GITHUB_TOKEN` and no
+  environment at all, a secret or environment added to `main.yml` later is
   forbidden without editing the guard.
 - The guard runs in the repository's test suite, alongside the workflow
-  invariants in `tests/unit/tasks/test_workflows.py`, and as the first job
-  of every experiment run, which every job under test needs.
-- The **budget gate** runs in the same first job and fails the run, before
-  any job under test starts, when starting it would breach the agent
-  budget or the pause rule the user confirmed on the epic:
+  invariants in `tests/unit/tasks/test_workflows.py`, against its fixtures
+  and against the experiment workflow the harness produces from the
+  current `main.yml` for every job it can test. The guard also runs in
+  the first job of every experiment run, which every job under test
+  needs. The push command produces each attempt's experiment workflow
+  itself, and refuses to produce one for a job that deploys to the
+  `publish` environment or needs one that does.
+- The **budget gate** decides once per run, in that same first job and
+  before any job under test starts, whether the run may proceed. It
+  counts the current Actions state together with the run's own planned
+  jobs, and fails the run when admitting it would breach the agent budget
+  or the pause rule the user confirmed on the epic (the epic's "The
+  improvement loop" section):
   - at most 1 macOS experiment job at a time, or 2 off-peak; off-peak means
     no real run has been queued or in progress for the last 30 minutes
   - at most 5 concurrent experiment jobs in all
-  - at most 24 experiment runs a day, and at most 2 in flight
-  - at most 4 macOS job-hours a day
-  - at most 1,000 GitHub API requests an hour
+  - at most 24 experiment runs a day, counting runs the gate rejected,
+    and at most 2 in flight, where in flight includes queued
+  - at most 4 macOS job-hours a day, counting hours already used today
+    plus each planned macOS job at its timeout, which the harness sets on
+    every experiment job; a job's hours count to the UTC day it started
   - experiments pause while any real run has a job queued for more than 3
     minutes, while a real run has a macOS job queued or running, or while
     3 or more real runs are in progress
+- Concurrency is held after admission by `max-parallel`: a run's
+  contribution is the sum of its jobs under test's `max-parallel`, with
+  macOS jobs also summed separately against the macOS limit. A run's gate
+  job finishes before any of its jobs under test starts, so it adds
+  nothing to that sum. The gate admits a run
+  only when its contribution, added to that of every other experiment run
+  queued or running, stays within both concurrent job limits. Counting
+  queued runs means two arms' gates deciding at once each count the
+  other. The pause rule stops new runs being admitted; a run already
+  admitted finishes.
 - A failed gate names the limit or rule it hit, so the agent can wait and
   retry. A real run is any run in this repository that is not an
   experiment.
-- The same gate and guard can be run locally before pushing, so an agent
-  learns of a breach without spending a run.
+- The harness's **push command** runs the guard and every gate rule
+  locally before pushing, and refuses to push on a breach, so an agent
+  learns of one without spending a run. It also enforces one limit the
+  run cannot see: at most 1,000 GitHub API requests an hour. By the
+  user's decision this enforces the epic's API budget for experiment
+  traffic only: it counts the API requests the harness's own commands
+  make (the push command's gate pre-check and polling, and the quota
+  command), not the login's global rate-limit count. The count is held in
+  one record shared by every workspace of the repository on the machine,
+  updated atomically, over a rolling hour. Before each push the command
+  adds the requests that push needs, and while it polls between attempts
+  every request is recorded; when the next request would pass 1,000, it
+  stops before pushing further, exits non-zero naming the limit, and
+  leaves attempts already pushed running. Requests by other agent
+  tooling on the same login, such as PP-1020's timing tool and raising
+  pull requests, are outside this count.
+- For a macOS experiment under the one-job limit, the push command pushes
+  one repetition per attempt, alternating baseline and candidate and
+  waiting for each attempt to finish before pushing the next, so no two
+  consecutive repetitions belong to the same arm.
 
 ### Experiment ledger
 
@@ -156,109 +221,220 @@ Two hazards shape the harness:
     replacements cover
   - each stage or loop the user closes below target, with its shortfall
   - each child abandoned by the user's decision, with its reason
-- The ledger opens with a template for each kind of entry, so every agent
-  records the same fields.
+- The ledger opens with a template for each kind of entry, naming the
+  fields above, so every agent records the same fields.
 
 ### Boundary with the CI timing tool
 
 - PP-1020's CI timing tool reads experiment runs and compares the arms
   within a stratum. This item computes no timings and does not apply the
   decision rule; it produces runs the tool can group by arm and stratum,
-  and a ledger to record the tool's result in.
+  through the job-name format and CPU-count report above, and a ledger to
+  record the tool's result in.
 
 ## Acceptance Criteria
 
-- [ ] Given two `ci-experiment/<slug>/…` branches pushed from the same
-      `main` commit, one per arm, when the harness is asked for one job on
-      one OS with 5 repetitions, then each push starts one run containing
-      the gate job and 5 repetitions of that job, and no other job.
+- [ ] Given a baseline and a candidate attempt pushed from the same `main`
+      commit, when the harness is asked for one job on one OS with 5
+      repetitions, then each push starts one run containing the gate job
+      and 5 repetitions of that job, no other job, and no run of the main
+      pipeline.
 - [ ] Given a candidate arm whose `main.yml` changes a step of the job
       under test, when the experiment runs, then the candidate's
       repetitions run the changed step and the baseline's run the
       original.
+- [ ] Given no real run queued or in progress, and both arms of an
+      ubuntu experiment pushed together with 5 repetitions each and a
+      `max-parallel` of 2 each, both admitted by their gates on the first
+      attempt, then the jobs API shows the arms overlapping in
+      time: neither arm's last repetition finishes before the other arm's
+      first repetition starts.
 - [ ] Given an arm whose runs give fewer than 5 runs in the judged
-      stratum, when the arm is topped up, then further repetitions run on
-      the same commit without re-running the other arm.
-- [ ] Given a completed experiment, then every job's name identifies its
-      experiment, arm and repetition, and every job's log carries its
-      runner's CPU count.
-- [ ] Given an experiment that does not opt in to saving, when its runs
-      complete, then no cache entry was saved by them, and each job
-      restored from `main`'s entries where `main` holds a matching key.
+      stratum, when the arm is topped up, then a further attempt runs on
+      the same arm tree with repetitions numbered on from the arm's last,
+      including any its gate rejected, and the other arm is not re-run.
+- [ ] Given a completed experiment, then every job under test is named
+      `<slug> / <arm> / <os> / rep <n>` and every gate job
+      `<slug> / <arm> / gate / attempt <a>`, no two jobs in the experiment
+      share a name, and every job under test's log carries its runner's
+      CPU count, including jobs whose `main.yml` definition does not
+      report it.
+- [ ] For every job the harness can test, the restore keys in the
+      experiment workflow it produces equal the keys `main.yml` computes
+      for the same job and commit.
+- [ ] Given an experiment that does not opt in to saving, on a job for
+      which `gh cache list` shows at least one `main` entry matching its
+      restore keys before the run, when its runs complete, then no cache
+      entry was saved by them, and each repetition's log shows a hit on a
+      listed `main` entry.
 - [ ] Given an experiment that opts in to saving, then every entry its
-      runs saved is under the experiments' prefix, and none is scoped to
-      `main`.
-- [ ] Given experiment cache entries totalling more than 20 GB, when the
-      quota command runs, then the least recently used experiment entries
-      are deleted until the total is within 20 GB, and no entry outside the
-      prefix is touched.
+      runs saved has a key under the experiments' prefix.
+- [ ] Given a faked listing of experiment cache entries totalling more
+      than 20 GB, when the quota command runs, then the least recently
+      used experiment entries are deleted until the total is within 20 GB,
+      and no entry outside the prefix is touched; given a total of exactly
+      20 × 10^9 bytes, it deletes nothing; given entries with equal last
+      use, the oldest created goes first.
 - [ ] For each of the guard's rules, a fixture experiment workflow that
-      breaks only that rule makes the guard fail and name the rule, and the
-      harness's own experiment workflow passes it.
+      breaks only that rule makes the guard fail and name the rule. The
+      release rule has a violating fixture for each of its indicators. The
+      cache rule has a violating fixture for each of `Swatinem/rust-cache`,
+      `jdx/mise-action` and `actions/cache`, and each one's restore-only
+      form passes. The gate rule has one fixture missing the gate job and
+      one with a job under test that does not need it.
+- [ ] The experiment workflow the harness produces from the current
+      `main.yml` passes the guard in the test suite for every job that
+      neither deploys to the `publish` environment nor needs one that
+      does; asked for any other job, the harness refuses, naming it.
 - [ ] Given a secret or environment added to a fixture copy of `main.yml`,
       then an experiment workflow referencing it fails the guard with no
       change to the guard.
 - [ ] Given a fixture workflow that triggers on `ci-experiment/**` under
       any file name, then the guard treats it as an experiment workflow.
-- [ ] Given each budget limit and pause rule, a simulated Actions state
-      that breaches only that limit makes the gate fail and name it, and a
-      state within every limit lets the run proceed; each limit is shown at
-      and just past its boundary.
-- [ ] Given a gate failure in an experiment run, then no job under test
-      starts in that run.
+- [ ] Given each limit and pause rule the in-run gate enforces, a
+      simulated Actions state that breaches only that limit makes the gate
+      fail and name it, and a state within every limit lets the run
+      proceed; each limit is shown at and just past its boundary,
+      including macOS job-hours used plus a planned job's timeout, and
+      runs and job-hours either side of UTC midnight. A simulated state
+      with another experiment run queued shows its `max-parallel` counted
+      against the concurrent job limits, and two queued ubuntu runs with
+      a `max-parallel` of 2 each are admitted together while a third of 2
+      is not.
+- [ ] Given no repetition count, the push command produces a workflow
+      with 5 repetitions of each job under test, and every job in the
+      workflows it produces declares `timeout-minutes`; the gate's
+      planned macOS job-hours equal the sum of the planned macOS jobs'
+      timeouts.
+- [ ] Given an attempt pushed directly, bypassing the push command, while
+      a pull-request run has a macOS job queued or running (one arm of the
+      pause rule; simulated states cover the rest), then the run's jobs API shows the gate job
+      failed and every job under test skipped. The same holds for an
+      attempt pushed directly whose workflow grants `actions: write`, with
+      the gate job naming that guard rule.
+- [ ] Given a violating experiment workflow or a breaching Actions state,
+      when the push command runs, then it exits non-zero naming the same
+      rule or limit and pushes nothing. Given a recorded count of the
+      harness's own requests in the past hour that, with the push's own
+      requests, reaches exactly 1,000, it pushes; given one more, it
+      refuses naming the API-request limit.
+- [ ] Given harness commands run in separate invocations, including two
+      at once from different workspaces, then each invocation's API
+      requests are added to the shared recorded count with none lost, and
+      requests older than an hour drop out of it.
+- [ ] Given an experiment that opts in to saving and a faked experiment
+      cache listing over 20 GB, when the push command runs, then it trims
+      the prefix to within 20 GB before pushing; given a restore-only
+      experiment, it makes no quota call.
+- [ ] Given a macOS experiment of 5 repetitions per arm under the one-job
+      limit, when the push command runs against a faked Actions API, then
+      it pushes 10 single-repetition attempts, alternating the arms, and
+      pushes each only after the previous attempt's run has finished.
+      Given runs that stay in progress, every polling request is added to
+      the recorded count, and when the next request would pass 1,000 the
+      command exits non-zero naming the API-request limit, pushing no
+      further attempt and leaving those pushed intact.
 - [ ] The experiment ledger exists under `meta/measurements/` with a
       template for iterations, gate changes, closures below target and
-      abandoned children.
+      abandoned children, each naming the fields the Requirements list
+      for its kind.
 - [ ] Given an A/A experiment, whose candidate is identical to its
       baseline, on one ubuntu job with at least 5 repetitions per arm, then
-      it runs end to end within the budget, its run IDs are recorded as the
-      ledger's first iteration, and the CI timing tool's comparison of the
-      arms is recorded there once PP-1020 can produce it.
+      it runs end to end, the jobs API shows no moment with more
+      experiment jobs in progress than the budget allows, and its run IDs
+      are recorded as the ledger's first iteration with its decision
+      pending the CI timing tool's comparison.
 - [ ] `mise run` exits 0 with the guard in the test suite.
+
+Every live criterion waits for the confirming prerelease (see
+Dependencies), and the item stays open until they are met.
+Two checks may follow closure without holding it open:
+
+- "every entry its runs saved has a key under the experiments' prefix":
+  if the Actions budget has not been raised, this criterion's live run
+  moves to whichever of PP-1017, PP-1016 and PP-1028 first opts in to
+  saving, as each of those items records; the guard's cache-rule fixtures cover
+  the prefix rule meanwhile.
+- The A/A iteration's comparison and decision, outside the A/A criterion
+  above, are recorded in the ledger once PP-1020 can produce them, by the
+  agent running PP-1043, the first experiment to use the harness. If the
+  decision rule accepts the A/A candidate, the harness is biased: a new
+  work item under PP-1014 fixes it, and no further experiment is judged
+  until it is done.
 
 ## Open Questions
 
-- None. The epic's refinement notes for this item are carried into the
-  requirements: the guard derives its secrets and environments from the
-  real workflows, and each rule is shown failing on a violating fixture.
+- None for the user. Planning decides how the harness produces the
+  experiment workflow (the leading design is in Technical Notes) and the
+  order in which the parts land: generator, guard and ledger on fixtures
+  first, then the gate and push command, then the quota command and
+  opt-in saving, then the live A/A run. The restore-only ubuntu path may
+  unblock PP-1043 before the macOS and cache-saving parts land.
 
 ## Dependencies
 
-- Blocked by: none. The release-secrets precondition is met: PR #301
-  merged, the secrets live only in the main-only `publish` environment and
-  the repository-level copies are deleted; one more prerelease after the
-  deletion is the final confirmation.
+- Blocked by: none for building and the fixture-based criteria. The live
+  criteria wait for the confirming prerelease below, which the next
+  merge to `main` produces.
+- Precondition: the release secrets live only in the main-only `publish`
+  environment. PR #301 merged and the repository-level copies are
+  deleted; one more prerelease after the deletion is the final
+  confirmation, and the first live experiment run waits for it. Any
+  loosening of the `publish` environment's branch policy pauses
+  experiments.
 - Risk: the organisation's Actions budget runs out between 22 and 28
   December at the current rate, after which the cache is read-only. The
-  opt-in saving criterion cannot be shown until the user raises the
-  budget; the rest of the harness restores only and is unaffected.
-- Related: PP-1020 builds the CI timing tool that reads experiment runs.
-  The A/A experiment's comparison waits on it; the harness itself does not.
+  live opt-in saving run cannot happen until the user raises the budget.
+  The rest of the harness restores only, but its live restore criterion
+  needs a job whose current keys still match an entry `main` saved, so
+  after a re-key such as PP-1039's it waits for `main` to save again.
+- Risk: live runs use the user's own `gh` login and SSH key, whose scope
+  is wider than the guardrails need: they could release, write `main`'s
+  caches or exceed the budget if used outside the harness. The guard and
+  the budget gate, in the push command and in every run, are the
+  controls for harness-driven runs; nothing in this item constrains
+  direct use of the credentials, so agents drive experiments only
+  through the push command.
+- Risk: the user's `gh` login's global rate limit is shared with the
+  user's own activity and other agent tooling, so harness commands can
+  fail when it is exhausted; they then push nothing. Unattended loops
+  (PP-1038, PP-1025, PP-1032, PP-1036) also need the user's login and
+  SSH key usable without interaction on the agents' machine.
+- Related: PP-1020 builds the CI timing tool. It consumes this item's
+  job-name format and CPU-count report, and its comparison completes the
+  A/A iteration; the harness itself does not wait on it.
 - Related: PP-1039 computes the rust-cache keys that experiments restore
-  with; PP-1017 tidies `main`'s and pull requests' caches under the same
-  cache plan.
+  with.
 - Blocks: PP-1043, PP-1022, PP-1021, PP-1041, PP-1024, PP-1017, PP-1028,
   PP-1030, PP-1034, PP-1038, PP-1040, PP-1016, PP-1031, PP-1025, PP-1018,
-  PP-1032, PP-1026, PP-1042, PP-1023, PP-1035, PP-1019, PP-1036
+  PP-1032, PP-1026, PP-1042, PP-1023, PP-1035, PP-1019, PP-1036. PP-1017
+  changes how `main.yml` saves caches and is tested through the harness,
+  whose cache rewriting must handle the form PP-1017 leaves. A child that
+  adds a cache mechanism to `main.yml`, such as PP-1028 or PP-1016's
+  sccache backend, extends the guard's cache rule and the harness's
+  rewriting to cover it.
 
 ## Assumptions
 
-- Agents use a GitHub token dedicated to them, so the token's request
-  count in the current rate-limit window measures the 1,000-an-hour
-  budget. If the token is shared, the gate needs another measure.
+- Counting only the harness's own requests is an acceptable reading of
+  the epic's 1,000-an-hour budget for experiments, per the user's
+  credentials decision; other agent tooling's requests are outside it.
 - A "day" in the budget is a UTC day.
-- The budget gate needs only read access to Actions runs and jobs, which a
-  branch run's `GITHUB_TOKEN` can be granted without `actions: write`.
-- Pushing workflow files goes over SSH through `jj git push`; the agents'
-  `gh` token has no `workflow` scope, as the research found.
+- The in-run budget gate needs only read access to Actions runs and jobs,
+  which a branch run's `GITHUB_TOKEN` can be granted without
+  `actions: write`.
+- Pushing workflow files goes over SSH through `jj git push` with the
+  user's existing SSH key, because the user's `gh` login has no
+  `workflow` scope, as the research found.
+- Pushing a new branch that points at an existing commit triggers a push
+  run, so an attempt's branch always starts a run.
 
 ## Technical Notes
 
 - `tests/unit/tasks/test_workflows.py` already reads `main.yml` and pins
   that only `publish`-environment jobs read `ACCELERATOR_RELEASE_SECRET_KEY`
   and `ACCELERATOR_RELEASER_SECRET`; its helpers (`_environment_name`,
-  `_all_steps`, `_reads_a_release_secret`) fit the guard, which should
-  derive the secret set rather than reuse the hard-coded `RELEASE_SECRETS`.
+  `_all_steps`, `_reads_a_release_secret`) fit the guard.
 - `main.yml` saves caches through three actions, each of which the cache
   rule must cover: `Swatinem/rust-cache` (key from
   `tasks/shared/cache_pins.py`, prefix `v0-rust`), `jdx/mise-action`
@@ -268,18 +444,17 @@ Two hazards shape the harness:
 - Every `main.yml` job today holds `actions: write`. The cargo cache guard
   (`tasks/shared/cargo_cache_guard.py`) deletes entries only when
   `GITHUB_REF` is `main`, so it does nothing on an experiment branch, but
-  the experiment jobs should drop the permission all the same.
-- Deriving the experiment workflow from the arm's `main.yml`, for example
-  by a task that extracts the chosen jobs, adds the repetitions matrix and
-  the gate job, and rewrites cache saves, is the leading design; planning
-  decides it.
-- Interleaving can come from running both arms' pushes together, with
-  `max-parallel` keeping each run within the budget.
+  the experiment jobs drop the permission all the same.
+- Producing the experiment workflow from the arm's `main.yml` by a task
+  that extracts the chosen jobs, adds the repetitions matrix, the gate job
+  and the CPU-count report, sets job names and permissions, and rewrites
+  cache saves, is the leading design.
 - `tasks/shared/github_actions_cache.py` already wraps `gh cache list` and
   `gh cache delete` for the cargo cache guard; the quota command can share
   it.
 - `host:cpu-counts` (`mise.toml`, `tasks/host.py`) reports a runner's CPU
-  count; PP-1020 adds it to every `main.yml` job.
+  count; PP-1020 adds it to every `main.yml` job, and the harness adds it
+  to jobs under test from base commits that predate that change.
 
 ## Drafting Notes
 
@@ -299,17 +474,36 @@ Two hazards shape the harness:
   prefix: saves inside a run would warm later repetitions and bias the
   comparison, and the cache store is over its limit. This tightens the
   cache plan without changing it.
-- Added three guard rules beyond the epic's two checks: no environment of
-  any kind, triggers only on `ci-experiment/**`, and no job without the
-  gate. Also forbade `actions: write`. Each only adds confidence.
+- Added guard rules beyond the epic's two checks: no environment of any
+  kind, no secret but `GITHUB_TOKEN`, no `actions: write`, triggers only
+  on `ci-experiment/**`, and no job without the gate. Each only adds
+  confidence, and the allow-list form makes the epic's "derive the
+  forbidden set from the real workflows" note hold without a derived
+  deny-list.
 - Took each arm's jobs from its own `main.yml`, so experiments measure the
   real job definitions and workflow changes can be tested.
+- Settled the mechanism the review found ambiguous: attempts on separate
+  branches for top-ups and retries, a once-per-run gate whose concurrency
+  holds through `max-parallel`, the API-request limit enforced by the
+  push command because the run cannot see the agents' requests, and a
+  fixed job-name format that PP-1020 parses.
+- Credentials, the user's choice on 2026-12-20: live experiment runs use
+  the user's current auth, their existing `gh` login and SSH key (pushes
+  through `jj git push`); no dedicated agent token or key is provisioned.
+  So the API-request limit counts only the harness's own requests,
+  persisted across invocations, rather than a token's global count.
+- Kept the harness, guard, gate, quota command and ledger in one item.
+  Every blocked child needs the harness, guard, gate and ledger before
+  its first experiment: a safe run, within budget, recorded. The quota command and opt-in saving
+  serve only children that test cache saving (PP-1017, PP-1016, PP-1028);
+  they stay here for cohesion with the cache rule, being small. The ledger's non-experiment records are
+  templates the epic sends there, cheap beside the iteration template.
 - Put the ledger under `meta/measurements/`, beside the PP-1039 arm
-  records, and gave it room for the gate changes, closures below target
-  and abandoned children the epic records there.
+  records.
 - Added an A/A experiment as the end-to-end check: it exercises the whole
   harness on ubuntu within the budget and gives the loops a noise
-  reference.
+  reference. Its comparison waits on PP-1020 and does not hold this item
+  open.
 - Kept the boundary with PP-1020: the harness produces labelled runs and
   the ledger; the timing tool reads runs, compares arms and applies the
   decision rule. PP-1017 keeps the main and pull-request side of the cache
@@ -319,8 +513,10 @@ Two hazards shape the harness:
 ## References
 
 - Source: `meta/work/PP-1014-get-fast-trustworthy-ci-feedback-across-the-whole-pipeline.md`
+  ("Measurement approach", "Cache plan", "Confidence principles",
+  "Gate-change decisions", "The improvement loop")
 - Codebase research: `meta/research/codebase/2026-12-16-PP-1014-ci-pipeline-speed.md`
   (sections 6 and 7)
-- Related: PP-1020 (CI timing tool), PP-1017 (cache hygiene), PP-1039
+- See also: PP-1020 (CI timing tool), PP-1017 (cache hygiene), PP-1039
   (cargo cache keys), PP-1043 (the first experiment to use the harness),
   PR #301 (release secrets in the `publish` environment)

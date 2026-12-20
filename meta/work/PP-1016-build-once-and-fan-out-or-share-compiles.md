@@ -15,7 +15,7 @@ blocked_by: ["work-item:PP-1039", "work-item:PP-1021", "work-item:PP-1020", "wor
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "caching", "artefacts", "sccache"]
-last_updated: "2026-12-17T09:24:43+00:00"
+last_updated: "2026-12-20T16:27:54+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -63,6 +63,11 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 - Blocked by: PP-1039, PP-1021, PP-1020, PP-1027,
   PP-1015.
 - Blocks: none
+- Inherits from PP-1015: whichever of PP-1017, PP-1016 and PP-1028
+  first opts in to saving runs PP-1015's live opt-in saving check, that
+  every entry its runs save has a key under the experiments' prefix; a
+  child that adds a cache mechanism extends PP-1015's guard cache rule
+  and the harness's cache rewriting to cover it.
 
 ## Drafting Notes
 

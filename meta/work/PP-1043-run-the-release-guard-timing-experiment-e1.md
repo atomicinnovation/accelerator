@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1020", "work-item:PP-1015"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "release-guard", "experiments"]
-last_updated: "2026-12-16T23:01:50+00:00"
+last_updated: "2026-12-20T16:27:54+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -62,6 +62,10 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 - Blocked by: PP-1020, PP-1015
 - Blocks: PP-1022
+- Inherits from PP-1015: once PP-1020 can compare, record the A/A
+  experiment's comparison and decision as the ledger's first entry;
+  if the decision rule accepts the A/A candidate, the harness is
+  biased and no further experiment is judged until it is fixed.
 
 ## Drafting Notes
 
