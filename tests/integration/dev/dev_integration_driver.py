@@ -164,7 +164,14 @@ def _settled_launcher(role: str) -> Path:
     return launcher
 
 
-def _write_fakes(workspace: Path, opts: dict) -> tuple[Path, Path, Path]:
+@dataclasses.dataclass(frozen=True)
+class Fakes:
+    arguments_dir: Path
+    server_bin: Path
+    npm_bin: Path
+
+
+def _write_fakes(workspace: Path, opts: dict) -> Fakes:
     arguments_dir = workspace / "fakebin"
     arguments_dir.mkdir(parents=True, exist_ok=True)
     (arguments_dir / "server").write_text(
@@ -173,10 +180,10 @@ def _write_fakes(workspace: Path, opts: dict) -> tuple[Path, Path, Path]:
     (arguments_dir / "npm").write_text(
         json.dumps(_frontend_argv(workspace, opts))
     )
-    return (
-        arguments_dir,
-        _settled_launcher("server"),
-        _settled_launcher("npm"),
+    return Fakes(
+        arguments_dir=arguments_dir,
+        server_bin=_settled_launcher("server"),
+        npm_bin=_settled_launcher("npm"),
     )
 
 
@@ -293,12 +300,12 @@ def _build_deps(workspace: Path, opts: dict) -> DevDeps:
     state_dir = workspace / ".accelerator/tmp/visualiser"
     dev_dir.mkdir(parents=True, exist_ok=True)
     state_dir.mkdir(parents=True, exist_ok=True)
-    arguments_dir, server_bin, npm_bin = _write_fakes(workspace, opts)
+    fakes = _write_fakes(workspace, opts)
     server_info_path = state_dir / "server-info.json"
 
     env = os.environ.copy()
     env["ACCELERATOR_PLUGIN_ROOT"] = str(workspace)
-    env[FAKE_ARGUMENTS_DIR] = str(arguments_dir)
+    env[FAKE_ARGUMENTS_DIR] = str(fakes.arguments_dir)
     if opts.get("strip_path"):
         # Only the venv bin (for circusd) — NOT the fake npm's dir. The frontend
         # watcher must still resolve npm via the absolute path rendered into the
@@ -325,11 +332,11 @@ def _build_deps(workspace: Path, opts: dict) -> DevDeps:
         ini_path=dev_dir / "circus.ini",
         server_info_path=server_info_path,
         server_pidfile=state_dir / "server.pid",
-        server_bin=server_bin,
+        server_bin=fakes.server_bin,
         frontend=workspace / "frontend",
         diagnostic_log=dev_dir / "dev.log",
         env=env,
-        npm_bin=str(npm_bin),
+        npm_bin=str(fakes.npm_bin),
         node_bin="node",
         free_port=(lambda: opts["free_port"])
         if "free_port" in opts
