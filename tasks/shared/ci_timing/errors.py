@@ -74,3 +74,7 @@ class IncomparableCriticalPathsError(CiTimingRefusedError):
 
 class UnreadableSignaturesError(CiTimingRefusedError):
     pass
+
+
+class UnreadableReferenceFiguresError(CiTimingRefusedError):
+    pass

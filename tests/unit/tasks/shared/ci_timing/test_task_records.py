@@ -7,6 +7,7 @@ failure lines as job 137252798247 of run 45032281846 printed them.
 from tasks.shared.build_measurement.timeline import StampedLine, TaskOutcome
 from tasks.shared.ci_timing.job_log import LoggedStep, StepLines
 from tasks.shared.ci_timing.record import (
+    CargoBuild,
     NotReported,
     NotReportedReason,
     Reported,
@@ -112,6 +113,7 @@ def test_a_task_with_no_finished_in_line_succeeded_without_a_duration():
         ),
         outcome=TaskOutcome.SUCCEEDED,
         third_party_crates=0,
+        cargo_builds=(),
     )
 
 
@@ -134,6 +136,29 @@ def test_each_task_counts_its_own_distinct_third_party_crates():
 
     assert records["test:unit:cli"].third_party_crates == 2
     assert records["test:unit:visualiser"].third_party_crates == 1
+
+
+def test_each_task_records_its_own_cargo_builds():
+    records = _by_name(
+        task_records(
+            [
+                _step(
+                    "Run unit tests",
+                    f"{CLI}    Finished `test` profile [unoptimized] "
+                    "target(s) in 1m 02s",
+                    f"{VISUALISER}    Finished `test` profile [unoptimized] "
+                    "target(s) in 3.50s",
+                )
+            ]
+        )
+    )
+
+    assert records["test:unit:cli"].cargo_builds == (
+        CargoBuild(profile="test", seconds=62.0, workspace_crates=()),
+    )
+    assert [
+        build.seconds for build in records["test:unit:visualiser"].cargo_builds
+    ] == [3.5]
 
 
 def test_a_task_run_in_two_steps_has_a_record_for_each():

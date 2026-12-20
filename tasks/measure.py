@@ -53,6 +53,14 @@ from tasks.shared.build_measurement.test_durations import (
 )
 from tasks.shared.build_measurement.wiring import real_ports
 from tasks.shared.ci_timing import wiring as ci_timing_wiring
+from tasks.shared.ci_timing.accuracy import (
+    REFERENCE_FIGURES_FILE,
+    UnreadableRun,
+    evaluate,
+    load_reference_figures,
+    runs_read_by,
+)
+from tasks.shared.ci_timing.accuracy_report import accuracy_report
 from tasks.shared.ci_timing.comparison import (
     Stratum,
     compare_arms,
@@ -4087,3 +4095,54 @@ def compare_ci(
             else arm_comparison_report(comparison),
             end="",
         )
+
+
+@task(
+    name="check-ci-accuracy",
+    help={
+        "offline": "Read saved copies only; make no request.",
+        "copies": (
+            "Read a preserved copies root instead of "
+            ".accelerator-measure/ci/; it is never written to."
+        ),
+        "repository": (
+            f"The repository the reference runs belong to (default "
+            f"{DEFAULT_CI_REPOSITORY})."
+        ),
+    },
+)
+def check_ci_accuracy(
+    context: Context,
+    offline: bool = False,
+    copies: str | None = None,
+    repository: str = DEFAULT_CI_REPOSITORY,
+) -> None:
+    """Check the tool reproduces every figure of the reference-runs appendix.
+
+    Reads each reference run attempt the way measure:ci-run does, judges
+    every figure of tasks/shared/ci_timing/reference_figures.toml against
+    its record, and prints a line per figure, a tally and the failing
+    figures again. Exits 1 when any figure fails.
+    """
+    del context
+    with counted_refusals() as transport:
+        figures = load_reference_figures(REFERENCE_FIGURES_FILE)
+        source = _copy_source(copies)
+        failure_signatures = _signatures(None)
+        records: dict[RunReference, CiRunRecord | UnreadableRun] = {}
+        for run in runs_read_by(figures):
+            try:
+                records[run] = record_for(
+                    repository,
+                    run,
+                    transport,
+                    source,
+                    offline=offline,
+                    signatures=failure_signatures,
+                )
+            except CiTimingRefusedError as error:
+                records[run] = UnreadableRun(str(error))
+        report = evaluate(figures, records)
+        print(accuracy_report(report), end="")
+        if not report.passed:
+            raise Exit(code=1)

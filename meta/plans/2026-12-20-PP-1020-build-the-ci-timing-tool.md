@@ -1892,10 +1892,10 @@ vacuity sets. **`tasks/README.md`**: document the check.
 
 #### Automated Verification
 
-- [ ] New tests fail first, then pass:
+- [x] New tests fail first, then pass:
       `mise run test:unit:tasks -- --filter "ci_timing or CheckCiAccuracyTask or MeasureNamespaceDocs"`
-- [ ] `mise run build-system:check` exits 0
-- [ ] `mise run` exits 0
+- [x] `mise run build-system:check` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
@@ -1904,6 +1904,42 @@ vacuity sets. **`tasks/README.md`**: document the check.
 - [ ] Re-run with `--offline`: exits 0 with `API requests: 0`.
 - [ ] Every work-item acceptance criterion is ticked against the record,
       comparison and accuracy outputs above.
+
+#### Implementation notes
+
+- **The live check does not yet pass.** A cold live check (default copies
+  root emptied first) made 320 requests and judged 140 figures: 104 `ok`
+  (83 measured within tolerance, 21 left out with an allowed
+  reason), no `MISS`, `UNMAPPED` or `UNALLOWED`, and 36 `UNREADABLE`. All
+  36 are the figures of six prereleases, 49681181761, 48971018390,
+  48438126905, 48289911300, 47709790479 and 47553420469: each run's status
+  is `waiting`, its `Approve release` job pending an environment approval,
+  so `fetch_run_copy` refuses it (`RunNotCompletedError`, decision 5). They
+  are those rows' gate, execution, `Prepare prerelease`, `Finalise
+  prerelease` and total, the four prerelease medians and `2h19m`, and the
+  92.2-min cross-compile of job 153044823550. GitHub fails a pending
+  approval after 30 days, completing the runs between about 4 and 15
+  January 2027, before their logs expire. The offline re-run makes no
+  request and gives the same tally.
+- **Measured against the appendix.** Pull-request walls 20.98 to 88.83 min
+  (median 48.46); 15 jobs before `CI passed`, 3 on macOS, in each of the
+  ten; macOS integration medians 30.66 min on 3 CPUs and 12.05 on 5;
+  release-guard ubuntu 885.12 to 1243.73 s, macOS 3-CPU 1452.24 to
+  1972.12 s, 5-CPU 592.01 to 678.81 s; all 30 crate counts and the four
+  cache keys exactly, every restore a full match; 48501144593's and
+  48501100598's prerelease rows within 5%; 91.45 min of lock wait and
+  runner queue; the seven rejected pushes.
+- **The cross-compile.** No mise task times it, so task records gain the
+  cargo builds each task ran, timed by cargo's `Finished` line, with the
+  workspace crates each compiled (D77). In job 153044823550, read from its
+  job log, the four builds compiling the `accelerator` crate sum to 92.15
+  min; in 48501100598's, 71.07 min.
+- **Shapes.** A claim names a passage or a cell's row and column, and the
+  appendix is scanned in paragraphs as well as bullets and cells (D73). The
+  report lines are `<status> <id>: expected <e>, measured <m>`, a left-out
+  figure's `left out (<allowance>)`, an unreadable one's refusal; a range is
+  shown `<min> to <max>`. The check exits 1 with no message, so `API
+  requests` stays the last line.
 
 ---
 
@@ -3188,3 +3224,152 @@ append-only; a changed decision is a new entry that supersedes the old.
   `tests/unit/tasks/shared/ci_timing/test_signatures.py::test_the_source_names_the_committed_file_from_the_repository_root`,
   `tests/unit/tasks/shared/ci_timing/test_reading.py::test_the_run_names_the_signatures_its_failures_were_matched_with`,
   `tests/unit/tasks/test_measure.py::TestCiRunTask::test_the_failures_are_matched_with_the_signatures_named`
+
+### D73: The appendix is tokenised in paragraphs, bullets and cells, and a claim names a passage or a cell's row and column
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - tokenise table cells and bullets only, as decision 12 names them
+  - name a cell by a table name as well as its row and column
+- **Why**: the cache keys, the release-guard ranges and the prerelease race
+  figures sit in paragraphs, so a bullet-only scan would pass with them
+  unclaimed; every (row, column) pair is already unique across the
+  appendix's tables, which have no names of their own. Headings are titles
+  and are not scanned; `2h19m` is one token of 139 minutes, and a table
+  cell's `yes` or `no` and the backticked `full match: true` are tokens. A
+  claimed token must hold the entry's expected value.
+- **Cost**: a passage quote must be unique to one paragraph or bullet; a new
+  table whose rows repeat another's would need a table name added.
+- **Enforced at**:
+  - `tests/unit/tasks/shared/ci_timing/test_reference_figures.py` —
+    `def appendix_blocks() -> list[Block]:`
+  - `tasks/shared/ci_timing/accuracy.py` — `class CellClaim:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_reference_figures.py::test_every_figure_token_is_claimed_exactly_once_or_is_no_figure`,
+  `tests/unit/tasks/shared/ci_timing/test_reference_figures.py::test_every_claim_resolves_to_a_token_holding_the_expected_value`
+
+### D74: A run or job ID is no figure but must name a run or job a figure reads; other non-figures are listed by place
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: list every ID in `NOT_FIGURES`; list non-figures by
+  their text alone
+- **Why**: a number of ten or more digits is always an ID in the appendix,
+  and holding each to a run or job an entry reads proves it names a
+  reference run, as decision 12 asks. Small numbers repeat across figures
+  and non-figures (`15` jobs and `15–16 December`, the `attempt 4` and the
+  `0 / 4` crates), so a non-figure is named by its passage and index.
+- **Cost**: re-wording a passage moves its indices.
+- **Enforced at**: `tests/unit/tasks/shared/ci_timing/test_reference_figures.py` —
+  `_IDENTIFIER_DIGITS = 10`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_reference_figures.py::test_every_id_names_a_run_or_job_a_figure_reads`
+
+### D75: A selector fixes its tolerance: durations within 5% in exact arithmetic, everything else exact
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: let each entry choose its tolerance freely
+- **Why**: a duration is read to the second and the appendix rounds to a
+  tenth of a minute, while counts, CPU counts, cache keys, flags and
+  signatures are exact; an entry naming the other tolerance is refused on
+  loading, so no figure is judged loosely by mistake. Values enter as
+  `Fraction(str(value))`, conversions to minutes included, so 5.0% passes
+  and 5.1% does not.
+- **Cost**: none known.
+- **Enforced at**: `tasks/shared/ci_timing/accuracy.py` —
+  - `DURATION_TOLERANCE = Fraction(5, 100)`
+  - `if tolerance is not output.selector.tolerance:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_accuracy.py::TestTolerances::test_a_duration_is_within_5_percent_of_the_expected_value`,
+  `tests/unit/tasks/shared/ci_timing/test_accuracy.py::TestTolerances::test_a_tolerance_is_judged_in_exact_arithmetic`,
+  `tests/unit/tasks/shared/ci_timing/test_reference_figures.py::test_a_figure_that_cannot_be_read_is_refused_saying_why`
+
+### D76: A figure combines its runs as a value, median, sum, range, each or count
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: value, median, sum and range only, as the plan lists
+  outputs; one entry per run for the CPU and job counts
+- **Why**: a CPU-count cell and the jobs-before-`CI passed` counts state
+  one figure that every listed run must give (`each`), and the 7 rejected
+  pushes count the runs whose prerelease job matched `rejected-push`
+  (`count`). A range is one entry claiming its two tokens.
+- **Cost**: two more combinations to read.
+- **Enforced at**: `tasks/shared/ci_timing/accuracy.py` —
+  `class Combination(StrEnum):`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_accuracy.py::TestOutputs::test_each_run_must_give_the_figure`,
+  `tests/unit/tasks/shared/ci_timing/test_accuracy.py::TestOutputs::test_a_count_of_runs_giving_a_value`,
+  `tests/unit/tasks/shared/ci_timing/test_accuracy.py::TestOutputs::test_a_range_is_its_minimum_and_maximum`
+
+### D77: A task's record keeps each cargo build it ran, with the workspace crates it compiled
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: leave the 92.2-min cross-compile out; time the builds by
+  their stamps
+- **Why**: the cli cross-compile runs inside `prerelease:prepare`, not as
+  mise tasks, so no task time holds it; cargo prints each build's own time
+  on its `Finished` line, and the builds that compiled the workspace's
+  `accelerator` crate are the cli's, the four before them the visualiser
+  server's (job 153044823550: 20m 40s, 22m 36s, 23m 42s and 25m 11s, 92.15
+  min).
+- **Cost**: every task record grows a list of builds and crate names.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/record.py` — `class CargoBuild(RecordModel):`
+  - `tasks/shared/ci_timing/cargo_builds.py` —
+    `def cargo_builds(lines: Iterable[StampedLine]) -> tuple[CargoBuild, ...]:`
+  - `tasks/shared/ci_timing/accuracy.py` —
+    `def _cargo_builds(task: TaskRecord, output: Output) -> Value | Unmeasured:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_cargo_builds.py::test_the_cli_cross_compile_of_job_153044823550`,
+  `tests/unit/tasks/shared/ci_timing/test_task_records.py::test_each_task_records_its_own_cargo_builds`
+
+### D78: The jobs before `CI passed` are the jobs that ran in the attempt, the gate aside
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: record the gate's `needs` and count those
+- **Why**: on a pull-request run every job but the push-only ones runs
+  before the gate, and the push-only ones are skipped, so the jobs that ran
+  are the gate's needs without a record change.
+- **Cost**: on a push run the count would include the jobs after the gate;
+  no reference figure counts one.
+- **Enforced at**: `tasks/shared/ci_timing/accuracy.py` —
+  `def _jobs_before_ci_passed(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_accuracy.py::TestOutputs::test_the_jobs_before_ci_passed_are_those_that_ran`
+
+### D79: The 91.5-minute wait is the prerelease job's lock wait and runner queue together
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: an entry each for 86.4 and 5.05 min
+- **Why**: the appendix states only the 91.5-minute sum, so it is the one
+  token to claim; 86.4 and 5.05 are the plan's split of it, already checked
+  in phase 4, and claim nothing in the appendix.
+- **Cost**: a split that moved minutes between lock wait and runner queue
+  would still pass.
+- **Enforced at**: `tasks/shared/ci_timing/accuracy.py` —
+  `def _concurrency_wait(job: JobRecord, _: Output) -> Value | Unmeasured:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_accuracy.py::TestOutputs::test_a_main_runs_walls_steps_and_concurrency_wait`
+
+### D80: A run the check cannot read leaves its figures `UNREADABLE`; a value its record lacks is a `MISS` saying why
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: stop at the first run that cannot be read
+- **Why**: one unreadable run must not hide the rest of the check, and the
+  report names each refusal, such as a run still waiting on an approval; a
+  record without the value is the tool's miss, not the run's.
+- **Cost**: an authentication failure lists every figure as unreadable.
+- **Enforced at**:
+  - `tasks/measure.py` — `records[run] = UnreadableRun(str(error))`
+  - `tasks/shared/ci_timing/accuracy.py` —
+    `figure.figure_id, FigureStatus.MISS, expected, value.why`
+- **Pinned by**:
+  `tests/unit/tasks/test_measure.py::TestCheckCiAccuracyTask::test_a_run_that_cannot_be_read_leaves_its_figures_unreadable`,
+  `tests/unit/tasks/shared/ci_timing/test_accuracy.py::TestFailingFigures::test_a_value_the_record_lacks_is_missed_saying_why`

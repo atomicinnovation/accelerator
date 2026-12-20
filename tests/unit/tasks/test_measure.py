@@ -111,6 +111,7 @@ from tasks.measure import (
     write_personal_config,
 )
 from tasks.measure import build as build_task
+from tasks.measure import check_ci_accuracy as check_ci_accuracy_task
 from tasks.measure import ci_run as ci_run_task
 from tasks.measure import compare_builds as compare_builds_task
 from tasks.measure import compare_ci as compare_ci_task
@@ -126,6 +127,7 @@ from tasks.shared.build_measurement.tracked_processes import (
 )
 from tasks.shared.build_measurement.wiring import real_ports
 from tasks.shared.ci_timing import wiring as ci_timing_wiring
+from tasks.shared.ci_timing.accuracy import REFERENCE_FIGURES_FILE
 from tasks.shared.ci_timing.comparison import ArmComparison
 from tasks.shared.ci_timing.errors import ApiRequestError
 from tasks.shared.ci_timing.locations import CI_COPIES_ROOT
@@ -1428,6 +1430,18 @@ class TestMeasureNamespaceDocs:
             "rejected",
             "accepted",
             "within noise",
+        ):
+            assert required in section, required
+
+    def test_the_accuracy_check_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "measure:check-ci-accuracy",
+            "tasks/shared/ci_timing/reference_figures.toml",
+            "`ok`, `MISS`, `UNMAPPED`, `UNALLOWED` or `UNREADABLE`",
+            "early to mid-March 2027",
+            "PP-1029",
+            "--offline --copies <root>",
         ):
             assert required in section, required
 
@@ -4894,3 +4908,133 @@ class TestCompareCiTask:
         assert parsed.args.offline.value is True
         assert parsed.args.copies.value == "kept"
         assert parsed.args.json.value is True
+
+
+def _jobs_figure(figure_id: str, run: str, expected: int) -> str:
+    return (
+        "[[figure]]\n"
+        f'id = "{figure_id}"\n'
+        f'runs = ["{run}"]\n'
+        'appendix = "15"\n'
+        'passage = "15"\n'
+        "index = 0\n"
+        'output = { selector = "jobs-before-ci-passed.count" }\n'
+        f"expected = {expected}\n"
+        'tolerance = "exact"\n'
+    )
+
+
+class TestCheckCiAccuracyTask:
+    @pytest.fixture
+    def transport(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
+        transport = FixtureRun(
+            repository="atomicinnovation/accelerator"
+        ).transport()
+        monkeypatch.setattr(
+            ci_timing_wiring, "live_transport", lambda: transport
+        )
+        return transport
+
+    @pytest.fixture
+    def figures(self, monkeypatch, tmp_path):
+        path = tmp_path / "reference_figures.toml"
+        monkeypatch.setattr(measure_module, "REFERENCE_FIGURES_FILE", path)
+        return path
+
+    def test_it_reads_each_reference_run_and_prints_each_figure(
+        self, transport, figures, capsys
+    ):
+        figures.write_text(
+            _jobs_figure("jobs", f"{RUN_ID}/1", 1) + "[[figure]]\n"
+            'id = "batched"\n'
+            'appendix = "yes"\n'
+            'passage = "yes"\n'
+            "index = 0\n"
+            'left_out = "batched-column"\n'
+        )
+
+        check_ci_accuracy_task(Context())
+
+        captured = capsys.readouterr()
+        assert captured.out == (
+            "ok          jobs: expected 1, measured 1\n"
+            "ok          batched: left out (batched-column)\n"
+            "\n"
+            "Figures: 2; ok 2, MISS 0, UNMAPPED 0, UNALLOWED 0, "
+            "UNREADABLE 0\n"
+        )
+        assert captured.err == "API requests: 4\n"
+
+    def test_a_failing_figure_exits_one_listing_it_again(
+        self, transport, figures, capsys
+    ):
+        figures.write_text(_jobs_figure("jobs", f"{RUN_ID}/1", 15))
+
+        with pytest.raises(Exit) as failure:
+            check_ci_accuracy_task(Context())
+
+        assert failure.value.code == 1
+        captured = capsys.readouterr()
+        assert captured.out.endswith(
+            "\nFailing:\nMISS        jobs: expected 15, measured 1\n"
+        )
+        assert captured.err == "API requests: 4\n"
+
+    def test_a_run_that_cannot_be_read_leaves_its_figures_unreadable(
+        self, transport, figures, capsys
+    ):
+        transport.answer(
+            "repos/atomicinnovation/accelerator/actions/runs/8/attempts/1",
+            ApiRequestError("runs/8/attempts/1", "HTTP 502"),
+        )
+        figures.write_text(
+            _jobs_figure("readable", f"{RUN_ID}/1", 1)
+            + _jobs_figure("unreadable", "8/1", 1)
+        )
+
+        with pytest.raises(Exit) as failure:
+            check_ci_accuracy_task(Context())
+
+        assert failure.value.code == 1
+        out = capsys.readouterr().out
+        assert "ok          readable: expected 1, measured 1\n" in out
+        assert "UNREADABLE  unreadable: gh api runs/8/attempts/1 failed" in out
+
+    def test_offline_it_reads_a_preserved_copies_root_with_no_request(
+        self, transport, figures, tmp_path, monkeypatch, capsys
+    ):
+        figures.write_text(_jobs_figure("jobs", f"{RUN_ID}/1", 1))
+        check_ci_accuracy_task(Context())
+        preserved = tmp_path / "preserved"
+        shutil.move(tmp_path / CI_COPIES_ROOT, preserved)
+        silent = RecordedTransport()
+        monkeypatch.setattr(ci_timing_wiring, "live_transport", lambda: silent)
+        capsys.readouterr()
+
+        check_ci_accuracy_task(Context(), offline=True, copies=str(preserved))
+
+        captured = capsys.readouterr()
+        assert "ok          jobs: expected 1, measured 1\n" in captured.out
+        assert captured.err == "API requests: 0\n"
+        assert silent.requests == []
+
+    def test_an_unreadable_figures_file_exits_one_naming_it(
+        self, transport, figures
+    ):
+        figures.write_text("[[figure]]\nid = 1\n")
+
+        with pytest.raises(Exit, match=r"reference_figures\.toml") as refusal:
+            check_ci_accuracy_task(Context())
+
+        assert refusal.value.code == 1
+
+    def test_each_argument_has_help(self):
+        assert set(check_ci_accuracy_task.help) == {
+            "offline",
+            "copies",
+            "repository",
+        }
+
+    def test_the_committed_figures_are_checked_by_default(self):
+        assert measure_module.REFERENCE_FIGURES_FILE == REFERENCE_FIGURES_FILE

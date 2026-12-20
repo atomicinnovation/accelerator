@@ -16,9 +16,11 @@ from tasks.shared.ci_timing.job_log import (
     read_job_log,
 )
 from tasks.shared.ci_timing.record import (
+    CargoBuild,
     CiRunRecord,
     CriticalPath,
     ExecutedTest,
+    FailureAttribution,
     JobConclusion,
     JobRecord,
     LaneRecord,
@@ -30,10 +32,13 @@ from tasks.shared.ci_timing.record import (
     OperatingSystem,
     PullRequestCriticalPath,
     Qualification,
+    QueueSplit,
     Reading,
     Reported,
     RunCriticalPath,
     RunEvent,
+    RustCache,
+    StepRecord,
     TaskRecord,
 )
 from tasks.shared.ci_timing.run_copy import RunCopy, fetch_run_copy
@@ -371,6 +376,7 @@ def task_record(
     crates: int = 0,
     step: str = "Run tests",
     outcome: TaskOutcome = TaskOutcome.SUCCEEDED,
+    cargo_builds: Sequence[CargoBuild] = (),
 ) -> TaskRecord:
     """A task's record with only the figures a comparison reads."""
     return TaskRecord(
@@ -383,6 +389,7 @@ def task_record(
         else Reported(value=seconds),
         outcome=outcome,
         third_party_crates=crates,
+        cargo_builds=tuple(cargo_builds),
     )
 
 
@@ -400,6 +407,9 @@ def lane_record(leaf: str, count: int | NotReportedReason) -> LaneRecord:
     )
 
 
+NO_CACHE_STEP = NotReported(reason=NotReportedReason.NO_CACHE_STEP)
+
+
 def job_record(
     name: str,
     *,
@@ -409,15 +419,20 @@ def job_record(
     conclusion: JobConclusion = JobConclusion.SUCCESS,
     tasks: Sequence[TaskRecord] = (),
     lanes: Sequence[LaneRecord] = (),
+    job_id: int = 1,
+    steps: Sequence[StepRecord] = (),
+    queue_split: QueueSplit | None = None,
+    rust_cache: Reading[RustCache] = NO_CACHE_STEP,
+    failure: Reading[FailureAttribution] | None = None,
 ) -> JobRecord:
-    """A job's record with only the figures a comparison reads.
+    """A job's record with only the figures a comparison or check reads.
 
     A job concluded `skipped` did not run, so it reports no time or CPUs.
     """
     did_not_run = NotReported(reason=NotReportedReason.JOB_DID_NOT_RUN)
     ran = conclusion is not JobConclusion.SKIPPED
     return JobRecord(
-        job_id=1,
+        job_id=job_id,
         name=name,
         os=Reported(value=os),
         runner_labels=(),
@@ -429,14 +444,16 @@ def job_record(
         if ran
         else did_not_run,
         queue_seconds=Reported(value=5.0) if ran else did_not_run,
-        queue_split=None,
+        queue_split=None
+        if queue_split is None
+        else Reported(value=queue_split),
         execution_seconds=Reported(value=seconds) if ran else did_not_run,
         conclusion=conclusion,
-        steps=(),
+        steps=tuple(steps),
         tasks=tuple(tasks),
         lanes=tuple(lanes),
-        rust_cache=NotReported(reason=NotReportedReason.NO_CACHE_STEP),
-        failure=None,
+        rust_cache=rust_cache,
+        failure=failure,
     )
 
 

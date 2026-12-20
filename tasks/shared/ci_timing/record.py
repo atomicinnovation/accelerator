@@ -146,12 +146,19 @@ class StepRecord(RecordModel):
     execution_seconds: Reading[float]
 
 
+class CargoBuild(RecordModel):
+    profile: str
+    seconds: float
+    workspace_crates: tuple[str, ...]
+
+
 class TaskRecord(RecordModel):
     name: str
     step: str
     finished_in_seconds: Reading[float]
     outcome: TaskOutcome
     third_party_crates: int
+    cargo_builds: tuple[CargoBuild, ...]
 
 
 class ExecutedTest(RecordModel):

@@ -510,6 +510,15 @@ description = "Compare a baseline and a candidate set of GitHub Actions runs wit
 depends = ["deps:install:python"]
 run = "invoke measure.compare-ci"
 
+# Deliberately NOT in the aggregate `check`, the bare `default` task, or any
+# workflow: an operator-run check of the CI timing tool against the reference
+# runs, read over the network with a `gh` login unless --offline.
+# See tasks/README.md#the-measure-namespace.
+[tasks."measure:check-ci-accuracy"]
+description = "Check the CI timing tool reproduces every figure of the PP-1014 reference-runs appendix, or names why it is left out (network unless --offline, gh auth)"
+depends = ["deps:install:python"]
+run = "invoke measure.check-ci-accuracy"
+
 # Deliberately NOT in the aggregate `check`, the bare `default` task, or the
 # test roll-up, these evals: a run needs the claude CLI, network egress and
 # model usage. See tasks/README.md#the-eval-namespace.

@@ -702,7 +702,8 @@ lines say why each unit rebuilt.
 `tasks/measure.py`: the warm-dispatch latency harness (analysis in
 `tasks/shared/measurement.py`) and the build-timing harness behind
 `measure:build` (in `tasks/shared/build_measurement/`), plus the CI timing
-tool behind `measure:ci-run` and `measure:compare-ci`. They are deliberately in **neither** the
+tool behind `measure:ci-run`, `measure:compare-ci` and
+`measure:check-ci-accuracy`. They are deliberately in **neither** the
 aggregate `check` nor the bare `default` task, and
 `test:integration:measure` is out of the `test:integration` roll-up too. A
 warm-dispatch run dispatches through the real bootstrap, so it needs network
@@ -957,8 +958,10 @@ to compare with the baseline):
 #### CI timing
 
 `measure:ci-run` reads one GitHub Actions run attempt into a saved copy
-and a CI run record (`tasks/shared/ci_timing/`), and `measure:compare-ci`
-compares two sets of runs under the decision rule. Both are operator-run on
+and a CI run record (`tasks/shared/ci_timing/`), `measure:compare-ci`
+compares two sets of runs under the decision rule, and
+`measure:check-ci-accuracy` checks the tool against the reference runs. All
+three are operator-run on
 any host and, like the rest of the namespace, reachable from neither `check`
 nor `default`; a guard in `tests/unit/tasks/test_workflows.py` also keeps
 them out of every workflow, keyed on the invoke target so an alias is caught
@@ -1027,9 +1030,10 @@ people and later tools, never an input: every reader rebuilds it from the
 copy. It holds, per job, the runner's OS and labels, the logical CPU count
 the job's log reports, its queue and execution times and conclusion; per
 step, its execution time and the workflow command it ran; and per mise task,
-the step that ran it, its `Finished in` time, its outcome and the distinct
+the step that ran it, its `Finished in` time, its outcome, the distinct
 third-party crates it compiled (a `Compiling` line whose source is not under
-the checkout's `cli/`). A value that applies but cannot be read is recorded
+the checkout's `cli/`) and each cargo build it ran, timed by cargo's
+`Finished` line, with the workspace crates the build compiled. A value that applies but cannot be read is recorded
 as `not reported` with its reason, never dropped. A log line belongs to the
 step it was printed in: the walk advances at a step's own opening line
 (`##[group]Run <command>` or `Post job cleanup.`) or once a line's second is
@@ -1105,6 +1109,39 @@ prints the comparison document instead of the report: `schema_version` 1,
 the stratum, the figure under test, each arm's runs, the spreads, the
 left-out entries, the failing candidate tasks, the regressions, the figures
 not judged and the verdict.
+
+**The accuracy check.** `measure:check-ci-accuracy` checks that the tool
+reproduces every figure of the PP-1014 research's reference-runs appendix
+(`meta/research/codebase/2026-12-16-PP-1014-ci-pipeline-speed.md`):
+
+```bash
+mise run measure:check-ci-accuracy [-- [--offline] [--copies <root>] \
+  [--repository <owner>/<name>]]
+```
+
+Each figure is an entry of `tasks/shared/ci_timing/reference_figures.toml`
+naming the runs it reads, each with its attempt, the appendix text it quotes
+and the token it claims there, and either an output (a selector reading a
+record value in the appendix's unit, combined over its runs as a value,
+median, sum, range, each or count), the expected value and a tolerance, or
+the allowed reason it is `left_out`. A duration is within 5% of the expected
+value, judged in exact arithmetic; a count, CPU count, cache key fragment,
+flag or signature matches exactly. A unit test tokenises the appendix and
+holds every figure in it to exactly one entry. The check reads every
+reference run attempt the way `measure:ci-run` does, fetching what a copy
+lacks unless `--offline`, then prints a line per figure led by `ok`, `MISS`,
+`UNMAPPED`, `UNALLOWED` or `UNREADABLE`, a tally, and the failing figures
+again with their expected and measured values; it exits 1 when any figure
+fails. A run that cannot be read, such as one still waiting on an
+environment approval (GitHub fails one after 30 days), leaves its figures
+`UNREADABLE`. A cold check makes a few hundred requests; a re-run reads the
+saved copies for none.
+
+The appendix's December runs' logs expire around early to mid-March 2027,
+and the November prerelease failures' around mid-February 2027, after which
+GitHub serves no log to fetch. PP-1029 preserves the reference copies; check
+against them with `--offline --copies <root>`, which reads the preserved
+copies without a request and never writes to them.
 
 **Pinned `gh`.** The adapter relies on two behaviours of the pinned `gh`:
 `gh api` writes the logs zip to a pipe unchanged, and a missing resource

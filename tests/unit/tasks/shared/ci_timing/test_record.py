@@ -9,6 +9,7 @@ from tasks.shared.ci_timing.errors import (
     UnreadableCiRecordError,
 )
 from tasks.shared.ci_timing.record import (
+    CargoBuild,
     CiRunRecord,
     CriticalPath,
     ExecutedTest,
@@ -114,6 +115,13 @@ def example_record() -> CiRunRecord:
                         finished_in_seconds=Reported(value=573.1),
                         outcome=TaskOutcome.SUCCEEDED,
                         third_party_crates=268,
+                        cargo_builds=(
+                            CargoBuild(
+                                profile="dev",
+                                seconds=561.0,
+                                workspace_crates=("kernel", "accelerator"),
+                            ),
+                        ),
                     ),
                     TaskRecord(
                         name="deps:install:python",
@@ -123,6 +131,7 @@ def example_record() -> CiRunRecord:
                         ),
                         outcome=TaskOutcome.SUCCEEDED,
                         third_party_crates=0,
+                        cargo_builds=(),
                     ),
                 ),
                 lanes=(

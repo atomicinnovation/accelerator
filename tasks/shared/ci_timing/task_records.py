@@ -8,6 +8,7 @@ from tasks.shared.build_measurement.timeline import (
     tasks_mise_reported_failing,
     transcripts,
 )
+from tasks.shared.ci_timing.cargo_builds import cargo_builds
 from tasks.shared.ci_timing.job_log import StepLines
 from tasks.shared.ci_timing.record import (
     NotReported,
@@ -49,6 +50,7 @@ def _step_task_records(step: StepLines) -> Iterable[TaskRecord]:
             finished_in_seconds=_finished_in(transcript),
             outcome=_outcome(transcript, task in failing),
             third_party_crates=third_party_crates(transcript.counted),
+            cargo_builds=cargo_builds(transcript.counted),
         )
 
 

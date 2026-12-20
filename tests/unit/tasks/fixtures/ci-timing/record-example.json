@@ -101,7 +101,17 @@
             "value": 573.1
           },
           "outcome": "succeeded",
-          "third_party_crates": 268
+          "third_party_crates": 268,
+          "cargo_builds": [
+            {
+              "profile": "dev",
+              "seconds": 561.0,
+              "workspace_crates": [
+                "kernel",
+                "accelerator"
+              ]
+            }
+          ]
         },
         {
           "name": "deps:install:python",
@@ -111,7 +121,8 @@
             "reason": "mise printed no Finished in line for the task"
           },
           "outcome": "succeeded",
-          "third_party_crates": 0
+          "third_party_crates": 0,
+          "cargo_builds": []
         }
       ],
       "lanes": [

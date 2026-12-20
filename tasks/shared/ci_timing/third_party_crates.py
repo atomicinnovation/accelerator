@@ -3,7 +3,7 @@ from collections.abc import Iterable
 
 from tasks.shared.build_measurement.timeline import ANSI_CSI, StampedLine
 
-_COMPILING = re.compile(
+COMPILING = re.compile(
     r"(?:^|\s)Compiling (?P<name>\S+) v(?P<version>\S+)"
     r"(?: \((?P<source>[^)]*)\))?"
 )
@@ -12,8 +12,11 @@ _IN_A_CHECKOUTS_CLI_WORKSPACE = re.compile(
 )
 
 
-def _is_third_party(source: str | None) -> bool:
-    return source is None or not _IN_A_CHECKOUTS_CLI_WORKSPACE.search(source)
+def in_a_checkouts_cli_workspace(source: str | None) -> bool:
+    return (
+        source is not None
+        and _IN_A_CHECKOUTS_CLI_WORKSPACE.search(source) is not None
+    )
 
 
 def third_party_crates(lines: Iterable[StampedLine]) -> int:
@@ -22,7 +25,7 @@ def third_party_crates(lines: Iterable[StampedLine]) -> int:
             (compiling["name"], compiling["version"])
             for line in lines
             for segment in ANSI_CSI.sub("", line.text).split("\r")
-            if (compiling := _COMPILING.search(segment)) is not None
-            and _is_third_party(compiling["source"])
+            if (compiling := COMPILING.search(segment)) is not None
+            and not in_a_checkouts_cli_workspace(compiling["source"])
         }
     )

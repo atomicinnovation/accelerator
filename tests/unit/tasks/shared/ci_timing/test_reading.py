@@ -195,6 +195,7 @@ def test_each_task_records_the_step_that_ran_it(jobs):
         finished_in_seconds=Reported(value=402.41),
         outcome=TaskOutcome.SUCCEEDED,
         third_party_crates=0,
+        cargo_builds=(),
     )
 
 

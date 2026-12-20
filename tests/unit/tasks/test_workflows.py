@@ -897,7 +897,11 @@ def test_the_architecture_job_caches_cargo_pups_build_directory(wf):
 # so no workflow may run one. Keyed on the invoke target rather than the task
 # name, so a renamed or alias task is caught too.
 CI_TIMING_TASK_BODIES = frozenset(
-    {measure.ci_run.body, measure.compare_ci.body}
+    {
+        measure.ci_run.body,
+        measure.compare_ci.body,
+        measure.check_ci_accuracy.body,
+    }
 )
 _INVOKE_TARGET = re.compile(r"\binvoke (?P<name>[\w.-]+)")
 
