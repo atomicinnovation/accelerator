@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-rrpnrv"
+id: "PP-1046"
+external_id: "PP-1046"
+aliases: ["draft-rrpnrv"]
 title: "Estimate the release time from prerelease runs"
 date: "2026-12-20T17:22:30+00:00"
 author: "Toby Clemson"
@@ -18,7 +20,7 @@ last_updated: "2026-12-20T17:22:30+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-rrpnrv: Estimate the release time from prerelease runs
+# PP-1046: Estimate the release time from prerelease runs
 
 **Kind**: Story
 **Status**: Ready
@@ -179,7 +181,7 @@ merge; the `release:*` tasks run only in a release.
   run an allowance cites must also stay readable: it is one of those 8, or
   its saved copy is kept with PP-1029's, and the allowances file stores
   the cited measured value beside the citation.
-- draft-7ygd21 is an indirect prerequisite for estimating over qualifying
+- PP-1045 is an indirect prerequisite for estimating over qualifying
   merges, as PP-1036 does, since a run qualifies only once every job
   reports its CPU count. The reference runs predate it, so the third
   criterion deliberately does not filter by qualification.

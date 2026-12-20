@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-7ygd21"
+id: "PP-1045"
+external_id: "PP-1045"
+aliases: ["draft-7ygd21"]
 title: "Make every CI job report its CPU count and every test lane name its tests"
 date: "2026-12-20T17:22:08+00:00"
 author: "Toby Clemson"
@@ -17,7 +19,7 @@ last_updated: "2026-12-20T17:22:08+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-7ygd21: Make every CI job report its CPU count and every test lane name its tests
+# PP-1045: Make every CI job report its CPU count and every test lane name its tests
 
 **Kind**: Task
 **Status**: Ready

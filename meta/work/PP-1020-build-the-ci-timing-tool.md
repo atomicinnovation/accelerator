@@ -11,14 +11,14 @@ status: "ready"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
-blocks: ["work-item:PP-1027", "work-item:PP-1043", "work-item:PP-1022", "work-item:PP-1021", "work-item:PP-1041", "work-item:PP-1024", "work-item:PP-1017", "work-item:PP-1028", "work-item:PP-1030", "work-item:PP-1034", "work-item:PP-1038", "work-item:PP-1040", "work-item:PP-1016", "work-item:PP-1031", "work-item:PP-1025", "work-item:PP-1018", "work-item:PP-1032", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1019", "work-item:PP-1036", "work-item:draft-rrpnrv"]
+blocks: ["work-item:PP-1027", "work-item:PP-1043", "work-item:PP-1022", "work-item:PP-1021", "work-item:PP-1041", "work-item:PP-1024", "work-item:PP-1017", "work-item:PP-1028", "work-item:PP-1030", "work-item:PP-1034", "work-item:PP-1038", "work-item:PP-1040", "work-item:PP-1016", "work-item:PP-1031", "work-item:PP-1025", "work-item:PP-1018", "work-item:PP-1032", "work-item:PP-1026", "work-item:PP-1042", "work-item:PP-1023", "work-item:PP-1035", "work-item:PP-1019", "work-item:PP-1036", "work-item:PP-1046"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1029", "work-item:PP-1015", "work-item:PP-1039", "work-item:PP-1033"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "measurement", "github-api"]
 last_updated: "2026-12-20T16:15:21+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
-blocked_by: ["work-item:draft-7ygd21"]
+blocked_by: ["work-item:PP-1045"]
 ---
 # PP-1020: Build the CI timing tool
 
@@ -38,13 +38,13 @@ The tool reads a workflow run through the GitHub API, offline and without
 spending CI minutes, and records the per-run figures and comparisons the
 PP-1014 targets, criteria and decisions are judged on. It leaves out
 classifying full-suite against skipping runs, which PP-1018 adds; the
-release estimate, which draft-rrpnrv adds; and figures aggregated over
+release estimate, which PP-1046 adds; and figures aggregated over
 many runs, such as stage medians, which the loop items compute from its
 records. It compares a baseline set of
 runs with a candidate set within one OS and runner-size stratum, and checks
 its own accuracy against the research's reference runs. It relies on
-draft-7ygd21, which makes every job report its CPU count and every lane
-name each test it runs. The release estimate builds on it in draft-rrpnrv.
+PP-1045, which makes every job report its CPU count and every lane
+name each test it runs. The release estimate builds on it in PP-1046.
 
 ## Context
 
@@ -66,7 +66,7 @@ their figures by hand. The research found that the pieces largely exist:
 - Only `test-unit` and `test-integration` run `host:cpu-counts` today, so
   only those jobs can be placed in a runner-size stratum. macOS runners
   come with 3 or 5 CPUs, and the split is bimodal, so unstratified
-  comparisons mislead. draft-7ygd21 makes every job report its CPU count
+  comparisons mislead. PP-1045 makes every job report its CPU count
   and every lane name each test it runs.
 
 The research's "Reference runs" appendix lists the runs behind its headline
@@ -144,12 +144,12 @@ candidate is accepted and what counts as a regression.
   definition, and if not, every reason it fails. A macOS job with no
   reported CPU count is one such reason.
 - A figure a run's logs do not carry, such as the CPU count of a job in a
-  run made before draft-7ygd21 merges, is recorded as not reported, with
+  run made before PP-1045 merges, is recorded as not reported, with
   the reason, never as zero or omitted.
 
 ### What the tool relies on
 
-- draft-7ygd21 makes every job in `main.yml` and in the experiment
+- PP-1045 makes every job in `main.yml` and in the experiment
   workflows print the line `logical CPUs (psutil): <n>`, which the reader
   matches with `logical CPUs \(psutil\): (\d+)`, pinned by a workflow
   invariant. It also makes every lane name each test it executes once,
@@ -236,10 +236,10 @@ candidate is accepted and what counts as a regression.
       per-lane, cache, failure, critical-path and qualification figure
       listed under "What a record holds", with each figure the run's logs
       do not carry recorded as not reported, with the reason. Given run
-      49881498629, made before draft-7ygd21, then the CPU counts of
+      49881498629, made before PP-1045, then the CPU counts of
       its jobs that do not run `host:cpu-counts` are recorded as not
       reported, with the reason.
-- [ ] Given a `Main` run made after draft-7ygd21 merges, then its record
+- [ ] Given a `Main` run made after PP-1045 merges, then its record
       carries a CPU count for every job, and every
       lane's test count equals both the number of test identities it lists
       and the number of tests its test runner's summary reports as run,
@@ -315,11 +315,11 @@ candidate is accepted and what counts as a regression.
 
 ## Dependencies
 
-- Blocked by: draft-7ygd21, the CPU-count and test-reporter changes.
+- Blocked by: PP-1045, the CPU-count and test-reporter changes.
 - Blocks: PP-1027, PP-1043, PP-1022, PP-1021, PP-1041, PP-1024, PP-1017,
   PP-1028, PP-1030, PP-1034, PP-1038, PP-1040, PP-1016, PP-1031, PP-1025,
   PP-1018, PP-1032, PP-1026, PP-1042, PP-1023, PP-1035, PP-1019, PP-1036;
-  and draft-rrpnrv, the release estimate, which builds on this item's
+  and PP-1046, the release estimate, which builds on this item's
   records and job-graph reading.
 - PP-1029: the saved-copy layout, raw API responses and job logs in a
   directory per run, is the contract between the two items, and PP-1029's
@@ -328,7 +328,7 @@ candidate is accepted and what counts as a regression.
   that the accuracy check runs on its copies is verified once this item's
   accuracy check lands.
 - PP-1015: its experiment workflows are read by this tool and compared
-  with its comparison; draft-7ygd21 makes their jobs print the CPU-count
+  with its comparison; PP-1045 makes their jobs print the CPU-count
   line. The harness produces the labelled runs and the ledger; this tool
   computes the timings and applies the decision rule.
 - PP-1018 extends this tool's record and comparison with the full-suite
@@ -337,7 +337,7 @@ candidate is accepted and what counts as a regression.
   needs to the signatures file, and its refinement should record this.
 - PP-1039 changes the cache keys, so the Rust-cache figures are read from
   runs both before and after its change. Its references to PP-1020 adding
-  CPU counts to every job now mean draft-7ygd21, and its refinement should
+  CPU counts to every job now mean PP-1045, and its refinement should
   retarget them.
 - PP-1033 fixes the rejected push at `Finalise prerelease`; the
   rejected-push signature is judged on the November runs before its fix.
@@ -376,7 +376,7 @@ candidate is accepted and what counts as a regression.
   manifests at the run's commit.
 - Each lane names its tests in its runner's own format: pytest `-v`,
   nextest and `cargo test` by default, and Playwright and Vitest through
-  the reporters draft-7ygd21 sets.
+  the reporters PP-1045 sets.
 
 ## Drafting Notes
 
@@ -385,8 +385,8 @@ candidate is accepted and what counts as a regression.
 - Resolved the epic's refinement note: the item includes the accuracy
   check, and maps each reference figure to a tool output through a mapping
   the accuracy check reads. The release estimate, also named in that note,
-  moved to draft-rrpnrv so that it gates only the release items, and the
-  CPU-count and reporter changes moved to draft-7ygd21 so that they merge
+  moved to PP-1046 so that it gates only the release items, and the
+  CPU-count and reporter changes moved to PP-1045 so that they merge
   and are tracked first.
 - Resolved the token question: the tool only reads, and the token the user
   provisions for the agents covers it, so no separate token is needed.
@@ -416,6 +416,6 @@ candidate is accepted and what counts as a regression.
 - Codebase research: `meta/research/codebase/2026-12-16-PP-1014-ci-pipeline-speed.md`
   (sections "Measurement and fast experiments", "Measurement and experiment
   approach" and "Appendix: Reference runs")
-- Related: draft-7ygd21, draft-rrpnrv, PP-1027, PP-1029, PP-1015, PP-1039,
+- Related: PP-1045, PP-1046, PP-1027, PP-1029, PP-1015, PP-1039,
   PP-1033
 - Code: `tasks/shared/build_measurement/`, `.github/workflows/main.yml`

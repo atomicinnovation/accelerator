@@ -1,14 +1,14 @@
 ---
 type: "work-item-review"
-id: "draft-rrpnrv-estimate-the-release-time-from-prerelease-runs-review-1"
+id: "PP-1046-estimate-the-release-time-from-prerelease-runs-review-1"
 title: "Work Item Review: Estimate the release time from prerelease runs"
 date: "2026-12-20T17:28:19+00:00"
 author: "Toby Clemson"
 producer: "review-work-item"
 status: "complete"
 parent: "work-item:PP-1014"
-target: "work-item:draft-rrpnrv"
-work_item_id: "draft-rrpnrv"
+target: "work-item:PP-1046"
+work_item_id: "PP-1046"
 reviewer: "Toby Clemson"
 verdict: "COMMENT"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]

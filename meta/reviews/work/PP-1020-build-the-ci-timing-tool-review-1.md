@@ -299,8 +299,8 @@ Lenses: scope, dependency (after the split the coordinator chose: option C).
 
 ### Previously Identified Issues
 - 🟡 **Scope**: Story bundles several deliverable capabilities — Resolved.
-  The CPU-count and reporter changes moved to draft-7ygd21, which blocks
-  PP-1020 and PP-1027; the release estimate moved to draft-rrpnrv, which
+  The CPU-count and reporter changes moved to PP-1045, which blocks
+  PP-1020 and PP-1027; the release estimate moved to PP-1046, which
   is blocked by PP-1020 and blocks PP-1026, PP-1023, PP-1042, PP-1019 and
   PP-1036.
 - 🔵 **Scope**: Release estimate gates all blocked items — Resolved

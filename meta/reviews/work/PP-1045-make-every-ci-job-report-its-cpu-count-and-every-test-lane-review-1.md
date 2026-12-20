@@ -1,14 +1,14 @@
 ---
 type: "work-item-review"
-id: "draft-7ygd21-make-every-ci-job-report-its-cpu-count-and-every-test-lane-review-1"
+id: "PP-1045-make-every-ci-job-report-its-cpu-count-and-every-test-lane-review-1"
 title: "Work Item Review: Make every CI job report its CPU count and every test lane name its tests"
 date: "2026-12-20T17:28:19+00:00"
 author: "Toby Clemson"
 producer: "review-work-item"
 status: "complete"
 parent: "work-item:PP-1014"
-target: "work-item:draft-7ygd21"
-work_item_id: "draft-7ygd21"
+target: "work-item:PP-1045"
+work_item_id: "PP-1045"
 reviewer: "Toby Clemson"
 verdict: "COMMENT"
 lenses: ["clarity", "completeness", "dependency", "scope", "testability"]
