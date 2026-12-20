@@ -1,0 +1,86 @@
+  TRY 1 FAIL [   2.194s] (─────────) accelerator-research::fetch_doi polite_pool_calls_start_without_needless_waits
+  stdout ───
+
+    running 1 test
+    test polite_pool_calls_start_without_needless_waits ... FAILED
+
+    failures:
+
+    failures:
+        polite_pool_calls_start_without_needless_waits
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 54 filtered out; finished in 2.18s
+
+  stderr ───
+
+    thread 'polite_pool_calls_start_without_needless_waits' panicked at research-cli/tests/fetch_doi.rs:957:5:
+    the last started 1.903s after the first, past 1.89s: mean hand-off overhead 101.444444ms, largest 149ms, every gap [251ms, 157ms, 259ms, 182ms, 172ms, 190ms, 212ms, 246ms, 234ms]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+  TRY 2 PASS [   1.964s] (1569/9357) accelerator-research::fetch_doi polite_pool_calls_start_without_needless_waits
+        PASS [   3.019s] (1570/9357) accelerator-research::fetch_doi public_pool_calls_start_no_more_than_five_a_second
+        PASS [   7.131s] (1571/9357) accelerator-research::fetch_doi public_pool_calls_never_overlap_in_flight
+  TRY 1 FAIL [   3.431s] (─────────) accelerator-research::fetch_doi public_pool_calls_start_without_needless_waits
+  stdout ───
+
+    running 1 test
+    test public_pool_calls_start_without_needless_waits ... FAILED
+
+    failures:
+
+    failures:
+        public_pool_calls_start_without_needless_waits
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 54 filtered out; finished in 3.41s
+
+  stderr ───
+
+    thread 'public_pool_calls_start_without_needless_waits' panicked at research-cli/tests/fetch_doi.rs:957:5:
+    the last started 2.865s after the first, past 2.79s: mean hand-off overhead 108.333333ms, largest 464ms, every gap [335ms, 239ms, 674ms, 272ms, 242ms, 320ms, 239ms, 217ms, 327ms]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+  TRY 2 FAIL [   3.371s] (─────────) accelerator-research::fetch_doi public_pool_calls_start_without_needless_waits
+  stdout ───
+
+    running 1 test
+    test public_pool_calls_start_without_needless_waits ... FAILED
+
+    failures:
+
+    failures:
+        public_pool_calls_start_without_needless_waits
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 54 filtered out; finished in 3.35s
+
+  stderr ───
+
+    thread 'public_pool_calls_start_without_needless_waits' panicked at research-cli/tests/fetch_doi.rs:957:5:
+    the last started 2.844s after the first, past 2.79s: mean hand-off overhead 106ms, largest 132ms, every gap [336ms, 299ms, 255ms, 342ms, 294ms, 324ms, 329ms, 324ms, 341ms]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+  TRY 3 FAIL [   3.378s] (1572/9357) accelerator-research::fetch_doi public_pool_calls_start_without_needless_waits
+  stdout ───
+
+    running 1 test
+    test public_pool_calls_start_without_needless_waits ... FAILED
+
+    failures:
+
+    failures:
+        public_pool_calls_start_without_needless_waits
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 54 filtered out; finished in 3.35s
+
+  stderr ───
+
+    thread 'public_pool_calls_start_without_needless_waits' panicked at research-cli/tests/fetch_doi.rs:957:5:
+    the last started 2.792s after the first, past 2.79s: mean hand-off overhead 100.222222ms, largest 168ms, every gap [345ms, 322ms, 322ms, 317ms, 262ms, 265ms, 378ms, 239ms, 342ms]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+  Cancelling due to test failure: 
+────────────
+     Summary [ 109.090s] 1572/9357 tests run: 1571 passed (1 flaky), 1 failed, 2 skipped
+   FLAKY 2/3 [   1.964s] (1569/9357) accelerator-research::fetch_doi polite_pool_calls_start_without_needless_waits
+  TRY 3 FAIL [   3.378s] (1572/9357) accelerator-research::fetch_doi public_pool_calls_start_without_needless_waits
+warning: 7785/9357 tests were not run due to test failure (run with --no-fail-fast to run all tests, or run with --max-fail)
+error: test run failed

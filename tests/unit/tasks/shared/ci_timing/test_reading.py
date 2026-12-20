@@ -29,6 +29,7 @@ from tasks.shared.ci_timing.reading import job_record, read_run
 from tasks.shared.ci_timing.record import (
     CriticalPath,
     ExecutedTest,
+    FailureAttribution,
     JobConclusion,
     JobRecord,
     LaneRecord,
@@ -46,6 +47,7 @@ from tasks.shared.ci_timing.record import (
     RustCacheRestore,
     StepRecord,
     TaskRecord,
+    Unmatched,
     WorkflowCriticalPath,
 )
 from tasks.shared.ci_timing.run_copy import JobRun, RunCopy, fetch_run_copy
@@ -57,6 +59,7 @@ from tests.unit.tasks.shared.ci_timing.doubles import (
     HEAD_SHA,
     REPOSITORY,
     RUN_ID,
+    SIGNATURES,
     WORKFLOW,
     FixtureRun,
     api_job,
@@ -78,7 +81,7 @@ def copy(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def jobs(copy) -> dict[str, JobRecord]:
-    return {job.name: job for job in read_run(copy).jobs}
+    return {job.name: job for job in read_run(copy, SIGNATURES).jobs}
 
 
 def _tasks(job: JobRecord) -> dict[tuple[str, str], TaskRecord]:
@@ -86,7 +89,7 @@ def _tasks(job: JobRecord) -> dict[tuple[str, str], TaskRecord]:
 
 
 def test_the_run_is_described_as_its_copy_records_it(copy):
-    record = read_run(copy)
+    record = read_run(copy, SIGNATURES)
 
     assert (
         record.repository,
@@ -296,8 +299,16 @@ def test_a_job_without_a_cache_step_reports_why(jobs):
     assert jobs["Check measurement harness"].rust_cache == NOT_RUN
 
 
+def test_the_run_names_the_signatures_its_failures_were_matched_with(copy):
+    assert read_run(copy, SIGNATURES).signatures == SIGNATURES.source
+
+
+def test_a_job_that_did_not_fail_records_no_failure(jobs):
+    assert {job.failure for job in jobs.values()} == {None}
+
+
 def test_a_green_complete_run_on_three_cpus_qualifies(copy):
-    assert read_run(copy).qualification == Qualification(
+    assert read_run(copy, SIGNATURES).qualification == Qualification(
         qualifying=True, reasons=()
     )
 
@@ -310,6 +321,17 @@ class TestJobRecord:
     WORKFLOW_JOB = Workflow.parse(WORKFLOW.decode()).job_named("Check cli")
 
     def _job(self, **fields) -> ApiJob:
+        fields.setdefault(
+            "steps",
+            [
+                api_step(
+                    1,
+                    "Set up job",
+                    "2026-12-16T17:15:04Z",
+                    "2026-12-16T17:15:06Z",
+                )
+            ],
+        )
         return ApiJob.from_api(
             api_job(
                 3,
@@ -317,20 +339,14 @@ class TestJobRecord:
                 created_at="2026-12-16T17:14:59Z",
                 started_at="2026-12-16T17:15:04Z",
                 completed_at="2026-12-16T17:16:04Z",
-                steps=[
-                    api_step(
-                        1,
-                        "Set up job",
-                        "2026-12-16T17:15:04Z",
-                        "2026-12-16T17:15:06Z",
-                    )
-                ],
                 **fields,
             )
         )
 
     def _record(self, job: ApiJob, log: str | None = "") -> JobRecord:
-        return job_record(job, JobRun(job, log), self.WORKFLOW_JOB, None)
+        return job_record(
+            job, JobRun(job, log), self.WORKFLOW_JOB, None, SIGNATURES
+        )
 
     def test_a_timed_out_job_is_read(self):
         record = self._record(self._job(conclusion="timed_out"))
@@ -370,6 +386,45 @@ class TestJobRecord:
         )
         assert record.execution_seconds == Reported(value=60.0)
 
+    def test_a_failed_job_records_its_failure(self):
+        job = self._job(
+            conclusion="failure",
+            steps=[
+                api_step(
+                    1,
+                    "Set up job",
+                    "2026-12-16T17:15:04Z",
+                    "2026-12-16T17:15:06Z",
+                    conclusion="failure",
+                )
+            ],
+        )
+
+        record = self._record(
+            job,
+            "2026-12-16T17:15:05.1Z preparing\n"
+            "2026-12-16T17:15:05.2Z ##[error]No runner image\n",
+        )
+
+        assert record.failure == Reported(
+            value=FailureAttribution(
+                step=Reported(value="Set up job"),
+                task=None,
+                test=None,
+                cause=Unmatched(
+                    error_lines=("##[error]No runner image",),
+                    lines_before=("preparing",),
+                ),
+            )
+        )
+
+    def test_a_failed_job_whose_log_is_missing_reports_why(self):
+        record = self._record(self._job(conclusion="failure"), log=None)
+
+        assert record.failure == NotReported(
+            reason=NotReportedReason.NO_JOB_LOG
+        )
+
     def test_a_carried_over_job_is_timed_as_the_job_it_copies(self):
         origin = self._job()
         carried = dataclasses.replace(
@@ -380,7 +435,7 @@ class TestJobRecord:
         )
 
         record = job_record(
-            carried, JobRun(origin, ""), self.WORKFLOW_JOB, None
+            carried, JobRun(origin, ""), self.WORKFLOW_JOB, None, SIGNATURES
         )
 
         assert record.job_id == 13
@@ -389,7 +444,9 @@ class TestJobRecord:
     def test_a_carried_over_job_without_its_origin_reports_why(self):
         missing = NotReported(reason=NotReportedReason.NO_CARRIED_OVER_ORIGIN)
 
-        record = job_record(self._job(), missing, self.WORKFLOW_JOB, None)
+        record = job_record(
+            self._job(), missing, self.WORKFLOW_JOB, None, SIGNATURES
+        )
 
         assert (
             record.cpu_count,
@@ -403,7 +460,7 @@ class TestJobRecord:
 
 
 def test_a_pull_request_run_records_its_path_to_ci_passed(copy):
-    assert read_run(copy).critical_path == PullRequestCriticalPath(
+    assert read_run(copy, SIGNATURES).critical_path == PullRequestCriticalPath(
         path=Reported(
             value=CriticalPath(
                 jobs=(INTEGRATION_MACOS, "CI passed"),
@@ -428,7 +485,8 @@ class TestAMainRun:
     @pytest.fixture(scope="class")
     def record(self, tmp_path_factory):
         return read_run(
-            saved_fixture_copy("main", tmp_path_factory.mktemp("copies"))
+            saved_fixture_copy("main", tmp_path_factory.mktemp("copies")),
+            SIGNATURES,
         )
 
     def test_the_prerelease_waited_on_the_previous_release(self, record):
@@ -465,7 +523,7 @@ class TestAMainRun:
 
 
 def test_another_workflows_path_ends_at_its_last_job(tmp_path):
-    record = read_run(saved_fixture_copy("experiment", tmp_path))
+    record = read_run(saved_fixture_copy("experiment", tmp_path), SIGNATURES)
 
     assert record.workflow_path == ".github/workflows/experiment.yml"
     assert record.critical_path == WorkflowCriticalPath(
@@ -504,7 +562,7 @@ def test_a_carried_over_group_job_without_its_origin_reports_why(tmp_path):
         address, run.transport(), source.attempt_directory(RUN_ID, 2)
     )
 
-    record = read_run(RunCopy.open(address, source))
+    record = read_run(RunCopy.open(address, source), SIGNATURES)
 
     assert record.jobs[1].queue_split == NotReported(
         reason=NotReportedReason.NO_CARRIED_OVER_ORIGIN

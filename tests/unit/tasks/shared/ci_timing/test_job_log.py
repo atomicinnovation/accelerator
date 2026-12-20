@@ -20,52 +20,29 @@ beside its job's API entry trimmed to its id, name, times and steps:
   repos/atomicinnovation/accelerator/actions/jobs/149014168829``.
 """
 
-import json
 from datetime import UTC, datetime
 
 import pytest
 
 from tasks.shared.build_measurement.timeline import StampedLine
 from tasks.shared.ci_timing.job_log import (
-    POST_STEP_OPENING,
     LoggedStep,
     lines_by_step,
     read_job_log,
 )
-from tasks.shared.paths import REPO_ROOT
+from tests.unit.tasks.shared.ci_timing.doubles import (
+    CREATE_TOKEN,
+    PRERELEASE_OPENINGS,
+    logged_steps,
+    step_attribution_job,
+    step_attribution_log,
+)
 
-FIXTURES = REPO_ROOT / "tests/unit/tasks/fixtures/ci-timing/step-attribution"
 STARTED_AT = datetime(2026, 12, 16, 19, 13, 0, tzinfo=UTC)
 
 INNER_ATTEST_HEADER = (
     "##[group]Run actions/attest@a1948c3f048ba23858d222213b7c278aabede763"
 )
-CREATE_TOKEN = (
-    "actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1"
-)
-PRERELEASE_OPENINGS = {
-    "Get releaser token": CREATE_TOKEN,
-    "Checkout code": (
-        "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
-    ),
-    "Install dependencies": (
-        "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
-    ),
-    "Cache cargo build": (
-        "Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4"
-    ),
-    "Download assembled runtime": (
-        "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
-    ),
-    "Prepare prerelease": "mise run prerelease:prepare",
-    "Sign prerelease": "mise run prerelease:sign",
-    "Attest binary provenance": (
-        "actions/attest-build-provenance@"
-        "0f67c3f4856b2e3261c31976d6725780e5e4c373"
-    ),
-    "Refresh releaser token for the push": CREATE_TOKEN,
-    "Finalise prerelease": "mise run prerelease:finalise",
-}
 ARCHITECTURE_OPENINGS = {
     **PRERELEASE_OPENINGS,
     "Route the rust toolchain into the cached mise data dir": (
@@ -91,39 +68,10 @@ def _ran(
     )
 
 
-def _instant(stamp: str) -> datetime:
-    return datetime.fromisoformat(stamp)
-
-
-def _logged_steps(job: dict, openings: dict[str, str]) -> list[LoggedStep]:
-    started = _instant(job["started_at"])
-
-    def offset(stamp: str) -> int:
-        return int((_instant(stamp) - started).total_seconds())
-
-    def opening(name: str) -> str | None:
-        if name.startswith("Post "):
-            return POST_STEP_OPENING
-        if name in openings:
-            return f"##[group]Run {openings[name]}"
-        return None
-
-    return [
-        LoggedStep(
-            name=step["name"],
-            ran=step["conclusion"] != "skipped",
-            started_at=offset(step["started_at"]),
-            completed_at=offset(step["completed_at"]),
-            opened_by=opening(step["name"]),
-        )
-        for step in job["steps"]
-    ]
-
-
 def _attributed(
     fixture: str, openings: dict[str, str], **retimed: tuple[int, int]
 ) -> dict[str, list[str]]:
-    job = json.loads((FIXTURES / f"{fixture}.job.json").read_text())
+    job = step_attribution_job(fixture)
     steps = [
         (
             LoggedStep(
@@ -135,12 +83,9 @@ def _attributed(
             if step.name in retimed
             else step
         )
-        for step in _logged_steps(job, openings)
+        for step in logged_steps(job, openings)
     ]
-    lines = read_job_log(
-        (FIXTURES / f"{fixture}.log").read_text(encoding="utf-8"),
-        _instant(job["started_at"]),
-    )
+    lines = step_attribution_log(fixture, job)
     return {
         each.step.name: [line.text for line in each.lines]
         for each in lines_by_step(lines, steps)

@@ -26,6 +26,7 @@ from tasks.shared.ci_timing.record import (
     RunEvent,
     RustCache,
     RustCacheRestore,
+    SignaturesSource,
     StepRecord,
     TaskRecord,
     api_value,
@@ -73,6 +74,12 @@ def example_record() -> CiRunRecord:
                     kind=NonQualifyingKind.REQUIRED_JOB_DID_NOT_COMPLETE,
                     job="Check measurement harness",
                 ),
+            ),
+        ),
+        signatures=SignaturesSource(
+            path="tasks/shared/ci_timing/failure_signatures.toml",
+            sha256=(
+                "73ac2627d36f844fea8dd3b67a8da4988b352ba1af8e70ec942dcdd4b0a45153"
             ),
         ),
         jobs=(
@@ -153,6 +160,7 @@ def example_record() -> CiRunRecord:
                         saved=False,
                     )
                 ),
+                failure=None,
             ),
             JobRecord(
                 job_id=153718140510,
@@ -174,6 +182,7 @@ def example_record() -> CiRunRecord:
                 rust_cache=NotReported(
                     reason=NotReportedReason.JOB_DID_NOT_RUN
                 ),
+                failure=None,
             ),
         ),
     )

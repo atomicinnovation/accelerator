@@ -53,6 +53,7 @@ class LoggedStep:
     started_at: int
     completed_at: int
     opened_by: str | None
+    failed: bool = False
 
     def is_opened_by(self, line: StampedLine) -> bool:
         return (

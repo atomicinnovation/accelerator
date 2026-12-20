@@ -1,4 +1,5 @@
 from tasks.shared.ci_timing.copy_source import CopySource
+from tasks.shared.ci_timing.failures import Signatures
 from tasks.shared.ci_timing.reading import read_run
 from tasks.shared.ci_timing.record import CiRunRecord
 from tasks.shared.ci_timing.run_copy import RunCopy, fetch_run_copy
@@ -33,7 +34,11 @@ def record_for(
     source: CopySource,
     *,
     offline: bool,
+    signatures: Signatures,
 ) -> CiRunRecord:
     return read_run(
-        _run_copy_for(repository, reference, transport, source, offline=offline)
+        _run_copy_for(
+            repository, reference, transport, source, offline=offline
+        ),
+        signatures,
     )

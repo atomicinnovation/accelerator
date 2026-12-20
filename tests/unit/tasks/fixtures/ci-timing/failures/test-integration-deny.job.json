@@ -1,0 +1,88 @@
+{
+  "completed_at": "2026-11-09T12:36:11Z",
+  "id": 129161486043,
+  "name": "Run integration tests (ubuntu-latest)",
+  "started_at": "2026-11-09T12:32:25Z",
+  "steps": [
+    {
+      "completed_at": "2026-11-09T12:32:28Z",
+      "conclusion": "success",
+      "name": "Set up job",
+      "number": 1,
+      "started_at": "2026-11-09T12:32:26Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-11-09T12:32:32Z",
+      "conclusion": "success",
+      "name": "Checkout code",
+      "number": 2,
+      "started_at": "2026-11-09T12:32:28Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-11-09T12:32:32Z",
+      "conclusion": "success",
+      "name": "Route the rust toolchain into the cached mise data dir",
+      "number": 3,
+      "started_at": "2026-11-09T12:32:32Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-11-09T12:32:48Z",
+      "conclusion": "success",
+      "name": "Install dependencies",
+      "number": 4,
+      "started_at": "2026-11-09T12:32:32Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-11-09T12:34:18Z",
+      "conclusion": "success",
+      "name": "Cache cargo build",
+      "number": 5,
+      "started_at": "2026-11-09T12:32:48Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-11-09T12:34:34Z",
+      "conclusion": "success",
+      "name": "Install zsh",
+      "number": 6,
+      "started_at": "2026-11-09T12:34:18Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-11-09T12:36:08Z",
+      "conclusion": "failure",
+      "name": "Run integration tests",
+      "number": 7,
+      "started_at": "2026-11-09T12:34:34Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-11-09T12:36:08Z",
+      "conclusion": "skipped",
+      "name": "Post Cache cargo build",
+      "number": 13,
+      "started_at": "2026-11-09T12:36:08Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-11-09T12:36:08Z",
+      "conclusion": "success",
+      "name": "Post Checkout code",
+      "number": 14,
+      "started_at": "2026-11-09T12:36:08Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-11-09T12:36:09Z",
+      "conclusion": "success",
+      "name": "Complete job",
+      "number": 15,
+      "started_at": "2026-11-09T12:36:08Z",
+      "status": "completed"
+    }
+  ]
+}

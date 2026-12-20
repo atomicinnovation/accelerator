@@ -1,0 +1,88 @@
+{
+  "completed_at": "2026-12-18T23:19:11Z",
+  "id": 155511337851,
+  "name": "Run unit tests (macos-latest)",
+  "started_at": "2026-12-18T23:07:52Z",
+  "steps": [
+    {
+      "completed_at": "2026-12-18T23:07:56Z",
+      "conclusion": "success",
+      "name": "Set up job",
+      "number": 1,
+      "started_at": "2026-12-18T23:07:53Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-18T23:08:07Z",
+      "conclusion": "success",
+      "name": "Checkout code",
+      "number": 2,
+      "started_at": "2026-12-18T23:07:56Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-18T23:08:07Z",
+      "conclusion": "success",
+      "name": "Route the rust toolchain into the cached mise data dir",
+      "number": 3,
+      "started_at": "2026-12-18T23:08:07Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-18T23:08:49Z",
+      "conclusion": "success",
+      "name": "Install dependencies",
+      "number": 4,
+      "started_at": "2026-12-18T23:08:07Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-18T23:09:59Z",
+      "conclusion": "success",
+      "name": "Cache cargo build",
+      "number": 5,
+      "started_at": "2026-12-18T23:08:49Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-18T23:09:59Z",
+      "conclusion": "skipped",
+      "name": "Install acl",
+      "number": 6,
+      "started_at": "2026-12-18T23:09:59Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-18T23:19:04Z",
+      "conclusion": "failure",
+      "name": "Run unit tests",
+      "number": 7,
+      "started_at": "2026-12-18T23:09:59Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-18T23:19:04Z",
+      "conclusion": "skipped",
+      "name": "Post Cache cargo build",
+      "number": 13,
+      "started_at": "2026-12-18T23:19:04Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-18T23:19:06Z",
+      "conclusion": "success",
+      "name": "Post Checkout code",
+      "number": 14,
+      "started_at": "2026-12-18T23:19:04Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-18T23:19:09Z",
+      "conclusion": "success",
+      "name": "Complete job",
+      "number": 15,
+      "started_at": "2026-12-18T23:19:06Z",
+      "status": "completed"
+    }
+  ]
+}

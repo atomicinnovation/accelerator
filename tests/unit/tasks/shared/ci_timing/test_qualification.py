@@ -46,6 +46,7 @@ def _job(
         tasks=(),
         lanes=(),
         rust_cache=NotReported(reason=NotReportedReason.NO_CACHE_STEP),
+        failure=None,
     )
 
 

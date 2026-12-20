@@ -61,6 +61,11 @@ from tasks.shared.ci_timing.comparison import (
 from tasks.shared.ci_timing.comparison_report import arm_comparison_report
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.errors import CiTimingRefusedError
+from tasks.shared.ci_timing.failures import (
+    SIGNATURES_FILE,
+    Signatures,
+    load_signatures,
+)
 from tasks.shared.ci_timing.figures import (
     FIGURE_UNDER_TEST_FORMS,
     FigureUnderTest,
@@ -3907,6 +3912,18 @@ def counted_refusals() -> Iterator[CountingTransport]:
         print(f"API requests: {transport.request_count}", file=sys.stderr)
 
 
+def _signatures(signatures: str | None) -> Signatures:
+    return load_signatures(
+        SIGNATURES_FILE if signatures is None else Path(signatures)
+    )
+
+
+_SIGNATURES_HELP = (
+    "The failure signatures to match failed jobs with (default "
+    "tasks/shared/ci_timing/failure_signatures.toml)."
+)
+
+
 def _copy_source(copies: str | None) -> CopySource:
     default = REPO_ROOT / CI_COPIES_ROOT
     if copies is None or Path(copies).resolve() == default.resolve():
@@ -3928,6 +3945,7 @@ def _copy_source(copies: str | None) -> CopySource:
             "Where to write the record (default record.json beside the copy "
             "under .accelerator-measure/ci/)."
         ),
+        "signatures": _SIGNATURES_HELP,
         "repository": (
             f"The repository the run belongs to (default "
             f"{DEFAULT_CI_REPOSITORY})."
@@ -3940,6 +3958,7 @@ def ci_run(
     offline: bool = False,
     copies: str | None = None,
     record: str | None = None,
+    signatures: str | None = None,
     repository: str = DEFAULT_CI_REPOSITORY,
 ) -> None:
     """Read a GitHub Actions run attempt into a saved copy and its record.
@@ -3958,6 +3977,7 @@ def ci_run(
             transport,
             source,
             offline=offline,
+            signatures=_signatures(signatures),
         )
         address = RunAddress(built.repository, built.run_id, built.attempt)
         written = (
@@ -3998,6 +4018,7 @@ def ci_run(
             "Read a preserved copies root instead of "
             ".accelerator-measure/ci/; it is never written to."
         ),
+        "signatures": _SIGNATURES_HELP,
         "repository": (
             f"The repository the runs belong to (default "
             f"{DEFAULT_CI_REPOSITORY})."
@@ -4015,6 +4036,7 @@ def compare_ci(
     qualifying_only: bool = False,
     offline: bool = False,
     copies: str | None = None,
+    signatures: str | None = None,
     repository: str = DEFAULT_CI_REPOSITORY,
     json: bool = False,
 ) -> None:
@@ -4037,6 +4059,7 @@ def compare_ci(
             )
         figure_under_test = FigureUnderTest.parse(figure)
         source = _copy_source(copies)
+        failure_signatures = _signatures(signatures)
 
         def records(references: list[str] | None) -> list[CiRunRecord]:
             return [
@@ -4046,6 +4069,7 @@ def compare_ci(
                     transport,
                     source,
                     offline=offline,
+                    signatures=failure_signatures,
                 )
                 for reference in references or ()
             ]

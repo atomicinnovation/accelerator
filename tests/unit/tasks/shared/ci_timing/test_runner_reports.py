@@ -27,6 +27,9 @@ mise prefix and colour removed:
 - ``playwright-dot.txt`` and ``vitest-default.txt``: ``test:e2e:visualiser``
   and ``test:unit:frontend`` in run 49881498629, before the lanes named each
   test.
+- ``nextest-flaky-then-failing.txt``: ``test:unit:cli`` in run 49722960117's
+  ``Run unit tests (macos-latest)`` job (job 153170869766), from a flaky
+  test's first failed try to nextest's closing error lines.
 """
 
 import pytest
@@ -34,6 +37,7 @@ import pytest
 from tasks.shared.ci_timing.runner_reports import (
     RunnerFormat,
     RunnerReport,
+    first_failing_test,
     libtest_blocks,
     runner_report,
 )
@@ -426,3 +430,58 @@ def test_a_reporter_naming_no_passing_test_still_gives_the_count(
 @pytest.mark.parametrize("runner", list(RunnerFormat))
 def test_output_without_a_summary_reports_no_count(runner):
     assert runner_report(runner, ["$ invoke"]).runner_reported_run is None
+
+
+IN = " \N{SINGLE RIGHT-POINTING ANGLE QUOTATION MARK} "
+
+
+class TestTheFirstFailingTest:
+    @pytest.mark.parametrize(
+        ("runner", "fixture", "test"),
+        [
+            (
+                RunnerFormat.NEXTEST,
+                "nextest.txt",
+                "lanes tests::a_failing_test",
+            ),
+            (RunnerFormat.LIBTEST, "libtest.txt", "tests::a_failing_test"),
+            (
+                RunnerFormat.PYTEST_VERBOSE,
+                "pytest-verbose.txt",
+                "test_lane.py::test_a_failing_test",
+            ),
+            (
+                RunnerFormat.PYTEST_VERBOSE,
+                "pytest-verbose-xdist.txt",
+                "test_lane.py::test_a_failing_test",
+            ),
+            (RunnerFormat.TAP, "tap-describe.txt", "a daemon > fails loudly"),
+            (
+                RunnerFormat.PLAYWRIGHT_LIST,
+                "playwright-list.txt",
+                f"[chromium]{IN}e2e/lane.spec.js{IN}a lane{IN}a failing test",
+            ),
+            (
+                RunnerFormat.VITEST_VERBOSE,
+                "vitest-verbose.txt",
+                "src/lane.test.ts > a lane > fails",
+            ),
+        ],
+    )
+    def test_is_named_from_its_runners_failure_signal(
+        self, runner, fixture, test
+    ):
+        assert first_failing_test(runner, runner_output(fixture)) == test
+
+    def test_a_flaky_test_that_passed_a_retry_is_not_the_failing_test(self):
+        assert first_failing_test(
+            RunnerFormat.NEXTEST,
+            runner_output("nextest-flaky-then-failing.txt"),
+        ) == (
+            "accelerator-research::fetch_doi "
+            "public_pool_calls_start_without_needless_waits"
+        )
+
+    @pytest.mark.parametrize("runner", list(RunnerFormat))
+    def test_output_without_a_failure_signal_names_none(self, runner):
+        assert first_failing_test(runner, ["$ invoke", "ok"]) is None

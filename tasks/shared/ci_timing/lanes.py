@@ -20,6 +20,7 @@ from tasks.shared.ci_timing.runner_reports import (
     LibtestBlock,
     RunnerFormat,
     RunnerReport,
+    first_failing_test,
     libtest_blocks,
     libtest_report,
     runner_report,
@@ -221,3 +222,31 @@ def lanes_of(lines: Iterable[StampedLine]) -> tuple[LaneRecord, ...]:
         for leaf, runner in sorted(LANE_RUNNERS.items())
         if (lane := _lane(leaf, runner, output)) is not None
     )
+
+
+def failing_test(
+    task: str, prefixed: Iterable[StampedLine]
+) -> Reading[str] | None:
+    """Name the first test a failing lane's runner names as failing.
+
+    A task that is not a lane, or a lane that is its own single check, has
+    no test to name.
+    """
+    match LANE_RUNNERS.get(task):
+        case RunnerFormat() as runner:
+            pass
+        case LabelledLibtestPasses():
+            runner = RunnerFormat.LIBTEST
+        case _:
+            return None
+    named = first_failing_test(
+        runner,
+        [
+            line.text
+            for each, line in attributed_lines(prefixed)
+            if each == task
+        ],
+    )
+    if named is None:
+        return NotReported(reason=NotReportedReason.NO_FAILING_TEST_NAMED)
+    return Reported(value=named)

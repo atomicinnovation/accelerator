@@ -70,3 +70,7 @@ class CriticalPathStratumError(CiTimingRefusedError):
 
 class IncomparableCriticalPathsError(CiTimingRefusedError):
     pass
+
+
+class UnreadableSignaturesError(CiTimingRefusedError):
+    pass

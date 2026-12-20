@@ -50,6 +50,8 @@ class NotReportedReason(StrEnum):
     LANE_DID_NOT_FINISH = (
         "a task failed in the job before the lane printed its summary"
     )
+    NO_FAILING_STEP = "no step of the job concluded failure"
+    NO_FAILING_TEST_NAMED = "the failing lane's runner named no failing test"
 
 
 class Reported[T](RecordModel):
@@ -181,6 +183,34 @@ class RustCache(RecordModel):
     saved: bool
 
 
+class MatchedSignature(RecordModel):
+    kind: Literal["matched"] = "matched"
+    signature: str
+
+
+class Unmatched(RecordModel):
+    kind: Literal["unmatched"] = "unmatched"
+    error_lines: tuple[str, ...]
+    lines_before: tuple[str, ...]
+
+
+type FailureCause = Annotated[
+    MatchedSignature | Unmatched, Field(discriminator="kind")
+]
+
+
+class FailureAttribution(RecordModel):
+    step: Reading[str]
+    task: str | None
+    test: Reading[str] | None
+    cause: FailureCause
+
+
+class SignaturesSource(RecordModel):
+    path: str
+    sha256: str
+
+
 class JobRecord(RecordModel):
     job_id: int
     name: str
@@ -195,6 +225,7 @@ class JobRecord(RecordModel):
     tasks: tuple[TaskRecord, ...]
     lanes: tuple[LaneRecord, ...]
     rust_cache: Reading[RustCache]
+    failure: Reading[FailureAttribution] | None
 
     @property
     def ran(self) -> bool:
@@ -272,6 +303,7 @@ class CiRunRecord(RecordModel):
     conclusion: JobConclusion
     critical_path: RunCriticalPath
     qualification: Qualification
+    signatures: SignaturesSource
     jobs: tuple[JobRecord, ...]
 
 

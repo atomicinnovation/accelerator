@@ -6,9 +6,15 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from tasks.shared.build_measurement.timeline import TaskOutcome
+from tasks.shared.build_measurement.timeline import StampedLine, TaskOutcome
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.errors import ApiRequestError
+from tasks.shared.ci_timing.failures import SIGNATURES_FILE, load_signatures
+from tasks.shared.ci_timing.job_log import (
+    POST_STEP_OPENING,
+    LoggedStep,
+    read_job_log,
+)
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
     CriticalPath,
@@ -37,6 +43,8 @@ from tasks.shared.ci_timing.workflow_commit import WorkflowCommitSource
 from tasks.shared.paths import REPO_ROOT
 
 type Answer = bytes | ApiRequestError
+
+SIGNATURES = load_signatures(SIGNATURES_FILE)
 
 
 class RecordedTransport:
@@ -428,6 +436,7 @@ def job_record(
         tasks=tuple(tasks),
         lanes=tuple(lanes),
         rust_cache=NotReported(reason=NotReportedReason.NO_CACHE_STEP),
+        failure=None,
     )
 
 
@@ -504,5 +513,80 @@ def run_record(
                 ),
             ),
         ),
+        signatures=SIGNATURES.source,
         jobs=tuple(jobs),
     )
+
+
+STEP_ATTRIBUTION = (
+    REPO_ROOT / "tests/unit/tasks/fixtures/ci-timing/step-attribution"
+)
+CREATE_TOKEN = (
+    "actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1"
+)
+PRERELEASE_OPENINGS = {
+    "Get releaser token": CREATE_TOKEN,
+    "Checkout code": (
+        "actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
+    ),
+    "Install dependencies": (
+        "jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+    ),
+    "Cache cargo build": (
+        "Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4"
+    ),
+    "Download assembled runtime": (
+        "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
+    ),
+    "Prepare prerelease": "mise run prerelease:prepare",
+    "Sign prerelease": "mise run prerelease:sign",
+    "Attest binary provenance": (
+        "actions/attest-build-provenance@"
+        "0f67c3f4856b2e3261c31976d6725780e5e4c373"
+    ),
+    "Refresh releaser token for the push": CREATE_TOKEN,
+    "Finalise prerelease": "mise run prerelease:finalise",
+}
+
+
+def step_attribution_job(
+    fixture: str, directory: Path = STEP_ATTRIBUTION
+) -> dict:
+    """A job log fixture's job, as its jobs API entry has it."""
+    return json.loads((directory / f"{fixture}.job.json").read_text())
+
+
+def step_attribution_log(
+    fixture: str, job: dict, directory: Path = STEP_ATTRIBUTION
+) -> tuple[StampedLine, ...]:
+    return read_job_log(
+        (directory / f"{fixture}.log").read_text(encoding="utf-8"),
+        datetime.fromisoformat(job["started_at"]),
+    )
+
+
+def logged_steps(job: dict, openings: Mapping[str, str]) -> list[LoggedStep]:
+    """`job`'s steps, each opened by its `openings` command if it has one."""
+    started = datetime.fromisoformat(job["started_at"])
+
+    def offset(stamp: str) -> int:
+        return int((datetime.fromisoformat(stamp) - started).total_seconds())
+
+    def opening(name: str) -> str | None:
+        if name.startswith("Post "):
+            return POST_STEP_OPENING
+        if name in openings:
+            return f"##[group]Run {openings[name]}"
+        return None
+
+    return [
+        LoggedStep(
+            name=step["name"],
+            ran=step["conclusion"] != "skipped",
+            started_at=offset(step["started_at"]),
+            completed_at=offset(step["completed_at"]),
+            opened_by=opening(step["name"]),
+            failed=step["conclusion"] == "failure",
+        )
+        for step in job["steps"]
+    ]

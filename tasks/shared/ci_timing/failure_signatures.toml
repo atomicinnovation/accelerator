@@ -1,0 +1,8 @@
+[[signature]]
+name = "rejected-push"
+step = "Finalise prerelease"
+pattern = '! \[rejected\] +HEAD -> main \(fetch first\)'
+
+[[signature]]
+name = "time-driven-policy-check"
+task = ["deny:check", "test:integration:deny", "docs:audit:check"]

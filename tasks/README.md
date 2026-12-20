@@ -966,7 +966,8 @@ too.
 
 ```bash
 mise run measure:ci-run -- <run-id>[/<attempt>] [--offline] \
-  [--copies <root>] [--record <path>] [--repository <owner>/<name>]
+  [--copies <root>] [--record <path>] [--signatures <path>] \
+  [--repository <owner>/<name>]
 ```
 
 It needs a `gh` login that can read the repository's Actions (`gh auth
@@ -1034,6 +1035,24 @@ step it was printed in: the walk advances at a step's own opening line
 (`##[group]Run <command>` or `Post job cleanup.`) or once a line's second is
 past the step's end, and skipped steps receive none.
 
+**Failures.** A failed job's record names where it failed and why: the
+failing step (the first whose conclusion is `failure`), the first task mise
+reported failing in it, and, when that task is a lane, the first test its
+runner names as failing. The cause is the first signature, in file order,
+that matches the failure; a failure no signature matches is recorded as
+`unmatched` with its `##[error]` lines and the 10 lines of the failing step
+before the first of them. Signatures are read from
+`tasks/shared/ci_timing/failure_signatures.toml`, or the file
+`[--signatures <path>]` names, as `[[signature]]` entries, each with a
+`name` and any of `step`, `task` and `pattern`: `step` names the failing
+step, `task` lists task names of which the failing task is any one, and
+`pattern` is a regular expression searched for in each of the failing
+step's lines, colour removed. A signature matches only when every field it
+declares holds, and declares at least one. A failed job with no failing step
+names none, and its whole log stands in for the failing step's lines. The
+record names the signatures file and its SHA-256, so it says which
+signatures its causes were matched with.
+
 **Comparing runs.** `measure:compare-ci` rebuilds each run's record from its
 copy, fetching what a copy lacks unless `--offline`, and compares a baseline
 set of runs with a candidate set:
@@ -1042,7 +1061,8 @@ set of runs with a candidate set:
 mise run measure:compare-ci -- --baseline <run-ref> [--baseline <run-ref> ...] \
   --candidate <run-ref> [--candidate <run-ref> ...] \
   --os <os> [--cpus <n>] --figure <figure> [--qualifying-only] \
-  [--offline] [--copies <root>] [--repository <owner>/<name>] [--json]
+  [--offline] [--copies <root>] [--signatures <path>] \
+  [--repository <owner>/<name>] [--json]
 ```
 
 A run reference is `<run-id>[/<attempt>]`; the report and the JSON name each

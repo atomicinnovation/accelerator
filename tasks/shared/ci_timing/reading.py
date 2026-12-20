@@ -10,6 +10,7 @@ from tasks.shared.ci_timing.concurrency_wait import (
     queue_split,
 )
 from tasks.shared.ci_timing.cpu_count import cpu_count
+from tasks.shared.ci_timing.failures import Signatures, attribute_failure
 from tasks.shared.ci_timing.job_graph import JobGraph, critical_path_record
 from tasks.shared.ci_timing.job_log import (
     LoggedStep,
@@ -20,6 +21,7 @@ from tasks.shared.ci_timing.lanes import lanes_of
 from tasks.shared.ci_timing.qualification import qualify, required_jobs
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
+    FailureAttribution,
     JobConclusion,
     JobRecord,
     LaneRecord,
@@ -93,6 +95,7 @@ def _logged_step(
         started_at=offset(step.started_at),
         completed_at=offset(step.completed_at),
         opened_by=mapped.opened_by,
+        failed=step.conclusion == JobConclusion.FAILURE,
     )
 
 
@@ -100,18 +103,20 @@ def _logged_step(
 class _LogReadings:
     cpu_count: Reading[int]
     rust_cache: Reading[RustCache]
+    failure: Reading[FailureAttribution]
     tasks: tuple[TaskRecord, ...] = ()
     lanes: tuple[LaneRecord, ...] = ()
 
     @classmethod
     def unreadable(cls, absent: NotReported) -> Self:
-        return cls(cpu_count=absent, rust_cache=absent)
+        return cls(cpu_count=absent, rust_cache=absent, failure=absent)
 
 
 def _readings_of(
     log: str,
     ran_as: ApiJob,
     steps: Sequence[tuple[ApiStep, MappedStep]],
+    signatures: Signatures,
 ) -> _LogReadings:
     if ran_as.started_at is None:
         return _LogReadings.unreadable(_JOB_DID_NOT_RUN)
@@ -126,6 +131,7 @@ def _readings_of(
     return _LogReadings(
         cpu_count(lines),
         rust_cache(lines),
+        Reported(value=attribute_failure(by_step, signatures)),
         task_records(by_step),
         lanes_of(lines),
     )
@@ -136,6 +142,7 @@ def job_record(
     run: JobRun | NotReported | None,
     workflow_job: WorkflowJob,
     split: Reading[QueueSplit] | None,
+    signatures: Signatures,
 ) -> JobRecord:
     steps = tuple(
         zip(
@@ -166,7 +173,8 @@ def job_record(
                     NotReported(reason=NotReportedReason.NO_JOB_LOG)
                 )
             else:
-                readings = _readings_of(log, ran_as, steps)
+                readings = _readings_of(log, ran_as, steps, signatures)
+    conclusion = api_value(JobConclusion, "conclusion", job.conclusion)
     return JobRecord(
         job_id=job.job_id,
         name=job.name,
@@ -176,11 +184,14 @@ def job_record(
         queue_seconds=queue,
         queue_split=split,
         execution_seconds=execution,
-        conclusion=api_value(JobConclusion, "conclusion", job.conclusion),
+        conclusion=conclusion,
         steps=tuple(_step_record(step, mapped) for step, mapped in steps),
         tasks=readings.tasks,
         lanes=readings.lanes,
         rust_cache=readings.rust_cache,
+        failure=readings.failure
+        if conclusion is JobConclusion.FAILURE
+        else None,
     )
 
 
@@ -205,7 +216,7 @@ def _queue_split(
     )
 
 
-def read_run(copy: RunCopy) -> CiRunRecord:
+def read_run(copy: RunCopy, signatures: Signatures) -> CiRunRecord:
     workflow = Workflow.parse(copy.workflow_text)
     attempt = copy.attempt
     jobs: list[JobRecord] = []
@@ -218,7 +229,7 @@ def read_run(copy: RunCopy) -> CiRunRecord:
         )
         if isinstance(split, Reported):
             queue_splits[job.job_id] = split.value
-        jobs.append(job_record(job, run, workflow_job, split))
+        jobs.append(job_record(job, run, workflow_job, split, signatures))
     conclusion = api_value(JobConclusion, "conclusion", attempt.conclusion)
     return CiRunRecord(
         repository=copy.manifest.repository,
@@ -240,5 +251,6 @@ def read_run(copy: RunCopy) -> CiRunRecord:
             jobs,
             required_jobs(workflow, (job.name for job in copy.jobs)),
         ),
+        signatures=signatures.source,
         jobs=tuple(jobs),
     )

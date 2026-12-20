@@ -1733,17 +1733,42 @@ defaulting to the committed file.
 
 #### Automated Verification
 
-- [ ] New tests fail first, then pass:
+- [x] New tests fail first, then pass:
       `mise run test:unit:tasks -- --filter ci_timing`
-- [ ] `mise run build-system:check` exits 0
-- [ ] `mise run` exits 0
+- [x] `mise run build-system:check` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] Each of the 7 November prerelease failures (44266399827,
+- [x] Each of the 7 November prerelease failures (44266399827,
       44268972172, 44280774763, 44494655048, 45032281846, 45080367948,
       45086967982), read at the attempt that failed, records its failure
       at `Finalise prerelease` with `rejected-push`.
+
+#### Implementation notes
+
+- **The seven rejected pushes.** Each failed at attempt 1, and each record's
+  `Create prerelease` job has the failure `Finalise prerelease`,
+  `prerelease:finalise`, `rejected-push` (20 to 32 requests a run cold,
+  mostly the release holder lookups; one transient `HTTP 502` resumed on
+  re-run). An offline rebuild of 45032281846/1 writes the same bytes with
+  `API requests: 0`. Run 49722960117 records its macOS unit job's failing
+  test as the nextest test that failed every try, not the flaky one before
+  it.
+- **The pattern.** git pads the status column, so the plan's
+  `! \[rejected\] HEAD -> main` never matches a real rejection; the
+  committed pattern allows the padding (D67).
+- **Fixtures.** The policy-check fixtures are real failures: `deny:check` in
+  job 147951220206 (new advisories), `test:integration:deny` in job
+  129161486043 and `docs:audit:check` in job 145695868257 (advisory ignores
+  past their review-by date). The runner failure signals are read from the
+  runner-report fixtures phase 3 captured, which each hold a failing test,
+  plus run 49722960117's nextest output.
+- **Shapes.** `JobRecord.failure` is `Reading[FailureAttribution] | None`
+  and `FailureAttribution.test` is `Reading[str] | None` (D70);
+  `record_for` and `read_run` take the loaded `Signatures`, which
+  `measure:ci-run` and `measure:compare-ci` load from `--signatures` or the
+  committed file, refusing an unreadable file with exit 1.
 
 ---
 
@@ -3012,3 +3037,154 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   `tests/unit/tasks/shared/ci_timing/test_runner_reports.py::TestVitestVerbose::test_a_title_spanning_several_lines_names_its_test`,
   `tests/unit/tasks/shared/ci_timing/test_runner_reports.py::TestVitestVerbose::test_a_skipped_test_does_not_take_the_lines_after_it`
+
+### D64: A failure is attributed to the first failing step, its first failing task and that lane's first failing test
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: the last failing step; every task mise reported failing
+- **Why**: the first step whose conclusion is `failure` is where the job
+  broke, and the steps after it fail or skip because of it; mise reports the
+  task that failed before the tasks it stops, so the first is the most
+  specific. Within a lane the runner's own failure signal names the test.
+- **Cost**: a task a sibling's failure cancels first would be named instead.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/failures.py` — `failing = next((each for each in steps if each.step.failed), None)`
+  - `tasks/shared/ci_timing/failures.py` — `task = next(iter(tasks_mise_reported_failing(prefixed)), None)`
+  - `tasks/shared/ci_timing/lanes.py` — `def failing_test(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_failures.py::TestTheFailingStep::test_is_the_first_step_whose_conclusion_is_failure`,
+  `tests/unit/tasks/shared/ci_timing/test_failures.py::TestTheFailingTask::test_is_the_first_task_mise_reported_failing`,
+  `tests/unit/tasks/shared/ci_timing/test_runner_reports.py::TestTheFirstFailingTest::test_is_named_from_its_runners_failure_signal`
+
+### D65: A signature matches when every field it declares holds, and the first in the file wins
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: the most specific match; every match
+- **Why**: a signature narrows by each field it names, and file order is the
+  one precedence an editor of the file can see and change.
+- **Cost**: a broad signature placed early hides a narrower one after it.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/failures.py` — `def matches(self, failure: _Failure) -> bool:`
+  - `tasks/shared/ci_timing/failures.py` — `def first_matching(self, failure: _Failure) -> Signature | None:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_failures.py::TestSignaturesPassedToTheReader::test_a_signature_matches_only_when_every_field_it_declares_holds`,
+  `tests/unit/tasks/shared/ci_timing/test_failures.py::TestSignaturesPassedToTheReader::test_the_first_matching_signature_in_the_file_wins`
+
+### D66: The signatures file is read strictly
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: ignore unknown fields; accept a bare string as `task`
+- **Why**: a misspelt field would leave a signature matching more than its
+  author meant, and a duplicated name makes two causes indistinguishable in a
+  record; the file is the reader's input, so it is refused naming the entry
+  and why, as an unreadable copy is.
+- **Cost**: a later field needs the reader taught before a file can use it.
+- **Enforced at**: `tasks/shared/ci_timing/failures.py` — `class _SignatureEntry:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_signatures.py::test_an_unreadable_file_is_refused_naming_it_and_why`
+
+### D67: The rejected-push pattern allows git's padding before the ref
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the plan's `! \[rejected\] HEAD -> main \(fetch first\)`
+- **Why**: git pads the status column, printing
+  ` ! [rejected]            HEAD -> main (fetch first)` in job 137252798247,
+  so the plan's single space never matched a real rejection.
+- **Cost**: none known.
+- **Enforced at**: `tasks/shared/ci_timing/failure_signatures.toml` —
+  `pattern = '! \[rejected\] +HEAD -> main \(fetch first\)'`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_failures.py::TestARejectedPush::test_is_attributed_to_finalise_prerelease_as_rejected_push`
+
+### D68: A pattern is searched line by line in the failing step's colourless text
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: search the joined text; search the whole log
+- **Why**: a signature describes what the failing step printed, and colour
+  codes split the words a pattern names; a line-by-line search keeps `^` and
+  `$` meaning a line. A job with no failing step has only its whole log.
+- **Cost**: a pattern cannot span lines.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/failures.py` — `def _plain(lines: Sequence[StampedLine]) -> tuple[str, ...]:`
+  - `tasks/shared/ci_timing/failures.py` — `NotReported(reason=NotReportedReason.NO_FAILING_STEP),`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_failures.py::TestTheFailingStep::test_is_not_reported_when_no_step_failed`,
+  `tests/unit/tasks/shared/ci_timing/test_failures.py::TestSignaturesPassedToTheReader::test_a_signature_only_in_the_passed_file_matches`
+
+### D69: An unmatched failure keeps its error lines and the 10 lines before the first, or the step's last 10
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep the whole step; keep only the error lines
+- **Why**: the runner's `##[error]` lines say that the step failed and the
+  lines before them usually say why, while the record stays small. A step
+  that printed no `##[error]` line keeps its last 10, which is where it
+  stopped.
+- **Cost**: a cause printed earlier than 10 lines before the first error is
+  not kept.
+- **Enforced at**: `tasks/shared/ci_timing/failures.py` —
+  `def _unmatched(lines: tuple[str, ...]) -> Unmatched:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_failures.py::TestAnUnmatchedFailure::test_keeps_its_error_lines_and_the_ten_lines_before_the_first`,
+  `tests/unit/tasks/shared/ci_timing/test_failures.py::TestAnUnmatchedFailure::test_without_an_error_line_keeps_the_steps_last_ten_lines`,
+  `tests/unit/tasks/shared/ci_timing/test_failures.py::TestAnUnmatchedFailure::test_a_failing_pytest_lane_names_its_test_and_its_last_lines`
+
+### D70: A failure is a reading, recorded only for a job concluded `failure`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `FailureAttribution | None`, as the plan named it;
+  attribute `timed_out` and `cancelled` jobs too
+- **Why**: decision 14 keeps `None` for a value that does not apply, a job
+  that did not fail; a failed job whose log cannot be read has a failure
+  that could not be read. A timed-out or cancelled job was stopped, not
+  failed, and its conclusion already says so. Likewise a failing lane's
+  test is not reported when its runner named none, and absent for a task
+  that is no runner lane.
+- **Cost**: a reader takes `failure.value`.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/record.py` — `failure: Reading[FailureAttribution] | None`
+  - `tasks/shared/ci_timing/reading.py` — `if conclusion is JobConclusion.FAILURE`
+  - `tasks/shared/ci_timing/lanes.py` — `return NotReported(reason=NotReportedReason.NO_FAILING_TEST_NAMED)`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_reading.py::TestJobRecord::test_a_failed_job_records_its_failure`,
+  `tests/unit/tasks/shared/ci_timing/test_reading.py::TestJobRecord::test_a_failed_job_whose_log_is_missing_reports_why`,
+  `tests/unit/tasks/shared/ci_timing/test_reading.py::test_a_job_that_did_not_fail_records_no_failure`,
+  `tests/unit/tasks/shared/ci_timing/test_failures.py::TestTheFailingTask::test_a_lane_whose_runner_named_no_failing_test_says_so`
+
+### D71: A nextest test failed when its last try failed
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the first `FAIL [` line, as the plan's signal reads
+- **Why**: nextest retries some tests and prints `TRY 1 FAIL` for a test
+  that then passes; in run 49722960117 a flaky test's failed try precedes the
+  test that failed every try.
+- **Cost**: none known.
+- **Enforced at**: `tasks/shared/ci_timing/runner_reports.py` —
+  `def _nextest_failing(lines: Iterable[str]) -> str | None:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_runner_reports.py::TestTheFirstFailingTest::test_a_flaky_test_that_passed_a_retry_is_not_the_failing_test`
+
+### D72: The record names its signatures file from the repository root, with the file's SHA-256
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: the path as given; the absolute path
+- **Why**: a record must say which signatures attributed its causes, and the
+  committed file's path must not depend on the checkout it was read in, so a
+  rebuild in another workspace writes the same record. A file outside the
+  repository is named by its full path.
+- **Cost**: none known.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/failures.py` — `def _shown_path(path: Path) -> str:`
+  - `tasks/shared/ci_timing/record.py` — `    signatures: SignaturesSource`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_signatures.py::test_the_source_names_the_committed_file_from_the_repository_root`,
+  `tests/unit/tasks/shared/ci_timing/test_reading.py::test_the_run_names_the_signatures_its_failures_were_matched_with`,
+  `tests/unit/tasks/test_measure.py::TestCiRunTask::test_the_failures_are_matched_with_the_signatures_named`

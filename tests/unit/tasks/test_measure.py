@@ -6,6 +6,7 @@ function over recorded observations, because the measurement session runs once
 and a defect in it yields a plausible-looking ratio rather than a crash.
 """
 
+import hashlib
 import json
 import os
 import platform
@@ -1391,6 +1392,20 @@ class TestMeasureNamespaceDocs:
             "gh auth login",
             "gh auth status",
             "(HTTP 404)",
+        ):
+            assert required in section, required
+
+    def test_failure_attribution_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "[--signatures <path>]",
+            "tasks/shared/ci_timing/failure_signatures.toml",
+            "[[signature]]",
+            "`step`, `task` and `pattern`",
+            "the first signature, in file order, that matches",
+            "`unmatched`",
+            "`##[error]`",
+            "SHA-256",
         ):
             assert required in section, required
 
@@ -4528,8 +4543,60 @@ class TestCiRunTask:
             "offline",
             "copies",
             "record",
+            "signatures",
             "repository",
         }
+
+    def test_the_record_names_the_committed_signatures_by_default(
+        self, transport, tmp_path
+    ):
+        ci_run_task(Context(), f"{RUN_ID}/1")
+
+        record = json.loads(
+            (
+                tmp_path
+                / CI_COPIES_ROOT
+                / str(RUN_ID)
+                / "attempt-1"
+                / RECORD_NAME
+            ).read_text()
+        )
+        assert record["signatures"]["path"] == (
+            "tasks/shared/ci_timing/failure_signatures.toml"
+        )
+
+    def test_the_failures_are_matched_with_the_signatures_named(
+        self, transport, tmp_path
+    ):
+        signatures = tmp_path / "signatures.toml"
+        signatures.write_text('[[signature]]\nname = "any"\nstep = "Build"\n')
+
+        ci_run_task(Context(), f"{RUN_ID}/1", signatures=str(signatures))
+
+        record = json.loads(
+            (
+                tmp_path
+                / CI_COPIES_ROOT
+                / str(RUN_ID)
+                / "attempt-1"
+                / RECORD_NAME
+            ).read_text()
+        )
+        assert record["signatures"]["sha256"] == (
+            hashlib.sha256(signatures.read_bytes()).hexdigest()
+        )
+
+    def test_an_unreadable_signatures_file_exits_one_naming_it(
+        self, transport, tmp_path, capsys
+    ):
+        signatures = tmp_path / "signatures.toml"
+        signatures.write_text('[[signature]]\nname = "bare"\n')
+
+        with pytest.raises(Exit, match=str(signatures)) as refusal:
+            ci_run_task(Context(), f"{RUN_ID}/1", signatures=str(signatures))
+
+        assert refusal.value.code == 1
+        assert capsys.readouterr().err == "API requests: 0\n"
 
     def test_the_run_reference_is_positional(self):
         context = ParserContext(
@@ -4580,7 +4647,9 @@ class TestCompareCiTask:
         )
         built: dict[str, object] = {}
 
-        def record_for(repository, reference, transport, source, *, offline):
+        def record_for(
+            repository, reference, transport, source, *, offline, signatures
+        ):
             return built[str(reference)]
 
         monkeypatch.setattr(measure_module, "record_for", record_for)
@@ -4753,8 +4822,41 @@ class TestCompareCiTask:
             "qualifying_only",
             "offline",
             "copies",
+            "signatures",
             "repository",
             "json",
+        }
+
+    def test_an_unreadable_signatures_file_exits_one_naming_it(
+        self, transport, tmp_path
+    ):
+        signatures = tmp_path / "signatures.toml"
+        signatures.write_text("[[signature]\n")
+
+        with pytest.raises(Exit, match=str(signatures)) as refusal:
+            self._compare(signatures=str(signatures))
+
+        assert refusal.value.code == 1
+
+    def test_the_records_are_built_with_the_signatures_named(
+        self, transport, tmp_path, monkeypatch
+    ):
+        signatures = tmp_path / "signatures.toml"
+        signatures.write_text('[[signature]]\nname = "any"\nstep = "Build"\n')
+        built = measure_module.record_for
+        built_with: list[str] = []
+
+        def record_for(*arguments, **keywords):
+            record = built(*arguments, **keywords)
+            built_with.append(record.signatures.sha256)
+            return record
+
+        monkeypatch.setattr(measure_module, "record_for", record_for)
+
+        self._compare(signatures=str(signatures))
+
+        assert set(built_with) == {
+            hashlib.sha256(signatures.read_bytes()).hexdigest()
         }
 
     def test_repeated_flags_reach_the_task(self):

@@ -391,3 +391,85 @@ def runner_report(runner: RunnerFormat, lines: Iterable[str]) -> RunnerReport:
     alone: mise can split a multi-byte glyph across two output chunks.
     """
     return _PARSERS[runner](lines)
+
+
+def _nextest_failing(lines: Iterable[str]) -> str | None:
+    """Name the first test whose last try failed: a retry may pass."""
+    passed: dict[str, bool] = {}
+    for line in lines:
+        if result := _NEXTEST_RESULT.fullmatch(line.strip()):
+            passed[result["test"]] = bool(
+                _NEXTEST_PASSING.fullmatch(result["status"])
+            )
+    return next((test for test, ok in passed.items() if not ok), None)
+
+
+_LIBTEST_FAILURE_OUTPUT = re.compile(r"---- (?P<test>.+?) stdout ----")
+_PYTEST_SHORT_SUMMARY_FAILURE = re.compile(
+    r"FAILED (?P<test>\S+::\S.*?)(?: - .*)?"
+)
+_PLAYWRIGHT_FAILURE_HEADER = re.compile(
+    rf"\d+\) (?P<project>\[[^\]]+\]){_IN}(?P<file>\S+?):\d+:\d+{_IN}"
+    r"(?P<titles>.+?) ─+"
+)
+_VITEST_FAILURE_HEADER = re.compile(
+    r"FAIL +(?P<file>\S+\.(?:test|spec)\.[cm]?[jt]sx?) > (?P<titles>.+?)"
+)
+
+
+def _first_named(
+    signal: re.Pattern[str], name: Callable[[re.Match[str]], str]
+) -> Callable[[Iterable[str]], str | None]:
+    def first(lines: Iterable[str]) -> str | None:
+        for line in lines:
+            if failed := signal.fullmatch(line.strip()):
+                return name(failed)
+        return None
+
+    return first
+
+
+def _tap_failing(lines: Iterable[str]) -> str | None:
+    reader = _TapReader()
+    for line in lines:
+        reader.read(line)
+    return next(
+        (
+            point.name
+            for point in reader.points
+            if not point.passed and point.counted and not point.suite
+        ),
+        None,
+    )
+
+
+_FAILURE_SIGNALS: Mapping[
+    RunnerFormat, Callable[[Iterable[str]], str | None]
+] = MappingProxyType(
+    {
+        RunnerFormat.PYTEST_VERBOSE: _first_named(
+            _PYTEST_SHORT_SUMMARY_FAILURE, lambda failed: failed["test"]
+        ),
+        RunnerFormat.NEXTEST: _nextest_failing,
+        RunnerFormat.LIBTEST: _first_named(
+            _LIBTEST_FAILURE_OUTPUT, lambda failed: failed["test"]
+        ),
+        RunnerFormat.TAP: _tap_failing,
+        RunnerFormat.PLAYWRIGHT_LIST: _first_named(
+            _PLAYWRIGHT_FAILURE_HEADER,
+            lambda failed: _PLAYWRIGHT_TITLE_SEPARATOR.join(
+                (failed["project"], failed["file"], failed["titles"])
+            ),
+        ),
+        RunnerFormat.VITEST_VERBOSE: _first_named(
+            _VITEST_FAILURE_HEADER,
+            lambda failed: f"{failed['file']} > {failed['titles']}",
+        ),
+    }
+)
+
+
+def first_failing_test(
+    runner: RunnerFormat, lines: Iterable[str]
+) -> str | None:
+    return _FAILURE_SIGNALS[runner](lines)

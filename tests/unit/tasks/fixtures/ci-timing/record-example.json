@@ -39,6 +39,10 @@
       }
     ]
   },
+  "signatures": {
+    "path": "tasks/shared/ci_timing/failure_signatures.toml",
+    "sha256": "73ac2627d36f844fea8dd3b67a8da4988b352ba1af8e70ec942dcdd4b0a45153"
+  },
   "jobs": [
     {
       "job_id": 153718138276,
@@ -159,7 +163,8 @@
           ],
           "saved": false
         }
-      }
+      },
+      "failure": null
     },
     {
       "job_id": 153718140510,
@@ -189,7 +194,8 @@
       "rust_cache": {
         "standing": "not reported",
         "reason": "the job did not run"
-      }
+      },
+      "failure": null
     }
   ]
 }

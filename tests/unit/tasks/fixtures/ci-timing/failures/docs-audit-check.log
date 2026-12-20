@@ -1,0 +1,83 @@
+﻿2026-12-05T13:49:20.6235457Z Current runner version: '2.338.2'
+2026-12-05T13:49:21.4974124Z ##[group]Run actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+2026-12-05T13:49:27.6782827Z ##[group]Run jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+2026-12-05T13:49:46.8186220Z ##[group]Run mise run docs:check
+2026-12-05T13:49:46.8186563Z [36;1mmise run docs:check[0m
+2026-12-05T13:49:46.8228006Z shell: /usr/bin/bash -e {0}
+2026-12-05T13:49:46.8228285Z env:
+2026-12-05T13:49:46.8228488Z   MISE_EXPERIMENTAL: 1
+2026-12-05T13:49:46.8228730Z   MISE_LOG_LEVEL: info
+2026-12-05T13:49:46.8231313Z   MISE_GITHUB_TOKEN: ***
+2026-12-05T13:49:46.8231668Z   MISE_TRUSTED_CONFIG_PATHS: /home/runner/work/accelerator/accelerator
+2026-12-05T13:49:46.8232046Z   MISE_YES: 1
+2026-12-05T13:49:46.8232269Z   CARGO_HOME: /home/runner/.cargo
+2026-12-05T13:49:46.8237017Z   PATH: /home/runner/work/accelerator/accelerator/.venv/bin:/home/runner/.local/share/mise/installs/uv/0.11.6/uv-x86_64-unknown-linux-musl:/home/runner/.local/share/mise/installs/python/3.14.4/bin:/home/runner/.local/share/mise/installs/gh/2.89.0/gh_2.89.0_linux_amd64/bin:/home/runner/.cargo/bin:/home/runner/.local/share/mise/installs/node/22.23.4/bin:/home/runner/.local/share/mise/installs/shellcheck/0.11.0/shellcheck-v0.11.0:/home/runner/.local/share/mise/installs/shfmt/3.13.1:/home/runner/.local/share/mise/installs/jj/0.43.0:/home/runner/.local/share/mise/installs/jq/1.7.1:/home/runner/.local/share/mise/installs/aqua-rhysd-actionlint/1.7.12:/home/runner/.local/share/mise/installs/aqua-embark-studios-cargo-deny/0.19.8/cargo-deny-0.19.8-x86_64-unknown-linux-musl:/home/runner/.local/share/mise/installs/aqua-nextest-rs-nextest-cargo-nextest/0.9.138:/home/runner/.local/share/mise/installs/aqua-taiki-e-cargo-llvm-cov/0.8.7:/home/runner/.local/share/mise/installs/ubi-jedisct1-minisign/0.12:/home/runner/.local/share/mise/installs/ubi-sigstore-cosign/3.1.3:/home/runner/.local/share/mise/shims:/home/runner/.local/share/mise/bin:/snap/bin:/home/runner/.local/bin:/opt/pipx_bin:/home/runner/.config/composer/vendor/bin:/usr/local/.ghcup/bin:/home/runner/.dotnet/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games
+2026-12-05T13:49:46.8242305Z   RUSTUP_HOME: /home/runner/.rustup
+2026-12-05T13:49:46.8242582Z   RUSTUP_TOOLCHAIN: 1.90.0
+2026-12-05T13:49:46.8242899Z   VIRTUAL_ENV: /home/runner/work/accelerator/accelerator/.venv
+2026-12-05T13:49:46.8243238Z ##[endgroup]
+2026-12-05T13:49:46.9353673Z [34m[deps:install:docs][0m [1m$ invoke deps.install-docs[0m
+2026-12-05T13:49:46.9356478Z [35m[2m[deps:install:python][0m [1m$ invoke deps.install-python[0m
+2026-12-05T13:49:48.6835594Z [35m[2m[deps:install:python][0m Downloading ruff (10.8MiB)
+2026-12-05T13:49:48.6879117Z [35m[2m[deps:install:python][0m Downloading pyrefly (12.8MiB)
+2026-12-05T13:49:48.9311583Z [35m[2m[deps:install:python][0m  Downloaded ruff
+2026-12-05T13:49:48.9319728Z [35m[2m[deps:install:python][0m  Downloaded pyrefly
+2026-12-05T13:49:48.9418674Z [35m[2m[deps:install:python][0m Prepared 15 packages in 330ms
+2026-12-05T13:49:48.9741194Z [35m[2m[deps:install:python][0m Installed 15 packages in 35ms
+2026-12-05T13:49:48.9756595Z [35m[2m[deps:install:python][0m  + attrs==26.1.0
+2026-12-05T13:49:48.9758081Z [35m[2m[deps:install:python][0m  + execnet==2.1.2
+2026-12-05T13:49:48.9759320Z [35m[2m[deps:install:python][0m  + iniconfig==2.3.0
+2026-12-05T13:49:48.9773746Z [35m[2m[deps:install:python][0m  + jsonschema==4.26.0
+2026-12-05T13:49:48.9775106Z [35m[2m[deps:install:python][0m  + jsonschema-specifications==2025.9.1
+2026-12-05T13:49:48.9776375Z [35m[2m[deps:install:python][0m  + packaging==26.2
+2026-12-05T13:49:48.9779097Z [35m[2m[deps:install:python][0m  + pluggy==1.6.0
+2026-12-05T13:49:48.9780177Z [35m[2m[deps:install:python][0m  + pyrefly==1.0.0
+2026-12-05T13:49:48.9781188Z [35m[2m[deps:install:python][0m  + pytest==9.0.3
+2026-12-05T13:49:48.9782185Z [35m[2m[deps:install:python][0m  + pytest-mock==3.15.1
+2026-12-05T13:49:48.9783196Z [35m[2m[deps:install:python][0m  + pytest-xdist==3.8.0
+2026-12-05T13:49:48.9784164Z [35m[2m[deps:install:python][0m  + referencing==0.37.0
+2026-12-05T13:49:48.9785094Z [35m[2m[deps:install:python][0m  + rpds-py==2026.6.3
+2026-12-05T13:49:48.9786517Z [35m[2m[deps:install:python][0m  + ruff==0.15.16
+2026-12-05T13:49:48.9787609Z [35m[2m[deps:install:python][0m  + types-pyyaml==6.0.12.20260518
+2026-12-05T13:49:49.1779621Z [35m[2m[deps:install:python][0m Finished in 2.24s
+2026-12-05T13:49:49.1899745Z [38;5;14m[docs:generate][0m [1m$ invoke docs.generate[0m
+2026-12-05T13:49:50.9433962Z [38;5;14m[docs:generate][0m generated 85 skill pages + index
+2026-12-05T13:49:51.0821375Z [38;5;14m[docs:generate][0m Finished in 1.89s
+2026-12-05T13:49:51.0911704Z [36m[1m[docs:generate:check][0m [1m$ invoke docs.generate-check[0m
+2026-12-05T13:49:52.8324152Z [36m[1m[docs:generate:check][0m docs coverage OK: 85 skills, 85 pages
+2026-12-05T13:49:52.9934005Z [36m[1m[docs:generate:check][0m Finished in 1.90s
+2026-12-05T13:49:59.6499273Z [34m[deps:install:docs][0m 
+2026-12-05T13:49:59.6500001Z [34m[deps:install:docs][0m added 514 packages, and audited 515 packages in 11s
+2026-12-05T13:49:59.6501601Z [34m[deps:install:docs][0m 
+2026-12-05T13:49:59.6502305Z [34m[deps:install:docs][0m 214 packages are looking for funding
+2026-12-05T13:49:59.6503014Z [34m[deps:install:docs][0m   run `npm fund` for details
+2026-12-05T13:49:59.6580953Z [34m[deps:install:docs][0m 
+2026-12-05T13:49:59.6581697Z [34m[deps:install:docs][0m 4 vulnerabilities (3 low, 1 high)
+2026-12-05T13:49:59.6582354Z [34m[deps:install:docs][0m 
+2026-12-05T13:49:59.6583286Z [34m[deps:install:docs][0m To address all issues, run:
+2026-12-05T13:49:59.6583949Z [34m[deps:install:docs][0m   npm audit fix
+2026-12-05T13:49:59.6584458Z [34m[deps:install:docs][0m 
+2026-12-05T13:49:59.6585327Z [34m[deps:install:docs][0m Run `npm audit` for details.
+2026-12-05T13:49:59.8566877Z [34m[deps:install:docs][0m Finished in 12.92s
+2026-12-05T13:49:59.8593684Z [34m[2m[deps:install:docs-playwright][0m [1m$ invoke deps.install-docs-playwright[0m
+2026-12-05T13:49:59.8607763Z [36m[docs:audit:check][0m [1m$ invoke docs.audit-check[0m
+2026-12-05T13:50:01.6001230Z [36m[docs:audit:check][0m advisory ignores in /home/runner/work/accelerator/accelerator/docs-site/audit-ignores.toml past their review-by date — re-check whether upstream now offers a fix, then remove or re-date each: GHSA-fc5q-39xc-vjpf (2026-12-01)
+2026-12-05T13:50:01.7139147Z [2mFinished in 14.79s[0m
+2026-12-05T13:50:01.7139784Z [36m[docs:audit:check][0m [31mERROR[0m task failed
+2026-12-05T13:50:01.7211094Z ##[error]Process completed with exit code 1.
+2026-12-05T13:50:01.7361871Z Post job cleanup.
+2026-12-05T13:50:01.8319469Z [command]/usr/bin/git version
+2026-12-05T13:50:01.8373802Z git version 2.56.1
+2026-12-05T13:50:01.8446367Z Temporarily overriding HOME='/home/runner/work/_temp/8cfb0d63-9bb2-431b-a577-2ca4c517dd0a' before making global git config changes
+2026-12-05T13:50:01.8447749Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-05T13:50:01.8451806Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/accelerator/accelerator
+2026-12-05T13:50:01.8497132Z Removing SSH command configuration
+2026-12-05T13:50:01.8505062Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-05T13:50:01.8552525Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-05T13:50:01.8924123Z Removing HTTP extra header
+2026-12-05T13:50:01.8930740Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-05T13:50:01.8978749Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-05T13:50:01.9358888Z Removing includeIf entries pointing to credentials config files
+2026-12-05T13:50:01.9367088Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-05T13:50:01.9405046Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-05T13:50:01.9877645Z Cleaning up orphan processes
