@@ -74,10 +74,10 @@ const planning = topicSet("planning")
       `## Question\n\n${PLAN}\n\n## Sources\n\n` +
       "- [Planning survey](https://blog.example/planning) — tier-2 — " +
       "blog.example\n" +
-      "- [Retracted survey](https://b.example/) — " +
-      "tier-3 (retracted; also tier-1) — b.example\n" +
       `${UNREAD_FIRST}\n` +
-      `${UNREAD_SECOND}\n`,
+      `${UNREAD_SECOND}\n` +
+      "- [Retracted survey](https://b.example/) — " +
+      "tier-3 (retracted; also tier-1) — b.example\n",
   })
   .finding({ question: PLAN, profile: "openalex", round: 1 })
   .finding({ question: PLAN_SPACED, profile: "web", round: 3 })
