@@ -15,7 +15,7 @@ blocks: ["work-item:PP-1027", "work-item:PP-1043", "work-item:PP-1022", "work-it
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1029", "work-item:PP-1015", "work-item:PP-1039", "work-item:PP-1033"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "measurement", "github-api"]
-last_updated: "2026-12-20T16:15:21+00:00"
+last_updated: "2026-12-20T17:41:48+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 blocked_by: ["work-item:PP-1045"]
@@ -108,11 +108,18 @@ candidate is accepted and what counts as a regression.
   time, conclusion, and each step with its name, its `run` command or
   `uses` action from the workflow file, and its execution time.
 - **Per task:** the `Finished in` duration and outcome of every mise task,
-  and the count of third-party crates it compiled, that is, `Compiling`
-  lines for crates outside the repository's Cargo workspace (`cli/`, the
-  only one, as in the research's counts).
+  and the count of third-party crates it compiled, that is, the distinct
+  crates named by its `Compiling` lines that lie outside the repository's
+  Cargo workspace (`cli/`, the only one, as in the research's counts),
+  counted once per job and task however many times each is compiled.
 - **Per lane:** the identity of every test the lane executed and the count
-  of tests executed.
+  of tests executed. The attempts of a retried test are one test. A test's
+  identity is its name within the lane, except in
+  `test:unit:visualiser`, whose two feature-set passes PP-1045 makes
+  identifiable in the output, where it is the pass and the name.
+  `test:integration:fixture-size` is counted as one test named by its
+  leaf, found through an explicit mapping from the leaf to its log prefix
+  (`[build:cli:fixture-size]`).
 - **Rust cache:** for every restore, the cache key, whether it matched in
   full, and whether the job saved the Rust cache.
 - **Per failed job:** the step that failed, and within it the most
@@ -263,10 +270,11 @@ candidate is accepted and what counts as a regression.
       - a workflow file with a known `needs` graph and job timings gives
         the expected execution-time critical path and the jobs on it
       - a fixture log for each test runner (pytest `-v`, nextest,
-        `cargo test`, Playwright, Vitest), each with a skipped test, gives
-        the expected test identities and count
-      - run 48501144593 gives a release-lock wait of 91.5 minutes within
-        5%, reported apart from its runner queue time
+        `cargo test`, Playwright, Vitest, and TAP from `node --test`), each
+        with a skipped test, gives the expected test identities and count
+      - run 48501144593 gives a release-lock wait of 86.4 minutes and a
+        runner queue time of 5.05 minutes, each within 5% and reported
+        apart, whose sum is within 5% of the 91.5-minute total queue
 - [ ] Given the 7 November prerelease failures in the appendix, then each
       record attributes the failure to the step `Finalise prerelease`
       with the rejected-push signature. Given a fixture log of a job
@@ -375,8 +383,9 @@ candidate is accepted and what counts as a regression.
 - Workspace members for the third-party compile count come from the Cargo
   manifests at the run's commit.
 - Each lane names its tests in its runner's own format: pytest `-v`,
-  nextest and `cargo test` by default, and Playwright and Vitest through
-  the reporters PP-1045 sets.
+  nextest and `cargo test` by default, TAP from `node --test` in the two
+  design-automation lanes, and Playwright and Vitest through the reporters
+  PP-1045 sets.
 
 ## Drafting Notes
 
@@ -409,6 +418,20 @@ candidate is accepted and what counts as a regression.
 - Kept raw logs and fetched data out of the repository; the records that
   must last, such as the baseline inventory and the preserved reference
   runs, are committed by PP-1027 and PP-1029.
+- Defined the third-party crate figure as distinct crates per job and task,
+  not `Compiling` lines, matching the appendix's 243 for
+  `test:unit:visualiser`.
+- Split run 48501144593's release-lock criterion into an 86.4-minute lock
+  wait and a 5.05-minute runner queue, keeping their 91.45-minute sum as a
+  cross-check against the old 91.5-minute figure within 5%.
+- Added TAP from `node --test`, which the two design-automation lanes use,
+  to the runner formats and the fixture criteria.
+- Made the attempts of a retried test one test, and made a
+  `test:unit:visualiser` test's identity its pass and name, relying on
+  PP-1045 to make each feature-set pass identifiable in the output.
+- Counted `test:integration:fixture-size` as one test named by its leaf,
+  through an explicit mapping from the leaf to its log prefix
+  `[build:cli:fixture-size]`.
 
 ## References
 
