@@ -74,6 +74,20 @@ jobs:
     steps:
       - run: mise run release
 """
+ARCHIVED_AT = (1980, 1, 1, 0, 0, 0)
+GROUP_WORKFLOW = b"""\
+on: push
+jobs:
+  check-cli:
+    name: Check cli
+    runs-on: ubuntu-latest
+  prerelease:
+    name: Create prerelease
+    runs-on: macos-latest
+    needs: check-cli
+    concurrency:
+      group: accelerator-release
+"""
 FIXTURE_COPIES = REPO_ROOT / "tests/unit/tasks/fixtures/ci-timing/copies"
 RUNNER_REPORTS = (
     REPO_ROOT / "tests/unit/tasks/fixtures/ci-timing/runner-reports"
@@ -93,6 +107,7 @@ def attempt_document(
             "event": event,
             "status": status,
             "head_sha": HEAD_SHA,
+            "head_branch": "main" if event == "push" else "feature",
             "workflow_id": 11,
             "path": WORKFLOW_PATH,
             "conclusion": "success" if status == "completed" else None,
@@ -160,7 +175,7 @@ def logs_archive(entries: Mapping[str, str]) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         for name, text in entries.items():
-            archive.writestr(name, text)
+            archive.writestr(zipfile.ZipInfo(name, ARCHIVED_AT), text)
     return buffer.getvalue()
 
 
@@ -266,7 +281,8 @@ def saved_fixture_copy(name: str, root: Path) -> RunCopy:
     """A fixture copy saved under `root` as a fetch would save it.
 
     Each `logs/attempt-<m>/` directory of the fixture becomes the entries of
-    that attempt's logs zip.
+    that attempt's logs zip. Its `concurrency/` holder lookups are saved as
+    they are, as though fetched before.
     """
     fixture = FIXTURE_COPIES / name
     attempt = json.loads((fixture / "attempt.json").read_bytes())
@@ -302,11 +318,12 @@ def saved_fixture_copy(name: str, root: Path) -> RunCopy:
             MediaType.RAW,
         )
     source = CopySource(root, writable=True)
-    fetch_run_copy(
-        address,
-        transport,
-        source.attempt_directory(address.run_id, address.attempt),
-    )
+    directory = source.attempt_directory(address.run_id, address.attempt)
+    for lookup in fixture.glob("concurrency/*/*.json"):
+        saved = directory / lookup.relative_to(fixture)
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        saved.write_bytes(lookup.read_bytes())
+    fetch_run_copy(address, transport, directory)
     return RunCopy.open(address, source)
 
 

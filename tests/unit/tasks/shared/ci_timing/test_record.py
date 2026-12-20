@@ -10,6 +10,7 @@ from tasks.shared.ci_timing.errors import (
 )
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
+    CriticalPath,
     ExecutedTest,
     JobConclusion,
     JobRecord,
@@ -17,6 +18,7 @@ from tasks.shared.ci_timing.record import (
     NotReported,
     NotReportedReason,
     OperatingSystem,
+    PullRequestCriticalPath,
     Reported,
     RunEvent,
     StepRecord,
@@ -45,6 +47,17 @@ def example_record() -> CiRunRecord:
         created_at=datetime(2026, 12, 16, 19, 12, 47, tzinfo=UTC),
         attempt_started_at=datetime(2026, 12, 16, 19, 12, 47, tzinfo=UTC),
         conclusion=JobConclusion.SUCCESS,
+        critical_path=PullRequestCriticalPath(
+            path=Reported(
+                value=CriticalPath(
+                    jobs=("Run integration tests (macos-latest)", "CI passed"),
+                    execution_seconds=2002.0,
+                    runner_queue_seconds=306.0,
+                    lock_wait_seconds=0.0,
+                )
+            ),
+            wall_to_ci_passed_seconds=Reported(value=2317.0),
+        ),
         jobs=(
             JobRecord(
                 job_id=153718138276,
@@ -53,6 +66,7 @@ def example_record() -> CiRunRecord:
                 runner_labels=("macos-latest",),
                 cpu_count=Reported(value=3),
                 queue_seconds=Reported(value=4.0),
+                queue_split=None,
                 execution_seconds=Reported(value=1998.0),
                 conclusion=JobConclusion.SUCCESS,
                 steps=(
@@ -120,6 +134,7 @@ def example_record() -> CiRunRecord:
                 queue_seconds=NotReported(
                     reason=NotReportedReason.JOB_DID_NOT_RUN
                 ),
+                queue_split=None,
                 execution_seconds=NotReported(
                     reason=NotReportedReason.JOB_DID_NOT_RUN
                 ),

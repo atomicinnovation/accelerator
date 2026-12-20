@@ -203,3 +203,70 @@ class TestSteps:
             command=NotReported(reason=NotReportedReason.NO_WORKFLOW_STEP),
             opened_by=None,
         )
+
+
+GRAPH_WORKFLOW = """\
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps: []
+  single-need:
+    needs: build
+    runs-on: ubuntu-latest
+    steps: []
+  prerelease:
+    name: Create prerelease
+    needs: [build, single-need]
+    concurrency:
+      group: accelerator-release
+      cancel-in-progress: false
+    runs-on: macos-latest
+    steps: []
+  deploy:
+    concurrency: github-pages
+    runs-on: ubuntu-latest
+    steps: []
+"""
+
+
+def test_a_job_needs_the_jobs_its_needs_name_as_a_string_or_a_list():
+    workflow = Workflow.parse(GRAPH_WORKFLOW)
+
+    assert [job.needs for job in workflow.jobs] == [
+        (),
+        ("build",),
+        ("build", "single-need"),
+        (),
+    ]
+
+
+def test_a_job_declares_its_concurrency_group_as_a_mapping_or_a_string():
+    workflow = Workflow.parse(GRAPH_WORKFLOW)
+
+    assert [job.concurrency_group for job in workflow.jobs] == [
+        None,
+        None,
+        "accelerator-release",
+        "github-pages",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("api_name", "declares"),
+    [
+        ("Create prerelease", True),
+        ("build", False),
+        ("Create release", False),
+    ],
+)
+def test_a_job_is_in_a_group_only_when_its_workflow_job_declares_it(
+    api_name, declares
+):
+    workflow = Workflow.parse(GRAPH_WORKFLOW)
+
+    assert workflow.declares_group(api_name, "accelerator-release") is declares
+
+
+def test_a_job_no_workflow_job_names_is_in_no_group():
+    assert Workflow.parse(GRAPH_WORKFLOW).group_of("Unlisted") is None

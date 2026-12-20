@@ -7,6 +7,12 @@ trimmed excerpts of three of their logs under ``logs/attempt-1/`` keeping
 each step's opening line, the checkout's commit lines, the CPU-count line and
 each mise task's command, ``Finished in`` and failure lines, and
 ``test:unit:vcs``'s test and summary lines.
+
+``copies/main/`` is run 48501144593's attempt 1, saved the same way: its jobs
+cut to five, around the prerelease job that waited on the release lock, the
+first lines of four logs, and its holder lookup with the runs page and each
+kept run's jobs cut to the release jobs and ``CI passed``.
+``copies/experiment/`` is a hand-made run of another workflow file.
 """
 
 import dataclasses
@@ -16,28 +22,42 @@ import pytest
 
 from tasks.shared.build_measurement.timeline import TaskOutcome
 from tasks.shared.ci_timing.api_resources import ApiJob
+from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.errors import UnknownApiValueError
 from tasks.shared.ci_timing.reading import job_record, read_run
 from tasks.shared.ci_timing.record import (
+    CriticalPath,
     ExecutedTest,
     JobConclusion,
     JobRecord,
     LaneRecord,
+    MainCriticalPath,
     NotReported,
     NotReportedReason,
     OperatingSystem,
+    PullRequestCriticalPath,
+    QueueSplit,
     Reported,
     RunEvent,
     StepRecord,
     TaskRecord,
+    WorkflowCriticalPath,
 )
-from tasks.shared.ci_timing.run_copy import JobRun
+from tasks.shared.ci_timing.run_copy import JobRun, RunCopy, fetch_run_copy
+from tasks.shared.ci_timing.run_reference import RunAddress
 from tasks.shared.ci_timing.workflow import Workflow
 from tasks.shared.ci_timing.workflow_commit import WorkflowCommitSource
 from tests.unit.tasks.shared.ci_timing.doubles import (
+    GROUP_WORKFLOW,
+    HEAD_SHA,
+    REPOSITORY,
+    RUN_ID,
     WORKFLOW,
+    FixtureRun,
     api_job,
     api_step,
+    carried_over_job,
+    checkout_log,
     saved_fixture_copy,
 )
 
@@ -271,7 +291,7 @@ class TestJobRecord:
         )
 
     def _record(self, job: ApiJob, log: str | None = "") -> JobRecord:
-        return job_record(job, JobRun(job, log), self.WORKFLOW_JOB)
+        return job_record(job, JobRun(job, log), self.WORKFLOW_JOB, None)
 
     def test_a_timed_out_job_is_read(self):
         record = self._record(self._job(conclusion="timed_out"))
@@ -317,7 +337,9 @@ class TestJobRecord:
             created_at=datetime(2026, 12, 16, 17, 44, 39, tzinfo=UTC),
         )
 
-        record = job_record(carried, JobRun(origin, ""), self.WORKFLOW_JOB)
+        record = job_record(
+            carried, JobRun(origin, ""), self.WORKFLOW_JOB, None
+        )
 
         assert record.job_id == 13
         assert record.queue_seconds == Reported(value=5.0)
@@ -325,7 +347,7 @@ class TestJobRecord:
     def test_a_carried_over_job_without_its_origin_reports_why(self):
         missing = NotReported(reason=NotReportedReason.NO_CARRIED_OVER_ORIGIN)
 
-        record = job_record(self._job(), missing, self.WORKFLOW_JOB)
+        record = job_record(self._job(), missing, self.WORKFLOW_JOB, None)
 
         assert (
             record.cpu_count,
@@ -335,3 +357,109 @@ class TestJobRecord:
             record.lanes,
         ) == (missing, missing, missing, (), ())
         assert record.steps[0].execution_seconds == Reported(value=2.0)
+
+
+def test_a_pull_request_run_records_its_path_to_ci_passed(copy):
+    assert read_run(copy).critical_path == PullRequestCriticalPath(
+        path=Reported(
+            value=CriticalPath(
+                jobs=(INTEGRATION_MACOS, "CI passed"),
+                execution_seconds=1999.0 + 3.0,
+                runner_queue_seconds=303.0 + 3.0,
+                lock_wait_seconds=0.0,
+            )
+        ),
+        wall_to_ci_passed_seconds=Reported(value=38 * 60 + 37.0),
+    )
+
+
+def test_a_skipped_job_in_a_group_waited_on_nothing(jobs):
+    assert jobs["Create prerelease"].queue_split is None
+
+
+def test_a_job_outside_any_group_has_no_queue_split(jobs):
+    assert jobs[UNIT_UBUNTU].queue_split is None
+
+
+class TestAMainRun:
+    @pytest.fixture(scope="class")
+    def record(self, tmp_path_factory):
+        return read_run(
+            saved_fixture_copy("main", tmp_path_factory.mktemp("copies"))
+        )
+
+    def test_the_prerelease_waited_on_the_previous_release(self, record):
+        prerelease = next(
+            job for job in record.jobs if job.name == "Create prerelease"
+        )
+
+        assert prerelease.queue_split == Reported(
+            value=QueueSplit(
+                holder_job_id=149009682350,
+                lock_wait_seconds=86 * 60 + 24.0,
+                runner_queue_seconds=5 * 60 + 3.0,
+            )
+        )
+
+    def test_the_run_records_its_walls_and_path_to_prerelease(self, record):
+        critical_path = record.critical_path
+
+        assert isinstance(critical_path, MainCriticalPath)
+        assert critical_path.wall_to_gate_seconds == Reported(
+            value=35 * 60 + 15.0
+        )
+        assert critical_path.wall_to_prerelease_seconds == Reported(
+            value=3 * 3600 + 51 * 60 + 7.0
+        )
+        assert critical_path.path == Reported(
+            value=CriticalPath(
+                jobs=(INTEGRATION_MACOS, "Create prerelease"),
+                execution_seconds=(30 * 60 + 28.0) + (1 * 3600 + 44 * 60 + 25),
+                runner_queue_seconds=(4 * 60 + 46.0) + (5 * 60 + 3),
+                lock_wait_seconds=86 * 60 + 24.0,
+            )
+        )
+
+
+def test_another_workflows_path_ends_at_its_last_job(tmp_path):
+    record = read_run(saved_fixture_copy("experiment", tmp_path))
+
+    assert record.workflow_path == ".github/workflows/experiment.yml"
+    assert record.critical_path == WorkflowCriticalPath(
+        path=Reported(
+            value=CriticalPath(
+                jobs=("Build", "Measure"),
+                execution_seconds=600.0 + 2400.0,
+                runner_queue_seconds=4.0 + 60.0,
+                lock_wait_seconds=0.0,
+            )
+        )
+    )
+
+
+def test_a_carried_over_group_job_without_its_origin_reports_why(tmp_path):
+    origin = api_job(9, "Create prerelease", started_at="2026-12-16T17:20:00Z")
+    run = FixtureRun(
+        event="push",
+        attempt=2,
+        pages=(
+            (
+                api_job(2, "Check cli", run_attempt=2),
+                carried_over_job(31, "Create prerelease", origin=origin),
+            ),
+        ),
+        all_pages=((api_job(1, "Check cli"),),),
+        archives={2: {"0_Check cli.txt": checkout_log()}},
+        workflows={HEAD_SHA: GROUP_WORKFLOW},
+    )
+    address = RunAddress(REPOSITORY, RUN_ID, 2)
+    source = CopySource(tmp_path, writable=True)
+    fetch_run_copy(
+        address, run.transport(), source.attempt_directory(RUN_ID, 2)
+    )
+
+    record = read_run(RunCopy.open(address, source))
+
+    assert record.jobs[1].queue_split == NotReported(
+        reason=NotReportedReason.NO_CARRIED_OVER_ORIGIN
+    )

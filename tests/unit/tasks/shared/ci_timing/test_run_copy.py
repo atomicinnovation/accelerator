@@ -23,6 +23,7 @@ from tasks.shared.ci_timing.run_reference import RunAddress
 from tasks.shared.ci_timing.transport import MediaType
 from tasks.shared.ci_timing.workflow_commit import WorkflowCommitSource
 from tests.unit.tasks.shared.ci_timing.doubles import (
+    GROUP_WORKFLOW,
     HEAD_SHA,
     MERGE_SHA,
     REPOSITORY,
@@ -549,3 +550,210 @@ def test_a_job_without_a_runner_did_not_run():
     assert not ApiJob.from_api(api_job(1, "a", runner_name=None)).ran
     assert not ApiJob.from_api(api_job(1, "a", runner_name="")).ran
     assert ApiJob.from_api(api_job(1, "a", runner_name="GitHub Actions 3")).ran
+
+
+PRERELEASE_ID = 30
+PRERELEASE_DIRECTORY = f"concurrency/job-{PRERELEASE_ID}"
+WINDOW_RUNS_ENDPOINT = (
+    f"repos/{REPOSITORY}/actions/workflows/11/runs?event=push&branch=main"
+    "&created=2026-11-16T17:14:59Z..2026-12-16T17:44:59Z&per_page=100&page=1"
+)
+HOLDER_RUN = 6
+
+
+def _holder_jobs_endpoint(run_id: int = HOLDER_RUN) -> str:
+    return (
+        f"repos/{REPOSITORY}/actions/runs/{run_id}/jobs"
+        "?filter=all&per_page=100&page=1"
+    )
+
+
+def _group_run(*, prerelease_ran: bool = True) -> FixtureRun:
+    return FixtureRun(
+        event="push",
+        pages=(
+            (
+                api_job(1, "Check cli"),
+                api_job(
+                    PRERELEASE_ID,
+                    "Create prerelease",
+                    runner_name="GitHub Actions 2" if prerelease_ran else None,
+                    started_at="2026-12-16T17:44:59Z",
+                    labels=("macos-latest",),
+                ),
+            ),
+        ),
+        archives={
+            1: {
+                "0_Check cli.txt": checkout_log(),
+                "1_Create prerelease.txt": checkout_log(),
+            }
+        },
+        workflows={HEAD_SHA: GROUP_WORKFLOW},
+    )
+
+
+def _windowed_runs(*runs: tuple[int, str]) -> bytes:
+    return json.dumps(
+        {
+            "total_count": len(runs),
+            "workflow_runs": [
+                {"id": run_id, "updated_at": updated_at}
+                for run_id, updated_at in runs
+            ],
+        }
+    ).encode()
+
+
+def _answer_the_lookup(
+    transport: RecordedTransport, runs_endpoint: str = WINDOW_RUNS_ENDPOINT
+) -> None:
+    transport.answer(
+        runs_endpoint,
+        _windowed_runs(
+            (HOLDER_RUN, "2026-12-16T18:00:00Z"),
+            (5, "2026-12-01T00:00:00Z"),
+        ),
+    )
+    transport.answer(
+        _holder_jobs_endpoint(),
+        jobs_page(
+            [
+                api_job(
+                    60,
+                    "Create prerelease",
+                    started_at="2026-12-16T17:00:00Z",
+                    completed_at="2026-12-16T17:40:00Z",
+                )
+            ]
+        ),
+    )
+
+
+class TestHolderLookups:
+    def test_a_group_job_that_ran_saves_its_holder_lookup(self, directory):
+        transport = _group_run().transport()
+        _answer_the_lookup(transport)
+
+        fetch_run_copy(ADDRESS, transport, directory)
+
+        assert {
+            path for path in _saved(directory) if path.startswith("concurrency")
+        } == {
+            f"{PRERELEASE_DIRECTORY}/runs-page-1.json",
+            f"{PRERELEASE_DIRECTORY}/run-{HOLDER_RUN}-jobs-page-1.json",
+        }
+        assert transport.endpoints[-2:] == [
+            WINDOW_RUNS_ENDPOINT,
+            _holder_jobs_endpoint(),
+        ]
+        assert len(transport.requests) == len(_manifest(directory)["files"])
+
+    def test_a_skipped_group_job_needs_no_lookup(self, directory):
+        fetch_run_copy(
+            ADDRESS, _group_run(prerelease_ran=False).transport(), directory
+        )
+
+        assert not (directory / "concurrency").exists()
+
+    def test_a_missing_runs_page_leaves_the_copy_incomplete(self, directory):
+        transport = _group_run().transport()
+        _answer_the_lookup(transport)
+        fetch_run_copy(ADDRESS, transport, directory)
+        runs_page = f"{PRERELEASE_DIRECTORY}/runs-page-1.json"
+        (directory / runs_page).unlink()
+
+        assert missing_files(ADDRESS, directory) == (runs_page,)
+
+    def test_a_missing_candidates_jobs_page_leaves_the_copy_incomplete(
+        self, directory
+    ):
+        transport = _group_run().transport()
+        _answer_the_lookup(transport)
+        fetch_run_copy(ADDRESS, transport, directory)
+        (directory / "copy.json").unlink()
+        jobs_page_path = (
+            f"{PRERELEASE_DIRECTORY}/run-{HOLDER_RUN}-jobs-page-1.json"
+        )
+        (directory / jobs_page_path).unlink()
+
+        assert missing_files(ADDRESS, directory) == (
+            jobs_page_path,
+            "copy.json",
+        )
+
+    def test_a_copy_saved_without_its_lookup_is_refused_offline(
+        self, source, directory
+    ):
+        transport = _group_run().transport()
+        _answer_the_lookup(transport)
+        fetch_run_copy(ADDRESS, transport, directory)
+        manifest = _manifest(directory)
+        manifest["files"] = [
+            file
+            for file in manifest["files"]
+            if not file["path"].startswith("concurrency")
+        ]
+        (directory / "copy.json").write_text(json.dumps(manifest))
+        for saved in (directory / "concurrency").rglob("*.json"):
+            saved.unlink()
+
+        with pytest.raises(IncompleteRunCopyError, match=r"runs-page-1\.json"):
+            RunCopy.open(ADDRESS, source)
+
+    def test_an_opened_copy_gives_the_lookups_candidates(
+        self, source, directory
+    ):
+        transport = _group_run().transport()
+        _answer_the_lookup(transport)
+        fetch_run_copy(ADDRESS, transport, directory)
+        copy = RunCopy.open(ADDRESS, source)
+        prerelease = next(
+            job for job in copy.jobs if job.job_id == PRERELEASE_ID
+        )
+
+        [candidate] = copy.holder_candidates(prerelease)
+
+        assert candidate.job_id == 60
+
+
+def test_a_carried_over_group_job_waits_as_the_job_it_copies(directory):
+    origin = api_job(
+        PRERELEASE_ID,
+        "Create prerelease",
+        started_at="2026-12-16T17:20:00Z",
+        labels=("macos-latest",),
+    )
+    run = FixtureRun(
+        event="push",
+        attempt=2,
+        pages=(
+            (
+                api_job(
+                    2,
+                    "Check cli",
+                    run_attempt=2,
+                    created_at="2026-12-17T09:00:00Z",
+                ),
+                carried_over_job(31, "Create prerelease", origin=origin),
+            ),
+        ),
+        all_pages=((api_job(1, "Check cli"), origin),),
+        archives={
+            1: {"1_Create prerelease.txt": checkout_log()},
+            2: {"0_Check cli.txt": checkout_log()},
+        },
+        workflows={HEAD_SHA: GROUP_WORKFLOW},
+    )
+    transport = run.transport()
+    _answer_the_lookup(
+        transport,
+        WINDOW_RUNS_ENDPOINT.replace(
+            "2026-12-16T17:44:59Z", "2026-12-16T17:20:00Z"
+        ),
+    )
+    directory = directory.parent / "attempt-2"
+
+    fetch_run_copy(RunAddress(REPOSITORY, RUN_ID, 2), transport, directory)
+
+    assert (directory / PRERELEASE_DIRECTORY / "runs-page-1.json").exists()

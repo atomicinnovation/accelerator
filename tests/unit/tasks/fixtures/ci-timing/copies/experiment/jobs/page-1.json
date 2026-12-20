@@ -1,0 +1,50 @@
+{
+  "total_count": 3,
+  "jobs": [
+    {
+      "id": 1,
+      "name": "Build",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "runner_name": "GitHub Actions 1",
+      "created_at": "2026-12-18T09:00:01Z",
+      "started_at": "2026-12-18T09:00:05Z",
+      "completed_at": "2026-12-18T09:10:05Z",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "steps": []
+    },
+    {
+      "id": 2,
+      "name": "Measure",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "runner_name": "GitHub Actions 2",
+      "created_at": "2026-12-18T09:10:06Z",
+      "started_at": "2026-12-18T09:11:06Z",
+      "completed_at": "2026-12-18T09:51:06Z",
+      "labels": [
+        "macos-latest"
+      ],
+      "steps": []
+    },
+    {
+      "id": 3,
+      "name": "Report",
+      "run_attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "runner_name": "GitHub Actions 3",
+      "created_at": "2026-12-18T09:10:06Z",
+      "started_at": "2026-12-18T09:10:10Z",
+      "completed_at": "2026-12-18T09:12:10Z",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "steps": []
+    }
+  ]
+}

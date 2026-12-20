@@ -1,0 +1,20 @@
+name: Experiment
+on: workflow_dispatch
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - run: mise run build:cli:dev
+  measure:
+    name: Measure
+    runs-on: macos-latest
+    needs: build
+    steps:
+      - run: mise run measure:smoke-check
+  report:
+    name: Report
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - run: echo done

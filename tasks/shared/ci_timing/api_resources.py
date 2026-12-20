@@ -10,7 +10,7 @@ COMPLETED = "completed"
 SKIPPED = "skipped"
 
 
-def _document(content: bytes, described_as: str) -> Mapping[str, Any]:
+def json_object(content: bytes, described_as: str) -> Mapping[str, Any]:
     try:
         document = json.loads(content)
     except ValueError as error:
@@ -22,13 +22,13 @@ def _document(content: bytes, described_as: str) -> Mapping[str, Any]:
     return document
 
 
-def _unreadable(described_as: str, error: Exception) -> UnreadableRunCopyError:
+def unreadable(described_as: str, error: Exception) -> UnreadableRunCopyError:
     return UnreadableRunCopyError(
         f"{described_as} lacks a field the tool reads: {error!r}"
     )
 
 
-def _instant(stamp: str | None) -> datetime | None:
+def instant(stamp: str | None) -> datetime | None:
     return None if stamp is None else datetime.fromisoformat(stamp)
 
 
@@ -40,6 +40,7 @@ class RunAttempt:
     status: str
     conclusion: str | None
     head_sha: str
+    head_branch: str
     workflow_id: int
     workflow_path: str
     created_at: datetime
@@ -47,7 +48,7 @@ class RunAttempt:
 
     @classmethod
     def parse(cls, content: bytes, *, described_as: str) -> Self:
-        document = _document(content, described_as)
+        document = json_object(content, described_as)
         try:
             return cls(
                 run_id=int(document["id"]),
@@ -56,6 +57,7 @@ class RunAttempt:
                 status=str(document["status"]),
                 conclusion=document["conclusion"],
                 head_sha=str(document["head_sha"]),
+                head_branch=str(document["head_branch"]),
                 workflow_id=int(document["workflow_id"]),
                 workflow_path=str(document["path"]),
                 created_at=datetime.fromisoformat(document["created_at"]),
@@ -64,7 +66,7 @@ class RunAttempt:
                 ),
             )
         except (KeyError, TypeError, ValueError) as error:
-            raise _unreadable(described_as, error) from error
+            raise unreadable(described_as, error) from error
 
     @property
     def completed(self) -> bool:
@@ -85,8 +87,8 @@ class ApiStep:
             number=int(entry["number"]),
             name=str(entry["name"]),
             conclusion=entry["conclusion"],
-            started_at=_instant(entry["started_at"]),
-            completed_at=_instant(entry["completed_at"]),
+            started_at=instant(entry["started_at"]),
+            completed_at=instant(entry["completed_at"]),
         )
 
     @property
@@ -122,8 +124,8 @@ class ApiJob:
             conclusion=entry["conclusion"],
             runner_name=entry["runner_name"],
             created_at=datetime.fromisoformat(entry["created_at"]),
-            started_at=_instant(entry["started_at"]),
-            completed_at=_instant(entry["completed_at"]),
+            started_at=instant(entry["started_at"]),
+            completed_at=instant(entry["completed_at"]),
             labels=tuple(str(label) for label in entry["labels"]),
             steps=tuple(ApiStep.from_api(step) for step in entry["steps"]),
         )
@@ -142,8 +144,8 @@ class ApiJob:
 
 
 def jobs_on_page(content: bytes, *, described_as: str) -> tuple[ApiJob, ...]:
-    document = _document(content, described_as)
+    document = json_object(content, described_as)
     try:
         return tuple(ApiJob.from_api(entry) for entry in document["jobs"])
     except (KeyError, TypeError, ValueError) as error:
-        raise _unreadable(described_as, error) from error
+        raise unreadable(described_as, error) from error

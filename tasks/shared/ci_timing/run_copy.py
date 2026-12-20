@@ -13,6 +13,14 @@ from tasks.shared.ci_timing.api_resources import (
     jobs_on_page,
 )
 from tasks.shared.ci_timing.carried_over import LogSource, log_source
+from tasks.shared.ci_timing.concurrency_wait import (
+    CandidateJob,
+    HolderWindow,
+    LookupRequest,
+    WaitingJob,
+    holder_candidates,
+    holder_lookup,
+)
 from tasks.shared.ci_timing.copy_source import MANIFEST_NAME, CopySource
 from tasks.shared.ci_timing.errors import (
     IncompleteRunCopyError,
@@ -25,6 +33,7 @@ from tasks.shared.ci_timing.log_archive import job_log_in
 from tasks.shared.ci_timing.record import NotReported
 from tasks.shared.ci_timing.run_reference import RunAddress
 from tasks.shared.ci_timing.transport import ApiTransport, MediaType
+from tasks.shared.ci_timing.workflow import Workflow
 from tasks.shared.ci_timing.workflow_commit import (
     WorkflowCommit,
     WorkflowCommitSource,
@@ -108,6 +117,37 @@ def _attempt_endpoint(address: RunAddress, attempt: int) -> str:
     return f"{address.run_endpoint}/attempts/{attempt}"
 
 
+def _lookup_file(request: LookupRequest) -> CopyFile:
+    return CopyFile(request.path, request.endpoint)
+
+
+def _holder_window(
+    repository: str, attempt: RunAttempt, ran_as: ApiJob
+) -> HolderWindow | None:
+    if ran_as.started_at is None:
+        return None
+    return HolderWindow(
+        repository=repository,
+        workflow_id=attempt.workflow_id,
+        event=attempt.event,
+        branch=attempt.head_branch,
+        job=WaitingJob(ran_as.job_id, ran_as.created_at, ran_as.started_at),
+    )
+
+
+def _holder_windows(
+    address: RunAddress,
+    attempt: RunAttempt,
+    sources: Sequence[tuple[ApiJob, LogSource]],
+    workflow: Workflow,
+) -> Iterator[HolderWindow]:
+    for job, source in sources:
+        if workflow.group_of(job.name) is None:
+            continue
+        if window := _holder_window(address.repository, attempt, source.job):
+            yield window
+
+
 @dataclass(frozen=True, slots=True)
 class _Derivation:
     files: tuple[CopyFile, ...]
@@ -147,7 +187,11 @@ class _SettledCopy:
 
 
 def _read(directory: Path, file: CopyFile) -> bytes | None:
-    path = directory / file.path
+    return _read_path(directory, file.path)
+
+
+def _read_path(directory: Path, relative: str) -> bytes | None:
+    path = directory / relative
     return path.read_bytes() if path.exists() else None
 
 
@@ -195,7 +239,8 @@ def _derive(address: RunAddress, directory: Path) -> _Derivation:
         if listed is None:
             return _Derivation(tuple(files), attempt, jobs)
         every_attempts_jobs = listed
-    sources = _log_sources(jobs, every_attempts_jobs)
+    sourced = _log_sources(jobs, every_attempts_jobs)
+    sources = tuple(source for _, source in sourced)
     archive_files = {
         ran_in: _logs_file(address, ran_in)
         for ran_in in sorted({source.attempt for source in sources})
@@ -215,14 +260,23 @@ def _derive(address: RunAddress, directory: Path) -> _Derivation:
         directory,
     )
     files.append(workflow_file)
+    if (workflow_text := _read(directory, workflow_file)) is not None:
+        workflow = Workflow.parse(workflow_text.decode())
+        for window in _holder_windows(address, attempt, sourced, workflow):
+            files.extend(
+                _lookup_file(request)
+                for request in holder_lookup(
+                    window, lambda path: _read_path(directory, path)
+                ).requests
+            )
     return _Derivation(tuple(files), attempt, jobs, every_attempts_jobs, commit)
 
 
 def _log_sources(
     jobs: Sequence[ApiJob], every_attempts_jobs: Sequence[ApiJob]
-) -> tuple[LogSource, ...]:
+) -> tuple[tuple[ApiJob, LogSource], ...]:
     return tuple(
-        source
+        (job, source)
         for job in jobs
         if isinstance(
             source := log_source(job, jobs, every_attempts_jobs), LogSource
@@ -421,6 +475,23 @@ class RunCopy:
             source.job,
             job_log_in(archive.read_bytes(), source.job, source.listed_with),
         )
+
+    def holder_candidates(self, ran_as: ApiJob) -> tuple[CandidateJob, ...]:
+        window = _holder_window(self.manifest.repository, self.attempt, ran_as)
+        candidates = (
+            None
+            if window is None
+            else holder_candidates(
+                window, lambda path: _read_path(self.directory, path)
+            )
+        )
+        if candidates is None:
+            raise IncompleteRunCopyError(
+                f"the copy under {self.directory} holds no complete lookup "
+                f"of the job that held a concurrency group before job "
+                f"{ran_as.job_id}"
+            )
+        return candidates
 
     def job_log(self, job: ApiJob) -> str | NotReported | None:
         run = self.job_run(job)

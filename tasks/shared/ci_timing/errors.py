@@ -46,3 +46,7 @@ class UnreadableCiRecordError(CiTimingRefusedError):
 
 class UnmappedJobError(CiTimingRefusedError):
     pass
+
+
+class HolderWindowTruncatedError(CiTimingRefusedError):
+    pass

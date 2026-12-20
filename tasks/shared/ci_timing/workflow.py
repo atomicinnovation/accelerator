@@ -123,11 +123,25 @@ def _rendered(name: str, combination: Combination) -> str:
     return f"{name} ({values})"
 
 
+def _needs(job: Mapping[str, Any]) -> tuple[str, ...]:
+    needs = job.get("needs") or ()
+    return (needs,) if isinstance(needs, str) else tuple(needs)
+
+
+def _concurrency_group(job: Mapping[str, Any]) -> str | None:
+    concurrency = job.get("concurrency")
+    if isinstance(concurrency, Mapping):
+        return concurrency.get("group")
+    return concurrency
+
+
 @dataclass(frozen=True, slots=True)
 class WorkflowJob:
     key: str
     listed_names: frozenset[str]
     steps: tuple[WorkflowStep, ...]
+    needs: tuple[str, ...]
+    concurrency_group: str | None
 
     @classmethod
     def from_yaml(cls, key: str, job: Mapping[str, Any]) -> Self:
@@ -147,6 +161,8 @@ class WorkflowJob:
             steps=tuple(
                 WorkflowStep.from_yaml(step) for step in job.get("steps") or ()
             ),
+            needs=_needs(job),
+            concurrency_group=_concurrency_group(job),
         )
 
     def map_steps(
@@ -195,3 +211,16 @@ class Workflow:
             f"GitHub lists a job {api_name!r} that no job of the workflow "
             f"file names"
         )
+
+    def group_of(self, api_name: str) -> str | None:
+        return next(
+            (
+                job.concurrency_group
+                for job in self.jobs
+                if api_name in job.listed_names
+            ),
+            None,
+        )
+
+    def declares_group(self, api_name: str, group: str) -> bool:
+        return self.group_of(api_name) == group

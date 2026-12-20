@@ -1283,23 +1283,51 @@ MainCriticalPath | WorkflowCriticalPath` (discriminated by `kind`), and
 
 #### Automated Verification
 
-- [ ] New tests fail first, then pass:
+- [x] New tests fail first, then pass:
       `mise run test:unit:tasks -- --filter ci_timing`
-- [ ] `mise run build-system:check` exits 0
-- [ ] `mise run` exits 0
+- [x] `mise run build-system:check` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] `mise run measure:ci-run -- 48501144593/1`, for the
+- [x] `mise run measure:ci-run -- 48501144593/1`, for the
       prerelease job:
       - the lock wait is within 5% of 86.4 min
       - the runner queue is within 5% of 5.05 min
       - their sum is within 5% of 91.5 min
       - the holder is job 149009682350
-- [ ] For three pull-request runs from the appendix, the wall to
+- [x] For three pull-request runs from the appendix, the wall to
       `CI passed` matches the appendix within 5%.
-- [ ] The `API requests` line for a fresh read of `48501144593/1`
+- [x] The `API requests` line for a fresh read of `48501144593/1`
       equals the number of files `copy.json` lists.
+
+#### Implementation notes
+
+- **Run 48501144593/1.** The prerelease job's split is lock wait 5184 s
+  (86.4 min) and runner queue 303 s (5.05 min), summing to 91.45 min, with
+  holder 149009682350. Its main path is `Run integration tests
+  (macos-latest)` then `Create prerelease`; the gate wall is 35.25 min and
+  the wall to the published prerelease 231.1 min, as the appendix gives. A
+  fresh read made 28 requests and `copy.json` lists 28 files: 4 for the
+  attempt, 1 windowed runs page and 23 candidate runs' jobs pages (most
+  `main` runs were updated on 15 December when their approvals were
+  cancelled).
+- **Pull-request walls.** 49881498629 38.62 min, 49563456236 37.42 min and
+  49756386066 20.98 min, against the appendix's 38.6, 37.4 and 21.0.
+- **The "no required-checks gate" reason** is qualification's (decision 9,
+  phase 5), so the `experiment` fixture's record carries its
+  `WorkflowCriticalPath` here and phase 5 adds the reason.
+- The first `mise run` failed only on the known vanishing-binary race in
+  `test:integration:research`; the re-run exited 0.
+- `RunAttempt` gains `head_branch` for the holder window. `Workflow` gives
+  each job's `needs` and `concurrency_group`. `JobGraph.from_workflow` takes
+  the queue splits by job id. Every kind holds its path as a reading, not
+  reported when its target was carried over (D45); `NotReportedReason` gains
+  `TARGET_DID_NOT_RUN` and `NO_JOB_RAN` (D47). `queue_split` is a reading
+  (D43). The `main` fixture copy seeds its `concurrency/` files before the
+  fetch, since their endpoints carry the window. The test zip archives are
+  now stamped with a fixed time: two built in different seconds differed,
+  failing a byte-for-byte test intermittently.
 
 ---
 
@@ -2395,3 +2423,193 @@ append-only; a changed decision is a new entry that supersedes the old.
   `class LaneRecord(RecordModel):`
 - **Pinned by**:
   `tests/unit/tasks/shared/ci_timing/test_record.py::test_the_text_matches_the_committed_example_key_for_key`
+
+### D37: The holder is the latest group job to complete while the job waited
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: the group job that started last before the job; the
+  first to complete in the window
+- **Why**: GitHub hands the group to the next queued job when the holder
+  completes, so the last release before `started_at` is what the job waited
+  for; one completing at `created_at` released the group before the job
+  queued. A job that never ran held nothing.
+- **Cost**: a holder cancelled while running, with another queued job
+  between, would be read as the last release.
+- **Enforced at**: `tasks/shared/ci_timing/concurrency_wait.py` —
+  - `def could_hold_the_lock_for(self, job: WaitingJob) -> bool:`
+  - `def released_while_waiting(self, completed_at: datetime) -> bool:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_concurrency_wait.py::TestQueueSplit::test_the_previous_holder_splits_the_queue_into_lock_and_runner`,
+  `tests/unit/tasks/shared/ci_timing/test_concurrency_wait.py::TestQueueSplit::test_the_window_excludes_its_start_and_includes_its_end`,
+  `tests/unit/tasks/shared/ci_timing/test_concurrency_wait.py::TestQueueSplit::test_a_job_that_never_ran_is_not_a_holder`
+
+### D38: Look for the holder among 30 days of runs updated after the wait began
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: only runs created before the job; every run of the
+  repository
+- **Why**: a holder can be a release approved days after its run was
+  created, or a re-run of a run weeks old; GitHub re-runs only within 30
+  days, and a run not updated after the wait began holds no job that
+  completed during it. Every attempt's jobs are read (`filter=all`).
+- **Cost**: one jobs request per kept run: 23 for run 48501144593, whose
+  cancelled approvals updated most `main` runs days later.
+- **Enforced at**: `tasks/shared/ci_timing/concurrency_wait.py` —
+  - `HOLDER_LOOKBACK = timedelta(days=30)`
+  - `if updated_at is not None and updated_at > window.job.created_at`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_concurrency_wait.py::TestHolderLookupRequests::test_with_nothing_saved_the_windowed_runs_page_is_requested`,
+  `tests/unit/tasks/shared/ci_timing/test_concurrency_wait.py::TestHolderLookupRequests::test_after_a_short_page_each_run_updated_after_the_wait_is_read`,
+  `tests/unit/tasks/shared/ci_timing/test_concurrency_wait.py::test_a_holder_in_any_run_updated_after_the_wait_began_is_found`
+
+### D39: A holder window GitHub would truncate is refused
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: read the first 1,000 runs; narrow the window and retry
+- **Why**: a truncated listing could miss the holder and report a lock wait
+  of zero as if measured.
+- **Cost**: a job in a workflow with over 1,000 runs in 30 days cannot be
+  read.
+- **Enforced at**: `tasks/shared/ci_timing/concurrency_wait.py` —
+  `if total_count > FILTERED_LISTING_CAP:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_concurrency_wait.py::TestHolderLookupRequests::test_a_window_github_would_truncate_is_refused`
+
+### D40: Group membership is judged by name against the inspected run's workflow
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: fetch each candidate run's workflow file
+- **Why**: one workflow file per inspected run keeps the lookup to the runs
+  and jobs listings; job names and groups are taken as stable across 30
+  days.
+- **Cost**: a job renamed into or out of the group within the lookback is
+  misjudged.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/workflow.py` —
+    `def declares_group(self, api_name: str, group: str) -> bool:`
+  - `tasks/shared/ci_timing/concurrency_wait.py` — `def group_members(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_concurrency_wait.py::TestQueueSplit::test_a_job_outside_the_group_is_not_a_holder`,
+  `tests/unit/tasks/shared/ci_timing/test_reading.py::TestAMainRun::test_the_prerelease_waited_on_the_previous_release`
+
+### D41: Saving a copy never refuses a job the workflow file does not name
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: map every job with `Workflow.job_named` while fetching
+- **Why**: the copy is raw data; reading the record still refuses an
+  unmapped job (D23), and saving it lets that refusal be diagnosed offline.
+- **Cost**: an unmapped job in a group saves no holder lookup; the record
+  is refused anyway.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/workflow.py` —
+    `def group_of(self, api_name: str) -> str | None:`
+  - `tasks/shared/ci_timing/run_copy.py` —
+    `if workflow.group_of(job.name) is None:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_workflow.py::test_a_job_no_workflow_job_names_is_in_no_group`
+
+### D42: A carried-over group job waited as the job it copies
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: no lookup and no queue split for a carried-over job
+- **Why**: its times are its origin's (D18), so its wait is the origin's;
+  the lookup is saved under the origin's job id. Without an origin, the
+  split is not reported, with the origin's reason.
+- **Cost**: a re-run with a carried-over group job pays for its lookup.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/run_copy.py` —
+    `if window := _holder_window(address.repository, attempt, source.job):`
+  - `tasks/shared/ci_timing/reading.py` —
+    `WaitingJob(ran_as.job_id, ran_as.created_at, ran_as.started_at),`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::test_a_carried_over_group_job_waits_as_the_job_it_copies`,
+  `tests/unit/tasks/shared/ci_timing/test_reading.py::test_a_carried_over_group_job_without_its_origin_reports_why`
+
+### D43: A queue split is a reading, absent only where no group applies
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `QueueSplit | None`, as the plan named it
+- **Why**: decision 14 keeps `None` for a value that does not apply (no
+  group, or the job did not run); a carried-over group job with no origin
+  has a wait that could not be read.
+- **Cost**: a reader takes `queue_split.value`.
+- **Enforced at**: `tasks/shared/ci_timing/record.py` —
+  `queue_split: Reading[QueueSplit] | None`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_reading.py::test_a_skipped_job_in_a_group_waited_on_nothing`,
+  `tests/unit/tasks/shared/ci_timing/test_reading.py::test_a_carried_over_group_job_without_its_origin_reports_why`
+
+### D44: The critical path is the longest by execution, ties by workflow order
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: longest by queue plus execution; ties by API order
+- **Why**: execution is what a change to the jobs shortens; queue and lock
+  wait are reported beside it. Workflow order is stable across runs.
+- **Cost**: a path whose queue dominates is not the one named.
+- **Enforced at**: `tasks/shared/ci_timing/job_graph.py` —
+  `def _chain_to(self, graph_job: _GraphJob) -> _Chain:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_job_graph.py::TestCriticalPath::test_the_longest_path_by_execution_reaches_the_target`,
+  `tests/unit/tasks/shared/ci_timing/test_job_graph.py::TestCriticalPath::test_equal_paths_are_broken_by_workflow_order`,
+  `tests/unit/tasks/shared/ci_timing/test_job_graph.py::TestCriticalPath::test_a_needer_waits_on_every_instance_of_a_matrix`
+
+### D45: A carried-over job is done at the attempt's start and adds nothing
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: count the origin's execution on the re-run's path
+- **Why**: the re-run did not wait for it, so its time would make a path
+  longer than the attempt's wall. Walls run from `created_at` for attempt 1
+  and from `run_started_at` after; a carried-over target leaves the path
+  and walls not reported.
+- **Cost**: a re-run's path says nothing about the jobs it reused.
+- **Enforced at**: `tasks/shared/ci_timing/job_graph.py` —
+  - `def ran_in_attempt(self) -> bool:`
+  - `def finished(self, job: ApiJob) -> datetime | None:`
+  - `def start(self) -> datetime:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_job_graph.py::test_a_re_run_counts_only_the_jobs_it_ran_again`,
+  `tests/unit/tasks/shared/ci_timing/test_job_graph.py::TestAMainRun::test_a_re_run_of_prerelease_alone_has_its_gate_done_at_once`,
+  `tests/unit/tasks/shared/ci_timing/test_job_graph.py::TestAMainRun::test_a_carried_over_prerelease_has_no_path_of_its_own`,
+  `tests/unit/tasks/shared/ci_timing/test_job_graph.py::TestAMainRun::test_a_first_attempts_walls_run_from_the_runs_creation`
+
+### D46: A run's path kind follows its event and the jobs it lists
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: choose by the workflow file's jobs alone
+- **Why**: a `main.yml` pull-request run lists a skipped prerelease, and a
+  push run lists `CI passed` too. A pull-request run listing the job named
+  `CI passed` takes its path to it; a push run listing the workflow job
+  keyed `prerelease`, its path to that; any other run, its path to the job
+  that ran in the attempt and completed last.
+- **Cost**: renaming the gate or the prerelease key turns `main.yml` runs
+  into workflow paths.
+- **Enforced at**: `tasks/shared/ci_timing/job_graph.py` —
+  - `if attempt.event == _PULL_REQUEST and (gate := graph.gate()) is not None:`
+  - `PRERELEASE_JOB = "prerelease"`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_job_graph.py::test_a_pull_request_run_reports_its_path_and_wall_to_ci_passed`,
+  `tests/unit/tasks/shared/ci_timing/test_job_graph.py::test_another_workflows_path_ends_at_the_job_that_completes_last`,
+  `tests/unit/tasks/shared/ci_timing/test_reading.py::test_another_workflows_path_ends_at_its_last_job`
+
+### D47: A gate that did not run leaves its path but not its wall
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: report neither; take the skipped job's `completed_at`
+- **Why**: a skipped job's `completed_at` is when GitHub skipped it, not when
+  checks passed; the jobs that ran before it still form a path.
+- **Cost**: none known.
+- **Enforced at**: `tasks/shared/ci_timing/job_graph.py` —
+  `NotReported(reason=NotReportedReason.TARGET_DID_NOT_RUN),`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_job_graph.py::test_a_gate_that_never_ran_has_a_path_but_no_wall`

@@ -32,6 +32,7 @@ def _attempt(event: str) -> RunAttempt:
         status="completed",
         conclusion="success",
         head_sha=HEAD,
+        head_branch="feature",
         workflow_id=261512609,
         workflow_path=".github/workflows/main.yml",
         created_at=datetime(2026, 12, 16, 19, 12, 47, tzinfo=UTC),

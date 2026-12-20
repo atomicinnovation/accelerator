@@ -3,7 +3,13 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from tasks.shared.ci_timing.api_resources import ApiJob, ApiStep
+from tasks.shared.ci_timing.concurrency_wait import (
+    WaitingJob,
+    group_members,
+    queue_split,
+)
 from tasks.shared.ci_timing.cpu_count import cpu_count
+from tasks.shared.ci_timing.job_graph import JobGraph, critical_path_record
 from tasks.shared.ci_timing.job_log import (
     LoggedStep,
     lines_by_step,
@@ -18,6 +24,7 @@ from tasks.shared.ci_timing.record import (
     NotReported,
     NotReportedReason,
     OperatingSystem,
+    QueueSplit,
     Reading,
     Reported,
     RunEvent,
@@ -113,7 +120,10 @@ def _readings_of(
 
 
 def job_record(
-    job: ApiJob, run: JobRun | NotReported | None, workflow_job: WorkflowJob
+    job: ApiJob,
+    run: JobRun | NotReported | None,
+    workflow_job: WorkflowJob,
+    split: Reading[QueueSplit] | None,
 ) -> JobRecord:
     steps = tuple(
         zip(
@@ -152,6 +162,7 @@ def job_record(
         runner_labels=job.labels,
         cpu_count=readings.cpu_count,
         queue_seconds=queue,
+        queue_split=split,
         execution_seconds=execution,
         conclusion=api_value(JobConclusion, "conclusion", job.conclusion),
         steps=tuple(_step_record(step, mapped) for step, mapped in steps),
@@ -160,9 +171,41 @@ def job_record(
     )
 
 
+def _queue_split(
+    copy: RunCopy,
+    workflow: Workflow,
+    group: str | None,
+    run: JobRun | NotReported | None,
+) -> Reading[QueueSplit] | None:
+    if group is None or run is None:
+        return None
+    if isinstance(run, NotReported):
+        return run
+    ran_as = run.ran_as
+    if ran_as.started_at is None:
+        return None
+    return Reported(
+        value=queue_split(
+            WaitingJob(ran_as.job_id, ran_as.created_at, ran_as.started_at),
+            group_members(copy.holder_candidates(ran_as), workflow, group),
+        )
+    )
+
+
 def read_run(copy: RunCopy) -> CiRunRecord:
     workflow = Workflow.parse(copy.workflow_text)
     attempt = copy.attempt
+    jobs: list[JobRecord] = []
+    queue_splits: dict[int, QueueSplit] = {}
+    for job in copy.jobs:
+        run = copy.job_run(job)
+        workflow_job = workflow.job_named(job.name)
+        split = _queue_split(
+            copy, workflow, workflow_job.concurrency_group, run
+        )
+        if isinstance(split, Reported):
+            queue_splits[job.job_id] = split.value
+        jobs.append(job_record(job, run, workflow_job, split))
     return CiRunRecord(
         repository=copy.manifest.repository,
         run_id=attempt.run_id,
@@ -175,8 +218,8 @@ def read_run(copy: RunCopy) -> CiRunRecord:
         created_at=attempt.created_at,
         attempt_started_at=attempt.run_started_at,
         conclusion=api_value(JobConclusion, "conclusion", attempt.conclusion),
-        jobs=tuple(
-            job_record(job, copy.job_run(job), workflow.job_named(job.name))
-            for job in copy.jobs
+        critical_path=critical_path_record(
+            JobGraph.from_workflow(workflow, copy.jobs, queue_splits), attempt
         ),
+        jobs=tuple(jobs),
     )

@@ -40,6 +40,12 @@ class NotReportedReason(StrEnum):
     PER_TEST_LINES_NOT_RECOGNISED = (
         "the tests the lane's runner names disagree with its summary"
     )
+    TARGET_CARRIED_OVER = (
+        "the path's last job was carried over from an earlier attempt"
+    )
+    TARGET_DID_NOT_RUN = "the path's last job did not run"
+    PRERELEASE_DID_NOT_SUCCEED = "the prerelease job did not succeed"
+    NO_JOB_RAN = "no job ran in the attempt"
 
 
 class Reported[T](RecordModel):
@@ -149,6 +155,12 @@ class LaneRecord(RecordModel):
     runner_reported_run: Reading[int]
 
 
+class QueueSplit(RecordModel):
+    holder_job_id: int | None
+    lock_wait_seconds: float
+    runner_queue_seconds: float
+
+
 class JobRecord(RecordModel):
     job_id: int
     name: str
@@ -156,11 +168,43 @@ class JobRecord(RecordModel):
     runner_labels: tuple[str, ...]
     cpu_count: Reading[int]
     queue_seconds: Reading[float]
+    queue_split: Reading[QueueSplit] | None
     execution_seconds: Reading[float]
     conclusion: JobConclusion
     steps: tuple[StepRecord, ...]
     tasks: tuple[TaskRecord, ...]
     lanes: tuple[LaneRecord, ...]
+
+
+class CriticalPath(RecordModel):
+    jobs: tuple[str, ...]
+    execution_seconds: float
+    runner_queue_seconds: float
+    lock_wait_seconds: float
+
+
+class PullRequestCriticalPath(RecordModel):
+    kind: Literal["pull request"] = "pull request"
+    path: Reading[CriticalPath]
+    wall_to_ci_passed_seconds: Reading[float]
+
+
+class MainCriticalPath(RecordModel):
+    kind: Literal["main"] = "main"
+    path: Reading[CriticalPath]
+    wall_to_gate_seconds: Reading[float]
+    wall_to_prerelease_seconds: Reading[float]
+
+
+class WorkflowCriticalPath(RecordModel):
+    kind: Literal["workflow"] = "workflow"
+    path: Reading[CriticalPath]
+
+
+type RunCriticalPath = Annotated[
+    PullRequestCriticalPath | MainCriticalPath | WorkflowCriticalPath,
+    Field(discriminator="kind"),
+]
 
 
 class CiRunRecord(RecordModel):
@@ -176,6 +220,7 @@ class CiRunRecord(RecordModel):
     created_at: datetime
     attempt_started_at: datetime
     conclusion: JobConclusion
+    critical_path: RunCriticalPath
     jobs: tuple[JobRecord, ...]
 
 
