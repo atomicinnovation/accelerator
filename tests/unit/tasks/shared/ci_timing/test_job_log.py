@@ -177,6 +177,17 @@ class TestReadJobLog:
             StampedLine(at=2.25, text="done"),
         )
 
+    def test_a_byte_order_mark_opening_a_later_line_is_stripped(self):
+        lines = read_job_log(
+            "﻿2026-12-16T19:13:00Z first\n"
+            "﻿2026-12-16T19:13:01.7050515Z         PASS [   0.006s]\n",
+            STARTED_AT,
+        )
+
+        assert lines[1] == StampedLine(
+            at=1.7050515, text="        PASS [   0.006s]"
+        )
+
     def test_carriage_returns_inside_a_line_are_kept(self):
         [line] = read_job_log("2026-12-16T19:13:01Z a\rb\r\n", STARTED_AT)
 

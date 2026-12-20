@@ -1,0 +1,147 @@
+     Running tests/api_docs.rs (cli/target/debug/deps/api_docs-d35070f4b256c3a2)
+
+running 9 tests
+test doc_fetch_rejects_path_escape ... ok
+test doc_fetch_returns_404_for_missing_file ... ok
+test docs_list_for_work_items_carries_frontmatter_status ... ok
+test doc_fetch_returns_body_with_strong_etag ... ok
+     Running tests/api_docs_patch.rs (cli/target/debug/deps/api_docs_patch-ca8bc8308754c5fa)
+test docs_list_rejects_templates_virtual_type ... ok
+test docs_list_rejects_unknown_type ... ok
+test docs_list_returns_empty_array_for_type_with_no_files ... ok
+test docs_list_returns_index_entries_for_decisions ... ok
+test doc_fetch_handles_percent_encoded_path ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+
+running 23 tests
+test legitimate_filename_with_dots_is_not_rejected ... ok
+test get_request_unaffected_by_patch_method_being_added ... ok
+test patch_broadcasts_doc_changed_with_new_etag ... ok
+test idempotent_patch_with_same_value_returns_204_with_unchanged_etag_and_no_broadcast ... ok
+test patch_does_not_register_self_write_on_idempotent ... ok
+test patch_from_disallowed_origin_returns_403_allowed_origins_succeed ... ok
+test patch_succeeds_with_correct_if_match_returns_204_and_new_etag ... ok
+test patch_to_missing_path_returns_404 ... ok
+test patch_to_non_work_item_path_returns_400 ... ok
+test patch_url_without_frontmatter_suffix_returns_400 ... ok
+test patch_with_disallowed_field_returns_400 ... ok
+test patch_with_empty_patch_object_returns_400 ... ok
+test patch_with_invalid_json_body_returns_400 ... ok
+test patch_dedup_works_when_watcher_event_path_is_non_canonical ... ok
+test patch_emits_exactly_one_doc_changed_event ... ok
+test patch_with_stale_if_match_returns_412_when_indexer_refreshed ... ok
+test patch_with_unknown_field_in_body_returns_400 ... ok
+test patch_with_unknown_status_value_returns_400 ... ok
+test patch_without_if_match_returns_428 ... ok
+test path_passing_handler_check_but_resolving_outside_writable_roots_rejected_at_driver ... ok
+test path_with_dotdot_segment_rejected_at_handler ... ok
+test patch_with_unsupported_if_match_returns_400 ... ok
+     Running tests/api_library_structure.rs (cli/target/debug/deps/api_library_structure-e0533603cc793c4b)
+test patch_with_stale_if_match_returns_412_when_indexer_not_refreshed ... ok
+
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.52s
+
+
+running 7 tests
+test library_structure_filtered_count_equals_count_with_no_selection ... ok
+test library_structure_latest_is_null_for_zero_count_doc_types ... ok
+test library_structure_operate_phase_contains_root_cause_analyses ... ok
+test library_structure_doc_type_counts_match_counts_by_type ... ok
+test library_structure_returns_phases_in_canonical_order_and_top_level_templates ... ok
+test library_structure_selection_round_trip_through_query_string ... ok
+     Running tests/api_lifecycle.rs (cli/target/debug/deps/api_lifecycle-ee8e889196e4d556)
+test library_structure_emits_facets_per_doc_type ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+
+running 6 tests
+test lifecycle_list_groups_entries_by_slug ... ok
+test lifecycle_detail_carries_last_changed_ms_and_body_preview ... ok
+test lifecycle_one_returns_single_cluster_by_slug ... ok
+test lifecycle_unknown_slug_is_404 ... ok
+test work_item_review_with_path_target_appears_in_work_item_cluster ... ok
+     Running tests/api_related.rs (cli/target/debug/deps/api_related-35e516e1d5e17573)
+test lifecycle_list_carries_last_changed_ms_and_body_preview ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+
+
+running 21 tests
+test linked_count_equals_sum_of_related_lists_for_clustered_plan ... ok
+test linked_count_reflects_inbound_merge_dedup ... ok
+test related_endpoint_dedupes_overlap_in_favor_of_declared ... ok
+test related_endpoint_excludes_self_from_inferred ... ok
+test a_related_work_item_reference_is_an_inbound_link ... ok
+test related_endpoint_for_plan_with_no_relations ... ok
+test related_endpoint_includes_slug_cluster_siblings ... ok
+test related_endpoint_recovers_after_target_creation ... ok
+test related_endpoint_returns_403_for_path_escape ... ok
+test related_endpoint_returns_404_for_unknown_path ... ok
+test related_endpoint_returns_404_for_template_path ... ok
+test related_endpoint_returns_declared_inbound_for_target_plan ... ok
+test related_endpoint_returns_declared_outbound_for_review ... ok
+     Running tests/api_search.rs (cli/target/debug/deps/api_search-1dafc8c5d13cfc08)
+test related_endpoint_returns_empty_outbound_when_target_missing ... ok
+test related_endpoint_returns_empty_outbound_after_target_deletion ... ok
+test related_endpoint_returns_multiple_inbound_reviews ... ok
+test related_endpoint_surfaces_rca_linked_to_a_work_item ... ok
+test related_endpoint_validates_decoded_path_segments ... ok
+test related_items_find_inbound_references_by_any_spelling ... ok
+test related_response_uses_camelcase_field_names ... ok
+test an_item_naming_itself_in_another_spelling_is_not_its_own_referrer ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+
+running 18 tests
+test bucket_1_exact_slug_first ... ok
+test bucket_2_prefix_before_interior ... ok
+test bucket_3_title_slug_before_bucket_4_body_preview ... ok
+test does_not_search_path_or_relpath ... ok
+test body_preview_substring_match ... ok
+test excludes_templates_by_indexer_structure ... ok
+test mixed_case_query_and_field_classify_correctly ... ok
+test mtime_desc_within_bucket ... ok
+test case_insensitive_matching ... ok
+test empty_q_returns_200_with_empty_results ... ok
+test over_length_q_returns_200_with_empty_results ... ok
+test non_matching_entries_are_excluded ... ok
+test returns_matches_across_library_doc_types ... ok
+test path_asc_breaks_mtime_ties ... ok
+test returns_rca_for_a_title_query ... ok
+     Running tests/api_smoke.rs (cli/target/debug/deps/api_smoke-5447ced620fbe76b)
+test slugless_entries_filtered ... ok
+test whitespace_only_q_returns_200_with_empty_results ... ok
+test wire_field_is_mtime_ms_camelcase ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+
+
+running 1 test
+     Running tests/api_templates.rs (cli/target/debug/deps/api_templates-7efb391676e6a431)
+test api_surface_is_fully_reachable_against_fixture_meta ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.00s
+
+
+running 7 tests
+test template_detail_for_unknown_name_returns_404 ... ok
+test template_detail_omits_sha256_when_winning_content_not_utf8 ... ok
+test template_detail_omits_sha256_when_winning_tier_absent ... ok
+test template_detail_returns_three_tiers_with_plugin_default_active ... ok
+test template_detail_omits_sha256_when_winning_content_empty ... ok
+test templates_list_returns_all_configured_templates ... ok
+     Running tests/api_types.rs (cli/target/debug/deps/api_types-c834e2572a50f1b0)
+test template_detail_includes_sha256_of_winning_content ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running tests/api_work_item_pattern.rs (cli/target/debug/deps/api_work_item_pattern-1ecd16ae1904c34e)
+
+running 1 test
+test types_returns_every_doc_type_with_virtual_flag_on_templates ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s

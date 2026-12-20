@@ -1,0 +1,70 @@
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › e2e/lane.spec.js:5:3 › a lane › a passing test (1ms)
+  -  2 [chromium] › e2e/lane.spec.js:6:8 › a lane › a skipped test
+  ✘  3 [chromium] › e2e/lane.spec.js:7:3 › a lane › a failing test (3ms)
+  ✘  4 [chromium] › e2e/lane.spec.js:7:3 › a lane › a failing test (retry #1) (5ms)
+  ✘  5 [chromium] › e2e/lane.spec.js:8:3 › a lane › a flaky test (3ms)
+  ✓  6 [chromium] › e2e/lane.spec.js:8:3 › a lane › a flaky test (retry #1) (2ms)
+
+
+  1) [chromium] › e2e/lane.spec.js:7:3 › a lane › a failing test ───────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 2
+    Received: 1
+
+       5 |   test("a passing test", async () => {});
+       6 |   test.skip("a skipped test", async () => {});
+    >  7 |   test("a failing test", async () => { expect(1).toBe(2); });
+         |                                                  ^
+       8 |   test("a flaky test", async ({}, testInfo) => { expect(testInfo.retry).toBe(1); });
+       9 | });
+      10 |
+        at /tmp/capture/pw/e2e/lane.spec.js:7:50
+
+    Error Context: test-results/lane-a-lane-a-failing-test-chromium/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 2
+    Received: 1
+
+       5 |   test("a passing test", async () => {});
+       6 |   test.skip("a skipped test", async () => {});
+    >  7 |   test("a failing test", async () => { expect(1).toBe(2); });
+         |                                                  ^
+       8 |   test("a flaky test", async ({}, testInfo) => { expect(testInfo.retry).toBe(1); });
+       9 | });
+      10 |
+        at /tmp/capture/pw/e2e/lane.spec.js:7:50
+
+    Error Context: test-results/lane-a-lane-a-failing-test-chromium-retry1/error-context.md
+
+  2) [chromium] › e2e/lane.spec.js:8:3 › a lane › a flaky test ─────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 1
+    Received: 0
+
+       6 |   test.skip("a skipped test", async () => {});
+       7 |   test("a failing test", async () => { expect(1).toBe(2); });
+    >  8 |   test("a flaky test", async ({}, testInfo) => { expect(testInfo.retry).toBe(1); });
+         |                                                                         ^
+       9 | });
+      10 |
+        at /tmp/capture/pw/e2e/lane.spec.js:8:73
+
+    Error Context: test-results/lane-a-lane-a-flaky-test-chromium/error-context.md
+
+  1 failed
+    [chromium] › e2e/lane.spec.js:7:3 › a lane › a failing test ────────────────────────────────────
+  1 flaky
+    [chromium] › e2e/lane.spec.js:8:3 › a lane › a flaky test ──────────────────────────────────────
+  1 skipped
+  1 passed (1.6s)

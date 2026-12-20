@@ -14,6 +14,9 @@
 2026-12-16T19:15:04.4755572Z [35m[2m[deps:install:python][0m Finished in 2.85s
 2026-12-16T19:15:04.4825492Z [36m[2m[test:unit:tasks][0m [1m$ invoke test.unit.tasks ${usage_filter+--filter="$usage_filter"}[0m
 2026-12-16T19:15:04.4855237Z [34m[test:unit:vcs][0m [1m$ invoke test.unit.vcs ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-16T19:15:07.0293557Z [34m[test:unit:vcs][0m tests/unit/vcs/test_masks.py::test_masks_toml_defines_every_named_category PASSED [ 50%]
+2026-12-16T19:15:07.1110439Z [34m[test:unit:vcs][0m tests/unit/vcs/test_masks.py::test_each_pattern_matches_its_positive_sample_and_not_negative PASSED [100%]
+2026-12-16T19:15:07.1147637Z [34m[test:unit:vcs][0m ============================== 2 passed in 0.04s ===============================
 2026-12-16T19:15:07.3765351Z [34m[test:unit:vcs][0m Finished in 2.89s
 2026-12-16T19:15:07.8406045Z [34m[2m[deps:install:rust-components][0m Finished in 6.22s
 2026-12-16T19:15:07.8455233Z [38;5;12m[test:unit:cli][0m [1m$ invoke test.cli.run ${usage_filter+--filter="$usage_filter"}[0m

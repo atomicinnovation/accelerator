@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 
 from tasks.shared.ci_timing.api_resources import ApiJob, ApiStep
@@ -8,10 +9,12 @@ from tasks.shared.ci_timing.job_log import (
     lines_by_step,
     read_job_log,
 )
+from tasks.shared.ci_timing.lanes import lanes_of
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
     JobConclusion,
     JobRecord,
+    LaneRecord,
     NotReported,
     NotReportedReason,
     OperatingSystem,
@@ -82,13 +85,20 @@ def _logged_step(
     )
 
 
-def _tasks_in(
+@dataclass(frozen=True, slots=True)
+class _LogReadings:
+    cpu_count: Reading[int]
+    tasks: tuple[TaskRecord, ...] = ()
+    lanes: tuple[LaneRecord, ...] = ()
+
+
+def _readings_of(
     log: str,
     ran_as: ApiJob,
     steps: Sequence[tuple[ApiStep, MappedStep]],
-) -> tuple[Reading[int], tuple[TaskRecord, ...]]:
+) -> _LogReadings:
     if ran_as.started_at is None:
-        return _JOB_DID_NOT_RUN, ()
+        return _LogReadings(_JOB_DID_NOT_RUN)
     lines = read_job_log(log, ran_as.started_at)
     by_step = lines_by_step(
         lines,
@@ -97,7 +107,9 @@ def _tasks_in(
             for step, mapped in steps
         ],
     )
-    return cpu_count(lines), task_records(by_step)
+    return _LogReadings(
+        cpu_count(lines), task_records(by_step), lanes_of(lines)
+    )
 
 
 def job_record(
@@ -110,15 +122,16 @@ def job_record(
             strict=True,
         )
     )
-    cpus: Reading[int]
+    readings: _LogReadings
     queue: Reading[float]
     execution: Reading[float]
-    tasks: tuple[TaskRecord, ...] = ()
     match run:
         case None:
-            cpus = queue = execution = _JOB_DID_NOT_RUN
+            readings = _LogReadings(_JOB_DID_NOT_RUN)
+            queue = execution = _JOB_DID_NOT_RUN
         case NotReported():
-            cpus = queue = execution = run
+            readings = _LogReadings(run)
+            queue = execution = run
         case JobRun(ran_as=ran_as, log=log):
             queue = _seconds_between(
                 ran_as.created_at, ran_as.started_at, _JOB_DID_NOT_RUN
@@ -127,20 +140,23 @@ def job_record(
                 ran_as.started_at, ran_as.completed_at, _JOB_DID_NOT_RUN
             )
             if log is None:
-                cpus = NotReported(reason=NotReportedReason.NO_JOB_LOG)
+                readings = _LogReadings(
+                    NotReported(reason=NotReportedReason.NO_JOB_LOG)
+                )
             else:
-                cpus, tasks = _tasks_in(log, ran_as, steps)
+                readings = _readings_of(log, ran_as, steps)
     return JobRecord(
         job_id=job.job_id,
         name=job.name,
         os=_operating_system(job.labels),
         runner_labels=job.labels,
-        cpu_count=cpus,
+        cpu_count=readings.cpu_count,
         queue_seconds=queue,
         execution_seconds=execution,
         conclusion=api_value(JobConclusion, "conclusion", job.conclusion),
         steps=tuple(_step_record(step, mapped) for step, mapped in steps),
-        tasks=tasks,
+        tasks=readings.tasks,
+        lanes=readings.lanes,
     )
 
 

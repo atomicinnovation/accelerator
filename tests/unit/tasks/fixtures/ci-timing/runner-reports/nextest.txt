@@ -1,0 +1,98 @@
+    Blocking waiting for file lock on package cache
+   Compiling lanes v0.1.0 (/tmp/capture/nx)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.01s
+────────────
+ Nextest run ID d29934b4-c548-4086-a6b1-46f75fe9b184 with nextest profile: default
+    Starting 3 tests across 1 binary (1 test skipped)
+        SKIP [         ] (───) lanes tests::an_ignored_test
+  TRY 1 FAIL [   0.009s] (───) lanes tests::a_failing_test
+  stdout ───
+
+    running 1 test
+    test tests::a_failing_test ... FAILED
+
+    failures:
+
+    failures:
+        tests::a_failing_test
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'tests::a_failing_test' panicked at src/lib.rs:10:27:
+    assertion `left == right` failed
+      left: 1
+     right: 2
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.028s] (1/3) lanes tests::a_passing_test
+  TRY 1 FAIL [   0.031s] (───) lanes tests::a_flaky_test
+  stdout ───
+
+    running 1 test
+    test tests::a_flaky_test ... FAILED
+
+    failures:
+
+    failures:
+        tests::a_flaky_test
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.01s
+
+  stderr ───
+
+    thread 'tests::a_flaky_test' panicked at src/lib.rs:18:9:
+    first attempt fails
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+  TRY 2 FAIL [   0.011s] (───) lanes tests::a_failing_test
+  stdout ───
+
+    running 1 test
+    test tests::a_failing_test ... FAILED
+
+    failures:
+
+    failures:
+        tests::a_failing_test
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'tests::a_failing_test' panicked at src/lib.rs:10:27:
+    assertion `left == right` failed
+      left: 1
+     right: 2
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+  TRY 3 FAIL [   0.010s] (2/3) lanes tests::a_failing_test
+  stdout ───
+
+    running 1 test
+    test tests::a_failing_test ... FAILED
+
+    failures:
+
+    failures:
+        tests::a_failing_test
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'tests::a_failing_test' panicked at src/lib.rs:10:27:
+    assertion `left == right` failed
+      left: 1
+     right: 2
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+  TRY 2 PASS [   0.049s] (3/3) lanes tests::a_flaky_test
+────────────
+     Summary [   0.143s] 3 tests run: 2 passed (1 flaky), 1 failed, 1 skipped
+        PASS [   0.028s] (1/3) lanes tests::a_passing_test
+        SKIP [         ] (───) lanes tests::an_ignored_test
+   FLAKY 2/3 [   0.049s] (3/3) lanes tests::a_flaky_test
+  TRY 3 FAIL [   0.010s] (2/3) lanes tests::a_failing_test
+error: test run failed

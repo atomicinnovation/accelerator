@@ -1,0 +1,32 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (/tmp/capture/nx/target/debug/deps/lanes-98fed6a9a498a7ad)
+
+running 4 tests
+test tests::an_ignored_test ... ignored, needs a tmpfs
+test tests::a_passing_test ... ok
+test tests::a_failing_test ... FAILED
+test tests::a_flaky_test ... FAILED
+
+failures:
+
+---- tests::a_failing_test stdout ----
+
+thread 'tests::a_failing_test' panicked at src/lib.rs:10:27:
+assertion `left == right` failed
+  left: 1
+ right: 2
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::a_flaky_test stdout ----
+
+thread 'tests::a_flaky_test' panicked at src/lib.rs:18:9:
+first attempt fails
+
+
+failures:
+    tests::a_failing_test
+    tests::a_flaky_test
+
+test result: FAILED. 1 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+error: test failed, to rerun pass `--lib`

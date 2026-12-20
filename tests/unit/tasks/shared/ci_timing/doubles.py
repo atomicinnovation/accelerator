@@ -75,6 +75,9 @@ jobs:
       - run: mise run release
 """
 FIXTURE_COPIES = REPO_ROOT / "tests/unit/tasks/fixtures/ci-timing/copies"
+RUNNER_REPORTS = (
+    REPO_ROOT / "tests/unit/tasks/fixtures/ci-timing/runner-reports"
+)
 
 
 def attempt_document(
@@ -305,3 +308,8 @@ def saved_fixture_copy(name: str, root: Path) -> RunCopy:
         source.attempt_directory(address.run_id, address.attempt),
     )
     return RunCopy.open(address, source)
+
+
+def runner_output(fixture: str) -> list[str]:
+    """A lane's output as saved under `runner-reports/`, one line each."""
+    return (RUNNER_REPORTS / fixture).read_text().splitlines()

@@ -28,13 +28,13 @@ def _seconds_since(started_at: datetime, second: str, fraction: str) -> float:
 
 
 def read_job_log(text: str, started_at: datetime) -> tuple[StampedLine, ...]:
-    raw_lines = text.removeprefix(_BYTE_ORDER_MARK).split("\n")
+    raw_lines = text.split("\n")
     if raw_lines[-1] == "":
         raw_lines.pop()
     lines: list[StampedLine] = []
     at = 0.0
     for raw in raw_lines:
-        line = raw.removesuffix("\r")
+        line = raw.removeprefix(_BYTE_ORDER_MARK).removesuffix("\r")
         stamped = _STAMPED.fullmatch(line)
         if stamped is None:
             lines.append(StampedLine(at=at, text=line))

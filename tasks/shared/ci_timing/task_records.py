@@ -2,6 +2,7 @@ import re
 from collections.abc import Iterable
 
 from tasks.shared.build_measurement.timeline import (
+    StampedLine,
     TaskOutcome,
     TaskTranscript,
     tasks_mise_reported_failing,
@@ -20,6 +21,10 @@ from tasks.shared.ci_timing.third_party_crates import third_party_crates
 _COLOURED_TASK_PREFIX = re.compile(r"(?:\x1b\[[0-9;]*m)+\[[^\]]+\]\x1b\[0m")
 
 
+def lines_mise_prefixed(lines: Iterable[StampedLine]) -> list[StampedLine]:
+    return [line for line in lines if _COLOURED_TASK_PREFIX.match(line.text)]
+
+
 def _finished_in(transcript: TaskTranscript) -> Reading[float]:
     if transcript.finished_in is None:
         return NotReported(reason=NotReportedReason.NO_FINISHED_IN_LINE)
@@ -35,9 +40,7 @@ def _outcome(transcript: TaskTranscript, failed: bool) -> TaskOutcome:
 
 
 def _step_task_records(step: StepLines) -> Iterable[TaskRecord]:
-    prefixed = [
-        line for line in step.lines if _COLOURED_TASK_PREFIX.match(line.text)
-    ]
+    prefixed = lines_mise_prefixed(step.lines)
     failing = set(tasks_mise_reported_failing(prefixed))
     for task, transcript in transcripts(prefixed).items():
         yield TaskRecord(

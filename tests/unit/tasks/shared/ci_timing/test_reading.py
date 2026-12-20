@@ -5,7 +5,8 @@
 workflow file as saved, ``jobs/page-1.json`` cut to five of its jobs, and
 trimmed excerpts of three of their logs under ``logs/attempt-1/`` keeping
 each step's opening line, the checkout's commit lines, the CPU-count line and
-each mise task's command, ``Finished in`` and failure lines.
+each mise task's command, ``Finished in`` and failure lines, and
+``test:unit:vcs``'s test and summary lines.
 """
 
 import dataclasses
@@ -18,8 +19,10 @@ from tasks.shared.ci_timing.api_resources import ApiJob
 from tasks.shared.ci_timing.errors import UnknownApiValueError
 from tasks.shared.ci_timing.reading import job_record, read_run
 from tasks.shared.ci_timing.record import (
+    ExecutedTest,
     JobConclusion,
     JobRecord,
+    LaneRecord,
     NotReported,
     NotReportedReason,
     OperatingSystem,
@@ -180,6 +183,40 @@ def test_a_task_two_steps_ran_is_recorded_for_each(jobs):
     ].finished_in_seconds == Reported(value=2.03)
 
 
+def test_each_lane_a_job_ran_records_the_tests_its_runner_named(jobs):
+    lanes = {lane.leaf: lane for lane in jobs[UNIT_UBUNTU].lanes}
+
+    assert set(lanes) == {
+        "test:unit:cli",
+        "test:unit:design-automation",
+        "test:unit:frontend",
+        "test:unit:frontend-licenses",
+        "test:unit:tasks",
+        "test:unit:vcs",
+        "test:unit:visualiser",
+    }
+    assert lanes["test:unit:vcs"] == LaneRecord(
+        leaf="test:unit:vcs",
+        identities=Reported(
+            value=(
+                ExecutedTest(
+                    pass_label=None,
+                    name="tests/unit/vcs/test_masks.py::"
+                    "test_masks_toml_defines_every_named_category",
+                ),
+                ExecutedTest(
+                    pass_label=None,
+                    name="tests/unit/vcs/test_masks.py::"
+                    "test_each_pattern_matches_its_positive_sample_and_not_"
+                    "negative",
+                ),
+            )
+        ),
+        count=Reported(value=2),
+        runner_reported_run=Reported(value=2),
+    )
+
+
 def test_a_skipped_job_records_nothing_it_would_have_measured(jobs):
     harness = jobs["Check measurement harness"]
 
@@ -192,6 +229,7 @@ def test_a_skipped_job_records_nothing_it_would_have_measured(jobs):
         harness.conclusion,
         harness.steps,
         harness.tasks,
+        harness.lanes,
     ) == (
         NotReported(reason=NotReportedReason.NO_OS_LABEL),
         (),
@@ -199,6 +237,7 @@ def test_a_skipped_job_records_nothing_it_would_have_measured(jobs):
         NOT_RUN,
         NOT_RUN,
         JobConclusion.SKIPPED,
+        (),
         (),
         (),
     )
@@ -293,5 +332,6 @@ class TestJobRecord:
             record.queue_seconds,
             record.execution_seconds,
             record.tasks,
-        ) == (missing, missing, missing, ())
+            record.lanes,
+        ) == (missing, missing, missing, (), ())
         assert record.steps[0].execution_seconds == Reported(value=2.0)

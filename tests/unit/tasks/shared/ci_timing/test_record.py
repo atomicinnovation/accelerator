@@ -10,8 +10,10 @@ from tasks.shared.ci_timing.errors import (
 )
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
+    ExecutedTest,
     JobConclusion,
     JobRecord,
+    LaneRecord,
     NotReported,
     NotReportedReason,
     OperatingSystem,
@@ -85,6 +87,29 @@ def example_record() -> CiRunRecord:
                         third_party_crates=0,
                     ),
                 ),
+                lanes=(
+                    LaneRecord(
+                        leaf="test:integration:fixture-size",
+                        identities=Reported(
+                            value=(
+                                ExecutedTest(
+                                    pass_label=None,
+                                    name="test:integration:fixture-size",
+                                ),
+                            )
+                        ),
+                        count=Reported(value=1),
+                        runner_reported_run=Reported(value=1),
+                    ),
+                    LaneRecord(
+                        leaf="test:integration:visualiser",
+                        identities=NotReported(
+                            reason=NotReportedReason.PER_TEST_LINES_NOT_RECOGNISED
+                        ),
+                        count=Reported(value=164),
+                        runner_reported_run=Reported(value=164),
+                    ),
+                ),
             ),
             JobRecord(
                 job_id=153718140510,
@@ -101,6 +126,7 @@ def example_record() -> CiRunRecord:
                 conclusion=JobConclusion.SKIPPED,
                 steps=(),
                 tasks=(),
+                lanes=(),
             ),
         ),
     )

@@ -1104,10 +1104,10 @@ identities, count, runner_reported_run)`, `VISUALISER_PASSES`, `SingleCheck`, `L
 
 #### Automated Verification
 
-- [ ] New tests fail first, then pass:
+- [x] New tests fail first, then pass:
       `mise run test:unit:tasks -- --filter ci_timing`
-- [ ] `mise run build-system:check` exits 0
-- [ ] `mise run` exits 0
+- [x] `mise run build-system:check` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
@@ -1115,9 +1115,46 @@ identities, count, runner_reported_run)`, `VISUALISER_PASSES`, `SingleCheck`, `L
       `runner_reported_run`
       (`jq '.jobs[].lanes[] | select(.count != .runner_reported_run.value)'`
       on its record prints nothing).
-- [ ] For run 49881498629, `test:unit:cli` on ubuntu counts 8847 and
+- [x] For run 49881498629, `test:unit:cli` on ubuntu counts 8847 and
       `test:unit:visualiser`'s identities split into two passes, labelled
       as PP-1045's run labels them.
+
+#### Implementation notes
+
+- **PP-1045's pull-request run** still does not exist (no PP-1045 pull
+  request is open), so the first manual check is left unticked, and the
+  Playwright `list` and Vitest `verbose` fixtures could not come from its
+  log. They were captured locally instead: lane excerpts from
+  `MISE_TASK_OUTPUT=prefix mise run` over the PP-1045 lanes (which also gave
+  a real split-glyph Vitest line), and small `playwright test
+  --reporter=list` and `vitest run --reporter=verbose` runs with the
+  frontend's pinned versions for failures, retries and skips. Over that
+  local capture every lane's count equals its runner's
+  (`test:e2e:visualiser` 355, `test:unit:frontend` 2697,
+  `test:unit:visualiser` 739 in two marked passes,
+  `test:integration:visualiser` 146, `test:integration:dev` 26, both TAP
+  lanes); with `count` a reading (D28) the check reads
+  `select(.count.value != .runner_reported_run.value)`.
+- No design-automation suite uses `describe`, so the TAP fixture is
+  `node --test --test-reporter=tap` over a small `describe` suite; the
+  identities equal `# pass` plus `# fail` there.
+- Run 49881498629's record: every lane's count equals its runner's; the
+  `dot`-reporter Playwright lanes and the default-reporter Vitest lane give
+  their counts with identities not reported (D29); `test:unit:cli` names
+  8847 tests on ubuntu (8848 on macOS) and `test:unit:visualiser` 372 under
+  `dev-frontend` and 369 under `embed-dist`. Reading it found a byte-order
+  mark opening a line mid-log (D34) and a pytest line split by a test's own
+  output (D35).
+- The first `mise run` failed only on `test_rust_cache_workflow.py`'s
+  cargo-call guard, which read `RunnerFormat.LIBTEST`'s value `"cargo test"`
+  as a cargo call outside the helper; the value is now `"libtest"`.
+- `LANE_RUNNERS` maps `test:unit:visualiser` to `LabelledLibtestPasses`, a
+  third kind beside a runner format and `SingleCheck`, holding
+  `VISUALISER_PASSES`. `ExecutedTest` and `LaneRecord` live in `record.py`
+  (D36). `RunnerReport` holds the tests as names; `lanes.py` gives them
+  their pass label. A lane whose runner printed no summary keeps the tests
+  it named and records `runner_reported_run` as not reported with
+  `NO_RUNNER_SUMMARY`.
 
 ---
 
@@ -2170,3 +2207,191 @@ append-only; a changed decision is a new entry that supersedes the old.
   `reported = ci_log_contract.LOGICAL_CPUS_LINE.search(`
 - **Pinned by**:
   `tests/unit/tasks/shared/ci_timing/test_cpu_count.py::test_the_line_is_matched_by_the_contract`
+
+### D25: A test is named as its runner prints it, its attempts collapsed
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: count attempts; name a test by a hash of its line
+- **Why**: a retried test is one test however many times it ran, and the
+  runner's own name is what a comparison and a failure attribution share.
+- **Cost**: a test renamed between runs is a different test.
+- **Enforced at**: `tasks/shared/ci_timing/runner_reports.py` —
+  `def ran(self, test: str, *, passed: bool) -> None:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_runner_reports.py::TestNextest::test_each_test_that_ran_is_named_once_by_binary_and_test`,
+  `tests/unit/tasks/shared/ci_timing/test_runner_reports.py::TestPlaywrightList::test_a_test_is_named_by_project_file_and_title_path_once`
+
+### D26: A visualiser pass is its marker's feature set, or its place in order
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: split passes on markers only; label passes by ordinal only
+- **Why**: before PP-1045 no marker names a pass, so the Nth `test result:`
+  block takes the Nth of `VISUALISER_PASSES`; with markers, the marker
+  names it. Either way a test's identity matches across the boundary.
+- **Cost**: unmarked output with another number of blocks than passes names
+  no test.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/lanes.py` — `def _pass_labels(`
+  - `tasks/shared/ci_timing/runner_reports.py` —
+    `marked_pass = marker["feature_set"]`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_lanes.py::TestTheVisualiserPasses::test_a_test_has_the_same_identity_either_side_of_the_marker`,
+  `tests/unit/tasks/shared/ci_timing/test_lanes.py::TestTheVisualiserPasses::test_the_marked_passes_are_the_visualiser_passes_in_order`
+
+### D27: The Nth `Running` line names the Nth libtest block
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: the nearest `Running` line before the block
+- **Why**: cargo prints `Running` on stderr and libtest its tests on
+  stdout; in run 49881498629 a `Running` line arrives inside the block
+  before its own.
+- **Cost**: a block with no `Running` line names none of its tests.
+- **Enforced at**: `tasks/shared/ci_timing/runner_reports.py` —
+  `binary=binaries[ordinal] if ordinal < len(binaries) else None,`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_runner_reports.py::TestLibtest::test_each_block_takes_the_binary_of_its_own_running_line`
+
+### D28: A lane's count is a reading, taken from the summary when no test is named
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a plain integer count, as the plan chose, 0 when nothing
+  could be counted
+- **Why**: a lane whose reporter names no test still has the count its
+  summary reports, and a lane with neither must not read as 0 tests
+  (decision 14).
+- **Cost**: a reader takes `count.value`; the manual `jq` check reads
+  `.count.value`.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/record.py` —
+    `identities: Reading[tuple[ExecutedTest, ...]]`
+  - `tasks/shared/ci_timing/lanes.py` — `count=Reported(value=run),`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_lanes.py::test_a_reporter_naming_no_passing_test_reports_only_the_count`,
+  `tests/unit/tasks/shared/ci_timing/test_lanes.py::test_a_lane_without_a_runner_summary_reports_no_run_count`
+
+### D29: Tests named and summary disagreeing leaves the tests not reported
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: report what was named; refuse the run
+- **Why**: a lane whose named tests the summary does not vouch for would
+  let a comparison count tests that never ran or miss ones that did.
+  Whether any passing test was named tells a reporter that names none
+  (pre-PP-1045 `dot` and default reporters) from lines not recognised.
+- **Cost**: one unrecognised line hides every identity of its lane.
+- **Enforced at**: `tasks/shared/ci_timing/lanes.py` —
+  `if report.names_passing_tests`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_lanes.py::test_a_lane_whose_tests_and_summary_disagree_reports_only_the_count`
+
+### D30: A runner's run count is the tests it passed or failed
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: every test the summary names, skipped included
+- **Why**: a skipped test is not an identity, so the count it is checked
+  against must leave it out too; Playwright's flaky tests passed on a retry.
+- **Cost**: an expected failure (`xfail`) is neither named nor counted.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/runner_reports.py` —
+    `if count["outcome"] in {"passed", "failed"}`
+  - `tasks/shared/ci_timing/runner_reports.py` —
+    `_PLAYWRIGHT_RAN = frozenset({"passed", "failed", "flaky"})`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_runner_reports.py::TestPytestVerbose::test_a_summary_with_a_failure_counts_it_as_run`,
+  `tests/unit/tasks/shared/ci_timing/test_runner_reports.py::TestPlaywrightList::test_passed_failed_and_flaky_tests_are_counted_as_run`
+
+### D31: A Playwright or Vitest test ran when its line carries a duration
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: read pass, failure and skip from the status glyph
+- **Why**: mise can split a multi-byte glyph across output chunks into
+  U+FFFD (PP-1045); a skipped test's line is the only one without a
+  duration, in both reporters.
+- **Cost**: a skipped test whose title ends in a duration-like word reads as
+  run.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/runner_reports.py` —
+    `r"(?: \((?P<duration>[\d.]+(?:ms|s|m|h))\))?"`
+  - `tasks/shared/ci_timing/runner_reports.py` —
+    `r"(?P<titles>.+?)(?: (?P<duration>\d+(?:\.\d+)?m?s))?"`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_runner_reports.py::TestPlaywrightList::test_a_line_whose_status_glyph_was_split_still_names_its_test`,
+  `tests/unit/tasks/shared/ci_timing/test_runner_reports.py::TestVitestVerbose::test_a_line_whose_status_glyph_was_split_still_names_its_test`
+
+### D32: A Playwright test is named by project, file and titles, not line
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep `file:line:col`; drop the project
+- **Why**: an edit above a test moves its line without changing the test,
+  and one test run in two projects is two tests.
+- **Cost**: two tests with the same titles in one file share a name.
+- **Enforced at**: `tasks/shared/ci_timing/runner_reports.py` —
+  `(test["project"], test["file"], test["titles"])`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_runner_reports.py::TestPlaywrightList::test_a_test_is_named_by_project_file_and_title_path_once`
+
+### D33: A single check is a lane once mise reports it finished or failed
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: only when its prefix has a `Finished in` line, as the
+  plan chose
+- **Why**: a failing test is an identity too; a check mise reports failing
+  ran.
+- **Cost**: none known.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/lanes.py` —
+    `) or task in tasks_mise_reported_failing(self.lines)`
+  - `tasks/shared/ci_timing/lanes.py` —
+    `"test:integration:fixture-size": SingleCheck(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_lanes.py::TestSingleChecks::test_a_check_mise_reports_failing_is_still_a_lane`,
+  `tests/unit/tasks/shared/ci_timing/test_lanes.py::TestSingleChecks::test_the_fixture_size_floor_is_read_from_its_build_task`
+
+### D34: Strip a byte-order mark opening any log line
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: only at the start of the log, as phase 2 did
+- **Why**: GitHub opens each blob of a long job log with a BOM; run
+  49881498629's unit jobs have one mid-log, which hid one nextest line.
+- **Cost**: none known.
+- **Enforced at**: `tasks/shared/ci_timing/job_log.py` —
+  `line = raw.removeprefix(_BYTE_ORDER_MARK).removesuffix("\r")`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_job_log.py::TestReadJobLog::test_a_byte_order_mark_opening_a_later_line_is_stripped`
+
+### D35: A pytest outcome on a line of its own belongs to the last node ID
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: drop the test as not recognised
+- **Why**: a test writing past pytest's capture splits its `-v` line
+  (`test:integration:skill-invocation` in run 49881498629).
+- **Cost**: output naming a node ID between the two lines would take the
+  outcome.
+- **Enforced at**: `tasks/shared/ci_timing/runner_reports.py` —
+  `elif begun := _PYTEST_STARTED.fullmatch(text):`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_runner_reports.py::TestPytestVerbose::test_a_test_printing_past_capture_is_named_by_its_own_line`
+
+### D36: The lane models live in the record module
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `ExecutedTest` and `LaneRecord` in `lanes.py`, as the
+  plan named them
+- **Why**: `JobRecord` holds lanes, and `lanes.py` builds them from
+  `record.py`'s readings; the record module owns every record model.
+- **Cost**: none known.
+- **Enforced at**: `tasks/shared/ci_timing/record.py` —
+  `class LaneRecord(RecordModel):`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_record.py::test_the_text_matches_the_committed_example_key_for_key`

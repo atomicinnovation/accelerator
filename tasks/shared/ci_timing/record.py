@@ -33,6 +33,13 @@ class NotReportedReason(StrEnum):
     GITHUB_SUPPLIED_STEP = "GitHub supplies the step; the workflow has none"
     NO_WORKFLOW_STEP = "no step of the workflow job matches the step"
     NO_FINISHED_IN_LINE = "mise printed no Finished in line for the task"
+    NO_RUNNER_SUMMARY = "the lane's runner printed no summary of the tests run"
+    REPORTER_NAMES_NO_PASSING_TESTS = (
+        "the lane's reporter names no test that passed"
+    )
+    PER_TEST_LINES_NOT_RECOGNISED = (
+        "the tests the lane's runner names disagree with its summary"
+    )
 
 
 class Reported[T](RecordModel):
@@ -130,6 +137,18 @@ class TaskRecord(RecordModel):
     third_party_crates: int
 
 
+class ExecutedTest(RecordModel):
+    pass_label: str | None
+    name: str
+
+
+class LaneRecord(RecordModel):
+    leaf: str
+    identities: Reading[tuple[ExecutedTest, ...]]
+    count: Reading[int]
+    runner_reported_run: Reading[int]
+
+
 class JobRecord(RecordModel):
     job_id: int
     name: str
@@ -141,6 +160,7 @@ class JobRecord(RecordModel):
     conclusion: JobConclusion
     steps: tuple[StepRecord, ...]
     tasks: tuple[TaskRecord, ...]
+    lanes: tuple[LaneRecord, ...]
 
 
 class CiRunRecord(RecordModel):
