@@ -1,9 +1,13 @@
 import type {
+  PAGE_BLOCK_KINDS,
+  PageBlock,
+  PageChecklistBlock,
   PageEntry,
   PageMark,
   PageRejectedTier,
   PageSourcesBlock,
   PageSourceTier,
+  PageText,
   PageTieredSource,
   SetPageDocument,
 } from "../types";
@@ -98,14 +102,7 @@ function marksOf(marks: PageMark[]): string[] {
 }
 
 function entryLabelsOf(entry: PageEntry): string[] {
-  const noteTitle =
-    entry.href === null
-      ? (entry.label ?? []).flatMap((span) =>
-          span.kind === "plain" && typeof span.text === "string"
-            ? [span.text]
-            : [],
-        )
-      : [];
+  const noteTitle = entry.href === null ? plainTextOf(entry.label) : [];
   return [
     ...noteTitle,
     ...marksOf(entry.marks),
@@ -130,25 +127,50 @@ function sourcesLabelsOf(block: PageSourcesBlock): string[] {
   ];
 }
 
+function plainTextOf(text: PageText | null): string[] {
+  return (text ?? []).flatMap((span) =>
+    span.kind === "plain" && typeof span.text === "string" ? [span.text] : [],
+  );
+}
+
+function checklistLabelsOf(block: PageChecklistBlock): string[] {
+  return [
+    ...plainTextOf(block.summary),
+    ...block.groups.flatMap((group) => [
+      ...(group.heading ? [group.heading] : []),
+      ...group.items.flatMap((item) => marksOf(item.chips)),
+    ]),
+  ];
+}
+
+type PageBlockKind = (typeof PAGE_BLOCK_KINDS)[number];
+
+function blockLabelsOf(block: PageBlock): string[] {
+  const kind = block.kind as PageBlockKind;
+  switch (kind) {
+    case "checklist":
+      return checklistLabelsOf(block as PageChecklistBlock);
+    case "sources":
+      return sourcesLabelsOf(block as PageSourcesBlock);
+    default:
+      return unguarded(kind);
+  }
+}
+
+function unguarded(kind: never): never {
+  throw new Error(
+    `the set page wording guard reads no labels from a '${kind}' block`,
+  );
+}
+
 function labelsOf(page: SetPageDocument): string[] {
   const notices = [
     page.banner,
     ...page.members.map((member) => member.body.unreadable),
   ];
-  const checklistChips = page.members.flatMap((member) =>
+  const blocks = page.members.flatMap((member) =>
     member.body.replacements.flatMap((replacement) =>
-      replacement.block.kind === "checklist" && "groups" in replacement.block
-        ? (replacement.block.groups as { items: { chips: PageMark[] }[] }[])
-            .flatMap((group) => group.items)
-            .flatMap((item) => marksOf(item.chips))
-        : [],
-    ),
-  );
-  const sources = page.members.flatMap((member) =>
-    member.body.replacements.flatMap((replacement) =>
-      replacement.block.kind === "sources"
-        ? sourcesLabelsOf(replacement.block as PageSourcesBlock)
-        : [],
+      blockLabelsOf(replacement.block),
     ),
   );
   return [
@@ -164,8 +186,7 @@ function labelsOf(page: SetPageDocument): string[] {
       ...(section.entries ?? []).flatMap(entryLabelsOf),
     ]),
     ...page.members.flatMap((member) => marksOf(member.marks)),
-    ...checklistChips,
-    ...sources,
+    ...blocks,
   ];
 }
 

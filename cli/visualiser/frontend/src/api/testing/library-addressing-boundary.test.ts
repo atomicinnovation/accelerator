@@ -196,6 +196,15 @@ describe("set page wording in set-agnostic modules", () => {
     );
   });
 
+  it("derives the ban list from the checklist a topic page serves", () => {
+    expect(SET_PAGE_WORDING.map((word) => word.text)).toEqual(
+      expect.arrayContaining([
+        "Round 1",
+        "2 rounds · 2 outline items · 1 of 2 pairs researched",
+      ]),
+    );
+  });
+
   it("reports a set-page module writing the sources empty state", () => {
     expect(violationsOf(SET_PAGE_MODULE, "<p>No sources found.</p>")).toEqual([
       `${SET_PAGE_MODULE} writes the label 'No sources found.' from the contract's topicPage; set page text must come from the served document`,
