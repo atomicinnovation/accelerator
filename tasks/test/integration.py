@@ -98,7 +98,8 @@ def visualiser_os_watcher(context: Context) -> None:
                     "--include-ignored",
                     "--exact",
                     "watcher::tests::"
-                    "the_os_watcher_reports_a_write_under_a_registered_directory",
+                    "the_os_watcher_reports_a_write_"
+                    "under_a_registered_directory",
                 ),
                 manifest=CARGO_TOML,
             ),
