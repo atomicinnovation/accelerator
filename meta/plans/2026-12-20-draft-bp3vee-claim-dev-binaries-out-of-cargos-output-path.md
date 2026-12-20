@@ -248,7 +248,8 @@ relative or empty value reaches the child exactly as set.
   `tasks.shared.paths` instead of re-deriving `REPO_ROOT`/`CLI_TARGET_DIR`
   (keep the names importable, `test_built_artefacts.py` imports
   `CLI_TARGET_DIR`).
-- `claim_artefact(built, claimed_name=None, *, timeout=CLAIM_TIMEOUT_SECONDS)`
+- `claim_artefact(built, *, timeout=CLAIM_TIMEOUT_SECONDS)` (its
+  `claimed_name` parameter goes: only `claim_task_built` used it; see D6)
   calls `copy_through_uplift_gap` with that timeout and turns `NotBuiltError`
   into `pytest.fail(str(error))`.
 - `claim_task_built(binary, *, target_dir=CLI_TARGET_DIR,
@@ -326,15 +327,15 @@ target_dir=empty, timeout=0.1)` fails the same way, naming
 
 #### Automated Verification
 
-- [ ] New tests fail before the module exists, then pass:
+- [x] New tests fail before the module exists, then pass:
       `mise run test:unit:tasks --filter dev_binary_claims`
-- [ ] `mise run test:unit:tasks --filter artefacts`
-- [ ] `mise run test:integration:entrypoint --filter uplift`
-- [ ] `mise run build-system:check`
+- [x] `mise run test:unit:tasks --filter artefacts`
+- [x] `mise run test:integration:entrypoint --filter uplift`
+- [x] `mise run build-system:check`
 
 #### Manual Verification
 
-- [ ] `rg -n "CLAIM_TIMEOUT_SECONDS =" tasks tests` shows one definition.
+- [x] `rg -n "CLAIM_TIMEOUT_SECONDS =" tasks tests` shows one definition.
 
 ---
 
@@ -748,3 +749,102 @@ None. Overrides keep their meaning; `Toolchain.debug` keeps its behaviour.
 - Simulated-gap test: `tests/integration/entrypoint/test_built_artefacts.py:32-52`
 - Guard precedents: `tests/unit/tasks/task_source_scan.py`,
   `tests/unit/tasks/rust_cache_rules.py:509-522`, `tasks/lint/claude_coupling.py`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Keep the copy-and-retry claim core under `tasks/shared/`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a second copy of the retry loop on the task side, beside
+  the pytest one in `tests/support/artefacts.py`
+- **Why**: `tasks/` never imports `tests/`, and one loop keeps one timeout
+  and one "not built: " message for both sides.
+- **Cost**: the pytest helpers depend on a build-system module for their core.
+- **Enforced at**:
+  - `tasks/shared/dev_binary_claims.py` — `def copy_through_uplift_gap(`
+  - `tests/support/artefacts.py` — `built, Path(_ARTEFACTS.name) / built.name, timeout=timeout`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_dev_binary_claims.py::TestCopyThroughUpliftGap::test_a_source_absent_for_a_moment_is_still_copied`
+  - `tests/unit/tasks/shared/test_dev_binary_claims.py::TestCopyThroughUpliftGap::test_a_source_never_built_is_reported_once_the_timeout_passes`
+
+### D2: Claim each binary once per process, per target directory, lazily
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - copy on every lookup
+  - one flat directory of claims named by binary
+- **Why**: a re-copy would rewrite a file another module may be running;
+  separate subdirectories keep two target directories with one basename
+  apart; a lazy store means importing `tasks` creates no directory.
+- **Cost**: a binary rebuilt mid-process is not seen until the next process.
+- **Enforced at**: `tasks/shared/dev_binary_claims.py` — `key = (target_dir, binary)`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_dev_binary_claims.py::TestClaimedBinaries::test_a_binary_is_copied_once_however_often_it_is_claimed`
+  - `tests/unit/tasks/shared/test_dev_binary_claims.py::TestClaimedBinaries::test_target_directories_sharing_a_basename_never_share_a_claim`
+  - `tests/unit/tasks/shared/test_dev_binary_claims.py::TestClaimedBinaries::test_the_store_is_created_on_the_first_claim`
+
+### D3: An override is used as its raw string, never claimed
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: resolve the override to an absolute path, or claim a copy
+  of it too
+- **Why**: an override names a binary the caller controls; a relative or
+  empty value must reach the child exactly as set.
+- **Cost**: an override pointing into `cli/target/debug/` keeps the race.
+- **Enforced at**: `tasks/shared/dev_binary_claims.py` — `def overridden_or_claimed(`
+- **Pinned by**: `tests/unit/tasks/shared/test_dev_binary_claims.py::TestOverriddenOrClaimed::test_a_set_override_is_used_exactly_as_given`
+
+### D4: A refused task-side claim exits with code 1 and its message alone
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: let `NotBuiltError` propagate as a traceback
+- **Why**: invoke prints an `Exit`'s message without a traceback, so the
+  lane reports one "not built: <path>" line.
+- **Cost**: none beyond the translation.
+- **Enforced at**: `tasks/shared/dev_binary_claims.py` — `raise Exit(str(refused), code=1) from refused`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_dev_binary_claims.py::TestClaimOrExit::test_a_binary_never_built_exits_naming_cargos_output_path`
+  - `tests/unit/tasks/shared/test_dev_binary_claims.py::TestTheTaskSideClaim::test_a_task_claiming_an_unbuilt_binary_exits_without_a_traceback`
+
+### D5: `claim_task_built` keeps its own claim store
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep claiming into the shared artefacts directory under a
+  `task-built-` name prefix
+- **Why**: its own store and memo replace the prefix that kept a task-built
+  launcher apart from `build_launcher()`'s claim of the same name.
+- **Cost**: one more temporary directory per pytest process.
+- **Enforced at**: `tests/support/artefacts.py` — `_TASK_BUILT = ClaimedBinaries("accelerator-task-built-")`
+- **Pinned by**: `tests/unit/tasks/test_artefacts.py::test_a_claim_of_a_task_built_binary_never_built_fails_naming_it`
+
+### D6: Drop `claim_artefact`'s `claimed_name` parameter
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep it, as the plan's signature did
+- **Why**: `claim_task_built` was its only user, and it now claims through
+  its own store, so the parameter would be dead.
+- **Cost**: a caller wanting two claims of one built path under different
+  names must add it back.
+- **Enforced at**: `tests/support/artefacts.py` — `built: Path, *, timeout: float = CLAIM_TIMEOUT_SECONDS`
+- **Pinned by**: `tests/integration/entrypoint/test_built_artefacts.py::test_claiming_retries_while_the_uplift_path_is_absent`
+
+### D7: The real clock is a module-level default
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `clock: Clock | None = None`, resolved in the body
+- **Why**: ruff's B008 forbids a call in an argument default; a module-level
+  `Clock()` keeps the seam's type non-optional.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/dev_binary_claims.py` — `clock: Clock = _REAL_TIME,`
+- **Pinned by**: `tests/unit/tasks/shared/test_dev_binary_claims.py::TestCopyThroughUpliftGap::test_a_source_never_built_is_reported_once_the_timeout_passes`

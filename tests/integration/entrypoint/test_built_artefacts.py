@@ -11,7 +11,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from tests.support import artefacts
+from tasks.shared import dev_binary_claims
 from tests.support.artefacts import CLI_TARGET_DIR, build_shim, claim_artefact
 
 
@@ -44,7 +44,9 @@ def test_claiming_retries_while_the_uplift_path_is_absent(
             raise FileNotFoundError(source)
         return copy(source, destination)
 
-    mocker.patch.object(artefacts.shutil, "copy2", side_effect=vanishing)
+    mocker.patch.object(
+        dev_binary_claims.shutil, "copy2", side_effect=vanishing
+    )
 
     claimed = claim_artefact(built)
 
