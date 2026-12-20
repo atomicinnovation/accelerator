@@ -649,13 +649,13 @@ remaining findings; `UNMIGRATED_READERS` is now empty.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "eval_toolchain or ask_and_report_runs or cargo_output_readers"`
-- [ ] `mise run test:integration:eval-fixtures`
-- [ ] `mise run build-system:check`
+- [x] `mise run test:unit:tasks --filter "eval_toolchain or ask_and_report_runs or cargo_output_readers"`
+- [x] `mise run test:integration:eval-fixtures`
+- [x] `mise run build-system:check`
 
 #### Manual Verification
 
-- [ ] None beyond the above.
+- [x] None beyond the above.
 
 ---
 
@@ -1014,3 +1014,45 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/integration/hooks/test_research_guard_registration.py::test_the_launcher_is_a_claimed_copy`
   - `tests/integration/hooks/test_research_guard_registration.py::test_the_research_guard_is_a_claimed_copy`
+
+### D19: A toolchain is built from a resolver; `debug` resolves to cargo's output path
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a second constructor that repeats each binary's field
+  with claimed paths, or a toolchain that claims for itself
+- **Why**: one construction keeps the binary-to-field mapping in one place,
+  and the caller chooses whether a binary is claimed; the output-path layout
+  lives only in `dev_binary_claims`.
+- **Cost**: the evals still run `Toolchain.debug`, so an operator-run eval
+  keeps the race.
+- **Enforced at**:
+  - `tasks/eval/toolchain.py` — `def resolved(`
+  - `tasks/eval/toolchain.py` — `root, lambda binary: cargo_output_path(binary, root / "cli/target")`
+- **Pinned by**:
+  - `tests/unit/tasks/test_eval_toolchain.py::test_a_resolved_toolchain_takes_every_binary_from_its_resolver`
+  - `tests/unit/tasks/test_eval_toolchain.py::test_the_toolchain_is_the_workspace_s_debug_builds`
+
+### D20: The eval-fixtures suite always claims its toolchain, with no override
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: honour the `ACCELERATOR_*_BIN` overrides as the research
+  and evals suites do
+- **Why**: the suite never had an override, and it pre-flights the working
+  tree's own dev build; adding one would widen what it tests.
+- **Cost**: the suite cannot be pointed at another build, and each pytest
+  process copies five binaries once.
+- **Enforced at**: `tests/integration/eval-fixtures/test_reference_corpus.py` — `return Toolchain.resolved(REPO_ROOT, claim_task_built)`
+- **Pinned by**: `tests/integration/eval-fixtures/test_reference_corpus.py::test_the_reference_toolchain_runs_claimed_copies_of_the_dev_build`
+
+### D21: The ask-and-report unit test roots its toolchain at a temporary directory
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: claim the toolchain, as the eval-fixtures suite does
+- **Why**: its one user runs only `git`, so no binary is read, and the unit
+  lane has no `build:cli:dev` edge to claim from.
+- **Cost**: a future test there that runs a toolchain binary must claim it.
+- **Enforced at**: `tests/unit/tasks/test_ask_and_report_runs.py` — `on_disk, REPO_ROOT, Toolchain.debug(tmp_path)`
+- **Pinned by**: `tests/unit/tasks/test_ask_and_report_runs.py::test_only_errored_sessions_are_planned_again_and_none_moves_yet`

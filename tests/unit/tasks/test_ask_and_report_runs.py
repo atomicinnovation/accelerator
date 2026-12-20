@@ -11,7 +11,6 @@ from tasks.eval.toolchain import Toolchain
 REPO_ROOT = Path(__file__).resolve().parents[3]
 EVALS = REPO_ROOT / "skills/research/research-topic/evals"
 RULE = REPO_ROOT / "skills/research/outputters/citing-once/SKILL.md"
-TOOLCHAIN = Toolchain.debug(REPO_ROOT)
 FILES = load_scenario_files(EVALS / "scenarios")
 SLUG = "llm-agent-planning"
 BRIEFED = (
@@ -285,7 +284,9 @@ def test_only_errored_sessions_are_planned_again_and_none_moves_yet(
     sessions = _write_outcomes(tmp_path)
     on_disk = runs.sessions_on_disk(runs.plan_sessions(FILES, tmp_path))
 
-    replanned = runs.errored_sessions(on_disk, REPO_ROOT, TOOLCHAIN)
+    replanned = runs.errored_sessions(
+        on_disk, REPO_ROOT, Toolchain.debug(tmp_path)
+    )
 
     assert replanned == [sessions["errored"]]
     for session in sessions.values():

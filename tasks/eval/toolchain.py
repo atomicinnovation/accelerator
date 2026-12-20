@@ -1,11 +1,13 @@
 """The working tree's debug CLI builds, as the evals run and judge them."""
 
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from invoke.exceptions import Exit
 
+from tasks.shared.dev_binary_claims import cargo_output_path
 from tasks.shared.dev_builds import LAUNCHER, SUBBINARIES
 
 DEV_LAUNCHER_MARKER = ".accelerator-dev-launcher"
@@ -30,16 +32,23 @@ class Toolchain:
     migrate: Path
 
     @classmethod
-    def debug(cls, root: Path) -> Toolchain:
-        debug = root / "cli/target/debug"
+    def resolved(
+        cls, plugin_root: Path, resolve: Callable[[str], Path]
+    ) -> Toolchain:
         return cls(
-            plugin_root=root,
-            bootstrap=root / "bin" / LAUNCHER.name,
-            launcher=debug / LAUNCHER.name,
-            corpus=debug / _subbinary("accelerator-corpus"),
-            research=debug / _subbinary("accelerator-research"),
-            vcs=debug / _subbinary("accelerator-vcs"),
-            migrate=debug / _subbinary("accelerator-migrate"),
+            plugin_root=plugin_root,
+            bootstrap=plugin_root / "bin" / LAUNCHER.name,
+            launcher=resolve(LAUNCHER.name),
+            corpus=resolve(_subbinary("accelerator-corpus")),
+            research=resolve(_subbinary("accelerator-research")),
+            vcs=resolve(_subbinary("accelerator-vcs")),
+            migrate=resolve(_subbinary("accelerator-migrate")),
+        )
+
+    @classmethod
+    def debug(cls, root: Path) -> Toolchain:
+        return cls.resolved(
+            root, lambda binary: cargo_output_path(binary, root / "cli/target")
         )
 
     def session_env(self) -> dict[str, str]:

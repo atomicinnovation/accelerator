@@ -32,12 +32,7 @@ READER_LINES_BY_FORM = {
     "output_path_mapping": [1, 2, 3],
 }
 
-UNMIGRATED_READERS = [
-    CargoOutputReader(
-        "tests/integration/eval-fixtures/test_reference_corpus.py", 29
-    ),
-    CargoOutputReader("tests/unit/tasks/test_ask_and_report_runs.py", 14),
-]
+UNMIGRATED_READERS: list[CargoOutputReader] = []
 
 
 def _fixture(name: str) -> str:
