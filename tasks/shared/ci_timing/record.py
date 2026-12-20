@@ -46,6 +46,7 @@ class NotReportedReason(StrEnum):
     TARGET_DID_NOT_RUN = "the path's last job did not run"
     PRERELEASE_DID_NOT_SUCCEED = "the prerelease job did not succeed"
     NO_JOB_RAN = "no job ran in the attempt"
+    NO_CACHE_STEP = "the job's log shows no rust-cache restore or save"
 
 
 class Reported[T](RecordModel):
@@ -81,6 +82,11 @@ class JobConclusion(StrEnum):
     ACTION_REQUIRED = "action_required"
     STALE = "stale"
     STARTUP_FAILURE = "startup_failure"
+
+
+_COMPLETED_CONCLUSIONS = frozenset(
+    {JobConclusion.SUCCESS, JobConclusion.FAILURE}
+)
 
 
 @unique
@@ -161,6 +167,17 @@ class QueueSplit(RecordModel):
     runner_queue_seconds: float
 
 
+class RustCacheRestore(RecordModel):
+    key: str
+    restored_from: str | None
+    full_match: bool
+
+
+class RustCache(RecordModel):
+    restores: tuple[RustCacheRestore, ...]
+    saved: bool
+
+
 class JobRecord(RecordModel):
     job_id: int
     name: str
@@ -174,6 +191,17 @@ class JobRecord(RecordModel):
     steps: tuple[StepRecord, ...]
     tasks: tuple[TaskRecord, ...]
     lanes: tuple[LaneRecord, ...]
+    rust_cache: Reading[RustCache]
+
+    @property
+    def ran(self) -> bool:
+        return self.execution_seconds != NotReported(
+            reason=NotReportedReason.JOB_DID_NOT_RUN
+        )
+
+    @property
+    def completed(self) -> bool:
+        return self.conclusion in _COMPLETED_CONCLUSIONS
 
 
 class CriticalPath(RecordModel):
@@ -207,6 +235,25 @@ type RunCriticalPath = Annotated[
 ]
 
 
+@unique
+class NonQualifyingKind(StrEnum):
+    RED_RESULT = "the run's result is not green"
+    REQUIRED_JOB_DID_NOT_COMPLETE = "a required job did not complete"
+    MACOS_JOB_OFF_THREE_CPUS = "a macos job ran on a runner without 3 CPUs"
+    MACOS_CPU_COUNT_NOT_REPORTED = "a macos job ran with no reported CPU count"
+    NO_REQUIRED_CHECKS_GATE = "no required-checks gate"
+
+
+class NonQualifyingReason(RecordModel):
+    kind: NonQualifyingKind
+    job: str | None
+
+
+class Qualification(RecordModel):
+    qualifying: bool
+    reasons: tuple[NonQualifyingReason, ...]
+
+
 class CiRunRecord(RecordModel):
     schema_version: Literal[1] = 1
     repository: str
@@ -221,6 +268,7 @@ class CiRunRecord(RecordModel):
     attempt_started_at: datetime
     conclusion: JobConclusion
     critical_path: RunCriticalPath
+    qualification: Qualification
     jobs: tuple[JobRecord, ...]
 
 

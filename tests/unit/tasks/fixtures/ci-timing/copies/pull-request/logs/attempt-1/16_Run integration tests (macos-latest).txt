@@ -5,6 +5,9 @@
 2026-12-16T19:18:14.8617650Z ##[group]Run echo "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"
 2026-12-16T19:18:15.5496060Z ##[group]Run jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
 2026-12-16T19:18:53.7473580Z ##[group]Run Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+2026-12-16T19:18:55.7142360Z Cache Key:
+2026-12-16T19:18:55.7142730Z     v0-rust-test-integration-Darwin-arm64-e4753c4d-b9c20090
+2026-12-16T19:19:39.7997150Z Restored from cache key "v0-rust-test-integration-Darwin-arm64-e4753c4d-b9c20090" full match: true.
 2026-12-16T19:19:41.3688150Z ##[group]Run actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
 2026-12-16T19:19:44.7302260Z ##[group]Run mise run host:cpu-counts
 2026-12-16T19:19:45.3551680Z [35m[2m[deps:install:python][0m [1m$ invoke deps.install-python[0m
@@ -49,4 +52,5 @@
 2026-12-16T19:51:06.9224320Z [35m[2m[test:integration:release-guard][0m Finished in 1874.07s
 2026-12-16T19:51:08.5579240Z Post job cleanup.
 2026-12-16T19:51:08.9664340Z Post job cleanup.
+2026-12-16T19:51:09.4118050Z Cache up-to-date.
 2026-12-16T19:51:09.5821660Z Post job cleanup.

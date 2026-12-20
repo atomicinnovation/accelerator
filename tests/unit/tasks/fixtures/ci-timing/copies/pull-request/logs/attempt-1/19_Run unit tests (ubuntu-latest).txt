@@ -5,6 +5,9 @@
 2026-12-16T19:13:13.3276923Z ##[group]Run echo "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"
 2026-12-16T19:13:13.6649218Z ##[group]Run jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
 2026-12-16T19:13:36.9142757Z ##[group]Run Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+2026-12-16T19:13:37.8707362Z Cache Key:
+2026-12-16T19:13:37.8707540Z     v0-rust-test-unit-Linux-x64-b1c81373-0a1b5451
+2026-12-16T19:14:45.9185112Z Restored from cache key "v0-rust-test-unit-Linux-x64-b1c81373-0a1b5451" full match: true.
 2026-12-16T19:14:45.9572274Z ##[group]Run sudo apt-get update
 2026-12-16T19:15:01.5276871Z ##[group]Run mise run test:unit
 2026-12-16T19:15:01.6214496Z [38;5;12m[test:unit:design-automation][0m [1m$ invoke test.unit.design-automation ${usage_filter+--filter="$usage_filter"}[0m
@@ -33,4 +36,5 @@
 2026-12-16T19:21:50.2561164Z [34m[1m[test:unit:frontend][0m [1m$ invoke test.unit.frontend ${usage_filter+--filter="$usage_filter"}[0m
 2026-12-16T19:22:36.4559263Z [34m[1m[test:unit:frontend][0m Finished in 46.20s
 2026-12-16T19:22:36.5525869Z Post job cleanup.
+2026-12-16T19:22:36.7871149Z Cache up-to-date.
 2026-12-16T19:22:36.9073310Z Post job cleanup.

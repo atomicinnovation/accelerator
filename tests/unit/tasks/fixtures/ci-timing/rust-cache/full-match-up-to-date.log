@@ -1,0 +1,30 @@
+2026-12-16T19:13:13.6649218Z ##[group]Run jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+2026-12-16T19:13:19.6352070Z Received 281018368 of 512867283 (54.8%), 67.0 MBs/sec
+2026-12-16T19:13:20.6359795Z Received 402653184 of 512867283 (78.5%), 76.8 MBs/sec
+2026-12-16T19:13:21.4803525Z Received 512867283 of 512867283 (100.0%), 83.7 MBs/sec
+2026-12-16T19:13:21.4803839Z Cache Size: ~489 MB (512867283 B)
+2026-12-16T19:13:21.4863134Z [command]/usr/bin/tar -xf /home/runner/work/_temp/3590f58c-0996-46d0-96e9-1daf89c9d37b/cache.tzst -P -C /home/runner/work/accelerator/accelerator --use-compress-program unzstd
+2026-12-16T19:13:24.3635359Z Cache restored successfully
+2026-12-16T19:13:24.3813345Z mise cache restored from key: mise-test-unit-ubuntu-latest-v1-linux-x64-ubuntu26-2026.10.8-3d69bb2836996b3ab8bff4d3c463a7aa31bafb9618467632ebf6e53dd2cf864d
+2026-12-16T19:13:36.9142757Z ##[group]Run Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+2026-12-16T19:13:37.8703732Z ##[group]Cache Configuration
+2026-12-16T19:13:37.8706989Z Restore Key:
+2026-12-16T19:13:37.8707160Z     v0-rust-test-unit-Linux-x64-b1c81373
+2026-12-16T19:13:37.8707362Z Cache Key:
+2026-12-16T19:13:37.8707540Z     v0-rust-test-unit-Linux-x64-b1c81373-0a1b5451
+2026-12-16T19:13:37.8707780Z .. Prefix:
+2026-12-16T19:13:37.8708379Z   - v0-rust-test-unit-Linux-x64
+2026-12-16T19:13:37.8729424Z 
+2026-12-16T19:13:37.8729505Z ... Restoring cache ...
+2026-12-16T19:13:38.1985346Z Cache hit for: v0-rust-test-unit-Linux-x64-b1c81373-0a1b5451
+2026-12-16T19:13:39.5442537Z Received 0 of 2238057163 (0.0%), 0.0 MBs/sec
+2026-12-16T19:14:45.8474747Z Cache restored successfully
+2026-12-16T19:14:45.9185112Z Restored from cache key "v0-rust-test-unit-Linux-x64-b1c81373-0a1b5451" full match: true.
+2026-12-16T19:14:45.9572274Z ##[group]Run sudo apt-get update
+2026-12-16T19:22:36.5525869Z Post job cleanup.
+2026-12-16T19:22:36.7871149Z Cache up-to-date.
+2026-12-16T19:22:36.7873254Z (node:73078) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-16T19:22:36.7874394Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-16T19:22:36.9073310Z Post job cleanup.
+2026-12-16T19:22:36.9780719Z [command]/usr/bin/git version
+2026-12-16T19:22:36.9825392Z git version 2.56.1

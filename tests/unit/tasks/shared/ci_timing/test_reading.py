@@ -4,9 +4,10 @@
 ``mise run measure:ci-run -- 49881498629/1``: ``attempt.json`` and the
 workflow file as saved, ``jobs/page-1.json`` cut to five of its jobs, and
 trimmed excerpts of three of their logs under ``logs/attempt-1/`` keeping
-each step's opening line, the checkout's commit lines, the CPU-count line and
-each mise task's command, ``Finished in`` and failure lines, and
-``test:unit:vcs``'s test and summary lines.
+each step's opening line, the checkout's commit lines, the CPU-count line,
+each mise task's command, ``Finished in`` and failure lines,
+``test:unit:vcs``'s test and summary lines, and rust-cache's ``Cache Key:``,
+``Restored from cache key`` and ``Cache up-to-date.`` lines.
 
 ``copies/main/`` is run 48501144593's attempt 1, saved the same way: its jobs
 cut to five, around the prerelease job that waited on the release lock, the
@@ -32,13 +33,17 @@ from tasks.shared.ci_timing.record import (
     JobRecord,
     LaneRecord,
     MainCriticalPath,
+    NonQualifyingKind,
     NotReported,
     NotReportedReason,
     OperatingSystem,
     PullRequestCriticalPath,
+    Qualification,
     QueueSplit,
     Reported,
     RunEvent,
+    RustCache,
+    RustCacheRestore,
     StepRecord,
     TaskRecord,
     WorkflowCriticalPath,
@@ -263,6 +268,40 @@ def test_a_skipped_job_records_nothing_it_would_have_measured(jobs):
     )
 
 
+@pytest.mark.parametrize(
+    ("job", "key"),
+    [
+        (UNIT_UBUNTU, "v0-rust-test-unit-Linux-x64-b1c81373-0a1b5451"),
+        (
+            INTEGRATION_MACOS,
+            "v0-rust-test-integration-Darwin-arm64-e4753c4d-b9c20090",
+        ),
+    ],
+)
+def test_each_job_records_its_rust_cache_restore_and_save(jobs, job, key):
+    assert jobs[job].rust_cache == Reported(
+        value=RustCache(
+            restores=(
+                RustCacheRestore(key=key, restored_from=key, full_match=True),
+            ),
+            saved=False,
+        )
+    )
+
+
+def test_a_job_without_a_cache_step_reports_why(jobs):
+    assert jobs["CI passed"].rust_cache == NotReported(
+        reason=NotReportedReason.NO_CACHE_STEP
+    )
+    assert jobs["Check measurement harness"].rust_cache == NOT_RUN
+
+
+def test_a_green_complete_run_on_three_cpus_qualifies(copy):
+    assert read_run(copy).qualification == Qualification(
+        qualifying=True, reasons=()
+    )
+
+
 def test_a_skipped_job_with_a_label_records_its_os(jobs):
     assert jobs["Create prerelease"].os == Reported(value=OperatingSystem.MACOS)
 
@@ -326,6 +365,9 @@ class TestJobRecord:
         assert record.cpu_count == NotReported(
             reason=NotReportedReason.NO_JOB_LOG
         )
+        assert record.rust_cache == NotReported(
+            reason=NotReportedReason.NO_JOB_LOG
+        )
         assert record.execution_seconds == Reported(value=60.0)
 
     def test_a_carried_over_job_is_timed_as_the_job_it_copies(self):
@@ -351,11 +393,12 @@ class TestJobRecord:
 
         assert (
             record.cpu_count,
+            record.rust_cache,
             record.queue_seconds,
             record.execution_seconds,
             record.tasks,
             record.lanes,
-        ) == (missing, missing, missing, (), ())
+        ) == (missing, missing, missing, missing, (), ())
         assert record.steps[0].execution_seconds == Reported(value=2.0)
 
 
@@ -435,6 +478,9 @@ def test_another_workflows_path_ends_at_its_last_job(tmp_path):
             )
         )
     )
+    assert NonQualifyingKind.NO_REQUIRED_CHECKS_GATE in {
+        reason.kind for reason in record.qualification.reasons
+    }
 
 
 def test_a_carried_over_group_job_without_its_origin_reports_why(tmp_path):

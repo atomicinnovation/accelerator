@@ -17,9 +17,8 @@ from tasks.shared.ci_timing.record import (
     RunCriticalPath,
     WorkflowCriticalPath,
 )
-from tasks.shared.ci_timing.workflow import Workflow
+from tasks.shared.ci_timing.workflow import REQUIRED_CHECKS_GATE, Workflow
 
-REQUIRED_CHECKS_GATE = "CI passed"
 PRERELEASE_JOB = "prerelease"
 _PULL_REQUEST = "pull_request"
 _PUSH = "push"

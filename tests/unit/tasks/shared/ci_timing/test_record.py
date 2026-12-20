@@ -15,12 +15,17 @@ from tasks.shared.ci_timing.record import (
     JobConclusion,
     JobRecord,
     LaneRecord,
+    NonQualifyingKind,
+    NonQualifyingReason,
     NotReported,
     NotReportedReason,
     OperatingSystem,
     PullRequestCriticalPath,
+    Qualification,
     Reported,
     RunEvent,
+    RustCache,
+    RustCacheRestore,
     StepRecord,
     TaskRecord,
     api_value,
@@ -32,6 +37,9 @@ from tasks.shared.ci_timing.workflow_commit import WorkflowCommitSource
 from tasks.shared.paths import REPO_ROOT
 
 EXAMPLE = REPO_ROOT / "tests/unit/tasks/fixtures/ci-timing/record-example.json"
+STALE_INTEGRATION_KEY = (
+    "v0-rust-test-integration-Darwin-arm64-e4753c4d-b9c20090"
+)
 
 
 def example_record() -> CiRunRecord:
@@ -57,6 +65,15 @@ def example_record() -> CiRunRecord:
                 )
             ),
             wall_to_ci_passed_seconds=Reported(value=2317.0),
+        ),
+        qualification=Qualification(
+            qualifying=False,
+            reasons=(
+                NonQualifyingReason(
+                    kind=NonQualifyingKind.REQUIRED_JOB_DID_NOT_COMPLETE,
+                    job="Check measurement harness",
+                ),
+            ),
         ),
         jobs=(
             JobRecord(
@@ -124,6 +141,18 @@ def example_record() -> CiRunRecord:
                         runner_reported_run=Reported(value=164),
                     ),
                 ),
+                rust_cache=Reported(
+                    value=RustCache(
+                        restores=(
+                            RustCacheRestore(
+                                key=STALE_INTEGRATION_KEY,
+                                restored_from=STALE_INTEGRATION_KEY,
+                                full_match=True,
+                            ),
+                        ),
+                        saved=False,
+                    )
+                ),
             ),
             JobRecord(
                 job_id=153718140510,
@@ -142,6 +171,9 @@ def example_record() -> CiRunRecord:
                 steps=(),
                 tasks=(),
                 lanes=(),
+                rust_cache=NotReported(
+                    reason=NotReportedReason.JOB_DID_NOT_RUN
+                ),
             ),
         ),
     )

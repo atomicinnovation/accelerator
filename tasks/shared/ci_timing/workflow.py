@@ -15,6 +15,7 @@ from tasks.shared.ci_timing.record import (
     Reported,
 )
 
+REQUIRED_CHECKS_GATE = "CI passed"
 _GITHUB_SUPPLIED_STEPS = frozenset({"Set up job", "Complete job"})
 _POST_STEP_PREFIX = "Post "
 _MATRIX_EXPRESSION = re.compile(r"\$\{\{\s*matrix\.(?P<key>[\w-]+)\s*\}\}")
@@ -210,6 +211,16 @@ class Workflow:
         raise UnmappedJobError(
             f"GitHub lists a job {api_name!r} that no job of the workflow "
             f"file names"
+        )
+
+    def required_checks_gate(self) -> WorkflowJob | None:
+        return next(
+            (
+                job
+                for job in self.jobs
+                if REQUIRED_CHECKS_GATE in job.listed_names
+            ),
+            None,
         )
 
     def group_of(self, api_name: str) -> str | None:

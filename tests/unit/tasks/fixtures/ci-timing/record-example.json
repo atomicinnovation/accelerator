@@ -30,6 +30,15 @@
       "value": 2317.0
     }
   },
+  "qualification": {
+    "qualifying": false,
+    "reasons": [
+      {
+        "kind": "a required job did not complete",
+        "job": "Check measurement harness"
+      }
+    ]
+  },
   "jobs": [
     {
       "job_id": 153718138276,
@@ -137,7 +146,20 @@
             "value": 164
           }
         }
-      ]
+      ],
+      "rust_cache": {
+        "standing": "reported",
+        "value": {
+          "restores": [
+            {
+              "key": "v0-rust-test-integration-Darwin-arm64-e4753c4d-b9c20090",
+              "restored_from": "v0-rust-test-integration-Darwin-arm64-e4753c4d-b9c20090",
+              "full_match": true
+            }
+          ],
+          "saved": false
+        }
+      }
     },
     {
       "job_id": 153718140510,
@@ -163,7 +185,11 @@
       "conclusion": "skipped",
       "steps": [],
       "tasks": [],
-      "lanes": []
+      "lanes": [],
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job did not run"
+      }
     }
   ]
 }

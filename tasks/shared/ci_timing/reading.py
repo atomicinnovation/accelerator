@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Self
 
 from tasks.shared.ci_timing.api_resources import ApiJob, ApiStep
 from tasks.shared.ci_timing.concurrency_wait import (
@@ -16,6 +17,7 @@ from tasks.shared.ci_timing.job_log import (
     read_job_log,
 )
 from tasks.shared.ci_timing.lanes import lanes_of
+from tasks.shared.ci_timing.qualification import qualify, required_jobs
 from tasks.shared.ci_timing.record import (
     CiRunRecord,
     JobConclusion,
@@ -28,11 +30,13 @@ from tasks.shared.ci_timing.record import (
     Reading,
     Reported,
     RunEvent,
+    RustCache,
     StepRecord,
     TaskRecord,
     api_value,
 )
 from tasks.shared.ci_timing.run_copy import JobRun, RunCopy
+from tasks.shared.ci_timing.rust_cache import rust_cache
 from tasks.shared.ci_timing.task_records import task_records
 from tasks.shared.ci_timing.workflow import MappedStep, Workflow, WorkflowJob
 
@@ -95,8 +99,13 @@ def _logged_step(
 @dataclass(frozen=True, slots=True)
 class _LogReadings:
     cpu_count: Reading[int]
+    rust_cache: Reading[RustCache]
     tasks: tuple[TaskRecord, ...] = ()
     lanes: tuple[LaneRecord, ...] = ()
+
+    @classmethod
+    def unreadable(cls, absent: NotReported) -> Self:
+        return cls(cpu_count=absent, rust_cache=absent)
 
 
 def _readings_of(
@@ -105,7 +114,7 @@ def _readings_of(
     steps: Sequence[tuple[ApiStep, MappedStep]],
 ) -> _LogReadings:
     if ran_as.started_at is None:
-        return _LogReadings(_JOB_DID_NOT_RUN)
+        return _LogReadings.unreadable(_JOB_DID_NOT_RUN)
     lines = read_job_log(log, ran_as.started_at)
     by_step = lines_by_step(
         lines,
@@ -115,7 +124,10 @@ def _readings_of(
         ],
     )
     return _LogReadings(
-        cpu_count(lines), task_records(by_step), lanes_of(lines)
+        cpu_count(lines),
+        rust_cache(lines),
+        task_records(by_step),
+        lanes_of(lines),
     )
 
 
@@ -137,10 +149,10 @@ def job_record(
     execution: Reading[float]
     match run:
         case None:
-            readings = _LogReadings(_JOB_DID_NOT_RUN)
+            readings = _LogReadings.unreadable(_JOB_DID_NOT_RUN)
             queue = execution = _JOB_DID_NOT_RUN
         case NotReported():
-            readings = _LogReadings(run)
+            readings = _LogReadings.unreadable(run)
             queue = execution = run
         case JobRun(ran_as=ran_as, log=log):
             queue = _seconds_between(
@@ -150,7 +162,7 @@ def job_record(
                 ran_as.started_at, ran_as.completed_at, _JOB_DID_NOT_RUN
             )
             if log is None:
-                readings = _LogReadings(
+                readings = _LogReadings.unreadable(
                     NotReported(reason=NotReportedReason.NO_JOB_LOG)
                 )
             else:
@@ -168,6 +180,7 @@ def job_record(
         steps=tuple(_step_record(step, mapped) for step, mapped in steps),
         tasks=readings.tasks,
         lanes=readings.lanes,
+        rust_cache=readings.rust_cache,
     )
 
 
@@ -206,6 +219,7 @@ def read_run(copy: RunCopy) -> CiRunRecord:
         if isinstance(split, Reported):
             queue_splits[job.job_id] = split.value
         jobs.append(job_record(job, run, workflow_job, split))
+    conclusion = api_value(JobConclusion, "conclusion", attempt.conclusion)
     return CiRunRecord(
         repository=copy.manifest.repository,
         run_id=attempt.run_id,
@@ -217,9 +231,14 @@ def read_run(copy: RunCopy) -> CiRunRecord:
         event=api_value(RunEvent, "event", attempt.event),
         created_at=attempt.created_at,
         attempt_started_at=attempt.run_started_at,
-        conclusion=api_value(JobConclusion, "conclusion", attempt.conclusion),
+        conclusion=conclusion,
         critical_path=critical_path_record(
             JobGraph.from_workflow(workflow, copy.jobs, queue_splits), attempt
+        ),
+        qualification=qualify(
+            conclusion,
+            jobs,
+            required_jobs(workflow, (job.name for job in copy.jobs)),
         ),
         jobs=tuple(jobs),
     )

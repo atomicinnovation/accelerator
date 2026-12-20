@@ -1328,6 +1328,15 @@ MainCriticalPath | WorkflowCriticalPath` (discriminated by `kind`), and
   fetch, since their endpoints carry the window. The test zip archives are
   now stamped with a fixed time: two built in different seconds differed,
   failing a byte-for-byte test intermittently.
+- **Mutation check, made in phase 5.** The tests for `TARGET_DID_NOT_RUN`
+  and `NO_JOB_RAN` were written after their code, so each was seen red by
+  breaking the code it covers, then restoring it. Dropping the `job.ran`
+  guard in `_Walls.finished`, or naming another reason, fails
+  `test_a_gate_that_never_ran_has_a_path_but_no_wall` on its wall
+  assertion; letting `last_to_complete` take a job that did not run, or
+  naming another reason, fails
+  `test_another_workflow_in_which_no_job_ran_has_no_path` on its record
+  assertion. Neither test needed strengthening.
 
 ---
 
@@ -1382,18 +1391,48 @@ tuple[NonQualifyingReason, ...])`.
 
 #### Automated Verification
 
-- [ ] New tests fail first, then pass:
+- [x] New tests fail first, then pass:
       `mise run test:unit:tasks -- --filter ci_timing`
-- [ ] `mise run build-system:check` exits 0
-- [ ] `mise run` exits 0
+- [x] `mise run build-system:check` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] Run 49686152022's record lists the 5-CPU macOS job among its
+- [x] Run 49686152022's record lists the 5-CPU macOS job among its
       reasons; run 49722960117's lists the red result.
-- [ ] Run 49881498629's unit jobs restore keys ending `0a1b5451` and
+- [x] Run 49881498629's unit jobs restore keys ending `0a1b5451` and
       `b9c20090` with a full match; 49756386066's end `575ec737` and
       `0ee202c6`.
+
+#### Implementation notes
+
+- **Qualification of the two runs.** 49686152022 (green) lists `Run
+  integration tests (macos-latest)` on a runner without 3 CPUs, and its
+  macOS unit and E2E jobs with no reported CPU count (made before PP-1045);
+  49722960117 lists the red result and the same two CPU-count reasons. Both
+  fetched for 5 requests each.
+- **Cache keys.** The keys ending `0a1b5451` and `575ec737` are the unit
+  jobs' (and most others'); `b9c20090` and `0ee202c6` are the integration
+  jobs', as the appendix's prose has it. Every one restored with a full
+  match and was not saved again.
+- **Saving.** rust-cache prints no line when a save succeeds: its post step
+  prints `... Saving cache ...` and the upload's progress, and GitHub's
+  refusal prints `Failed to save: Unable to reserve cache …` (every saving
+  job of 48501144593 but its macOS unit job, which saved the stale `main`
+  entries on 10 December). A refused save is recorded as not saved (D49).
+- **Fixtures.** `No cache found.` is captured from run 50196028545, PR
+  #306's first run, whose new key prefix matched no entry. No job runs two
+  rust-cache steps, so the two-restores case joins two captured excerpts.
+  The pull-request fixture copy's unit and integration logs gain their real
+  `Cache Key:`, `Restored from` and `Cache up-to-date.` lines.
+- The first `mise run` failed only on the known vanishing-binary race in
+  `test:integration:research`; the re-run exited 0.
+- `RustCache`, `RustCacheRestore`, `Qualification` and `NonQualifyingReason`
+  live in `record.py` with the other record models (D36); `rust_cache.py`
+  and `qualification.py` hold the rules. `REQUIRED_CHECKS_GATE` moved from
+  `job_graph.py` to `workflow.py`, which both it and qualification read.
+  `JobRecord` gains `ran` and `completed`, read from the record itself
+  (D54).
 
 ---
 
@@ -2613,3 +2652,131 @@ append-only; a changed decision is a new entry that supersedes the old.
   `NotReported(reason=NotReportedReason.TARGET_DID_NOT_RUN),`
 - **Pinned by**:
   `tests/unit/tasks/shared/ci_timing/test_job_graph.py::test_a_gate_that_never_ran_has_a_path_but_no_wall`
+
+### D48: A rust-cache restore records the key it sought and the key it restored
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the sought key and the full-match flag only, as the plan
+  named `RustCacheRestore(key, full_match)`
+- **Why**: a partial match restores another key (48501144593 sought
+  `…-0a1b5451` and restored `…-50fa45d2`); which entry a job built on is what
+  explains a stale or fresh cache. A key that matched nothing restored none.
+- **Cost**: none known.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/record.py` — `restored_from: str | None`
+  - `tasks/shared/ci_timing/rust_cache.py` —
+    `def restored(self, restored_from: str | None, *, full_match: bool) -> None:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_rust_cache.py::test_a_partial_match_names_the_key_it_restored_instead`,
+  `tests/unit/tasks/shared/ci_timing/test_rust_cache.py::test_a_key_matching_no_cache_restores_nothing`
+
+### D49: A save GitHub refused is not saved
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: saved whenever the post step began saving, as the plan's
+  "its save lines mean saved" reads
+- **Why**: rust-cache prints `... Saving cache ...` before uploading and
+  nothing on success; GitHub refuses a key another job is creating with
+  `Failed to save:`, and every saving job of 48501144593 but one was
+  refused. A refusal counts only within the rust-cache post step, so
+  mise-action's later post step cannot unsave it.
+- **Cost**: a failure rust-cache reports without `Failed to save:` reads as
+  saved.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/rust_cache.py` —
+    `_SAVE_REFUSED = re.compile(r"(?:##\[warning\])?Failed to save: ")`
+  - `tasks/shared/ci_timing/rust_cache.py` —
+    `def next_post_step_opened(self) -> None:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_rust_cache.py::test_a_save_github_refused_is_not_saved`,
+  `tests/unit/tasks/shared/ci_timing/test_rust_cache.py::test_a_later_steps_failed_save_does_not_unsave_the_cache`,
+  `tests/unit/tasks/shared/ci_timing/test_rust_cache.py::test_a_cache_the_post_step_sent_is_saved`
+
+### D50: Read rust-cache restores and saves by content, not by step
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: read them from the lines attributed to the cache step and
+  its post step
+- **Why**: the restore and save lines are rust-cache's own and unambiguous;
+  each restore result pairs with the `Cache Key:` printed before it, so a
+  job with several cache steps records each. A job whose log shows neither
+  has no cache step.
+- **Cost**: another action printing rust-cache's exact lines would be read
+  as one.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/rust_cache.py` —
+    `def rust_cache(lines: Iterable[StampedLine]) -> Reading[RustCache]:`
+  - `tasks/shared/ci_timing/reading.py` — `        rust_cache(lines),`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_rust_cache.py::test_a_job_with_two_restores_records_both_in_order`,
+  `tests/unit/tasks/shared/ci_timing/test_rust_cache.py::test_a_job_with_no_cache_step_does_not_report_a_cache`,
+  `tests/unit/tasks/shared/ci_timing/test_reading.py::test_each_job_records_its_rust_cache_restore_and_save`
+
+### D51: A run qualifies only green, complete and with macOS on 3 CPUs, listing every reason it fails
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: stop at the first reason; a qualifying flag alone
+- **Why**: the epic's definition; a caller leaving a run out must be able to
+  say every reason. A macOS job that ran with no CPU count is a reason of
+  its own; one that did not run, and `macos-intel` jobs, have no CPU rule.
+- **Cost**: none known.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/qualification.py` — `QUALIFYING_MACOS_CPUS = 3`
+  - `tasks/shared/ci_timing/qualification.py` — `def _reasons(`
+  - `tasks/shared/ci_timing/record.py` — `_COMPLETED_CONCLUSIONS = frozenset(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_qualification.py::test_every_reason_is_listed_at_once`,
+  `tests/unit/tasks/shared/ci_timing/test_qualification.py::test_a_green_complete_run_on_three_cpus_qualifies`,
+  `tests/unit/tasks/shared/ci_timing/test_qualification.py::test_macos_jobs_that_did_not_run_and_intel_jobs_have_no_cpu_rule`
+
+### D52: Required jobs are the `needs` of the job named `CI passed`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: read branch protection's required checks; treat every
+  job as required
+- **Why**: the gate is the one required check, and its `needs` are in the
+  workflow file the run executed, so no extra request is made. A workflow
+  without it, such as an experiment's, never qualifies, with the reason
+  "no required-checks gate".
+- **Cost**: renaming the gate turns every run non-qualifying.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/workflow.py` —
+    `def required_checks_gate(self) -> WorkflowJob | None:`
+  - `tasks/shared/ci_timing/qualification.py` — `if required is None:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_qualification.py::TestRequiredJobs::test_the_gates_needs_are_required_in_every_matrix_instance`,
+  `tests/unit/tasks/shared/ci_timing/test_qualification.py::test_a_workflow_without_a_required_checks_gate_does_not_qualify`,
+  `tests/unit/tasks/shared/ci_timing/test_reading.py::test_another_workflows_path_ends_at_its_last_job`
+
+### D53: The red result is the run's, naming no job
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: one red-result reason per failing job
+- **Why**: the run's conclusion is what is red, and a cancelled run has no
+  failing job to name; each job's conclusion is already in its record.
+- **Cost**: a reader finds the failing jobs from the jobs, not the reason.
+- **Enforced at**: `tasks/shared/ci_timing/qualification.py` —
+  `yield NonQualifyingReason(kind=NonQualifyingKind.RED_RESULT, job=None)`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_qualification.py::test_a_failing_job_that_is_not_required_gives_only_the_red_result`
+
+### D54: Whether a job ran is read from its record's execution time
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a `ran` field in the record
+- **Why**: a job's execution is not reported as "the job did not run"
+  exactly when it did not; a second field would say the same thing twice.
+  A carried-over job without its origin ran, and reads so.
+- **Cost**: the property depends on that reason staying the one a job that
+  did not run records.
+- **Enforced at**: `tasks/shared/ci_timing/record.py` — `def ran(self) -> bool:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_qualification.py::test_a_skipped_required_job_did_not_complete`,
+  `tests/unit/tasks/shared/ci_timing/test_qualification.py::test_macos_jobs_that_did_not_run_and_intel_jobs_have_no_cpu_rule`
