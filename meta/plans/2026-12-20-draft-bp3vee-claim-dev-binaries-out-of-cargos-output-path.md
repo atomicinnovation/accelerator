@@ -68,7 +68,9 @@ and adds an AST guard that fails when a new reader appears.
 
 - `tasks/shared/dev_binary_claims.py` owns `CLAIM_TIMEOUT_SECONDS`, the
   mapping from a binary name to cargo's output path, the copy-and-retry core,
-  the dev-build refusal and the task-side claim `claim_for_task`.
+  the dev-build refusal, the process-lifetime claim store `ClaimedBinaries`,
+  the override rule `overridden_or_claimed` and the task-side claim
+  `claim_or_exit`.
 - `tests/support/artefacts.py` delegates to it and keeps only the
   `pytest.fail` translation and the cargo-building helpers.
 - Every reader resolves its binary through a named lookup that returns the
@@ -98,6 +100,14 @@ real-tree test.
   `tasks/shared/sources.py::walk_files`; a scan floor as in
   `tasks/lint/claude_coupling.py`. 266 `.py` files sit under `tests/` and
   `tasks/test/` today.
+- The launcher hashes `current_exe()` into `launcher_id()`
+  (`cli/launcher/src/launch/outbound/resolve/retention/mod.rs:16`), so a
+  claimed launcher writes runtime-tree version claims under a new id each
+  run. Those claims expire by `CLAIM_WINDOW` (`version_claims.rs`), so this
+  is expected; the design-automation lane run in Phase 3 confirms it.
+- Copies are removed by the `TemporaryDirectory` finalizer at interpreter
+  exit; a task process killed by a signal leaves its copies behind, as the
+  pytest-side claims already do.
 
 ## What We're NOT Doing
 
@@ -108,6 +118,9 @@ real-tree test.
 - Not removing the pytest-driven `cargo build` calls in entrypoint and
   skill-invocation.
 - Not adding an override to the hooks test or the eval-fixtures toolchain.
+- Not moving `_cargo_build`'s own memo and directory onto
+  `ClaimedBinaries`: it builds rather than reads a task-built binary, and is
+  outside the reader inventory.
 - Not moving the conformance module's collection-time launcher lookup to a
   fixture: under its task the override is always set, and run directly it
   fails collection with the same "not built: " message.
@@ -127,7 +140,7 @@ new test (red on "outside `cli/target/`"), switch the lookup to the claim
 ### Overview
 
 Introduce `tasks/shared/dev_binary_claims.py`, make the pytest helpers
-delegate to it, and add `claim_for_task`.
+delegate to it, and add `claim_or_exit`.
 
 ### Changes Required
 
@@ -140,12 +153,16 @@ CLAIM_TIMEOUT_SECONDS = 5.0
 _RETRY_INTERVAL_SECONDS = 0.05
 
 
-class NotBuiltError(Exception):
+class ClaimRefusedError(Exception):
+    pass
+
+
+class NotBuiltError(ClaimRefusedError):
     def __init__(self, built: Path) -> None:
         super().__init__(f"not built: {built}")
 
 
-class NotInDevBuildError(Exception):
+class NotInDevBuildError(ClaimRefusedError):
     def __init__(self, binary: str) -> None:
         super().__init__(
             f"{binary} is not in the dev build; add its token to _DEV_BUILT "
@@ -188,10 +205,18 @@ class ClaimedBinaries:
     ) -> Path: ...
 
 
+def overridden_or_claimed(
+    binary: str, *, override: str, claim: Callable[[str], Path]
+) -> str:
+    if override in os.environ:
+        return os.environ[override]
+    return str(claim(binary))
+
+
 _TASK_CLAIMS = ClaimedBinaries("accelerator-task-claims-")
 
 
-def claim_for_task(
+def claim_or_exit(
     binary: str,
     *,
     target_dir: Path = CLI_TARGET_DIR,
@@ -201,7 +226,7 @@ def claim_for_task(
         return _TASK_CLAIMS.claim(
             binary, target_dir=target_dir, timeout=timeout
         )
-    except (NotBuiltError, NotInDevBuildError) as refused:
+    except ClaimRefusedError as refused:
         raise Exit(str(refused), code=1) from refused
 ```
 
@@ -209,7 +234,11 @@ def claim_for_task(
 (importing `tasks` must not create a directory), keeps it for the life of
 the process (removed by its finalizer at interpreter exit), refuses names
 outside the dev build, and memoises each claim by `(target_dir, binary)` so
-repeated `accelerator_env()` calls in one task process return the same path.
+repeated lookups in one process return the same, never-rewritten file. Each
+`(target_dir, binary)` key claims into its own `tempfile.mkdtemp`
+subdirectory of the store, so two target directories never share a claimed
+file, whatever their basenames. The override keeps its raw string: a
+relative or empty value reaches the child exactly as set.
 
 #### 2. Pytest-side helpers delegate
 
@@ -219,14 +248,19 @@ repeated `accelerator_env()` calls in one task process return the same path.
   `tasks.shared.paths` instead of re-deriving `REPO_ROOT`/`CLI_TARGET_DIR`
   (keep the names importable, `test_built_artefacts.py` imports
   `CLI_TARGET_DIR`).
-- `claim_artefact` calls `copy_through_uplift_gap` and turns `NotBuiltError`
+- `claim_artefact(built, claimed_name=None, *, timeout=CLAIM_TIMEOUT_SECONDS)`
+  calls `copy_through_uplift_gap` with that timeout and turns `NotBuiltError`
   into `pytest.fail(str(error))`.
-- `claim_task_built` calls `require_dev_build` (translating to `pytest.fail`)
-  and claims `cargo_output_path(binary)` as `task-built-<binary>`.
+- `claim_task_built(binary, *, target_dir=CLI_TARGET_DIR,
+  timeout=CLAIM_TIMEOUT_SECONDS)` claims through its own
+  `ClaimedBinaries("accelerator-task-built-")`, translating
+  `ClaimRefusedError` into `pytest.fail`. Its separate store replaces
+  the `task-built-` name prefix, and its memo means every lookup of a binary
+  returns the same file, never re-copied while another module holds it.
 - `_cargo_build` claims `cargo_output_path(binary)`.
-- New `dev_binary(binary: str, *, override: str) -> Path`: returns
-  `Path(os.environ[override])` when the variable is set, otherwise
-  `claim_task_built(binary)`.
+- New `overridden_or_task_built(binary: str, *, override: str) -> Path`:
+  `Path(overridden_or_claimed(binary, override=override,
+  claim=claim_task_built))`.
 
 **File**: `tests/integration/entrypoint/test_built_artefacts.py` — the
 simulated-gap test patches `dev_binary_claims.shutil.copy2`.
@@ -252,13 +286,24 @@ under `tmp_path`, never the real `cli/target/`)
 - With a fake `Clock` that advances, an always-absent source raises
   `NotBuiltError` whose message is `f"not built: {built}"` and the loop sleeps
   only `_RETRY_INTERVAL_SECONDS`.
-- `claim_for_task("accelerator-research", target_dir=empty, timeout=0.1)`
+- `claim_or_exit("accelerator-research", target_dir=empty, timeout=0.1)`
   raises `Exit` with `code == 1` and message
   `f"not built: {empty / 'debug' / 'accelerator-research'}"` (absolute).
-- `claim_for_task("accelerator-visualiser", ...)` raises `Exit` naming
+- `claim_or_exit("accelerator-visualiser", ...)` raises `Exit` naming
   `_DEV_BUILT`.
-- Two `claim_for_task` calls for the same binary and target dir return the
-  same path; the copy is executable and byte-equal to the source.
+- A fresh `ClaimedBinaries` (prefix under a patched `tempfile.tempdir`
+  pointing at `tmp_path`) has created no directory before its first claim,
+  and exactly one directory with its prefix under `tmp_path` after it.
+- Two claims of the same binary and target dir return the same path with
+  `shutil.copy2` (spied) called once; the copy is executable and byte-equal
+  to the source.
+- Claiming one binary name from two target dirs with the same basename
+  (`tmp_path / "a" / "target"`, `tmp_path / "b" / "target"`) and different
+  bytes returns two paths, each still byte-equal to its own source after
+  both claims.
+- `overridden_or_claimed` returns the override's raw string (`./accelerator`
+  and `""` unchanged) without calling the claim when the variable is set,
+  and the claim's result otherwise.
 - Subprocess: an inline script runs a one-task invoke `Program` whose task
   claims from an empty target dir with `timeout=0.1`; the exit code is
   non-zero, stderr contains "not built: ", and stderr has no
@@ -271,8 +316,11 @@ under `tmp_path`, never the real `cli/target/`)
   and asserts the path is gone.
 
 **File**: `tests/unit/tasks/test_artefacts.py` — add a timeout test:
-`claim_artefact` of an absent path with `CLAIM_TIMEOUT_SECONDS` patched to a
-short value fails with `pytest.fail.Exception` matching `not built: `.
+`claim_artefact(absent, timeout=0.1)` fails with `pytest.fail.Exception`
+matching `not built: <absent>`; `claim_task_built("accelerator-research",
+target_dir=empty, timeout=0.1)` fails the same way, naming
+`empty / "debug" / "accelerator-research"`. The memo behind
+`claim_task_built` is the `ClaimedBinaries` memo tested above.
 
 ### Success Criteria
 
@@ -322,20 +370,32 @@ def cargo_output_readers_in(repo: Path) -> list[CargoOutputReader]: ...
 
 Rules:
 
-- **Repository roots** and their base paths: `REPO_ROOT` and `repo_root()`
-  (`""`), `CLI_DIR` (`"cli"`), `CLI_TARGET_DIR` (`"cli/target"`). A local
+- **Repository roots** and their base paths: `REPO_ROOT`, `_REPO_ROOT`,
+  `REPO`, `_REPO` and `repo_root()` (`""`), `CLI_DIR` (`"cli"`), `CLI_TARGET_DIR` (`"cli/target"`). A local
   alias is a simple `name = <root or rooted path>` assignment in the same
   function or module, and carries the segments of its value.
 - **Path forms**: a left-associated `/` chain whose leftmost operand is a
   root and whose other operands are string constants; `os.path.join(root,
   *constants)`; an f-string beginning with a formatted root followed by
-  constant text. Segments are joined and split on `/`.
+  constant text. Segments are joined and split on `/`. The fixtures name
+  the `/` chain by its operand shape: `string_literal` is one constant
+  holding the whole rest of the path (`REPO_ROOT /
+  "cli/target/debug/accelerator"`), `slash_joined` is several multi-segment
+  constants (`REPO_ROOT / "cli/target" / "debug/accelerator"`), and
+  `segment_joined` is one segment per constant.
+- **Not findings**: a rootless literal (`"cli/target/debug/accelerator"`,
+  as at `tests/integration/entrypoint/test_accelerator_entrypoint.py:448`),
+  and a chain with a non-constant operand (`CLI_TARGET_DIR / "debug" /
+  LAUNCHER.name`).
 - **Finding**: the resolved relative path ends in
   `target/debug/<name>` with `name` in `dev_build_names`. Only the full
   expression is reported, at its starting line (`node.lineno`).
 - **Toolchain**: a call `Toolchain.debug(<root or alias>)` is a finding at
   the call's line.
-- **Exempt paths**: `tests/support/artefacts.py` and anything under
+- **Output-path mapping**: any reference to the name `cargo_output_path` is
+  a finding at its line, so the mapping is never a way round the claim.
+- **Exempt paths**: `tests/support/artefacts.py`,
+  `tests/support/claimed_copies.py` and anything under
   `tests/unit/tasks/fixtures/` report nothing.
 - `cargo_output_readers_in` walks `walk_files(repo, "tests")` and
   `walk_files(repo, "tasks/test")`, reads `.py` files only, and raises if
@@ -345,23 +405,33 @@ Rules:
 neutral suffix, so ruff and pytest ignore them): one file per form
 (`string_literal`, `slash_joined`, `segment_joined`, `os_path_join`,
 `f_string`, `local_alias`, `toolchain_debug`), each with one expression per
-repository root name on known lines; `other_roots.source` (`tmp_path`, a
-parameter `root`, a `/workspace/` literal); `non_dev_build.source`
-(`CLI_TARGET_DIR / "debug/accelerator-visualiser"`).
+repository root name on known lines (`local_alias` also holds an alias of
+a rooted path, `debug = CLI_TARGET_DIR / "debug"`, at module and function
+scope, and a use of an alias bound only in a sibling function, which
+reports nothing; `slash_joined` also holds a chain nested in `str(...)`,
+reported once); `output_path_mapping.source` (a call
+`cargo_output_path("accelerator")` and a bare reference passed as an
+argument); `other_roots.source` (`tmp_path`, a parameter `root`, a
+`/workspace/` literal, a rootless literal, a `LAUNCHER.name` operand);
+`non_dev_build.source` (`CLI_TARGET_DIR / "debug/accelerator-visualiser"`).
 
 ### Tests (written first)
 
 **File**: `tests/unit/tasks/test_cargo_output_readers.py` (new)
 
 - Each form fixture, under a nominal path such as
-  `tests/integration/example/test_x.py`, reports exactly its expected lines.
-- Each form fixture reports nothing under nominal path
-  `tests/support/artefacts.py` or `tests/unit/tasks/fixtures/x.py`.
+  `tests/integration/example/test_x.py`, reports exactly its expected lines,
+  compared as sorted lists so a double report fails.
+- `output_path_mapping.source` reports both lines.
+- Each form fixture and `output_path_mapping.source` report nothing under
+  nominal paths `tests/support/artefacts.py`,
+  `tests/support/claimed_copies.py` or `tests/unit/tasks/fixtures/x.py`.
 - `other_roots.source` reports nothing.
 - `non_dev_build.source` reports nothing by default, and reports its line
   when `dev_build_names=DEV_BUILD_NAMES | {"accelerator-visualiser"}`.
-- Real tree: `set(cargo_output_readers_in(REPO_ROOT)) == UNMIGRATED_READERS`,
-  where `UNMIGRATED_READERS` is the ten findings listed under Current State.
+- Real tree: `sorted(cargo_output_readers_in(REPO_ROOT)) ==
+  sorted(UNMIGRATED_READERS)`, where `UNMIGRATED_READERS` is the ten
+  findings listed under Current State.
   A second assertion: `tasks/test/e2e.py` is absent from the findings.
 - Fail closed: a repo with too few files raises.
 
@@ -384,33 +454,31 @@ parameter `root`, a `/workspace/` literal); `non_dev_build.source`
 
 ### Overview
 
-`accelerator_env()` claims through `claim_for_task`; the conformance test's
+`accelerator_env()` claims through `claim_or_exit`; the conformance test's
 `_launcher()` claims when no override is set.
 
 ### Changes Required
 
 **File**: `tasks/test/helpers.py`
 
-```python
-def _overridden_or_claimed(variable: str, binary: str) -> str:
-    if variable in os.environ:
-        return os.environ[variable]
-    return str(claim_for_task(binary))
-```
-
-`ACCELERATOR_BIN` uses `_overridden_or_claimed("ACCELERATOR_BIN",
-"accelerator")`; with `corpus_bin`, `ACCELERATOR_CORPUS_BIN` uses
-`"accelerator-corpus"`. Update the docstring: the binaries are claimed copies
+`ACCELERATOR_BIN` is `overridden_or_claimed("accelerator",
+override="ACCELERATOR_BIN", claim=claim_or_exit)`; with `corpus_bin`,
+`ACCELERATOR_CORPUS_BIN` is the same for `"accelerator-corpus"`. Update the docstring: the binaries are claimed copies
 of what `build:cli:dev` built.
 
 **File**: `tests/integration/conformance/test_conformance.py`
 
-`_launcher()` returns `str(dev_binary("accelerator", override="ACCELERATOR_BIN"))`.
+`_launcher()` returns `overridden_or_claimed("accelerator",
+override="ACCELERATOR_BIN", claim=claim_task_built)`, keeping a raw
+override string.
 
-**Files**: `tests/unit/tasks/test_cargo_and_node_lanes.py`,
-`tests/unit/tasks/test_design_automation_runtime_trees.py` — a module
-autouse fixture sets `ACCELERATOR_BIN` to a stub path, so the unit lane never
-claims; existing assertions keep their meaning.
+**File**: `tests/unit/tasks/conftest.py` — a lane-wide autouse fixture
+`overlay_binaries_stubbed` sets `ACCELERATOR_BIN` and
+`ACCELERATOR_CORPUS_BIN` to stub paths under `tmp_path`, beside
+`outside_a_ci_cache_job`, so no unit test claims from the live
+`cli/target/`. Existing assertions in `test_cargo_and_node_lanes.py` and
+`test_design_automation_runtime_trees.py` keep their meaning; a test that
+exercises the claim deletes the variables itself.
 
 **File**: `tests/unit/tasks/test_cargo_output_readers.py` — remove
 `tasks/test/helpers.py:35`, `:44` and `test_conformance.py:76` from
@@ -418,18 +486,18 @@ claims; existing assertions keep their meaning.
 
 ### Tests (written first)
 
-- `tests/unit/tasks/test_test_helpers.py` (new): with `ACCELERATOR_BIN` and
-  `ACCELERATOR_CORPUS_BIN` set to stubs, `accelerator_env(corpus_bin=True)`
-  returns them as given and `claim_for_task` (spied with `mocker`) is not
-  called.
+- `tests/unit/tasks/test_accelerator_env.py` (new): with the lane-wide
+  stubs in place, `accelerator_env(corpus_bin=True)` returns them as given
+  and `claim_or_exit` (spied with `mocker`) is not called.
 - `tests/integration/conformance/test_claimed_binaries.py` (new; runs in the
   conformance lane, which has the `build:cli:dev` edge): with both variables
   deleted via `monkeypatch`, `accelerator_env(corpus_bin=True)` returns
   `ACCELERATOR_BIN` and `ACCELERATOR_CORPUS_BIN` that each pass
-  `assert_claimed_copy_of`. With `ACCELERATOR_BIN` deleted, `_launcher()`
-  (imported from the conformance module) passes `assert_claimed_copy_of`;
-  with it set to a stub, `_launcher()` returns the stub and
-  `claim_task_built` is not called.
+  `assert_claimed_copy_of`.
+- In `test_conformance.py` itself, so the module is never imported twice:
+  with `ACCELERATOR_BIN` deleted, `_launcher()` passes
+  `assert_claimed_copy_of`; with it set to a stub, `_launcher()` returns the
+  stub and `claim_task_built` is not called.
 
 ### Success Criteria
 
@@ -462,7 +530,7 @@ Each pytest-side reader gets a named lookup and a fixture.
 
 ```python
 def research_guard() -> Path:
-    return dev_binary(
+    return overridden_or_task_built(
         "accelerator-research", override="ACCELERATOR_RESEARCH_BIN"
     )
 
@@ -486,7 +554,7 @@ copies from the claimed launcher; tests pass the claimed research binary as
 
 **File**: `tests/integration/evals/test_work_skill_eval_contract.py`
 
-`work_binary()` returns `dev_binary("accelerator-work",
+`work_binary()` returns `overridden_or_task_built("accelerator-work",
 override="ACCELERATOR_WORK_BIN")`, with a module fixture replacing `WORK`;
 the existence assertion at :280 goes.
 
@@ -526,7 +594,7 @@ stub and `claim_task_built` is not called.
 
 ### Overview
 
-`Toolchain` gains a claimed construction; the eval-fixtures suite uses it;
+`Toolchain` gains a construction from a resolver; the eval-fixtures suite uses it;
 the ask-and-report unit test stops rooting a toolchain at the repository.
 
 ### Changes Required
@@ -535,26 +603,27 @@ the ask-and-report unit test stops rooting a toolchain at the repository.
 
 ```python
 @classmethod
-def claimed(
-    cls, plugin_root: Path, claim: Callable[[str], Path]
+def resolved(
+    cls, plugin_root: Path, resolve: Callable[[str], Path]
 ) -> Toolchain:
     return cls(
         plugin_root=plugin_root,
         bootstrap=plugin_root / "bin" / LAUNCHER.name,
-        launcher=claim(LAUNCHER.name),
-        corpus=claim(_subbinary("accelerator-corpus")),
-        research=claim(_subbinary("accelerator-research")),
-        vcs=claim(_subbinary("accelerator-vcs")),
-        migrate=claim(_subbinary("accelerator-migrate")),
+        launcher=resolve(LAUNCHER.name),
+        corpus=resolve(_subbinary("accelerator-corpus")),
+        research=resolve(_subbinary("accelerator-research")),
+        vcs=resolve(_subbinary("accelerator-vcs")),
+        migrate=resolve(_subbinary("accelerator-migrate")),
     )
 ```
 
-`debug(root)` becomes `cls.claimed(root, lambda name: root /
-"cli/target/debug" / name)`, keeping its behaviour for the evals.
+`debug(root)` becomes `cls.resolved(root, lambda name:
+cargo_output_path(name, root / "cli/target"))`, keeping its behaviour for
+the evals; the output-path layout lives only in `dev_binary_claims`.
 
 **File**: `tests/integration/eval-fixtures/test_reference_corpus.py`
 
-`reference_toolchain()` returns `Toolchain.claimed(REPO_ROOT,
+`reference_toolchain()` returns `Toolchain.resolved(REPO_ROOT,
 claim_task_built)`; a module fixture `toolchain` replaces `TOOLCHAIN` in the
 tests at :57, :83, :107, :116, :184 and :297.
 
@@ -567,9 +636,11 @@ remaining findings; `UNMIGRATED_READERS` is now empty.
 
 ### Tests (written first)
 
-- `tests/unit/tasks/test_eval_toolchain.py`: `Toolchain.claimed(root,
-  claim)` with a recording fake claim takes every binary from the claim, in
-  dev-build names only, and keeps `bootstrap` at `root/bin/accelerator`.
+- `tests/unit/tasks/test_eval_toolchain.py`: `Toolchain.resolved(root,
+  resolve)` with a recording fake takes every binary from it, in dev-build
+  names only, and keeps `bootstrap` at `root/bin/accelerator`;
+  `Toolchain.debug(root)` still places every binary under
+  `root/cli/target/debug`.
 - `test_reference_corpus.py`: `reference_toolchain()`'s `launcher`, `corpus`
   and `research` each pass `assert_claimed_copy_of`.
 
@@ -600,9 +671,9 @@ reproduction, stress run and three bare `mise run`s are recorded.
   `UNMIGRATED_READERS`; the real-tree assertion is
   `cargo_output_readers_in(REPO_ROOT) == []`.
 - `tasks/README.md` "Debug builds for the test lanes": the claim core lives
-  in `tasks/shared/dev_binary_claims.py`; tasks claim with `claim_for_task`
-  (the overlay does so); suites use `claim_task_built` or `dev_binary`; the
-  guard in `tests/unit/tasks/test_cargo_output_readers.py` enforces it for
+  in `tasks/shared/dev_binary_claims.py`; tasks claim with `claim_or_exit`
+  (the overlay does so); suites use `claim_task_built` or
+  `overridden_or_task_built`; the guard in `tests/unit/tasks/test_cargo_output_readers.py` enforces it for
   dev-build binaries.
 - Record in the work item's implementation notes: the stress counts, the
   smoke runs and any reruns.
@@ -641,10 +712,12 @@ reproduction, stress run and three bare `mise run`s are recorded.
 
 ### Unit Tests
 
-- Claim core: retry through the gap, timeout message, refusal, memoisation,
-  `Exit` translation, process-lifetime directory (subprocess).
-- Guard: every form at every root, exempt paths, other roots, the dev-build
-  scope rule and its extension, the scan floor, the real tree.
+- Claim core: retry through the gap, timeout message, refusal, memoisation
+  (one copy per key), lazy store creation, isolation between target
+  directories, `Exit` translation, process-lifetime directory (subprocess).
+- Guard: every form at every root, references to `cargo_output_path`,
+  exempt paths, other roots and non-findings, the dev-build scope rule and
+  its extension, the scan floor, the real tree.
 - Overrides used as given without claiming.
 
 ### Integration Tests
@@ -658,10 +731,10 @@ See Phase 6.
 
 ## Performance Considerations
 
-Each claim copies a debug binary (tens of MB) once per lookup scope: once per
-task process for the overlay, once per module for research, evals and
-eval-fixtures, once per test for the hooks lookups. This is the same cost
-`claim_task_built` already pays in the hooks lane.
+Each binary is copied (tens of MB) at most once per process: the overlay's
+claims are memoised per task process and `claim_task_built`'s per pytest
+process, so repeated lookups in the hooks, research, evals and eval-fixtures
+modules reuse the first copy.
 
 ## Migration Notes
 
