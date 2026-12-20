@@ -953,7 +953,7 @@ rules its tests name.
 - [x] Its `Run unit tests` and `Run integration tests` jobs carry CPU
       counts; every other job that ran has its CPU count not reported,
       with the reason.
-- [ ] A run of PP-1045's pull request carries a CPU count for every job
+- [x] A run of PP-1045's pull request carries a CPU count for every job
       that ran.
 - [x] Job and step execution times agree with
       `gh api repos/atomicinnovation/accelerator/actions/runs/<id>/jobs`
@@ -1111,7 +1111,7 @@ identities, count, runner_reported_run)`, `VISUALISER_PASSES`, `SingleCheck`, `L
 
 #### Manual Verification
 
-- [ ] For a run of PP-1045's pull request, every lane's `count` equals its
+- [x] For a run of PP-1045's pull request, every lane's `count` equals its
       `runner_reported_run`
       (`jq '.jobs[].lanes[] | select(.count != .runner_reported_run.value)'`
       on its record prints nothing).
@@ -1135,6 +1135,22 @@ identities, count, runner_reported_run)`, `VISUALISER_PASSES`, `SingleCheck`, `L
   `test:integration:visualiser` 146, `test:integration:dev` 26, both TAP
   lanes); with `count` a reading (D28) the check reads
   `select(.count.value != .runner_reported_run.value)`.
+- **PP-1045's pull-request run, checked during phase 6.** Run 50676436259
+  (PR #314, head `5198aa80`, attempt 2, which re-ran `Run unit tests
+  (macos-latest)`) costs 7 requests. Every lane's count equals its runner's
+  and every lane names as many tests as it counts: Vitest
+  `test:unit:frontend` 2723 on both legs, Playwright `test:e2e:visualiser`
+  355 on both, `test:e2e:visualiser:docker` 225, `test:unit:visualiser` 741
+  (ubuntu, 372 `dev-frontend` + 369 `embed-dist`) and 739 (macOS, 371 +
+  368), `test:integration:visualiser` 146, TAP 118 and 39, nextest 8847
+  (ubuntu) and 8848 (macOS), pytest `test:unit:tasks` 6880. Every job that
+  ran carries a CPU count (macOS 3, ubuntu 4), which ticks phase 2's open
+  check too. The lane prefixes and runner lines keep their colour in CI;
+  `attributed_lines` strips it, and the U+FFFD lines are read by their
+  durations (D31). The first read named only 2721 of Vitest's 2723 tests:
+  two titles hold a template literal's line breaks, so their duration ends
+  a later line. The parser now joins such a title's lines (D63), pinned by
+  `vitest-multi-line-title.txt` from that run's log.
 - No design-automation suite uses `describe`, so the TAP fixture is
   `node --test --test-reporter=tap` over a small `describe` suite; the
   identities equal `# pass` plus `# fail` there.
@@ -1591,14 +1607,14 @@ is not a regression, and the report never disagrees with the verdict.
 
 #### Automated Verification
 
-- [ ] New tests fail first, then pass:
+- [x] New tests fail first, then pass:
       `mise run test:unit:tasks -- --filter "ci_timing or CompareCiTask or MeasureNamespaceDocs"`
-- [ ] `mise run build-system:check` exits 0
-- [ ] `mise run` exits 0
+- [x] `mise run build-system:check` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] Read the 8 macOS-3-CPU pull-request runs from the appendix and the
+- [x] Read the 8 macOS-3-CPU pull-request runs from the appendix and the
       four 5-CPU integration jobs' runs: 49686152022 and 49756386066 at
       attempt 1, 49655686661 at attempt 4, and 49856472226 at attempt 2.
       Then run `measure:compare-ci` with the 3-CPU runs as both arms and
@@ -1606,8 +1622,49 @@ is not a regression, and the report never disagrees with the verdict.
       (macos-latest)"`. It gives `Verdict: within noise`, and when the
       5-CPU runs are passed in, it lists their integration jobs as left
       out.
-- [ ] The report's macOS 3-CPU integration median matches the
+- [x] The report's macOS 3-CPU integration median matches the
       appendix's 30.7 min within 5%.
+
+#### Implementation notes
+
+- **The 3-CPU runs as both arms.** Read at their latest attempts (36
+  requests cold), the integration job's median is 1839.5 s (30.66 min)
+  against the appendix's 30.7, with minimum 1594 s and maximum 2166 s over
+  8 runs; the critical path's median is 1843.5 s. With all 8 runs in both
+  arms the verdict is `rejected`, not `within noise`: run 49722960117 is the
+  red run, and its `test:unit:cli` (macOS unit job) and
+  `deps:install:playwright` (ubuntu E2E job) failed, which the failing
+  candidate runs rule never accepts (D57). The manual check predates that
+  rule. With 49722960117 left out of both arms, the same comparison gives
+  `Verdict: within noise` with no regression and nothing not judged, and
+  with the four 5-CPU runs added (49686152022/1, 49756386066/1,
+  49655686661/4, 49856472226/2) it lists each of their integration jobs as
+  left out, "the job ran off the stratum's CPU count", in both arms, plus
+  the critical paths of 49655686661/4 and 49856472226/2 (through the 5-CPU
+  integration job) and of 49686152022/1 (through its macOS unit job with no
+  reported CPU count). Every macOS unit and E2E job of the 3-CPU runs is
+  left out as having no reported CPU count (they ran before PP-1045), and
+  every skipped push-only macOS job as not completed.
+- **Figures.** Beside the figures under test (`job:`, `task:`,
+  `critical-path`), a task's third-party crates are `crates:<job>/<task>`
+  and a lane's count is `lane:<leaf>`, so every spread, regression and
+  not-judged entry names one figure (D61). Figures sort by spelling.
+- **Stratum.** `Stratum.cpus` is `int | None`: only a `macos` stratum has a
+  CPU count (D55). `Stratum.parse` refuses a missing `--os`, an unknown OS,
+  `--os macos` without `--cpus`, `--cpus` with any other OS, and a CPU
+  count that is not a positive integer, all as `InvalidStratumError`.
+- **Lanes cut short.** `lanes_of` now records a lane with no runner summary
+  in a job where mise reported a failing task as
+  `LANE_DID_NOT_FINISH`, count and run count alike; the comparison also
+  gives no value for a lane a failing job has no lines for (D56).
+- The report module's entry point is `arm_comparison_report`, since
+  `tasks/measure.py` already imports `build_measurement`'s
+  `comparison_report`. `--signatures` is left to phase 7, with what it
+  reads, as `measure:ci-run` left it. A missing `--figure` exits 1 naming
+  the accepted forms.
+- The first `mise run` failed only on `test:integration:evals`, whose
+  `cli/target/debug/accelerator-work` vanished mid-run (the known
+  vanishing-binary race, here in a fourth lane); the re-run exited 0.
 
 ---
 
@@ -2031,7 +2088,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   caught too.
 - **Cost**: each new CI timing task must be added to the set.
 - **Enforced at**: `tests/unit/tasks/test_workflows.py` —
-  `CI_TIMING_TASK_BODIES = frozenset({measure.ci_run.body})`
+  `CI_TIMING_TASK_BODIES = frozenset(`
 - **Pinned by**:
   `tests/unit/tasks/test_workflows.py::test_the_ci_timing_fence_catches_an_alias_reached_through_a_dependent`
 
@@ -2780,3 +2837,178 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   `tests/unit/tasks/shared/ci_timing/test_qualification.py::test_a_skipped_required_job_did_not_complete`,
   `tests/unit/tasks/shared/ci_timing/test_qualification.py::test_macos_jobs_that_did_not_run_and_intel_jobs_have_no_cpu_rule`
+
+### D55: Only a macOS stratum has a CPU count
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `Stratum.cpus: int`, as the plan named it, with a
+  placeholder for other OSes
+- **Why**: `--cpus` is required with `--os macos` and refused with any
+  other, and only `macos` jobs have a CPU rule (decision 8); `None` says the
+  stratum has no CPU count rather than inventing one.
+- **Cost**: a reader of the JSON handles `"cpus": null`.
+- **Enforced at**: `tasks/shared/ci_timing/comparison.py` —
+  - `    cpus: int | None`
+  - `if system is not OperatingSystem.MACOS and cpus is not None:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestStratum::test_a_stratum_that_cannot_be_formed_is_refused`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestStratumSelection::test_an_ubuntu_job_is_admitted_on_any_cpu_count`
+
+### D56: A run's lane count sums its admitted jobs, absence is 0, and a cut-short lane gives none
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: count a lane per job; take a cut-short lane's partial
+  count, or 0
+- **Why**: a lane is a leaf on one OS, so moving it between jobs is no fall;
+  a lane no admitted job ran is a fall to 0; a lane a failing task cut short
+  (no summary, or no lines at all in a job where a task failed) did not
+  finish, and its partial count would read as a fall. A run admitting no
+  job of the OS gives no value, so a lane is judged only with 5 such runs
+  an arm.
+- **Cost**: a failing job hides every lane it did not finish for its run;
+  the failing-run rule (D57) still rejects the arm.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/comparison.py` —
+    `def _lane_count(run: _ComparedRun, leaf: str) -> Fraction | None:`
+  - `tasks/shared/ci_timing/comparison.py` —
+    `elif any(task.outcome is TaskOutcome.FAILED for task in job.tasks):`
+  - `tasks/shared/ci_timing/lanes.py` — `if run is None and a_task_failed:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestLaneCounts::test_a_lane_cut_short_by_a_failing_sibling_gives_no_value`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestLaneCounts::test_a_lane_is_judged_only_with_5_runs_admitting_a_job_of_its_os`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestLaneCounts::test_a_lane_moved_to_another_job_of_the_os_has_not_fallen`,
+  `tests/unit/tasks/shared/ci_timing/test_lanes.py::test_a_lane_cut_short_by_a_failing_sibling_did_not_finish`
+
+### D57: Any failed task in a compared candidate run rejects the arm
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - only failures in the stratum's admitted jobs
+  - only failures in jobs of the stratum's OS
+- **Why**: the plan's rule names "any run in which a task failed", and a
+  candidate is never accepted over a failure, whichever OS it was on; only a
+  run `--qualifying-only` left out is not compared, so its failures do not
+  count.
+- **Cost**: a flake on the other OS rejects the arm; the report names the
+  task and run, so the operator can rerun.
+- **Enforced at**: `tasks/shared/ci_timing/comparison.py` —
+  - `def _failing_tasks(runs: Iterable[_ComparedRun]) -> tuple[FailingTask, ...]:`
+  - `if judgement.regressions or failing:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestFailingCandidateRuns::test_an_arm_improved_but_for_one_failed_task_is_rejected`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestFailingCandidateRuns::test_a_task_failing_in_a_job_outside_the_stratum_still_rejects`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestFailingCandidateRuns::test_a_failed_task_in_the_baseline_does_not_reject`
+
+### D58: Too few runs judges nothing, before any rejection
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: reject a too-small arm that shows a regression or a
+  failure
+- **Why**: the epic's rule: fewer than 5 counted runs in either arm judges
+  nothing, even a visible regression. A run counts when it gives an
+  admitted value of the figure under test. The failing candidate tasks are
+  still listed.
+- **Cost**: none known.
+- **Enforced at**: `tasks/shared/ci_timing/comparison.py` —
+  - `MINIMUM_RUNS_PER_ARM = 5`
+  - `if counted < MINIMUM_RUNS_PER_ARM:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestTooFewRuns::test_an_arm_of_4_counted_runs_judges_nothing`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestTooFewRuns::test_a_run_whose_job_under_test_is_left_out_is_not_counted`
+
+### D59: The decision rule runs on exact decimals; the document holds floats
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: floats throughout; decimal strings in the JSON
+- **Why**: `10.20 × 1.05` is above `10.71` in binary, so a float rule would
+  call an exact 5% rise a regression. Values enter as `Fraction(str(value))`,
+  and each spread is converted to float only for the document and report,
+  which therefore print the decimals the rule judged.
+- **Cost**: none known.
+- **Enforced at**: `tasks/shared/ci_timing/comparison.py` —
+  - `    return Fraction(str(value))`
+  - `TASK_REGRESSION_RATIO = Fraction(105, 100)`
+  - `def shown(self) -> Spread:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestTheVerdict::test_a_task_rising_by_exactly_5_percent_is_no_regression`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison_report.py::test_a_spread_is_printed_exactly_as_the_document_holds_it`
+
+### D60: The critical path is judged in every macOS stratum by its execution, and one kind of path at a time
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - judge it only when it is the figure under test
+  - judge the wall to `CI passed` instead
+  - refuse only a pull-request and `main` mix, as the plan names it
+- **Why**: regressions are judged for every figure in the stratum, and
+  decision 8 refuses a mix of paths in any comparison; the path's execution
+  is what D44 names the path by. Pull-request, `main` and workflow paths
+  each run to a different job, so any mix is refused.
+- **Cost**: a macOS comparison of a job across pull-request and `main` runs
+  is refused; compare them in separate invocations.
+- **Enforced at**: `tasks/shared/ci_timing/comparison.py` —
+  - `def _refuse_mixed_critical_paths(runs: Iterable[_ComparedRun]) -> None:`
+  - `return _exact(path.value.execution_seconds)`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestCriticalPaths::test_arms_mixing_pull_request_and_main_paths_are_refused`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestCriticalPaths::test_outside_a_macos_stratum_paths_are_not_compared`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestTheVerdict::test_a_critical_path_above_the_baseline_maximum_is_rejected`
+
+### D61: Every compared quantity is a figure spelt `<kind>:<name>`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: one figure per task carrying both its time and crates
+- **Why**: one name per series lets a spread, a regression and a
+  not-judged entry each name exactly what they judged, spelt the same way
+  in the report, the JSON and the errors; `crates:` and `lane:` figures
+  cannot be under test.
+- **Cost**: a task appears as two figures.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/figures.py` — `class CratesFigure:`
+  - `tasks/shared/ci_timing/figures.py` — `class LaneFigure:`
+  - `tasks/shared/ci_timing/figures.py` — `def parse(cls, text: str) -> Self:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestFigureUnderTest::test_a_figure_is_parsed_and_spelt_the_same_way`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestFigureUnderTest::test_a_figure_that_cannot_be_under_test_is_refused`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestSpreads::test_a_tasks_timing_and_crates_are_figures_of_their_job`
+
+### D62: A job of the stratum's OS is left out first for not completing, then for its CPU count
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: list only jobs that ran; give every reason at once
+- **Why**: the epic lists every left-out job with its run and reason; a job
+  that did not run has no CPU count, so not completing is its cause. Each
+  job is listed once.
+- **Cost**: a pull-request run lists its skipped push-only macOS jobs.
+- **Enforced at**: `tasks/shared/ci_timing/comparison.py` —
+  `def reason_to_leave_out(self, job: JobRecord) -> LeftOutReason | None:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestStratumSelection::test_a_job_outside_the_stratum_is_left_out_with_its_run`,
+  `tests/unit/tasks/shared/ci_timing/test_comparison.py::TestStratumSelection::test_a_skipped_job_is_left_out_as_not_completed`
+
+### D63: A Vitest title spanning lines ends at the line carrying its duration
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: drop the test as not recognised
+- **Why**: a title holding a template literal's line breaks prints over
+  several lines, the duration closing the last (run 50676436259's
+  `scripts/parametrised-titles.test.ts`); dropping it left the lane's tests
+  disagreeing with its summary (D29). A test line without a duration stays
+  open until a line ends in one, and a new test line or the summary closes
+  it as skipped.
+- **Cost**: a skipped test followed by other output ending in a duration
+  would be read as run.
+- **Enforced at**: `tasks/shared/ci_timing/runner_reports.py` —
+  `class _VitestTitleSpanningLines:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_runner_reports.py::TestVitestVerbose::test_a_title_spanning_several_lines_names_its_test`,
+  `tests/unit/tasks/shared/ci_timing/test_runner_reports.py::TestVitestVerbose::test_a_skipped_test_does_not_take_the_lines_after_it`

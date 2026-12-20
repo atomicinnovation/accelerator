@@ -47,6 +47,9 @@ class NotReportedReason(StrEnum):
     PRERELEASE_DID_NOT_SUCCEED = "the prerelease job did not succeed"
     NO_JOB_RAN = "no job ran in the attempt"
     NO_CACHE_STEP = "the job's log shows no rust-cache restore or save"
+    LANE_DID_NOT_FINISH = (
+        "a task failed in the job before the lane printed its summary"
+    )
 
 
 class Reported[T](RecordModel):

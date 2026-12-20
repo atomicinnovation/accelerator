@@ -53,14 +53,24 @@ from tasks.shared.build_measurement.test_durations import (
 )
 from tasks.shared.build_measurement.wiring import real_ports
 from tasks.shared.ci_timing import wiring as ci_timing_wiring
+from tasks.shared.ci_timing.comparison import (
+    Stratum,
+    compare_arms,
+    comparison_text,
+)
+from tasks.shared.ci_timing.comparison_report import arm_comparison_report
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.errors import CiTimingRefusedError
+from tasks.shared.ci_timing.figures import (
+    FIGURE_UNDER_TEST_FORMS,
+    FigureUnderTest,
+)
 from tasks.shared.ci_timing.locations import (
     CI_COPIES_ROOT,
     default_record_path,
 )
 from tasks.shared.ci_timing.read_path import record_for
-from tasks.shared.ci_timing.record import write_record
+from tasks.shared.ci_timing.record import CiRunRecord, write_record
 from tasks.shared.ci_timing.run_reference import RunAddress, RunReference
 from tasks.shared.ci_timing.transport import CountingTransport
 from tasks.shared.diagnostics import (
@@ -3963,3 +3973,93 @@ def ci_run(
         print(f"Record: {written}")
         for job in built.jobs:
             print(f"  {job.name}: {job.conclusion}")
+
+
+@task(
+    name="compare-ci",
+    iterable=["baseline", "candidate"],
+    help={
+        "baseline": (
+            "A baseline run: <run-id>, or <run-id>/<attempt>. Repeat once "
+            "per run."
+        ),
+        "candidate": (
+            "A candidate run: <run-id>, or <run-id>/<attempt>. Repeat once "
+            "per run."
+        ),
+        "os": "The stratum's OS: ubuntu, macos or macos-intel.",
+        "cpus": "The stratum's runner CPU count; required with --os macos.",
+        "figure": f"The figure under test: {FIGURE_UNDER_TEST_FORMS}.",
+        "qualifying_only": (
+            "Compare only qualifying runs, listing the rest as left out."
+        ),
+        "offline": "Read saved copies only; make no request.",
+        "copies": (
+            "Read a preserved copies root instead of "
+            ".accelerator-measure/ci/; it is never written to."
+        ),
+        "repository": (
+            f"The repository the runs belong to (default "
+            f"{DEFAULT_CI_REPOSITORY})."
+        ),
+        "json": "Print the versioned comparison document as JSON instead.",
+    },
+)
+def compare_ci(
+    context: Context,
+    baseline: list[str] | None = None,
+    candidate: list[str] | None = None,
+    os: str | None = None,
+    cpus: str | None = None,
+    figure: str | None = None,
+    qualifying_only: bool = False,
+    offline: bool = False,
+    copies: str | None = None,
+    repository: str = DEFAULT_CI_REPOSITORY,
+    json: bool = False,
+) -> None:
+    """Compare a baseline and a candidate set of runs under the decision rule.
+
+    Rebuilds each run's record from its saved copy, fetching what a copy
+    lacks unless --offline, and compares the jobs, tasks, lanes and critical
+    paths of one OS and CPU-count stratum. Prints each figure's spread per
+    arm, what was left out and why, every regression and figure not judged,
+    and the verdict. Every verdict exits 0.
+    """
+    del context
+    with counted_refusals() as transport:
+        stratum = Stratum.parse(os, cpus)
+        if figure is None:
+            raise Exit(
+                f"name the figure under test with --figure: "
+                f"{FIGURE_UNDER_TEST_FORMS}",
+                code=1,
+            )
+        figure_under_test = FigureUnderTest.parse(figure)
+        source = _copy_source(copies)
+
+        def records(references: list[str] | None) -> list[CiRunRecord]:
+            return [
+                record_for(
+                    repository,
+                    RunReference.parse(reference),
+                    transport,
+                    source,
+                    offline=offline,
+                )
+                for reference in references or ()
+            ]
+
+        comparison = compare_arms(
+            records(baseline),
+            records(candidate),
+            stratum,
+            figure_under_test,
+            qualifying_only=qualifying_only,
+        )
+        print(
+            comparison_text(comparison)
+            if json
+            else arm_comparison_report(comparison),
+            end="",
+        )

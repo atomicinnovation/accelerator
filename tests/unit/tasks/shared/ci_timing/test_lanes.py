@@ -131,6 +131,27 @@ def test_a_lane_without_a_runner_summary_reports_no_run_count():
     assert lane.count == Reported(value=1)
 
 
+def test_a_lane_cut_short_by_a_failing_sibling_did_not_finish():
+    lines = [
+        *_lane_lines("test:unit:vcs", ["a.py::test_a PASSED [ 50%]"]),
+        *_lane_lines(
+            "test:unit:tasks",
+            [
+                "t.py::test_x FAILED [100%]",
+                "======== 1 failed in 0.10s ========",
+                "exited with status 1",
+            ],
+        ),
+    ]
+
+    lanes = {lane.leaf: lane for lane in lanes_of(lines)}
+
+    did_not_finish = NotReported(reason=NotReportedReason.LANE_DID_NOT_FINISH)
+    assert lanes["test:unit:vcs"].count == did_not_finish
+    assert lanes["test:unit:vcs"].runner_reported_run == did_not_finish
+    assert lanes["test:unit:tasks"].count == Reported(value=1)
+
+
 def test_a_reporter_naming_no_passing_test_reports_only_the_count():
     lane = _lane("test:e2e:visualiser", runner_output("playwright-dot.txt"))
 

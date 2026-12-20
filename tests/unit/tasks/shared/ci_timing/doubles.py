@@ -3,13 +3,37 @@ import json
 import zipfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 
+from tasks.shared.build_measurement.timeline import TaskOutcome
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.errors import ApiRequestError
+from tasks.shared.ci_timing.record import (
+    CiRunRecord,
+    CriticalPath,
+    ExecutedTest,
+    JobConclusion,
+    JobRecord,
+    LaneRecord,
+    MainCriticalPath,
+    NonQualifyingKind,
+    NonQualifyingReason,
+    NotReported,
+    NotReportedReason,
+    OperatingSystem,
+    PullRequestCriticalPath,
+    Qualification,
+    Reading,
+    Reported,
+    RunCriticalPath,
+    RunEvent,
+    TaskRecord,
+)
 from tasks.shared.ci_timing.run_copy import RunCopy, fetch_run_copy
 from tasks.shared.ci_timing.run_reference import RunAddress
 from tasks.shared.ci_timing.transport import MediaType
+from tasks.shared.ci_timing.workflow_commit import WorkflowCommitSource
 from tasks.shared.paths import REPO_ROOT
 
 type Answer = bytes | ApiRequestError
@@ -330,3 +354,155 @@ def saved_fixture_copy(name: str, root: Path) -> RunCopy:
 def runner_output(fixture: str) -> list[str]:
     """A lane's output as saved under `runner-reports/`, one line each."""
     return (RUNNER_REPORTS / fixture).read_text().splitlines()
+
+
+def task_record(
+    name: str,
+    *,
+    seconds: float | None = 10.0,
+    crates: int = 0,
+    step: str = "Run tests",
+    outcome: TaskOutcome = TaskOutcome.SUCCEEDED,
+) -> TaskRecord:
+    """A task's record with only the figures a comparison reads."""
+    return TaskRecord(
+        name=name,
+        step=step,
+        finished_in_seconds=NotReported(
+            reason=NotReportedReason.NO_FINISHED_IN_LINE
+        )
+        if seconds is None
+        else Reported(value=seconds),
+        outcome=outcome,
+        third_party_crates=crates,
+    )
+
+
+def lane_record(leaf: str, count: int | NotReportedReason) -> LaneRecord:
+    counted: Reading[int] = (
+        NotReported(reason=count)
+        if isinstance(count, NotReportedReason)
+        else Reported(value=count)
+    )
+    return LaneRecord(
+        leaf=leaf,
+        identities=Reported(value=(ExecutedTest(pass_label=None, name=leaf),)),
+        count=counted,
+        runner_reported_run=counted,
+    )
+
+
+def job_record(
+    name: str,
+    *,
+    seconds: float = 60.0,
+    os: OperatingSystem = OperatingSystem.MACOS,
+    cpus: int | None = 3,
+    conclusion: JobConclusion = JobConclusion.SUCCESS,
+    tasks: Sequence[TaskRecord] = (),
+    lanes: Sequence[LaneRecord] = (),
+) -> JobRecord:
+    """A job's record with only the figures a comparison reads.
+
+    A job concluded `skipped` did not run, so it reports no time or CPUs.
+    """
+    did_not_run = NotReported(reason=NotReportedReason.JOB_DID_NOT_RUN)
+    ran = conclusion is not JobConclusion.SKIPPED
+    return JobRecord(
+        job_id=1,
+        name=name,
+        os=Reported(value=os),
+        runner_labels=(),
+        cpu_count=(
+            NotReported(reason=NotReportedReason.NO_CPU_COUNT_LINE)
+            if cpus is None
+            else Reported(value=cpus)
+        )
+        if ran
+        else did_not_run,
+        queue_seconds=Reported(value=5.0) if ran else did_not_run,
+        queue_split=None,
+        execution_seconds=Reported(value=seconds) if ran else did_not_run,
+        conclusion=conclusion,
+        steps=(),
+        tasks=tuple(tasks),
+        lanes=tuple(lanes),
+        rust_cache=NotReported(reason=NotReportedReason.NO_CACHE_STEP),
+    )
+
+
+def pull_request_path(
+    seconds: float | None = 100.0, jobs: Sequence[str] = ()
+) -> PullRequestCriticalPath:
+    return PullRequestCriticalPath(
+        path=NotReported(reason=NotReportedReason.TARGET_DID_NOT_RUN)
+        if seconds is None
+        else Reported(
+            value=CriticalPath(
+                jobs=tuple(jobs),
+                execution_seconds=seconds,
+                runner_queue_seconds=0.0,
+                lock_wait_seconds=0.0,
+            )
+        ),
+        wall_to_ci_passed_seconds=NotReported(
+            reason=NotReportedReason.TARGET_DID_NOT_RUN
+        ),
+    )
+
+
+def main_path(seconds: float = 100.0) -> MainCriticalPath:
+    return MainCriticalPath(
+        path=Reported(
+            value=CriticalPath(
+                jobs=(),
+                execution_seconds=seconds,
+                runner_queue_seconds=0.0,
+                lock_wait_seconds=0.0,
+            )
+        ),
+        wall_to_gate_seconds=NotReported(
+            reason=NotReportedReason.TARGET_DID_NOT_RUN
+        ),
+        wall_to_prerelease_seconds=NotReported(
+            reason=NotReportedReason.TARGET_DID_NOT_RUN
+        ),
+    )
+
+
+def run_record(
+    run_id: int,
+    *jobs: JobRecord,
+    attempt: int = 1,
+    critical_path: RunCriticalPath | None = None,
+    qualifying: bool = True,
+) -> CiRunRecord:
+    """A run's record holding `jobs`, built for a comparison to read."""
+    at = datetime(2026, 12, 16, 17, 14, 50, tzinfo=UTC)
+    return CiRunRecord(
+        repository=REPOSITORY,
+        run_id=run_id,
+        attempt=attempt,
+        workflow_path=WORKFLOW_PATH,
+        workflow_commit=MERGE_SHA,
+        workflow_commit_source=WorkflowCommitSource.MERGE_COMMIT,
+        head_sha=HEAD_SHA,
+        event=RunEvent.PULL_REQUEST,
+        created_at=at,
+        attempt_started_at=at,
+        conclusion=JobConclusion.SUCCESS,
+        critical_path=pull_request_path()
+        if critical_path is None
+        else critical_path,
+        qualification=Qualification(qualifying=True, reasons=())
+        if qualifying
+        else Qualification(
+            qualifying=False,
+            reasons=(
+                NonQualifyingReason(
+                    kind=NonQualifyingKind.RED_RESULT, job=None
+                ),
+            ),
+        ),
+        jobs=tuple(jobs),
+    )

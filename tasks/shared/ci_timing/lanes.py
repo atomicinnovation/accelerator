@@ -87,6 +87,10 @@ class _LaneOutput:
             texts.setdefault(task, []).append(line.text)
         return cls(prefixed, MappingProxyType(texts))
 
+    @property
+    def a_task_failed(self) -> bool:
+        return bool(tasks_mise_reported_failing(self.lines))
+
     def finished(self, task: str) -> bool:
         transcript = transcripts(self.lines).get(task)
         return (
@@ -94,10 +98,26 @@ class _LaneOutput:
         ) or task in tasks_mise_reported_failing(self.lines)
 
 
+def _cut_short(leaf: str, identities: tuple[ExecutedTest, ...]) -> LaneRecord:
+    did_not_finish = NotReported(reason=NotReportedReason.LANE_DID_NOT_FINISH)
+    return LaneRecord(
+        leaf=leaf,
+        identities=Reported(value=identities),
+        count=did_not_finish,
+        runner_reported_run=did_not_finish,
+    )
+
+
 def _identified(
-    leaf: str, report: RunnerReport, identities: tuple[ExecutedTest, ...]
+    leaf: str,
+    report: RunnerReport,
+    identities: tuple[ExecutedTest, ...],
+    *,
+    a_task_failed: bool,
 ) -> LaneRecord:
     run = report.runner_reported_run
+    if run is None and a_task_failed:
+        return _cut_short(leaf, identities)
     if run is None:
         return LaneRecord(
             leaf=leaf,
@@ -135,8 +155,9 @@ def _pass_labels(
 
 
 def _labelled_passes(
-    leaf: str, texts: Sequence[str], runner: LabelledLibtestPasses
+    leaf: str, output: _LaneOutput, runner: LabelledLibtestPasses
 ) -> LaneRecord:
+    texts = output.texts_by_task[leaf]
     blocks = libtest_blocks(texts)
     labels = _pass_labels(blocks, runner.labels)
     identities = tuple(
@@ -145,19 +166,25 @@ def _labelled_passes(
         if label is not None
         for name in block.named_tests()
     )
-    return _identified(leaf, libtest_report(blocks), identities)
+    return _identified(
+        leaf,
+        libtest_report(blocks),
+        identities,
+        a_task_failed=output.a_task_failed,
+    )
 
 
 def _runner_lane(
-    leaf: str, texts: Sequence[str], runner: RunnerFormat
+    leaf: str, output: _LaneOutput, runner: RunnerFormat
 ) -> LaneRecord:
-    report = runner_report(runner, texts)
+    report = runner_report(runner, output.texts_by_task[leaf])
     return _identified(
         leaf,
         report,
         tuple(
             ExecutedTest(pass_label=None, name=name) for name in report.tests
         ),
+        a_task_failed=output.a_task_failed,
     )
 
 
@@ -181,9 +208,9 @@ def _lane(
         case _ if leaf not in output.texts_by_task:
             return None
         case LabelledLibtestPasses():
-            return _labelled_passes(leaf, output.texts_by_task[leaf], runner)
+            return _labelled_passes(leaf, output, runner)
         case RunnerFormat():
-            return _runner_lane(leaf, output.texts_by_task[leaf], runner)
+            return _runner_lane(leaf, output, runner)
 
 
 def lanes_of(lines: Iterable[StampedLine]) -> tuple[LaneRecord, ...]:

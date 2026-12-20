@@ -1,0 +1,5 @@
+ ✓ scripts/parametrised-titles.test.ts > a parametrised title that names no case > is found in it.each`
+  n
+  ${1}
+`("adds", ({ n }) => {}); 1ms
+ ✓ scripts/parametrised-titles.test.ts > a parametrised title that names no case > is found when the title is not written out 1ms

@@ -702,7 +702,7 @@ lines say why each unit rebuilt.
 `tasks/measure.py`: the warm-dispatch latency harness (analysis in
 `tasks/shared/measurement.py`) and the build-timing harness behind
 `measure:build` (in `tasks/shared/build_measurement/`), plus the CI timing
-tool behind `measure:ci-run`. They are deliberately in **neither** the
+tool behind `measure:ci-run` and `measure:compare-ci`. They are deliberately in **neither** the
 aggregate `check` nor the bare `default` task, and
 `test:integration:measure` is out of the `test:integration` roll-up too. A
 warm-dispatch run dispatches through the real bootstrap, so it needs network
@@ -957,10 +957,12 @@ to compare with the baseline):
 #### CI timing
 
 `measure:ci-run` reads one GitHub Actions run attempt into a saved copy
-and a CI run record (`tasks/shared/ci_timing/`). It is operator-run on any host and, like the
-rest of the namespace, reachable from neither `check` nor `default`; a guard
-in `tests/unit/tasks/test_workflows.py` also keeps it out of every workflow,
-keyed on the invoke target so an alias is caught too.
+and a CI run record (`tasks/shared/ci_timing/`), and `measure:compare-ci`
+compares two sets of runs under the decision rule. Both are operator-run on
+any host and, like the rest of the namespace, reachable from neither `check`
+nor `default`; a guard in `tests/unit/tasks/test_workflows.py` also keeps
+them out of every workflow, keyed on the invoke target so an alias is caught
+too.
 
 ```bash
 mise run measure:ci-run -- <run-id>[/<attempt>] [--offline] \
@@ -1031,6 +1033,58 @@ as `not reported` with its reason, never dropped. A log line belongs to the
 step it was printed in: the walk advances at a step's own opening line
 (`##[group]Run <command>` or `Post job cleanup.`) or once a line's second is
 past the step's end, and skipped steps receive none.
+
+**Comparing runs.** `measure:compare-ci` rebuilds each run's record from its
+copy, fetching what a copy lacks unless `--offline`, and compares a baseline
+set of runs with a candidate set:
+
+```bash
+mise run measure:compare-ci -- --baseline <run-ref> [--baseline <run-ref> ...] \
+  --candidate <run-ref> [--candidate <run-ref> ...] \
+  --os <os> [--cpus <n>] --figure <figure> [--qualifying-only] \
+  [--offline] [--copies <root>] [--repository <owner>/<name>] [--json]
+```
+
+A run reference is `<run-id>[/<attempt>]`; the report and the JSON name each
+run as the `<run-id>/<attempt>` it resolved to. The comparison is within one
+stratum: `--os` is `ubuntu`, `macos` or `macos-intel`, and a `macos` stratum
+also names its runners' CPU count, as in `--os macos --cpus 3`; `--cpus` is
+refused with any other OS. A stratum selects jobs, not runs. A job of the
+stratum's OS is left out when it did not complete or, in a `macos` stratum,
+ran at another CPU count or with no reported CPU count. A run's critical path
+is compared only in a `macos` stratum, admitted when every `macos` job on it
+that ran did so at the stratum's CPU count, and arms mixing pull-request and
+`main` critical paths are refused. `--qualifying-only` leaves out every run
+that does not qualify. Every left-out run, job or critical path is listed with
+its run and reason.
+
+Figures are spelt the same way in `--figure`, the report and the JSON:
+`job:<job>` (execution time), `task:<job>/<task>[#<step>]` (a task's
+`Finished in` time, with the step only when the task ran in more than one),
+`crates:<job>/<task>[#<step>]` (its third-party crates), `lane:<leaf>` (the
+tests a run's admitted jobs ran in the lane, summed) and `critical-path`. The
+figure under test is a `job:`, `task:` or `critical-path` figure. Each figure
+is reported per arm as its median, minimum and maximum, computed exactly from
+the decimals the logs print.
+
+The decision rule. A run counts towards an arm when it gives a value of the
+figure under test; an arm of fewer than 5 counted runs gives **too few runs**
+and nothing is judged. Otherwise every figure with at least 5 values in each
+arm is judged, and one with fewer is listed as not judged. A job or the
+critical path regresses when the candidate median is above the baseline
+maximum; a task's time or crates regress when the candidate median is more
+than 5% above the baseline median, so a rise of exactly 5% does not and any
+rise from zero does; a lane's count falls when the candidate's lowest is
+below the baseline's lowest, a candidate run in which no admitted job ran the
+lane counting 0. A lane a failing task cut short gives no value for its run.
+The verdict is **rejected** when anything regressed or any task failed in a
+candidate run, naming each cause; otherwise **accepted** when the candidate
+median of the figure under test is below the baseline minimum, and **within
+noise** when it is not. Every verdict exits 0; a refusal exits 1. `--json`
+prints the comparison document instead of the report: `schema_version` 1,
+the stratum, the figure under test, each arm's runs, the spreads, the
+left-out entries, the failing candidate tasks, the regressions, the figures
+not judged and the verdict.
 
 **Pinned `gh`.** The adapter relies on two behaviours of the pinned `gh`:
 `gh api` writes the logs zip to a pipe unchanged, and a missing resource

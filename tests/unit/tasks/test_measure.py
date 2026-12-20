@@ -112,6 +112,7 @@ from tasks.measure import (
 from tasks.measure import build as build_task
 from tasks.measure import ci_run as ci_run_task
 from tasks.measure import compare_builds as compare_builds_task
+from tasks.measure import compare_ci as compare_ci_task
 from tasks.measure import per_test_durations as durations_task
 from tasks.shared.build_measurement.cache_states import BuildCacheState
 from tasks.shared.build_measurement.locations import RUN_DIRECTORY_ROOT
@@ -124,6 +125,7 @@ from tasks.shared.build_measurement.tracked_processes import (
 )
 from tasks.shared.build_measurement.wiring import real_ports
 from tasks.shared.ci_timing import wiring as ci_timing_wiring
+from tasks.shared.ci_timing.comparison import ArmComparison
 from tasks.shared.ci_timing.errors import ApiRequestError
 from tasks.shared.ci_timing.locations import CI_COPIES_ROOT
 from tasks.shared.ci_timing.record import RECORD_NAME
@@ -195,7 +197,10 @@ from tests.unit.tasks.shared.ci_timing.doubles import (
     RecordedTransport,
     api_job,
     checkout_log,
+    job_record,
     jobs_endpoint,
+    main_path,
+    run_record,
 )
 
 REPO = Path(__file__).resolve().parents[3]
@@ -1386,6 +1391,28 @@ class TestMeasureNamespaceDocs:
             "gh auth login",
             "gh auth status",
             "(HTTP 404)",
+        ):
+            assert required in section, required
+
+    def test_comparing_ci_runs_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "measure:compare-ci",
+            "--baseline <run-ref>",
+            "--candidate <run-ref>",
+            "<run-id>[/<attempt>]",
+            "--os macos --cpus 3",
+            "job:<job>",
+            "task:<job>/<task>[#<step>]",
+            "critical-path",
+            "--qualifying-only",
+            "--json",
+            "`schema_version`",
+            "Every verdict exits 0",
+            "too few runs",
+            "rejected",
+            "accepted",
+            "within noise",
         ):
             assert required in section, required
 
@@ -4513,3 +4540,255 @@ class TestCiRunTask:
         )
         assert parsed.args.run.value == "49881498629/1"
         assert parsed.args.offline.value is True
+
+
+COMPARISON_EXAMPLE = (
+    REPO_ROOT / "tests/unit/tasks/fixtures/ci-timing/comparison-example.json"
+)
+INTEGRATION_MACOS = "Run integration tests (macos-latest)"
+
+
+def _key_orders(document: object, path: tuple[str, ...] = ()):
+    if isinstance(document, dict):
+        yield path, tuple(document)
+        for key, value in document.items():
+            yield from _key_orders(value, (*path, key))
+    elif isinstance(document, list):
+        for value in document:
+            yield from _key_orders(value, (*path, "[]"))
+
+
+class TestCompareCiTask:
+    FIVE_TIMES = (f"{RUN_ID}/1",) * 5
+
+    @pytest.fixture
+    def transport(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
+        transport = FixtureRun(
+            repository="atomicinnovation/accelerator"
+        ).transport()
+        monkeypatch.setattr(
+            ci_timing_wiring, "live_transport", lambda: transport
+        )
+        return transport
+
+    @pytest.fixture
+    def records(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(
+            ci_timing_wiring, "live_transport", RecordedTransport
+        )
+        built: dict[str, object] = {}
+
+        def record_for(repository, reference, transport, source, *, offline):
+            return built[str(reference)]
+
+        monkeypatch.setattr(measure_module, "record_for", record_for)
+        return built
+
+    def _compare(self, **arguments) -> None:
+        arguments = {
+            "baseline": list(self.FIVE_TIMES),
+            "candidate": list(self.FIVE_TIMES),
+            "os": "ubuntu",
+            "figure": "job:Check cli",
+            **arguments,
+        }
+        compare_ci_task(Context(), **arguments)
+
+    def test_it_fetches_each_missing_copy_then_compares_the_records(
+        self, transport, capsys
+    ):
+        self._compare()
+
+        captured = capsys.readouterr()
+        assert captured.out.endswith("\nVerdict: within noise\n")
+        assert captured.err == "API requests: 4\n"
+
+    def test_offline_it_compares_saved_copies_with_no_request(
+        self, transport, monkeypatch, capsys
+    ):
+        self._compare()
+        silent = RecordedTransport()
+        monkeypatch.setattr(ci_timing_wiring, "live_transport", lambda: silent)
+        capsys.readouterr()
+
+        self._compare(offline=True)
+
+        captured = capsys.readouterr()
+        assert captured.out.endswith("\nVerdict: within noise\n")
+        assert captured.err == "API requests: 0\n"
+        assert silent.requests == []
+
+    def test_a_missing_copy_offline_exits_one(self, transport, capsys):
+        with pytest.raises(Exit, match=f"run {RUN_ID}") as refusal:
+            self._compare(baseline=[str(RUN_ID)], offline=True)
+
+        assert refusal.value.code == 1
+        assert capsys.readouterr().err == "API requests: 0\n"
+
+    def test_a_preserved_copies_root_is_read(self, transport, tmp_path, capsys):
+        self._compare()
+        preserved = tmp_path / "preserved"
+        shutil.copytree(tmp_path / CI_COPIES_ROOT, preserved)
+        capsys.readouterr()
+
+        self._compare(baseline=[str(RUN_ID)], copies=str(preserved))
+
+        assert capsys.readouterr().err == "API requests: 0\n"
+
+    def test_the_report_names_each_arms_resolved_runs(self, transport, capsys):
+        self._compare(baseline=[str(RUN_ID)])
+
+        out = capsys.readouterr().out
+        assert f"Baseline runs: {RUN_ID}/1\n" in out
+        assert f"Candidate runs: {' '.join(self.FIVE_TIMES)}\n" in out
+
+    def test_json_prints_the_comparison_document_alone(self, transport, capsys):
+        self._compare(baseline=[str(RUN_ID)], json=True)
+
+        captured = capsys.readouterr()
+        comparison = ArmComparison.model_validate_json(captured.out)
+        assert comparison.schema_version == 1
+        assert comparison.baseline_runs == (f"{RUN_ID}/1",)
+        assert captured.err == "API requests: 5\n"
+
+    def test_the_json_keys_are_in_the_committed_examples_order(
+        self, transport, capsys
+    ):
+        self._compare(json=True)
+
+        printed = dict(_key_orders(json.loads(capsys.readouterr().out)))
+        example = dict(_key_orders(json.loads(COMPARISON_EXAMPLE.read_text())))
+        assert printed
+        for path, keys in printed.items():
+            assert example[path] == keys, path
+
+    def test_only_qualifying_runs_are_compared_when_asked(
+        self, transport, capsys
+    ):
+        self._compare(qualifying_only=True)
+
+        out = capsys.readouterr().out
+        assert f"  baseline {RUN_ID}/1: the run does not qualify\n" in out
+        assert out.endswith("\nVerdict: too few runs\n")
+
+    @pytest.mark.parametrize(
+        ("candidate_seconds", "verdict"),
+        [
+            ((90.0,) * 5, "accepted"),
+            ((100.0,) * 5, "within noise"),
+            ((120.0,) * 5, "rejected"),
+            ((90.0,) * 4, "too few runs"),
+        ],
+    )
+    def test_every_verdict_exits_zero(
+        self, records, capsys, candidate_seconds, verdict
+    ):
+        for offset in range(5):
+            records[f"{100 + offset}/1"] = run_record(
+                100 + offset, job_record(INTEGRATION_MACOS, seconds=100.0)
+            )
+        for offset, seconds in enumerate(candidate_seconds):
+            records[f"{200 + offset}/1"] = run_record(
+                200 + offset, job_record(INTEGRATION_MACOS, seconds=seconds)
+            )
+
+        self._compare(
+            baseline=[f"{100 + offset}/1" for offset in range(5)],
+            candidate=[
+                f"{200 + offset}/1" for offset in range(len(candidate_seconds))
+            ],
+            os="macos",
+            cpus="3",
+            figure=f"job:{INTEGRATION_MACOS}",
+        )
+
+        assert capsys.readouterr().out.endswith(f"\nVerdict: {verdict}\n")
+
+    def test_mixed_critical_paths_exit_one(self, records, capsys):
+        records["1/1"] = run_record(1, job_record(INTEGRATION_MACOS))
+        records["2/1"] = run_record(
+            2, job_record(INTEGRATION_MACOS), critical_path=main_path()
+        )
+
+        with pytest.raises(Exit, match="critical paths") as refusal:
+            self._compare(
+                baseline=["1/1"],
+                candidate=["2/1"],
+                os="macos",
+                cpus="3",
+                figure=f"job:{INTEGRATION_MACOS}",
+            )
+
+        assert refusal.value.code == 1
+        assert capsys.readouterr().err == "API requests: 0\n"
+
+    @pytest.mark.parametrize(
+        ("arguments", "named"),
+        [
+            ({"figure": "job:Nonexistent"}, "job:Check cli"),
+            ({"figure": None}, "--figure"),
+            ({"os": "macos"}, "--cpus"),
+            ({"os": "ubuntu", "cpus": "3"}, "--cpus"),
+            ({"os": None}, "--os"),
+        ],
+    )
+    def test_a_refusal_exits_one_reporting_its_requests(
+        self, transport, capsys, arguments, named
+    ):
+        with pytest.raises(Exit, match=re.escape(named)) as refusal:
+            self._compare(**arguments)
+
+        assert refusal.value.code == 1
+        assert capsys.readouterr().err.startswith("API requests: ")
+
+    def test_each_argument_has_help(self):
+        assert set(compare_ci_task.help) == {
+            "baseline",
+            "candidate",
+            "os",
+            "cpus",
+            "figure",
+            "qualifying_only",
+            "offline",
+            "copies",
+            "repository",
+            "json",
+        }
+
+    def test_repeated_flags_reach_the_task(self):
+        context = ParserContext(
+            name="measure.compare-ci", args=compare_ci_task.get_arguments()
+        )
+        [parsed] = Parser(contexts=[context]).parse_argv(
+            [
+                "measure.compare-ci",
+                "--baseline",
+                "1/1",
+                "--baseline",
+                "2",
+                "--candidate",
+                "3",
+                "--os",
+                "macos",
+                "--cpus",
+                "3",
+                "--figure",
+                "critical-path",
+                "--qualifying-only",
+                "--offline",
+                "--copies",
+                "kept",
+                "--json",
+            ]
+        )
+        assert parsed.args.baseline.value == ["1/1", "2"]
+        assert parsed.args.candidate.value == ["3"]
+        assert parsed.args.os.value == "macos"
+        assert parsed.args.cpus.value == "3"
+        assert parsed.args.figure.value == "critical-path"
+        assert parsed.args.qualifying_only.value is True
+        assert parsed.args.offline.value is True
+        assert parsed.args.copies.value == "kept"
+        assert parsed.args.json.value is True

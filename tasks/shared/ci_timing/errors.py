@@ -50,3 +50,23 @@ class UnmappedJobError(CiTimingRefusedError):
 
 class HolderWindowTruncatedError(CiTimingRefusedError):
     pass
+
+
+class InvalidStratumError(CiTimingRefusedError):
+    pass
+
+
+class UnknownFigureError(CiTimingRefusedError):
+    pass
+
+
+class AmbiguousFigureError(CiTimingRefusedError):
+    pass
+
+
+class CriticalPathStratumError(CiTimingRefusedError):
+    pass
+
+
+class IncomparableCriticalPathsError(CiTimingRefusedError):
+    pass

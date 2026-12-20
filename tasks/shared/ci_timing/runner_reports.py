@@ -322,23 +322,50 @@ _VITEST_SUMMARY = re.compile(r"Tests +(?P<counts>.*)")
 _VITEST_COUNT = re.compile(r"(?P<count>\d+) (?P<outcome>passed|failed)\b")
 
 
+_VITEST_TITLE_ENDS = re.compile(r"(?P<rest>.*?) (?P<duration>\d+(?:\.\d+)?m?s)")
+
+
+@dataclass(slots=True)
+class _VitestTitleSpanningLines:
+    test: re.Match[str]
+    lines: list[str]
+
+    def name(self, last_line: str) -> str:
+        titles = "\n".join((self.test["titles"], *self.lines, last_line))
+        return f"{self.test['file']} > {titles}"
+
+
 def _vitest_verbose(lines: Iterable[str]) -> RunnerReport:
     tally = _Tally()
+    spanning: _VitestTitleSpanningLines | None = None
     for line in lines:
         text = line.strip()
         if (test := _VITEST_TEST.fullmatch(text)) is not None:
-            if test["duration"] is not None:
+            spanning = None
+            if test["duration"] is None:
+                spanning = _VitestTitleSpanningLines(test, [])
+            else:
                 tally.ran(
                     f"{test['file']} > {test['titles']}",
                     passed=test["status"] != _VITEST_FAILED,
                 )
         elif summary := _VITEST_SUMMARY.fullmatch(text):
+            spanning = None
             tally.counted(
                 sum(
                     int(count["count"])
                     for count in _VITEST_COUNT.finditer(summary["counts"])
                 )
             )
+        elif spanning is not None:
+            if ended := _VITEST_TITLE_ENDS.fullmatch(line.rstrip()):
+                tally.ran(
+                    spanning.name(ended["rest"]),
+                    passed=spanning.test["status"] != _VITEST_FAILED,
+                )
+                spanning = None
+            else:
+                spanning.lines.append(line.rstrip())
     return tally.report()
 
 

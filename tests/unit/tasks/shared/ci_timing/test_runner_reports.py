@@ -21,6 +21,9 @@ mise prefix and colour removed:
   the frontend's Playwright 1.59.1.
 - ``vitest-verbose.txt``: ``vitest run --reporter=verbose`` over a passing, a
   skipped and a failing test, with the frontend's Vitest 5.1.0.
+- ``vitest-multi-line-title.txt``: ``test:unit:frontend`` in run
+  50676436259's ``Run unit tests (ubuntu-latest)`` job, a test whose title
+  holds a template literal's line breaks and the test after it.
 - ``playwright-dot.txt`` and ``vitest-default.txt``: ``test:e2e:visualiser``
   and ``test:unit:frontend`` in run 49881498629, before the lanes named each
   test.
@@ -366,6 +369,30 @@ class TestVitestVerbose:
             "accounted for",
         )
         assert report.names_passing_tests
+
+    def test_a_title_spanning_several_lines_names_its_test(self):
+        report = _report(
+            RunnerFormat.VITEST_VERBOSE, "vitest-multi-line-title.txt"
+        )
+
+        assert report.tests == (
+            "scripts/parametrised-titles.test.ts > a parametrised title that "
+            'names no case > is found in it.each`\n  n\n  ${1}\n`("adds", '
+            "({ n }) => {});",
+            "scripts/parametrised-titles.test.ts > a parametrised title that "
+            "names no case > is found when the title is not written out",
+        )
+
+    def test_a_skipped_test_does_not_take_the_lines_after_it(self):
+        report = runner_report(
+            RunnerFormat.VITEST_VERBOSE,
+            [
+                " ↓ src/a.test.ts > a > is skipped",
+                " ✓ src/a.test.ts > a > passes 3ms",
+            ],
+        )
+
+        assert report.tests == ("src/a.test.ts > a > passes",)
 
     def test_a_test_printing_to_stderr_is_not_named_twice(self):
         report = runner_report(
