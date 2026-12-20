@@ -225,4 +225,7 @@ def test_a_ci_experiment_workflow_is_held_to_the_cpu_count_report(tmp_path):
 
 
 def test_a_workflow_without_the_experiment_trigger_is_not_held():
-    assert WORKFLOWS / "runtime-pin-guard.yml" not in _held_workflows()
+    runtime_pin_guard = WORKFLOWS / "runtime-pin-guard.yml"
+
+    assert runtime_pin_guard.is_file()
+    assert runtime_pin_guard not in _held_workflows()
