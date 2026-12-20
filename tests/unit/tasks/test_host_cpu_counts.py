@@ -2,6 +2,7 @@ import re
 import subprocess
 
 import psutil
+import pytest
 from invoke import Context
 
 from tasks.host import cpu_counts
@@ -49,6 +50,16 @@ def test_an_unknown_physical_count_is_reported_as_unknown(mocker, capsys):
     _, report = _report(mocker, capsys)
 
     assert _count(report, "physical cores (psutil)") == "unknown"
+
+
+def test_the_logical_cpus_line_is_reported_even_when_node_fails(mocker, capsys):
+    context = mocker.MagicMock(spec=Context)
+    context.run.side_effect = RuntimeError("node is not installed")
+
+    with pytest.raises(RuntimeError):
+        cpu_counts(context)
+
+    assert LOGICAL_CPUS_LINE.search(capsys.readouterr().out) is not None
 
 
 def test_the_cpu_count_report_needs_only_what_mise_installs():
