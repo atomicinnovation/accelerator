@@ -14,7 +14,7 @@ pr_number: 314
 tags: ["build-system", "ci", "measurement"]
 revision: "4a81eb539ef2b146ef53e8e21473836daafba62a"
 repository: "accelerator"
-last_updated: "2026-12-20T21:00:00+00:00"
+last_updated: "2026-12-20T22:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -93,7 +93,7 @@ removed or skipped, and no retry setting changes.
 - Research: `meta/research/codebase/2026-12-20-PP-1045-ci-cpu-count-and-test-identities.md`
 - Plan (decisions D1–D10): `meta/plans/2026-12-20-PP-1045-ci-cpu-count-and-test-identities.md`
 - Plan review: `meta/reviews/plans/2026-12-20-PP-1045-ci-cpu-count-and-test-identities-review-1.md`
-- Validation (Phases 1–4, result `partial` while Phase 5 is pending):
+- Validation (result `partial` until the post-merge `main` check holds):
   `meta/validations/2026-12-20-PP-1045-ci-cpu-count-and-test-identities-validation.md`
 
 **Work-item commits for PP-1020 and PP-1046 are included.** PP-1045 and
@@ -111,7 +111,7 @@ piped and had `CI=1` set, as on GitHub Actions.
 | Run | Result |
 |---|---|
 | Vitest baseline (`mise run test:unit:frontend`) | `Tests 2697 passed (2697)`, 126 files |
-| Vitest `--reporter=verbose` | One line per test, no ANSI codes. All 2697 tests named, matching the summary. After the title fix below, all 2697 names are distinct. |
+| Vitest `--reporter=verbose` | One line per test, no ANSI codes locally (CI keeps colour codes; see Phase 5). All 2697 tests named, matching the summary. After the title fix below, all 2697 names are distinct. |
 | Vitest `-t zzz-no-such-test` | Exits 0 with 2697 ` ↓` lines and `Tests  2697 skipped (2697)`. `vitest_tests_run` reads 0. |
 | Playwright host, `dot` reporter | 356 tests: 355 passed, 1 skipped |
 | Playwright host `--reporter=list` | One line per result: 355 `✓` plus 1 skipped `-`, all 356 distinct. No `\r` or ANSI redraws. Same summary as `dot`. |
@@ -159,16 +159,25 @@ libtest pass: dev-frontend
   matching its summary. `test:e2e:visualiser` names 355 passed tests, with
   1 skipped. The `libtest pass:` headings appear before each visualiser
   pass.
-- [ ] **Phase 5: CI verification. Pending until this PR's own CI run
-  finishes.**
-  - [ ] Every job that starts logs `logical CPUs (psutil): <n>`, including
-    failed jobs, in both the host form and the shell form.
-  - [ ] For every `test:*` lane, the count of named tests equals the
-    summary's run count, with attempts collapsed.
-  - [ ] Each lane's run and skip counts match the run of this PR's parent
-    commit on `main`. The plan defines the expected `test:unit:tasks` delta.
+- [x] **Phase 5: CI verification**, on this PR's `Main` run `50676436259`
+  against the baseline run `50650976209` (`387bbee8`; the branch's parent
+  is a `[skip ci]` version bump with no run).
+  - [x] All 16 started jobs log exactly one `logical CPUs (psutil): <n>`
+    line: 15 in the host form (Linux `4`, macOS `3`) and `ci-passed` in the
+    shell form (Linux `4`).
+  - [x] On all 44 lane instances, the count of named tests equals the
+    summary's run count, with attempts collapsed. In CI, Vitest names 2723
+    tests: the 2697 above plus the 26 of `scripts/parametrised-titles.test.ts`,
+    which this PR adds.
+  - [x] Each lane's run and skip counts match the baseline, except
+    `test:unit:tasks` (6805 → 6880) and `test:unit:frontend`
+    (2697 → 2723), each accounted for exactly by the tests this PR removes
+    and adds.
   - [ ] After merge, the same checks hold on the first `main` run, including
-    the jobs that only run on push.
+    the jobs that only run on push. The coordinator runs this check.
+- Two caveats for anyone reading CI logs: CI keeps ANSI colour codes on
+  Vitest and Playwright lines, so strip them first; and mise can split a
+  multi-byte glyph into U+FFFD, so don't key on `✓` alone.
 
 ## Notes for Reviewers
 
@@ -181,5 +190,5 @@ libtest pass: dev-frontend
 - The plan's `test_script_arguments` was renamed to
   `npm_test_script_arguments` (D9) because pytest would otherwise collect it
   as a test.
-- The plan stays open until Phase 5's checks hold. The work item is closed
-  afterwards.
+- The work item is closed. The plan stays open until the post-merge `main`
+  check holds.

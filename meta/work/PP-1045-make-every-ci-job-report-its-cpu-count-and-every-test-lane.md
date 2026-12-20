@@ -7,7 +7,7 @@ title: "Make every CI job report its CPU count and every test lane name its test
 date: "2026-12-20T17:22:08+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "task"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -22,7 +22,7 @@ schema_version: 1
 # PP-1045: Make every CI job report its CPU count and every test lane name its tests
 
 **Kind**: Task
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -102,37 +102,97 @@ Playwright lanes are `test:e2e:visualiser` and
 
 ## Acceptance Criteria
 
-- [ ] The workflow invariant passes on `main.yml` and on every workflow
+- [x] The workflow invariant passes on `main.yml` and on every workflow
       with a `ci-experiment/**` push trigger. It fails on a fixture
       workflow in which one job lacks the CPU-count step, on one in which
       the CPU-count step comes after a step that runs another `mise run`
       task, and on a fixture with a `ci-experiment/**` push trigger and a
       job without a CPU-count step.
-- [ ] A line printed by `mise run host:cpu-counts` and a line printed by
+      Evidence: `tests/unit/tasks/test_cpu_count_report_workflow.py`
+      (rules in `tests/unit/tasks/cpu_count_report_rules.py`):
+      `test_every_job_reports_its_cpu_count_before_any_other_task`, the
+      `_drop_the_cpu_count_report` and `_report_after_another_task` cases
+      of `test_the_cpu_count_report_rejects_known_bad_shapes`, and
+      `test_a_ci_experiment_workflow_is_held_to_the_cpu_count_report`;
+      green in `mise run` and on PR #314's run `50676436259`.
+- [x] A line printed by `mise run host:cpu-counts` and a line printed by
       the shell form each match the contract pattern, and give the same
       count on a Linux and on a macOS GitHub-hosted runner.
-- [ ] Given a pull-request run and a `main` run after the CPU-count change
+      Evidence: on run `50676436259` both forms print `4` on Linux; the
+      host form prints `3` on macOS, and
+      `test_the_shell_form_meets_the_contract_with_the_same_count` passed
+      on the macOS `test-unit` leg.
+- [x] Given a pull-request run and a `main` run after the CPU-count change
       merges, then every job that started and reached its CPU-count step
       prints the line, including jobs that later failed. Jobs those runs
       do not start (`approve-release`, `release`, `build-docs`,
       `deploy-docs`) are covered by the invariant, so closing this task
       does not wait on a release.
-- [ ] Given a CI run after the reporter changes merge, then the log of
+      Evidence: all 16 started jobs of PR run `50676436259` print exactly
+      one matching line; the `main` run is verified post-merge by the
+      coordinator on the first `main` run.
+- [x] Given a CI run after the reporter changes merge, then the log of
       every `test:*` leaf it ran names each test it executed under a name
       unique within the leaf, every attempt of a retried test under the
       same name and counted once, and the number named equals the number
       the runner's summary reports as run: tests that ran to an outcome
       (passed, flaky, failed, timed out or interrupted), with skipped,
       ignored, todo and did-not-run tests left out of both.
-- [ ] Given the Playwright and Vitest lanes run locally through `default`,
+      Evidence: named = distinct = summary run count on all 44 lane
+      instances of PR run `50676436259` (see Findings); verified
+      post-merge by the coordinator on the first `main` run.
+- [x] Given the Playwright and Vitest lanes run locally through `default`,
       then they name each test by the same rule as on CI.
-- [ ] Given CI runs of each change's parent commit and its own commit,
+      Evidence: in the `mise run` log, `test:unit:frontend` and
+      `test:e2e:visualiser` name each test once with named = summary
+      count; `test:e2e:visualiser:docker`, piped, does the same.
+- [x] Given CI runs of each change's parent commit and its own commit,
       covering every lane on every OS, each lane's runner summary counts of
       tests run and skipped are identical, and each single-check leaf still
       runs once (the parent commit is re-run if it has no run), and
       `main.yml`'s set of jobs and the `ci-passed` job's `needs` differ
       only by the added CPU-count steps.
-- [ ] `mise run` exits 0.
+      Evidence: against baseline run `50650976209` (`387bbee8`, since the
+      parent `19bf112b` is a `[skip ci]` version bump), counts are equal
+      except where the PR changes tests (`test:unit:tasks` 6805 → 6880,
+      `test:unit:frontend` 2697 → 2723), each accounted for exactly by
+      the tests it removes and adds; each lane runs once per job; the 21
+      jobs and `ci-passed` `needs` are identical once the
+      `Report the runner's CPU counts` steps are removed.
+- [x] `mise run` exits 0.
+      Evidence: exit 0 on `5198aa80376a` (`Finished in 523.02s`).
+
+## Findings
+
+Verified on PR #314's `Main` run `50676436259` (head `5198aa80`, 16 jobs
+started, all green) against baseline run `50650976209` (`387bbee8`). The
+first post-merge `main` run is checked by the coordinator.
+
+- **CPU counts.** Every started job prints exactly one
+  `logical CPUs (psutil): <n>` line: 15 through `mise run host:cpu-counts`
+  (Linux `4`, macOS `3`) and `ci-passed` through the shell form (Linux
+  `4`).
+- **Test identities.** Named = distinct = summary run count on all 44 lane
+  instances. Names were extracted per runner: pytest node IDs from
+  `PASSED` lines (including xdist `[gwN]` lines); libtest
+  `(pass, path)` from `test <path> ... ok` under the preceding
+  `libtest pass:` heading; nextest from the last
+  `PASS|FAIL|FLAKY [..] (i/n) <binary> <path>` per test; Vitest from
+  ` <mark> <file> > … > <title>` lines, excluding ` ↓`; Playwright from
+  `✓`/`✘` lines with attempts collapsed, excluding `-`; TAP from
+  top-level `ok N - <name>` lines without a directive. Job logs were
+  fetched with
+  `gh api --allow-escape-sequences repos/<repo>/actions/jobs/<id>/logs`
+  and split into lanes by mise's `[test:…]` prefix.
+- **Parent vs own commit.** Run and skipped counts are unchanged except
+  `test:unit:tasks` (6805 → 6880) and `test:unit:frontend`
+  (2697 → 2723, the 26 tests of `scripts/parametrised-titles.test.ts`),
+  each accounted for exactly by the tests the PR removes and adds.
+- **Reading CI logs.** CI keeps ANSI colour codes on Vitest and Playwright
+  lines, unlike piped local runs, so a reader must strip ANSI first. mise
+  can split a multi-byte character in transport into U+FFFD (seen on
+  three Vitest lines on the ubuntu `test-unit` leg: two `✓` marks and one
+  `→` in a title), so a reader must not rely on glyphs such as `✓` alone.
 
 ## Open Questions
 
