@@ -21,9 +21,13 @@ CI_EXPERIMENT_BRANCH_PREFIX = "ci-experiment/"
 MAIN_WORKFLOW = "main.yml"
 
 
+def _command_of(step: Mapping) -> str:
+    return step.get("run", "").strip()
+
+
 def reports_cpu_counts(step: Mapping) -> bool:
     return (
-        step.get("run", "").strip() in {HOST_TASK_FORM, SHELL_FORM}
+        _command_of(step) in {HOST_TASK_FORM, SHELL_FORM}
         and "if" not in step
         and not step.get("continue-on-error")
     )
@@ -58,19 +62,24 @@ def sets_up_mise_before(job: Mapping, step_index: int) -> bool:
 def has_the_right_form(job: Mapping, step_index: int) -> bool:
     step = steps_of(job)[step_index]
     if sets_up_mise_before(job, step_index):
-        return step["run"] == HOST_TASK_FORM
-    return step["run"] == SHELL_FORM and step.get("shell") == "bash"
+        return _command_of(step) == HOST_TASK_FORM
+    return _command_of(step) == SHELL_FORM and step.get("shell") == "bash"
+
+
+def _report_indices(job: Mapping) -> list[int]:
+    return [
+        index
+        for index, step in enumerate(steps_of(job))
+        if reports_cpu_counts(step)
+    ]
 
 
 def jobs_with_the_wrong_cpu_count_form(workflow: Mapping) -> list[str]:
     return sorted(
         name
         for name, job in workflow["jobs"].items()
-        if not any(
-            has_the_right_form(job, index)
-            for index, step in enumerate(steps_of(job))
-            if reports_cpu_counts(step)
-        )
+        if (reports := _report_indices(job))
+        and not any(has_the_right_form(job, index) for index in reports)
     )
 
 

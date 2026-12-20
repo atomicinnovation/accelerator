@@ -189,6 +189,18 @@ def test_the_cpu_count_form_rejects_known_bad_shapes(wf, mutate, broken_job):
     assert jobs_with_the_wrong_cpu_count_form(bad) == [broken_job]
 
 
+def test_a_report_written_as_a_block_scalar_has_the_right_form(wf):
+    _report_step(wf["jobs"], "check-cli")["run"] = f"{HOST_TASK_FORM}\n"
+
+    assert jobs_with_the_wrong_cpu_count_form(wf) == []
+
+
+def test_a_job_without_a_report_is_not_also_said_to_have_the_wrong_form(wf):
+    _drop_the_cpu_count_report(wf["jobs"])
+
+    assert jobs_with_the_wrong_cpu_count_form(wf) == []
+
+
 def test_a_ci_experiment_workflow_is_held_to_the_cpu_count_report(tmp_path):
     shutil.copy(MAIN_WORKFLOW, tmp_path / "main.yml")
     experiment = tmp_path / "experiment.yml"
