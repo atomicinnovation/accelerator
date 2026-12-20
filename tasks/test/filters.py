@@ -5,10 +5,11 @@ from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
-from invoke import Context, Exit, UnexpectedExit
+from invoke import Context, Exit, Result, UnexpectedExit
 
 from tasks.shared.cargo import run_cargo
 from tasks.shared.cargo_command import CargoCommand
+from tasks.shared.ci_log_contract import LIBTEST_PASS
 from tasks.shared.selection import Selection
 
 
@@ -53,6 +54,9 @@ LIBTEST_INTEGRATION_FILTER_HELP = (
     "libtest substring of the test path selecting the tests to run, "
     "e.g. 'spa_route'"
 )
+
+VITEST_REPORTER_NAMING_EACH_TEST = "--reporter=verbose"
+PLAYWRIGHT_REPORTER_NAMING_EACH_TEST = "--reporter=list"
 
 _PYTEST_NO_TESTS_COLLECTED = 5
 _NEXTEST_NO_TESTS_RUN = 4
@@ -143,8 +147,8 @@ def command_line(*parts: str) -> str:
     return " ".join(filter(None, parts))
 
 
-def npm_script_options(options: str) -> str:
-    return options and f"-- {options}"
+def npm_test_script_arguments(reporter: str, selection: str) -> str:
+    return command_line("--", reporter, selection)
 
 
 def _environment(
@@ -153,9 +157,34 @@ def _environment(
     return {} if env is None else {"env": dict(env)}
 
 
+@dataclasses.dataclass(frozen=True)
+class LibtestPass:
+    feature_set: str
+    command: CargoCommand
+
+    @property
+    def heading(self) -> str:
+        return f"{LIBTEST_PASS}: {self.feature_set}"
+
+    def selecting(self, selected: str) -> LibtestPass:
+        return dataclasses.replace(
+            self, command=_with_selection(self.command, selected)
+        )
+
+
+def run_libtest_pass(
+    context: Context,
+    test_pass: LibtestPass,
+    *,
+    environment: Mapping[str, str] | None = None,
+) -> Result:
+    print(test_pass.heading, flush=True)
+    return run_cargo(context, test_pass.command, environment=environment)
+
+
 def run_libtest_lane(
     context: Context,
-    commands: Sequence[CargoCommand],
+    passes: Sequence[LibtestPass],
     *,
     mise_task: str,
     filter_: str | None,
@@ -163,10 +192,10 @@ def run_libtest_lane(
 ) -> None:
     selection = selection_from(filter_)
     tests_run = 0
-    for command in commands:
-        result = run_cargo(
+    for test_pass in passes:
+        result = run_libtest_pass(
             context,
-            _with_selection(command, selection.libtest()),
+            test_pass.selecting(selection.libtest()),
             environment=env,
         )
         tests_run += libtest_tests_run(result.stdout)

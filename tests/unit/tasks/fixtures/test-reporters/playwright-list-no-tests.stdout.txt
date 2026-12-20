@@ -1,0 +1,9 @@
+
+> accelerator-visualiser-frontend@0.1.0 test:e2e
+> playwright test --reporter=list --grep zzz-no-such-test
+
+[WebServer] [e2e] Health server listening on http://127.0.0.1:52050
+[WebServer] [e2e] Visualiser server ready at http://127.0.0.1:52062
+[e2e] BASE_URL set to http://127.0.0.1:52062
+Error: No tests found
+

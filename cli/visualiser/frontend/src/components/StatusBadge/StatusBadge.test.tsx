@@ -112,7 +112,7 @@ describe("StatusBadge", () => {
       true,
       ["a"],
       { x: 1 },
-    ] as const)("non-string value → neutral", (value) => {
+    ] as const)("non-string value %s → neutral", (value) => {
       const { container } = render(<StatusBadge value={value} />);
       expect(
         container.querySelector('[data-variant="neutral"]'),

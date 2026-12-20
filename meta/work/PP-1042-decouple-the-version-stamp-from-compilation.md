@@ -12,7 +12,7 @@ kind: "story"
 priority: "medium"
 parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1023"]
-blocked_by: ["work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015"]
+blocked_by: ["work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015", "work-item:PP-1046"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "release", "versioning"]
@@ -65,7 +65,8 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 
 ## Dependencies
 
-- Blocked by: PP-1020, PP-1027, PP-1015.
+- Blocked by: PP-1020, PP-1027, PP-1015, PP-1046 (release
+  estimate).
 - Blocks: PP-1023
 
 ## Drafting Notes

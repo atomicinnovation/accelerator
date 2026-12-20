@@ -31,6 +31,13 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.unit.tasks.cpu_count_report_rules import SHELL_FORM
+from tests.unit.tasks.workflow_model import (
+    MISE_ACTION,
+    push_branches_of,
+    workflow_paths,
+)
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = REPO_ROOT / ".github/workflows/main.yml"
 
@@ -612,14 +619,16 @@ def test_deploy_docs_runs_no_build_commands(wf):
     # The npm/Astro build must stay out of the job holding the Pages/OIDC
     # permissions — a compromised dependency must not run with them in scope.
     job = wf["jobs"][DOCS_DEPLOY_JOB]
-    assert _job_run_text_workflows(job).strip() == "", (
-        "deploy-docs must only run configure-pages/deploy-pages actions on "
-        "the uploaded artifact, never build commands"
+    commands = [step["run"].strip() for step in job["steps"] if "run" in step]
+    assert commands == [SHELL_FORM], (
+        "deploy-docs must only report its CPU count and run "
+        "configure-pages/deploy-pages on the uploaded artifact, never build "
+        "commands"
     )
 
 
 def test_main_push_trigger_covers_only_main(wf):
-    assert wf[True]["push"]["branches"] == ["main"], (
+    assert push_branches_of(wf) == ("main",), (
         "main.yml push trigger must cover exactly main"
     )
 
@@ -707,16 +716,13 @@ def _workflow_uses(path):
             yield job_name, step["uses"]
 
 
-_MISE_ACTION = "jdx/mise-action@"
-
-
 def _mise_floor():
     return tomllib.loads((REPO_ROOT / "mise.toml").read_text())["min_version"]
 
 
 @pytest.mark.parametrize(
     "workflow_path",
-    sorted((REPO_ROOT / ".github/workflows").glob("*.yml")),
+    workflow_paths(REPO_ROOT / ".github/workflows"),
     ids=lambda path: path.name,
 )
 def test_every_mise_action_installs_the_mise_floor(workflow_path):
@@ -724,7 +730,7 @@ def test_every_mise_action_installs_the_mise_floor(workflow_path):
     versions = [
         (step.get("with") or {}).get("version")
         for _, step in _all_steps(workflow["jobs"])
-        if step.get("uses", "").startswith(_MISE_ACTION)
+        if step.get("uses", "").startswith(MISE_ACTION)
     ]
 
     assert versions == [_mise_floor()] * len(versions)
@@ -732,7 +738,7 @@ def test_every_mise_action_installs_the_mise_floor(workflow_path):
 
 @pytest.mark.parametrize(
     "workflow_path",
-    sorted((REPO_ROOT / ".github/workflows").glob("*.yml")),
+    workflow_paths(REPO_ROOT / ".github/workflows"),
     ids=lambda path: path.name,
 )
 def test_every_action_is_pinned_to_a_commit(workflow_path):
@@ -744,36 +750,10 @@ def test_every_action_is_pinned_to_a_commit(workflow_path):
         )
 
 
-_CPU_COUNT_REPORT = "Report the runner's CPU counts"
-
-
 def _step_index(job, name):
     names = [step.get("name") for step in job["steps"]]
     assert name in names, f"{name!r} is not a step"
     return names.index(name)
-
-
-_TEST_RUN_BY_JOB = {
-    "test-unit": "Run unit tests",
-    "test-integration": "Run integration tests",
-}
-
-
-@pytest.mark.parametrize("job_name", sorted(_TEST_RUN_BY_JOB))
-def test_the_job_reports_its_cpu_counts_before_the_tests(wf, job_name):
-    job = wf["jobs"][job_name]
-
-    assert _step_index(job, _CPU_COUNT_REPORT) < _step_index(
-        job, _TEST_RUN_BY_JOB[job_name]
-    )
-
-
-@pytest.mark.parametrize("job_name", sorted(_TEST_RUN_BY_JOB))
-def test_the_cpu_count_report_is_the_host_task(wf, job_name):
-    job = wf["jobs"][job_name]
-    step = job["steps"][_step_index(job, _CPU_COUNT_REPORT)]
-
-    assert step["run"] == "mise run host:cpu-counts"
 
 
 _RUNTIME_TREE_CACHE = "Cache the design-automation runtime trees"
@@ -861,8 +841,12 @@ def test_the_gate_reports_even_when_a_check_fails(wf):
     assert wf["jobs"][GATE_JOB].get("if") == "always()"
 
 
+_GATE_STEP = "Require every check to have succeeded"
+
+
 def _run_gate(wf, results):
-    (step,) = wf["jobs"][GATE_JOB]["steps"]
+    job = wf["jobs"][GATE_JOB]
+    step = job["steps"][_step_index(job, _GATE_STEP)]
     env = {
         **os.environ,
         **{name: json.dumps(results) for name in step.get("env", {})},

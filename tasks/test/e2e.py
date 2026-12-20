@@ -19,9 +19,10 @@ from tasks.shared.selection import Selection
 from tasks.test.filters import (
     PLAYWRIGHT_DOCKER_FILTER_HELP,
     PLAYWRIGHT_HOST_FILTER_HELP,
+    PLAYWRIGHT_REPORTER_NAMING_EACH_TEST,
     command_line,
     nothing_selected_when_playwright_finds_no_tests,
-    npm_script_options,
+    npm_test_script_arguments,
     selection_from,
 )
 
@@ -43,7 +44,10 @@ def visualiser(context: Context, filter_: str | None = None) -> None:
         context.run(
             command_line(
                 f"npm --prefix {FRONTEND} run test:e2e",
-                npm_script_options(selection.playwright()),
+                npm_test_script_arguments(
+                    PLAYWRIGHT_REPORTER_NAMING_EACH_TEST,
+                    selection.playwright(),
+                ),
             ),
             env=playwright_environment(free_port=free_port),
         )
@@ -79,7 +83,7 @@ def docker_visual_command(
     """
     pw = (
         "npx playwright test --config playwright.docker.config.ts "
-        "--project visual-regression"
+        f"{PLAYWRIGHT_REPORTER_NAMING_EACH_TEST} --project visual-regression"
     )
     pw = command_line(
         pw, "--update-snapshots" if update else "", selection.playwright()

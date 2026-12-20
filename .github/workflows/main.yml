@@ -54,6 +54,9 @@ jobs:
           cache_key_prefix: mise-test-unit-${{ matrix.os }}-v1
           experimental: true
 
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
+
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
@@ -85,9 +88,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes acl
-
-      - name: Report the runner's CPU counts
-        run: mise run host:cpu-counts
 
       - name: Run unit tests
         env:
@@ -137,6 +137,9 @@ jobs:
           cache_key_prefix: mise-test-integration-${{ matrix.os }}-v1
           experimental: true
 
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
+
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
@@ -183,9 +186,6 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get install --yes zsh
 
-      - name: Report the runner's CPU counts
-        run: mise run host:cpu-counts
-
       - name: Run integration tests
         env:
           GH_TOKEN: >-
@@ -228,6 +228,9 @@ jobs:
           install: true
           cache: true
           experimental: true
+
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
 
       - name: Compute this job's cache key input
         id: cache-pins
@@ -290,6 +293,9 @@ jobs:
           cache: true
           experimental: true
 
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
+
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
@@ -346,6 +352,9 @@ jobs:
           cache: true
           experimental: true
 
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
+
       - name: Run build system checks
         run: mise run build-system:check
 
@@ -388,6 +397,9 @@ jobs:
           # this change to repopulate it under the relocated RUSTUP_HOME.
           cache_key_prefix: mise-server-v1
           experimental: true
+
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
 
       - name: Compute this job's cache key input
         id: cache-pins
@@ -463,6 +475,9 @@ jobs:
           cache_key_prefix: mise-cli-v1
           experimental: true
 
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
+
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
@@ -525,6 +540,9 @@ jobs:
           cache_key_prefix: mise-supply-chain-v1
           experimental: true
 
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
+
       # The RustSec advisory DB is fetched fresh each run (never cached stale)
       # so newly-disclosed advisories are caught; cargo-deny fails, not warns,
       # if the DB is unavailable.
@@ -558,6 +576,9 @@ jobs:
           cache: true
           cache_key_prefix: mise-architecture-v1
           experimental: true
+
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
 
       # The only nightly-consuming job. rust-cache keys on the toolchains
       # installed when it runs, so nightly must be installed before it.
@@ -654,6 +675,9 @@ jobs:
           cache_key_prefix: mise-attribution-v1
           experimental: true
 
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
+
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
@@ -704,6 +728,9 @@ jobs:
           cache: true
           experimental: true
 
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
+
       - name: Run visualiser frontend checks
         run: mise run frontend:check
 
@@ -750,6 +777,9 @@ jobs:
           cache_key_prefix: mise-measure-v1
           experimental: true
 
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
+
       - name: Record the digest-backend population
         run: command -v sha256sum || echo "sha256sum absent on this runner"
 
@@ -780,6 +810,9 @@ jobs:
           cache: true
           experimental: true
 
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
+
       - name: Run documentation site checks
         run: mise run docs:check
 
@@ -803,6 +836,10 @@ jobs:
       - check-docs
     permissions: {}
     steps:
+      - name: Report the runner's CPU counts
+        shell: bash
+        run: 'echo "logical CPUs (psutil): $(getconf _NPROCESSORS_ONLN)"'
+
       - name: Require every check to have succeeded
         env:
           CHECK_RESULTS: ${{ toJSON(needs.*.result) }}
@@ -833,6 +870,9 @@ jobs:
           install: true
           cache: true
           experimental: true
+
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
 
       # Fail fast and legibly if the trust anchors are still placeholders, before
       # the upstream verification hits a missing publisher key or the pin gate
@@ -909,6 +949,9 @@ jobs:
           install: true
           cache: true
           experimental: true
+
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
 
       - name: Download runtime
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -994,6 +1037,9 @@ jobs:
           install: true
           cache: true
           experimental: true
+
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
 
       - name: Compute this job's cache key input
         id: cache-pins
@@ -1107,6 +1153,10 @@ jobs:
     # approved push gets its release" semantics, not a hazard.
     environment: release
     steps:
+      - name: Report the runner's CPU counts
+        shell: bash
+        run: 'echo "logical CPUs (psutil): $(getconf _NPROCESSORS_ONLN)"'
+
       # No-op: this job exists solely to host the environment approval gate.
       - name: Approval gate (no-op; the gate is the environment, not this step)
         run: echo "Stable release approved"
@@ -1170,6 +1220,9 @@ jobs:
           install: true
           cache: true
           experimental: true
+
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
 
       - name: Compute this job's cache key input
         id: cache-pins
@@ -1328,6 +1381,9 @@ jobs:
           cache: true
           experimental: true
 
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
+
       - name: Build documentation site
         run: mise run docs:build
 
@@ -1351,6 +1407,10 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
+      - name: Report the runner's CPU counts
+        shell: bash
+        run: 'echo "logical CPUs (psutil): $(getconf _NPROCESSORS_ONLN)"'
+
       - name: Configure Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 

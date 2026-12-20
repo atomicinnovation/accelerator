@@ -1,11 +1,25 @@
+import json
+import os
+import re
 import shlex
+import subprocess
+import sys
+import textwrap
+import tomllib
 from functools import partial
 from pathlib import Path
 
 import pytest
 from invoke import Context, Exit, Result, UnexpectedExit
 
-from tasks.shared.paths import CLI_WORKSPACE_CARGO_TOML, FRONTEND
+from tasks.shared.ci_log_contract import LIBTEST_PASS_LINE
+from tasks.shared.paths import (
+    CARGO_TOML,
+    CLI_WORKSPACE_CARGO_TOML,
+    FRONTEND,
+    REPO_ROOT,
+)
+from tasks.shared.playwright import resolved_playwright_version
 from tasks.shared.selection import Selection
 from tasks.test import e2e, integration, unit
 from tasks.test.cli import ALL_BUT_THE_VISUALISER
@@ -63,6 +77,129 @@ def test_the_unit_visualiser_lane_runs_both_feature_sets_unchanged(context):
         _cargo_words(command, _CARGO_FORMAT)[-1]
         for command in _commands_run(context)
     ] == ["dev-frontend", "--lib"]
+
+
+def _echoing(*outputs):
+    echoed = iter(outputs)
+
+    def run(command, **kwargs):
+        kwargs["out_stream"].write(next(echoed))
+        return Result(stdout=_SOME_TESTS)
+
+    return run
+
+
+def test_the_unit_visualiser_lane_names_each_pass_before_its_tests(
+    context, capsys
+):
+    context.run.side_effect = _echoing("first run\n", "second run\n")
+
+    unit.visualiser(context)
+
+    assert capsys.readouterr().out == (
+        "libtest pass: dev-frontend\n"
+        "first run\n"
+        "libtest pass: embed-dist\n"
+        "second run\n"
+    )
+
+
+def test_the_integration_visualiser_lane_names_its_pass(context, capsys):
+    context.run.side_effect = _echoing("its run\n")
+
+    integration.visualiser(context)
+
+    assert capsys.readouterr().out == ("libtest pass: dev-frontend\nits run\n")
+
+
+def test_the_os_watcher_lane_names_its_pass(context, capsys):
+    context.run.side_effect = _echoing("its run\n")
+
+    integration.visualiser_os_watcher(context)
+
+    assert capsys.readouterr().out == ("libtest pass: dev-frontend\nits run\n")
+
+
+_A_PASS_WHOSE_CARGO_WRITES_STRAIGHT_TO_STDERR = textwrap.dedent(
+    """
+    import subprocess
+
+    from invoke import Context
+
+    from tasks.shared.cargo_command import CargoCommand
+    from tasks.test import filters
+
+    filters.run_cargo = lambda context, command, environment: subprocess.run(
+        ["sh", "-c", "echo 'Compiling visualiser' >&2"]
+    )
+    filters.run_libtest_pass(
+        Context(), filters.LibtestPass("dev-frontend", CargoCommand(("test",)))
+    )
+    """
+)
+
+
+def test_a_pass_heading_reaches_a_piped_log_before_cargo_s_own_output():
+    log = subprocess.run(
+        [sys.executable, "-c", _A_PASS_WHOSE_CARGO_WRITES_STRAIGHT_TO_STDERR],
+        cwd=REPO_ROOT,
+        env={
+            name: value
+            for name, value in os.environ.items()
+            if name != "PYTHONUNBUFFERED"
+        },
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        check=True,
+    ).stdout
+
+    assert log == "libtest pass: dev-frontend\nCompiling visualiser\n"
+
+
+def _features_built_by(command: str) -> set[str]:
+    words = shlex.split(command)
+    cargo_arguments = words[: words.index("--")] if "--" in words else words
+    features = (
+        set()
+        if "--no-default-features" in cargo_arguments
+        else set(tomllib.loads(CARGO_TOML.read_text())["features"]["default"])
+    )
+    if "--features" in cargo_arguments:
+        features |= set(
+            cargo_arguments[cargo_arguments.index("--features") + 1].split(",")
+        )
+    return features
+
+
+_EVERY_LIBTEST_PASS_RUNNER = {
+    **_LIBTEST_LANES,
+    "test:integration:visualiser-os-watcher": (
+        integration.visualiser_os_watcher
+    ),
+}
+
+
+@pytest.mark.parametrize("mise_task", sorted(_EVERY_LIBTEST_PASS_RUNNER))
+def test_each_libtest_pass_is_named_for_the_features_it_builds(
+    context, capsys, mise_task
+):
+    headings_and_commands = []
+
+    def run(command, **kwargs):
+        heading = capsys.readouterr().out.rstrip("\n").rpartition("\n")[2]
+        headings_and_commands.append((heading, command))
+        return Result(stdout=_SOME_TESTS)
+
+    context.run.side_effect = run
+
+    _EVERY_LIBTEST_PASS_RUNNER[mise_task](context)
+
+    assert headings_and_commands
+    for heading, command in headings_and_commands:
+        named = LIBTEST_PASS_LINE.fullmatch(heading)
+        assert named is not None, heading
+        assert _features_built_by(command) == {named["feature_set"]}
 
 
 def test_the_unit_visualiser_lane_ends_both_runs_with_the_filter(context):
@@ -294,14 +431,28 @@ _VITEST_COLOURED_NOTHING_RAN = (
 )
 
 
+_REPORTER_CAPTURES = Path(__file__).parent / "fixtures/test-reporters"
+_VITEST_VERBOSE_SOME_RAN = (
+    _REPORTER_CAPTURES / "vitest-verbose-some-ran.txt"
+).read_text(encoding="utf-8")
+_VITEST_VERBOSE_NOTHING_RAN = (
+    _REPORTER_CAPTURES / "vitest-verbose-nothing-ran.txt"
+).read_text(encoding="utf-8")
+_VITEST_VERBOSE_TEST_NAME = re.compile(
+    r"^ [✓×] (?P<name>.+?)(?: \d+ms)?$", re.MULTILINE
+)
+
+
 def _frontend_command():
     return f"npm --prefix {FRONTEND} run test"
 
 
-def test_the_frontend_lane_runs_its_command_unchanged(context):
+def test_the_frontend_lane_names_each_test_it_runs(context):
     unit.frontend(context)
 
-    assert _commands_run(context) == [_frontend_command()]
+    assert _commands_run(context) == [
+        f"{_frontend_command()} -- --reporter=verbose"
+    ]
 
 
 def test_the_frontend_lane_passes_the_filter_to_vitest_after_npm_s_separator(
@@ -315,13 +466,19 @@ def test_the_frontend_lane_passes_the_filter_to_vitest_after_npm_s_separator(
     assert shlex.split(command) == [
         *shlex.split(_frontend_command()),
         "--",
+        "--reporter=verbose",
         "-t",
         "copy text",
     ]
 
 
 @pytest.mark.parametrize(
-    "output", [_VITEST_NOTHING_RAN, _VITEST_COLOURED_NOTHING_RAN]
+    "output",
+    [
+        _VITEST_NOTHING_RAN,
+        _VITEST_COLOURED_NOTHING_RAN,
+        _VITEST_VERBOSE_NOTHING_RAN,
+    ],
 )
 def test_a_filtered_frontend_run_with_no_test_names_the_lane(context, output):
     context.run.return_value = Result(stdout=output)
@@ -336,12 +493,32 @@ def test_a_filtered_frontend_run_with_no_test_names_the_lane(context, output):
 
 
 @pytest.mark.parametrize(
-    "output", [_VITEST_SOME_RAN, _VITEST_COLOURED_SOME_RAN]
+    "output",
+    [_VITEST_SOME_RAN, _VITEST_COLOURED_SOME_RAN, _VITEST_VERBOSE_SOME_RAN],
 )
 def test_a_filtered_frontend_run_with_some_test_passes(context, output):
     context.run.return_value = Result(stdout=output)
 
     unit.frontend(context, filter_="x")
+
+
+def test_vitest_s_verbose_reporter_names_each_parametrised_case_apart():
+    names = [
+        test["name"]
+        for test in _VITEST_VERBOSE_TEST_NAME.finditer(_VITEST_VERBOSE_SOME_RAN)
+    ]
+
+    assert names
+    assert len(names) == len(set(names))
+
+
+def test_the_vitest_captures_were_taken_with_the_locked_vitest():
+    lockfile = json.loads((FRONTEND / "package-lock.json").read_text())
+    locked = lockfile["packages"]["node_modules/vitest"]["version"]
+
+    for capture in ("vitest-verbose-some-ran", "vitest-verbose-nothing-ran"):
+        version = _REPORTER_CAPTURES / f"{capture}.version"
+        assert version.read_text().strip() == locked
 
 
 def test_a_filtered_frontend_run_without_a_summary_fails(context):
@@ -575,17 +752,45 @@ def _playwright_found_no_tests():
     )
 
 
-def test_the_host_e2e_lane_runs_its_command_unchanged(context):
+def _playwright_list_found_no_tests():
+    return UnexpectedExit(
+        Result(
+            exited=1,
+            stdout=(
+                _REPORTER_CAPTURES / "playwright-list-no-tests.stdout.txt"
+            ).read_text(encoding="utf-8"),
+            stderr=(
+                _REPORTER_CAPTURES / "playwright-list-no-tests.stderr.txt"
+            ).read_text(encoding="utf-8"),
+        )
+    )
+
+
+def test_the_playwright_captures_were_taken_with_the_pinned_playwright():
+    version = _REPORTER_CAPTURES / "playwright-list-no-tests.version"
+
+    assert version.read_text().strip() == resolved_playwright_version()
+
+
+def test_the_host_e2e_lane_names_each_test_it_runs(context):
     e2e.visualiser(context)
 
-    assert _commands_run(context) == [f"npm --prefix {FRONTEND} run test:e2e"]
+    assert _commands_run(context) == [
+        f"npm --prefix {FRONTEND} run test:e2e -- --reporter=list"
+    ]
 
 
 def test_the_host_e2e_lane_passes_grep_after_npm_s_separator(context):
     e2e.visualiser(context, filter_="kanban renders")
 
     [command] = _commands_run(context)
-    assert shlex.split(command)[-3:] == ["--", "--grep", "kanban renders"]
+    assert shlex.split(command) == [
+        *shlex.split(f"npm --prefix {FRONTEND} run test:e2e"),
+        "--",
+        "--reporter=list",
+        "--grep",
+        "kanban renders",
+    ]
     assert "E2E_HEALTH_PORT" in context.run.call_args.kwargs["env"]
 
 
@@ -624,10 +829,15 @@ def _fail_playwright_run(context, mise_task, failure):
 
 @pytest.mark.usefixtures("docker_lane")
 @pytest.mark.parametrize("mise_task", sorted(_PLAYWRIGHT_LANES))
+@pytest.mark.parametrize(
+    "found_no_tests",
+    [_playwright_found_no_tests, _playwright_list_found_no_tests],
+    ids=["hand-written", "list-reporter-capture"],
+)
 def test_a_filtered_playwright_run_that_finds_no_tests_names_the_lane(
-    context, mise_task
+    context, mise_task, found_no_tests
 ):
-    _fail_playwright_run(context, mise_task, _playwright_found_no_tests())
+    _fail_playwright_run(context, mise_task, found_no_tests())
 
     with pytest.raises(Exit) as exc_info:
         _PLAYWRIGHT_LANES[mise_task](context, filter_="x")

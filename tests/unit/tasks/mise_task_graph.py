@@ -55,11 +55,15 @@ def tasks_in_module(module: str) -> frozenset[str]:
     return _tasks_by_module().get(module, frozenset())
 
 
+def tasks_run_by_step(step: Mapping) -> tuple[str, ...]:
+    return tuple(run["task"] for run in _MISE_RUN.finditer(step.get("run", "")))
+
+
 def tasks_run_by(job: Mapping) -> tuple[str, ...]:
     return tuple(
-        run["task"]
+        task
         for step in job.get("steps", [])
-        for run in _MISE_RUN.finditer(step.get("run", ""))
+        for task in tasks_run_by_step(step)
     )
 
 

@@ -1,0 +1,38 @@
+ ✓ src/components/StatusBadge/StatusBadge.test.tsx > StatusBadge > neutral fallback > non-string value null → neutral 0ms
+ ✓ src/components/StatusBadge/StatusBadge.test.tsx > StatusBadge > neutral fallback > non-string value undefined → neutral 0ms
+ ✓ src/components/StatusBadge/StatusBadge.test.tsx > StatusBadge > neutral fallback > non-string value 42 → neutral 0ms
+ ✓ src/components/StatusBadge/StatusBadge.test.tsx > StatusBadge > neutral fallback > non-string value true → neutral 0ms
+ ✓ src/components/StatusBadge/StatusBadge.test.tsx > StatusBadge > neutral fallback > non-string value a → neutral 39ms
+ ✓ src/components/StatusBadge/StatusBadge.test.tsx > StatusBadge > neutral fallback > non-string value { x: 1 } → neutral 91ms
+ ✓ src/components/VerdictBadge/VerdictBadge.test.tsx > VerdictBadge > neutral fallback > non-string null → neutral 0ms
+ ✓ src/components/VerdictBadge/VerdictBadge.test.tsx > VerdictBadge > neutral fallback > non-string undefined → neutral 0ms
+ ✓ src/components/VerdictBadge/VerdictBadge.test.tsx > VerdictBadge > neutral fallback > non-string 42 → neutral 0ms
+ ✓ src/components/VerdictBadge/VerdictBadge.test.tsx > VerdictBadge > neutral fallback > non-string true → neutral 2ms
+ ✓ src/components/ResultBadge/ResultBadge.test.tsx > ResultBadge > neutral fallback > non-string null → neutral 0ms
+ ✓ src/components/ResultBadge/ResultBadge.test.tsx > ResultBadge > neutral fallback > non-string undefined → neutral 0ms
+ ✓ src/components/ResultBadge/ResultBadge.test.tsx > ResultBadge > neutral fallback > non-string 42 → neutral 0ms
+ ✓ src/components/ResultBadge/ResultBadge.test.tsx > ResultBadge > neutral fallback > non-string true → neutral 0ms
+ ✓ src/api/result-variant.test.ts > resultToVariant > neutral fallback > non-string null → neutral 0ms
+ ✓ src/api/result-variant.test.ts > resultToVariant > neutral fallback > non-string undefined → neutral 0ms
+ ✓ src/api/result-variant.test.ts > resultToVariant > neutral fallback > non-string 42 → neutral 0ms
+ ✓ src/api/result-variant.test.ts > resultToVariant > neutral fallback > non-string true → neutral 0ms
+ ✓ src/api/result-variant.test.ts > resultToVariant > neutral fallback > non-string a → neutral 0ms
+ ✓ src/api/result-variant.test.ts > resultToVariant > neutral fallback > non-string { x: 1 } → neutral 0ms
+ ✓ src/api/verdict-variant.test.ts > verdictToVariant > neutral fallback > non-string null → neutral 0ms
+ ✓ src/api/verdict-variant.test.ts > verdictToVariant > neutral fallback > non-string undefined → neutral 0ms
+ ✓ src/api/verdict-variant.test.ts > verdictToVariant > neutral fallback > non-string 42 → neutral 0ms
+ ✓ src/api/verdict-variant.test.ts > verdictToVariant > neutral fallback > non-string true → neutral 0ms
+ ✓ src/api/verdict-variant.test.ts > verdictToVariant > neutral fallback > non-string a → neutral 0ms
+ ✓ src/api/verdict-variant.test.ts > verdictToVariant > neutral fallback > non-string { x: 1 } → neutral 0ms
+ ✓ src/components/Popover/Popover.test.tsx > Popover > renders the trigger 32ms
+ ✓ src/components/Popover/Popover.test.tsx > Popover > exposes aria-haspopup="menu", aria-expanded, and aria-controls on the trigger 6ms
+
+ Test Files  126 passed (126)
+      Tests  2697 passed (2697)
+   Start at  18:45:26
+   Duration  45.48s (environment 49%, tests 25%, setup 14%, import 7%, transform 4%, worker 1%)
+
+Environment  jsdom was created 126 times · 215.43s total, 49% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+

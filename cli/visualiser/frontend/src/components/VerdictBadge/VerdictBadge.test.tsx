@@ -60,7 +60,7 @@ describe("VerdictBadge", () => {
       undefined,
       42,
       true,
-    ] as const)("non-string → neutral", (value) => {
+    ] as const)("non-string %s → neutral", (value) => {
       const { container } = render(<VerdictBadge value={value} />);
       expect(
         container.querySelector('[data-variant="neutral"]'),
