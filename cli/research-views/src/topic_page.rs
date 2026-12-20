@@ -572,6 +572,7 @@ fn sources_block(section: &SourcesSection) -> Sources {
             summary: wording::unread_lines(unread.len()),
             lines: unread.iter().map(|line| line.text.clone()).collect(),
         }),
+        link_opens_in_new_tab: wording::SOURCE_OPENS_IN_NEW_TAB.to_owned(),
     }
 }
 

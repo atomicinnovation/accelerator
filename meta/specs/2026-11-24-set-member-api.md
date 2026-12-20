@@ -260,7 +260,8 @@ topic reading itself is never served.
               "emptyState": null,
               "unread": {
                 "summary": "1 line in this section could not be read",
-                "lines": ["See the appendix for more."] } } } ],
+                "lines": ["See the appendix for more."] },
+              "linkOpensInNewTab": "opens in a new tab" } } ],
         "unreadable": null,
         "etag": "sha256-1f2e3d4c" } }
   ]
@@ -326,12 +327,14 @@ topic reading itself is never served.
     `null`. Each group has a `heading` (or `null`) and `items`. An item
     has `checked`, `tag` (or `null`), `text` (text), `meta` (a list of
     text) and `chips` (marks, which may link).
-  - `{ "kind": "sources", heading, entries, emptyState, unread }`, the
+  - `{ "kind": "sources", heading, entries, emptyState, unread,
+    linkOpensInNewTab }`, the
     sources a member cites. `heading` is a string. Each entry is
     `{ title, url, tier, venue, metadata }`: `title` is a string; `url`
     is the address as written when it begins `http://` or `https://`,
     in any case, and `null` otherwise, in which case the title is shown
-    without a link; `venue` is a string or `null`; `metadata` is a list
+    without a link; a linked title opens in a new tab, and
+    `linkOpensInNewTab` is the string that tells a reader so; `venue` is a string or `null`; `metadata` is a list
     of `{ key, value }` strings in written order. `tier` is one of:
     - `{ "kind": "tiered", base, retracted, withdrawn, also }`: `base`
       is a mark; `retracted` and `withdrawn` are marks, or `null` when

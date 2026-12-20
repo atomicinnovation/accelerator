@@ -343,6 +343,7 @@ export interface PageSourcesBlock {
   entries: PageSourceEntry[];
   emptyState: string | null;
   unread: PageUnreadLines | null;
+  linkOpensInNewTab: string;
 }
 
 /** `url` is an `http` or `https` address, or `null` when the source was

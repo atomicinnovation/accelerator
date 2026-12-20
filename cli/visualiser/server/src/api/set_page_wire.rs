@@ -133,6 +133,7 @@ struct Sources {
     entries: Vec<SourceEntry>,
     empty_state: Option<String>,
     unread: Option<UnreadLines>,
+    link_opens_in_new_tab: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -403,6 +404,7 @@ impl From<page::Sources> for Sources {
             entries: all(sources.entries),
             empty_state: sources.empty_state,
             unread: sources.unread.map(UnreadLines::from),
+            link_opens_in_new_tab: sources.link_opens_in_new_tab,
         }
     }
 }
@@ -643,7 +645,8 @@ mod tests {
               "emptyState": null,
               "unread": {
                 "summary": "1 line in this section could not be read",
-                "lines": ["See the appendix for more."] } } } ],
+                "lines": ["See the appendix for more."] },
+              "linkOpensInNewTab": "opens in a new tab" } } ],
         "unreadable": null,
         "etag": "sha256-1f2e3d4c" } }
   ]
@@ -746,6 +749,8 @@ mod tests {
                                     "See the appendix for more.".to_owned()
                                 ],
                             }),
+                            link_opens_in_new_tab: "opens in a new tab"
+                                .to_owned(),
                         }),
                     }],
                     unreadable: None,
@@ -1093,6 +1098,7 @@ mod tests {
                         .to_owned(),
                     lines: vec!["  - doi: 10.1/x".to_owned()],
                 }),
+                link_opens_in_new_tab: "opens in a new tab".to_owned(),
             }),
         };
         let declared_empty = Replacement {
@@ -1103,6 +1109,7 @@ mod tests {
                 entries: Vec::new(),
                 empty_state: Some("No sources found.".to_owned()),
                 unread: None,
+                link_opens_in_new_tab: "opens in a new tab".to_owned(),
             }),
         };
 
@@ -1176,6 +1183,7 @@ mod tests {
                             "summary": "1 line in this section could not be read",
                             "lines": ["  - doi: 10.1/x"],
                         },
+                        "linkOpensInNewTab": "opens in a new tab",
                     },
                 },
                 {
@@ -1187,6 +1195,7 @@ mod tests {
                         "entries": [],
                         "emptyState": "No sources found.",
                         "unread": null,
+                        "linkOpensInNewTab": "opens in a new tab",
                     },
                 },
             ])

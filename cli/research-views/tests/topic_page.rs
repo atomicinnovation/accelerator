@@ -1618,6 +1618,17 @@ fn only_web_addresses_are_served() {
 }
 
 #[test]
+fn a_sources_block_says_that_its_links_open_in_a_new_tab() {
+    let sources =
+        served_sources("## Sources\n\n- [T](https://a.example/) — tier-2\n");
+
+    assert_eq!(
+        sources.map(|sources| sources.link_opens_in_new_tab),
+        Some("opens in a new tab".to_owned())
+    );
+}
+
+#[test]
 fn the_state_table() {
     let entry = "- [T](https://a.example/) — tier-2 — v\n";
     let prose = "Some prose.\n";

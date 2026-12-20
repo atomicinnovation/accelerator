@@ -96,6 +96,7 @@ focus-area-rounds	rounds=1,3	rounds 1, 3
 checklist-heading	n=4	Round 4
 sources-heading		Sources
 sources-empty		No sources found.
+source-opens-in-new-tab		opens in a new tab
 rejected-tier		unrecognised tier
 retracted		retracted
 withdrawn		withdrawn

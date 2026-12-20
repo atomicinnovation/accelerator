@@ -26,8 +26,12 @@ export function SourcesBlock({ block }: { block: KnownSourcesBlock }) {
       {block.entries.length > 0 && (
         <ul className={styles.entries}>
           {block.entries.map((entry, index) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: a source may be listed twice, so entries carry no identity
-            <SourceEntry key={index} entry={entry} />
+            <SourceEntry
+              // biome-ignore lint/suspicious/noArrayIndexKey: a source may be listed twice, so entries carry no identity
+              key={index}
+              entry={entry}
+              linkOpensInNewTab={block.linkOpensInNewTab}
+            />
           ))}
         </ul>
       )}
@@ -39,10 +43,19 @@ export function SourcesBlock({ block }: { block: KnownSourcesBlock }) {
   );
 }
 
-function SourceEntry({ entry }: { entry: KnownSourceEntry }) {
+interface SourceEntryProps {
+  entry: KnownSourceEntry;
+  linkOpensInNewTab: string;
+}
+
+function SourceEntry({ entry, linkOpensInNewTab }: SourceEntryProps) {
   return (
     <li className={styles.entry}>
-      <SourceTitle title={entry.title} url={entry.url} />
+      <SourceTitle
+        title={entry.title}
+        url={entry.url}
+        linkOpensInNewTab={linkOpensInNewTab}
+      />
       <div className={styles.line}>
         <SourceTier tier={entry.tier} />
         {entry.venue !== null && (
@@ -56,12 +69,19 @@ function SourceEntry({ entry }: { entry: KnownSourceEntry }) {
   );
 }
 
-function SourceTitle({ title, url }: { title: string; url: string | null }) {
+interface SourceTitleProps {
+  title: string;
+  url: string | null;
+  linkOpensInNewTab: string;
+}
+
+function SourceTitle({ title, url, linkOpensInNewTab }: SourceTitleProps) {
   return (
     <span className={styles.title}>
       {url !== null && isWebAddress(url) ? (
         <InlineLink href={url} target="_blank" rel="noopener noreferrer">
           {title}
+          <span className="srOnly"> {linkOpensInNewTab}</span>
         </InlineLink>
       ) : (
         title

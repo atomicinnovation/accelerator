@@ -1525,6 +1525,7 @@ pub struct corpus::set::page::Sources
 pub corpus::set::page::Sources::empty_state: core::option::Option<alloc::string::String>
 pub corpus::set::page::Sources::entries: alloc::vec::Vec<corpus::set::page::SourceEntry>
 pub corpus::set::page::Sources::heading: alloc::string::String
+pub corpus::set::page::Sources::link_opens_in_new_tab: alloc::string::String
 pub corpus::set::page::Sources::unread: core::option::Option<corpus::set::page::UnreadLines>
 impl core::clone::Clone for corpus::set::page::Sources
 pub fn corpus::set::page::Sources::clone(&self) -> corpus::set::page::Sources

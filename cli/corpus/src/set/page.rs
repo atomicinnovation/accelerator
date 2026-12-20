@@ -276,13 +276,15 @@ pub enum Block {
 }
 
 /// The sources a member cites. `empty_state` and `unread` hold what is
-/// shown, and are `None` when it is not.
+/// shown, and are `None` when it is not. `link_opens_in_new_tab` is what a
+/// reader is told of each source's link.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sources {
     pub heading: String,
     pub entries: Vec<SourceEntry>,
     pub empty_state: Option<String>,
     pub unread: Option<UnreadLines>,
+    pub link_opens_in_new_tab: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
