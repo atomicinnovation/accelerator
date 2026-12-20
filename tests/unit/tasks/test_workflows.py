@@ -31,7 +31,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.unit.tasks.cpu_count_report import SHELL_FORM
+from tests.unit.tasks.cpu_count_report_rules import SHELL_FORM
 from tests.unit.tasks.workflow_model import (
     MISE_ACTION,
     push_branches_of,

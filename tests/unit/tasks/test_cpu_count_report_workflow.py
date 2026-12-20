@@ -7,7 +7,7 @@ import pytest
 import yaml
 
 from tasks.shared.paths import REPO_ROOT
-from tests.unit.tasks.cpu_count_report import (
+from tests.unit.tasks.cpu_count_report_rules import (
     HOST_TASK_FORM,
     REPORT_STEP_NAME,
     SHELL_FORM,

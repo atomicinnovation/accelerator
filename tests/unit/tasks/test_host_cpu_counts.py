@@ -9,7 +9,7 @@ from invoke import Context
 from tasks.host import cpu_counts
 from tasks.shared.ci_log_contract import LOGICAL_CPUS_LINE
 from tasks.shared.paths import REPO_ROOT
-from tests.unit.tasks.cpu_count_report import HOST_TASK, SHELL_FORM
+from tests.unit.tasks.cpu_count_report_rules import HOST_TASK, SHELL_FORM
 from tests.unit.tasks.mise_task_graph import task_graph
 
 

@@ -159,14 +159,16 @@ def test_a_pass_heading_reaches_a_piped_log_before_cargo_s_own_output():
 
 def _features_built_by(command: str) -> set[str]:
     words = shlex.split(command)
-    cargos = words[: words.index("--")] if "--" in words else words
+    cargo_arguments = words[: words.index("--")] if "--" in words else words
     features = (
         set()
-        if "--no-default-features" in cargos
+        if "--no-default-features" in cargo_arguments
         else set(tomllib.loads(CARGO_TOML.read_text())["features"]["default"])
     )
-    if "--features" in cargos:
-        features |= set(cargos[cargos.index("--features") + 1].split(","))
+    if "--features" in cargo_arguments:
+        features |= set(
+            cargo_arguments[cargo_arguments.index("--features") + 1].split(",")
+        )
     return features
 
 

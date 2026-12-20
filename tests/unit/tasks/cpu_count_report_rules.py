@@ -21,7 +21,7 @@ HOST_TASK_FORM = f"mise run {HOST_TASK}"
 SHELL_FORM = f'echo "{LOGICAL_CPUS}: $(getconf _NPROCESSORS_ONLN)"'
 CI_EXPERIMENT_BRANCH_PREFIX = "ci-experiment/"
 ANY_CI_EXPERIMENT_BRANCH = f"{CI_EXPERIMENT_BRANCH_PREFIX}any-name"
-MAIN_WORKFLOW = "main.yml"
+MAIN_WORKFLOW_FILENAME = "main.yml"
 
 
 def _command_of(step: Mapping) -> str:
@@ -129,4 +129,4 @@ def workflows_held_to_the_cpu_count_report(directory: Path) -> list[Path]:
         for path in workflow_paths(directory)
         if is_ci_experiment_workflow(yaml.safe_load(path.read_text()))
     ]
-    return [directory / MAIN_WORKFLOW, *experiments]
+    return [directory / MAIN_WORKFLOW_FILENAME, *experiments]
