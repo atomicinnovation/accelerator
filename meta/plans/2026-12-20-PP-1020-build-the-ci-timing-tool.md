@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1045", "work-item:PP-1046", "work-item:PP-1027", "wor
 tags: ["build-system", "ci", "performance", "measurement", "github-api"]
 revision: "8e916f26d26577390f90fbb01c3e467ae67644dc"
 repository: "accelerator"
-last_updated: "2026-12-20T17:42:20+00:00"
+last_updated: "2026-12-20T19:45:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -24,17 +24,24 @@ schema_version: 1
 
 Build three operator-run tasks in the `measure` namespace:
 
-- `measure:ci-run` reads one GitHub Actions run, saves the raw API
-  responses and logs in a directory per run, and builds a versioned
-  `CiRunRecord` from that saved copy.
-- `measure:compare-ci` compares a baseline set of records with a candidate
-  set within one OS and CPU-count stratum, and applies the epic's decision
-  rule to a named figure under test.
+- `measure:ci-run` reads one GitHub Actions run attempt, saves the raw API
+  responses and logs as a saved copy, and builds a versioned `CiRunRecord`
+  from that copy.
+- `measure:compare-ci` rebuilds the records of a baseline set and a
+  candidate set of saved copies, compares them within one OS and CPU-count
+  stratum, and applies the epic's decision rule to a named figure under
+  test.
 - `measure:check-ci-accuracy` reproduces every figure in the PP-1014
   research's "Reference runs" appendix from the tool's records, or names the
   allowed reason it is left out.
 
 None of them is reachable from `check`, `default` or any workflow.
+
+This item's pull request is stacked on PP-1045's. Fixtures that need
+PP-1045's output (the CPU-count line on every job, Vitest `--reporter=verbose`,
+Playwright `--reporter=list`, and the `libtest pass: <feature-set>` marker)
+are captured from PP-1045's pull-request CI run log; they do not wait for
+PP-1045 to merge.
 
 ## Current State Analysis
 
@@ -48,21 +55,40 @@ Nothing in the repository reads Actions runs, jobs or logs. The research
   `StampedLine` can (`attributed_lines` `:217`, `transcripts` `:286`,
   `tasks_mise_reported_failing` `:295`).
 - `comparison.py` is welded to `MeasuredBuild` and uses a different noise
-  rule, so it is not reused. `Spread`/`spread`
-  (`across_runs.py:12-21`) and `median` (`tasks/shared/measurement.py:45-53`)
-  are.
+  rule, so it is not reused. `Spread`/`spread` (`across_runs.py:12-21`)
+  and `median` (`tasks/shared/measurement.py:45-53`) work in floats, which
+  the decision rule's exact 5% boundary cannot use, so they are not reused
+  either.
 - `MeasuredBuild` v1 is frozen. A new record schema is built on
   `RecordModel` (`record_model.py:7-8`, strict, frozen, `extra="forbid"`),
-  copying `record.py`'s text, parse and atomic-write patterns.
+  copying `record.py`'s text, parse and atomic-write patterns, and
+  `build_measurement/errors.py`'s single refusal base.
 - `GhRunner` (`tasks/shared/github_actions_cache.py:23-47`) runs `gh` as
-  text with no request counting. `StubGh` keys answers on two argv words
-  and cannot serve per-endpoint fixtures.
+  text with no request counting, mapping `CalledProcessError`,
+  `TimeoutExpired` and `OSError` to one domain error under a named timeout
+  constant. `StubGh` keys answers on two argv words and cannot serve
+  per-endpoint fixtures.
+- `build_measurement/test_durations.py:23-34` parses nextest `PASS` and
+  `LEAK` lines and marks its production `TestId` with `__test__ = False`.
 - `measure:*` tasks are fenced from `check` and `default` by
-  `tests/unit/tasks/test_mise.py:243-301`, keyed on the `run` string. No
-  test keeps tasks out of workflows; `test:integration:measure` legitimately
-  runs `invoke measure.smoke-check` in `check-measure-harness`.
+  `tests/unit/tasks/test_mise.py:243-301`, keyed on the `run` string and
+  walking the transitive `depends` closure. No test keeps tasks out of
+  workflows; `test:integration:measure` legitimately runs
+  `invoke measure.smoke-check` in `check-measure-harness`.
 - `tests/unit/tasks/shared/build_measurement/test_imports.py:10-58` enforces
-  that only `wiring` imports adapters.
+  that only `wiring` imports adapters. `TestMeasureNamespaceDocs`
+  (`tests/unit/tasks/test_measure.py:1334`) guards the README's measure
+  section.
+- `main.yml` runs on `pull_request` and `push`. On a pull-request run,
+  GitHub runs the workflow file of the merge commit, not of the run's
+  `head_sha`. Push-only jobs (`check-measure-harness`, `smoke-runtime`,
+  `prerelease`, `approve-release`, `release`, `deploy-docs`, and others)
+  are listed as skipped, and a skipped matrix job is listed once,
+  unexpanded. `prerelease` and `release` declare the `accelerator-release`
+  concurrency group, and `deploy-docs` declares `github-pages`. `release`
+  waits on `approve-release`'s environment approval, which can take days.
+  `smoke-runtime` has a `macos-15-intel` leg outside the 3-or-5-CPU
+  `macos-latest` pool.
 
 Verified while planning, against the live API with the user's `gh` login:
 
@@ -80,21 +106,54 @@ Verified while planning, against the live API with the user's `gh` login:
 
 ## Desired End State
 
-- `mise run measure:ci-run -- <run-id> [--attempt N] [--offline]` saves the
-  run's raw responses under `.accelerator-measure/ci/<run-id>/attempt-<N>/`,
-  builds `record.json` beside them, prints a short summary and ends with
-  `API requests: <n>`. A second invocation, or one with `--offline`,
-  rebuilds an identical record with `API requests: 0`. `--copy <dir>`
-  reads a copy saved elsewhere, such as PP-1029's.
-- `mise run measure:compare-ci -- --baseline <record>… --candidate <record>…
-  --os macos --cpus 3 --figure <figure> [--qualifying-only]` prints each
-  job's, task's and lane's median, minimum and maximum per arm, every
-  left-out job or critical path with its run and reason, every regression
-  or not-judged figure, and the verdict.
-- `mise run measure:check-ci-accuracy [-- --copies <dir>]` reads every
-  reference run, reports each mapped figure against its expected value, and
-  exits 1 naming any figure that misses, is unmapped, or is left out
-  without an allowance.
+All three tasks share one vocabulary. A run reference is `<run-id>` or
+`<run-id>/<attempt>` (`RunReference`). `--copies <root>` names the copies
+root. `--offline` forbids any request. `--repository` defaults to
+`atomicinnovation/accelerator`. Every invocation ends by writing
+`API requests: <n>` to stderr, on success and on failure alike, so stdout
+carries only the report.
+
+- The default copies root `.accelerator-measure/ci` is where fetched files
+  are saved.
+- A `--copies` root other than the default is read-only. The tool reads
+  complete copies from it and refuses an incomplete one with
+  `IncompleteRunCopyError`. It never writes there.
+
+The three tasks:
+
+- `mise run measure:ci-run -- <run-ref> [--offline] [--copies <root>]
+  [--record <path>] [--signatures <path>] [--repository <r>]`
+  - Saves the run attempt's raw responses under
+    `.accelerator-measure/ci/<run-id>/attempt-<n>/` and builds the record.
+  - Writes the record to `--record`. By default that is
+    `.accelerator-measure/ci/<run-id>/attempt-<n>/record.json`, whichever
+    root the copy was read from (`default_record_path`).
+  - Prints the attempt, the record path, and each job's name and
+    conclusion.
+  - Given an attempt, a second invocation rebuilds an identical record with
+    `API requests: 0`, and so does any invocation with `--offline`. Given
+    no attempt, it spends one request learning the latest attempt.
+- `mise run measure:compare-ci -- --baseline <run-ref> … --candidate
+  <run-ref> … --os macos [--cpus 3] --figure <figure> [--qualifying-only]
+  [--offline] [--copies <root>] [--signatures <path>] [--repository <r>]
+  [--json]`
+  - `--baseline` and `--candidate` are repeated once per run.
+  - `--cpus` is required with `--os macos` and refused with any other OS.
+  - Rebuilds each record from its copy, fetching missing copies unless
+    `--offline`.
+  - Prints each job's, task's and lane's median, minimum and maximum per
+    arm, every left-out job or critical path with its run and reason, every
+    regression or not-judged figure, and a closing `Verdict: <verdict>`
+    line.
+  - `--json` prints the versioned comparison document as JSON instead.
+  - Every verdict exits 0; refusals exit 1.
+- `mise run measure:check-ci-accuracy [-- [--offline] [--copies <root>]
+  [--repository <r>]]`
+  - Reads every reference run attempt.
+  - Prints one line per figure led by `ok`, `MISS`, `UNMAPPED`,
+    `UNALLOWED` or `UNREADABLE`, then a tally, then the failing entries
+    again with expected and actual values.
+  - Exits 1 on any failure.
 - `mise run` exits 0.
 
 Verify by the phase success criteria below, ending with a passing live
@@ -102,14 +161,16 @@ accuracy check.
 
 ### Key Discoveries
 
-- The run-attempt log zip makes logs one request per run. A run costs four
-  requests (attempt, jobs page, workflow file, logs zip) plus, for a job in
-  a concurrency group, the lookup of the previous holder.
+- The run-attempt log zip makes logs one request per attempt. A run attempt
+  costs four requests (attempt, jobs page, logs zip, workflow file) when
+  every job ran in it, one more logs zip per earlier attempt a job was
+  carried over from, one more when a pull-request run's merge commit is
+  no longer served, plus the holder lookup for a job that ran in a
+  concurrency group.
 - Logs carry no step column, so a line's step comes from the jobs API's
-  step `started_at` times: a line belongs to the last step whose
-  `started_at` is at or before the line's stamp truncated to the second.
-  Every figure except the failing step's lines and the rust-cache restore
-  and save is found by content, not by step.
+  step times and the log's step-opening lines (decision 13). Only the
+  failing step's lines and a task's step need it; every other value,
+  rust-cache restores and saves included, is found by content.
 - A workspace crate's `Compiling` line ends with a path inside the
   checkout's `cli/` directory; a registry crate prints no path and a git
   crate prints a URL. The path is a self-contained discriminator
@@ -119,8 +180,9 @@ accuracy check.
   149009682350, completed 10:05:46. Lock wait 86.4 min, runner queue
   5.05 min, sum 91.45 min.
 - `test:unit:visualiser` runs `cargo test --lib` twice with the same test
-  names; `test:integration:fixture-size` prints only under
-  `[build:cli:fixture-size]`; the design-automation lanes print TAP.
+  names, `dev-frontend` first and default features second
+  (`tasks/test/unit.py:26-38`); `test:integration:fixture-size` prints only
+  under `[build:cli:fixture-size]`; the design-automation lanes print TAP.
 
 ## What We're NOT Doing
 
@@ -129,121 +191,278 @@ accuracy check.
   `measure:compare-ci` reports (the loop items).
 - Choosing which runs to read, comparing measured savings with
   predictions, or recording ledgers (PP-1015, PP-1027).
+- Sharing a transport or request record with PP-1015's harness. Its
+  requests and this tool's are counted apart; both call the quantity
+  "API requests".
 - Changing any workflow, reporter or `host:cpu-counts` (PP-1045).
 - Committing raw logs or fetched data. Copies live under the gitignored
   `.accelerator-measure/`; PP-1029 commits preserved copies.
 - Reading Cargo manifests at the run's commit: the `Compiling` path
   discriminates workspace crates on its own (decision 6).
 - Rate-limit back-off or a request budget flag: a full accuracy check is
-  about 130 requests.
+  under 500 requests (see Performance Considerations).
 
 ## Decisions This Plan Makes
 
 1. **New package `tasks/shared/ci_timing/`**, pure except for one adapter
    module, guarded by its own `test_imports.py` mirroring
-   `build_measurement`'s. Tasks live in `tasks/measure.py` beside the
-   existing measure tasks.
+   `build_measurement`'s, which also limits its `build_measurement` imports
+   to `timeline` and `record_model`. The CPU-count and
+   libtest-pass line patterns are imported from PP-1045's
+   `tasks/shared/ci_log_contract.py` (`LOGICAL_CPUS_LINE`,
+   `LIBTEST_PASS_LINE`), never restated. Refusals subclass
+   `CiTimingRefusedError` in `ci_timing/errors.py`, and each task maps that
+   base to `Exit(code=1)`. Tasks live in `tasks/measure.py` beside the
+   existing measure tasks; argument parsing such as
+   `FigureUnderTest.parse` and `RunReference.parse` lives in `ci_timing`.
 2. **All network access is `gh api` with one HTTP request per
    invocation.** No `--paginate`: list endpoints are read page by page
    with `per_page=100&page=<n>` until a page is short. Job logs come from
    the run-attempt logs zip with `--allow-escape-sequences`. The transport
-   port is `ApiTransport.get(endpoint, accept) -> bytes`; its live adapter
-   runs `gh api` in bytes mode. `CountingTransport` wraps any transport and
-   counts each `get` it forwards.
-3. **Test fake: `RecordedTransport`**, in-process, keyed on the full argv
-   the live adapter would run, answering from bytes or fixture files,
-   recording every argv it receives and raising, naming the argv, on an
-   unrecorded request. The live adapter and the fake share one
-   `gh_api_argv(endpoint, accept)` function so the keys cannot drift.
-4. **One read path.** A live read fetches every missing file into the
-   copy directory, then builds the record from the copy, exactly as an
-   offline rebuild does. Identity between live and offline records follows
-   from that, and is still tested.
+   port is `ApiTransport.get(endpoint, accept: MediaType) -> bytes`; its
+   live adapter `GhApiTransport` runs `gh api` in bytes mode. A request
+   GitHub answers 404 raises `ResourceNotFoundError`, a subclass of
+   `ApiRequestError` that the adapter derives from gh's pinned
+   `(HTTP 404)` stderr; every other failure is a plain `ApiRequestError`.
+   The wiring seam returns a bare `ApiTransport`, and each task wraps it
+   in `CountingTransport` (exposing `request_count`) itself. So tests that
+   inject a fake still exercise the real counting, and the task writes the
+   count to stderr in a `finally`, so a failed read still reports what it
+   spent.
+3. **Test fake: `RecordedTransport`**, in-process, keyed on the port's
+   `(endpoint, accept)`, answering from bytes or fixture files, recording
+   every request it receives and raising, naming the endpoint, on an
+   unrecorded one. The `gh` argv is private to `gh_api.py` and tested only
+   there.
+4. **One read path, and the copy is the only input.** A live read fetches
+   every missing file into the copy, then builds the record from the copy,
+   exactly as an offline rebuild does. `measure:compare-ci` and
+   `measure:check-ci-accuracy` rebuild records from copies too, so
+   `record.json` is an output for people and for later items, never an
+   input. Because of that, record fields added by later phases never strand
+   a copy saved by an earlier phase. The record, the `--json` comparison
+   document and the copy layout each keep version 1 until the item is
+   done; no item commits a record or copy before then, and any change to
+   their shape after that bumps the version.
 5. **Saved-copy layout** (the PP-1029 contract), all raw and unmodified:
 
    ```
    <copies>/<run-id>/attempt-<n>/
-     run.json                GET runs/{id}, when no attempt is given
      attempt.json            GET runs/{id}/attempts/{n}
      jobs/page-<k>.json      GET runs/{id}/attempts/{n}/jobs?per_page=100&page=<k>
-     workflow.yml            GET contents/{path}?ref={head_sha}, raw accept
-     logs.zip                GET runs/{id}/attempts/{n}/logs
-     concurrency/runs-page-<k>.json
-     concurrency/run-<id>-jobs-page-<k>.json
-     record.json             the built record, never read back as input
+     logs/attempt-<m>.zip    GET runs/{id}/attempts/{m}/logs, one per distinct
+                             run_attempt among the attempt's jobs
+     workflow/<commit>.yml   GET contents/{path}?ref={commit}, raw
+     concurrency/job-<job-id>/runs-page-<k>.json
+     concurrency/job-<job-id>/run-<id>-jobs-page-<k>.json
+     copy.json               the manifest, written last
    ```
 
-   A copy is complete when `attempt.json`, a final short jobs page,
-   `workflow.yml` and `logs.zip` exist, plus the concurrency files when a
-   job of the run holds a concurrency group. `--offline` on an incomplete
-   copy exits 1 naming the missing files. A read-only copy (`--copy`)
-   gets its record written to `--record`, defaulting to
-   `.accelerator-measure/ci/<run-id>/attempt-<n>/record.json`.
+   Every file is written atomically with `atomic_write_bytes`, a new
+   bytes counterpart to `tasks/shared/files.py`'s text writers, so a file
+   that exists is whole and byte for byte what GitHub sent.
+
+   **The manifest.** `copy.json` holds `layout_version: 1`, the
+   repository, run, attempt, the workflow commit and its source, and each
+   file's path, endpoint and accept header (so a holder lookup's window is
+   read from its recorded endpoint). Its fields are fixed from phase 1. It
+   is a strict `RecordModel`: an unknown field, or a `layout_version`
+   other than 1, raises `UnreadableRunCopyError` on read. A fetch into the
+   default root treats a `copy.json` that does not parse as absent and
+   rewrites it last, but refuses one with a higher `layout_version` with
+   `UnreadableRunCopyError`, so an older checkout never downgrades a newer
+   copy.
+
+   **Completeness** has one rule, `missing_files(copy)`: the files the
+   manifest lists, plus every file the current derivations require given
+   the responses already saved (the jobs pages, the logs zips, the
+   workflow file, and each holder lookup's endpoints). A copy is complete
+   when nothing is missing.
+   - A fetch requests only what `missing_files` names, iterates to a fixed
+     point, and rewrites `copy.json`, so an interrupted fetch resumes.
+   - Reading a copy with anything missing raises `IncompleteRunCopyError`
+     naming the files and the remedy: re-run without `--offline` for the
+     default root, or re-preserve the copy for another `--copies` root. A
+     copy saved before a phase added a derivation is therefore never read
+     as if the data were absent.
+   - Once the item is done, a new derivation that needs a file a layout-1
+     manifest does not list reports its values as not reported for that
+     copy rather than refusing it, unless it bumps `layout_version`; the
+     README states this as part of PP-1029's contract, since preserved
+     copies cannot be refetched.
+
+   **Roots.** A run absent from a non-default `--copies` root is refused
+   with `NoSavedCopyError` naming the root; it is never fetched into
+   another root, so one invocation reads from one root.
+
+   **Refusals.** `fetch_run_copy` refuses an attempt whose `status` is not
+   `completed` with `RunNotCompletedError`, saving nothing.
+
+   **The attempt** comes from the run reference when it names one.
+   Otherwise, online, it is the run's `run_attempt` from one
+   `GET runs/{id}` (not saved); offline, or from a read-only `--copies`
+   root, it is the highest `attempt-<n>` holding a `copy.json`, with no
+   request.
 6. **Third-party crates** are the distinct `(name, version)` pairs of
    `Compiling <name> v<version>` lines attributed to a task in a job whose
    line carries no path, or a path or URL outside `<checkout>/cli/`. The
    checkout path is read from the line, so no manifest is fetched.
-7. **Release lock.** For a job whose workflow job declares a concurrency
-   group, the previous holder is the job, among the same workflow's runs
-   whose jobs declare that group by name, with the latest `completed_at`
-   in `(created_at, started_at]`. Lock wait is the holder's
-   `completed_at` less `created_at`; runner queue is the rest. No holder
-   means a lock wait of zero. Candidate runs come from
-   `actions/workflows/{workflow_id}/runs?created=<created_at - 30h>..<started_at>`,
-   filtered to those whose `run_started_at` precedes the job's
-   `started_at` and whose `updated_at` follows its `created_at`.
-8. **Critical paths are judged only in a macOS stratum**, with the
-   stratum's CPU count as the critical path's macOS CPU count. A
-   comparison whose arms mix pull-request and `main` critical paths exits
-   1.
+7. **Concurrency wait.** A job *ran* when its `runner_name` is neither
+   `null` nor empty.
+
+   **When a lookup is made.** Only for a job that ran whose workflow job
+   declares a concurrency group.
+
+   **Candidate runs.** These are the same workflow's runs with the job's
+   run's `event` and `head_branch`, from
+   `actions/workflows/{workflow_id}/runs?event=<e>&branch=<b>&created=<created_at - 30 days>..<started_at>`.
+   - The bounds are formatted `%Y-%m-%dT%H:%M:%SZ`.
+   - The lookback is 30 days, GitHub's re-run limit, so a re-run of an old
+     run is still seen.
+   - Runs are kept only when their `updated_at` follows the job's
+     `created_at`.
+   - Their jobs are read with `filter=all`, so earlier attempts are seen.
+   - A runs page whose `total_count` exceeds 1,000, GitHub's cap on a
+     filtered listing, raises `HolderWindowTruncatedError` rather than
+     reading a truncated window.
+   - Candidate jobs are read leniently: a job whose `status` is not
+     `completed`, or whose conclusion or `completed_at` is null, is not a
+     holder and raises nothing.
+
+   **The holder** is the candidate job that:
+   - ran, with `started_at` before `completed_at`
+   - is declared in the group by name, judged against the inspected run's
+     workflow file (so job names and groups are taken as stable across the
+     lookback)
+   - has the latest `completed_at` in `(created_at, started_at]`
+
+   **The split.** Lock wait is the holder's `completed_at` less
+   `created_at`; runner queue is the rest. No holder means a lock wait of
+   zero.
+
+   **Where the rule lives.** `concurrency_wait.py` holds it as a staged
+   pure function: `holder_lookup_requests(job, saved)` gives the endpoints
+   still needed, given the responses already saved, and gives none when
+   the lookup is complete. `missing_files` and the fetch both iterate it.
+8. **Operating systems.** A job's OS comes from its labels: `ubuntu-*` is
+   `ubuntu`, a `macos-*` label ending `-intel` is `macos-intel`, any other
+   `macos-*` is `macos`. The 3-or-5-CPU stratum and qualification's CPU
+   rule apply to `macos` jobs that ran. **Critical paths are judged only in
+   a `macos` stratum**, admitted when every `macos` job on the path that
+   ran did so at the stratum's CPU count; `ubuntu` and `macos-intel` jobs
+   are not filtered. `--figure critical-path` with another `--os` is
+   refused. A comparison whose arms mix pull-request and `main` critical
+   paths is refused.
 9. **Required jobs** are the `needs` of a job named `CI passed` in the
    run's workflow file. A workflow without one has no required jobs, and
    its runs do not qualify, with the reason "no required-checks gate". A
    job *completed* when its status is `completed` and its conclusion is
-   `success` or `failure`.
-10. **Test identity** is `(pass, name)`, where `pass` is empty except in
-    `test:unit:visualiser`, whose pass comes from the marker PP-1045
-    prints, and, for runs before PP-1045, from the ordinal of the
-    `Running unittests` line that opens it. A retried test's attempts
-    collapse to its identity.
+   `success` or `failure`. `JobConclusion` and `RunEvent` are StrEnums.
+   - `JobConclusion` holds GitHub's documented conclusions: `success`,
+     `failure`, `cancelled`, `skipped`, `neutral`, `timed_out`,
+     `action_required`, `stale` and `startup_failure`.
+   - `RunEvent` holds the events GitHub documents for workflow runs.
+   - A value outside either set raises `UnknownApiValueError` naming the
+     field and the value.
+10. **Test identity** is `ExecutedTest(pass_label, name)`, where
+    `pass_label` is `None` except in `test:unit:visualiser`. There it is
+    the feature set from PP-1045's marker, matched by
+    `ci_log_contract.LIBTEST_PASS_LINE`. `VISUALISER_PASSES` names the two labels in pass order, copied from
+    PP-1045's printing site on the stacked branch. A test asserts that the
+    marker lines in PP-1045's captured log yield exactly those labels, in
+    order.
+
+    For runs before PP-1045, passes are split on libtest's stdout
+    `test result:` line, which ends each pass in the same stream as its
+    test lines. The ordinals are then mapped to `VISUALISER_PASSES`, so an
+    identity is the same before and after PP-1045.
+
+    A `cargo test` test's binary is likewise the Nth `Running` line for
+    the Nth `test result:` block, never the nearest `Running` line on the
+    other stream. A retried test's attempts collapse to its identity.
 11. **Signatures and reference figures are TOML data files** beside the
     code: `tasks/shared/ci_timing/failure_signatures.toml` and
     `tasks/shared/ci_timing/reference_figures.toml`. A signature's `task`
-    is a list matched any-of.
-12. **Accuracy coverage is mechanical for tables.** A unit test reads the
-    appendix's tables from
-    `meta/research/codebase/2026-12-16-PP-1014-ci-pipeline-speed.md` and
-    asserts every data cell is covered by a mapped or allowed figure. Each
-    entry also quotes its appendix text, which the test asserts appears in
-    the appendix.
+    is a list matched any-of. A record names the signatures file and its
+    SHA-256 it was built with.
+12. **Accuracy coverage is figure-level and mechanical.** A unit test
+    tokenises every number and backticked cache-key fragment in the
+    appendix section of
+    `meta/research/codebase/2026-12-16-PP-1014-ci-pipeline-speed.md`, in
+    table cells and bullets alike. It asserts that each token is claimed by
+    exactly one entry, through a `cell` (`table`, `row`, `column`) or a
+    `bullet` quote plus an `index` within it, or is in an explicit
+    `NOT_FIGURES` set (dates, retention periods, years, and run and job IDs
+    that name a row or a reference run). Each entry's output names one of a
+    closed set of `OutputSelector`s in `accuracy.py`, each resolving a
+    record to a value in a stated unit, and every reference run names its
+    attempt.
+13. **Step attribution walks the log in order.** Lines are assigned only
+    to steps that ran; skipped steps receive none.
+    - **Advancing.** The walk advances, repeatedly if needed, to the next
+      step that ran. It does so when a line is a step-opening line
+      (`STEP_OPENING`, the runner's `##[group]Run ` header and the
+      post-step opening line, both pinned from captured logs) whose
+      truncated stamp is at or after that step's `started_at`. A
+      `##[group]Run ` header advances only when its text names that
+      step's `run` first line or `uses`, so a composite action's inner
+      headers do not advance the walk; a post-step opening line always
+      does. It also
+      advances when a line's truncated stamp is after the current step's
+      `completed_at`.
+    - **The shared second.** The second one step completes in and the next
+      starts in is split at the opening line. A failing step keeps its
+      last lines, and the next step keeps its first.
+    - **What depends on steps.** Only failure attribution and a task's
+      `step` use step attribution; rust-cache restores and saves are read
+      by content.
+14. **Names.** A record value that may be absent is a
+    `Reading[T] = Reported[T] | NotReported`, discriminated by `standing`;
+    "figure" is reserved for the quantity a comparison or the accuracy
+    check names. A not-reported reason is a `NotReportedReason` StrEnum.
+    `None` is kept for a value that does not apply (a job outside any
+    concurrency group has no `queue_split`; a job that did not fail has no
+    `failure`), never for one that applies but could not be read.
+    A concurrency-group job's queue split is a `QueueSplit` with
+    `lock_wait_seconds` and `runner_queue_seconds`.
 
 ## Implementation Approach
 
 Ports and adapters, as in `build_measurement`: a transport port, a pure
 copy reader and record builder, a pure comparison and a pure accuracy
-evaluator, wired in `ci_timing/wiring.py`. Strict TDD: every change below
-starts with the failing test named first in its phase.
+evaluator, wired in `ci_timing/wiring.py`. `read_run(copy)` only composes
+per-concern builders (`job_record`, `lanes_of`, `JobGraph.critical_path`,
+`queue_split`, `rust_cache_of`, `qualify`, `attribute_failure`), each
+taking its own narrow inputs and tested on its own; `test_reading.py`
+checks the composition. Strict TDD: every change below starts with the
+failing test named first in its phase.
 
 Phases 1–6 deliver what PP-1043 and PP-1027 need: reading a run into a
 complete record (bar failure attribution) and comparing arms under the
 decision rule. Phases 7 and 8 complete failure attribution and the
 accuracy check; the item is done only when phase 8's live check passes.
-Each phase merges on its own with `mise run` green.
+Each phase merges on its own with `mise run` green; because comparison
+reads copies (decision 4), a phase that adds record fields leaves every
+saved copy readable.
 
 Test layout: `tests/unit/tasks/shared/ci_timing/test_<module>.py`, doubles
 in `tests/unit/tasks/shared/ci_timing/doubles.py`, task-level tests as
 classes in `tests/unit/tasks/test_measure.py`, fixtures under
-`tests/unit/tasks/fixtures/ci-timing/`. Fixture logs are built from real
-log excerpts captured with `gh api --allow-escape-sequences`, trimmed to
-the lines a test needs, with their capture command in the test module's
-docstring (the `test_captured_run.py` convention), gzipped when over
-64 KiB.
+`tests/unit/tasks/fixtures/ci-timing/`. Fixture logs are text excerpts
+captured with `gh api --allow-escape-sequences`, trimmed to the lines a
+test needs, with their capture command in the test module's docstring
+(the `test_captured_run.py` convention), gzipped when over 64 KiB. Fixture
+copies commit their JSON responses, `workflow.yml` and per-job log
+excerpts as text; a `doubles.py` helper assembles `logs/attempt-<m>.zip`
+and `copy.json` in `tmp_path`.
 
 The phase-local test command is
 `mise run test:unit:tasks -- --filter ci_timing` (plus `--filter
 "<TaskClass>"` for task tests); the module directory name is part of each
 test's pytest keywords. Every phase also runs
-`mise run build-system:check` and, before merging, `mise run`.
+`mise run build-system:check` and, before merging, `mise run`. Each phase
+that touches `tasks/README.md` first adds the `TestMeasureNamespaceDocs`
+assertions for what it documents.
 
 ---
 
@@ -260,122 +479,217 @@ request count.
 
 #### 1. Tests first
 
+- `test_gh_api.py`
+  - `GhApiTransport` runs
+    `["gh", "api", "--allow-escape-sequences", "-H", "Accept: application/vnd.github+json", "repos/o/r/actions/runs/1/attempts/1"]`
+    in bytes mode with `GH_TIMEOUT_SECONDS`, through an injected
+    `subprocess.run` double, as `github_actions_cache` tests do.
+  - A non-zero exit, a timeout and an `OSError` each become
+    `ApiRequestError` naming the endpoint (and stderr where there is one).
+    A missing `gh` names `mise install`. An authentication failure names
+    `gh auth status`. A failed logs request names `--copies` as the way to
+    read a preserved copy.
+  - gh's `(HTTP 404)` stderr, captured from the pinned `gh`, becomes
+    `ResourceNotFoundError`; a 500 and a timeout do not.
 - `test_transport.py`
-  - `gh_api_argv("repos/o/r/actions/runs/1/attempts/1", JSON)` is
-    `["api", "--allow-escape-sequences", "-H", "Accept: application/vnd.github+json", "repos/o/r/actions/runs/1/attempts/1"]`.
-  - `CountingTransport` reports as many requests as the wrapped
-    `RecordedTransport` received, for 0, 1 and several gets.
-  - The live `GhApiTransport` turns a non-zero `gh` exit into
-    `ApiRequestError` naming the endpoint and stderr (run through an
-    injected `subprocess.run` double, as `github_actions_cache` tests do).
+  - `CountingTransport.request_count` equals the requests the wrapped
+    `RecordedTransport` received, for 0, 1 and several gets, including
+    when the wrapped transport raises.
+- `tests/unit/tasks/shared/test_files.py`: `atomic_write_bytes` writes
+  bytes unchanged and leaves no partial file when the write raises.
+- `test_workflow_commit.py`: `workflow_commit(attempt, job_logs)` is a pure
+  function.
+  - For a `pull_request` attempt it gives the merge commit, read from the
+    first job that ran with an `actions/checkout` step. The line pair is
+    the command line ending `log -1 --format=…%H…` and a 40-hex line,
+    optionally quoted, captured from the pinned checkout action on ubuntu
+    and macOS, whatever the `git` path.
+  - With no such line pair, as in a run cancelled before any checkout, it
+    gives `head_sha` with source `head commit (no merge commit in logs)`.
+  - For a `push` attempt it gives `head_sha`.
 - `test_run_copy.py`
   - `fetch_run_copy` against a `RecordedTransport` writes `attempt.json`,
-    every jobs page up to the first short page, `workflow.yml` from the
-    attempt's `path` and `head_sha`, and `logs.zip`, byte for byte.
+    every jobs page up to the first short page, one logs zip per distinct
+    job `run_attempt`, `workflow/<commit>.yml`, and `copy.json` last, byte
+    for byte.
   - A two-page jobs listing requests `page=1` then `page=2` and stops on
-    the short page; it never passes `--paginate`.
-  - A complete copy is not fetched again: 0 requests.
-  - A partial copy fetches only its missing files.
-  - `RunCopy.open(dir)` on a copy missing `logs.zip` raises
-    `IncompleteRunCopyError` naming `logs.zip`.
-  - The attempt defaults to the run's latest `run_attempt` (one request to
-    `runs/{id}`, saved as `run.json`).
-- `test_imports.py`: only `ci_timing.wiring` imports
-  `ci_timing.gh_api` (the adapter).
+    the short page.
+  - An attempt whose `status` is `in_progress` raises
+    `RunNotCompletedError` and leaves no files.
+  - A complete copy is not fetched again: 0 requests. A copy missing
+    `copy.json` and `logs/attempt-1.zip` fetches only the zip and then
+    writes the manifest. A transport that raises mid-file leaves no
+    partial file.
+  - The workflow is fetched at `workflow_commit`'s commit, and `copy.json`
+    records it with source `merge commit`.
+    - When that request raises `ResourceNotFoundError`, it is fetched at
+      `head_sha`, with source `head commit (merge commit no longer
+      served)`.
+    - Any other `ApiRequestError` propagates.
+    - A resumed fetch reads the source back from the saved file's name
+      after the fallback was taken.
+  - `RunCopy.open(dir)` on a copy that `missing_files` finds incomplete
+    raises `IncompleteRunCopyError` naming the files and the remedy for
+    its root. Without `copy.json`
+    it names `copy.json`. A fetch over a `copy.json` that does not parse
+    rewrites it; a fetch over one with `layout_version: 2` refuses with
+    `UnreadableRunCopyError` and writes nothing. With `layout_version: 2`
+    or an unknown manifest
+    field, it raises `UnreadableRunCopyError`.
+  - A copy under a `--copies` root other than the default is never
+    written to, and an incomplete one is refused.
+  - A job with `runner_name` `null` and one with `""` both count as not
+    having run.
+  - `RunCopy.job_log(job)` finds each job's entry in the zip of its
+    `run_attempt` by its sanitised name. The fixture zip is built in the
+    test and holds two matrix jobs whose names differ only in their
+    parenthesised values, `<job>/system.txt` entries, a name containing
+    `/`, and no entry for a skipped job. Each job gets exactly its own
+    text, `system.txt` is never taken for a log, and the skipped job's log
+    is absent rather than an error. The ordinal prefix breaks ties only.
+  - `RunReference.parse` reads `49655686661` and `49655686661/4`, and
+    refuses anything else with `InvalidRunReferenceError`.
+  - `resolve_attempt(reference, …) -> RunAddress`:
+    - an attempt in the reference is used as given
+    - online without one, one `GET runs/{id}` gives `run_attempt`
+    - offline or from a read-only root without one, the highest
+      `attempt-<n>` with a `copy.json`, making no request,
+      or `NoSavedCopyError` naming the run
+- `test_imports.py`: only `ci_timing.wiring` imports `ci_timing.gh_api`;
+  `ci_timing` imports from `build_measurement` only `timeline` and
+  `record_model`; and it imports nothing from `tasks`
+  outside `tasks.shared`.
 - `tests/unit/tasks/test_mise.py`: add `measure:ci-run` to the vacuity
   set (later phases add `measure:compare-ci` and
   `measure:check-ci-accuracy`).
 - `tests/unit/tasks/test_workflows.py`: new
-  `test_no_workflow_runs_a_ci_timing_task`, parametrised over every
-  `.github/workflows/*.yml`, failing if any step's `run` text names a task
-  in `CI_TIMING_TASKS` (`measure:ci-run`, `measure:compare-ci`,
-  `measure:check-ci-accuracy`) or its `invoke measure.` form; plus a
-  vacuity test that every name in `CI_TIMING_TASKS` is a task in
-  `mise.toml` (each phase adds its name when it adds the task).
-- `TestCiRunTask` in `test_measure.py`: against a `RecordedTransport`
-  injected through `ci_timing.wiring`, the task saves the copy under
-  `REPO_ROOT/.accelerator-measure/ci/<run>/attempt-<n>/`, prints each job
-  name and conclusion, and ends with `API requests: 4` when given
-  `--attempt` and `API requests: 5` without it; a second
-  invocation prints `API requests: 0`; `--offline` with no copy exits 1
-  naming the missing files and makes no request.
+  `test_no_workflow_reaches_a_ci_timing_task`, parametrised over every
+  `.github/workflows/*.yml`. For each job it takes
+  `mise_task_graph.tasks_reached_by(job)`, the transitive `depends`
+  closure of its steps' `mise run` targets, and fails if any task there
+  has an `invoke_body` among `CI_TIMING_TASK_BODIES` (`measure.ci_run`
+  and, as later phases add them, `measure.compare_ci` and
+  `measure.check_ci_accuracy`, imported in the test module), or a step's
+  `run` text names `invoke measure.<name>` for one. Keying on the invoke
+  target, as `test_mise.py` keys on the `run` string, catches a renamed or
+  alias task. It adds a self-test that the check fails on a synthetic
+  workflow reaching an alias of `measure:ci-run` through a dependent task,
+  and a vacuity test that every body in `CI_TIMING_TASK_BODIES` is the
+  `invoke_body` of a task in `mise.toml`.
+- `TestCiRunTask` in `test_measure.py`, against a `RecordedTransport`
+  injected through `ci_timing.wiring`:
+  - The task saves the copy under
+    `REPO_ROOT/.accelerator-measure/ci/<run>/attempt-<n>/`. It prints the
+    attempt and each job's name and conclusion to stdout. It writes
+    `API requests: 4` to stderr for `<run>/1`, and `API requests: 5` for a
+    bare `<run>`.
+  - A second invocation with `<run>/1` reports `API requests: 0`.
+  - `--offline` with no copy exits 1 naming the run, making no request.
+  - A transport failing on the third request exits 1 and still reports
+    `API requests: 3`.
+- `TestMeasureNamespaceDocs`: the README's measure section names
+  `measure:ci-run`, `.accelerator-measure/ci/`, `--offline`, `--copies`,
+  `copy.json` and the `gh` authentication the tool needs.
 
 #### 2. Production code
+
+**`tasks/shared/ci_timing/transport.py`**: `MediaType` (`JSON =
+"application/vnd.github+json"`, `RAW = "application/vnd.github.raw"`),
+the `ApiTransport` Protocol, and `CountingTransport` with
+`request_count`.
+
+**`tasks/shared/ci_timing/errors.py`**: `CiTimingRefusedError` and its
+subclasses `ApiRequestError` (with `ResourceNotFoundError`),
+`RunNotCompletedError`, `IncompleteRunCopyError`,
+`UnreadableRunCopyError`, `NoSavedCopyError`,
+`InvalidRunReferenceError` and `UnknownApiValueError` (later phases add theirs).
+
+**`tasks/shared/files.py`**: `atomic_write_bytes(path, content: bytes)`.
+
+**`tasks/shared/ci_timing/workflow_commit.py`**: `workflow_commit(attempt,
+job_logs) -> WorkflowCommit(sha, source)`.
 
 **`tasks/shared/ci_timing/gh_api.py`** (adapter):
 
 ```python
-JSON = "application/vnd.github+json"
-RAW = "application/vnd.github.raw"
-
-
-def gh_api_argv(endpoint: str, accept: str) -> list[str]:
-    return [
-        "api",
-        "--allow-escape-sequences",
-        "-H",
-        f"Accept: {accept}",
-        endpoint,
-    ]
+GH_TIMEOUT_SECONDS = 120
 
 
 class GhApiTransport:
-    def get(self, endpoint: str, accept: str) -> bytes: ...
+    def get(self, endpoint: str, accept: MediaType) -> bytes: ...
 ```
 
-`gh_api_argv` lives in a pure module (`ci_timing/requests.py`) so the
-fake can import it; `gh_api.py` imports it and runs
-`subprocess.run(["gh", *argv], capture_output=True, check=True,
-timeout=120)` in bytes mode.
+**`tasks/shared/ci_timing/run_reference.py`**: `RunReference(run_id,
+attempt: int | None)` with `parse`, `RunAddress(repository, run_id,
+attempt)`, and `resolve_attempt`.
 
-**`tasks/shared/ci_timing/transport.py`**: the `ApiTransport` Protocol,
-`ApiRequestError`, and `CountingTransport` with a `requests` property.
+**`tasks/shared/ci_timing/run_copy.py`**: `CopyManifest`,
+`missing_files`, `fetch_run_copy(address, transport, directory)`, and
+`RunCopy` (`open`, `attempt`, `jobs`, `workflow_text`, `job_log`), writing
+with `atomic_write_bytes`.
 
-**`tasks/shared/ci_timing/run_copy.py`**: `RunAddress(repository, run_id,
-attempt)`, `fetch_run_copy(address, transport, directory)`, and
-`RunCopy` (open, `attempt`, `jobs`, `workflow_text`, `job_logs` reading
-the zip by job). Paths in the layout of decision 5.
+**`tasks/shared/ci_timing/read_path.py`**: `CopySource(root, writable)`
+and `record_for(repository, reference, transport, source, offline,
+signatures) -> CiRunRecord`, the one read path (`resolve_attempt`, `fetch_run_copy` when
+online and writable, `RunCopy.open`, `read_run`) that all three tasks
+call, tested in `test_read_path.py` for the default root, a read-only
+root, `--offline`, and a non-default repository appearing in every
+requested endpoint and in `copy.json`. `tasks/measure.py` adds a `counted_refusals`
+context manager that wraps the transport in `CountingTransport`, maps
+`CiTimingRefusedError` to `Exit(code=1)` and writes the request count in
+its `finally`; the three tasks share it.
 
-**`tasks/shared/ci_timing/wiring.py`**: `live_transport()` returning
-`CountingTransport(GhApiTransport())`, overridable in tests by
-`monkeypatch`.
+**`tasks/shared/ci_timing/wiring.py`**: `live_transport()` returning a bare
+`GhApiTransport()`, overridable in tests by `monkeypatch`.
 
 **`tasks/shared/ci_timing/locations.py`**:
 `CI_COPIES_ROOT = Path(MEASURE_SCRATCH_DIRNAME) / "ci"`.
 
-**`tasks/measure.py`**: `@task(name="ci-run", positional=["run_id"])`
-with `attempt`, `offline`, `copy`, `record` and `repository` (default
-`atomicinnovation/accelerator`) parameters, each with `help=`, mapping
-`IncompleteRunCopyError` and `ApiRequestError` to `Exit(code=1)`.
+**`tasks/measure.py`**: `@task(name="ci-run", positional=["run"])` taking
+a run reference, with `offline`, `copies`, `record` and `repository`
+(default `atomicinnovation/accelerator`) parameters, each with `help=`.
+The task wraps the wired transport in `CountingTransport`, maps
+`CiTimingRefusedError` to `Exit(code=1)`, and writes the request count to
+stderr in a `finally`.
 
-**`mise.toml`**: `[tasks."measure:ci-run"]` with
-`depends = ["deps:install:python"]`, `run = "invoke measure.ci-run"`,
-under a comment block in the style of `:438-441` noting it is kept out of
-`check`, `default` and the workflows.
+**`mise.toml`**: `[tasks."measure:ci-run"]` with a `description`
+("Read a GitHub Actions run into a saved copy and a CI timing record
+(network, gh auth)"), `depends = ["deps:install:python"]` and
+`run = "invoke measure.ci-run"`, under a comment block in the style of
+`:433-436` noting it is kept out of `check`, `default` and the workflows.
 
 **`tasks/README.md`**: a "CI timing" subsection under "The measure
-namespace" (`:676`) describing `measure:ci-run`, the copy layout, request
-counting and the `gh` auth it needs.
+namespace" (`:676`) describing `measure:ci-run`, the copy layout and
+manifest as PP-1029's contract (including that the concurrency queries
+are part of it), request counting, and the `gh` authentication it needs.
+It also notes that a `gh` pin bump must keep `--allow-escape-sequences`
+and gh's `(HTTP 404)` stderr, re-capturing the 404 fixture.
 
 ### Success Criteria
 
 #### Automated Verification
 
 - [ ] New tests fail first, then pass:
-      `mise run test:unit:tasks -- --filter "ci_timing or CiRunTask or ci_timing_task or measure"`
+      `mise run test:unit:tasks -- --filter "ci_timing or CiRunTask or ci_timing_task or MeasureNamespaceDocs"`
 - [ ] `mise run build-system:check` exits 0
 - [ ] `mise run` exits 0
 
 #### Manual Verification
 
+- [ ] `mise exec -- gh --version` is the pinned `gh`, and
+      `mise exec -- gh api --allow-escape-sequences
+      repos/atomicinnovation/accelerator/actions/runs/49881498629/attempts/1/logs > /dev/null`
+      succeeds.
 - [ ] `mise run measure:ci-run -- 49881498629` creates
-      `.accelerator-measure/ci/49881498629/attempt-1/` with the five
-      inputs, lists 24 jobs and prints `API requests: 5` (run, attempt,
-      jobs page, workflow, logs).
-- [ ] Re-running it prints `API requests: 0`; with `--offline` and the
-      network off, likewise.
-- [ ] `unzip -l .accelerator-measure/ci/49881498629/attempt-1/logs.zip`
-      matches `gh api --allow-escape-sequences
+      `.accelerator-measure/ci/49881498629/attempt-1/` with its manifest,
+      lists 24 jobs and reports `API requests: 5`, or 6 when `copy.json`
+      names the head-commit fallback.
+- [ ] Re-running it as `49881498629/1` reports `API requests: 0`; with
+      `--offline` and the network off, likewise.
+- [ ] `mise run measure:ci-run -- 49856472226/2` saves one zip per distinct
+      job `run_attempt`, and every job that ran has a log.
+- [ ] `unzip -l` of the saved `logs/attempt-1.zip` matches
+      `gh api --allow-escape-sequences
       repos/atomicinnovation/accelerator/actions/runs/49881498629/attempts/1/logs`
       byte for byte (`cmp`).
 
@@ -385,8 +699,8 @@ counting and the `gh` auth it needs.
 
 ### Overview
 
-Build and write `CiRunRecord` v1 with every per-job and per-task figure,
-not-reported figures with reasons, and offline-identical rebuilds.
+Build and write `CiRunRecord` v1 with every per-job and per-task value,
+not-reported values with reasons, and offline-identical rebuilds.
 
 ### Changes Required
 
@@ -396,72 +710,126 @@ not-reported figures with reasons, and offline-identical rebuilds.
   - `read_job_log` turns `﻿2026-12-16T19:13:00.5228489Z text` into a
     `StampedLine` whose `at` is seconds since the job's `started_at`,
     stripping the BOM, for lines with 7-digit fractions and none.
-  - A line belongs to the step whose `started_at` is the latest at or
-    before its stamp truncated to the second.
+  - Step attribution per decision 13:
+    - A fixture has a failing step, three skipped steps and two `Post`
+      steps all sharing one second. The failing step keeps its `##[error]`
+      and `! [rejected]` lines, and skipped steps receive none.
+    - A second fixture has step N completing in the second step N+1 starts
+      in, with N's last line, N+1's `##[group]Run` header, its first
+      mise-prefixed `$` line and its `Cache Key:` line all in that second.
+      The header and the lines after it go to N+1; N keeps its last line.
+    - A step with no lines that ends in the same second is passed over.
+    - A third fixture, captured from a prerelease job around its
+      `actions/attest-build-provenance` step (a composite action whose
+      inner steps print their own `##[group]Run` headers), has an inner
+      header in the second the attest step completes and the next step
+      starts. The inner header stays with the attest step: an opening
+      line advances the walk only when its text matches the next step's
+      `run` first line or `uses` from the workflow mapping.
 - `test_cpu_count.py`
   - `logical CPUs (psutil): 3` after a stamp and a coloured
-    `[host:cpu-counts]` prefix gives `Reported(3)`.
-  - A log without the line gives `NotReported("the job's log has no
-    logical CPUs (psutil) line")`.
+    `[host:cpu-counts]` prefix gives `Reported(3)`, and so does the shell
+    form PP-1045 prints in jobs without the toolchain.
+  - A log without the line gives
+    `NotReported(NotReportedReason.NO_CPU_COUNT_LINE)`.
+  - The line is matched with `ci_log_contract.LOGICAL_CPUS_LINE`, so a
+    change to PP-1045's contract changes the reader with it.
 - `test_third_party_crates.py`
-  - `Compiling serde v1.0.219` counts; `Compiling accelerator-corpus
-    v0.1.0 (/home/runner/work/accelerator/accelerator/cli/corpus-cli)`
-    does not; a git crate `(https://github.com/…#abc)` counts.
+  - `Compiling serde v1.0.219` counts; a git crate
+    `(https://github.com/…#abc)` counts.
+  - Workspace crates do not count, on ubuntu
+    (`/home/runner/work/accelerator/accelerator/cli/corpus-cli`) and on
+    macOS (`/Users/runner/work/accelerator/accelerator/cli/corpus-cli`).
+  - A path crate inside the checkout but outside `cli/` counts, and so
+    does a `cli-extra/` sibling.
   - The same crate and version compiled twice in a task counts once; in
     two tasks of a job, once per task.
-- `test_task_figures.py`: from interleaved prefixed lines of two tasks,
-  each task's `Finished in` (seconds and `ms`), outcome (`succeeded`,
-  `failed` from `exited with status`, `skipped` from `sources up-to-date,
-  skipping`) and distinct third-party crate count; a task with no
-  `Finished in` line records the duration as not reported.
-- `test_record.py`
-  - `CiRunRecord` round-trips through `record_text`/`parse_record`; a
-    document with `schema_version: 2` raises `UnreadableCiRecordError`
-    naming the file; key order matches a committed example document
-    `tests/unit/tasks/fixtures/ci-timing/record-example.json`.
-- `test_reading.py` (record building from a fixture copy under
-  `fixtures/ci-timing/copies/pull-request/`):
-  - each job's name, OS (`macos`/`ubuntu` from its labels), runner labels,
-    CPU count, queue time (`started_at - created_at`), execution time
-    (`completed_at - started_at`) and conclusion
-  - each step's name, execution time, and the `run` text or `uses` action
-    of the workflow step it maps to; `Set up job`, `Complete job` and
-    `Post <name>` map to GitHub-supplied steps with the command recorded
-    as not reported
-  - a skipped job (empty `runner_name`) records CPU count, queue and
-    execution as not reported with the reason "the job did not run"
+  - A trimmed real excerpt of run 49881498629's ubuntu unit job gives 385
+    and 243.
+- `test_task_records.py`, from interleaved prefixed lines of two tasks:
+  - each task's `Finished in`, read from `transcripts`' `TaskTranscript`
+    (seconds and `ms`)
+  - its outcome: `succeeded`, `failed` from `exited with status`, or
+    `skipped` from `sources up-to-date, skipping`
+  - its distinct third-party crate count
+  - a task with no `Finished in` line records the duration as not
+    reported
+  - a task run in two steps of one job gives one `TaskRecord` per step
+- `test_workflow.py`, one case per rule:
+  - a plain job; a keyed job without `name`
+  - a multi-key matrix (`<name> (<values joined by ", ">)`)
+  - a `name` interpolating `${{ matrix.<k> }}`, rendered
+  - an `include`-only matrix
+  - a skipped matrix job listed unexpanded under its bare name (captured
+    from run 49881498629's jobs for `smoke-runtime` and
+    `check-measure-harness`)
+  - a step mapped by `name`, by the first line of a multi-line `run`, and
+    by `uses`
+  - `Set up job`, `Complete job` and `Post <name>` mapped to
+    GitHub-supplied steps with their command not reported
+  - `on:` read as YAML `True`
+  - an API job that maps to no workflow job raises `UnmappedJobError`
+    naming it
+- `test_record.py`: `CiRunRecord` round-trips through
+  `record_text`/`parse_record`; a document with `schema_version: 2` raises
+  `UnreadableCiRecordError` naming the file; key order matches a committed
+  example document `tests/unit/tasks/fixtures/ci-timing/record-example.json`.
+- `test_reading.py`, building a record from a fixture copy under
+  `fixtures/ci-timing/copies/pull-request/`:
+  - each job's name, OS (`macos`, `macos-intel` or `ubuntu`), runner
+    labels, CPU count, queue time (`started_at - created_at`), execution
+    time (`completed_at - started_at`) and conclusion
+  - each step's name, execution time and command
+  - the workflow commit and its `WorkflowCommitSource`, as `copy.json`
+    records them
+  - a job with a `timed_out` conclusion is read; an unknown conclusion
+    raises `UnknownApiValueError`
+  - a skipped job (no `runner_name`) records CPU count, queue and
+    execution as not reported with `NotReportedReason.JOB_DID_NOT_RUN`
   - the CPU count of a job without the line is not reported with its
     reason (the run 49881498629 shape)
-- `TestCiRunTask`: the record is written beside the copy; an offline
-  rebuild after deleting `record.json` gives byte-identical text and
-  `API requests: 0`; `--copy <dir> --record <path>` reads a read-only copy
-  and writes the record to `<path>`.
+- `TestCiRunTask`
+  - The record is written beside the copy.
+  - An offline rebuild after deleting `record.json`, through a
+    `RecordedTransport` with no recordings, gives byte-identical text, and
+    the transport receives nothing.
+  - `--copies <dir> --record <path>` reads a read-only copy and writes the
+    record to `<path>`.
+  - `--copies <dir>` without `--record` writes the record to
+    `default_record_path`, under `.accelerator-measure/ci/`, and nothing
+    into `<dir>`.
+  - The summary names the record path.
 
 #### 2. Production code
 
 **`tasks/shared/ci_timing/record.py`**:
 
 ```python
-class NotReported(RecordModel):
-    reason: str
-
-
 class Reported[T](RecordModel):
+    standing: Literal["reported"] = "reported"
     value: T
 
 
-type Figure[T] = Reported[T] | NotReported
+class NotReported(RecordModel):
+    standing: Literal["not reported"] = "not reported"
+    reason: NotReportedReason
+
+
+type Reading[T] = Annotated[
+    Reported[T] | NotReported, Field(discriminator="standing")
+]
 
 
 class StepRecord(RecordModel):
     name: str
-    command: Figure[str]
-    execution_seconds: Figure[float]
+    command: Reading[str]
+    execution_seconds: Reading[float]
 
 
 class TaskRecord(RecordModel):
     name: str
-    finished_in_seconds: Figure[float]
+    step: str
+    finished_in_seconds: Reading[float]
     outcome: TaskOutcome
     third_party_crates: int
 
@@ -469,12 +837,12 @@ class TaskRecord(RecordModel):
 class JobRecord(RecordModel):
     job_id: int
     name: str
-    os: Figure[OperatingSystem]
+    os: Reading[OperatingSystem]
     runner_labels: tuple[str, ...]
-    cpu_count: Figure[int]
-    queue_seconds: Figure[float]
-    execution_seconds: Figure[float]
-    conclusion: str
+    cpu_count: Reading[int]
+    queue_seconds: Reading[float]
+    execution_seconds: Reading[float]
+    conclusion: JobConclusion
     steps: tuple[StepRecord, ...]
     tasks: tuple[TaskRecord, ...]
 
@@ -485,36 +853,35 @@ class CiRunRecord(RecordModel):
     run_id: int
     attempt: int
     workflow_path: str
+    workflow_commit: str
+    workflow_commit_source: WorkflowCommitSource
     head_sha: str
-    event: str
+    event: RunEvent
     created_at: datetime
-    conclusion: str | None
+    attempt_started_at: datetime
+    conclusion: JobConclusion
     jobs: tuple[JobRecord, ...]
 ```
 
-Later phases add `lanes`, `rust_cache`, `failure`, `critical_path` and
-`qualification` fields to the models in the phase that tests them; each
-addition updates the example document. Schema version stays 1 until the
-item merges, since no record is committed before then.
+Later phases add `lanes`, `rust_cache`, `queue_split`, `failure`,
+`critical_path`, `qualification` and `signatures` fields to the models in
+the phase that tests them; each addition updates the example document.
 
 Text, parse and atomic-write functions follow
 `build_measurement/record.py:27-112`.
 
-**`job_log.py`**, **`cpu_count.py`**, **`third_party_crates.py`**,
-**`task_figures.py`**: the parsers above, reusing `ANSI_CSI`,
-`attributed_lines`, `transcripts` and `TaskOutcome` from `timeline.py`.
-`task_figures.py` reads `Finished in` with `timeline`'s
-`_FINISHED_IN`, made public as `FINISHED_IN`.
+**`job_log.py`** (with `STEP_OPENING`), **`cpu_count.py`**,
+**`third_party_crates.py`**, **`task_records.py`**: the parsers above,
+reusing `ANSI_CSI`, `attributed_lines`, `transcripts` and `TaskOutcome`
+from `timeline.py`. **`locations.py`** gains
+`default_record_path(address)`.
 
-**`workflow.py`**: parses `workflow.yml` with `yaml.safe_load` (reading
-`True` as the `on:` key), and maps API job names to workflow job keys:
-a job without a matrix keeps its `name` (or key); a matrix job is
-`<name> (<values joined by ", ">)` unless its `name` interpolates
-`${{ matrix.<k> }}`, in which case it is rendered; `include`-only
-matrices take each entry's values. Steps map by `name`, else
-`Run <first line of run>` or `Run <uses>`.
+**`workflow.py`**: parses `workflow.yml` with `yaml.safe_load` and maps
+API job names to workflow jobs and API steps to workflow steps by the
+rules its tests name.
 
-**`reading.py`**: `read_run(copy: RunCopy) -> CiRunRecord`.
+**`reading.py`**: `read_run(copy: RunCopy) -> CiRunRecord`, composing
+`job_record(api_job, job_lines, workflow_job)`.
 
 ### Success Criteria
 
@@ -532,10 +899,10 @@ matrices take each entry's values. Steps map by `name`, else
       (ubuntu-latest)` are 385 and 243, and in `(macos-latest)` 393 and
       240.
 - [ ] Its `Run unit tests` and `Run integration tests` jobs carry CPU
-      counts; every other job's CPU count is not reported with the reason.
-- [ ] A post-PP-1045 `Main` run (find one with
-      `gh run list -w Main -b main -L 5`) carries a CPU count for every
-      job that ran.
+      counts; every other job that ran has its CPU count not reported,
+      with the reason.
+- [ ] A run of PP-1045's pull request carries a CPU count for every job
+      that ran.
 - [ ] Job and step execution times agree with
       `gh api repos/atomicinnovation/accelerator/actions/runs/<id>/jobs`
       for three jobs chosen by hand.
@@ -553,58 +920,94 @@ and the count its runner's summary reports as run.
 
 #### 1. Tests first
 
-`test_test_reports.py`, one fixture log per runner, each with a passing,
-a skipped and (where the runner retries) a retried test:
+`test_runner_reports.py` has one fixture log per runner. Each fixture
+holds a passing test, a skipped test and, where the runner retries, a
+retried test:
 
-- **pytest `-v`**: `path::test[param] PASSED [ 12%]` and the xdist form
-  `[gw0] [ 12%] PASSED path::test`; `SKIPPED` lines are not identities;
-  summary `== 6448 passed, 3 skipped in … ==` gives 6448.
-- **nextest**: `PASS [ 0.017s] (2413/8847) <binary> <test>`; `TRY 2 PASS`
-  after `TRY 1 FAIL` is one identity; `SKIP` lines are not; summary
-  `Summary [ 87.256s] 8847 tests run: 8847 passed, 2 skipped` gives 8847.
-- **`cargo test`**: `test a::b ... ok` with the binary from the preceding
-  `Running tests/x.rs (…)` line; `... ignored` is not an identity; the
-  `test result: ok. 372 passed; 0 failed; 1 ignored;` lines sum.
-- **TAP (`node --test`)**: top-level `ok N - name`, nested `# Subtest:`
-  names joined with ` > `, `# SKIP` directives excluded; `# pass` plus
-  `# fail` gives the run count.
-- **Playwright** and **Vitest**: the reporters PP-1045 sets. Capture each
-  fixture from a post-PP-1045 CI log of `test:e2e:visualiser` and
-  `test:unit:frontend`; identities are file and title path, a Playwright
-  retry or `flaky` test is one identity, and skipped tests are excluded.
-  A pre-PP-1045 `dot` or default-reporter log gives the count from the
-  summary and the identities as not reported, with the reason "the
-  lane's reporter names no passing tests".
+- **pytest `-v`**:
+  - `path::test[param] PASSED [ 12%]` and the xdist form
+    `[gw0] [ 12%] PASSED path::test` are identities
+  - `SKIPPED` lines are not identities
+  - the summary `== 6448 passed, 3 skipped in … ==` gives 6448
+- **nextest**:
+  - `PASS [ 0.017s] (2413/8847) <binary> <test>` and `LEAK [ … ]` lines
+    are identities
+  - `TRY 2 PASS` after `TRY 1 FAIL` is one identity
+  - `SKIP` lines are not identities
+  - the summary `Summary [ 87.256s] 8847 tests run: 8847 passed, 2 skipped`
+    gives 8847
+- **`cargo test`**:
+  - `test a::b ... ok` is an identity, its binary taken from the
+    preceding `Running tests/x.rs (…)` line
+  - `... ignored` is not an identity
+  - the `test result: ok. 372 passed; 0 failed; 1 ignored;` lines sum
+  - a fixture whose stderr `Running` line arrives after its first stdout
+    test line names every test under its correct binary (decision 10)
+- **TAP (`node --test`)**:
+  - identities are the top-level `ok N - name` lines, and nested
+    `# Subtest:` names joined with ` > `
+  - entries whose diagnostic block says `type: 'suite'` are excluded, and
+    so are `# SKIP` directives
+  - the fixture is captured from a design-automation lane that uses
+    `describe`, and its identities equal `# pass` plus `# fail`
+- **Playwright `list`** and **Vitest `verbose`**:
+  - fixtures are captured from PP-1045's pull-request CI log of
+    `test:e2e:visualiser` and `test:unit:frontend`
+  - identities are file and title path
+  - a Playwright retry or `flaky` test is one identity
+  - skipped tests are excluded
+- **Failures**: every runner's failing per-test line is an identity too
+  (pytest `FAILED`, nextest `FAIL [`, libtest `... FAILED`, TAP `not ok`,
+  Playwright's and Vitest's failure lines), collapsed with its retries.
+  The pytest, nextest, libtest and TAP fixtures each also have a summary
+  that includes a failed test: the run count includes it (`1 failed, 6447
+  passed` gives 6448), the failed test is among the identities, and
+  `count == runner_reported_run`.
+- **Pre-PP-1045 logs and format drift**:
+  - a pre-PP-1045 `dot` or default-reporter log gives the count from the
+    summary and the identities as not reported, with
+    `NotReportedReason.REPORTER_NAMES_NO_PASSING_TESTS`
+  - any lane whose summary and per-test lines disagree, in either
+    direction, records identities as not reported, with
+    `NotReportedReason.PER_TEST_LINES_NOT_RECOGNISED`
 
 `test_lanes.py`:
 
 - `LANE_RUNNERS` maps every `test:*` leaf a `main.yml` step reaches to a
-  runner format or to `SingleCheck`; a test walks the mise task graph from
+  runner format or to `SingleCheck(log_prefix)`, whose prefix defaults
+  to the leaf. A test walks the mise task graph from
   each workflow step's `mise run` (as `tests/unit/tasks/mise_task_graph.py`
   does) and fails naming any leaf missing from the mapping.
-- `test:unit:visualiser`: the same names in two passes give twice as many
-  identities, distinguished by pass; with PP-1045's pass marker, the pass
-  is the marker's label; without it, `1` and `2` in order of the
-  `Running unittests` lines.
+- `test:unit:visualiser`, where the same names run in two passes:
+  - the two passes give twice as many identities, distinguished by pass
+  - with PP-1045's marker, the pass is the marker's feature set; the
+    marker lines captured from PP-1045's pull-request run yield exactly
+    `VISUALISER_PASSES`, in order
+  - without the marker, passes split on `test result:` and take
+    `dev-frontend` then the default set's label, so a test's identity
+    matches across the PP-1045 boundary
 - `test:integration:fixture-size` is one identity named
-  `test:integration:fixture-size`, found through
-  `LOG_PREFIX_OF = {"test:integration:fixture-size": "build:cli:fixture-size"}`,
-  and recorded only when that prefix has a `Finished in` line.
+  `test:integration:fixture-size`, found through its
+  `SingleCheck(log_prefix="build:cli:fixture-size")`, and recorded only
+  when that prefix has a `Finished in` line.
 - Every other `SingleCheck` leaf is one identity named by its leaf when
   its prefix has a `Finished in` line.
-- A lane's record holds `identities`, `count == len(identities)` and
-  `runner_reported_run` (a `Figure[int]`).
+- A lane's record holds `identities`, `count` and `runner_reported_run`
+  (a `Reading[int]`), with `count == len(identities)` when the identities
+  are reported.
 
 #### 2. Production code
 
-**`test_reports.py`**: one parser per `RunnerFormat`
-(`PYTEST_VERBOSE`, `NEXTEST`, `LIBTEST`, `TAP`, `PLAYWRIGHT`, `VITEST`),
-each `(lines) -> TestReport(identities, runner_reported_run)`, reusing
-`tasks/test/filters.py:61-72, 183-212`'s summary patterns where they fit.
+**`runner_reports.py`**: one parser per `RunnerFormat` (`PYTEST_VERBOSE`,
+`NEXTEST`, `LIBTEST`, `TAP`, `PLAYWRIGHT_LIST`, `VITEST_VERBOSE`). Each is
+`(lines) -> RunnerReport(identities, runner_reported_run)`. `ci_timing`
+owns its runner-output patterns, since CI lines carry stamps and mise
+prefixes that the local parsers in `tasks/test/filters.py` and
+`test_durations.py` do not.
 
-**`lanes.py`**: `TestIdentity(pass_label, name)`, `LaneRecord(leaf,
-identities, count, runner_reported_run)`, `LANE_RUNNERS`,
-`LOG_PREFIX_OF`, and `lanes_of(job_lines)`.
+**`lanes.py`**: `ExecutedTest(pass_label, name)`, `LaneRecord(leaf,
+identities, count, runner_reported_run)`, `VISUALISER_PASSES`, `SingleCheck`, `LANE_RUNNERS`, and
+`lanes_of(job_lines)`.
 
 `JobRecord` gains `lanes: tuple[LaneRecord, ...]`.
 
@@ -619,73 +1022,135 @@ identities, count, runner_reported_run)`, `LANE_RUNNERS`,
 
 #### Manual Verification
 
-- [ ] For a post-PP-1045 `Main` run, every lane's `count` equals its
+- [ ] For a run of PP-1045's pull request, every lane's `count` equals its
       `runner_reported_run`
       (`jq '.jobs[].lanes[] | select(.count != .runner_reported_run.value)'`
       on its record prints nothing).
 - [ ] For run 49881498629, `test:unit:cli` on ubuntu counts 8847 and
-      `test:unit:visualiser`'s identities split into two passes.
+      `test:unit:visualiser`'s identities split into two passes, labelled
+      as PP-1045's run labels them.
 
 ---
 
-## Phase 4: The job graph and critical paths
+## Phase 4: The job graph, critical paths and concurrency wait
 
 ### Overview
 
-Derive critical paths and walls from the workflow file at the run's
-commit, and split a concurrency-group job's queue into lock wait and
-runner queue.
+Derive critical paths and walls from the workflow file the run executed,
+and split a concurrency-group job's queue into lock wait and runner queue.
 
 ### Changes Required
 
 #### 1. Tests first
 
-`test_critical_path.py` on hand-built graphs:
+`test_job_graph.py` on hand-built graphs:
 
 - a diamond `a → {b, c} → d` with known executions gives the longest
   path and its jobs; ties break by workflow order
 - matrix jobs expand to every instance, and a needer waits on all
 - a pull-request run: path to `CI passed`, its execution sum, and the
-  wall from the run's `created_at` to `CI passed`'s `completed_at`
-- a `main` run: path to `prerelease` by execution; summed runner queue on
-  the path; the release lock reported apart; walls to gate completion
-  (the latest `completed_at` of prerelease's needs) and to the published
-  prerelease (prerelease's `completed_at` when it succeeded, else not
-  reported with "the prerelease job did not succeed")
+  wall from the attempt's start to `CI passed`'s `completed_at`
+- a `main` run:
+  - the path to `prerelease`, by execution time
+  - the runner queue summed over the path's jobs
+  - the lock wait summed over the path's jobs, reported apart from the
+    runner queue, each job's share taken from its `QueueSplit`
+  - the wall to gate completion (the latest `completed_at` of
+    prerelease's needs, a carried-over need counting as complete at
+    `run_started_at`)
+  - the wall to the published prerelease: prerelease's `completed_at`
+    when it succeeded, else not reported with
+    `NotReportedReason.PRERELEASE_DID_NOT_SUCCEED`
+- walls run from the run's `created_at` for attempt 1 and from the
+  attempt's `run_started_at` for later attempts
+- in a later attempt, a job carried over from an earlier attempt (its
+  `run_attempt` differs) is complete at `run_started_at` and adds no
+  execution, queue or lock wait to the path; a fixture re-run whose
+  carried-over job lies on attempt 1's longest path gives a path, and an
+  execution sum no longer than the attempt's wall, over the re-run jobs
+  only
+- a re-run of only a failed prerelease, every need carried over, gives a
+  gate wall of 0 from `run_started_at`, never a negative one; a re-run in
+  which the path's target job was itself carried over reports the path
+  and its walls as not reported with
+  `NotReportedReason.TARGET_CARRIED_OVER`
 - a run of a fixture workflow `experiment.yml` with no `CI passed` and no
   `prerelease`: the critical path ends at the job that completes last,
   derived from that file's `needs`
 
-`test_release_lock.py`:
+`test_concurrency_wait.py`:
 
-- with the run 48501144593 shape (job created 08:39:22, started
-  10:10:49; previous holder completed 10:05:46; another candidate that
-  completed 07:00:00), lock wait 86.4 min and runner queue 5.05 min,
-  summing to the 91.45-min queue
-- no holder in the window: lock wait 0, all queue is runner queue
-- `fetch_run_copy` for a run with a concurrency-group job requests the
-  windowed runs pages and the candidate runs' jobs pages, and saves them
-  under `concurrency/`; a recorded transport counts each
+- the run 48501144593 shape: job created 08:39:22, started 10:10:49;
+  previous holder completed 10:05:46; another candidate completed
+  07:00:00. Lock wait is 86.4 min and runner queue 5.05 min, summing to
+  the 91.45-min queue.
+- no holder in the window: lock wait 0, and all queue time is runner queue
+- two candidates that both ran and completed inside the window: the later
+  one is the holder
+- holder `completed_at` exactly at `created_at` is excluded; exactly at
+  `started_at` is included
+- a skipped job and a job cancelled before it started, each completing
+  inside the window, are not holders; nor is a job of the same workflow
+  that does not declare the group
+- a runs page with `total_count` 1,001 raises
+  `HolderWindowTruncatedError`
+- a holder in an earlier attempt of its run (seen through `filter=all`),
+  a late-approved `release` job from a run created six days earlier, and
+  a re-run of a run created 20 days earlier are found
+- a candidate run still in progress, whose jobs are `queued` or `waiting`
+  with null conclusions, contributes no holder and raises nothing
+- `holder_lookup_requests(job, saved)` is staged:
+  - with nothing saved, it gives the windowed runs endpoint whose
+    `created` range runs from 30 days before the fixture job's
+    `created_at` to its `started_at`, both written exactly as
+    `%Y-%m-%dT%H:%M:%SZ` (no `+`, no fraction), with `event=push` and
+    `branch=main`
+  - after a full runs page, it gives the next page
+  - after a short page, it gives each kept candidate run's
+    `jobs?filter=all` page; a candidate updated before `created_at` is
+    not fetched
+  - once every page is saved, it gives nothing
+- a skipped job declaring a group needs no lookup, so a pull-request copy
+  has no `concurrency/` files
+- `fetch_run_copy` for a run with a concurrency-group job that ran saves
+  the pages under `concurrency/job-<job-id>/`, and a recorded transport
+  counts each request
+- `missing_files` names both a missing runs page and, when the runs page
+  is present, one candidate's missing jobs page. So a copy saved before
+  this phase, holding no `concurrency/` files, is refused offline rather
+  than read as having no holder.
 
-`test_reading.py`: the record of the pull-request fixture copy carries
-its critical path; a `main` fixture copy carries its walls and the
-release-lock split.
+`test_reading.py`:
+- the record of the pull-request fixture copy carries its critical path
+- a `main` fixture copy carries its walls and the prerelease job's queue
+  split
+- an `experiment` fixture copy, whose `attempt.json` names
+  `.github/workflows/experiment.yml`, is fetched at that path. Its record
+  carries a `WorkflowCriticalPath` ending at the last job to complete, and
+  the "no required-checks gate" reason.
 
 #### 2. Production code
 
 **`job_graph.py`**: `JobGraph.from_workflow(workflow, jobs)` with
 `critical_path(to=…)` returning `CriticalPath(jobs, execution_seconds,
-runner_queue_seconds, release_lock_seconds)`.
+runner_queue_seconds, lock_wait_seconds)`, over the attempt's own jobs.
+A job with no `QueueSplit` contributes its whole queue time as runner
+queue. `critical_path_record(graph, attempt)` builds the record's kind,
+each of which holds a `CriticalPath` and its kind's walls, so
+`job_graph.py` stays free of walls.
 
-**`release_lock.py`**: `ReleaseLock` (`holder_job_id`, `lock_seconds`,
-`runner_queue_seconds`) per decision 7.
+**`concurrency_wait.py`**: `holder_lookup_requests`, `HOLDER_LOOKBACK =
+timedelta(days=30)` (visible in each recorded `concurrency/` endpoint's
+`created=` range), and
+`queue_split(job, candidates) -> QueueSplit(holder_job_id,
+lock_wait_seconds, runner_queue_seconds)` per decision 7.
 
-**`run_copy.py`**: fetch the concurrency files for a job whose workflow
-job declares `concurrency.group`.
+**`run_copy.py`**: `missing_files` and the fetch iterate
+`holder_lookup_requests` for each job that ran in a concurrency group.
 
 `CiRunRecord` gains `critical_path: PullRequestCriticalPath |
 MainCriticalPath | WorkflowCriticalPath` (discriminated by `kind`), and
-`JobRecord` gains `release_lock: ReleaseLock | None`.
+`JobRecord` gains `queue_split: QueueSplit | None`.
 
 ### Success Criteria
 
@@ -698,13 +1163,16 @@ MainCriticalPath | WorkflowCriticalPath` (discriminated by `kind`), and
 
 #### Manual Verification
 
-- [ ] `mise run measure:ci-run -- 48501144593`: the prerelease job's lock
-      wait is within 5% of 86.4 min, its runner queue within 5% of 5.05
-      min, their sum within 5% of 91.5 min, and the holder is job
-      149009682350.
+- [ ] `mise run measure:ci-run -- 48501144593/1`, for the
+      prerelease job:
+      - the lock wait is within 5% of 86.4 min
+      - the runner queue is within 5% of 5.05 min
+      - their sum is within 5% of 91.5 min
+      - the holder is job 149009682350
 - [ ] For three pull-request runs from the appendix, the wall to
       `CI passed` matches the appendix within 5%.
-- [ ] The `API requests` line for 48501144593 is under 15.
+- [ ] The `API requests` line for a fresh read of `48501144593/1`
+      equals the number of files `copy.json` lists.
 
 ---
 
@@ -719,33 +1187,39 @@ with every reason it does not.
 
 #### 1. Tests first
 
-`test_rust_cache.py` from real "Cache cargo build" excerpts:
+`test_rust_cache.py`, from real "Cache cargo build" excerpts:
 
 - `Cache Key:` followed by the key on the next line, and
   `Restored from cache key "v0-rust-…-0a1b5451" full match: true.`, give
   the key and a full match
 - `full match: false` and `No cache found.` give no full match
+- a job with two restores records both
 - the post step's `Cache up-to-date.` means not saved; its save lines (as
   captured from a saving job) mean saved
+- a job with no cache step records the cache as not reported with
+  `NotReportedReason.NO_CACHE_STEP`
 
-`test_qualification.py` on fixture records, each listing exactly these
-reasons:
+`test_qualification.py` uses fixture records, and each case lists exactly
+these reasons, each naming its job:
 
-- a 5-CPU macOS job
-- a macOS job with no reported CPU count and nothing else wrong
+- a 5-CPU `macos` job
+- a `macos` job that ran with no reported CPU count and nothing else
+  wrong
 - a red result
-- a required job that did not complete
+- a required job that did not complete, in cancelled and skipped variants
 - all four at once
-- green, complete, every macOS job on 3 CPUs: qualifying
+- a failing job that is not required: only the red result
+- a skipped `macos` job and a `macos-intel` job on 4 CPUs: no CPU reason
+- green, complete, every `macos` job that ran on 3 CPUs: qualifying
 - a workflow without `CI passed`: "no required-checks gate"
 
 #### 2. Production code
 
 **`rust_cache.py`**: `RustCacheRestore(key, full_match)` and `saved:
-bool` per job.
+bool` per job, as `Reading[RustCache]`.
 
 **`qualification.py`**: `Qualification(qualifying: bool, reasons:
-tuple[NonQualifyingReason, ...])`, each reason naming its job.
+tuple[NonQualifyingReason, ...])`.
 
 `JobRecord` gains `rust_cache`; `CiRunRecord` gains `qualification`.
 
@@ -773,7 +1247,9 @@ tuple[NonQualifyingReason, ...])`, each reason naming its job.
 ### Overview
 
 `measure:compare-ci` compares arms within a stratum and applies the
-decision rule. After this phase PP-1043 and PP-1027 can proceed.
+decision rule. After this phase PP-1043 and PP-1027 can proceed, reading
+copies, but they commit no record, comparison document or copy until
+phase 8 merges and the version-1 shapes are final (decision 4).
 
 ### Changes Required
 
@@ -782,34 +1258,93 @@ decision rule. After this phase PP-1043 and PP-1027 can proceed.
 `test_comparison.py`, using a record builder in `doubles.py` that sets
 only the figures a test names:
 
-- stratum selection: a 5-CPU macOS job, an incomplete job and a job
-  with no reported CPU count are each left out with run and reason; a
-  critical path with a 5-CPU macOS job on it is left out
-- each job's, task's (job + task name) and lane's median, minimum and
-  maximum of execution time, third-party crate count and test count
+- **Stratum selection**:
+  - a 5-CPU `macos` job, an incomplete job and a job with no reported CPU
+    count are each left out, with run and reason
+  - a critical path with a 5-CPU `macos` job on it is left out
+  - a critical path whose ubuntu job ran on 4 CPUs and whose `macos` jobs
+    ran on 3 CPUs is admitted in a `macos`/3 stratum
+- **Spreads**: each job's, task's (job + task name, plus the step when the
+  task ran in more than one step) and lane's median, minimum and maximum
+  of execution time, third-party crate count and test count
 - **accepted** with a job, a task and the critical path as the figure
   under test
-- **within noise**, including a candidate median equal to the
-  baseline's minimum
-- **rejected**: a job median above the baseline maximum; a task timing
-  rise of more than 5%; a task rise of exactly 5% (not a regression); a
-  crate-count rise from zero; a fallen lane count; a lane absent from the
-  candidate; a critical path above the baseline maximum
+- **within noise**, including a candidate median equal to the baseline's
+  minimum
+- **rejected**, each naming its cause:
+  - a job median above the baseline maximum
+  - a task timing rise of more than 5%
+  - a crate-count rise from zero
+  - a fallen lane count
+  - a lane absent from the candidate
+  - a critical path above the baseline maximum
+- **not regressions**:
+  - a task rise of exactly 5%, with values not exactly representable in
+    binary (10.20 s to 10.71 s)
+  - a job median or critical path equal to the baseline maximum
+  - a candidate lowest lane count equal to the baseline's lowest
+- **lane counts per run**: a lane is a leaf on one OS, so a run's count
+  for it is the sum over that run's admitted jobs of that OS. A lane moved
+  from one job to another in the candidate is not a fall, and a lane
+  present in only one leg of a matrix is not absent from the others.
+- **lane absence**: an admitted candidate run in which no admitted job of
+  the lane's OS ran the lane contributes a count of 0, so absence is a
+  fall. A lane is judged when both arms have at least 5 runs that admit a
+  job of its OS, and that check precedes the fall.
+- **lanes that did not finish**: in a job where mise reported a failing
+  task, a lane with no runner summary, or no lines at all, did not finish
+  (`NotReportedReason.LANE_DID_NOT_FINISH`); that run gives no value for
+  the lane rather than a low one or a 0. A candidate run where one lane
+  failed and a sibling lane was cut short is not rejected for the
+  sibling.
+- **failing candidate runs**: a candidate arm that contains any run in
+  which a task failed is never accepted, so leaving a cut-short lane out
+  cannot hide a failure. The verdict is rejected, naming the failing
+  task and run; the test covers an arm of 5 runs whose only blemish is
+  one failed task, with every figure otherwise improved.
 - a task under test that would be accepted while another task rises by
   more than 5%: rejected, naming that task
-- **too few runs**: an arm of 4 counted runs, including one that shows
-  a regression
+- **too few runs**:
+  - an arm of 4 counted runs, including one that shows a regression
+  - an arm of 5 supplied runs, one of whose figure-under-test jobs ran on
+    5 CPUs, so 4 are counted, with that run listed as left out
+  - the same with `--qualifying-only` and one non-qualifying run
 - a figure with fewer than 5 values in either arm is reported as not
   judged
 - `--qualifying-only` lists every non-qualifying run as left out
 - arms mixing pull-request and `main` critical paths raise
   `IncomparableCriticalPathsError`
+- `FigureUnderTest.parse` splits on the first `:`, then on the first
+  `#` (an optional step), then on the last `/`:
+  `task:Run unit tests (ubuntu-latest)/test:unit:cli` and
+  `task:<job>/<task>#<step>`. A bare task figure for a task that ran in
+  more than one step raises `AmbiguousFigureError` listing the
+  step-qualified forms. An unknown figure raises `UnknownFigureError`
+  listing the figures present in the stratum. Figures are spelt the same
+  way in the report, the JSON and these errors.
+  `critical-path` with `--os ubuntu` raises `CriticalPathStratumError`.
 
-`TestCompareCiTask`: parses repeated `--baseline`/`--candidate` record
-paths (or run copy directories, whose `record.json` is read), `--os`,
-`--cpus`, `--figure job:<name>|task:<job>/<task>|critical-path` and
-`--qualifying-only`; prints the report; exits 1 on an unreadable record
-or an unknown figure.
+`TestCompareCiTask`:
+
+- parses repeated `--baseline`/`--candidate` run references, `--os`,
+  `--cpus`, `--figure`, `--qualifying-only`, `--offline`, `--copies` and
+  `--json`
+- rebuilds each record from its copy, fetching missing copies through the
+  recorded transport unless `--offline`
+- prints the report ending with `Verdict: <verdict>`, or with `--json`
+  the `ArmComparison` document, then `API requests: <n>`
+- names each arm's resolved `<run-id>/<attempt>` references in the
+  report and the JSON
+- exits 0 on every verdict, and 1 on an unknown figure, mixed critical
+  paths, a missing copy under `--offline`, `--os macos` without
+  `--cpus`, and `--os ubuntu --cpus 3`
+- `--json` output round-trips through `ArmComparison`, carries
+  `schema_version: 1`, and matches the key order of a committed example
+  `tests/unit/tasks/fixtures/ci-timing/comparison-example.json`
+
+`TestMeasureNamespaceDocs`: the README names `measure:compare-ci`, the
+run-reference form, the stratum and figure syntax, `--json`, and that
+verdicts exit 0.
 
 #### 2. Production code
 
@@ -842,32 +1377,41 @@ def compare_arms(
 ) -> ArmComparison: ...
 ```
 
-`ArmComparison` holds the per-figure spreads (`across_runs.Spread`),
-`left_out`, `regressions`, `not_judged` and `verdict`. Task regressions
-compare with `Fraction` so an exact 5% rise is not a regression.
+`ArmComparison` (a `RecordModel` with `schema_version: Literal[1] = 1`)
+holds each arm's resolved run references, the per-figure spreads,
+`left_out`, `regressions`, `not_judged` and `verdict`. Values enter the
+decision rule as `Fraction(str(value))`. `comparison.py` owns
+`exact_spread(values) -> ExactSpread` over fractions (its median does not
+pass through `measurement.median`, which returns floats); both the
+decision rule and the displayed spread come from it, converted to float
+only when printed. So an exact 5% rise between the decimals a log printed
+is not a regression, and the report never disagrees with the verdict.
 
 **`comparison_report.py`** (in `ci_timing`): the printed report.
 
-**`tasks/measure.py`**, **`mise.toml`**: `measure:compare-ci`; add it to
-the mise vacuity set and `CI_TIMING_TASKS`. **`tasks/README.md`**:
-document it.
+**`tasks/measure.py`**, **`mise.toml`**: `measure:compare-ci` with a
+`description`; add it to the mise vacuity set and `CI_TIMING_TASK_BODIES`.
+**`tasks/README.md`**: document it.
 
 ### Success Criteria
 
 #### Automated Verification
 
 - [ ] New tests fail first, then pass:
-      `mise run test:unit:tasks -- --filter "ci_timing or CompareCiTask or measure"`
+      `mise run test:unit:tasks -- --filter "ci_timing or CompareCiTask or MeasureNamespaceDocs"`
 - [ ] `mise run build-system:check` exits 0
 - [ ] `mise run` exits 0
 
 #### Manual Verification
 
 - [ ] Read the 8 macOS-3-CPU pull-request runs from the appendix and the
-      4 5-CPU re-run attempts; `measure:compare-ci` with the 3-CPU runs as
-      both arms, `--os macos --cpus 3 --figure "job:Run integration tests
-      (macos-latest)"` gives "within noise" and lists the 5-CPU jobs as
-      left out when they are passed in.
+      four 5-CPU integration jobs' runs: 49686152022 and 49756386066 at
+      attempt 1, 49655686661 at attempt 4, and 49856472226 at attempt 2.
+      Then run `measure:compare-ci` with the 3-CPU runs as both arms and
+      `--os macos --cpus 3 --figure "job:Run integration tests
+      (macos-latest)"`. It gives `Verdict: within noise`, and when the
+      5-CPU runs are passed in, it lists their integration jobs as left
+      out.
 - [ ] The report's macOS 3-CPU integration median matches the
       appendix's 30.7 min within 5%.
 
@@ -888,12 +1432,17 @@ test, and the first matching signature from the signatures file.
 
 - the failing step is the first step whose API conclusion is `failure`
 - the most specific failing task is the first task mise reported failing
-  (`tasks_mise_reported_failing`); within a lane task, the failing test
-  is named from its runner's failure signal (nextest `FAIL [`, libtest
-  `---- name stdout ----`, pytest `FAILED path::test`, TAP `not ok`,
-  Playwright's numbered failure header, Vitest `FAIL file > name`)
+  (`tasks_mise_reported_failing`). Within a lane task, the failing test is
+  named from its runner's failure signal:
+  - nextest `FAIL [`
+  - libtest `---- name stdout ----`
+  - pytest `FAILED path::test`
+  - TAP `not ok`
+  - Playwright's numbered failure header
+  - Vitest `FAIL file > name`
 - a `Finalise prerelease` failure with
-  `! [rejected] HEAD -> main (fetch first)` matches `rejected-push`
+  `! [rejected] HEAD -> main (fetch first)` in the same second as the
+  skipped and `Post` steps that follow matches `rejected-push`
 - failures of `deny:check`, `test:integration:deny` and
   `docs:audit:check` each match `time-driven-policy-check` and name the
   task
@@ -902,6 +1451,7 @@ test, and the first matching signature from the signatures file.
 - a signature added only to a signatures file passed to the reader
   matches a fixture failure; when two match, the first in the file wins
 - a signature matches only when every field it declares holds
+- the record names the signatures file and its SHA-256
 
 `test_signatures.py`: the committed file parses, every entry declares at
 least one of `step`, `task` and `pattern`, and every `pattern` compiles.
@@ -923,9 +1473,10 @@ task = ["deny:check", "test:integration:deny", "docs:audit:check"]
 
 **`failures.py`**: `Signature`, `load_signatures(path)`,
 `FailureAttribution(step, task, test, cause: MatchedSignature |
-Unmatched)`. `JobRecord` gains `failure: FailureAttribution | None`.
-`measure:ci-run` gains `--signatures <path>`, defaulting to the
-committed file.
+Unmatched)`. `JobRecord` gains `failure: FailureAttribution | None`;
+`CiRunRecord` gains `signatures: SignaturesSource(path, sha256)`.
+`measure:ci-run` and `measure:compare-ci` gain `--signatures <path>`,
+defaulting to the committed file.
 
 ### Success Criteria
 
@@ -940,8 +1491,8 @@ committed file.
 
 - [ ] Each of the 7 November prerelease failures (44266399827,
       44268972172, 44280774763, 44494655048, 45032281846, 45080367948,
-      45086967982) records its failure at `Finalise prerelease` with
-      `rejected-push`.
+      45086967982), read at the attempt that failed, records its failure
+      at `Finalise prerelease` with `rejected-push`.
 
 ---
 
@@ -959,89 +1510,121 @@ passes.
 
 `test_reference_figures.py`:
 
-- every entry has a unique `id`, an `appendix` quote found verbatim in
-  the appendix section (`:1015-1124` of the PP-1014 research), and either
-  an `output` with `expected` and `tolerance`, or a `left_out` allowance
+- the appendix section is located by its `## Appendix: Reference runs`
+  heading, not by line numbers, and its tokens include `385`, `243`,
+  `88.8` and the cache-key fragment `0a1b5451`, so the guard cannot pass
+  on an empty or misplaced section
+- every entry has a unique `id`, a run reference with its attempt, an
+  `appendix` quote found verbatim in the appendix section, and either an `output` (a known `OutputSelector`)
+  with `expected` and `tolerance`, or a `left_out` allowance
 - the allowances are exactly `batched-column`,
   `not-batched-median`, `prerelease-race-window`,
   `release-upload-within-step` and `window-figure`
-- every data cell of every appendix table, other than run and job IDs
-  that name a row, is covered by an entry's `appendix` quote and cell
-  reference (`table`, `row`, `column`)
+- every figure token of the appendix section, in table cells and bullets,
+  is claimed by exactly one entry's `cell` or `bullet` plus `index`, or is
+  in `NOT_FIGURES` (decision 12), and every entry's `cell` or `bullet`
+  plus `index` resolves to a token; the multi-figure cells `385 / 243`,
+  `260 / 166 / 42`, `163 and 166` and the 3-CPU job list are claimed
+  figure by figure
+- an entry whose selector is unknown fails at `load_reference_figures`
 
-`test_accuracy.py` with records built in `doubles.py`:
+`test_accuracy.py`, with records built in `doubles.py`:
 
-- outputs: a record figure, a `median` or `sum` of record figures, and a
-  `range` (minimum and maximum)
-- tolerances: durations within 5%; counts, cache keys, CPU counts and
-  yes/no figures exactly; a range within 5% at each end
+- outputs: a record value, a `median` or `sum` of record values, and a
+  `range` (minimum and maximum), each converted to the appendix's unit by
+  its selector
+- tolerances, measured against the expected value in exact arithmetic
+  (`Fraction(str(value))`, unit conversions included):
+  - durations at 4.9%, 5.0% and 5.1% above and below expected (the first
+    two pass)
+  - a range whose minimum passes and maximum fails
+  - counts, CPU counts, a cache key differing in one character, and a
+    full match `false` against an expected `true` (exact)
 - a missed figure, an unmapped figure, and a left-out figure with an
   unknown allowance each fail the check, named in the report
 - figures of runs whose copies are absent and cannot be fetched are
   reported as unreadable and fail the check
 
-`TestCheckCiAccuracyTask`: with a recorded transport and fixture
-copies, prints one line per figure and a closing tally; exits 1 on any
-failure; reads `--copies <dir>` offline.
+`TestCheckCiAccuracyTask`:
+
+- runs with a recorded transport and fixture copies
+- prints one status-led line per figure, a closing tally, and the failing
+  entries again with expected and actual values, then `API requests: <n>`
+- exits 1 on any failure
+- `--offline --copies <dir>` reads preserved copies with no request
+
+`TestMeasureNamespaceDocs`: the README names `measure:check-ci-accuracy`,
+its log-expiry deadline, and reading PP-1029's copies with `--copies`.
 
 #### 2. Production code
 
 **`tasks/shared/ci_timing/reference_figures.toml`**: one entry per
-appendix figure. Output paths name a run (and attempt), then a figure,
-for example:
+appendix figure. An entry names a run reference, then a selector, for
+example:
 
 ```toml
 [[figure]]
 id = "pr-wall-49538319951"
+run = "49538319951/1"
 appendix = "| 49538319951 | 88.8 | yes |"
-cell = { table = "pull-request-runs", row = "49538319951", column = "Wall to `CI passed` (min)" }
-output = { run = 49538319951, figure = "critical_path.wall_to_ci_passed_minutes" }
+cell = { table = "pull-request-runs", row = "49538319951", column = "Wall to `CI passed` (min)", index = 0 }
+output = { selector = "critical-path.wall-to-ci-passed.minutes" }
 expected = 88.8
 tolerance = "duration"
 
 [[figure]]
 id = "pr-batched-49538319951"
+run = "49538319951/1"
 appendix = "| 49538319951 | 88.8 | yes |"
-cell = { table = "pull-request-runs", row = "49538319951", column = "Batched" }
+cell = { table = "pull-request-runs", row = "49538319951", column = "Batched", index = 0 }
 left_out = "batched-column"
 ```
 
-The entries cover: the ten pull-request walls and their 48.5 median; jobs
-before `CI passed` (15, 3 on macOS); the twelve macOS integration jobs'
-CPU counts, minutes and both medians; the
-`test:integration:release-guard` ranges by OS and CPU count; every crate
-count in the full-match table, and the four cache keys with full match;
-the eight prereleases' gate, execution, `Prepare prerelease`,
-`Finalise prerelease` and total, and the four medians; the 86.4-min lock
-wait and 5.05-min runner queue on 48501144593, with their sum against
-91.5; the cli cross-compile tasks' 92.2-min sum in job 153044823550; and
-the 7 rejected-push attributions. Left out with allowances: the Batched
-column, the 37.1 not-batched median, the race window's 29 runs and ~96
-median, the 8.6-min `gh release` upload, and the window figures.
+The entries cover:
 
-**`accuracy.py`**: `ReferenceFigure`, `load_reference_figures(path)`,
-`evaluate(figures, records) -> AccuracyReport`.
+- the ten pull-request walls and their 48.5 median
+- jobs before `CI passed` (15, 3 on macOS)
+- the twelve macOS integration jobs' CPU counts, minutes and both medians
+- the `test:integration:release-guard` ranges by OS and CPU count
+- every crate count in the full-match table, and the four cache keys with
+  full match
+- the eight prereleases' gate, execution, `Prepare prerelease`,
+  `Finalise prerelease` and total, and the four medians
+- the 86.4-min lock wait and 5.05-min runner queue on 48501144593, with
+  their sum against 91.5
+- the cli cross-compile tasks' 92.2-min sum in job 153044823550
+- the 7 rejected-push attributions
+
+Left out, with allowances:
+
+- the Batched column and the 37.1 not-batched median
+- the race window's 29 runs and ~96 median
+- the 8.6-min `gh release` upload
+- the window figures
+
+**`accuracy.py`**: `OutputSelector`, `ReferenceFigure`,
+`load_reference_figures(path)`, `evaluate(figures, records) ->
+AccuracyReport`, and `FigureStatus` (`ok`, `MISS`, `UNMAPPED`,
+`UNALLOWED`, `UNREADABLE`).
 
 **`tasks/measure.py`**, **`mise.toml`**: `measure:check-ci-accuracy`,
-reading each reference run through the same read path as
-`measure:ci-run` (fetching missing copies unless `--offline`), and
-printing the report and `API requests: <n>`. Add it to the vacuity sets.
-**`tasks/README.md`**: document the check, its log-expiry deadline and
-reading PP-1029's copies with `--copies`.
+with a `description`, reading each reference run attempt through the same
+read path as `measure:ci-run` and printing the report. Add it to the
+vacuity sets. **`tasks/README.md`**: document the check.
 
 ### Success Criteria
 
 #### Automated Verification
 
 - [ ] New tests fail first, then pass:
-      `mise run test:unit:tasks -- --filter "ci_timing or CheckCiAccuracyTask or measure"`
+      `mise run test:unit:tasks -- --filter "ci_timing or CheckCiAccuracyTask or MeasureNamespaceDocs"`
 - [ ] `mise run build-system:check` exits 0
 - [ ] `mise run` exits 0
 
 #### Manual Verification
 
 - [ ] `mise run measure:check-ci-accuracy` exits 0 against the live
-      reference runs, and its `API requests` line is under 200.
+      reference runs, and its `API requests` line is under 500.
 - [ ] Re-run with `--offline`: exits 0 with `API requests: 0`.
 - [ ] Every work-item acceptance criterion is ticked against the record,
       comparison and accuracy outputs above.
@@ -1056,10 +1639,12 @@ reading PP-1029's copies with `--copies`.
   format and per signature.
 - Record building from fixture copies in the saved-copy layout, so the
   offline reader is the unit under test.
-- Request counting asserted at `RecordedTransport`.
-- Decision-rule boundaries: exactly 5%, a median equal to the baseline
-  minimum, a rise from zero, 4 against 5 runs.
-- Fences: `check`, `default` and every workflow.
+- Request counting asserted at `RecordedTransport`; offline paths proven
+  with a transport that has no recordings.
+- Decision-rule boundaries: exactly 5% on decimal values, a median equal
+  to the baseline minimum or maximum, a rise from zero, 4 against 5
+  counted runs.
+- Fences: `check`, `default` and every workflow, through the task graph.
 
 ### Integration Tests
 
@@ -1071,24 +1656,30 @@ reading PP-1029's copies with `--copies`.
 
 1. `mise run measure:ci-run -- 49881498629`, then again with `--offline`
    and the network off; diff the two `record.json`s.
-2. `mise run measure:ci-run -- 48501144593`; read the prerelease job's
-   lock and runner queue.
+2. `mise run measure:ci-run -- 48501144593/1`; read the prerelease
+   job's queue split.
 3. `mise run measure:compare-ci` over the appendix's macOS integration
    runs.
 4. `mise run measure:check-ci-accuracy`.
 
 ## Performance Considerations
 
-- About 5 requests per run, plus the concurrency lookup for `main` runs:
-  a full accuracy check is roughly 130 requests, well inside the 1,000 an
-  hour budget.
+- A run attempt costs 2 + (distinct job `run_attempt`s) + 1 workflow
+  file requests, one more for a bare reference and one more for the
+  head-commit fallback, plus, per holder lookup, about 30
+  days of `main` push runs (a few pages) and the `filter=all` jobs pages
+  of each kept candidate run. The accuracy check reads about 35 run attempts, 15 of
+  them `main` runs with one to three lookups each: roughly 175 requests
+  for the attempts and up to about 250 for the lookups, so under 500,
+  inside the 1,000 an hour budget. A cold check is run once; re-runs read
+  the copies for free.
 - The logs zip for a pull-request run is about 1.2 MB; logs are read job
   by job from the zip without extracting it.
 
 ## Migration Notes
 
 - None. The CI record is a new schema; `MeasuredBuild` v1 is untouched.
-- PP-1029 should adopt the saved-copy layout of decision 5.
+- PP-1029 should adopt the saved-copy layout and manifest of decision 5.
 
 ## References
 
@@ -1096,10 +1687,13 @@ reading PP-1029's copies with `--copies`.
 - Codebase research: `meta/research/codebase/2026-12-20-PP-1020-ci-timing-tool.md`
 - Reference runs appendix:
   `meta/research/codebase/2026-12-16-PP-1014-ci-pipeline-speed.md:1015-1124`
-- Parsers: `tasks/shared/build_measurement/timeline.py`
+- PP-1045: `meta/work/PP-1045-make-every-ci-job-report-its-cpu-count-and-every-test-lane.md`
+- Parsers: `tasks/shared/build_measurement/timeline.py`,
+  `tasks/shared/build_measurement/test_durations.py`
 - Record patterns: `tasks/shared/build_measurement/record.py`,
-  `record_model.py`
+  `record_model.py`, `errors.py`
 - `gh` adapter precedent: `tasks/shared/github_actions_cache.py:23-47`
 - Fences: `tests/unit/tasks/test_mise.py:243-301`,
-  `tests/unit/tasks/test_workflows.py:719-741`
+  `tests/unit/tasks/test_workflows.py:719-741`,
+  `tests/unit/tasks/mise_task_graph.py`
 - Task template: `tasks/measure.py:3775-3811`

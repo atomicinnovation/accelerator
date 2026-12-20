@@ -15,7 +15,7 @@ blocks: ["work-item:PP-1027", "work-item:PP-1043", "work-item:PP-1022", "work-it
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1029", "work-item:PP-1015", "work-item:PP-1039", "work-item:PP-1033"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "measurement", "github-api"]
-last_updated: "2026-12-20T17:41:48+00:00"
+last_updated: "2026-12-20T19:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 blocked_by: ["work-item:PP-1045"]
@@ -361,8 +361,8 @@ candidate is accepted and what counts as a regression.
   runner labels and step timings for a job.
 - `macos-latest` keeps assigning 3-CPU or 5-CPU runners, as the epic
   assumes.
-- The `gh` CLI, pinned in `mise.toml`, keeps serving a job's log through
-  `gh run view --log --job`.
+- The `gh` CLI, pinned in `mise.toml`, keeps serving a run attempt's logs
+  zip through `gh api --allow-escape-sequences`.
 
 ## Technical Notes
 
@@ -373,15 +373,20 @@ candidate is accepted and what counts as a regression.
   in` and cargo `Compiling` parsing, and `comparison.py`'s median and
   spread handling. The local record schema (`MeasuredBuild`, v1) is
   frozen, so the CI record is its own versioned schema.
-- `gh api …/jobs/{id}/logs` refuses output containing escape sequences;
-  `gh run view --log --job` works.
+- `gh api` refuses log output containing escape sequences unless given
+  `--allow-escape-sequences`; with it, one request returns a zip of every
+  job's log for a run attempt. `gh run view --log --job` also works, but
+  its requests cannot be counted.
 - Job queue time is a job's `started_at` less its `created_at`. For a job
-  in the `accelerator-release` concurrency group, the release lock is held
-  until the previous holder's job completes; the rest of its queue time is
+  that ran in a concurrency group, such as `accelerator-release` (the
+  release lock), the group is held until the previous holder's job
+  completes; that is the job's lock wait, and the rest of its queue time is
   runner queue.
-- The `host:cpu-counts` line the appendix used is `logical CPUs (psutil)`.
-- Workspace members for the third-party compile count come from the Cargo
-  manifests at the run's commit.
+- The `host:cpu-counts` line the appendix used is `logical CPUs (psutil)`;
+  its pattern is PP-1045's `tasks/shared/ci_log_contract.py`.
+- A workspace crate's `Compiling` line names a path inside the checkout's
+  `cli/` directory, so the third-party compile count needs no Cargo
+  manifest.
 - Each lane names its tests in its runner's own format: pytest `-v`,
   nextest and `cargo test` by default, TAP from `node --test` in the two
   design-automation lanes, and Playwright and Vitest through the reporters
@@ -432,6 +437,13 @@ candidate is accepted and what counts as a regression.
 - Counted `test:integration:fixture-size` as one test named by its leaf,
   through an explicit mapping from the leaf to its log prefix
   `[build:cli:fixture-size]`.
+- Aligned the technical notes with the plan: logs come from the run
+  attempt's logs zip, whose request is countable; the release lock is
+  treated as one case of a concurrency group's lock wait, so any job that
+  ran in a group has its queue split; workspace crates are recognised by
+  their `Compiling` path rather than by the Cargo manifests; and the
+  CPU-count line is read through PP-1045's log-line contract. The
+  acceptance criteria are unchanged.
 
 ## References
 
