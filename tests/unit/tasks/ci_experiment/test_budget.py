@@ -448,3 +448,19 @@ def test_a_breached_budget_is_a_transient_refusal_naming_each_breach():
         f"{BudgetLimit.DAILY_RUNS}: 25 against a limit of 24",
         f"{BudgetLimit.BUSY_PIPELINE}: 3 against a limit of 2",
     ]
+
+
+def test_the_headroom_reads_every_limit_against_its_value():
+    readings = BudgetGate().readings(QUIET, [MACOS_RUN], NOW)
+
+    assert [reading.limit for reading in readings] == list(BudgetLimit)
+    assert not any(reading.breached for reading in readings)
+    assert all("against a limit of" in reading.detail for reading in readings)
+
+
+def test_the_headroom_marks_exactly_the_breached_limits():
+    readings = BudgetGate().readings(QUIET, [UBUNTU_RUN] * 3, NOW)
+
+    assert {reading.limit for reading in readings if reading.breached} == {
+        BudgetLimit.RUNS_IN_FLIGHT
+    }

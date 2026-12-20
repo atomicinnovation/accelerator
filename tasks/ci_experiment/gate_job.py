@@ -21,12 +21,15 @@ class ActionNotPinnedError(ValueError):
         super().__init__(f"the pipeline has no step using {action}")
 
 
+def gate_job_name(branch: ExperimentBranch) -> str:
+    return f"{branch.slug} / {branch.arm} / gate / attempt {branch.attempt}"
+
+
 def canonical_gate_job(
     branch: ExperimentBranch, pins_from: Workflow
 ) -> dict[str, Any]:
     return {
-        "name": f"{branch.slug} / {branch.arm} / gate / attempt "
-        f"{branch.attempt}",
+        "name": gate_job_name(branch),
         "runs-on": "ubuntu-latest",
         "timeout-minutes": GATE_TIMEOUT_MINUTES,
         "permissions": {"contents": "read", "actions": "read"},

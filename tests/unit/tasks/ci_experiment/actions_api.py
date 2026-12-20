@@ -16,6 +16,9 @@ PAGE_SIZE = 100
 _RUNS = re.compile(r"repos/[^/]+/[^/]+/actions/runs")
 _JOBS = re.compile(r"repos/[^/]+/[^/]+/actions/runs/(?P<run>[0-9]+)/jobs")
 _CONTENTS = re.compile(r"repos/[^/]+/[^/]+/contents/(?P<path>.+)")
+_ANNOTATIONS = re.compile(
+    r"repos/[^/]+/[^/]+/check-runs/(?P<job>[0-9]+)/annotations"
+)
 
 
 def stamp(moment: datetime) -> str:
@@ -33,11 +36,12 @@ def run_record(
     event: str = "push",
     head_repository: str = REPOSITORY,
     head_sha: str | None = None,
+    conclusion: str = "success",
 ) -> dict[str, object]:
     return {
         "id": run_id,
         "status": status,
-        "conclusion": None if status != "completed" else "success",
+        "conclusion": None if status != "completed" else conclusion,
         "event": event,
         "path": path,
         "head_branch": branch,
@@ -55,6 +59,7 @@ def experiment_run_record(
     *,
     branch: str = "ci-experiment/aa-check/baseline/1",
     updated_at: datetime | None = None,
+    conclusion: str = "success",
 ) -> dict[str, object]:
     return run_record(
         run_id,
@@ -63,6 +68,7 @@ def experiment_run_record(
         updated_at=updated_at,
         branch=branch,
         path=EXPERIMENT_PATH,
+        conclusion=conclusion,
     )
 
 
@@ -74,10 +80,14 @@ def job_record(
     started_at: datetime | None = None,
     completed_at: datetime | None = None,
     name: str = "a job",
+    job_id: int = 1,
+    conclusion: str | None = None,
 ) -> dict[str, object]:
     return {
+        "id": job_id,
         "name": name,
         "status": status,
+        "conclusion": conclusion,
         "labels": list(labels),
         "created_at": stamp(created_at),
         "started_at": started_at and stamp(started_at),
@@ -94,11 +104,15 @@ class FakeActionsApi:
         jobs: dict[int, list[dict[str, object]]] | None = None,
         workflows: dict[str, str] | None = None,
         failing: str | None = None,
+        annotations: dict[int, list[dict[str, object]]] | None = None,
+        answers: dict[str, object] | None = None,
     ) -> None:
         self.runs = list(runs)
         self.jobs = jobs or {}
         self.workflows = workflows or {}
         self.failing = failing
+        self.annotations = annotations or {}
+        self.answers = answers or {}
         self.calls: list[list[str]] = []
 
     def __call__(self, argv: Sequence[str]) -> str:
@@ -118,6 +132,11 @@ class FakeActionsApi:
         if self.failing and self.failing in address.path:
             return None
         page = int(query.get("page", "1"))
+        if address.path in self.answers:
+            return json.dumps(self.answers[address.path])
+        if annotated := _ANNOTATIONS.fullmatch(address.path):
+            listed = self.annotations.get(int(annotated["job"]), [])
+            return json.dumps(_page(listed, page))
         if jobs := _JOBS.fullmatch(address.path):
             listed = self.jobs.get(int(jobs["run"]), [])
             return json.dumps({"jobs": _page(listed, page)})
@@ -137,8 +156,13 @@ class FakeActionsApi:
 
     def _runs_matching(self, query: dict[str, str]) -> list[dict[str, object]]:
         runs = self.runs
-        if "status" in query:
-            runs = [run for run in runs if run["status"] == query["status"]]
+        for field, key in (
+            ("status", "status"),
+            ("branch", "head_branch"),
+            ("event", "event"),
+        ):
+            if field in query:
+                runs = [run for run in runs if run[key] == query[field]]
         if "created" in query:
             since = query["created"].removeprefix(">=")
             runs = [run for run in runs if str(run["created_at"]) >= since]
@@ -152,6 +176,11 @@ class FakeActionsApi:
                     "jobs": {str(run): jobs for run, jobs in self.jobs.items()},
                     "workflows": self.workflows,
                     "failing": self.failing,
+                    "annotations": {
+                        str(job): listed
+                        for job, listed in self.annotations.items()
+                    },
+                    "answers": self.answers,
                 }
             )
         )
@@ -164,6 +193,8 @@ class FakeActionsApi:
             {int(run): jobs for run, jobs in saved["jobs"].items()},
             saved["workflows"],
             saved["failing"],
+            {int(job): listed for job, listed in saved["annotations"].items()},
+            saved["answers"],
         )
 
 

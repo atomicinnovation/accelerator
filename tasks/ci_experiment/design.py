@@ -2,7 +2,7 @@ import dataclasses
 from collections.abc import Sequence
 from enum import StrEnum, unique
 
-from .branches import ExperimentBranch
+from .branches import Arm, ExperimentBranch
 from .run_plan import RepetitionRange, is_macos
 
 
@@ -27,3 +27,16 @@ def default_max_parallel(oses: Sequence[str], cache_policy: CachePolicy) -> int:
         any(map(is_macos, oses))
     )
     return 2 if repetitions_can_overlap else 1
+
+
+@dataclasses.dataclass(frozen=True)
+class ExperimentSettings:
+    base: str
+    candidate: str
+    job_id: str
+    oses: tuple[str, ...]
+    timeout_minutes: int
+    cache_policy: CachePolicy
+
+    def revision_of(self, arm: Arm) -> str:
+        return self.base if arm is Arm.BASELINE else self.candidate

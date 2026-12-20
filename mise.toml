@@ -290,6 +290,14 @@ run = "invoke vendor.guard-pins"
 description = "Print a CI experiment attempt's workflow from main.yml (offline; arguments after --)"
 run = "invoke ci-experiment.generate"
 
+[tasks."ci-experiment:push"]
+description = "Push a CI experiment's paired attempts toward each arm's target (networked; pushes ci-experiment/** branches; arguments after --)"
+run = "invoke ci-experiment.push"
+
+[tasks."ci-experiment:runs"]
+description = "List a CI experiment's attempts, runs and landed repetitions (networked; arguments after --)"
+run = "invoke ci-experiment.runs"
+
 [tasks."test:unit:visualiser"]
 description = "Run visualiser unit tests"
 depends = ["build:frontend"]

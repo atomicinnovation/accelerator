@@ -1,0 +1,287 @@
+from datetime import UTC, datetime
+
+import pytest
+
+from tasks.ci_experiment.branches import Arm, ExperimentBranch
+from tasks.ci_experiment.budget import BudgetLimit
+from tasks.ci_experiment.gate_reasons import GateFault, GateReason
+from tasks.ci_experiment.guard import GuardRule
+from tasks.ci_experiment.refusals import (
+    ChangeRequiredError,
+    TransientRefusalError,
+)
+from tasks.ci_experiment.runs import (
+    AttemptRejectedError,
+    AttemptRejectedTransientlyError,
+    AttemptRunState,
+    GateFailedWithoutReasonError,
+    GateReasons,
+    RunTracker,
+    attempt_rejected,
+)
+from tests.unit.tasks.ci_experiment.actions_api import (
+    REPOSITORY,
+    FakeActionsApi,
+    experiment_run_record,
+    job_record,
+    run_record,
+)
+
+NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+BRANCH = ExperimentBranch("aa-check", Arm.CANDIDATE, 2)
+GATE_NAME = "aa-check / candidate / gate / attempt 2"
+GATE_JOB = 4242
+
+
+def _annotation(title: str, message: str, level: str = "failure") -> dict:
+    return {
+        "path": ".github",
+        "blob_href": "https://github.com/o/r/blob/0/.github",
+        "start_line": 12,
+        "start_column": None,
+        "end_line": 12,
+        "end_column": None,
+        "annotation_level": level,
+        "title": title,
+        "message": message,
+        "raw_details": "",
+    }
+
+
+def _gate_annotation(reason: GateReason, detail: str) -> dict:
+    return _annotation(reason.title, f"{reason.text}: {detail}")
+
+
+def _tracker(api: FakeActionsApi) -> RunTracker:
+    return RunTracker(REPOSITORY, api)
+
+
+def test_the_gates_reasons_are_read_from_its_check_run_annotations():
+    api = FakeActionsApi(
+        annotations={
+            GATE_JOB: [
+                _annotation(
+                    "Stale cargo cache entry", "an exact hit", "warning"
+                ),
+                _gate_annotation(
+                    GateReason(GuardRule.BYPASSES_THE_GATE),
+                    "ci-experiment.yml: has no experiment-gate",
+                ),
+                _gate_annotation(
+                    GateReason(BudgetLimit.DAILY_RUNS),
+                    "25 against a limit of 24",
+                ),
+                _annotation("", "Process completed with exit code 1."),
+            ]
+        }
+    )
+
+    reasons = _tracker(api).gate_reasons(GATE_JOB)
+
+    assert reasons == GateReasons(
+        (
+            (
+                GateReason(GuardRule.BYPASSES_THE_GATE),
+                "ci-experiment.yml: has no experiment-gate",
+            ),
+            (GateReason(BudgetLimit.DAILY_RUNS), "25 against a limit of 24"),
+        ),
+        omitted=0,
+    )
+    assert api.calls == [
+        [
+            "api",
+            f"repos/{REPOSITORY}/check-runs/{GATE_JOB}/annotations"
+            "?per_page=100&page=1",
+        ]
+    ]
+
+
+def test_a_failed_gate_with_no_recognised_annotation_has_no_reason():
+    api = FakeActionsApi(
+        annotations={
+            GATE_JOB: [_annotation("", "Process completed with exit code 1.")]
+        }
+    )
+
+    with pytest.raises(GateFailedWithoutReasonError) as failed:
+        _tracker(api).gate_reasons(GATE_JOB)
+
+    assert isinstance(failed.value, TransientRefusalError)
+
+
+def test_nine_guard_rules_and_more_reasons_give_the_rules_and_the_count():
+    rules = list(GuardRule)[:9]
+    api = FakeActionsApi(
+        annotations={
+            GATE_JOB: [
+                *(
+                    _gate_annotation(GateReason(rule), "a detail")
+                    for rule in rules
+                ),
+                _gate_annotation(
+                    GateReason(GateFault.MORE_REASONS),
+                    "2 more reasons are not shown",
+                ),
+            ]
+        }
+    )
+
+    reasons = _tracker(api).gate_reasons(GATE_JOB)
+
+    assert [reason.member for reason, _ in reasons.reasons] == rules
+    assert reasons.omitted == 2
+    assert isinstance(
+        attempt_rejected(reasons, {Arm.BASELINE: 3, Arm.CANDIDATE: 2}),
+        AttemptRejectedError,
+    )
+
+
+@pytest.mark.parametrize(
+    ("members", "rejection", "base"),
+    [
+        (
+            [BudgetLimit.DAILY_RUNS, GateFault.COULD_NOT_READ_GITHUB],
+            AttemptRejectedTransientlyError,
+            TransientRefusalError,
+        ),
+        (
+            [BudgetLimit.DAILY_RUNS, GuardRule.RELEASES],
+            AttemptRejectedError,
+            ChangeRequiredError,
+        ),
+    ],
+)
+def test_a_rejected_attempt_is_transient_only_when_every_reason_is(
+    members, rejection, base
+):
+    reasons = GateReasons(
+        tuple((GateReason(member), "a detail") for member in members),
+        omitted=0,
+    )
+
+    refusal = attempt_rejected(reasons, {Arm.BASELINE: 3, Arm.CANDIDATE: 2})
+
+    assert type(refusal) is rejection
+    assert isinstance(refusal, base)
+    message = str(refusal)
+    assert all(member.name in message for member in members)
+    assert "baseline 3" in message
+    assert "candidate 2" in message
+
+
+def _listing(*runs: dict) -> FakeActionsApi:
+    return FakeActionsApi(runs=list(runs))
+
+
+def _attempt_run(status: str, conclusion: str = "success") -> dict:
+    return experiment_run_record(
+        77, status, NOW, branch=BRANCH.name, conclusion=conclusion
+    )
+
+
+def test_an_attempt_without_a_run_has_none():
+    api = _listing()
+
+    assert _tracker(api).run_for(BRANCH) is None
+    assert api.calls == [
+        [
+            "api",
+            f"repos/{REPOSITORY}/actions/runs?branch=ci-experiment%2Faa-check"
+            "%2Fcandidate%2F2&event=push&per_page=100&page=1",
+        ]
+    ]
+
+
+def test_another_workflows_run_on_the_branch_is_not_the_attempts():
+    api = _listing(run_record(5, "in_progress", NOW, branch=BRANCH.name))
+
+    assert _tracker(api).run_for(BRANCH) is None
+
+
+@pytest.mark.parametrize(
+    ("status", "conclusion", "state"),
+    [
+        ("queued", "success", AttemptRunState.IN_FLIGHT),
+        ("in_progress", "success", AttemptRunState.IN_FLIGHT),
+        ("completed", "success", AttemptRunState.GATE_PASSED),
+        ("completed", "startup_failure", AttemptRunState.FAILED_TO_START),
+    ],
+)
+def test_a_run_needing_no_jobs_listing_is_classified_from_the_run_alone(
+    status, conclusion, state
+):
+    api = _listing(_attempt_run(status, conclusion))
+
+    run = _tracker(api).run_for(BRANCH)
+
+    assert run is not None
+    assert run.id == 77
+    assert run.state is state
+    assert len(api.calls) == 1
+
+
+def _gate(conclusion: str) -> dict:
+    return job_record(
+        "completed",
+        ["ubuntu-latest"],
+        NOW,
+        name=GATE_NAME,
+        job_id=GATE_JOB,
+        conclusion=conclusion,
+    )
+
+
+def _repetition(conclusion: str) -> dict:
+    return job_record(
+        "completed",
+        ["ubuntu-latest"],
+        NOW,
+        name="aa-check / candidate / ubuntu-latest / rep 6",
+        job_id=GATE_JOB + 1,
+        conclusion=conclusion,
+    )
+
+
+@pytest.mark.parametrize(
+    ("conclusion", "jobs", "state"),
+    [
+        ("failure", [_gate("failure")], AttemptRunState.REJECTED),
+        (
+            "failure",
+            [_gate("success"), _repetition("failure")],
+            AttemptRunState.GATE_PASSED,
+        ),
+        (
+            "cancelled",
+            [_gate("success"), _repetition("cancelled")],
+            AttemptRunState.CANCELLED,
+        ),
+        ("cancelled", [_gate("cancelled")], AttemptRunState.CANCELLED),
+        ("failure", [], AttemptRunState.FAILED_TO_START),
+    ],
+)
+def test_a_completed_run_that_did_not_succeed_is_classified_by_its_gate(
+    conclusion, jobs, state
+):
+    api = FakeActionsApi(
+        runs=[_attempt_run("completed", conclusion)], jobs={77: jobs}
+    )
+
+    run = _tracker(api).run_for(BRANCH)
+
+    assert run is not None
+    assert run.state is state
+    assert len(api.calls) == 2
+
+
+def test_a_rejected_run_names_its_gate_job():
+    api = FakeActionsApi(
+        runs=[_attempt_run("completed", "failure")],
+        jobs={77: [_gate("failure")]},
+    )
+
+    run = _tracker(api).run_for(BRANCH)
+
+    assert run is not None
+    assert run.gate_job_id == GATE_JOB

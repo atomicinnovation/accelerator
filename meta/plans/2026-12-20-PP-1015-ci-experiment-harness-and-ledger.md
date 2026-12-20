@@ -1537,21 +1537,23 @@ pushing; keep each refusal's message built in its error class.
 
 #### Automated Verification
 
-- [ ] Push, command, vcs and mise tests pass:
+- [x] Push, command, vcs and mise tests pass:
       `mise run test:unit:tasks --filter "ci_experiment or test_mise"`
-- [ ] Build-system checks pass: `mise run build-system:check`
-- [ ] Full local CI mirror passes: `mise run`
+- [x] Build-system checks pass: `mise run build-system:check`
+- [x] Full local CI mirror passes: `mise run`
 
 #### Manual Verification
 
-- [ ] `mise run ci-experiment:push -- --help` documents every flag.
-- [ ] The check-run annotations of a past failed `main.yml` job that
+- [x] `mise run ci-experiment:push -- --help` documents every flag.
+- [x] The check-run annotations of a past failed `main.yml` job that
       reported through `workflow_annotations.py`, read with `gh api`, keep
       the annotation's title, and their shape matches `test_runs.py`'s
       fixture.
-- [ ] `ci-experiment:push --dry-run` against the real repository, with a base
+- [x] `ci-experiment:push --dry-run` against the real repository, with a base
       commit that predates this work, refuses naming the missing gate
-      module, pushes nothing, and its requests appear in the record.
+      module, pushes nothing, and its requests appear in the record. (It
+      refuses before any request, per D52; recording was confirmed by
+      reading the `publish` policy through the live `CountedGh`.)
 
 ---
 
@@ -2191,7 +2193,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the test does not see uv create `.venv` inside the gate
   directory, as it does on a runner.
 - **Enforced at**: `tests/unit/tasks/ci_experiment/test_gate.py` — `"UV_PROJECT_ENVIRONMENT": str(gate_environment),`
-- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate.py::test_the_gate_steps_admit_a_compliant_checkout`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate.py::test_the_gate_steps_admit_a_compliant_checkout_in_a_quiet_state`
 
 ### D23: `generate` requires `--os` and refuses non-numeric numbers itself
 
@@ -2338,8 +2340,8 @@ append-only; a changed decision is a new entry that supersedes the old.
   breach either limit.
 - **Cost**: none known.
 - **Enforced at**:
-  - `tasks/ci_experiment/budget.py` — `if not planned_jobs:`
-  - `tasks/ci_experiment/budget.py` — `if not planned_hours:`
+  - `tasks/ci_experiment/budget.py` — `breached=bool(planned_jobs) and jobs > limit,`
+  - `tasks/ci_experiment/budget.py` — `breached=bool(planned_hours) and hours > limit,`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_budget.py::test_macos_concurrency_does_not_hold_back_an_ubuntu_run`
 
 ### D34: The gate reads its own plan from `ci-experiment.yml`, and an unreadable one is `CANNOT_BE_READ`
@@ -2487,3 +2489,206 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: GitHub Enterprise hosts are refused.
 - **Enforced at**: `tasks/ci_experiment/github_repository.py` — `class NotAGitHubRemoteError(ChangeRequiredError):`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_github_repository.py::test_a_url_that_names_no_github_repository_is_refused`
+
+### D45: Every push step runs under a per-repository lock, released before any wait
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: serialise only pushes of the same slug
+- **Why**: Decision 20; a second command, for any slug, must see the first
+  one's attempts and runs. The lock sits beside the request record, in
+  `state_directory_of(repository)`, and is held from the history read until
+  every pushed branch's run is listed.
+- **Cost**: two pushes of different slugs wait for each other's run
+  listing, at most five minutes.
+- **Enforced at**:
+  - `tasks/ci_experiment/push_lock.py` — `def held_push_lock(`
+  - `tasks/ci_experiment/push.py` — `with held_push_lock(`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_second_command_waits_for_the_lock_and_sees_the_first_ones_pushes`
+
+### D46: `--repetitions` is a per-arm target of landed repetitions, read back from the slug's history
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a count of repetitions to add with each push
+- **Why**: Decision 16; re-running any push of a slug then resumes it.
+  An attempt lands while its run is in flight, while it is pending (pushed
+  under five minutes ago with no run listed), or once its gate passed;
+  repetition numbers are never reused. Both arms' histories are read even
+  for a one-arm push, since either may hold the slug's record.
+- **Cost**: each push reads one run listing per pushed attempt.
+- **Enforced at**:
+  - `tasks/ci_experiment/history.py` — `def standing_of(`
+  - `tasks/ci_experiment/push.py` — `histories = {arm: _history_of(request.slug, arm, ports) for arm in Arm}`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_landed_repetitions_follow_each_attempts_run`
+
+### D47: A later push's explicit settings are compared with the recorded ones, commits by id
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: let a later push override the recorded settings
+- **Why**: Decision 16; base and candidate are compared as the commit ids
+  they resolve to, so `main@origin` after `main` moved is a conflict, while
+  another name for the recorded commit is not. `Revisions` gains `resolve`
+  for that. The timeout is compared with the job's recorded effective
+  timeout.
+- **Cost**: re-running a first push that passed `--timeout-minutes` for a
+  job whose `main.yml` sets its own timeout is refused; omit the flag.
+- **Enforced at**:
+  - `tasks/ci_experiment/push.py` — `if given and given != kept:`
+  - `tasks/ci_experiment/vcs.py` — `    def resolve(self, revision: str) -> str: ...`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_moved_base_is_a_conflict_offering_both_ways_forward`
+
+### D48: Attempt commits are built in a temporary jj workspace on the base and pushed with `--named`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: build attempts on the candidate in the caller's workspace
+- **Why**: Decision 15; the caller's working copy is never touched and
+  amending the candidate never moves an attempt. A workspace of the
+  attempt's name left by a killed push is forgotten before it is added
+  again.
+- **Cost**: each attempt adds a jj workspace for a few seconds.
+- **Enforced at**:
+  - `tasks/ci_experiment/vcs.py` — `def _temporary_workspace(self, attempt: AttemptCommit) -> Iterator[Path]:`
+  - `tasks/ci_experiment/vcs.py` — `if name in self._workspace_names():`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_vcs.py::test_a_leftover_workspace_of_the_attempts_name_is_replaced`
+
+### D49: After a push the attempt branches live only on origin
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep the local bookmarks `--named` creates
+- **Why**: forgetting the local bookmark leaves an untracked remote
+  bookmark, which jj treats as immutable and leaves out of the default
+  log, so experiments do not clutter the operator's `jj log`; history reads
+  only remote bookmarks anyway. A failed push also abandons the commits
+  whose branches did not land, so a retry can push the same name again.
+- **Cost**: inspecting an attempt locally means naming `<branch>@origin`.
+- **Enforced at**:
+  - `tasks/ci_experiment/vcs.py` — `def _leave_attempt_bookmarks_to_origin(`
+  - `tasks/ci_experiment/vcs.py` — `self._jj("abandon", commit)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_vcs.py::test_a_branch_the_remote_refused_can_be_pushed_again`
+
+### D50: An attempt's run is judged by its run's conclusion, then by its gate job, found by name
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: read the gate's log, or treat any unsuccessful run as rejected
+- **Why**: a successful run needs no jobs listing; otherwise the gate job,
+  named `<slug> / <arm> / gate / attempt <a>`, tells a rejection from a
+  failed job under test. A cancelled run has not landed, whatever its
+  gate concluded, and a run with no gate job listed failed to start.
+- **Cost**: a renamed gate job reads as a run that failed to start.
+- **Enforced at**:
+  - `tasks/ci_experiment/runs.py` — `name = gate_job_name(branch)`
+  - `tasks/ci_experiment/runs.py` — `if conclusion == CANCELLED:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_runs.py::test_a_completed_run_that_did_not_succeed_is_classified_by_its_gate`
+
+### D51: The trust boundary is checked on each attempt's own tree and on the base's gate closure
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: check only the candidate's changes
+- **Why**: Decision 7; a top-up restores from a previous attempt's remote
+  commit, so the tree itself is compared with the base. The running
+  harness's gate closure is computed from its own sources and compared
+  module by module with the base's, so a difference outside the closure is
+  accepted.
+- **Cost**: none known.
+- **Enforced at**:
+  - `tasks/ci_experiment/admission.py` — `PROTECTED_FILES = frozenset({"pyproject.toml", "uv.lock"})`
+  - `tasks/ci_experiment/admission.py` — `def _require_the_running_gate(revisions: Revisions, base: str) -> None:`
+  - `tasks/ci_experiment/harness.py` — `def gate_closure(harness: Mapping[str, str]) -> set[str]:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_top_up_restored_from_a_changed_gate_is_refused`
+
+### D52: Checks on the repository come before any GitHub request
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: read the `publish` policy and the Actions state first
+- **Why**: a refusal that needs a change should cost no request; the
+  `publish` policy and the budget follow the local checks. So Phase 6's
+  manual dry run against a base that predates the harness refuses before
+  any request, and request recording was confirmed by reading the policy
+  through the live `CountedGh` instead.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/admission.py` — `publish_policy.require_main_only()`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_refused_push_names_its_cause_and_fix`
+
+### D53: A missing `publish` environment is a loosened policy; any other failed read is transient
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: treat every failed read as transient
+- **Why**: Decision 18; only custom branch policies admitting `main` alone
+  admit a push. GitHub answers 404 for a missing environment, which no
+  wait clears.
+- **Cost**: a 404 for another reason reads as a missing environment.
+- **Enforced at**:
+  - `tasks/ci_experiment/publish_policy.py` — `NOT_FOUND = "HTTP 404"`
+  - `tasks/ci_experiment/publish_policy.py` — `if policies != [MAIN_ONLY] or listed.get("total_count") != 1:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_loosened_publish_policy_refuses_the_push`
+
+### D54: A run listing stopped by the request limit leaves the push a success
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: exit 75 once pushed attempts cannot be listed
+- **Why**: Decision 14; the attempts were pushed, and a later push counts
+  them as pending for five minutes, so the command exits 0 saying so and
+  when the limit clears.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `except ApiRequestLimitReachedError as limit:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_reaching_the_request_limit_exactly_pushes_and_leaves_runs_pending`
+
+### D55: A dry run reports budget breaches as headroom instead of refusing
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: refuse a breaching dry run as a push would
+- **Why**: the dry run's purpose is to show the headroom against every
+  limit; a breach is marked in it. Checks that need a change still refuse.
+  `BudgetGate.readings` gives every limit's value against its limit.
+- **Cost**: a dry run exits 0 while a push would exit 75.
+- **Enforced at**:
+  - `tasks/ci_experiment/push.py` — `if request.dry_run:`
+  - `tasks/ci_experiment/budget.py` — `    def readings(`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_push_experiment_names_its_outcome`
+
+### D56: History reads every attempt as restore-only until saving exists
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: record the cache policy in the attempt's trailers now
+- **Why**: only `CachePolicy.RESTORE_ONLY` exists in this phase; Phase 8
+  decides how a saving attempt is recognised.
+- **Cost**: Phase 8 must change this before saving attempts exist.
+- **Enforced at**: `tasks/ci_experiment/history.py` — `cache_policy=CachePolicy.RESTORE_ONLY,`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_top_up_pushes_only_what_the_arm_lacks_after_its_rejected_attempt`
+
+### D57: The push and runs tasks take every value as an option
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a required positional `slug`, as `generate` has
+- **Why**: invoke reads a parameter without a default as positional, so
+  `--help` became the slug; with a default, `mise run ci-experiment:push --
+  --help` documents every flag. A missing `--slug` is refused by name.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/commands.py` — `def runs(context: Context, slug: str | None = None) -> None:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_commands.py::test_every_task_parameter_has_help_text`
+
+### D58: The README documents only the push paths that exist
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: describe the alternating macOS push in Phase 6, as the
+  plan's list for the README section has it
+- **Why**: alternation lands in Phase 7; describing it before then would
+  tell an operator to run something that does not exist. Phase 7 adds the
+  paragraph on running an alternating macOS push in the background, as
+  Phase 8 adds the saving semantics.
+- **Cost**: Phase 7 must extend the section.
+- **Enforced at**: `tasks/README.md` — `### The ci-experiment namespace`
+- **Pinned by**: `tests/unit/tasks/test_mise.py::test_no_networked_experiment_command_is_in_the_ci_mirror`

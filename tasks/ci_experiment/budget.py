@@ -27,6 +27,13 @@ class BudgetBreach:
     detail: str
 
 
+@dataclasses.dataclass(frozen=True)
+class BudgetReading:
+    limit: BudgetLimit
+    detail: str
+    breached: bool
+
+
 class BudgetBreachedError(TransientRefusalError):
     def __init__(self, breaches: Sequence[BudgetBreach]) -> None:
         self.reasons: list[tuple[BudgetLimit, str]] = [
@@ -53,7 +60,7 @@ class Budget:
 EPIC_BUDGET = Budget()
 
 type LimitCheck = Callable[
-    [ActionsState, Sequence[ExperimentRunPlan], datetime], BudgetBreach | None
+    [ActionsState, Sequence[ExperimentRunPlan], datetime], BudgetReading
 ]
 
 
@@ -67,6 +74,18 @@ class BudgetGate:
         planned: Sequence[ExperimentRunPlan],
         now: datetime,
     ) -> list[BudgetBreach]:
+        return [
+            BudgetBreach(reading.limit, reading.detail)
+            for reading in self.readings(state, planned, now)
+            if reading.breached
+        ]
+
+    def readings(
+        self,
+        state: ActionsState,
+        planned: Sequence[ExperimentRunPlan],
+        now: datetime,
+    ) -> list[BudgetReading]:
         checks: tuple[LimitCheck, ...] = (
             self._macos_concurrency,
             self._experiment_concurrency,
@@ -77,21 +96,15 @@ class BudgetGate:
             self._real_macos_job,
             self._busy_pipeline,
         )
-        return [
-            breach
-            for check in checks
-            if (breach := check(state, planned, now)) is not None
-        ]
+        return [check(state, planned, now) for check in checks]
 
     def _macos_concurrency(
         self,
         state: ActionsState,
         planned: Sequence[ExperimentRunPlan],
         now: datetime,
-    ) -> BudgetBreach | None:
+    ) -> BudgetReading:
         planned_jobs = sum(plan.macos_contribution for plan in planned)
-        if not planned_jobs:
-            return None
         jobs = planned_jobs + sum(
             run.plan_or_worst_case.macos_contribution
             for run in state.experiment_runs_in_flight
@@ -102,13 +115,12 @@ class BudgetGate:
             if off_peak
             else self._budget.macos_jobs_at_peak
         )
-        if jobs <= limit:
-            return None
         period = "off-peak" if off_peak else "peak"
-        return BudgetBreach(
+        return BudgetReading(
             BudgetLimit.MACOS_CONCURRENCY,
             f"{jobs} against a limit of {limit} macOS experiment jobs at "
             f"{period}",
+            breached=bool(planned_jobs) and jobs > limit,
         )
 
     def _is_off_peak(self, state: ActionsState, now: datetime) -> bool:
@@ -122,7 +134,7 @@ class BudgetGate:
         state: ActionsState,
         planned: Sequence[ExperimentRunPlan],
         now: datetime,
-    ) -> BudgetBreach | None:
+    ) -> BudgetReading:
         jobs = sum(plan.contribution for plan in planned) + sum(
             run.plan_or_worst_case.contribution
             for run in state.experiment_runs_in_flight
@@ -139,17 +151,16 @@ class BudgetGate:
         state: ActionsState,
         planned: Sequence[ExperimentRunPlan],
         now: datetime,
-    ) -> BudgetBreach | None:
+    ) -> BudgetReading:
         today = UtcDay.of(now)
         runs = len(planned) + sum(
             today.holds(run.created_at) for run in state.experiment_runs
         )
-        if runs <= self._budget.runs_a_day:
-            return None
-        return BudgetBreach(
+        return BudgetReading(
             BudgetLimit.DAILY_RUNS,
             f"{runs} against a limit of {self._budget.runs_a_day} experiment "
             f"runs on {today.date}; {today.clears}",
+            breached=runs > self._budget.runs_a_day,
         )
 
     def _runs_in_flight(
@@ -157,7 +168,7 @@ class BudgetGate:
         state: ActionsState,
         planned: Sequence[ExperimentRunPlan],
         now: datetime,
-    ) -> BudgetBreach | None:
+    ) -> BudgetReading:
         return self._beyond(
             BudgetLimit.RUNS_IN_FLIGHT,
             len(planned) + len(state.experiment_runs_in_flight),
@@ -170,25 +181,22 @@ class BudgetGate:
         state: ActionsState,
         planned: Sequence[ExperimentRunPlan],
         now: datetime,
-    ) -> BudgetBreach | None:
+    ) -> BudgetReading:
         planned_hours = sum(
             (plan.macos_job_hours for plan in planned), timedelta()
         )
-        if not planned_hours:
-            return None
         today = UtcDay.of(now)
         hours = planned_hours + sum(
             (_macos_job_hours_on(today, run) for run in state.experiment_runs),
             timedelta(),
         )
         limit = self._budget.macos_job_hours_a_day
-        if hours <= limit:
-            return None
-        return BudgetBreach(
+        return BudgetReading(
             BudgetLimit.DAILY_MACOS_JOB_HOURS,
             f"{_hours_and_minutes(hours)} against a limit of "
             f"{_hours_and_minutes(limit)} macOS job-hours on {today.date}; "
             f"{today.clears}",
+            breached=bool(planned_hours) and hours > limit,
         )
 
     def _real_job_queued(
@@ -196,16 +204,15 @@ class BudgetGate:
         state: ActionsState,
         planned: Sequence[ExperimentRunPlan],
         now: datetime,
-    ) -> BudgetBreach | None:
+    ) -> BudgetReading:
         waits = [now - job.created_at for job in _real_jobs_queued(state)]
         longest = max(waits, default=timedelta())
         patience = self._budget.real_job_queue_patience
-        if longest <= patience:
-            return None
-        return BudgetBreach(
+        return BudgetReading(
             BudgetLimit.REAL_JOB_QUEUED,
             f"{_minutes_and_seconds(longest)} against a limit of "
             f"{_minutes_and_seconds(patience)} queued",
+            breached=longest > patience,
         )
 
     def _real_macos_job(
@@ -213,7 +220,7 @@ class BudgetGate:
         state: ActionsState,
         planned: Sequence[ExperimentRunPlan],
         now: datetime,
-    ) -> BudgetBreach | None:
+    ) -> BudgetReading:
         jobs = sum(
             job.on_macos and job.phase in {JobPhase.QUEUED, JobPhase.RUNNING}
             for run in state.real_runs
@@ -231,7 +238,7 @@ class BudgetGate:
         state: ActionsState,
         planned: Sequence[ExperimentRunPlan],
         now: datetime,
-    ) -> BudgetBreach | None:
+    ) -> BudgetReading:
         return self._beyond(
             BudgetLimit.BUSY_PIPELINE,
             sum(run.in_progress for run in state.real_runs),
@@ -242,11 +249,11 @@ class BudgetGate:
     @staticmethod
     def _beyond(
         limit: BudgetLimit, value: int, most: int, counted: str
-    ) -> BudgetBreach | None:
-        if value <= most:
-            return None
-        return BudgetBreach(
-            limit, f"{value} against a limit of {most} {counted}"
+    ) -> BudgetReading:
+        return BudgetReading(
+            limit,
+            f"{value} against a limit of {most} {counted}",
+            breached=value > most,
         )
 
 
