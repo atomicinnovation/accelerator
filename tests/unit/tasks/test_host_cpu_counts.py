@@ -1,5 +1,6 @@
 import re
 import subprocess
+import tomllib
 
 import psutil
 import pytest
@@ -7,6 +8,7 @@ from invoke import Context
 
 from tasks.host import cpu_counts
 from tasks.shared.ci_log_contract import LOGICAL_CPUS_LINE
+from tasks.shared.paths import REPO_ROOT
 from tests.unit.tasks.cpu_count_report import HOST_TASK, SHELL_FORM
 from tests.unit.tasks.mise_task_graph import task_graph
 
@@ -64,6 +66,21 @@ def test_the_logical_cpus_line_is_reported_even_when_node_fails(mocker, capsys):
 
 def test_the_cpu_count_report_needs_only_what_mise_installs():
     assert "deps:install:python" not in task_graph().closure(HOST_TASK)
+
+
+def _build_group_packages() -> set[str]:
+    pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())
+    return {
+        re.match(r"[A-Za-z0-9_.-]+", requirement)[0].lower()
+        for requirement in pyproject["dependency-groups"]["build"]
+    }
+
+
+def test_what_mise_installs_is_enough_to_run_the_cpu_count_report():
+    mise = tomllib.loads((REPO_ROOT / "mise.toml").read_text())
+
+    assert "--only-group build" in mise["hooks"]["postinstall"]
+    assert {"invoke", "psutil"} <= _build_group_packages()
 
 
 def test_the_logical_cpus_line_meets_the_contract(mocker, capsys):
