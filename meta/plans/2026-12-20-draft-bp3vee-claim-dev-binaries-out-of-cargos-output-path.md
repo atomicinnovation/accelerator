@@ -686,24 +686,24 @@ reproduction, stress run and three bare `mise run`s are recorded.
 
 #### Automated Verification
 
-- [ ] `mise run check`
-- [ ] `mise run` exits 0.
+- [x] `mise run check`
+- [x] `mise run` exits 0.
 
 #### Manual Verification
 
-- [ ] Forced reproduction (research): `mise run build:cli:dev`; move
+- [x] Forced reproduction (research): `mise run build:cli:dev`; move
       `cli/target/debug/accelerator-research` aside; `uv run pytest
       tests/integration/research --durations=0`; every failure reads "not
       built: <absolute path>", the first setup is at least 5 s, no "No such
       file or directory"; move it back.
-- [ ] Forced reproduction (conformance), once with `accelerator-corpus` and
+- [x] Forced reproduction (conformance), once with `accelerator-corpus` and
       once with `accelerator` aside: `uv run invoke
       test.integration.conformance` prints one "not built: " message, exits
       non-zero, no traceback, no test runs.
-- [ ] Stress (evidence only): loop `mise run build:cli:dev` in one shell,
+- [x] Stress (evidence only): loop `mise run build:cli:dev` in one shell,
       alternate the research and conformance runs in another up to 320
       times; record runs and "No such file or directory" counts.
-- [ ] Three bare `mise run`s on a busy machine with no "No such file or
+- [x] Three bare `mise run`s on a busy machine with no "No such file or
       directory" for a `cli/target/debug/` binary (up to six runs; record
       lanes that caused reruns).
 
@@ -889,7 +889,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/cargo_output_readers.py` — `case ast.expr() if self._is_reader(node, aliases):`
 - **Pinned by**:
   - `tests/unit/tasks/test_cargo_output_readers.py::test_every_form_of_cargos_output_path_is_reported_once_at_its_line`
-  - `tests/unit/tasks/test_cargo_output_readers.py::test_the_tree_holds_only_the_readers_not_yet_migrated`
+  - `tests/unit/tasks/test_cargo_output_readers.py::test_the_tree_holds_no_reader_of_cargos_output_path`
 
 ### D11: Aliases follow Python's scoping
 
@@ -1056,3 +1056,15 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: a future test there that runs a toolchain binary must claim it.
 - **Enforced at**: `tests/unit/tasks/test_ask_and_report_runs.py` — `on_disk, REPO_ROOT, Toolchain.debug(tmp_path)`
 - **Pinned by**: `tests/unit/tasks/test_ask_and_report_runs.py::test_only_errored_sessions_are_planned_again_and_none_moves_yet`
+
+### D22: The guard holds the tree to no readers at all
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep a list of tolerated readers, empty for now
+- **Why**: with every reader migrated, an allowlist would only be a way to
+  add a reader back without a reviewed change to the guard's own test.
+- **Cost**: a reader that must read cargo's output path in place has to
+  become a claim helper and join the exempt paths.
+- **Enforced at**: `tests/unit/tasks/test_cargo_output_readers.py` — `assert cargo_output_readers_in(REPO_ROOT) == []`
+- **Pinned by**: `tests/unit/tasks/test_cargo_output_readers.py::test_the_tree_holds_no_reader_of_cargos_output_path`

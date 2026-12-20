@@ -32,8 +32,6 @@ READER_LINES_BY_FORM = {
     "output_path_mapping": [1, 2, 3],
 }
 
-UNMIGRATED_READERS: list[CargoOutputReader] = []
-
 
 def _fixture(name: str) -> str:
     return (FIXTURES / f"{name}.source").read_text()
@@ -80,10 +78,8 @@ def test_the_dev_build_decides_which_binaries_are_readers():
     ) == [1]
 
 
-def test_the_tree_holds_only_the_readers_not_yet_migrated():
-    readers = cargo_output_readers_in(REPO_ROOT)
-
-    assert sorted(readers) == sorted(UNMIGRATED_READERS)
+def test_the_tree_holds_no_reader_of_cargos_output_path():
+    assert cargo_output_readers_in(REPO_ROOT) == []
 
 
 def test_the_visualiser_lane_is_not_a_reader():

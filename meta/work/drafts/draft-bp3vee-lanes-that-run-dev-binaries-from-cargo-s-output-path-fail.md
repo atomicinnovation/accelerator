@@ -12,7 +12,7 @@ parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1041", "work-item:PP-1024"]
 relates_to: ["work-item:PP-954", "work-item:PP-1016", "work-item:PP-1021", "work-item:PP-1027", "work-item:PP-1029", "work-item:PP-1020", "work-item:PP-1015"]
 tags: ["build-system", "ci", "flakes"]
-last_updated: "2026-12-20T20:12:24+00:00"
+last_updated: "2026-12-21T00:20:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -430,6 +430,28 @@ The fix:
   `Toolchain.debug(REPO_ROOT)` constructions.
 - The guard's fixture sources use a neutral suffix rather than `.py`, so they
   are neither linted nor collected.
+
+## Implementation Notes
+
+- Forced reproduction (research), with `accelerator-research` moved aside:
+  7 failures and errors, each reading "not built: " and the absolute path of
+  cargo's output; the first setup took 5.06 s; no output contained "No such
+  file or directory".
+- Forced reproduction (conformance): with `accelerator-corpus` aside, and
+  again with `accelerator` aside, the lane printed one "not built: " line,
+  exited non-zero, printed no traceback and ran no test.
+- Stress run: `mise run build:cli:dev` looped (9,226 builds, all exit 0)
+  while the research and conformance lanes alternated. Its two-hour budget
+  ended the run at 162 runs, 81 of each lane, short of 320. Every run exited
+  0, and none printed "No such file or directory".
+- Smoke runs: three consecutive bare `mise run`s on a busy machine, each
+  reaching all thirteen integration lanes, exited 0 in 368 s, 487 s and
+  320 s. None printed "No such file or directory", so no run was repeated
+  and no lane caused a rerun.
+- PP-1024's "lexer-differential control" and "entrypoint cold cache" flakes
+  stay on its list, marked as possibly this failure: no CI log cited by the
+  PP-1014 research shows "No such file or directory" for a
+  `cli/target/debug/` binary, and PP-1029 has archived no copies.
 
 ## References
 
