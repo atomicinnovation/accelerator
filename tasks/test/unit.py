@@ -13,8 +13,9 @@ from .filters import (
     LIBTEST_UNIT_FILTER_HELP,
     NODE_TEST_UNIT_FILTER_HELP,
     VITEST_FILTER_HELP,
+    VITEST_REPORTER_NAMING_EACH_TEST,
     command_line,
-    npm_script_options,
+    npm_test_script_arguments,
     pytest_filter_help,
     run_libtest_lane,
     run_pytest_lane,
@@ -66,7 +67,9 @@ def frontend(context: Context, filter_: str | None = None) -> None:
     result = context.run(
         command_line(
             f"npm --prefix {FRONTEND} run test",
-            npm_script_options(selection.vitest()),
+            npm_test_script_arguments(
+                VITEST_REPORTER_NAMING_EACH_TEST, selection.vitest()
+            ),
         )
     )
     if selection.is_filtered and vitest_tests_run(result.stdout) == 0:

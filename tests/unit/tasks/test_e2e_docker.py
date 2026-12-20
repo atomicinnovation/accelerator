@@ -107,7 +107,8 @@ class TestDockerVisualCommand:
         payload = tokens[-1]
         assert payload == (
             "npm ci && npx playwright test --config "
-            "playwright.docker.config.ts --project visual-regression"
+            "playwright.docker.config.ts --reporter=list "
+            "--project visual-regression"
         )
         assert "locale-gen" not in payload
 

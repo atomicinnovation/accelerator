@@ -313,10 +313,12 @@ def _frontend_command():
     return f"npm --prefix {FRONTEND} run test"
 
 
-def test_the_frontend_lane_runs_its_command_unchanged(context):
+def test_the_frontend_lane_names_each_test_it_runs(context):
     unit.frontend(context)
 
-    assert _commands_run(context) == [_frontend_command()]
+    assert _commands_run(context) == [
+        f"{_frontend_command()} -- --reporter=verbose"
+    ]
 
 
 def test_the_frontend_lane_passes_the_filter_to_vitest_after_npm_s_separator(
@@ -330,6 +332,7 @@ def test_the_frontend_lane_passes_the_filter_to_vitest_after_npm_s_separator(
     assert shlex.split(command) == [
         *shlex.split(_frontend_command()),
         "--",
+        "--reporter=verbose",
         "-t",
         "copy text",
     ]
@@ -635,17 +638,25 @@ def test_the_playwright_captures_were_taken_with_the_pinned_playwright():
     assert version.read_text().strip() == resolved_playwright_version()
 
 
-def test_the_host_e2e_lane_runs_its_command_unchanged(context):
+def test_the_host_e2e_lane_names_each_test_it_runs(context):
     e2e.visualiser(context)
 
-    assert _commands_run(context) == [f"npm --prefix {FRONTEND} run test:e2e"]
+    assert _commands_run(context) == [
+        f"npm --prefix {FRONTEND} run test:e2e -- --reporter=list"
+    ]
 
 
 def test_the_host_e2e_lane_passes_grep_after_npm_s_separator(context):
     e2e.visualiser(context, filter_="kanban renders")
 
     [command] = _commands_run(context)
-    assert shlex.split(command)[-3:] == ["--", "--grep", "kanban renders"]
+    assert shlex.split(command) == [
+        *shlex.split(f"npm --prefix {FRONTEND} run test:e2e"),
+        "--",
+        "--reporter=list",
+        "--grep",
+        "kanban renders",
+    ]
     assert "E2E_HEALTH_PORT" in context.run.call_args.kwargs["env"]
 
 

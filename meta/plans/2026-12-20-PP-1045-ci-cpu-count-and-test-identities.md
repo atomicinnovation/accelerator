@@ -795,16 +795,43 @@ result = context.run(
 
 #### Automated Verification:
 
-- [ ] Updated tests fail before the lane edits, pass after: `mise run test:unit:tasks --filter "frontend or e2e or playwright or docker"`
-- [ ] Filter registry/help parity unchanged: `mise run test:unit:tasks --filter test_mise`
-- [ ] `mise run build-system:check`
-- [ ] `mise run` (runs both lanes through `default`)
+- [x] Updated tests fail before the lane edits, pass after: `mise run test:unit:tasks --filter "frontend or e2e or playwright or docker"`
+- [x] Filter registry/help parity unchanged: `mise run test:unit:tasks --filter test_mise`
+- [x] `mise run build-system:check`
+- [x] `mise run` (runs both lanes through `default`)
 
 #### Manual Verification:
 
-- [ ] In the `mise run` log, `test:unit:frontend` and `test:e2e:visualiser` name each test once, and the named count equals the summary count.
-- [ ] `mise run test:unit:frontend --filter zzz-no-such-test` and `mise run test:e2e:visualiser --filter zzz-no-such-test` each exit 1 with the lane's nothing-selected message.
-- [ ] With Docker available, `mise run test:e2e:visualiser:docker | cat` (piped, as CI and PP-1020 see it; under a TTY the list reporter redraws) names each test, and its count equals the Phase 2 baseline.
+- [x] In the `mise run` log, `test:unit:frontend` and `test:e2e:visualiser` name each test once, and the named count equals the summary count.
+- [x] `mise run test:unit:frontend --filter zzz-no-such-test` and `mise run test:e2e:visualiser --filter zzz-no-such-test` each exit 1 with the lane's nothing-selected message.
+- [x] With Docker available, `mise run test:e2e:visualiser:docker | cat` (piped, as CI and PP-1020 see it; under a TTY the list reporter redraws) names each test, and its count equals the Phase 2 baseline.
+
+#### 3. Deviation: the composer is `npm_test_script_arguments`
+
+The plan's `test_script_arguments` would be collected by pytest as a test the
+first time a test module imported it, so the function is named
+`npm_test_script_arguments` (D9).
+
+#### 4. Findings
+
+| Check | Result |
+|---|---|
+| Red | the five updated pinned-command tests failed before the lane edits |
+| `mise run` log, `test:unit:frontend` | 2697 named, 2697 distinct, summary `Tests 2697 passed (2697)` |
+| `mise run` log, `test:e2e:visualiser` | 356 named (355 ✓, 1 skipped), all distinct; summary 355 passed, 1 skipped |
+| `--filter zzz-no-such-test`, both lanes | exit 1 with the lane's "selected no tests" message |
+| `test:e2e:visualiser:docker \| cat` | 225 named, all distinct, `225 passed`, equal to the Phase 2 baseline; no `\r` redraws |
+
+In the aggregate `mise run` log one Vitest line's `✓` arrived as two U+FFFD:
+mise's task-prefixing writer split the three-byte glyph across an output chunk
+and decoded each half lossily. The test's name was intact. A reader of
+prefixed mise output (PP-1020) should not rely on the status glyph alone to
+find a test line.
+
+The first `mise run` failed once in `test:integration:research`
+(`test_no_string_the_guard_passes_smuggles_anything`: `FileNotFoundError` for
+`cli/target/debug/accelerator-research`, which existed afterwards), a
+concurrent-build race unrelated to this phase; the re-run was green.
 
 ---
 
@@ -1143,3 +1170,36 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/test_cargo_and_node_lanes.py::test_the_vitest_captures_were_taken_with_the_locked_vitest`
   - `tests/unit/tasks/test_cargo_and_node_lanes.py::test_the_playwright_captures_were_taken_with_the_pinned_playwright`
+
+### D8: The tasks choose the naming reporters, ahead of the trailing selection
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: configure reporters in `vite.config.ts`,
+  `playwright*.config.ts`, `package.json` or the workflow
+- **Why**: the lane commands are composed and pinned in the tasks; a reporter
+  set there holds for every caller, and keeping the selection last keeps the
+  filter-placement tests unchanged.
+- **Cost**: a developer running `npm run test` directly sees the default
+  reporter, not the lane's.
+- **Enforced at**:
+  - `tasks/test/filters.py` — `def npm_test_script_arguments(reporter: str, selection: str) -> str:`
+  - `tasks/test/filters.py` — `VITEST_REPORTER_NAMING_EACH_TEST = "--reporter=verbose"`
+  - `tasks/test/filters.py` — `PLAYWRIGHT_REPORTER_NAMING_EACH_TEST = "--reporter=list"`
+  - `tasks/test/e2e.py` — `f"{PLAYWRIGHT_REPORTER_NAMING_EACH_TEST} --project visual-regression"`
+- **Pinned by**:
+  - `tests/unit/tasks/test_cargo_and_node_lanes.py::test_the_frontend_lane_names_each_test_it_runs`
+  - `tests/unit/tasks/test_cargo_and_node_lanes.py::test_the_host_e2e_lane_names_each_test_it_runs`
+  - `tests/unit/tasks/test_e2e_docker.py::TestDockerVisualCommand::test_bash_payload_is_npm_ci_then_compare_without_locale_gen`
+
+### D9: Name the npm-script argument composer `npm_test_script_arguments`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `test_script_arguments`, as the plan named it
+- **Why**: pytest collects any `test_`-prefixed function a test module
+  imports, so a production function with that prefix would be run as a test
+  the first time a test imported it.
+- **Cost**: none beyond departing from the plan's name.
+- **Enforced at**: `tasks/test/filters.py` — `def npm_test_script_arguments(reporter: str, selection: str) -> str:`
+- **Pinned by**: `tests/unit/tasks/test_cargo_and_node_lanes.py::test_the_frontend_lane_passes_the_filter_to_vitest_after_npm_s_separator`

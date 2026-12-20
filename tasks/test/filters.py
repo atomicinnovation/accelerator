@@ -54,6 +54,9 @@ LIBTEST_INTEGRATION_FILTER_HELP = (
     "e.g. 'spa_route'"
 )
 
+VITEST_REPORTER_NAMING_EACH_TEST = "--reporter=verbose"
+PLAYWRIGHT_REPORTER_NAMING_EACH_TEST = "--reporter=list"
+
 _PYTEST_NO_TESTS_COLLECTED = 5
 _NEXTEST_NO_TESTS_RUN = 4
 _PLAYWRIGHT_NO_TESTS_FOUND = "No tests found"
@@ -143,8 +146,8 @@ def command_line(*parts: str) -> str:
     return " ".join(filter(None, parts))
 
 
-def npm_script_options(options: str) -> str:
-    return options and f"-- {options}"
+def npm_test_script_arguments(reporter: str, selection: str) -> str:
+    return command_line("--", reporter, selection)
 
 
 def _environment(
