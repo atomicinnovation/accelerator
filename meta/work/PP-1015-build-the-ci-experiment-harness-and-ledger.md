@@ -7,7 +7,7 @@ title: "Build the CI experiment harness and ledger"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
-status: "ready"
+status: "in-progress"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -22,7 +22,7 @@ schema_version: 1
 # PP-1015: Build the CI experiment harness and ledger
 
 **Kind**: Story
-**Status**: Ready
+**Status**: In Progress
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -241,58 +241,73 @@ Two hazards shape the harness:
       repetitions, then each push starts one run containing the gate job
       and 5 repetitions of that job, no other job, and no run of the main
       pipeline.
+      *Pending*: Live: Phase 9 steps 1–2; PP-1043's agent, after merge and the confirming prerelease, before PP-1043's first experiment.
 - [ ] Given a candidate arm whose `main.yml` changes a step of the job
       under test, when the experiment runs, then the candidate's
       repetitions run the changed step and the baseline's run the
       original.
+      *Pending*: Live: Phase 9 step 6; PP-1043's agent, after merge and the confirming prerelease, before PP-1043's first experiment.
 - [ ] Given no real run queued or in progress, and both arms of an
       ubuntu experiment pushed together with 5 repetitions each and a
       `max-parallel` of 2 each, both admitted by their gates on the first
       attempt, then the jobs API shows the arms overlapping in
       time: neither arm's last repetition finishes before the other arm's
       first repetition starts.
+      *Pending*: Live: Phase 9 step 2; PP-1043's agent, after merge and the confirming prerelease, before PP-1043's first experiment.
 - [ ] Given an arm whose runs give fewer than 5 runs in the judged
       stratum, when the arm is topped up, then a further attempt runs on
       the same arm tree with repetitions numbered on from the arm's last,
       including any its gate rejected, and the other arm is not re-run.
+      *Pending*: Live: Phase 9 step 5; PP-1043's agent, after merge and the confirming prerelease, before PP-1043's first experiment.
 - [ ] Given a completed experiment, then every job under test is named
       `<slug> / <arm> / <os> / rep <n>` and every gate job
       `<slug> / <arm> / gate / attempt <a>`, no two jobs in the experiment
       share a name, and every job's log, the gate's included, carries its
       runner's CPU count.
-- [ ] For every job the harness can test, the restore keys in the
+      *Pending*: Live: Phase 9 step 3; PP-1043's agent, after merge and the confirming prerelease, before PP-1043's first experiment.
+- [x] For every job the harness can test, the restore keys in the
       experiment workflow it produces equal the keys `main.yml` computes
       for the same job and commit.
+      *Evidence*: `tests/unit/tasks/ci_experiment/test_generator.py::test_rust_cache_restores_under_mains_key_and_never_saves`, `test_mise_restores_under_mains_key_and_never_saves`, `test_actions_cache_becomes_its_restore_action_at_the_same_commit`.
 - [ ] Given an experiment that does not opt in to saving, on a job for
       which `gh cache list` shows at least one `main` entry matching its
       restore keys before the run, when its runs complete, then no cache
       entry was saved by them, and each repetition's log shows a hit on a
       listed `main` entry.
+      *Pending*: Live: Phase 9 steps 1 and 4; PP-1043's agent, after merge and the confirming prerelease, before PP-1043's first experiment.
 - [ ] Given an experiment that opts in to saving, then every entry its
       runs saved has a key under the experiments' prefix.
-- [ ] Given a faked listing of experiment cache entries totalling more
+      *Pending*: Live: Phase 9 step 10; PP-1043's agent if the Actions budget has been raised, otherwise the first of PP-1017, PP-1016 and PP-1028 to opt in to saving, at that item's first saving experiment.
+- [x] Given a faked listing of experiment cache entries totalling more
       than 20 GB, when the quota command runs, then the least recently
       used experiment entries are deleted until the total is within 20 GB,
       and no entry outside the prefix is touched; given a total of exactly
       20 × 10^9 bytes, it deletes nothing; given entries with equal last
       use, the oldest created goes first.
-- [ ] For each of the guard's rules, a fixture experiment workflow that
+      *Evidence*: `tests/unit/tasks/ci_experiment/test_cache_quota.py`: `test_the_least_recently_used_go_first_until_within_the_quota`, `test_at_exactly_the_quota_nothing_is_evicted`, `test_among_equal_last_use_the_oldest_created_goes_first`, `test_an_entry_outside_the_prefix_is_never_chosen_even_if_listed`, `test_trimming_entries_outside_the_listed_prefix_touches_none_of_them`.
+- [x] For each of the guard's rules, a fixture experiment workflow that
       breaks only that rule makes the guard fail and name the rule. The
       release rule has a violating fixture for each of its indicators. The
       cache rule has a violating fixture for each of `Swatinem/rust-cache`,
       `jdx/mise-action` and `actions/cache`, and each one's restore-only
       form passes. The gate rule has one fixture missing the gate job and
       one with a job under test that does not need it.
-- [ ] The experiment workflow the harness produces from the current
+      *Evidence*: `tests/unit/tasks/ci_experiment/test_guard.py::test_each_breakage_reports_exactly_its_rules`, `test_every_rule_has_a_breakage`, `test_each_compliant_variant_breaks_no_rule`, `test_the_compliant_workflow_breaks_no_rule`.
+- [x] The experiment workflow the harness produces from the current
       `main.yml` passes the guard in the test suite for every job that
-      neither deploys to the `publish` environment nor needs one that
-      does; asked for any other job, the harness refuses, naming it.
-- [ ] Given a secret or environment added to a fixture copy of `main.yml`,
+      can be repeated on its own (no `needs:`, no artifacts, at most an
+      `os` matrix) and is outside the publishing chain (neither deploys
+      to the `publish` environment nor needs one that does); asked for
+      any other job, the harness refuses, naming it.
+      *Evidence*: `tests/unit/tasks/ci_experiment/test_generator.py::test_every_generated_workflow_passes_the_guard`, `test_the_supported_jobs_are_those_with_no_upstream_or_hand_off`, `test_a_publishing_job_is_refused_naming_the_publisher_it_reaches`, `test_a_job_that_cannot_repeat_alone_is_refused_naming_the_supported_jobs`.
+- [x] Given a secret or environment added to a fixture copy of `main.yml`,
       then an experiment workflow referencing it fails the guard with no
       change to the guard.
-- [ ] Given a fixture workflow that triggers on `ci-experiment/**` under
+      *Evidence*: `tests/unit/tasks/ci_experiment/test_guard.py::test_a_secret_added_to_the_pipeline_is_caught_with_no_guard_change`, `test_an_environment_added_to_the_pipeline_is_caught_with_no_change`.
+- [x] Given a fixture workflow that triggers on `ci-experiment/**` under
       any file name, then the guard treats it as an experiment workflow.
-- [ ] Given each limit and pause rule the in-run gate enforces, a
+      *Evidence*: `tests/unit/tasks/ci_experiment/test_guard.py::test_workflows_triggered_by_the_attempt_branch_are_experiment_workflows`, `test_every_workflow_held_to_the_cpu_count_report_is_guarded`.
+- [x] Given each limit and pause rule the in-run gate enforces, a
       simulated Actions state that breaches only that limit makes the gate
       fail and name it, and a state within every limit lets the run
       proceed; each limit is shown at and just past its boundary,
@@ -302,32 +317,38 @@ Two hazards shape the harness:
       against the concurrent job limits, and two queued ubuntu runs with
       a `max-parallel` of 2 each are admitted together while a third of 2
       is not.
-- [ ] Given no repetition count, the push command produces a workflow
+      *Evidence*: `tests/unit/tasks/ci_experiment/test_budget.py` (every limit at and past its boundary, UTC midnight, queued siblings, `test_two_queued_ubuntu_runs_are_admitted_together`, `test_a_third_queued_ubuntu_run_breaches_concurrency_and_runs_in_flight`); `tests/unit/tasks/ci_experiment/test_gate.py::test_the_gate_rejects_a_breaching_state_naming_the_limit`, `test_the_gate_admits_a_compliant_attempt_in_a_quiet_state`.
+- [x] Given no repetition count, the push command produces a workflow
       with 5 repetitions of each job under test, and every job in the
       workflows it produces declares `timeout-minutes`; the gate's
       planned macOS job-hours equal the sum of the planned macOS jobs'
       timeouts.
+      *Evidence*: `tasks/ci_experiment/push.py` `DEFAULT_REPETITIONS = 5`; `tests/unit/tasks/ci_experiment/test_generator.py::test_by_default_five_repetitions_run_from_the_first`, `test_a_job_keeps_mains_timeout`, `test_a_job_without_a_timeout_takes_the_designs`; `tests/unit/tasks/ci_experiment/test_run_plan.py::test_planned_macos_job_hours_sum_the_macos_jobs_timeouts`.
 - [ ] Given an attempt pushed directly, bypassing the push command, while
       a pull-request run has a macOS job queued or running (one arm of the
       pause rule; simulated states cover the rest), then the run's jobs API shows the gate job
       failed and every job under test skipped. The same holds for an
       attempt pushed directly whose workflow grants `actions: write`, with
       the gate job naming that guard rule.
-- [ ] Given a violating experiment workflow or a breaching Actions state,
+      *Pending*: Live: Phase 9 step 8 (real macOS job) by PP-1043's agent the first time, after merge, that a pull-request run has a macOS job queued or running; and step 7 (`actions: write`), PP-1043's agent, after merge and the confirming prerelease, before PP-1043's first experiment.
+- [x] Given a violating experiment workflow or a breaching Actions state,
       when the push command runs, then it exits non-zero naming the same
       rule or limit and pushes nothing. Given a recorded count of the
       harness's own requests in the past hour that, with the push's own
       requests, reaches exactly 1,000, it pushes; given one more, it
       refuses naming the API-request limit.
-- [ ] Given harness commands run in separate invocations, including two
+      *Evidence*: `tests/unit/tasks/ci_experiment/test_push.py::test_every_guard_rule_refuses_the_push_with_exit_1`, `test_every_budget_limit_refuses_the_push_with_exit_75`, `test_reaching_the_request_limit_exactly_pushes_and_leaves_runs_pending`, `test_one_request_past_the_limit_pushes_nothing`.
+- [x] Given harness commands run in separate invocations, including two
       at once from different workspaces, then each invocation's API
       requests are added to the shared recorded count with none lost, and
       requests older than an hour drop out of it.
-- [ ] Given an experiment that opts in to saving and a faked experiment
+      *Evidence*: `tests/unit/tasks/ci_experiment/test_api_requests.py::test_two_processes_reserving_at_once_lose_no_request`, `test_the_record_belongs_to_the_repository_not_the_working_directory`, `test_a_request_drops_out_of_the_count_exactly_at_the_hour`.
+- [x] Given an experiment that opts in to saving and a faked experiment
       cache listing over 20 GB, when the push command runs, then it trims
       the prefix to within 20 GB before pushing; given a restore-only
       experiment, it makes no quota call.
-- [ ] Given a macOS experiment of 5 repetitions per arm under the one-job
+      *Evidence*: `tests/unit/tasks/ci_experiment/test_push.py::test_a_saving_push_trims_the_prefix_after_admission_and_before_pushing`, `test_a_restore_only_push_makes_no_quota_request`.
+- [x] Given a macOS experiment of 5 repetitions per arm under the one-job
       limit, when the push command runs against a faked Actions API, then
       it pushes 10 single-repetition attempts, alternating the arms, and
       pushes each only after the previous attempt's run has finished.
@@ -335,17 +356,21 @@ Two hazards shape the harness:
       the recorded count, and when the next request would pass 1,000 the
       command exits non-zero naming the API-request limit, pushing no
       further attempt and leaving those pushed intact.
-- [ ] The experiment ledger exists under `meta/measurements/` with a
+      *Evidence*: `tests/unit/tasks/ci_experiment/test_push.py::test_a_macos_experiment_at_peak_alternates_single_repetitions`, `test_polling_counts_every_request_until_the_hours_limit`.
+- [x] The experiment ledger exists under `meta/measurements/` with a
       template for iterations, gate changes, closures below target and
       abandoned children, each naming the fields the Requirements list
       for its kind.
+      *Evidence*: `meta/measurements/PP-1014-experiment-ledger.md`; `tests/unit/tasks/test_experiment_ledger.py`.
 - [ ] Given an A/A experiment, whose candidate is identical to its
       baseline, on one ubuntu job with at least 5 repetitions per arm, then
       it runs end to end, the jobs API shows no moment with more
       experiment jobs in progress than the budget allows, and its run IDs
       are recorded as the ledger's first iteration with its decision
       pending the CI timing tool's comparison.
-- [ ] `mise run` exits 0 with the guard in the test suite.
+      *Pending*: Live: Phase 9 steps 1, 2 and 9; PP-1043's agent, after merge and the confirming prerelease, before PP-1043's first experiment.
+- [x] `mise run` exits 0 with the guard in the test suite.
+      *Evidence*: bare `mise run` exited 0 on 2026-12-20 after the PP-1045 reconciliation.
 
 Every live criterion waits for the confirming prerelease (see
 Dependencies) and for a `main` commit that contains the harness, and the
@@ -377,6 +402,10 @@ Two checks may follow closure without holding it open:
   first, then the gate and push command, then the quota command and
   opt-in saving, then the live A/A run. The restore-only ubuntu path may
   unblock PP-1043 before the macOS and cache-saving parts land.
+- A child item that needs to experiment on `ci-passed`,
+  `assemble-runtime` or `smoke-runtime` must first extend the generator
+  to repeat that job; the harness refuses all three today (see
+  Dependencies and Drafting Notes).
 
 ## Dependencies
 
@@ -420,6 +449,11 @@ Two checks may follow closure without holding it open:
   adds a cache mechanism to `main.yml`, such as PP-1028 or PP-1016's
   sccache backend, extends the guard's cache rule and the harness's
   rewriting to cover it.
+- Constraint on children: the harness experiments only on jobs that can
+  be repeated on their own. `ci-passed` and `smoke-runtime` need upstream
+  jobs and `assemble-runtime` hands off artifacts, so all three are
+  refused; a child that needs to experiment on one of them extends the
+  generator first.
 
 ## Assumptions
 
@@ -545,6 +579,14 @@ Two checks may follow closure without holding it open:
   filters against the attempt branches' shape. PP-1045's invariant uses
   it, and the guard applies it alongside its own cautious clauses. Plan
   decision D78.
+- Narrowed the jobs the harness can test to those that can be repeated
+  on their own (no `needs:`, no artifacts, at most an `os` matrix) and
+  are outside the publishing chain, a planning decision (plan Decision 2,
+  D12). `ci-passed`, `assemble-runtime` and `smoke-runtime` are outside
+  the publishing chain but are refused for their structure: repetitions
+  would need upstream jobs or collide on artifact names. The criterion
+  on which jobs pass the guard changed to match. A child item that needs
+  to experiment on one of them must extend the generator first.
 
 ## References
 
