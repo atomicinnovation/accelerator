@@ -16,6 +16,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 use std::time::Instant;
 
+use cli_test_support::settled_executable;
 use design::runtime::platform;
 use design::runtime::platform::Support;
 use lease::{probe_shared_lease, Liveness};
@@ -56,43 +57,12 @@ fn settled_stub_node() -> Result<&'static Path, TestError> {
 }
 
 fn settle_stub_node() -> Result<PathBuf, TestError> {
-    let dir = std::env::temp_dir().join("accelerator-design-stub-node");
-    fs::create_dir_all(&dir)?;
-    let node = dir.join(format!("node-{:016x}", fingerprint(STUB_NODE)));
-    if !node.is_file() {
-        publish_executable(&dir, STUB_NODE, &node)?;
-    }
+    let node = settled_executable::published("node", STUB_NODE)?;
     let status = Command::new(&node).status()?;
     if !status.success() {
         return Err(format!("the settled stub node failed: {status}").into());
     }
     Ok(node)
-}
-
-fn fingerprint(content: &str) -> u64 {
-    use std::hash::{DefaultHasher, Hash as _, Hasher as _};
-    let mut hasher = DefaultHasher::new();
-    content.hash(&mut hasher);
-    hasher.finish()
-}
-
-/// Links a finished draft into place, so a concurrent test never executes a
-/// file still open for writing.
-fn publish_executable(
-    dir: &Path,
-    content: &str,
-    destination: &Path,
-) -> Result<(), TestError> {
-    let drafts = tempfile::tempdir_in(dir)?;
-    let draft = drafts.path().join("draft");
-    fs::write(&draft, content)?;
-    fs::set_permissions(&draft, fs::Permissions::from_mode(0o755))?;
-    match fs::hard_link(&draft, destination) {
-        Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
-            Err(error.into())
-        }
-        _ => Ok(()),
-    }
 }
 
 /// On a host the platform classifier rejects, the executor downgrades before

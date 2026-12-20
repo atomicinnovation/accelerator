@@ -337,6 +337,7 @@ mod tests {
     use std::sync::OnceLock;
     use std::time::{Duration, Instant};
 
+    use cli_test_support::settled_executable;
     use tempfile::TempDir;
 
     use super::{
@@ -363,43 +364,16 @@ mod tests {
     fn settled_getent() -> &'static Path {
         static SETTLED: OnceLock<PathBuf> = OnceLock::new();
         SETTLED.get_or_init(|| {
-            let dir = std::env::temp_dir().join("accelerator-getent-stub");
-            std::fs::create_dir_all(&dir).expect("settled stub dir");
+            let script =
+                settled_executable::published("getent", SETTLED_SCRIPT)
+                    .expect("settled stub");
+            let dir = script.parent().expect("settled stub dir");
             std::fs::write(dir.join("body"), "").expect("settled body");
-            let script = dir.join(format!("getent-{:016x}", fingerprint()));
-            if !script.is_file() {
-                publish_settled_script(&dir, &script);
-            }
             Command::new(&script)
                 .status()
                 .expect("the settled stub ran");
             script
         })
-    }
-
-    fn fingerprint() -> u64 {
-        use std::hash::{DefaultHasher, Hash as _, Hasher as _};
-        let mut hasher = DefaultHasher::new();
-        SETTLED_SCRIPT.hash(&mut hasher);
-        hasher.finish()
-    }
-
-    fn publish_settled_script(dir: &Path, script: &Path) {
-        use std::os::unix::fs::PermissionsExt as _;
-        let draft_dir = tempfile::tempdir_in(dir).expect("draft dir");
-        let draft = draft_dir.path().join("getent");
-        std::fs::write(&draft, SETTLED_SCRIPT).expect("settled stub");
-        std::fs::set_permissions(
-            &draft,
-            std::fs::Permissions::from_mode(0o755),
-        )
-        .expect("executable");
-        match std::fs::hard_link(&draft, script) {
-            Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
-                panic!("settling the stub: {error}")
-            }
-            _ => {}
-        }
     }
 
     impl Stub {
