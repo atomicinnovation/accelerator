@@ -1,14 +1,20 @@
 import dataclasses
+import math
 from collections.abc import Mapping
+from datetime import timedelta
 from typing import Any, Self
 
-from .gate_job import GATE_JOB_ID
+from .gate_job import GATE_JOB_ID, GATE_TIMEOUT_MINUTES
 from .refusals import ChangeRequiredError, RunPlanUnreadableError
 from .workflow import Workflow
 
 MACOS_PREFIX = "macos"
 OS_AXIS = "os"
 REPETITION_AXIS = "rep"
+EXPERIMENT_WORKFLOW_FILE = "ci-experiment.yml"
+EXPERIMENT_WORKFLOW_PATH = f".github/workflows/{EXPERIMENT_WORKFLOW_FILE}"
+WORST_CASE_PARALLEL_JOBS = 5
+WORST_CASE_TIMEOUT_MINUTES = 60
 
 
 class InvalidRepetitionRangeError(ChangeRequiredError):
@@ -61,6 +67,48 @@ class ExperimentRunPlan:
             timeout_minutes=_whole_number(job, "timeout-minutes"),
             repetitions=repetitions,
         )
+
+    @classmethod
+    def worst_case(cls, listed_jobs: int) -> Self:
+        size = max(WORST_CASE_PARALLEL_JOBS, listed_jobs)
+        return cls(
+            job_id="unreadable",
+            os_counts={f"{MACOS_PREFIX}-unreadable": size},
+            max_parallel=size,
+            timeout_minutes=WORST_CASE_TIMEOUT_MINUTES,
+            repetitions=RepetitionRange(1, size),
+        )
+
+    @property
+    def size(self) -> int:
+        return sum(self.os_counts.values())
+
+    @property
+    def macos_count(self) -> int:
+        return sum(
+            count for os, count in self.os_counts.items() if is_macos(os)
+        )
+
+    @property
+    def contribution(self) -> int:
+        return min(self.max_parallel, self.size)
+
+    @property
+    def macos_contribution(self) -> int:
+        return min(self.max_parallel, self.macos_count)
+
+    @property
+    def timeout(self) -> timedelta:
+        return timedelta(minutes=self.timeout_minutes)
+
+    @property
+    def macos_job_hours(self) -> timedelta:
+        return self.timeout * self.macos_count
+
+    @property
+    def duration(self) -> timedelta:
+        waves = math.ceil(self.size / self.max_parallel)
+        return timedelta(minutes=GATE_TIMEOUT_MINUTES) + self.timeout * waves
 
 
 def _job_under_test(workflow: Workflow) -> tuple[str, Mapping[str, Any]]:

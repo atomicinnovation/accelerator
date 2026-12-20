@@ -1218,14 +1218,14 @@ a `UtcDay` value.
 
 #### Automated Verification
 
-- [ ] Budget, plan, adapter and gate tests pass:
+- [x] Budget, plan, adapter and gate tests pass:
       `mise run test:unit:tasks --filter "ci_experiment"`
-- [ ] Build-system checks pass: `mise run build-system:check`
-- [ ] Full local CI mirror passes: `mise run`
+- [x] Build-system checks pass: `mise run build-system:check`
+- [x] Full local CI mirror passes: `mise run`
 
 #### Manual Verification
 
-- [ ] With the user's `gh` login, running `GhActions` once from a Python
+- [x] With the user's `gh` login, running `GhActions` once from a Python
       shell against the real repository, through a `GhRunner` that records
       its argv, returns a plausible state (real runs present, no experiment
       runs), makes one `gh` call per page fetched, and shows how GitHub lists
@@ -2233,3 +2233,167 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tests/unit/tasks/test_experiment_ledger.py` — `_FIELD = re.compile(r"^- \*\*(?P<name>[^*]+)\*\*:", re.MULTILINE)`
   - `meta/measurements/PP-1014-experiment-ledger.md` — `- **Baseline tests its replacements cover**: <the baseline tests the`
 - **Pinned by**: `tests/unit/tasks/test_experiment_ledger.py::test_each_template_names_the_fields_of_its_kind`
+
+### D26: The budget is a pure function of the Actions state, with its numbers in `Budget`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: evaluate each limit against live `gh` answers
+- **Why**: every limit can then be tested at and just past its boundary
+  on a simulated state and a fixed `now`; the gate and the push command's
+  pre-check apply the same function.
+- **Cost**: none known.
+- **Enforced at**:
+  - `tasks/ci_experiment/budget.py` — `EPIC_BUDGET = Budget()`
+  - `tasks/ci_experiment/wall_clock.py` — `class UtcDay:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_budget.py::test_a_state_within_every_limit_admits`
+
+### D27: Runs and jobs are classified by a pure `actions_state_of`, failing closed
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: classify while fetching, in `GhActions`
+- **Why**: Decisions 11 and 12; an unknown run status is in flight, an
+  unknown runner label is macOS, and an unreadable sibling plan counts at
+  the worst case.
+- **Cost**: `RunRecord` holds the classification `GhActions` also needs to
+  choose which jobs and workflows to fetch.
+- **Enforced at**: `tasks/ci_experiment/actions_state.py` — `def actions_state_of(records: ActionsRecords, now: datetime) -> ActionsState:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_actions_state.py::test_runs_are_experiment_runs_only_when_an_attempt_push_started_them`
+
+### D28: A real job's queued time runs from its `created_at`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: from the run's start
+- **Why**: Phase 4's manual check showed GitHub lists no job still blocked
+  on `needs`; a job appears, with `created_at` set, when its needs are met
+  (smoke jobs created when the assembly finished, `CI passed` when the last
+  input finished).
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/budget.py` — `waits = [now - job.created_at for job in _real_jobs_queued(state)]`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_budget.py::test_a_real_job_queued_over_three_minutes_pauses_experiments`
+
+### D29: An in-flight sibling occupies its whole plan's parallelism
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: count only its unfinished jobs, capped by
+  `max-parallel`
+- **Why**: a sibling's jobs under test are not listed until its gate
+  finishes, so its listed jobs say little about what it will run; the plan
+  always says at least as much.
+- **Cost**: a sibling near its end holds back a run that would fit.
+- **Enforced at**: `tasks/ci_experiment/budget.py` — `run.plan_or_worst_case.macos_contribution`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_budget.py::test_at_most_five_experiment_jobs_run_at_once`
+
+### D30: A real run is active now while running, else when it was last updated; `waiting` is not running
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: treat a `waiting` run as active
+- **Why**: a release run waits on the `publish` approval for hours; counting
+  it would keep the pipeline at peak forever. Waiting jobs likewise hold no
+  runner and neither queue nor run.
+- **Cost**: a job of a `waiting` run that is itself queued or running still
+  pauses experiments, but does not keep the pipeline at peak.
+- **Enforced at**: `tasks/ci_experiment/actions_state.py` — `last_active=now if run.is_running else run.updated_at,`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_actions_state.py::test_a_real_run_was_last_active_now_if_running_else_when_last_updated`
+
+### D31: An unknown job status counts as queued, and an unknown real run status as in progress
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: count unknown statuses as finished
+- **Why**: Decision 12 fails closed for runs and labels; a queued job is
+  the strictest phase (it can breach both real-run pauses), and an unknown
+  real run may be one of the three that pause experiments.
+- **Cost**: a status GitHub adds later pauses experiments until it is
+  classified.
+- **Enforced at**:
+  - `tasks/ci_experiment/actions_state.py` — `return cls.QUEUED`
+  - `tasks/ci_experiment/actions_state.py` — `self.status not in KNOWN_RUN_STATUSES`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_actions_state.py::test_a_jobs_phase_follows_its_status_and_an_unknown_one_is_queued`
+
+### D32: The worst case is at least five macOS jobs, all at once, for an hour each
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the listed job count when any job is listed, as
+  Decision 12's "full matrix size" reads
+- **Why**: a sibling lists only its gate job until the gate finishes, so a
+  listed count of one would undercount; taking the larger of five and the
+  listed count never does.
+- **Cost**: a sibling whose matrix really has fewer than five jobs is
+  overcounted while its plan is unreadable.
+- **Enforced at**: `tasks/ci_experiment/run_plan.py` — `size = max(WORST_CASE_PARALLEL_JOBS, listed_jobs)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_run_plan.py::test_the_worst_case_plan_runs_every_job_on_macos_at_once_for_an_hour`
+
+### D33: The macOS limits judge only plans that run on macOS
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: refuse every run while a macOS limit is reached
+- **Why**: an ubuntu-only run adds no macOS job or job-hour, so it cannot
+  breach either limit.
+- **Cost**: none known.
+- **Enforced at**:
+  - `tasks/ci_experiment/budget.py` — `if not planned_jobs:`
+  - `tasks/ci_experiment/budget.py` — `if not planned_hours:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_budget.py::test_macos_concurrency_does_not_hold_back_an_ubuntu_run`
+
+### D34: The gate reads its own plan from `ci-experiment.yml`, and an unreadable one is `CANNOT_BE_READ`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - a new `GateFault` for an unreadable own plan
+  - evaluate the budget with the worst-case plan
+- **Why**: only runs of `ci-experiment.yml` are experiment runs (Decision
+  11); a plan the gate cannot read needs a change, which the guard rule
+  already says, and the worst case would admit a run whose size is unknown.
+  The plan is read before GitHub is.
+- **Cost**: none known.
+- **Enforced at**:
+  - `tasks/ci_experiment/gate.py` — `own_workflow = workflows / EXPERIMENT_WORKFLOW_FILE`
+  - `tasks/ci_experiment/gate.py` — `GateReason(GuardRule.CANNOT_BE_READ),`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate.py::test_an_unreadable_own_plan_is_rejected_without_reading_github`
+
+### D35: GitHub reads that fail, or answer malformed records, are `COULD_NOT_READ_GITHUB`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: let a malformed answer raise its parsing error
+- **Why**: Decision 19; every failed read is transient and names its
+  endpoint. A run that does not name its repository and run ID cannot read
+  GitHub either, and is rejected the same way.
+- **Cost**: a malformed answer that would never clear is reported as
+  transient.
+- **Enforced at**:
+  - `tasks/ci_experiment/gate_reasons.py` — `COULD_NOT_READ_GITHUB = "the gate could not read the repository's Actions"`
+  - `tasks/ci_experiment/actions_state.py` — `raise GhRequestFailedError(endpoint, str(error)) from error`
+  - `tasks/ci_experiment/gate.py` — `def _own_run(environ: Mapping[str, str]) -> tuple[str, int]:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate.py::test_a_failed_read_of_github_names_the_endpoint`
+
+### D36: The gate's own run ID travels in `ActionsRecords`, and its own run is never read
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: pass it to `actions_state_of` beside `now`
+- **Why**: keeps `actions_state_of(records, now)` as the plan names it;
+  the push pre-check, which has no run of its own, passes none.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/actions_state.py` — `siblings = [run for run in runs if run.id != own_run_id]`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_actions_state.py::test_the_gates_own_run_is_not_read`
+
+### D37: The fake Actions API answers by request shape, in-process and as a `gh` on `PATH`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a fixed answer per exact argv for every test
+- **Why**: the gate's subprocess tests run on the real clock, so their
+  listing's date cannot be fixed in advance. `GhActions`' own requests are
+  still pinned argv by argv in `test_actions_state.py`.
+- **Cost**: the fake re-implements GitHub's status and creation filters.
+- **Enforced at**: `tests/unit/tasks/ci_experiment/actions_api.py` — `class FakeActionsApi:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate.py::test_the_gate_steps_reject_a_breaching_state_naming_the_limit`

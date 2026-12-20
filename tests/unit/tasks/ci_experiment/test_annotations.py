@@ -1,6 +1,7 @@
 import pytest
 
 from tasks.ci_experiment.annotations import Annotation, Severity
+from tasks.ci_experiment.budget import BudgetLimit
 from tasks.ci_experiment.gate_reasons import (
     MAXIMUM_ANNOTATIONS,
     GateFault,
@@ -34,7 +35,7 @@ def test_an_annotation_escapes_what_would_end_it(annotation, command):
     assert annotation.workflow_command() == command
 
 
-@pytest.mark.parametrize("rule", list(GuardRule))
+@pytest.mark.parametrize("rule", [*GuardRule, *BudgetLimit, *GateFault])
 def test_a_reason_is_titled_by_its_stable_name_and_says_what_it_means(rule):
     reason = GateReason(rule)
 
@@ -57,13 +58,18 @@ def test_more_reasons_maps_back_from_its_title():
 
 
 def test_no_two_reasons_share_a_title():
-    titles = [member.name for member in (*GuardRule, *GateFault)]
+    titles = [member.name for member in (*GuardRule, *BudgetLimit, *GateFault)]
 
     assert len(titles) == len(set(titles))
 
 
 def test_a_guard_rule_needs_a_change_rather_than_a_wait():
     assert not any(GateReason(rule).is_transient for rule in GuardRule)
+
+
+def test_a_budget_limit_or_a_failed_read_clears_with_waiting():
+    assert all(GateReason(limit).is_transient for limit in BudgetLimit)
+    assert GateReason(GateFault.COULD_NOT_READ_GITHUB).is_transient
 
 
 def test_more_reasons_never_decides_whether_waiting_would_help():

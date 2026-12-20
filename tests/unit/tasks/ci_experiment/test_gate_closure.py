@@ -1,24 +1,38 @@
 import ast
+import os
 import shutil
 import subprocess
 import sys
 import sysconfig
 import tomllib
+from datetime import UTC, datetime
 from pathlib import Path
+
+from tests.unit.tasks.ci_experiment.actions_api import (
+    REPOSITORY,
+    FakeActionsApi,
+    fake_gh_on_path,
+    run_record,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 PACKAGE = REPO_ROOT / "tasks/ci_experiment"
 FIXTURES = REPO_ROOT / "tests/unit/tasks/fixtures/ci-experiment"
 EXPECTED_CLOSURE = {
+    "actions_state",
     "annotations",
     "branches",
+    "budget",
     "cache_actions",
     "gate",
     "gate_job",
     "gate_reasons",
+    "gh",
     "guard",
     "publishing",
     "refusals",
+    "run_plan",
+    "wall_clock",
     "workflow",
 }
 ALLOWED_THIRD_PARTY = {"yaml"}
@@ -125,21 +139,76 @@ def test_the_copied_gate_sees_the_standard_library_and_no_user_site(
     assert user_site == "False"
 
 
-def test_the_copied_gate_rejects_a_guard_violating_attempt(tmp_path):
-    gate_root = _copied_gate(tmp_path)
-    workflows = tmp_path / "workflows"
-    workflows.mkdir()
-    (workflows / "main.yml").write_text((FIXTURES / "pipeline.yml").read_text())
-    (workflows / "rogue.yml").write_text("on: push\njobs: {}\n")
+def _attempt_workflows(directory: Path, *experiments: tuple[str, str]):
+    directory.mkdir()
+    (directory / "main.yml").write_text((FIXTURES / "pipeline.yml").read_text())
+    for name, text in experiments:
+        (directory / name).write_text(text)
+    return directory
 
-    result = _isolated_python(
+
+def _copied_gate_on(
+    tmp_path: Path, workflows: Path, api: FakeActionsApi
+) -> subprocess.CompletedProcess[str]:
+    gate_root = _copied_gate(tmp_path)
+    fake_gh = fake_gh_on_path(tmp_path / "fake-gh", api)
+    return _isolated_python(
         gate_root,
         "-m",
         "ci_experiment.gate",
         "--workflows",
         str(workflows),
-        environ={"GITHUB_REF_NAME": "ci-experiment/aa-check/baseline/1"},
+        environ={
+            "PATH": f"{fake_gh}{os.pathsep}{os.environ['PATH']}",
+            "GITHUB_REF_NAME": "ci-experiment/aa-check/baseline/1",
+            "GITHUB_REPOSITORY": REPOSITORY,
+            "GITHUB_RUN_ID": "4242",
+            "GH_TOKEN": "not-a-token",
+        },
     )
+
+
+def _real_runs_in_progress(count: int) -> FakeActionsApi:
+    now = datetime.now(UTC)
+    return FakeActionsApi(
+        [run_record(number, "in_progress", now) for number in range(count)]
+    )
+
+
+def test_the_copied_gate_rejects_a_guard_violating_attempt(tmp_path):
+    workflows = _attempt_workflows(
+        tmp_path / "workflows", ("rogue.yml", "on: push\njobs: {}\n")
+    )
+
+    result = _copied_gate_on(tmp_path, workflows, _real_runs_in_progress(0))
 
     assert result.returncode == 1, result.stderr
     assert result.stdout.startswith("::error title=")
+
+
+def _compliant_workflows(tmp_path: Path) -> Path:
+    return _attempt_workflows(
+        tmp_path / "workflows",
+        ("ci-experiment.yml", (FIXTURES / "compliant.yml").read_text()),
+    )
+
+
+def test_the_copied_gate_admits_a_compliant_attempt_in_a_quiet_state(
+    tmp_path,
+):
+    workflows = _compliant_workflows(tmp_path)
+
+    result = _copied_gate_on(tmp_path, workflows, _real_runs_in_progress(0))
+
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_the_copied_gate_rejects_a_breaching_state_naming_the_limit(
+    tmp_path,
+):
+    workflows = _compliant_workflows(tmp_path)
+
+    result = _copied_gate_on(tmp_path, workflows, _real_runs_in_progress(3))
+
+    assert result.returncode == 1, result.stderr
+    assert result.stdout.startswith("::error title=BUSY_PIPELINE::")

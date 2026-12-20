@@ -4,6 +4,7 @@ from enum import StrEnum, unique
 from typing import Self
 
 from .annotations import Annotation, Severity
+from .budget import BudgetLimit
 from .guard import GuardRule
 
 MAXIMUM_ANNOTATIONS = 10
@@ -11,10 +12,11 @@ MAXIMUM_ANNOTATIONS = 10
 
 @unique
 class GateFault(StrEnum):
+    COULD_NOT_READ_GITHUB = "the gate could not read the repository's Actions"
     MORE_REASONS = "GitHub keeps no more annotations for the gate"
 
 
-type ReasonMember = GuardRule | GateFault
+type ReasonMember = GuardRule | BudgetLimit | GateFault
 
 
 @dataclasses.dataclass(frozen=True)
@@ -44,8 +46,9 @@ class GateReason:
         return Annotation(Severity.ERROR, self.title, f"{self.text}: {detail}")
 
 
-_VOCABULARIES: tuple[type[GuardRule | GateFault], ...] = (
+_VOCABULARIES: tuple[type[GuardRule | BudgetLimit | GateFault], ...] = (
     GuardRule,
+    BudgetLimit,
     GateFault,
 )
 

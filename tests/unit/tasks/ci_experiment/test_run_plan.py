@@ -1,4 +1,5 @@
 import copy
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -125,3 +126,73 @@ def _with_repetitions(repetitions: object) -> Workflow:
 def test_a_workflow_the_plan_cannot_read_is_refused(workflow):
     with pytest.raises(RunPlanUnreadableError):
         ExperimentRunPlan.of(workflow())
+
+
+def _plan(
+    os_counts: dict[str, int], max_parallel: int, timeout_minutes: int = 30
+) -> ExperimentRunPlan:
+    size = sum(os_counts.values())
+    return ExperimentRunPlan(
+        job_id="test-unit",
+        os_counts=os_counts,
+        max_parallel=max_parallel,
+        timeout_minutes=timeout_minutes,
+        repetitions=RepetitionRange(1, max(size, 1)),
+    )
+
+
+@pytest.mark.parametrize(
+    ("os_counts", "max_parallel", "contribution", "macos_contribution"),
+    [
+        ({"ubuntu-latest": 5}, 2, 2, 0),
+        ({"ubuntu-latest": 1}, 2, 1, 0),
+        ({"ubuntu-latest": 3, "macos-latest": 3}, 4, 4, 3),
+        ({"ubuntu-latest": 3, "macos-latest": 3}, 2, 2, 2),
+        ({"macos-latest": 1, "macos-15-intel": 1}, 5, 2, 2),
+    ],
+)
+def test_a_plan_contributes_its_parallelism_capped_by_its_jobs(
+    os_counts, max_parallel, contribution, macos_contribution
+):
+    plan = _plan(os_counts, max_parallel)
+
+    assert plan.contribution == contribution
+    assert plan.macos_contribution == macos_contribution
+
+
+def test_planned_macos_job_hours_sum_the_macos_jobs_timeouts():
+    plan = _plan({"ubuntu-latest": 4, "macos-latest": 3}, 1, 50)
+
+    assert plan.macos_job_hours == timedelta(minutes=150)
+
+
+@pytest.mark.parametrize(
+    ("size", "max_parallel", "duration"),
+    [
+        (5, 1, timedelta(minutes=10 + 5 * 30)),
+        (5, 2, timedelta(minutes=10 + 3 * 30)),
+        (4, 2, timedelta(minutes=10 + 2 * 30)),
+        (2, 5, timedelta(minutes=10 + 30)),
+    ],
+)
+def test_a_runs_duration_is_the_gate_then_each_wave_of_jobs(
+    size, max_parallel, duration
+):
+    plan = _plan({"ubuntu-latest": size}, max_parallel)
+
+    assert plan.duration == duration
+
+
+def test_the_worst_case_plan_runs_every_job_on_macos_at_once_for_an_hour():
+    plan = ExperimentRunPlan.worst_case(listed_jobs=2)
+
+    assert plan.size == 5
+    assert plan.macos_contribution == 5
+    assert plan.macos_job_hours == timedelta(hours=5)
+
+
+def test_the_worst_case_plan_counts_every_listed_job_past_five():
+    plan = ExperimentRunPlan.worst_case(listed_jobs=7)
+
+    assert plan.contribution == 7
+    assert plan.macos_count == 7
