@@ -1,0 +1,178 @@
+---
+type: "pr-description"
+id: "314"
+title: "[PP-1045] Report each CI job's CPU count and name every test in each lane"
+date: "2026-12-20T19:54:36+00:00"
+author: "Toby Clemson"
+producer: "describe-pr"
+status: "complete"
+work_item_id: "PP-1045"
+parent: "work-item:PP-1045"
+relates_to: ["work-item:PP-1020", "work-item:PP-1046"]
+pr_url: "https://github.com/atomicinnovation/accelerator/pull/314"
+pr_number: 314
+tags: ["build-system", "ci", "measurement"]
+revision: "4a81eb539ef2b146ef53e8e21473836daafba62a"
+repository: "accelerator"
+last_updated: "2026-12-20T19:54:36+00:00"
+last_updated_by: "Toby Clemson"
+schema_version: 1
+---
+
+# [PP-1045] Report each CI job's CPU count and name every test in each lane
+
+## Summary
+
+PP-1020's CI timing tool needs two things from every CI log: the CPU count
+of the runner each job ran on, and a name for every test each lane ran. This
+PR makes every job in `main.yml` print `logical CPUs (psutil): <n>` before
+it runs any other mise task, and makes every `test:*` lane name each test
+it runs. Every lane still runs exactly the tests it runs today. Nothing is
+removed or skipped, and no retry setting changes.
+
+## Changes
+
+- **The log-line contract is defined once.** The new module
+  `tasks/shared/ci_log_contract.py` holds the logical-CPUs label and its
+  line pattern, and the `libtest pass` label and its heading pattern.
+  `tasks/host.py`, the lane runners, the test-support invariant and, later,
+  PP-1020's reader all import it.
+- **Every job reports its CPU count.** Each job in
+  `.github/workflows/main.yml` gains a `Report the runner's CPU counts` step.
+  The 16 jobs that set up mise run `mise run host:cpu-counts` straight after
+  mise-action. `ci-passed`, `approve-release` and `deploy-docs` run
+  `echo "logical CPUs (psutil): $(getconf _NPROCESSORS_ONLN)"` with
+  `shell: bash` as their first step. These steps are unconditional on
+  purpose: a failed job is better than a silently missing line. No job,
+  `needs`, `if` or permission changes.
+- **`host:cpu-counts` no longer depends on `deps:install:python`.** It needs
+  only `psutil` and `invoke`, which mise's postinstall hook already installs,
+  so the report adds no `uv sync --all-groups` to any job.
+- **A workflow invariant pins this.** It covers `main.yml` and any workflow
+  pushed on a `ci-experiment/` branch. `tests/unit/tasks/cpu_count_report.py`
+  models the rules and `test_cpu_count_report_workflow.py` enforces them: the
+  step must exist, use the right form and name, and come before every step
+  that runs another mise task. Mutation tests and trigger-shape tests prove
+  that the invariant catches violations. `test_host_cpu_counts.py` checks that
+  both forms print the same count as `psutil.cpu_count()` on the OS running
+  the test.
+- **The Vitest and Playwright lanes name each test.** `test:unit:frontend`
+  now runs with `--reporter=verbose`. The host and docker Playwright lanes run
+  with `--reporter=list`. Any filter selection is still passed last
+  (`tasks/test/filters.py`, `unit.py`, `e2e.py`).
+- **Each libtest pass is named.** Every `cargo test` pass in a libtest lane
+  first prints `libtest pass: <feature-set>`: both `test:unit:visualiser`
+  passes (`dev-frontend`, `embed-dist`), `test:integration:visualiser` and
+  `test:integration:visualiser-os-watcher`. A test path compiled into both
+  unit passes can therefore be told apart by its pass. A test derives each
+  pass's feature set from its command and from `Cargo.toml`'s defaults.
+- **Zero-tests detection is tested against real reporter output.** Trimmed
+  captures of the new reporters' output, each with a `.version` file naming
+  the tool version that produced it, live under
+  `tests/unit/tasks/fixtures/test-reporters/`. The existing detection tests
+  now also run against these captures. Separate tests fail when Vitest or
+  Playwright is bumped without recapturing.
+- **Four Vitest `it.each` titles gain `%s`** (`result-variant.test.ts`,
+  `ResultBadge`, `StatusBadge`, `VerdictBadge`). Without a case placeholder,
+  the 20 cases in these tables printed under only 4 names. See the Phase 2
+  observations below.
+
+## Context
+
+- Work item: `meta/work/PP-1045-make-every-ci-job-report-its-cpu-count-and-every-test-lane.md`
+- Research: `meta/research/codebase/2026-12-20-PP-1045-ci-cpu-count-and-test-identities.md`
+- Plan (decisions D1–D10): `meta/plans/2026-12-20-PP-1045-ci-cpu-count-and-test-identities.md`
+- Plan review: `meta/reviews/plans/2026-12-20-PP-1045-ci-cpu-count-and-test-identities-review-1.md`
+- Validation (Phases 1–4, result `partial` while Phase 5 is pending):
+  `meta/validations/2026-12-20-PP-1045-ci-cpu-count-and-test-identities-validation.md`
+
+**Work-item commits for PP-1020 and PP-1046 are included.** PP-1045 and
+PP-1046 were split out of PP-1020 on this branch. The first three commits
+complete the PP-1020 work item, review it, and promote the split-out drafts
+to PP-1045 and PP-1046. They also update the dependencies of the sibling
+items under PP-1014 and refresh the Linear sync state. PP-1020's own PR will
+be stacked on this one.
+
+### Phase 2 observations
+
+These are the empirical runs made before any lane was changed. All runs were
+piped and had `CI=1` set, as on GitHub Actions.
+
+| Run | Result |
+|---|---|
+| Vitest baseline (`mise run test:unit:frontend`) | `Tests 2697 passed (2697)`, 126 files |
+| Vitest `--reporter=verbose` | One line per test, no ANSI codes. All 2697 tests named, matching the summary. After the title fix below, all 2697 names are distinct. |
+| Vitest `-t zzz-no-such-test` | Exits 0 with 2697 ` ↓` lines and `Tests  2697 skipped (2697)`. `vitest_tests_run` reads 0. |
+| Playwright host, `dot` reporter | 356 tests: 355 passed, 1 skipped |
+| Playwright host `--reporter=list` | One line per result: 355 `✓` plus 1 skipped `-`, all 356 distinct. No `\r` or ANSI redraws. Same summary as `dot`. |
+| Playwright `--grep zzz-no-such-test` | Exits 1 with `Error: No tests found` on stdout. Stderr is empty. |
+| Playwright docker baseline | 225 passed |
+| `test:integration:visualiser` | 20 test binaries and 146 tests, all distinct. No test path appears under two binaries. |
+| `test:unit:design-automation` (TAP) | 118 top-level points, all unique |
+| `test:integration:design-automation` (TAP) | 39 top-level points, all unique |
+
+The line format of each reporter. The Vitest line is copied exactly from the
+capture. The Playwright line shows the format the run recorded, with
+placeholders in place of real values.
+
+```
+ ✓ src/components/StatusBadge/StatusBadge.test.tsx > StatusBadge > neutral fallback > non-string value null → neutral 0ms
+  ✓  N [project] › file:line:col › suite › title (time)
+libtest pass: dev-frontend
+```
+
+- **Vitest names.** Four `it.each` tables had titles without a case
+  placeholder, so the verbose run named 2697 tests but only 2681 distinct
+  names. We kept the identity rule ("names are unique per test, attempts
+  collapsed") and added `%s` to those titles, as the sibling table in
+  `verdict-variant.test.ts` already does. The same 2697 tests run, and all
+  2697 names are now distinct.
+- **No follow-up needed.** Both node TAP lanes already give every top-level
+  point a unique name.
+- **Zero-tests detection is pinned against real captures.** These are Vitest
+  5.1.0 verbose runs (some ran, nothing ran) and the Playwright 1.59.1
+  list-reporter stdout/stderr for a `--grep` that matched nothing.
+- **Identity rules.** These are recorded in the PP-1045 work item. A test is
+  identified once, with all its attempts collapsed. In a libtest lane, a test
+  is identified by its pass and its test path. The CPU-count contract assumes
+  GitHub-hosted runners, with one VM per job.
+
+## Testing
+
+- [x] Each phase was built red-green under `test:unit:tasks`, with
+  `mise run build-system:check` passing.
+- [x] `mise run` exits 0 end to end (`Finished in 488.75s`). An earlier run
+  failed only on the debug-binary race in `test:integration:eval-fixtures`,
+  which also happens on `main`.
+- [x] In that run's log, `test:unit:frontend` names 2697 tests, all distinct,
+  matching its summary. `test:e2e:visualiser` names 355 passed tests, with
+  1 skipped. The `libtest pass:` headings appear before each visualiser
+  pass.
+- [ ] **Phase 5: CI verification. Pending until this PR's own CI run
+  finishes.**
+  - [ ] Every job that starts logs `logical CPUs (psutil): <n>`, including
+    failed jobs, in both the host form and the shell form.
+  - [ ] For every `test:*` lane, the count of named tests equals the
+    summary's run count, with attempts collapsed.
+  - [ ] Each lane's run and skip counts match the run of this PR's parent
+    commit on `main`. The plan defines the expected `test:unit:tasks` delta.
+  - [ ] After merge, the same checks hold on the first `main` run, including
+    the jobs that only run on push.
+
+## Notes for Reviewers
+
+- The new report step also sits on the release and deploy path
+  (`approve-release`, `deploy-docs`). This is deliberate (D4).
+- The invariant does not cover `container:` jobs or reusable-workflow
+  (`uses:`) jobs. Experiment workflows must declare their steps inline.
+  `runtime-pin-guard.yml` is out of scope because it runs only on schedule or
+  dispatch.
+- The plan's `test_script_arguments` was renamed to
+  `npm_test_script_arguments` (D9) because pytest would otherwise collect it
+  as a test.
+- Minor: `has_the_right_form` compares the step's `run` without stripping
+  whitespace, while `reports_cpu_counts` strips it. A block scalar with a
+  trailing newline would be flagged as the wrong form. That fails safe, and
+  no current step is written that way.
+- The plan stays open until Phase 5's checks hold. The work item is closed
+  afterwards.
