@@ -440,13 +440,13 @@ argument); `other_roots.source` (`tmp_path`, a parameter `root`, a
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter cargo_output_readers`
-- [ ] `mise run build-system:check` (fixtures not linted; no `.py` files
+- [x] `mise run test:unit:tasks --filter cargo_output_readers`
+- [x] `mise run build-system:check` (fixtures not linted; no `.py` files
       added under fixtures)
 
 #### Manual Verification
 
-- [ ] Temporarily remove one entry from `UNMIGRATED_READERS`: the real-tree
+- [x] Temporarily remove one entry from `UNMIGRATED_READERS`: the real-tree
       test fails naming it. Restore.
 
 ---
@@ -848,3 +848,85 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none.
 - **Enforced at**: `tasks/shared/dev_binary_claims.py` — `clock: Clock = _REAL_TIME,`
 - **Pinned by**: `tests/unit/tasks/shared/test_dev_binary_claims.py::TestCopyThroughUpliftGap::test_a_source_never_built_is_reported_once_the_timeout_passes`
+
+### D8: The guard fails closed below 200 scanned Python sources
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: trust the walk, so an emptied scan reads as a clean tree
+- **Why**: a broken scope discovery would otherwise pass the real-tree
+  assertion silently.
+- **Cost**: a large deletion under `tests/` must lower the floor.
+- **Enforced at**: `tests/unit/tasks/cargo_output_readers.py` — `if len(sources) < _MINIMUM_SCANNED:`
+- **Pinned by**: `tests/unit/tasks/test_cargo_output_readers.py::test_a_scan_that_finds_too_few_sources_fails_rather_than_passing`
+
+### D9: The claim helpers and the guard's fixtures are exempt from the guard
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: an inline suppression marker on each exempt line
+- **Why**: the helpers are where cargo's output path is meant to be named,
+  and the fixtures exist to name it.
+- **Cost**: anything added to those two modules goes unchecked.
+- **Enforced at**: `tests/unit/tasks/cargo_output_readers.py` — `if path in _CLAIM_HELPERS or path.startswith(_GUARD_FIXTURES):`
+- **Pinned by**: `tests/unit/tasks/test_cargo_output_readers.py::test_the_claim_helpers_and_guard_fixtures_are_exempt`
+
+### D10: Only a constructed path is a reader, reported once at its outermost expression
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - also report each use of a name bound to a binary's path
+  - report every sub-expression that names the path
+- **Why**: a name bound to the path is reported where it is bound, so
+  reporting its uses would multiply one reader into many (the hooks module
+  would report six lines rather than the two the plan pins); the
+  outermost expression keeps one finding per written path.
+- **Cost**: the uses of a bound name are not listed; a reviewer migrating a
+  reader finds them from its binding.
+- **Enforced at**:
+  - `tests/unit/tasks/cargo_output_readers.py` — `self._is_a_dev_build_binary(_constructed_path(node, aliases))`
+  - `tests/unit/tasks/cargo_output_readers.py` — `case ast.expr() if self._is_reader(node, aliases):`
+- **Pinned by**:
+  - `tests/unit/tasks/test_cargo_output_readers.py::test_every_form_of_cargos_output_path_is_reported_once_at_its_line`
+  - `tests/unit/tasks/test_cargo_output_readers.py::test_the_tree_holds_only_the_readers_not_yet_migrated`
+
+### D11: Aliases follow Python's scoping
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: one flat set of aliases per module
+- **Why**: a parameter or a sibling function's local that reuses an alias's
+  name is not the repository, and a class body's names are not visible to
+  its methods; a flat set would report them.
+- **Cost**: the guard carries a small scope model.
+- **Enforced at**: `tests/unit/tasks/cargo_output_readers.py` — `def _without_parameters(`
+- **Pinned by**:
+  - `tests/unit/tasks/test_cargo_output_readers.py::test_paths_rooted_elsewhere_or_not_wholly_constant_are_not_readers`
+  - `tests/unit/tasks/test_cargo_output_readers.py::test_every_form_of_cargos_output_path_is_reported_once_at_its_line`
+
+### D12: Roots are recognised as attributes too, and `Toolchain.debug` by keyword
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: bare names and a positional argument only, as the plan's
+  rules list
+- **Why**: `paths.REPO_ROOT`, `paths.repo_root()` and
+  `Toolchain.debug(root=REPO_ROOT)` name the same path and would otherwise
+  be a way round the guard.
+- **Cost**: an unrelated attribute named like a root is treated as one.
+- **Enforced at**:
+  - `tests/unit/tasks/cargo_output_readers.py` — `case ast.Name(id=name) | ast.Attribute(attr=name) if (`
+  - `tests/unit/tasks/cargo_output_readers.py` — `for argument in (*arguments, *(k.value for k in keywords))`
+- **Pinned by**: `tests/unit/tasks/test_cargo_output_readers.py::test_every_form_of_cargos_output_path_is_reported_once_at_its_line`
+
+### D13: A reference to `cargo_output_path` is a reader; its import is not
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: also report the `import` line
+- **Why**: an imported name that is never used is ruff's to report; any use
+  is a `Name` or an attribute, which the guard reports.
+- **Cost**: none.
+- **Enforced at**: `tests/unit/tasks/cargo_output_readers.py` — `return name == _OUTPUT_PATH_MAPPING`
+- **Pinned by**: `tests/unit/tasks/test_cargo_output_readers.py::test_every_form_of_cargos_output_path_is_reported_once_at_its_line`

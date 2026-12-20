@@ -1,0 +1,20 @@
+tmp_path / "cli/target/debug/accelerator"
+Path("/workspace/cli/target/debug/accelerator")
+"cli/target/debug/accelerator"
+CLI_TARGET_DIR / "debug" / LAUNCHER.name
+f"{REPO_ROOT}/cli/target/debug/{binary}"
+os.path.join(REPO_ROOT, "cli/target/debug", binary)
+os.path.join(REPO_ROOT, workspace, "cli/target/debug/accelerator")
+f"{REPO_ROOT}/{workspace}/cli/target/debug/accelerator"
+REPO_ROOT / "skills/debug/accelerator"
+Toolchain.debug(tmp_path)
+Toolchain.debug(CLI_DIR)
+repository = REPO_ROOT
+
+
+def run_from(root):
+    return root / "cli/target/debug/accelerator"
+
+
+def rebound_by_parameter(repository):
+    return repository / "cli/target/debug/accelerator"
