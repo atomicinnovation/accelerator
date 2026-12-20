@@ -180,6 +180,7 @@ def _refusals() -> dict[type, object]:
         generator.UnsupportedJobError("ci-passed", "needs all", ["check-cli"]),
         generator.UnsupportedOsError("check-cli", "macos", ["ubuntu"]),
         generator.UnsupportedCacheStepError("check-cli", Step({"uses": "x"})),
+        generator.CpuCountsNotReportedError("check-cli"),
         guard.GuardViolatedError(
             [
                 guard.GuardFinding(guard.GuardRule.RELEASES, "first"),

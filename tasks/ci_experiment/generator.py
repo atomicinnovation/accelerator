@@ -1,4 +1,5 @@
 import copy
+import itertools
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
@@ -18,10 +19,6 @@ from .workflow import MISE_ACTION, TRIGGERS_KEY, Document, Job, Step, Workflow
 
 WORKFLOW_NAME = "CI experiment"
 REPORT_CPU_COUNTS = "mise run host:cpu-counts"
-CPU_COUNTS_STEP: Mapping[str, str] = {
-    "name": "Report the runner's CPU counts",
-    "run": REPORT_CPU_COUNTS,
-}
 JOB_UNDER_TEST_PERMISSIONS: Mapping[str, str] = {"contents": "read"}
 ARTIFACT = "artifact"
 
@@ -73,6 +70,15 @@ class UnsupportedOsError(ChangeRequiredError):
         )
 
 
+class CpuCountsNotReportedError(ChangeRequiredError):
+    def __init__(self, job_id: str) -> None:
+        super().__init__(
+            f"the job {job_id} does not run {REPORT_CPU_COUNTS!r}, "
+            "unconditionally, straight after installing its tools, so its "
+            "repetitions could not be told apart by their runners' CPU counts"
+        )
+
+
 class UnsupportedCacheStepError(ChangeRequiredError):
     def __init__(self, job_id: str, step: Step) -> None:
         super().__init__(
@@ -109,7 +115,6 @@ def experiment_workflow(
         name_by_repetition(design.branch),
         gate_behind(canonical_gate_job(design.branch, base_pipeline)),
         caches_kept_by(design),
-        report_cpu_counts,
         narrow_permissions,
         bound_by_timeout(design.timeout_minutes),
         in_reading_order,
@@ -136,6 +141,19 @@ def _require_testable(pipeline: Workflow, design: ExperimentDesign) -> None:
     for os in design.oses:
         if os not in oses_of(job):
             raise UnsupportedOsError(job_id, os, oses_of(job))
+    if not _reports_cpu_counts_once_its_tools_are_installed(job):
+        raise CpuCountsNotReportedError(job_id)
+
+
+def _reports_cpu_counts_once_its_tools_are_installed(job: Job) -> bool:
+    steps = job.steps
+    return any(
+        installs.action == MISE_ACTION
+        and reports.run_text.strip() == REPORT_CPU_COUNTS
+        and reports.condition is None
+        and not reports.continues_on_error
+        for installs, reports in itertools.pairwise(steps)
+    )
 
 
 def _why_it_cannot_repeat_alone(job: Job) -> str | None:
@@ -298,25 +316,6 @@ def _rewritten(
 
 
 restore_only_caches = _rewriting_cache_steps(_restoring_only)
-
-
-def _report_cpu_counts(job: dict[str, Any]) -> None:
-    steps: list[dict[str, Any]] = job["steps"]
-    if any(Step(step).run_text == REPORT_CPU_COUNTS for step in steps):
-        return
-    tools_installed = next(
-        (
-            index + 1
-            for index, step in enumerate(steps)
-            if Step(step).action == MISE_ACTION
-        ),
-        None,
-    )
-    if tools_installed is not None:
-        steps.insert(tools_installed, dict(CPU_COUNTS_STEP))
-
-
-report_cpu_counts = _rewriting_the_job(_report_cpu_counts)
 
 
 def narrow_permissions(workflow: Workflow) -> Workflow:

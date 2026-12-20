@@ -17,6 +17,9 @@ jobs:
       contents: read
       actions: read
     steps:
+      - name: Report the runner's CPU counts
+        shell: bash
+        run: 'echo "logical CPUs (psutil): $(getconf _NPROCESSORS_ONLN)"'
       - name: Check out the attempt
         uses: actions/checkout@1111111111111111111111111111111111111111
         with:

@@ -4,11 +4,13 @@ import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.cache_actions import CACHE_ACTIONS, is_cache_step
 from tasks.ci_experiment.design import CachePolicy, ExperimentDesign
 from tasks.ci_experiment.generator import (
+    CpuCountsNotReportedError,
     PublishingJobRefusedError,
     UnsupportedCacheStepError,
     UnsupportedJobError,
@@ -18,7 +20,11 @@ from tasks.ci_experiment.generator import (
     oses_of,
     supported_job_ids,
 )
-from tasks.ci_experiment.guard import GATE_JOB_ID, guard_findings
+from tasks.ci_experiment.guard import (
+    GATE_JOB_ID,
+    guard_findings,
+    is_experiment_workflow,
+)
 from tasks.ci_experiment.refusals import ChangeRequiredError
 from tasks.ci_experiment.run_plan import RepetitionRange
 from tasks.ci_experiment.workflow import (
@@ -27,6 +33,13 @@ from tasks.ci_experiment.workflow import (
     RUST_CACHE_ACTION,
     Step,
     Workflow,
+)
+from tests.unit.tasks.cpu_count_report_rules import (
+    REPORT_STEP_NAME,
+    is_ci_experiment_workflow,
+    jobs_with_the_wrong_cpu_count_form,
+    jobs_without_an_early_cpu_count_report,
+    reports_cpu_counts,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -112,22 +125,10 @@ def _cases() -> list[tuple[str, str]]:
     ]
 
 
-def _without_cpu_counts(steps: list[dict], main_steps: list[dict]) -> list:
-    if any(step.get("run") == CPU_COUNTS for step in main_steps):
-        return steps
-    return [step for step in steps if step.get("run") != CPU_COUNTS]
-
-
 def _paired_steps(job_id: str) -> list[tuple[dict, dict]]:
     main_steps = _main().document["jobs"][job_id]["steps"]
     generated = _job_under_test(_generated(job_id), job_id)["steps"]
-    return list(
-        zip(
-            _without_cpu_counts(generated, main_steps),
-            main_steps,
-            strict=True,
-        )
-    )
+    return list(zip(generated, main_steps, strict=True))
 
 
 def _action(step: dict) -> str:
@@ -372,22 +373,106 @@ def test_the_job_under_test_waits_for_the_gate():
     assert job["needs"] == GATE_JOB_ID
 
 
-def test_a_job_lacking_the_cpu_counts_reports_them_after_installing_tools():
-    steps = _job_under_test(_generated("check-cli"), "check-cli")["steps"]
-    mise = next(
+def _cpu_count_report_index(steps: list[dict]) -> int:
+    return next(
         index
         for index, step in enumerate(steps)
-        if _action(step) == MISE_ACTION
+        if step.get("run") == CPU_COUNTS
     )
 
-    assert steps[mise + 1]["run"] == CPU_COUNTS
-    assert [step.get("run") for step in steps].count(CPU_COUNTS) == 1
+
+def _drop_the_report(steps: list[dict]) -> None:
+    steps.pop(_cpu_count_report_index(steps))
 
 
-def test_a_job_already_reporting_cpu_counts_reports_them_once():
-    steps = _job_under_test(_generated("test-unit"), "test-unit")["steps"]
+def _make_the_report_conditional(steps: list[dict]) -> None:
+    steps[_cpu_count_report_index(steps)]["if"] = "runner.os == 'Linux'"
 
-    assert [step.get("run") for step in steps].count(CPU_COUNTS) == 1
+
+def _let_the_report_fail(steps: list[dict]) -> None:
+    steps[_cpu_count_report_index(steps)]["continue-on-error"] = True
+
+
+def _report_before_installing_tools(steps: list[dict]) -> None:
+    report = steps.pop(_cpu_count_report_index(steps))
+    steps.insert(0, report)
+
+
+def _set_up_the_runner_before_reporting(steps: list[dict]) -> None:
+    steps.insert(
+        _cpu_count_report_index(steps),
+        {"run": "sudo apt-get install --yes acl"},
+    )
+
+
+@pytest.mark.parametrize(
+    "unreport",
+    [
+        _drop_the_report,
+        _make_the_report_conditional,
+        _let_the_report_fail,
+        _report_before_installing_tools,
+        _set_up_the_runner_before_reporting,
+    ],
+    ids=lambda unreport: unreport.__name__,
+)
+def test_a_job_not_reporting_its_cpu_counts_after_its_tools_is_refused(
+    unreport,
+):
+    document = copy.deepcopy(_main().document)
+    unreport(document["jobs"]["check-cli"]["steps"])
+
+    with pytest.raises(CpuCountsNotReportedError) as refused:
+        _generated("check-cli", Workflow(document))
+
+    assert isinstance(refused.value, ChangeRequiredError)
+    assert "check-cli" in str(refused.value)
+    assert CPU_COUNTS in str(refused.value)
+
+
+def _every_generated_text() -> list[tuple[str, str]]:
+    return [
+        (
+            f"{job_id}-{os}-{arm}-{policy}",
+            _of_policy(job_id, os, arm, policy).dump(),
+        )
+        for job_id, os in _cases()
+        for arm in Arm
+        for policy in CachePolicy
+    ]
+
+
+def _of_policy(job_id: str, os: str, arm: Arm, policy: CachePolicy) -> Workflow:
+    design = dataclasses.replace(
+        _design(job_id, (os,)),
+        branch=ExperimentBranch("probe", arm, 3),
+        cache_policy=policy,
+    )
+    return experiment_workflow(_main(), _main(), design)
+
+
+_GENERATED_TEXTS = _every_generated_text()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [text for _, text in _GENERATED_TEXTS],
+    ids=[name for name, _ in _GENERATED_TEXTS],
+)
+def test_every_generated_workflow_holds_to_the_cpu_count_report(text):
+    document = yaml.safe_load(text)
+    reporting_steps = {
+        step.get("name")
+        for job in document["jobs"].values()
+        for step in job["steps"]
+        if reports_cpu_counts(step)
+    }
+
+    assert is_ci_experiment_workflow(document)
+    assert is_experiment_workflow(Workflow.load(text), BRANCH)
+    assert jobs_without_an_early_cpu_count_report(document) == []
+    assert jobs_with_the_wrong_cpu_count_form(document) == []
+    assert reporting_steps == {REPORT_STEP_NAME}
 
 
 def test_permissions_are_narrowed_to_what_each_job_needs():
@@ -517,13 +602,7 @@ def _saving_pairs(job_id: str) -> list[tuple[dict, dict]]:
     main_steps = _main().document["jobs"][job_id]["steps"]
     os = oses_of(_main().jobs[job_id])[0]
     generated = _job_under_test(_saving(job_id, os, Arm.CANDIDATE), job_id)
-    return list(
-        zip(
-            _without_cpu_counts(generated["steps"], main_steps),
-            main_steps,
-            strict=True,
-        )
-    )
+    return list(zip(generated["steps"], main_steps, strict=True))
 
 
 @pytest.mark.parametrize("job_id", sorted(SUPPORTED_JOBS))

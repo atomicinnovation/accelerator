@@ -2,13 +2,14 @@ import dataclasses
 import re
 from collections.abc import Mapping
 from enum import StrEnum, unique
-from typing import Self
+from typing import Any, Self
 
 from .refusals import ChangeRequiredError
 
 EXPERIMENT_BRANCH_ROOT = "ci-experiment/"
 SLUG_PATTERN = "[a-z0-9]+(-[a-z0-9]+)*"
 PUSH = "push"
+CREATE = "create"
 
 _SLUG = re.compile(SLUG_PATTERN)
 _BRANCH = re.compile(
@@ -92,13 +93,48 @@ def events_of(triggers: object) -> Mapping[str, object]:
     return {}
 
 
+def ref_patterns(filters: Mapping[str, Any], key: str) -> tuple[str, ...]:
+    patterns = filters.get(key) or ()
+    if isinstance(patterns, str):
+        return (patterns,)
+    return tuple(map(str, patterns))
+
+
 def branch_patterns(filters: object) -> tuple[str, ...]:
     if not isinstance(filters, Mapping):
         return ()
-    return tuple(
-        str(pattern)
-        for key in ("branches", "branches-ignore")
-        for pattern in filters.get(key) or []
+    return (
+        *ref_patterns(filters, "branches"),
+        *ref_patterns(filters, "branches-ignore"),
+    )
+
+
+def run_by_experiment_pushes(triggers: object) -> bool:
+    events = events_of(triggers)
+    if CREATE in events:
+        return True
+    if PUSH not in events:
+        return False
+    filters = events[PUSH]
+    if not isinstance(filters, Mapping):
+        return True
+    if "branches" in filters:
+        return any(
+            _admits_an_experiment_branch(pattern)
+            for pattern in ref_patterns(filters, "branches")
+        )
+    if "branches-ignore" in filters:
+        ignored = ref_patterns(filters, "branches-ignore")
+        return any(
+            not any(pattern_matches(pattern, branch) for pattern in ignored)
+            for branch in _EXPERIMENT_BRANCH_SHAPES
+        )
+    return "tags" not in filters and "tags-ignore" not in filters
+
+
+def _admits_an_experiment_branch(pattern: str) -> bool:
+    return pattern.startswith(EXPERIMENT_BRANCH_ROOT) or any(
+        pattern_matches(pattern, branch) for branch in _EXPERIMENT_BRANCH_SHAPES
     )
 
 
@@ -110,18 +146,22 @@ def push_filter_admits(triggers: object, branch: str) -> bool:
     if not isinstance(filters, Mapping):
         return True
     if "branches" in filters:
-        return _admitted_by_ordered_patterns(filters["branches"] or [], branch)
+        return _admitted_by_ordered_patterns(
+            ref_patterns(filters, "branches"), branch
+        )
     if "branches-ignore" in filters:
         return not any(
-            pattern_matches(str(pattern), branch)
-            for pattern in filters["branches-ignore"] or []
+            pattern_matches(pattern, branch)
+            for pattern in ref_patterns(filters, "branches-ignore")
         )
     return "tags" not in filters and "tags-ignore" not in filters
 
 
-def _admitted_by_ordered_patterns(patterns: list[object], branch: str) -> bool:
+def _admitted_by_ordered_patterns(
+    patterns: tuple[str, ...], branch: str
+) -> bool:
     admitted = False
-    for pattern in map(str, patterns):
+    for pattern in patterns:
         if pattern.startswith("!"):
             if pattern_matches(pattern[1:], branch):
                 admitted = False
@@ -158,3 +198,13 @@ def _regex_of(pattern: str) -> str:
             regex += re.escape(character)
         index += 1
     return regex
+
+
+_EXPERIMENT_BRANCH_SHAPES = (
+    f"{EXPERIMENT_BRANCH_ROOT}any-name",
+    *(
+        f"{EXPERIMENT_BRANCH_ROOT}any-name/{arm}/{attempt}"
+        for arm in Arm
+        for attempt in (1, 10)
+    ),
+)

@@ -12,6 +12,8 @@ from .branches import (
     branch_patterns,
     events_of,
     push_filter_admits,
+    ref_patterns,
+    run_by_experiment_pushes,
 )
 from .cache_actions import (
     CACHE_ACTIONS,
@@ -32,7 +34,6 @@ from .workflow import (
 PIPELINE_FILE = "main.yml"
 RELEASE_SCOPES = ("contents", "packages", "id-token", "attestations")
 CACHE_WRITE_SCOPE = "actions"
-CREATE = "create"
 
 _RELEASE_COMMAND = re.compile(
     r"\bgh\s+release\b|\bgit\s+(?:tag|push)\b"
@@ -130,7 +131,7 @@ def is_experiment_workflow(
 ) -> bool:
     events = events_of(workflow.triggers)
     return (
-        CREATE in events
+        run_by_experiment_pushes(workflow.triggers)
         or push_filter_admits(workflow.triggers, branch.name)
         or any(
             pattern.startswith(EXPERIMENT_BRANCH_ROOT)
@@ -310,7 +311,7 @@ def _push_filter_findings(
                 GuardRule.TRIGGERS_BEYOND_EXPERIMENT_PUSHES,
                 f"the workflow: its push trigger filters on {key}",
             )
-    for pattern in map(str, filters["branches"]):
+    for pattern in ref_patterns(filters, "branches"):
         if not pattern.startswith(("!", EXPERIMENT_BRANCH_ROOT)):
             yield GuardFinding(
                 GuardRule.TRIGGERS_BEYOND_EXPERIMENT_PUSHES,

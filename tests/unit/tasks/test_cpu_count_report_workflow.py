@@ -7,6 +7,10 @@ import pytest
 import yaml
 
 from tasks.shared.paths import REPO_ROOT
+from tests.unit.tasks.ci_experiment_trigger_shapes import (
+    NOT_RUN_BY_A_CI_EXPERIMENT_PUSH,
+    RUN_BY_A_CI_EXPERIMENT_PUSH,
+)
 from tests.unit.tasks.cpu_count_report_rules import (
     HOST_TASK_FORM,
     REPORT_STEP_NAME,
@@ -56,43 +60,12 @@ def _report_step(jobs: Jobs, job: str) -> dict:
     return jobs[job]["steps"][_report_index(jobs, job)]
 
 
-@pytest.mark.parametrize(
-    "triggers",
-    [
-        "on: {push: {branches: [ci-experiment/**]}}",
-        "on: {push: {branches: [ci-experiment/*]}}",
-        "on: {push: {branches: [ci-experiment/pp-1015]}}",
-        "on: {push: {branches: ci-experiment/**}}",
-        "on: push",
-        "on: [push, pull_request]",
-        "on: {push: }",
-        "on: {push: {paths: [cli/**]}}",
-        "on: {push: {branches: ['**']}}",
-        "on: {push: {branches: [main, 'ci-*/**']}}",
-        "on: {push: {branches-ignore: [main]}}",
-        "on: {push: {branches-ignore: [ci-experiment/pp-1015]}}",
-    ],
-)
+@pytest.mark.parametrize("triggers", RUN_BY_A_CI_EXPERIMENT_PUSH)
 def test_a_workflow_a_ci_experiment_push_would_run_is_held(triggers):
     assert is_ci_experiment_workflow(yaml.safe_load(triggers)) is True
 
 
-@pytest.mark.parametrize(
-    "triggers",
-    [
-        "on: {push: {branches: [main]}}",
-        "on: {push: {branches: [experiment/**]}}",
-        "on: {push: {branches: [ci-experiments/**]}}",
-        "on: {push: {branches: ['ci-*']}}",
-        "on: {push: {branches-ignore: [ci-experiment/**]}}",
-        "on: {push: {branches-ignore: ['**']}}",
-        "on: {push: {tags: ['v*']}}",
-        "on: {push: {tags-ignore: ['v*']}}",
-        "on: pull_request",
-        "on: {schedule: [{cron: '0 0 * * *'}]}",
-        "",
-    ],
-)
+@pytest.mark.parametrize("triggers", NOT_RUN_BY_A_CI_EXPERIMENT_PUSH)
 def test_a_workflow_no_ci_experiment_push_would_run_is_not_held(triggers):
     assert is_ci_experiment_workflow(yaml.safe_load(triggers)) is False
 

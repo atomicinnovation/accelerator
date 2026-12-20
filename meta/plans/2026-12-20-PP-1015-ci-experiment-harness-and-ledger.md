@@ -2116,7 +2116,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D16: The CPU-count step goes after the mise-action step, or nowhere
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D75
 - **Alternatives**: append it as the job's first or last step
 - **Why**: `mise run host:cpu-counts` needs mise installed; every supported
   job installs it through mise-action. A job that already reports its CPU
@@ -2932,3 +2932,99 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none known.
 - **Enforced at**: `tasks/ci_experiment/cache_actions.py` — `EXPERIMENT_CACHE_PREFIX = "ci-experiment-"`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_generator.py::test_a_saving_experiment_saves_every_cache_step_under_its_arms_prefix`
+
+### D75: The job under test carries `main.yml`'s own CPU-count report, or is refused
+
+- **Decided in**: implementation, reconciling with PP-1045 after it merged
+  first
+- **Status**: active
+- **Alternatives**:
+  - keep inserting a step after mise-action when a job lacks one (D16)
+  - check the job with PP-1045's test-side rules
+    (`tests/unit/tasks/cpu_count_report_rules.py`)
+- **Why**: PP-1045 gave every `main.yml` job a CPU-count report and holds
+  every workflow a `ci-experiment/**` push would run to it. An arm whose
+  `main.yml` has lost the report, made it conditional, let it fail or moved
+  it away from mise-action is a change to fix, not one for the harness to
+  paper over; inventing a step would also measure a job other than the one
+  the arm defines. The rules PP-1045 tests with live under `tests/`, which
+  production code cannot import, so the generator checks the one form a
+  supported job can take: `mise run host:cpu-counts`, unconditional,
+  straight after mise-action. A test holds every generated workflow, for
+  every supported job, OS, arm and cache policy, to PP-1045's rules.
+- **Cost**: an arm that drops the report cannot be measured until it is
+  restored.
+- **Enforced at**: `tasks/ci_experiment/generator.py` — `if not _reports_cpu_counts_once_its_tools_are_installed(job):`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_generator.py::test_a_job_not_reporting_its_cpu_counts_after_its_tools_is_refused`
+  - `tests/unit/tasks/ci_experiment/test_generator.py::test_every_generated_workflow_holds_to_the_cpu_count_report`
+
+### D76: The gate job reports its CPU count first, in the shell form, written in `gate_job.py`
+
+- **Decided in**: implementation, reconciling with PP-1045 after it merged
+  first
+- **Status**: active
+- **Alternatives**:
+  - report through `mise run host:cpu-counts` after the gate's mise-action
+  - import the line's label from `tasks/shared/ci_log_contract.py`
+  - copy the shell-form step from the pipeline, as the action pins are
+- **Why**: PP-1045 holds every job of an experiment workflow to the
+  report, the gate included. The gate's mise installs only uv and Python
+  outside the checkout and has no tasks, and running the attempt's own
+  `host:cpu-counts` before the gate decides would run code the gate has
+  not yet judged; so the gate takes PP-1045's shell form as its first step.
+  The gate's closure may import only `tasks/ci_experiment`, so the command
+  is written out in `gate_job.py`; a test runs it and matches its output
+  against `ci_log_contract`'s `LOGICAL_CPUS_LINE`. A step copied from the
+  pipeline would let the attempt's `main.yml` run a script ahead of the
+  gate.
+- **Cost**: the `logical CPUs (psutil)` label is written twice, in
+  `ci_log_contract.py` and `gate_job.py`, held together by a test.
+- **Enforced at**: `tasks/ci_experiment/gate_job.py` — `"run": REPORT_CPU_COUNTS_WITHOUT_TOOLS,`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_gate_first_reports_its_runners_cpu_count_on_the_contract_line`
+
+### D77: A branch filter given as one string is one pattern
+
+- **Decided in**: implementation, reconciling with PP-1045 after it merged
+  first
+- **Status**: active
+- **Alternatives**: refuse a scalar `branches:` as unreadable
+- **Why**: PP-1045 holds a workflow whose push trigger names
+  `branches: ci-experiment/**` as a scalar; the guard read the string
+  character by character, so it neither recognised the workflow as an
+  experiment workflow nor read its filter. Both now read a scalar as one
+  pattern, so the guard checks every such workflow PP-1045 holds.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/branches.py` — `def ref_patterns(filters: Mapping[str, Any], key: str) -> tuple[str, ...]:`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_branches.py::test_push_filters_admit_branches_by_githubs_rules`
+  - `tests/unit/tasks/ci_experiment/test_guard.py::test_workflows_triggered_by_the_attempt_branch_are_experiment_workflows`
+
+### D78: The guard guards every workflow PP-1045 holds, through one shared rule
+
+- **Decided in**: implementation, a coordinator decision reconciling with
+  PP-1045
+- **Status**: active
+- **Alternatives**:
+  - merge the guard's detection and PP-1045's into one predicate
+  - leave the two apart, with their differences recorded
+- **Why**: the guard and PP-1045's invariant disagreed on which workflows
+  a `ci-experiment/**` push runs. PP-1045 missed `create` triggers and
+  patterns matching only the `<slug>/<arm>/<attempt>` shape, judging
+  filters against one sample branch; the guard missed a positive pattern
+  alongside `!ci-experiment/**`, which PP-1045 holds. The rule that
+  decides now lives in `run_by_experiment_pushes`, inside the gate's
+  closure: `create` counts, and branch filters are judged by GitHub's
+  pattern semantics against each arm at a one- and a two-digit attempt.
+  PP-1045's `is_ci_experiment_workflow` is that rule; the guard applies
+  it and keeps its own, more cautious, clauses on top, so every workflow
+  PP-1045 holds is guarded. PP-1045's `branches-ignore` and
+  `pull_request` negatives stand: no experiment push runs those.
+- **Cost**: the guard refuses experiments while any workflow pushes on
+  `**` with only a `!ci-experiment/**` exclusion.
+- **Enforced at**:
+  - `tasks/ci_experiment/branches.py` — `def run_by_experiment_pushes(triggers: object) -> bool:`
+  - `tasks/ci_experiment/guard.py` — `run_by_experiment_pushes(workflow.triggers)`
+- **Pinned by**:
+  - `tests/unit/tasks/ci_experiment/test_guard.py::test_every_workflow_held_to_the_cpu_count_report_is_guarded`
+  - `tests/unit/tasks/test_cpu_count_report_workflow.py::test_a_workflow_a_ci_experiment_push_would_run_is_held`

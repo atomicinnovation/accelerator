@@ -162,7 +162,8 @@ def test_each_arm_measures_its_own_definition_of_the_job(world):
     gate = _workflow_of(world, _branch(Arm.CANDIDATE)).document["jobs"][
         GATE_JOB_ID
     ]
-    assert gate["steps"][0]["uses"] == main_checkout
+    gate_checkout = next(step for step in gate["steps"] if "uses" in step)
+    assert gate_checkout["uses"] == main_checkout
 
 
 def test_an_experiment_workflow_in_an_arms_tree_is_refused(world):

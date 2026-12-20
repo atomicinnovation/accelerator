@@ -5,6 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import yaml
 
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.guard import (
@@ -15,9 +16,15 @@ from tasks.ci_experiment.guard import (
     experiment_workflows,
     guard_findings,
     guard_workflows,
+    is_experiment_workflow,
 )
 from tasks.ci_experiment.refusals import ChangeRequiredError
 from tasks.ci_experiment.workflow import Workflow
+from tests.unit.tasks.ci_experiment_trigger_shapes import (
+    EVERY_TRIGGER_SHAPE,
+    workflow_with_triggers,
+)
+from tests.unit.tasks.cpu_count_report_rules import is_ci_experiment_workflow
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 FIXTURES = REPO_ROOT / "tests/unit/tasks/fixtures/ci-experiment"
@@ -635,6 +642,10 @@ COMPLIANT_VARIANTS = [
     ),
     _breakage("a job starting on success()", _set(_job, "if", "success()")),
     _breakage(
+        "pushes filtered by a single experiment pattern",
+        _triggers({"push": {"branches": "ci-experiment/**"}}),
+    ),
+    _breakage(
         "gate pins at other full SHAs",
         _both(
             _uses(_checkout, "actions/checkout@" + SHA),
@@ -739,6 +750,11 @@ def test_workflows_triggered_by_the_attempt_branch_are_experiment_workflows(
     shutil.copy(FIXTURES / "compliant.yml", directory / "anything.yml")
     _write(directory, "every-push.yaml", "on: push\njobs: {}\n")
     _write(directory, "creation.yml", "on: [create]\njobs: {}\n")
+    _write(
+        directory,
+        "single-pattern.yml",
+        "on:\n  push:\n    branches: ci-experiment/**\njobs: {}\n",
+    )
     _write(directory, "pull-requests.yml", "on: pull_request\njobs: {}\n")
     _write(
         directory,
@@ -753,6 +769,7 @@ def test_workflows_triggered_by_the_attempt_branch_are_experiment_workflows(
         "anything.yml",
         "every-push.yaml",
         "creation.yml",
+        "single-pattern.yml",
         "named-pattern.yml",
     }
 
@@ -820,3 +837,13 @@ def test_a_violated_guard_gives_one_reason_and_line_per_finding():
         f"{Rule.RELEASES}: check-cli: grants contents: write",
         f"{Rule.BYPASSES_THE_GATE}: the workflow: has no gate",
     ]
+
+
+@pytest.mark.parametrize("shape", EVERY_TRIGGER_SHAPE)
+def test_every_workflow_held_to_the_cpu_count_report_is_guarded(shape):
+    held = workflow_with_triggers(shape)
+
+    if is_ci_experiment_workflow(held):
+        assert is_experiment_workflow(
+            Workflow.load(yaml.safe_dump(held)), BRANCH
+        )

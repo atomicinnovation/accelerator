@@ -1,3 +1,4 @@
+import subprocess
 import tomllib
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from tasks.ci_experiment.workflow import (
     MISE_ACTION,
     Workflow,
 )
+from tasks.shared.ci_log_contract import LOGICAL_CPUS_LINE
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 FIXTURES = REPO_ROOT / "tests/unit/tasks/fixtures/ci-experiment"
@@ -72,3 +74,17 @@ def test_the_compliant_fixture_holds_the_canonical_gate():
     assert compliant.document["jobs"]["experiment-gate"] == (
         canonical_gate_job(BRANCH, _pipeline())
     )
+
+
+def test_the_gate_first_reports_its_runners_cpu_count_on_the_contract_line():
+    report = canonical_gate_job(BRANCH, _pipeline())["steps"][0]
+
+    printed = subprocess.run(
+        [report["shell"], "-c", report["run"]],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+
+    assert report["name"] == "Report the runner's CPU counts"
+    assert LOGICAL_CPUS_LINE.fullmatch(printed.strip())

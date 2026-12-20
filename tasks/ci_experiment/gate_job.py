@@ -9,6 +9,9 @@ GATE_TIMEOUT_MINUTES = 10
 GATE_TOOLS: Mapping[str, str] = {"uv": "0.11.6", "python": "3.14.4"}
 VERIFIED_MISE_ACTION_REF = "e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
 GATE_DIRECTORY = "${{ runner.temp }}/gate"
+REPORT_CPU_COUNTS_WITHOUT_TOOLS = (
+    'echo "logical CPUs (psutil): $(getconf _NPROCESSORS_ONLN)"'
+)
 GATE_COMMAND = (
     "uv run --frozen --only-group build --project . "
     "python -E -s -m ci_experiment.gate "
@@ -34,6 +37,11 @@ def canonical_gate_job(
         "timeout-minutes": GATE_TIMEOUT_MINUTES,
         "permissions": {"contents": "read", "actions": "read"},
         "steps": [
+            {
+                "name": "Report the runner's CPU counts",
+                "shell": "bash",
+                "run": REPORT_CPU_COUNTS_WITHOUT_TOOLS,
+            },
             {
                 "name": "Check out the attempt",
                 "uses": _pinned(CHECKOUT_ACTION, pins_from),

@@ -103,9 +103,11 @@ Two hazards shape the harness:
 - Every job under test is named `<slug> / <arm> / <os> / rep <n>`, unique
   within the experiment across attempts, and reports its runner's CPU
   count in its log. Each run's gate job is named
-  `<slug> / <arm> / gate / attempt <a>` and runs on ubuntu. The harness adds the CPU-count report to any job
-  under test that lacks it. PP-1020's CI timing tool parses this name to
-  group runs by arm and stratum.
+  `<slug> / <arm> / gate / attempt <a>` and runs on ubuntu. The job
+  under test keeps its `main.yml` CPU-count report, and the harness
+  refuses a job whose definition lacks it; the gate job reports its
+  runner's CPU count as its first step. PP-1020's CI timing tool parses
+  this name to group runs by arm and stratum.
 - Both arms' repetitions are interleaved in time rather than one arm
   after the other. Where the budget allows only one experiment job at a
   time, as for macOS outside off-peak, the arms' attempts alternate (see
@@ -256,9 +258,8 @@ Two hazards shape the harness:
 - [ ] Given a completed experiment, then every job under test is named
       `<slug> / <arm> / <os> / rep <n>` and every gate job
       `<slug> / <arm> / gate / attempt <a>`, no two jobs in the experiment
-      share a name, and every job under test's log carries its runner's
-      CPU count, including jobs whose `main.yml` definition does not
-      report it.
+      share a name, and every job's log, the gate's included, carries its
+      runner's CPU count.
 - [ ] For every job the harness can test, the restore keys in the
       experiment workflow it produces equal the keys `main.yml` computes
       for the same job and commit.
@@ -527,6 +528,23 @@ Two checks may follow closure without holding it open:
   quota commands and ledger with their fixture- and stub-based tests; the
   live criteria need a `main` commit containing the harness, so the agent
   running PP-1043 runs them after the merge.
+- Reconciled the CPU-count report with PP-1045, which merged first, as
+  both items agreed the second to merge would. Every `main.yml` job now
+  reports, so the generator carries the job's own step through unchanged
+  and refuses an arm whose job lacks it, rather than inserting one; the
+  gate job reports first in PP-1045's shell form; and a test holds every
+  generated workflow, for every supported job, OS, arm and cache policy,
+  to PP-1045's invariant. The requirement and criterion that had the
+  harness add a missing report changed to match. Comparing the guard's
+  experiment-workflow detection with PP-1045's showed the guard missed a
+  push trigger whose `branches:` is one string; it now reads it as one
+  pattern. Plan decisions D75 to D77.
+- Made the guard check every workflow PP-1045's invariant holds, a
+  coordinator decision: one rule now decides which workflows an
+  experiment push runs, counting `create` triggers and judging branch
+  filters against the attempt branches' shape. PP-1045's invariant uses
+  it, and the guard applies it alongside its own cautious clauses. Plan
+  decision D78.
 
 ## References
 
