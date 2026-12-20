@@ -22,7 +22,7 @@ use research_views::wording;
 
 type TestError = Box<dyn Error>;
 
-const LABEL_ROWS: usize = 107;
+const LABEL_ROWS: usize = 108;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Label {
@@ -72,6 +72,7 @@ enum Label {
     ChecklistHeading,
     SourcesHeading,
     SourcesEmpty,
+    SourceOpensInNewTab,
     RejectedTier,
     Retracted,
     Withdrawn,
@@ -82,7 +83,7 @@ enum Label {
 }
 
 impl Label {
-    const ALL: [Self; 53] = [
+    const ALL: [Self; 54] = [
         Self::Reopened,
         Self::SetErrorMark,
         Self::Stale,
@@ -129,6 +130,7 @@ impl Label {
         Self::ChecklistHeading,
         Self::SourcesHeading,
         Self::SourcesEmpty,
+        Self::SourceOpensInNewTab,
         Self::RejectedTier,
         Self::Retracted,
         Self::Withdrawn,
@@ -186,6 +188,7 @@ impl Label {
             Self::ChecklistHeading => "checklist-heading",
             Self::SourcesHeading => "sources-heading",
             Self::SourcesEmpty => "sources-empty",
+            Self::SourceOpensInNewTab => "source-opens-in-new-tab",
             Self::RejectedTier => "rejected-tier",
             Self::Retracted => "retracted",
             Self::Withdrawn => "withdrawn",
@@ -444,6 +447,9 @@ fn worded(label: Label, row: &Row) -> Result<String, TestError> {
         Label::ChecklistHeading => wording::checklist_heading(row.number("n")?),
         Label::SourcesHeading => wording::SOURCES_HEADING.to_owned(),
         Label::SourcesEmpty => wording::SOURCES_EMPTY.to_owned(),
+        Label::SourceOpensInNewTab => {
+            wording::SOURCE_OPENS_IN_NEW_TAB.to_owned()
+        }
         Label::RejectedTier => wording::REJECTED_TIER.to_owned(),
         Label::Retracted => wording::RETRACTED.to_owned(),
         Label::Withdrawn => wording::WITHDRAWN.to_owned(),

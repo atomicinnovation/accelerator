@@ -204,6 +204,7 @@ const sourcesBlockKeys: Record<keyof PageSourcesBlock, true> = {
   entries: true,
   emptyState: true,
   unread: true,
+  linkOpensInNewTab: true,
 };
 const sourceEntryKeys: Record<keyof PageSourceEntry, true> = {
   title: true,

@@ -212,6 +212,7 @@ function sourcesBlockWithTiers(
     })),
     emptyState: null,
     unread: null,
+    linkOpensInNewTab: "opens in a new tab",
   };
 }
 

@@ -55,6 +55,7 @@ function block(overrides: Partial<KnownSourcesBlock> = {}): KnownSourcesBlock {
     entries: [entry()],
     emptyState: null,
     unread: null,
+    linkOpensInNewTab: "opens in a new tab",
     ...overrides,
   };
 }
@@ -109,12 +110,24 @@ describe("SourcesBlock", () => {
       const rendered = await onlyEntry(entry());
 
       const link = within(rendered).getByRole("link", {
-        name: "Planning survey",
+        name: "Planning survey opens in a new tab",
       });
 
       expect(link).toHaveAttribute("href", "https://a.example/survey");
       expect(link).toHaveAttribute("target", "_blank");
       expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    });
+
+    it("tells a reader in the served words that it opens a new tab", async () => {
+      const [rendered] = await renderedEntries(
+        block({ linkOpensInNewTab: "in another tab" }),
+      );
+      if (rendered === undefined) throw new Error("no entry rendered");
+
+      const link = within(rendered).getByRole("link");
+
+      expect(link).toHaveAccessibleName("Planning survey in another tab");
+      expect(within(link).getByText("in another tab")).toHaveClass("srOnly");
     });
 
     it("is text without a web address", async () => {
@@ -247,7 +260,7 @@ describe("SourcesBlock", () => {
       const rendered = await onlyEntry(entry({ venue: null }));
 
       expect(rendered.textContent).toBe(
-        "Planning surveytier-1authoritative primary",
+        "Planning survey opens in a new tabtier-1authoritative primary",
       );
     });
   });

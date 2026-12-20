@@ -43,6 +43,7 @@ pub const OUTLINE_LABEL: &str = "Outline";
 pub const SYNTHESIS_LABEL: &str = "Synthesis";
 pub const SOURCES_HEADING: &str = "Sources";
 pub const SOURCES_EMPTY: &str = "No sources found.";
+pub const SOURCE_OPENS_IN_NEW_TAB: &str = "opens in a new tab";
 pub const REJECTED_TIER: &str = "unrecognised tier";
 pub const RETRACTED: &str = "retracted";
 pub const WITHDRAWN: &str = "withdrawn";

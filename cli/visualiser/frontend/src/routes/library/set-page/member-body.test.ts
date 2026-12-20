@@ -33,6 +33,7 @@ const SOURCES: PageSourcesBlock = {
   ],
   emptyState: null,
   unread: null,
+  linkOpensInNewTab: "opens in a new tab",
 };
 
 const CHECKLIST: PageChecklistBlock = {

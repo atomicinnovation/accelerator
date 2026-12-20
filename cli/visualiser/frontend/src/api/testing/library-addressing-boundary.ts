@@ -121,6 +121,7 @@ function sourceTierLabelsOf(tier: PageSourceTier): string[] {
 function sourcesLabelsOf(block: PageSourcesBlock): string[] {
   return [
     block.heading,
+    block.linkOpensInNewTab,
     ...(block.emptyState ? [block.emptyState] : []),
     ...(block.unread ? [block.unread.summary] : []),
     ...block.entries.flatMap((entry) => sourceTierLabelsOf(entry.tier)),

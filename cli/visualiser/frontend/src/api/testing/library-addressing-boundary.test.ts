@@ -192,6 +192,7 @@ describe("set page wording in set-agnostic modules", () => {
         "retracted",
         "withdrawn",
         "also tier-2",
+        "opens in a new tab",
       ]),
     );
   });

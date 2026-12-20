@@ -580,6 +580,7 @@
                 ],
                 "heading": "Sources",
                 "kind": "sources",
+                "linkOpensInNewTab": "opens in a new tab",
                 "unread": {
                   "lines": ["  - doi: 10.1/y"],
                   "summary": "1 line in this section could not be read"
@@ -606,6 +607,7 @@
                 "entries": [],
                 "heading": "Sources",
                 "kind": "sources",
+                "linkOpensInNewTab": "opens in a new tab",
                 "unread": null
               },
               "firstLine": 5,
@@ -1430,6 +1432,7 @@
                 ],
                 "heading": "Sources",
                 "kind": "sources",
+                "linkOpensInNewTab": "opens in a new tab",
                 "unread": {
                   "lines": ["See also the framework docs."],
                   "summary": "1 line in this section could not be read"
@@ -1622,6 +1625,7 @@
                 "entries": [],
                 "heading": "Sources",
                 "kind": "sources",
+                "linkOpensInNewTab": "opens in a new tab",
                 "unread": null
               },
               "firstLine": 10,
@@ -2212,6 +2216,7 @@
                 ],
                 "heading": "Sources",
                 "kind": "sources",
+                "linkOpensInNewTab": "opens in a new tab",
                 "unread": null
               },
               "firstLine": 10,

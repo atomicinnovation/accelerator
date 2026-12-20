@@ -290,6 +290,7 @@ fn every_source_element() -> Sources {
             summary: "1 line in this section could not be read".to_owned(),
             lines: vec!["  - doi: 10.1/y".to_owned()],
         }),
+        link_opens_in_new_tab: "opens in a new tab".to_owned(),
     }
 }
 
@@ -299,6 +300,7 @@ fn no_sources_found() -> Sources {
         entries: Vec::new(),
         empty_state: Some("No sources found.".to_owned()),
         unread: None,
+        link_opens_in_new_tab: "opens in a new tab".to_owned(),
     }
 }
 

@@ -612,7 +612,9 @@ describe("SetPage sources", () => {
     const sources = await screen.findByRole("region", { name: "Sources" });
     expect(screen.getAllByRole("heading", { name: "Sources" })).toHaveLength(1);
     expect(
-      within(sources).getByRole("link", { name: "Planning survey" }),
+      within(sources).getByRole("link", {
+        name: "Planning survey opens in a new tab",
+      }),
     ).toHaveAttribute("href", "https://a.example/survey");
     expect(within(sources).getByText("retracted")).toBeInTheDocument();
     expect(screen.getByText("The survey covers it.")).toBeInTheDocument();
