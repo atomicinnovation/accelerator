@@ -504,15 +504,15 @@ exercises the claim deletes the variables itself.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks`
-- [ ] `mise run test:integration:conformance`
-- [ ] `mise run test:integration:design-automation`
-- [ ] `mise run test:integration:visualiser`
-- [ ] `mise run build-system:check`
+- [x] `mise run test:unit:tasks`
+- [x] `mise run test:integration:conformance`
+- [x] `mise run test:integration:design-automation`
+- [x] `mise run test:integration:visualiser`
+- [x] `mise run build-system:check`
 
 #### Manual Verification
 
-- [ ] Forced reproduction for conformance (Phase 6, steps for
+- [x] Forced reproduction for conformance (Phase 6, steps for
       `accelerator-corpus` and `accelerator`): one "not built: " line, a
       non-zero exit, no traceback, no "No such file or directory".
 
@@ -930,3 +930,46 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none.
 - **Enforced at**: `tests/unit/tasks/cargo_output_readers.py` — `return name == _OUTPUT_PATH_MAPPING`
 - **Pinned by**: `tests/unit/tasks/test_cargo_output_readers.py::test_every_form_of_cargos_output_path_is_reported_once_at_its_line`
+
+### D14: The test-lane overlay claims its binaries through the task-side claim
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep handing the suites cargo's output path
+- **Why**: a suite run from the overlay's path fails with "No such file or
+  directory" whenever a concurrent build uplifts it; a refused claim exits
+  with one "not built: " line before the suite starts.
+- **Cost**: each task process copies the launcher (and the corpus binary when
+  asked) once.
+- **Enforced at**: `tasks/test/helpers.py` — `"accelerator", override="ACCELERATOR_BIN", claim=claim_or_exit`
+- **Pinned by**:
+  - `tests/integration/conformance/test_claimed_binaries.py::test_the_overlay_hands_over_claimed_copies_of_the_dev_build`
+  - `tests/unit/tasks/test_accelerator_env.py::test_the_overlay_hands_over_overridden_binaries_without_claiming`
+
+### D15: The unit lane stubs the overlay's binaries for every test
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: stub them only in the tests that reach the overlay
+- **Why**: `test:unit:tasks` has no `build:cli:dev` edge, so a unit test that
+  reached the claim would read the live `cli/target/`; a lane-wide stub keeps
+  every present and future caller off it.
+- **Cost**: a unit test that exercises the claim must delete the variables
+  itself.
+- **Enforced at**: `tests/unit/tasks/conftest.py` — `def overlay_binaries_stubbed(`
+- **Pinned by**: `tests/unit/tasks/test_accelerator_env.py::test_the_overlay_hands_over_overridden_binaries_without_claiming`
+
+### D16: The conformance launcher keeps the override's raw string
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `overridden_or_task_built`, which returns a `Path`
+- **Why**: the launcher is handed to `subprocess.run` as a string, and a
+  `Path` would turn an empty override into `.`; the claim is looked up on the
+  `artefacts` module so a test can replace it.
+- **Cost**: the module names `overridden_or_claimed` and `claim_task_built`
+  separately rather than through the one helper the other suites use.
+- **Enforced at**: `tests/integration/conformance/test_conformance.py` — `claim=artefacts.claim_task_built,`
+- **Pinned by**:
+  - `tests/integration/conformance/test_conformance.py::test_without_an_override_the_launcher_is_a_claimed_copy`
+  - `tests/integration/conformance/test_conformance.py::test_an_overridden_launcher_is_used_without_claiming`

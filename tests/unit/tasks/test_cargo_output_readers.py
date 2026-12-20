@@ -45,7 +45,6 @@ UNMIGRATED_READERS = [
     CargoOutputReader(
         "tests/integration/hooks/test_research_guard_registration.py", 22
     ),
-    CargoOutputReader("tests/integration/conformance/test_conformance.py", 76),
     CargoOutputReader(
         "tests/integration/evals/test_work_skill_eval_contract.py", 29
     ),
@@ -53,8 +52,6 @@ UNMIGRATED_READERS = [
         "tests/integration/eval-fixtures/test_reference_corpus.py", 29
     ),
     CargoOutputReader("tests/unit/tasks/test_ask_and_report_runs.py", 14),
-    CargoOutputReader("tasks/test/helpers.py", 35),
-    CargoOutputReader("tasks/test/helpers.py", 44),
 ]
 
 
