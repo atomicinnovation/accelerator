@@ -1,3 +1,4 @@
+import dataclasses
 import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -5,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
+from tasks.ci_experiment.design import CachePolicy
 from tasks.ci_experiment.github_repository import GitHubRepository
 from tasks.ci_experiment.history import ExperimentRecord
 from tasks.ci_experiment.run_plan import (
@@ -253,6 +255,26 @@ def test_a_branch_the_remote_refused_can_be_pushed_again(experiment):
     assert "ci-experiment/aa-check/candidate/1" in experiment.remote_branches()
 
 
+def test_history_reads_a_saving_attempt_as_saving(experiment):
+    restoring = experiment.attempt(Arm.CANDIDATE)
+    saving_step = (
+        "      - uses: Swatinem/rust-cache@" + "0" * 40 + "\n"
+        "        with:\n"
+        "          prefix-key: ci-experiment-aa-check-candidate-v0-rust\n"
+    )
+    experiment.repository.push_attempts(
+        [
+            dataclasses.replace(
+                restoring, workflow=restoring.workflow + saving_step
+            )
+        ]
+    )
+
+    (attempt,) = experiment.repository.history(SLUG, Arm.CANDIDATE).attempts
+
+    assert attempt.cache_policy is CachePolicy.SAVE_UNDER_PREFIX
+
+
 def test_history_reads_pushed_attempts_with_their_plans_and_records(
     experiment,
 ):
@@ -275,6 +297,7 @@ def test_history_reads_pushed_attempts_with_their_plans_and_records(
     assert second.plan.job_id == "check-cli"
     assert dict(second.plan.os_counts) == {"ubuntu-latest": 2}
     assert second.plan.timeout_minutes == 30
+    assert second.cache_policy is CachePolicy.RESTORE_ONLY
     assert second.record == experiment.record
     assert second.commit == experiment.remote_commit(second.branch)
     assert second.pushed_at >= before

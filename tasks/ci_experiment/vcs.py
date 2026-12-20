@@ -9,6 +9,7 @@ from pathlib import Path, PurePosixPath
 from typing import Protocol
 
 from .branches import EXPERIMENT_BRANCH_ROOT, Arm, ExperimentBranch
+from .generator import cache_policy_of
 from .github_repository import GitHubRepository
 from .history import ExperimentRecord, PushedAttempt, PushedAttempts
 from .refusals import (
@@ -291,7 +292,8 @@ class JjExperimentRepository:
         if workflow is None:
             raise AttemptUnreadableError(name, "its commit has no workflow")
         try:
-            plan = ExperimentRunPlan.of(Workflow.load(workflow))
+            pushed = Workflow.load(workflow)
+            plan = ExperimentRunPlan.of(pushed)
         except (UnreadableWorkflowError, ChangeRequiredError) as error:
             raise AttemptUnreadableError(name, str(error)) from error
         return PushedAttempt(
@@ -300,6 +302,7 @@ class JjExperimentRepository:
             plan=plan,
             record=record,
             pushed_at=pushed_at,
+            cache_policy=cache_policy_of(pushed),
         )
 
     def _directory_at(

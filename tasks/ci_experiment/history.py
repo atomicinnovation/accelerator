@@ -50,6 +50,7 @@ class PushedAttempt:
     plan: ExperimentRunPlan
     record: ExperimentRecord
     pushed_at: datetime
+    cache_policy: CachePolicy
 
     @property
     def settings(self) -> ExperimentSettings:
@@ -59,7 +60,7 @@ class PushedAttempt:
             job_id=self.plan.job_id,
             oses=tuple(self.plan.os_counts),
             timeout_minutes=self.plan.timeout_minutes,
-            cache_policy=CachePolicy.RESTORE_ONLY,
+            cache_policy=self.cache_policy,
         )
 
 

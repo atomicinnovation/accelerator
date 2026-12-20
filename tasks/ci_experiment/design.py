@@ -9,6 +9,7 @@ from .run_plan import RepetitionRange, is_macos
 @unique
 class CachePolicy(StrEnum):
     RESTORE_ONLY = "restore-only"
+    SAVE_UNDER_PREFIX = "save-under-prefix"
 
 
 @dataclasses.dataclass(frozen=True)

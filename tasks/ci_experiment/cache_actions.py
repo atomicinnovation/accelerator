@@ -4,6 +4,7 @@ from typing import Any
 
 from .workflow import MISE_ACTION, RUST_CACHE_ACTION, Step
 
+EXPERIMENT_CACHE_PREFIX = "ci-experiment-"
 CACHING_SETUP_ACTIONS = frozenset(
     {
         "actions/setup-go",
@@ -52,6 +53,21 @@ class CacheAction:
                 if step.inputs.get(name)
             ),
             self.default_key,
+        )
+
+    def saving_under(self, step: Step, prefix: str) -> dict[str, Any]:
+        saving = dict(step.definition)
+        saving["with"] = {
+            **step.inputs,
+            self._input_holding_the_key(step): prefix
+            + self.effective_key(step),
+        }
+        return saving
+
+    def _input_holding_the_key(self, step: Step) -> str:
+        *overriding, defaulted = self.key_inputs
+        return next(
+            (name for name in overriding if step.inputs.get(name)), defaulted
         )
 
 

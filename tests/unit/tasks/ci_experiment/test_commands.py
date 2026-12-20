@@ -257,9 +257,9 @@ def test_a_refused_push_exits_by_the_class_of_its_refusal(monkeypatch, refusal):
 def test_every_task_value_is_an_option():
     import inspect
 
-    from tasks.ci_experiment.commands import generate, push, runs
+    from tasks.ci_experiment.commands import generate, push, quota, runs
 
-    for task in (generate, push, runs):
+    for task in (generate, push, quota, runs):
         parameters = inspect.signature(task.body).parameters.values()
         positional = [
             parameter.name
@@ -295,9 +295,9 @@ def test_generating_without_a_required_option_names_it(missing):
 def test_every_task_parameter_has_help_text():
     import inspect
 
-    from tasks.ci_experiment.commands import generate, push, runs
+    from tasks.ci_experiment.commands import generate, push, quota, runs
 
-    for task in (generate, push, runs):
+    for task in (generate, push, quota, runs):
         parameters = set(inspect.signature(task.body).parameters) - {"context"}
         assert parameters == set(task.help), task.name
 

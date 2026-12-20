@@ -1091,8 +1091,8 @@ whose runs repeat the job under test.
   copy's `main.yml`, offline.
 - **`ci-experiment:push`** pushes an experiment. A first push names
   everything; any later push of the slug takes the base, candidate, job,
-  OSes and timeout from the slug's history, and refuses a value that
-  conflicts with it:
+  OSes, timeout and cache policy from the slug's history, and refuses a
+  value that conflicts with it:
 
   ```bash
   mise run ci-experiment:push -- --slug aa-check-cli --base main@origin \
@@ -1112,6 +1112,13 @@ whose runs repeat the job under test.
 - **`ci-experiment:runs`** lists each attempt with its repetitions, run,
   status and, for a run its gate rejected, the rule or limit the gate
   named, then each arm's landed repetitions.
+- **`ci-experiment:quota`** deletes cache entries under the experiments'
+  key prefix, `ci-experiment-`, least recently used first (the oldest
+  created among ties), until they total at most 20 × 10^9 bytes. It prints
+  what it deleted, the slugs that lost entries (record an eviction that
+  touched a running experiment in the ledger) and the prefix's total after,
+  and touches no entry outside the prefix. `--dry-run` prints what it would
+  delete and deletes nothing.
 
 Agents drive experiments only through `ci-experiment:push`: a branch pushed
 by hand skips the pre-check, though its run's gate still applies the guard
@@ -1164,6 +1171,21 @@ nohup mise run ci-experiment:push -- --slug aa-test-unit \
 It stops, naming the reasons and the command that resumes it, when a gate
 rejects an attempt or a run is cancelled, and every poll counts against the
 API-request limit.
+
+**Caches.** An experiment restores `main`'s cache entries under the keys
+`main` computes and saves nothing, unless its first push passes
+`--save-caches`. A saving experiment, for a hypothesis about saving
+(PP-1017, PP-1016, PP-1028), rewrites every cache step's key to start with
+`ci-experiment-<slug>-<arm>-` followed by the step's own key or prefix, so it
+restores and saves only within its own prefix and starts cold. GitHub
+scopes a saved entry to the branch that saved it, so the isolation is per
+attempt branch: a top-up attempt starts cold again, and within one attempt
+a later repetition may restore an earlier one's entries, which is why a
+saving experiment runs one repetition at a time. Before pushing a saving
+attempt, once every other check has passed, the push trims the prefix to
+its quota as `ci-experiment:quota` does. The guard refuses a cache step that
+saves outside the prefix, but a `run:` step could still save through the
+runner's token; the guard does not look inside scripts.
 
 **API requests.** The harness makes at most 1,000 GitHub API requests an
 hour, counted in a record every workspace on the machine shares, at

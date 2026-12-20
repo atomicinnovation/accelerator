@@ -361,6 +361,7 @@ def test_no_pin_guard_reaching_task_is_in_the_ci_mirror(mise, root):
 
 _NETWORKED_EXPERIMENT_INVOCATIONS = (
     "invoke ci-experiment.push",
+    "invoke ci-experiment.quota",
     "invoke ci-experiment.runs",
 )
 
@@ -381,6 +382,7 @@ def test_the_networked_experiment_commands_are_reached_by_their_own_tasks(
 ):
     assert _tasks_reaching_a_networked_experiment_command(mise) >= {
         "ci-experiment:push",
+        "ci-experiment:quota",
         "ci-experiment:runs",
     }
 

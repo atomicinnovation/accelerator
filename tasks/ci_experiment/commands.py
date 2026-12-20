@@ -11,6 +11,12 @@ from .actions_state import GhActions
 from .admission import plan_of
 from .api_requests import ApiRequestRecord, CountedGh
 from .branches import Arm, ExperimentBranch
+from .cache_quota import (
+    ExperimentCaches,
+    GhExperimentCaches,
+    quota_report,
+    trim_to_quota,
+)
 from .design import CachePolicy, ExperimentDesign, default_max_parallel
 from .generator import experiment_workflow
 from .gh import run_gh
@@ -197,6 +203,7 @@ def report_of(outcome: PushOutcome) -> str:
             readings=readings,
             requests_this_hour=requests,
             awaiting=awaiting,
+            quota_trim=quota_trim,
         ):
             lines = [
                 f"would wait for {branch.name}'s run to complete first"
@@ -213,6 +220,8 @@ def report_of(outcome: PushOutcome) -> str:
                 + (" (breached)" if reading.breached else "")
                 for reading in readings
             ]
+            if quota_trim is not None:
+                lines += quota_report(quota_trim, dry_run=True)
             lines.append(f"{requests} GitHub API requests in the last hour")
             return "\n".join(lines)
 
@@ -243,6 +252,9 @@ def _hours(duration: timedelta) -> str:
         "timeout_minutes": (
             "The job's timeout when main.yml sets none (default 60)."
         ),
+        "save_caches": (
+            "Save caches under the experiment's own prefix (first push only)."
+        ),
         "dry_run": (
             "Report what would be pushed and the headroom; push nothing."
         ),
@@ -258,6 +270,7 @@ def push(
     job: str | None = None,
     os_: list[str] | None = None,
     timeout_minutes: int | None = None,
+    save_caches: bool = False,
     dry_run: bool = False,
 ) -> None:
     """Push an experiment's attempts until each arm reaches its target.
@@ -287,6 +300,7 @@ def push(
             timeout_minutes=None
             if timeout_minutes is None
             else _whole_number("--timeout-minutes", timeout_minutes),
+            save_caches=save_caches,
             dry_run=dry_run,
         )
     except ExperimentRefusedError as refusal:
@@ -334,6 +348,7 @@ def _live_ports() -> ExperimentPorts:
         actions=GhActions(str(github), counted),
         run_tracker=RunTracker(str(github), counted),
         publish_policy=GhPublishPolicy(str(github), counted),
+        experiment_caches=GhExperimentCaches(str(github), counted),
         request_record=record,
         progress=PrintedProgress(),
         now=utc_now,
@@ -380,6 +395,35 @@ def _run_line(run: AttemptRun | None, run_tracker: RunTracking) -> str:
     except GateFailedWithoutReasonError:
         return f"{line} no reason"
     return f"{line} {','.join(reason.title for reason, _ in reasons.reasons)}"
+
+
+@task(
+    name="quota",
+    help={
+        "dry_run": "List what would be deleted; delete nothing.",
+    },
+)
+def quota(context: Context, dry_run: bool = False) -> None:
+    """Trim the experiments' cache entries to the 20 GB quota.
+
+    Networked: reads and deletes GitHub Actions cache entries with the gh
+    login, only those under the ci-experiment- key prefix, least recently
+    used first.
+
+    Example:
+        mise run ci-experiment:quota -- --dry-run
+
+    """
+    ports = _live_ports()
+    print(quota_with(ports.experiment_caches, dry_run=dry_run))
+
+
+def quota_with(caches: ExperimentCaches, *, dry_run: bool) -> str:
+    try:
+        trim = trim_to_quota(caches, dry_run=dry_run)
+    except ExperimentRefusedError as refusal:
+        raise refused(refusal) from refusal
+    return "\n".join(quota_report(trim, dry_run=dry_run))
 
 
 def _required[Value](option: str, value: Value | None) -> Value:

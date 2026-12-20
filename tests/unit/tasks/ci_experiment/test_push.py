@@ -1,4 +1,5 @@
 import copy
+import dataclasses
 import threading
 from datetime import timedelta
 
@@ -13,7 +14,7 @@ from tasks.ci_experiment.commands import push_with
 from tasks.ci_experiment.design import CachePolicy, ExperimentDesign
 from tasks.ci_experiment.gate_job import GATE_JOB_ID, gate_job_name
 from tasks.ci_experiment.gate_reasons import GateFault, GateReason
-from tasks.ci_experiment.generator import experiment_workflow
+from tasks.ci_experiment.generator import cache_policy_of, experiment_workflow
 from tasks.ci_experiment.guard import GuardRule
 from tasks.ci_experiment.history import ExperimentRecord
 from tasks.ci_experiment.push import (
@@ -34,6 +35,7 @@ from tests.unit.tasks.ci_experiment.actions_api import (
     job_record,
     run_record,
 )
+from tests.unit.tasks.ci_experiment.cache_api import FakeCaches, cache_record
 from tests.unit.tasks.ci_experiment.push_world import (
     MAIN_TEXT,
     MARKER_STEP,
@@ -1468,3 +1470,139 @@ def test_a_state_with_no_room_for_a_pair_pushes_single_attempts(world):
     assert _pushed(world) == _alternating(
         (Arm.BASELINE, 1, 1), (Arm.CANDIDATE, 1, 1)
     )
+
+
+GB = 10**9
+SAVING_PUSH = dataclasses.replace(FIRST_PUSH, save_caches=True)
+
+
+def _over_the_quota(world: World) -> FakeCaches:
+    world.github.caches.caches = [
+        cache_record(
+            cache_id,
+            f"ci-experiment-old-{cache_id}-baseline-v0-rust",
+            8 * GB,
+            last_accessed_at=NOW - timedelta(hours=cache_id),
+            created_at=NOW - timedelta(days=1),
+        )
+        for cache_id in range(1, 5)
+    ]
+    return world.github.caches
+
+
+def _cache_calls(world: World) -> list[int]:
+    return [
+        index
+        for index, call in enumerate(world.github.calls)
+        if "/actions/caches" in call[1]
+    ]
+
+
+def _deletions(world: World) -> list[list[str]]:
+    return [call for call in world.github.calls if "DELETE" in call]
+
+
+def test_a_saving_push_trims_the_prefix_after_admission_and_before_pushing(
+    world,
+):
+    caches = _over_the_quota(world)
+    at_push: list[tuple[int, int]] = []
+    world.repository.on_push.insert(
+        0,
+        lambda attempt, commit: at_push.append(
+            (caches.total, len(world.github.calls))
+        ),
+    )
+
+    push_with(SAVING_PUSH, world.ports())
+
+    assert caches.deletions == [4, 3]
+    (total, calls_before_push), _ = at_push
+    assert total == 16 * GB
+    before_push = world.github.calls[:calls_before_push]
+    admission = [
+        index
+        for index, call in enumerate(before_push)
+        if "/actions/runs?" in call[1] or PUBLISH in call[1]
+    ]
+    assert max(admission) < min(_cache_calls(world))
+    assert max(_cache_calls(world)) < calls_before_push
+    assert world.request_count() == len(world.github.calls)
+
+
+def test_a_saving_push_saves_every_arm_under_its_own_prefix(world):
+    push_with(SAVING_PUSH, world.ports())
+
+    for arm in Arm:
+        workflow = _workflow_of(world, _branch(arm))
+        assert cache_policy_of(workflow) is CachePolicy.SAVE_UNDER_PREFIX
+        assert f"ci-experiment-{SLUG}-{arm}-" in workflow.dump()
+        assert ExperimentRunPlan.of(workflow).max_parallel == 1
+
+
+def test_a_saving_push_refused_by_the_budget_deletes_nothing(world):
+    _over_the_quota(world)
+    _one_run_in_flight(world)
+
+    refusal = _refusal(SAVING_PUSH, world)
+
+    assert refusal.code == 75
+    assert _deletions(world) == []
+    assert world.repository.pushes == []
+
+
+def test_a_saving_dry_run_reports_what_it_would_trim_and_deletes_nothing(
+    world,
+):
+    caches = _over_the_quota(world)
+
+    report = push_with(
+        dataclasses.replace(SAVING_PUSH, dry_run=True), world.ports()
+    )
+
+    assert _deletions(world) == []
+    assert caches.total == 32 * GB
+    assert "would delete ci-experiment-old-4-baseline-v0-rust" in report
+    assert "would delete ci-experiment-old-3-baseline-v0-rust" in report
+    assert world.repository.pushes == []
+
+
+def test_a_restore_only_push_makes_no_quota_request(world):
+    _over_the_quota(world)
+
+    push_with(FIRST_PUSH, world.ports())
+    push_with(dataclasses.replace(FIRST_PUSH, dry_run=True), world.ports())
+
+    assert _cache_calls(world) == []
+
+
+def test_a_top_up_of_a_saving_experiment_keeps_saving(world):
+    push_with(SAVING_PUSH, world.ports())
+    for run in world.github.runs:
+        run.update(status="completed", conclusion="success")
+    _over_the_quota(world)
+
+    push_with(
+        ExperimentRequest(slug=SLUG, arms=(Arm.CANDIDATE,), repetitions=6),
+        world.ports(),
+    )
+
+    workflow = _workflow_of(world, _branch(Arm.CANDIDATE, 2))
+    assert cache_policy_of(workflow) is CachePolicy.SAVE_UNDER_PREFIX
+    assert world.github.caches.deletions == [4, 3]
+
+
+def test_saving_in_a_restore_only_experiment_is_a_conflict(world):
+    _completed_pair(world)
+
+    refusal = _refusal(
+        ExperimentRequest(
+            slug=SLUG, arms=(Arm.CANDIDATE,), repetitions=6, save_caches=True
+        ),
+        world,
+    )
+
+    assert refusal.code == 1
+    assert "cache policy" in str(refusal.message)
+    assert CachePolicy.RESTORE_ONLY in str(refusal.message)
+    assert world.repository.pushes == []

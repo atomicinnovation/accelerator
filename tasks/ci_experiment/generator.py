@@ -3,8 +3,13 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 from .branches import EXPERIMENT_BRANCH_ROOT, PUSH, ExperimentBranch
-from .cache_actions import CACHE_ACTIONS, is_cache_step
-from .design import ExperimentDesign
+from .cache_actions import (
+    CACHE_ACTIONS,
+    EXPERIMENT_CACHE_PREFIX,
+    CacheAction,
+    is_cache_step,
+)
+from .design import CachePolicy, ExperimentDesign
 from .gate_job import GATE_JOB_ID, canonical_gate_job
 from .publishing import PUBLISH_ENVIRONMENT, publisher_reached_by
 from .refusals import ChangeRequiredError
@@ -21,6 +26,7 @@ JOB_UNDER_TEST_PERMISSIONS: Mapping[str, str] = {"contents": "read"}
 ARTIFACT = "artifact"
 
 type Rewrite = Callable[[Workflow], Workflow]
+type CacheStepRewrite = Callable[[CacheAction, Step], Mapping[str, Any] | None]
 
 _JOB_READING_ORDER = (
     "name",
@@ -71,7 +77,8 @@ class UnsupportedCacheStepError(ChangeRequiredError):
     def __init__(self, job_id: str, step: Step) -> None:
         super().__init__(
             f"the job {job_id}'s step {step.name!r} caches through "
-            f"{step.action}, which the harness cannot make restore-only"
+            f"{step.action}, which the harness can neither make restore-only "
+            "nor save under the experiments' prefix"
         )
 
 
@@ -101,7 +108,7 @@ def experiment_workflow(
         repeat_over(design),
         name_by_repetition(design.branch),
         gate_behind(canonical_gate_job(design.branch, base_pipeline)),
-        restore_only_caches,
+        caches_kept_by(design),
         report_cpu_counts,
         narrow_permissions,
         bound_by_timeout(design.timeout_minutes),
@@ -233,22 +240,64 @@ def gate_behind(gate: Mapping[str, Any]) -> Rewrite:
     return rewrite
 
 
-def restore_only_caches(workflow: Workflow) -> Workflow:
-    document = copy.deepcopy(workflow.document)
-    job_id, job = _the_job(document)
-    job["steps"] = [
-        _restoring_only(job_id, Step(step)) for step in job["steps"]
-    ]
-    return Workflow(document)
+def cache_policy_of(workflow: Workflow) -> CachePolicy:
+    _, job = _the_job(workflow.document)
+    saves = any(
+        (action := CACHE_ACTIONS.get(step.action or "")) is not None
+        and action.saves_in(step)
+        for step in map(Step, job["steps"])
+    )
+    return CachePolicy.SAVE_UNDER_PREFIX if saves else CachePolicy.RESTORE_ONLY
 
 
-def _restoring_only(job_id: str, step: Step) -> Mapping[str, Any]:
+def caches_kept_by(design: ExperimentDesign) -> Rewrite:
+    if design.cache_policy is CachePolicy.SAVE_UNDER_PREFIX:
+        return _rewriting_cache_steps(
+            _saving_under(experiment_cache_prefix_of(design.branch))
+        )
+    return restore_only_caches
+
+
+def experiment_cache_prefix_of(branch: ExperimentBranch) -> str:
+    return f"{EXPERIMENT_CACHE_PREFIX}{branch.slug}-{branch.arm}-"
+
+
+def _restoring_only(
+    action: CacheAction, step: Step
+) -> Mapping[str, Any] | None:
+    return None if action.restore_only is None else action.restore_only.of(step)
+
+
+def _saving_under(prefix: str) -> CacheStepRewrite:
+    return lambda action, step: action.saving_under(step, prefix)
+
+
+def _rewriting_cache_steps(rewrite_step: CacheStepRewrite) -> Rewrite:
+    def rewrite(workflow: Workflow) -> Workflow:
+        document = copy.deepcopy(workflow.document)
+        job_id, job = _the_job(document)
+        job["steps"] = [
+            _rewritten(job_id, Step(step), rewrite_step)
+            for step in job["steps"]
+        ]
+        return Workflow(document)
+
+    return rewrite
+
+
+def _rewritten(
+    job_id: str, step: Step, rewrite_step: CacheStepRewrite
+) -> Mapping[str, Any]:
     if not is_cache_step(step):
         return step.definition
     action = CACHE_ACTIONS.get(step.action or "")
-    if action is None or action.restore_only is None:
+    rewritten = None if action is None else rewrite_step(action, step)
+    if rewritten is None:
         raise UnsupportedCacheStepError(job_id, step)
-    return action.restore_only.of(step)
+    return rewritten
+
+
+restore_only_caches = _rewriting_cache_steps(_restoring_only)
 
 
 def _report_cpu_counts(job: dict[str, Any]) -> None:

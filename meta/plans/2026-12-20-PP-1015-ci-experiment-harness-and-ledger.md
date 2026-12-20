@@ -1737,14 +1737,14 @@ also states Decision 4's per-attempt saving semantics.
 
 #### Automated Verification
 
-- [ ] Quota, generator, push and mise tests pass:
+- [x] Quota, generator, push and mise tests pass:
       `mise run test:unit:tasks --filter "ci_experiment or test_mise"`
-- [ ] Build-system checks pass: `mise run build-system:check`
-- [ ] Full local CI mirror passes: `mise run`
+- [x] Build-system checks pass: `mise run build-system:check`
+- [x] Full local CI mirror passes: `mise run`
 
 #### Manual Verification
 
-- [ ] `mise run ci-experiment:quota -- --dry-run` against the real repository
+- [x] `mise run ci-experiment:quota -- --dry-run` against the real repository
       lists the prefix (expected empty), deletes nothing, and records its
       requests.
 
@@ -2659,7 +2659,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D56: History reads every attempt as restore-only until saving exists
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D68
 - **Alternatives**: record the cache policy in the attempt's trailers now
 - **Why**: only `CachePolicy.RESTORE_ONLY` exists in this phase; Phase 8
   decides how a saving attempt is recognised.
@@ -2813,3 +2813,120 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tasks/ci_experiment/commands.py` — `arm=_required("--arm", arm),`
   - `tasks/ci_experiment/commands.py` — `def runs(context: Context, slug: str | None = None) -> None:`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_commands.py::test_every_task_value_is_an_option`
+
+### D67: A saving experiment rewrites the input that holds each cache step's key
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: split restore from save per step
+- **Why**: Decision 4; neither rust-cache nor mise-action can restore from
+  one prefix and save under another, so a saving step restores and saves
+  only under `ci-experiment-<slug>-<arm>-` followed by its own key or
+  default prefix. The input rewritten is the first key input set, else the
+  one the action's default key applies to, so a mise-action `cache_key`
+  is prefixed when set. The rewrite lives in `CACHE_ACTIONS` beside the
+  restore-only form, and an unlisted caching action is still refused.
+- **Cost**: a saving experiment starts cold on every attempt branch.
+- **Enforced at**:
+  - `tasks/ci_experiment/cache_actions.py` — `def saving_under(self, step: Step, prefix: str) -> dict[str, Any]:`
+  - `tasks/ci_experiment/generator.py` — `def experiment_cache_prefix_of(branch: ExperimentBranch) -> str:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_generator.py::test_a_saving_experiment_saves_every_cache_step_under_its_arms_prefix`
+
+### D68: An attempt's cache policy is read back from its pushed workflow
+
+- **Decided in**: implementation
+- **Status**: active
+- **Supersedes**: D56
+- **Alternatives**: record the cache policy in a commit trailer
+- **Why**: the workflow is what the run does; a job under test with any
+  cache step that saves is a saving attempt, as the plan, timeout and OSes
+  are already read from the same workflow. A top-up of a saving slug then
+  keeps saving without the flag.
+- **Cost**: none known.
+- **Enforced at**:
+  - `tasks/ci_experiment/generator.py` — `def cache_policy_of(workflow: Workflow) -> CachePolicy:`
+  - `tasks/ci_experiment/history.py` — `cache_policy=self.cache_policy,`
+  - `tasks/ci_experiment/vcs.py` — `cache_policy=cache_policy_of(pushed),`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_top_up_of_a_saving_experiment_keeps_saving`
+
+### D69: `--save-caches` on a later push of a restore-only slug is a conflict
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: switch the slug's later attempts to saving
+- **Why**: Decision 16 fixes the cache policy at the first push; arms that
+  mixed restore-only and saving repetitions would not measure one
+  hypothesis. The flag's absence takes the policy from history.
+- **Cost**: a restore-only slug cannot be turned into a saving one; start
+  a new slug.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `"cache policy": (`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_saving_in_a_restore_only_experiment_is_a_conflict`
+
+### D70: A saving push trims the prefix last, after the budget, and only a saving push asks
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: trim before the pre-check
+- **Why**: the work item's quota acceptance criterion; trimming after
+  every admission check means a refused push deletes nothing. A saving
+  dry run lists the prefix and reports what it would delete; a
+  restore-only push, dry or not, makes no cache request. Each push step of
+  an alternating saving command trims before its push, and the push
+  reports what it deleted, with the slugs that lost entries.
+- **Cost**: the listing adds at least one request to every saving push
+  step.
+- **Enforced at**:
+  - `tasks/ci_experiment/push.py` — `quota_trim = _trimmed_for(settings, ports, dry_run=False)`
+  - `tasks/ci_experiment/push.py` — `if settings.cache_policy is not CachePolicy.SAVE_UNDER_PREFIX:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_saving_push_trims_the_prefix_after_admission_and_before_pushing`
+
+### D71: Eviction takes the least recently used first, oldest created among ties, from the prefix alone
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: evict the largest entries first
+- **Why**: the work item's Caches requirement; an entry outside
+  `ci-experiment-` is neither counted nor chosen even when the listing
+  returns it, and a total of exactly 20 × 10^9 bytes evicts nothing.
+- **Cost**: none known.
+- **Enforced at**:
+  - `tasks/ci_experiment/cache_quota.py` — `return entry.last_accessed_at, entry.created_at`
+  - `tasks/ci_experiment/cache_quota.py` — `experiments = [entry for entry in entries if entry.is_an_experiments]`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_cache_quota.py::test_one_byte_past_the_quota_evicts_the_least_recently_used`
+
+### D72: A deletion answering 404 is an entry already gone
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: stop trimming at the first failed deletion
+- **Why**: an entry GitHub evicted between the listing and the deletion no
+  longer counts toward the quota, so trimming carries on and reports it
+  with the others. Any other failed deletion is a transient refusal.
+- **Cost**: a 404 for another reason reads as an entry already gone.
+- **Enforced at**: `tasks/ci_experiment/cache_quota.py` — `if NOT_FOUND not in str(failure):`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_cache_quota.py::test_trimming_deletes_the_rest_when_one_deletion_answers_404`
+
+### D73: An entry's slug is read from its key, up to the first arm name
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: list each entry's ref and parse the attempt branch
+- **Why**: the quota names the slugs that lost entries so the ledger can
+  record an eviction that touched a running experiment; the key carries
+  `ci-experiment-<slug>-<arm>-` and needs no further request.
+- **Cost**: a slug with `baseline` or `candidate` as one of its words is
+  named only up to that word.
+- **Enforced at**: `tasks/ci_experiment/cache_quota.py` — `rf"{EXPERIMENT_CACHE_PREFIX}(?P<slug>.+?)-(?:{'|'.join(Arm)})-"`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_cache_quota.py::test_an_entry_names_the_slug_whose_experiment_saved_it`
+
+### D74: The experiments' cache prefix lives with the cache actions
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep it in `guard.py` and import the guard from the
+  generator and the quota
+- **Why**: Decision 5 keeps cache facts in one place; the generator, the
+  guard and the quota all read the prefix there.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/cache_actions.py` — `EXPERIMENT_CACHE_PREFIX = "ci-experiment-"`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_generator.py::test_a_saving_experiment_saves_every_cache_step_under_its_arms_prefix`

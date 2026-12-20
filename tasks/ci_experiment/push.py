@@ -16,6 +16,12 @@ from .admission import (
 from .api_requests import ApiRequestLimitReachedError, ApiRequestRecord
 from .branches import SLUG_PATTERN, Arm, ExperimentBranch, InvalidSlugError
 from .budget import BudgetReading
+from .cache_quota import (
+    ExperimentCaches,
+    QuotaTrim,
+    quota_report,
+    trim_to_quota,
+)
 from .design import (
     CachePolicy,
     ExperimentDesign,
@@ -65,6 +71,7 @@ class ExperimentRequest:
     job: str | None = None
     oses: tuple[str, ...] = ()
     timeout_minutes: int | None = None
+    save_caches: bool = False
     dry_run: bool = False
 
     def __post_init__(self) -> None:
@@ -132,6 +139,7 @@ class ExperimentPorts:
     actions: ActionsReader
     run_tracker: RunTracking
     publish_policy: PublishPolicy
+    experiment_caches: ExperimentCaches
     request_record: ApiRequestRecord
     progress: Progress
     now: Callable[[], datetime]
@@ -173,6 +181,7 @@ class WouldPush:
     readings: tuple[BudgetReading, ...]
     requests_this_hour: int
     awaiting: tuple[ExperimentBranch, ...] = ()
+    quota_trim: QuotaTrim | None = None
 
 
 class AlternationPausedError(TransientRefusalError):
@@ -249,18 +258,32 @@ def _push_step(request: ExperimentRequest, ports: ExperimentPorts) -> PushStep:
     )
     readings = budget_readings(state, attempts, pending, moment)
     if request.dry_run:
+        quota_trim = _trimmed_for(settings, ports, dry_run=True)
         return WouldPush(
             attempts,
             schedule,
             tuple(readings),
             ports.request_record.count(),
             tuple(attempt.branch for attempt in awaited),
+            quota_trim,
         )
     require_within_budget(readings)
     ports.progress.report(f"schedule: {schedule}")
+    quota_trim = _trimmed_for(settings, ports, dry_run=False)
+    if quota_trim is not None:
+        for line in quota_report(quota_trim, dry_run=False):
+            ports.progress.report(line)
     if schedule is Schedule.PAIRED:
         return _pushed_paired(request, attempts, ports)
     return _pushed_alternating(request, attempts[0], histories, ports)
+
+
+def _trimmed_for(
+    settings: ExperimentSettings, ports: ExperimentPorts, *, dry_run: bool
+) -> QuotaTrim | None:
+    if settings.cache_policy is not CachePolicy.SAVE_UNDER_PREFIX:
+        return None
+    return trim_to_quota(ports.experiment_caches, dry_run=dry_run)
 
 
 def _single_attempt(
@@ -447,6 +470,10 @@ def _settings(
             tuple(sorted(recorded.oses)),
         ),
         "timeout": (request.timeout_minutes, recorded.timeout_minutes),
+        "cache policy": (
+            _cache_policy_requested(request),
+            recorded.cache_policy,
+        ),
     }
     for field, (given, kept) in requested.items():
         if given and given != kept:
@@ -467,8 +494,13 @@ def _first_settings(
         job_id=request.job,
         oses=request.oses,
         timeout_minutes=request.timeout_minutes or DEFAULT_TIMEOUT_MINUTES,
-        cache_policy=CachePolicy.RESTORE_ONLY,
+        cache_policy=_cache_policy_requested(request)
+        or CachePolicy.RESTORE_ONLY,
     )
+
+
+def _cache_policy_requested(request: ExperimentRequest) -> CachePolicy | None:
+    return CachePolicy.SAVE_UNDER_PREFIX if request.save_caches else None
 
 
 def _next_attempt(

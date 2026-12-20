@@ -13,7 +13,11 @@ from .branches import (
     events_of,
     push_filter_admits,
 )
-from .cache_actions import CACHE_ACTIONS, is_cache_step
+from .cache_actions import (
+    CACHE_ACTIONS,
+    EXPERIMENT_CACHE_PREFIX,
+    is_cache_step,
+)
 from .gate_job import GATE_JOB_ID, ActionNotPinnedError, canonical_gate_job
 from .publishing import PublishingChain
 from .refusals import ChangeRequiredError
@@ -25,7 +29,6 @@ from .workflow import (
     Workflow,
 )
 
-EXPERIMENT_CACHE_PREFIX = "ci-experiment-"
 PIPELINE_FILE = "main.yml"
 RELEASE_SCOPES = ("contents", "packages", "id-token", "attestations")
 CACHE_WRITE_SCOPE = "actions"

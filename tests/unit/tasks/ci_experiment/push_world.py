@@ -12,7 +12,9 @@ from urllib.parse import parse_qs, urlsplit
 from tasks.ci_experiment.actions_state import GhActions
 from tasks.ci_experiment.api_requests import ApiRequestRecord, CountedGh
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
+from tasks.ci_experiment.cache_quota import GhExperimentCaches
 from tasks.ci_experiment.gate_job import gate_job_name
+from tasks.ci_experiment.generator import cache_policy_of
 from tasks.ci_experiment.github_repository import GitHubRepository
 from tasks.ci_experiment.harness import running_harness
 from tasks.ci_experiment.history import (
@@ -43,6 +45,7 @@ from tests.unit.tasks.ci_experiment.actions_api import (
     job_record,
     stamp,
 )
+from tests.unit.tasks.ci_experiment.cache_api import FakeCaches
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
 REPETITION_DURATION = timedelta(minutes=10)
@@ -238,6 +241,7 @@ class FakeRepository:
             plan=ExperimentRunPlan.of(Workflow.load(attempt.workflow)),
             record=attempt.record,
             pushed_at=self.time.now(),
+            cache_policy=cache_policy_of(Workflow.load(attempt.workflow)),
         )
         for hook in self.on_push:
             hook(attempt, commit)
@@ -271,6 +275,7 @@ class FakeGitHub(FakeActionsApi):
         self.server_errors: set[str] = set()
         self.next_run_id = 1000
         self.scripts: dict[int, RunScript] = {}
+        self.caches = FakeCaches()
 
     def __call__(self, argv: Sequence[str]) -> str:
         if urlsplit(argv[-1]).path in self.server_errors:
@@ -279,6 +284,9 @@ class FakeGitHub(FakeActionsApi):
         return super().__call__(argv)
 
     def answer(self, argv: Sequence[str]) -> str | None:
+        if self.caches.is_cache_request(argv):
+            self.calls.append(list(argv))
+            return self.caches.answer(argv)
         address = urlsplit(argv[-1])
         if single := SINGLE_RUN.fullmatch(address.path):
             self._progress(int(single["run"]))
@@ -423,6 +431,7 @@ class World:
             actions=GhActions(REPOSITORY, counted),
             run_tracker=RunTracker(REPOSITORY, counted),
             publish_policy=GhPublishPolicy(REPOSITORY, counted),
+            experiment_caches=GhExperimentCaches(REPOSITORY, counted),
             request_record=self.record,
             progress=progress or RecordedProgress(),
             now=self.time.now,

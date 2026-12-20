@@ -1,16 +1,19 @@
 import copy
+import dataclasses
 import subprocess
 from pathlib import Path
 
 import pytest
 
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
+from tasks.ci_experiment.cache_actions import CACHE_ACTIONS, is_cache_step
 from tasks.ci_experiment.design import CachePolicy, ExperimentDesign
 from tasks.ci_experiment.generator import (
     PublishingJobRefusedError,
     UnsupportedCacheStepError,
     UnsupportedJobError,
     UnsupportedOsError,
+    cache_policy_of,
     experiment_workflow,
     oses_of,
     supported_job_ids,
@@ -22,6 +25,7 @@ from tasks.ci_experiment.workflow import (
     CHECKOUT_ACTION,
     MISE_ACTION,
     RUST_CACHE_ACTION,
+    Step,
     Workflow,
 )
 
@@ -183,9 +187,13 @@ def test_every_generated_workflow_passes_the_guard(job_id, os):
 def test_actionlint_reports_nothing_on_any_generated_workflow(tmp_path):
     files = []
     for job_id, os in _cases():
-        path = tmp_path / f"{job_id}-{os}.yml"
-        path.write_text(_generated(job_id, oses=(os,)).dump())
-        files.append(str(path))
+        for name, workflow in (
+            ("restoring", _generated(job_id, oses=(os,))),
+            ("saving", _saving(job_id, os, Arm.CANDIDATE)),
+        ):
+            path = tmp_path / f"{job_id}-{os}-{name}.yml"
+            path.write_text(workflow.dump())
+            files.append(str(path))
 
     result = subprocess.run(
         ["actionlint", "-no-color", *files],
@@ -450,3 +458,150 @@ def test_workflow_environment_moves_onto_the_job_under_test():
         "SHARED": "workflow",
         "OVERRIDDEN": "job",
     }
+
+
+def _saving(job_id: str, os: str, arm: Arm) -> Workflow:
+    design = dataclasses.replace(
+        _design(job_id, (os,), max_parallel=1),
+        branch=ExperimentBranch("probe", arm, 3),
+        cache_policy=CachePolicy.SAVE_UNDER_PREFIX,
+    )
+    return experiment_workflow(_main(), _main(), design)
+
+
+def _cache_steps(workflow: Workflow, job_id: str) -> list[Step]:
+    return [
+        Step(step)
+        for step in _job_under_test(workflow, job_id)["steps"]
+        if is_cache_step(Step(step))
+    ]
+
+
+def _saved_keys(workflow: Workflow, job_id: str) -> list[str]:
+    keys = []
+    for step in _cache_steps(workflow, job_id):
+        action = CACHE_ACTIONS[step.action or ""]
+        assert action.saves_in(step), step.name
+        keys.append(action.effective_key(step))
+    return keys
+
+
+@pytest.mark.parametrize("arm", list(Arm))
+@pytest.mark.parametrize(("job_id", "os"), _cases())
+def test_a_saving_experiment_saves_every_cache_step_under_its_arms_prefix(
+    job_id, os, arm
+):
+    workflow = _saving(job_id, os, arm)
+
+    keys = _saved_keys(workflow, job_id)
+
+    assert len(keys) == len(_cache_steps(_main(), job_id))
+    assert all(key.startswith(f"ci-experiment-probe-{arm}-") for key in keys)
+    assert (
+        guard_findings(workflow, _main(), ExperimentBranch("probe", arm, 3))
+        == []
+    )
+
+
+@pytest.mark.parametrize("job_id", sorted(SUPPORTED_JOBS))
+def test_baseline_and_candidate_save_under_different_prefixes(job_id):
+    os = oses_of(_main().jobs[job_id])[0]
+
+    baseline = _saved_keys(_saving(job_id, os, Arm.BASELINE), job_id)
+    candidate = _saved_keys(_saving(job_id, os, Arm.CANDIDATE), job_id)
+
+    assert not set(baseline) & set(candidate)
+
+
+def _saving_pairs(job_id: str) -> list[tuple[dict, dict]]:
+    main_steps = _main().document["jobs"][job_id]["steps"]
+    os = oses_of(_main().jobs[job_id])[0]
+    generated = _job_under_test(_saving(job_id, os, Arm.CANDIDATE), job_id)
+    return list(
+        zip(
+            _without_cpu_counts(generated["steps"], main_steps),
+            main_steps,
+            strict=True,
+        )
+    )
+
+
+@pytest.mark.parametrize("job_id", sorted(SUPPORTED_JOBS))
+def test_saving_rust_cache_prefixes_its_default_prefix_key(job_id):
+    for generated, main in _saving_pairs(job_id):
+        if _action(main) != RUST_CACHE_ACTION:
+            continue
+        inputs = dict(generated["with"])
+        assert (
+            inputs.pop("prefix-key") == "ci-experiment-probe-candidate-v0-rust"
+        )
+        assert inputs == main["with"]
+        assert generated["uses"] == main["uses"]
+
+
+@pytest.mark.parametrize("job_id", sorted(SUPPORTED_JOBS))
+def test_saving_mise_prefixes_its_cache_key_prefix(job_id):
+    for generated, main in _saving_pairs(job_id):
+        if _action(main) != MISE_ACTION:
+            continue
+        inputs = dict(generated["with"])
+        original = main["with"].get("cache_key_prefix", "mise-v1")
+        assert inputs.pop("cache_key_prefix") == (
+            f"ci-experiment-probe-candidate-{original}"
+        )
+        assert inputs == {
+            name: value
+            for name, value in main["with"].items()
+            if name != "cache_key_prefix"
+        }
+        assert generated["uses"] == main["uses"]
+
+
+def test_saving_actions_cache_prefixes_its_key_and_keeps_saving():
+    saving = [
+        (generated, main)
+        for generated, main in _saving_pairs("test-integration")
+        if _action(main) == ACTIONS_CACHE
+    ]
+
+    assert saving
+    for generated, main in saving:
+        assert generated["uses"] == main["uses"]
+        assert generated["with"] == {
+            **main["with"],
+            "key": f"ci-experiment-probe-candidate-{main['with']['key']}",
+        }
+
+
+def test_a_mise_step_with_a_full_cache_key_saves_under_the_prefix_too():
+    document = copy.deepcopy(_main().document)
+    mise = next(
+        step
+        for step in document["jobs"]["check-cli"]["steps"]
+        if _action(step) == MISE_ACTION
+    )
+    mise["with"]["cache_key"] = "mise-whole-key"
+
+    generated = experiment_workflow(
+        Workflow(document),
+        _main(),
+        dataclasses.replace(
+            _design("check-cli"), cache_policy=CachePolicy.SAVE_UNDER_PREFIX
+        ),
+    )
+
+    assert _saved_keys(generated, "check-cli") == [
+        "ci-experiment-probe-candidate-mise-whole-key",
+        "ci-experiment-probe-candidate-v0-rust",
+    ]
+
+
+@pytest.mark.parametrize("policy", list(CachePolicy))
+def test_the_cache_policy_is_read_back_from_the_workflow(policy):
+    generated = experiment_workflow(
+        _main(),
+        _main(),
+        dataclasses.replace(_design("check-cli"), cache_policy=policy),
+    )
+
+    assert cache_policy_of(generated) is policy
