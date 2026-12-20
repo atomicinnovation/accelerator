@@ -492,6 +492,21 @@ GUARD_BREAKAGES = [
         ]
     ),
     _breakage(
+        "a job calling a local reusable workflow",
+        _set(_job, "uses", "./.github/workflows/other.yml"),
+        Rule.RUNS_CODE_IT_CANNOT_SEE,
+    ),
+    _breakage(
+        "a job calling another repository's reusable workflow",
+        _set(_job, "uses", "someone/repo/.github/workflows/x.yml@" + SHA),
+        Rule.RUNS_CODE_IT_CANNOT_SEE,
+    ),
+    _breakage(
+        "a step using a local action",
+        _add_step({"uses": "./.github/actions/build"}),
+        Rule.RUNS_CODE_IT_CANNOT_SEE,
+    ),
+    _breakage(
         "continue-on-error on the gate step",
         _set(_run_gate, "continue-on-error", value=True),
         Rule.BYPASSES_THE_GATE,

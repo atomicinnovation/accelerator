@@ -218,6 +218,8 @@ def _breaking(rule: GuardRule) -> str:
         document["on"]["workflow_dispatch"] = None
     elif rule is GuardRule.BYPASSES_THE_GATE:
         del job["needs"]
+    elif rule is GuardRule.RUNS_CODE_IT_CANNOT_SEE:
+        job["steps"].append({"uses": "./.github/actions/build"})
     return Workflow(document).dump()
 
 

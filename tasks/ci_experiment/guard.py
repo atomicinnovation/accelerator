@@ -34,6 +34,7 @@ from .workflow import (
 PIPELINE_FILE = "main.yml"
 RELEASE_SCOPES = ("contents", "packages", "id-token", "attestations")
 CACHE_WRITE_SCOPE = "actions"
+LOCAL_ACTION_PREFIX = "./"
 
 _RELEASE_COMMAND = re.compile(
     r"\bgh\s+release\b|\bgit\s+(?:tag|push)\b"
@@ -65,6 +66,9 @@ class GuardRule(StrEnum):
         "triggers on anything but pushes to ci-experiment/**"
     )
     BYPASSES_THE_GATE = "lacks the gate job or lets a job start without it"
+    RUNS_CODE_IT_CANNOT_SEE = (
+        "calls a reusable workflow or a local action the guard cannot see into"
+    )
     CANNOT_BE_READ = "cannot be read or classified as a workflow"
 
 
@@ -161,6 +165,7 @@ def guard_findings(
         *_cache_findings(workflow),
         *_trigger_findings(workflow),
         *_gate_findings(workflow, pipeline, branch),
+        *_unseen_code_findings(workflow),
     ]
 
 
@@ -285,6 +290,22 @@ def _cache_findings(workflow: Workflow) -> Iterator[GuardFinding]:
                     GuardRule.SAVES_OUTSIDE_THE_PREFIX,
                     f"{job.id}: {step.name!r} saves under {key!r}",
                 )
+
+
+def _unseen_code_findings(workflow: Workflow) -> Iterator[GuardFinding]:
+    for job in workflow.jobs.values():
+        called = job.definition.get("uses")
+        if called is not None:
+            yield GuardFinding(
+                GuardRule.RUNS_CODE_IT_CANNOT_SEE,
+                f"{job.id}: calls the reusable workflow {called}",
+            )
+    for job, step in workflow.all_steps():
+        if (step.uses or "").startswith(LOCAL_ACTION_PREFIX):
+            yield GuardFinding(
+                GuardRule.RUNS_CODE_IT_CANNOT_SEE,
+                f"{job.id}: {step.name!r} uses the local action {step.uses}",
+            )
 
 
 def _trigger_findings(workflow: Workflow) -> Iterator[GuardFinding]:
