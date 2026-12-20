@@ -57,22 +57,44 @@ def _report_step(jobs: Jobs, job: str) -> dict:
 
 
 @pytest.mark.parametrize(
-    ("branches", "held"),
+    "triggers",
     [
-        (["ci-experiment/**"], True),
-        (["ci-experiment/*"], True),
-        (["ci-experiment/pp-1015"], True),
-        (["main"], False),
-        (["experiment/**"], False),
-        (["ci-experiments/**"], False),
+        "on: {push: {branches: [ci-experiment/**]}}",
+        "on: {push: {branches: [ci-experiment/*]}}",
+        "on: {push: {branches: [ci-experiment/pp-1015]}}",
+        "on: {push: {branches: ci-experiment/**}}",
+        "on: push",
+        "on: [push, pull_request]",
+        "on: {push: }",
+        "on: {push: {paths: [cli/**]}}",
+        "on: {push: {branches: ['**']}}",
+        "on: {push: {branches: [main, 'ci-*/**']}}",
+        "on: {push: {branches-ignore: [main]}}",
+        "on: {push: {branches-ignore: [ci-experiment/pp-1015]}}",
     ],
 )
-def test_a_workflow_is_held_when_its_push_names_a_ci_experiment_branch(
-    branches, held
-):
-    workflow = {True: {"push": {"branches": branches}}}
+def test_a_workflow_a_ci_experiment_push_would_run_is_held(triggers):
+    assert is_ci_experiment_workflow(yaml.safe_load(triggers)) is True
 
-    assert is_ci_experiment_workflow(workflow) is held
+
+@pytest.mark.parametrize(
+    "triggers",
+    [
+        "on: {push: {branches: [main]}}",
+        "on: {push: {branches: [experiment/**]}}",
+        "on: {push: {branches: [ci-experiments/**]}}",
+        "on: {push: {branches: ['ci-*']}}",
+        "on: {push: {branches-ignore: [ci-experiment/**]}}",
+        "on: {push: {branches-ignore: ['**']}}",
+        "on: {push: {tags: ['v*']}}",
+        "on: {push: {tags-ignore: ['v*']}}",
+        "on: pull_request",
+        "on: {schedule: [{cron: '0 0 * * *'}]}",
+        "",
+    ],
+)
+def test_a_workflow_no_ci_experiment_push_would_run_is_not_held(triggers):
+    assert is_ci_experiment_workflow(yaml.safe_load(triggers)) is False
 
 
 @pytest.mark.parametrize("path", _held_workflows(), ids=lambda path: path.name)
