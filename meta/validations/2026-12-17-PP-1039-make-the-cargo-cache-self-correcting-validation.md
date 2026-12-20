@@ -153,5 +153,5 @@ What remains can only happen later: qualifying runs 5 to 8 (4 of 8 so
 far), the first `release` run with its two sign steps, the first real
 tool-pin bump, and replacing the pre-change `prerelease` key in
 `keys.toml`. PP-1039's work item says these follow-ups do not keep it
-open, and work item draft-h4786m now tracks each of them with its own
+open, and work item PP-1044 now tracks each of them with its own
 acceptance criterion, so none is lost by closing PP-1039.

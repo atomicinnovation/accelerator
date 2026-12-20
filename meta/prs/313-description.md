@@ -8,7 +8,7 @@ producer: "describe-pr"
 status: "complete"
 work_item_id: "PP-1039"
 parent: "work-item:PP-1039"
-relates_to: ["work-item:draft-h4786m"]
+relates_to: ["work-item:PP-1044"]
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/313"
 pr_number: 313
 tags: ["build-system", "ci", "caching", "rust-cache"]
@@ -27,12 +27,12 @@ PP-1039 stayed open only because some checks needed `main` runs that had
 not happened yet. Three green `main` runs have now settled most of them.
 This PR marks PP-1039 done, with each acceptance criterion pointing at its
 evidence. The checks that still need later events, such as a `release` run
-or a tool-pin bump, move to a new work item, draft-h4786m. Only `meta/`
+or a tool-pin bump, move to a new work item, PP-1044. Only `meta/`
 changes; no code or workflow changes.
 
 ## Changes
 
-- **New work item draft-h4786m**, "Verify the cargo cache fix on later
+- **New work item PP-1044**, "Verify the cargo cache fix on later
   main runs and releases". It has five acceptance criteria:
   1. qualifying `main` runs 5 to 8 keep the manifest-hash segment in every
      rust-cache primary key;
@@ -44,7 +44,7 @@ changes; no code or workflow changes.
   5. `keys.toml` replaces the pre-change `prerelease` fixture key with run
      50531386176's real key.
 - **Plan**: Phase 4 step 10 and Phase 8's open follow-ups record what the
-  later `main` runs verified, and point what remains at draft-h4786m.
+  later `main` runs verified, and point what remains at PP-1044.
   Phase 7's env-precedence check is recorded as shown on `main`.
 - **Validation**: the result moves from `partial` to `pass`. It was
   `partial` only because those checks were waiting for later runs, not
@@ -52,7 +52,7 @@ changes; no code or workflow changes.
 - **PP-1039**: status `done`. Every acceptance criterion except one is
   ticked and points at its evidence (a PR, run ID or plan section). The
   8-run manifest-hash check (4 of 8 so far) stays unticked and points at
-  draft-h4786m criterion 1.
+  PP-1044 criterion 1.
 
 ## Context
 
@@ -76,7 +76,7 @@ validation record) and #312 (the release's forensic alert as an
 annotation under mise).
 
 - Work item: `meta/work/PP-1039-make-the-cargo-cache-self-correcting.md`
-- Follow-up: `meta/work/drafts/draft-h4786m-verify-the-cargo-cache-fix-on-later-main-runs-and-releases.md`
+- Follow-up: `meta/work/PP-1044-verify-the-cargo-cache-fix-on-later-main-runs-and-releases.md`
 - Plan: `meta/plans/2026-12-17-PP-1039-make-the-cargo-cache-self-correcting.md`
 - Validation: `meta/validations/2026-12-17-PP-1039-make-the-cargo-cache-self-correcting-validation.md`
 
@@ -92,7 +92,7 @@ annotation under mise).
 - The commits sit on an older `main` and are deliberately not rebased.
   They touch only `meta/` files that nothing on `main` has changed since.
 - No `release` run and no tool-pin bump has happened since #306 merged.
-  Those checks therefore wait in draft-h4786m and do not hold PP-1039
+  Those checks therefore wait in PP-1044 and do not hold PP-1039
   open; the work item already said these follow-ups "do not keep the item
   open".
 

@@ -969,7 +969,7 @@ only after the user confirms. The Actions cache must be writable throughout
     with `full match: true`. 4 of the 8 qualifying runs exist (50432304878,
     50531386176, 50553964818, 50556450134), every primary key in them
     carrying the same manifest-hash segment; the other 4 and the
-    `keys.toml` update are tracked by draft-h4786m.
+    `keys.toml` update are tracked by PP-1044.
 
 ### Success Criteria
 
@@ -1719,7 +1719,7 @@ its parsed value.
       mise-action exported through `$GITHUB_ENV`; the pre-change
       `prerelease` of 50432304878 listed `***` there. The runner prints the
       environment it gives the step, so the step's blank wins. The release
-      job's two sign steps are tracked by draft-h4786m.
+      job's two sign steps are tracked by PP-1044.
 - [x] Every job on pull request 2's first run passes, its log shows the
       guard's prefix line, and that prefix is a prefix of the key in the
       job's rust-cache log. `GH_TOKEN` is empty in every step there,
@@ -1875,7 +1875,7 @@ while the Actions cache is read-only.
 - [x] The first `main` run's prefixes and listing counts are recorded.
       (Run 50531386176, step 9.)
 - [ ] The follow-up checks (first `release` run, first tool-pin bump) are
-      noted on the work item when they happen. (Tracked by draft-h4786m.)
+      noted on the work item when they happen. (Tracked by PP-1044.)
 
 #### Open follow-ups
 
@@ -1893,7 +1893,7 @@ Verified on later `main` runs:
       Deviations). (Fixed by #312; seeing one raised needs a forensic
       alert.)
 
-Tracked by work item draft-h4786m, since they wait for later events:
+Tracked by work item PP-1044, since they wait for later events:
 
 - The 8-run manifest-hash check: 4 of 8 qualifying runs so far.
 - The first `release` run, including its two sign steps' blank

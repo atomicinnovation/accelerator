@@ -1,6 +1,8 @@
 ---
 type: "work-item"
-id: "draft-h4786m"
+id: "PP-1044"
+external_id: "PP-1044"
+aliases: ["draft-h4786m"]
 title: "Verify the cargo cache fix on later main runs and releases"
 date: "2026-12-20T10:44:03+00:00"
 author: "Toby Clemson"
@@ -16,7 +18,7 @@ last_updated: "2026-12-20T10:44:03+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
-# draft-h4786m: Verify the cargo cache fix on later main runs and releases
+# PP-1044: Verify the cargo cache fix on later main runs and releases
 
 **Kind**: Task
 **Status**: Ready

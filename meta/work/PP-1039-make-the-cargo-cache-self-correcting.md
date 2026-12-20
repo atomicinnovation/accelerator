@@ -442,14 +442,14 @@ These criteria decide when the item is done.
       jobs is checked only on the jobs that report a CPU count.
       (4 of 8 so far: 50432304878, 50531386176, 50553964818 and
       50556450134.)
-      → tracked in draft-h4786m (criterion 1)
+      → tracked in PP-1044 (criterion 1)
 - [x] Given the fixture for any case in requirement 7, then the workflow
       test fails and reports that case; given the current workflow and
       tasks, it passes. (Cases (a) to (j) in `test:unit:tasks`;
       validation; plan Phases 2 and 7.)
 
 **Follow-up checks.** These are recorded when they happen, and do not
-keep the item open. Work item draft-h4786m tracks the first three, with
+keep the item open. Work item PP-1044 tracks the first three, with
 the rest of the 8-run check and the `prerelease` key for the guard's
 `keys.toml` fixture:
 
