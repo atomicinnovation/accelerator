@@ -1,0 +1,32 @@
+class CiTimingRefusedError(RuntimeError):
+    """The CI timing tool cannot read the run; nothing more is written."""
+
+
+class ApiRequestError(CiTimingRefusedError):
+    def __init__(self, endpoint: str, detail: str) -> None:
+        self.endpoint = endpoint
+        super().__init__(f"gh api {endpoint} failed: {detail}")
+
+
+class ResourceNotFoundError(ApiRequestError):
+    pass
+
+
+class InvalidRunReferenceError(CiTimingRefusedError):
+    pass
+
+
+class NoSavedCopyError(CiTimingRefusedError):
+    pass
+
+
+class RunNotCompletedError(CiTimingRefusedError):
+    pass
+
+
+class IncompleteRunCopyError(CiTimingRefusedError):
+    pass
+
+
+class UnreadableRunCopyError(CiTimingRefusedError):
+    pass

@@ -362,7 +362,10 @@ candidate is accepted and what counts as a regression.
 - `macos-latest` keeps assigning 3-CPU or 5-CPU runners, as the epic
   assumes.
 - The `gh` CLI, pinned in `mise.toml`, keeps serving a run attempt's logs
-  zip through `gh api --allow-escape-sequences`.
+  zip unchanged through `gh api`.
+- A re-run attempt keeps listing a job carried over from an earlier attempt
+  with the original `runner_name` and `started_at`, so the job it copies
+  can be found in the every-attempt jobs listing.
 
 ## Technical Notes
 
@@ -373,10 +376,18 @@ candidate is accepted and what counts as a regression.
   in` and cargo `Compiling` parsing, and `comparison.py`'s median and
   spread handling. The local record schema (`MeasuredBuild`, v1) is
   frozen, so the CI record is its own versioned schema.
-- `gh api` refuses log output containing escape sequences unless given
-  `--allow-escape-sequences`; with it, one request returns a zip of every
-  job's log for a run attempt. `gh run view --log --job` also works, but
-  its requests cannot be counted.
+- One `gh api` request returns a zip of every job's log for a run attempt.
+  The pinned `gh` (2.89.0) has no `--allow-escape-sequences`, and the zip
+  needs none; newer `gh` refuses only text responses holding escape
+  sequences without it. `gh run view --log --job` also works, but its
+  requests cannot be counted.
+- A re-run attempt lists a job carried over from an earlier attempt as a
+  new job, with the re-run's `run_attempt` and the original `runner_name`
+  and `started_at` (earlier than its own `created_at`); its log is only in
+  the zip of the attempt that ran it. `runs/{id}/jobs?filter=all` lists
+  every attempt's jobs, so the tool finds each carried-over job's origin
+  there, and records the log as not reported when there is no single
+  match.
 - Job queue time is a job's `started_at` less its `created_at`. For a job
   that ran in a concurrency group, such as `accelerator-release` (the
   release lock), the group is held until the previous holder's job
@@ -444,6 +455,12 @@ candidate is accepted and what counts as a regression.
   their `Compiling` path rather than by the Cargo manifests; and the
   CPU-count line is read through PP-1045's log-line contract. The
   acceptance criteria are unchanged.
+- Corrected two assumptions while implementing the plan's first phase,
+  against the live API. The pinned `gh` has no `--allow-escape-sequences`,
+  and the logs zip needs none. A re-run attempt lists a carried-over job
+  under its own `run_attempt` with its log only in the earlier attempt's
+  zip (run 49856472226/2: 14 of 16 jobs that ran), so the saved copy gains
+  the every-attempt jobs listing. The acceptance criteria are unchanged.
 
 ## References
 

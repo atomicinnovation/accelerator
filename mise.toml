@@ -493,6 +493,14 @@ description = "Print per-test nextest durations from a measure:build --record or
 depends = ["deps:install:python"]
 run = "invoke measure.test-durations"
 
+# Deliberately NOT in the aggregate `check`, the bare `default` task, or any
+# workflow: an operator-run read of GitHub Actions runs that needs network
+# egress and a `gh` login. See tasks/README.md#the-measure-namespace.
+[tasks."measure:ci-run"]
+description = "Read a GitHub Actions run attempt into a saved copy under .accelerator-measure/ci/ (network, gh auth)"
+depends = ["deps:install:python"]
+run = "invoke measure.ci-run"
+
 # Deliberately NOT in the aggregate `check`, the bare `default` task, or the
 # test roll-up, these evals: a run needs the claude CLI, network egress and
 # model usage. See tasks/README.md#the-eval-namespace.

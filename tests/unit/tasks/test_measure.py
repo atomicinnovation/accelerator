@@ -110,6 +110,7 @@ from tasks.measure import (
     write_personal_config,
 )
 from tasks.measure import build as build_task
+from tasks.measure import ci_run as ci_run_task
 from tasks.measure import compare_builds as compare_builds_task
 from tasks.measure import per_test_durations as durations_task
 from tasks.shared.build_measurement.cache_states import BuildCacheState
@@ -122,6 +123,9 @@ from tasks.shared.build_measurement.tracked_processes import (
     with_ide_patterns,
 )
 from tasks.shared.build_measurement.wiring import real_ports
+from tasks.shared.ci_timing import wiring as ci_timing_wiring
+from tasks.shared.ci_timing.errors import ApiRequestError
+from tasks.shared.ci_timing.locations import CI_COPIES_ROOT
 from tasks.shared.measurement import (
     PLATFORM_KEY_ENV,
     ArtefactState,
@@ -183,6 +187,13 @@ from tests.unit.tasks.shared.build_measurement.doubles import (
     TEST_FAILS,
     FakeSession,
     measured_build,
+)
+from tests.unit.tasks.shared.ci_timing.doubles import (
+    RUN_ID,
+    FixtureRun,
+    api_job,
+    checkout_log,
+    jobs_endpoint,
 )
 
 REPO = Path(__file__).resolve().parents[3]
@@ -1356,6 +1367,21 @@ class TestMeasureNamespaceDocs:
             "CONTRIBUTING.md#faster-local-builds-on-macos",
             "measure:compare-builds",
             "--task",
+        ):
+            assert required in section, required
+
+    def test_ci_timing_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "measure:ci-run",
+            ".accelerator-measure/ci/",
+            "--offline",
+            "--copies",
+            "copy.json",
+            "API requests",
+            "gh auth login",
+            "gh auth status",
+            "(HTTP 404)",
         ):
             assert required in section, required
 
@@ -4252,3 +4278,148 @@ class TestTestDurationsTask:
         assert parsed.args.binary.value == ["x", "y"]
         assert parsed.args.charge.value == ["c"]
         assert parsed.args.served_by.value == ["d"]
+
+
+class TestCiRunTask:
+    JOBS = (
+        api_job(1, "Check cli"),
+        api_job(2, "Release", runner_name=None, conclusion="skipped"),
+    )
+
+    @pytest.fixture
+    def transport(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
+        transport = FixtureRun(
+            repository="atomicinnovation/accelerator",
+            pages=(self.JOBS,),
+            archives={1: {"0_Check cli.txt": checkout_log()}},
+        ).transport()
+        monkeypatch.setattr(
+            ci_timing_wiring, "live_transport", lambda: transport
+        )
+        return transport
+
+    def test_the_copy_is_saved_under_the_default_root(
+        self, transport, tmp_path
+    ):
+        ci_run_task(Context(), f"{RUN_ID}/1")
+
+        directory = tmp_path / CI_COPIES_ROOT / str(RUN_ID) / "attempt-1"
+        assert (directory / "copy.json").is_file()
+
+    def test_it_prints_the_attempt_and_each_jobs_conclusion(
+        self, transport, capsys
+    ):
+        ci_run_task(Context(), f"{RUN_ID}/1")
+
+        out = capsys.readouterr().out
+        assert f"Run {RUN_ID}/1" in out
+        assert "  Check cli: success" in out
+        assert "  Release: skipped" in out
+        assert "API requests" not in out
+
+    @pytest.mark.parametrize(
+        ("reference", "requests"), [(f"{RUN_ID}/1", 4), (str(RUN_ID), 5)]
+    )
+    def test_it_reports_the_requests_it_made(
+        self, transport, capsys, reference, requests
+    ):
+        ci_run_task(Context(), reference)
+
+        assert capsys.readouterr().err == f"API requests: {requests}\n"
+
+    def test_a_second_read_of_an_attempt_makes_no_request(
+        self, transport, capsys
+    ):
+        ci_run_task(Context(), f"{RUN_ID}/1")
+        capsys.readouterr()
+
+        ci_run_task(Context(), f"{RUN_ID}/1")
+
+        assert capsys.readouterr().err == "API requests: 0\n"
+
+    def test_offline_with_no_copy_exits_one_naming_the_run(
+        self, transport, capsys
+    ):
+        with pytest.raises(Exit, match=f"run {RUN_ID}") as refusal:
+            ci_run_task(Context(), str(RUN_ID), offline=True)
+
+        assert refusal.value.code == 1
+        assert transport.requests == []
+        assert capsys.readouterr().err == "API requests: 0\n"
+
+    def test_a_failed_request_exits_one_still_reporting_the_count(
+        self, transport, capsys
+    ):
+        transport.answer(
+            jobs_endpoint(1, repository="atomicinnovation/accelerator"),
+            ApiRequestError("jobs", "HTTP 500"),
+        )
+
+        with pytest.raises(Exit, match="HTTP 500") as refusal:
+            ci_run_task(Context(), str(RUN_ID))
+
+        assert refusal.value.code == 1
+        assert capsys.readouterr().err == "API requests: 3\n"
+
+    def test_an_invalid_run_reference_exits_one(self, transport):
+        with pytest.raises(Exit, match="not a run reference") as refusal:
+            ci_run_task(Context(), "latest")
+
+        assert refusal.value.code == 1
+
+    def test_a_preserved_copy_is_read_from_its_root_without_requests(
+        self, transport, tmp_path, capsys
+    ):
+        ci_run_task(Context(), f"{RUN_ID}/1")
+        preserved = tmp_path / "preserved"
+        shutil.copytree(tmp_path / CI_COPIES_ROOT, preserved)
+        capsys.readouterr()
+
+        ci_run_task(Context(), str(RUN_ID), copies=str(preserved))
+
+        captured = capsys.readouterr()
+        assert "  Check cli: success" in captured.out
+        assert captured.err == "API requests: 0\n"
+
+    def test_the_default_root_named_with_copies_is_still_written(
+        self, transport, tmp_path
+    ):
+        ci_run_task(
+            Context(),
+            f"{RUN_ID}/1",
+            copies=str(tmp_path / CI_COPIES_ROOT),
+        )
+
+        assert (tmp_path / CI_COPIES_ROOT / str(RUN_ID)).is_dir()
+
+    def test_another_repository_is_read(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
+        transport = FixtureRun(repository="fork/accel").transport()
+        monkeypatch.setattr(
+            ci_timing_wiring, "live_transport", lambda: transport
+        )
+
+        ci_run_task(Context(), f"{RUN_ID}/1", repository="fork/accel")
+
+        assert all(
+            e.startswith("repos/fork/accel/") for e in transport.endpoints
+        )
+
+    def test_each_argument_has_help(self):
+        assert set(ci_run_task.help) == {
+            "run",
+            "offline",
+            "copies",
+            "repository",
+        }
+
+    def test_the_run_reference_is_positional(self):
+        context = ParserContext(
+            name="measure.ci-run", args=ci_run_task.get_arguments()
+        )
+        [parsed] = Parser(contexts=[context]).parse_argv(
+            ["measure.ci-run", "49881498629/1", "--offline"]
+        )
+        assert parsed.args.run.value == "49881498629/1"
+        assert parsed.args.offline.value is True

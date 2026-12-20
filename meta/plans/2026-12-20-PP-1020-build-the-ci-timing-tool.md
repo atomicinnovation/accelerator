@@ -163,10 +163,17 @@ accuracy check.
 
 - The run-attempt log zip makes logs one request per attempt. A run attempt
   costs four requests (attempt, jobs page, logs zip, workflow file) when
-  every job ran in it, one more logs zip per earlier attempt a job was
-  carried over from, one more when a pull-request run's merge commit is
-  no longer served, plus the holder lookup for a job that ran in a
-  concurrency group.
+  every job ran in it. A re-run attempt with carried-over jobs adds the
+  every-attempt jobs listing (one page per 100 jobs) and one logs zip per
+  earlier attempt that ran one of them. One more request when a
+  pull-request run's merge commit is no longer served, plus the holder
+  lookup for a job that ran in a concurrency group.
+- A re-run attempt lists a job carried over from an earlier attempt as a
+  new job: a new `id`, the re-run's `run_attempt`, and the original
+  `runner_name` and `started_at`, which precedes its own `created_at`. Its
+  log is only in the zip of the attempt that ran it (run 49856472226/2:
+  16 jobs ran, 14 carried over, the attempt-2 zip holds 2 logs).
+  `runs/{id}/jobs?filter=all` lists every attempt's jobs.
 - Logs carry no step column, so a line's step comes from the jobs API's
   step times and the log's step-opening lines (decision 13). Only the
   failing step's lines and a task's step need it; every other value,
@@ -250,13 +257,25 @@ accuracy check.
    <copies>/<run-id>/attempt-<n>/
      attempt.json            GET runs/{id}/attempts/{n}
      jobs/page-<k>.json      GET runs/{id}/attempts/{n}/jobs?per_page=100&page=<k>
-     logs/attempt-<m>.zip    GET runs/{id}/attempts/{m}/logs, one per distinct
-                             run_attempt among the attempt's jobs
+     jobs-all/page-<k>.json  GET runs/{id}/jobs?filter=all&per_page=100&page=<k>,
+                             only when the attempt has a carried-over job
+     logs/attempt-<m>.zip    GET runs/{id}/attempts/{m}/logs, one per attempt
+                             that ran a job of this attempt
      workflow/<commit>.yml   GET contents/{path}?ref={commit}, raw
      concurrency/job-<job-id>/runs-page-<k>.json
      concurrency/job-<job-id>/run-<id>-jobs-page-<k>.json
      copy.json               the manifest, written last
    ```
+
+   **Carried-over jobs.** A job that ran with `started_at` before its
+   `created_at` was carried over from an earlier attempt. Its origin is the
+   job in the every-attempt listing, in an earlier attempt, that ran there
+   itself (not carried over) and has the same name, `runner_name` and
+   `started_at`; its log is read from the origin attempt's zip. A
+   carried-over job matching no origin, or more than one, has its log
+   recorded as not reported, with the reason
+   (`NotReportedReason.NO_CARRIED_OVER_ORIGIN` or
+   `AMBIGUOUS_CARRIED_OVER_ORIGIN`): never dropped, never guessed.
 
    Every file is written atomically with `atomic_write_bytes`, a new
    bytes counterpart to `tasks/shared/files.py`'s text writers, so a file
@@ -509,9 +528,14 @@ request count.
   - For a `push` attempt it gives `head_sha`.
 - `test_run_copy.py`
   - `fetch_run_copy` against a `RecordedTransport` writes `attempt.json`,
-    every jobs page up to the first short page, one logs zip per distinct
-    job `run_attempt`, `workflow/<commit>.yml`, and `copy.json` last, byte
+    every jobs page up to the first short page, one logs zip per attempt
+    that ran a job, `workflow/<commit>.yml`, and `copy.json` last, byte
     for byte.
+  - A re-run attempt with a carried-over job saves the every-attempt
+    listing (`jobs-all/`) and its origin attempt's zip, and each job reads
+    its own log. A carried-over job with no origin, or several, gives a
+    not-reported log with its reason (`test_carried_over.py` holds the
+    origin rule).
   - A two-page jobs listing requests `page=1` then `page=2` and stops on
     the short page.
   - An attempt whose `status` is `in_progress` raises
@@ -669,29 +693,57 @@ and gh's `(HTTP 404)` stderr, re-capturing the 404 fixture.
 
 #### Automated Verification
 
-- [ ] New tests fail first, then pass:
+- [x] New tests fail first, then pass:
       `mise run test:unit:tasks -- --filter "ci_timing or CiRunTask or ci_timing_task or MeasureNamespaceDocs"`
-- [ ] `mise run build-system:check` exits 0
-- [ ] `mise run` exits 0
+- [x] `mise run build-system:check` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] `mise exec -- gh --version` is the pinned `gh`, and
+- [x] `mise exec -- gh --version` is the pinned `gh`, and
       `mise exec -- gh api --allow-escape-sequences
       repos/atomicinnovation/accelerator/actions/runs/49881498629/attempts/1/logs > /dev/null`
       succeeds.
-- [ ] `mise run measure:ci-run -- 49881498629` creates
+- [x] `mise run measure:ci-run -- 49881498629` creates
       `.accelerator-measure/ci/49881498629/attempt-1/` with its manifest,
       lists 24 jobs and reports `API requests: 5`, or 6 when `copy.json`
       names the head-commit fallback.
-- [ ] Re-running it as `49881498629/1` reports `API requests: 0`; with
+- [x] Re-running it as `49881498629/1` reports `API requests: 0`; with
       `--offline` and the network off, likewise.
-- [ ] `mise run measure:ci-run -- 49856472226/2` saves one zip per distinct
-      job `run_attempt`, and every job that ran has a log.
-- [ ] `unzip -l` of the saved `logs/attempt-1.zip` matches
+- [x] `mise run measure:ci-run -- 49856472226/2` saves one zip per attempt
+      that ran one of its jobs, and every job that ran has a log.
+- [x] `unzip -l` of the saved `logs/attempt-1.zip` matches
       `gh api --allow-escape-sequences
       repos/atomicinnovation/accelerator/actions/runs/49881498629/attempts/1/logs`
       byte for byte (`cmp`).
+
+#### Implementation notes
+
+- The pinned `gh` 2.89.0 has no `--allow-escape-sequences`, so the adapter
+  and the first manual check run `gh api` without it (D2). The checks ran
+  that way: the attempt-1 zip of 49881498629 is byte-identical (`cmp`)
+  between the saved copy, `mise exec -- gh api …/logs` and `gh` 2.102.0.
+- `measure:ci-run -- 49881498629` listed 24 jobs with `API requests: 5`
+  (merge commit still served); `49881498629/1` and `--offline` (with
+  `GH_TOKEN=bogus`, so any request would fail) reported `API requests: 0`.
+- `--record` and `--signatures` arrive in phases 2 and 7, with what they
+  write and read; `record_for` likewise (D7). `UnknownApiValueError` arrives
+  in phase 2 with `JobConclusion` and `RunEvent`, the first code that
+  raises it. `CopySource` lives in `copy_source.py`, and `RunCopy.open`
+  takes the address and the source, so it can name the remedy for its
+  root. The `measure:ci-run` description names the saved copy, not a
+  record, until phase 2 builds one.
+- **Re-runs, found while implementing and settled with the coordinator.**
+  The plan assumed a carried-over job keeps its earlier `run_attempt`. It
+  does not: GitHub lists it as a new job with the re-run's `run_attempt`,
+  and its log is only in the earlier attempt's zip. Decision 5, Key
+  Discoveries, the Phase 4 carried-over rule and Performance
+  Considerations now follow the live shape (D10, D11). `measure:ci-run --
+  49856472226/2` saved `jobs-all/page-1.json` and the attempt-1 and
+  attempt-2 zips for 6 requests, and all 16 jobs that ran (14 carried
+  over) have a log. Phase 2 moves `NotReportedReason` from
+  `carried_over.py` into the record and maps `MissingJobLog` to
+  `NotReported`.
 
 ---
 
@@ -1063,8 +1115,9 @@ and split a concurrency-group job's queue into lock wait and runner queue.
     `NotReportedReason.PRERELEASE_DID_NOT_SUCCEED`
 - walls run from the run's `created_at` for attempt 1 and from the
   attempt's `run_started_at` for later attempts
-- in a later attempt, a job carried over from an earlier attempt (its
-  `run_attempt` differs) is complete at `run_started_at` and adds no
+- in a later attempt, a job carried over from an earlier attempt (it ran,
+  and its `started_at` precedes its `created_at`; its `run_attempt` is the
+  re-run's) is complete at `run_started_at` and adds no
   execution, queue or lock wait to the path; a fixture re-run whose
   carried-over job lies on attempt 1's longest path gives a path, and an
   execution sum no longer than the attempt's wall, over the re-run jobs
@@ -1664,8 +1717,9 @@ vacuity sets. **`tasks/README.md`**: document the check.
 
 ## Performance Considerations
 
-- A run attempt costs 2 + (distinct job `run_attempt`s) + 1 workflow
-  file requests, one more for a bare reference and one more for the
+- A run attempt costs 2 + (attempts that ran its jobs) + 1 workflow
+  file requests, plus the every-attempt jobs listing when a job was
+  carried over, one more for a bare reference and one more for the
   head-commit fallback, plus, per holder lookup, about 30
   days of `main` push runs (a few pages) and the `filter=all` jobs pages
   of each kept candidate run. The accuracy check reads about 35 run attempts, 15 of
@@ -1697,3 +1751,184 @@ vacuity sets. **`tasks/README.md`**: document the check.
   `tests/unit/tasks/test_workflows.py:719-741`,
   `tests/unit/tasks/mise_task_graph.py`
 - Task template: `tasks/measure.py:3775-3811`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Count every request at one transport wrapper
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: count inside the `gh` adapter; parse `GH_DEBUG=api`
+- **Why**: tests that inject a fake transport still exercise the real
+  counting, and a request that fails is counted too.
+- **Cost**: a request `gh` makes internally (the logs blob redirect) is not
+  counted.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/transport.py` — `class CountingTransport:`
+  - `tasks/measure.py` — `transport = CountingTransport(ci_timing_wiring.live_transport())`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_transport.py::test_a_request_that_fails_is_still_counted`,
+  `tests/unit/tasks/test_measure.py::TestCiRunTask::test_a_failed_request_exits_one_still_reporting_the_count`
+
+### D2: Call `gh api` without `--allow-escape-sequences`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - pass `--allow-escape-sequences`, as the plan chose
+  - bump the `gh` pin to a version that has the flag
+- **Why**: the pinned `gh` 2.89.0 has no such flag (`unknown flag`), so the
+  plan's argv fails under mise. The flag only matters for a text response
+  holding escape sequences, and no request the tool makes returns one: the
+  logs zip is written to a pipe unchanged by 2.89.0 and by 2.102.0 alike
+  (`cmp` byte-identical).
+- **Cost**: a later `gh` that also refuses binary output with escapes would
+  need the flag; the README names this check for a pin bump.
+- **Enforced at**: `tasks/shared/ci_timing/gh_api.py` —
+  `["gh", "api", "-H", f"Accept: {accept}", endpoint],`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_gh_api.py::test_a_get_runs_gh_api_in_bytes_mode_with_the_accept_header`
+
+### D3: Save raw responses as a copy, with its manifest written last
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep only a derived record; write the manifest first
+- **Why**: the copy is the only input to every record (decision 4), and a
+  manifest that exists vouches for every file it lists.
+- **Cost**: a copy is about the size of its logs zips.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/run_copy.py` — `class CopyManifest(RecordModel):`
+  - `tasks/shared/ci_timing/run_copy.py` — `while (settled := derivation.settled_in(directory)) is None:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestFetchRunCopy::test_the_manifest_is_written_only_once_every_file_is_saved`,
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestFetchRunCopy::test_an_interrupted_copy_fetches_only_what_is_missing`
+
+### D4: Fetch a logs zip only for an attempt a job ran in
+
+- **Decided in**: implementation
+- **Status**: superseded by D10
+- **Alternatives**: one zip per distinct `run_attempt` among all the
+  attempt's jobs, as the plan chose
+- **Why**: a skipped job has no log in any zip, so an attempt whose only jobs
+  were skipped would cost a request for nothing.
+- **Cost**: none known.
+- **Enforced at**: `tasks/shared/ci_timing/run_copy.py` —
+  `for ran_in in sorted({source.attempt for source in sources})`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestFetchRunCopy::test_one_logs_archive_is_saved_per_attempt_a_job_ran_in`
+
+### D5: Find a job's log by its name with `/` written as `_`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: match on the ordinal prefix; sanitise every character
+  Windows forbids in file names
+- **Why**: GitHub writes `/` in a job name as `_` in the zip (seen in
+  `python/cpython` run 50654395090's zip); no other substitution was
+  observed. Only top-level `<ordinal>_<name>.txt` entries are job logs:
+  `<name>/...` entries are `system.txt` or per-step files. Jobs sharing a
+  sanitised name take entries in ordinal order, matched to job-id order.
+- **Cost**: a job name holding another character GitHub rewrites would find
+  no log.
+- **Enforced at**: `tasks/shared/ci_timing/log_archive.py` —
+  `def sanitised_job_name(name: str) -> str:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestJobLog::test_each_job_finds_its_own_log_by_its_sanitised_name`,
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestJobLog::test_jobs_sharing_a_name_take_their_logs_in_ordinal_order`
+
+### D6: Treat `gh` exit 4 or `(HTTP 401)` as an authentication failure
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: match stderr text only
+- **Why**: captured from the pinned `gh`: no login exits 4 with a
+  `gh auth login` hint and no HTTP status; a bad token prints
+  `(HTTP 401)` and exits 1.
+- **Cost**: none known.
+- **Enforced at**: `tasks/shared/ci_timing/gh_api.py` —
+  `if _BAD_CREDENTIALS in stderr or error.returncode == _NOT_LOGGED_IN_EXIT:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_gh_api.py::test_an_authentication_failure_names_gh_auth_status`
+
+### D7: Phase 1's read path ends at the opened copy
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `record_for(...) -> CiRunRecord` now, as the plan named it
+- **Why**: `CiRunRecord` and `read_run` arrive in phase 2; until then the one
+  read path is `run_copy_for`, which phase 2 extends into `record_for`.
+  `--record` and `--signatures` arrive with what they write and read.
+- **Cost**: none; phase 2 adds the record step after `RunCopy.open`.
+- **Enforced at**: `tasks/shared/ci_timing/read_path.py` — `def run_copy_for(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_read_path.py::test_the_default_root_fetches_the_copy_then_reads_it`
+
+### D8: `--copies` naming the default root writes to it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: treat any `--copies` as read-only
+- **Why**: the default root is where fetched files belong, however it is
+  named; only another root is a preserved, read-only one.
+- **Cost**: none known.
+- **Enforced at**: `tasks/measure.py` —
+  `if copies is None or Path(copies).resolve() == default.resolve():`
+- **Pinned by**:
+  `tests/unit/tasks/test_measure.py::TestCiRunTask::test_the_default_root_named_with_copies_is_still_written`
+
+### D9: Fence the CI timing tasks from workflows by invoke target
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: key on the `measure:` task-name prefix
+- **Why**: a renamed or alias task, or a step running `invoke` directly, is
+  caught too.
+- **Cost**: each new CI timing task must be added to the set.
+- **Enforced at**: `tests/unit/tasks/test_workflows.py` —
+  `CI_TIMING_TASK_BODIES = frozenset({measure.ci_run.body})`
+- **Pinned by**:
+  `tests/unit/tasks/test_workflows.py::test_the_ci_timing_fence_catches_an_alias_reached_through_a_dependent`
+
+### D10: Read a carried-over job's log from the attempt that ran it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Supersedes**: D4
+- **Alternatives**:
+  - one zip per distinct `run_attempt` among the attempt's jobs, as the
+    plan chose, which a re-run lists as its own attempt
+  - fetch every earlier attempt's jobs pages and zip, walking back
+  - record a carried-over job's log as not reported
+- **Why**: a re-run lists a carried-over job as a new job with the re-run's
+  `run_attempt` and the original `runner_name` and `started_at`, which
+  precedes its `created_at`; its log is only in the zip of the attempt
+  that ran it. One every-attempt listing (`jobs?filter=all`) names that
+  attempt for every carried-over job at once.
+- **Cost**: a re-run attempt with a carried-over job costs the listing's
+  pages and a zip per origin attempt; the copy layout gains `jobs-all/`.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/api_resources.py` — `and self.started_at < self.created_at`
+  - `tasks/shared/ci_timing/carried_over.py` — `== (job.name, job.runner_name, job.started_at)`
+  - `tasks/shared/ci_timing/run_copy.py` — `if any(job.carried_over for job in jobs):`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_carried_over.py::test_a_carried_over_job_reads_the_log_of_the_job_it_copies`,
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestCarriedOverJobs::test_every_job_that_ran_reads_its_own_log`
+
+### D11: A carried-over job without exactly one origin is not reported
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: take the latest match; refuse the copy
+- **Why**: a guessed log would attribute another job's timings and
+  failures; refusing would lose the whole attempt for one job.
+- **Cost**: that job's log-derived values are not reported.
+- **Enforced at**: `tasks/shared/ci_timing/carried_over.py` —
+  `return MissingJobLog(NotReportedReason.NO_CARRIED_OVER_ORIGIN)`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestCarriedOverJobs::test_a_carried_over_job_with_no_origin_is_not_reported`,
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestCarriedOverJobs::test_a_carried_over_job_with_several_origins_is_not_reported`

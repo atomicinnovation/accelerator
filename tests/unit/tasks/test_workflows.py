@@ -31,10 +31,20 @@ from pathlib import Path
 import pytest
 import yaml
 
+import tasks
+from tasks import measure
+from tasks.shared.build_measurement.task_graph import TaskGraph
 from tests.unit.tasks.cpu_count_report_rules import SHELL_FORM
+from tests.unit.tasks.mise_task_graph import (
+    invoke_body,
+    task_graph,
+    tasks_reached_by,
+    tasks_run_by,
+)
 from tests.unit.tasks.workflow_model import (
     MISE_ACTION,
     push_branches_of,
+    steps_of,
     workflow_paths,
 )
 
@@ -881,3 +891,102 @@ def test_the_architecture_job_caches_cargo_pups_build_directory(wf):
         "cli",
         "cli -> .pup",
     ]
+
+
+# The CI timing tasks read GitHub Actions runs with the operator's `gh` login,
+# so no workflow may run one. Keyed on the invoke target rather than the task
+# name, so a renamed or alias task is caught too.
+CI_TIMING_TASK_BODIES = frozenset({measure.ci_run.body})
+_INVOKE_TARGET = re.compile(r"\binvoke (?P<name>[\w.-]+)")
+
+
+def _invoked_body(name):
+    try:
+        return tasks.ns[name].body
+    except KeyError, ValueError:
+        return None
+
+
+def _ci_timing_offences(workflow, reached, body_of):
+    offences = []
+    for job_name, job in workflow["jobs"].items():
+        offences.extend(
+            f"{job_name} reaches {task}"
+            for task in sorted(reached(job))
+            if body_of(task) in CI_TIMING_TASK_BODIES
+        )
+        offences.extend(
+            f"{job_name} runs invoke {invoked['name']}"
+            for step in steps_of(job)
+            for invoked in _INVOKE_TARGET.finditer(step.get("run", ""))
+            if _invoked_body(invoked["name"]) in CI_TIMING_TASK_BODIES
+        )
+    return offences
+
+
+@pytest.mark.parametrize(
+    "workflow_path",
+    workflow_paths(REPO_ROOT / ".github/workflows"),
+    ids=lambda path: path.name,
+)
+def test_no_workflow_reaches_a_ci_timing_task(workflow_path):
+    workflow = yaml.safe_load(workflow_path.read_text())
+
+    assert not _ci_timing_offences(workflow, tasks_reached_by, invoke_body)
+
+
+def _synthetic_mise(*entries):
+    run_lines = {name: run for name, _, run in entries}
+    graph = TaskGraph.parse(
+        json.dumps(
+            [
+                {"name": name, "depends": list(depends), "run": list(run)}
+                for name, depends, run in entries
+            ]
+        )
+    )
+
+    def reached(job):
+        roots = tasks_run_by(job)
+        return frozenset(roots).union(*(graph.closure(r) for r in roots))
+
+    def body_of(task):
+        return next(
+            (
+                _invoked_body(line.removeprefix("invoke "))
+                for line in run_lines[task]
+                if line.startswith("invoke ")
+            ),
+            None,
+        )
+
+    return reached, body_of
+
+
+def test_the_ci_timing_fence_catches_an_alias_reached_through_a_dependent():
+    reached, body_of = _synthetic_mise(
+        ("lint", ["timing-alias"], ["true"]),
+        ("timing-alias", [], ["invoke measure.ci-run"]),
+    )
+    workflow = {"jobs": {"check": {"steps": [{"run": "mise run lint"}]}}}
+
+    assert _ci_timing_offences(workflow, reached, body_of) == [
+        "check reaches timing-alias"
+    ]
+
+
+def test_the_ci_timing_fence_catches_a_step_invoking_the_task_directly():
+    reached, body_of = _synthetic_mise()
+    workflow = {
+        "jobs": {"check": {"steps": [{"run": "uv run invoke measure.ci-run"}]}}
+    }
+
+    assert _ci_timing_offences(workflow, reached, body_of) == [
+        "check runs invoke measure.ci-run"
+    ]
+
+
+def test_every_ci_timing_body_is_the_body_of_a_mise_task():
+    bodies = {invoke_body(task) for task in task_graph().depends}
+
+    assert bodies >= CI_TIMING_TASK_BODIES

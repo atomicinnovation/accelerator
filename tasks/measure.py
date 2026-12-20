@@ -21,8 +21,8 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Mapping, Sequence
-from contextlib import ExitStack, suppress
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum, unique
 from pathlib import Path
@@ -52,6 +52,13 @@ from tasks.shared.build_measurement.test_durations import (
     parse_served_by,
 )
 from tasks.shared.build_measurement.wiring import real_ports
+from tasks.shared.ci_timing import wiring as ci_timing_wiring
+from tasks.shared.ci_timing.copy_source import CopySource
+from tasks.shared.ci_timing.errors import CiTimingRefusedError
+from tasks.shared.ci_timing.locations import CI_COPIES_ROOT
+from tasks.shared.ci_timing.read_path import run_copy_for
+from tasks.shared.ci_timing.run_reference import RunReference
+from tasks.shared.ci_timing.transport import CountingTransport
 from tasks.shared.diagnostics import (
     DiagnosticRunner,
     ambient_diagnostic_runner,
@@ -3869,3 +3876,69 @@ def per_test_durations(
         print(duration_report(figures, binary), end="")
     except MeasurementRefusedError as error:
         raise Exit(str(error), code=1) from error
+
+
+DEFAULT_CI_REPOSITORY = "atomicinnovation/accelerator"
+
+
+@contextmanager
+def counted_refusals() -> Iterator[CountingTransport]:
+    transport = CountingTransport(ci_timing_wiring.live_transport())
+    try:
+        yield transport
+    except CiTimingRefusedError as error:
+        raise Exit(str(error), code=1) from error
+    finally:
+        sys.stdout.flush()
+        print(f"API requests: {transport.request_count}", file=sys.stderr)
+
+
+def _copy_source(copies: str | None) -> CopySource:
+    default = REPO_ROOT / CI_COPIES_ROOT
+    if copies is None or Path(copies).resolve() == default.resolve():
+        return CopySource(default, writable=True)
+    return CopySource(Path(copies), writable=False)
+
+
+@task(
+    name="ci-run",
+    positional=["run"],
+    help={
+        "run": "The run to read: <run-id>, or <run-id>/<attempt>.",
+        "offline": "Read the saved copy only; make no request.",
+        "copies": (
+            "Read a preserved copies root instead of "
+            ".accelerator-measure/ci/; it is never written to."
+        ),
+        "repository": (
+            f"The repository the run belongs to (default "
+            f"{DEFAULT_CI_REPOSITORY})."
+        ),
+    },
+)
+def ci_run(
+    context: Context,
+    run: str,
+    offline: bool = False,
+    copies: str | None = None,
+    repository: str = DEFAULT_CI_REPOSITORY,
+) -> None:
+    """Read a GitHub Actions run attempt into a saved copy.
+
+    Fetches only what the copy under `.accelerator-measure/ci/` lacks, then
+    lists each job's conclusion. Writes `API requests: <n>` to stderr, on
+    success and on refusal alike.
+    """
+    del context
+    with counted_refusals() as transport:
+        copy = run_copy_for(
+            repository,
+            RunReference.parse(run),
+            transport,
+            _copy_source(copies),
+            offline=offline,
+        )
+        print(f"Run {copy.attempt.run_id}/{copy.attempt.attempt}")
+        print(f"Copy: {copy.directory}")
+        for job in copy.jobs:
+            print(f"  {job.name}: {job.conclusion or job.status}")

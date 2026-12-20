@@ -701,8 +701,9 @@ lines say why each unit rebuilt.
 `measure:*` and `test:integration:measure` drive two harnesses in
 `tasks/measure.py`: the warm-dispatch latency harness (analysis in
 `tasks/shared/measurement.py`) and the build-timing harness behind
-`measure:build` (in `tasks/shared/build_measurement/`). They are deliberately
-in **neither** the aggregate `check` nor the bare `default` task, and
+`measure:build` (in `tasks/shared/build_measurement/`), plus the CI timing
+tool behind `measure:ci-run`. They are deliberately in **neither** the
+aggregate `check` nor the bare `default` task, and
 `test:integration:measure` is out of the `test:integration` roll-up too. A
 warm-dispatch run dispatches through the real bootstrap, so it needs network
 egress and a published signed release for the tree's own version, and it is
@@ -952,6 +953,74 @@ to compare with the baseline):
 - the baseline commit's launcher release must stay published while records
   are still compared with the baseline: a re-measurement from that commit
   downloads it in the hooks smoke test.
+
+#### CI timing
+
+`measure:ci-run` reads one GitHub Actions run attempt
+(`tasks/shared/ci_timing/`). It is operator-run on any host and, like the
+rest of the namespace, reachable from neither `check` nor `default`; a guard
+in `tests/unit/tasks/test_workflows.py` also keeps it out of every workflow,
+keyed on the invoke target so an alias is caught too.
+
+```bash
+mise run measure:ci-run -- <run-id>[/<attempt>] [--offline] \
+  [--copies <root>] [--repository <owner>/<name>]
+```
+
+It needs a `gh` login that can read the repository's Actions (`gh auth
+login`; check it with `gh auth status`). Every request is one `gh api`
+invocation, and every invocation ends by writing `API requests: <n>` to
+stderr, on success and on refusal alike, so stdout carries only the report.
+`--repository` defaults to `atomicinnovation/accelerator`.
+
+**The saved copy.** A read first saves GitHub's raw responses, byte for byte,
+under `.accelerator-measure/ci/<run-id>/attempt-<n>/`, then reads only that
+copy:
+
+```text
+attempt.json            GET runs/{id}/attempts/{n}
+jobs/page-<k>.json      GET runs/{id}/attempts/{n}/jobs?per_page=100&page=<k>
+jobs-all/page-<k>.json  GET runs/{id}/jobs?filter=all&per_page=100&page=<k>,
+                        only when a job was carried over
+logs/attempt-<m>.zip    GET runs/{id}/attempts/{m}/logs, one per attempt a job ran in
+workflow/<commit>.yml   GET contents/{path}?ref={commit}, raw
+concurrency/job-<job-id>/runs-page-<k>.json
+concurrency/job-<job-id>/run-<id>-jobs-page-<k>.json
+copy.json               the manifest, written last
+```
+
+Jobs are read page by page until a short page. A re-run attempt lists a job
+carried over from an earlier attempt as a new job whose `started_at` precedes
+its `created_at`; its log is in the zip of the attempt that ran it, found
+through the every-attempt listing by name, `runner_name` and `started_at`. A
+carried-over job matching no earlier job, or several, has its log recorded as
+not reported, with the reason. A pull-request run executes
+its merge commit's workflow file, read from the `git log -1` line
+`actions/checkout` prints; when GitHub no longer serves that commit, the head
+commit's is read instead, and `copy.json` names which. The `concurrency/`
+queries are the holder lookups for a job that waited on a concurrency group.
+
+`copy.json` holds `layout_version: 1`, the repository, run, attempt, the
+workflow commit and its source, and each file's path, endpoint and accept
+header. It is the contract PP-1029 preserves copies under, so its fields are
+fixed: an unknown field or another `layout_version` makes the copy
+unreadable, and a fetch never rewrites a manifest of a newer layout. A copy
+is complete when nothing the manifest lists, nor anything the saved
+responses show is needed, is missing; an interrupted fetch resumes by
+requesting only what is missing, and a complete copy costs no request.
+
+**Roots.** `--offline` makes no request and reads the default root. A
+`--copies` root other than the default is read-only: a run absent from it,
+or an incomplete copy in it, is refused rather than fetched. Without an
+attempt, a read makes one request for the run's latest attempt, or, offline
+or from a `--copies` root, reads the highest saved attempt.
+
+**Pinned `gh`.** The adapter relies on two behaviours of the pinned `gh`:
+`gh api` writes the logs zip to a pipe unchanged, and a missing resource
+prints `(HTTP 404)` on stderr. A `gh` pin bump must keep both; re-capture
+`tests/unit/tasks/fixtures/ci-timing/gh-not-found.stderr` with it. Newer `gh`
+refuses to print a text response holding escape sequences without
+`--allow-escape-sequences`; no request the tool makes returns one.
 
 ### The eval namespace
 

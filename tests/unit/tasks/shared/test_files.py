@@ -4,7 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from tasks.shared.files import atomic_write_at, atomic_write_text
+from tasks.shared.files import (
+    atomic_write_at,
+    atomic_write_bytes,
+    atomic_write_text,
+)
 
 
 class TestAtomicWriteText:
@@ -42,6 +46,30 @@ class TestAtomicWriteText:
             atomic_write_text(target, "new content")
         assert target.read_text() == "original"
         assert not (tmp_path / "out.txt.tmp").exists()
+
+
+class TestAtomicWriteBytes:
+    def test_the_bytes_land_unchanged(self, tmp_path: Path):
+        target = tmp_path / "logs.zip"
+        content = b"PK\x03\x04\x1b[0m\xef\xbb\xbf\r\n\x00"
+
+        atomic_write_bytes(target, content)
+
+        assert target.read_bytes() == content
+        assert [p.name for p in tmp_path.iterdir()] == ["logs.zip"]
+
+    def test_a_failed_write_leaves_no_partial_file(
+        self, tmp_path: Path, mocker
+    ):
+        target = tmp_path / "logs.zip"
+        mocker.patch.object(
+            Path, "write_bytes", side_effect=OSError("disk full")
+        )
+
+        with pytest.raises(OSError, match="disk full"):
+            atomic_write_bytes(target, b"content")
+
+        assert list(tmp_path.iterdir()) == []
 
 
 @pytest.fixture
