@@ -1639,7 +1639,7 @@ fn the_state_table() {
         Some((0, empty.clone(), None))
     );
     assert_eq!(
-        shown(&format!("## Sources\n\nNone found.\n{prose}")),
+        shown(&format!("## Sources\n\n{prose}None found.\n")),
         Some((0, empty.clone(), unread.clone()))
     );
     assert_eq!(
@@ -1647,12 +1647,16 @@ fn the_state_table() {
         Some((1, None, None))
     );
     assert_eq!(
-        shown(&format!("## Sources\n\n{entry}{prose}")),
-        Some((1, None, unread.clone()))
+        shown(&format!("## Sources\n\n{prose}{entry}")),
+        Some((1, None, unread))
     );
     assert_eq!(
-        shown(&format!("## Sources\n\n{prose}")),
-        Some((0, None, unread))
+        shown(&format!("## Sources\n\n{entry}{prose}")),
+        Some((1, None, None))
+    );
+    assert_eq!(
+        shown("## Sources\n\n- a note\n"),
+        Some((0, None, Some(vec!["- a note".to_owned()])))
     );
     assert_eq!(shown("## Sources\n"), Some((0, empty, None)));
 }
@@ -1672,7 +1676,7 @@ fn unread_lines_are_served_exactly() {
         })
     );
     assert_eq!(
-        unread("### Notes\n").map(|unread| unread.summary),
+        unread("- a note\n").map(|unread| unread.summary),
         Some("1 line in this section could not be read".to_owned())
     );
 }
@@ -1693,14 +1697,14 @@ fn the_sources_replacement_spans_the_section() {
          ## Appendix\n\nMore.\n",
     );
 
-    assert_eq!(span(between.clone()), [(12, 15)]);
+    assert_eq!(span(between.clone()), [(12, 14)]);
     assert_eq!(
         span(finding_body(
             "## Sources\n\n- [T](https://a.example/) — tier-2 — v\n"
         )),
         [(12, 14)]
     );
-    assert_eq!(span(between.replace('\n', "\r\n")), [(12, 15)]);
+    assert_eq!(span(between.replace('\n', "\r\n")), [(12, 14)]);
 }
 
 #[test]

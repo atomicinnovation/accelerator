@@ -35,6 +35,6 @@ credited with longer task completion (tier-1).
 - [Plan Repair in Practice](https://arxiv.org/abs/2501.01234) — tier-2 (withdrawn) — arXiv
 - [Agent planning, merged notes](https://agents.example/planning) — tier-3 (also tier-2, tier-1) — agents.example
 - [A planner's field notes](https://notes.example/planner) — tier-2
-- [Untiered survey](https://survey.example/agents) — tier-4 — survey.example
 See also the framework docs.
 ### Notes
+- [Untiered survey](https://survey.example/agents) — tier-4 — survey.example

@@ -120,9 +120,9 @@ fn topic_sets() -> Vec<(String, String)> {
                  - [Agent blog](https://blog.example/post) — tier-3 \
                  (retracted; also tier-2) — Example Blog\n\
                  - [Withdrawn preprint](http://b.example/preprint) — tier-2 \
-                 (withdrawn)\n\
+                 (withdrawn)\nSee also the framework docs.\n\
                  - [Untiered notes](https://c.example/notes) — tier-4 — \
-                 c.example\nSee also the framework docs.\n",
+                 c.example\n",
             ),
         ),
         (
