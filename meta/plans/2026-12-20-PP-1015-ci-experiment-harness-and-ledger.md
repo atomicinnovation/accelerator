@@ -13,7 +13,7 @@ relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 tags: ["build-system", "ci", "performance", "experiments", "caching", "security"]
 revision: "5329463c51ca8e9c3a87878b85ba66f77ecddd7e"
 repository: "accelerator"
-last_updated: "2026-12-20T17:34:29+00:00"
+last_updated: "2026-12-20T18:37:36+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -31,9 +31,28 @@ holds experiment caches within 20 GB, and the experiment ledger under
 `meta/measurements/`.
 
 The work item's Requirements, Acceptance Criteria and Drafting Notes are the
-specification. This plan does not reopen them. It decides only what they
-leave to planning, listed in "Decisions this plan makes", and orders the work
-so that the restore-only ubuntu path PP-1043 needs lands first.
+specification. This plan does not reopen them, with one recorded deviation
+(Decision 3). It decides only what they leave to planning, listed in
+"Decisions this plan makes", and orders the work so that the restore-only
+ubuntu path PP-1043 needs lands first.
+
+## Delivery and done-definition
+
+- **This item's pull request delivers phases 1–8.** Each phase is a
+  self-contained, green step (its own commit or commits) and could merge on
+  its own; together they form one pull request. The pull request is done when
+  `mise run` exits 0 on it and every fixture- and stub-based acceptance
+  criterion has a passing test.
+- **Phase 9 is a post-merge step.** Its live checks need a `main` commit that
+  contains the harness (Decision 7) and the confirming prerelease after
+  PR #301, so they cannot run before this pull request merges. They are owned
+  by the agent running PP-1043, which runs Phase 9 as its first step, before
+  its own experiment, once both preconditions hold. Every live check has a
+  named owner and moment in Phase 9's table; none is dropped.
+- **PP-1015 is done** when Phase 9's checks are recorded in the ledger (or,
+  for the saving check, its deferral is recorded), as the work item's
+  "Acceptance Criteria" section already requires. The PP-1043 agent moves
+  PP-1015 to done after recording them.
 
 ## Current State Analysis
 
@@ -57,11 +76,12 @@ so that the restore-only ubuntu path PP-1043 needs lands first.
   the repository default.
 - Cache steps: `Swatinem/rust-cache` with `id: rust-cache` and
   `key: ${{ steps.cache-pins.outputs.key }}` (e.g. `main.yml:64-71`);
-  `jdx/mise-action` with `cache: true` and sometimes a `cache_key_prefix`
-  built from `${{ matrix.os }}` (`:44-55`); one `actions/cache` in
-  `test-integration` (`:174-178`). Their restore-only forms are
-  `save-if: false`, `cache_save: false` and `actions/cache/restore` at the
-  same SHA.
+  `jdx/mise-action` (pinned `e6a8b397…`) with `cache: true` and sometimes a
+  `cache_key_prefix` built from `${{ matrix.os }}` (`:44-55`); one
+  `actions/cache` in `test-integration` (`:174-178`). Their restore-only
+  forms are `save-if: false`, `cache_save: false` and `actions/cache/restore`
+  at the same SHA. The pinned mise-action also accepts a full `cache_key`
+  override.
 - rust-cache keys and the cargo cache guard both key on `GITHUB_JOB`
   (`tasks/shared/cache_pins.py:180-207`,
   `tasks/shared/cargo_cache_guard.py:64-150`), so an experiment job must keep
@@ -69,44 +89,70 @@ so that the restore-only ubuntu path PP-1043 needs lands first.
 - "Report the runner's CPU counts" (`mise run host:cpu-counts`) appears only
   in `test-unit` (`:89-90`) and `test-integration` (`:186-187`).
 - Workflow invariants are unit tests reading the real YAML
-  (`tests/unit/tasks/test_workflows.py`); the rule-engine precedent is
+  (`tests/unit/tasks/test_workflows.py`), with a small test-side model in
+  `tests/unit/tasks/workflow_model.py` (`RUST_CACHE_ACTION`, `MISE_ACTION`,
+  `steps_of`, `index_of_step_using`). The rule-engine precedent is
   `tests/unit/tasks/rust_cache_rules.py` (`Rule` StrEnum, `Finding`,
   `*_findings`, per-rule breakages). Nothing under `tasks/` parses or emits
   workflow YAML; PyYAML 6.0.3 is in the `build` group with stubs in `dev`.
+- `tasks/__init__.py` imports every task module, so `python -m tasks.<x>`
+  executes the whole task tree's imports before `<x>` runs.
 - The only GitHub adapters are `tasks/shared/github_actions_cache.py`
-  (`GhRunner` Protocol, `run_gh`) and the pin guard's. Nothing counts runs,
-  jobs or API requests. `tests/unit/tasks/stub_gh.py` keys answers on the
-  first two argv words, so `gh api <path-with-query>` calls get distinct
-  answers.
+  (`GhRunner` Protocol, `run_gh`, `GhActionsCache`) and the pin guard's
+  (`GhIssueTracker`). Nothing counts runs, jobs or API requests.
+  `tests/unit/tasks/stub_gh.py` keys answers on the first two argv words, so
+  it cannot tell two `gh api -X DELETE <path>` calls apart.
+- `tasks/shared/workflow_annotations.py` escapes `::error::` workflow
+  commands; `tasks/shared/clock.py`'s `Clock` is a sleep plus monotonic-time
+  seam.
 - `tasks/shared/locking.py:128` gives `held_exclusive_flock`.
   `tests/unit/tasks/shared/build_measurement/repositories.py` builds hermetic
   real jj repositories in tests. jj is pinned at 0.43.0 (`mise.toml:17`),
   which supports `jj git push --named <bookmark>=<revision>`.
 - `tests/unit/tasks/test_mise.py:248-359` keeps networked tasks out of the
-  `check` and `default` closures.
+  `check` and `default` closures. Networked operator tasks such as
+  `vendor:guard-pins` declare no `usage` block, take arguments after `--`, and
+  say "(networked; …)" in their description.
+- actionlint 1.7.12 is pinned (`mise.toml:23`) and run by
+  `tasks/lint/workflows.py`.
 - `meta/measurements/` is not a configured document type: no validator,
   index or visualiser reads it.
 
 ## Desired End State
 
-- `mise run ci-experiment:push --slug <slug> --base <main commit>
-  --candidate <revision> --job <job id> --os <os>` pre-checks the guard and
+After this item's pull request merges:
+
+- `mise run ci-experiment:push -- --slug <slug> --base <main commit>
+  --candidate <revision> --job <job id> --os <os> [--os <os>]` pre-checks the
+  guard, the harness version, the `publish` environment's branch policy and
   every budget rule against the live Actions state, counts its own GitHub API
   requests in a record shared by every workspace on the machine, and pushes
-  one attempt branch per arm whose commit holds the arm's tree plus
-  `.github/workflows/ci-experiment.yml`. Each attempt's run holds one gate
-  job and the job under test repeated over an `os × rep` matrix.
+  one attempt branch per arm whose commit sits on the base and holds the
+  arm's tree plus `.github/workflows/ci-experiment.yml`. Each attempt's run
+  holds one gate job and the job under test repeated over an `os × rep`
+  matrix. `--dry-run` reports what would be pushed and the budget headroom
+  without pushing.
+- `--repetitions` is always a per-arm target of landed repetitions. A top-up
+  or retry is `mise run ci-experiment:push -- --slug <slug> [--arm <arm>]
+  --repetitions <n>`: everything else comes from the slug's history, and
+  re-running any push of a slug pushes only what its arms still lack.
 - Every run's first job, `experiment-gate`, runs the guard and the budget gate
-  from the attempt's own tree, and every job under test needs it.
-- `mise run ci-experiment:runs --slug <slug>` lists each attempt's run ID;
-  `mise run ci-experiment:quota` trims the experiments' cache prefix to
-  20 × 10^9 bytes; `mise run ci-experiment:generate` prints an attempt's
-  workflow offline.
+  from a copy of a self-contained module in the attempt's own tree, and every
+  job under test needs it.
+- `mise run ci-experiment:runs -- --slug <slug>` prints one line per attempt
+  with its rep range, run ID, status and, for a rejected run, the rule or
+  limit its gate named, then each arm's landed repetitions;
+  `ci-experiment:quota` trims the experiments' cache prefix to
+  20 × 10^9 bytes (`--dry-run` lists without deleting);
+  `ci-experiment:generate` prints an attempt's workflow offline.
 - `meta/measurements/PP-1014-experiment-ledger.md` holds the four entry
-  templates and, after the live phase, the A/A iteration as its first entry.
+  templates.
 - `mise run` exits 0, with the guard, generator, gate, request record, push,
   quota and ledger tests in `test:unit:tasks`, and no networked
   `ci-experiment:*` task in the `check` or `default` closure.
+
+After Phase 9 (post-merge, PP-1043's agent): the A/A iteration is the
+ledger's first entry and every live acceptance criterion is recorded.
 
 ### Key Discoveries
 
@@ -125,16 +171,23 @@ so that the restore-only ubuntu path PP-1043 needs lands first.
   and environment bans are what catch the real release jobs.
 - `gh api --paginate` makes one call but several requests; the request count
   must see pages, so harness adapters page explicitly.
+- jj's default immutable heads include untracked remote bookmarks, and an
+  attempt commit that descends from the candidate is rebased whenever the
+  candidate is amended. Building the attempt commit on the base, not on the
+  candidate, avoids both.
 
 ## What We're NOT Doing
 
 - Computing timings or applying the decision rule (PP-1020).
 - Changing `main.yml`, its cache keys or its save behaviour (PP-1017,
   PP-1039), or adding the CPU-count step to every `main.yml` job (PP-1020).
-- Moving the existing test-side workflow helpers in `test_workflows.py` and
-  `rust_cache_rules.py` into `tasks/`; they stay as they are.
+- Moving the existing test-side workflow helpers (`test_workflows.py`,
+  `workflow_model.py`, `rust_cache_rules.py`) onto the new model; they stay
+  as they are. The new model must stay inside the gate's self-contained
+  package (Decision 7), so it cannot live in `tasks/shared/`.
 - Supporting `ci-passed`, `assemble-runtime` or `smoke-runtime` as jobs under
   test (see Decisions).
+- Testing several jobs in one experiment (Decision 3).
 - Deleting old `ci-experiment/**` branches or their runs.
 - Constraining direct use of the user's `gh` login or SSH key outside the
   harness, provisioning a dedicated token, or counting other tooling's API
@@ -142,14 +195,16 @@ so that the restore-only ubuntu path PP-1043 needs lands first.
 - Documenting the improvement loop for agents or verifying unsupervised
   loops (PP-1038, PP-1025, PP-1032, PP-1036).
 - Making the ledger a configured document type with frontmatter validation.
+- Running the live checks before merge (Phase 9 is post-merge).
 
 ## Decisions This Plan Makes
 
-1. **Package layout.** Production code lives in a new package
-   `tasks/ci_experiment/`, because the guard and gate run inside the gate job
-   and so cannot live in `tests/`. Invoke tasks live in
-   `tasks/ci_experiment/commands.py` (the `tasks/vendor/commands.py`
-   precedent) and register as the `ci-experiment` collection.
+1. **Package layout.** Production code lives in a new self-contained package
+   `tasks/ci_experiment/`, registered as its own collection as `tasks/eval/`
+   is. Invoke tasks live in `tasks/ci_experiment/commands.py`, following
+   `tasks/vendor/commands.py` (imported in `tasks/__init__.py` as
+   `ci_experiment_commands`), and register as the `ci-experiment` collection.
+   `tasks/ci_experiment/__init__.py` stays empty.
 2. **Which jobs the generator supports.** Exactly the jobs that have no
    `needs:`, upload or download no artifacts, and have at most an `os` matrix
    axis with no `include`/`exclude`: the twelve `ci-passed` inputs plus
@@ -157,81 +212,196 @@ so that the restore-only ubuntu path PP-1043 needs lands first.
    to `publish` or needs, transitively, one that does) is refused with a
    `PublishingJobRefusedError` naming the job and the publishing job it
    reaches. Any other job (`ci-passed`, `assemble-runtime`, `smoke-runtime`)
-   is refused with an `UnsupportedJobError` naming the job and the structural
-   reason. Reasoning: these three cannot be repeated independently — reps
-   would collide on artifact names or need upstream jobs — and the work item
-   already scopes the in-suite guard check to "every job it can test". A test
-   pins the supported set, so a new `main.yml` job must be classified
-   deliberately.
-3. **One job under test per experiment.** The fixed name
-   `<slug> / <arm> / <os> / rep <n>` must be unique within an experiment;
-   two jobs under test on the same OS and rep would collide, and PP-1020
-   groups by arm and stratum, which would mix two jobs' timings. An
-   experiment therefore names one job and one or more OSes; a hypothesis
-   touching several jobs runs one experiment per job (slug
-   `<hypothesis>-<job>`).
+   is refused with an `UnsupportedJobError` naming the job, the structural
+   reason and the supported job ids. Reasoning: these three cannot be repeated
+   independently — reps would collide on artifact names or need upstream jobs
+   — and the work item already scopes the in-suite guard check to "every job
+   it can test". A test pins the supported set, so a new `main.yml` job must
+   be classified deliberately.
+3. **One job under test per experiment — a deliberate deviation from the
+   work item.** The work item lets an experiment choose "the jobs under
+   test". This plan narrows that to one job per experiment, with one or more
+   OSes; the work item's Drafting Notes record the same narrowing. Reasoning:
+   the fixed name `<slug> / <arm> / <os> / rep <n>` must be unique within an
+   experiment, and two jobs under test on the same OS and rep would collide;
+   PP-1020 groups by arm and stratum, which would mix two jobs' timings. A
+   hypothesis touching several jobs runs one experiment per job (slug
+   `<hypothesis>-<job>`). Every acceptance criterion is phrased for one job
+   and is unaffected.
 4. **Opt-in saving.** A saving experiment rewrites every cache step's key
    prefix to `ci-experiment-<slug>-<arm>-` followed by the original prefix
    (rust-cache `prefix-key: ci-experiment-<slug>-<arm>-v0-rust`, mise-action
    `cache_key_prefix: ci-experiment-<slug>-<arm>-<original or mise-v1>`,
    `actions/cache` `key: ci-experiment-<slug>-<arm>-<original key>`), so it
-   restores and saves only within its own prefix and starts cold. Reasoning:
-   none of rust-cache or mise-action can split restore from save, and a
-   saving hypothesis is about save behaviour within its own arm, which a
-   per-arm prefix isolates without touching `main`. The restore-only default
-   is unchanged.
+   restores and saves only within its own prefix and starts cold. Because
+   GitHub scopes saved entries to the saving branch, isolation is per attempt
+   branch: a top-up attempt starts cold again, and within one attempt later
+   repetitions may restore earlier ones' entries. A saving experiment
+   therefore defaults to `max-parallel` 1, and the README states these
+   semantics for PP-1017, PP-1016 and PP-1028. Reasoning: neither rust-cache
+   nor mise-action can split restore from save, and a per-arm prefix isolates
+   saving without touching `main`. The restore-only default is unchanged.
 5. **The experiments' cache prefix** is `ci-experiment-`; the guard's cache
-   rule requires every saving step's literal key prefix to start with it.
+   rule requires every saving step's effective key (mise-action's
+   `cache_key` when set, else its prefix) to start with it literally. Cache
+   step knowledge — which action, which input holds the key, which form is
+   restore-only — lives in one `CACHE_ACTIONS` table read by both the
+   generator and the guard. A step is a cache step when its action is in the
+   table, its action's owner or repository name contains `cache`
+   (case-insensitive), it has a `with` input whose name contains `cache`
+   set to anything but `false` or empty, or it is a known caching setup
+   action (`actions/setup-go`, `setup-node`, `setup-python`, `setup-java`)
+   without `cache: false`. So `actions/cache/save`, an added
+   `mozilla-actions/sccache-action` and `actions/setup-go` are all
+   recognised. A `run:` step can still save through the runner's token;
+   the README names that limit. A cache step whose
+   action is not in the table makes the generator raise
+   `UnsupportedCacheStepError` naming it, and the guard reports it under the
+   cache rule, so an unlisted caching action fails closed.
 6. **The gate job's runtime.** `experiment-gate` runs on `ubuntu-latest`
    with `permissions: {contents: read, actions: read}` and
-   `timeout-minutes: 10`. It checks out the attempt (`persist-credentials:
-   false`), installs only uv and Python through the job under test's pinned
-   `jdx/mise-action` with `install_args: uv python` and `cache: false`, and
-   runs `uv run --frozen --only-group build python -m
-   tasks.ci_experiment.gate`, following `cache_pins`'s module-CLI precedent.
-   `GH_TOKEN` is `${{ secrets.GITHUB_TOKEN }}`. The checkout and mise-action
-   `uses:` values are copied from the job under test, so the gate adds no new
-   action pin. If the pinned mise-action lacks `install_args`, the
-   implementation falls back to `install: false` plus a `mise install uv
-   python` step.
-7. **The gate runs the arm's own copy of the harness.** The gate module is
-   read from the attempt's tree, so the base commit must contain
-   `tasks/ci_experiment/gate.py` (the push command refuses otherwise, naming
-   it), and the push command refuses a candidate whose changes touch
-   `tasks/ci_experiment/`, so a candidate cannot weaken its own gate. Live
-   runs therefore start from a `main` commit that includes this work.
-8. **Experiment workflow identity.** A workflow is an experiment workflow
-   when it triggers on push and either one of its branch patterns starts with
-   `ci-experiment/` or its push filter admits the branch being guarded (no
-   filter, or a glob that matches it). So a candidate that widens `main.yml`'s
-   push trigger is itself guarded and fails (it lacks the gate), which is how
-   "no experiment branch starts the main pipeline" is enforced for candidates.
-9. **Permissions.** The generator writes workflow-level `permissions: {}`
-   and job-level `contents: read` on every job under test. The guard's
-   `actions: write` rule also fails a job left at the repository default (no
-   job-level and no workflow-level `permissions`), because the default may
-   grant `actions: write`.
+   `timeout-minutes: 10`, and runs nothing from the workspace but the files
+   it copies out first. Its steps, in order:
+   1. check out the attempt (`persist-credentials: false`);
+   2. copy `tasks/ci_experiment`, `pyproject.toml` and `uv.lock` into an
+      otherwise empty `${{ runner.temp }}/gate/`;
+   3. `jdx/mise-action` with `working_directory: ${{ runner.temp }}/gate`,
+      an inline `mise_toml` naming `GATE_TOOLS` (the uv and Python versions,
+      held in `gate_job.py` inside the protected closure, which a test keeps
+      equal to `mise.toml`'s pins), `cache: false` and
+      `env: false`, so no mise configuration in the workspace is read and
+      nothing is exported from it;
+   4. in `${{ runner.temp }}/gate`, `uv run --frozen --only-group build
+      --project . python -E -s -m ci_experiment.gate --workflows
+      "$GITHUB_WORKSPACE/.github/workflows"`, with `GH_TOKEN: ${{
+      secrets.GITHUB_TOKEN }}` on this step only.
+
+   The runner's temporary directory is not inside the workspace, so neither
+   mise nor uv discovers the candidate's configuration from it, and the
+   environment lives there too. Running from a directory that holds only the
+   package keeps the rest of `tasks/` (which already has `types/` and `test/`
+   packages named like standard-library modules) off `sys.path`; `-E -s`
+   ignores `PYTHON*` variables and user site-packages. This departs from the
+   `python -m tasks.shared.<module>` convention of `main.yml` for that
+   reason, and the README says so. The pinned mise-action (`e6a8b397…`)
+   declares the `working_directory`, `mise_toml` and `env` inputs. The
+   checkout and mise-action `uses:` values are copied from the **base**
+   commit's `main.yml`, so the gate adds no new action pin. `gate_job.py`
+   also holds `VERIFIED_MISE_ACTION_REF`, the mise-action ref whose inputs
+   were checked; a test fails when `main.yml`'s mise-action ref differs from
+   it, so a pin bump on `main` forces the gate's inputs to be re-verified
+   before any experiment uses the new pin. The job is built in one place,
+   `canonical_gate_job(branch, pins_from)`, where `pins_from` is the
+   pipeline whose action refs the job copies. It depends only on what the
+   gate can know in-run and is used by both the generator (passing
+   `design.branch` and the base pipeline) and the guard (Decision 8a).
+7. **The gate's trust boundary.** The gate runs code from the attempt's own
+   tree, so the plan bounds what that code is:
+   - The gate's import closure (`gate`, `guard`, `workflow`, `branches`,
+     `publishing`, `cache_actions`, `gate_job`, `run_plan`, `budget`,
+     `actions_state`, `gh`, `annotations`, `refusals`, `gate_reasons`,
+     `wall_clock`) uses
+     only relative imports, the standard library and `yaml`. Run from its
+     copy (Decision 6), it never imports `tasks/__init__.py`, `tasks/shared/` or
+     anything else under
+     `tasks/`. A test computes the closure by walking imports from `gate.py`
+     and pins it. The package therefore carries its own small `gh` runner and
+     annotation escaping rather than importing `tasks/shared`'s.
+   - The push command refuses any attempt tree it is about to push whose
+     `tasks/ci_experiment/`, `pyproject.toml` or `uv.lock` differs from the
+     base's, naming the path. It checks the tree itself, so a top-up
+     restored from a previous attempt's remote commit is checked as well as
+     a first attempt built from the candidate. The refusal names the way
+     out for a hypothesis that needs a dependency change: land the
+     dependency on `main` first, then experiment on its use. The
+     candidate's mise and uv configuration needs no refusal, because the
+     gate never reads it (Decision 6).
+   - `refusals.py`, inside the closure, is a leaf: it holds only the two
+     refusal bases and refusals carrying plain data (`GhRequestFailedError`,
+     `RunPlanUnreadableError`). `GuardViolatedError` lives in `guard.py`,
+     `BudgetBreachedError` in `budget.py`, and `GateReason` and `GateFault`
+     in `gate_reasons.py`, which sits above both, so the closure has no
+     import cycle. Operator-only refusals, the generator's included, live
+     beside their modules outside the closure.
+     `wall_clock.py`, also inside the closure, provides `utc_now`, which
+     operator-side code imports from there. `RepetitionRange` lives in
+     `run_plan.py`, inside the closure; `ExperimentDesign` and `CachePolicy`
+     live in `design.py`, outside it.
+   - The push command refuses a base whose gate closure differs from the
+     harness running the push, naming the first differing module, so the
+     pre-check and the gate apply the same rules. Modules outside the closure
+     (push, history, schedule, commands) may differ. The refusal names the
+     way out for an existing slug: run the push from a jj workspace at the
+     slug's base, or start a new slug. The base must contain
+     `tasks/ci_experiment/gate.py`; live runs therefore start from a `main`
+     commit that includes this work.
+8. **Experiment workflow identity.** A workflow is guarded as an experiment
+   workflow when a push to the attempt branch, or that branch's creation,
+   could start it: it triggers on `create`, or on `push` with a filter that
+   admits the branch under GitHub's rules (no `branches`/`branches-ignore`
+   filter and no `tags`-only filter; `branches` with ordered `!` negations;
+   `branches-ignore`), or any of its branch patterns starts with
+   `ci-experiment/`. `on:` is read in string, list and mapping form. So a
+   candidate that widens `main.yml`'s push trigger is itself guarded and
+   fails (it lacks the gate), which is how "no experiment branch starts the
+   main pipeline" is enforced for candidates.
+
+   **8a. The gate rule is positive.** An experiment workflow keeps the gate
+   only if its whole `experiment-gate` job mapping equals
+   `canonical_gate_job` for that workflow's branch, every key included,
+   except that the checkout and mise-action refs may differ provided each is
+   a full 40-character commit SHA of the same action; the workflow declares
+   no top-level `env` or `defaults` (the generator moves any inherited
+   workflow `env` onto the job under test); and every other job needs
+   `experiment-gate` and has no `if` that calls a status function other than
+   `success()`. A workflow file the guard cannot load or classify is itself
+   a finding naming the file.
+9. **Permissions.** The generator writes workflow-level `permissions: {}`,
+   job-level `contents: read` on the job under test and `contents: read,
+   actions: read` on the gate. The guard resolves each job's effective
+   permissions (job level, else workflow level, else the repository default,
+   which counts as possibly granting everything). Three disjoint rules cover
+   them: the release rule (`contents`, `packages`, `id-token` or
+   `attestations` write), the cache-write rule (`actions: write`, or the
+   repository default) and a new `GRANTS_UNNEEDED_WRITE` rule (any other
+   write scope, such as `pages`, `pull-requests`, `issues`, `deployments`,
+   `statuses`, `checks` or `security-events`). `write-all` breaks all three.
 10. **Timeouts.** Each job under test keeps its `main.yml` `timeout-minutes`
     if set, else takes the push command's `--timeout-minutes`, default 60.
     Planned macOS job-hours sum these.
 11. **Actions state the gate reads.** Runs created since the start of the
     previous UTC day, plus the `queued` and `in_progress` listings (to catch
     older active runs), all paged explicitly at 100 per page; jobs for every
-    active real run and for every experiment run in that window; and, for
+    active real run and for every experiment run that is in flight or was
+    updated since the start of the current UTC day (only those can hold
+    today's macOS job-hours); and, for
     every other in-flight experiment run, its workflow file at its head SHA
-    through the contents API, from which its `max-parallel`s and timeouts are
-    read with the same `ExperimentRunPlan` the gate uses for itself.
-    A run is an experiment run when its `head_branch` starts with
-    `ci-experiment/`; every other run is real.
-12. **Status mapping.** A run is in flight when its status is `requested`,
-    `pending`, `queued`, `waiting` or `in_progress`; "in progress" for the
-    three-real-runs pause is `in_progress` only. A job is queued when its
-    status is `requested`, `pending` or `queued`; `waiting` (environment
-    approval) holds no runner request and does not count. A job's OS comes
-    from its runner labels (`macos*` or `ubuntu*`). Other experiment runs'
-    unfinished macOS jobs count at their timeout; finished ones at
+    through the contents API, read with the same `ExperimentRunPlan` the gate
+    uses for itself. A run is an experiment run when its event is `push`, its
+    head repository is this repository, its workflow path is
+    `.github/workflows/ci-experiment.yml` and its `head_branch` parses as an
+    `ExperimentBranch`; every other run is real.
+12. **Status mapping, and failing closed.** A run is in flight when its
+    status is `requested`, `pending`, `queued`, `waiting` or `in_progress`;
+    "in progress" for the three-real-runs pause is `in_progress` only. A job
+    is queued when its status is `requested`, `pending` or `queued`;
+    `waiting` (environment approval) holds no runner request and does not
+    count. A real job's queued time runs from its `created_at`; Phase 4's
+    manual check confirms how GitHub lists jobs still blocked on `needs` and
+    a test pins the choice. A job's OS comes from its runner labels (`macos*`
+    or `ubuntu*`). An in-flight sibling's planned macOS hours are its plan's
+    macOS jobs at their timeouts, less those its listed jobs account for;
+    listed unfinished macOS jobs count at their timeout, finished ones at
     `completed_at - started_at`; each counts to the UTC day it started, or
-    today if not started.
+    today if not started. Anything unclassifiable fails closed: an unknown
+    status counts as in flight, an unknown label as macOS, and a sibling
+    whose workflow cannot be read or parsed counts at its full matrix size,
+    or 5 parallel jobs if that is unknown, all macOS, at 60 minutes each. A
+    failed `gh` request raises `GhRequestFailedError` naming the endpoint,
+    and the gate exits 1 naming it. `GhActions` only fetches and parses raw run
+    and job records; this
+    classification is a pure function, `actions_state_of(records, now)`,
+    which the budget tests drive directly.
 13. **The shared API-request record** lives at
     `${XDG_STATE_HOME:-~/.local/state}/accelerator/ci-experiment/<owner>/<repo>/api-requests.json`,
     keyed by the GitHub repository parsed from the `origin` remote. Reasoning:
@@ -239,34 +409,231 @@ so that the restore-only ubuntu path PP-1043 needs lands first.
     path without reaching into `.jj/repo`'s internals, and tests redirect it
     through `XDG_STATE_HOME`. It holds request timestamps, pruned to the
     rolling hour, read and rewritten under `held_exclusive_flock` on a
-    sibling lock file and replaced atomically.
+    sibling lock file and replaced atomically. A record that cannot be read
+    or parsed refuses every reservation with `ApiRequestRecordUnreadableError`
+    (stating the file's last-modified time and, an hour later, the earliest
+    time it is safe to delete)
+    naming the path; it is never treated as empty.
 14. **Counting.** Every harness request goes through `CountedGh`, which
     reserves one request in the record before running `gh` and raises
     `ApiRequestLimitReachedError` when the reservation would take the hour's
-    count past 1,000. It refuses argv containing `--paginate`. The push
-    command's own requests (the pre-check, and in saving mode the quota) all
-    precede the push, so a count reaching exactly 1,000 with them pushes and
-    one more refuses before pushing. In paired mode the push command does not
-    poll after pushing; `ci-experiment:runs` lists run IDs on demand,
-    counted.
-15. **Attempt commits** are made in a temporary jj workspace
-    (`jj workspace add --revision <arm>` in a scratch directory), which writes
-    the workflow, describes the commit, pushes it with `jj git push --named
-    <branch>=@` over the user's SSH remote, then forgets the workspace. The
-    agent's own working copy is never touched. Arm history (attempt numbers
-    and rep ranges) is read from the local `ci-experiment/<slug>/<arm>/*`
-    bookmarks and each one's pushed workflow, so a rejected attempt's reps
-    are never reused.
-16. **Scheduling.** The push command pairs the arms (both attempts pushed in
-    one invocation after one pre-check that counts both planned runs) unless
-    the job runs on macOS and the macOS limit at push time is 1, in which
-    case it alternates single-repetition attempts, baseline first, polling
-    each attempt's run until it completes before pushing the next. Default
-    `max-parallel` is 2 per arm without macOS and 1 per arm with macOS.
-17. **Ledger location and shape.**
+    count past 1,000, naming the count and when the oldest request leaves the
+    hour. It refuses argv containing `--paginate`. The push command's
+    admission requests (the pre-check, the history read, the environment
+    policy read and, in saving mode, the quota) all precede the push, so a
+    count reaching exactly 1,000 with them pushes and one more refuses before
+    pushing. After pushing, a push step only lists the pushed runs
+    (Decision 20) and does not wait for them to finish. If that listing
+    reaches the limit, the command releases the push lock; when it has
+    nothing left to push it exits 0, saying the attempts were pushed, that
+    their runs count as pending (Decision 16), and when the limit clears,
+    and an alternating command with attempts still to push exits 75 naming
+    the limit and when it clears. Releasing is safe for the same slug
+    because its pre-check counts each of the slug's attempts pushed less
+    than 5 minutes ago with no listed run as a planned run in flight; for
+    other slugs the in-run gates arbitrate, as they do for direct
+    pushes.
+    `ci-experiment:runs` reads runs on demand, counted.
+15. **Attempt commits** are made in a temporary jj workspace created on the
+    base (`jj workspace add --revision <base>` in a scratch directory, inside
+    a context manager that forgets the workspace, if it was added, and
+    removes the directory on every exit path). The workspace is named
+    `ci-experiment-<slug>-<arm>-<attempt>`, so one left behind by a killed
+    process is recognisable in `jj workspace list`. Because the push step
+    holds the push lock, a workspace already bearing that name is stale, and
+    the push step forgets it before adding its own, so resuming after a
+    killed push needs no manual step. There the arm's tree is
+    restored, the workflow is written,
+    and the commit is described with an `ExperimentRecord` trailer naming the
+    base, baseline and candidate commit ids. A first attempt restores from
+    the arm revision; every later attempt restores from that arm's previous
+    attempt commit at `@origin` (always resolvable) and rewrites the
+    workflow. Both arms' attempt commits are created first and then pushed in
+    one `jj git push --named <branch>=<commit> --named <branch>=<commit>`.
+    `push_attempts` raises `PartialPushError` carrying the branches present
+    on `origin` when the push fails after some refs landed. The agent's own
+    working copy is never touched, and because attempt commits do not
+    descend from the candidate, amending the candidate later never moves
+    them. Arm history (attempt numbers, rep ranges, arm tree, job, OSes and
+    the `ExperimentRecord`) is read by first fetching the slug's branches
+    (`jj git fetch --remote origin --branch 'glob:ci-experiment/<slug>/*'`)
+    and then reading the `ci-experiment/<slug>/<arm>/*` bookmarks on
+    `origin`, tracked or not, and each one's pushed workflow. So only pushed
+    attempts count, refs that landed in a partial push or from another clone
+    are seen, and a rejected attempt's reps are never reused. Rep ranges are
+    read back through `ExperimentRunPlan`, next
+    to the generator rewrite that writes them.
+16. **Experiments, targets and resumption.** The first push of a slug fixes
+    its base, candidate, job, OSes, timeout and cache policy. `--repetitions`
+    is always a per-arm target of landed repetitions (default 5), and
+    `--arm` is repeatable, defaulting to both arms. A landed repetition is one
+    whose attempt's run was not rejected by its gate; an attempt whose run is
+    still in flight counts as landing. Every push of a slug reads each named
+    arm's attempts and their runs' conclusions (counted requests) and pushes
+    only what each arm lacks; a push whose arms already meet the target exits
+    0 saying so. So re-running a first push after an interruption, a
+    rejected attempt or a partial pair finishes the experiment; and a top-up
+    is a higher target for one arm. A later push takes the slug's settings
+    from history; an explicitly passed value that conflicts with the history
+    is refused, naming the field and the recorded value. `--base` and
+    `--candidate` are compared as the commit ids they resolve to against
+    the `ExperimentRecord`. Every message that tells the operator to resume
+    (a partial pair, a rejected or interrupted alternating attempt, a run
+    not found or overdue, pushed-and-pending) prints the short form to run,
+    `mise run ci-experiment:push -- --slug <slug> [--arm <arm>]
+    --repetitions <target>`, keeping each `--arm` the command was given; it
+    takes base and candidate from history and so cannot drift. A conflict
+    on `base` or `candidate` names both ways forward: the short form to
+    keep measuring the recorded commits, or a new slug to measure the new
+    ones. A push
+    whose arms already meet the target says so with the target and each
+    arm's landed count, and how to raise it. An arm with no
+    attempt yet, as after a partial pair, takes its revision from the other
+    arm's `ExperimentRecord`. A push naming a slug with no attempts on
+    `origin` and lacking any of `--base`, `--candidate`, `--job` or `--os` is
+    refused with `UnknownSlugError`, saying no attempts exist for the slug
+    and that a first push needs those four. If a push of both arms raises
+    `PartialPushError`, the command exits 75 naming the pushed arm and saying
+    that re-running the same command completes the pair.
+
+    A repetition has **landed** when its attempt's run is listed and either
+    still in flight or completed with its gate job succeeded; an attempt
+    pushed less than 5 minutes ago whose run is not yet listed counts as
+    pending, and so as landing. An attempt with no run after 5 minutes, a
+    run whose gate failed, a run cancelled before its jobs under test
+    finished, and a run that failed to start have not landed; their
+    repetition numbers are still never reused. `AttemptBranches.history`
+    returns `PushedAttempts`, only what the repository knows (branch, rep
+    range, tree, design, `ExperimentRecord`, and push time, which is the
+    attempt commit's committer timestamp, set just before the push);
+    `history.py` joins
+    it with `RunTracker`'s conclusions in a pure function into `ArmHistory`,
+    which counts landed repetitions.
+17. **Scheduling.** There is one owner of the choice: each push step,
+    after reading history and the Actions state under the lock, applies the
+    pure `schedule_policy` and returns an outcome named for the policy's
+    choice, not the number of attempts: `PushedPaired` (everything the
+    named arms lack, one attempt or two, as for a one-arm top-up or a
+    partial pair), `PushedAlternating` (one single-repetition attempt),
+    `AwaitingRuns(branches)` (the job runs on macOS and the slug has
+    attempts in flight or pending, so nothing is pushed; the policy checks
+    this before considering a pair or a single push), `NothingToPush`, or,
+    for `--dry-run`, `WouldPush`, which never waits and reports any
+    in-flight attempts it would wait for and the next attempt it would
+    push. Each pushed outcome also records whether its
+    runs were listed or the listing reached the API-request limit
+    (Decision 14). `push_experiment` is one loop over push steps: after
+    `PushedAlternating` or `AwaitingRuns` it waits for those runs outside
+    the lock, so the final alternating attempt's gate result is always
+    reported, then runs another step; after `PushedPaired`,
+    `NothingToPush` or `WouldPush` it stops. When a listing reached the
+    limit, the command exits 0 if no attempt remains to push and 75
+    otherwise (Decision 14). So a command can move from
+    alternating back to pairing when a later step's state allows it. The
+    policy pairs the arms (both attempts pushed
+    together after one pre-check that counts both planned runs) unless the
+    job runs on macOS and either the macOS limit at push time is 1 or the
+    paired plan's macOS job-hours would not fit the day's remaining hours; it
+    then alternates single-repetition attempts, the arm with fewer landed
+    repetitions first and baseline on a tie. An alternating command reports
+    the schedule and each attempt as it pushes through a `Progress` port that
+    writes flushed lines stamped with UTC time and each arm's landed
+    repetitions. `RunWaiter` owns polling, with the `Clock` and an
+    operator-side `RunTracker` injected; it polls each attempt's run every 30
+    seconds (deadlines measured on the wall clock), refuses with
+    `RunNotFoundError` if no run appears for a pushed branch within 5
+    minutes, and with `RunOverdueError` if a run is not complete within its
+    plan's duration plus 30 minutes, measured from the attempt's push
+    time. `ExperimentRunPlan.duration` is the gate's timeout plus
+    ceil(matrix size ÷ `max-parallel`) × the job's timeout, since
+    `max-parallel` caps the whole `os × rep` matrix. The overdue refusal
+    names the run and says to wait for it or cancel it before re-running.
+    A run awaited after `AwaitingRuns` is handled exactly like a
+    `PushedAlternating` run: a rejection stops with `attempt_rejected` and
+    a cancellation with `RunCancelledError`. An alternating command that starts
+    while one of
+    the slug's attempts is still in flight, as when resuming after an
+    interruption, first waits for that run under the same polling and
+    deadlines, then pushes the next attempt. If an alternating attempt's
+    gate rejects it, the command stops naming the gate's reasons (Decision
+    19) and the repetitions each arm has landed, exiting 75 when every
+    reason is transient and 1 otherwise; re-running the same command
+    (Decision 16) finishes the experiment. If an
+    attempt's run is cancelled, the command stops with
+    `RunCancelledError` (exit 1) and pushes nothing further, so the README's
+    emergency stop also halts a background alternating push. Default
+    `max-parallel` is 2 per arm without
+    macOS and 1 per arm with macOS or with saving.
+18. **The `publish` environment's branch policy** is read by the push
+    command's pre-check (two counted requests). The push is refused with
+    `PublishPolicyLoosenedError` unless `publish` restricts deployments to
+    custom branch policies admitting only `main`. This enforces the work
+    item's "any loosening of the `publish` environment's branch policy pauses
+    experiments". The in-run gate cannot read environments with its token, so
+    a direct push relies on the policy itself, as the work item states.
+19. **Errors.** Every user-facing refusal subclasses one of two bases under
+    `ExperimentRefusedError`: `TransientRefusalError` (wait and retry: budget
+    limits, the API-request limit, `GhRequestFailedError`, the overdue and
+    not-found runs, `PartialPushError`, a gate that failed without a reason)
+    or `ChangeRequiredError` (guard rules, unsupported jobs, OSes and cache
+    steps, the trust-boundary refusals, a loosened policy, an unreadable
+    request record, conflicting flags, an unknown slug, a cancelled run).
+    The gate's reasons form a closed vocabulary, `GateReason`: every
+    `GuardRule` (change required), every `BudgetLimit` and the `GateFault`
+    `COULD_NOT_READ_GITHUB` (transient). `GateReason` is a frozen value
+    wrapping a `GuardRule | BudgetLimit | GateFault` member, with
+    `from_title` and `is_transient`; refusals' `(reason, detail)` pairs
+    carry the underlying member, so `guard.py` and `budget.py` never import
+    `gate_reasons.py`. `GateFault` also has `MORE_REASONS`, which
+    `from_title` recognises, carries no weight in the exit code, and is
+    reported with its count. The gate writes each reason as an
+    annotation titled with its stable member name, its text and detail in
+    the message. `RunTracker.gate_reasons` reads the gate job's check-run
+    annotations (`repos/<r>/check-runs/<job id>/annotations`, one counted
+    request), which keep the title, rather than its log, and maps titles
+    back with `GateReason.from_title`; a failed gate with no annotation it
+    recognises (a tool install failure, a timeout) yields
+    `GateFailedWithoutReasonError`, which is transient. GitHub keeps at
+    most 10 error annotations per step, so the gate orders its reasons
+    with guard rules first and, past nine, makes the tenth annotation
+    `MORE_REASONS` naming how many were left out; truncation therefore
+    never hides what decides the exit code. A rejected
+    attempt becomes `attempt_rejected(reasons, landed)`, which returns
+    `AttemptRejectedTransientlyError` (a `TransientRefusalError`) when every
+    reason is transient and `AttemptRejectedError` (a
+    `ChangeRequiredError`) otherwise, so the exit code still follows the
+    class alone. Each
+    refusal yields one or more `(reason, detail)` pairs:
+    `GuardViolatedError(findings)` and `BudgetBreachedError(breaches)` carry
+    whole lists and render one line per item. `detail` states the current
+    value against the limit and, where computable, when it clears (the oldest
+    request leaving the hour, UTC midnight for the daily limits). Each
+    `*_with` command function translates refusals to `invoke.Exit` in one
+    place, with exit code 75 (`EX_TEMPFAIL`) for transient refusals and 1
+    otherwise; the gate prints each reason as an escaped `::error
+    title=<member name>::<text>: <detail>` line and exits 1.
+    Refusals for slugs, bases and jobs name the fix (the slug pattern;
+    `jj git fetch` when `main@origin` is stale; the supported job ids).
+20. **One push at a time per repository.** Each push step — read the
+    slug's history, design the attempts, admit them, push them and list
+    their runs — runs entirely under a machine-wide lock for the repository
+    (a sibling of the request record's lock, through
+    `held_exclusive_flock`). The lock is taken before the history read and
+    held until `RunTracker` lists a run for every branch pushed (bounded by
+    the 5-minute not-found deadline, its requests counted), so a second
+    push command, for the same slug or another, always sees the first
+    command's attempts and runs. The push step owns the lock in one place:
+    `push_experiment`'s loop (Decision 17) never holds it while waiting
+    for a run. A command
+    that finds the lock held reports through `Progress` that it is waiting
+    for the push lock of `<owner>/<repo>` before blocking. Direct pushes are
+    not serialised; their gates arbitrate.
+21. **Ledger location and shape.**
     `meta/measurements/PP-1014-experiment-ledger.md`, no frontmatter (the
-    folder is unvalidated and a typed link to it would dangle), opening with
-    the four entry templates; a unit test pins each template's fields.
+    folder is unvalidated and a typed link to it would dangle), undated
+    because it is appended to throughout PP-1014, unlike the dated
+    point-in-time records beside it, and opening with the four entry
+    templates; a unit test pins each template's fields.
 
 ## Implementation Approach
 
@@ -275,18 +642,41 @@ first and seen to fail for the right reason, then the minimum code passes it,
 then the code is refactored with the tests green. The domain is modelled
 explicitly — `ExperimentBranch`, `Arm`, `ExperimentDesign`,
 `RepetitionRange`, `CachePolicy`, `GuardRule`, `ExperimentRunPlan`,
-`ActionsState`, `BudgetLimit`, `BudgetBreach`, `ApiRequestRecord`,
-`ExperimentCacheEntry` — with ports as `typing.Protocol`s and value objects as
-frozen dataclasses, following `tasks/` conventions (pyrefly strict,
-`@override`, ruff `ALL`, line width 80). User-facing refusals raise
-`invoke.Exit(message, code=1)` naming the rule or limit.
+`ActionsState`, `BudgetLimit`, `BudgetBreach`, `GateReason`,
+`ApiRequestRecord`, `PushedAttempts`, `ArmHistory`,
+`ExperimentCacheEntry` — with ports as `typing.Protocol`s and value objects
+as frozen dataclasses, following `tasks/` conventions (pyrefly strict,
+`@override`, ruff `ALL`, line width 80). Code snippets in this plan carry no
+comments, and neither does the code.
 
-Phases 1–6 make the restore-only ubuntu path complete and can merge as one or
-several pull requests; once on `main` (and after the confirming prerelease),
-PP-1043 can run. Phases 7–8 add macOS alternation, the quota and opt-in
-saving. Phase 9 is the live verification, run only after the user has merged
-the earlier phases. Every phase is additive tooling that changes no existing
-workflow, so each merges on its own.
+Wall-clock time enters through one injected `Callable[[], datetime]`
+(UTC), used by the budget and the request record; `Clock` is used only for
+sleeping between polls. YAML is read with `yaml.safe_load` and written
+through a `SafeDumper` subclass.
+
+The pull request delivers phases 1–8 in order; phase 9 runs after it merges
+(see "Delivery and done-definition"). Every phase in the pull request is
+additive tooling that changes no existing workflow and leaves `mise run`
+green, so each could merge on its own.
+
+The mise tasks follow the networked-operator precedent of
+`vendor:guard-pins`: no `usage` block, arguments after `--`, and a
+"(networked; …)" description; `ci-experiment:generate`, which is offline,
+takes the same no-`usage`, arguments-after-`--` form with an "(offline;
+…)" description. Invoke parameters that would shadow a
+module use a trailing underscore (`os_`, exposed as `--os`), following
+`filter_`. Repeatable options (`--os`, `--arm`) are declared with
+`@task(iterable=[...])` and a `list[str] | None = None` parameter, following
+`tasks/measure.py`. Every task parameter has a `help=` entry, and each task's
+docstring shows its forms with an example (for push: a first push and a
+top-up).
+
+The push command's collaborators travel together in one `ExperimentPorts`
+value (revisions, attempt branches, Actions, run tracker, publish policy,
+request record, progress, wall clock, `Clock`), so `push_experiment` stays a
+short composition as phases 7 and 8 add scheduling and the quota. The gate's
+`main(argv, environ, *, run=run_gh, now=utc_now)` takes its gh runner and
+wall clock as keyword parameters.
 
 ---
 
@@ -295,7 +685,7 @@ workflow, so each merges on its own.
 ### Overview
 
 The guard as production code, proven on fixtures: every rule has a compliant
-baseline and breakages that each report exactly one rule.
+baseline and breakages that each report exactly their expected rules.
 
 ### Changes Required
 
@@ -304,69 +694,130 @@ baseline and breakages that each report exactly one rule.
 **Files**: `tests/unit/tasks/ci_experiment/test_guard.py`,
 `tests/unit/tasks/ci_experiment/test_workflow.py`,
 `tests/unit/tasks/ci_experiment/test_branches.py`,
+`tests/unit/tasks/ci_experiment/test_gate_closure.py`,
+`tests/unit/tasks/ci_experiment/test_gate_job.py`,
 `tests/unit/tasks/fixtures/ci-experiment/compliant.yml`,
 `tests/unit/tasks/fixtures/ci-experiment/pipeline.yml`
 
 - `compliant.yml`: a hand-written experiment workflow (push to
-  `ci-experiment/**`, workflow `permissions: {}`, an `experiment-gate` job
-  running the gate command, one job under test needing it with each of the
+  `ci-experiment/**`, workflow `permissions: {}`, the canonical
+  `experiment-gate` job, one job under test needing it with each of the
   three cache actions in restore-only form).
 - `pipeline.yml`: a small `main.yml` stand-in with a plain job, a job with
   `environment: publish`, one needing it, and one needing that.
 - `test_workflow.py`: loading reads `on` whether YAML gave `True` or `"on"`;
-  dumping writes the key `on`, keeps job and step order, and round-trips.
+  dumping writes the key `on`, keeps job and step order, and round-trips; a
+  `!!python/object` tag is rejected.
 - `test_branches.py`: `ExperimentBranch` renders and parses
-  `ci-experiment/<slug>/<arm>/<attempt>`, rejects bad slugs, arms other than
-  `baseline`/`candidate`, and attempts below 1; GitHub branch-filter globs
-  (`*` stops at `/`, `**` does not) admit and refuse branches as GitHub does.
+  `ci-experiment/<slug>/<arm>/<attempt>`, rejects bad slugs (the error names
+  the allowed pattern), arms other than `baseline`/`candidate`, and attempts
+  below 1. `push_filter_admits` follows GitHub's rules, parametrised over
+  `on: push`, `on: [push]`, `on: {push: null}`, `branches` globs (`*` stops at
+  `/`, `**` does not), ordered `!` negations, `branches-ignore`, and a
+  `tags`-only filter (admits no branch).
+- `test_gate_job.py`: `GATE_TOOLS` equals `mise.toml`'s uv and Python
+  pins; `VERIFIED_MISE_ACTION_REF` equals the real `main.yml`'s mise-action
+  ref; `canonical_gate_job` copies the checkout and mise-action refs from
+  `pins_from` and names the gate `<slug> / <arm> / gate / attempt <a>`.
+- `test_gate_closure.py`: the closure computed by walking imports (`ast`)
+  from `gate.py` equals an expected module set that grows with each phase
+  (here `gate` alone, reaching Decision 7's full set in Phase 4), and its
+  only third-party import, `yaml`, is in the `build` group; copying
+  `tasks/ci_experiment` into an empty temporary directory and running
+  `python -E -s -m ci_experiment.gate --help` from there in a subprocess
+  succeeds, with `types.__file__` resolving into the standard library and
+  `site.ENABLE_USER_SITE` false. From Phase 2 the same subprocess, run
+  against a guard-violating workflows directory, exits 1 with an `::error`
+  line. From Phase 4 every subprocess run of the gate (here and in
+  `test_gate.py`) puts a fake `gh` executable first on `PATH`, answering
+  from a fixture Actions state, sets `GITHUB_REPOSITORY`, `GITHUB_RUN_ID`
+  and `GH_TOKEN`, and runs uv with `UV_OFFLINE=1` against the cache the
+  suite's own environment was installed from; a compliant tree with a
+  quiet state exits 0 and a breaching state exits 1 naming the limit, and
+  nothing reaches the network.
 - `test_guard.py`, following `rust_cache_rules.py`'s shape:
   - `compliant.yml` breaks no rule.
   - `GUARD_BREAKAGES`: named mutations of the compliant workflow, each
-    asserted to report exactly its rule:
+    asserted to report exactly its expected set of rules (one rule unless
+    noted):
     - release: `contents: write`, `packages: write`, `id-token: write`,
       `attestations: write`, a `gh release create` step, a `git tag -a`
       step, a `git push` step, a `mise run release:sign` step, a copied
       `prerelease` job, a job needing a publishing-chain job id from
       `pipeline.yml`
     - environment: string form and mapping form
-    - secret: `secrets.OTHER`, `secrets['X']`, `secrets: inherit`;
-      `secrets.GITHUB_TOKEN` alone, and inside the main-only expression,
+    - secret: `secrets.OTHER` in workflow `env`, job `env`, a step's `with`,
+      a job's `if` and a `run` line; `secrets['X']`; `secrets[matrix.name]`;
+      `toJSON(secrets)`; `secrets: inherit`. `secrets.GITHUB_TOKEN` alone
       passes
-    - cache-write permission: `actions: write` on a job, `write-all` on a job,
-      `write-all` at workflow level, a job with no permissions at either
-      level
-    - cache: a saving `Swatinem/rust-cache`, `jdx/mise-action` and
-      `actions/cache` each under a key outside `ci-experiment-`, and a saving
-      step whose key starts with an expression; each one's restore-only form,
-      and each one's saving form under a `ci-experiment-` prefix, passes
+    - cache-write permission: `actions: write` on a job; a job with no
+      permissions at either level
+    - unneeded write: `pages: write`, `pull-requests: write`
+    - `write-all` on a job and at workflow level: release, cache-write and
+      unneeded write together
+    - cache: a saving `Swatinem/rust-cache`, `jdx/mise-action` (by
+      `cache_key_prefix` and by `cache_key`), `actions/cache` and
+      `actions/cache/save` each under a key outside `ci-experiment-`, and a
+      saving step whose key starts with an expression; each one's
+      restore-only form, and each one's saving form under a `ci-experiment-`
+      prefix, passes; an unlisted caching action
+      (`mozilla-actions/sccache-action`) in any form; `actions/setup-node`
+      with `cache: npm`; `actions/setup-go` with no `cache` input (and the
+      same with `cache: false`, which passes); an otherwise unrecognised
+      action with a `cache-key: x` input (and the same input `false` or
+      empty, which pass)
     - trigger: `pull_request`, `workflow_dispatch`, `schedule`, push with no
-      branch filter, push to `main` as well
-    - gate: no `experiment-gate` job; a job under test without `needs:
-      experiment-gate`; a job under test needing it with `if: always()`; a
-      gate job that does not run the gate command
+      branch filter, push to `main` as well, `create`
+    - gate (Decision 8a): no `experiment-gate` job; a job under test without
+      `needs: experiment-gate` (list and string forms); a job under test
+      needing it with `if:` using `always()`, `${{ always() }}`,
+      `failure()`, `!cancelled()` or `success() || failure()`;
+      `continue-on-error` on the gate job or the gate step; an `if:` on the
+      gate step; the gate's `run` with `|| true`; a `shell:` override and an
+      `env:` on the gate step; an extra step in the gate job; and,
+      parametrised one per key, a change to the gate job's `runs-on`,
+      `timeout-minutes`, `permissions` (adding `pull-requests: read`),
+      `env` (`BASH_ENV`), `defaults`, `container`, `services` or
+      `continue-on-error`, to the checkout step's `with` (`ref`,
+      `repository`, `persist-credentials: true`), to the mise-action step's
+      `with` (`working_directory`, `mise_toml`, `env`), or to the gate step's
+      `working-directory`; a workflow-level `env` or `defaults.run`; a
+      checkout ref that is a tag rather than a full SHA; a different action
+      at the allowed ref position (`someone/checkout@<sha>`). A gate job
+      differing from the canonical one only in full-SHA checkout and
+      mise-action refs passes
+    - unreadable: a workflow file that is not valid YAML, named in the
+      finding
   - Given a secret or environment added to a fixture copy of `pipeline.yml`
     and a workflow referencing it, the guard fails naming the secret or
     environment rule, with no guard change.
   - `experiment_workflows(directory, branch)` treats a file of any name that
     triggers on `ci-experiment/**` as an experiment workflow, and also one
-    whose push trigger admits the branch (no filter), but not `main.yml`'s
+    whose push or create trigger admits the branch, but not `main.yml`'s
     real triggers.
 
 #### 2. Production code
 
-**Files**: `tasks/ci_experiment/__init__.py`, `tasks/ci_experiment/workflow.py`,
-`tasks/ci_experiment/branches.py`, `tasks/ci_experiment/publishing.py`,
-`tasks/ci_experiment/guard.py`
+**Files**: `tasks/ci_experiment/__init__.py` (empty),
+`tasks/ci_experiment/workflow.py`, `tasks/ci_experiment/branches.py`,
+`tasks/ci_experiment/publishing.py`, `tasks/ci_experiment/cache_actions.py`,
+`tasks/ci_experiment/gate_job.py`, `tasks/ci_experiment/guard.py`,
+`tasks/ci_experiment/gate.py` (a `--help`
+stub only)
 
 - `workflow.py`: `Workflow` and `Job`/`Step` views over the loaded mapping
-  (`needs`, `environment_name`, `permissions`, `steps`, `action` without its
-  ref, `run_text`, `condition`), `Workflow.load(text)`, `Workflow.dump()`
-  with a literal-block representer for multi-line strings.
+  (`needs`, `environment_name`, `effective_permissions`, `steps`, `action`
+  without its ref, `run_text`, `condition`, `continues_on_error`),
+  `Workflow.load(text)` and `Workflow.dump()` with a literal-block
+  representer for multi-line strings. Action references reuse the names
+  `workflow_model.py` uses (`RUST_CACHE_ACTION`, `MISE_ACTION`,
+  `CHECKOUT_ACTION`).
 - `branches.py`: `Arm` (StrEnum), `ExperimentBranch`,
-  `EXPERIMENT_BRANCH_ROOT = "ci-experiment/"`, `branch_filter_admits`.
+  `EXPERIMENT_BRANCH_ROOT = "ci-experiment/"`, `push_filter_admits`.
 - `publishing.py`: `PublishingChain.of(pipeline)` — the jobs deploying to
   `publish` and every job needing one, by fixpoint over `needs`, as
   `_push_only_jobs` does.
+- `cache_actions.py`: `CACHE_ACTIONS`, the table of Decision 5.
 - `guard.py`:
 
 ```python
@@ -375,9 +826,9 @@ class GuardRule(StrEnum):
     DECLARES_AN_ENVIRONMENT = "declares an environment"
     REFERENCES_A_SECRET = "references a secret other than GITHUB_TOKEN"
     CAN_WRITE_OTHER_CACHES = (
-        "grants actions: write or write-all, or leaves the token at the "
-        "repository default"
+        "grants actions: write or leaves the token at the repository default"
     )
+    GRANTS_UNNEEDED_WRITE = "grants a write permission no experiment needs"
     SAVES_OUTSIDE_THE_PREFIX = (
         "saves a cache under a key outside the experiments' prefix"
     )
@@ -394,7 +845,7 @@ class GuardFinding:
 
 
 def guard_findings(
-    workflow: Workflow, pipeline: Workflow
+    workflow: Workflow, pipeline: Workflow, branch: ExperimentBranch
 ) -> list[GuardFinding]: ...
 
 
@@ -403,14 +854,19 @@ def experiment_workflows(
 ) -> list[tuple[Path, Workflow]]: ...
 ```
 
-  with `EXPERIMENT_CACHE_PREFIX = "ci-experiment-"`,
-  `GATE_JOB_ID = "experiment-gate"` and
-  `GATE_COMMAND = "python -m tasks.ci_experiment.gate"`.
+  with `EXPERIMENT_CACHE_PREFIX = "ci-experiment-"` and
+  `GATE_JOB_ID = "experiment-gate"`. `pipeline` is the `main.yml` the
+  workflow sits beside (in the gate, the attempt tree's own); the guard
+  passes it to `canonical_gate_job` as `pins_from`, and 8a's full-SHA
+  tolerance covers the attempt's pins differing from the base's.
+- `gate_job.py`: `GATE_TOOLS`, `VERIFIED_MISE_ACTION_REF` and
+  `canonical_gate_job(branch, pins_from)` per Decisions 6 and 8a, used by
+  the guard here and by the generator in Phase 2.
 
 #### 3. Refactor
 
-Extract shared traversal (`Job.steps`, secret scanning) once the rules are
-green; keep each rule a small generator of findings.
+Extract shared traversal (`Job.steps`, expression scanning) once the rules
+are green; keep each rule a small generator of findings.
 
 ### Success Criteria
 
@@ -422,10 +878,8 @@ green; keep each rule a small generator of findings.
 
 #### Manual Verification
 
-- [ ] Temporarily dropping one rule's check makes its breakage test fail
-      (and only that one), then restore it.
-- [ ] `python -c` loading `compliant.yml` through `Workflow.load` and
-      dumping it shows a top-level `on:` key.
+- [ ] Temporarily dropping one rule's check makes its breakage tests fail
+      (and only those), then restore it.
 
 ---
 
@@ -442,7 +896,10 @@ keys, and give the gate job a module to run (guard only, for now).
 #### 1. Tests first
 
 **Files**: `tests/unit/tasks/ci_experiment/test_generator.py`,
+`tests/unit/tasks/ci_experiment/test_run_plan.py`,
 `tests/unit/tasks/ci_experiment/test_gate.py`,
+`tests/unit/tasks/ci_experiment/test_annotations.py`,
+`tests/unit/tasks/ci_experiment/test_design.py`,
 `tests/unit/tasks/ci_experiment/test_commands.py`
 
 - The supported set is exactly the 13 jobs of Decision 2; for every job of
@@ -450,16 +907,22 @@ keys, and give the gate job a module to run (guard only, for now).
   and every other job is refused: publishing-chain jobs with
   `PublishingJobRefusedError` naming the job and what it reaches; `ci-passed`,
   `assemble-runtime` and `smoke-runtime` with `UnsupportedJobError` naming
-  the reason.
+  the reason and the supported job ids.
 - For every supported job and each of its OSes, the generated workflow
-  passes `guard_findings` against the real `main.yml`.
+  passes `guard_findings` against the real `main.yml`, and actionlint
+  (the pinned binary) reports nothing on it.
 - For every supported job: the job id is unchanged; `runs-on`, `env`, and
   every cache step's key inputs (rust-cache `key`, `workspaces`, absent
   `prefix-key`/`shared-key`; mise-action `cache_key_prefix`/`cache_key`;
   `actions/cache` `path`, `key`, `restore-keys`) equal `main.yml`'s; the
   matrix `os` values are `main.yml`'s own strings; rust-cache carries
   `save-if: false`, mise-action `cache_save: false`, `actions/cache` becomes
-  `actions/cache/restore` at the same SHA.
+  `actions/cache/restore` at the same SHA; and every other step equals
+  `main.yml`'s, in order, apart from the inserted CPU-count step.
+- A pipeline whose job under test has a cache step outside `CACHE_ACTIONS`
+  raises `UnsupportedCacheStepError` naming the step.
+- Generating never changes the pipeline passed in: it dumps identically
+  before and after.
 - With no repetitions given, the matrix `rep` axis is `[1, 2, 3, 4, 5]`; a
   `RepetitionRange` starting at 8 gives `[8, ...]`.
 - Every job declares `timeout-minutes` (the `main.yml` value if set, else the
@@ -471,23 +934,49 @@ keys, and give the gate job a module to run (guard only, for now).
 - A job lacking the CPU-count step gains one directly after its mise-action
   step; `test-unit`, which has it, still has exactly one.
 - Workflow `permissions: {}`; job under test `contents: read`; gate
-  `contents: read, actions: read`; triggers are push to `ci-experiment/**`
+  `contents: read, actions: read`, its checkout and mise-action pins taken
+  from the base pipeline passed in; triggers are push to `ci-experiment/**`
   only; `run-name` is `<slug> / <arm> / attempt <a>`.
 - Asking for an OS the job does not run on raises `UnsupportedOsError`
   naming the job and its OSes.
 - A pipeline fixture whose job under test has a changed step yields that
   step in the generated job (the candidate measures its own definition).
+- `test_run_plan.py`: `ExperimentRunPlan.of(workflow)` reads back, for the job
+  under test, its OS counts, `max-parallel`, timeout and `RepetitionRange`;
+  generating with range 8–12 and reading back gives 8–12; the gate job
+  contributes nothing; a workflow it cannot read raises
+  `RunPlanUnreadableError`.
+- `test_annotations.py`: mirroring `workflow_annotations.py`'s names and its
+  split, the message escapes `%`, `\r` and `\n`, and the `title` property
+  also escapes `:` and `,`, over the cases `test_workflow_annotations.py`
+  uses. For every `GateReason` (here the guard rules) with a detail
+  holding `%`, `:`, `,` and a newline, the gate's annotation has the
+  reason's stable member name (such as `BYPASSES_THE_GATE`) as its title and
+  the reason's text plus the detail as its message, and
+  `GateReason.from_title` maps the title back. Rendering ten reasons
+  yields ten annotations; rendering eleven yields nine, guard rules first,
+  and a tenth `MORE_REASONS` annotation counting the other two.
+- `test_design.py`: `default_max_parallel(oses, cache_policy)` is 2 for
+  ubuntu only and 1 with macOS (extended in Phase 8 for saving).
 - `test_gate.py`: `main(["--workflows", dir])` with `GITHUB_REF_NAME` set to
   an attempt branch exits 0 for a compliant tree and 1 for a violating one,
-  printing a `::error::` line naming each rule.
-- `test_commands.py`: `generate` prints the workflow for given flags and
-  exits 1 naming a refused job.
+  printing a `::error` line naming each rule. The `run:` scripts of
+  `canonical_gate_job`'s copy and gate steps, with `runner.temp` and
+  `GITHUB_WORKSPACE` substituted by temporary directories and the
+  tool-install step skipped, run in bash against a checkout-shaped
+  directory: they exit 0 for a compliant workflows directory and 1 with an
+  `::error` line for a violating one.
+- `test_commands.py`: `generate_with` returns the workflow for given options
+  (`--os` repeatable) and exits 1 naming a refused job; with no
+  `--max-parallel` it uses `default_max_parallel`.
 
 #### 2. Production code
 
 **Files**: `tasks/ci_experiment/design.py`, `tasks/ci_experiment/generator.py`,
-`tasks/ci_experiment/gate.py`, `tasks/ci_experiment/commands.py`,
-`tasks/__init__.py`, `mise.toml`
+`tasks/ci_experiment/run_plan.py`, `tasks/ci_experiment/annotations.py`,
+`tasks/ci_experiment/refusals.py`, `tasks/ci_experiment/gate_reasons.py`,
+`tasks/ci_experiment/gate.py`,
+`tasks/ci_experiment/commands.py`, `tasks/__init__.py`, `mise.toml`
 
 ```python
 @dataclass(frozen=True)
@@ -502,44 +991,52 @@ class ExperimentDesign:
 
 
 def experiment_workflow(
-    pipeline: Workflow, design: ExperimentDesign
+    arm_pipeline: Workflow, base_pipeline: Workflow, design: ExperimentDesign
 ) -> Workflow: ...
 ```
 
 - `CachePolicy` is a StrEnum with `RESTORE_ONLY` only in this phase.
-- `gate.py`: an argparse `main(argv)` and `__main__` guard, reading
+- `refusals.py`: `ExperimentRefusedError` and its two bases (Decision 19).
+  The generator's refusals live in `generator.py`.
+- `gate_reasons.py`: `GateReason` over the `GuardRule` members (extended in
+  Phase 4).
+- `gate.py`: an argparse `main(argv, environ)` and `__main__` guard, reading
   `GITHUB_REF_NAME` through an `environ: Mapping[str, str]` parameter,
-  guarding every experiment workflow in `--workflows` (default
-  `.github/workflows`) against that directory's `main.yml`.
-- `commands.py`: `@task generate(context, slug, arm, attempt, job, os,
-  repetitions=5, first_rep=1, max_parallel=2, timeout_minutes=60)` wrapping
-  a testable `generate_with(...)`; reads `.github/workflows/main.yml` from
-  the working copy.
+  guarding every experiment workflow in `--workflows` against that
+  directory's `main.yml`.
+- `commands.py`: `@task(iterable=["os_"]) generate(context, slug, arm,
+  attempt, job, os_: list[str] | None = None, first_repetition=1,
+  last_repetition=5, max_parallel=None,
+  timeout_minutes=60)` (a range, so `--repetitions` keeps its single meaning
+  as push's per-arm target)
+  wrapping a testable `generate_with(...)`; reads
+  `.github/workflows/main.yml` from the working copy as both arm and base
+  pipeline.
 - Register `Collection.from_module(ci_experiment_commands,
   name="ci-experiment")` in `tasks/__init__.py`; add
-  `[tasks."ci-experiment:generate"]` with a `usage` block and
-  `${usage_x+--x="$usage_x"}` forwarding.
+  `[tasks."ci-experiment:generate"]` running `invoke ci-experiment.generate`.
 
 #### 3. Refactor
 
-Keep the generator a pipeline of named rewrites (`keep_only_job`,
-`repeat_over`, `name_by_repetition`, `gate_behind`, `restore_only_caches`,
-`report_cpu_counts`, `narrow_permissions`, `bound_by_timeout`).
+Keep the generator a pipeline of named, non-mutating rewrites
+(`keep_only_job`, `repeat_over`, `name_by_repetition`, `gate_behind`,
+`restore_only_caches`, `report_cpu_counts`, `narrow_permissions`,
+`bound_by_timeout`), each taking a `Workflow` and returning a new one.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] Generator, gate and command tests pass:
+- [ ] Generator, run-plan, gate and command tests pass:
       `mise run test:unit:tasks --filter "ci_experiment"`
 - [ ] Build-system checks pass: `mise run build-system:check`
 - [ ] Full local CI mirror passes: `mise run`
 
 #### Manual Verification
 
-- [ ] `mise run ci-experiment:generate --slug probe --arm baseline
-      --attempt 1 --job check-cli --os ubuntu-latest > <scratch>/x.yml`
-      then `actionlint <scratch>/x.yml` reports nothing.
+- [ ] `mise run ci-experiment:generate -- --slug probe --arm baseline
+      --attempt 1 --job check-cli --os ubuntu-latest` prints a workflow whose
+      gate and job under test read as intended.
 - [ ] Asking `generate` for `release` exits 1 naming `release` and
       `publish`.
 
@@ -603,45 +1100,72 @@ the gate module running guard then budget before any job under test.
 #### 1. Tests first
 
 **Files**: `tests/unit/tasks/ci_experiment/test_budget.py`,
-`tests/unit/tasks/ci_experiment/test_run_plan.py`,
+`tests/unit/tasks/ci_experiment/test_run_plan.py` (extended),
 `tests/unit/tasks/ci_experiment/test_actions_state.py`,
 `tests/unit/tasks/ci_experiment/test_gate.py` (extended)
 
-- `test_run_plan.py`: `ExperimentRunPlan.of(workflow)` reads, for the job
-  under test, its OS counts, `max-parallel` and timeout; contribution is
-  `min(max_parallel, size)` in all and `min(max_parallel, macOS count)` for
-  macOS; planned macOS job-hours equal the sum of planned macOS jobs'
-  timeouts; the gate job contributes nothing.
+- `test_run_plan.py`: contribution is `min(max_parallel, size)` in all and
+  `min(max_parallel, macOS count)` for macOS; planned macOS job-hours equal
+  the sum of planned macOS jobs' timeouts; `duration` is the gate's
+  timeout plus ceil(matrix size ÷ `max-parallel`) × the job's timeout.
 - `test_budget.py`, on simulated `ActionsState`s and a fixed `now`, each limit
   at its boundary (admitted) and just past it (refused, naming only that
-  limit):
+  limit, with a `detail` giving the value against the limit):
   - macOS concurrency 1, and 2 when off-peak; off-peak flips at exactly 30
     minutes since the last real run was active
-  - 5 concurrent experiment jobs, including a queued sibling run's
-    `max-parallel`; two queued ubuntu runs of `max-parallel` 2 admitted
-    together, a third of 2 refused
+  - 5 concurrent experiment jobs, isolated with one in-flight sibling of
+    `max-parallel` 3 plus a planned run of 2 (admitted) or 3 (refused)
+  - the acceptance criterion's case: two queued ubuntu runs of
+    `max-parallel` 2 admitted together, and a third of 2 refused naming both
+    the concurrency limit and the in-flight limit
   - 24 runs per UTC day counting rejected runs and the run itself, with runs
     either side of midnight
   - 2 in flight, queued included
   - 4 macOS job-hours: used hours plus a planned job's timeout at exactly 4
     and one minute past; job-hours attributed to the UTC day the job started
-    either side of midnight; unfinished sibling macOS jobs at their timeout
+    either side of midnight; unfinished sibling macOS jobs at their timeout;
+    two queued macOS siblings whose matrices are not yet expanded counted at
+    their plans' timeouts; a sibling of 5 planned macOS jobs with 2 finished
+    (known durations), 1 running and 2 not yet listed, counted at the
+    finished durations plus 3 timeouts, at the boundary and just past it
   - pauses: a real job queued exactly 3 minutes (admitted) and 3 minutes 1
     second (refused); a real macOS job queued; a real macOS job running; 2
     and 3 real runs in progress
+  - failing closed: an unknown run status counts as in flight; an unknown
+    runner label counts as macOS; an unreadable sibling plan counts at the
+    worst case of Decision 12
   - a state within every limit admits; `waiting` real runs are ignored
-- `test_actions_state.py` with `StubGh` answers keyed on `api <path>`: pages
-  until a short page; classifies experiment and real runs by `head_branch`;
-  maps labels to OS; fetches jobs and in-flight siblings' workflow files at
-  their head SHA; excludes the gate's own run ID from siblings.
+  - the daily limits' `detail` names UTC midnight as when they clear
+- `test_actions_state.py`, in two parts. `GhActions`, with an in-process
+  fake `GhRunner` keyed on the whole argv: pages until a short page;
+  fetches jobs and in-flight siblings' workflow files at their head SHA;
+  includes a real run created three days ago that appears only in the
+  `in_progress` listing, and fetches its jobs; a failed read raises
+  `GhRequestFailedError` naming the endpoint; for a full day of 24
+  experiment runs and 3 active real runs it makes at most 40 requests, and
+  fetches no jobs for an experiment run that finished before today.
+  `actions_state_of`, on raw records directly: classifies runs per
+  Decision 11 (a fork pull request whose head branch is `ci-experiment/...`
+  is real; a push run of another workflow file on an attempt branch is
+  real); maps labels to OS; excludes the gate's own run ID from siblings;
+  pins which timestamps give a real run's last activity and a job's queued
+  time; and fails closed per Decision 12 (an unknown status, an unknown
+  label, an unreadable sibling plan), producing the `ActionsState`s the
+  budget tests' fail-closed cases start from.
 - `test_gate.py`: with a stubbed Actions API, a breaching state exits 1 with
-  `::error::` naming the limit; a guard breach exits 1 without reading the
-  Actions API; a quiet state exits 0.
+  `::error` naming the limit; a guard breach exits 1 without reading the
+  Actions API; a quiet state exits
+  0; 23 earlier runs plus the gate's own run in the listing is admitted, and
+  24 plus its own is refused; a failed `gh` request exits 1 with an
+  `::error` titled `COULD_NOT_READ_GITHUB`, the endpoint in its message,
+  which `GateReason.from_title` maps back to the fault.
 
 #### 2. Production code
 
-**Files**: `tasks/ci_experiment/run_plan.py`, `tasks/ci_experiment/budget.py`,
-`tasks/ci_experiment/actions_state.py`, `tasks/ci_experiment/gate.py`
+**Files**: `tasks/ci_experiment/budget.py`, `tasks/ci_experiment/gh.py`,
+`tasks/ci_experiment/actions_state.py`, `tasks/ci_experiment/wall_clock.py`,
+`tasks/ci_experiment/gate.py`, `tasks/ci_experiment/gate_reasons.py`,
+`tasks/ci_experiment/refusals.py` (gains `GhRequestFailedError`)
 
 ```python
 class BudgetLimit(StrEnum):
@@ -673,8 +1197,14 @@ class BudgetGate:
 ```
 
 - `Budget` holds the numbers as named fields with the epic's values.
-- `GitHubActions(repository, run: GhRunner)` builds `ActionsState` per
-  Decisions 11–12, paging explicitly.
+- `gh.py`: the package's own `GhRunner` Protocol and `run_gh` (Decision 7),
+  raising `GhRequestFailedError` naming the endpoint on failure.
+- `gate_reasons.py` gains the `BudgetLimit` members and `GateFault`
+  (Decision 19); `wall_clock.py` provides `utc_now`.
+- `actions_state.py`: `GhActions(repository, run: GhRunner)` fetches and
+  parses raw run and job records (`ActionsRecords`), paging explicitly;
+  `actions_state_of(records, now)` classifies them into `ActionsState` per
+  Decisions 11–12 as a pure function.
 - `gate.py` now reads `GITHUB_REPOSITORY` and `GITHUB_RUN_ID`, runs the
   guard, then evaluates the budget with its own plan as the only planned run
   and the Actions state excluding itself.
@@ -695,10 +1225,12 @@ a `UtcDay` value.
 
 #### Manual Verification
 
-- [ ] With the user's `gh` login, running the adapter once from a Python
-      shell against the real repository returns a plausible state (real runs
-      present, no experiment runs), and the request count matches the pages
-      fetched.
+- [ ] With the user's `gh` login, running `GhActions` once from a Python
+      shell against the real repository, through a `GhRunner` that records
+      its argv, returns a plausible state (real runs present, no experiment
+      runs), makes one `gh` call per page fetched, and shows how GitHub lists
+      a real run's jobs still blocked on `needs` (confirming Decision 12's
+      queued-time choice).
 
 ---
 
@@ -714,7 +1246,7 @@ workspace on the machine.
 #### 1. Tests first
 
 **Files**: `tests/unit/tasks/ci_experiment/test_api_requests.py`,
-`tests/unit/tasks/conftest.py`
+`tests/unit/tasks/ci_experiment/conftest.py`
 
 - `conftest.py`: an autouse fixture pointing `XDG_STATE_HOME` at a temporary
   directory.
@@ -722,11 +1254,16 @@ workspace on the machine.
   `$XDG_STATE_HOME/accelerator/ci-experiment/<owner>/<repo>/api-requests.json`,
   falling back to `~/.local/state`.
 - With 999 recorded, one reservation succeeds; with 1,000, it raises
-  `ApiRequestLimitReachedError` naming the API-request limit and records
-  nothing.
+  `ApiRequestLimitReachedError` naming the API-request limit and when the
+  oldest request leaves the hour, and records nothing.
 - Requests older than one hour drop out exactly at the hour.
-- Two processes, each from its own working directory, reserving 200 times at
-  once leave exactly 400 recorded.
+- Two processes, each from its own working directory, released together by a
+  `multiprocessing.Barrier` and reserving 200 times each, leave exactly 400
+  recorded; the same test with the lock bypassed loses updates (run once by
+  hand to confirm it can fail).
+- An unparseable record refuses every reservation with
+  `ApiRequestRecordUnreadableError` naming the path, its last-modified
+  time and the earliest safe deletion time an hour later.
 - `CountedGh` reserves before running `gh`, not at all when the limit is
   reached, and rejects argv containing `--paginate`.
 - `GitHubRepository.from_remote_url` parses SSH and HTTPS GitHub URLs.
@@ -743,7 +1280,7 @@ class ApiRequestRecord:
         path: Path,
         *,
         limit: int = 1000,
-        now: Callable[[], float] = time.time,
+        now: Callable[[], datetime] = utc_now,
     ) -> None: ...
 
     def reserve(self) -> None: ...
@@ -752,12 +1289,13 @@ class ApiRequestRecord:
 
 
 class CountedGh:
-    def __init__(
-        self, record: ApiRequestRecord, run: GhRunner = run_gh
-    ) -> None: ...
+    def __init__(self, record: ApiRequestRecord, run: GhRunner) -> None: ...
 
     def __call__(self, argv: list[str]) -> str: ...
 ```
+
+`api_requests.py` is outside the gate's closure and may use
+`tasks/shared/locking.py`'s `held_exclusive_flock`.
 
 ### Success Criteria
 
@@ -780,107 +1318,239 @@ class CountedGh:
 ### Overview
 
 The restore-only path end to end: pre-check, attempt commits, pushes, and run
-listing. After this phase merges, PP-1043 can run on ubuntu.
+listing. With this phase on `main`, PP-1043 can run on ubuntu.
 
 ### Changes Required
 
 #### 1. Tests first
 
 **Files**: `tests/unit/tasks/ci_experiment/test_push.py`,
+`tests/unit/tasks/ci_experiment/test_runs.py`,
+`tests/unit/tasks/ci_experiment/test_commands.py` (extended),
 `tests/unit/tasks/ci_experiment/test_vcs.py`,
 `tests/unit/tasks/test_mise.py`
 
-- `test_push.py`, with Protocol fakes for the repository (`FakeExperiments`)
-  and the Actions API (`FakeActions`), and a real `ApiRequestRecord` in
-  `tmp_path`:
-  - one job, one OS, 5 repetitions: two attempts pushed, one per arm, each
-    workflow holding the gate and 5 repetitions of that job and nothing
-    else; both pushed after a single pre-check that counted both planned
-    runs; default `max-parallel` 2
+- `test_push.py`, with Protocol fakes for the repository (`FakeRevisions`,
+  `FakeAttemptBranches`), and the real `GhActions` over a real `CountedGh`
+  over an in-process fake `GhRunner` keyed on the whole argv, with a real
+  `ApiRequestRecord` in `tmp_path`:
+  - one job, one OS, 5 repetitions: two attempts pushed together, one per
+    arm, each workflow holding the gate and 5 repetitions of that job and
+    nothing else; both pushed after a single pre-check that counted both
+    planned runs; default `max-parallel` 2; the recorded count equals the
+    fake runner's calls
   - the candidate's attempt carries the candidate's changed job step; the
-    baseline's the original
+    baseline's the original; the gate's pins come from the base
   - a guard violation in an arm's tree (for example another experiment
     workflow there) exits 1 naming the rule and pushes nothing
-  - each breaching state exits 1 naming the limit and pushes nothing
+  - parametrised over every `BudgetLimit` and every `GuardRule`: a breaching
+    state or workflow names the same limit or rule, exits 75 for a limit and
+    1 for a rule, and pushes nothing
   - with recorded requests plus the pre-check's reaching exactly 1,000 it
-    pushes; one more and it exits 1 naming the API-request limit, pushing
-    nothing
-  - a top-up (`--arm candidate`, 2 repetitions) after attempts covering reps
-    1–5 and a rejected attempt covering 6–10 pushes attempt 3 with reps
-    11–12 on the same arm tree, and pushes nothing for the baseline
-  - refusals naming their cause: base not on `main@origin`; candidate not
-    descending from base; candidate touching `tasks/ci_experiment/`; base
-    without `tasks/ci_experiment/gate.py`; a publishing-chain job
-  - `runs` lists each attempt branch's run ID, counting one request per
-    attempt
+    pushes, then, its run listing refused by the limit, releases the push
+    lock and exits 0 saying the attempts were pushed and are pending and
+    when the limit clears; one more and it exits 75 naming the API-request
+    limit, pushing nothing
+  - a paired push whose runs are never listed exits 75 with
+    `RunNotFoundError` after 5 minutes of polling (fake time), leaving the
+    pushed branches in place and the push lock free
+  - a top-up (`--slug s --arm candidate --repetitions 7`) after attempts
+    covering reps 1–5 (landed) and a rejected attempt covering 6–10 pushes
+    attempt 3 with reps 11–12, restored from attempt 2's commit at
+    `@origin`, and pushes nothing for the baseline; a top-up passing a
+    conflicting `--job` is refused naming the field and the recorded value
+  - re-running a completed paired experiment's first push pushes nothing
+    and exits 0 naming the target, each arm's landed count and how to raise
+    it; re-running a first push given `--base main@origin` after
+    `main@origin` has moved is refused as a conflict on `base` (commit ids
+    compared), printing the short form, which then succeeds, and the
+    new-slug alternative; an interrupted `--arm candidate` top-up prints a
+    short form carrying `--arm candidate`; the same
+    command with `--base` naming the recorded commit by another revision
+    expression is accepted; `--slug s --repetitions 7`
+    with no `--arm` tops up both arms in one paired push
+  - after a partial pair (baseline attempt 1 on `origin`, no candidate),
+    re-running the first push pushes only the candidate's attempt 1, its
+    revision taken from the baseline's `ExperimentRecord`
+  - a short-form push (`--slug typo --repetitions 7`) for a slug with no
+    attempts exits 1 with `UnknownSlugError`, naming the four fields a
+    first push needs
+  - refusals naming their cause and fix: base not on `main@origin`
+    (suggesting `jj git fetch`); candidate not descending from base;
+    candidate touching `tasks/ci_experiment/`, `pyproject.toml` or
+    `uv.lock` (naming the land-on-`main`-first way out; a candidate
+    changing only `mise.toml` is admitted); a top-up whose previous
+    attempt's remote commit has a changed `tasks/ci_experiment/gate.py`
+    (refused naming the path); base without
+    `tasks/ci_experiment/gate.py`; base whose gate closure differs from the
+    running harness (naming the slug-base workspace or new-slug way out),
+    while a difference outside the closure is accepted; a publishing-chain
+    job
+  - the `publish` policy, parametrised: custom branch policies admitting
+    only `main` admits the push; `protected_branches` instead, no policy,
+    `main` plus another pattern, a wildcard pattern and a missing
+    environment each refuse with `PublishPolicyLoosenedError`; a failed read
+    refuses with `GhRequestFailedError`; none pushes
+  - `push_attempts` raising `PartialPushError` with only the baseline's
+    branch exits 75 naming the pushed arm and printing the short form that
+    completes the pair
+  - a second push command for the same slug, coordinated through a
+    `threading.Event` rather than timing, reports that it is waiting for
+    the push lock, takes it only after the first command's runs are listed,
+    and reads the first command's attempts in its history, so it pushes
+    nothing when the target is met; with the fake listing showing the
+    first command's runs only after two polls, the second's pre-check
+    counts them
+  - an A/A request (base equal to candidate) pushes both arms
+  - landed repetitions, with one attempt in each state: run in flight
+    (landing); pushed 2 minutes ago with no run listed (pending, nothing
+    re-pushed); pushed 6 minutes ago with no run (not landed); gate failed;
+    run cancelled; run failed to start (not landed); gate succeeded and job
+    under test failed (landed). The next attempt's rep range never reuses
+    any of their numbers
+  - `--dry-run` reads everything, pushes nothing, and prints each attempt it
+    would push (branch, reps, planned macOS job-hours) and the headroom
+    against every limit
+- `test_runs.py`: `RunTracker.gate_reasons`, over a check-run
+  annotations response fixture in the API's shape (other annotations
+  beside the gate's, titles as member names), returns exactly the gate's
+  `GateReason`s; a failed gate with no recognised annotation raises
+  `GateFailedWithoutReasonError`; nine guard-rule annotations plus
+  `MORE_REASONS` give the nine rules and the omitted count, and map to
+  `AttemptRejectedError`; a rejected attempt maps to
+  `AttemptRejectedTransientlyError` when every reason is transient and
+  `AttemptRejectedError` otherwise.
+- `test_commands.py`: `runs_with` prints one line per attempt
+  (`<branch> reps <a>-<b> <run id or "no run yet"> <status> <conclusion>
+  [<reason>]`, `no reason` for a gate that failed without one) and then
+  each arm's landed repetitions, counting one request per attempt, one
+  jobs listing per completed run whose conclusion is not success (which
+  tells a failed gate from a failed job under test and gives the gate's
+  job id), and one annotations read per rejected run;
+  `push_with`, parametrised over every refusal class, exits 75 for each
+  `TransientRefusalError` and 1 for each `ChangeRequiredError`, each message
+  listing every reason; every task parameter has help text.
 - `test_vcs.py`, with a hermetic real jj repository and a bare git
-  `origin` (the `repositories.py` helpers): `push_attempt` creates a branch
-  whose commit's parent is the arm revision and whose tree is the arm's plus
-  `.github/workflows/ci-experiment.yml`; the caller's working copy is
-  unchanged; the temporary workspace is forgotten; `attempts(slug, arm)`
-  returns pushed attempts with their rep ranges; `file_at`, `is_on_main`,
-  `descends_from` and `paths_changed` answer correctly.
-- `test_mise.py`: `ci-experiment:push`, `ci-experiment:runs` and
-  `ci-experiment:quota` (once it exists) are reached by their own tasks and
-  absent from the `check` and `default` closures, following the pin-guard
-  test.
+  `origin` (the `repositories.py` helpers): `push_attempts` creates one
+  branch per arm whose commit's parent is the base and whose tree is the
+  arm's plus `.github/workflows/ci-experiment.yml`; the caller's working copy
+  is unchanged; the temporary workspace is forgotten and its directory
+  removed, also when a jj command fails partway; when an `update` hook on
+  the bare remote (which runs once per ref) rejects only the candidate's
+  ref, `push_attempts` raises
+  `PartialPushError` naming exactly the baseline's branch, and then
+  `history(slug, baseline)` returns attempt 1; an attempt branch pushed to
+  the bare remote from a second clone appears in `history` after its
+  fetch; the temporary workspace is named
+  `ci-experiment-<slug>-<arm>-<attempt>`, and a leftover workspace of that
+  name is forgotten and replaced; every attempt
+  commit carries the `ExperimentRecord`; amending the candidate after
+  a push leaves the recorded attempts and remote branches unchanged and the
+  candidate mutable; `history(slug, arm)` returns pushed attempts only, with
+  their rep ranges and arm trees; `origin`, `file_at`, `workflows_at`,
+  `is_on_main`, `descends_from` (reflexive: a commit descends from itself),
+  `paths_changed` and `harness_at` (read at the revision, not the working
+  copy, for a base whose `gate.py` differs from the working copy's) answer
+  correctly, and two
+  jj workspaces of one repository resolve the same `GitHubRepository`.
+- `test_mise.py`: `ci-experiment:push` and `ci-experiment:runs` are reached
+  by their own tasks and absent from the `check` and `default` closures,
+  following the pin-guard test.
 
 #### 2. Production code
 
-**Files**: `tasks/ci_experiment/vcs.py`, `tasks/ci_experiment/push.py`,
+**Files**: `tasks/ci_experiment/vcs.py`, `tasks/ci_experiment/history.py`,
+`tasks/ci_experiment/admission.py`, `tasks/ci_experiment/push.py`,
+`tasks/ci_experiment/publish_policy.py`, `tasks/ci_experiment/runs.py`,
+`tasks/ci_experiment/push_lock.py`, `tasks/ci_experiment/progress.py`,
+`tasks/ci_experiment/schedule.py`,
 `tasks/ci_experiment/commands.py`, `mise.toml`, `tasks/README.md`
 
 ```python
-class ExperimentRepository(Protocol):
+class Revisions(Protocol):
     def origin(self) -> GitHubRepository: ...
     def file_at(self, revision: str, path: str) -> str | None: ...
     def workflows_at(self, revision: str) -> dict[str, str]: ...
+    def harness_at(self, revision: str) -> dict[str, str]: ...
     def is_on_main(self, revision: str) -> bool: ...
     def descends_from(self, revision: str, ancestor: str) -> bool: ...
     def paths_changed(self, base: str, revision: str) -> list[str]: ...
-    def attempts(self, slug: str, arm: Arm) -> list[PushedAttempt]: ...
-    def push_attempt(
-        self, branch: ExperimentBranch, arm_revision: str, workflow: str
-    ) -> None: ...
+
+
+class AttemptBranches(Protocol):
+    def history(self, slug: str, arm: Arm) -> PushedAttempts: ...
+    def push_attempts(self, attempts: Sequence[AttemptCommit]) -> None: ...
 ```
 
-- `JjExperimentRepository` implements it per Decision 15.
-- `push.py`: `ExperimentRequest` (slug, base, candidate, job, OSes,
-  repetitions, max-parallel, timeout, arms to push) and
-  `push_experiment(request, repository, actions, record)`: validate arms,
-  design each attempt from the arm's history, generate, guard every
-  experiment workflow in each attempt tree, read the Actions state, check the
-  budget with every planned run, then push.
+- `JjExperimentRepository` implements both per Decision 15, with jj argv
+  built only inside it.
+- `history.py`: `PushedAttempts` (attempts with branch, rep range, arm
+  tree, job, OSes, timeout, cache policy, `ExperimentRecord` and push
+  time), `ArmHistory` as the pure join of `PushedAttempts` with
+  `RunTracker`'s conclusions, landed repetitions, and the next attempt's
+  design toward the target (Decision 16).
+- `runs.py`: `RunTracker` (`run_for`, `run_status`, `gate_reasons`), outside
+  the gate closure.
+- `schedule.py`: `RunWaiter.wait_until_listed`, the one owner of the
+  30-second polling interval and the 5-minute not-found deadline, used by
+  the push step under the lock (extended in Phase 7).
+- `push_lock.py`: the per-repository push lock of Decision 20.
+- `admission.py`: the guard over every experiment workflow in each attempt
+  tree, the trust-boundary refusals of Decision 7, the `publish` policy
+  check and the budget pre-check with every planned run.
+- `push.py`: `ExperimentRequest`, `ExperimentPorts`, the push step of
+  Decision 20 (history, design, generation, admission, pushing and run
+  listing, all under the push lock, which is taken only there), and
+  `push_experiment(request, ports)` running one push step.
 - `commands.py`: `push` and `runs` tasks over `push_with(...)` and
-  `runs_with(...)`, composing `CountedGh`, `GitHubActions` and
-  `JjExperimentRepository` from `os.environ` at the task edge only.
-- `mise.toml`: `ci-experiment:push` and `ci-experiment:runs` with `usage`
-  blocks.
-- `tasks/README.md`: a "The CI experiment harness" section — what each
+  `runs_with(...)`, composing `CountedGh`, `GhActions` and
+  `JjExperimentRepository` from `os.environ` and the wall clock at the task
+  edge only.
+- `mise.toml`: `ci-experiment:push` and `ci-experiment:runs` per the
+  networked-operator form.
+- `tasks/README.md`: a "The ci-experiment namespace" section — what each
   command does, that pushes use the user's SSH key and `gh` login, that
   agents drive experiments only through `ci-experiment:push`, the budget,
-  the request record's location, and that the networked commands are kept
-  out of `check` and `default`.
+  the request record's location, transient (exit 75) versus change (exit 1)
+  refusals, `--repetitions` as a per-arm target and re-running to resume,
+  why the gate runs from a copy of its package rather than as
+  `tasks.ci_experiment.gate`, running
+  an alternating macOS push in the background, that a plain `jj git fetch`
+  imports attempt branches (harmless, since they sit on `main` commits), an
+  emergency stop (first stop whatever agent or loop drives pushes, since a
+  cancelled attempt has not landed and the next push re-pushes it; then
+  stop any background `ci-experiment:push`, then `gh run list` filtered on
+  `ci-experiment/` branches piped to `gh run cancel`; a cancelled run also
+  stops an alternating push), recovery (a resumed push replaces the
+  `ci-experiment-*` workspace a killed push left, and any others can be
+  removed with `jj workspace forget`; delete an
+  unreadable request record only once an hour has passed since the last
+  harness request), and that the networked commands are kept out of
+  `check` and `default`.
 
 #### 3. Refactor
 
-Separate arm validation, attempt design and admission into named steps of
-`push_experiment`; keep jj argv construction inside `JjExperimentRepository`.
+Keep `push_experiment` a short composition of history, design, admission and
+pushing; keep each refusal's message built in its error class.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] Push, vcs and mise tests pass:
+- [ ] Push, command, vcs and mise tests pass:
       `mise run test:unit:tasks --filter "ci_experiment or test_mise"`
 - [ ] Build-system checks pass: `mise run build-system:check`
 - [ ] Full local CI mirror passes: `mise run`
 
 #### Manual Verification
 
-- [ ] `mise run ci-experiment:push --help` documents every flag.
-- [ ] A dry check against the real repository: running the push command with
-      a base commit that predates this work refuses naming the missing gate
+- [ ] `mise run ci-experiment:push -- --help` documents every flag.
+- [ ] The check-run annotations of a past failed `main.yml` job that
+      reported through `workflow_annotations.py`, read with `gh api`, keep
+      the annotation's title, and their shape matches `test_runs.py`'s
+      fixture.
+- [ ] `ci-experiment:push --dry-run` against the real repository, with a base
+      commit that predates this work, refuses naming the missing gate
       module, pushes nothing, and its requests appear in the record.
 
 ---
@@ -889,48 +1559,105 @@ Separate arm validation, attempt design and admission into named steps of
 
 ### Overview
 
-Under the one-macOS-job limit, push single-repetition attempts alternating
-the arms, each after the previous one's run has finished.
+Under the one-macOS-job limit, or when a paired plan would not fit the day's
+macOS hours, push single-repetition attempts alternating the arms, each after
+the previous one's run has finished.
 
 ### Changes Required
 
 #### 1. Tests first
 
-**File**: `tests/unit/tasks/ci_experiment/test_push.py` (extended)
+**Files**: `tests/unit/tasks/ci_experiment/test_schedule.py`,
+`tests/unit/tasks/ci_experiment/test_push.py` (extended)
 
-- A macOS experiment of 5 repetitions per arm, outside off-peak, against
-  `FakeActions` that reports each run in progress for two polls then
-  completed: 10 single-repetition attempts pushed, baseline then candidate
-  alternating, reps 1–5 per arm, each pushed only after the previous run
-  completed, with a `FakeClock` recording the polling interval.
-- Off-peak, the same request pairs the arms with `max-parallel` 1 each.
-- With runs that stay in progress, every poll is added to the record; when
-  the next poll would pass 1,000 the command exits 1 naming the API-request
+- A macOS experiment of 5 repetitions per arm with a 15-minute timeout,
+  outside off-peak, against a fake Actions API that reports each run in
+  progress for two polls then completed: 10 single-repetition attempts
+  pushed, baseline then candidate alternating, reps 1–5 per arm, each pushed
+  only after the previous run completed, with a `FakeClock` recording the
+  30-second polling interval; the schedule and each attempt are printed.
+- Off-peak, with a 15-minute timeout and the day's macOS hours free, the same
+  request pairs the arms with `max-parallel` 1 each; with the default
+  60-minute timeout (10 planned hours) it alternates instead.
+- A request naming macOS and ubuntu chooses its schedule by the macOS rule.
+- A run absent for one poll after its push is waited for; a run absent for 5
+  minutes exits 75 with `RunNotFoundError`; a run still in progress past its
+  plan's duration plus 30 minutes exits 75 with `RunOverdueError`,
+  naming the run and saying to wait for or cancel it (for a two-OS,
+  5-repetition plan at `max-parallel` 1 the duration counts 10 jobs); both leave
+  earlier
+  attempts' branches in place.
+- An attempt whose run completes with its gate failed stops the command,
+  naming the gate's reasons and each arm's landed repetitions, with exit 75
+  when the gate named only a budget limit, `COULD_NOT_READ_GITHUB` or no
+  reason at all, and 1 when it named a guard rule; re-running the same push
+  (target 5) after baseline reps 1–3
+  and candidate reps 1–2 landed and candidate rep 3 rejected pushes
+  candidate rep 4, then baseline rep 4, candidate rep 5, baseline rep 5,
+  candidate rep 6, and stops.
+- One fake time source advances both the `FakeClock` and the wall clock.
+  With the record seeded near 1,000 and runs that stay in progress, every
+  poll is added to the record; when
+  the next poll would pass 1,000 the command exits 75 naming the API-request
   limit, pushes no further attempt, and leaves earlier attempts' branches in
   place.
-- A pre-check breach before a later attempt exits 1 naming the limit, with
+- An attempt whose run is cancelled stops the command with
+  `RunCancelledError` (exit 1), pushing nothing further.
+- Resuming while the slug's last attempt is still in progress yields
+  `AwaitingRuns`, waits for that run to complete, polling as above, before
+  pushing the next attempt, and refuses nothing, also off-peak when a pair
+  would otherwise be chosen; a `--dry-run` in the same state returns at
+  once, naming the run it would wait for; resuming behind an
+  in-flight paired attempt of 5 repetitions at `max-parallel` 1 waits past
+  a single job's timeout without `RunOverdueError`; an awaited run that
+  completes with its gate failed stops the command as a rejected
+  alternating attempt does.
+- A one-arm ubuntu top-up and a partial-pair completion each yield
+  `PushedPaired` and return once their runs are listed, without waiting
+  for them to finish.
+- While the command waits for an attempt's run to complete, the push lock is
+  free: the fake clock's sleep hook acquires it without blocking.
+- A pre-check breach before a later attempt exits 75 naming the limit, with
   earlier attempts left running.
+- An attempt's post-push run listing refused by the API-request limit,
+  with attempts still to push, exits 75 naming the limit and when it
+  clears, with the push lock free.
+- A first push step that, from the state it read, can only push a single
+  attempt pushes one; when the off-peak window opens before the next step,
+  that step pairs the remaining repetitions and the command stops after
+  it. A step whose state no longer fits a pair pushes a single attempt
+  instead of refusing.
 
 #### 2. Production code
 
-**File**: `tasks/ci_experiment/push.py`
+**Files**: `tasks/ci_experiment/schedule.py`, `tasks/ci_experiment/push.py`,
+`tasks/ci_experiment/progress.py`
 
-`PairedSchedule` and `AlternatingSchedule` chosen per Decision 16;
-`GitHubActions.run_for(branch)` and `run_status(run_id)`; polling through an
-injected `Clock` (`tasks/shared/clock.py`) at a 30-second interval.
+`schedule.py` gains the pure `schedule_policy(history, state, design)`
+choosing among Decision 17's outcomes; `RunWaiter` takes Phase 6's `RunTracker`
+and polls through an
+injected `Clock`
+(`tasks/shared/clock.py`), gaining `wait_until_complete` beside Phase 6's
+`wait_until_listed`. The push step returns the outcomes of Decision 17;
+`push_experiment` becomes the loop of
+Decision 17, unaware of the lock, reporting the schedule and each attempt
+through `Progress`. `test_schedule.py` drives `schedule_policy` directly on
+each limit and boundary as well as through the loop.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] Push tests pass: `mise run test:unit:tasks --filter "test_push"`
+- [ ] Schedule and push tests pass:
+      `mise run test:unit:tasks --filter "test_schedule or test_push"`
 - [ ] Build-system checks pass: `mise run build-system:check`
 - [ ] Full local CI mirror passes: `mise run`
 
 #### Manual Verification
 
-- [ ] Reading `AlternatingSchedule`, no two consecutive pushes belong to the
-      same arm, and every push follows a completed status read.
+- [ ] Reading `push_experiment`'s loop, consecutive pushes alternate while
+      both arms are below target, and every push follows a completed status
+      read.
 
 ---
 
@@ -947,22 +1674,35 @@ opt in to saving under its own prefix.
 
 **Files**: `tests/unit/tasks/ci_experiment/test_cache_quota.py`,
 `tests/unit/tasks/ci_experiment/test_generator.py` (extended),
-`tests/unit/tasks/ci_experiment/test_push.py` (extended)
+`tests/unit/tasks/ci_experiment/test_push.py` (extended),
+`tests/unit/tasks/test_mise.py` (extended)
 
 - `entries_to_evict`: over 20 GB, the least recently used go first until the
   total is within 20 × 10^9; at exactly 20 × 10^9 nothing; equal last use,
   oldest created first; entries outside `ci-experiment-` are never chosen
   even if listed.
-- `GitHubExperimentCaches` with `StubGh`: lists
-  `repos/<r>/actions/caches?key=ci-experiment-&per_page=100&page=<n>` until
-  a short page, deletes by id through `gh api -X DELETE`, tolerates an entry
-  already gone; each page and deletion is one counted request.
-- `quota` command: prints what it deleted and the prefix's total after.
-- Generator with `CachePolicy.SAVE_UNDER_PREFIX`: every cache step saves
-  under `ci-experiment-<slug>-<arm>-…` per Decision 4, and the workflow passes
-  the guard; the restore-only default is unchanged.
-- Push with `--save-caches` and a faked listing over 20 GB trims before
-  pushing; a restore-only push makes no quota request.
+- `GhExperimentCaches` with an in-process fake `GhRunner` keyed on the whole
+  argv: lists
+  `repos/<r>/actions/caches?key=ci-experiment-&per_page=100&page=<n>` until a
+  short page, deletes by id through `gh api repos/<r>/actions/caches/<id> -X
+  DELETE`, and, when one deletion answers 404, still deletes the rest; each
+  page and deletion is one counted request.
+- `quota` command: prints what it deleted, the slugs that lost entries
+  (so the ledger can record an eviction that touched a running experiment)
+  and the prefix's total after;
+  `--dry-run` prints what it would delete and deletes nothing.
+- Generator with `CachePolicy.SAVE_UNDER_PREFIX`, for every supported job,
+  OS and arm: every cache step saves under `ci-experiment-<slug>-<arm>-…` per
+  Decision 4, the workflow passes the guard, baseline and candidate prefixes
+  differ, and `default_max_parallel` gives 1 for saving; the restore-only
+  default is unchanged.
+- Push with `--save-caches` and a faked listing over 20 GB trims after
+  every admission check has passed, as the last step before pushing; a
+  saving push refused by a budget limit, and a saving `--dry-run`, make no
+  DELETE request (the dry run reports what it would trim); a restore-only
+  push makes no quota request.
+- `test_mise.py`: `ci-experiment:quota` is absent from the `check` and
+  `default` closures.
 
 #### 2. Production code
 
@@ -988,46 +1728,55 @@ def entries_to_evict(
 ) -> list[ExperimentCacheEntry]: ...
 ```
 
-`run_gh` and `GhRunner` are reused from `tasks/shared/github_actions_cache.py`.
-`ci-experiment:quota` is added to `mise.toml` and the README section.
+`ci-experiment:quota` is added to `mise.toml` and the README section, which
+also states Decision 4's per-attempt saving semantics.
 
 ### Success Criteria
 
 #### Automated Verification
 
-- [ ] Quota, generator and push tests pass:
-      `mise run test:unit:tasks --filter "ci_experiment"`
-- [ ] The networked-task exclusion covers `ci-experiment:quota`:
-      `mise run test:unit:tasks --filter "test_mise"`
+- [ ] Quota, generator, push and mise tests pass:
+      `mise run test:unit:tasks --filter "ci_experiment or test_mise"`
 - [ ] Build-system checks pass: `mise run build-system:check`
 - [ ] Full local CI mirror passes: `mise run`
 
 #### Manual Verification
 
-- [ ] `mise run ci-experiment:quota` against the real repository lists the
-      prefix (expected empty), deletes nothing, and records its requests.
+- [ ] `mise run ci-experiment:quota -- --dry-run` against the real repository
+      lists the prefix (expected empty), deletes nothing, and records its
+      requests.
 
 ---
 
-## Phase 9: Live verification and the A/A iteration
+## Phase 9: Live verification and the A/A iteration (post-merge, PP-1043's agent)
 
 ### Overview
 
-Run the live acceptance criteria. Preconditions, all outside the agent: the
-user has merged phases 1–6 (and 7–8 for the saving check) to `main`, and the
-confirming prerelease after PR #301 has completed. Every push goes through
-`ci-experiment:push` except the two deliberate direct pushes below, which use
-`jj git push --named` to an attempt branch. Nothing here merges, pushes to
-`main`, approves an environment or runs a release job.
+Not part of this item's pull request. Run by the agent running PP-1043, as
+its first step, once both preconditions hold: this item's pull request has
+merged to `main`, and the confirming prerelease after PR #301 has completed.
+Every push goes through `ci-experiment:push` except the two deliberate direct
+pushes below, which use `jj git push --named` to an attempt branch of an
+ubuntu-only job with `max-parallel` 1 and a fresh slug. Nothing here merges,
+pushes to `main`, approves an environment or runs a release job.
+
+### Owners and moments
+
+| Live check | Owner | Moment |
+|---|---|---|
+| Steps 1–7, 9 | PP-1043's agent | After merge and the confirming prerelease, before PP-1043's first experiment |
+| Step 8 (direct push during a real macOS job) | PP-1043's agent | The first time, after merge, that a pull-request run has a macOS job queued or running (PP-1043's own pull request qualifies) |
+| Step 10 (opt-in saving) | PP-1043's agent if the Actions budget has been raised; otherwise the first of PP-1017, PP-1016 and PP-1028 to opt in to saving | As for steps 1–7, or that item's first saving experiment |
+| A/A comparison and decision | PP-1043's agent | Once PP-1020 can produce the comparison (already in the work item) |
 
 ### Steps
 
 1. **A/A on ubuntu.** Pick a `main` commit containing the harness as base and
    candidate. Before pushing, confirm with `gh cache list --ref
    refs/heads/main --key v0-rust` that `check-cli` has a `main` entry
-   matching its current key. Run
-   `mise run ci-experiment:push --slug aa-check-cli --base <c> --candidate
-   <c> --job check-cli --os ubuntu-latest` (5 repetitions, `max-parallel` 2).
+   matching its current key. Run `mise run ci-experiment:push -- --slug
+   aa-check-cli --base <c> --candidate <c> --job check-cli --os
+   ubuntu-latest` (5 repetitions, `max-parallel` 2).
 2. **Shape and overlap.** With `gh api` on each run's jobs, check: one gate
    job and 5 repetitions per run and no other job; no `Main` run on either
    branch; the arms overlap in time (neither arm's last repetition finishes
@@ -1038,21 +1787,23 @@ confirming prerelease after PR #301 has completed. Every push goes through
 4. **Restore without save.** Each repetition's log shows rust-cache and
    mise-action restoring a listed `main` key, and `gh cache list` shows no
    entry on either attempt's ref.
-5. **Top-up.** `ci-experiment:push --slug aa-check-cli --arm candidate
-   --repetitions 1 ...` pushes attempt 2 with rep 6; the baseline is not
-   re-run.
+5. **Top-up.** `ci-experiment:push -- --slug aa-check-cli --arm candidate
+   --repetitions 6` pushes attempt 2 with rep 6; the baseline is not re-run.
 6. **Changed step.** A 1-repetition experiment on `check-build-system` whose
    candidate adds a marker step to that job in `main.yml`: the candidate's
    log shows the marker, the baseline's does not.
 7. **Direct push with `actions: write`.** Generate a workflow, grant
    `actions: write` to the job under test, push it directly: the gate job
-   fails naming the cache-write rule and every repetition is skipped.
-8. **Direct push during a real macOS job.** While a pull-request run (for
-   example PP-1015's own) has a macOS job queued or running, push a
-   generated attempt directly: the gate fails naming the real-macOS pause and
-   every repetition is skipped.
-9. **Ledger.** Record the A/A run IDs per arm as the ledger's first
-   iteration, decision pending PP-1020's comparison.
+   fails naming the cache-write rule and every repetition is skipped, and
+   `RunTracker.gate_reasons`, run on that run from a Python shell, returns
+   the cache-write rule (confirming the real annotations parse).
+8. **Direct push during a real macOS job.** While a pull-request run has a
+   macOS job queued or running, push a generated attempt directly: the gate
+   fails naming the real-macOS pause and every repetition is skipped, and
+   `RunTracker.gate_reasons` returns that limit.
+9. **Ledger.** Record the A/A run IDs per arm, and steps 2–8's observations
+   with their run IDs, as the ledger's first iteration, decision pending
+   PP-1020's comparison.
 10. **Opt-in saving (conditional).** Only if the user has raised the Actions
     budget: a saving experiment's entries all carry `ci-experiment-` keys,
     then `ci-experiment:quota` leaves the prefix within 20 GB. Otherwise
@@ -1070,6 +1821,7 @@ confirming prerelease after PR #301 has completed. Every push goes through
 - [ ] Steps 1–9 each observed as described, with run IDs noted in the
       ledger entry.
 - [ ] Step 10 done, or its deferral recorded.
+- [ ] PP-1015 moved to done.
 
 ---
 
@@ -1077,36 +1829,49 @@ confirming prerelease after PR #301 has completed. Every push goes through
 
 ### Unit Tests
 
-- Guard: per-rule breakages each naming exactly one rule; compliant fixture;
-  restore-only forms; identification by trigger; additions to a pipeline
-  fixture caught with no guard change.
-- Generator: supported and refused sets; guard-clean output for every
-  supported job and OS; cache key inputs equal `main.yml`'s; naming,
-  timeouts, permissions, CPU report, rep ranges.
+- Guard: per-rule breakages each naming their expected rules; compliant
+  fixture; restore-only forms; identification by trigger, in every `on:` and
+  filter form; gate-bypass forms; secret references anywhere; additions to a
+  pipeline fixture caught with no guard change; the gate's import closure.
+- Generator: supported and refused sets; guard-clean and actionlint-clean
+  output for every supported job and OS; cache key inputs and other steps
+  equal `main.yml`'s; no mutation of the input; naming, timeouts,
+  permissions, CPU report, rep ranges read back.
 - Budget: every limit at and just past its boundary, UTC midnight, queued
-  siblings' `max-parallel`.
-- Request record: rolling hour, exact limit, concurrent processes.
-- Push: paired, top-up, retry numbering, refusals, API limit at and past
-  1,000, macOS alternation and polling, saving with quota.
-- Quota: eviction order, exact quota, ties, prefix isolation.
+  siblings' `max-parallel` and planned macOS hours, failing closed.
+- Request record: rolling hour, exact limit, concurrent processes behind a
+  barrier, unreadable record.
+- Push: paired, top-up from history, conflicting flags, retry numbering,
+  every refusal, parity with every limit and rule, counting through the real
+  composition, API limit at and past 1,000 (including after the push),
+  partial push, push-lock serialisation of one slug, unknown slug, dry run,
+  macOS alternation, polling bounds, rejected alternating attempts, gate
+  reasons read from check-run annotations, resumption, saving with quota.
+- Quota: eviction order, exact quota, ties, prefix isolation, a 404 during
+  deletion, dry run.
 
 ### Integration Tests
 
 - `test_vcs.py` with real jj and a bare git remote.
-- Gate module CLI with `StubGh` on `PATH`.
+- The gate module run as a subprocess from a copy of its package.
+- actionlint over every generated workflow.
 
 ### Manual Testing Steps
 
-1. `ci-experiment:generate` output passes `actionlint`.
-2. The live steps of Phase 9.
+1. `ci-experiment:generate` output reads as intended.
+2. The live steps of Phase 9, after merge.
 
 ## Performance Considerations
 
 - The gate job adds about a minute per run (checkout, uv and Python install,
-  a few API pages) and contributes nothing to concurrency.
+  a few API pages) and contributes nothing to concurrency. Each gate makes at
+  most about 40 requests with the repository's `GITHUB_TOKEN`, whose hourly
+  limit the real pipeline shares; with at most 24 experiment runs a day this
+  stays a small share of it.
 - A pre-check costs roughly 3 listing pages plus one jobs request per active
-  real run and per experiment run in the window, plus one contents request per
-  in-flight sibling: tens of requests against a 1,000-an-hour budget.
+  real run and per experiment run in the window, one contents request per
+  in-flight sibling, two for the `publish` policy, and a few for the slug's
+  history: tens of requests against a 1,000-an-hour budget.
 - Alternation polls every 30 seconds, about 120 requests an hour at most.
 
 ## Migration Notes
@@ -1121,9 +1886,12 @@ contains `tasks/ci_experiment/`.
   `meta/research/codebase/2026-12-20-PP-1015-ci-experiment-harness-and-ledger.md`
 - Epic: `meta/work/PP-1014-get-fast-trustworthy-ci-feedback-across-the-whole-pipeline.md`
 - Rule-engine precedent: `tests/unit/tasks/rust_cache_rules.py:79-204`
-- Workflow helpers: `tests/unit/tasks/test_workflows.py:43-168, 826-836`
+- Workflow helpers: `tests/unit/tasks/test_workflows.py:43-168, 826-836`,
+  `tests/unit/tasks/workflow_model.py`
 - gh adapter: `tasks/shared/github_actions_cache.py:23-98`
+- Annotations: `tasks/shared/workflow_annotations.py`
 - Module CLI precedent: `tasks/shared/cache_pins.py:196-213`
+- Domain package precedent: `tasks/eval/`
 - Locks: `tasks/shared/locking.py:128-135`
 - Networked-task exclusion: `tests/unit/tasks/test_mise.py:335-359`
 - jj test repositories: `tests/unit/tasks/shared/build_measurement/repositories.py`

@@ -347,7 +347,13 @@ Two hazards shape the harness:
 - [ ] `mise run` exits 0 with the guard in the test suite.
 
 Every live criterion waits for the confirming prerelease (see
-Dependencies), and the item stays open until they are met.
+Dependencies) and for a `main` commit that contains the harness, and the
+item stays open until they are met. This item's pull request therefore
+delivers everything except the live criteria. After it merges, the agent
+running PP-1043 runs the live criteria as that item's first step, records
+them in the ledger, and moves this item to done; a live check that needs a
+real pull-request macOS job runs the first time one is queued or running
+after the merge.
 Two checks may follow closure without holding it open:
 
 - "every entry its runs saved has a key under the experiments' prefix":
@@ -509,6 +515,18 @@ Two checks may follow closure without holding it open:
   decision rule. PP-1017 keeps the main and pull-request side of the cache
   plan; this item owns the experiments' prefix and quota.
 - Moved the writable cache from a blocker to a risk, as the epic now does.
+- Narrowed "the jobs under test" to one job under test per experiment,
+  with one or more operating systems, a coordinator decision taken during
+  planning. Two jobs under test on the same OS and repetition would share
+  the fixed name `<slug> / <arm> / <os> / rep <n>`, and PP-1020's grouping
+  by arm and stratum would mix their timings. A hypothesis touching several
+  jobs runs one experiment per job. Every acceptance criterion already
+  names one job.
+- Split delivery at the merge, a coordinator decision taken during
+  planning: the pull request delivers the harness, guard, gate, push and
+  quota commands and ledger with their fixture- and stub-based tests; the
+  live criteria need a `main` commit containing the harness, so the agent
+  running PP-1043 runs them after the merge.
 
 ## References
 
