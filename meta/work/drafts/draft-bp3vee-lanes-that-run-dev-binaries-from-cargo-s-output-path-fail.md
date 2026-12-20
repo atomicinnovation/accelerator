@@ -12,7 +12,7 @@ parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1041", "work-item:PP-1024"]
 relates_to: ["work-item:PP-954", "work-item:PP-1016", "work-item:PP-1021", "work-item:PP-1027", "work-item:PP-1029", "work-item:PP-1020", "work-item:PP-1015"]
 tags: ["build-system", "ci", "flakes"]
-last_updated: "2026-12-20T21:20:00+00:00"
+last_updated: "2026-12-20T20:12:24+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -31,8 +31,8 @@ directory" during the bare `mise run`. A sibling lane's `cargo build` briefly
 removes the binary at that path. The repository already has the remedy
 (claiming a private copy of the binary), but some **readers** (code that
 runs or copies a binary from cargo's output path) never adopted it: the
-research and conformance lanes, one hooks test, the evals contract test, and
-the `accelerator_env()` overlay that test tasks hand to their child
+research and conformance lanes, one hooks test, the evals contract test, the
+eval-fixtures toolchain, and the `accelerator_env()` overlay that test tasks hand to their child
 processes. Every intermittent red in the full local run erodes trust in the
 "done means `mise run` is green" contract that the parent epic, PP-1014,
 exists to protect.
@@ -137,6 +137,28 @@ verified on `main`). A reader is counted per binary it resolves:
   `accelerator-corpus`. The conformance, visualiser and runtime-tree tasks in
   `tasks/test/integration.py` pass this overlay to their child processes.
   Those tasks need no change of their own once the overlay is fixed.
+- **The eval-fixtures toolchain**
+  (`tests/integration/eval-fixtures/test_reference_corpus.py:29`) is
+  `Toolchain.debug(REPO_ROOT)`. `Toolchain.debug` (`tasks/eval/toolchain.py:34`)
+  builds every binary path from `root / "cli/target/debug"`, and the lane runs
+  `accelerator-corpus` (:57) and `accelerator-research` (:83) in place, and
+  the launcher through the preflight checks. The suite gets its `Toolchain`
+  from a new claimed construction instead, whose binaries are claimed copies.
+  The lane has no override today and does not gain one.
+
+Not readers, checked on 2026-12-20:
+
+- `tests/unit/tasks/test_ask_and_report_runs.py:14` also builds
+  `Toolchain.debug(REPO_ROOT)`, but executes none of its binaries: the only
+  test that uses it, `test_only_errored_sessions_are_planned_again_and_none_moves_yet`,
+  runs only `git` (verified by recording every `subprocess.run` the test
+  makes). The guard still reports the construction, so the test re-roots its
+  toolchain at a stand-in root (`tmp_path`), which keeps it honest about
+  running nothing.
+- `tasks/test/e2e.py:28` (`CLI_TARGET_DIR / "debug/accelerator-visualiser"`)
+  names a binary outside `DEV_BUILD_NAMES`. No pytest-driven build uplifts
+  it, so it is outside this bug, and outside the guard by rule (below), not by
+  an allowlist entry.
 
 The fix:
 
@@ -145,9 +167,12 @@ The fix:
   lookup (a fixture or function) that a new test calls directly. It returns
   the claimed path for one binary. For the overlay, the lookup is
   `accelerator_env()` itself, and its test reads each variable from the
-  mapping it returns. All four binaries involved
-  (`accelerator`, `accelerator-research`, `accelerator-corpus`,
-  `accelerator-work`) are already in `DEV_BUILD_NAMES`.
+  mapping it returns. For the eval-fixtures toolchain, it is the claimed
+  `Toolchain` construction, and its test reads each binary field. Every
+  binary involved (`accelerator`, `accelerator-research`,
+  `accelerator-corpus`, `accelerator-work`, and the toolchain's
+  `accelerator-vcs` and `accelerator-migrate`) is already in
+  `DEV_BUILD_NAMES`.
 - The overlay calls a new **task-side claim**. The task-side claim does the
   same copy-and-retry as the pytest-side helpers, but on timeout it raises
   invoke's `Exit` with a non-zero code rather than calling `pytest.fail`.
@@ -173,11 +198,19 @@ The fix:
   the overlay claims the binaries and sets the variables. The conformance
   tests then see the claimed paths as overrides and use them as given.
 - A guard test scans `tests/` and `tasks/test/` for expressions naming
-  cargo's output path. Here that means a path that goes through
-  `target/debug` and is rooted at a **repository root name**: `REPO_ROOT`,
-  `repo_root()`, `CLI_DIR`, `CLI_TARGET_DIR`, or a local alias of one of
-  these. A path with any other root (a temporary directory, a function
-  parameter, a `/workspace/` literal in a test double) does not count. A
+  cargo's output path for a **dev-build binary**, one in `DEV_BUILD_NAMES`
+  (the binaries a pytest-driven dev build uplifts). Here that means a path
+  that goes through `target/debug`, ends in a dev-build binary's name, and is
+  rooted at a **repository root name**: `REPO_ROOT`, `repo_root()`,
+  `CLI_DIR`, `CLI_TARGET_DIR`, or a local alias of one of these. The guard
+  also reports a `Toolchain.debug(<repository root name>)` call, since every
+  binary it resolves is a dev-build binary under cargo's output path. A path
+  naming a binary outside `DEV_BUILD_NAMES` (such as
+  `accelerator-visualiser`) does not count, and the guard takes the dev-build
+  names as a parameter defaulting to `DEV_BUILD_NAMES`, so adding a name
+  there brings that binary's paths into scope. A path with any other root (a
+  temporary directory, a function parameter, a `/workspace/` literal in a
+  test double) does not count. A
   search of `tests/` and `tasks/test/` on 2026-12-20 found that every
   `target/debug` match not rooted at a repository root name is one of these
   or prose in a docstring, so the guard's findings cover the whole reader
@@ -185,8 +218,10 @@ The fix:
   `tests/support/artefacts.py` and in data fixtures under
   `tests/unit/tasks/fixtures/`. Everywhere else they fail the guard. The
   guard's own unit tests keep their fixture sources as files under
-  `tests/unit/tasks/fixtures/`, never inline in a test module. They pass
-  each fixture to the guard as source text with a nominal path.
+  `tests/unit/tasks/fixtures/`, never inline in a test module. Each fixture
+  file has a neutral suffix, not `.py`, so ruff neither lints nor formats it
+  and pytest never collects it. The tests pass each fixture to the guard as
+  source text with a nominal path.
 - Tests come first. Each reader's named lookup is first extracted as a
   refactor that still returns cargo's output path. Its new test then fails
   on the "outside `cli/target/`" assertion, not on a missing name. The guard
@@ -196,7 +231,9 @@ The fix:
 
 - [ ] Given each reader in the reader inventory, for each binary it resolves
       (the hooks test for both the launcher and `accelerator-research`, the
-      overlay with `corpus_bin=True` for both of its variables), and with the
+      overlay with `corpus_bin=True` for both of its variables, the
+      eval-fixtures toolchain for its launcher, `accelerator-corpus` and
+      `accelerator-research`), and with the
       test unsetting the relevant override variables first, when a new test
       calls that reader's named lookup, then the returned path is outside
       `cli/target/`, is byte-identical to cargo's output for that binary, and
@@ -207,22 +244,28 @@ The fix:
       each repository root name: a string literal, a `/`-joined path, a join
       split into segments (`"cli" / "target" / "debug" / …`), an
       `os.path.join` call, an f-string, and any of these rooted at a local
-      alias (`repo = repo_root()`). It reports none of them when given the
-      nominal path `tests/support/artefacts.py` or a path under
+      alias (`repo = repo_root()`), and a `Toolchain.debug(...)` call given a
+      repository root name or its alias. It reports none of them when given
+      the nominal path `tests/support/artefacts.py` or a path under
       `tests/unit/tasks/fixtures/`. It reports none with any other root:
       `tmp_path`, a function parameter such as `root`, or a `/workspace/`
-      string literal.
+      string literal. It reports no repository-rooted path naming a binary
+      outside the dev-build names (`CLI_TARGET_DIR /
+      "debug/accelerator-visualiser"`), and reports that same path once the
+      guard is given dev-build names that include `accelerator-visualiser`.
 - [ ] Given the source tree on `main`, when the guard runs, then it reports
-      exactly these eight findings, one per path expression, by file and the
-      line where the expression starts:
+      exactly these ten findings, one per path expression or
+      `Toolchain.debug` call, by file and the line where it starts:
       `tests/integration/research/test_lexer_differential.py:40`,
       `tests/integration/research/test_profile_invocations.py:24`,
       `tests/integration/hooks/test_research_guard_registration.py:21`,
       `tests/integration/hooks/test_research_guard_registration.py:22`,
       `tests/integration/conformance/test_conformance.py:76`,
       `tests/integration/evals/test_work_skill_eval_contract.py:29`,
-      `tasks/test/helpers.py:35` and `tasks/test/helpers.py:44`. After the
-      fix, it reports nothing.
+      `tests/integration/eval-fixtures/test_reference_corpus.py:29`,
+      `tests/unit/tasks/test_ask_and_report_runs.py:14`,
+      `tasks/test/helpers.py:35` and `tasks/test/helpers.py:44`. It does not
+      report `tasks/test/e2e.py:28`. After the fix, it reports nothing.
 - [ ] Given a copy that raises `FileNotFoundError` on its first attempts and
       then succeeds, when the task-side claim runs, then it returns a copy of
       the binary. This mirrors
@@ -259,8 +302,8 @@ The fix:
       through each of the two research modules, `ACCELERATOR_BIN` through
       the conformance test and through the overlay, `ACCELERATOR_CORPUS_BIN`
       through the overlay with `corpus_bin=True`, and `ACCELERATOR_WORK_BIN`
-      through the evals contract test. The hooks test has no override today
-      and does not gain one.
+      through the evals contract test. The hooks test and the eval-fixtures
+      toolchain have no override today and do not gain one.
 - [ ] Given three bare `mise run`s in a row on a developer machine doing
       other work, no lane fails with "No such file or directory" for a
       `cli/target/debug/` binary. A run counts only if it reached every
@@ -316,7 +359,7 @@ The fix:
   pytest, the trigger goes away, but the claim stays as protection against
   the next lane that builds. When PP-1016 and PP-1041 change how tests find
   binaries, they must go through the claim helpers or the guard fails.
-- The reader inventory and the guard's eight expected findings are pinned to
+- The reader inventory and the guard's ten expected findings are pinned to
   `main` as of 2026-12-20. If PP-1016, PP-1041 or another item changes those
   readers first, re-derive both before implementing.
 - Related: PP-954 (done). It introduced `claim_artefact` and
@@ -370,6 +413,23 @@ The fix:
   epic, recorded under Dependencies. The epic owner has not yet confirmed it.
 - PP-1021 was downgraded from Blocks to Related, because shards do not share
   a target directory.
+- The guard's scope is the dev-build binaries, `DEV_BUILD_NAMES`, because
+  only those are uplifted by a pytest-driven dev build. The visualiser path in
+  `tasks/test/e2e.py:28` is therefore out of scope by rule rather than by an
+  allowlist entry, and a guard test proves both that such a path is not
+  reported and that adding its name to the dev-build names would report it.
+- The eval-fixtures lane is in scope: it runs `accelerator-corpus` and
+  `accelerator-research` in place through `Toolchain.debug(REPO_ROOT)`, a
+  construction a path-expression guard cannot see, so the guard also reports
+  `Toolchain.debug(<repository root>)` and `Toolchain` gains a claimed
+  construction.
+- `tests/unit/tasks/test_ask_and_report_runs.py:14` was checked and runs no
+  binary; it is a guard finding rather than a reader, and is re-rooted at a
+  stand-in root.
+- The "exactly eight findings" criterion became ten, for the two
+  `Toolchain.debug(REPO_ROOT)` constructions.
+- The guard's fixture sources use a neutral suffix rather than `.py`, so they
+  are neither linted nor collected.
 
 ## References
 
