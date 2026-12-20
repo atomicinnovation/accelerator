@@ -7,7 +7,7 @@ title: "Make the cargo cache self-correcting"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
-status: "ready"
+status: "done"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -15,14 +15,14 @@ blocks: ["work-item:PP-1022", "work-item:PP-1021", "work-item:PP-1017", "work-it
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1017", "work-item:PP-1028", "work-item:PP-958", "work-item:PP-1023", "work-item:PP-1026", "work-item:PP-1029", "work-item:PP-1033", "work-item:PP-1015", "work-item:PP-1030", "work-item:PP-1020", "work-item:PP-961", "work-item:PP-1024", "work-item:PP-1027", "work-item:PP-1034"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "caching", "rust", "rust-cache", "urgent"]
-last_updated: "2026-12-18T01:00:00+00:00"
+last_updated: "2026-12-20T10:55:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1039: Make the cargo cache self-correcting
 
 **Kind**: Story
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -417,12 +417,16 @@ These criteria decide when the item is done.
       run qualifies by the epic's definition, with one change until
       PP-1020 adds CPU counts to every job: the 3-CPU condition for macOS
       jobs is checked only on the jobs that report a CPU count.
+      (4 of 8 so far: 50432304878, 50531386176, 50553964818 and
+      50556450134; the other 4 are tracked by draft-h4786m.)
 - [ ] Given the fixture for any case in requirement 7, then the workflow
       test fails and reports that case; given the current workflow and
       tasks, it passes.
 
 **Follow-up checks.** These are recorded when they happen, and do not
-keep the item open:
+keep the item open. Work item draft-h4786m tracks the first three, with
+the rest of the 8-run check and the `prerelease` key for the guard's
+`keys.toml` fixture:
 
 - The first `release` run on `main` with an exact hit after pull request
   1 merges compiles zero third-party crates.

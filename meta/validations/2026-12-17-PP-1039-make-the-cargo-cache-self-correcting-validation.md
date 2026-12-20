@@ -6,10 +6,10 @@ date: "2026-12-19T20:20:57+00:00"
 author: "Toby Clemson"
 producer: "validate-plan"
 status: "complete"
-result: "partial"
+result: "pass"
 target: "plan:2026-12-17-PP-1039-make-the-cargo-cache-self-correcting"
 tags: ["build-system", "ci", "caching", "rust-cache", "cargo"]
-last_updated: "2026-12-19T20:20:57+00:00"
+last_updated: "2026-12-20T10:50:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -129,3 +129,29 @@ flake, not on the guard.
   D48's annotations-file approach.
 - Re-run `Run integration tests (macos-latest)` of 50531386176 if a full
   green `main` run is wanted before the next push.
+
+### Update after later `main` runs (2026-12-20)
+
+The result moves from `partial` to `pass`. It was `partial` only because
+checks waited for later `main` runs, not for any defect. Runs
+50531386176 (attempt 2), 50553964818 and 50556450134, each green with a
+successful `prerelease`, settle these:
+
+- The first `prerelease` exact hit (50531386176) compiled no third-party
+  crate; its primary key and runner variables are recorded in the plan's
+  Phase 4 step 10.
+- After the version-only bumps to 1.24.0-pre.127 and pre.128, every
+  rust-cache step of 50531386176 and 50553964818 restored with
+  `full match: true` and kept the manifest-hash segment.
+- The "Sign prerelease" step's `env:` shows `MISE_GITHUB_TOKEN:` blank
+  over the `$GITHUB_ENV` export in all three runs.
+- `tasks/github.py`'s `::error` under mise was fixed by #312.
+- Pull request 2's first-run `GH_TOKEN` check is recorded in Phase 7
+  (run 50466776732).
+
+What remains can only happen later: qualifying runs 5 to 8 (4 of 8 so
+far), the first `release` run with its two sign steps, the first real
+tool-pin bump, and replacing the pre-change `prerelease` key in
+`keys.toml`. PP-1039's work item says these follow-ups do not keep it
+open, and work item draft-h4786m now tracks each of them with its own
+acceptance criterion, so none is lost by closing PP-1039.

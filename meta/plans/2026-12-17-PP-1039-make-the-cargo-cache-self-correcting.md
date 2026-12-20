@@ -5,14 +5,14 @@ title: "Make the Cargo Cache Self-Correcting Implementation Plan"
 date: "2026-12-17T13:56:07+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1039"
 parent: "work-item:PP-1039"
 derived_from: ["codebase-research:2026-12-17-PP-1039-make-the-cargo-cache-self-correcting"]
 tags: ["build-system", "ci", "caching", "rust-cache", "cargo"]
 revision: "45e0f8543f27cb789b1bf72d88400ed669530156"
 repository: "accelerator"
-last_updated: "2026-12-19T21:00:00+00:00"
+last_updated: "2026-12-20T10:50:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -954,6 +954,22 @@ only after the user confirms. The Actions cache must be writable throughout
     crates, the `prerelease` primary key and runner variables for
     `keys.toml`, and the 8-run and version-only-bump checks (0 of 8
     qualifying runs so far).
+    **Result**: the first `prerelease` exact hit, run 50531386176
+    (attempt 2), restored
+    `v0-rust-9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-cargo-zigbuild-0.22.3-ziglang-0.16.0-prerelease-Darwin-arm64-3eccf5f7-eaddbe4b`
+    with `full match: true` and compiled no third-party crate, nor did the
+    `prerelease` of 50553964818 and 50556450134. Its runner variables are
+    `ACCELERATOR_RUST_CACHE_KEY` =
+    `9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-cargo-zigbuild-0.22.3-ziglang-0.16.0`,
+    `GITHUB_JOB` = `prerelease`, and `macos-latest`'s `RUNNER_OS` =
+    `macOS`, `RUNNER_ARCH` = `ARM64`. Runs 50531386176 and 50553964818
+    each followed a version-only bump (1.24.0-pre.127 and pre.128, which
+    change only member versions in `cli/Cargo.toml` and `cli/Cargo.lock`),
+    and every rust-cache step in them restored the entry 50432304878 saved
+    with `full match: true`. 4 of the 8 qualifying runs exist (50432304878,
+    50531386176, 50553964818, 50556450134), every primary key in them
+    carrying the same manifest-hash segment; the other 4 and the
+    `keys.toml` update are tracked by draft-h4786m.
 
 ### Success Criteria
 
@@ -1694,9 +1710,16 @@ its parsed value.
 
 #### Manual Verification
 
-- [ ] On a pull request 2 run, a step's `env:` value is shown to override
+- [x] On a pull request 2 run, a step's `env:` value is shown to override
       a value exported through `$GITHUB_ENV`, and the probe steps are gone
       from the merged head.
+      **Result**: shown on `main` instead: in runs 50531386176, 50553964818
+      and 50556450134 the "Sign prerelease" step's `env:` lists
+      `MISE_GITHUB_TOKEN:` blank, where every other step lists the `***`
+      mise-action exported through `$GITHUB_ENV`; the pre-change
+      `prerelease` of 50432304878 listed `***` there. The runner prints the
+      environment it gives the step, so the step's blank wins. The release
+      job's two sign steps are tracked by draft-h4786m.
 - [x] Every job on pull request 2's first run passes, its log shows the
       guard's prefix line, and that prefix is a prefix of the key in the
       job's rust-cache log. `GH_TOKEN` is empty in every step there,
@@ -1852,22 +1875,32 @@ while the Actions cache is read-only.
 - [x] The first `main` run's prefixes and listing counts are recorded.
       (Run 50531386176, step 9.)
 - [ ] The follow-up checks (first `release` run, first tool-pin bump) are
-      noted on the work item when they happen.
+      noted on the work item when they happen. (Tracked by draft-h4786m.)
 
 #### Open follow-ups
 
-These wait for later `main` runs or events:
+Verified on later `main` runs:
 
-- The first `prerelease` exact hit compiling zero third-party crates, and
-  its primary key and runner variables for `keys.toml` (Phase 4 step 10).
-- The 8-run manifest-hash check and the version-only-bump `full match`
-  check (Phase 4 step 10).
-- The first `release` run.
-- A CI run showing a sign step's blank `MISE_GITHUB_TOKEN` in its `env:`
-  overriding the value exported through `$GITHUB_ENV` (Phase 7).
+- [x] The first `prerelease` exact hit compiling zero third-party crates,
+      and its primary key and runner variables (Phase 4 step 10). (Run
+      50531386176 attempt 2; also 50553964818 and 50556450134.)
+- [x] The version-only-bump `full match` check (Phase 4 step 10). (Runs
+      50531386176 and 50553964818.)
+- [x] A CI run showing a sign step's blank `MISE_GITHUB_TOKEN` in its
+      `env:` overriding the value exported through `$GITHUB_ENV` (Phase 7).
+      (`prerelease` of runs 50531386176, 50553964818 and 50556450134.)
+- [x] `tasks/github.py`'s `::error` lines under `mise run` (Phase 7
+      Deviations). (Fixed by #312; seeing one raised needs a forensic
+      alert.)
+
+Tracked by work item draft-h4786m, since they wait for later events:
+
+- The 8-run manifest-hash check: 4 of 8 qualifying runs so far.
+- The first `release` run, including its two sign steps' blank
+  `MISE_GITHUB_TOKEN`.
 - The first real tool-pin bump.
-- `tasks/github.py`'s `::error` lines under `mise run` (Phase 7
-  Deviations).
+- Replacing the pre-change `prerelease` key in `keys.toml` with run
+  50531386176's.
 
 ---
 
