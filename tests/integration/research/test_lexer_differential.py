@@ -30,16 +30,12 @@ from pathlib import Path
 
 import pytest
 
+from tests.support import artefacts
+from tests.support.claimed_copies import assert_claimed_copy_of
 from tests.support.guard_commands import permitted_command
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = REPO_ROOT / "cli/research/tests/fixtures"
-GUARD = Path(
-    os.environ.get(
-        "ACCELERATOR_RESEARCH_BIN",
-        REPO_ROOT / "cli/target/debug/accelerator-research",
-    )
-)
 
 _FETCH = permitted_command("FETCH")
 _NODE_QUERY = permitted_command("NODE_QUERY")
@@ -187,6 +183,7 @@ class Listener:
 
 @dataclass
 class Harness:
+    guard: Path
     shells: list[str]
     work: Path
     home: Path
@@ -216,7 +213,7 @@ class Harness:
             "tool_input": {"command": command},
         }
         return subprocess.run(
-            [str(GUARD), "guard"],
+            [str(self.guard), "guard"],
             input=json.dumps(payload),
             capture_output=True,
             text=True,
@@ -289,11 +286,19 @@ def _shells() -> list[str]:
     return shells
 
 
-@pytest.fixture
-def harness(tmp_path: Path) -> Iterator[Harness]:
-    assert GUARD.is_file(), (
-        f"{GUARD} is absent; build it (build:cli:dev) before this lane"
+def research_guard() -> Path:
+    return artefacts.overridden_or_task_built(
+        "accelerator-research", override="ACCELERATOR_RESEARCH_BIN"
     )
+
+
+@pytest.fixture(scope="module")
+def guard() -> Path:
+    return research_guard()
+
+
+@pytest.fixture
+def harness(guard: Path, tmp_path: Path) -> Iterator[Harness]:
     stub_dir = tmp_path / "stub"
     stub_dir.mkdir()
     stub = stub_dir / "accelerator"
@@ -304,6 +309,7 @@ def harness(tmp_path: Path) -> Iterator[Harness]:
     work = tmp_path / "work"
     work.mkdir()
     yield Harness(
+        guard=guard,
         shells=_shells(),
         work=work,
         home=home,
@@ -371,3 +377,20 @@ def test_no_string_the_guard_passes_smuggles_anything(harness: Harness) -> None:
         f"{len(failures)} smuggling string(s):\n" + "\n".join(failures[:50])
     )
     _assert_controls_smuggle(harness)
+
+
+def test_without_an_override_the_guard_is_a_claimed_copy(monkeypatch):
+    monkeypatch.delenv("ACCELERATOR_RESEARCH_BIN", raising=False)
+
+    assert_claimed_copy_of(research_guard(), "accelerator-research")
+
+
+def test_an_overridden_guard_is_used_without_claiming(
+    monkeypatch, mocker, tmp_path
+):
+    stub = tmp_path / "accelerator-research"
+    monkeypatch.setenv("ACCELERATOR_RESEARCH_BIN", str(stub))
+    claims = mocker.patch.object(artefacts, "claim_task_built")
+
+    assert research_guard() == stub
+    claims.assert_not_called()

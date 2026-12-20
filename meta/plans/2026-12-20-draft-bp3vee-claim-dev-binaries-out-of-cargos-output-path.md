@@ -576,16 +576,16 @@ stub and `claim_task_built` is not called.
 
 #### Automated Verification
 
-- [ ] `mise run test:integration:research`
-- [ ] `mise run test:integration:research-exhaustive`
-- [ ] `mise run test:integration:hooks`
-- [ ] `mise run test:integration:evals`
-- [ ] `mise run test:unit:tasks --filter cargo_output_readers`
-- [ ] `mise run build-system:check`
+- [x] `mise run test:integration:research`
+- [x] `mise run test:integration:research-exhaustive`
+- [x] `mise run test:integration:hooks`
+- [x] `mise run test:integration:evals`
+- [x] `mise run test:unit:tasks --filter cargo_output_readers`
+- [x] `mise run build-system:check`
 
 #### Manual Verification
 
-- [ ] Forced reproduction for research (Phase 6): every failing test reports
+- [x] Forced reproduction for research (Phase 6): every failing test reports
       "not built: <absolute cargo output path>", and `--durations=0` shows the
       first test's setup takes at least 5 seconds.
 
@@ -973,3 +973,44 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/integration/conformance/test_conformance.py::test_without_an_override_the_launcher_is_a_claimed_copy`
   - `tests/integration/conformance/test_conformance.py::test_an_overridden_launcher_is_used_without_claiming`
+
+### D17: The research and evals suites claim their binary unless overridden
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep reading cargo's output path as the module constant's
+  default, guarded by an existence assertion
+- **Why**: a binary run in place fails with "No such file or directory"
+  whenever a concurrent build uplifts it; a claim waits through the gap, and
+  a binary never built fails with "not built: <path>", so the existence
+  assertions go.
+- **Cost**: each pytest process copies the research guard or the work binary
+  once.
+- **Enforced at**:
+  - `tests/integration/research/test_lexer_differential.py` — `"accelerator-research", override="ACCELERATOR_RESEARCH_BIN"`
+  - `tests/integration/research/test_profile_invocations.py` — `"accelerator-research", override="ACCELERATOR_RESEARCH_BIN"`
+  - `tests/integration/evals/test_work_skill_eval_contract.py` — `"accelerator-work", override="ACCELERATOR_WORK_BIN"`
+- **Pinned by**:
+  - `tests/integration/research/test_lexer_differential.py::test_without_an_override_the_guard_is_a_claimed_copy`
+  - `tests/integration/research/test_lexer_differential.py::test_an_overridden_guard_is_used_without_claiming`
+  - `tests/integration/research/test_profile_invocations.py::test_without_an_override_the_guard_is_a_claimed_copy`
+  - `tests/integration/research/test_profile_invocations.py::test_an_overridden_guard_is_used_without_claiming`
+  - `tests/integration/evals/test_work_skill_eval_contract.py::test_without_an_override_the_work_binary_is_a_claimed_copy`
+  - `tests/integration/evals/test_work_skill_eval_contract.py::test_an_overridden_work_binary_is_used_without_claiming`
+
+### D18: The hooks suite always claims, with no override
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: honour `ACCELERATOR_BIN` and `ACCELERATOR_RESEARCH_BIN`
+  as the research and evals suites do
+- **Why**: the suite never had an override, and its launcher must be a
+  dev build the bootstrap admits from a temporary plugin root's
+  `cli/target/`; adding one would widen what it tests.
+- **Cost**: the suite cannot be pointed at another build.
+- **Enforced at**:
+  - `tests/integration/hooks/test_research_guard_registration.py` — `return claim_task_built("accelerator")`
+  - `tests/integration/hooks/test_research_guard_registration.py` — `return claim_task_built("accelerator-research")`
+- **Pinned by**:
+  - `tests/integration/hooks/test_research_guard_registration.py::test_the_launcher_is_a_claimed_copy`
+  - `tests/integration/hooks/test_research_guard_registration.py::test_the_research_guard_is_a_claimed_copy`

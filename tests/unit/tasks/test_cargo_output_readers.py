@@ -34,21 +34,6 @@ READER_LINES_BY_FORM = {
 
 UNMIGRATED_READERS = [
     CargoOutputReader(
-        "tests/integration/research/test_lexer_differential.py", 40
-    ),
-    CargoOutputReader(
-        "tests/integration/research/test_profile_invocations.py", 24
-    ),
-    CargoOutputReader(
-        "tests/integration/hooks/test_research_guard_registration.py", 21
-    ),
-    CargoOutputReader(
-        "tests/integration/hooks/test_research_guard_registration.py", 22
-    ),
-    CargoOutputReader(
-        "tests/integration/evals/test_work_skill_eval_contract.py", 29
-    ),
-    CargoOutputReader(
         "tests/integration/eval-fixtures/test_reference_corpus.py", 29
     ),
     CargoOutputReader("tests/unit/tasks/test_ask_and_report_runs.py", 14),

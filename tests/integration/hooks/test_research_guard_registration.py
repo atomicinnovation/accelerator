@@ -16,10 +16,11 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.artefacts import claim_task_built
+from tests.support.claimed_copies import assert_claimed_copy_of
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 HOOKS_JSON = REPO_ROOT / "hooks/hooks.json"
-BUILT_LAUNCHER = REPO_ROOT / "cli/target/debug/accelerator"
-BUILT_RESEARCH = REPO_ROOT / "cli/target/debug/accelerator-research"
 
 GUARD_COMMAND = (
     "${CLAUDE_PLUGIN_ROOT}/bin/accelerator research guard "
@@ -61,12 +62,25 @@ def test_the_guard_is_registered_once_per_matcher(matcher: str) -> None:
     assert registered[0].get("type") == "command"
 
 
-def _plugin_root(tmp_path: Path) -> Path:
-    for built in (BUILT_LAUNCHER, BUILT_RESEARCH):
-        assert built.is_file(), (
-            f"{built} is absent; build it (build:cli:dev) — this lane fails "
-            "rather than fetching a release"
-        )
+def built_launcher() -> Path:
+    return claim_task_built("accelerator")
+
+
+def built_research() -> Path:
+    return claim_task_built("accelerator-research")
+
+
+@pytest.fixture(scope="module")
+def launcher() -> Path:
+    return built_launcher()
+
+
+@pytest.fixture(scope="module")
+def research() -> Path:
+    return built_research()
+
+
+def _plugin_root(tmp_path: Path, built_launcher: Path) -> Path:
     alias = _PLATFORMS[(platform.system(), platform.machine())]
     root = tmp_path / "plugin"
     (root / ".claude-plugin").mkdir(parents=True)
@@ -85,14 +99,14 @@ def _plugin_root(tmp_path: Path) -> Path:
     (root / ".accelerator-dev-launcher").touch()
     launcher = root / "cli/target/debug/accelerator"
     launcher.parent.mkdir(parents=True)
-    shutil.copy2(BUILT_LAUNCHER, launcher)
+    shutil.copy2(built_launcher, launcher)
     return root
 
 
 def _run_guard(
-    tmp_path: Path, research_bin: Path, payload: dict
+    tmp_path: Path, launcher: Path, research_bin: Path, payload: dict
 ) -> subprocess.CompletedProcess[str]:
-    root = _plugin_root(tmp_path)
+    root = _plugin_root(tmp_path, launcher)
     project = tmp_path / "project"
     (project / ".accelerator").mkdir(parents=True)
     env = {
@@ -143,25 +157,38 @@ def _researcher_bash(command: str) -> dict:
 
 
 def test_a_researcher_block_survives_both_launcher_flags(
-    tmp_path: Path,
+    tmp_path: Path, launcher: Path, research: Path
 ) -> None:
-    result = _run_guard(tmp_path, BUILT_RESEARCH, _researcher_bash("ls"))
+    result = _run_guard(tmp_path, launcher, research, _researcher_bash("ls"))
     assert result.returncode == 2, result.stderr
     assert "E_RESEARCH_GUARD_COMMAND" in result.stderr
 
 
-def test_a_researcher_fetch_passes(tmp_path: Path) -> None:
+def test_a_researcher_fetch_passes(
+    tmp_path: Path, launcher: Path, research: Path
+) -> None:
     result = _run_guard(
         tmp_path,
-        BUILT_RESEARCH,
+        launcher,
+        research,
         _researcher_bash("accelerator research fetch arxiv search 'x'"),
     )
     assert result.returncode == 0, result.stderr
     assert "E_RESEARCH_GUARD" not in result.stderr
 
 
-def test_an_unresolvable_guard_never_blocks(tmp_path: Path) -> None:
+def test_an_unresolvable_guard_never_blocks(
+    tmp_path: Path, launcher: Path
+) -> None:
     missing = tmp_path / "absent/accelerator-research"
-    result = _run_guard(tmp_path, missing, _researcher_bash("ls"))
+    result = _run_guard(tmp_path, launcher, missing, _researcher_bash("ls"))
     assert result.returncode == 0, result.stderr
     assert f"failed to exec {missing}" in result.stderr, result.stderr
+
+
+def test_the_launcher_is_a_claimed_copy():
+    assert_claimed_copy_of(built_launcher(), "accelerator")
+
+
+def test_the_research_guard_is_a_claimed_copy():
+    assert_claimed_copy_of(built_research(), "accelerator-research")
