@@ -14,6 +14,7 @@ EXPERIMENT_PATH = ".github/workflows/ci-experiment.yml"
 PAGE_SIZE = 100
 
 _RUNS = re.compile(r"repos/[^/]+/[^/]+/actions/runs")
+_RUN = re.compile(r"repos/[^/]+/[^/]+/actions/runs/(?P<run>[0-9]+)")
 _JOBS = re.compile(r"repos/[^/]+/[^/]+/actions/runs/(?P<run>[0-9]+)/jobs")
 _CONTENTS = re.compile(r"repos/[^/]+/[^/]+/contents/(?P<path>.+)")
 _ANNOTATIONS = re.compile(
@@ -137,6 +138,12 @@ class FakeActionsApi:
         if annotated := _ANNOTATIONS.fullmatch(address.path):
             listed = self.annotations.get(int(annotated["job"]), [])
             return json.dumps(_page(listed, page))
+        if single := _RUN.fullmatch(address.path):
+            run = next(
+                (run for run in self.runs if run["id"] == int(single["run"])),
+                None,
+            )
+            return None if run is None else json.dumps(run)
         if jobs := _JOBS.fullmatch(address.path):
             listed = self.jobs.get(int(jobs["run"]), [])
             return json.dumps({"jobs": _page(listed, page)})

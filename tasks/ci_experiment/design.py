@@ -38,5 +38,9 @@ class ExperimentSettings:
     timeout_minutes: int
     cache_policy: CachePolicy
 
+    @property
+    def runs_on_macos(self) -> bool:
+        return any(map(is_macos, self.oses))
+
     def revision_of(self, arm: Arm) -> str:
         return self.base if arm is Arm.BASELINE else self.candidate

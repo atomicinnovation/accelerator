@@ -109,19 +109,19 @@ class BudgetGate:
             run.plan_or_worst_case.macos_contribution
             for run in state.experiment_runs_in_flight
         )
-        off_peak = self._is_off_peak(state, now)
-        limit = (
-            self._budget.macos_jobs_off_peak
-            if off_peak
-            else self._budget.macos_jobs_at_peak
-        )
-        period = "off-peak" if off_peak else "peak"
+        limit = self.macos_job_limit(state, now)
+        period = "off-peak" if self._is_off_peak(state, now) else "peak"
         return BudgetReading(
             BudgetLimit.MACOS_CONCURRENCY,
             f"{jobs} against a limit of {limit} macOS experiment jobs at "
             f"{period}",
             breached=bool(planned_jobs) and jobs > limit,
         )
+
+    def macos_job_limit(self, state: ActionsState, now: datetime) -> int:
+        if self._is_off_peak(state, now):
+            return self._budget.macos_jobs_off_peak
+        return self._budget.macos_jobs_at_peak
 
     def _is_off_peak(self, state: ActionsState, now: datetime) -> bool:
         return all(

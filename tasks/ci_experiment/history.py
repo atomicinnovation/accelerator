@@ -121,6 +121,23 @@ class ArmHistory:
         )
 
     @property
+    def settled_repetitions(self) -> int:
+        return sum(
+            len(attempt.pushed.plan.repetitions.repetitions)
+            for attempt in self.attempts
+            if attempt.standing is AttemptStanding.LANDED
+        )
+
+    @property
+    def unsettled(self) -> tuple[ArmAttempt, ...]:
+        return tuple(
+            attempt
+            for attempt in self.attempts
+            if attempt.standing
+            in {AttemptStanding.LANDING, AttemptStanding.PENDING}
+        )
+
+    @property
     def next_attempt(self) -> int:
         return 1 + max(
             (attempt.pushed.branch.attempt for attempt in self.attempts),
@@ -149,11 +166,19 @@ class ArmHistory:
         ]
 
     def repetitions_toward(self, target: int) -> RepetitionRange | None:
-        lacking = target - self.landed_repetitions
+        lacking = self.lacking_toward(target)
         if lacking <= 0:
             return None
         first = self.next_first_repetition
         return RepetitionRange(first, first + lacking - 1)
+
+    def lacking_toward(self, target: int) -> int:
+        return max(0, target - self.landed_repetitions)
+
+    @property
+    def next_repetition(self) -> RepetitionRange:
+        first = self.next_first_repetition
+        return RepetitionRange(first, first)
 
 
 def standing_of(

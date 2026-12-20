@@ -144,6 +144,17 @@ def _refusals() -> dict[type, object]:
         omitted=0,
     )
     unreadable = REPO_ROOT / "pyproject.toml"
+    moment = datetime(2026, 12, 20, tzinfo=UTC)
+    run = runs.AttemptRun(
+        7, "in_progress", None, runs.AttemptRunState.IN_FLIGHT
+    )
+    plan = run_plan.ExperimentRunPlan(
+        job_id="test-unit",
+        os_counts={"macos-latest": 1},
+        max_parallel=1,
+        timeout_minutes=15,
+        repetitions=run_plan.RepetitionRange(1, 1),
+    )
     instances = [
         admission.BaseNotOnMainError("b"),
         admission.CandidateNotOnBaseError("c", "b"),
@@ -184,6 +195,23 @@ def _refusals() -> dict[type, object]:
         vcs.PartialPushError([branch]),
         vcs.AttemptUnreadableError("b", "no record"),
         schedule.RunNotFoundError([branch], "resume"),
+        schedule.RunOverdueError(
+            run,
+            schedule.AwaitedAttempt(branch, moment, plan, run.id),
+            "resume",
+        ),
+        runs.RunCancelledError(run, branch, "resume"),
+        runs.RunFailedToStartError(run, branch),
+        push.AlternationPausedError(
+            push.PushedAlternating(
+                attempt=attempt,
+                awaited=(),
+                landed={},
+                attempts_remain=True,
+                pending_because="the limit",
+            ),
+            request,
+        ),
         run_plan.InvalidRepetitionRangeError(2, 1),
         runs.GateFailedWithoutReasonError(1),
         runs.AttemptRejectedError(reasons, {}),
@@ -224,6 +252,44 @@ def test_a_refused_push_exits_by_the_class_of_its_refusal(monkeypatch, refusal):
     for reason in getattr(refusal, "reasons", []):
         assert reason[1] in message
     assert message == str(refusal)
+
+
+def test_every_task_value_is_an_option():
+    import inspect
+
+    from tasks.ci_experiment.commands import generate, push, runs
+
+    for task in (generate, push, runs):
+        parameters = inspect.signature(task.body).parameters.values()
+        positional = [
+            parameter.name
+            for parameter in parameters
+            if parameter.name != "context"
+            and parameter.default is inspect.Parameter.empty
+        ]
+        assert positional == [], task.name
+
+
+@pytest.mark.parametrize("missing", ["slug", "arm", "attempt", "job"])
+def test_generating_without_a_required_option_names_it(missing):
+    from invoke import Context
+
+    from tasks.ci_experiment.commands import generate
+
+    options = {
+        "slug": "probe",
+        "arm": "baseline",
+        "attempt": 1,
+        "job": "test-unit",
+        "os_": ["ubuntu-latest"],
+    }
+    del options[missing]
+
+    with pytest.raises(Exit) as refused:
+        generate.body(Context(), **options)
+
+    assert refused.value.code == 1
+    assert f"--{missing}" in str(refused.value.message)
 
 
 def test_every_task_parameter_has_help_text():

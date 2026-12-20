@@ -291,7 +291,7 @@ description = "Print a CI experiment attempt's workflow from main.yml (offline; 
 run = "invoke ci-experiment.generate"
 
 [tasks."ci-experiment:push"]
-description = "Push a CI experiment's paired attempts toward each arm's target (networked; pushes ci-experiment/** branches; arguments after --)"
+description = "Push a CI experiment's attempts toward each arm's target, alternating macOS arms when a pair does not fit (networked; pushes ci-experiment/** branches; arguments after --)"
 run = "invoke ci-experiment.push"
 
 [tasks."ci-experiment:runs"]

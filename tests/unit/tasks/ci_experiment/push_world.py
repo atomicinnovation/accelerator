@@ -3,6 +3,7 @@
 import copy
 import dataclasses
 import json
+import re
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -11,6 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 from tasks.ci_experiment.actions_state import GhActions
 from tasks.ci_experiment.api_requests import ApiRequestRecord, CountedGh
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
+from tasks.ci_experiment.gate_job import gate_job_name
 from tasks.ci_experiment.github_repository import GitHubRepository
 from tasks.ci_experiment.harness import running_harness
 from tasks.ci_experiment.history import (
@@ -39,9 +41,11 @@ from tests.unit.tasks.ci_experiment.actions_api import (
     FakeActionsApi,
     experiment_run_record,
     job_record,
+    stamp,
 )
 
 NOW = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+REPETITION_DURATION = timedelta(minutes=10)
 REPO_ROOT = Path(__file__).resolve().parents[4]
 PIPELINE_PATH = ".github/workflows/main.yml"
 MAIN_TEXT = (REPO_ROOT / PIPELINE_PATH).read_text()
@@ -56,6 +60,7 @@ MAIN_ONLY_ENVIRONMENT = {
         "custom_branch_policies": True,
     },
 }
+SINGLE_RUN = re.compile(r"repos/[^/]+/[^/]+/actions/runs/(?P<run>[0-9]+)")
 MAIN_ONLY_POLICIES = {
     "total_count": 1,
     "branch_policies": [{"id": 1, "name": "main", "type": "branch"}],
@@ -243,17 +248,29 @@ class FakeRepository:
         return [attempt.branch.name for push in self.pushes for attempt in push]
 
 
+@dataclasses.dataclass
+class RunScript:
+    """How a run progresses as its status is read, one read at a time."""
+
+    polls_in_progress: int = 2
+    conclusion: str = "success"
+    gate: str = "success"
+    annotations: Sequence[dict[str, object]] = ()
+
+
 class FakeGitHub(FakeActionsApi):
-    def __init__(self) -> None:
+    def __init__(self, time: FakeTime) -> None:
         super().__init__(
             answers={
                 PUBLISH: MAIN_ONLY_ENVIRONMENT,
                 PUBLISH_POLICIES: MAIN_ONLY_POLICIES,
             }
         )
+        self.time = time
         self.unlisted_polls: dict[str, int] = {}
         self.server_errors: set[str] = set()
         self.next_run_id = 1000
+        self.scripts: dict[int, RunScript] = {}
 
     def __call__(self, argv: Sequence[str]) -> str:
         if urlsplit(argv[-1]).path in self.server_errors:
@@ -263,12 +280,70 @@ class FakeGitHub(FakeActionsApi):
 
     def answer(self, argv: Sequence[str]) -> str | None:
         address = urlsplit(argv[-1])
+        if single := SINGLE_RUN.fullmatch(address.path):
+            self._progress(int(single["run"]))
         branch = parse_qs(address.query).get("branch", [None])[0]
         if branch is not None and self.unlisted_polls.get(branch, 0) > 0:
             self.calls.append(list(argv))
             self.unlisted_polls[branch] -= 1
             return json.dumps({"workflow_runs": []})
         return super().answer(argv)
+
+    def _progress(self, run_id: int) -> None:
+        script = self.scripts.get(run_id)
+        if script is None:
+            return
+        run = next(run for run in self.runs if run["id"] == run_id)
+        if script.polls_in_progress > 0:
+            script.polls_in_progress -= 1
+            run["status"] = "in_progress"
+            return
+        del self.scripts[run_id]
+        run["status"] = "completed"
+        run["conclusion"] = script.conclusion
+        run["updated_at"] = stamp(self.time.now())
+        gate_job_id = run_id * 10
+        self.jobs[run_id] = [
+            job_record(
+                "completed",
+                ["ubuntu-latest"],
+                self.time.now(),
+                name=gate_job_name(
+                    ExperimentBranch.parse(str(run["head_branch"]))
+                ),
+                job_id=gate_job_id,
+                conclusion=script.gate,
+            ),
+            *self._repetitions_of(run, gate_job_id),
+        ]
+        self.annotations[gate_job_id] = list(script.annotations)
+
+    def _repetitions_of(
+        self, run: dict[str, object], gate_job_id: int
+    ) -> list[dict[str, object]]:
+        plan = ExperimentRunPlan.of(
+            Workflow.load(self.workflows[str(run["head_sha"])])
+        )
+        started = self.time.now() - REPETITION_DURATION
+        return [
+            job_record(
+                "completed",
+                [os],
+                started,
+                started_at=started,
+                completed_at=self.time.now(),
+                job_id=gate_job_id + index,
+                conclusion="success",
+            )
+            for index, os in enumerate(
+                (
+                    os
+                    for os, count in plan.os_counts.items()
+                    for _ in range(count)
+                ),
+                start=1,
+            )
+        ]
 
     def start_run(
         self,
@@ -317,8 +392,10 @@ class World:
     def __init__(self, tmp_path: Path) -> None:
         self.time = FakeTime()
         self.repository = FakeRepository(self.time)
-        self.github = FakeGitHub()
+        self.github = FakeGitHub(self.time)
         self.github.workflows = self.repository.workflows_by_commit
+        self.run_scripts: dict[str, RunScript] = {}
+        self.default_script: RunScript | None = None
         self.record = ApiRequestRecord(
             tmp_path / "api-requests.json", now=self.time.now
         )
@@ -327,9 +404,14 @@ class World:
 
     def _start_run(self, attempt: AttemptCommit, commit: str) -> None:
         if self.start_runs_on_push:
-            self.github.start_run(
+            run_id = self.github.start_run(
                 attempt.branch.name, commit, created_at=self.time.now()
             )
+            script = self.run_scripts.get(
+                attempt.branch.name, self.default_script
+            )
+            if script is not None:
+                self.github.scripts[run_id] = copy.copy(script)
 
     def ports(
         self, progress: RecordedProgress | None = None

@@ -60,38 +60,89 @@ class GateReasons:
         return "\n".join(lines)
 
 
+def landed_counts(landed: Mapping[Arm, int]) -> str:
+    return ", ".join(f"{arm} {landed.get(arm, 0)}" for arm in Arm)
+
+
+def _standing(landed: Mapping[Arm, int] | None, resume: str | None) -> str:
+    lines = []
+    if landed is not None:
+        lines.append(f"landed repetitions: {landed_counts(landed)}")
+    if resume is not None:
+        lines.append(f"re-running continues the experiment: {resume}")
+    return "".join(f"\n{line}" for line in lines)
+
+
 class GateFailedWithoutReasonError(TransientRefusalError):
-    def __init__(self, gate_job_id: int) -> None:
+    def __init__(
+        self,
+        gate_job_id: int,
+        landed: Mapping[Arm, int] | None = None,
+        resume: str | None = None,
+    ) -> None:
         super().__init__(
             f"the gate job {gate_job_id} failed without naming a reason, as "
             "when its tools fail to install or it times out"
+            f"{_standing(landed, resume)}"
         )
 
 
-def _rejection_message(reasons: GateReasons, landed: Mapping[Arm, int]) -> str:
-    counts = ", ".join(f"{arm} {landed.get(arm, 0)}" for arm in Arm)
+def _rejection_message(
+    reasons: GateReasons, landed: Mapping[Arm, int], resume: str | None
+) -> str:
     return (
-        f"the gate rejected the attempt:\n{reasons.described}\n"
-        f"landed repetitions: {counts}"
+        f"the gate rejected the attempt:\n{reasons.described}"
+        f"{_standing(landed, resume)}"
     )
 
 
 class AttemptRejectedError(ChangeRequiredError):
-    def __init__(self, reasons: GateReasons, landed: Mapping[Arm, int]) -> None:
-        super().__init__(_rejection_message(reasons, landed))
+    def __init__(
+        self,
+        reasons: GateReasons,
+        landed: Mapping[Arm, int],
+        resume: str | None = None,
+    ) -> None:
+        super().__init__(_rejection_message(reasons, landed, resume))
 
 
 class AttemptRejectedTransientlyError(TransientRefusalError):
-    def __init__(self, reasons: GateReasons, landed: Mapping[Arm, int]) -> None:
-        super().__init__(_rejection_message(reasons, landed))
+    def __init__(
+        self,
+        reasons: GateReasons,
+        landed: Mapping[Arm, int],
+        resume: str | None = None,
+    ) -> None:
+        super().__init__(_rejection_message(reasons, landed, resume))
 
 
 def attempt_rejected(
-    reasons: GateReasons, landed: Mapping[Arm, int]
+    reasons: GateReasons,
+    landed: Mapping[Arm, int],
+    resume: str | None = None,
 ) -> AttemptRejectedError | AttemptRejectedTransientlyError:
     if reasons.are_transient:
-        return AttemptRejectedTransientlyError(reasons, landed)
-    return AttemptRejectedError(reasons, landed)
+        return AttemptRejectedTransientlyError(reasons, landed, resume)
+    return AttemptRejectedError(reasons, landed, resume)
+
+
+class RunCancelledError(ChangeRequiredError):
+    def __init__(
+        self, run: AttemptRun, branch: ExperimentBranch, resume: str
+    ) -> None:
+        super().__init__(
+            f"run {run.id} of {branch.name} was cancelled, so nothing further "
+            f"is pushed; once the stop is over, re-running continues the "
+            f"experiment: {resume}"
+        )
+
+
+class RunFailedToStartError(ChangeRequiredError):
+    def __init__(self, run: AttemptRun, branch: ExperimentBranch) -> None:
+        super().__init__(
+            f"run {run.id} of {branch.name} failed to start, as when its "
+            "workflow is invalid, so nothing further is pushed"
+        )
 
 
 class RunTracker:
@@ -118,6 +169,13 @@ class RunTracker:
         if not runs:
             return None
         run = max(runs, key=lambda run: int(run["id"]))
+        return self._classified(branch, run)
+
+    def run_status(self, branch: ExperimentBranch, run_id: int) -> AttemptRun:
+        endpoint = f"repos/{self._repository}/actions/runs/{run_id}"
+        run = self._read(endpoint)
+        if not isinstance(run, Mapping):
+            raise GhRequestFailedError(endpoint, "its answer is not a run")
         return self._classified(branch, run)
 
     def gate_reasons(self, gate_job_id: int) -> GateReasons:

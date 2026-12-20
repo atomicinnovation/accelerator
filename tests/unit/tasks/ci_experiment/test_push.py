@@ -5,12 +5,14 @@ from datetime import timedelta
 import pytest
 from invoke import Exit
 
+from tasks.ci_experiment.admission import plan_of
 from tasks.ci_experiment.api_requests import API_REQUEST_LIMIT
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.budget import BudgetLimit
 from tasks.ci_experiment.commands import push_with
 from tasks.ci_experiment.design import CachePolicy, ExperimentDesign
 from tasks.ci_experiment.gate_job import GATE_JOB_ID, gate_job_name
+from tasks.ci_experiment.gate_reasons import GateFault, GateReason
 from tasks.ci_experiment.generator import experiment_workflow
 from tasks.ci_experiment.guard import GuardRule
 from tasks.ci_experiment.history import ExperimentRecord
@@ -39,6 +41,7 @@ from tests.unit.tasks.ci_experiment.push_world import (
     PUBLISH,
     PUBLISH_POLICIES,
     RecordedProgress,
+    RunScript,
     World,
     candidate_pipeline,
 )
@@ -77,6 +80,8 @@ def _generated(
     pipeline: str = MAIN_TEXT,
     job: str = "check-cli",
     oses: tuple[str, ...] = ("ubuntu-latest",),
+    max_parallel: int = 2,
+    timeout_minutes: int = 60,
 ) -> str:
     return experiment_workflow(
         Workflow.load(pipeline),
@@ -86,8 +91,8 @@ def _generated(
             job_id=job,
             oses=oses,
             repetitions=RepetitionRange(first, last),
-            max_parallel=2,
-            timeout_minutes=60,
+            max_parallel=max_parallel,
+            timeout_minutes=timeout_minutes,
             cache_policy=CachePolicy.RESTORE_ONLY,
         ),
     ).dump()
@@ -258,9 +263,22 @@ MACOS_PUSH = ExperimentRequest(
 )
 
 
-def _real_run_lately_active(world: World) -> ExperimentRequest:
+def _another_macos_experiment_at_peak(world: World) -> ExperimentRequest:
     world.github.runs.append(
         run_record(1, "completed", NOW - timedelta(minutes=5))
+    )
+    _sibling(
+        world,
+        2,
+        "in_progress",
+        _generated(
+            ExperimentBranch("other", Arm.BASELINE, 1),
+            1,
+            1,
+            job="test-unit",
+            oses=("macos-latest",),
+            max_parallel=1,
+        ),
     )
     return MACOS_PUSH
 
@@ -293,8 +311,8 @@ def _one_run_in_flight(world: World) -> ExperimentRequest:
     return FIRST_PUSH
 
 
-def _three_macos_hours_used(world: World) -> ExperimentRequest:
-    started = NOW - timedelta(hours=4)
+def _three_and_a_half_macos_hours_used(world: World) -> ExperimentRequest:
+    started = NOW - timedelta(hours=4, minutes=30)
     world.github.runs.append(
         experiment_run_record(
             1,
@@ -310,7 +328,7 @@ def _three_macos_hours_used(world: World) -> ExperimentRequest:
             ["macos-latest"],
             started,
             started_at=started,
-            completed_at=started + timedelta(hours=3),
+            completed_at=started + timedelta(hours=3, minutes=30),
         )
     ]
     return MACOS_PUSH
@@ -337,11 +355,11 @@ def _busy_pipeline(world: World) -> ExperimentRequest:
 
 
 BREACHES = {
-    BudgetLimit.MACOS_CONCURRENCY: _real_run_lately_active,
+    BudgetLimit.MACOS_CONCURRENCY: _another_macos_experiment_at_peak,
     BudgetLimit.EXPERIMENT_CONCURRENCY: _unreadable_sibling,
     BudgetLimit.DAILY_RUNS: _a_day_of_runs,
     BudgetLimit.RUNS_IN_FLIGHT: _one_run_in_flight,
-    BudgetLimit.DAILY_MACOS_JOB_HOURS: _three_macos_hours_used,
+    BudgetLimit.DAILY_MACOS_JOB_HOURS: _three_and_a_half_macos_hours_used,
     BudgetLimit.REAL_JOB_QUEUED: _real_job_queued,
     BudgetLimit.REAL_MACOS_JOB: _real_macos_job,
     BudgetLimit.BUSY_PIPELINE: _busy_pipeline,
@@ -433,11 +451,12 @@ def _seed_attempt(
     status: str = "completed",
     conclusion: str = "success",
     tree_from: str | None = None,
+    **design,
 ) -> str:
     pipeline = MAIN_TEXT if branch.arm is Arm.BASELINE else candidate_pipeline()
     commit = world.seed(
         branch,
-        _generated(branch, first, last, pipeline=pipeline),
+        _generated(branch, first, last, pipeline=pipeline, **design),
         pushed_at=NOW - pushed_ago,
         tree_from=tree_from,
     )
@@ -956,4 +975,496 @@ def test_push_experiment_names_its_outcome(world):
             world.ports(),
         ),
         WouldPush,
+    )
+
+
+ALTERNATING_SLUG = "aa-test-unit"
+MACOS_DESIGN = {
+    "job": "test-unit",
+    "oses": ("macos-latest",),
+    "max_parallel": 1,
+    "timeout_minutes": 15,
+}
+
+
+def _macos_request(**changes) -> ExperimentRequest:
+    fields = {
+        "slug": ALTERNATING_SLUG,
+        "base": "base",
+        "candidate": "candidate",
+        "job": "test-unit",
+        "oses": ("macos-latest",),
+        "timeout_minutes": 15,
+    } | changes
+    return ExperimentRequest(**fields)
+
+
+def _attempt(arm: Arm, attempt: int) -> ExperimentBranch:
+    return _branch(arm, attempt, slug=ALTERNATING_SLUG)
+
+
+def _at_peak(world: World) -> None:
+    world.github.runs.append(run_record(1, "in_progress", NOW))
+
+
+def _pushed(world: World) -> list[tuple[str, RepetitionRange]]:
+    return [
+        (attempt.branch.name, plan_of(attempt).repetitions)
+        for push in world.repository.pushes
+        for attempt in push
+    ]
+
+
+def _alternating(*attempts: tuple[Arm, int, int]) -> list:
+    return [
+        (_attempt(arm, attempt).name, RepetitionRange(rep, rep))
+        for arm, attempt, rep in attempts
+    ]
+
+
+def _statuses_at_each_push(world: World) -> list[list[str]]:
+    statuses: list[list[str]] = []
+    world.repository.on_push.insert(
+        0,
+        lambda attempt, commit: statuses.append(
+            [str(run["status"]) for run in world.github.runs if run["id"] > 1]
+        ),
+    )
+    return statuses
+
+
+def _gate_annotation(reason: GateReason) -> dict:
+    return {
+        "annotation_level": "failure",
+        "title": reason.title,
+        "message": f"{reason.text}: as observed",
+    }
+
+
+def test_a_macos_experiment_at_peak_alternates_single_repetitions(world):
+    _at_peak(world)
+    world.default_script = RunScript()
+    statuses = _statuses_at_each_push(world)
+    progress = RecordedProgress()
+
+    report = push_with(_macos_request(), world.ports(progress))
+
+    assert _pushed(world) == _alternating(
+        *[(arm, rep, rep) for rep in range(1, 6) for arm in Arm]
+    )
+    assert all(len(push) == 1 for push in world.repository.pushes)
+    assert all(
+        status == "completed" for listed in statuses for status in listed
+    )
+    assert world.time.sleeps == [30] * 30
+    assert any("alternating" in line for line in progress.lines)
+    for name, _ in _pushed(world):
+        assert any(name in line for line in progress.lines)
+    assert "baseline 5, candidate 5" in report
+
+
+def test_off_peak_a_macos_pair_that_fits_the_day_is_pushed_together(world):
+    outcome = push_experiment(_macos_request(), world.ports())
+
+    assert isinstance(outcome, PushedPaired)
+    (push,) = world.repository.pushes
+    assert [attempt.branch for attempt in push] == [
+        _attempt(Arm.BASELINE, 1),
+        _attempt(Arm.CANDIDATE, 1),
+    ]
+    for attempt in push:
+        assert plan_of(attempt).repetitions == RepetitionRange(1, 5)
+        assert plan_of(attempt).max_parallel == 1
+    assert world.time.sleeps == []
+
+
+def test_off_peak_a_macos_pair_beyond_the_days_hours_alternates(world):
+    world.default_script = RunScript()
+
+    push_with(_macos_request(timeout_minutes=None), world.ports())
+
+    assert _pushed(world) == _alternating(
+        *[(arm, rep, rep) for rep in range(1, 6) for arm in Arm]
+    )
+
+
+def test_a_request_on_macos_and_ubuntu_is_scheduled_by_the_macos_rule(world):
+    _at_peak(world)
+    world.default_script = RunScript()
+
+    push_with(
+        _macos_request(oses=("macos-latest", "ubuntu-latest"), repetitions=1),
+        world.ports(),
+    )
+
+    assert _pushed(world) == _alternating(
+        (Arm.BASELINE, 1, 1), (Arm.CANDIDATE, 1, 1)
+    )
+    for push in world.repository.pushes:
+        assert set(plan_of(push[0]).os_counts) == {
+            "macos-latest",
+            "ubuntu-latest",
+        }
+
+
+def test_a_run_absent_for_one_poll_after_its_push_is_waited_for(world):
+    _at_peak(world)
+    world.default_script = RunScript()
+    world.github.unlisted_polls[_attempt(Arm.BASELINE, 1).name] = 1
+
+    push_with(_macos_request(repetitions=1), world.ports())
+
+    assert len(world.repository.pushes) == 2
+
+
+def test_an_alternating_attempt_whose_run_never_appears_is_not_found(world):
+    _at_peak(world)
+    world.default_script = RunScript()
+    world.github.unlisted_polls[_attempt(Arm.CANDIDATE, 1).name] = 10_000
+
+    refusal = _refusal(_macos_request(), world)
+
+    assert refusal.code == 75
+    assert "no run" in str(refusal.message)
+    assert len(world.repository.pushes) == 2
+    assert _attempt(Arm.BASELINE, 1).name in world.repository.remote
+
+
+def test_an_alternating_attempt_whose_run_overruns_is_overdue(world):
+    _at_peak(world)
+    world.default_script = RunScript()
+    world.run_scripts[_attempt(Arm.CANDIDATE, 1).name] = RunScript(
+        polls_in_progress=10_000
+    )
+
+    refusal = _refusal(_macos_request(), world)
+
+    message = str(refusal.message)
+    assert refusal.code == 75
+    assert "run 1002" in message
+    assert "cancel" in message
+    assert f"--slug {ALTERNATING_SLUG}" in message
+    assert len(world.repository.pushes) == 2
+    assert _attempt(Arm.BASELINE, 1).name in world.repository.remote
+
+
+@pytest.mark.parametrize(
+    ("reason", "code"),
+    [
+        (GateReason(GuardRule.RELEASES), 1),
+        (GateReason(BudgetLimit.DAILY_RUNS), 75),
+        (GateReason(GateFault.COULD_NOT_READ_GITHUB), 75),
+        (None, 75),
+    ],
+)
+def test_a_rejected_alternating_attempt_stops_the_command(world, reason, code):
+    _at_peak(world)
+    world.default_script = RunScript()
+    world.run_scripts[_attempt(Arm.CANDIDATE, 1).name] = RunScript(
+        conclusion="failure",
+        gate="failure",
+        annotations=[] if reason is None else [_gate_annotation(reason)],
+    )
+
+    refusal = _refusal(_macos_request(), world)
+
+    message = str(refusal.message)
+    assert refusal.code == code
+    if reason is not None:
+        assert reason.title in message
+    assert "baseline 1" in message
+    assert "candidate 0" in message
+    assert f"--slug {ALTERNATING_SLUG}" in message
+    assert len(world.repository.pushes) == 2
+
+
+def test_re_running_after_a_rejection_alternates_from_the_arm_behind(world):
+    _at_peak(world)
+    world.default_script = RunScript()
+    for arm, attempts in ((Arm.BASELINE, 3), (Arm.CANDIDATE, 2)):
+        for attempt in range(1, attempts + 1):
+            _seed_attempt(
+                world, _attempt(arm, attempt), attempt, attempt, **MACOS_DESIGN
+            )
+    _seed_attempt(
+        world,
+        _attempt(Arm.CANDIDATE, 3),
+        3,
+        3,
+        conclusion="failure",
+        gate="failure",
+        **MACOS_DESIGN,
+    )
+
+    push_with(
+        ExperimentRequest(slug=ALTERNATING_SLUG, repetitions=5), world.ports()
+    )
+
+    assert _pushed(world) == _alternating(
+        (Arm.CANDIDATE, 4, 4),
+        (Arm.BASELINE, 4, 4),
+        (Arm.CANDIDATE, 5, 5),
+        (Arm.BASELINE, 5, 5),
+        (Arm.CANDIDATE, 6, 6),
+    )
+
+
+def test_polling_counts_every_request_until_the_hours_limit(world):
+    _at_peak(world)
+    world.run_scripts[_attempt(Arm.BASELINE, 1).name] = RunScript(
+        polls_in_progress=10_000
+    )
+    _seed_requests(world, API_REQUEST_LIMIT - 20)
+
+    refusal = _refusal(_macos_request(), world)
+
+    assert refusal.code == 75
+    assert "at most 1000 GitHub API requests" in str(refusal.message)
+    assert len(world.repository.pushes) == 1
+    assert world.time.sleeps
+    assert len(world.github.calls) == 20
+    assert world.request_count() == API_REQUEST_LIMIT
+
+
+def test_a_cancelled_run_stops_the_command(world):
+    _at_peak(world)
+    world.default_script = RunScript()
+    world.run_scripts[_attempt(Arm.CANDIDATE, 1).name] = RunScript(
+        conclusion="cancelled"
+    )
+
+    refusal = _refusal(_macos_request(), world)
+
+    assert refusal.code == 1
+    assert "cancelled" in str(refusal.message)
+    assert len(world.repository.pushes) == 2
+
+
+def test_a_run_that_failed_to_start_stops_the_command(world):
+    _at_peak(world)
+    world.default_script = RunScript()
+    world.run_scripts[_attempt(Arm.CANDIDATE, 1).name] = RunScript(
+        conclusion="startup_failure"
+    )
+
+    refusal = _refusal(_macos_request(), world)
+
+    assert refusal.code == 1
+    assert "failed to start" in str(refusal.message)
+    assert len(world.repository.pushes) == 2
+
+
+def _seed_in_flight(
+    world: World,
+    branch: ExperimentBranch,
+    first: int,
+    last: int,
+    script: RunScript,
+    *,
+    pushed_ago: timedelta = timedelta(minutes=2),
+) -> None:
+    pipeline = MAIN_TEXT if branch.arm is Arm.BASELINE else candidate_pipeline()
+    commit = world.seed(
+        branch,
+        _generated(branch, first, last, pipeline=pipeline, **MACOS_DESIGN),
+        pushed_at=NOW - pushed_ago,
+    )
+    run_id = world.github.start_run(
+        branch.name, commit, status="in_progress", created_at=NOW - pushed_ago
+    )
+    world.github.scripts[run_id] = script
+
+
+def test_resuming_behind_an_attempt_in_flight_waits_for_its_run_first(world):
+    _seed_in_flight(world, _attempt(Arm.BASELINE, 1), 1, 1, RunScript())
+    statuses = _statuses_at_each_push(world)
+
+    outcome = push_experiment(_macos_request(repetitions=2), world.ports())
+
+    assert isinstance(outcome, PushedPaired)
+    assert _pushed(world) == [
+        (_attempt(Arm.BASELINE, 2).name, RepetitionRange(2, 2)),
+        (_attempt(Arm.CANDIDATE, 1).name, RepetitionRange(1, 2)),
+    ]
+    assert statuses[0] == ["completed"]
+    assert world.time.sleeps == [30, 30, 30]
+
+
+def test_a_dry_run_behind_an_attempt_in_flight_names_it_without_waiting(
+    world,
+):
+    _seed_in_flight(world, _attempt(Arm.BASELINE, 1), 1, 1, RunScript())
+
+    report = push_with(
+        _macos_request(repetitions=2, dry_run=True), world.ports()
+    )
+
+    assert f"would wait for {_attempt(Arm.BASELINE, 1).name}" in report
+    assert world.repository.pushes == []
+    assert world.time.sleeps == []
+
+
+def test_resuming_behind_a_paired_attempt_allows_for_its_whole_matrix(world):
+    for arm in Arm:
+        _seed_in_flight(
+            world,
+            _attempt(arm, 1),
+            1,
+            5,
+            RunScript(polls_in_progress=150),
+            pushed_ago=timedelta(minutes=1),
+        )
+
+    report = push_with(_macos_request(), world.ports())
+
+    assert world.repository.pushes == []
+    assert world.time.now() - NOW > timedelta(minutes=10 + 15 + 30)
+    assert "target of 5" in report
+
+
+def test_an_awaited_run_rejected_by_its_gate_stops_the_command(world):
+    _seed_in_flight(
+        world,
+        _attempt(Arm.BASELINE, 1),
+        1,
+        1,
+        RunScript(
+            conclusion="failure",
+            gate="failure",
+            annotations=[_gate_annotation(GateReason(GuardRule.RELEASES))],
+        ),
+    )
+
+    refusal = _refusal(_macos_request(repetitions=2), world)
+
+    assert refusal.code == 1
+    assert GuardRule.RELEASES.name in str(refusal.message)
+    assert world.repository.pushes == []
+
+
+def _one_arm_top_up(world: World) -> ExperimentRequest:
+    _completed_pair(world)
+    return ExperimentRequest(slug=SLUG, arms=(Arm.CANDIDATE,), repetitions=7)
+
+
+def _partial_pair(world: World) -> ExperimentRequest:
+    _seed_attempt(world, _branch(Arm.BASELINE), 1, 5)
+    return FIRST_PUSH
+
+
+@pytest.mark.parametrize("arrange", [_one_arm_top_up, _partial_pair])
+def test_a_paired_push_returns_once_its_runs_are_listed(world, arrange):
+    world.default_script = RunScript()
+    request = arrange(world)
+
+    outcome = push_experiment(request, world.ports())
+
+    assert isinstance(outcome, PushedPaired)
+    assert world.time.sleeps == []
+
+
+def test_the_push_lock_is_free_while_a_run_is_awaited(world):
+    _at_peak(world)
+    world.default_script = RunScript()
+    world.time.on_sleep.append(lambda: _push_lock_is_free(world))
+
+    push_with(_macos_request(repetitions=1), world.ports())
+
+    assert world.time.sleeps
+
+
+def test_a_breach_before_a_later_attempt_stops_with_earlier_ones_pushed(
+    world,
+):
+    _at_peak(world)
+    world.default_script = RunScript()
+
+    def real_macos_job_arrives(attempt, commit) -> None:
+        if 2 not in world.github.jobs:
+            world.github.runs.append(run_record(2, "in_progress", NOW))
+            world.github.jobs[2] = [
+                job_record("in_progress", ["macos-15"], NOW)
+            ]
+
+    world.repository.on_push.append(real_macos_job_arrives)
+
+    refusal = _refusal(_macos_request(), world)
+
+    assert refusal.code == 75
+    assert BudgetLimit.REAL_MACOS_JOB in str(refusal.message)
+    assert len(world.repository.pushes) == 1
+    assert _attempt(Arm.BASELINE, 1).name in world.repository.remote
+
+
+def _limit_reached_on_push(world: World) -> None:
+    world.repository.on_push.append(
+        lambda attempt, commit: _seed_requests(
+            world, API_REQUEST_LIMIT - world.request_count()
+        )
+    )
+
+
+def test_a_listing_stopped_by_the_limit_with_attempts_left_exits_75(world):
+    _at_peak(world)
+    _limit_reached_on_push(world)
+
+    refusal = _refusal(_macos_request(), world)
+
+    message = str(refusal.message)
+    assert refusal.code == 75
+    assert "at most 1000 GitHub API requests" in message
+    assert "leaves the hour at" in message
+    assert len(world.repository.pushes) == 1
+    assert _push_lock_is_free(world)
+
+
+def test_a_listing_stopped_by_the_limit_after_the_last_attempt_exits_0(
+    world,
+):
+    _at_peak(world)
+    _limit_reached_on_push(world)
+
+    report = push_with(
+        _macos_request(arms=(Arm.BASELINE,), repetitions=1), world.ports()
+    )
+
+    assert "pending" in report
+    assert len(world.repository.pushes) == 1
+
+
+def test_a_window_opening_off_peak_pairs_what_remains(world):
+    world.github.runs.append(
+        run_record(1, "completed", NOW - timedelta(minutes=29))
+    )
+    world.default_script = RunScript()
+
+    outcome = push_experiment(_macos_request(repetitions=2), world.ports())
+
+    assert isinstance(outcome, PushedPaired)
+    assert _pushed(world) == [
+        (_attempt(Arm.BASELINE, 1).name, RepetitionRange(1, 1)),
+        (_attempt(Arm.BASELINE, 2).name, RepetitionRange(2, 2)),
+        (_attempt(Arm.CANDIDATE, 1).name, RepetitionRange(1, 2)),
+    ]
+    assert [len(push) for push in world.repository.pushes] == [1, 2]
+
+
+def test_a_state_with_no_room_for_a_pair_pushes_single_attempts(world):
+    _sibling(
+        world,
+        2,
+        "in_progress",
+        _generated(
+            ExperimentBranch("other", Arm.BASELINE, 1),
+            1,
+            1,
+            **MACOS_DESIGN,
+        ),
+    )
+    world.default_script = RunScript()
+
+    push_with(_macos_request(repetitions=1), world.ports())
+
+    assert _pushed(world) == _alternating(
+        (Arm.BASELINE, 1, 1), (Arm.CANDIDATE, 1, 1)
     )

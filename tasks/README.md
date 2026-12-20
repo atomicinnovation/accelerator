@@ -1142,6 +1142,29 @@ day, and 2 experiment runs in flight. Experiments pause while a real run has
 a job queued for over 3 minutes or a macOS job queued or running, and while
 3 or more real runs are in progress.
 
+**macOS alternation.** A job under test on macOS pushes both arms together
+only when the pair fits: off-peak, within the macOS concurrency limit and
+the day's remaining macOS job-hours. Otherwise the command alternates
+single-repetition attempts, the arm with fewer landed repetitions first
+(baseline on a tie), each pushed only after the previous attempt's run has
+finished. It polls each run every 30 seconds without holding the push lock,
+and gives up on a run not listed within 5 minutes of its push or not
+complete within its plan's duration plus 30 minutes. A macOS push that finds
+one of the slug's attempts still in flight waits for that run first. An
+alternating command can take hours, so run it in the background with its
+output in a file; each line is stamped with UTC time and each arm's landed
+repetitions:
+
+```bash
+nohup mise run ci-experiment:push -- --slug aa-test-unit \
+  --base main@origin --candidate main@origin --job test-unit \
+  --os macos-latest > aa-test-unit.log 2>&1 &
+```
+
+It stops, naming the reasons and the command that resumes it, when a gate
+rejects an attempt or a run is cancelled, and every poll counts against the
+API-request limit.
+
 **API requests.** The harness makes at most 1,000 GitHub API requests an
 hour, counted in a record every workspace on the machine shares, at
 `${XDG_STATE_HOME:-~/.local/state}/accelerator/ci-experiment/<owner>/<repo>/api-requests.json`.
@@ -1151,10 +1174,13 @@ listing reaches the limit still exits 0: its attempts were pushed and count
 as pending.
 
 **Exit codes.** A refusal that clears by waiting (a budget limit, the request
-limit, a failed GitHub read, a run not listed in time, a partial push) exits
+limit, a failed GitHub read, a run not listed or not complete in time, a
+partial push) exits
 75; re-run the command it prints later. A refusal that needs a change (a
 guard rule, an unsupported job or OS, the trust boundary, a loosened
-`publish` policy, conflicting flags, an unknown slug) exits 1.
+`publish` policy, conflicting flags, an unknown slug, a cancelled run) exits
+1. A gate's rejection exits 75 when every reason it named clears by
+waiting, and 1 otherwise.
 
 **Fetching.** A plain `jj git fetch` imports attempt branches as untracked
 remote bookmarks. That is harmless: they sit on `main` commits, and jj treats
@@ -1162,7 +1188,8 @@ them as immutable.
 
 **Emergency stop.** First stop whatever agent or loop drives pushes: a
 cancelled attempt has not landed, so the next push re-pushes it. Then stop
-any running `ci-experiment:push`, and cancel the experiment runs:
+any running `ci-experiment:push`, background ones included, and cancel the
+experiment runs; a cancelled run also stops an alternating push:
 
 ```bash
 gh run list --limit 100 --json databaseId,headBranch,status \

@@ -1650,14 +1650,14 @@ each limit and boundary as well as through the loop.
 
 #### Automated Verification
 
-- [ ] Schedule and push tests pass:
+- [x] Schedule and push tests pass:
       `mise run test:unit:tasks --filter "test_schedule or test_push"`
-- [ ] Build-system checks pass: `mise run build-system:check`
-- [ ] Full local CI mirror passes: `mise run`
+- [x] Build-system checks pass: `mise run build-system:check`
+- [x] Full local CI mirror passes: `mise run`
 
 #### Manual Verification
 
-- [ ] Reading `push_experiment`'s loop, consecutive pushes alternate while
+- [x] Reading `push_experiment`'s loop, consecutive pushes alternate while
       both arms are below target, and every push follows a completed status
       read.
 
@@ -2670,7 +2670,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D57: The push and runs tasks take every value as an option
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D66
 - **Alternatives**: a required positional `slug`, as `generate` has
 - **Why**: invoke reads a parameter without a default as positional, so
   `--help` became the slug; with a default, `mise run ci-experiment:push --
@@ -2692,3 +2692,124 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: Phase 7 must extend the section.
 - **Enforced at**: `tasks/README.md` — `### The ci-experiment namespace`
 - **Pinned by**: `tests/unit/tasks/test_mise.py::test_no_networked_experiment_command_is_in_the_ci_mirror`
+
+### D59: The schedule is chosen from the paired plans and the Actions state; awaiting comes first
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: one `schedule_policy(history, state, design)` choosing
+  every outcome, as the plan sketches
+- **Why**: Decision 17; a macOS push step first returns `AwaitingRuns` when
+  any of the slug's attempts is in flight or pending, and `NothingToPush`
+  when every named arm meets its target, before any Actions state is read,
+  so a waiting or finished step costs no state read and the local checks
+  still precede every GitHub request (D52). Only then does the pure
+  `schedule_policy` choose between a pair and a single attempt.
+- **Cost**: the choice is split between the step and the policy.
+- **Enforced at**:
+  - `tasks/ci_experiment/schedule.py` — `def schedule_policy(`
+  - `tasks/ci_experiment/push.py` — `awaited = _awaited_before_macos_pushes(histories, settings)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_resuming_behind_an_attempt_in_flight_waits_for_its_run_first`
+
+### D60: A macOS pair is pushed only off-peak and when it fits the macOS limits
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: alternate only when the macOS limit is 1 or the pair's
+  hours do not fit, as the plan states
+- **Why**: Decision 17's rule, extended: off-peak, a pair that would breach
+  the macOS concurrency limit, as when another slug's macOS run is in
+  flight, alternates instead of being refused, since a single attempt may
+  still fit. At peak even a one-arm top-up alternates, so each repetition
+  re-checks the budget before it runs.
+- **Cost**: none known.
+- **Enforced at**:
+  - `tasks/ci_experiment/schedule.py` — `if gate.macos_job_limit(state, now) <= 1:`
+  - `tasks/ci_experiment/schedule.py` — `if pair_breaches_macos_limits:`
+  - `tasks/ci_experiment/budget.py` — `def macos_job_limit(`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_state_with_no_room_for_a_pair_pushes_single_attempts`
+
+### D61: A listed run is polled by its id, every 30 seconds after a sleep
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: poll the branch's run listing until it completes
+- **Why**: Decision 17; `RunTracker.run_status` reads the run already
+  listed, one counted request a poll. The waiter sleeps before each poll,
+  since the run was in flight when last read. A run counts as overdue once
+  its plan's duration plus 30 minutes have passed since the attempt's push;
+  an attempt still unlisted 5 minutes after its push is not found.
+- **Cost**: a run that completes just after a read waits up to 30 seconds.
+- **Enforced at**:
+  - `tasks/ci_experiment/schedule.py` — `return self._tracker.run_status(attempt.branch, attempt.run_id)`
+  - `tasks/ci_experiment/schedule.py` — `elif self._now() - attempt.pushed_at > attempt.allowance:`
+  - `tasks/ci_experiment/runs.py` — `def run_status(self, branch: ExperimentBranch, run_id: int) -> AttemptRun:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_schedule.py::test_a_run_past_its_plans_duration_and_grace_is_overdue`
+
+### D62: `push_experiment` waits outside the lock and stops at the first awaited run that did not land
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: hold the push lock while waiting for a run to finish
+- **Why**: Decision 17 and Decision 20; after `PushedAlternating` or
+  `AwaitingRuns` the loop waits for the runs with the lock released, then
+  takes it again for the next step. A rejected attempt stops with
+  `attempt_rejected`, a cancelled run with `RunCancelledError`, and the
+  messages name each arm's landed repetitions and the short form that
+  resumes.
+- **Cost**: another command may push between two alternating steps; the
+  next step's pre-check sees its runs.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `_settle(step, waiter, request, ports)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_the_push_lock_is_free_while_a_run_is_awaited`
+
+### D63: A run that failed to start stops the command as a refusal that needs a change
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: treat it as transient and exit 75
+- **Why**: the plan names rejections and cancellations but not a run that
+  failed to start; GitHub reports a startup failure for a workflow it cannot
+  run, which no wait clears.
+- **Cost**: a startup failure from a GitHub outage also exits 1.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `raise RunFailedToStartError(run, branch)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_run_that_failed_to_start_stops_the_command`
+
+### D64: A dry run never waits; it names the runs a push would wait for
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: wait for in-flight attempts before reporting
+- **Why**: Decision 17; the dry run reports the in-flight attempts it would
+  wait for, then the schedule and attempts it would push as if they land.
+- **Cost**: the attempts reported may differ from those pushed if an
+  awaited run is rejected.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `if awaited and not request.dry_run:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_dry_run_behind_an_attempt_in_flight_names_it_without_waiting`
+
+### D65: A listing stopped by the request limit pauses an alternating command with attempts left
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: exit 0 as a paired push does (D54)
+- **Why**: Decision 14; an alternating command cannot wait for a run it
+  cannot read, so with attempts still to push it exits 75 naming the limit
+  and when it clears; after its last attempt it exits 0 as D54 does.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/push.py` — `raise AlternationPausedError(step, request)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_push.py::test_a_listing_stopped_by_the_limit_with_attempts_left_exits_75`
+
+### D66: Every ci-experiment task takes every value as an option
+
+- **Decided in**: implementation
+- **Status**: active
+- **Supersedes**: D57
+- **Alternatives**: keep `generate`'s required positional parameters
+- **Why**: invoke reads a parameter without a default as positional, so
+  `mise run ci-experiment:generate -- --help` failed for want of `arm`,
+  `attempt` and `job`. With defaults, every task's `--help` documents its
+  flags, and a missing value is refused by its option's name.
+- **Cost**: none known.
+- **Enforced at**:
+  - `tasks/ci_experiment/commands.py` — `arm=_required("--arm", arm),`
+  - `tasks/ci_experiment/commands.py` — `def runs(context: Context, slug: str | None = None) -> None:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_commands.py::test_every_task_value_is_an_option`

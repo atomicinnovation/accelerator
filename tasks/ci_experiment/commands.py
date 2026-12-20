@@ -21,6 +21,7 @@ from .push import (
     ExperimentPorts,
     ExperimentRequest,
     NothingToPush,
+    PushedAlternating,
     PushedPaired,
     PushOutcome,
     WouldPush,
@@ -65,10 +66,10 @@ EXIT_CHANGE_REQUIRED = 1
 )
 def generate(
     context: Context,
-    slug: str,
-    arm: str,
-    attempt: int,
-    job: str,
+    slug: str | None = None,
+    arm: str | None = None,
+    attempt: int | None = None,
+    job: str | None = None,
     os_: list[str] | None = None,
     first_repetition: int = 1,
     last_repetition: int = 5,
@@ -87,10 +88,10 @@ def generate(
     print(
         generate_with(
             Workflow.load(PIPELINE.read_text()),
-            slug=slug,
-            arm=arm,
-            attempt=_whole_number("--attempt", attempt),
-            job=job,
+            slug=_required("--slug", slug),
+            arm=_required("--arm", arm),
+            attempt=_whole_number("--attempt", _required("--attempt", attempt)),
+            job=_required("--job", job),
             oses=os_ or [],
             first_repetition=_whole_number(
                 "--first-repetition", first_repetition
@@ -177,6 +178,11 @@ def report_of(outcome: PushOutcome) -> str:
                 f"{pushed}\nthe runs of these attempts count as pending "
                 f"until they are listed; listing them stopped: {reason}"
             )
+        case PushedAlternating(attempt=attempt, pending_because=reason):
+            return (
+                f"pushed {_described(attempt)}\nits run counts as pending "
+                f"until it is listed; listing it stopped: {reason}"
+            )
         case NothingToPush(request=request, landed=landed):
             counts = ", ".join(f"{arm} {landed[arm]}" for arm in Arm)
             raised = request.short_form_toward(request.repetitions + 1)
@@ -187,10 +193,17 @@ def report_of(outcome: PushOutcome) -> str:
             )
         case WouldPush(
             attempts=attempts,
+            schedule=schedule,
             readings=readings,
             requests_this_hour=requests,
+            awaiting=awaiting,
         ):
             lines = [
+                f"would wait for {branch.name}'s run to complete first"
+                for branch in awaiting
+            ]
+            lines.append(f"schedule: {schedule}")
+            lines += [
                 f"would push {_described(attempt)}, "
                 f"{_hours(plan_of(attempt).macos_job_hours)} macOS job-hours"
                 for attempt in attempts
@@ -250,7 +263,9 @@ def push(
     """Push an experiment's attempts until each arm reaches its target.
 
     Networked: reads GitHub with the gh login and pushes with jj. Re-running
-    any push of a slug pushes only what its arms still lack.
+    any push of a slug pushes only what its arms still lack. A macOS job
+    whose pair does not fit the budget alternates single-repetition
+    attempts, waiting for each run, so run it in the background.
 
     Examples:
         mise run ci-experiment:push -- --slug aa-check-cli --base main@origin
@@ -367,7 +382,7 @@ def _run_line(run: AttemptRun | None, run_tracker: RunTracking) -> str:
     return f"{line} {','.join(reason.title for reason, _ in reasons.reasons)}"
 
 
-def _required(option: str, value: str | None) -> str:
-    if not value:
+def _required[Value](option: str, value: Value | None) -> Value:
+    if value is None or value == "":
         raise Exit(f"pass {option}", code=EXIT_CHANGE_REQUIRED)
     return value

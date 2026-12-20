@@ -1,10 +1,10 @@
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
-from .actions_state import ActionsRecords, actions_state_of
+from .actions_state import ActionsRecords, ActionsState, actions_state_of
 from .budget import BudgetBreach, BudgetBreachedError, BudgetGate, BudgetReading
 from .design import ExperimentSettings
 from .guard import GuardViolatedError, guard_workflows
@@ -69,28 +69,34 @@ class ActionsReader(Protocol):
     ) -> ActionsRecords: ...
 
 
-def admit(
+def require_admissible(
     attempts: Sequence[AttemptCommit],
     settings: ExperimentSettings,
-    pending: Sequence[ExperimentRunPlan],
-    *,
     revisions: Revisions,
-    publish_policy: PublishPolicy,
-    actions: ActionsReader,
-    now: Callable[[], datetime],
-) -> list[BudgetReading]:
+) -> None:
     _require_base_on_main(revisions, settings)
     _require_candidate_on_base(revisions, settings)
     _require_the_running_gate(revisions, settings.base)
     for attempt in attempts:
         _require_the_gate_untouched(revisions, attempt)
         _require_guarded(revisions, attempt)
+
+
+def admitting_state(
+    publish_policy: PublishPolicy, actions: ActionsReader, moment: datetime
+) -> ActionsState:
     publish_policy.require_main_only()
-    moment = now()
+    return actions_state_of(actions.records(moment), moment)
+
+
+def budget_readings(
+    state: ActionsState,
+    attempts: Sequence[AttemptCommit],
+    pending: Sequence[ExperimentRunPlan],
+    moment: datetime,
+) -> list[BudgetReading]:
     planned = [*map(plan_of, attempts), *pending]
-    return BudgetGate().readings(
-        actions_state_of(actions.records(moment), moment), planned, moment
-    )
+    return BudgetGate().readings(state, planned, moment)
 
 
 def require_within_budget(readings: Sequence[BudgetReading]) -> None:

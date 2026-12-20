@@ -285,3 +285,34 @@ def test_a_rejected_run_names_its_gate_job():
 
     assert run is not None
     assert run.gate_job_id == GATE_JOB
+
+
+@pytest.mark.parametrize(
+    ("status", "conclusion", "jobs", "state"),
+    [
+        ("in_progress", "success", [], AttemptRunState.IN_FLIGHT),
+        ("completed", "success", [], AttemptRunState.GATE_PASSED),
+        ("completed", "failure", [_gate("failure")], AttemptRunState.REJECTED),
+    ],
+)
+def test_a_known_runs_status_is_read_from_the_run_itself(
+    status, conclusion, jobs, state
+):
+    api = FakeActionsApi(
+        runs=[_attempt_run(status, conclusion)], jobs={77: jobs}
+    )
+
+    run = _tracker(api).run_status(BRANCH, 77)
+
+    assert run.id == 77
+    assert run.state is state
+    assert api.calls[0] == ["api", f"repos/{REPOSITORY}/actions/runs/77"]
+
+
+def test_a_failed_read_of_a_runs_status_names_the_endpoint():
+    from tasks.ci_experiment.refusals import GhRequestFailedError
+
+    with pytest.raises(GhRequestFailedError) as failed:
+        _tracker(FakeActionsApi()).run_status(BRANCH, 77)
+
+    assert "actions/runs/77" in str(failed.value)
