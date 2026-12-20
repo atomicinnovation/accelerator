@@ -383,3 +383,49 @@ def test_runs_lists_each_attempt_then_each_arms_landed_repetitions(tmp_path):
         "candidate: 7 landed repetitions",
     ]
     assert world.request_count() == 5 + 3 + 2
+
+
+def test_the_push_task_passes_every_flag_on_to_the_experiment(monkeypatch):
+    from invoke import Context
+
+    from tasks.ci_experiment import commands
+    from tasks.ci_experiment.branches import Arm
+    from tasks.ci_experiment.push import ExperimentRequest
+
+    requested: list[ExperimentRequest] = []
+
+    def record(request, ports):
+        requested.append(request)
+        return "pushed"
+
+    monkeypatch.setattr(commands, "_live_ports", lambda: None)
+    monkeypatch.setattr(commands, "push_with", record)
+
+    commands.push.body(
+        Context(),
+        slug="aa-check-cli",
+        arm=["candidate"],
+        repetitions=6,
+        base="b",
+        candidate="c",
+        job="check-cli",
+        os_=["ubuntu-latest"],
+        timeout_minutes=30,
+        save_caches=True,
+        dry_run=True,
+    )
+
+    assert requested == [
+        ExperimentRequest(
+            slug="aa-check-cli",
+            arms=(Arm.CANDIDATE,),
+            repetitions=6,
+            base="b",
+            candidate="c",
+            job="check-cli",
+            oses=("ubuntu-latest",),
+            timeout_minutes=30,
+            save_caches=True,
+            dry_run=True,
+        )
+    ]

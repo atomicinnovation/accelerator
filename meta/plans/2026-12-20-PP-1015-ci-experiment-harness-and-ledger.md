@@ -1803,9 +1803,11 @@ pushes to `main`, approves an environment or runs a release job.
    macOS job queued or running, push a generated attempt directly: the gate
    fails naming the real-macOS pause and every repetition is skipped, and
    `RunTracker.gate_reasons` returns that limit.
-9. **Ledger.** Record the A/A run IDs per arm, and steps 2–8's observations
+9. **Ledger.** Record the A/A run IDs per arm, and steps 2–7's observations
    with their run IDs, as the ledger's first iteration, decision pending
-   PP-1020's comparison.
+   PP-1020's comparison. Step 8's observation and run ID are added to that
+   entry when step 8 runs, which may be later; PP-1015 stays open until
+   they are.
 10. **Opt-in saving (conditional).** Only if the user has raised the Actions
     budget: a saving experiment's entries all carry `ci-experiment-` keys,
     then `ci-experiment:quota` leaves the prefix within 20 GB. Otherwise

@@ -251,3 +251,30 @@ def test_a_failed_read_exits_75():
         quota_with(GhExperimentCaches(REPOSITORY, failing), dry_run=False)
 
     assert refused.value.code == 75
+
+
+@pytest.mark.parametrize(
+    ("dry_run", "deletions"), [(True, []), (False, [1, 2])]
+)
+def test_the_quota_task_deletes_only_when_not_a_dry_run(
+    monkeypatch, capsys, dry_run, deletions
+):
+    from types import SimpleNamespace
+
+    from invoke import Context
+
+    from tasks.ci_experiment import commands
+
+    fake = _fake((15 * GB, 5), (15 * GB, 4), (6 * GB, 1))
+    monkeypatch.setattr(
+        commands,
+        "_live_ports",
+        lambda: SimpleNamespace(
+            experiment_caches=GhExperimentCaches(REPOSITORY, fake)
+        ),
+    )
+
+    commands.quota.body(Context(), dry_run=dry_run)
+
+    assert fake.deletions == deletions
+    assert "ci-experiment-slug-1-baseline-v0-rust" in capsys.readouterr().out
