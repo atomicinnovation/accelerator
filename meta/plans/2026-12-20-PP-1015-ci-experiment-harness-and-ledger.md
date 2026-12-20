@@ -1078,12 +1078,12 @@ below target" and "Abandoned children" sections.
 
 #### Automated Verification
 
-- [ ] Ledger test passes: `mise run test:unit:tasks --filter "ledger"`
-- [ ] Full local CI mirror passes: `mise run`
+- [x] Ledger test passes: `mise run test:unit:tasks --filter "ledger"`
+- [x] Full local CI mirror passes: `mise run`
 
 #### Manual Verification
 
-- [ ] Each template's fields match the work item's Requirements list for its
+- [x] Each template's fields match the work item's Requirements list for its
       kind.
 
 ---
@@ -2205,3 +2205,31 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Enforced at**: `tasks/ci_experiment/commands.py` — `raise Exit("pass --os at least once", code=EXIT_CHANGE_REQUIRED)`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_commands.py::test_a_refused_generation_exits_1_naming_the_cause`
 
+### D24: The ledger is undated, has no frontmatter and opens with its templates
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: a dated, frontmatter-validated corpus document type
+- **Why**: Decision 21; it is appended to throughout PP-1014, and
+  `meta/measurements/` is unvalidated, so a typed link to it would dangle.
+- **Cost**: nothing validates the ledger's shape but its unit test.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `# PP-1014 experiment ledger`
+- **Pinned by**: `tests/unit/tasks/test_experiment_ledger.py::test_the_records_follow_the_templates_in_a_section_per_kind`
+
+### D25: A template's fields are its fenced block's bold-named bullets, in order
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: check only that each field name appears somewhere in
+  the template
+- **Why**: every agent must record the same fields, so the test pins each
+  kind's field list exactly, in the Requirements' order. Each template is a
+  `### <kind>` heading over a fenced `markdown` block whose entry heading is
+  `####`, so a copied entry sits one level under its record section.
+  The Iteration template's field for the loop is "Loop or stage", and the
+  gate change's replacement is "Replaced by".
+- **Cost**: renaming or reordering a field changes the test with it.
+- **Enforced at**:
+  - `tests/unit/tasks/test_experiment_ledger.py` — `_FIELD = re.compile(r"^- \*\*(?P<name>[^*]+)\*\*:", re.MULTILINE)`
+  - `meta/measurements/PP-1014-experiment-ledger.md` — `- **Baseline tests its replacements cover**: <the baseline tests the`
+- **Pinned by**: `tests/unit/tasks/test_experiment_ledger.py::test_each_template_names_the_fields_of_its_kind`
