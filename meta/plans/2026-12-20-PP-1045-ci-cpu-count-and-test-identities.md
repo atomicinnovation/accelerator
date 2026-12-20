@@ -956,10 +956,11 @@ lane stays a single-test lane outside `run_libtest_lane`.
 - [x] New tests fail first, then pass: `mise run test:unit:tasks --filter "visualiser or libtest"`
 - [x] `mise run test:unit:visualiser` still passes; its log shows both pass lines
 - [x] `mise run build-system:check`
-- [ ] `mise run`
+- [x] `mise run`
   Twice red on the known relink race in `test:integration:research`
   (and, in the second run, `test:integration:conformance`); both pass alone.
-  See Findings.
+  See Findings. Green at validation, on the re-run after one more race
+  failure (`test:integration:eval-fixtures`).
 
 #### Manual Verification:
 
