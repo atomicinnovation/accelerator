@@ -5,8 +5,10 @@ from tasks.shared.ci_timing.record import (
     JobRecord,
     NonQualifyingKind,
     NonQualifyingReason,
+    NotReported,
     OperatingSystem,
     Qualification,
+    Reading,
     Reported,
 )
 from tasks.shared.ci_timing.workflow import Workflow
@@ -38,13 +40,26 @@ def _cpu_reason(job: JobRecord) -> NonQualifyingReason | None:
     )
 
 
+def _result_reason(
+    conclusion: Reading[JobConclusion],
+) -> NonQualifyingReason | None:
+    match conclusion:
+        case Reported(value=JobConclusion.SUCCESS):
+            return None
+        case NotReported():
+            kind = NonQualifyingKind.AWAITING_APPROVAL
+        case Reported():
+            kind = NonQualifyingKind.RED_RESULT
+    return NonQualifyingReason(kind=kind, job=None)
+
+
 def _reasons(
-    conclusion: JobConclusion,
+    conclusion: Reading[JobConclusion],
     jobs: Sequence[JobRecord],
     required: frozenset[str] | None,
 ) -> Iterator[NonQualifyingReason]:
-    if conclusion is not JobConclusion.SUCCESS:
-        yield NonQualifyingReason(kind=NonQualifyingKind.RED_RESULT, job=None)
+    if (result_reason := _result_reason(conclusion)) is not None:
+        yield result_reason
     for job in jobs:
         if required is not None and job.name in required and not job.completed:
             yield NonQualifyingReason(
@@ -60,7 +75,7 @@ def _reasons(
 
 
 def qualify(
-    conclusion: JobConclusion,
+    conclusion: Reading[JobConclusion],
     jobs: Sequence[JobRecord],
     required: frozenset[str] | None,
 ) -> Qualification:

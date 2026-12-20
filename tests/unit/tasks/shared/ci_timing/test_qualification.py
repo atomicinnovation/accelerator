@@ -41,7 +41,7 @@ def _job(
         queue_seconds=measured,
         queue_split=None,
         execution_seconds=measured,
-        conclusion=conclusion,
+        conclusion=Reported(value=conclusion),
         steps=(),
         tasks=(),
         lanes=(),
@@ -68,15 +68,17 @@ def _reasons(qualification: Qualification) -> tuple[NonQualifyingReason, ...]:
 
 
 def test_a_green_complete_run_on_three_cpus_qualifies():
-    assert qualify(JobConclusion.SUCCESS, _green_run(), REQUIRED) == (
-        Qualification(qualifying=True, reasons=())
-    )
+    assert qualify(
+        Reported(value=JobConclusion.SUCCESS), _green_run(), REQUIRED
+    ) == (Qualification(qualifying=True, reasons=()))
 
 
 def test_a_macos_job_on_five_cpus_does_not_qualify():
     jobs = [_job(UNIT), _macos(INTEGRATION_MACOS, Reported(value=5))]
 
-    assert _reasons(qualify(JobConclusion.SUCCESS, jobs, REQUIRED)) == (
+    assert _reasons(
+        qualify(Reported(value=JobConclusion.SUCCESS), jobs, REQUIRED)
+    ) == (
         _reason(NonQualifyingKind.MACOS_JOB_OFF_THREE_CPUS, INTEGRATION_MACOS),
     )
 
@@ -84,7 +86,9 @@ def test_a_macos_job_on_five_cpus_does_not_qualify():
 def test_a_macos_job_with_no_cpu_count_does_not_qualify():
     jobs = [_job(UNIT), _macos(INTEGRATION_MACOS, NO_CPU_COUNT)]
 
-    assert _reasons(qualify(JobConclusion.SUCCESS, jobs, REQUIRED)) == (
+    assert _reasons(
+        qualify(Reported(value=JobConclusion.SUCCESS), jobs, REQUIRED)
+    ) == (
         _reason(
             NonQualifyingKind.MACOS_CPU_COUNT_NOT_REPORTED, INTEGRATION_MACOS
         ),
@@ -92,17 +96,17 @@ def test_a_macos_job_with_no_cpu_count_does_not_qualify():
 
 
 def test_a_red_result_does_not_qualify():
-    assert _reasons(qualify(JobConclusion.FAILURE, _green_run(), REQUIRED)) == (
-        _reason(NonQualifyingKind.RED_RESULT, None),
-    )
+    assert _reasons(
+        qualify(Reported(value=JobConclusion.FAILURE), _green_run(), REQUIRED)
+    ) == (_reason(NonQualifyingKind.RED_RESULT, None),)
 
 
 def test_a_cancelled_required_job_did_not_complete():
     jobs = [_job(UNIT, conclusion=JobConclusion.CANCELLED), _macos(E2E_MACOS)]
 
-    assert _reasons(qualify(JobConclusion.SUCCESS, jobs, REQUIRED)) == (
-        _reason(NonQualifyingKind.REQUIRED_JOB_DID_NOT_COMPLETE, UNIT),
-    )
+    assert _reasons(
+        qualify(Reported(value=JobConclusion.SUCCESS), jobs, REQUIRED)
+    ) == (_reason(NonQualifyingKind.REQUIRED_JOB_DID_NOT_COMPLETE, UNIT),)
 
 
 def test_a_skipped_required_job_did_not_complete():
@@ -111,17 +115,17 @@ def test_a_skipped_required_job_did_not_complete():
         _macos(E2E_MACOS, conclusion=JobConclusion.SKIPPED, ran=False),
     ]
 
-    assert _reasons(qualify(JobConclusion.SUCCESS, jobs, REQUIRED)) == (
-        _reason(NonQualifyingKind.REQUIRED_JOB_DID_NOT_COMPLETE, E2E_MACOS),
-    )
+    assert _reasons(
+        qualify(Reported(value=JobConclusion.SUCCESS), jobs, REQUIRED)
+    ) == (_reason(NonQualifyingKind.REQUIRED_JOB_DID_NOT_COMPLETE, E2E_MACOS),)
 
 
 def test_a_failed_required_job_completed():
     jobs = [_job(UNIT, conclusion=JobConclusion.FAILURE)]
 
-    assert _reasons(qualify(JobConclusion.FAILURE, jobs, REQUIRED)) == (
-        _reason(NonQualifyingKind.RED_RESULT, None),
-    )
+    assert _reasons(
+        qualify(Reported(value=JobConclusion.FAILURE), jobs, REQUIRED)
+    ) == (_reason(NonQualifyingKind.RED_RESULT, None),)
 
 
 def test_every_reason_is_listed_at_once():
@@ -131,7 +135,9 @@ def test_every_reason_is_listed_at_once():
         _macos(E2E_MACOS, NO_CPU_COUNT),
     ]
 
-    assert _reasons(qualify(JobConclusion.FAILURE, jobs, REQUIRED)) == (
+    assert _reasons(
+        qualify(Reported(value=JobConclusion.FAILURE), jobs, REQUIRED)
+    ) == (
         _reason(NonQualifyingKind.RED_RESULT, None),
         _reason(NonQualifyingKind.REQUIRED_JOB_DID_NOT_COMPLETE, UNIT),
         _reason(NonQualifyingKind.MACOS_JOB_OFF_THREE_CPUS, INTEGRATION_MACOS),
@@ -145,9 +151,9 @@ def test_a_failing_job_that_is_not_required_gives_only_the_red_result():
         _job("Create prerelease", conclusion=JobConclusion.FAILURE),
     ]
 
-    assert _reasons(qualify(JobConclusion.FAILURE, jobs, REQUIRED)) == (
-        _reason(NonQualifyingKind.RED_RESULT, None),
-    )
+    assert _reasons(
+        qualify(Reported(value=JobConclusion.FAILURE), jobs, REQUIRED)
+    ) == (_reason(NonQualifyingKind.RED_RESULT, None),)
 
 
 def test_macos_jobs_that_did_not_run_and_intel_jobs_have_no_cpu_rule():
@@ -163,13 +169,23 @@ def test_macos_jobs_that_did_not_run_and_intel_jobs_have_no_cpu_rule():
         ),
     ]
 
-    assert qualify(JobConclusion.SUCCESS, jobs, REQUIRED).qualifying
+    assert qualify(
+        Reported(value=JobConclusion.SUCCESS), jobs, REQUIRED
+    ).qualifying
+
+
+def test_a_run_awaiting_approval_does_not_qualify_naming_that():
+    awaiting = NotReported(reason=NotReportedReason.AWAITING_APPROVAL)
+
+    assert _reasons(qualify(awaiting, _green_run(), REQUIRED)) == (
+        _reason(NonQualifyingKind.AWAITING_APPROVAL, None),
+    )
 
 
 def test_a_workflow_without_a_required_checks_gate_does_not_qualify():
-    assert _reasons(qualify(JobConclusion.SUCCESS, _green_run(), None)) == (
-        _reason(NonQualifyingKind.NO_REQUIRED_CHECKS_GATE, None),
-    )
+    assert _reasons(
+        qualify(Reported(value=JobConclusion.SUCCESS), _green_run(), None)
+    ) == (_reason(NonQualifyingKind.NO_REQUIRED_CHECKS_GATE, None),)
 
 
 class TestRequiredJobs:

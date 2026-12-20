@@ -388,6 +388,16 @@ candidate is accepted and what counts as a regression.
   every attempt's jobs, so the tool finds each carried-over job's origin
   there, and records the log as not reported when there is no single
   match.
+- A run whose only unfinished jobs are `waiting` on an environment
+  approval, such as a prerelease's `Approve release`, is read rather than
+  refused (the user's decision, 2026-12-20); every other unfinished run is
+  still refused. GitHub serves a run's logs zip only once it completes, so
+  each job that ran has its log fetched from `actions/jobs/{id}/logs`, a
+  text response the pinned `gh` returns without
+  `--allow-escape-sequences`. Each job awaiting approval, and the run's
+  conclusion, are recorded as not reported, and the copy is marked as
+  taken awaiting approval, so an online read refetches it once the run
+  completes.
 - Job queue time is a job's `started_at` less its `created_at`. For a job
   that ran in a concurrency group, such as `accelerator-release` (the
   release lock), the group is held until the previous holder's job
@@ -461,6 +471,13 @@ candidate is accepted and what counts as a regression.
   under its own `run_attempt` with its log only in the earlier attempt's
   zip (run 49856472226/2: 14 of 16 jobs that ran), so the saved copy gains
   the every-attempt jobs listing. The acceptance criteria are unchanged.
+- Read runs waiting only on an environment approval, on the user's
+  decision of 2026-12-20, after the accuracy check found six reference
+  prereleases `waiting` on `Approve release` and so unreadable. Their
+  waiting jobs are not reported, with the reason, and their copies are
+  marked provisional and refetched once the runs complete. No tolerance
+  changed and no figure was excluded; the acceptance criteria are
+  unchanged.
 
 ## References
 

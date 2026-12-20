@@ -10,7 +10,10 @@
   "event": "pull_request",
   "created_at": "2026-12-16T19:12:47Z",
   "attempt_started_at": "2026-12-16T19:12:47Z",
-  "conclusion": "success",
+  "conclusion": {
+    "standing": "reported",
+    "value": "success"
+  },
   "critical_path": {
     "kind": "pull request",
     "path": {
@@ -67,7 +70,10 @@
         "standing": "reported",
         "value": 1998.0
       },
-      "conclusion": "success",
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
       "steps": [
         {
           "name": "Set up job",
@@ -198,7 +204,10 @@
         "standing": "not reported",
         "reason": "the job did not run"
       },
-      "conclusion": "skipped",
+      "conclusion": {
+        "standing": "reported",
+        "value": "skipped"
+      },
       "steps": [],
       "tasks": [],
       "lanes": [],

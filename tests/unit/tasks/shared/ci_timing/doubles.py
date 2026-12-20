@@ -183,6 +183,25 @@ def api_job(
     }
 
 
+def awaiting_approval_job(
+    job_id: int, name: str, *, started_at: str = "2026-12-16T17:20:00Z"
+) -> dict:
+    return api_job(job_id, name, started_at=started_at) | {
+        "status": "waiting",
+        "conclusion": None,
+        "runner_name": None,
+        "completed_at": None,
+    }
+
+
+def unfinished_job(job_id: int, name: str, status: str) -> dict:
+    return api_job(job_id, name) | {
+        "status": status,
+        "conclusion": None,
+        "completed_at": None,
+    }
+
+
 def carried_over_job(
     job_id: int, name: str, *, origin: dict, run_attempt: int = 2
 ) -> dict:
@@ -232,6 +251,10 @@ def logs_endpoint(attempt: int = 1, repository: str = REPOSITORY) -> str:
     return f"{attempt_endpoint(attempt, repository)}/logs"
 
 
+def job_logs_endpoint(job_id: int, repository: str = REPOSITORY) -> str:
+    return f"repos/{repository}/actions/jobs/{job_id}/logs"
+
+
 def all_jobs_endpoint(page: int, repository: str = REPOSITORY) -> str:
     return (
         f"repos/{repository}/actions/runs/{RUN_ID}/jobs"
@@ -257,6 +280,7 @@ class FixtureRun:
     workflows: Mapping[str, bytes | ApiRequestError] = field(
         default_factory=lambda: {MERGE_SHA: WORKFLOW}
     )
+    job_logs: Mapping[int, str] = field(default_factory=dict)
 
     def answer(self, transport: RecordedTransport) -> None:
         transport.answer(
@@ -282,6 +306,10 @@ class FixtureRun:
             transport.answer(
                 logs_endpoint(attempt, self.repository),
                 logs_archive(entries),
+            )
+        for job_id, log in self.job_logs.items():
+            transport.answer(
+                job_logs_endpoint(job_id, self.repository), log.encode()
             )
         for sha, content in self.workflows.items():
             transport.answer(
@@ -448,7 +476,7 @@ def job_record(
         if queue_split is None
         else Reported(value=queue_split),
         execution_seconds=Reported(value=seconds) if ran else did_not_run,
-        conclusion=conclusion,
+        conclusion=Reported(value=conclusion),
         steps=tuple(steps),
         tasks=tuple(tasks),
         lanes=tuple(lanes),
@@ -516,7 +544,7 @@ def run_record(
         event=RunEvent.PULL_REQUEST,
         created_at=at,
         attempt_started_at=at,
-        conclusion=JobConclusion.SUCCESS,
+        conclusion=Reported(value=JobConclusion.SUCCESS),
         critical_path=pull_request_path()
         if critical_path is None
         else critical_path,

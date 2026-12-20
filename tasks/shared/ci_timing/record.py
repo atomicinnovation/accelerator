@@ -26,6 +26,7 @@ class NotReportedReason(StrEnum):
         "carried over, and several earlier jobs match the job it copies"
     )
     JOB_DID_NOT_RUN = "the job did not run"
+    AWAITING_APPROVAL = "an environment approval is still pending"
     NO_JOB_LOG = "the attempt's logs archive holds no log for the job"
     NO_CPU_COUNT_LINE = "the job's log has no logical CPUs line"
     NO_OS_LABEL = "no runner label names an operating system"
@@ -89,8 +90,14 @@ class JobConclusion(StrEnum):
     STARTUP_FAILURE = "startup_failure"
 
 
-_COMPLETED_CONCLUSIONS = frozenset(
-    {JobConclusion.SUCCESS, JobConclusion.FAILURE}
+_COMPLETED_CONCLUSIONS = (
+    Reported(value=JobConclusion.SUCCESS),
+    Reported(value=JobConclusion.FAILURE),
+)
+AWAITING_APPROVAL = NotReported(reason=NotReportedReason.AWAITING_APPROVAL)
+_NOT_RUN = (
+    NotReported(reason=NotReportedReason.JOB_DID_NOT_RUN),
+    AWAITING_APPROVAL,
 )
 
 
@@ -227,7 +234,7 @@ class JobRecord(RecordModel):
     queue_seconds: Reading[float]
     queue_split: Reading[QueueSplit] | None
     execution_seconds: Reading[float]
-    conclusion: JobConclusion
+    conclusion: Reading[JobConclusion]
     steps: tuple[StepRecord, ...]
     tasks: tuple[TaskRecord, ...]
     lanes: tuple[LaneRecord, ...]
@@ -236,9 +243,7 @@ class JobRecord(RecordModel):
 
     @property
     def ran(self) -> bool:
-        return self.execution_seconds != NotReported(
-            reason=NotReportedReason.JOB_DID_NOT_RUN
-        )
+        return self.execution_seconds not in _NOT_RUN
 
     @property
     def completed(self) -> bool:
@@ -283,6 +288,7 @@ class NonQualifyingKind(StrEnum):
     MACOS_JOB_OFF_THREE_CPUS = "a macos job ran on a runner without 3 CPUs"
     MACOS_CPU_COUNT_NOT_REPORTED = "a macos job ran with no reported CPU count"
     NO_REQUIRED_CHECKS_GATE = "no required-checks gate"
+    AWAITING_APPROVAL = "an environment approval is still pending"
 
 
 class NonQualifyingReason(RecordModel):
@@ -307,11 +313,15 @@ class CiRunRecord(RecordModel):
     event: RunEvent
     created_at: datetime
     attempt_started_at: datetime
-    conclusion: JobConclusion
+    conclusion: Reading[JobConclusion]
     critical_path: RunCriticalPath
     qualification: Qualification
     signatures: SignaturesSource
     jobs: tuple[JobRecord, ...]
+
+    @property
+    def provisional(self) -> bool:
+        return self.conclusion == AWAITING_APPROVAL
 
 
 def record_text(record: CiRunRecord) -> str:

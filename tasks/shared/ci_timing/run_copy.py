@@ -1,5 +1,6 @@
 import json
-from collections.abc import Callable, Iterator, Mapping, Sequence
+import shutil
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal, Self
@@ -30,7 +31,7 @@ from tasks.shared.ci_timing.errors import (
     UnreadableRunCopyError,
 )
 from tasks.shared.ci_timing.log_archive import job_log_in
-from tasks.shared.ci_timing.record import NotReported
+from tasks.shared.ci_timing.record import NotReported, NotReportedReason
 from tasks.shared.ci_timing.run_reference import RunAddress
 from tasks.shared.ci_timing.transport import ApiTransport, MediaType
 from tasks.shared.ci_timing.workflow import Workflow
@@ -59,6 +60,7 @@ class CopyManifest(RecordModel):
     attempt: int
     workflow_commit: str
     workflow_commit_source: WorkflowCommitSource
+    taken_awaiting_approval: bool = False
     files: tuple[CopiedFile, ...]
 
 
@@ -101,6 +103,27 @@ def _logs_file(address: RunAddress, attempt: int) -> CopyFile:
         f"logs/attempt-{attempt}.zip",
         f"{_attempt_endpoint(address, attempt)}/logs",
     )
+
+
+def _job_logs_file(address: RunAddress, job: ApiJob) -> CopyFile:
+    return CopyFile(
+        f"logs/job-{job.job_id}.txt",
+        f"repos/{address.repository}/actions/jobs/{job.job_id}/logs",
+    )
+
+
+def _log_file(
+    address: RunAddress, attempt: RunAttempt, source: LogSource
+) -> CopyFile:
+    if attempt.awaiting_approval:
+        return _job_logs_file(address, source.job)
+    return _logs_file(address, source.attempt)
+
+
+def _log_in(saved: bytes, attempt: RunAttempt, source: LogSource) -> str | None:
+    if attempt.awaiting_approval:
+        return saved.decode("utf-8")
+    return job_log_in(saved, source.job, source.listed_with)
 
 
 def _workflow_file(
@@ -240,23 +263,30 @@ def _derive(address: RunAddress, directory: Path) -> _Derivation:
             return _Derivation(tuple(files), attempt, jobs)
         every_attempts_jobs = listed
     sourced = _log_sources(jobs, every_attempts_jobs)
-    sources = tuple(source for _, source in sourced)
-    archive_files = {
-        ran_in: _logs_file(address, ran_in)
-        for ran_in in sorted({source.attempt for source in sources})
-    }
-    files.extend(archive_files.values())
-    archives = {
-        ran_in: saved
-        for ran_in, file in archive_files.items()
+    sources = sorted(
+        (source for _, source in sourced), key=lambda source: source.attempt
+    )
+    log_files = dict.fromkeys(
+        _log_file(address, attempt, source) for source in sources
+    )
+    files.extend(log_files)
+    saved_logs = {
+        file: saved
+        for file in log_files
         if (saved := _read(directory, file)) is not None
     }
-    if len(archives) < len(archive_files):
+    if len(saved_logs) < len(log_files):
         return _Derivation(tuple(files), attempt, jobs, every_attempts_jobs)
+    logs = (
+        _log_in(
+            saved_logs[_log_file(address, attempt, source)], attempt, source
+        )
+        for source in sources
+    )
     commit, workflow_file = _workflow_requirement(
         address,
         attempt,
-        workflow_commit(attempt, _logs_in(archives, sources)),
+        workflow_commit(attempt, (log for log in logs if log)),
         directory,
     )
     files.append(workflow_file)
@@ -282,16 +312,6 @@ def _log_sources(
             source := log_source(job, jobs, every_attempts_jobs), LogSource
         )
     )
-
-
-def _logs_in(
-    archives: Mapping[int, bytes], sources: Sequence[LogSource]
-) -> Iterator[str]:
-    for source in sources:
-        if log := job_log_in(
-            archives[source.attempt], source.job, source.listed_with
-        ):
-            yield log
 
 
 def _workflow_requirement(
@@ -335,20 +355,86 @@ def _fetch(file: CopyFile, transport: ApiTransport, directory: Path) -> None:
     _save(directory, file, content)
 
 
-def _fetch_completed_attempt(
+@dataclass(frozen=True, slots=True)
+class _FetchedListing:
+    pages: tuple[tuple[CopyFile, bytes], ...]
+    jobs: tuple[ApiJob, ...]
+
+
+def _fetch_listing(
+    address: RunAddress, transport: ApiTransport
+) -> _FetchedListing:
+    pages: list[tuple[CopyFile, bytes]] = []
+    jobs: list[ApiJob] = []
+    while True:
+        page_file = _jobs_file(address, len(pages) + 1)
+        content = transport.get(page_file.endpoint, page_file.accept)
+        on_page = jobs_on_page(content, described_as=page_file.endpoint)
+        pages.append((page_file, content))
+        jobs.extend(on_page)
+        if len(on_page) < JOBS_PER_PAGE:
+            return _FetchedListing(tuple(pages), tuple(jobs))
+
+
+def _unfinished_without_approval(jobs: Sequence[ApiJob]) -> tuple[ApiJob, ...]:
+    return tuple(
+        job for job in jobs if not job.finished and not job.awaiting_approval
+    )
+
+
+def _not_completed(
+    address: RunAddress, attempt: RunAttempt, running: Sequence[ApiJob] = ()
+) -> RunNotCompletedError:
+    still_running = "".join(
+        f", and job {job.name} is {job.status}" for job in running
+    )
+    return RunNotCompletedError(
+        f"run {address} is {attempt.status}, not completed{still_running}; "
+        f"read it once it completes"
+    )
+
+
+def _saved_attempt(address: RunAddress, directory: Path) -> RunAttempt | None:
+    saved = _read(directory, _attempt_file(address))
+    if saved is None:
+        return None
+    return RunAttempt.parse(saved, described_as=str(directory / ATTEMPT_FILE))
+
+
+def _take(
+    directory: Path,
+    responses: Sequence[tuple[CopyFile, bytes]],
+    *,
+    replacing: RunAttempt | None,
+) -> None:
+    if replacing is not None:
+        shutil.rmtree(directory)
+    for file, content in responses:
+        _save(directory, file, content)
+
+
+def _fetch_readable_attempt(
     address: RunAddress, transport: ApiTransport, directory: Path
 ) -> None:
-    file = _attempt_file(address)
-    if (directory / file.path).exists():
+    saved = _saved_attempt(address, directory)
+    if saved is not None and saved.completed:
         return
+    file = _attempt_file(address)
     content = transport.get(file.endpoint, file.accept)
     attempt = RunAttempt.parse(content, described_as=file.endpoint)
-    if not attempt.completed:
-        raise RunNotCompletedError(
-            f"run {address} is {attempt.status}, not completed; read it "
-            f"once it completes"
-        )
-    _save(directory, file, content)
+    if attempt.completed:
+        _take(directory, ((file, content),), replacing=saved)
+        return
+    if not attempt.awaiting_approval:
+        raise _not_completed(address, attempt)
+    listing = _fetch_listing(address, transport)
+    if running := _unfinished_without_approval(listing.jobs):
+        raise _not_completed(address, attempt, running)
+    if saved is not None and listing.jobs == _saved_listing(
+        directory, lambda page: _jobs_file(address, page), []
+    ):
+        return
+    _take(directory, ((file, content), *listing.pages), replacing=saved)
 
 
 def _refuse_a_newer_layout(directory: Path) -> None:
@@ -374,6 +460,7 @@ def _manifest_of(address: RunAddress, settled: _SettledCopy) -> CopyManifest:
         attempt=address.attempt,
         workflow_commit=settled.workflow.sha,
         workflow_commit_source=settled.workflow.source,
+        taken_awaiting_approval=settled.attempt.awaiting_approval,
         files=tuple(file.entry for file in settled.files),
     )
 
@@ -382,7 +469,7 @@ def fetch_run_copy(
     address: RunAddress, transport: ApiTransport, directory: Path
 ) -> None:
     _refuse_a_newer_layout(directory)
-    _fetch_completed_attempt(address, transport, directory)
+    _fetch_readable_attempt(address, transport, directory)
     derivation = _derive(address, directory)
     while (settled := derivation.settled_in(directory)) is None:
         for file in derivation.missing_in(directory):
@@ -461,19 +548,29 @@ class RunCopy:
         )
 
     @property
+    def taken_awaiting_approval(self) -> bool:
+        return self.manifest.taken_awaiting_approval
+
+    @property
     def workflow_text(self) -> str:
         return (
             self.directory / "workflow" / f"{self.manifest.workflow_commit}.yml"
         ).read_text(encoding="utf-8")
 
     def job_run(self, job: ApiJob) -> JobRun | NotReported | None:
+        if job.awaiting_approval:
+            return NotReported(reason=NotReportedReason.AWAITING_APPROVAL)
         source = log_source(job, self.jobs, self.every_attempts_jobs)
         if not isinstance(source, LogSource):
             return source
-        archive = self.directory / f"logs/attempt-{source.attempt}.zip"
+        address = RunAddress(
+            self.manifest.repository,
+            self.manifest.run_id,
+            self.manifest.attempt,
+        )
+        saved = self.directory / _log_file(address, self.attempt, source).path
         return JobRun(
-            source.job,
-            job_log_in(archive.read_bytes(), source.job, source.listed_with),
+            source.job, _log_in(saved.read_bytes(), self.attempt, source)
         )
 
     def holder_candidates(self, ran_as: ApiJob) -> tuple[CandidateJob, ...]:

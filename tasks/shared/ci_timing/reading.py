@@ -20,6 +20,7 @@ from tasks.shared.ci_timing.job_log import (
 from tasks.shared.ci_timing.lanes import lanes_of
 from tasks.shared.ci_timing.qualification import qualify, required_jobs
 from tasks.shared.ci_timing.record import (
+    AWAITING_APPROVAL,
     CiRunRecord,
     FailureAttribution,
     JobConclusion,
@@ -137,6 +138,14 @@ def _readings_of(
     )
 
 
+def _conclusion(
+    conclusion: str | None, *, awaiting_approval: bool
+) -> Reading[JobConclusion]:
+    if awaiting_approval:
+        return AWAITING_APPROVAL
+    return Reported(value=api_value(JobConclusion, "conclusion", conclusion))
+
+
 def job_record(
     job: ApiJob,
     run: JobRun | NotReported | None,
@@ -174,7 +183,9 @@ def job_record(
                 )
             else:
                 readings = _readings_of(log, ran_as, steps, signatures)
-    conclusion = api_value(JobConclusion, "conclusion", job.conclusion)
+    conclusion = _conclusion(
+        job.conclusion, awaiting_approval=job.awaiting_approval
+    )
     return JobRecord(
         job_id=job.job_id,
         name=job.name,
@@ -190,7 +201,7 @@ def job_record(
         lanes=readings.lanes,
         rust_cache=readings.rust_cache,
         failure=readings.failure
-        if conclusion is JobConclusion.FAILURE
+        if conclusion == Reported(value=JobConclusion.FAILURE)
         else None,
     )
 
@@ -230,7 +241,9 @@ def read_run(copy: RunCopy, signatures: Signatures) -> CiRunRecord:
         if isinstance(split, Reported):
             queue_splits[job.job_id] = split.value
         jobs.append(job_record(job, run, workflow_job, split, signatures))
-    conclusion = api_value(JobConclusion, "conclusion", attempt.conclusion)
+    conclusion = _conclusion(
+        attempt.conclusion, awaiting_approval=attempt.awaiting_approval
+    )
     return CiRunRecord(
         repository=copy.manifest.repository,
         run_id=attempt.run_id,

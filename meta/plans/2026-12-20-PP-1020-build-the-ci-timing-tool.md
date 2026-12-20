@@ -261,6 +261,8 @@ accuracy check.
                              only when the attempt has a carried-over job
      logs/attempt-<m>.zip    GET runs/{id}/attempts/{m}/logs, one per attempt
                              that ran a job of this attempt
+     logs/job-<job-id>.txt   GET actions/jobs/{id}/logs, one per job that ran,
+                             in place of the zips while awaiting approval
      workflow/<commit>.yml   GET contents/{path}?ref={commit}, raw
      concurrency/job-<job-id>/runs-page-<k>.json
      concurrency/job-<job-id>/run-<id>-jobs-page-<k>.json
@@ -315,7 +317,17 @@ accuracy check.
    another root, so one invocation reads from one root.
 
    **Refusals.** `fetch_run_copy` refuses an attempt whose `status` is not
-   `completed` with `RunNotCompletedError`, saving nothing.
+   `completed` with `RunNotCompletedError`, saving nothing, with one
+   exception (D81, the user's decision of 2026-12-20): an attempt whose
+   `status` is `waiting` and whose only unfinished jobs are `waiting` on an
+   environment approval is read. Each job awaiting approval is recorded as
+   not reported (`NotReportedReason.AWAITING_APPROVAL`), as is the run's
+   conclusion; GitHub serves no logs zip until a run completes, so each job
+   that ran has its log saved as `logs/job-<id>.txt` from
+   `GET actions/jobs/{id}/logs`. `copy.json` marks the copy
+   `taken_awaiting_approval`, and an online read of a marked copy fetches
+   the attempt again: once the run completes it replaces the copy whole,
+   while it still awaits only the same approvals it keeps it.
 
    **The attempt** comes from the run reference when it names one.
    Otherwise, online, it is the run's `run_attempt` from one
@@ -1901,26 +1913,31 @@ vacuity sets. **`tasks/README.md`**: document the check.
 
 - [ ] `mise run measure:check-ci-accuracy` exits 0 against the live
       reference runs, and its `API requests` line is under 500.
-- [ ] Re-run with `--offline`: exits 0 with `API requests: 0`.
+- [x] Re-run with `--offline`: exits 0 with `API requests: 0`.
 - [ ] Every work-item acceptance criterion is ticked against the record,
       comparison and accuracy outputs above.
 
 #### Implementation notes
 
-- **The live check does not yet pass.** A cold live check (default copies
-  root emptied first) made 320 requests and judged 140 figures: 104 `ok`
-  (83 measured within tolerance, 21 left out with an allowed
-  reason), no `MISS`, `UNMAPPED` or `UNALLOWED`, and 36 `UNREADABLE`. All
-  36 are the figures of six prereleases, 49681181761, 48971018390,
-  48438126905, 48289911300, 47709790479 and 47553420469: each run's status
-  is `waiting`, its `Approve release` job pending an environment approval,
-  so `fetch_run_copy` refuses it (`RunNotCompletedError`, decision 5). They
-  are those rows' gate, execution, `Prepare prerelease`, `Finalise
-  prerelease` and total, the four prerelease medians and `2h19m`, and the
-  92.2-min cross-compile of job 153044823550. GitHub fails a pending
-  approval after 30 days, completing the runs between about 4 and 15
-  January 2027, before their logs expire. The offline re-run makes no
-  request and gives the same tally.
+- **The live check before D81.** A cold live check (default copies root
+  emptied first) made 320 requests and judged 140 figures: 104 `ok`, no
+  `MISS`, `UNMAPPED` or `UNALLOWED`, and 36 `UNREADABLE`: the figures of
+  six prereleases, 49681181761, 48971018390, 48438126905, 48289911300,
+  47709790479 and 47553420469, each `waiting` on its `Approve release`
+  job's environment approval and so refused (`RunNotCompletedError`,
+  decision 5). The user decided on 2026-12-20 to read such runs (D81).
+- **The live check after D81.** A cold live check made 599 requests and
+  judged 139 of 140 figures `ok`; the one left, `race-rejected-pushes`,
+  was `UNREADABLE` because GitHub answered run 41650796281's every-attempt
+  listing with HTTP 502. A live re-run fetched only what that copy lacked
+  and refreshed the six provisional copies, making 20 requests: 140 `ok`,
+  exit 0. The offline re-run made no request: 140 `ok`, exit 0. The six
+  prereleases' rows are within 5%, and the cross-compile of job
+  153044823550 measures 92.15 min. The cold count is over the 500 the
+  first manual criterion names: until those runs complete, each of the six
+  copies costs a request per job that ran instead of one logs zip, and
+  their release-lock holder lookups, which an unreadable run never made,
+  count too. Once the runs complete, a read refetches them with logs zips.
 - **Measured against the appendix.** Pull-request walls 20.98 to 88.83 min
   (median 48.46); 15 jobs before `CI passed`, 3 on macOS, in each of the
   ten; macOS integration medians 30.66 min on 3 CPUs and 12.05 on 5;
@@ -3373,3 +3390,34 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   `tests/unit/tasks/test_measure.py::TestCheckCiAccuracyTask::test_a_run_that_cannot_be_read_leaves_its_figures_unreadable`,
   `tests/unit/tasks/shared/ci_timing/test_accuracy.py::TestFailingFigures::test_a_value_the_record_lacks_is_missed_saying_why`
+
+### D81: A run waiting only on an environment approval is read, provisionally
+
+- **Decided in**: implementation (the user's decision, 2026-12-20)
+- **Status**: active; supersedes decision 5's refusal of every attempt not
+  `completed`, for this one case only
+- **Alternatives**: keep refusing such runs until GitHub fails the pending
+  approval after 30 days; exclude their figures from the accuracy check
+- **Why**: six reference prereleases sit `waiting` on their `Approve
+  release` job, so the check could not read figures their finished jobs
+  already hold. Every other unfinished run, including one waiting on an
+  approval while another job is queued or in progress, is still refused.
+  GitHub serves the logs zip only for a completed run, so each finished
+  job's log comes from its own request, and the copy is marked so that it
+  is never taken as final.
+- **Cost**: a copy taken awaiting approval costs a request per job that
+  ran rather than one per attempt; each online read of it fetches the
+  attempt and its jobs again; a `copy.json` holding
+  `taken_awaiting_approval` is unreadable to a checkout from before it;
+  and the record's conclusions become readings.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/run_copy.py` —
+    `def _fetch_readable_attempt(`
+  - `tasks/shared/ci_timing/run_copy.py` —
+    `taken_awaiting_approval: bool = False`
+  - `tasks/shared/ci_timing/reading.py` — `def _conclusion(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestAwaitingApproval::test_a_run_waiting_only_on_an_approval_is_read`,
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestAwaitingApproval::test_an_approval_alongside_another_unfinished_job_is_refused`,
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestAwaitingApproval::test_a_marked_copy_is_refetched_once_the_run_completes`,
+  `tests/unit/tasks/shared/ci_timing/test_reading.py::TestARunAwaitingApproval::test_the_job_awaiting_approval_reports_nothing_it_would_measure`

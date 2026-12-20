@@ -35,12 +35,15 @@ from tests.unit.tasks.shared.ci_timing.doubles import (
     api_job,
     attempt_document,
     attempt_endpoint,
+    awaiting_approval_job,
     carried_over_job,
     checkout_log,
+    job_logs_endpoint,
     jobs_endpoint,
     jobs_page,
     logs_archive,
     logs_endpoint,
+    unfinished_job,
     workflow_endpoint,
 )
 
@@ -544,6 +547,151 @@ class TestCarriedOverJobs:
         fetch_run_copy(ADDRESS, transport, directory.parent / "attempt-1")
 
         assert all("filter=all" not in e for e in transport.endpoints)
+
+
+class TestAwaitingApproval:
+    CHECK_CLI = api_job(1, "Check cli")
+    APPROVE = awaiting_approval_job(2, "Approve release")
+
+    def awaiting(self, *jobs: dict) -> FixtureRun:
+        return FixtureRun(
+            status="waiting",
+            pages=(jobs or (self.CHECK_CLI, self.APPROVE),),
+            archives={},
+            job_logs={1: checkout_log()},
+        )
+
+    def completed(self) -> FixtureRun:
+        return FixtureRun(
+            pages=((self.CHECK_CLI, api_job(2, "Approve release")),),
+            archives={1: {"0_Check cli.txt": checkout_log()}},
+        )
+
+    def test_a_run_waiting_only_on_an_approval_is_read(self, source, directory):
+        transport = self.awaiting().transport()
+
+        fetch_run_copy(ADDRESS, transport, directory)
+
+        copy = RunCopy.open(ADDRESS, source)
+        assert [job.name for job in copy.jobs] == [
+            "Check cli",
+            "Approve release",
+        ]
+        assert copy.job_log(copy.jobs[0]) == checkout_log()
+        assert logs_endpoint() not in transport.endpoints
+
+    def test_each_job_that_ran_has_its_own_log_saved(self, directory):
+        transport = self.awaiting().transport()
+
+        fetch_run_copy(ADDRESS, transport, directory)
+
+        assert "logs/job-1.txt" in _saved(directory)
+        assert job_logs_endpoint(1) in transport.endpoints
+        assert job_logs_endpoint(2) not in transport.endpoints
+
+    def test_the_job_awaiting_approval_is_not_reported(self, source, directory):
+        fetch_run_copy(ADDRESS, self.awaiting().transport(), directory)
+
+        copy = RunCopy.open(ADDRESS, source)
+
+        assert copy.job_run(copy.jobs[1]) == NotReported(
+            reason=NotReportedReason.AWAITING_APPROVAL
+        )
+
+    @pytest.mark.parametrize("status", ["in_progress", "queued"])
+    def test_a_run_still_running_a_job_is_refused_and_nothing_saved(
+        self, directory, status
+    ):
+        run = FixtureRun(
+            status=status, pages=((unfinished_job(1, "Check cli", status),),)
+        )
+
+        with pytest.raises(RunNotCompletedError, match=status):
+            fetch_run_copy(ADDRESS, run.transport(), directory)
+
+        assert not directory.exists()
+
+    @pytest.mark.parametrize("status", ["in_progress", "queued", "pending"])
+    def test_an_approval_alongside_another_unfinished_job_is_refused(
+        self, directory, status
+    ):
+        run = self.awaiting(
+            unfinished_job(1, "Check cli", status), self.APPROVE
+        )
+
+        with pytest.raises(RunNotCompletedError, match="Check cli"):
+            fetch_run_copy(ADDRESS, run.transport(), directory)
+
+        assert not directory.exists()
+
+    def test_the_copy_is_marked_as_taken_awaiting_approval(
+        self, source, directory
+    ):
+        fetch_run_copy(ADDRESS, self.awaiting().transport(), directory)
+
+        assert _manifest(directory)["taken_awaiting_approval"] is True
+        assert RunCopy.open(ADDRESS, source).taken_awaiting_approval
+
+    def test_a_copy_of_a_completed_run_is_not_marked(self, source, directory):
+        fetch_run_copy(ADDRESS, self.completed().transport(), directory)
+
+        assert _manifest(directory)["taken_awaiting_approval"] is False
+        assert not RunCopy.open(ADDRESS, source).taken_awaiting_approval
+
+    def test_a_marked_copy_opens_offline(self, tmp_path, directory):
+        fetch_run_copy(ADDRESS, self.awaiting().transport(), directory)
+        preserved = CopySource(tmp_path / "ci", writable=False)
+
+        copy = RunCopy.open(ADDRESS, preserved)
+
+        assert copy.taken_awaiting_approval
+        assert copy.job_log(copy.jobs[0]) == checkout_log()
+
+    def test_a_marked_copy_is_refetched_once_the_run_completes(
+        self, source, directory
+    ):
+        fetch_run_copy(ADDRESS, self.awaiting().transport(), directory)
+        transport = self.completed().transport()
+
+        fetch_run_copy(ADDRESS, transport, directory)
+
+        copy = RunCopy.open(ADDRESS, source)
+        assert not copy.taken_awaiting_approval
+        assert copy.jobs[1].conclusion == "success"
+        assert "logs/job-1.txt" not in _saved(directory)
+        assert logs_endpoint() in transport.endpoints
+
+    def test_a_marked_copy_still_awaiting_approval_is_kept(self, directory):
+        fetch_run_copy(ADDRESS, self.awaiting().transport(), directory)
+        transport = self.awaiting().transport()
+
+        fetch_run_copy(ADDRESS, transport, directory)
+
+        assert transport.endpoints == [attempt_endpoint(), jobs_endpoint(1)]
+
+    def test_a_marked_copy_now_running_a_job_is_refused_and_kept(
+        self, source, directory
+    ):
+        fetch_run_copy(ADDRESS, self.awaiting().transport(), directory)
+        running = FixtureRun(
+            status="in_progress",
+            pages=(
+                (self.CHECK_CLI, unfinished_job(2, "Approve", "in_progress")),
+            ),
+        )
+
+        with pytest.raises(RunNotCompletedError):
+            fetch_run_copy(ADDRESS, running.transport(), directory)
+
+        assert RunCopy.open(ADDRESS, source).taken_awaiting_approval
+
+    def test_a_completed_copy_makes_no_request(self, directory):
+        fetch_run_copy(ADDRESS, self.completed().transport(), directory)
+        transport = RecordedTransport()
+
+        fetch_run_copy(ADDRESS, transport, directory)
+
+        assert transport.requests == []
 
 
 def test_a_job_without_a_runner_did_not_run():

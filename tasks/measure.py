@@ -83,7 +83,13 @@ from tasks.shared.ci_timing.locations import (
     default_record_path,
 )
 from tasks.shared.ci_timing.read_path import record_for
-from tasks.shared.ci_timing.record import CiRunRecord, write_record
+from tasks.shared.ci_timing.record import (
+    CiRunRecord,
+    JobConclusion,
+    Reading,
+    Reported,
+    write_record,
+)
 from tasks.shared.ci_timing.run_reference import RunAddress, RunReference
 from tasks.shared.ci_timing.transport import CountingTransport
 from tasks.shared.diagnostics import (
@@ -3939,6 +3945,12 @@ def _copy_source(copies: str | None) -> CopySource:
     return CopySource(Path(copies), writable=False)
 
 
+def _conclusion_text(conclusion: Reading[JobConclusion]) -> str:
+    if isinstance(conclusion, Reported):
+        return conclusion.value
+    return f"not reported ({conclusion.reason})"
+
+
 @task(
     name="ci-run",
     positional=["run"],
@@ -3999,8 +4011,13 @@ def ci_run(
             f"Copy: {source.attempt_directory(address.run_id, address.attempt)}"
         )
         print(f"Record: {written}")
+        if built.provisional:
+            print(
+                "Provisional: taken while an environment approval was "
+                "pending; read it again once the run completes"
+            )
         for job in built.jobs:
-            print(f"  {job.name}: {job.conclusion}")
+            print(f"  {job.name}: {_conclusion_text(job.conclusion)}")
 
 
 @task(

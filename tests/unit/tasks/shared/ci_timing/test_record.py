@@ -56,7 +56,7 @@ def example_record() -> CiRunRecord:
         event=RunEvent.PULL_REQUEST,
         created_at=datetime(2026, 12, 16, 19, 12, 47, tzinfo=UTC),
         attempt_started_at=datetime(2026, 12, 16, 19, 12, 47, tzinfo=UTC),
-        conclusion=JobConclusion.SUCCESS,
+        conclusion=Reported(value=JobConclusion.SUCCESS),
         critical_path=PullRequestCriticalPath(
             path=Reported(
                 value=CriticalPath(
@@ -93,7 +93,7 @@ def example_record() -> CiRunRecord:
                 queue_seconds=Reported(value=4.0),
                 queue_split=None,
                 execution_seconds=Reported(value=1998.0),
-                conclusion=JobConclusion.SUCCESS,
+                conclusion=Reported(value=JobConclusion.SUCCESS),
                 steps=(
                     StepRecord(
                         name="Set up job",
@@ -184,7 +184,7 @@ def example_record() -> CiRunRecord:
                 execution_seconds=NotReported(
                     reason=NotReportedReason.JOB_DID_NOT_RUN
                 ),
-                conclusion=JobConclusion.SKIPPED,
+                conclusion=Reported(value=JobConclusion.SKIPPED),
                 steps=(),
                 tasks=(),
                 lanes=(),

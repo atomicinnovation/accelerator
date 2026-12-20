@@ -989,6 +989,8 @@ jobs/page-<k>.json      GET runs/{id}/attempts/{n}/jobs?per_page=100&page=<k>
 jobs-all/page-<k>.json  GET runs/{id}/jobs?filter=all&per_page=100&page=<k>,
                         only when a job was carried over
 logs/attempt-<m>.zip    GET runs/{id}/attempts/{m}/logs, one per attempt a job ran in
+logs/job-<job-id>.txt   GET actions/jobs/{id}/logs, one per job that ran, in place
+                        of the zips while the run awaits an approval
 workflow/<commit>.yml   GET contents/{path}?ref={commit}, raw
 concurrency/job-<job-id>/runs-page-<k>.json
 concurrency/job-<job-id>/run-<id>-jobs-page-<k>.json
@@ -1007,13 +1009,25 @@ commit's is read instead, and `copy.json` names which. The `concurrency/`
 queries are the holder lookups for a job that waited on a concurrency group.
 
 `copy.json` holds `layout_version: 1`, the repository, run, attempt, the
-workflow commit and its source, and each file's path, endpoint and accept
-header. It is the contract PP-1029 preserves copies under, so its fields are
+workflow commit and its source, whether the copy was taken while the run
+awaited an approval, and each file's path, endpoint and accept header. It is the contract PP-1029 preserves copies under, so its fields are
 fixed: an unknown field or another `layout_version` makes the copy
 unreadable, and a fetch never rewrites a manifest of a newer layout. A copy
 is complete when nothing the manifest lists, nor anything the saved
 responses show is needed, is missing; an interrupted fetch resumes by
 requesting only what is missing, and a complete copy costs no request.
+
+**Unfinished runs.** A run attempt that has not completed is refused,
+saving nothing, unless its only unfinished jobs are waiting on an
+environment approval, as a prerelease's `Approve release` job does. Such a
+run is read: each job awaiting approval, and the run's conclusion, are
+recorded as not reported, with the reason. GitHub serves no logs zip until
+a run completes, so each job that ran has its own log fetched. The copy is
+marked as taken awaiting approval, `measure:ci-run` prints a `Provisional:`
+line for it, offline too, and the record's `provisional` is true. An
+online read of a marked copy fetches the attempt again, replacing the copy
+whole once the run completes; a run that has since started another job is
+refused, and the marked copy is kept.
 
 **Roots.** `--offline` makes no request and reads the default root. A
 `--copies` root other than the default is read-only: a run absent from it,
@@ -1132,9 +1146,8 @@ reference run attempt the way `measure:ci-run` does, fetching what a copy
 lacks unless `--offline`, then prints a line per figure led by `ok`, `MISS`,
 `UNMAPPED`, `UNALLOWED` or `UNREADABLE`, a tally, and the failing figures
 again with their expected and measured values; it exits 1 when any figure
-fails. A run that cannot be read, such as one still waiting on an
-environment approval (GitHub fails one after 30 days), leaves its figures
-`UNREADABLE`. A cold check makes a few hundred requests; a re-run reads the
+fails. A run that cannot be read leaves its figures `UNREADABLE`; a run
+waiting only on an environment approval is read provisionally, as above. A cold check makes a few hundred requests; a re-run reads the
 saved copies for none.
 
 The appendix's December runs' logs expire around early to mid-March 2027,

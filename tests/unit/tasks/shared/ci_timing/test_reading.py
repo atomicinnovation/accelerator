@@ -64,6 +64,7 @@ from tests.unit.tasks.shared.ci_timing.doubles import (
     FixtureRun,
     api_job,
     api_step,
+    awaiting_approval_job,
     carried_over_job,
     checkout_log,
     saved_fixture_copy,
@@ -114,7 +115,7 @@ def test_the_run_is_described_as_its_copy_records_it(copy):
         RunEvent.PULL_REQUEST,
         datetime(2026, 12, 16, 19, 12, 47, tzinfo=UTC),
         datetime(2026, 12, 16, 19, 12, 47, tzinfo=UTC),
-        JobConclusion.SUCCESS,
+        Reported(value=JobConclusion.SUCCESS),
     )
 
 
@@ -146,7 +147,7 @@ def test_a_job_that_ran_records_its_runner_and_times(jobs):
         Reported(value=3),
         Reported(value=303.0),
         Reported(value=1999.0),
-        JobConclusion.SUCCESS,
+        Reported(value=JobConclusion.SUCCESS),
     )
 
 
@@ -265,7 +266,7 @@ def test_a_skipped_job_records_nothing_it_would_have_measured(jobs):
         NOT_RUN,
         NOT_RUN,
         NOT_RUN,
-        JobConclusion.SKIPPED,
+        Reported(value=JobConclusion.SKIPPED),
         (),
         (),
         (),
@@ -352,7 +353,7 @@ class TestJobRecord:
     def test_a_timed_out_job_is_read(self):
         record = self._record(self._job(conclusion="timed_out"))
 
-        assert record.conclusion is JobConclusion.TIMED_OUT
+        assert record.conclusion == Reported(value=JobConclusion.TIMED_OUT)
 
     def test_an_unknown_conclusion_is_refused_naming_it(self):
         with pytest.raises(UnknownApiValueError, match="'exploded'"):
@@ -568,3 +569,62 @@ def test_a_carried_over_group_job_without_its_origin_reports_why(tmp_path):
     assert record.jobs[1].queue_split == NotReported(
         reason=NotReportedReason.NO_CARRIED_OVER_ORIGIN
     )
+
+
+class TestARunAwaitingApproval:
+    AWAITING_APPROVAL = NotReported(reason=NotReportedReason.AWAITING_APPROVAL)
+
+    @pytest.fixture
+    def record(self, tmp_path):
+        run = FixtureRun(
+            status="waiting",
+            pages=(
+                (
+                    api_job(1, "Check cli"),
+                    awaiting_approval_job(2, "Release"),
+                ),
+            ),
+            archives={},
+            job_logs={1: checkout_log()},
+        )
+        address = RunAddress(REPOSITORY, RUN_ID, 1)
+        source = CopySource(tmp_path, writable=True)
+        fetch_run_copy(
+            address, run.transport(), source.attempt_directory(RUN_ID, 1)
+        )
+        preserved = CopySource(tmp_path, writable=False)
+        return read_run(RunCopy.open(address, preserved), SIGNATURES)
+
+    def test_the_run_is_provisional_with_no_conclusion(self, record):
+        assert record.provisional
+        assert record.conclusion == self.AWAITING_APPROVAL
+
+    def test_a_completed_run_is_not_provisional(self, copy):
+        assert not read_run(copy, SIGNATURES).provisional
+
+    def test_the_job_awaiting_approval_reports_nothing_it_would_measure(
+        self, record
+    ):
+        release = record.jobs[1]
+
+        assert (
+            release.conclusion,
+            release.queue_seconds,
+            release.execution_seconds,
+            release.cpu_count,
+        ) == (self.AWAITING_APPROVAL,) * 4
+        assert not release.ran
+
+    def test_the_jobs_that_finished_are_read_in_full(self, record):
+        check_cli = record.jobs[0]
+
+        assert check_cli.conclusion == Reported(value=JobConclusion.SUCCESS)
+        assert check_cli.ran
+
+    def test_it_does_not_qualify_for_awaiting_approval_not_for_red(
+        self, record
+    ):
+        kinds = {reason.kind for reason in record.qualification.reasons}
+
+        assert NonQualifyingKind.AWAITING_APPROVAL in kinds
+        assert NonQualifyingKind.RED_RESULT not in kinds

@@ -7,6 +7,7 @@ from typing import Any, Self
 from tasks.shared.ci_timing.errors import UnreadableRunCopyError
 
 COMPLETED = "completed"
+WAITING = "waiting"
 SKIPPED = "skipped"
 
 
@@ -72,6 +73,10 @@ class RunAttempt:
     def completed(self) -> bool:
         return self.status == COMPLETED
 
+    @property
+    def awaiting_approval(self) -> bool:
+        return self.status == WAITING
+
 
 @dataclass(frozen=True, slots=True)
 class ApiStep:
@@ -133,6 +138,14 @@ class ApiJob:
     @property
     def ran(self) -> bool:
         return bool(self.runner_name)
+
+    @property
+    def finished(self) -> bool:
+        return self.status == COMPLETED
+
+    @property
+    def awaiting_approval(self) -> bool:
+        return self.status == WAITING
 
     @property
     def carried_over(self) -> bool:

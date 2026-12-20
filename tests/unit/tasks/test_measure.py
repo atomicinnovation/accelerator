@@ -199,6 +199,7 @@ from tests.unit.tasks.shared.ci_timing.doubles import (
     FixtureRun,
     RecordedTransport,
     api_job,
+    awaiting_approval_job,
     checkout_log,
     job_record,
     jobs_endpoint,
@@ -4441,6 +4442,43 @@ class TestCiRunTask:
         captured = capsys.readouterr()
         assert "  Check cli: success" in captured.out
         assert captured.err == "API requests: 0\n"
+
+    def test_a_run_awaiting_approval_is_read_offline_as_provisional(
+        self, monkeypatch, tmp_path, capsys
+    ):
+        monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
+        transport = FixtureRun(
+            repository="atomicinnovation/accelerator",
+            status="waiting",
+            pages=(
+                (api_job(1, "Check cli"), awaiting_approval_job(2, "Release")),
+            ),
+            archives={},
+            job_logs={1: checkout_log()},
+        ).transport()
+        monkeypatch.setattr(
+            ci_timing_wiring, "live_transport", lambda: transport
+        )
+        ci_run_task(Context(), f"{RUN_ID}/1")
+        capsys.readouterr()
+
+        ci_run_task(Context(), f"{RUN_ID}/1", offline=True)
+
+        out = capsys.readouterr().out
+        assert "  Check cli: success" in out
+        assert (
+            "  Release: not reported (an environment approval is still "
+            "pending)" in out
+        )
+        assert (
+            "Provisional: taken while an environment approval was pending; "
+            "read it again once the run completes" in out
+        )
+
+    def test_a_completed_run_is_not_called_provisional(self, transport, capsys):
+        ci_run_task(Context(), f"{RUN_ID}/1")
+
+        assert "Provisional" not in capsys.readouterr().out
 
     def test_the_default_root_named_with_copies_is_still_written(
         self, transport, tmp_path
