@@ -1,0 +1,986 @@
+name: Main
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - synchronize
+
+# A main run can wait on release approval indefinitely; a shared group would
+# hold back, then evict, every push queued behind it.
+concurrency:
+  group: main-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test-unit:
+    name: Run unit tests
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, macos-latest ]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+
+      # test:unit:cli compiles Rust on BOTH matrix legs (previously only the
+      # ubuntu server-check compiled Rust), so the toolchain-cache race applies
+      # here too: route rustup into the cached mise data dir before install.
+      - name: Route the rust toolchain into the cached mise data dir
+        run: echo "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        with:
+          version: "2026.10.8"
+          install: true
+          cache: true
+          # OS-disambiguated so the ubuntu/macos legs never share a
+          # toolchain-cache namespace.
+          cache_key_prefix: mise-test-unit-${{ matrix.os }}-v1
+          experimental: true
+
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+        with:
+          # Both Cargo workspaces live OFF the repo root, so rust-cache's
+          # default (./target) caches no build artifacts — the workspace root(s)
+          # each job compiles must be named explicitly. test:unit:cli builds the
+          # cli workspace.
+          workspaces: cli
+
+      # The launcher's ACL test sets a POSIX ACL with setfacl, which the
+      # runner image does not promise to ship.
+      - name: Install acl
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes acl
+
+      - name: Run unit tests
+        run: mise run test:unit
+
+  test-integration:
+    name: Run integration tests
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, macos-latest ]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+
+      # test:integration:deny (and the visualiser cargo tests) run cargo on
+      # BOTH matrix legs, so route rustup into the cached mise data dir before
+      # install to avoid the toolchain-cache race.
+      - name: Route the rust toolchain into the cached mise data dir
+        run: echo "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        with:
+          version: "2026.10.8"
+          install: true
+          cache: true
+          cache_key_prefix: mise-test-integration-${{ matrix.os }}-v1
+          experimental: true
+
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+        with:
+          # test:integration:visualiser compiles the server, now a cli/
+          # workspace member; test:integration:deny only reads cli metadata (no
+          # build) and fetches its own locked closure through
+          # deps:install:cargo-sources, since a restored registry misses any
+          # crate the lockfile gained since the cache was saved.
+          # test:integration:release-guard builds into its own target dir, so
+          # only its loopback-seamed binaries relink on a warm run.
+          workspaces: |
+            cli
+            cli -> target/release-guard
+
+      # The design-automation lane's vendored driver and browser trees are a
+      # ~325 MB download from the artefact host and not Cargo artefacts, so
+      # rust-cache is not relied on to keep them.
+      - name: Cache the design-automation runtime trees
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cli/target/design-automation-cache
+          key: design-automation-trees-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pins.toml') }}
+
+      # test:integration:research runs the research guard's verdicts under
+      # zsh as well as bash; macOS ships zsh, ubuntu does not.
+      - name: Install zsh
+        if: runner.os == 'Linux'
+        run: sudo apt-get install --yes zsh
+
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
+
+      - name: Run integration tests
+        run: mise run test:integration
+
+  test-e2e:
+    name: Run E2E tests
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, macos-latest ]
+    # ubuntu-latest is Ubuntu 26.04, which the pinned Playwright cannot
+    # install Chromium on.
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && 'ubuntu-24.04' || matrix.os }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+
+      - name: Install dependencies
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        with:
+          version: "2026.10.8"
+          install: true
+          cache: true
+          experimental: true
+
+      # test:e2e builds the dev server (build:server:dev) on the host before the
+      # Playwright run, so cache the cli/ workspace target/ across runs.
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+        with:
+          workspaces: cli
+
+      - name: Run E2E tests
+        run: mise run test:e2e
+
+  test-visual-regression:
+    name: Run visual regression tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+
+      - name: Install dependencies
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        with:
+          version: "2026.10.8"
+          install: true
+          cache: true
+          experimental: true
+
+      # The build:server:dev dependency compiles the server on the host (only
+      # the Playwright compare step runs in Docker), so cache its target/.
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+        with:
+          workspaces: cli
+
+      - name: Run visual regression tests
+        run: mise run test:e2e:visualiser:docker
+
+  check-build-system:
+    name: Check build system
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+
+      - name: Install dependencies
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        with:
+          version: "2026.10.8"
+          install: true
+          cache: true
+          experimental: true
+
+      - name: Run build system checks
+        run: mise run build-system:check
+
+      - name: Run script checks
+        run: mise run scripts:check
+
+  check-visualiser-server:
+    name: Check visualiser server
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+
+      # Route the rustup toolchain inside the mise data dir, which mise-action
+      # caches in full, so the rustfmt/clippy components persist across runs.
+      # By default, rust lives in ~/.rustup (outside the cache), so a cache hit
+      # makes `mise install` no-op while the toolchain is absent and the
+      # parallel format/lint server checks race to auto-install it ("detected
+      # conflict: bin/cargo"). Must be set before mise install runs.
+      - name: Route the rust toolchain into the cached mise data dir
+        run: echo "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        with:
+          version: "2026.10.8"
+          install: true
+          cache: true
+          # Own cache namespace: this job's cache carries the rust toolchain the
+          # other jobs don't need, and a distinct key forces the first run after
+          # this change to repopulate it under the relocated RUSTUP_HOME.
+          cache_key_prefix: mise-server-v1
+          experimental: true
+
+      # server:check runs one clippy pass, which is a cold compile, so cache
+      # the server workspace's target/. Complementary to the RUSTUP_HOME
+      # routing above: that isolates the toolchain, this caches build
+      # artifacts.
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+        with:
+          workspaces: cli
+
+      - name: Run visualiser server checks
+        run: mise run server:check
+
+  check-cli:
+    name: Check cli
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+
+      # Route the rustup toolchain inside the mise data dir (which mise-action
+      # caches in full) so the rustfmt/clippy components persist across runs.
+      # By default rust lives in ~/.rustup (outside the cache), so a cache hit
+      # makes `mise install` no-op while the toolchain is absent and parallel
+      # cargo passes race to auto-install it. Must be set before mise install.
+      - name: Route the rust toolchain into the cached mise data dir
+        run: echo "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        with:
+          version: "2026.10.8"
+          install: true
+          cache: true
+          # Own toolchain-cache namespace, distinct from every other cargo job
+          # so jobs never share a toolchain-cache namespace.
+          cache_key_prefix: mise-cli-v1
+          experimental: true
+
+      # Complementary to the RUSTUP_HOME routing above: that isolates the
+      # toolchain, this caches the cli workspace's target/.
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+        with:
+          workspaces: cli
+
+      - name: Run cli checks
+        run: mise run cli:check
+
+  check-supply-chain:
+    name: Check supply chain
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+
+      # cargo-deny shells `cargo metadata`, so the toolchain-cache race applies
+      # here too: route rustup into the cached mise data dir before install.
+      - name: Route the rust toolchain into the cached mise data dir
+        run: echo "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        with:
+          version: "2026.10.8"
+          install: true
+          cache: true
+          cache_key_prefix: mise-supply-chain-v1
+          experimental: true
+
+      # The RustSec advisory DB is fetched fresh each run (never cached stale)
+      # so newly-disclosed advisories are caught; cargo-deny fails, not warns,
+      # if the DB is unavailable.
+      - name: Run supply-chain checks
+        run: mise run deny:check
+
+  check-architecture:
+    name: Check architecture
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+
+      - name: Route the rust toolchain into the cached mise data dir
+        run: echo "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        with:
+          version: "2026.10.8"
+          install: true
+          cache: true
+          cache_key_prefix: mise-architecture-v1
+          experimental: true
+
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+        with:
+          # pup:check, test:integration:pup and public-api:check all build the
+          # cli workspace (under the nightly toolchain).
+          workspaces: cli
+
+      # This is the only nightly-consuming job. Every step below reaches the
+      # pinned nightly through deps:install:nightly, pulled in behind its
+      # tool's install task, so the toolchain is provisioned once and no two
+      # steps race on ~/.rustup. Both tools are rebuilt from source each run —
+      # neither has a trustworthy per-OS prebuilt checksum.
+      #
+      # The first step sets no ACCELERATOR_PUP_MODE, so CI runs the fail-closed
+      # `deny` default — `warn` can never be the CI default.
+      - name: Run architecture check (self-provisions the nightly lane)
+        run: mise run pup:check
+
+      - name: Run cargo-pup behavioural regression
+        run: mise run test:integration:pup
+
+      # Shares this job rather than getting its own: it needs the same nightly
+      # for rustdoc's JSON output, and a job of its own would only provision
+      # that toolchain a second time.
+      - name: Pin each named crate's public API
+        run: mise run public-api:check
+
+  check-attribution:
+    name: Check third-party attribution
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+
+      # notices:check reads the cli/ closure through cargo-about, so this job
+      # runs cargo: route rustup into the cached mise data dir before install,
+      # exactly as every other cargo-running job does, or a cache-hit run no-ops
+      # mise install while the toolchain is absent.
+      - name: Route the rust toolchain into the cached mise data dir
+        run: echo "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        with:
+          version: "2026.10.8"
+          install: true
+          cache: true
+          # Own toolchain-cache namespace, distinct from every other cargo job.
+          cache_key_prefix: mise-attribution-v1
+          experimental: true
+
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+        with:
+          # notices:check builds cargo-about from source and reads the cli
+          # workspace's licence closure.
+          workspaces: cli
+
+      # notices:check provisions everything through its own task edges:
+      # deps:install:cargo-sources warms the cli registry for the offline
+      # cargo-about read, deps:install:node runs npm ci, and
+      # deps:install:cargo-about builds the pinned generator from source.
+      - name: Run third-party attribution check
+        run: mise run notices:check
+
+  check-visualiser-frontend:
+    name: Check visualiser frontend
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+
+      - name: Install dependencies
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        with:
+          version: "2026.10.8"
+          install: true
+          cache: true
+          experimental: true
+
+      - name: Run visualiser frontend checks
+        run: mise run frontend:check
+
+  check-measure-harness:
+    name: Check measurement harness
+    runs-on: ${{ matrix.os }}
+    # Non-blocking, and absent from the prerelease `needs` list on purpose: the
+    # harness dispatches through the real bootstrap, so it needs network egress
+    # and a published signed release for the tree's own version — and the tree
+    # is routinely ahead of the last cut. The task reports that as an unmet
+    # prerequisite rather than a failure; continue-on-error covers the rest.
+    #
+    # It exists because test:integration:measure is excluded from the
+    # test:integration roll-up, and an exclusion with no owner just restores the
+    # unowned state the module would rot in. It also records `sha256sum`'s
+    # resolution on both lanes, so the fast-backend population is a known number
+    # rather than an assumption.
+    if: github.event_name == 'push'
+    continue-on-error: true
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          # The recovery contract reads two deleted files at a pinned commit.
+          # A GitHub checkout has no .jj, so the harness uses the git form —
+          # which needs unshallowed history.
+          fetch-depth: 0
+
+      - name: Install dependencies
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        with:
+          version: "2026.10.8"
+          install: true
+          cache: true
+          cache_key_prefix: mise-measure-v1
+          experimental: true
+
+      - name: Record the digest-backend population
+        run: command -v sha256sum || echo "sha256sum absent on this runner"
+
+      - name: Run the measurement harness smoke check
+        run: mise run test:integration:measure -- --engine=git
+
+  check-docs:
+    name: Check documentation site
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          fetch-depth: 0
+          # No step needs git credentials after checkout; keep the token
+          # off disk while npm lifecycle scripts run.
+          persist-credentials: false
+
+      - name: Install dependencies
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        with:
+          version: "2026.10.8"
+          install: true
+          cache: true
+          experimental: true
+
+      - name: Run documentation site checks
+        run: mise run docs:check
+
+  ci-passed:
+    name: CI passed
+    runs-on: ubuntu-latest
+    # A skipped required check counts as passing.
+    if: always()
+    needs:
+      - test-unit
+      - test-integration
+      - test-e2e
+      - test-visual-regression
+      - check-build-system
+      - check-visualiser-server
+      - check-cli
+      - check-supply-chain
+      - check-architecture
+      - check-attribution
+      - check-visualiser-frontend
+      - check-docs
+    permissions: {}
+    steps:
+      - name: Require every check to have succeeded
+        env:
+          CHECK_RESULTS: ${{ toJSON(needs.*.result) }}
+        run: jq --exit-status 'all(. == "success")' <<< "$CHECK_RESULTS"
+
+  # Assemble the vendored runtime upstream of any signing job, in a job holding
+  # no credentials — it extracts three third-party archives, so it must not be
+  # able to reach the release secret, mint an OIDC token, or write attestations.
+  # It needs no GitHub token: the SLSA provenance is verified with `cosign`
+  # against the public Sigstore log, not GitHub's attestation API; nothing here
+  # can reference ACCELERATOR_RELEASE_SECRET_KEY.
+  assemble-runtime:
+    name: Assemble vendored runtime
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+    permissions: {}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+
+      - name: Install dependencies
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        with:
+          version: "2026.10.8"
+          install: true
+          cache: true
+          experimental: true
+
+      # Fail fast and legibly if the trust anchors are still placeholders, before
+      # the upstream verification hits a missing publisher key or the pin gate
+      # rejects a real digest against a placeholder.
+      - name: Check trust anchors
+        run: mise run vendor:check-trust-anchors
+
+      - name: Verify upstream inputs
+        run: mise run vendor:verify-upstream-inputs
+
+      - name: Assemble tree artifacts
+        run: mise run vendor:assemble-tree-artifacts
+
+      # Per-target upload so each smoke leg downloads only its own ~300MB, not
+      # the whole ~1.2GB set. The .sealed attestation ships alongside; the
+      # .sealed.sig does not exist yet (only the publishing job holds the key).
+      - name: Upload darwin-arm64 runtime
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: accelerator-runtime-darwin-arm64
+          path: dist/release/accelerator-*-darwin-arm64.tar.gz*
+          if-no-files-found: error
+      - name: Upload darwin-x64 runtime
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: accelerator-runtime-darwin-x64
+          path: dist/release/accelerator-*-darwin-x64.tar.gz*
+          if-no-files-found: error
+      - name: Upload linux-x64 runtime
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: accelerator-runtime-linux-x64
+          path: dist/release/accelerator-*-linux-x64.tar.gz*
+          if-no-files-found: error
+      - name: Upload linux-arm64 runtime
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: accelerator-runtime-linux-arm64
+          path: dist/release/accelerator-*-linux-arm64.tar.gz*
+          if-no-files-found: error
+
+  # Execute the vendored Node and headless shell natively per target — a
+  # stronger gate than extraction, catching a structurally-wrong assembly that
+  # is nonetheless correctly signed and hashed. Native on each target: an arm64
+  # binary mis-assembled into the darwin-x64 archive runs under Rosetta on the
+  # arm64 runner but a native Intel host refuses it, so the check is independent
+  # of the structural architecture read. Holds no credentials.
+  # NOTE: ubuntu-24.04-arm is free only for public repos — confirm the entitlement.
+  smoke-runtime:
+    name: Smoke vendored runtime
+    runs-on: ${{ matrix.os }}
+    if: github.event_name == 'push'
+    needs: assemble-runtime
+    permissions: {}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: darwin-arm64, os: macos-latest }
+          - { platform: darwin-x64, os: macos-15-intel }
+          - { platform: linux-x64, os: ubuntu-latest }
+          - { platform: linux-arm64, os: ubuntu-24.04-arm }
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+
+      - name: Install dependencies
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        with:
+          version: "2026.10.8"
+          install: true
+          cache: true
+          experimental: true
+
+      - name: Download runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: accelerator-runtime-${{ matrix.platform }}
+          path: dist/release
+
+      - name: Smoke the runtime
+        env:
+          SMOKE_PLATFORM: ${{ matrix.platform }}
+        run: mise run vendor:smoke-runtime
+
+  prerelease:
+    name: Create prerelease
+    runs-on: macos-latest
+    needs:
+      - check-docs
+      - test-unit
+      - test-integration
+      - test-e2e
+      - test-visual-regression
+      - check-build-system
+      - check-visualiser-server
+      - check-visualiser-frontend
+      - check-cli
+      - check-supply-chain
+      - check-architecture
+      - check-attribution
+      - assemble-runtime
+      - smoke-runtime
+    if: github.event_name == 'push'
+    # Serialise all release pipelines onto one queue: prepare (pull + bump) and
+    # finalise (commit + tag + push) are steps in this single job, so a queued
+    # pipeline cannot start its prepare until the running one has pushed — which
+    # stops two pipelines bumping to the same version and racing their pushes.
+    # cancel-in-progress: false makes runs wait rather than abort; queue: max
+    # then FIFO-queues pending runs (up to 100) instead of evicting the single
+    # pending slot, so an approved release queued behind a running prerelease is
+    # never dropped. (queue: max with cancel-in-progress: true is a validation
+    # error — keep it false.)
+    # Keep in sync with the other accelerator-release block: both members must
+    # declare identical settings (group, cancel-in-progress: false, queue: max).
+    concurrency:
+      group: accelerator-release
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      id-token: write
+      contents: write
+      attestations: write
+
+    steps:
+      - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        name: Get releaser token
+        id: app-token
+        with:
+          client-id: ${{ vars.ACCELERATOR_RELEASER_CLIENT_ID }}
+          private-key: ${{ secrets.ACCELERATOR_RELEASER_SECRET }}
+
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          # The push in Finalise below authenticates with a freshly-minted
+          # token, not this one — the checkout credential is dead by then (see
+          # the Refresh step). Persisting it would leave a host-matched
+          # extraheader that collides with the fresh token on the push, so drop
+          # it; the public repo clones and pulls anonymously regardless.
+          persist-credentials: false
+
+      - name: Install dependencies
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        with:
+          version: "2026.10.8"
+          install: true
+          cache: true
+          experimental: true
+
+      # prerelease:prepare cross-compiles server + cli for all four targets, so
+      # cache both workspaces' target/ (each triple's artifacts live under the
+      # workspace's own target/). The signing secret is scoped to the Sign step
+      # below, never present during this cached compile.
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+        with:
+          workspaces: |
+            cli
+
+      # The tree archives arrive as opaque workflow artifacts, into dist/release
+      # (gitignored, so invisible to the version-bump commit's leaked-artifact
+      # guard). prerelease:prepare then gates each against pins.ASSEMBLED_SHA256
+      # from this job's own clean checkout.
+      # NOTE: the actions/download-artifact ref must be SHA-pinned before merge.
+      - name: Download assembled runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: accelerator-runtime-*
+          merge-multiple: true
+          path: dist/release
+
+      - name: Prepare prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: mise run prerelease:prepare
+
+      # Only this step carries the signing secret — the Prepare step above runs
+      # cargo zigbuild over untrusted transitive build scripts, so the secret is
+      # never in the environment during compilation.
+      - name: Sign prerelease
+        env:
+          ACCELERATOR_RELEASE_SECRET_KEY: ${{ secrets.ACCELERATOR_RELEASE_SECRET_KEY }}
+        run: mise run prerelease:sign
+
+      - name: Attest binary provenance
+        uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373
+        with:
+          subject-path: |
+            skills/visualisation/visualise/bin/accelerator-visualiser-*
+            dist/release/accelerator-*
+            dist/release/manifest.json
+            dist/release/manifest.minisig
+
+      # A GitHub App token lives 60 minutes; the cross-compile above routinely
+      # outlives it, so the checkout token is dead by now. Mint a fresh one
+      # immediately before the push and hand it to git via RELEASER_TOKEN.
+      - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        name: Refresh releaser token for the push
+        id: push-token
+        with:
+          client-id: ${{ vars.ACCELERATOR_RELEASER_CLIENT_ID }}
+          private-key: ${{ secrets.ACCELERATOR_RELEASER_SECRET }}
+
+      - name: Finalise prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASER_TOKEN: ${{ steps.push-token.outputs.token }}
+        run: mise run prerelease:finalise
+
+  approve-release:
+    name: Approve release
+    # Cheapest host for a no-op gate: this job runs one trivial step and needs
+    # no toolchain (macOS is only required for the cross-compile/attest steps on
+    # the prerelease/release work jobs).
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push'
+    needs: prerelease
+    # The approval gate lives HERE and carries NO concurrency group — on
+    # purpose. GitHub Actions acquires a concurrency group at queue time, so a
+    # job in the "Waiting" approval state holds its group for the entire,
+    # unbounded approval wait. Giving this gate ANY group would recreate the
+    # original bug inside the approval lane: a Waiting approval would hold the
+    # group and stop every later push's approval gate from even reaching its own
+    # prompt — you could only ever act on the oldest pending approval, never
+    # pick which pipeline to release.
+    #
+    # So each push spawns an independent, simultaneously-visible gate and any
+    # can be approved in any order. Approving several does NOT race two
+    # simultaneous releases: the `release` work job's accelerator-release lock
+    # (queue: max) serialises the publish window, and release:prepare re-pulls +
+    # re-bumps against current HEAD at execution time, so each approved release
+    # cuts a sequential, HEAD-correct stable version. That is the intended "each
+    # approved push gets its release" semantics, not a hazard.
+    environment: release
+    steps:
+      # No-op: this job exists solely to host the environment approval gate.
+      - name: Approval gate (no-op; the gate is the environment, not this step)
+        run: echo "Stable release approved"
+
+  release:
+    name: Create release
+    runs-on: macos-latest
+    if: github.event_name == 'push'
+    needs:
+      - approve-release
+      - assemble-runtime
+      - smoke-runtime
+    # The release lock lives HERE, deliberately WITHOUT `environment`. This
+    # group must never enclose the approval gate (see approve-release) — a
+    # Waiting, approval-gated job holds its concurrency group for its whole
+    # wait, which would block every subsequent prerelease. By the time this job
+    # is queued the release is already approved, so the lock covers only the
+    # active commit/tag/push window (tasks/release.py:_publish), exactly as
+    # intended.
+    # Keep in sync with the other accelerator-release block: both members must
+    # declare identical settings (group, cancel-in-progress: false, queue: max).
+    concurrency:
+      group: accelerator-release
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      id-token: write
+      contents: write
+      attestations: write
+
+    steps:
+      - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        name: Get releaser token
+        id: app-token
+        with:
+          client-id: ${{ vars.ACCELERATOR_RELEASER_CLIENT_ID }}
+          private-key: ${{ secrets.ACCELERATOR_RELEASER_SECRET }}
+
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          # Each Finalise below authenticates with a freshly-minted token, not
+          # this one — the checkout credential is dead by then (see the Refresh
+          # steps). Persisting it would leave a host-matched extraheader that
+          # collides with the fresh token on the push, so drop it; the public
+          # repo clones and pulls anonymously regardless.
+          persist-credentials: false
+
+      - name: Install dependencies
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        with:
+          version: "2026.10.8"
+          install: true
+          cache: true
+          experimental: true
+
+      # release:prepare (and the post-stable prerelease:prepare below)
+      # cross-compile server + cli for all four targets, so cache both
+      # workspaces' target/. The signing secret is scoped to the Sign steps,
+      # never present during this cached compile.
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+        with:
+          workspaces: |
+            cli
+
+      # The assembled tree archives arrive as opaque workflow artifacts, checked
+      # against pins.ASSEMBLED_SHA256 from this job's own clean checkout inside
+      # release:prepare and re-signed here — the release job holds the key, the
+      # upstream job never did.
+      # NOTE: the actions/download-artifact ref must be SHA-pinned before merge.
+      - name: Download assembled runtime
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: accelerator-runtime-*
+          merge-multiple: true
+          path: dist/release
+
+      # The steps below stay INSIDE this locked, approved job on purpose: the
+      # post-stable prerelease re-cut (prepare/attest/finalise, last three
+      # steps) must run after the stable push and within the same
+      # accelerator-release window so no concurrent pipeline can bump/push
+      # between the two cuts (version monotonicity). Do not hoist it into a
+      # separate job.
+      - name: Prepare stable release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: mise run release:prepare
+
+      - name: Sign stable release
+        env:
+          ACCELERATOR_RELEASE_SECRET_KEY: ${{ secrets.ACCELERATOR_RELEASE_SECRET_KEY }}
+        run: mise run release:sign
+
+      - name: Attest stable binary provenance
+        uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373
+        with:
+          subject-path: |
+            skills/visualisation/visualise/bin/accelerator-visualiser-*
+            dist/release/accelerator-*
+            dist/release/manifest.json
+            dist/release/manifest.minisig
+
+      # Fresh token for the push: the checkout token expired during the
+      # cross-compile above (a GitHub App token lives 60 minutes).
+      - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        name: Refresh releaser token for the stable push
+        id: push-token-stable
+        with:
+          client-id: ${{ vars.ACCELERATOR_RELEASER_CLIENT_ID }}
+          private-key: ${{ secrets.ACCELERATOR_RELEASER_SECRET }}
+
+      - name: Finalise stable release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASER_TOKEN: ${{ steps.push-token-stable.outputs.token }}
+        run: mise run release:finalise
+
+      - name: Prepare post-stable prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: mise run prerelease:prepare
+
+      - name: Sign post-stable prerelease
+        env:
+          ACCELERATOR_RELEASE_SECRET_KEY: ${{ secrets.ACCELERATOR_RELEASE_SECRET_KEY }}
+        run: mise run prerelease:sign
+
+      - name: Attest post-stable binary provenance
+        uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373
+        with:
+          subject-path: |
+            skills/visualisation/visualise/bin/accelerator-visualiser-*
+            dist/release/accelerator-*
+            dist/release/manifest.json
+            dist/release/manifest.minisig
+
+      # The post-stable prepare above cross-compiled again, so mint another
+      # fresh token for this second push (a GitHub App token lives 60 minutes).
+      - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+        name: Refresh releaser token for the post-stable push
+        id: push-token-poststable
+        with:
+          client-id: ${{ vars.ACCELERATOR_RELEASER_CLIENT_ID }}
+          private-key: ${{ secrets.ACCELERATOR_RELEASER_SECRET }}
+
+      - name: Finalise post-stable prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASER_TOKEN: ${{ steps.push-token-poststable.outputs.token }}
+        run: mise run prerelease:finalise
+
+  # Build (npm lifecycle scripts included) runs unprivileged; only the
+  # deploy job below holds the Pages/OIDC permissions, so no dependency
+  # code ever executes with those tokens in scope. Needing `release` means
+  # docs are rebuilt and published only when a stable release ships; if the
+  # release is not approved, both jobs skip.
+  build-docs:
+    name: Build documentation site
+    runs-on: ubuntu-latest
+    needs: release
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          fetch-depth: 0
+          # No step needs git credentials after checkout; keep the token
+          # off disk while npm lifecycle scripts run.
+          persist-credentials: false
+
+      - name: Install dependencies
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        with:
+          version: "2026.10.8"
+          install: true
+          cache: true
+          experimental: true
+
+      - name: Build documentation site
+        run: mise run docs:build
+
+      - name: Upload site artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: docs-site/dist
+
+  deploy-docs:
+    name: Deploy documentation site
+    runs-on: ubuntu-latest
+    needs: build-docs
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Configure Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@cd2ce8fcbc39b97be8ca5fce6e763baed58fa128 # v5.0.0

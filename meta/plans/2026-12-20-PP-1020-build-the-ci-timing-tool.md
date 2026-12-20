@@ -939,25 +939,62 @@ rules its tests name.
 
 #### Automated Verification
 
-- [ ] New tests fail first, then pass:
+- [x] New tests fail first, then pass:
       `mise run test:unit:tasks -- --filter "ci_timing or CiRunTask"`
-- [ ] `mise run build-system:check` exits 0
-- [ ] `mise run` exits 0
+- [x] `mise run build-system:check` exits 0
+- [x] `mise run` exits 0
 
 #### Manual Verification
 
-- [ ] For run 49881498629 the record's `test:unit:cli` and
+- [x] For run 49881498629 the record's `test:unit:cli` and
       `test:unit:visualiser` third-party counts in `Run unit tests
       (ubuntu-latest)` are 385 and 243, and in `(macos-latest)` 393 and
       240.
-- [ ] Its `Run unit tests` and `Run integration tests` jobs carry CPU
+- [x] Its `Run unit tests` and `Run integration tests` jobs carry CPU
       counts; every other job that ran has its CPU count not reported,
       with the reason.
 - [ ] A run of PP-1045's pull request carries a CPU count for every job
       that ran.
-- [ ] Job and step execution times agree with
+- [x] Job and step execution times agree with
       `gh api repos/atomicinnovation/accelerator/actions/runs/<id>/jobs`
       for three jobs chosen by hand.
+
+#### Implementation notes
+
+- **CPU counts in run 49881498629.** Only its `Run integration tests` jobs
+  carry the line (ubuntu 4, macOS 3): at its merge commit `test-unit` had no
+  `host:cpu-counts` step, so both `Run unit tests` jobs, like every other job
+  that ran, record the count as not reported with "the job's log has no
+  logical CPUs line". The second manual check is ticked on that reading.
+- **PP-1045's pull-request run** does not exist yet (no PP-1045 pull
+  request is open), so the third manual check is left unticked until it
+  does; the reader takes both of PP-1045's forms (`test_cpu_count.py`).
+- The record's crate counts for 49881498629 match every figure in the
+  appendix's third-party table (385/243, 393/240, 260/166/42, 268/163/42,
+  163, 166, 118, 78, 125); `Check cli`, `Run integration tests
+  (ubuntu-latest)` and `Run E2E tests (macos-latest)` agree with
+  `gh api …/runs/49881498629/jobs` job by job and step by step. Deleting
+  `record.json` and rebuilding with `--offline` (and `GH_TOKEN=bogus`) gave
+  byte-identical text with `API requests: 0`.
+- **Fixtures.** Every rejected-push prerelease job of the appendix has one
+  skipped step, not three, in the second its post steps share, so the
+  failing-step fixture is job 137252798247 as it is. In every captured
+  prerelease log the composite attest step's inner `##[group]Run` header
+  falls in the step's first second, not its last; the "header in the second
+  the next step starts" case reuses that excerpt with the attest and refresh
+  steps' API times moved to that second. Log lines with no stamp (a
+  multi-line `with:` value) continue the line before them (D19).
+- `ApiJob` gains `labels`, `completed_at` and `steps` (`ApiStep`), and
+  `RunAttempt` gains `conclusion`, `created_at` and `run_started_at`.
+  `RunCopy.job_run` gives the job as it ran (itself, or its carried-over
+  origin) with its log; `job_log` is built on it, and `job_record` takes
+  that `JobRun` (or why there is none) in place of the job's lines (D18).
+  `MissingJobLog` is gone:
+  `log_source` gives `NotReported` with `NotReportedReason`, both now in
+  `record.py`. `run_copy_for` is now private to `read_path.py` behind
+  `record_for` (D12). `Workflow` also reads `on:` (YAML `True`) as
+  `triggers`. `test_imports.py` lets `ci_timing` import the `tasks.shared`
+  package itself, as `cpu_count.py` does to read the contract at call time.
 
 ---
 
@@ -1858,13 +1895,13 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D7: Phase 1's read path ends at the opened copy
 
 - **Decided in**: implementation
-- **Status**: active
+- **Status**: superseded by D12
 - **Alternatives**: `record_for(...) -> CiRunRecord` now, as the plan named it
 - **Why**: `CiRunRecord` and `read_run` arrive in phase 2; until then the one
   read path is `run_copy_for`, which phase 2 extends into `record_for`.
   `--record` and `--signatures` arrive with what they write and read.
 - **Cost**: none; phase 2 adds the record step after `RunCopy.open`.
-- **Enforced at**: `tasks/shared/ci_timing/read_path.py` — `def run_copy_for(`
+- **Enforced at**: `tasks/shared/ci_timing/read_path.py` — `def _run_copy_for(`
 - **Pinned by**:
   `tests/unit/tasks/shared/ci_timing/test_read_path.py::test_the_default_root_fetches_the_copy_then_reads_it`
 
@@ -1928,7 +1965,208 @@ append-only; a changed decision is a new entry that supersedes the old.
   failures; refusing would lose the whole attempt for one job.
 - **Cost**: that job's log-derived values are not reported.
 - **Enforced at**: `tasks/shared/ci_timing/carried_over.py` —
-  `return MissingJobLog(NotReportedReason.NO_CARRIED_OVER_ORIGIN)`
+  `return NotReported(reason=NotReportedReason.NO_CARRIED_OVER_ORIGIN)`
 - **Pinned by**:
   `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestCarriedOverJobs::test_a_carried_over_job_with_no_origin_is_not_reported`,
   `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestCarriedOverJobs::test_a_carried_over_job_with_several_origins_is_not_reported`
+
+### D12: One read path builds the record from the opened copy
+
+- **Decided in**: plan
+- **Status**: active
+- **Supersedes**: D7
+- **Alternatives**: keep the copy and the record as separate steps for each
+  task to compose
+- **Why**: every task reads a run the same way, and a record built only from
+  the copy rebuilds byte for byte offline.
+- **Cost**: every read parses the logs again; `record.json` is never read
+  back.
+- **Enforced at**: `tasks/shared/ci_timing/read_path.py` — `def record_for(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_read_path.py::test_offline_rebuilds_the_same_record_with_no_request`,
+  `tests/unit/tasks/test_measure.py::TestCiRunTask::test_an_offline_rebuild_writes_the_same_record_with_no_request`
+
+### D13: A value that applies but cannot be read is not reported, with why
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: `None`; leave the field out; refuse the run
+- **Why**: a reader must tell a value that was absent from one that does not
+  apply, and one unreadable job must not lose the attempt.
+- **Cost**: every reader handles both standings.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/record.py` — `class NotReported(RecordModel):`
+  - `tasks/shared/ci_timing/record.py` — `type Reading[T] = Annotated[`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_reading.py::test_a_skipped_job_records_nothing_it_would_have_measured`,
+  `tests/unit/tasks/shared/ci_timing/test_reading.py::TestJobRecord::test_a_job_whose_log_is_missing_reports_no_cpu_count`
+
+### D14: A crate is third-party unless its source is in a checkout's `cli/`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - read the checkout path from the log's `safe.directory` or
+    `MISE_TRUSTED_CONFIG_PATHS` lines
+  - read the Cargo manifests at the run's commit
+- **Why**: the runner checks a repository out at `…/work/<repo>/<repo>`, on
+  ubuntu and macOS alike, so the `Compiling` line's own path names its
+  checkout; registry crates print no path and git crates a URL.
+- **Cost**: a runner with another checkout layout would count workspace
+  crates as third-party.
+- **Enforced at**: `tasks/shared/ci_timing/third_party_crates.py` —
+  `r"/work/(?P<repository>[^/]+)/(?P=repository)/cli/"`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_third_party_crates.py::test_the_unit_jobs_of_run_49881498629`,
+  `tests/unit/tasks/shared/ci_timing/test_third_party_crates.py::test_a_path_crate_outside_the_cli_workspace_counts`
+
+### D15: Attribute log lines to steps by walking the log in order
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: assign each line to the step whose time span holds its
+  stamp
+- **Why**: the jobs API times steps to the second, and one second often
+  holds the end of one step and the start of the next; only the step's own
+  opening line tells them apart, and a composite action's inner headers must
+  not.
+- **Cost**: a step whose opening line the workflow mapping cannot name
+  (GitHub-supplied steps) is entered only by time.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/job_log.py` — `def _step_opened_by(`
+  - `tasks/shared/ci_timing/job_log.py` — `def is_opened_by(self, line: StampedLine) -> bool:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_job_log.py::TestACompositeActionsInnerHeaders::test_an_inner_header_in_the_next_steps_first_second_does_not_open_it`,
+  `tests/unit/tasks/shared/ci_timing/test_job_log.py::TestAFailingStepThenPostStepsSharingASecond::test_the_failing_step_keeps_its_error_lines`,
+  `tests/unit/tasks/shared/ci_timing/test_job_log.py::test_a_step_with_no_lines_ending_in_the_same_second_is_passed_over`
+
+### D16: Only a `[task]` prefix mise coloured marks a task's line
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - any `[…]` prefix, as `timeline.attributed_lines` takes it
+  - only lines in steps whose command runs `mise run`
+- **Why**: actions print uncoloured `[command]` lines (checkout's `git`
+  calls) that the bare prefix rule reads as a task named `command`; mise
+  colours every task prefix in CI.
+- **Cost**: were CI to turn mise's colour off, no task would be recorded.
+- **Enforced at**: `tasks/shared/ci_timing/task_records.py` —
+  `_COLOURED_TASK_PREFIX = re.compile(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_task_records.py::test_a_bracketed_line_mise_did_not_colour_is_not_a_task`
+
+### D17: A task succeeded unless mise reports it failing or skipped
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `timeline.own_figures`, where a task without a
+  `Finished in` line failed
+- **Why**: when mise runs a chain of tasks one at a time it prefixes only
+  each task's command line, so a task that succeeded can print no prefixed
+  `Finished in` (`deps:install:python` in the CPU-count step of run
+  49881498629). Failure is read from `exited with status` or
+  `ERROR task failed`.
+- **Cost**: a task cut off by a cancelled job without a failure line reads
+  succeeded; the job's conclusion still says cancelled.
+- **Enforced at**: `tasks/shared/ci_timing/task_records.py` —
+  `def _outcome(transcript: TaskTranscript, failed: bool) -> TaskOutcome:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_task_records.py::test_a_task_with_no_finished_in_line_succeeded_without_a_duration`,
+  `tests/unit/tasks/shared/ci_timing/test_task_records.py::test_a_task_mise_reports_as_failed_failed`
+
+### D18: A carried-over job is timed as the job it copies
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: its own `created_at`; not reported
+- **Why**: a re-run lists a carried-over job with the re-run's `created_at`
+  and its origin's `started_at`, so its own times give a negative queue.
+- **Cost**: none known; the record keeps the carried-over job's own id.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/run_copy.py` — `class JobRun:`
+  - `tasks/shared/ci_timing/reading.py` — `case JobRun(ran_as=ran_as, log=log):`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_reading.py::TestJobRecord::test_a_carried_over_job_is_timed_as_the_job_it_copies`
+
+### D19: An unstamped log line continues the stamped line before it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: drop it; refuse the log
+- **Why**: the runner prints the later lines of a multi-line `with:` value
+  without a stamp (job 149014168829); they belong to the step printing them.
+- **Cost**: none known.
+- **Enforced at**: `tasks/shared/ci_timing/job_log.py` —
+  `lines.append(StampedLine(at=at, text=line))`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_job_log.py::TestReadJobLog::test_an_unstamped_line_continues_the_line_before_it`
+
+### D20: A job's OS is read from its runner labels
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: read it from the job log's runner image lines
+- **Why**: the labels are in the jobs listing even for a job that did not
+  run, and `-intel` separates the macOS pools.
+- **Cost**: a label naming neither `ubuntu-` nor `macos-` gives no OS.
+- **Enforced at**: `tasks/shared/ci_timing/reading.py` —
+  `def _operating_system(labels: Sequence[str]) -> Reading[OperatingSystem]:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_reading.py::TestJobRecord::test_the_os_comes_from_the_runner_labels`
+
+### D21: An unknown conclusion or event refuses the run, naming it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: record the raw string; record it as not reported
+- **Why**: qualification and comparison judge by conclusion and event; a
+  value the tool does not know must be taught, not guessed.
+- **Cost**: a new GitHub value stops every read until the enum learns it.
+- **Enforced at**: `tasks/shared/ci_timing/record.py` —
+  `def api_value[E: StrEnum](kind: type[E], field: str, value: object) -> E:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_record.py::test_an_unknown_api_value_names_the_field_and_the_value`,
+  `tests/unit/tasks/shared/ci_timing/test_reading.py::TestJobRecord::test_an_unknown_conclusion_is_refused_naming_it`
+
+### D22: The record is written under the default root, whichever root was read
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: write it beside the copy it was built from
+- **Why**: a `--copies` root other than the default is read-only.
+- **Cost**: a record of a preserved copy lands apart from the copy.
+- **Enforced at**: `tasks/measure.py` —
+  `REPO_ROOT / default_record_path(address)`
+- **Pinned by**:
+  `tests/unit/tasks/test_measure.py::TestCiRunTask::test_a_preserved_copy_writes_its_record_under_the_default_root`
+
+### D23: Map API jobs to workflow jobs by the names GitHub renders
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: match on the bare name prefix before ` (`
+- **Why**: a job's name is all the jobs listing gives; rendering each matrix
+  combination (axes in order, `exclude` removed, `include` extending or
+  adding) and keeping the bare name for an unexpanded skipped matrix job
+  names every job exactly, and an unmapped one is refused.
+- **Cost**: a matrix built from an expression cannot be expanded, so only
+  its bare name maps.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/workflow.py` — `def _combinations(matrix: object) -> list[Combination]:`
+  - `tasks/shared/ci_timing/workflow.py` — `def job_named(self, api_name: str) -> WorkflowJob:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_workflow.py::test_an_api_job_name_maps_to_its_workflow_job`,
+  `tests/unit/tasks/shared/ci_timing/test_workflow.py::test_an_api_job_matching_no_workflow_job_is_refused_naming_it`
+
+### D24: Read the CPU count through PP-1045's contract at call time
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: restate the pattern; import the compiled pattern by name
+- **Why**: a change to the contract line changes the reader with it.
+- **Cost**: none known.
+- **Enforced at**: `tasks/shared/ci_timing/cpu_count.py` —
+  `reported = ci_log_contract.LOGICAL_CPUS_LINE.search(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_cpu_count.py::test_the_line_is_matched_by_the_contract`

@@ -126,6 +126,7 @@ from tasks.shared.build_measurement.wiring import real_ports
 from tasks.shared.ci_timing import wiring as ci_timing_wiring
 from tasks.shared.ci_timing.errors import ApiRequestError
 from tasks.shared.ci_timing.locations import CI_COPIES_ROOT
+from tasks.shared.ci_timing.record import RECORD_NAME
 from tasks.shared.measurement import (
     PLATFORM_KEY_ENV,
     ArtefactState,
@@ -191,6 +192,7 @@ from tests.unit.tasks.shared.build_measurement.doubles import (
 from tests.unit.tasks.shared.ci_timing.doubles import (
     RUN_ID,
     FixtureRun,
+    RecordedTransport,
     api_job,
     checkout_log,
     jobs_endpoint,
@@ -1378,6 +1380,8 @@ class TestMeasureNamespaceDocs:
             "--offline",
             "--copies",
             "copy.json",
+            "attempt-<n>/record.json",
+            "[--record <path>]",
             "API requests",
             "gh auth login",
             "gh auth status",
@@ -4406,11 +4410,97 @@ class TestCiRunTask:
             e.startswith("repos/fork/accel/") for e in transport.endpoints
         )
 
+    def test_the_record_is_written_beside_the_copy(self, transport, tmp_path):
+        ci_run_task(Context(), f"{RUN_ID}/1")
+
+        record = json.loads(
+            (
+                tmp_path
+                / CI_COPIES_ROOT
+                / str(RUN_ID)
+                / "attempt-1"
+                / RECORD_NAME
+            ).read_text()
+        )
+        assert (record["run_id"], record["attempt"]) == (RUN_ID, 1)
+        assert [job["name"] for job in record["jobs"]] == [
+            "Check cli",
+            "Release",
+        ]
+
+    def test_the_summary_names_the_record(self, transport, tmp_path, capsys):
+        ci_run_task(Context(), f"{RUN_ID}/1")
+
+        path = (
+            tmp_path / CI_COPIES_ROOT / str(RUN_ID) / "attempt-1" / RECORD_NAME
+        )
+        assert f"Record: {path}" in capsys.readouterr().out
+
+    def test_an_offline_rebuild_writes_the_same_record_with_no_request(
+        self, transport, tmp_path, monkeypatch, capsys
+    ):
+        ci_run_task(Context(), f"{RUN_ID}/1")
+        path = (
+            tmp_path / CI_COPIES_ROOT / str(RUN_ID) / "attempt-1" / RECORD_NAME
+        )
+        fetched = path.read_bytes()
+        path.unlink()
+        silent = RecordedTransport()
+        monkeypatch.setattr(ci_timing_wiring, "live_transport", lambda: silent)
+        capsys.readouterr()
+
+        ci_run_task(Context(), f"{RUN_ID}/1", offline=True)
+
+        assert path.read_bytes() == fetched
+        assert silent.requests == []
+        assert capsys.readouterr().err == "API requests: 0\n"
+
+    def test_a_preserved_copy_writes_its_record_where_asked(
+        self, transport, tmp_path
+    ):
+        preserved = self._preserved(tmp_path)
+        before = sorted(preserved.rglob("*"))
+        record = tmp_path / "elsewhere" / "record.json"
+
+        ci_run_task(
+            Context(),
+            f"{RUN_ID}/1",
+            copies=str(preserved),
+            record=str(record),
+        )
+
+        assert json.loads(record.read_text())["run_id"] == RUN_ID
+        assert sorted(preserved.rglob("*")) == before
+
+    def test_a_preserved_copy_writes_its_record_under_the_default_root(
+        self, transport, tmp_path
+    ):
+        preserved = self._preserved(tmp_path)
+        before = sorted(preserved.rglob("*"))
+
+        ci_run_task(Context(), f"{RUN_ID}/1", copies=str(preserved))
+
+        assert (
+            tmp_path / CI_COPIES_ROOT / str(RUN_ID) / "attempt-1" / RECORD_NAME
+        ).is_file()
+        assert sorted(preserved.rglob("*")) == before
+
+    @staticmethod
+    def _preserved(tmp_path: Path) -> Path:
+        ci_run_task(Context(), f"{RUN_ID}/1")
+        preserved = tmp_path / "preserved"
+        shutil.copytree(tmp_path / CI_COPIES_ROOT, preserved)
+        shutil.rmtree(tmp_path / CI_COPIES_ROOT)
+        for record in preserved.rglob(RECORD_NAME):
+            record.unlink()
+        return preserved
+
     def test_each_argument_has_help(self):
         assert set(ci_run_task.help) == {
             "run",
             "offline",
             "copies",
+            "record",
             "repository",
         }
 

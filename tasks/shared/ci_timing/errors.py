@@ -30,3 +30,19 @@ class IncompleteRunCopyError(CiTimingRefusedError):
 
 class UnreadableRunCopyError(CiTimingRefusedError):
     pass
+
+
+class UnknownApiValueError(CiTimingRefusedError):
+    def __init__(self, field: str, value: object) -> None:
+        super().__init__(
+            f"GitHub gave {field} {value!r}, which the CI timing tool does "
+            f"not know; teach the tool the value before reading the run"
+        )
+
+
+class UnreadableCiRecordError(CiTimingRefusedError):
+    pass
+
+
+class UnmappedJobError(CiTimingRefusedError):
+    pass

@@ -4,10 +4,6 @@ from pathlib import Path
 import pytest
 
 from tasks.shared.ci_timing.api_resources import ApiJob
-from tasks.shared.ci_timing.carried_over import (
-    MissingJobLog,
-    NotReportedReason,
-)
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.errors import (
     ApiRequestError,
@@ -17,6 +13,7 @@ from tasks.shared.ci_timing.errors import (
     RunNotCompletedError,
     UnreadableRunCopyError,
 )
+from tasks.shared.ci_timing.record import NotReported, NotReportedReason
 from tasks.shared.ci_timing.run_copy import (
     RunCopy,
     fetch_run_copy,
@@ -509,8 +506,8 @@ class TestCarriedOverJobs:
 
         copy = RunCopy.open(self.ADDRESS, source)
 
-        assert copy.job_log(copy.jobs[0]) == MissingJobLog(
-            NotReportedReason.NO_CARRIED_OVER_ORIGIN
+        assert copy.job_log(copy.jobs[0]) == NotReported(
+            reason=NotReportedReason.NO_CARRIED_OVER_ORIGIN
         )
         assert logs_endpoint(1) not in transport.endpoints
 
@@ -524,8 +521,8 @@ class TestCarriedOverJobs:
 
         copy = RunCopy.open(self.ADDRESS, source)
 
-        assert copy.job_log(copy.jobs[0]) == MissingJobLog(
-            NotReportedReason.AMBIGUOUS_CARRIED_OVER_ORIGIN
+        assert copy.job_log(copy.jobs[0]) == NotReported(
+            reason=NotReportedReason.AMBIGUOUS_CARRIED_OVER_ORIGIN
         )
 
     def test_a_copy_without_the_earlier_attempts_listing_is_incomplete(

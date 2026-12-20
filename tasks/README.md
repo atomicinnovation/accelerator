@@ -956,15 +956,15 @@ to compare with the baseline):
 
 #### CI timing
 
-`measure:ci-run` reads one GitHub Actions run attempt
-(`tasks/shared/ci_timing/`). It is operator-run on any host and, like the
+`measure:ci-run` reads one GitHub Actions run attempt into a saved copy
+and a CI run record (`tasks/shared/ci_timing/`). It is operator-run on any host and, like the
 rest of the namespace, reachable from neither `check` nor `default`; a guard
 in `tests/unit/tasks/test_workflows.py` also keeps it out of every workflow,
 keyed on the invoke target so an alias is caught too.
 
 ```bash
 mise run measure:ci-run -- <run-id>[/<attempt>] [--offline] \
-  [--copies <root>] [--repository <owner>/<name>]
+  [--copies <root>] [--record <path>] [--repository <owner>/<name>]
 ```
 
 It needs a `gh` login that can read the repository's Actions (`gh auth
@@ -1014,6 +1014,23 @@ requesting only what is missing, and a complete copy costs no request.
 or an incomplete copy in it, is refused rather than fetched. Without an
 attempt, a read makes one request for the run's latest attempt, or, offline
 or from a `--copies` root, reads the highest saved attempt.
+
+**The record.** The record is built from the saved copy alone, so a
+rebuild with `--offline` writes the same bytes without a request. It is
+written to `.accelerator-measure/ci/<run-id>/attempt-<n>/record.json`,
+under the default root even when the copy was read from another `--copies`
+root, or wherever `[--record <path>]` names. The record is an output for
+people and later tools, never an input: every reader rebuilds it from the
+copy. It holds, per job, the runner's OS and labels, the logical CPU count
+the job's log reports, its queue and execution times and conclusion; per
+step, its execution time and the workflow command it ran; and per mise task,
+the step that ran it, its `Finished in` time, its outcome and the distinct
+third-party crates it compiled (a `Compiling` line whose source is not under
+the checkout's `cli/`). A value that applies but cannot be read is recorded
+as `not reported` with its reason, never dropped. A log line belongs to the
+step it was printed in: the walk advances at a step's own opening line
+(`##[group]Run <command>` or `Post job cleanup.`) or once a line's second is
+past the step's end, and skipped steps receive none.
 
 **Pinned `gh`.** The adapter relies on two behaviours of the pinned `gh`:
 `gh api` writes the logs zip to a pipe unchanged, and a missing resource

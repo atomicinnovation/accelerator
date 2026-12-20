@@ -1,0 +1,180 @@
+from datetime import datetime
+from enum import StrEnum, unique
+from pathlib import Path
+from typing import Annotated, Literal
+
+from pydantic import Field, ValidationError
+
+from tasks.shared.build_measurement.record_model import RecordModel
+from tasks.shared.build_measurement.timeline import TaskOutcome
+from tasks.shared.ci_timing.errors import (
+    UnknownApiValueError,
+    UnreadableCiRecordError,
+)
+from tasks.shared.ci_timing.workflow_commit import WorkflowCommitSource
+from tasks.shared.files import atomic_write_text
+
+RECORD_NAME = "record.json"
+
+
+@unique
+class NotReportedReason(StrEnum):
+    NO_CARRIED_OVER_ORIGIN = (
+        "carried over, but no earlier attempt lists the job it copies"
+    )
+    AMBIGUOUS_CARRIED_OVER_ORIGIN = (
+        "carried over, and several earlier jobs match the job it copies"
+    )
+    JOB_DID_NOT_RUN = "the job did not run"
+    NO_JOB_LOG = "the attempt's logs archive holds no log for the job"
+    NO_CPU_COUNT_LINE = "the job's log has no logical CPUs line"
+    NO_OS_LABEL = "no runner label names an operating system"
+    STEP_DID_NOT_RUN = "the step did not run"
+    GITHUB_SUPPLIED_STEP = "GitHub supplies the step; the workflow has none"
+    NO_WORKFLOW_STEP = "no step of the workflow job matches the step"
+    NO_FINISHED_IN_LINE = "mise printed no Finished in line for the task"
+
+
+class Reported[T](RecordModel):
+    standing: Literal["reported"] = "reported"
+    value: T
+
+
+class NotReported(RecordModel):
+    standing: Literal["not reported"] = "not reported"
+    reason: NotReportedReason
+
+
+type Reading[T] = Annotated[
+    Reported[T] | NotReported, Field(discriminator="standing")
+]
+
+
+@unique
+class OperatingSystem(StrEnum):
+    UBUNTU = "ubuntu"
+    MACOS = "macos"
+    MACOS_INTEL = "macos-intel"
+
+
+@unique
+class JobConclusion(StrEnum):
+    SUCCESS = "success"
+    FAILURE = "failure"
+    CANCELLED = "cancelled"
+    SKIPPED = "skipped"
+    NEUTRAL = "neutral"
+    TIMED_OUT = "timed_out"
+    ACTION_REQUIRED = "action_required"
+    STALE = "stale"
+    STARTUP_FAILURE = "startup_failure"
+
+
+@unique
+class RunEvent(StrEnum):
+    BRANCH_PROTECTION_RULE = "branch_protection_rule"
+    CHECK_RUN = "check_run"
+    CHECK_SUITE = "check_suite"
+    CREATE = "create"
+    DELETE = "delete"
+    DEPLOYMENT = "deployment"
+    DEPLOYMENT_STATUS = "deployment_status"
+    DISCUSSION = "discussion"
+    DISCUSSION_COMMENT = "discussion_comment"
+    FORK = "fork"
+    GOLLUM = "gollum"
+    IMAGE_VERSION = "image_version"
+    ISSUE_COMMENT = "issue_comment"
+    ISSUES = "issues"
+    LABEL = "label"
+    MERGE_GROUP = "merge_group"
+    MILESTONE = "milestone"
+    PAGE_BUILD = "page_build"
+    PUBLIC = "public"
+    PULL_REQUEST = "pull_request"
+    PULL_REQUEST_REVIEW = "pull_request_review"
+    PULL_REQUEST_REVIEW_COMMENT = "pull_request_review_comment"
+    PULL_REQUEST_TARGET = "pull_request_target"
+    PUSH = "push"
+    REGISTRY_PACKAGE = "registry_package"
+    RELEASE = "release"
+    REPOSITORY_DISPATCH = "repository_dispatch"
+    SCHEDULE = "schedule"
+    STATUS = "status"
+    WATCH = "watch"
+    WORKFLOW_CALL = "workflow_call"
+    WORKFLOW_DISPATCH = "workflow_dispatch"
+    WORKFLOW_RUN = "workflow_run"
+
+
+def api_value[E: StrEnum](kind: type[E], field: str, value: object) -> E:
+    if not isinstance(value, str):
+        raise UnknownApiValueError(field, value)
+    try:
+        return kind(value)
+    except ValueError as error:
+        raise UnknownApiValueError(field, value) from error
+
+
+class StepRecord(RecordModel):
+    name: str
+    command: Reading[str]
+    execution_seconds: Reading[float]
+
+
+class TaskRecord(RecordModel):
+    name: str
+    step: str
+    finished_in_seconds: Reading[float]
+    outcome: TaskOutcome
+    third_party_crates: int
+
+
+class JobRecord(RecordModel):
+    job_id: int
+    name: str
+    os: Reading[OperatingSystem]
+    runner_labels: tuple[str, ...]
+    cpu_count: Reading[int]
+    queue_seconds: Reading[float]
+    execution_seconds: Reading[float]
+    conclusion: JobConclusion
+    steps: tuple[StepRecord, ...]
+    tasks: tuple[TaskRecord, ...]
+
+
+class CiRunRecord(RecordModel):
+    schema_version: Literal[1] = 1
+    repository: str
+    run_id: int
+    attempt: int
+    workflow_path: str
+    workflow_commit: str
+    workflow_commit_source: WorkflowCommitSource
+    head_sha: str
+    event: RunEvent
+    created_at: datetime
+    attempt_started_at: datetime
+    conclusion: JobConclusion
+    jobs: tuple[JobRecord, ...]
+
+
+def record_text(record: CiRunRecord) -> str:
+    return record.model_dump_json(indent=2) + "\n"
+
+
+def parse_record(text: str, *, source: Path) -> CiRunRecord:
+    try:
+        return CiRunRecord.model_validate_json(text)
+    except ValidationError as error:
+        first = error.errors()[0]
+        location = ".".join(str(part) for part in first["loc"]) or "record"
+        raise UnreadableCiRecordError(
+            f"{source} is not a readable CI run record: {location}: "
+            f"{first['msg']}"
+        ) from error
+
+
+def write_record(record: CiRunRecord, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(path, record_text(record))

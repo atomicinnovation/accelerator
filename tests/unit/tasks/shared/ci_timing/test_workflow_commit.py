@@ -7,6 +7,8 @@ repos/atomicinnovation/accelerator/actions/runs/49881498629/attempts/1/logs``
 and trimmed to the lines around ``git log -1``.
 """
 
+from datetime import UTC, datetime
+
 import pytest
 
 from tasks.shared.ci_timing.api_resources import RunAttempt
@@ -28,9 +30,12 @@ def _attempt(event: str) -> RunAttempt:
         attempt=1,
         event=event,
         status="completed",
+        conclusion="success",
         head_sha=HEAD,
         workflow_id=261512609,
         workflow_path=".github/workflows/main.yml",
+        created_at=datetime(2026, 12, 16, 19, 12, 47, tzinfo=UTC),
+        run_started_at=datetime(2026, 12, 16, 19, 12, 47, tzinfo=UTC),
     )
 
 

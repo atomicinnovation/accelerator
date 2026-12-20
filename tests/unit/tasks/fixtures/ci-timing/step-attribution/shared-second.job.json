@@ -1,0 +1,96 @@
+{
+  "id": 153718138102,
+  "name": "Check architecture",
+  "started_at": "2026-12-16T19:12:58Z",
+  "completed_at": "2026-12-16T19:16:19Z",
+  "steps": [
+    {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1,
+      "started_at": "2026-12-16T19:12:59Z",
+      "completed_at": "2026-12-16T19:13:03Z"
+    },
+    {
+      "name": "Checkout code",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2,
+      "started_at": "2026-12-16T19:13:03Z",
+      "completed_at": "2026-12-16T19:13:12Z"
+    },
+    {
+      "name": "Route the rust toolchain into the cached mise data dir",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 3,
+      "started_at": "2026-12-16T19:13:12Z",
+      "completed_at": "2026-12-16T19:13:12Z"
+    },
+    {
+      "name": "Install dependencies",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4,
+      "started_at": "2026-12-16T19:13:12Z",
+      "completed_at": "2026-12-16T19:13:28Z"
+    },
+    {
+      "name": "Cache cargo build",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5,
+      "started_at": "2026-12-16T19:13:28Z",
+      "completed_at": "2026-12-16T19:13:34Z"
+    },
+    {
+      "name": "Run architecture check (self-provisions the nightly lane)",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6,
+      "started_at": "2026-12-16T19:13:34Z",
+      "completed_at": "2026-12-16T19:15:21Z"
+    },
+    {
+      "name": "Run cargo-pup behavioural regression",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7,
+      "started_at": "2026-12-16T19:15:21Z",
+      "completed_at": "2026-12-16T19:15:49Z"
+    },
+    {
+      "name": "Pin each named crate's public API",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 8,
+      "started_at": "2026-12-16T19:15:49Z",
+      "completed_at": "2026-12-16T19:16:16Z"
+    },
+    {
+      "name": "Post Cache cargo build",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 15,
+      "started_at": "2026-12-16T19:16:16Z",
+      "completed_at": "2026-12-16T19:16:16Z"
+    },
+    {
+      "name": "Post Checkout code",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 16,
+      "started_at": "2026-12-16T19:16:16Z",
+      "completed_at": "2026-12-16T19:16:16Z"
+    },
+    {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 17,
+      "started_at": "2026-12-16T19:16:16Z",
+      "completed_at": "2026-12-16T19:16:16Z"
+    }
+  ]
+}

@@ -7,6 +7,7 @@ from typing import Any, Self
 from tasks.shared.ci_timing.errors import UnreadableRunCopyError
 
 COMPLETED = "completed"
+SKIPPED = "skipped"
 
 
 def _document(content: bytes, described_as: str) -> Mapping[str, Any]:
@@ -27,15 +28,22 @@ def _unreadable(described_as: str, error: Exception) -> UnreadableRunCopyError:
     )
 
 
+def _instant(stamp: str | None) -> datetime | None:
+    return None if stamp is None else datetime.fromisoformat(stamp)
+
+
 @dataclass(frozen=True, slots=True)
 class RunAttempt:
     run_id: int
     attempt: int
     event: str
     status: str
+    conclusion: str | None
     head_sha: str
     workflow_id: int
     workflow_path: str
+    created_at: datetime
+    run_started_at: datetime
 
     @classmethod
     def parse(cls, content: bytes, *, described_as: str) -> Self:
@@ -46,9 +54,14 @@ class RunAttempt:
                 attempt=int(document["run_attempt"]),
                 event=str(document["event"]),
                 status=str(document["status"]),
+                conclusion=document["conclusion"],
                 head_sha=str(document["head_sha"]),
                 workflow_id=int(document["workflow_id"]),
                 workflow_path=str(document["path"]),
+                created_at=datetime.fromisoformat(document["created_at"]),
+                run_started_at=datetime.fromisoformat(
+                    document["run_started_at"]
+                ),
             )
         except (KeyError, TypeError, ValueError) as error:
             raise _unreadable(described_as, error) from error
@@ -56,6 +69,33 @@ class RunAttempt:
     @property
     def completed(self) -> bool:
         return self.status == COMPLETED
+
+
+@dataclass(frozen=True, slots=True)
+class ApiStep:
+    number: int
+    name: str
+    conclusion: str | None
+    started_at: datetime | None
+    completed_at: datetime | None
+
+    @classmethod
+    def from_api(cls, entry: Mapping[str, Any]) -> Self:
+        return cls(
+            number=int(entry["number"]),
+            name=str(entry["name"]),
+            conclusion=entry["conclusion"],
+            started_at=_instant(entry["started_at"]),
+            completed_at=_instant(entry["completed_at"]),
+        )
+
+    @property
+    def ran(self) -> bool:
+        return (
+            self.conclusion != SKIPPED
+            and self.started_at is not None
+            and self.completed_at is not None
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,10 +108,12 @@ class ApiJob:
     runner_name: str | None
     created_at: datetime
     started_at: datetime | None
+    completed_at: datetime | None
+    labels: tuple[str, ...]
+    steps: tuple[ApiStep, ...]
 
     @classmethod
     def from_api(cls, entry: Mapping[str, Any]) -> Self:
-        started_at = entry["started_at"]
         return cls(
             job_id=int(entry["id"]),
             name=str(entry["name"]),
@@ -80,11 +122,10 @@ class ApiJob:
             conclusion=entry["conclusion"],
             runner_name=entry["runner_name"],
             created_at=datetime.fromisoformat(entry["created_at"]),
-            started_at=(
-                None
-                if started_at is None
-                else datetime.fromisoformat(started_at)
-            ),
+            started_at=_instant(entry["started_at"]),
+            completed_at=_instant(entry["completed_at"]),
+            labels=tuple(str(label) for label in entry["labels"]),
+            steps=tuple(ApiStep.from_api(step) for step in entry["steps"]),
         )
 
     @property

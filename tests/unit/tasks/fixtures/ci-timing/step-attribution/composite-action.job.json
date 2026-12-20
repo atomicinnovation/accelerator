@@ -1,0 +1,136 @@
+{
+  "id": 149014168829,
+  "name": "Create prerelease",
+  "started_at": "2026-12-10T10:10:49Z",
+  "completed_at": "2026-12-10T11:55:14Z",
+  "steps": [
+    {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1,
+      "started_at": "2026-12-10T10:10:50Z",
+      "completed_at": "2026-12-10T10:10:55Z"
+    },
+    {
+      "name": "Get releaser token",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2,
+      "started_at": "2026-12-10T10:10:55Z",
+      "completed_at": "2026-12-10T10:10:56Z"
+    },
+    {
+      "name": "Checkout code",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 3,
+      "started_at": "2026-12-10T10:10:56Z",
+      "completed_at": "2026-12-10T10:11:04Z"
+    },
+    {
+      "name": "Install dependencies",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4,
+      "started_at": "2026-12-10T10:11:04Z",
+      "completed_at": "2026-12-10T10:11:40Z"
+    },
+    {
+      "name": "Cache cargo build",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5,
+      "started_at": "2026-12-10T10:11:40Z",
+      "completed_at": "2026-12-10T10:12:36Z"
+    },
+    {
+      "name": "Download assembled runtime",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6,
+      "started_at": "2026-12-10T10:12:36Z",
+      "completed_at": "2026-12-10T10:12:44Z"
+    },
+    {
+      "name": "Prepare prerelease",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7,
+      "started_at": "2026-12-10T10:12:44Z",
+      "completed_at": "2026-12-10T11:46:11Z"
+    },
+    {
+      "name": "Sign prerelease",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 8,
+      "started_at": "2026-12-10T11:46:11Z",
+      "completed_at": "2026-12-10T11:46:23Z"
+    },
+    {
+      "name": "Attest binary provenance",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9,
+      "started_at": "2026-12-10T11:46:23Z",
+      "completed_at": "2026-12-10T11:46:27Z"
+    },
+    {
+      "name": "Refresh releaser token for the push",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 10,
+      "started_at": "2026-12-10T11:46:27Z",
+      "completed_at": "2026-12-10T11:46:28Z"
+    },
+    {
+      "name": "Finalise prerelease",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11,
+      "started_at": "2026-12-10T11:46:28Z",
+      "completed_at": "2026-12-10T11:55:08Z"
+    },
+    {
+      "name": "Post Refresh releaser token for the push",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 19,
+      "started_at": "2026-12-10T11:55:08Z",
+      "completed_at": "2026-12-10T11:55:09Z"
+    },
+    {
+      "name": "Post Cache cargo build",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 20,
+      "started_at": "2026-12-10T11:55:09Z",
+      "completed_at": "2026-12-10T11:55:09Z"
+    },
+    {
+      "name": "Post Checkout code",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 21,
+      "started_at": "2026-12-10T11:55:09Z",
+      "completed_at": "2026-12-10T11:55:10Z"
+    },
+    {
+      "name": "Post Get releaser token",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 22,
+      "started_at": "2026-12-10T11:55:10Z",
+      "completed_at": "2026-12-10T11:55:10Z"
+    },
+    {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 23,
+      "started_at": "2026-12-10T11:55:10Z",
+      "completed_at": "2026-12-10T11:55:13Z"
+    }
+  ]
+}

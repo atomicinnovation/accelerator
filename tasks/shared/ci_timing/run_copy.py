@@ -12,11 +12,7 @@ from tasks.shared.ci_timing.api_resources import (
     RunAttempt,
     jobs_on_page,
 )
-from tasks.shared.ci_timing.carried_over import (
-    LogSource,
-    MissingJobLog,
-    log_source,
-)
+from tasks.shared.ci_timing.carried_over import LogSource, log_source
 from tasks.shared.ci_timing.copy_source import MANIFEST_NAME, CopySource
 from tasks.shared.ci_timing.errors import (
     IncompleteRunCopyError,
@@ -26,6 +22,7 @@ from tasks.shared.ci_timing.errors import (
     UnreadableRunCopyError,
 )
 from tasks.shared.ci_timing.log_archive import job_log_in
+from tasks.shared.ci_timing.record import NotReported
 from tasks.shared.ci_timing.run_reference import RunAddress
 from tasks.shared.ci_timing.transport import ApiTransport, MediaType
 from tasks.shared.ci_timing.workflow_commit import (
@@ -372,6 +369,12 @@ def missing_files(address: RunAddress, directory: Path) -> tuple[str, ...]:
 
 
 @dataclass(frozen=True, slots=True)
+class JobRun:
+    ran_as: ApiJob
+    log: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class RunCopy:
     directory: Path
     manifest: CopyManifest
@@ -409,9 +412,16 @@ class RunCopy:
             self.directory / "workflow" / f"{self.manifest.workflow_commit}.yml"
         ).read_text(encoding="utf-8")
 
-    def job_log(self, job: ApiJob) -> str | MissingJobLog | None:
+    def job_run(self, job: ApiJob) -> JobRun | NotReported | None:
         source = log_source(job, self.jobs, self.every_attempts_jobs)
         if not isinstance(source, LogSource):
             return source
         archive = self.directory / f"logs/attempt-{source.attempt}.zip"
-        return job_log_in(archive.read_bytes(), source.job, source.listed_with)
+        return JobRun(
+            source.job,
+            job_log_in(archive.read_bytes(), source.job, source.listed_with),
+        )
+
+    def job_log(self, job: ApiJob) -> str | NotReported | None:
+        run = self.job_run(job)
+        return run.log if isinstance(run, JobRun) else run

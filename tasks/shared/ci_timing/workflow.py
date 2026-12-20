@@ -1,0 +1,197 @@
+import re
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from itertools import product
+from typing import Any, Self
+
+import yaml
+
+from tasks.shared.ci_timing.errors import UnmappedJobError
+from tasks.shared.ci_timing.job_log import POST_STEP_OPENING, RUN_HEADER
+from tasks.shared.ci_timing.record import (
+    NotReported,
+    NotReportedReason,
+    Reading,
+    Reported,
+)
+
+_GITHUB_SUPPLIED_STEPS = frozenset({"Set up job", "Complete job"})
+_POST_STEP_PREFIX = "Post "
+_MATRIX_EXPRESSION = re.compile(r"\$\{\{\s*matrix\.(?P<key>[\w-]+)\s*\}\}")
+_MATRIX_CONTROLS = frozenset({"include", "exclude"})
+
+type Combination = dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class MappedStep:
+    command: Reading[str]
+    opened_by: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class WorkflowStep:
+    name: str | None
+    run: str | None
+    uses: str | None
+
+    @classmethod
+    def from_yaml(cls, step: Mapping[str, Any]) -> Self:
+        return cls(step.get("name"), step.get("run"), step.get("uses"))
+
+    @property
+    def _invocation(self) -> str:
+        if self.run is not None:
+            return self.run.strip().splitlines()[0]
+        return str(self.uses)
+
+    @property
+    def display_name(self) -> str:
+        return self.name or f"Run {self._invocation}"
+
+    @property
+    def mapped(self) -> MappedStep:
+        command = self.run.strip() if self.run is not None else str(self.uses)
+        return MappedStep(
+            command=Reported(value=command),
+            opened_by=f"{RUN_HEADER}{self._invocation}",
+        )
+
+
+def _github_supplied(opened_by: str | None) -> MappedStep:
+    return MappedStep(
+        command=NotReported(reason=NotReportedReason.GITHUB_SUPPLIED_STEP),
+        opened_by=opened_by,
+    )
+
+
+_UNMATCHED_STEP = MappedStep(
+    command=NotReported(reason=NotReportedReason.NO_WORKFLOW_STEP),
+    opened_by=None,
+)
+
+
+def _matrix_value(value: object) -> str:
+    if isinstance(value, bool):
+        return str(value).lower()
+    return str(value)
+
+
+def _combinations(matrix: object) -> list[Combination]:
+    if not isinstance(matrix, dict):
+        return []
+    axes = {k: v for k, v in matrix.items() if k not in _MATRIX_CONTROLS}
+    if not all(isinstance(values, list) for values in axes.values()):
+        return []
+    combinations: list[Combination] = (
+        [
+            dict(zip(axes, values, strict=True))
+            for values in product(*axes.values())
+        ]
+        if axes
+        else []
+    )
+    for excluded in matrix.get("exclude") or []:
+        combinations = [
+            combination
+            for combination in combinations
+            if not all(combination.get(k) == v for k, v in excluded.items())
+        ]
+    added: list[Combination] = []
+    for included in matrix.get("include") or []:
+        extendable = [
+            combination
+            for combination in combinations
+            if all(
+                k not in axes or combination[k] == v
+                for k, v in included.items()
+            )
+        ]
+        for combination in extendable:
+            combination.update(included)
+        if not extendable:
+            added.append(dict(included))
+    return combinations + added
+
+
+def _rendered(name: str, combination: Combination) -> str:
+    if _MATRIX_EXPRESSION.search(name):
+        return _MATRIX_EXPRESSION.sub(
+            lambda used: _matrix_value(combination.get(used["key"], "")), name
+        )
+    values = ", ".join(_matrix_value(value) for value in combination.values())
+    return f"{name} ({values})"
+
+
+@dataclass(frozen=True, slots=True)
+class WorkflowJob:
+    key: str
+    listed_names: frozenset[str]
+    steps: tuple[WorkflowStep, ...]
+
+    @classmethod
+    def from_yaml(cls, key: str, job: Mapping[str, Any]) -> Self:
+        display_name = str(job.get("name") or key)
+        matrix = (job.get("strategy") or {}).get("matrix")
+        return cls(
+            key=key,
+            listed_names=frozenset(
+                {
+                    display_name,
+                    *(
+                        _rendered(display_name, combination)
+                        for combination in _combinations(matrix)
+                    ),
+                }
+            ),
+            steps=tuple(
+                WorkflowStep.from_yaml(step) for step in job.get("steps") or ()
+            ),
+        )
+
+    def map_steps(
+        self, api_step_names: Iterable[str]
+    ) -> tuple[MappedStep, ...]:
+        unclaimed = list(self.steps)
+
+        def mapped(name: str) -> MappedStep:
+            if name in _GITHUB_SUPPLIED_STEPS:
+                return _github_supplied(None)
+            if name.startswith(_POST_STEP_PREFIX):
+                return _github_supplied(POST_STEP_OPENING)
+            for step in unclaimed:
+                if step.display_name == name:
+                    unclaimed.remove(step)
+                    return step.mapped
+            return _UNMATCHED_STEP
+
+        return tuple(mapped(name) for name in api_step_names)
+
+
+@dataclass(frozen=True, slots=True)
+class Workflow:
+    triggers: frozenset[str]
+    jobs: tuple[WorkflowJob, ...]
+
+    @classmethod
+    def parse(cls, text: str) -> Self:
+        document = yaml.safe_load(text)
+        triggers = document.get(True) or {}
+        return cls(
+            triggers=frozenset(
+                [triggers] if isinstance(triggers, str) else triggers
+            ),
+            jobs=tuple(
+                WorkflowJob.from_yaml(key, job)
+                for key, job in (document.get("jobs") or {}).items()
+            ),
+        )
+
+    def job_named(self, api_name: str) -> WorkflowJob:
+        for job in self.jobs:
+            if api_name in job.listed_names:
+                return job
+        raise UnmappedJobError(
+            f"GitHub lists a job {api_name!r} that no job of the workflow "
+            f"file names"
+        )

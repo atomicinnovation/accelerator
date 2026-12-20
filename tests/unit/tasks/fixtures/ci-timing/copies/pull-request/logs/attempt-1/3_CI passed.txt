@@ -1,0 +1,50 @@
+﻿2026-12-16T19:51:21.3951398Z Current runner version: '2.338.2'
+2026-12-16T19:51:21.3981263Z ##[group]Runner Image Provisioner
+2026-12-16T19:51:21.3982633Z Hosted Compute Agent
+2026-12-16T19:51:21.3983250Z Version: 20261111.635
+2026-12-16T19:51:21.3983941Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-16T19:51:21.3985098Z Build Date: 2026-11-11T01:49:01Z
+2026-12-16T19:51:21.3985791Z Worker ID: {663505f1-2107-439b-9064-b68a4a273858}
+2026-12-16T19:51:21.3986589Z Region: us-east-1
+2026-12-16T19:51:21.3987175Z Cloud: AWS
+2026-12-16T19:51:21.3987771Z ##[endgroup]
+2026-12-16T19:51:21.3989483Z ##[group]Operating System
+2026-12-16T19:51:21.3990228Z Ubuntu
+2026-12-16T19:51:21.3990768Z 26.04.1
+2026-12-16T19:51:21.3991295Z LTS
+2026-12-16T19:51:21.3991828Z ##[endgroup]
+2026-12-16T19:51:21.3992934Z ##[group]Runner Image
+2026-12-16T19:51:21.3993668Z Image: ubuntu-26.04
+2026-12-16T19:51:21.3994679Z Version: 20261129.15.1
+2026-12-16T19:51:21.3996119Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-16T19:51:21.3997886Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+2026-12-16T19:51:21.3998885Z ##[endgroup]
+2026-12-16T19:51:21.4000006Z ##[group]GITHUB_TOKEN Permissions
+2026-12-16T19:51:21.4002318Z Metadata: read
+2026-12-16T19:51:21.4003551Z ##[endgroup]
+2026-12-16T19:51:21.4006326Z Secret source: Actions
+2026-12-16T19:51:21.4007452Z Cache mode: write
+2026-12-16T19:51:21.4008233Z Prepare workflow directory
+2026-12-16T19:51:21.5537537Z Prepare all required actions
+2026-12-16T19:51:21.5785808Z Complete job name: CI passed
+2026-12-16T19:51:21.7355739Z ##[group]Run jq --exit-status 'all(. == "success")' <<< "$CHECK_RESULTS"
+2026-12-16T19:51:21.7356611Z [36;1mjq --exit-status 'all(. == "success")' <<< "$CHECK_RESULTS"[0m
+2026-12-16T19:51:23.4641251Z shell: /usr/bin/bash -e {0}
+2026-12-16T19:51:23.4642414Z env:
+2026-12-16T19:51:23.4644386Z   CHECK_RESULTS: [
+  "success",
+  "success",
+  "success",
+  "success",
+  "success",
+  "success",
+  "success",
+  "success",
+  "success",
+  "success",
+  "success",
+  "success"
+]
+2026-12-16T19:51:23.4646457Z ##[endgroup]
+2026-12-16T19:51:23.4829031Z true
+2026-12-16T19:51:23.4978511Z Cleaning up orphan processes

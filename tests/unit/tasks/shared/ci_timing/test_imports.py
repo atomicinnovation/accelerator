@@ -61,5 +61,6 @@ def test_nothing_is_imported_from_tasks_outside_the_shared_package(module):
         imported
         for imported in _imported_modules(module)
         if (imported == "tasks" or imported.startswith("tasks."))
+        and imported != "tasks.shared"
         and not imported.startswith("tasks.shared.")
     }

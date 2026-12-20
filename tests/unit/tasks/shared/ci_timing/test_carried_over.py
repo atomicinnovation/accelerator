@@ -7,12 +7,8 @@ only in attempt 1's logs zip.
 """
 
 from tasks.shared.ci_timing.api_resources import ApiJob
-from tasks.shared.ci_timing.carried_over import (
-    LogSource,
-    MissingJobLog,
-    NotReportedReason,
-    log_source,
-)
+from tasks.shared.ci_timing.carried_over import LogSource, log_source
+from tasks.shared.ci_timing.record import NotReported, NotReportedReason
 from tests.unit.tasks.shared.ci_timing.doubles import api_job, carried_over_job
 
 RAN_IN_1 = api_job(1, "Check cli", started_at="2026-12-16T17:15:01Z")
@@ -78,7 +74,7 @@ def test_a_carried_over_job_matching_no_earlier_job_is_not_reported():
 
     assert log_source(
         every_attempt[2], every_attempt[2:], every_attempt
-    ) == MissingJobLog(NotReportedReason.NO_CARRIED_OVER_ORIGIN)
+    ) == NotReported(reason=NotReportedReason.NO_CARRIED_OVER_ORIGIN)
 
 
 def test_a_carried_over_job_matching_several_earlier_jobs_is_not_reported():
@@ -87,7 +83,7 @@ def test_a_carried_over_job_matching_several_earlier_jobs_is_not_reported():
 
     assert log_source(
         every_attempt[2], every_attempt[2:], every_attempt
-    ) == MissingJobLog(NotReportedReason.AMBIGUOUS_CARRIED_OVER_ORIGIN)
+    ) == NotReported(reason=NotReportedReason.AMBIGUOUS_CARRIED_OVER_ORIGIN)
 
 
 def test_a_job_that_did_not_run_has_no_log_source():

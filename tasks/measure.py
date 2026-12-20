@@ -55,9 +55,13 @@ from tasks.shared.build_measurement.wiring import real_ports
 from tasks.shared.ci_timing import wiring as ci_timing_wiring
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.errors import CiTimingRefusedError
-from tasks.shared.ci_timing.locations import CI_COPIES_ROOT
-from tasks.shared.ci_timing.read_path import run_copy_for
-from tasks.shared.ci_timing.run_reference import RunReference
+from tasks.shared.ci_timing.locations import (
+    CI_COPIES_ROOT,
+    default_record_path,
+)
+from tasks.shared.ci_timing.read_path import record_for
+from tasks.shared.ci_timing.record import write_record
+from tasks.shared.ci_timing.run_reference import RunAddress, RunReference
 from tasks.shared.ci_timing.transport import CountingTransport
 from tasks.shared.diagnostics import (
     DiagnosticRunner,
@@ -3910,6 +3914,10 @@ def _copy_source(copies: str | None) -> CopySource:
             "Read a preserved copies root instead of "
             ".accelerator-measure/ci/; it is never written to."
         ),
+        "record": (
+            "Where to write the record (default record.json beside the copy "
+            "under .accelerator-measure/ci/)."
+        ),
         "repository": (
             f"The repository the run belongs to (default "
             f"{DEFAULT_CI_REPOSITORY})."
@@ -3921,24 +3929,37 @@ def ci_run(
     run: str,
     offline: bool = False,
     copies: str | None = None,
+    record: str | None = None,
     repository: str = DEFAULT_CI_REPOSITORY,
 ) -> None:
-    """Read a GitHub Actions run attempt into a saved copy.
+    """Read a GitHub Actions run attempt into a saved copy and its record.
 
-    Fetches only what the copy under `.accelerator-measure/ci/` lacks, then
-    lists each job's conclusion. Writes `API requests: <n>` to stderr, on
-    success and on refusal alike.
+    Fetches only what the copy under `.accelerator-measure/ci/` lacks, builds
+    the CI run record from the copy alone, writes it, then lists each job's
+    conclusion. Writes `API requests: <n>` to stderr, on success and on
+    refusal alike.
     """
     del context
     with counted_refusals() as transport:
-        copy = run_copy_for(
+        source = _copy_source(copies)
+        built = record_for(
             repository,
             RunReference.parse(run),
             transport,
-            _copy_source(copies),
+            source,
             offline=offline,
         )
-        print(f"Run {copy.attempt.run_id}/{copy.attempt.attempt}")
-        print(f"Copy: {copy.directory}")
-        for job in copy.jobs:
-            print(f"  {job.name}: {job.conclusion or job.status}")
+        address = RunAddress(built.repository, built.run_id, built.attempt)
+        written = (
+            REPO_ROOT / default_record_path(address)
+            if record is None
+            else Path(record)
+        )
+        write_record(built, written)
+        print(f"Run {address}")
+        print(
+            f"Copy: {source.attempt_directory(address.run_id, address.attempt)}"
+        )
+        print(f"Record: {written}")
+        for job in built.jobs:
+            print(f"  {job.name}: {job.conclusion}")

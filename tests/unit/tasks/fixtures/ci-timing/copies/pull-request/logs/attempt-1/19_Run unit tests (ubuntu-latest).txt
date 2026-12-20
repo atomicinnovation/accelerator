@@ -1,0 +1,33 @@
+﻿2026-12-16T19:13:00.5228489Z Current runner version: '2.338.2'
+2026-12-16T19:13:05.1177739Z ##[group]Run actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+2026-12-16T19:13:13.2340081Z [command]/usr/bin/git log -1 --format=%H
+2026-12-16T19:13:13.2364731Z f5eb83afb5397c85ec7d6652f05bb9d11f2eb2d6
+2026-12-16T19:13:13.3276923Z ##[group]Run echo "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"
+2026-12-16T19:13:13.6649218Z ##[group]Run jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+2026-12-16T19:13:36.9142757Z ##[group]Run Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+2026-12-16T19:14:45.9572274Z ##[group]Run sudo apt-get update
+2026-12-16T19:15:01.5276871Z ##[group]Run mise run test:unit
+2026-12-16T19:15:01.6214496Z [38;5;12m[test:unit:design-automation][0m [1m$ invoke test.unit.design-automation ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-16T19:15:01.6215271Z [34m[2m[deps:install:rust-components][0m [1m$ invoke deps.install-rust-components[0m
+2026-12-16T19:15:01.6255795Z [35m[2m[deps:install:python][0m [1m$ invoke deps.install-python[0m
+2026-12-16T19:15:01.6285605Z [38;5;13m[deps:install:node][0m [1m$ invoke deps.install-node[0m
+2026-12-16T19:15:04.4755572Z [35m[2m[deps:install:python][0m Finished in 2.85s
+2026-12-16T19:15:04.4825492Z [36m[2m[test:unit:tasks][0m [1m$ invoke test.unit.tasks ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-16T19:15:04.4855237Z [34m[test:unit:vcs][0m [1m$ invoke test.unit.vcs ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-16T19:15:07.3765351Z [34m[test:unit:vcs][0m Finished in 2.89s
+2026-12-16T19:15:07.8406045Z [34m[2m[deps:install:rust-components][0m Finished in 6.22s
+2026-12-16T19:15:07.8455233Z [38;5;12m[test:unit:cli][0m [1m$ invoke test.cli.run ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-16T19:15:10.2412160Z [38;5;13m[deps:install:node][0m Finished in 8.61s
+2026-12-16T19:15:10.2475462Z [36m[2m[build:frontend][0m [1m$ invoke build.frontend[0m
+2026-12-16T19:15:10.2554282Z [32m[1m[test:unit:frontend-licenses][0m [1m$ invoke test.unit.frontend-licenses ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-16T19:15:13.7434894Z [38;5;12m[test:unit:design-automation][0m Finished in 12.12s
+2026-12-16T19:15:30.7297660Z [32m[1m[test:unit:frontend-licenses][0m Finished in 20.48s
+2026-12-16T19:15:42.4605089Z [36m[2m[build:frontend][0m Finished in 32.21s
+2026-12-16T19:15:42.4780391Z [32m[2m[test:unit:visualiser][0m [1m$ invoke test.unit.visualiser ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-16T19:18:24.7914784Z [32m[2m[test:unit:visualiser][0m Finished in 162.31s
+2026-12-16T19:18:37.2897444Z [36m[2m[test:unit:tasks][0m Finished in 212.81s
+2026-12-16T19:21:50.2499348Z [38;5;12m[test:unit:cli][0m Finished in 402.41s
+2026-12-16T19:21:50.2561164Z [34m[1m[test:unit:frontend][0m [1m$ invoke test.unit.frontend ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-16T19:22:36.4559263Z [34m[1m[test:unit:frontend][0m Finished in 46.20s
+2026-12-16T19:22:36.5525869Z Post job cleanup.
+2026-12-16T19:22:36.9073310Z Post job cleanup.

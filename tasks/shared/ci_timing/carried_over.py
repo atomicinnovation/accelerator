@@ -1,23 +1,8 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
-from enum import StrEnum, unique
 
 from tasks.shared.ci_timing.api_resources import ApiJob
-
-
-@unique
-class NotReportedReason(StrEnum):
-    NO_CARRIED_OVER_ORIGIN = (
-        "carried over, but no earlier attempt lists the job it copies"
-    )
-    AMBIGUOUS_CARRIED_OVER_ORIGIN = (
-        "carried over, and several earlier jobs match the job it copies"
-    )
-
-
-@dataclass(frozen=True, slots=True)
-class MissingJobLog:
-    reason: NotReportedReason
+from tasks.shared.ci_timing.record import NotReported, NotReportedReason
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,7 +19,7 @@ def log_source(
     job: ApiJob,
     attempt_jobs: Sequence[ApiJob],
     every_attempts_jobs: Sequence[ApiJob],
-) -> LogSource | MissingJobLog | None:
+) -> LogSource | NotReported | None:
     if not job.ran:
         return None
     if not job.carried_over:
@@ -59,8 +44,8 @@ def log_source(
                 ),
             )
         case []:
-            return MissingJobLog(NotReportedReason.NO_CARRIED_OVER_ORIGIN)
+            return NotReported(reason=NotReportedReason.NO_CARRIED_OVER_ORIGIN)
         case _:
-            return MissingJobLog(
-                NotReportedReason.AMBIGUOUS_CARRIED_OVER_ORIGIN
+            return NotReported(
+                reason=NotReportedReason.AMBIGUOUS_CARRIED_OVER_ORIGIN
             )

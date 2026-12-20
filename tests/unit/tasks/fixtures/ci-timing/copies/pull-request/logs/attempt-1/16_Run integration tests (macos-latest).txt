@@ -1,0 +1,52 @@
+﻿2026-12-16T19:18:00.8449380Z Current runner version: '2.338.2'
+2026-12-16T19:18:04.9671070Z ##[group]Run actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+2026-12-16T19:18:14.6606930Z [command]/opt/homebrew/bin/git log -1 --format=%H
+2026-12-16T19:18:14.6775800Z f5eb83afb5397c85ec7d6652f05bb9d11f2eb2d6
+2026-12-16T19:18:14.8617650Z ##[group]Run echo "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"
+2026-12-16T19:18:15.5496060Z ##[group]Run jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+2026-12-16T19:18:53.7473580Z ##[group]Run Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+2026-12-16T19:19:41.3688150Z ##[group]Run actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+2026-12-16T19:19:44.7302260Z ##[group]Run mise run host:cpu-counts
+2026-12-16T19:19:45.3551680Z [35m[2m[deps:install:python][0m [1m$ invoke deps.install-python[0m
+2026-12-16T19:19:48.4027430Z [35m[2m[host:cpu-counts][0m [1m$ invoke host.cpu-counts[0m
+2026-12-16T19:19:50.1927110Z logical CPUs (psutil): 3
+2026-12-16T19:19:50.4260940Z ##[group]Run mise run test:integration
+2026-12-16T19:19:50.8167430Z [32m[2m[build:cli:dev][0m [1m$ invoke build.cli-dev[0m
+2026-12-16T19:19:50.8168930Z [36m[2m[build:server:dev][0m [1m$ invoke build.server-dev[0m
+2026-12-16T19:19:50.8191610Z [35m[2m[deps:install:python][0m [1m$ invoke deps.install-python[0m
+2026-12-16T19:19:50.8305910Z [34m[1m[deps:install:cargo-sources][0m [1m$ invoke deps.install-cargo-sources[0m
+2026-12-16T19:19:52.8539750Z [35m[2m[deps:install:python][0m Finished in 2.03s
+2026-12-16T19:19:52.8580280Z [35m[2m[test:integration:release-guard][0m [1m$ invoke test.integration.release-guard[0m
+2026-12-16T19:19:52.8700040Z [38;5;14m[test:integration:tasks][0m [1m$ invoke test.integration.tasks ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-16T19:19:52.8831990Z [32m[1m[test:integration:dev][0m [1m$ invoke test.integration.dev ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-16T19:19:52.8885070Z [32m[2m[build:cli:fixture-size][0m [1m$ invoke build.cli-fixture-size-check[0m
+2026-12-16T19:20:05.6713870Z [34m[1m[deps:install:cargo-sources][0m Finished in 14.84s
+2026-12-16T19:20:05.6917730Z [34m[2m[test:integration:deny][0m [1m$ invoke test.integration.deny[0m
+2026-12-16T19:22:13.2196950Z [32m[1m[test:integration:dev][0m Finished in 140.34s
+2026-12-16T19:22:24.5662720Z [34m[2m[test:integration:deny][0m Finished in 138.88s
+2026-12-16T19:24:19.3688530Z [36m[2m[build:server:dev][0m Finished in 268.55s
+2026-12-16T19:26:01.5591760Z [32m[2m[build:cli:fixture-size][0m Finished in 368.67s
+2026-12-16T19:29:23.9113800Z [32m[2m[build:cli:dev][0m Finished in 573.10s
+2026-12-16T19:29:23.9374830Z [38;5;14m[test:integration:skill-invocation][0m [1m$ invoke test.integration.skill-invocation[0m
+2026-12-16T19:29:23.9496280Z [32m[test:integration:conformance][0m [1m$ invoke test.integration.conformance[0m
+2026-12-16T19:29:23.9603410Z [34m[1m[test:integration:entrypoint][0m [1m$ invoke test.integration.entrypoint ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-16T19:29:23.9709620Z [34m[test:integration:design-automation][0m [1m$ invoke test.integration.design-automation ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-16T19:29:23.9819340Z [32m[test:integration:evals][0m [1m$ invoke test.integration.evals ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-16T19:29:23.9924670Z [38;5;10m[test:integration:visualiser][0m [1m$ invoke test.integration.visualiser ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-16T19:29:32.6785750Z [32m[test:integration:evals][0m Finished in 8.73s
+2026-12-16T19:29:32.6891890Z [32m[1m[test:integration:eval-fixtures][0m [1m$ invoke test.integration.eval-fixtures ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-16T19:30:12.4134670Z [32m[1m[test:integration:eval-fixtures][0m Finished in 39.73s
+2026-12-16T19:30:12.6158790Z [38;5;12m[test:integration:hooks][0m [1m$ invoke test.integration.hooks ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-16T19:30:29.6894960Z [38;5;14m[test:integration:tasks][0m Finished in 636.82s
+2026-12-16T19:30:29.7235850Z [35m[1m[test:integration:research][0m [1m$ invoke test.integration.research ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-16T19:30:38.7882540Z [38;5;12m[test:integration:hooks][0m Finished in 26.16s
+2026-12-16T19:31:15.8197950Z [34m[test:integration:design-automation][0m Finished in 111.88s
+2026-12-16T19:34:30.9162870Z [38;5;10m[test:integration:visualiser][0m Finished in 306.96s
+2026-12-16T19:34:52.4007030Z [32m[test:integration:conformance][0m Finished in 328.47s
+2026-12-16T19:34:59.7201860Z [34m[1m[test:integration:entrypoint][0m Finished in 335.77s
+2026-12-16T19:35:00.6445440Z [35m[1m[test:integration:research][0m Finished in 270.93s
+2026-12-16T19:35:19.5532390Z [38;5;14m[test:integration:skill-invocation][0m Finished in 355.62s
+2026-12-16T19:51:06.9224320Z [35m[2m[test:integration:release-guard][0m Finished in 1874.07s
+2026-12-16T19:51:08.5579240Z Post job cleanup.
+2026-12-16T19:51:08.9664340Z Post job cleanup.
+2026-12-16T19:51:09.5821660Z Post job cleanup.

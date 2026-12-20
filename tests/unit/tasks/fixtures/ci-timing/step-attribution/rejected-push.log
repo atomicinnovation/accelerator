@@ -1,0 +1,76 @@
+﻿2026-11-22T16:31:33.3830070Z Current runner version: '2.338.2'
+2026-11-22T18:10:56.6694900Z https://search.sigstore.dev?logIndex=4047426804
+2026-11-22T18:10:56.6695590Z [36mAttestation uploaded to repository[39m
+2026-11-22T18:10:56.6696110Z https://github.com/atomicinnovation/accelerator/attestations/70811892
+2026-11-22T18:10:56.7240990Z ##[end-action id=__actions_attest-build-provenance.attest;outcome=success;conclusion=success;duration_ms=6011]
+2026-11-22T18:10:56.7581160Z ##[group]Run actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+2026-11-22T18:10:56.7582560Z with:
+2026-11-22T18:10:56.7583260Z   client-id: Iv23li3y0yN4uriioV9F
+2026-11-22T18:10:56.7600720Z   private-key: ***
+
+2026-11-22T18:10:56.7601580Z   skip-token-revoke: false
+2026-11-22T18:10:56.7602440Z   github-api-url: https://api.github.com
+2026-11-22T18:10:56.7603350Z env:
+2026-11-22T18:10:56.7604050Z   MISE_EXPERIMENTAL: 1
+2026-11-22T18:10:56.7604820Z   MISE_LOG_LEVEL: info
+2026-11-22T18:10:56.7611100Z   MISE_GITHUB_TOKEN: ***
+2026-11-22T18:10:56.7612130Z   MISE_TRUSTED_CONFIG_PATHS: /Users/runner/work/accelerator/accelerator
+2026-11-22T18:10:56.7613250Z   MISE_YES: 1
+2026-11-22T18:10:56.7613990Z   CARGO_HOME: /Users/runner/.cargo
+2026-11-22T18:10:56.7628700Z   PATH: /Users/runner/work/accelerator/accelerator/.venv/bin:/Users/runner/.local/share/mise/installs/uv/0.11.6/uv-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/python/3.14.4/bin:/Users/runner/.local/share/mise/installs/gh/2.89.0/gh_2.89.0_macOS_arm64/bin:/opt/homebrew/opt/rustup/bin:/Users/runner/.local/share/mise/installs/node/22.23.4/bin:/Users/runner/.local/share/mise/installs/shellcheck/0.11.0/shellcheck-v0.11.0:/Users/runner/.local/share/mise/installs/shfmt/3.13.1:/Users/runner/.local/share/mise/installs/jj/0.43.0:/Users/runner/.local/share/mise/installs/jq/1.7.1:/Users/runner/.local/share/mise/installs/aqua-rhysd-actionlint/1.7.12:/Users/runner/.local/share/mise/installs/aqua-embark-studios-cargo-deny/0.19.8/cargo-deny-0.19.8-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/aqua-nextest-rs-nextest-cargo-nextest/0.9.138:/Users/runner/.local/share/mise/installs/aqua-taiki-e-cargo-llvm-cov/0.8.7:/Users/runner/.local/share/mise/installs/ubi-jedisct1-minisign/0.12:/Users/runner/.local/share/mise/installs/ubi-sigstore-cosign/3.1.3:/Users/runner/.local/share/mise/shims:/Users/runner/.local/share/mise/bin:/opt/homebrew/lib/ruby/gems/3.4.0/bin:/opt/homebrew/opt/ruby@3.4/bin:/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/Users/runner/.cargo/bin:/usr/local/opt/curl/bin:/usr/local/bin:/usr/local/sbin:/Users/runner/bin:/Users/runner/.yarn/bin:/Users/runner/Library/Android/sdk/tools:/Users/runner/Library/Android/sdk/platform-tools:/Library/Frameworks/Python.framework/Versions/Current/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/usr/bin:/bin:/usr/sbin:/sbin:/Users/runner/.dotnet/tools
+2026-11-22T18:10:56.7641420Z   RUSTUP_HOME: /Users/runner/.rustup
+2026-11-22T18:10:56.7641770Z   RUSTUP_TOOLCHAIN: 1.90.0
+2026-11-22T18:10:56.7642150Z   VIRTUAL_ENV: /Users/runner/work/accelerator/accelerator/.venv
+2026-11-22T18:10:56.7642660Z   CACHE_ON_FAILURE: false
+2026-11-22T18:10:56.7642980Z   CARGO_INCREMENTAL: 0
+2026-11-22T18:10:56.7643300Z ##[endgroup]
+2026-11-22T18:10:56.8863070Z Inputs 'owner' and 'repositories' are not set. Creating token for this repository (atomicinnovation/accelerator).
+2026-11-22T18:10:57.3460550Z ##[group]Run mise run prerelease:finalise
+2026-11-22T18:10:57.3461900Z [36;1mmise run prerelease:finalise[0m
+2026-11-22T18:10:57.3629520Z shell: /bin/bash -e {0}
+2026-11-22T18:10:57.3629890Z env:
+2026-11-22T18:10:57.3630270Z   MISE_EXPERIMENTAL: 1
+2026-11-22T18:10:57.3630580Z   MISE_LOG_LEVEL: info
+2026-11-22T18:10:57.3633210Z   MISE_GITHUB_TOKEN: ***
+2026-11-22T18:10:57.3633720Z   MISE_TRUSTED_CONFIG_PATHS: /Users/runner/work/accelerator/accelerator
+2026-11-22T18:10:57.3634290Z   MISE_YES: 1
+2026-11-22T18:10:57.3634580Z   CARGO_HOME: /Users/runner/.cargo
+2026-11-22T18:10:57.3640500Z   PATH: /Users/runner/work/accelerator/accelerator/.venv/bin:/Users/runner/.local/share/mise/installs/uv/0.11.6/uv-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/python/3.14.4/bin:/Users/runner/.local/share/mise/installs/gh/2.89.0/gh_2.89.0_macOS_arm64/bin:/opt/homebrew/opt/rustup/bin:/Users/runner/.local/share/mise/installs/node/22.23.4/bin:/Users/runner/.local/share/mise/installs/shellcheck/0.11.0/shellcheck-v0.11.0:/Users/runner/.local/share/mise/installs/shfmt/3.13.1:/Users/runner/.local/share/mise/installs/jj/0.43.0:/Users/runner/.local/share/mise/installs/jq/1.7.1:/Users/runner/.local/share/mise/installs/aqua-rhysd-actionlint/1.7.12:/Users/runner/.local/share/mise/installs/aqua-embark-studios-cargo-deny/0.19.8/cargo-deny-0.19.8-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/aqua-nextest-rs-nextest-cargo-nextest/0.9.138:/Users/runner/.local/share/mise/installs/aqua-taiki-e-cargo-llvm-cov/0.8.7:/Users/runner/.local/share/mise/installs/ubi-jedisct1-minisign/0.12:/Users/runner/.local/share/mise/installs/ubi-sigstore-cosign/3.1.3:/Users/runner/.local/share/mise/shims:/Users/runner/.local/share/mise/bin:/opt/homebrew/lib/ruby/gems/3.4.0/bin:/opt/homebrew/opt/ruby@3.4/bin:/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/Users/runner/.cargo/bin:/usr/local/opt/curl/bin:/usr/local/bin:/usr/local/sbin:/Users/runner/bin:/Users/runner/.yarn/bin:/Users/runner/Library/Android/sdk/tools:/Users/runner/Library/Android/sdk/platform-tools:/Library/Frameworks/Python.framework/Versions/Current/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/usr/bin:/bin:/usr/sbin:/sbin:/Users/runner/.dotnet/tools
+2026-11-22T18:10:57.3646710Z   RUSTUP_HOME: /Users/runner/.rustup
+2026-11-22T18:10:57.3647130Z   RUSTUP_TOOLCHAIN: 1.90.0
+2026-11-22T18:10:57.3647570Z   VIRTUAL_ENV: /Users/runner/work/accelerator/accelerator/.venv
+2026-11-22T18:10:57.3648060Z   CACHE_ON_FAILURE: false
+2026-11-22T18:10:57.3648430Z   CARGO_INCREMENTAL: 0
+2026-11-22T18:10:57.3650870Z   GH_TOKEN: ***
+2026-11-22T18:10:57.3653620Z   RELEASER_TOKEN: ***
+2026-11-22T18:10:57.3654640Z ##[endgroup]
+2026-11-22T18:10:57.5542310Z [38;5;13m[prerelease:finalise][0m [1m$ invoke prerelease.finalise[0m
+2026-11-22T18:10:59.4345680Z [main 72658c0b2] Bump version to 1.24.0-pre.112 [skip ci]
+2026-11-22T18:10:59.4346810Z  4 files changed, 51 insertions(+), 51 deletions(-)
+2026-11-22T18:11:00.2829480Z error: atomic push failed for ref refs/heads/main. status: 5
+2026-11-22T18:11:00.3035620Z To https://github.com/atomicinnovation/accelerator
+2026-11-22T18:11:00.3135870Z  ! [rejected]            HEAD -> main (fetch first)
+2026-11-22T18:11:00.3139760Z error: failed to push some refs to 'https://github.com/atomicinnovation/accelerator'
+2026-11-22T18:11:00.4542260Z [38;5;13m[prerelease:finalise][0m [31mERROR[0m task failed
+2026-11-22T18:11:00.4688290Z ##[error]Process completed with exit code 1.
+2026-11-22T18:11:00.5049080Z Post job cleanup.
+2026-11-22T18:11:01.0136940Z Token revoked
+2026-11-22T18:11:01.0889390Z Post job cleanup.
+2026-11-22T18:11:01.2915960Z [command]/opt/homebrew/bin/git version
+2026-11-22T18:11:01.3036720Z git version 2.56.1
+2026-11-22T18:11:01.3064320Z Copying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/7ef09d85-aada-470e-b8c8-62732f8e89de/.gitconfig'
+2026-11-22T18:11:01.3071500Z Temporarily overriding HOME='/Users/runner/work/_temp/7ef09d85-aada-470e-b8c8-62732f8e89de' before making global git config changes
+2026-11-22T18:11:01.3073210Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-22T18:11:01.3083830Z [command]/opt/homebrew/bin/git config --global --add safe.directory /Users/runner/work/accelerator/accelerator
+2026-11-22T18:11:01.3169750Z Removing SSH command configuration
+2026-11-22T18:11:01.3182640Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-22T18:11:01.3274890Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-22T18:11:01.4314660Z Removing HTTP extra header
+2026-11-22T18:11:01.4319070Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-22T18:11:01.4392650Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-22T18:11:01.5944930Z Removing includeIf entries pointing to credentials config files
+2026-11-22T18:11:01.6051100Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-22T18:11:01.6354840Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-22T18:11:01.7744420Z Post job cleanup.
+2026-11-22T18:11:01.8640950Z Token expired, skipping token revocation
+2026-11-22T18:11:01.8728680Z Cleaning up orphan processes

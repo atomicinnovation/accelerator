@@ -5,8 +5,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.errors import ApiRequestError
+from tasks.shared.ci_timing.run_copy import RunCopy, fetch_run_copy
+from tasks.shared.ci_timing.run_reference import RunAddress
 from tasks.shared.ci_timing.transport import MediaType
+from tasks.shared.paths import REPO_ROOT
 
 type Answer = bytes | ApiRequestError
 
@@ -54,7 +58,23 @@ RUN_ID = 7
 HEAD_SHA = "b" * 40
 MERGE_SHA = "a" * 40
 WORKFLOW_PATH = ".github/workflows/main.yml"
-WORKFLOW = b"name: Main\non:\n  pull_request:\njobs: {}\n"
+WORKFLOW = b"""\
+name: Main
+on:
+  pull_request:
+jobs:
+  check-cli:
+    name: Check cli
+    runs-on: ubuntu-latest
+    steps:
+      - run: mise run cli:check
+  release:
+    name: Release
+    runs-on: macos-latest
+    steps:
+      - run: mise run release
+"""
+FIXTURE_COPIES = REPO_ROOT / "tests/unit/tasks/fixtures/ci-timing/copies"
 
 
 def attempt_document(
@@ -72,6 +92,9 @@ def attempt_document(
             "head_sha": HEAD_SHA,
             "workflow_id": 11,
             "path": WORKFLOW_PATH,
+            "conclusion": "success" if status == "completed" else None,
+            "created_at": "2026-12-16T17:14:50Z",
+            "run_started_at": "2026-12-16T17:14:50Z",
         }
     ).encode()
 
@@ -85,7 +108,11 @@ def api_job(
     conclusion: str | None = "success",
     created_at: str = "2026-12-16T17:14:59Z",
     started_at: str | None = None,
+    completed_at: str | None = None,
+    labels: Sequence[str] = ("ubuntu-latest",),
+    steps: Sequence[dict] = (),
 ) -> dict:
+    started_at = created_at if started_at is None else started_at
     return {
         "id": job_id,
         "name": name,
@@ -94,7 +121,10 @@ def api_job(
         "conclusion": conclusion,
         "runner_name": runner_name,
         "created_at": created_at,
-        "started_at": created_at if started_at is None else started_at,
+        "started_at": started_at,
+        "completed_at": started_at if completed_at is None else completed_at,
+        "labels": list(labels),
+        "steps": list(steps),
     }
 
 
@@ -209,3 +239,69 @@ class FixtureRun:
         transport = RecordedTransport()
         self.answer(transport)
         return transport
+
+
+def api_step(
+    number: int,
+    name: str,
+    started_at: str,
+    completed_at: str,
+    *,
+    conclusion: str = "success",
+) -> dict:
+    return {
+        "name": name,
+        "status": "completed",
+        "conclusion": conclusion,
+        "number": number,
+        "started_at": started_at,
+        "completed_at": completed_at,
+    }
+
+
+def saved_fixture_copy(name: str, root: Path) -> RunCopy:
+    """A fixture copy saved under `root` as a fetch would save it.
+
+    Each `logs/attempt-<m>/` directory of the fixture becomes the entries of
+    that attempt's logs zip.
+    """
+    fixture = FIXTURE_COPIES / name
+    attempt = json.loads((fixture / "attempt.json").read_bytes())
+    address = RunAddress(
+        attempt["repository"]["full_name"],
+        attempt["id"],
+        attempt["run_attempt"],
+    )
+    attempt_endpoint = f"{address.run_endpoint}/attempts/{address.attempt}"
+    transport = RecordedTransport()
+    transport.answer_from(attempt_endpoint, fixture / "attempt.json")
+    for page in fixture.glob("jobs/page-*.json"):
+        number = page.stem.removeprefix("page-")
+        transport.answer_from(
+            f"{attempt_endpoint}/jobs?per_page=100&page={number}", page
+        )
+    for logs in fixture.glob("logs/attempt-*"):
+        number = logs.name.removeprefix("attempt-")
+        transport.answer(
+            f"{address.run_endpoint}/attempts/{number}/logs",
+            logs_archive(
+                {
+                    entry.name: entry.read_bytes().decode()
+                    for entry in logs.iterdir()
+                }
+            ),
+        )
+    for workflow in fixture.glob("workflow/*.yml"):
+        transport.answer_from(
+            f"repos/{address.repository}/contents/{attempt['path']}"
+            f"?ref={workflow.stem}",
+            workflow,
+            MediaType.RAW,
+        )
+    source = CopySource(root, writable=True)
+    fetch_run_copy(
+        address,
+        transport,
+        source.attempt_directory(address.run_id, address.attempt),
+    )
+    return RunCopy.open(address, source)
