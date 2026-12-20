@@ -886,7 +886,6 @@ run = "invoke github.check-auth"
 
 [tasks."host:cpu-counts"]
 description = "Report the CPU counts that size the parallel test workers"
-depends = ["deps:install:python"]
 run = "invoke host.cpu-counts"
 
 [tasks."keys:generate"]

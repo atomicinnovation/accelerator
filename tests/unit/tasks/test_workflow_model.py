@@ -1,9 +1,14 @@
+import pytest
+import yaml
+
 from tests.unit.tasks.workflow_model import (
     MISE_ACTION,
     RUST_CACHE_ACTION,
     index_of_step_using,
     index_of_step_with_id,
+    push_branches_of,
     variables_set_by,
+    workflow_paths,
 )
 
 JOB = {
@@ -43,3 +48,27 @@ def test_a_job_without_the_action_has_no_such_step():
 def test_a_step_is_found_by_its_id():
     assert index_of_step_with_id(JOB, "cache-pins") == 2
     assert index_of_step_with_id(JOB, "rust-cache") is None
+
+
+@pytest.mark.parametrize(
+    ("text", "branches"),
+    [
+        ("on: {push: {branches: [a]}}", ("a",)),
+        ('"on": {push: {branches: [a]}}', ("a",)),
+        ("on: {push: {branches: a}}", ("a",)),
+        ("on: push", ()),
+        ("on: [push, pull_request]", ()),
+        ("on: {push: }", ()),
+        ("on: {schedule: [{cron: '0 0 * * *'}]}", ()),
+        ("", ()),
+    ],
+)
+def test_push_branches_are_read_from_every_trigger_shape(text, branches):
+    assert push_branches_of(yaml.safe_load(text)) == branches
+
+
+def test_workflow_paths_include_both_extensions(tmp_path):
+    for name in ("a.yml", "b.yaml", "c.txt"):
+        (tmp_path / name).write_text("")
+
+    assert workflow_paths(tmp_path) == [tmp_path / "a.yml", tmp_path / "b.yaml"]

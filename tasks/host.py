@@ -3,6 +3,8 @@ import os
 import psutil
 from invoke import Context, task
 
+from tasks.shared.ci_log_contract import LOGICAL_CPUS
+
 _NODE_AVAILABLE_PARALLELISM = (
     "node -p \"require('node:os').availableParallelism()\""
 )
@@ -22,7 +24,7 @@ def cpu_counts(context: Context) -> None:
     node = context.run(_NODE_AVAILABLE_PARALLELISM, hide=True)
     counts = {
         "physical cores (psutil)": psutil.cpu_count(logical=False),
-        "logical CPUs (psutil)": psutil.cpu_count(),
+        LOGICAL_CPUS: psutil.cpu_count(),
         "usable CPUs (os.process_cpu_count)": os.process_cpu_count(),
         "available parallelism (Node)": int(node.stdout),
     }

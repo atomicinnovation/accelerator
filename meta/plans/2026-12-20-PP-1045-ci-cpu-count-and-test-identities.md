@@ -534,7 +534,7 @@ No job, `needs`, `if`, permission or required check changes.
 
 #### Automated Verification:
 
-- [ ] Before the `main.yml` edit, exactly these fail on their assertions:
+- [x] Before the `main.yml` edit, exactly these fail on their assertions:
   `test_every_job_reports_its_cpu_count_before_any_other_task[main.yml]`,
   `test_a_cpu_count_report_uses_the_host_task_exactly_when_mise_is_set_up[main.yml]`
   and `test_deploy_docs_runs_no_build_commands` (the mutation cases raise
@@ -543,18 +543,19 @@ No job, `needs`, `if`, permission or required check changes.
   existing steps carry the name) and is a characterisation. Before the
   `mise.toml` edit, `test_the_cpu_count_report_needs_only_what_mise_installs`
   fails: `mise run test:unit:tasks --filter "cpu_count or deploy_docs"`
-- [ ] Workflow invariants pass after it: `mise run test:unit:tasks --filter "test_workflows or cpu_count or test_host_cpu_counts"`
-- [ ] Trigger parsing and existing workflow-model users pass: `mise run test:unit:tasks --filter "push_branches or workflow_model"`
-- [ ] Rust-cache rules still hold with the new step before rust-cache in `check-architecture`: `mise run test:unit:tasks --filter "rust_cache or cache_pins"`
-- [ ] Build-system checks pass: `mise run build-system:check`
-- [ ] Full local CI mirror: `mise run`
+- [x] Workflow invariants pass after it: `mise run test:unit:tasks --filter "test_workflows or cpu_count or test_host_cpu_counts"`
+- [x] Trigger parsing and existing workflow-model users pass: `mise run test:unit:tasks --filter "push_branches or workflow_model"`
+- [x] Rust-cache rules still hold with the new step before rust-cache in `check-architecture`: `mise run test:unit:tasks --filter "rust_cache or cache_pins"`
+- [x] Build-system checks pass: `mise run build-system:check`
+- [x] Full local CI mirror: `mise run`
 
 #### Manual Verification:
 
-- [ ] `mise run host:cpu-counts` and `bash -c 'echo "logical CPUs (psutil): $(getconf _NPROCESSORS_ONLN)"'` print the same count locally.
-- [ ] The PR's run does not start the push-only jobs (`check-measure-harness`, `assemble-runtime`, `smoke-runtime`, `prerelease`) or the approval-gated ones (`approve-release`, `release`, `build-docs`, `deploy-docs`); Phase 5 checks those the first post-merge `main` run starts and records the rest as covered by the invariant, as the work item's third acceptance criterion allows.
-- [ ] Reading the diff: every `main.yml` change is an added `Report the runner's CPU counts` step; the set of jobs and `ci-passed`'s `needs` are unchanged.
+- [x] `mise run host:cpu-counts` and `bash -c 'echo "logical CPUs (psutil): $(getconf _NPROCESSORS_ONLN)"'` print the same count locally.
+- [x] The PR's run does not start the push-only jobs (`check-measure-harness`, `assemble-runtime`, `smoke-runtime`, `prerelease`) or the approval-gated ones (`approve-release`, `release`, `build-docs`, `deploy-docs`); Phase 5 checks those the first post-merge `main` run starts and records the rest as covered by the invariant, as the work item's third acceptance criterion allows.
+- [x] Reading the diff: every `main.yml` change is an added `Report the runner's CPU counts` step; the set of jobs and `ci-passed`'s `needs` are unchanged.
 - [ ] On the PR's CI run, each started job's log shows `logical CPUs (psutil): <n>`.
+  Deferred: this needs the pushed PR's run; checked in Phase 5.
 
 ---
 
@@ -1006,3 +1007,75 @@ log lines but no test time.
 - Patterns: `tests/unit/tasks/rust_cache_rules.py`,
   `tests/unit/tasks/workflow_model.py`, `tests/unit/tasks/mise_task_graph.py:58-69`,
   `tests/unit/tasks/test_workflows.py:633-651`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: Define the log-line contract once, in a production module
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: spell the label in `tasks/host.py`, the workflow
+  invariant and the later reader separately
+- **Why**: the producer, the invariant and PP-1020's reader must agree on
+  one spelling, and `tasks/shared` must not import from task modules.
+- **Cost**: one more module for a two-line contract.
+- **Enforced at**: `tasks/shared/ci_log_contract.py` — `LOGICAL_CPUS = "logical CPUs (psutil)"`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/test_ci_log_contract.py::test_a_logical_cpus_line_reads_its_count`
+  - `tests/unit/tasks/test_host_cpu_counts.py::test_the_logical_cpus_line_meets_the_contract`
+
+### D2: Report with the host task under mise, and with `getconf` in bash otherwise
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - set up mise in the three toolchain-less jobs to run the host task
+  - use the shell form everywhere
+- **Why**: the release, approval and deploy jobs stay free of toolchain
+  setup, while jobs that have mise print the fuller four-line report.
+- **Cost**: two forms whose agreement is proven only on the Linux and macOS
+  GitHub-hosted runners; a Windows job must set up mise.
+- **Enforced at**: `tests/unit/tasks/cpu_count_report.py` — `def has_the_right_form(job: Mapping, step_index: int) -> bool:`
+- **Pinned by**:
+  - `tests/unit/tasks/test_cpu_count_report_workflow.py::test_a_cpu_count_report_uses_the_host_task_exactly_when_mise_is_set_up`
+  - `tests/unit/tasks/test_host_cpu_counts.py::test_the_shell_form_meets_the_contract_with_the_same_count`
+
+### D3: The CPU-count report needs only what mise's postinstall hook installs
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep `depends = ["deps:install:python"]`
+- **Why**: the report runs in every mise job; a full `uv sync --all-groups`
+  in each would add time to jobs that never needed it.
+- **Cost**: that `invoke` and `psutil` load from the `build` group alone is
+  backstopped only by CI runs, not by a local test.
+- **Enforced at**: `mise.toml` — `run = "invoke host.cpu-counts"`
+- **Pinned by**: `tests/unit/tasks/test_host_cpu_counts.py::test_the_cpu_count_report_needs_only_what_mise_installs`
+
+### D4: A CPU-count report is unconditional and may fail its job
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: `continue-on-error: true` or an `if:` on the step
+- **Why**: a job failing is preferred to a silently missing contract line.
+- **Cost**: a diagnostic step on the release and deploy path can fail it.
+- **Enforced at**: `tests/unit/tasks/cpu_count_report.py` — `and "if" not in step`
+- **Pinned by**: `tests/unit/tasks/test_cpu_count_report_workflow.py::test_the_cpu_count_report_rejects_known_bad_shapes`
+
+### D5: Hold `main.yml` and every workflow pushed on a `ci-experiment/` branch
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: hold every workflow, `runtime-pin-guard.yml` included
+- **Why**: measurement reads only `main` and experiment runs; the
+  schedule-only guard would gain a step nobody reads.
+- **Cost**: an experiment workflow triggered otherwise than by a push to a
+  `ci-experiment/` branch escapes the invariant.
+- **Enforced at**: `tests/unit/tasks/cpu_count_report.py` — `CI_EXPERIMENT_BRANCH_PREFIX = "ci-experiment/"`
+- **Pinned by**:
+  - `tests/unit/tasks/test_cpu_count_report_workflow.py::test_a_workflow_is_held_when_its_push_names_a_ci_experiment_branch`
+  - `tests/unit/tasks/test_cpu_count_report_workflow.py::test_a_ci_experiment_workflow_is_held_to_the_cpu_count_report`

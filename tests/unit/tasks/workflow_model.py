@@ -1,5 +1,6 @@
 import re
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 
 RUST_CACHE_ACTION = "Swatinem/rust-cache@"
 MISE_ACTION = "jdx/mise-action@"
@@ -62,3 +63,19 @@ def github_env_writes(step: Mapping) -> Mapping[str, str]:
                     else assignment["raw"]
                 )
     return writes
+
+
+def push_branches_of(workflow: Mapping | None) -> tuple[str, ...]:
+    workflow = workflow or {}
+    triggers = workflow.get(True, workflow.get("on"))
+    if not isinstance(triggers, Mapping):
+        return ()
+    push = triggers.get("push")
+    if not isinstance(push, Mapping):
+        return ()
+    branches = push.get("branches") or ()
+    return (branches,) if isinstance(branches, str) else tuple(branches)
+
+
+def workflow_paths(directory: Path) -> list[Path]:
+    return sorted([*directory.glob("*.yml"), *directory.glob("*.yaml")])

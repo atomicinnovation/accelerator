@@ -1,8 +1,13 @@
 import re
+import subprocess
 
+import psutil
 from invoke import Context
 
 from tasks.host import cpu_counts
+from tasks.shared.ci_log_contract import LOGICAL_CPUS_LINE
+from tests.unit.tasks.cpu_count_report import HOST_TASK, SHELL_FORM
+from tests.unit.tasks.mise_task_graph import task_graph
 
 
 def _report(mocker, capsys, node_parallelism="12\n"):
@@ -44,3 +49,31 @@ def test_an_unknown_physical_count_is_reported_as_unknown(mocker, capsys):
     _, report = _report(mocker, capsys)
 
     assert _count(report, "physical cores (psutil)") == "unknown"
+
+
+def test_the_cpu_count_report_needs_only_what_mise_installs():
+    assert "deps:install:python" not in task_graph().closure(HOST_TASK)
+
+
+def test_the_logical_cpus_line_meets_the_contract(mocker, capsys):
+    mocker.patch(
+        "tasks.host.psutil.cpu_count",
+        side_effect=lambda logical=True: 7 if logical else 3,
+    )
+    mocker.patch("tasks.host.os.process_cpu_count", return_value=5)
+
+    _, report = _report(mocker, capsys)
+
+    match = LOGICAL_CPUS_LINE.search(report)
+    assert match is not None, report
+    assert match["count"] == "7"
+
+
+def test_the_shell_form_meets_the_contract_with_the_same_count():
+    output = subprocess.run(
+        ["bash", "-c", SHELL_FORM], capture_output=True, text=True, check=True
+    ).stdout
+
+    match = LOGICAL_CPUS_LINE.fullmatch(output.strip())
+    assert match is not None, output
+    assert int(match["count"]) == psutil.cpu_count()
