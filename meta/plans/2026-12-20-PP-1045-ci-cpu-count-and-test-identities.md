@@ -554,8 +554,8 @@ No job, `needs`, `if`, permission or required check changes.
 - [x] `mise run host:cpu-counts` and `bash -c 'echo "logical CPUs (psutil): $(getconf _NPROCESSORS_ONLN)"'` print the same count locally.
 - [x] The PR's run does not start the push-only jobs (`check-measure-harness`, `assemble-runtime`, `smoke-runtime`, `prerelease`) or the approval-gated ones (`approve-release`, `release`, `build-docs`, `deploy-docs`); Phase 5 checks those the first post-merge `main` run starts and records the rest as covered by the invariant, as the work item's third acceptance criterion allows.
 - [x] Reading the diff: every `main.yml` change is an added `Report the runner's CPU counts` step; the set of jobs and `ci-passed`'s `needs` are unchanged.
-- [ ] On the PR's CI run, each started job's log shows `logical CPUs (psutil): <n>`.
-  Deferred: this needs the pushed PR's run; checked in Phase 5.
+- [x] On the PR's CI run, each started job's log shows `logical CPUs (psutil): <n>`.
+  Checked in Phase 5: all 16 started jobs of run `50676436259`.
 
 ---
 
@@ -715,9 +715,9 @@ No node TAP lane is non-compliant, so no follow-up work item was needed.
 
 #### Manual Verification:
 
-- [ ] Steps 2–5 observations recorded in the PR description (counts and a sample line per reporter).
-  Recorded in this phase's Findings; carried into the PR description when
-  it is raised.
+- [x] Steps 2–5 observations recorded in the PR description (counts and a sample line per reporter).
+  Recorded in this phase's Findings and in PR #314's description (its
+  reporter findings table and sample lines).
 - [x] Any non-compliant node TAP lane has a follow-up work item (none was non-compliant).
 
 ---
@@ -1020,16 +1020,96 @@ merge.
 6. Mark the work item's acceptance criteria and move it to done via
    `accelerator:update-work-item`.
 
+### Findings (pull request run)
+
+**Runs.** Head: PR #314's `Main` run `50676436259` on
+`5198aa80376a02255c03a0cc22bafcf236cf9bf0` (`pull_request`, 16 jobs
+started, all green; the 8 push-only and approval-gated jobs skipped).
+Baseline: the branch's parent `19bf112b62c13e24fada8d9e49f6bfc9a0bb8173` is
+a `[skip ci]` version bump with no `Main` run, so the baseline is its parent
+`387bbee8c4a9b16cc11921063c8c45618fd87973`'s push run `50650976209` (all
+jobs green, `approve-release` waiting). The bump touches only version
+strings and `Cargo.lock`, so no lane's tests differ. Each job's log was
+fetched with
+`gh api --allow-escape-sequences repos/<repo>/actions/jobs/<id>/logs`
+(`gh run view --log` refuses a run still waiting on approval), stripped of
+ANSI codes and split into lanes by mise's `[test:…]` line prefix.
+
+**CPU counts.** All 16 started jobs print exactly one line matching
+`logical CPUs \(psutil\): (\d+)`: 15 by `mise run host:cpu-counts` (Linux
+`4`, macOS `3`, physical `2`/`3`), and `ci-passed` by the shell form
+(Linux, `4`, the same count the host form prints on every Linux job). The
+macOS agreement of the two forms is pinned by
+`test_the_shell_form_meets_the_contract_with_the_same_count`, which passed
+on the macOS `test-unit` leg. No job failed, so the failed-job case did not
+arise.
+
+**Test identities.** Per runner: pytest node IDs from `<id> PASSED` lines,
+xdist `[gwN] [ n%] PASSED <id>` lines, and an ID line whose outcome follows
+the test's own printed output; libtest `(pass, path)` from `test <path> ...
+ok` under the preceding `libtest pass:` heading; nextest the last
+`PASS|FAIL|FLAKY [..] (i/n) <binary> <path>` per test; Vitest
+` <mark> <file> > … > <title>` lines (` ↓` excluded); Playwright `✓`/`✘`
+lines with attempts collapsed (`-` skipped excluded); TAP top-level
+`ok N - <name>` without a directive. Run counts as defined in Phase 2.
+Named = distinct = summary run count on all 44 lane instances:
+
+| Lane (runner) | ubuntu | macOS |
+|---|---|---|
+| `test:unit:cli` (nextest) | 8847 (2 skipped) | 8848 (2 skipped) |
+| `test:unit:tasks` (pytest) | 6880 (3 skipped) | 6880 (3 skipped) |
+| `test:unit:frontend` (Vitest) | 2723 | 2723 |
+| `test:unit:visualiser` (libtest, `dev-frontend` + `embed-dist`) | 741 (2 ignored) | 739 (2 ignored) |
+| `test:unit:design-automation` (TAP) | 118 | 118 |
+| `test:unit:frontend-licenses`, `:vcs` (pytest) | 4, 2 | 4, 2 |
+| `test:integration:visualiser` (libtest, `dev-frontend`) | 146 | 146 |
+| `test:integration:design-automation` (TAP) | 39 | 39 |
+| `test:integration:` `conformance`, `deny`, `dev`, `entrypoint`, `eval-fixtures`, `evals`, `hooks`, `release-guard`, `research`, `skill-invocation`, `tasks` (pytest) | 32, 117, 26, 78 (1 skipped), 192, 7, 30, 16, 5, 158, 90 | 32, 117, 26, 79, 192, 7, 30, 16, 5, 158, 90 |
+| `test:e2e:visualiser` (Playwright host) | 355 (1 skipped) | 355 (1 skipped) |
+| `test:e2e:visualiser:docker` (Playwright, visual regression job) | 225 | — |
+| `test:integration:pup` (pytest, `check-architecture`) | 152 | — |
+
+Every libtest test line follows a `libtest pass:` heading. Two log-level
+observations, neither losing a name: on the ubuntu `test-unit` leg, three
+Vitest lines carry U+FFFD in place of a multi-byte character (two `✓`
+marks, one `→` in a title), the bytes split in transport, so a reader must
+not key on the `✓` glyph alone; and CI's Vitest and Playwright lines keep
+ANSI colour codes, unlike the piped local captures, so a reader strips
+them first.
+
+**Parent vs own commit.** Every lane's summary run and skipped counts
+equal the baseline's, except two lanes this pull request changes:
+`test:unit:tasks` (6805 → 6880 run, 3 skipped both sides): the parent's
+IDs minus the 9 the PR removes equal the head's minus the 84 it adds; every
+removed ID is a test the PR deletes (`test_the_cpu_count_report_is_the_host_task`,
+`test_the_job_reports_its_cpu_counts_before_the_tests`,
+`test_the_frontend_lane_runs_its_command_unchanged`,
+`test_the_host_e2e_lane_runs_its_command_unchanged`) or a renamed
+parametrisation case, and every added ID's function is new in the PR or a
+new case of a parametrisation it extends. `test:unit:frontend`
+(2697 → 2723, 0 skipped both sides, 126 → 127 files): the 26 added are
+exactly the tests of `scripts/parametrised-titles.test.ts`, which the PR
+adds. Each lane runs once per job on both sides (one `$ invoke` per lane).
+`main.yml` at the head and at the parent have the same 21 jobs in the same
+order, the same `ci-passed` `needs` and top-level keys; with every
+`Report the runner's CPU counts` step removed, every job is identical (2
+such steps at the parent, 21 at the head).
+
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] `mise run` exits 0 on the final commit.
+- [x] `mise run` exits 0 on the final commit.
+  On `5198aa80376a` (code as at `c63b6ae3890e`): exit 0, `Finished in 523.02s`.
 
 #### Manual Verification:
 
-- [ ] Steps 2–4 hold for the pull request's run; findings recorded on the work item.
+- [x] Steps 2–4 hold for the pull request's run; findings recorded on the work item.
+  Steps 2–4 hold; the findings are recorded in this phase's Findings above.
+  Copying them onto the work item is still pending: it happens when the
+  work item is closed (step 6).
 - [ ] Post-merge check: step 5 holds on the first `main` run after merge.
+  Owned by the coordinator after merge; not yet possible.
 
 ---
 
