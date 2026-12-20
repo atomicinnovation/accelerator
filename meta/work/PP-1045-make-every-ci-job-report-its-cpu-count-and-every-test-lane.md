@@ -63,7 +63,9 @@ Playwright lanes are `test:e2e:visualiser` and
   CPUs: `logical CPUs (psutil): <n>`. PP-1020's reader matches it with the
   pattern `logical CPUs \(psutil\): (\d+)` anywhere in a log line, after
   GitHub's timestamp and any mise task prefix. This is the contract
-  between this task, the invariant and PP-1020.
+  between this task, the invariant and PP-1020. It assumes GitHub-hosted
+  runners, which give each job its own VM, so the online logical count is
+  the job's count.
 - Every job in `.github/workflows/main.yml` prints the line. Jobs that set
   up the toolchain run `mise run host:cpu-counts` in **the CPU-count
   step**, placed before any step that runs a `mise run` task other than
@@ -80,7 +82,10 @@ Playwright lanes are `test:e2e:visualiser` and
 - **Test identities.** Every `test:*` leaf CI runs names each test it
   executes in its log, once, under a name unique within the leaf: a pytest
   node ID, a nextest or `cargo test` test path, or a Playwright or Vitest
-  file and title path. A retried test is named once. A leaf that runs a
+  file and title path. Names are unique per test, attempts collapsed: every
+  attempt of a retried test carries the same name and counts as one test.
+  In a libtest lane, a test is identified by its pass (the `libtest pass:
+  <feature-set>` line before it) and its test path. A leaf that runs a
   single check rather than a test runner counts as one test, named by the
   mise task line its log already carries; it needs no change.
 - Only the Playwright and Vitest lanes are expected to change. Any other
@@ -113,10 +118,12 @@ Playwright lanes are `test:e2e:visualiser` and
       `deploy-docs`) are covered by the invariant, so closing this task
       does not wait on a release.
 - [ ] Given a CI run after the reporter changes merge, then the log of
-      every `test:*` leaf it ran names each test it executed once, under a
-      name unique within the leaf, and the number named equals the number
-      the runner's summary reports as run, with skipped and ignored tests
-      left out of both.
+      every `test:*` leaf it ran names each test it executed under a name
+      unique within the leaf, every attempt of a retried test under the
+      same name and counted once, and the number named equals the number
+      the runner's summary reports as run: tests that ran to an outcome
+      (passed, flaky, failed, timed out or interrupted), with skipped,
+      ignored, todo and did-not-run tests left out of both.
 - [ ] Given the Playwright and Vitest lanes run locally through `default`,
       then they name each test by the same rule as on CI.
 - [ ] Given CI runs of each change's parent commit and its own commit,
@@ -179,6 +186,11 @@ Playwright lanes are `test:e2e:visualiser` and
   pattern reads every job.
 - Counted a single-check leaf as one test named by its leaf, so that every
   lane has identities for PP-1027's inventory.
+- Running the Vitest `verbose` reporter showed four `it.each` tables whose
+  titles had no case placeholder, so 20 tests printed only 4 names. At the
+  coordinator's decision the titles gained `%s`, as their sibling in
+  `verdict-variant.test.ts` already had, so every Vitest test has its own
+  name; the identity rule was kept, and the same 2697 tests run.
 
 ## References
 

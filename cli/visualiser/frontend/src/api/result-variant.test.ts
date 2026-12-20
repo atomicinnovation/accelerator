@@ -51,7 +51,7 @@ describe("resultToVariant", () => {
       true,
       ["a"],
       { x: 1 },
-    ] as const)("non-string → neutral", (v) =>
+    ] as const)("non-string %s → neutral", (v) =>
       expect(resultToVariant(v as unknown)).toBe("neutral"));
   });
 

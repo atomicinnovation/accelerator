@@ -586,7 +586,9 @@ Run from the workspace root, capturing to the scratchpad:
    tests excluded from both).
 3. Same with `-t zzz-no-such-test`: confirm the summary is the
    all-skipped form and `vitest_tests_run` returns 0 on it.
-4. `mise run build:server:dev build:frontend`, then the host Playwright run
+4. `mise run build:server:dev` and `mise run build:frontend` (two calls:
+   mise passes a second task name to the first as an argument), then the
+   host Playwright run
    with the lane's environment and `CI=1`, piped:
    `CI=1 ACCELERATOR_VISUALISER_BIN="$PWD/cli/target/debug/accelerator-visualiser" E2E_HEALTH_PORT=<free port> npm --prefix cli/visualiser/frontend run test:e2e -- --reporter=list | cat`.
    Confirm one line per test result with project, file and title path, no
@@ -669,18 +671,54 @@ PP-1020's work item already records these rules and is not edited here. If
 the empirical runs contradict either rule, stop and report to the
 coordinator, who updates PP-1020.
 
+#### 5. Deviation: four Vitest tables named each case apart
+
+The verbose run named all 2697 tests, matching the summary, but four
+`it.each` tables had titles with no case placeholder, so 20 tests printed
+only 4 names (2681 distinct). The coordinator chose to keep the identity
+rule and fix the titles, so Phase 2 touches frontend test source:
+
+- `cli/visualiser/frontend/src/api/result-variant.test.ts`,
+  `src/components/ResultBadge/ResultBadge.test.tsx`,
+  `src/components/StatusBadge/StatusBadge.test.tsx` and
+  `src/components/VerdictBadge/VerdictBadge.test.tsx` add `%s` to the title,
+  as the sibling table in `src/api/verdict-variant.test.ts` already does.
+  Every case prints distinctly; the same 2697 tests run.
+- `test_vitest_s_verbose_reporter_names_each_parametrised_case_apart`
+  characterises the captured verbose output (which includes those four
+  tables' lines) as naming each test once.
+
+#### 6. Findings
+
+| Run | Result |
+|---|---|
+| Vitest baseline (`mise run test:unit:frontend`) | `Tests 2697 passed (2697)`, 126 files |
+| Vitest `--reporter=verbose`, `CI=1`, piped | one ` ✓ <file> > <suite…> > <title> <n>ms` line per test, no ANSI; 2697 named = summary; after the title fix 2697 distinct |
+| Vitest `-t zzz-no-such-test` | exits 0; 2697 ` ↓` lines and `Tests  2697 skipped (2697)`; `vitest_tests_run` reads 0 |
+| Playwright host, `dot` | 356 tests: 355 passed, 1 skipped |
+| Playwright host `--reporter=list`, `CI=1`, piped | one `  ✓  N [project] › file:line:col › suite › title (time)` line per result; 355 ✓ + 1 `-` skipped, all 356 distinct; no `\r` or ANSI redraws; summary as `dot` |
+| Playwright `--grep zzz-no-such-test` | exits 1; `Error: No tests found` on stdout, stderr empty |
+| Playwright docker baseline | 225 passed |
+| `test:integration:visualiser` | 20 test binaries, 146 tests named, all distinct, summary 146; no path under two binaries |
+| `test:unit:design-automation` | 118 top-level TAP points, all distinct |
+| `test:integration:design-automation` | 39 top-level TAP points, all distinct |
+
+No node TAP lane is non-compliant, so no follow-up work item was needed.
+
 ### Success Criteria:
 
 #### Automated Verification:
 
-- [ ] `mise run test:unit:tasks --filter "frontend or playwright"` passes
-- [ ] `mise run build-system:check`
-- [ ] `mise run`
+- [x] `mise run test:unit:tasks --filter "frontend or playwright"` passes
+- [x] `mise run build-system:check`
+- [x] `mise run`
 
 #### Manual Verification:
 
 - [ ] Steps 2–5 observations recorded in the PR description (counts and a sample line per reporter).
-- [ ] Any non-compliant node TAP lane has a follow-up work item.
+  Recorded in this phase's Findings; carried into the PR description when
+  it is raised.
+- [x] Any non-compliant node TAP lane has a follow-up work item (none was non-compliant).
 
 ---
 
@@ -1079,3 +1117,29 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/test_cpu_count_report_workflow.py::test_a_workflow_is_held_when_its_push_names_a_ci_experiment_branch`
   - `tests/unit/tasks/test_cpu_count_report_workflow.py::test_a_ci_experiment_workflow_is_held_to_the_cpu_count_report`
+
+### D6: Name each case of a parametrised Vitest table by its value
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - identify a Vitest test by its name and its order within the file
+  - let the reader collapse same-named tests as attempts
+- **Why**: the identity rule holds only if every test prints its own name;
+  order-based identity drifts as tests move, and collapsing undercounts.
+- **Cost**: four test titles in the frontend suite change.
+- **Enforced at**: `cli/visualiser/frontend/src/components/StatusBadge/StatusBadge.test.tsx` — `] as const)("non-string value %s → neutral", (value) => {`
+- **Pinned by**: `tests/unit/tasks/test_cargo_and_node_lanes.py::test_vitest_s_verbose_reporter_names_each_parametrised_case_apart`
+
+### D7: Pin zero-tests detection against trimmed real reporter captures
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: hand-written reporter output only
+- **Why**: detection reads the reporters' real text; a capture shows what
+  they print, and a version sidecar forces a recapture on a bump.
+- **Cost**: the captures must be retaken when Vitest or Playwright is bumped.
+- **Enforced at**: `tests/unit/tasks/test_cargo_and_node_lanes.py` — `_REPORTER_CAPTURES = Path(__file__).parent / "fixtures/test-reporters"`
+- **Pinned by**:
+  - `tests/unit/tasks/test_cargo_and_node_lanes.py::test_the_vitest_captures_were_taken_with_the_locked_vitest`
+  - `tests/unit/tasks/test_cargo_and_node_lanes.py::test_the_playwright_captures_were_taken_with_the_pinned_playwright`

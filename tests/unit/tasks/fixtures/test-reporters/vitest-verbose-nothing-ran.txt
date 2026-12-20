@@ -1,0 +1,16 @@
+ ↓ src/components/StatusBadge/StatusBadge.test.tsx > StatusBadge > neutral fallback > non-string value null → neutral
+ ↓ src/components/StatusBadge/StatusBadge.test.tsx > StatusBadge > neutral fallback > non-string value undefined → neutral
+ ↓ src/components/StatusBadge/StatusBadge.test.tsx > StatusBadge > neutral fallback > non-string value 42 → neutral
+ ↓ src/components/StatusBadge/StatusBadge.test.tsx > StatusBadge > neutral fallback > non-string value true → neutral
+ ↓ src/components/StatusBadge/StatusBadge.test.tsx > StatusBadge > neutral fallback > non-string value a → neutral
+ ↓ src/components/StatusBadge/StatusBadge.test.tsx > StatusBadge > neutral fallback > non-string value { x: 1 } → neutral
+
+ Test Files  126 skipped (126)
+      Tests  2697 skipped (2697)
+   Start at  18:46:37
+   Duration  30.04s (environment 65%, setup 18%, import 8%, transform 7%, worker 1%)
+
+Environment  jsdom was created 126 times · 234.44s total, 65% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+

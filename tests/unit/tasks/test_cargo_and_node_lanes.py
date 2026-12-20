@@ -1,3 +1,5 @@
+import json
+import re
 import shlex
 from functools import partial
 from pathlib import Path
@@ -6,6 +8,7 @@ import pytest
 from invoke import Context, Exit, Result, UnexpectedExit
 
 from tasks.shared.paths import CLI_WORKSPACE_CARGO_TOML, FRONTEND
+from tasks.shared.playwright import resolved_playwright_version
 from tasks.shared.selection import Selection
 from tasks.test import e2e, integration, unit
 from tasks.test.cli import ALL_BUT_THE_VISUALISER
@@ -294,6 +297,18 @@ _VITEST_COLOURED_NOTHING_RAN = (
 )
 
 
+_REPORTER_CAPTURES = Path(__file__).parent / "fixtures/test-reporters"
+_VITEST_VERBOSE_SOME_RAN = (
+    _REPORTER_CAPTURES / "vitest-verbose-some-ran.txt"
+).read_text(encoding="utf-8")
+_VITEST_VERBOSE_NOTHING_RAN = (
+    _REPORTER_CAPTURES / "vitest-verbose-nothing-ran.txt"
+).read_text(encoding="utf-8")
+_VITEST_VERBOSE_TEST_NAME = re.compile(
+    r"^ [✓×] (?P<name>.+?)(?: \d+ms)?$", re.MULTILINE
+)
+
+
 def _frontend_command():
     return f"npm --prefix {FRONTEND} run test"
 
@@ -321,7 +336,12 @@ def test_the_frontend_lane_passes_the_filter_to_vitest_after_npm_s_separator(
 
 
 @pytest.mark.parametrize(
-    "output", [_VITEST_NOTHING_RAN, _VITEST_COLOURED_NOTHING_RAN]
+    "output",
+    [
+        _VITEST_NOTHING_RAN,
+        _VITEST_COLOURED_NOTHING_RAN,
+        _VITEST_VERBOSE_NOTHING_RAN,
+    ],
 )
 def test_a_filtered_frontend_run_with_no_test_names_the_lane(context, output):
     context.run.return_value = Result(stdout=output)
@@ -336,12 +356,32 @@ def test_a_filtered_frontend_run_with_no_test_names_the_lane(context, output):
 
 
 @pytest.mark.parametrize(
-    "output", [_VITEST_SOME_RAN, _VITEST_COLOURED_SOME_RAN]
+    "output",
+    [_VITEST_SOME_RAN, _VITEST_COLOURED_SOME_RAN, _VITEST_VERBOSE_SOME_RAN],
 )
 def test_a_filtered_frontend_run_with_some_test_passes(context, output):
     context.run.return_value = Result(stdout=output)
 
     unit.frontend(context, filter_="x")
+
+
+def test_vitest_s_verbose_reporter_names_each_parametrised_case_apart():
+    names = [
+        test["name"]
+        for test in _VITEST_VERBOSE_TEST_NAME.finditer(_VITEST_VERBOSE_SOME_RAN)
+    ]
+
+    assert names
+    assert len(names) == len(set(names))
+
+
+def test_the_vitest_captures_were_taken_with_the_locked_vitest():
+    lockfile = json.loads((FRONTEND / "package-lock.json").read_text())
+    locked = lockfile["packages"]["node_modules/vitest"]["version"]
+
+    for capture in ("vitest-verbose-some-ran", "vitest-verbose-nothing-ran"):
+        version = _REPORTER_CAPTURES / f"{capture}.version"
+        assert version.read_text().strip() == locked
 
 
 def test_a_filtered_frontend_run_without_a_summary_fails(context):
@@ -575,6 +615,26 @@ def _playwright_found_no_tests():
     )
 
 
+def _playwright_list_found_no_tests():
+    return UnexpectedExit(
+        Result(
+            exited=1,
+            stdout=(
+                _REPORTER_CAPTURES / "playwright-list-no-tests.stdout.txt"
+            ).read_text(encoding="utf-8"),
+            stderr=(
+                _REPORTER_CAPTURES / "playwright-list-no-tests.stderr.txt"
+            ).read_text(encoding="utf-8"),
+        )
+    )
+
+
+def test_the_playwright_captures_were_taken_with_the_pinned_playwright():
+    version = _REPORTER_CAPTURES / "playwright-list-no-tests.version"
+
+    assert version.read_text().strip() == resolved_playwright_version()
+
+
 def test_the_host_e2e_lane_runs_its_command_unchanged(context):
     e2e.visualiser(context)
 
@@ -624,10 +684,15 @@ def _fail_playwright_run(context, mise_task, failure):
 
 @pytest.mark.usefixtures("docker_lane")
 @pytest.mark.parametrize("mise_task", sorted(_PLAYWRIGHT_LANES))
+@pytest.mark.parametrize(
+    "found_no_tests",
+    [_playwright_found_no_tests, _playwright_list_found_no_tests],
+    ids=["hand-written", "list-reporter-capture"],
+)
 def test_a_filtered_playwright_run_that_finds_no_tests_names_the_lane(
-    context, mise_task
+    context, mise_task, found_no_tests
 ):
-    _fail_playwright_run(context, mise_task, _playwright_found_no_tests())
+    _fail_playwright_run(context, mise_task, found_no_tests())
 
     with pytest.raises(Exit) as exc_info:
         _PLAYWRIGHT_LANES[mise_task](context, filter_="x")
