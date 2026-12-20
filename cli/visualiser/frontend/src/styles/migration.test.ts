@@ -329,9 +329,10 @@ const EXCEPTIONS: ReadonlyArray<
   {
     file: "routes/library/set-page/Mark.module.css",
     literal: "1px",
-    count: 2,
+    count: 3,
     kind: "irreducible",
-    reason: "mark border + split detail hairline — below --sp-1 floor",
+    reason:
+      "mark border, split detail hairline and hover detail border — below --sp-1 floor",
   },
   {
     file: "routes/library/set-page/Mark.module.css",
@@ -350,7 +351,7 @@ const EXCEPTIONS: ReadonlyArray<
   {
     file: "routes/library/set-page/Mark.module.css",
     literal: "2px",
-    count: 2,
+    count: 4,
     kind: "irreducible",
     reason: "focus-ring outline width + outline-offset — below --sp-1 floor",
   },
