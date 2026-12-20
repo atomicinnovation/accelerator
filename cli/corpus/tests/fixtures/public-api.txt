@@ -1487,6 +1487,8 @@ pub struct corpus::set::page::SetSnapshot
 pub corpus::set::page::SetSnapshot::members: alloc::vec::Vec<corpus::set::page::MemberRecord>
 pub corpus::set::page::SetSnapshot::root: corpus::set::page::MemberRecord
 pub corpus::set::page::SetSnapshot::set_id: alloc::string::String
+impl corpus::set::page::SetSnapshot
+pub fn corpus::set::page::SetSnapshot::document_paths(&self) -> alloc::vec::Vec<alloc::string::String>
 impl core::clone::Clone for corpus::set::page::SetSnapshot
 pub fn corpus::set::page::SetSnapshot::clone(&self) -> corpus::set::page::SetSnapshot
 impl core::cmp::PartialEq for corpus::set::page::SetSnapshot

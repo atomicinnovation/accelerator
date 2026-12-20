@@ -43,6 +43,16 @@ pub struct SetSnapshot {
     pub members: Vec<MemberRecord>,
 }
 
+impl SetSnapshot {
+    #[must_use]
+    pub fn document_paths(&self) -> Vec<String> {
+        std::iter::once(&self.root)
+            .chain(&self.members)
+            .map(|record| record.path.clone())
+            .collect()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct MemberRecord {
     pub path: String,
@@ -530,6 +540,7 @@ mod tests {
     use super::BodyRead;
     use super::Checklist;
     use super::MemberBody;
+    use super::MemberRecord;
     use super::NoticeTone;
     use super::PageHeader;
     use super::Pip;
@@ -542,6 +553,7 @@ mod tests {
     use super::TokenStyle;
     use super::Tone;
     use super::WebAddress;
+    use crate::frontmatter::FrontmatterState;
     use crate::set::Presentation;
     use crate::set::SetDeclaration;
     use crate::set::SetShape;
@@ -584,6 +596,25 @@ mod tests {
             [NoticeTone::Neutral, NoticeTone::Warn, NoticeTone::Error]
                 .map(NoticeTone::name),
             ["neutral", "warn", "error"]
+        );
+    }
+
+    #[test]
+    fn a_set_s_documents_are_its_root_then_its_members() {
+        let record = |path: &str| MemberRecord {
+            path: path.to_owned(),
+            title: path.to_owned(),
+            frontmatter: FrontmatterState::Absent,
+        };
+        let set = SetSnapshot {
+            set_id: "a-set".to_owned(),
+            root: record("manifest.md"),
+            members: vec![record("brief.md"), record("outline.md")],
+        };
+
+        assert_eq!(
+            set.document_paths(),
+            ["manifest.md", "brief.md", "outline.md"]
         );
     }
 
