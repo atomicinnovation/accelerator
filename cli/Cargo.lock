@@ -1102,7 +1102,7 @@ checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
 
 [[package]]
 name = "declarations"
-version = "1.24.0-pre.127"
+version = "1.24.0-pre.139"
 dependencies = [
  "corpus",
  "design-declarations",
@@ -1207,7 +1207,7 @@ dependencies = [
 
 [[package]]
 name = "design-declarations"
-version = "1.24.0-pre.127"
+version = "1.24.0-pre.139"
 dependencies = [
  "corpus",
  "kernel",
@@ -4281,7 +4281,7 @@ dependencies = [
 
 [[package]]
 name = "research-declarations"
-version = "1.24.0-pre.127"
+version = "1.24.0-pre.139"
 dependencies = [
  "corpus",
  "kernel",
@@ -4289,7 +4289,7 @@ dependencies = [
 
 [[package]]
 name = "research-views"
-version = "1.24.0-pre.127"
+version = "1.24.0-pre.139"
 dependencies = [
  "cli-test-support",
  "corpus",
@@ -5467,7 +5467,7 @@ dependencies = [
 
 [[package]]
 name = "unicode-text"
-version = "1.24.0-pre.127"
+version = "1.24.0-pre.139"
 dependencies = [
  "icu_normalizer",
  "icu_properties",
@@ -5621,7 +5621,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "views"
-version = "1.24.0-pre.127"
+version = "1.24.0-pre.139"
 dependencies = [
  "corpus",
  "declarations",
