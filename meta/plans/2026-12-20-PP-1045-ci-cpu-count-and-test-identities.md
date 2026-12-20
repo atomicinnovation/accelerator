@@ -1201,9 +1201,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   setup, while jobs that have mise print the fuller four-line report.
 - **Cost**: two forms whose agreement is proven only on the Linux and macOS
   GitHub-hosted runners; a Windows job must set up mise.
-- **Enforced at**: `tests/unit/tasks/cpu_count_report.py` — `def has_the_right_form(job: Mapping, step_index: int) -> bool:`
+- **Enforced at**: `tests/unit/tasks/cpu_count_report_rules.py` — `def has_the_right_form(job: Mapping, step_index: int) -> bool:`
 - **Pinned by**:
-  - `tests/unit/tasks/test_cpu_count_report_workflow.py::test_a_cpu_count_report_uses_the_host_task_exactly_when_mise_is_set_up`
+  - `tests/unit/tasks/test_cpu_count_report_workflow.py::test_a_cpu_count_report_uses_the_host_task_straight_after_mise_is_set_up`
   - `tests/unit/tasks/test_host_cpu_counts.py::test_the_shell_form_meets_the_contract_with_the_same_count`
 
 ### D3: The CPU-count report needs only what mise's postinstall hook installs
@@ -1225,7 +1225,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Alternatives**: `continue-on-error: true` or an `if:` on the step
 - **Why**: a job failing is preferred to a silently missing contract line.
 - **Cost**: a diagnostic step on the release and deploy path can fail it.
-- **Enforced at**: `tests/unit/tasks/cpu_count_report.py` — `and "if" not in step`
+- **Enforced at**: `tests/unit/tasks/cpu_count_report_rules.py` — `and "if" not in step`
 - **Pinned by**: `tests/unit/tasks/test_cpu_count_report_workflow.py::test_the_cpu_count_report_rejects_known_bad_shapes`
 
 ### D5: Hold `main.yml` and every workflow pushed on a `ci-experiment/` branch
@@ -1237,9 +1237,9 @@ append-only; a changed decision is a new entry that supersedes the old.
   schedule-only guard would gain a step nobody reads.
 - **Cost**: an experiment workflow triggered otherwise than by a push to a
   `ci-experiment/` branch escapes the invariant.
-- **Enforced at**: `tests/unit/tasks/cpu_count_report.py` — `CI_EXPERIMENT_BRANCH_PREFIX = "ci-experiment/"`
+- **Enforced at**: `tests/unit/tasks/cpu_count_report_rules.py` — `CI_EXPERIMENT_BRANCH_PREFIX = "ci-experiment/"`
 - **Pinned by**:
-  - `tests/unit/tasks/test_cpu_count_report_workflow.py::test_a_workflow_is_held_when_its_push_names_a_ci_experiment_branch`
+  - `tests/unit/tasks/test_cpu_count_report_workflow.py::test_a_workflow_a_ci_experiment_push_would_run_is_held`
   - `tests/unit/tasks/test_cpu_count_report_workflow.py::test_a_ci_experiment_workflow_is_held_to_the_cpu_count_report`
 
 ### D6: Name each case of a parametrised Vitest table by its value
