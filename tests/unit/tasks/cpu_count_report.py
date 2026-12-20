@@ -59,10 +59,16 @@ def sets_up_mise_before(job: Mapping, step_index: int) -> bool:
     return mise is not None and mise < step_index
 
 
+def follows_mise_directly(job: Mapping, step_index: int) -> bool:
+    return index_of_step_using(job, MISE_ACTION) == step_index - 1
+
+
 def has_the_right_form(job: Mapping, step_index: int) -> bool:
     step = steps_of(job)[step_index]
     if sets_up_mise_before(job, step_index):
-        return _command_of(step) == HOST_TASK_FORM
+        return _command_of(step) == HOST_TASK_FORM and follows_mise_directly(
+            job, step_index
+        )
     return _command_of(step) == SHELL_FORM and step.get("shell") == "bash"
 
 

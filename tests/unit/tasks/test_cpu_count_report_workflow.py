@@ -81,7 +81,7 @@ def test_every_job_reports_its_cpu_count_before_any_other_task(path):
 
 
 @pytest.mark.parametrize("path", _held_workflows(), ids=lambda path: path.name)
-def test_a_cpu_count_report_uses_the_host_task_exactly_when_mise_is_set_up(
+def test_a_cpu_count_report_uses_the_host_task_straight_after_mise_is_set_up(
     path,
 ):
     assert jobs_with_the_wrong_cpu_count_form(_load(path)) == []
@@ -169,11 +169,19 @@ def _report_before_mise_is_set_up(jobs: Jobs) -> None:
     steps.insert(mise, report)
 
 
+def _set_up_the_runner_between_mise_and_the_report(jobs: Jobs) -> None:
+    jobs["check-cli"]["steps"].insert(
+        _report_index(jobs, "check-cli"),
+        {"run": "sudo apt-get install --yes acl"},
+    )
+
+
 _BAD_CPU_COUNT_FORM_MUTATIONS: list[tuple[Breakage, str]] = [
     (_report_with_the_host_task_without_mise, "ci-passed"),
     (_report_with_the_shell_form_under_mise, "check-cli"),
     (_drop_the_bash_shell, "deploy-docs"),
     (_report_before_mise_is_set_up, "check-cli"),
+    (_set_up_the_runner_between_mise_and_the_report, "check-cli"),
 ]
 
 

@@ -54,6 +54,9 @@ jobs:
           cache_key_prefix: mise-test-unit-${{ matrix.os }}-v1
           experimental: true
 
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
+
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
@@ -85,9 +88,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes acl
-
-      - name: Report the runner's CPU counts
-        run: mise run host:cpu-counts
 
       - name: Run unit tests
         env:
@@ -137,6 +137,9 @@ jobs:
           cache_key_prefix: mise-test-integration-${{ matrix.os }}-v1
           experimental: true
 
+      - name: Report the runner's CPU counts
+        run: mise run host:cpu-counts
+
       - name: Compute this job's cache key input
         id: cache-pins
         run: >-
@@ -182,9 +185,6 @@ jobs:
       - name: Install zsh
         if: runner.os == 'Linux'
         run: sudo apt-get install --yes zsh
-
-      - name: Report the runner's CPU counts
-        run: mise run host:cpu-counts
 
       - name: Run integration tests
         env:
