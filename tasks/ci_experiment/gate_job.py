@@ -1,0 +1,81 @@
+from collections.abc import Mapping
+from typing import Any
+
+from .branches import ExperimentBranch
+from .workflow import CHECKOUT_ACTION, MISE_ACTION, Workflow
+
+GATE_TOOLS: Mapping[str, str] = {"uv": "0.11.6", "python": "3.14.4"}
+VERIFIED_MISE_ACTION_REF = "e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+GATE_DIRECTORY = "${{ runner.temp }}/gate"
+GATE_COMMAND = (
+    "uv run --frozen --only-group build --project . "
+    "python -E -s -m ci_experiment.gate "
+    '--workflows "$GITHUB_WORKSPACE/.github/workflows"'
+)
+
+
+class ActionNotPinnedError(ValueError):
+    def __init__(self, action: str) -> None:
+        super().__init__(f"the pipeline has no step using {action}")
+
+
+def canonical_gate_job(
+    branch: ExperimentBranch, pins_from: Workflow
+) -> dict[str, Any]:
+    return {
+        "name": f"{branch.slug} / {branch.arm} / gate / attempt "
+        f"{branch.attempt}",
+        "runs-on": "ubuntu-latest",
+        "timeout-minutes": 10,
+        "permissions": {"contents": "read", "actions": "read"},
+        "steps": [
+            {
+                "name": "Check out the attempt",
+                "uses": _pinned(CHECKOUT_ACTION, pins_from),
+                "with": {"persist-credentials": False},
+            },
+            {
+                "name": "Copy the gate out of the workspace",
+                "run": f'mkdir "{GATE_DIRECTORY}"\n'
+                "cp -R tasks/ci_experiment pyproject.toml uv.lock "
+                f'"{GATE_DIRECTORY}/"\n',
+            },
+            {
+                "name": "Install the gate's tools",
+                "uses": _pinned(MISE_ACTION, pins_from),
+                "with": {
+                    "working_directory": GATE_DIRECTORY,
+                    "mise_toml": _gate_mise_toml(),
+                    "cache": False,
+                    "env": False,
+                },
+            },
+            {
+                "name": "Run the experiment gate",
+                "working-directory": GATE_DIRECTORY,
+                "env": {"GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}"},
+                "run": GATE_COMMAND,
+            },
+        ],
+    }
+
+
+def _gate_mise_toml() -> str:
+    pins = "".join(
+        f'{tool} = "{version}"\n' for tool, version in GATE_TOOLS.items()
+    )
+    return f"[tools]\n{pins}"
+
+
+def _pinned(action: str, pipeline: Workflow) -> str:
+    uses = next(
+        (
+            step.uses
+            for _, step in pipeline.all_steps()
+            if step.action == action
+        ),
+        None,
+    )
+    if uses is None:
+        raise ActionNotPinnedError(action)
+    return uses

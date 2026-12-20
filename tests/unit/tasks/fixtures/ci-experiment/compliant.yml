@@ -1,0 +1,84 @@
+name: CI experiment
+run-name: aa-check / baseline / attempt 1
+
+on:
+  push:
+    branches:
+      - ci-experiment/**
+
+permissions: {}
+
+jobs:
+  experiment-gate:
+    name: aa-check / baseline / gate / attempt 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check out the attempt
+        uses: actions/checkout@1111111111111111111111111111111111111111
+        with:
+          persist-credentials: false
+      - name: Copy the gate out of the workspace
+        run: |
+          mkdir "${{ runner.temp }}/gate"
+          cp -R tasks/ci_experiment pyproject.toml uv.lock "${{ runner.temp }}/gate/"
+      - name: Install the gate's tools
+        uses: jdx/mise-action@2222222222222222222222222222222222222222
+        with:
+          working_directory: ${{ runner.temp }}/gate
+          mise_toml: |
+            [tools]
+            uv = "0.11.6"
+            python = "3.14.4"
+          cache: false
+          env: false
+      - name: Run the experiment gate
+        working-directory: ${{ runner.temp }}/gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          uv run --frozen --only-group build --project .
+          python -E -s -m ci_experiment.gate
+          --workflows "$GITHUB_WORKSPACE/.github/workflows"
+
+  check-build-system:
+    name: aa-check / baseline / ${{ matrix.os }} / rep ${{ matrix.rep }}
+    needs: experiment-gate
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        os: [ubuntu-latest]
+        rep: [1, 2, 3, 4, 5]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@1111111111111111111111111111111111111111
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        uses: jdx/mise-action@2222222222222222222222222222222222222222
+        with:
+          cache: true
+          cache_save: false
+          cache_key_prefix: mise-check-build-system-v1
+      - name: Cache cargo build
+        id: rust-cache
+        uses: Swatinem/rust-cache@3333333333333333333333333333333333333333
+        with:
+          key: build-system
+          workspaces: cli
+          save-if: false
+      - name: Cache the vendored trees
+        uses: actions/cache/restore@4444444444444444444444444444444444444444
+        with:
+          path: vendor
+          key: vendor-trees-v1
+      - name: Check
+        run: mise run build-system:check

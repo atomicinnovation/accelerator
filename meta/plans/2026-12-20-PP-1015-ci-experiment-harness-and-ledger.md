@@ -872,13 +872,13 @@ are green; keep each rule a small generator of findings.
 
 #### Automated Verification
 
-- [ ] Guard tests pass: `mise run test:unit:tasks --filter "ci_experiment"`
-- [ ] Build-system checks pass: `mise run build-system:check`
-- [ ] Full local CI mirror passes: `mise run`
+- [x] Guard tests pass: `mise run test:unit:tasks --filter "ci_experiment"`
+- [x] Build-system checks pass: `mise run build-system:check`
+- [x] Full local CI mirror passes: `mise run`
 
 #### Manual Verification
 
-- [ ] Temporarily dropping one rule's check makes its breakage tests fail
+- [x] Temporarily dropping one rule's check makes its breakage tests fail
       (and only those), then restore it.
 
 ---
@@ -1895,3 +1895,149 @@ contains `tasks/ci_experiment/`.
 - Locks: `tasks/shared/locking.py:128-135`
 - Networked-task exclusion: `tests/unit/tasks/test_mise.py:335-359`
 - jj test repositories: `tests/unit/tasks/shared/build_measurement/repositories.py`
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: A workflow the guard cannot read is its own rule, `CANNOT_BE_READ`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - report an unreadable file under `BYPASSES_THE_GATE`
+  - let the load error escape the guard
+- **Why**: Decision 8a makes an unloadable or unclassifiable workflow a
+  finding, but none of the plan's eight rules describes it, and a closed
+  `GateReason` vocabulary needs a member to title its annotation with.
+  Malformed `on:` and a non-mapping `jobs:` count as unclassifiable.
+- **Cost**: `GateReason` (Phase 2) gains a ninth guard member.
+- **Enforced at**:
+  - `tasks/ci_experiment/guard.py` — `CANNOT_BE_READ = "cannot be read or classified as a workflow"`
+  - `tasks/ci_experiment/workflow.py` — `def _require_a_readable_shape(document: Document) -> None:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_guard.py::test_a_workflow_that_cannot_be_read_is_a_finding_naming_it`
+
+### D2: `guard_workflows(directory, branch)` is the guard's directory entry point
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: make `experiment_workflows` also return unreadable files
+- **Why**: `experiment_workflows` keeps the plan's signature, returning only
+  workflows it could load; the gate needs one call that also reports files
+  it could not load and guards every experiment workflow against the
+  directory's own `main.yml`. An unreadable or missing `main.yml` is a
+  finding and stops the guard, since no workflow can be judged without it.
+- **Cost**: two functions walk the directory.
+- **Enforced at**: `tasks/ci_experiment/guard.py` — `def guard_workflows(`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_guard.py::test_an_unreadable_pipeline_is_a_finding_naming_it`
+
+### D3: Experiment workflows are identified by what could start them
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: identify them by file name
+- **Why**: Decision 8; a candidate that widens `main.yml`'s push trigger is
+  guarded, and fails for lacking the gate.
+- **Cost**: GitHub's filter-pattern rules are re-implemented in
+  `pattern_matches`.
+- **Enforced at**:
+  - `tasks/ci_experiment/guard.py` — `def is_experiment_workflow(`
+  - `tasks/ci_experiment/branches.py` — `def push_filter_admits(triggers: object, branch: str) -> bool:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_guard.py::test_workflows_triggered_by_the_attempt_branch_are_experiment_workflows`
+
+### D4: The gate rule compares the whole gate job with the canonical one
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: check a list of known bypasses
+- **Why**: Decision 8a; any change to the gate job, beyond its checkout and
+  mise-action refs moving to another full commit SHA of the same action,
+  is a bypass.
+- **Cost**: a deliberate change to the gate job changes
+  `canonical_gate_job` and every compliant fixture together.
+- **Enforced at**:
+  - `tasks/ci_experiment/guard.py` — `_FULL_COMMIT_SHA = re.compile(r"[0-9a-f]{40}")`
+  - `tasks/ci_experiment/guard.py` — `def _with_tolerated_pin(step: object, canonical: Mapping[str, Any]) -> object:`
+  - `tasks/ci_experiment/gate_job.py` — `def canonical_gate_job(`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_guard.py::test_each_breakage_reports_exactly_its_rules`
+
+### D5: Workflow-level grants are judged as well as each job's effective permissions
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: judge only each job's effective permissions (Decision 9)
+- **Why**: a workflow-level `write-all` is overridden by every job that
+  declares its own permissions, yet it still grants a job added later; the
+  plan's `write-all`-at-workflow-level breakage expects all three rules. An
+  absent workflow-level block is judged only through the jobs that inherit
+  it, so the repository default counts once, under the cache-write rule.
+- **Cost**: a workflow-level grant no job uses is still refused.
+- **Enforced at**: `tasks/ci_experiment/guard.py` — `if not workflow.permissions.is_repository_default:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_guard.py::test_each_breakage_reports_exactly_its_rules`
+
+### D6: One `CACHE_ACTIONS` table, and a broad test for cache steps
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: recognise only the three cache actions `main.yml` uses
+- **Why**: Decision 5; an unlisted caching action fails closed.
+- **Cost**: an action whose owner, repository or an input name contains
+  `cache` is refused until it is added to the table.
+- **Enforced at**:
+  - `tasks/ci_experiment/cache_actions.py` — `CACHE_ACTIONS: Mapping[str, CacheAction] = {`
+  - `tasks/ci_experiment/cache_actions.py` — `def is_cache_step(step: Step) -> bool:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_guard.py::test_each_compliant_variant_breaks_no_rule`
+
+### D7: Secrets are looked for in expressions and `if:` conditions only
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: look for the word `secrets` in every string
+- **Why**: only an expression can read a secret; prose in a `run:` script
+  that mentions secrets must not fail a job copied from `main.yml`. A job's
+  `secrets:` key is refused separately.
+- **Cost**: none known; `if:` values are implicit expressions and are
+  scanned whole.
+- **Enforced at**: `tasks/ci_experiment/guard.py` — `_SECRET_OTHER_THAN_THE_JOB_TOKEN = re.compile(`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_guard.py::test_each_breakage_reports_exactly_its_rules`
+
+### D8: The `on` key is dumped plain by tagging it as YAML 1.1's boolean
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - dump the quoted string `'on'`
+  - drop the boolean resolver from the dumper, which would also write
+    string values such as `"off"` plain and so change them on reload
+- **Why**: the workflow model holds the key as the string `on`; only the
+  top-level key is written plain, and loading reads it back as `True`,
+  which the model normalises.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/workflow.py` — `return dumper.represent_scalar("tag:yaml.org,2002:bool", TRIGGERS_KEY)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_workflow.py::test_dumping_writes_the_trigger_key_as_on`
+
+### D9: A slug is lower-case words joined by single hyphens
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: allow underscores, dots or upper case
+- **Why**: the slug appears in branch names, cache key prefixes and job
+  names; one narrow pattern is safe in all three.
+- **Cost**: none known.
+- **Enforced at**: `tasks/ci_experiment/branches.py` — `SLUG_PATTERN = "[a-z0-9]+(-[a-z0-9]+)*"`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_branches.py::test_a_bad_slug_is_rejected_naming_the_allowed_pattern`
+
+### D10: Release commands are recognised in `run:` text
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: recognise release actions by name
+- **Why**: `main.yml` releases through `mise run (pre)release:*`; `gh
+  release`, `git tag` and `git push` (including `jj git push`) are the
+  other ways a step could release or tag.
+- **Cost**: a step that releases through another tool is caught only by
+  the permission and publishing-chain checks.
+- **Enforced at**: `tasks/ci_experiment/guard.py` — `_RELEASE_COMMAND = re.compile(`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_guard.py::test_each_breakage_reports_exactly_its_rules`

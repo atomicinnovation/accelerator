@@ -1,0 +1,77 @@
+import dataclasses
+from collections.abc import Mapping
+
+from .workflow import MISE_ACTION, RUST_CACHE_ACTION, Step
+
+CACHING_SETUP_ACTIONS = frozenset(
+    {
+        "actions/setup-go",
+        "actions/setup-node",
+        "actions/setup-python",
+        "actions/setup-java",
+    }
+)
+
+
+@dataclasses.dataclass(frozen=True)
+class CacheAction:
+    key_inputs: tuple[str, ...]
+    default_key: str = ""
+    save_switches: tuple[str, ...] = ()
+    saves: bool = True
+
+    def saves_in(self, step: Step) -> bool:
+        return self.saves and not any(
+            is_switched_off(step.inputs.get(switch))
+            for switch in self.save_switches
+        )
+
+    def effective_key(self, step: Step) -> str:
+        return next(
+            (
+                str(step.inputs[name])
+                for name in self.key_inputs
+                if step.inputs.get(name)
+            ),
+            self.default_key,
+        )
+
+
+CACHE_ACTIONS: Mapping[str, CacheAction] = {
+    RUST_CACHE_ACTION: CacheAction(
+        key_inputs=("prefix-key",),
+        default_key="v0-rust",
+        save_switches=("save-if",),
+    ),
+    MISE_ACTION: CacheAction(
+        key_inputs=("cache_key", "cache_key_prefix"),
+        default_key="mise-v1",
+        save_switches=("cache", "cache_save"),
+    ),
+    "actions/cache": CacheAction(key_inputs=("key",)),
+    "actions/cache/save": CacheAction(key_inputs=("key",)),
+    "actions/cache/restore": CacheAction(key_inputs=("key",), saves=False),
+}
+
+
+def is_switched_off(value: object) -> bool:
+    return value is False or str(value).strip().lower() in {"false", ""}
+
+
+def is_cache_step(step: Step) -> bool:
+    action = step.action
+    if action is None:
+        return False
+    owner_and_repository = "/".join(action.split("/")[:2])
+    if action in CACHE_ACTIONS or "cache" in owner_and_repository.lower():
+        return True
+    if action in CACHING_SETUP_ACTIONS:
+        return not is_switched_off(step.inputs.get("cache", True))
+    return any(
+        "cache" in name.lower() and not _is_unset(value)
+        for name, value in step.inputs.items()
+    )
+
+
+def _is_unset(value: object) -> bool:
+    return value is None or is_switched_off(value)
