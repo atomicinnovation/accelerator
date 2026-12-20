@@ -14,7 +14,7 @@ pr_number: 314
 tags: ["build-system", "ci", "measurement"]
 revision: "4a81eb539ef2b146ef53e8e21473836daafba62a"
 repository: "accelerator"
-last_updated: "2026-12-20T19:54:36+00:00"
+last_updated: "2026-12-20T21:00:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -44,16 +44,22 @@ removed or skipped, and no retry setting changes.
   `echo "logical CPUs (psutil): $(getconf _NPROCESSORS_ONLN)"` with
   `shell: bash` as their first step. These steps are unconditional on
   purpose: a failed job is better than a silently missing line. No job,
-  `needs`, `if` or permission changes.
+  `needs`, `if` or permission changes. `host:cpu-counts` prints the
+  `psutil` counts before it asks Node for its parallelism, so a Node failure
+  cannot keep the contract line out of the log.
 - **`host:cpu-counts` no longer depends on `deps:install:python`.** It needs
   only `psutil` and `invoke`, which mise's postinstall hook already installs,
-  so the report adds no `uv sync --all-groups` to any job.
+  so the report adds no `uv sync --all-groups` to any job. A test pins that
+  the postinstall syncs the `build` group and that the group provides both.
 - **A workflow invariant pins this.** It covers `main.yml` and any workflow
-  pushed on a `ci-experiment/` branch. `tests/unit/tasks/cpu_count_report.py`
-  models the rules and `test_cpu_count_report_workflow.py` enforces them: the
-  step must exist, use the right form and name, and come before every step
-  that runs another mise task. Mutation tests and trigger-shape tests prove
-  that the invariant catches violations. `test_host_cpu_counts.py` checks that
+  that a push to a `ci-experiment/` branch would run, whether its push
+  trigger is bare, globbed or uses `branches-ignore`.
+  `tests/unit/tasks/cpu_count_report_rules.py` models the rules and
+  `test_cpu_count_report_workflow.py` enforces them: the step must exist, use
+  the right form and name, and come before every step that runs another mise
+  task. In a job that sets up mise, the host form must be the first step after
+  mise-action. Mutation tests and trigger-shape tests prove that the invariant
+  catches violations. `test_host_cpu_counts.py` checks that
   both forms print the same count as `psutil.cpu_count()` on the OS running
   the test.
 - **The Vitest and Playwright lanes name each test.** `test:unit:frontend`
@@ -65,7 +71,9 @@ removed or skipped, and no retry setting changes.
   passes (`dev-frontend`, `embed-dist`), `test:integration:visualiser` and
   `test:integration:visualiser-os-watcher`. A test path compiled into both
   unit passes can therefore be told apart by its pass. A test derives each
-  pass's feature set from its command and from `Cargo.toml`'s defaults.
+  pass's feature set from its command and from `Cargo.toml`'s defaults. The
+  heading is flushed before cargo starts, so it precedes cargo's own stderr
+  in a piped log.
 - **Zero-tests detection is tested against real reporter output.** Trimmed
   captures of the new reporters' output, each with a `.version` file naming
   the tool version that produced it, live under
@@ -75,7 +83,9 @@ removed or skipped, and no retry setting changes.
 - **Four Vitest `it.each` titles gain `%s`** (`result-variant.test.ts`,
   `ResultBadge`, `StatusBadge`, `VerdictBadge`). Without a case placeholder,
   the 20 cases in these tables printed under only 4 names. See the Phase 2
-  observations below.
+  observations below. `scripts/parametrised-titles.test.ts` now fails the
+  frontend suite if any `it.each`, `test.each` or `describe.each` title in
+  the frontend's test source names no case.
 
 ## Context
 
@@ -143,7 +153,8 @@ libtest pass: dev-frontend
   `mise run build-system:check` passing.
 - [x] `mise run` exits 0 end to end (`Finished in 488.75s`). An earlier run
   failed only on the debug-binary race in `test:integration:eval-fixtures`,
-  which also happens on `main`.
+  which also happens on `main`. After the review response it exits 0 again
+  (`Finished in 439.49s`).
 - [x] In that run's log, `test:unit:frontend` names 2697 tests, all distinct,
   matching its summary. `test:e2e:visualiser` names 355 passed tests, with
   1 skipped. The `libtest pass:` headings appear before each visualiser
@@ -170,9 +181,5 @@ libtest pass: dev-frontend
 - The plan's `test_script_arguments` was renamed to
   `npm_test_script_arguments` (D9) because pytest would otherwise collect it
   as a test.
-- Minor: `has_the_right_form` compares the step's `run` without stripping
-  whitespace, while `reports_cpu_counts` strips it. A block scalar with a
-  trailing newline would be flagged as the wrong form. That fails safe, and
-  no current step is written that way.
 - The plan stays open until Phase 5's checks hold. The work item is closed
   afterwards.
