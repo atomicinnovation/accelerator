@@ -15,7 +15,7 @@ blocks: ["work-item:PP-1022", "work-item:PP-1021", "work-item:PP-1017", "work-it
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1017", "work-item:PP-1028", "work-item:PP-958", "work-item:PP-1023", "work-item:PP-1026", "work-item:PP-1029", "work-item:PP-1033", "work-item:PP-1015", "work-item:PP-1030", "work-item:PP-1020", "work-item:PP-961", "work-item:PP-1024", "work-item:PP-1027", "work-item:PP-1034"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "caching", "rust", "rust-cache", "urgent"]
-last_updated: "2026-12-20T10:55:00+00:00"
+last_updated: "2026-12-20T11:30:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -307,7 +307,7 @@ any runner size, because past `test-unit` jobs report no CPU count.
 
 These criteria decide when the item is done.
 
-- [ ] Given any change to the `[profile.*]`, `[patch]` or
+- [x] Given any change to the `[profile.*]`, `[patch]` or
       `[workspace.dependencies]` sections of `cli/Cargo.toml`, when CI
       runs, then every rust-cache step computes a new key, and the first
       `main` run after that change merges saves a new entry. Given a
@@ -318,24 +318,32 @@ These criteria decide when the item is done.
       request 1, which changes `[patch]`, shows the new keys on its first
       run for every job that runs on a pull request.
       Requirement 7 case (a) covers `prerelease` and `release`.
-- [ ] Before the purge, pull request 1's description, or the committed
+      (#306 run 50196028545; main run 50432304878 saved all 11; the
+      version-only bumps in 50531386176 and 50553964818 restored with
+      `full match: true`; plan Phase 4 steps 5 and 10.)
+- [x] Before the purge, pull request 1's description, or the committed
       record under `meta/measurements/` it links to, holds the pre-purge
       cache list and every field requirement 2 names for each
       baseline-arm job, with a count of jobs per stratum.
-- [ ] Given each exact-hit re-run of pull request 1 used in the timing
+      (`meta/measurements/2026-12-18-PP-1039-baseline-arm.md`, linked
+      from #306; plan Phase 4 steps 1 and 2.)
+- [x] Given each exact-hit re-run of pull request 1 used in the timing
       comparison, then each build in the 8 test or check jobs, on every
       OS each job runs on, `pup:check` included, compiles zero
       third-party crates. The evidence is the `Compiling` and `Checking`
       lines for third-party crates. A build
       that the out-of-cache rule covers is not counted.
-- [ ] Given the first `prerelease` run on `main` with an exact hit after
+      (#306 attempts 3 to 9, 74 exact-hit jobs; plan Phase 4 step 7.)
+- [x] Given the first `prerelease` run on `main` with an exact hit after
       pull request 1 merges, then each of its builds compiles zero
       third-party crates, by the same evidence.
-- [ ] Given pull request 1's runs, then every `test-unit` job logs a
+      (Run 50531386176 attempt 2; plan Phase 4 step 10.)
+- [x] Given pull request 1's runs, then every `test-unit` job logs a
       `host:cpu-counts` line. The rust-cache log of every job lists the
       pinned stable rustc version among the hashed toolchains, and the log
       of `check-architecture` also lists the nightly rustc version.
-- [ ] Given at least 5 exact-hit re-runs of pull request 1 per task and
+      (#306 run 50196028545; plan Phase 4 step 5.)
+- [x] Given at least 5 exact-hit re-runs of pull request 1 per task and
       stratum, then the epic's decision rule has been applied to
       `build:cli:dev` and `test:unit:cli`, and its verdict is recorded with
       the measured figures. The figures it is judged against are the ones
@@ -358,57 +366,72 @@ These criteria decide when the item is done.
       baseline arm. Other Rust jobs are judged only by the regression
       check. A macOS job that reports no CPU count, such as `test-e2e`, is
       recorded but not judged until PP-1020 adds CPU counts to every job.
-- [ ] The measured saving is recorded in the experiment ledger, or in pull
+      (Three cells accepted, macOS `test:unit:cli` a missed saving, no
+      regression; #306's "Decision-rule verdict"; plan Phase 4 step 8,
+      D15 to D17.)
+- [x] The measured saving is recorded in the experiment ledger, or in pull
       request 1 if the ledger does not exist yet. The record gives the
       patch removal's effect separately, as the compile counts of
       `include-flate-compress`, `include-flate-codegen`, `include-flate`,
       `rust-embed-utils` and `rust-embed` per job, in run 49756386066
       against the exact-hit re-runs of pull request 1.
-- [ ] Given pull request 1 has merged, then the `check-architecture`
+      (The ledger, PP-1015, does not exist yet: #306's "Patch removal
+      effect" and the measurement record; plan Phase 4 step 8.)
+- [x] Given pull request 1 has merged, then the `check-architecture`
       workflow no longer says that the tools are rebuilt from source each
-      run.
-- [ ] Given an exact hit on which cargo compiles a third-party crate that
+      run. (Validation, "Matches Plan".)
+- [x] Given an exact hit on which cargo compiles a third-party crate that
       no skip rule covers, then the guard behaves as requirement 5 says
       for the run's ref and job class. The tests in requirement 8 verify
       each case. On the temporary commit in requirement 9, the jobs that
       warn are exactly the expected warning jobs recorded before the
-      re-run.
-- [ ] Given the first `main` run after pull request 2 merges, then in
+      re-run. (`test:unit:tasks` in the validation; probe run
+      50470744705 and re-probe 50500660089; plan Phase 8 steps 5 and 6.)
+- [x] Given the first `main` run after pull request 2 merges, then in
       each job that runs, the job cache prefix the guard logs is a prefix
       of the key in that job's rust-cache log. In each of those jobs, the
       guard also runs its read-only `gh cache list --ref refs/heads/main
       --key <job cache prefix>` with the job token, and logs the number of
       matching entries. This proves the real client and token work
       without deleting anything.
-- [ ] Given a build that the out-of-cache rule covers, then the guard
-      does not check it.
-- [ ] Given a third-party crate that the path-dependency rule covers,
-      then the guard does not report it.
-- [ ] Given a change to `RUST_NIGHTLY` in `tasks/shared/rust.py`, then
+      (Run 50531386176; plan Phase 8 step 9.)
+- [x] Given a build that the out-of-cache rule covers, then the guard
+      does not check it. (Guard tests, plan Phase 5; D28.)
+- [x] Given a third-party crate that the path-dependency rule covers,
+      then the guard does not report it. (Guard tests, plan Phase 5;
+      D27.)
+- [x] Given a change to `RUST_NIGHTLY` in `tasks/shared/rust.py`, then
       the `check-architecture` rust-cache step computes a new key.
-- [ ] Given a change to the stable Rust pin in `mise.toml`, then every
-      rust-cache step computes a new key.
-- [ ] Given a change to the cargo-llvm-cov pin in `mise.toml`, then the
+      (Case (c); nightly rustc in #306 run 50196028545.)
+- [x] Given a change to the stable Rust pin in `mise.toml`, then every
+      rust-cache step computes a new key. (Case (c); stable rustc in
+      every job of #306 run 50196028545.)
+- [x] Given a change to the cargo-llvm-cov pin in `mise.toml`, then the
       rust-cache key of each job that runs the instrumented build changes,
-      and the key of every other job does not.
-- [ ] Given a change to `PUP_VERSION`, `PUBLIC_API_VERSION` or
+      and the key of every other job does not. (Pin-fragment tests,
+      plan Phase 1.)
+- [x] Given a change to `PUP_VERSION`, `PUBLIC_API_VERSION` or
       `ABOUT_VERSION`, then the rust-cache key of each job that installs
-      that tool changes.
-- [ ] Given a change to a line of `mise.toml` or `tasks/shared/rust.py`
+      that tool changes. (Pin-fragment tests, plan Phase 1.)
+- [x] Given a change to a line of `mise.toml` or `tasks/shared/rust.py`
       that holds no pin any job depends on, then no `key` input changes.
-- [ ] The pin-change criteria above are verified as follows. The
+      (Pin-fragment tests, plan Phase 1.)
+- [x] The pin-change criteria above are verified as follows. The
       cargo-llvm-cov, tool-pin and unrelated-line criteria are verified by
       the pin-fragment tests in requirement 8. The `RUST_NIGHTLY` and
       stable Rust criteria are verified by requirement 7 case (c) and the
       rustc lines in the rust-cache logs: stable in every job, and
-      nightly in `check-architecture`.
-- [ ] Given pull request 1 has merged, then `cli/patches/include-flate-compress`
+      nightly in `check-architecture`. (Pin-fragment tests, plan Phase
+      1; case (c), plan Phase 2; rustc lines in #306 run 50196028545.)
+- [x] Given pull request 1 has merged, then `cli/patches/include-flate-compress`
       and `[patch.crates-io]` are gone, `Cargo.lock` resolves
       `include-flate-compress` 0.3.5 or later and zstd 0.14.3 or later,
-      and `deny:check` passes.
-- [ ] Given the purge has run, then none of the cache IDs in the recorded
+      and `deny:check` passes. (Validation, "Matches Plan" and
+      `deny:check`; plan Phase 3.)
+- [x] Given the purge has run, then none of the cache IDs in the recorded
       pre-purge list remains on `refs/heads/main`. This criterion can be
-      checked before pull request 1 merges.
+      checked before pull request 1 merges. (Confirmed at
+      2026-12-18T15:02:55Z; plan Phase 4 step 4.)
 - [ ] Given pull request 1 has merged, then in the first 8 qualifying
       `main` runs, the key that each rust-cache step that runs computes
       (its primary key in the log) starts with `v0-rust-` followed by the
@@ -418,10 +441,12 @@ These criteria decide when the item is done.
       PP-1020 adds CPU counts to every job: the 3-CPU condition for macOS
       jobs is checked only on the jobs that report a CPU count.
       (4 of 8 so far: 50432304878, 50531386176, 50553964818 and
-      50556450134; the other 4 are tracked by draft-h4786m.)
-- [ ] Given the fixture for any case in requirement 7, then the workflow
+      50556450134.)
+      → tracked in draft-h4786m (criterion 1)
+- [x] Given the fixture for any case in requirement 7, then the workflow
       test fails and reports that case; given the current workflow and
-      tasks, it passes.
+      tasks, it passes. (Cases (a) to (j) in `test:unit:tasks`;
+      validation; plan Phases 2 and 7.)
 
 **Follow-up checks.** These are recorded when they happen, and do not
 keep the item open. Work item draft-h4786m tracks the first three, with
