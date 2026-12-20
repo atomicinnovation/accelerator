@@ -292,6 +292,21 @@ GUARD_BREAKAGES = [
         Rule.REFERENCES_A_SECRET,
     ),
     _breakage(
+        "secret in upper case",
+        _job_env("${{ SECRETS.OTHER }}"),
+        Rule.REFERENCES_A_SECRET,
+    ),
+    _breakage(
+        "secret after a closing brace inside a string literal",
+        _job_env("${{ format('}}{0}', secrets.OTHER) }}"),
+        Rule.REFERENCES_A_SECRET,
+    ),
+    _breakage(
+        "secret in a value's second expression",
+        _job_env("${{ github.sha }}-${{ Secrets.OTHER }}"),
+        Rule.REFERENCES_A_SECRET,
+    ),
+    _breakage(
         "inherited secrets",
         _set(_job, "secrets", "inherit"),
         Rule.REFERENCES_A_SECRET,
@@ -467,6 +482,13 @@ GUARD_BREAKAGES = [
             "failure()",
             "!cancelled()",
             "success() || failure()",
+            "success()",
+            "!success()",
+            "${{ !success() }}",
+            "success() || true",
+            "Always()",
+            "SUCCESS() || true",
+            "github.event_name == 'push' && Cancelled()",
         ]
     ),
     _breakage(
@@ -579,6 +601,14 @@ COMPLIANT_VARIANTS = [
         _job_env("${{ secrets.GITHUB_TOKEN }}"),
     ),
     _breakage(
+        "only the job token, in any case",
+        _job_env("${{ SECRETS.github_token }}"),
+    ),
+    _breakage(
+        "the word secrets outside any expression",
+        _add_step({"name": "Scan for secrets", "run": "echo no secrets"}),
+    ),
+    _breakage(
         "rust-cache saving under the experiments' prefix",
         _both(
             _drop_input(_rust_cache, "save-if"),
@@ -640,7 +670,10 @@ COMPLIANT_VARIANTS = [
     _breakage(
         "a job that needs the gate by list", _set(_job, "needs", [GATE_JOB_ID])
     ),
-    _breakage("a job starting on success()", _set(_job, "if", "success()")),
+    _breakage(
+        "a job starting on a condition naming no status function",
+        _set(_job, "if", "github.event_name == 'push'"),
+    ),
     _breakage(
         "pushes filtered by a single experiment pattern",
         _triggers({"push": {"branches": "ci-experiment/**"}}),

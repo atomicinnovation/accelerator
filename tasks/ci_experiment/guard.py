@@ -39,11 +39,13 @@ _RELEASE_COMMAND = re.compile(
     r"\bgh\s+release\b|\bgit\s+(?:tag|push)\b"
     r"|\b(?:mise\s+run|invoke)\s+(?:pre)?release\b"
 )
-_EXPRESSION = re.compile(r"\$\{\{(.*?)\}\}", re.DOTALL)
+_EXPRESSION_OPENER = "${{"
 _SECRET_OTHER_THAN_THE_JOB_TOKEN = re.compile(
-    r"\bsecrets\b(?!\s*\.\s*GITHUB_TOKEN\b)"
+    r"\bsecrets\b(?!\s*\.\s*GITHUB_TOKEN\b)", re.IGNORECASE
 )
-_STATUS_OTHER_THAN_SUCCESS = re.compile(r"\b(?:always|failure|cancelled)\s*\(")
+_STATUS_CHECK = re.compile(
+    r"\b(?:success|failure|always|cancelled)\s*\(", re.IGNORECASE
+)
 _FULL_COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
 
 
@@ -224,9 +226,8 @@ def _expressions(value: object, where: str) -> Iterator[tuple[str, str]]:
     elif isinstance(value, list):
         for index, item in enumerate(value):
             yield from _expressions(item, f"{where}[{index}]")
-    elif isinstance(value, str):
-        for expression in _EXPRESSION.findall(value):
-            yield where, expression
+    elif isinstance(value, str) and _EXPRESSION_OPENER in value:
+        yield where, value[value.index(_EXPRESSION_OPENER) :]
 
 
 def _granted_permissions(
@@ -394,10 +395,9 @@ def _gated_job_findings(job: Job) -> Iterator[GuardFinding]:
             f"{job.id}: does not need {GATE_JOB_ID}",
         )
     condition = job.condition
-    if isinstance(condition, str) and _STATUS_OTHER_THAN_SUCCESS.search(
-        condition
-    ):
+    if isinstance(condition, str) and _STATUS_CHECK.search(condition):
         yield GuardFinding(
             GuardRule.BYPASSES_THE_GATE,
-            f"{job.id}: starts on {condition!r} whatever the gate concludes",
+            f"{job.id}: its condition {condition!r} replaces the implicit "
+            "success() check, so it could start whatever the gate concludes",
         )
