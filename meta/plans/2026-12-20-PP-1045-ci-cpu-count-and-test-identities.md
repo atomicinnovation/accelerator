@@ -953,14 +953,30 @@ lane stays a single-test lane outside `run_libtest_lane`.
 
 #### Automated Verification:
 
-- [ ] New tests fail first, then pass: `mise run test:unit:tasks --filter "visualiser or libtest"`
-- [ ] `mise run test:unit:visualiser` still passes; its log shows both pass lines
-- [ ] `mise run build-system:check`
+- [x] New tests fail first, then pass: `mise run test:unit:tasks --filter "visualiser or libtest"`
+- [x] `mise run test:unit:visualiser` still passes; its log shows both pass lines
+- [x] `mise run build-system:check`
 - [ ] `mise run`
+  Twice red on the known relink race in `test:integration:research`
+  (and, in the second run, `test:integration:conformance`); both pass alone.
+  See Findings.
 
 #### Manual Verification:
 
-- [ ] In the `test:unit:visualiser` log, every `test <path> ... ok` line under one `libtest pass:` heading is unique, and the per-pass `test result:` counts equal those of the parent commit.
+- [x] In the `test:unit:visualiser` log, every `test <path> ... ok` line under one `libtest pass:` heading is unique, and the per-pass `test result:` counts equal those of the parent commit.
+
+#### 3. Findings
+
+| Check | Result |
+|---|---|
+| Red | the seven new lane/contract test cases failed on their assertions (`LIBTEST_PASS_LINE` stubbed to match nothing; no headings printed) |
+| `test:unit:visualiser`, parent commit | `dev-frontend` 371 passed, 1 ignored; `embed-dist` 368 passed, 1 ignored |
+| `test:unit:visualiser`, this phase | `libtest pass: dev-frontend` then 371 passed, 1 ignored; `libtest pass: embed-dist` then 368 passed, 1 ignored; 372 and 369 `test … ` lines, each unique within its pass; the per-pass sets of test paths equal the parent's |
+| `mise run` log | both `test:unit:visualiser` headings and the `test:integration:visualiser` heading appear before their runs |
+| `mise run`, twice | each run failed only on a debug binary missing mid-run: `test_no_string_the_guard_passes_smuggles_anything` (`cli/target/debug/accelerator-research`) both times, and in the second `test_review_adr_status_axis` (`cli/target/debug/accelerator-corpus`); `mise run test:integration:research` and `mise run test:integration:conformance` each pass alone |
+
+`LIBTEST_PASS` carries `# noqa: S105`: ruff reads the `_PASS` name segment as
+a password, as it does for `tasks/shared/measurement.py`'s `PASS`.
 
 ---
 
@@ -1203,3 +1219,24 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: none beyond departing from the plan's name.
 - **Enforced at**: `tasks/test/filters.py` — `def npm_test_script_arguments(reporter: str, selection: str) -> str:`
 - **Pinned by**: `tests/unit/tasks/test_cargo_and_node_lanes.py::test_the_frontend_lane_passes_the_filter_to_vitest_after_npm_s_separator`
+
+### D10: Name each libtest pass by the feature set it builds, printed before it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - identify a pass by its test binary's hash
+  - merge the two `test:unit:visualiser` passes into one
+- **Why**: a test compiled under both feature sets is otherwise named twice
+  with nothing but a binary hash to tell the passes apart; the heading makes
+  (pass, test path) unique without changing which tests run.
+- **Cost**: one extra log line per pass; the heading must keep naming the
+  features its command builds.
+- **Enforced at**:
+  - `tasks/shared/ci_log_contract.py` — `LIBTEST_PASS = "libtest pass"`
+  - `tasks/test/filters.py` — `class LibtestPass:`
+  - `tasks/test/filters.py` — `print(test_pass.heading)`
+- **Pinned by**:
+  - `tests/unit/tasks/test_cargo_and_node_lanes.py::test_the_unit_visualiser_lane_names_each_pass_before_its_tests`
+  - `tests/unit/tasks/test_cargo_and_node_lanes.py::test_each_libtest_pass_is_named_for_the_features_it_builds`
+  - `tests/unit/tasks/shared/test_ci_log_contract.py::test_a_libtest_pass_heading_reads_its_feature_set`

@@ -14,6 +14,7 @@ from .filters import (
     NODE_TEST_UNIT_FILTER_HELP,
     VITEST_FILTER_HELP,
     VITEST_REPORTER_NAMING_EACH_TEST,
+    LibtestPass,
     command_line,
     npm_test_script_arguments,
     pytest_filter_help,
@@ -27,33 +28,33 @@ from .helpers import repo_root
 
 @task(help={"filter_": LIBTEST_UNIT_FILTER_HELP})
 def visualiser(context: Context, filter_: str | None = None) -> None:
-    """Run the visualiser server unit tests.
+    """Run the visualiser server unit tests under both feature sets.
 
-    Runs cargo test twice to cover both feature-gated test modules:
-      1. `--no-default-features --features dev-frontend` — covers
-         `path_normalisation_tests` and `dev_frontend_tests`. Does not
-         require the SPA to be built.
-      2. default features (embed-dist) — covers `path_normalisation_tests`,
-         `embed_tests` and `shipped_frontend_tests`. rust-embed reads
-         `frontend/dist/` at compile time, and `shipped_frontend_tests`
-         checks the real embed, so this pass needs a real `build:frontend`,
-         not only the stub's `dist/index.html`; when invoked via
-         `mise run test:unit:visualiser`, `build:frontend` runs first.
+    Each feature set compiles its own feature-gated test modules. The
+    `embed-dist` pass embeds `frontend/dist/` at compile time and checks the
+    real embed, so it needs a real `build:frontend`, not only the stub's
+    `dist/index.html`; `mise run test:unit:visualiser` builds it first.
     """
     run_libtest_lane(
         context,
         [
-            CargoCommand(
-                ("test",),
-                (
-                    "--lib",
-                    "--no-default-features",
-                    "--features",
-                    "dev-frontend",
+            LibtestPass(
+                "dev-frontend",
+                CargoCommand(
+                    ("test",),
+                    (
+                        "--lib",
+                        "--no-default-features",
+                        "--features",
+                        "dev-frontend",
+                    ),
+                    manifest=CARGO_TOML,
                 ),
-                manifest=CARGO_TOML,
             ),
-            CargoCommand(("test",), ("--lib",), manifest=CARGO_TOML),
+            LibtestPass(
+                "embed-dist",
+                CargoCommand(("test",), ("--lib",), manifest=CARGO_TOML),
+            ),
         ],
         mise_task="test:unit:visualiser",
         filter_=filter_,

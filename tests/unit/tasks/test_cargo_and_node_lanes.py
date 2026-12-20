@@ -1,13 +1,19 @@
 import json
 import re
 import shlex
+import tomllib
 from functools import partial
 from pathlib import Path
 
 import pytest
 from invoke import Context, Exit, Result, UnexpectedExit
 
-from tasks.shared.paths import CLI_WORKSPACE_CARGO_TOML, FRONTEND
+from tasks.shared.ci_log_contract import LIBTEST_PASS_LINE
+from tasks.shared.paths import (
+    CARGO_TOML,
+    CLI_WORKSPACE_CARGO_TOML,
+    FRONTEND,
+)
 from tasks.shared.playwright import resolved_playwright_version
 from tasks.shared.selection import Selection
 from tasks.test import e2e, integration, unit
@@ -66,6 +72,90 @@ def test_the_unit_visualiser_lane_runs_both_feature_sets_unchanged(context):
         _cargo_words(command, _CARGO_FORMAT)[-1]
         for command in _commands_run(context)
     ] == ["dev-frontend", "--lib"]
+
+
+def _echoing(*outputs):
+    echoed = iter(outputs)
+
+    def run(command, **kwargs):
+        kwargs["out_stream"].write(next(echoed))
+        return Result(stdout=_SOME_TESTS)
+
+    return run
+
+
+def test_the_unit_visualiser_lane_names_each_pass_before_its_tests(
+    context, capsys
+):
+    context.run.side_effect = _echoing("first run\n", "second run\n")
+
+    unit.visualiser(context)
+
+    assert capsys.readouterr().out == (
+        "libtest pass: dev-frontend\n"
+        "first run\n"
+        "libtest pass: embed-dist\n"
+        "second run\n"
+    )
+
+
+def test_the_integration_visualiser_lane_names_its_pass(context, capsys):
+    context.run.side_effect = _echoing("its run\n")
+
+    integration.visualiser(context)
+
+    assert capsys.readouterr().out == ("libtest pass: dev-frontend\nits run\n")
+
+
+def test_the_os_watcher_lane_names_its_pass(context, capsys):
+    context.run.side_effect = _echoing("its run\n")
+
+    integration.visualiser_os_watcher(context)
+
+    assert capsys.readouterr().out == ("libtest pass: dev-frontend\nits run\n")
+
+
+def _features_built_by(command: str) -> set[str]:
+    words = shlex.split(command)
+    cargos = words[: words.index("--")] if "--" in words else words
+    features = (
+        set()
+        if "--no-default-features" in cargos
+        else set(tomllib.loads(CARGO_TOML.read_text())["features"]["default"])
+    )
+    if "--features" in cargos:
+        features |= set(cargos[cargos.index("--features") + 1].split(","))
+    return features
+
+
+_EVERY_LIBTEST_PASS_RUNNER = {
+    **_LIBTEST_LANES,
+    "test:integration:visualiser-os-watcher": (
+        integration.visualiser_os_watcher
+    ),
+}
+
+
+@pytest.mark.parametrize("mise_task", sorted(_EVERY_LIBTEST_PASS_RUNNER))
+def test_each_libtest_pass_is_named_for_the_features_it_builds(
+    context, capsys, mise_task
+):
+    headings_and_commands = []
+
+    def run(command, **kwargs):
+        heading = capsys.readouterr().out.rstrip("\n").rpartition("\n")[2]
+        headings_and_commands.append((heading, command))
+        return Result(stdout=_SOME_TESTS)
+
+    context.run.side_effect = run
+
+    _EVERY_LIBTEST_PASS_RUNNER[mise_task](context)
+
+    assert headings_and_commands
+    for heading, command in headings_and_commands:
+        named = LIBTEST_PASS_LINE.fullmatch(heading)
+        assert named is not None, heading
+        assert _features_built_by(command) == {named["feature_set"]}
 
 
 def test_the_unit_visualiser_lane_ends_both_runs_with_the_filter(context):
