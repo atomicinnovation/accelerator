@@ -487,6 +487,34 @@ test.describe("set page navigation", () => {
     ).toHaveCount(0);
   });
 
+  test("shows a tier's meaning on hover and on focus, until Escape", async ({
+    page,
+  }) => {
+    await page.goto(memberUrl(planning, PLAN_WEB));
+    const survey = documentPane(page)
+      .getByRole("region", { name: "Sources" })
+      .getByRole("listitem")
+      .filter({ hasText: "Planning survey" });
+    const meaning = survey.getByRole("tooltip");
+    const tier = meaning.locator("..");
+    const shownWidth = async () => (await meaning.boundingBox())?.width ?? 0;
+
+    await expect(meaning).toHaveText("reputable secondary");
+    expect(await shownWidth()).toBeLessThanOrEqual(1);
+
+    await tier.hover();
+    await expect.poll(shownWidth).toBeGreaterThan(1);
+
+    await page.mouse.move(0, 0);
+    await expect.poll(shownWidth).toBeLessThanOrEqual(1);
+
+    await tier.focus();
+    await expect.poll(shownWidth).toBeGreaterThan(1);
+
+    await page.keyboard.press("Escape");
+    await expect.poll(shownWidth).toBeLessThanOrEqual(1);
+  });
+
   test("the unread lines open on request", async ({ page }) => {
     await page.goto(memberUrl(planning, PLAN_WEB));
 

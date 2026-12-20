@@ -215,16 +215,20 @@ describe("SourcesBlock", () => {
       }
     });
 
-    it("gives its tier's meaning as hover text, and in reading order to assistive tech", async () => {
-      const rendered = await onlyEntry(entry());
+    it("gives its tier's meaning as a tooltip a keyboard reaches, in reading order", async () => {
+      const rendered = await onlyEntry(entry({ url: null }));
+      const user = userEvent.setup();
 
       const tier = within(rendered).getByText("tier-1").closest("[data-look]");
-      const meaning = tier?.nextElementSibling;
+      await user.tab();
 
-      expect(tier).toHaveAttribute("title", "authoritative primary");
       expect(tier).toHaveTextContent(/^tier-1$/);
-      expect(meaning).toHaveTextContent(/^authoritative primary$/);
-      expect(meaning).toHaveClass("srOnly");
+      expect(tier?.nextElementSibling).toBe(
+        within(rendered).getByRole("tooltip"),
+      );
+      expect(document.activeElement).toHaveAccessibleDescription(
+        "authoritative primary",
+      );
     });
 
     it("shows no state the source does not carry", async () => {
