@@ -312,8 +312,15 @@ topic reading itself is never served.
     `etag` is the etag of the body the replacements count lines in, as
     `/api/docs` sends it in its `ETag` header without the quotes, or `null`
     when the member has no replacements, whether or not the view read its
-    body. A renderer whose fetched
-    body has another etag shows that body without the replacements.
+    body. A member with replacements always has an etag, because a view
+    replaces lines only in a body it read. A renderer whose fetched
+    body has another etag shows that body without the replacements, and
+    `null` agrees with any fetched body. `etag` narrowed on purpose: a
+    readable outline was once served its etag with no replacements, and a
+    body with nothing to rewrite now gets none, so it is never held back.
+    The cost is accepted: when a change removes a member's last
+    replacement, a document that arrives before the new body can show the
+    old body's lines as markdown, until the new body replaces it.
 - **A block** is a checklist or a sources block, told apart by `kind`.
   - `{ "kind": "checklist", summary, groups }`. `summary` is text or
     `null`. Each group has a `heading` (or `null`) and `items`. An item
@@ -388,8 +395,9 @@ Conventions:
   - a `sources` block holding a tier of an unknown `kind` as the lines it
     would replace.
 
-  It ignores keys it does not know. The vocabulary only widens, and each
-  value it gains has a fallback here.
+  It ignores keys it does not know. The vocabulary only widens, apart
+  from the deliberate narrowing of a member body's `etag`, and each value
+  it gains has a fallback here.
 - **No body.** The document holds no member body. A replacement names
   lines of the body instead, so the body is fetched, as for any member,
   from `/api/docs/{directory}/{setRelativePath}`. A replacement whose

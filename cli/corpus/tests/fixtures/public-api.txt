@@ -1370,6 +1370,8 @@ impl core::marker::StructuralPartialEq for corpus::set::page::Mark
 pub struct corpus::set::page::MemberBody
 pub corpus::set::page::MemberBody::replacements: alloc::vec::Vec<corpus::set::page::Replacement>
 pub corpus::set::page::MemberBody::unreadable: core::option::Option<corpus::set::page::Notice>
+impl corpus::set::page::MemberBody
+pub const fn corpus::set::page::MemberBody::etag_vouched_for<'etag>(&self, body_etag: core::option::Option<&'etag str>) -> core::option::Option<&'etag str>
 impl core::clone::Clone for corpus::set::page::MemberBody
 pub fn corpus::set::page::MemberBody::clone(&self) -> corpus::set::page::MemberBody
 impl core::cmp::Eq for corpus::set::page::MemberBody
