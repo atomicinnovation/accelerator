@@ -313,6 +313,23 @@ class TestFetchRunCopy:
         assert (directory / "copy.json").read_text() == newer
 
 
+    @pytest.mark.parametrize(
+        "head_sha", ["../../../outside", "B" * 40, "b" * 39, ""]
+    )
+    def test_a_head_commit_that_is_not_a_sha_is_refused(
+        self, directory, head_sha
+    ):
+        transport = FixtureRun(event="push").transport()
+        attempt = json.loads(attempt_document(event="push"))
+        transport.answer(
+            attempt_endpoint(),
+            json.dumps(attempt | {"head_sha": head_sha}).encode(),
+        )
+
+        with pytest.raises(UnreadableRunCopyError, match="head_sha"):
+            fetch_run_copy(ADDRESS, transport, directory)
+
+
 class TestOpen:
     def test_a_complete_copy_opens(self, source, directory):
         fetch_run_copy(ADDRESS, FixtureRun().transport(), directory)
@@ -372,6 +389,7 @@ class TestOpen:
         [
             {"layout_version": 2},
             {"layout_version": 1, "unknown": True},
+            {"workflow_commit": "../../../outside"},
         ],
     )
     def test_a_manifest_of_another_shape_is_unreadable(

@@ -1,4 +1,5 @@
 import json
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -6,6 +7,8 @@ from typing import Any, Self
 
 from tasks.shared.ci_timing.errors import UnreadableRunCopyError
 
+COMMIT_SHA_PATTERN = "[0-9a-f]{40}"
+_COMMIT_SHA = re.compile(COMMIT_SHA_PATTERN)
 COMPLETED = "completed"
 WAITING = "waiting"
 SKIPPED = "skipped"
@@ -50,6 +53,11 @@ class RunAttempt:
     @classmethod
     def parse(cls, content: bytes, *, described_as: str) -> Self:
         document = json_object(content, described_as)
+        head_sha = document.get("head_sha")
+        if not isinstance(head_sha, str) or not _COMMIT_SHA.fullmatch(head_sha):
+            raise UnreadableRunCopyError(
+                f"{described_as} has head_sha {head_sha!r}, not a commit SHA"
+            )
         try:
             return cls(
                 run_id=int(document["id"]),
@@ -57,7 +65,7 @@ class RunAttempt:
                 event=str(document["event"]),
                 status=str(document["status"]),
                 conclusion=document["conclusion"],
-                head_sha=str(document["head_sha"]),
+                head_sha=head_sha,
                 head_branch=str(document["head_branch"]),
                 workflow_id=int(document["workflow_id"]),
                 workflow_path=str(document["path"]),

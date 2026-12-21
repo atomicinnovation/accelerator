@@ -4,14 +4,14 @@ from dataclasses import dataclass
 from enum import StrEnum, unique
 from itertools import pairwise
 
-from tasks.shared.ci_timing.api_resources import RunAttempt
+from tasks.shared.ci_timing.api_resources import COMMIT_SHA_PATTERN, RunAttempt
 
 PULL_REQUEST = "pull_request"
 _STAMP = r"\S+ "
 _CHECKOUT_COMMIT_QUERY = re.compile(
     rf"^{_STAMP}\[command\]\S*git log -1 --format=\S*%H\S*$"
 )
-_LOGGED_COMMIT = re.compile(rf"^{_STAMP}'?(?P<sha>[0-9a-f]{{40}})'?$")
+_LOGGED_COMMIT = re.compile(rf"^{_STAMP}'?(?P<sha>{COMMIT_SHA_PATTERN})'?$")
 
 
 @unique

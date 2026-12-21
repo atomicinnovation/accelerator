@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import partial
 from typing import Any, Self
+from urllib.parse import quote
 
 from tasks.shared.ci_timing.api_resources import (
     COMPLETED,
@@ -53,7 +54,8 @@ class HolderWindow:
         return LookupRequest(
             f"{self.directory}/runs-page-{page}.json",
             f"repos/{self.repository}/actions/workflows/{self.workflow_id}"
-            f"/runs?event={self.event}&branch={self.branch}"
+            f"/runs?event={quote(self.event, safe='')}"
+            f"&branch={quote(self.branch, safe='')}"
             f"&created={opens.strftime(_WINDOW_BOUND)}"
             f"..{self.job.started_at.strftime(_WINDOW_BOUND)}"
             f"&per_page={PER_PAGE}&page={page}",

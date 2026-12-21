@@ -3665,3 +3665,42 @@ append-only; a changed decision is a new entry that supersedes the old.
   `tests/unit/tasks/shared/ci_timing/test_accuracy.py::TestEveryRestoreFullMatch::test_a_run_restoring_no_cache_is_not_measured`,
   `tests/unit/tasks/shared/ci_timing/test_accuracy.py::TestEveryRestoreFullMatch::test_a_job_whose_cache_is_unknown_leaves_it_unmeasured`,
   `tests/unit/tasks/shared/ci_timing/test_accuracy.py::TestEveryRestoreFullMatch::test_a_job_with_no_cache_to_restore_does_not_count`
+
+### D91: The holder lookup's branch and event are percent-encoded into its query
+
+- **Decided in**: review (the coordinator's decision, 2026-12-21)
+- **Status**: active; refines D38
+- **Alternatives**: interpolate them raw, as before; `urlencode` the whole
+  query, which would also encode the `created` window's `:`
+- **Why**: a fork pull request's author chooses `head_branch`, and a ref
+  name may hold `&`, `=`, `+`, `%`, `#` or `{owner}`, so a crafted branch
+  could add, cut or override query parameters, or have `gh api` expand a
+  placeholder, and change which runs the holder lookup sees. Each value is
+  quoted with nothing left safe; the saved path is unchanged.
+- **Cost**: none known; every saved copy's branch (`main` and `PP-…` names)
+  encodes to itself, so recorded endpoints are unchanged.
+- **Enforced at**: `tasks/shared/ci_timing/concurrency_wait.py` —
+  `f"&branch={quote(self.branch, safe='')}"`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_concurrency_wait.py::TestHolderLookupRequests::test_the_branch_and_event_are_encoded_into_the_query`
+
+### D92: A commit that names a saved file must be a 40-hex SHA
+
+- **Decided in**: review (the coordinator's decision, 2026-12-21)
+- **Status**: active
+- **Alternatives**: trust the API's `head_sha` and the manifest's
+  `workflow_commit`, as before
+- **Why**: both become a path component, `workflow/<commit>.yml`, so a value
+  holding `/` or `..` would read or write outside the copy. An attempt whose
+  `head_sha` is not 40 lowercase hex digits is refused as unreadable, and a
+  manifest whose `workflow_commit` is not is an unreadable manifest. The
+  merge commit read from the logs was already held to the same pattern,
+  now shared.
+- **Cost**: none known.
+- **Enforced at**:
+  - `tasks/shared/ci_timing/api_resources.py` — `COMMIT_SHA_PATTERN = "[0-9a-f]{40}"`
+  - `tasks/shared/ci_timing/run_copy.py` —
+    `workflow_commit: Annotated[str, Field(pattern=f"^{COMMIT_SHA_PATTERN}$")]`
+- **Pinned by**:
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestFetchRunCopy::test_a_head_commit_that_is_not_a_sha_is_refused`,
+  `tests/unit/tasks/shared/ci_timing/test_run_copy.py::TestOpen::test_a_manifest_of_another_shape_is_unreadable`

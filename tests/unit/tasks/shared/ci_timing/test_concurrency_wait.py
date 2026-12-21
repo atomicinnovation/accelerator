@@ -221,6 +221,23 @@ class TestHolderLookupRequests:
             (_runs_path(1), f"{RUNS_ENDPOINT}&page=1"),
         ]
 
+    def test_the_branch_and_event_are_encoded_into_the_query(self):
+        window = HolderWindow(
+            repository="o/r",
+            workflow_id=11,
+            event="pull_request",
+            branch="fork/x&created=2000-01-01..2000-01-02#{owner}+%",
+            job=WAITING,
+        )
+
+        assert window.runs_page(1).endpoint == (
+            "repos/o/r/actions/workflows/11/runs?event=pull_request"
+            "&branch=fork%2Fx%26created%3D2000-01-01..2000-01-02%23%7Bowner"
+            "%7D%2B%25"
+            "&created=2026-11-10T08:39:22Z..2026-12-10T10:10:49Z"
+            "&per_page=100&page=1"
+        )
+
     def test_the_window_looks_back_thirty_days(self):
         assert HOLDER_LOOKBACK.days == 30
 

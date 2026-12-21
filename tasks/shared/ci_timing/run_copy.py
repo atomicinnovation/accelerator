@@ -3,12 +3,13 @@ import shutil
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 
 from tasks.shared.build_measurement.record_model import RecordModel
 from tasks.shared.ci_timing.api_resources import (
+    COMMIT_SHA_PATTERN,
     ApiJob,
     RunAttempt,
     jobs_on_page,
@@ -58,7 +59,7 @@ class CopyManifest(RecordModel):
     repository: str
     run_id: int
     attempt: int
-    workflow_commit: str
+    workflow_commit: Annotated[str, Field(pattern=f"^{COMMIT_SHA_PATTERN}$")]
     workflow_commit_source: WorkflowCommitSource
     taken_awaiting_approval: bool = False
     files: tuple[CopiedFile, ...]
