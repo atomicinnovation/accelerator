@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1014", "work-item:PP-1020", "work-item:PP-1027", "wor
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/321"
 pr_number: 321
 tags: ["build-system", "ci", "measurement", "ci-timing", "qualification"]
-revision: "e16f540f33eb102ceabc3b4b4e71f81362210342"
+revision: "95f7b1a26b5a983a28f2409b4cce3b481b1752ba"
 repository: "accelerator"
-last_updated: "2026-12-21T12:27:49+00:00"
+last_updated: "2026-12-21T13:04:43+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -38,26 +38,36 @@ prerelease and every job it needs.
 
 ## Changes
 
-- **The qualification rule for a `main` run** (D1). A `push` run whose
+- **The qualification rule for a `main` run** (D1, D5). A `push` run whose
   workflow defines a `prerelease` job is judged on the prerelease and every
-  job it needs, transitively. All of them must have succeeded, and only
-  their macOS jobs are held to 3 CPUs. Approval-gated jobs, and every job
-  after or beside the prerelease, are never judged. Each other reason is
-  unchanged: a required job that did not complete, and a missing `CI passed`
-  gate. Pull-request qualification is unchanged, and a `push` run without a
-  prerelease is still judged on its whole-run conclusion.
-- `tasks/shared/ci_timing/qualification.py`: a `MergeTarget` holds the job
-  names it judges and gives the red-result reason when any of them is not
-  green. `merge_target_of` builds one for a `push` run whose workflow has a
-  prerelease. `required_jobs` and the merge target now share one way to map
-  workflow job keys to reported job names, including matrix instances.
-- `tasks/shared/ci_timing/workflow.py`: `Workflow.prerelease()` and
-  `Workflow.needs_closure(job)`. `PRERELEASE_JOB` moves here, beside
-  `REQUIRED_CHECKS_GATE`.
+  job it needs, transitively, and on every job the `CI passed` gate needs.
+  All of them must have succeeded, and only their macOS jobs are held to 3
+  CPUs. The run's own result and every other job, such as the approval-gated
+  jobs, are never judged. Each other reason is unchanged: a required job
+  that did not finish, and a missing `CI passed` gate. Pull-request
+  qualification is unchanged, and a `push` run without a prerelease is still
+  judged on its whole-run conclusion.
+- `tasks/shared/ci_timing/qualification.py`: a run is judged by a
+  `Judgement` (D8). `WholeRun` judges every job on the run's conclusion; a
+  `MergeTarget` holds the job names it judges and gives the red-result
+  reason when any of them is not green. `judgement_of` picks one.
+  `required_jobs` and the merge target share one way to map workflow job
+  keys to reported job names, including matrix instances.
+- `tasks/shared/ci_timing/workflow.py`: `Workflow.prerelease()`,
+  `Workflow.needs_closure(job)`, and `Workflow.main_run_prerelease(event)`,
+  which alone decides whether a run is a `main` run, for qualification and
+  for the critical path (D7). The conventions are named by how each job is
+  found: `PRERELEASE_JOB_KEY` (moved here) and `REQUIRED_CHECKS_GATE_NAME`
+  (D9).
+- `tasks/shared/ci_timing/job_graph.py`: `critical_path_record` reads the
+  attempt's event as a `RunEvent` and asks the workflow whether the run is
+  a `main` run. No record changes.
 - `tasks/shared/ci_timing/record.py`: `JobRecord.green`.
-- `tasks/shared/ci_timing/reading.py`: `read_run` passes the merge target to
+- `tasks/shared/ci_timing/reading.py`: `read_run` passes the judgement to
   `qualify`.
-- `tasks/README.md`: states the qualification rule. A doc test pins it.
+- `tasks/README.md`: states the qualification rule, including what the
+  required jobs are and that a workflow with no gate never qualifies. A doc
+  test pins it.
 - **Evidence.** A trimmed golden copy of run `50686327383` (attempt 1) is
   committed under `tests/unit/tasks/fixtures/ci-timing/layout-v1/`. Only its
   concurrency runs listing is trimmed.
@@ -93,10 +103,11 @@ prerelease and every job it needs.
 - [x] Unit tests cover these cases:
   - A red, skipped or missing prerelease gives only the red result.
   - A judged need that is not green gives the red result, including a need
-    judged only through another need.
+    judged only through another need, and a job only the gate needs.
+  - The live `main.yml`'s gate needs no job outside the prerelease's
+    closure; the failure names the job and explains why (D6).
   - An unjudged job gives no reason, whatever its outcome.
-  - A judged macOS job that did not run on 3 CPUs gives the same reason as
-    before.
+  - A judged macOS job that did not run on 3 CPUs gives its CPU reason.
   - A required Linux job that did not complete gives the red result, then
     the required-job reason.
   - A run with no gate gives only the gate reason.
@@ -109,7 +120,9 @@ prerelease and every job it needs.
   CPU reason given for unjudged jobs, a merge target given for every event,
   no instance-name fallback, direct needs only, `green` treated as
   `completed`, `read_run` not passing the target, and the target always
-  green.
+  green. After review, three more did: judging the prerelease's closure
+  without the gate's needs, removing a gate need from `prerelease` in
+  `main.yml`, and a whole-run judgement that judges no job.
 
 ## Notes for Reviewers
 
