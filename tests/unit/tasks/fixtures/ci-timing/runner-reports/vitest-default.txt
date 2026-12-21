@@ -1,0 +1,24 @@
+$ invoke test.unit.frontend ${usage_filter+--filter="$usage_filter"}
+
+> accelerator-visualiser-frontend@0.1.0 test
+> vitest run
+
+[vite.config] Dev API port not resolved — set VISUALISER_API_PORT=<port> or VISUALISER_INFO_PATH=<path to server-info.json> before `npm run dev`. Falling back to port 0, which will ECONNREFUSED loudly.
+
+ RUN  v5.1.0 /home/runner/work/accelerator/accelerator/cli/visualiser/frontend
+
+ ✓ src/api/use-doc-events.test.ts (35 tests) 79ms
+ ✓ src/styles/migration.test.ts (359 tests) 41ms
+ ✓ src/api/fetch.test.ts (51 tests) 26ms
+ ✓ src/router-with-crumb.test.ts (3 tests) 4ms
+
+ Test Files  126 passed (126)
+      Tests  2697 passed (2697)
+   Start at  19:21:51
+   Duration  45.01s (environment 40%, tests 31%, setup 16%, import 7%, transform 5%, worker 1%)
+
+Environment  jsdom was created 126 times · 47.34s total, 40% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+Finished in 46.20s

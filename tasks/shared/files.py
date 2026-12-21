@@ -17,6 +17,16 @@ def atomic_write_text(path: Path, content: str) -> None:
         raise
 
 
+def atomic_write_bytes(path: Path, content: bytes) -> None:
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    try:
+        tmp.write_bytes(content)
+        tmp.replace(path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
 def atomic_write_at(directory: int, name: str, content: str) -> None:
     tmp = f"{name}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
     try:

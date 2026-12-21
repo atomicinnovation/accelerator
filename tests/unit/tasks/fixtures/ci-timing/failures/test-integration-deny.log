@@ -1,0 +1,81 @@
+﻿2026-11-09T12:32:26.2250717Z Current runner version: '2.338.2'
+2026-11-09T12:32:28.3385636Z ##[group]Run actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+2026-11-09T12:32:32.6507722Z ##[group]Run echo "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"
+2026-11-09T12:32:32.6928221Z ##[group]Run jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+2026-11-09T12:32:48.4307687Z ##[group]Run Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+2026-11-09T12:34:18.9888543Z ##[group]Run sudo apt-get install --yes zsh
+2026-11-09T12:34:34.4248510Z ##[group]Run mise run test:integration
+2026-11-09T12:35:04.9116491Z [34m[2m[test:integration:deny][0m [1m$ invoke test.integration.deny[0m
+2026-11-09T12:36:07.0928084Z [34m[2m[test:integration:deny][0m =================================== FAILURES ===================================
+2026-11-09T12:36:07.1008496Z [34m[2m[test:integration:deny][0m _______________ test_no_ignore_entry_is_past_its_review_by_date ________________
+2026-11-09T12:36:07.1050313Z [34m[2m[test:integration:deny][0m 
+2026-11-09T12:36:07.1108194Z [34m[2m[test:integration:deny][0m     def test_no_ignore_entry_is_past_its_review_by_date() -> None:
+2026-11-09T12:36:07.1137838Z [34m[2m[test:integration:deny][0m         today = dt.datetime.now(tz=dt.UTC).date()
+2026-11-09T12:36:07.1187975Z [34m[2m[test:integration:deny][0m         lapsed = []
+2026-11-09T12:36:07.1247356Z [34m[2m[test:integration:deny][0m         for entry in _ignores():
+2026-11-09T12:36:07.1314748Z [34m[2m[test:integration:deny][0m             match = _REVIEW_BY.search(entry.get("reason", ""))
+2026-11-09T12:36:07.1387643Z [34m[2m[test:integration:deny][0m             if match is None:
+2026-11-09T12:36:07.1416051Z [34m[2m[test:integration:deny][0m                 continue
+2026-11-09T12:36:07.1464860Z [34m[2m[test:integration:deny][0m             review_by = dt.date.fromisoformat(match.group(1))
+2026-11-09T12:36:07.1537465Z [34m[2m[test:integration:deny][0m             if review_by < today:
+2026-11-09T12:36:07.1538845Z [34m[2m[test:integration:deny][0m                 lapsed.append((entry["id"], match.group(1)))
+2026-11-09T12:36:07.1588303Z [34m[2m[test:integration:deny][0m >       assert not lapsed, (
+2026-11-09T12:36:07.1647918Z [34m[2m[test:integration:deny][0m             "advisory suppressions past their review-by date — re-check whether "
+2026-11-09T12:36:07.1697565Z [34m[2m[test:integration:deny][0m             "upstream now offers a fix, then remove the entry or re-date it with "
+2026-11-09T12:36:07.1747867Z [34m[2m[test:integration:deny][0m             f"the current reason: {lapsed}"
+2026-11-09T12:36:07.1768045Z [34m[2m[test:integration:deny][0m         )
+2026-11-09T12:36:07.1819550Z [34m[2m[test:integration:deny][0m E       AssertionError: advisory suppressions past their review-by date — re-check whether upstream now offers a fix, then remove the entry or re-date it with the current reason: [('RUSTSEC-2026-0118', '2026-11-03'), ('RUSTSEC-2026-0119', '2026-11-03')]
+2026-11-09T12:36:07.1869275Z [34m[2m[test:integration:deny][0m E       assert not [('RUSTSEC-2026-0118', '2026-11-03'), ('RUSTSEC-2026-0119', '2026-11-03')]
+2026-11-09T12:36:07.1925016Z [34m[2m[test:integration:deny][0m 
+2026-11-09T12:36:07.1998618Z [34m[2m[test:integration:deny][0m tests/integration/deny/test_advisory_ignores.py:67: AssertionError
+2026-11-09T12:36:07.2000536Z [34m[2m[test:integration:deny][0m =========================== short test summary info ============================
+2026-11-09T12:36:07.2059163Z [34m[2m[test:integration:deny][0m FAILED tests/integration/deny/test_advisory_ignores.py::test_no_ignore_entry_is_past_its_review_by_date - AssertionError: advisory suppressions past their review-by date — re-check whether upstream now offers a fix, then remove the entry or re-date it with the current reason: [('RUSTSEC-2026-0118', '2026-11-03'), ('RUSTSEC-2026-0119', '2026-11-03')]
+2026-11-09T12:36:07.2099496Z [34m[2m[test:integration:deny][0m assert not [('RUSTSEC-2026-0118', '2026-11-03'), ('RUSTSEC-2026-0119', '2026-11-03')]
+2026-11-09T12:36:07.2118007Z [34m[2m[test:integration:deny][0m ======================== 1 failed, 117 passed in 58.80s ========================
+2026-11-09T12:36:08.5589235Z [32m[test:integration:conformance][0m tests/integration/conformance/test_conformance.py::test_full_block_emitter_conforms[skills/decisions/create-adr/SKILL.md] PASSED [ 30%]
+2026-11-09T12:36:08.6470311Z [35m[1m[test:integration:research][0m tests/integration/research/test_lexer_differential.py::test_no_string_the_guard_passes_smuggles_anything 
+2026-11-09T12:36:08.6648936Z [38;5;14m[test:integration:skill-invocation][0m tests/integration/skill-invocation/test_skill_invocation_conformance.py::test_command_runs_in_the_production_shape[agent composer --fail-safe] 
+2026-11-09T12:36:08.6778955Z [32m[test:integration:conformance][0m tests/integration/conformance/test_conformance.py::test_full_block_emitter_conforms[skills/decisions/extract-adrs/SKILL.md] 
+2026-11-09T12:36:08.6787546Z [32m[1m[test:integration:dev][0m tests/integration/dev/test_dev_integration.py::test_restart_round_trip 
+2026-11-09T12:36:08.6939049Z [34m[1m[test:integration:entrypoint][0m tests/integration/entrypoint/test_accelerator_entrypoint.py::test_rootless_template_render_resolves_the_fixture_root 
+2026-11-09T12:36:08.7125396Z [2mFinished in 94.14s[0m
+2026-11-09T12:36:08.7167719Z [34m[2m[test:integration:deny][0m [31mERROR[0m task failed
+2026-11-09T12:36:08.7197975Z ##[error]Process completed with exit code 1.
+2026-11-09T12:36:08.7411424Z Post job cleanup.
+2026-11-09T12:36:08.8368580Z [command]/usr/bin/git version
+2026-11-09T12:36:08.8413208Z git version 2.56.0
+2026-11-09T12:36:08.8447947Z Temporarily overriding HOME='/home/runner/work/_temp/a1bfa4a2-e92e-439a-a7ba-c53212288af7' before making global git config changes
+2026-11-09T12:36:08.8449233Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-09T12:36:08.8456064Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/accelerator/accelerator
+2026-11-09T12:36:08.8490410Z Removing SSH command configuration
+2026-11-09T12:36:08.8496808Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-09T12:36:08.8536363Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-09T12:36:08.8806833Z Removing HTTP extra header
+2026-11-09T12:36:08.8813264Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-09T12:36:08.8855463Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-09T12:36:08.9131389Z Removing includeIf entries pointing to credentials config files
+2026-11-09T12:36:08.9138422Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-09T12:36:08.9175956Z includeif.gitdir:/home/runner/work/accelerator/accelerator/.git.path
+2026-11-09T12:36:08.9177388Z includeif.gitdir:/home/runner/work/accelerator/accelerator/.git/worktrees/*.path
+2026-11-09T12:36:08.9178721Z includeif.gitdir:/github/workspace/.git.path
+2026-11-09T12:36:08.9179646Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-11-09T12:36:08.9186088Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/accelerator/accelerator/.git.path
+2026-11-09T12:36:08.9242134Z /home/runner/work/_temp/git-credentials-c152aa2e-d9fa-4172-9818-2bd80168073f.config
+2026-11-09T12:36:08.9248333Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/accelerator/accelerator/.git.path /home/runner/work/_temp/git-credentials-c152aa2e-d9fa-4172-9818-2bd80168073f.config
+2026-11-09T12:36:08.9348160Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/accelerator/accelerator/.git/worktrees/*.path
+2026-11-09T12:36:08.9349742Z /home/runner/work/_temp/git-credentials-c152aa2e-d9fa-4172-9818-2bd80168073f.config
+2026-11-09T12:36:08.9357553Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/accelerator/accelerator/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-c152aa2e-d9fa-4172-9818-2bd80168073f.config
+2026-11-09T12:36:08.9416472Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-11-09T12:36:08.9450408Z /github/runner_temp/git-credentials-c152aa2e-d9fa-4172-9818-2bd80168073f.config
+2026-11-09T12:36:08.9458306Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-c152aa2e-d9fa-4172-9818-2bd80168073f.config
+2026-11-09T12:36:08.9501600Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-11-09T12:36:08.9529868Z /github/runner_temp/git-credentials-c152aa2e-d9fa-4172-9818-2bd80168073f.config
+2026-11-09T12:36:08.9538028Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-c152aa2e-d9fa-4172-9818-2bd80168073f.config
+2026-11-09T12:36:08.9582527Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-09T12:36:08.9810183Z Removing credentials config '/home/runner/work/_temp/git-credentials-c152aa2e-d9fa-4172-9818-2bd80168073f.config'
+2026-11-09T12:36:08.9985084Z Cleaning up orphan processes
+2026-11-09T12:36:09.0433518Z Terminate orphan process: pid (11534) (circusd)
+2026-11-09T12:36:09.0476334Z Terminate orphan process: pid (11748) (fake-server)
+2026-11-09T12:36:09.0517925Z Terminate orphan process: pid (11792) (python3)
+2026-11-09T12:36:09.0559688Z Terminate orphan process: pid (11813) (fake-npm)
+2026-11-09T12:36:09.0828099Z Terminate orphan process: pid (11848) (python3)

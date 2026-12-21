@@ -7,7 +7,7 @@ title: "Build the CI timing tool"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
-status: "ready"
+status: "done"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -15,7 +15,7 @@ blocks: ["work-item:PP-1027", "work-item:PP-1043", "work-item:PP-1022", "work-it
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1029", "work-item:PP-1015", "work-item:PP-1039", "work-item:PP-1033"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "measurement", "github-api"]
-last_updated: "2026-12-20T16:15:21+00:00"
+last_updated: "2026-12-21T00:19:26+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 blocked_by: ["work-item:PP-1045"]
@@ -23,7 +23,7 @@ blocked_by: ["work-item:PP-1045"]
 # PP-1020: Build the CI timing tool
 
 **Kind**: Story
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -108,11 +108,18 @@ candidate is accepted and what counts as a regression.
   time, conclusion, and each step with its name, its `run` command or
   `uses` action from the workflow file, and its execution time.
 - **Per task:** the `Finished in` duration and outcome of every mise task,
-  and the count of third-party crates it compiled, that is, `Compiling`
-  lines for crates outside the repository's Cargo workspace (`cli/`, the
-  only one, as in the research's counts).
+  and the count of third-party crates it compiled, that is, the distinct
+  crates named by its `Compiling` lines that lie outside the repository's
+  Cargo workspace (`cli/`, the only one, as in the research's counts),
+  counted once per job and task however many times each is compiled.
 - **Per lane:** the identity of every test the lane executed and the count
-  of tests executed.
+  of tests executed. The attempts of a retried test are one test. A test's
+  identity is its name within the lane, except in
+  `test:unit:visualiser`, whose two feature-set passes PP-1045 makes
+  identifiable in the output, where it is the pass and the name.
+  `test:integration:fixture-size` is counted as one test named by its
+  leaf, found through an explicit mapping from the leaf to its log prefix
+  (`[build:cli:fixture-size]`).
 - **Rust cache:** for every restore, the cache key, whether it matched in
   full, and whether the job saved the Rust cache.
 - **Per failed job:** the step that failed, and within it the most
@@ -231,7 +238,7 @@ candidate is accepted and what counts as a regression.
 
 ## Acceptance Criteria
 
-- [ ] Given a completed `Main` workflow run ID, when the tool reads it,
+- [x] Given a completed `Main` workflow run ID, when the tool reads it,
       then it writes a versioned record holding every per-job, per-task,
       per-lane, cache, failure, critical-path and qualification figure
       listed under "What a record holds", with each figure the run's logs
@@ -239,35 +246,67 @@ candidate is accepted and what counts as a regression.
       49881498629, made before PP-1045, then the CPU counts of
       its jobs that do not run `host:cpu-counts` are recorded as not
       reported, with the reason.
-- [ ] Given a `Main` run made after PP-1045 merges, then its record
+      *Evidence:* `test_record.py` and `test_reading.py` (every figure,
+      `test_a_job_without_the_cpu_count_line_does_not_report_one`); live
+      read of 49881498629: 24 jobs, 5 requests, only its integration jobs
+      carry a CPU count, the rest "the job's log has no logical CPUs
+      line", and every appendix crate count matches.
+- [x] Given a `Main` run made after PP-1045 merges, then its record
       carries a CPU count for every job, and every
       lane's test count equals both the number of test identities it lists
       and the number of tests its test runner's summary reports as run,
       excluding skipped and ignored tests.
-- [ ] Given a fixture run of a workflow other than `Main`, then the tool
+      *Evidence:* live read of PP-1045's run 50676436259/2 (7 requests):
+      every job that ran carries a CPU count (macOS 3, ubuntu 4) and every
+      lane's count equals its identities and its runner's (Vitest 2723,
+      Playwright 355 and 225, `test:unit:visualiser` 741 and 739, nextest
+      8847 and 8848, pytest 6880, TAP 118 and 39).
+- [x] Given a fixture run of a workflow other than `Main`, then the tool
       reads it and derives its critical path from that workflow's file.
-- [ ] Given a run the tool has already read, when it rebuilds the record
+      *Evidence:* `test_reading.py::test_another_workflows_path_ends_at_its_last_job`,
+      `test_job_graph.py::test_another_workflows_path_ends_at_the_job_that_completes_last`.
+- [x] Given a run the tool has already read, when it rebuilds the record
       from its saved copy with the network unavailable, then the record is
       identical to the one built live and no API request is made.
-- [ ] Given an invocation against a recorded transport, then the request
+      *Evidence:* `test_read_path.py::test_offline_rebuilds_the_same_record_with_no_request`,
+      `test_measure.py::TestCiRunTask::test_an_offline_rebuild_writes_the_same_record_with_no_request`;
+      live: 49881498629 and 45032281846/1 rebuilt offline with
+      `GH_TOKEN=bogus` byte-identical, `API requests: 0`.
+- [x] Given an invocation against a recorded transport, then the request
       count it reports equals the number of requests the transport
       received, and an offline rebuild reports 0.
-- [ ] Given the mapping of reference figures, when the accuracy check runs,
+      *Evidence:* `test_measure.py::TestCiRunTask::test_it_reports_the_requests_it_made`
+      (asserts the printed count and the transport's), `test_transport.py`;
+      live: a fresh read of 48501144593/1 made 28 requests and saved 28
+      files.
+- [x] Given the mapping of reference figures, when the accuracy check runs,
       then every appendix figure has a mapping or is one of the figures
       the Requirements allow to be left out, every duration is reproduced
       within 5%, every count exactly and every range at both ends, and the
       check fails naming any figure that misses, has no mapping, or is left
       out without being allowed to be.
-- [ ] Given fixture inputs, then the tool's figures match their expected
+      *Evidence:* `test_reference_figures.py`, `test_accuracy.py`
+      (`TestTolerances`, `TestFailingFigures`); live cold check 599
+      requests, 139/140 `ok` with one HTTP 502, then 140/140 on the live
+      follow-up (20 requests); offline re-run 140/140, `API requests: 0`
+      (confirmed again at completion).
+- [x] Given fixture inputs, then the tool's figures match their expected
       values:
       - a workflow file with a known `needs` graph and job timings gives
         the expected execution-time critical path and the jobs on it
       - a fixture log for each test runner (pytest `-v`, nextest,
-        `cargo test`, Playwright, Vitest), each with a skipped test, gives
-        the expected test identities and count
-      - run 48501144593 gives a release-lock wait of 91.5 minutes within
-        5%, reported apart from its runner queue time
-- [ ] Given the 7 November prerelease failures in the appendix, then each
+        `cargo test`, Playwright, Vitest, and TAP from `node --test`), each
+        with a skipped test, gives the expected test identities and count
+      - run 48501144593 gives a release-lock wait of 86.4 minutes and a
+        runner queue time of 5.05 minutes, each within 5% and reported
+        apart, whose sum is within 5% of the 91.5-minute total queue
+
+      *Evidence:* `test_job_graph.py::TestCriticalPath`;
+      `test_runner_reports.py` (one class per runner, fixtures each with
+      a skipped test); `test_reading.py::TestAMainRun::test_the_prerelease_waited_on_the_previous_release`;
+      live 48501144593/1: lock wait 5184 s (86.4 min), runner queue 303 s
+      (5.05 min), sum 91.45 min, holder 149009682350.
+- [x] Given the 7 November prerelease failures in the appendix, then each
       record attributes the failure to the step `Finalise prerelease`
       with the rejected-push signature. Given a fixture log of a job
       failed by each of `deny:check`, `test:integration:deny` and
@@ -278,7 +317,13 @@ candidate is accepted and what counts as a regression.
       record names that test. Given a signature added only to the
       signatures file, then a fixture failure it matches is attributed to
       it.
-- [ ] Given a baseline set and a candidate set, when the tool compares
+      *Evidence:* `test_failures.py` (`TestARejectedPush`,
+      `test_a_time_driven_policy_check_is_matched_naming_its_task` over
+      three real failed jobs, `TestAnUnmatchedFailure`,
+      `TestSignaturesPassedToTheReader`); live: all 7 November prereleases
+      attributed `Finalise prerelease`, `prerelease:finalise`,
+      `rejected-push`.
+- [x] Given a baseline set and a candidate set, when the tool compares
       them, then it reports each job's, task's and lane's figures within
       one OS and CPU-count stratum, lists the jobs it left out and why,
       and gives the decision rule's verdict. A fixture set exercises:
@@ -298,7 +343,13 @@ candidate is accepted and what counts as a regression.
         CPU count, each left out with its reason; a critical path with a
         5-CPU macOS job on it, left out
       - qualifying-only mode, listing each non-qualifying run as left out
-- [ ] Given a fixture run, then the record lists every reason it does not
+
+      *Evidence:* `test_comparison.py` (`TestStratumSelection`,
+      `TestTheVerdict`, `TestLaneCounts`, `TestTooFewRuns` with an arm of
+      4 that regresses, `TestQualifyingOnly`); live: 8 macOS 3-CPU runs
+      give integration median 30.66 min (appendix 30.7) and `within
+      noise`, and the four 5-CPU runs' integration jobs are left out.
+- [x] Given a fixture run, then the record lists every reason it does not
       qualify, and only those: a 5-CPU macOS job; a macOS job with no
       reported CPU count and nothing else wrong; a red result; a required
       job that did not complete; and all of these at once. Given a fixture
@@ -306,8 +357,31 @@ candidate is accepted and what counts as a regression.
       the record marks it qualifying. Given run 49686152022, its reasons
       include the 5-CPU macOS job; given run 49722960117, its reasons
       include the red result.
-- [ ] The tool's commands are absent from `check`, `default` and every
+      *Evidence:* `test_qualification.py` (each reason alone, all at once,
+      qualifying, and D83's missing required jobs); live: 49686152022
+      lists its 5-CPU macOS integration job, 49722960117 its red result.
+- [x] The tool's commands are absent from `check`, `default` and every
       workflow, and `mise run` exits 0.
+      *Evidence:* `test_mise.py::test_no_measure_reaching_task_is_in_the_ci_mirror`,
+      `test_workflows.py::test_no_workflow_reaches_a_ci_timing_task`; bare
+      `mise run` exited 0 at validation, before and after its changes.
+
+## Outcome
+
+- Decisions taken while implementing: on the user's decision (option A,
+  2026-12-20, D81), a run waiting only on an environment approval is read
+  provisionally and refetched once it completes; a cold accuracy check's
+  request bound is exactly 500 plus each provisional run's job-log
+  requests and release-lock holder lookups (D82): 500 + 144 + 130 = 774,
+  against which the cold check's 599 requests were judged.
+- Fixed after validation (D83): a run missing a required job entirely no
+  longer qualifies. Required jobs come from the gate's `needs`, listed or
+  not, and each missing one is named as not completing.
+- Outstanding follow-up, not an acceptance gate: once the six prereleases
+  awaiting approval complete (about 4 to 15 January 2027), a cold
+  `mise run measure:check-ci-accuracy` should confirm their provisional
+  copies are replaced and the request count falls under 500 (about 468
+  expected).
 
 ## Open Questions
 
@@ -353,8 +427,11 @@ candidate is accepted and what counts as a regression.
   runner labels and step timings for a job.
 - `macos-latest` keeps assigning 3-CPU or 5-CPU runners, as the epic
   assumes.
-- The `gh` CLI, pinned in `mise.toml`, keeps serving a job's log through
-  `gh run view --log --job`.
+- The `gh` CLI, pinned in `mise.toml`, keeps serving a run attempt's logs
+  zip unchanged through `gh api`.
+- A re-run attempt keeps listing a job carried over from an earlier attempt
+  with the original `runner_name` and `started_at`, so the job it copies
+  can be found in the every-attempt jobs listing.
 
 ## Technical Notes
 
@@ -365,18 +442,42 @@ candidate is accepted and what counts as a regression.
   in` and cargo `Compiling` parsing, and `comparison.py`'s median and
   spread handling. The local record schema (`MeasuredBuild`, v1) is
   frozen, so the CI record is its own versioned schema.
-- `gh api …/jobs/{id}/logs` refuses output containing escape sequences;
-  `gh run view --log --job` works.
+- One `gh api` request returns a zip of every job's log for a run attempt.
+  The pinned `gh` (2.89.0) has no `--allow-escape-sequences`, and the zip
+  needs none; newer `gh` refuses only text responses holding escape
+  sequences without it. `gh run view --log --job` also works, but its
+  requests cannot be counted.
+- A re-run attempt lists a job carried over from an earlier attempt as a
+  new job, with the re-run's `run_attempt` and the original `runner_name`
+  and `started_at` (earlier than its own `created_at`); its log is only in
+  the zip of the attempt that ran it. `runs/{id}/jobs?filter=all` lists
+  every attempt's jobs, so the tool finds each carried-over job's origin
+  there, and records the log as not reported when there is no single
+  match.
+- A run whose only unfinished jobs are `waiting` on an environment
+  approval, such as a prerelease's `Approve release`, is read rather than
+  refused (the user's decision, 2026-12-20); every other unfinished run is
+  still refused. GitHub serves a run's logs zip only once it completes, so
+  each job that ran has its log fetched from `actions/jobs/{id}/logs`, a
+  text response the pinned `gh` returns without
+  `--allow-escape-sequences`. Each job awaiting approval, and the run's
+  conclusion, are recorded as not reported, and the copy is marked as
+  taken awaiting approval, so an online read refetches it once the run
+  completes.
 - Job queue time is a job's `started_at` less its `created_at`. For a job
-  in the `accelerator-release` concurrency group, the release lock is held
-  until the previous holder's job completes; the rest of its queue time is
+  that ran in a concurrency group, such as `accelerator-release` (the
+  release lock), the group is held until the previous holder's job
+  completes; that is the job's lock wait, and the rest of its queue time is
   runner queue.
-- The `host:cpu-counts` line the appendix used is `logical CPUs (psutil)`.
-- Workspace members for the third-party compile count come from the Cargo
-  manifests at the run's commit.
+- The `host:cpu-counts` line the appendix used is `logical CPUs (psutil)`;
+  its pattern is PP-1045's `tasks/shared/ci_log_contract.py`.
+- A workspace crate's `Compiling` line names a path inside the checkout's
+  `cli/` directory, so the third-party compile count needs no Cargo
+  manifest.
 - Each lane names its tests in its runner's own format: pytest `-v`,
-  nextest and `cargo test` by default, and Playwright and Vitest through
-  the reporters PP-1045 sets.
+  nextest and `cargo test` by default, TAP from `node --test` in the two
+  design-automation lanes, and Playwright and Vitest through the reporters
+  PP-1045 sets.
 
 ## Drafting Notes
 
@@ -409,6 +510,40 @@ candidate is accepted and what counts as a regression.
 - Kept raw logs and fetched data out of the repository; the records that
   must last, such as the baseline inventory and the preserved reference
   runs, are committed by PP-1027 and PP-1029.
+- Defined the third-party crate figure as distinct crates per job and task,
+  not `Compiling` lines, matching the appendix's 243 for
+  `test:unit:visualiser`.
+- Split run 48501144593's release-lock criterion into an 86.4-minute lock
+  wait and a 5.05-minute runner queue, keeping their 91.45-minute sum as a
+  cross-check against the old 91.5-minute figure within 5%.
+- Added TAP from `node --test`, which the two design-automation lanes use,
+  to the runner formats and the fixture criteria.
+- Made the attempts of a retried test one test, and made a
+  `test:unit:visualiser` test's identity its pass and name, relying on
+  PP-1045 to make each feature-set pass identifiable in the output.
+- Counted `test:integration:fixture-size` as one test named by its leaf,
+  through an explicit mapping from the leaf to its log prefix
+  `[build:cli:fixture-size]`.
+- Aligned the technical notes with the plan: logs come from the run
+  attempt's logs zip, whose request is countable; the release lock is
+  treated as one case of a concurrency group's lock wait, so any job that
+  ran in a group has its queue split; workspace crates are recognised by
+  their `Compiling` path rather than by the Cargo manifests; and the
+  CPU-count line is read through PP-1045's log-line contract. The
+  acceptance criteria are unchanged.
+- Corrected two assumptions while implementing the plan's first phase,
+  against the live API. The pinned `gh` has no `--allow-escape-sequences`,
+  and the logs zip needs none. A re-run attempt lists a carried-over job
+  under its own `run_attempt` with its log only in the earlier attempt's
+  zip (run 49856472226/2: 14 of 16 jobs that ran), so the saved copy gains
+  the every-attempt jobs listing. The acceptance criteria are unchanged.
+- Read runs waiting only on an environment approval, on the user's
+  decision of 2026-12-20, after the accuracy check found six reference
+  prereleases `waiting` on `Approve release` and so unreadable. Their
+  waiting jobs are not reported, with the reason, and their copies are
+  marked provisional and refetched once the runs complete. No tolerance
+  changed and no figure was excluded; the acceptance criteria are
+  unchanged.
 
 ## References
 

@@ -1,0 +1,22 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.14.4, pytest-9.0.3, pluggy-1.6.0 -- /checkout/.venv/bin/python
+rootdir: /tmp/capture/py
+plugins: mock-3.15.1, xdist-3.8.0, anyio-4.14.2
+collecting ... collected 4 items
+
+test_lane.py::test_a_passing_test[1] PASSED                              [ 25%]
+test_lane.py::test_a_passing_test[2] PASSED                              [ 50%]
+test_lane.py::test_a_skipped_test SKIPPED (needs a farm)                 [ 75%]
+test_lane.py::test_a_failing_test FAILED                                 [100%]
+
+=================================== FAILURES ===================================
+_____________________________ test_a_failing_test ______________________________
+
+    def test_a_failing_test():
+>       assert 1 == 2
+E       assert 1 == 2
+
+test_lane.py:12: AssertionError
+=========================== short test summary info ============================
+FAILED test_lane.py::test_a_failing_test - assert 1 == 2
+==================== 1 failed, 2 passed, 1 skipped in 0.42s ====================

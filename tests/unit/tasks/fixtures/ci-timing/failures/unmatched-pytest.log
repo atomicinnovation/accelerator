@@ -1,0 +1,115 @@
+﻿2026-12-18T23:07:53.6595640Z Current runner version: '2.338.2'
+2026-12-18T23:07:56.6166200Z ##[group]Run actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+2026-12-18T23:08:07.0288220Z ##[group]Run echo "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"
+2026-12-18T23:08:07.1550980Z ##[group]Run jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+2026-12-18T23:08:49.5579020Z ##[group]Run Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+2026-12-18T23:09:59.8157590Z ##[group]Run mise run test:unit
+2026-12-18T23:10:08.2352270Z [36m[2m[test:unit:tasks][0m [1m$ invoke test.unit.tasks ${usage_filter+--filter="$usage_filter"}[0m
+2026-12-18T23:19:00.3931320Z [36m[2m[test:unit:tasks][0m =========================== short test summary info ============================
+2026-12-18T23:19:00.4044460Z [36m[2m[test:unit:tasks][0m FAILED tests/unit/tasks/shared/shared_fixtures/test_runs.py::TestSweepingAbandonedRuns::test_keeps_a_run_whose_process_is_alive - AssertionError: the child never reported its run
+2026-12-18T23:19:00.4153560Z [36m[2m[test:unit:tasks][0m assert []
+2026-12-18T23:19:00.4352030Z [36m[2m[test:unit:tasks][0m ============ 1 failed, 6486 passed, 3 skipped in 520.08s (0:08:40) =============
+2026-12-18T23:19:04.1379500Z [38;5;12m[test:unit:cli][0m Traceback (most recent call last):
+2026-12-18T23:19:04.1484380Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/.venv/lib/python3.14/site-packages/invoke/runners.py", line 484, in _finish
+2026-12-18T23:19:04.1586990Z [38;5;12m[test:unit:cli][0m     self.wait()
+2026-12-18T23:19:04.1689970Z [38;5;12m[test:unit:cli][0m     ~~~~~~~~~^^
+2026-12-18T23:19:04.1797540Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/.venv/lib/python3.14/site-packages/invoke/runners.py", line 1021, in wait
+2026-12-18T23:19:04.1902010Z [38;5;12m[test:unit:cli][0m     time.sleep(self.input_sleep)
+2026-12-18T23:19:04.2011850Z [38;5;12m[test:unit:cli][0m     ~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+2026-12-18T23:19:04.2117100Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/tasks/shared/signals.py", line 92, in unwind_once
+2026-12-18T23:19:04.2234790Z [38;5;12m[test:unit:cli][0m     raise KeyboardInterrupt(f"signal {number}")
+2026-12-18T23:19:04.2344470Z [38;5;12m[test:unit:cli][0m KeyboardInterrupt: signal 15
+2026-12-18T23:19:04.2449240Z [38;5;12m[test:unit:cli][0m 
+2026-12-18T23:19:04.2552220Z [38;5;12m[test:unit:cli][0m During handling of the above exception, another exception occurred:
+2026-12-18T23:19:04.2553720Z [38;5;12m[test:unit:cli][0m 
+2026-12-18T23:19:04.2661440Z [38;5;12m[test:unit:cli][0m Traceback (most recent call last):
+2026-12-18T23:19:04.2766510Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/.venv/bin/invoke", line 10, in <module>
+2026-12-18T23:19:04.2869130Z [38;5;12m[test:unit:cli][0m     sys.exit(program.run())
+2026-12-18T23:19:04.2971920Z [38;5;12m[test:unit:cli][0m              ~~~~~~~~~~~^^
+2026-12-18T23:19:04.3074980Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/.venv/lib/python3.14/site-packages/invoke/program.py", line 398, in run
+2026-12-18T23:19:04.3178420Z [38;5;12m[test:unit:cli][0m     self.execute()
+2026-12-18T23:19:04.3280300Z [38;5;12m[test:unit:cli][0m     ~~~~~~~~~~~~^^
+2026-12-18T23:19:04.3384560Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/.venv/lib/python3.14/site-packages/invoke/program.py", line 583, in execute
+2026-12-18T23:19:04.3492310Z [38;5;12m[test:unit:cli][0m     executor.execute(*self.tasks)
+2026-12-18T23:19:04.3594070Z [38;5;12m[test:unit:cli][0m     ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+2026-12-18T23:19:04.3696210Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/.venv/lib/python3.14/site-packages/invoke/executor.py", line 143, in execute
+2026-12-18T23:19:04.3798250Z [38;5;12m[test:unit:cli][0m     result = call.task(*args, **call.kwargs)
+2026-12-18T23:19:04.3900250Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/.venv/lib/python3.14/site-packages/invoke/tasks.py", line 139, in __call__
+2026-12-18T23:19:04.4002310Z [38;5;12m[test:unit:cli][0m     result = self.body(*args, **kwargs)
+2026-12-18T23:19:04.4114050Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/tasks/test/cli.py", line 124, in run
+2026-12-18T23:19:04.4218010Z [38;5;12m[test:unit:cli][0m     _run_instrumented(context, selection, interruption)
+2026-12-18T23:19:04.4321900Z [38;5;12m[test:unit:cli][0m     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-18T23:19:04.4426890Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/tasks/test/cli.py", line 164, in _run_instrumented
+2026-12-18T23:19:04.4538600Z [38;5;12m[test:unit:cli][0m     builder = _locate_builder(context, families, build_environment)
+2026-12-18T23:19:04.4656270Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/tasks/test/cli.py", line 301, in _locate_builder
+2026-12-18T23:19:04.4741320Z [38;5;12m[test:unit:cli][0m     units = UnitListing.parse(_settled_build(context, build_environment).stdout)
+2026-12-18T23:19:04.4849200Z [38;5;12m[test:unit:cli][0m                               ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-18T23:19:04.4955790Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/tasks/test/cli.py", line 325, in _settled_build
+2026-12-18T23:19:04.5057560Z [38;5;12m[test:unit:cli][0m     build = _build_the_tests(context, build_environment)
+2026-12-18T23:19:04.5159690Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/tasks/test/cli.py", line 334, in _build_the_tests
+2026-12-18T23:19:04.5262950Z [38;5;12m[test:unit:cli][0m     build = context.run(
+2026-12-18T23:19:04.5364140Z [38;5;12m[test:unit:cli][0m         _UNIT_LISTING,
+2026-12-18T23:19:04.5467330Z [38;5;12m[test:unit:cli][0m     ...<3 lines>...
+2026-12-18T23:19:04.5569280Z [38;5;12m[test:unit:cli][0m         env={**(build_environment or {}), **_COMPILES_SHOWN},
+2026-12-18T23:19:04.5671990Z [38;5;12m[test:unit:cli][0m     )
+2026-12-18T23:19:04.5772900Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/.venv/lib/python3.14/site-packages/invoke/context.py", line 122, in run
+2026-12-18T23:19:04.5877620Z [38;5;12m[test:unit:cli][0m     return self._run(runner, command, **kwargs)
+2026-12-18T23:19:04.5975390Z [38;5;12m[test:unit:cli][0m            ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-18T23:19:04.6077530Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/.venv/lib/python3.14/site-packages/invoke/context.py", line 129, in _run
+2026-12-18T23:19:04.6179660Z [38;5;12m[test:unit:cli][0m     return runner.run(command, **kwargs)
+2026-12-18T23:19:04.6283840Z [38;5;12m[test:unit:cli][0m            ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+2026-12-18T23:19:04.6382710Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/.venv/lib/python3.14/site-packages/invoke/runners.py", line 403, in run
+2026-12-18T23:19:04.6488500Z [38;5;12m[test:unit:cli][0m     return self._run_body(command, **kwargs)
+2026-12-18T23:19:04.6620270Z [38;5;12m[test:unit:cli][0m            ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+2026-12-18T23:19:04.6737210Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/.venv/lib/python3.14/site-packages/invoke/runners.py", line 469, in _run_body
+2026-12-18T23:19:04.6852960Z [38;5;12m[test:unit:cli][0m     return self.make_promise() if self._asynchronous else self._finish()
+2026-12-18T23:19:04.6956270Z [38;5;12m[test:unit:cli][0m                                                           ~~~~~~~~~~~~^^
+2026-12-18T23:19:04.7201180Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/.venv/lib/python3.14/site-packages/invoke/runners.py", line 491, in _finish
+2026-12-18T23:19:04.7202570Z [38;5;12m[test:unit:cli][0m     self.send_interrupt(e)
+2026-12-18T23:19:04.7309510Z [38;5;12m[test:unit:cli][0m     ~~~~~~~~~~~~~~~~~~~^^^
+2026-12-18T23:19:04.7411530Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/.venv/lib/python3.14/site-packages/invoke/runners.py", line 1172, in send_interrupt
+2026-12-18T23:19:04.7514280Z [38;5;12m[test:unit:cli][0m     self.write_proc_stdin("\x03")
+2026-12-18T23:19:04.7610800Z [38;5;12m[test:unit:cli][0m     ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^
+2026-12-18T23:19:04.7668780Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/.venv/lib/python3.14/site-packages/invoke/runners.py", line 1035, in write_proc_stdin
+2026-12-18T23:19:04.7671440Z [38;5;12m[test:unit:cli][0m     self._write_proc_stdin(data.encode(self.encoding))
+2026-12-18T23:19:04.7674090Z [38;5;12m[test:unit:cli][0m     ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-18T23:19:04.7678530Z [38;5;12m[test:unit:cli][0m   File "/Users/runner/work/accelerator/accelerator/.venv/lib/python3.14/site-packages/invoke/runners.py", line 1309, in _write_proc_stdin
+2026-12-18T23:19:04.7711180Z [38;5;12m[test:unit:cli][0m     fd = self.process.stdin.fileno()
+2026-12-18T23:19:04.7712910Z [38;5;12m[test:unit:cli][0m ValueError: I/O operation on closed file
+2026-12-18T23:19:04.7714490Z [2mFinished in 541.68s[0m
+2026-12-18T23:19:04.7715800Z [36m[2m[test:unit:tasks][0m [31mERROR[0m task failed
+2026-12-18T23:19:04.7857740Z ##[error]Process completed with exit code 1.
+2026-12-18T23:19:04.8559810Z Post job cleanup.
+2026-12-18T23:19:05.6525600Z [command]/opt/homebrew/bin/git version
+2026-12-18T23:19:05.6794640Z git version 2.56.1
+2026-12-18T23:19:05.6822180Z Copying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/8509eece-24ab-4ab5-9337-d54b092e161a/.gitconfig'
+2026-12-18T23:19:05.6835250Z Temporarily overriding HOME='/Users/runner/work/_temp/8509eece-24ab-4ab5-9337-d54b092e161a' before making global git config changes
+2026-12-18T23:19:05.6836400Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-18T23:19:05.6838240Z [command]/opt/homebrew/bin/git config --global --add safe.directory /Users/runner/work/accelerator/accelerator
+2026-12-18T23:19:05.6982310Z Removing SSH command configuration
+2026-12-18T23:19:05.6990540Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-18T23:19:05.7090520Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-18T23:19:05.8550650Z Removing HTTP extra header
+2026-12-18T23:19:05.8571000Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-18T23:19:05.8619040Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-18T23:19:05.9920600Z Removing includeIf entries pointing to credentials config files
+2026-12-18T23:19:05.9921400Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-18T23:19:05.9945050Z includeif.gitdir:/Users/runner/work/accelerator/accelerator/.git.path
+2026-12-18T23:19:05.9945790Z includeif.gitdir:/Users/runner/work/accelerator/accelerator/.git/worktrees/*.path
+2026-12-18T23:19:05.9946370Z includeif.gitdir:/github/workspace/.git.path
+2026-12-18T23:19:05.9946790Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-18T23:19:05.9956460Z [command]/opt/homebrew/bin/git config --local --get-all includeif.gitdir:/Users/runner/work/accelerator/accelerator/.git.path
+2026-12-18T23:19:06.0058030Z /Users/runner/work/_temp/git-credentials-304ecb51-1204-4c63-932b-27b76b32e439.config
+2026-12-18T23:19:06.0114960Z [command]/opt/homebrew/bin/git config --local --unset includeif.gitdir:/Users/runner/work/accelerator/accelerator/.git.path /Users/runner/work/_temp/git-credentials-304ecb51-1204-4c63-932b-27b76b32e439.config
+2026-12-18T23:19:06.0154270Z [command]/opt/homebrew/bin/git config --local --get-all includeif.gitdir:/Users/runner/work/accelerator/accelerator/.git/worktrees/*.path
+2026-12-18T23:19:06.0230260Z /Users/runner/work/_temp/git-credentials-304ecb51-1204-4c63-932b-27b76b32e439.config
+2026-12-18T23:19:06.0378300Z [command]/opt/homebrew/bin/git config --local --unset includeif.gitdir:/Users/runner/work/accelerator/accelerator/.git/worktrees/*.path /Users/runner/work/_temp/git-credentials-304ecb51-1204-4c63-932b-27b76b32e439.config
+2026-12-18T23:19:06.0389230Z [command]/opt/homebrew/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-18T23:19:06.0460510Z /github/runner_temp/git-credentials-304ecb51-1204-4c63-932b-27b76b32e439.config
+2026-12-18T23:19:06.0478110Z [command]/opt/homebrew/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-304ecb51-1204-4c63-932b-27b76b32e439.config
+2026-12-18T23:19:06.0574550Z [command]/opt/homebrew/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-18T23:19:06.0641940Z /github/runner_temp/git-credentials-304ecb51-1204-4c63-932b-27b76b32e439.config
+2026-12-18T23:19:06.0646830Z [command]/opt/homebrew/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-304ecb51-1204-4c63-932b-27b76b32e439.config
+2026-12-18T23:19:06.0859200Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-18T23:19:06.3365020Z Removing credentials config '/Users/runner/work/_temp/git-credentials-304ecb51-1204-4c63-932b-27b76b32e439.config'
+2026-12-18T23:19:06.3456280Z Cleaning up orphan processes

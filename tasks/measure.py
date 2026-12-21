@@ -1,10 +1,13 @@
-"""The `measure` namespace: latency, size and build-timing measurements.
+"""The `measure` namespace: latency, size, build and CI timing measurements.
 
 `measure:warm-dispatch` times the dispatched `vcs guard` (`G`) against the
 shell guard it replaced (`B`), recovered from history, and classifies the six
 cells C1-C6. `measure:build` times the default build, or each isolated task,
 from a chosen cache state, and `measure:compare-builds` compares two of its
-records.
+records. `measure:ci-run` reads a GitHub Actions run attempt into a saved
+copy and its record, `measure:compare-ci` compares a baseline and a
+candidate set of runs under the decision rule, and
+`measure:check-ci-accuracy` checks the tool against the reference runs.
 
 Prerequisites and the reason the namespace sits outside the aggregate `check`
 are in `tasks/README.md`'s `### The measure namespace`.
@@ -21,8 +24,8 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Mapping, Sequence
-from contextlib import ExitStack, suppress
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum, unique
 from pathlib import Path
@@ -52,6 +55,46 @@ from tasks.shared.build_measurement.test_durations import (
     parse_served_by,
 )
 from tasks.shared.build_measurement.wiring import real_ports
+from tasks.shared.ci_timing import wiring as ci_timing_wiring
+from tasks.shared.ci_timing.accuracy import (
+    REFERENCE_FIGURES_FILE,
+    UnreadableRun,
+    evaluate,
+    load_reference_figures,
+    runs_read_by,
+)
+from tasks.shared.ci_timing.accuracy_report import accuracy_report
+from tasks.shared.ci_timing.comparison import (
+    Stratum,
+    compare_arms,
+    comparison_text,
+)
+from tasks.shared.ci_timing.comparison_report import arm_comparison_report
+from tasks.shared.ci_timing.copy_source import CopySource
+from tasks.shared.ci_timing.errors import CiTimingRefusedError
+from tasks.shared.ci_timing.failures import (
+    SIGNATURES_FILE,
+    Signatures,
+    load_signatures,
+)
+from tasks.shared.ci_timing.figures import (
+    FIGURE_UNDER_TEST_FORMS,
+    FigureUnderTest,
+)
+from tasks.shared.ci_timing.locations import (
+    CI_COPIES_ROOT,
+    default_record_path,
+)
+from tasks.shared.ci_timing.read_path import record_for
+from tasks.shared.ci_timing.record import (
+    CiRunRecord,
+    JobConclusion,
+    Reading,
+    Reported,
+    write_record,
+)
+from tasks.shared.ci_timing.run_reference import RunAddress, RunReference
+from tasks.shared.ci_timing.transport import CountingTransport
 from tasks.shared.diagnostics import (
     DiagnosticRunner,
     ambient_diagnostic_runner,
@@ -3869,3 +3912,258 @@ def per_test_durations(
         print(duration_report(figures, binary), end="")
     except MeasurementRefusedError as error:
         raise Exit(str(error), code=1) from error
+
+
+DEFAULT_CI_REPOSITORY = "atomicinnovation/accelerator"
+
+
+@contextmanager
+def counted_refusals() -> Iterator[CountingTransport]:
+    transport = CountingTransport(ci_timing_wiring.live_transport())
+    try:
+        yield transport
+    except CiTimingRefusedError as error:
+        raise Exit(str(error), code=1) from error
+    finally:
+        sys.stdout.flush()
+        print(f"API requests: {transport.request_count}", file=sys.stderr)
+
+
+def _signatures(signatures: str | None) -> Signatures:
+    return load_signatures(
+        SIGNATURES_FILE if signatures is None else Path(signatures)
+    )
+
+
+_SIGNATURES_HELP = (
+    "The failure signatures to match failed jobs with (default "
+    "tasks/shared/ci_timing/failure_signatures.toml)."
+)
+
+
+def _copy_source(copies: str | None) -> CopySource:
+    default = REPO_ROOT / CI_COPIES_ROOT
+    if copies is None or Path(copies).resolve() == default.resolve():
+        return CopySource(default, writable=True)
+    return CopySource(Path(copies), writable=False)
+
+
+def _conclusion_text(conclusion: Reading[JobConclusion]) -> str:
+    if isinstance(conclusion, Reported):
+        return conclusion.value
+    return f"not reported ({conclusion.reason})"
+
+
+@task(
+    name="ci-run",
+    positional=["run"],
+    help={
+        "run": "The run to read: <run-id>, or <run-id>/<attempt>.",
+        "offline": "Read the saved copy only; make no request.",
+        "copies": (
+            "Read a preserved copies root instead of "
+            ".accelerator-measure/ci/; it is never written to."
+        ),
+        "record": (
+            "Where to write the record (default "
+            ".accelerator-measure/ci/<run-id>/attempt-<n>/record.json, "
+            "whichever root the copy was read from)."
+        ),
+        "signatures": _SIGNATURES_HELP,
+        "repository": (
+            f"The repository the run belongs to (default "
+            f"{DEFAULT_CI_REPOSITORY})."
+        ),
+    },
+)
+def ci_run(
+    context: Context,
+    run: str,
+    offline: bool = False,
+    copies: str | None = None,
+    record: str | None = None,
+    signatures: str | None = None,
+    repository: str = DEFAULT_CI_REPOSITORY,
+) -> None:
+    """Read a GitHub Actions run attempt into a saved copy and its record.
+
+    Fetches only what the copy under `.accelerator-measure/ci/` lacks, builds
+    the CI run record from the copy alone, writes it, then lists each job's
+    conclusion. Writes `API requests: <n>` to stderr, on success and on
+    refusal alike.
+    """
+    del context
+    with counted_refusals() as transport:
+        source = _copy_source(copies)
+        built = record_for(
+            repository,
+            RunReference.parse(run),
+            transport,
+            source,
+            offline=offline,
+            signatures=_signatures(signatures),
+        )
+        address = RunAddress(built.repository, built.run_id, built.attempt)
+        written = (
+            REPO_ROOT / default_record_path(address)
+            if record is None
+            else Path(record)
+        )
+        write_record(built, written)
+        print(f"Run {address}")
+        print(
+            f"Copy: {source.attempt_directory(address.run_id, address.attempt)}"
+        )
+        print(f"Record: {written}")
+        if built.provisional:
+            print(
+                "Provisional: taken while an environment approval was "
+                "pending; read it again once the run completes"
+            )
+        for job in built.jobs:
+            print(f"  {job.name}: {_conclusion_text(job.conclusion)}")
+
+
+@task(
+    name="compare-ci",
+    iterable=["baseline", "candidate"],
+    help={
+        "baseline": (
+            "A baseline run: <run-id>, or <run-id>/<attempt>. Repeat once "
+            "per run."
+        ),
+        "candidate": (
+            "A candidate run: <run-id>, or <run-id>/<attempt>. Repeat once "
+            "per run."
+        ),
+        "os": "The stratum's OS: ubuntu, macos or macos-intel.",
+        "cpus": "The stratum's runner CPU count; required with --os macos.",
+        "figure": f"The figure under test: {FIGURE_UNDER_TEST_FORMS}.",
+        "qualifying_only": (
+            "Compare only qualifying runs, listing the rest as left out."
+        ),
+        "offline": "Read saved copies only; make no request.",
+        "copies": (
+            "Read a preserved copies root instead of "
+            ".accelerator-measure/ci/; it is never written to."
+        ),
+        "signatures": _SIGNATURES_HELP,
+        "repository": (
+            f"The repository the runs belong to (default "
+            f"{DEFAULT_CI_REPOSITORY})."
+        ),
+        "json": "Print the versioned comparison document as JSON instead.",
+    },
+)
+def compare_ci(
+    context: Context,
+    baseline: list[str] | None = None,
+    candidate: list[str] | None = None,
+    os: str | None = None,
+    cpus: str | None = None,
+    figure: str | None = None,
+    qualifying_only: bool = False,
+    offline: bool = False,
+    copies: str | None = None,
+    signatures: str | None = None,
+    repository: str = DEFAULT_CI_REPOSITORY,
+    json: bool = False,
+) -> None:
+    """Compare a baseline and a candidate set of runs under the decision rule.
+
+    Rebuilds each run's record from its saved copy, fetching what a copy
+    lacks unless --offline, and compares the jobs, tasks, lanes and critical
+    paths of one OS and CPU-count stratum. Prints each figure's spread per
+    arm, what was left out and why, every regression and figure not judged,
+    and the verdict. Every verdict exits 0.
+    """
+    del context
+    with counted_refusals() as transport:
+        stratum = Stratum.parse(os, cpus)
+        if figure is None:
+            raise Exit(
+                f"name the figure under test with --figure: "
+                f"{FIGURE_UNDER_TEST_FORMS}",
+                code=1,
+            )
+        figure_under_test = FigureUnderTest.parse(figure)
+        source = _copy_source(copies)
+        failure_signatures = _signatures(signatures)
+
+        def records(references: list[str] | None) -> list[CiRunRecord]:
+            return [
+                record_for(
+                    repository,
+                    RunReference.parse(reference),
+                    transport,
+                    source,
+                    offline=offline,
+                    signatures=failure_signatures,
+                )
+                for reference in references or ()
+            ]
+
+        comparison = compare_arms(
+            records(baseline),
+            records(candidate),
+            stratum,
+            figure_under_test,
+            qualifying_only=qualifying_only,
+        )
+        print(
+            comparison_text(comparison)
+            if json
+            else arm_comparison_report(comparison),
+            end="",
+        )
+
+
+@task(
+    name="check-ci-accuracy",
+    help={
+        "offline": "Read saved copies only; make no request.",
+        "copies": (
+            "Read a preserved copies root instead of "
+            ".accelerator-measure/ci/; it is never written to."
+        ),
+        "repository": (
+            f"The repository the reference runs belong to (default "
+            f"{DEFAULT_CI_REPOSITORY})."
+        ),
+    },
+)
+def check_ci_accuracy(
+    context: Context,
+    offline: bool = False,
+    copies: str | None = None,
+    repository: str = DEFAULT_CI_REPOSITORY,
+) -> None:
+    """Check the tool reproduces every figure of the reference-runs appendix.
+
+    Reads each reference run attempt the way measure:ci-run does, judges
+    every figure of tasks/shared/ci_timing/reference_figures.toml against
+    its record, and prints a line per figure, a tally and the failing
+    figures again. Exits 1 when any figure fails.
+    """
+    del context
+    with counted_refusals() as transport:
+        figures = load_reference_figures(REFERENCE_FIGURES_FILE)
+        source = _copy_source(copies)
+        failure_signatures = _signatures(None)
+        records: dict[RunReference, CiRunRecord | UnreadableRun] = {}
+        for run in runs_read_by(figures):
+            try:
+                records[run] = record_for(
+                    repository,
+                    run,
+                    transport,
+                    source,
+                    offline=offline,
+                    signatures=failure_signatures,
+                )
+            except CiTimingRefusedError as error:
+                records[run] = UnreadableRun(str(error))
+        report = evaluate(figures, records)
+        print(accuracy_report(report), end="")
+        if not report.passed:
+            raise Exit(code=1)

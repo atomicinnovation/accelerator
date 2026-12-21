@@ -1,0 +1,5 @@
+2026-12-16T19:13:34.5358740Z HEAD is now at f5eb83a Merge bc81a3e86374322468e5ec44e01ee990f8dae193 into f693fb1e65320fc817b8054fb77f5368acbd80f8
+2026-12-16T19:13:34.5360573Z ##[endgroup]
+2026-12-16T19:13:34.5410805Z [command]/usr/bin/git log -1 --format=%H
+2026-12-16T19:13:34.5436551Z f5eb83afb5397c85ec7d6652f05bb9d11f2eb2d6
+2026-12-16T19:13:34.6482924Z ##[group]Run echo "RUSTUP_HOME=$HOME/.local/share/mise/rustup" >> "$GITHUB_ENV"

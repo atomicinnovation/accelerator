@@ -1,0 +1,1347 @@
+[[figure]]
+id = "pr-wall-49538319951"
+runs = ["49538319951/1"]
+appendix = "| 49538319951 | 88.8 | yes |"
+cell = { row = "49538319951", column = "Wall to `CI passed` (min)" }
+index = 0
+output = { selector = "critical-path.wall-to-ci-passed.minutes" }
+expected = 88.8
+tolerance = "duration"
+
+[[figure]]
+id = "pr-batched-49538319951"
+runs = ["49538319951/1"]
+appendix = "| 49538319951 | 88.8 | yes |"
+cell = { row = "49538319951", column = "Batched" }
+index = 0
+left_out = "batched-column"
+
+[[figure]]
+id = "pr-wall-49563456236"
+runs = ["49563456236/1"]
+appendix = "| 49563456236 | 37.4 | no |"
+cell = { row = "49563456236", column = "Wall to `CI passed` (min)" }
+index = 0
+output = { selector = "critical-path.wall-to-ci-passed.minutes" }
+expected = 37.4
+tolerance = "duration"
+
+[[figure]]
+id = "pr-batched-49563456236"
+runs = ["49563456236/1"]
+appendix = "| 49563456236 | 37.4 | no |"
+cell = { row = "49563456236", column = "Batched" }
+index = 0
+left_out = "batched-column"
+
+[[figure]]
+id = "pr-wall-49686152022"
+runs = ["49686152022/1"]
+appendix = "| 49686152022 | 33.2 | yes |"
+cell = { row = "49686152022", column = "Wall to `CI passed` (min)" }
+index = 0
+output = { selector = "critical-path.wall-to-ci-passed.minutes" }
+expected = 33.2
+tolerance = "duration"
+
+[[figure]]
+id = "pr-batched-49686152022"
+runs = ["49686152022/1"]
+appendix = "| 49686152022 | 33.2 | yes |"
+cell = { row = "49686152022", column = "Batched" }
+index = 0
+left_out = "batched-column"
+
+[[figure]]
+id = "pr-wall-49686152762"
+runs = ["49686152762/1"]
+appendix = "| 49686152762 | 88.3 | yes |"
+cell = { row = "49686152762", column = "Wall to `CI passed` (min)" }
+index = 0
+output = { selector = "critical-path.wall-to-ci-passed.minutes" }
+expected = 88.3
+tolerance = "duration"
+
+[[figure]]
+id = "pr-batched-49686152762"
+runs = ["49686152762/1"]
+appendix = "| 49686152762 | 88.3 | yes |"
+cell = { row = "49686152762", column = "Batched" }
+index = 0
+left_out = "batched-column"
+
+[[figure]]
+id = "pr-wall-49686152953"
+runs = ["49686152953/1"]
+appendix = "| 49686152953 | 60.4 | yes |"
+cell = { row = "49686152953", column = "Wall to `CI passed` (min)" }
+index = 0
+output = { selector = "critical-path.wall-to-ci-passed.minutes" }
+expected = 60.4
+tolerance = "duration"
+
+[[figure]]
+id = "pr-batched-49686152953"
+runs = ["49686152953/1"]
+appendix = "| 49686152953 | 60.4 | yes |"
+cell = { row = "49686152953", column = "Batched" }
+index = 0
+left_out = "batched-column"
+
+[[figure]]
+id = "pr-wall-49686153455"
+runs = ["49686153455/1"]
+appendix = "| 49686153455 | 58.3 | yes |"
+cell = { row = "49686153455", column = "Wall to `CI passed` (min)" }
+index = 0
+output = { selector = "critical-path.wall-to-ci-passed.minutes" }
+expected = 58.3
+tolerance = "duration"
+
+[[figure]]
+id = "pr-batched-49686153455"
+runs = ["49686153455/1"]
+appendix = "| 49686153455 | 58.3 | yes |"
+cell = { row = "49686153455", column = "Batched" }
+index = 0
+left_out = "batched-column"
+
+[[figure]]
+id = "pr-wall-49686154146"
+runs = ["49686154146/1"]
+appendix = "| 49686154146 | 80.8 | yes |"
+cell = { row = "49686154146", column = "Wall to `CI passed` (min)" }
+index = 0
+output = { selector = "critical-path.wall-to-ci-passed.minutes" }
+expected = 80.8
+tolerance = "duration"
+
+[[figure]]
+id = "pr-batched-49686154146"
+runs = ["49686154146/1"]
+appendix = "| 49686154146 | 80.8 | yes |"
+cell = { row = "49686154146", column = "Batched" }
+index = 0
+left_out = "batched-column"
+
+[[figure]]
+id = "pr-wall-49722960117"
+runs = ["49722960117/1"]
+appendix = "| 49722960117 | 36.8 | no (failed; every job ran) |"
+cell = { row = "49722960117", column = "Wall to `CI passed` (min)" }
+index = 0
+output = { selector = "critical-path.wall-to-ci-passed.minutes" }
+expected = 36.8
+tolerance = "duration"
+
+[[figure]]
+id = "pr-batched-49722960117"
+runs = ["49722960117/1"]
+appendix = "| 49722960117 | 36.8 | no (failed; every job ran) |"
+cell = { row = "49722960117", column = "Batched" }
+index = 0
+left_out = "batched-column"
+
+[[figure]]
+id = "pr-wall-49756386066"
+runs = ["49756386066/1"]
+appendix = "| 49756386066 | 21.0 | no |"
+cell = { row = "49756386066", column = "Wall to `CI passed` (min)" }
+index = 0
+output = { selector = "critical-path.wall-to-ci-passed.minutes" }
+expected = 21.0
+tolerance = "duration"
+
+[[figure]]
+id = "pr-batched-49756386066"
+runs = ["49756386066/1"]
+appendix = "| 49756386066 | 21.0 | no |"
+cell = { row = "49756386066", column = "Batched" }
+index = 0
+left_out = "batched-column"
+
+[[figure]]
+id = "pr-wall-49881498629"
+runs = ["49881498629/1"]
+appendix = "| 49881498629 | 38.6 | no |"
+cell = { row = "49881498629", column = "Wall to `CI passed` (min)" }
+index = 0
+output = { selector = "critical-path.wall-to-ci-passed.minutes" }
+expected = 38.6
+tolerance = "duration"
+
+[[figure]]
+id = "pr-batched-49881498629"
+runs = ["49881498629/1"]
+appendix = "| 49881498629 | 38.6 | no |"
+cell = { row = "49881498629", column = "Batched" }
+index = 0
+left_out = "batched-column"
+
+[[figure]]
+id = "pr-wall-median"
+runs = ["49538319951/1", "49563456236/1", "49686152022/1", "49686152762/1", "49686152953/1", "49686153455/1", "49686154146/1", "49722960117/1", "49756386066/1", "49881498629/1"]
+appendix = "Median wall to `CI passed`: 48.5 min over the ten"
+passage = "Median wall to `CI passed`: 48.5 min over the ten; 37.1 over"
+index = 0
+output = { selector = "critical-path.wall-to-ci-passed.minutes", combination = "median" }
+expected = 48.5
+tolerance = "duration"
+
+[[figure]]
+id = "pr-wall-median-not-batched"
+appendix = "37.1 over the four not batched"
+passage = "Median wall to `CI passed`: 48.5 min over the ten; 37.1 over"
+index = 1
+left_out = "not-batched-median"
+
+[[figure]]
+id = "pr-jobs-before-ci-passed-runs-intro"
+runs = ["49538319951/1", "49563456236/1", "49686152022/1", "49686152762/1", "49686152953/1", "49686153455/1", "49686154146/1", "49722960117/1", "49756386066/1", "49881498629/1"]
+appendix = "Ten complete attempt-1 runs, each with 15 jobs before `CI passed`, 3 of them macOS:"
+passage = "Ten complete attempt-1 runs, each with 15 jobs before `CI passed`, 3 of them macOS:"
+index = 1
+output = { selector = "jobs-before-ci-passed.count", combination = "each" }
+expected = 15
+tolerance = "exact"
+
+[[figure]]
+id = "pr-macos-jobs-before-ci-passed-runs-intro"
+runs = ["49538319951/1", "49563456236/1", "49686152022/1", "49686152762/1", "49686152953/1", "49686153455/1", "49686154146/1", "49722960117/1", "49756386066/1", "49881498629/1"]
+appendix = "Ten complete attempt-1 runs, each with 15 jobs before `CI passed`, 3 of them macOS:"
+passage = "Ten complete attempt-1 runs, each with 15 jobs before `CI passed`, 3 of them macOS:"
+index = 2
+output = { selector = "jobs-before-ci-passed.macos.count", combination = "each" }
+expected = 3
+tolerance = "exact"
+
+[[figure]]
+id = "pr-jobs-before-ci-passed-runs-bullet"
+runs = ["49538319951/1", "49563456236/1", "49686152022/1", "49686152762/1", "49686152953/1", "49686153455/1", "49686154146/1", "49722960117/1", "49756386066/1", "49881498629/1"]
+appendix = "Jobs per run before `CI passed`: 15, of which 3 run on macOS."
+passage = "Jobs per run before `CI passed`: 15, of which 3 run on macOS."
+index = 0
+output = { selector = "jobs-before-ci-passed.count", combination = "each" }
+expected = 15
+tolerance = "exact"
+
+[[figure]]
+id = "pr-macos-jobs-before-ci-passed-runs-bullet"
+runs = ["49538319951/1", "49563456236/1", "49686152022/1", "49686152762/1", "49686152953/1", "49686153455/1", "49686154146/1", "49722960117/1", "49756386066/1", "49881498629/1"]
+appendix = "Jobs per run before `CI passed`: 15, of which 3 run on macOS."
+passage = "Jobs per run before `CI passed`: 15, of which 3 run on macOS."
+index = 1
+output = { selector = "jobs-before-ci-passed.macos.count", combination = "each" }
+expected = 3
+tolerance = "exact"
+
+[[figure]]
+id = "macos-integration-3-cpus"
+runs = ["49538319951/1", "49563456236/1", "49686152762/1", "49686152953/1", "49686153455/1", "49686154146/1", "49722960117/1", "49881498629/1"]
+appendix = "| 3 | 152522601823 (49538319951) 30.8;"
+cell = { row = "3", column = "CPUs" }
+index = 0
+output = { selector = "job.cpu-count", job = "Run integration tests (macos-latest)", combination = "each" }
+expected = 3
+tolerance = "exact"
+
+[[figure]]
+id = "macos-integration-3-cpus-152522601823"
+runs = ["49538319951/1"]
+appendix = "152522601823 (49538319951) 30.8"
+cell = { row = "3", column = "Job (run) and minutes" }
+index = 0
+output = { selector = "job.execution.minutes", job = 152522601823 }
+expected = 30.8
+tolerance = "duration"
+
+[[figure]]
+id = "macos-integration-3-cpus-152609196479"
+runs = ["49563456236/1"]
+appendix = "152609196479 (49563456236) 32.3"
+cell = { row = "3", column = "Job (run) and minutes" }
+index = 1
+output = { selector = "job.execution.minutes", job = 152609196479 }
+expected = 32.3
+tolerance = "duration"
+
+[[figure]]
+id = "macos-integration-3-cpus-153048412930"
+runs = ["49686152762/1"]
+appendix = "153048412930 (49686152762) 30.0"
+cell = { row = "3", column = "Job (run) and minutes" }
+index = 2
+output = { selector = "job.execution.minutes", job = 153048412930 }
+expected = 30.0
+tolerance = "duration"
+
+[[figure]]
+id = "macos-integration-3-cpus-153049364477"
+runs = ["49686152953/1"]
+appendix = "153049364477 (49686152953) 26.7"
+cell = { row = "3", column = "Job (run) and minutes" }
+index = 3
+output = { selector = "job.execution.minutes", job = 153049364477 }
+expected = 26.7
+tolerance = "duration"
+
+[[figure]]
+id = "macos-integration-3-cpus-153049584536"
+runs = ["49686153455/1"]
+appendix = "153049584536 (49686153455) 30.5"
+cell = { row = "3", column = "Job (run) and minutes" }
+index = 4
+output = { selector = "job.execution.minutes", job = 153049584536 }
+expected = 30.5
+tolerance = "duration"
+
+[[figure]]
+id = "macos-integration-3-cpus-153048107417"
+runs = ["49686154146/1"]
+appendix = "153048107417 (49686154146) 26.6"
+cell = { row = "3", column = "Job (run) and minutes" }
+index = 5
+output = { selector = "job.execution.minutes", job = 153048107417 }
+expected = 26.6
+tolerance = "duration"
+
+[[figure]]
+id = "macos-integration-3-cpus-153170869376"
+runs = ["49722960117/1"]
+appendix = "153170869376 (49722960117) 36.1"
+cell = { row = "3", column = "Job (run) and minutes" }
+index = 6
+output = { selector = "job.execution.minutes", job = 153170869376 }
+expected = 36.1
+tolerance = "duration"
+
+[[figure]]
+id = "macos-integration-3-cpus-153718138276"
+runs = ["49881498629/1"]
+appendix = "153718138276 (49881498629) 33.3"
+cell = { row = "3", column = "Job (run) and minutes" }
+index = 7
+output = { selector = "job.execution.minutes", job = 153718138276 }
+expected = 33.3
+tolerance = "duration"
+
+[[figure]]
+id = "macos-integration-3-cpus-median"
+runs = ["49538319951/1", "49563456236/1", "49686152762/1", "49686152953/1", "49686153455/1", "49686154146/1", "49722960117/1", "49881498629/1"]
+appendix = "33.3 | 30.7 |"
+cell = { row = "3", column = "Median (min)" }
+index = 0
+output = { selector = "job.execution.minutes", job = "Run integration tests (macos-latest)", combination = "median" }
+expected = 30.7
+tolerance = "duration"
+
+[[figure]]
+id = "macos-integration-5-cpus"
+runs = ["49655686661/4", "49686152022/1", "49756386066/1", "49856472226/2"]
+appendix = "| 5 | 153018375353 (49655686661) 12.5;"
+cell = { row = "5", column = "CPUs" }
+index = 0
+output = { selector = "job.cpu-count", job = "Run integration tests (macos-latest)", combination = "each" }
+expected = 5
+tolerance = "exact"
+
+[[figure]]
+id = "macos-integration-5-cpus-153018375353"
+runs = ["49655686661/4"]
+appendix = "153018375353 (49655686661) 12.5"
+cell = { row = "5", column = "Job (run) and minutes" }
+index = 0
+output = { selector = "job.execution.minutes", job = 153018375353 }
+expected = 12.5
+tolerance = "duration"
+
+[[figure]]
+id = "macos-integration-5-cpus-153047853744"
+runs = ["49686152022/1"]
+appendix = "153047853744 (49686152022) 11.7"
+cell = { row = "5", column = "Job (run) and minutes" }
+index = 1
+output = { selector = "job.execution.minutes", job = 153047853744 }
+expected = 11.7
+tolerance = "duration"
+
+[[figure]]
+id = "macos-integration-5-cpus-153280419444"
+runs = ["49756386066/1"]
+appendix = "153280419444 (49756386066) 11.2"
+cell = { row = "5", column = "Job (run) and minutes" }
+index = 2
+output = { selector = "job.execution.minutes", job = 153280419444 }
+expected = 11.2
+tolerance = "duration"
+
+[[figure]]
+id = "macos-integration-5-cpus-153652415819"
+runs = ["49856472226/2"]
+appendix = "153652415819 (49856472226) 12.4"
+cell = { row = "5", column = "Job (run) and minutes" }
+index = 3
+output = { selector = "job.execution.minutes", job = 153652415819 }
+expected = 12.4
+tolerance = "duration"
+
+[[figure]]
+id = "macos-integration-5-cpus-median"
+runs = ["49655686661/4", "49686152022/1", "49756386066/1", "49856472226/2"]
+appendix = "12.4 | 12.1 |"
+cell = { row = "5", column = "Median (min)" }
+index = 0
+output = { selector = "job.execution.minutes", job = "Run integration tests (macos-latest)", combination = "median" }
+expected = 12.1
+tolerance = "duration"
+
+[[figure]]
+id = "release-guard-ubuntu-range"
+runs = ["49538319951/1", "49563456236/1", "49655686661/4", "49686152022/1", "49686152762/1", "49686152953/1", "49686153455/1", "49686154146/1", "49722960117/1", "49756386066/1", "49856472226/2", "49881498629/1"]
+appendix = "ubuntu 885–1244 s"
+passage = "over the same twelve integration attempts"
+index = [0, 1]
+output = { selector = "task.finished-in.seconds", job = "Run integration tests (ubuntu-latest)", task = "test:integration:release-guard", combination = "range" }
+expected = [885, 1244]
+tolerance = "duration"
+
+[[figure]]
+id = "release-guard-macos-3-cpus"
+runs = ["49538319951/1", "49563456236/1", "49686152762/1", "49686152953/1", "49686153455/1", "49686154146/1", "49722960117/1", "49881498629/1"]
+appendix = "macOS on 3 CPUs 1452–1972 s"
+passage = "over the same twelve integration attempts"
+index = 2
+output = { selector = "job.cpu-count", job = "Run integration tests (macos-latest)", combination = "each" }
+expected = 3
+tolerance = "exact"
+
+[[figure]]
+id = "release-guard-macos-3-cpus-range"
+runs = ["49538319951/1", "49563456236/1", "49686152762/1", "49686152953/1", "49686153455/1", "49686154146/1", "49722960117/1", "49881498629/1"]
+appendix = "macOS on 3 CPUs 1452–1972 s"
+passage = "over the same twelve integration attempts"
+index = [3, 4]
+output = { selector = "task.finished-in.seconds", job = "Run integration tests (macos-latest)", task = "test:integration:release-guard", combination = "range" }
+expected = [1452, 1972]
+tolerance = "duration"
+
+[[figure]]
+id = "release-guard-macos-5-cpus"
+runs = ["49655686661/4", "49686152022/1", "49756386066/1", "49856472226/2"]
+appendix = "macOS on 5 CPUs 592–679 s"
+passage = "over the same twelve integration attempts"
+index = 5
+output = { selector = "job.cpu-count", job = "Run integration tests (macos-latest)", combination = "each" }
+expected = 5
+tolerance = "exact"
+
+[[figure]]
+id = "release-guard-macos-5-cpus-range"
+runs = ["49655686661/4", "49686152022/1", "49756386066/1", "49856472226/2"]
+appendix = "macOS on 5 CPUs 592–679 s"
+passage = "over the same twelve integration attempts"
+index = [6, 7]
+output = { selector = "task.finished-in.seconds", job = "Run integration tests (macos-latest)", task = "test:integration:release-guard", combination = "range" }
+expected = [592, 679]
+tolerance = "duration"
+
+[[figure]]
+id = "cache-key-stale-unit"
+runs = ["49881498629/1"]
+appendix = "`0a1b5451`"
+passage = "Run 49881498629 restored the stale `main` keys"
+index = 0
+output = { selector = "rust-cache.restored-key-fragment", job = "Run unit tests (ubuntu-latest)" }
+expected = "0a1b5451"
+tolerance = "exact"
+
+[[figure]]
+id = "cache-key-stale-integration"
+runs = ["49881498629/1"]
+appendix = "`b9c20090`"
+passage = "Run 49881498629 restored the stale `main` keys"
+index = 1
+output = { selector = "rust-cache.restored-key-fragment", job = "Run integration tests (ubuntu-latest)" }
+expected = "b9c20090"
+tolerance = "exact"
+
+[[figure]]
+id = "cache-key-fresh-unit"
+runs = ["49756386066/1"]
+appendix = "`575ec737`"
+passage = "Run 49881498629 restored the stale `main` keys"
+index = 2
+output = { selector = "rust-cache.restored-key-fragment", job = "Run unit tests (ubuntu-latest)" }
+expected = "575ec737"
+tolerance = "exact"
+
+[[figure]]
+id = "cache-key-fresh-integration"
+runs = ["49756386066/1"]
+appendix = "`0ee202c6`"
+passage = "Run 49881498629 restored the stale `main` keys"
+index = 3
+output = { selector = "rust-cache.restored-key-fragment", job = "Run integration tests (ubuntu-latest)" }
+expected = "0ee202c6"
+tolerance = "exact"
+
+[[figure]]
+id = "cache-full-match"
+runs = ["49881498629/1", "49756386066/1"]
+appendix = "Both restored with `full match: true`."
+passage = "Run 49881498629 restored the stale `main` keys"
+index = 4
+output = { selector = "rust-cache.every-restore-full-match", combination = "each" }
+expected = true
+tolerance = "exact"
+
+[[figure]]
+id = "crates-stale-unit-tests-ubuntu-latest-test-unit-cli"
+runs = ["49881498629/1"]
+appendix = "| Unit ubuntu: `test:unit:cli` / `test:unit:visualiser` | 385 / 243 | 0 / 4 |"
+cell = { row = "Unit ubuntu: `test:unit:cli` / `test:unit:visualiser`", column = "49881498629 (stale)" }
+index = 0
+output = { selector = "task.third-party-crates", job = "Run unit tests (ubuntu-latest)", task = "test:unit:cli" }
+expected = 385
+tolerance = "exact"
+
+[[figure]]
+id = "crates-stale-unit-tests-ubuntu-latest-test-unit-visualiser"
+runs = ["49881498629/1"]
+appendix = "| Unit ubuntu: `test:unit:cli` / `test:unit:visualiser` | 385 / 243 | 0 / 4 |"
+cell = { row = "Unit ubuntu: `test:unit:cli` / `test:unit:visualiser`", column = "49881498629 (stale)" }
+index = 1
+output = { selector = "task.third-party-crates", job = "Run unit tests (ubuntu-latest)", task = "test:unit:visualiser" }
+expected = 243
+tolerance = "exact"
+
+[[figure]]
+id = "crates-fresh-unit-tests-ubuntu-latest-test-unit-cli"
+runs = ["49756386066/1"]
+appendix = "| Unit ubuntu: `test:unit:cli` / `test:unit:visualiser` | 385 / 243 | 0 / 4 |"
+cell = { row = "Unit ubuntu: `test:unit:cli` / `test:unit:visualiser`", column = "49756386066 (fresh)" }
+index = 0
+output = { selector = "task.third-party-crates", job = "Run unit tests (ubuntu-latest)", task = "test:unit:cli" }
+expected = 0
+tolerance = "exact"
+
+[[figure]]
+id = "crates-fresh-unit-tests-ubuntu-latest-test-unit-visualiser"
+runs = ["49756386066/1"]
+appendix = "| Unit ubuntu: `test:unit:cli` / `test:unit:visualiser` | 385 / 243 | 0 / 4 |"
+cell = { row = "Unit ubuntu: `test:unit:cli` / `test:unit:visualiser`", column = "49756386066 (fresh)" }
+index = 1
+output = { selector = "task.third-party-crates", job = "Run unit tests (ubuntu-latest)", task = "test:unit:visualiser" }
+expected = 4
+tolerance = "exact"
+
+[[figure]]
+id = "crates-stale-unit-tests-macos-latest-test-unit-cli"
+runs = ["49881498629/1"]
+appendix = "| Unit macOS: `test:unit:cli` / `test:unit:visualiser` | 393 / 240 | 0 / 4 |"
+cell = { row = "Unit macOS: `test:unit:cli` / `test:unit:visualiser`", column = "49881498629 (stale)" }
+index = 0
+output = { selector = "task.third-party-crates", job = "Run unit tests (macos-latest)", task = "test:unit:cli" }
+expected = 393
+tolerance = "exact"
+
+[[figure]]
+id = "crates-stale-unit-tests-macos-latest-test-unit-visualiser"
+runs = ["49881498629/1"]
+appendix = "| Unit macOS: `test:unit:cli` / `test:unit:visualiser` | 393 / 240 | 0 / 4 |"
+cell = { row = "Unit macOS: `test:unit:cli` / `test:unit:visualiser`", column = "49881498629 (stale)" }
+index = 1
+output = { selector = "task.third-party-crates", job = "Run unit tests (macos-latest)", task = "test:unit:visualiser" }
+expected = 240
+tolerance = "exact"
+
+[[figure]]
+id = "crates-fresh-unit-tests-macos-latest-test-unit-cli"
+runs = ["49756386066/1"]
+appendix = "| Unit macOS: `test:unit:cli` / `test:unit:visualiser` | 393 / 240 | 0 / 4 |"
+cell = { row = "Unit macOS: `test:unit:cli` / `test:unit:visualiser`", column = "49756386066 (fresh)" }
+index = 0
+output = { selector = "task.third-party-crates", job = "Run unit tests (macos-latest)", task = "test:unit:cli" }
+expected = 0
+tolerance = "exact"
+
+[[figure]]
+id = "crates-fresh-unit-tests-macos-latest-test-unit-visualiser"
+runs = ["49756386066/1"]
+appendix = "| Unit macOS: `test:unit:cli` / `test:unit:visualiser` | 393 / 240 | 0 / 4 |"
+cell = { row = "Unit macOS: `test:unit:cli` / `test:unit:visualiser`", column = "49756386066 (fresh)" }
+index = 1
+output = { selector = "task.third-party-crates", job = "Run unit tests (macos-latest)", task = "test:unit:visualiser" }
+expected = 4
+tolerance = "exact"
+
+[[figure]]
+id = "crates-stale-integration-tests-ubuntu-latest-build-cli-dev"
+runs = ["49881498629/1"]
+appendix = "| Integration ubuntu: `build:cli:dev` / `build:server:dev` / `test:integration:visualiser` | 260 / 166 / 42 | 0 / 0 / 0 |"
+cell = { row = "Integration ubuntu: `build:cli:dev` / `build:server:dev` / `test:integration:visualiser`", column = "49881498629 (stale)" }
+index = 0
+output = { selector = "task.third-party-crates", job = "Run integration tests (ubuntu-latest)", task = "build:cli:dev" }
+expected = 260
+tolerance = "exact"
+
+[[figure]]
+id = "crates-stale-integration-tests-ubuntu-latest-build-server-dev"
+runs = ["49881498629/1"]
+appendix = "| Integration ubuntu: `build:cli:dev` / `build:server:dev` / `test:integration:visualiser` | 260 / 166 / 42 | 0 / 0 / 0 |"
+cell = { row = "Integration ubuntu: `build:cli:dev` / `build:server:dev` / `test:integration:visualiser`", column = "49881498629 (stale)" }
+index = 1
+output = { selector = "task.third-party-crates", job = "Run integration tests (ubuntu-latest)", task = "build:server:dev" }
+expected = 166
+tolerance = "exact"
+
+[[figure]]
+id = "crates-stale-integration-tests-ubuntu-latest-test-integration-visualiser"
+runs = ["49881498629/1"]
+appendix = "| Integration ubuntu: `build:cli:dev` / `build:server:dev` / `test:integration:visualiser` | 260 / 166 / 42 | 0 / 0 / 0 |"
+cell = { row = "Integration ubuntu: `build:cli:dev` / `build:server:dev` / `test:integration:visualiser`", column = "49881498629 (stale)" }
+index = 2
+output = { selector = "task.third-party-crates", job = "Run integration tests (ubuntu-latest)", task = "test:integration:visualiser" }
+expected = 42
+tolerance = "exact"
+
+[[figure]]
+id = "crates-fresh-integration-tests-ubuntu-latest-build-cli-dev"
+runs = ["49756386066/1"]
+appendix = "| Integration ubuntu: `build:cli:dev` / `build:server:dev` / `test:integration:visualiser` | 260 / 166 / 42 | 0 / 0 / 0 |"
+cell = { row = "Integration ubuntu: `build:cli:dev` / `build:server:dev` / `test:integration:visualiser`", column = "49756386066 (fresh)" }
+index = 0
+output = { selector = "task.third-party-crates", job = "Run integration tests (ubuntu-latest)", task = "build:cli:dev" }
+expected = 0
+tolerance = "exact"
+
+[[figure]]
+id = "crates-fresh-integration-tests-ubuntu-latest-build-server-dev"
+runs = ["49756386066/1"]
+appendix = "| Integration ubuntu: `build:cli:dev` / `build:server:dev` / `test:integration:visualiser` | 260 / 166 / 42 | 0 / 0 / 0 |"
+cell = { row = "Integration ubuntu: `build:cli:dev` / `build:server:dev` / `test:integration:visualiser`", column = "49756386066 (fresh)" }
+index = 1
+output = { selector = "task.third-party-crates", job = "Run integration tests (ubuntu-latest)", task = "build:server:dev" }
+expected = 0
+tolerance = "exact"
+
+[[figure]]
+id = "crates-fresh-integration-tests-ubuntu-latest-test-integration-visualiser"
+runs = ["49756386066/1"]
+appendix = "| Integration ubuntu: `build:cli:dev` / `build:server:dev` / `test:integration:visualiser` | 260 / 166 / 42 | 0 / 0 / 0 |"
+cell = { row = "Integration ubuntu: `build:cli:dev` / `build:server:dev` / `test:integration:visualiser`", column = "49756386066 (fresh)" }
+index = 2
+output = { selector = "task.third-party-crates", job = "Run integration tests (ubuntu-latest)", task = "test:integration:visualiser" }
+expected = 0
+tolerance = "exact"
+
+[[figure]]
+id = "crates-stale-integration-tests-macos-latest-build-cli-dev"
+runs = ["49881498629/1"]
+appendix = "| Integration macOS: the same three tasks | 268 / 163 / 42 | 0 / 0 / 0 |"
+cell = { row = "Integration macOS: the same three tasks", column = "49881498629 (stale)" }
+index = 0
+output = { selector = "task.third-party-crates", job = "Run integration tests (macos-latest)", task = "build:cli:dev" }
+expected = 268
+tolerance = "exact"
+
+[[figure]]
+id = "crates-stale-integration-tests-macos-latest-build-server-dev"
+runs = ["49881498629/1"]
+appendix = "| Integration macOS: the same three tasks | 268 / 163 / 42 | 0 / 0 / 0 |"
+cell = { row = "Integration macOS: the same three tasks", column = "49881498629 (stale)" }
+index = 1
+output = { selector = "task.third-party-crates", job = "Run integration tests (macos-latest)", task = "build:server:dev" }
+expected = 163
+tolerance = "exact"
+
+[[figure]]
+id = "crates-stale-integration-tests-macos-latest-test-integration-visualiser"
+runs = ["49881498629/1"]
+appendix = "| Integration macOS: the same three tasks | 268 / 163 / 42 | 0 / 0 / 0 |"
+cell = { row = "Integration macOS: the same three tasks", column = "49881498629 (stale)" }
+index = 2
+output = { selector = "task.third-party-crates", job = "Run integration tests (macos-latest)", task = "test:integration:visualiser" }
+expected = 42
+tolerance = "exact"
+
+[[figure]]
+id = "crates-fresh-integration-tests-macos-latest-build-cli-dev"
+runs = ["49756386066/1"]
+appendix = "| Integration macOS: the same three tasks | 268 / 163 / 42 | 0 / 0 / 0 |"
+cell = { row = "Integration macOS: the same three tasks", column = "49756386066 (fresh)" }
+index = 0
+output = { selector = "task.third-party-crates", job = "Run integration tests (macos-latest)", task = "build:cli:dev" }
+expected = 0
+tolerance = "exact"
+
+[[figure]]
+id = "crates-fresh-integration-tests-macos-latest-build-server-dev"
+runs = ["49756386066/1"]
+appendix = "| Integration macOS: the same three tasks | 268 / 163 / 42 | 0 / 0 / 0 |"
+cell = { row = "Integration macOS: the same three tasks", column = "49756386066 (fresh)" }
+index = 1
+output = { selector = "task.third-party-crates", job = "Run integration tests (macos-latest)", task = "build:server:dev" }
+expected = 0
+tolerance = "exact"
+
+[[figure]]
+id = "crates-fresh-integration-tests-macos-latest-test-integration-visualiser"
+runs = ["49756386066/1"]
+appendix = "| Integration macOS: the same three tasks | 268 / 163 / 42 | 0 / 0 / 0 |"
+cell = { row = "Integration macOS: the same three tasks", column = "49756386066 (fresh)" }
+index = 2
+output = { selector = "task.third-party-crates", job = "Run integration tests (macos-latest)", task = "test:integration:visualiser" }
+expected = 0
+tolerance = "exact"
+
+[[figure]]
+id = "crates-stale-e2e-tests-macos-latest-build-server-dev"
+runs = ["49881498629/1"]
+appendix = "| E2E macOS and visual regression: `build:server:dev` | 163 and 166 | 0 and 0 |"
+cell = { row = "E2E macOS and visual regression: `build:server:dev`", column = "49881498629 (stale)" }
+index = 0
+output = { selector = "task.third-party-crates", job = "Run E2E tests (macos-latest)", task = "build:server:dev" }
+expected = 163
+tolerance = "exact"
+
+[[figure]]
+id = "crates-stale-visual-regression-tests-build-server-dev"
+runs = ["49881498629/1"]
+appendix = "| E2E macOS and visual regression: `build:server:dev` | 163 and 166 | 0 and 0 |"
+cell = { row = "E2E macOS and visual regression: `build:server:dev`", column = "49881498629 (stale)" }
+index = 1
+output = { selector = "task.third-party-crates", job = "Run visual regression tests", task = "build:server:dev" }
+expected = 166
+tolerance = "exact"
+
+[[figure]]
+id = "crates-fresh-e2e-tests-macos-latest-build-server-dev"
+runs = ["49756386066/1"]
+appendix = "| E2E macOS and visual regression: `build:server:dev` | 163 and 166 | 0 and 0 |"
+cell = { row = "E2E macOS and visual regression: `build:server:dev`", column = "49756386066 (fresh)" }
+index = 0
+output = { selector = "task.third-party-crates", job = "Run E2E tests (macos-latest)", task = "build:server:dev" }
+expected = 0
+tolerance = "exact"
+
+[[figure]]
+id = "crates-fresh-visual-regression-tests-build-server-dev"
+runs = ["49756386066/1"]
+appendix = "| E2E macOS and visual regression: `build:server:dev` | 163 and 166 | 0 and 0 |"
+cell = { row = "E2E macOS and visual regression: `build:server:dev`", column = "49756386066 (fresh)" }
+index = 1
+output = { selector = "task.third-party-crates", job = "Run visual regression tests", task = "build:server:dev" }
+expected = 0
+tolerance = "exact"
+
+[[figure]]
+id = "crates-stale-check-cli-lint-cli-check"
+runs = ["49881498629/1"]
+appendix = "| Check cli: `lint:cli:check` | 118 | 1 |"
+cell = { row = "Check cli: `lint:cli:check`", column = "49881498629 (stale)" }
+index = 0
+output = { selector = "task.third-party-crates", job = "Check cli", task = "lint:cli:check" }
+expected = 118
+tolerance = "exact"
+
+[[figure]]
+id = "crates-fresh-check-cli-lint-cli-check"
+runs = ["49756386066/1"]
+appendix = "| Check cli: `lint:cli:check` | 118 | 1 |"
+cell = { row = "Check cli: `lint:cli:check`", column = "49756386066 (fresh)" }
+index = 0
+output = { selector = "task.third-party-crates", job = "Check cli", task = "lint:cli:check" }
+expected = 1
+tolerance = "exact"
+
+[[figure]]
+id = "crates-stale-check-visualiser-server-lint-server-check"
+runs = ["49881498629/1"]
+appendix = "| Check visualiser server: `lint:server:check` | 78 | 1 |"
+cell = { row = "Check visualiser server: `lint:server:check`", column = "49881498629 (stale)" }
+index = 0
+output = { selector = "task.third-party-crates", job = "Check visualiser server", task = "lint:server:check" }
+expected = 78
+tolerance = "exact"
+
+[[figure]]
+id = "crates-fresh-check-visualiser-server-lint-server-check"
+runs = ["49756386066/1"]
+appendix = "| Check visualiser server: `lint:server:check` | 78 | 1 |"
+cell = { row = "Check visualiser server: `lint:server:check`", column = "49756386066 (fresh)" }
+index = 0
+output = { selector = "task.third-party-crates", job = "Check visualiser server", task = "lint:server:check" }
+expected = 1
+tolerance = "exact"
+
+[[figure]]
+id = "crates-stale-check-architecture-pup-check"
+runs = ["49881498629/1"]
+appendix = "| Check architecture: `pup:check` | 125 | 125 |"
+cell = { row = "Check architecture: `pup:check`", column = "49881498629 (stale)" }
+index = 0
+output = { selector = "task.third-party-crates", job = "Check architecture", task = "pup:check" }
+expected = 125
+tolerance = "exact"
+
+[[figure]]
+id = "crates-fresh-check-architecture-pup-check"
+runs = ["49756386066/1"]
+appendix = "| Check architecture: `pup:check` | 125 | 125 |"
+cell = { row = "Check architecture: `pup:check`", column = "49756386066 (fresh)" }
+index = 0
+output = { selector = "task.third-party-crates", job = "Check architecture", task = "pup:check" }
+expected = 125
+tolerance = "exact"
+
+[[figure]]
+id = "prerelease-gate-49681181761"
+runs = ["49681181761/1"]
+appendix = "| 49681181761 | 153044823550 | 25.8 | 112.9 | 101.8 | 8.8 | 138.7 |"
+cell = { row = "49681181761", column = "Gate done" }
+index = 0
+output = { selector = "critical-path.wall-to-gate.minutes" }
+expected = 25.8
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-execution-49681181761"
+runs = ["49681181761/1"]
+appendix = "| 49681181761 | 153044823550 | 25.8 | 112.9 | 101.8 | 8.8 | 138.7 |"
+cell = { row = "49681181761", column = "Prerelease execution" }
+index = 0
+output = { selector = "job.execution.minutes", job = 153044823550 }
+expected = 112.9
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-prepare-49681181761"
+runs = ["49681181761/1"]
+appendix = "| 49681181761 | 153044823550 | 25.8 | 112.9 | 101.8 | 8.8 | 138.7 |"
+cell = { row = "49681181761", column = "`Prepare prerelease`" }
+index = 0
+output = { selector = "step.execution.minutes", job = 153044823550, step = "Prepare prerelease" }
+expected = 101.8
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-finalise-49681181761"
+runs = ["49681181761/1"]
+appendix = "| 49681181761 | 153044823550 | 25.8 | 112.9 | 101.8 | 8.8 | 138.7 |"
+cell = { row = "49681181761", column = "`Finalise prerelease`" }
+index = 0
+output = { selector = "step.execution.minutes", job = 153044823550, step = "Finalise prerelease" }
+expected = 8.8
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-total-49681181761"
+runs = ["49681181761/1"]
+appendix = "| 49681181761 | 153044823550 | 25.8 | 112.9 | 101.8 | 8.8 | 138.7 |"
+cell = { row = "49681181761", column = "Total" }
+index = 0
+output = { selector = "critical-path.wall-to-prerelease.minutes" }
+expected = 138.7
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-gate-48971018390"
+runs = ["48971018390/1"]
+appendix = "| 48971018390 | 150627890061 | 21.9 | 97.2 | 87.3 | 7.2 | 138.3 |"
+cell = { row = "48971018390", column = "Gate done" }
+index = 0
+output = { selector = "critical-path.wall-to-gate.minutes" }
+expected = 21.9
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-execution-48971018390"
+runs = ["48971018390/1"]
+appendix = "| 48971018390 | 150627890061 | 21.9 | 97.2 | 87.3 | 7.2 | 138.3 |"
+cell = { row = "48971018390", column = "Prerelease execution" }
+index = 0
+output = { selector = "job.execution.minutes", job = 150627890061 }
+expected = 97.2
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-prepare-48971018390"
+runs = ["48971018390/1"]
+appendix = "| 48971018390 | 150627890061 | 21.9 | 97.2 | 87.3 | 7.2 | 138.3 |"
+cell = { row = "48971018390", column = "`Prepare prerelease`" }
+index = 0
+output = { selector = "step.execution.minutes", job = 150627890061, step = "Prepare prerelease" }
+expected = 87.3
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-finalise-48971018390"
+runs = ["48971018390/1"]
+appendix = "| 48971018390 | 150627890061 | 21.9 | 97.2 | 87.3 | 7.2 | 138.3 |"
+cell = { row = "48971018390", column = "`Finalise prerelease`" }
+index = 0
+output = { selector = "step.execution.minutes", job = 150627890061, step = "Finalise prerelease" }
+expected = 7.2
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-total-48971018390"
+runs = ["48971018390/1"]
+appendix = "| 48971018390 | 150627890061 | 21.9 | 97.2 | 87.3 | 7.2 | 138.3 |"
+cell = { row = "48971018390", column = "Total" }
+index = 0
+output = { selector = "critical-path.wall-to-prerelease.minutes" }
+expected = 138.3
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-gate-48501144593"
+runs = ["48501144593/1"]
+appendix = "| 48501144593 | 149014168829 | 35.2 | 104.4 | 93.5 | 8.7 | 231.1 |"
+cell = { row = "48501144593", column = "Gate done" }
+index = 0
+output = { selector = "critical-path.wall-to-gate.minutes" }
+expected = 35.2
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-execution-48501144593"
+runs = ["48501144593/1"]
+appendix = "| 48501144593 | 149014168829 | 35.2 | 104.4 | 93.5 | 8.7 | 231.1 |"
+cell = { row = "48501144593", column = "Prerelease execution" }
+index = 0
+output = { selector = "job.execution.minutes", job = 149014168829 }
+expected = 104.4
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-prepare-48501144593"
+runs = ["48501144593/1"]
+appendix = "| 48501144593 | 149014168829 | 35.2 | 104.4 | 93.5 | 8.7 | 231.1 |"
+cell = { row = "48501144593", column = "`Prepare prerelease`" }
+index = 0
+output = { selector = "step.execution.minutes", job = 149014168829, step = "Prepare prerelease" }
+expected = 93.5
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-finalise-48501144593"
+runs = ["48501144593/1"]
+appendix = "| 48501144593 | 149014168829 | 35.2 | 104.4 | 93.5 | 8.7 | 231.1 |"
+cell = { row = "48501144593", column = "`Finalise prerelease`" }
+index = 0
+output = { selector = "step.execution.minutes", job = 149014168829, step = "Finalise prerelease" }
+expected = 8.7
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-total-48501144593"
+runs = ["48501144593/1"]
+appendix = "| 48501144593 | 149014168829 | 35.2 | 104.4 | 93.5 | 8.7 | 231.1 |"
+cell = { row = "48501144593", column = "Total" }
+index = 0
+output = { selector = "critical-path.wall-to-prerelease.minutes" }
+expected = 231.1
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-gate-48501100598"
+runs = ["48501100598/1"]
+appendix = "| 48501100598 | 149009682350 | 27.2 | 94.6 | 81.7 | 8.4 | 121.9 |"
+cell = { row = "48501100598", column = "Gate done" }
+index = 0
+output = { selector = "critical-path.wall-to-gate.minutes" }
+expected = 27.2
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-execution-48501100598"
+runs = ["48501100598/1"]
+appendix = "| 48501100598 | 149009682350 | 27.2 | 94.6 | 81.7 | 8.4 | 121.9 |"
+cell = { row = "48501100598", column = "Prerelease execution" }
+index = 0
+output = { selector = "job.execution.minutes", job = 149009682350 }
+expected = 94.6
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-prepare-48501100598"
+runs = ["48501100598/1"]
+appendix = "| 48501100598 | 149009682350 | 27.2 | 94.6 | 81.7 | 8.4 | 121.9 |"
+cell = { row = "48501100598", column = "`Prepare prerelease`" }
+index = 0
+output = { selector = "step.execution.minutes", job = 149009682350, step = "Prepare prerelease" }
+expected = 81.7
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-finalise-48501100598"
+runs = ["48501100598/1"]
+appendix = "| 48501100598 | 149009682350 | 27.2 | 94.6 | 81.7 | 8.4 | 121.9 |"
+cell = { row = "48501100598", column = "`Finalise prerelease`" }
+index = 0
+output = { selector = "step.execution.minutes", job = 149009682350, step = "Finalise prerelease" }
+expected = 8.4
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-total-48501100598"
+runs = ["48501100598/1"]
+appendix = "| 48501100598 | 149009682350 | 27.2 | 94.6 | 81.7 | 8.4 | 121.9 |"
+cell = { row = "48501100598", column = "Total" }
+index = 0
+output = { selector = "critical-path.wall-to-prerelease.minutes" }
+expected = 121.9
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-gate-48438126905"
+runs = ["48438126905/1"]
+appendix = "| 48438126905 | 148798252858 | 30.7 | 108.7 | 98.0 | 7.7 | 143.1 |"
+cell = { row = "48438126905", column = "Gate done" }
+index = 0
+output = { selector = "critical-path.wall-to-gate.minutes" }
+expected = 30.7
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-execution-48438126905"
+runs = ["48438126905/1"]
+appendix = "| 48438126905 | 148798252858 | 30.7 | 108.7 | 98.0 | 7.7 | 143.1 |"
+cell = { row = "48438126905", column = "Prerelease execution" }
+index = 0
+output = { selector = "job.execution.minutes", job = 148798252858 }
+expected = 108.7
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-prepare-48438126905"
+runs = ["48438126905/1"]
+appendix = "| 48438126905 | 148798252858 | 30.7 | 108.7 | 98.0 | 7.7 | 143.1 |"
+cell = { row = "48438126905", column = "`Prepare prerelease`" }
+index = 0
+output = { selector = "step.execution.minutes", job = 148798252858, step = "Prepare prerelease" }
+expected = 98.0
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-finalise-48438126905"
+runs = ["48438126905/1"]
+appendix = "| 48438126905 | 148798252858 | 30.7 | 108.7 | 98.0 | 7.7 | 143.1 |"
+cell = { row = "48438126905", column = "`Finalise prerelease`" }
+index = 0
+output = { selector = "step.execution.minutes", job = 148798252858, step = "Finalise prerelease" }
+expected = 7.7
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-total-48438126905"
+runs = ["48438126905/1"]
+appendix = "| 48438126905 | 148798252858 | 30.7 | 108.7 | 98.0 | 7.7 | 143.1 |"
+cell = { row = "48438126905", column = "Total" }
+index = 0
+output = { selector = "critical-path.wall-to-prerelease.minutes" }
+expected = 143.1
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-gate-48289911300"
+runs = ["48289911300/1"]
+appendix = "| 48289911300 | 148275601253 | 36.2 | 49.9 | 39.0 | 8.7 | 86.2 |"
+cell = { row = "48289911300", column = "Gate done" }
+index = 0
+output = { selector = "critical-path.wall-to-gate.minutes" }
+expected = 36.2
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-execution-48289911300"
+runs = ["48289911300/1"]
+appendix = "| 48289911300 | 148275601253 | 36.2 | 49.9 | 39.0 | 8.7 | 86.2 |"
+cell = { row = "48289911300", column = "Prerelease execution" }
+index = 0
+output = { selector = "job.execution.minutes", job = 148275601253 }
+expected = 49.9
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-prepare-48289911300"
+runs = ["48289911300/1"]
+appendix = "| 48289911300 | 148275601253 | 36.2 | 49.9 | 39.0 | 8.7 | 86.2 |"
+cell = { row = "48289911300", column = "`Prepare prerelease`" }
+index = 0
+output = { selector = "step.execution.minutes", job = 148275601253, step = "Prepare prerelease" }
+expected = 39.0
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-finalise-48289911300"
+runs = ["48289911300/1"]
+appendix = "| 48289911300 | 148275601253 | 36.2 | 49.9 | 39.0 | 8.7 | 86.2 |"
+cell = { row = "48289911300", column = "`Finalise prerelease`" }
+index = 0
+output = { selector = "step.execution.minutes", job = 148275601253, step = "Finalise prerelease" }
+expected = 8.7
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-total-48289911300"
+runs = ["48289911300/1"]
+appendix = "| 48289911300 | 148275601253 | 36.2 | 49.9 | 39.0 | 8.7 | 86.2 |"
+cell = { row = "48289911300", column = "Total" }
+index = 0
+output = { selector = "critical-path.wall-to-prerelease.minutes" }
+expected = 86.2
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-gate-47709790479"
+runs = ["47709790479/1"]
+appendix = "| 47709790479 | 146281823459 | 28.8 | 92.6 | 82.0 | 8.3 | 121.5 |"
+cell = { row = "47709790479", column = "Gate done" }
+index = 0
+output = { selector = "critical-path.wall-to-gate.minutes" }
+expected = 28.8
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-execution-47709790479"
+runs = ["47709790479/1"]
+appendix = "| 47709790479 | 146281823459 | 28.8 | 92.6 | 82.0 | 8.3 | 121.5 |"
+cell = { row = "47709790479", column = "Prerelease execution" }
+index = 0
+output = { selector = "job.execution.minutes", job = 146281823459 }
+expected = 92.6
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-prepare-47709790479"
+runs = ["47709790479/1"]
+appendix = "| 47709790479 | 146281823459 | 28.8 | 92.6 | 82.0 | 8.3 | 121.5 |"
+cell = { row = "47709790479", column = "`Prepare prerelease`" }
+index = 0
+output = { selector = "step.execution.minutes", job = 146281823459, step = "Prepare prerelease" }
+expected = 82.0
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-finalise-47709790479"
+runs = ["47709790479/1"]
+appendix = "| 47709790479 | 146281823459 | 28.8 | 92.6 | 82.0 | 8.3 | 121.5 |"
+cell = { row = "47709790479", column = "`Finalise prerelease`" }
+index = 0
+output = { selector = "step.execution.minutes", job = 146281823459, step = "Finalise prerelease" }
+expected = 8.3
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-total-47709790479"
+runs = ["47709790479/1"]
+appendix = "| 47709790479 | 146281823459 | 28.8 | 92.6 | 82.0 | 8.3 | 121.5 |"
+cell = { row = "47709790479", column = "Total" }
+index = 0
+output = { selector = "critical-path.wall-to-prerelease.minutes" }
+expected = 121.5
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-gate-47553420469"
+runs = ["47553420469/1"]
+appendix = "| 47553420469 | 145785349776 | 23.3 | 121.6 | 111.2 | 7.5 | 145.0 |"
+cell = { row = "47553420469", column = "Gate done" }
+index = 0
+output = { selector = "critical-path.wall-to-gate.minutes" }
+expected = 23.3
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-execution-47553420469"
+runs = ["47553420469/1"]
+appendix = "| 47553420469 | 145785349776 | 23.3 | 121.6 | 111.2 | 7.5 | 145.0 |"
+cell = { row = "47553420469", column = "Prerelease execution" }
+index = 0
+output = { selector = "job.execution.minutes", job = 145785349776 }
+expected = 121.6
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-prepare-47553420469"
+runs = ["47553420469/1"]
+appendix = "| 47553420469 | 145785349776 | 23.3 | 121.6 | 111.2 | 7.5 | 145.0 |"
+cell = { row = "47553420469", column = "`Prepare prerelease`" }
+index = 0
+output = { selector = "step.execution.minutes", job = 145785349776, step = "Prepare prerelease" }
+expected = 111.2
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-finalise-47553420469"
+runs = ["47553420469/1"]
+appendix = "| 47553420469 | 145785349776 | 23.3 | 121.6 | 111.2 | 7.5 | 145.0 |"
+cell = { row = "47553420469", column = "`Finalise prerelease`" }
+index = 0
+output = { selector = "step.execution.minutes", job = 145785349776, step = "Finalise prerelease" }
+expected = 7.5
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-total-47553420469"
+runs = ["47553420469/1"]
+appendix = "| 47553420469 | 145785349776 | 23.3 | 121.6 | 111.2 | 7.5 | 145.0 |"
+cell = { row = "47553420469", column = "Total" }
+index = 0
+output = { selector = "critical-path.wall-to-prerelease.minutes" }
+expected = 145.0
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-median-gate"
+runs = ["49681181761/1", "48971018390/1", "48501144593/1", "48501100598/1", "48438126905/1", "48289911300/1", "47709790479/1", "47553420469/1"]
+appendix = "gate 28.0"
+passage = "Medians: gate 28.0, prerelease execution 100.8"
+index = 0
+output = { selector = "critical-path.wall-to-gate.minutes", combination = "median" }
+expected = 28.0
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-median-execution"
+runs = ["49681181761/1", "48971018390/1", "48501144593/1", "48501100598/1", "48438126905/1", "48289911300/1", "47709790479/1", "47553420469/1"]
+appendix = "prerelease execution 100.8"
+passage = "Medians: gate 28.0, prerelease execution 100.8"
+index = 1
+output = { selector = "job.execution.minutes", job = "Create prerelease", combination = "median" }
+expected = 100.8
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-median-prepare"
+runs = ["49681181761/1", "48971018390/1", "48501144593/1", "48501100598/1", "48438126905/1", "48289911300/1", "47709790479/1", "47553420469/1"]
+appendix = "`Prepare prerelease` 90.4"
+passage = "Medians: gate 28.0, prerelease execution 100.8"
+index = 2
+output = { selector = "step.execution.minutes", job = "Create prerelease", step = "Prepare prerelease", combination = "median" }
+expected = 90.4
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-median-total"
+runs = ["49681181761/1", "48971018390/1", "48501144593/1", "48501100598/1", "48438126905/1", "48289911300/1", "47709790479/1", "47553420469/1"]
+appendix = "total 138.5"
+passage = "Medians: gate 28.0, prerelease execution 100.8"
+index = 3
+output = { selector = "critical-path.wall-to-prerelease.minutes", combination = "median" }
+expected = 138.5
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-median-total-in-hours"
+runs = ["49681181761/1", "48971018390/1", "48501144593/1", "48501100598/1", "48438126905/1", "48289911300/1", "47709790479/1", "47553420469/1"]
+appendix = "(about 2h19m)"
+passage = "Medians: gate 28.0, prerelease execution 100.8"
+index = 4
+output = { selector = "critical-path.wall-to-prerelease.minutes", combination = "median" }
+expected = 139
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-lock-and-runner-wait-48501144593"
+runs = ["48501144593/1"]
+appendix = "Run 48501144593's total includes 91.5 minutes waiting for the release lock"
+passage = "Run 48501144593's total includes 91.5 minutes"
+index = 0
+output = { selector = "job.concurrency-wait.minutes", job = 149014168829 }
+expected = 91.5
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-cli-cross-compile-153044823550"
+runs = ["49681181761/1"]
+appendix = "the cli cross-compile took 92.2 minutes for the four targets"
+passage = "In job 153044823550 the cli cross-compile took 92.2 minutes"
+index = 0
+output = { selector = "task.cargo-builds.minutes", job = 153044823550, task = "prerelease:prepare", compiling = "accelerator" }
+expected = 92.2
+tolerance = "duration"
+
+[[figure]]
+id = "prerelease-release-upload-153044823550"
+runs = ["49681181761/1"]
+appendix = "the `gh release` upload in finalise 8.6 minutes"
+passage = "In job 153044823550 the cli cross-compile took 92.2 minutes"
+index = 1
+left_out = "release-upload-within-step"
+
+[[figure]]
+id = "race-window-prereleases"
+appendix = "29 prereleases started in the window."
+passage = "29 prereleases started in the window."
+index = 0
+left_out = "prerelease-race-window"
+
+[[figure]]
+id = "race-rejected-pushes"
+runs = ["44266399827/1", "44268972172/1", "44280774763/1", "44494655048/1", "45032281846/1", "45080367948/1", "45086967982/1"]
+appendix = "7 failed at `Finalise prerelease` with `! [rejected] HEAD -> main (fetch first)`"
+passage = "29 prereleases started in the window."
+index = 1
+output = { selector = "job.failure.signature", job = "Create prerelease", combination = "count", counting = "rejected-push" }
+expected = 7
+tolerance = "exact"
+
+[[figure]]
+id = "race-window-execution-runs"
+appendix = "Across the 29, the prerelease job's execution has a median of about 96 minutes."
+passage = "29 prereleases started in the window."
+index = 2
+left_out = "prerelease-race-window"
+
+[[figure]]
+id = "race-window-execution-median"
+appendix = "a median of about 96 minutes"
+passage = "29 prereleases started in the window."
+index = 3
+left_out = "prerelease-race-window"
+
+[[figure]]
+id = "window-main-runs"
+appendix = "1,233 runs"
+passage = "created from 16 September to 16 December 2026"
+index = 3
+left_out = "window-figure"
+
+[[figure]]
+id = "window-failed-main-runs"
+appendix = "478 of them failed"
+passage = "created from 16 September to 16 December 2026"
+index = 4
+left_out = "window-figure"
+
+[[figure]]
+id = "window-policy-check-failures"
+appendix = "Time-driven policy checks failed 196 jobs"
+passage = "Time-driven policy checks failed 196 jobs"
+index = 0
+left_out = "window-figure"
+
+[[figure]]
+id = "window-deny-check-failures"
+appendix = "`deny:check` 75"
+passage = "Time-driven policy checks failed 196 jobs"
+index = 1
+left_out = "window-figure"
+
+[[figure]]
+id = "window-integration-deny-failures"
+appendix = "`test:integration:deny` 52"
+passage = "Time-driven policy checks failed 196 jobs"
+index = 2
+left_out = "window-figure"
+
+[[figure]]
+id = "window-docs-audit-failures"
+appendix = "`docs:audit:check` 69"
+passage = "Time-driven policy checks failed 196 jobs"
+index = 3
+left_out = "window-figure"

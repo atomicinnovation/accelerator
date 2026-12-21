@@ -1,0 +1,27 @@
+2026-12-18T01:03:12.4913050Z ##[group]Run Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+2026-12-18T01:03:13.0677487Z ##[group]Cache Configuration
+2026-12-18T01:03:13.0682480Z Restore Key:
+2026-12-18T01:03:13.0683349Z     v0-rust-9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-cargo-llvm-cov-0.8.7-test-unit-Linux-x64-b1c81373
+2026-12-18T01:03:13.0683889Z Cache Key:
+2026-12-18T01:03:13.0684348Z     v0-rust-9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-cargo-llvm-cov-0.8.7-test-unit-Linux-x64-b1c81373-eaddbe4b
+2026-12-18T01:03:13.0684841Z .. Prefix:
+2026-12-18T01:03:13.0710685Z ... Restoring cache ...
+2026-12-18T01:03:13.1979881Z No cache found.
+2026-12-18T01:03:13.2305064Z ##[group]Run sudo apt-get update
+2026-12-18T01:10:57.2330880Z Post job cleanup.
+2026-12-18T01:10:57.4902664Z ##[group]Cache Configuration
+2026-12-18T01:10:57.4906163Z Restore Key:
+2026-12-18T01:10:57.4906800Z     v0-rust-9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-cargo-llvm-cov-0.8.7-test-unit-Linux-x64-b1c81373
+2026-12-18T01:10:57.4907743Z Cache Key:
+2026-12-18T01:10:57.4908387Z     v0-rust-9c762c5e847cc646f24cb703ca91f84be7471cfcb6b8ec61fab62dcb1d8d843e-cargo-llvm-cov-0.8.7-test-unit-Linux-x64-b1c81373-eaddbe4b
+2026-12-18T01:10:58.7428038Z ... Cleaning /home/runner/work/accelerator/accelerator/cli/target ...
+2026-12-18T01:11:04.8012147Z ... Cleaning cargo registry (cache-all-crates: false) ...
+2026-12-18T01:11:06.5981335Z ... Cleaning cargo/bin ...
+2026-12-18T01:11:06.6015310Z ... Cleaning cargo git cache ...
+2026-12-18T01:11:06.6019892Z ... Saving cache ...
+2026-12-18T01:11:06.6223896Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/accelerator/accelerator --files-from manifest.txt --use-compress-program zstdmt
+2026-12-18T01:11:15.0332728Z Sent 0 of 806666164 (0.0%), 0.0 MBs/sec
+2026-12-18T01:11:16.0339118Z Sent 538230708 of 806666164 (66.7%), 256.6 MBs/sec
+2026-12-18T01:11:17.0338256Z Sent 739557300 of 806666164 (91.7%), 235.1 MBs/sec
+2026-12-18T01:11:17.2268264Z Sent 806666164 of 806666164 (100.0%), 240.9 MBs/sec
+2026-12-18T01:11:17.4936153Z Post job cleanup.

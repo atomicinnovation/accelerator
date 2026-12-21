@@ -1,0 +1,233 @@
+{
+  "schema_version": 1,
+  "repository": "atomicinnovation/accelerator",
+  "run_id": 49881498629,
+  "attempt": 1,
+  "workflow_path": ".github/workflows/main.yml",
+  "workflow_commit": "f5eb83afb5397c85ec7d6652f05bb9d11f2eb2d6",
+  "workflow_commit_source": "merge commit",
+  "head_sha": "bc81a3e86374322468e5ec44e01ee990f8dae193",
+  "event": "pull_request",
+  "created_at": "2026-12-16T19:12:47Z",
+  "attempt_started_at": "2026-12-16T19:12:47Z",
+  "conclusion": {
+    "standing": "reported",
+    "value": "success"
+  },
+  "critical_path": {
+    "kind": "pull request",
+    "path": {
+      "standing": "reported",
+      "value": {
+        "jobs": [
+          "Run integration tests (macos-latest)",
+          "CI passed"
+        ],
+        "execution_seconds": 2002.0,
+        "runner_queue_seconds": 306.0,
+        "lock_wait_seconds": 0.0
+      }
+    },
+    "wall_to_ci_passed_seconds": {
+      "standing": "reported",
+      "value": 2317.0
+    }
+  },
+  "qualification": {
+    "qualifying": false,
+    "reasons": [
+      {
+        "kind": "a required job did not complete",
+        "job": "Check measurement harness"
+      }
+    ]
+  },
+  "signatures": {
+    "path": "tasks/shared/ci_timing/failure_signatures.toml",
+    "sha256": "73ac2627d36f844fea8dd3b67a8da4988b352ba1af8e70ec942dcdd4b0a45153"
+  },
+  "jobs": [
+    {
+      "job_id": 153718138276,
+      "name": "Run integration tests (macos-latest)",
+      "os": {
+        "standing": "reported",
+        "value": "macos"
+      },
+      "runner_labels": [
+        "macos-latest"
+      ],
+      "cpu_count": {
+        "standing": "reported",
+        "value": 3
+      },
+      "queue_seconds": {
+        "standing": "reported",
+        "value": 4.0
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "reported",
+        "value": 1998.0
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "success"
+      },
+      "steps": [
+        {
+          "name": "Set up job",
+          "command": {
+            "standing": "not reported",
+            "reason": "GitHub supplies the step; the workflow has none"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 4.0
+          }
+        },
+        {
+          "name": "Run integration tests",
+          "command": {
+            "standing": "reported",
+            "value": "mise run test:integration"
+          },
+          "execution_seconds": {
+            "standing": "reported",
+            "value": 1877.0
+          }
+        }
+      ],
+      "tasks": {
+        "standing": "reported",
+        "value": [
+          {
+            "name": "build:cli:dev",
+            "step": "Run integration tests",
+            "finished_in_seconds": {
+              "standing": "reported",
+              "value": 573.1
+            },
+            "outcome": "succeeded",
+            "third_party_crates": 268,
+            "cargo_builds": [
+              {
+                "profile": "dev",
+                "seconds": 561.0,
+                "workspace_crates": [
+                  "kernel",
+                  "accelerator"
+                ]
+              }
+            ]
+          },
+          {
+            "name": "deps:install:python",
+            "step": "Report the runner's CPU counts",
+            "finished_in_seconds": {
+              "standing": "not reported",
+              "reason": "mise printed no Finished in line for the task"
+            },
+            "outcome": "succeeded",
+            "third_party_crates": 0,
+            "cargo_builds": []
+          }
+        ]
+      },
+      "lanes": {
+        "standing": "reported",
+        "value": [
+          {
+            "leaf": "test:integration:fixture-size",
+            "identities": {
+              "standing": "reported",
+              "value": [
+                {
+                  "pass_label": null,
+                  "name": "test:integration:fixture-size"
+                }
+              ]
+            },
+            "count": {
+              "standing": "reported",
+              "value": 1
+            },
+            "runner_reported_run": {
+              "standing": "reported",
+              "value": 1
+            }
+          },
+          {
+            "leaf": "test:integration:visualiser",
+            "identities": {
+              "standing": "not reported",
+              "reason": "the tests the lane's runner names disagree with its summary"
+            },
+            "count": {
+              "standing": "reported",
+              "value": 164
+            },
+            "runner_reported_run": {
+              "standing": "reported",
+              "value": 164
+            }
+          }
+        ]
+      },
+      "rust_cache": {
+        "standing": "reported",
+        "value": {
+          "restores": [
+            {
+              "key": "v0-rust-test-integration-Darwin-arm64-e4753c4d-b9c20090",
+              "restored_from": "v0-rust-test-integration-Darwin-arm64-e4753c4d-b9c20090",
+              "full_match": true
+            }
+          ],
+          "saved": false
+        }
+      },
+      "failure": null
+    },
+    {
+      "job_id": 153718140510,
+      "name": "Check measurement harness",
+      "os": {
+        "standing": "not reported",
+        "reason": "no runner label names an operating system"
+      },
+      "runner_labels": [],
+      "cpu_count": {
+        "standing": "not reported",
+        "reason": "the job did not run"
+      },
+      "queue_seconds": {
+        "standing": "not reported",
+        "reason": "the job did not run"
+      },
+      "queue_split": null,
+      "execution_seconds": {
+        "standing": "not reported",
+        "reason": "the job did not run"
+      },
+      "conclusion": {
+        "standing": "reported",
+        "value": "skipped"
+      },
+      "steps": [],
+      "tasks": {
+        "standing": "not reported",
+        "reason": "the job did not run"
+      },
+      "lanes": {
+        "standing": "not reported",
+        "reason": "the job did not run"
+      },
+      "rust_cache": {
+        "standing": "not reported",
+        "reason": "the job did not run"
+      },
+      "failure": null
+    }
+  ]
+}

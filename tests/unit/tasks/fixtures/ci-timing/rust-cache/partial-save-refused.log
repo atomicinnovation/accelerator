@@ -1,0 +1,24 @@
+2026-12-10T08:05:59.6494214Z ##[group]Run Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
+2026-12-10T08:06:00.5140930Z ##[group]Cache Configuration
+2026-12-10T08:06:00.5144258Z Restore Key:
+2026-12-10T08:06:00.5144510Z     v0-rust-test-unit-Linux-x64-b1c81373
+2026-12-10T08:06:00.5144794Z Cache Key:
+2026-12-10T08:06:00.5145091Z     v0-rust-test-unit-Linux-x64-b1c81373-0a1b5451
+2026-12-10T08:07:07.8047708Z Cache restored successfully
+2026-12-10T08:07:07.8703714Z Restored from cache key "v0-rust-test-unit-Linux-x64-b1c81373-50fa45d2" full match: false.
+2026-12-10T08:07:07.9112222Z ##[group]Run sudo apt-get update
+2026-12-10T08:13:56.5945885Z Post job cleanup.
+2026-12-10T08:13:57.1359422Z ##[group]Cache Configuration
+2026-12-10T08:13:57.1362970Z Restore Key:
+2026-12-10T08:13:57.1363262Z     v0-rust-test-unit-Linux-x64-b1c81373
+2026-12-10T08:13:57.1363507Z Cache Key:
+2026-12-10T08:13:57.1363703Z     v0-rust-test-unit-Linux-x64-b1c81373-0a1b5451
+2026-12-10T08:13:57.6977860Z ... Cleaning /home/runner/work/accelerator/accelerator/cli/target ...
+2026-12-10T08:13:59.1743040Z ... Cleaning cargo registry (cache-all-crates: false) ...
+2026-12-10T08:13:59.6083340Z ... Cleaning cargo/bin ...
+2026-12-10T08:13:59.6108229Z ... Cleaning cargo git cache ...
+2026-12-10T08:13:59.6111929Z ... Saving cache ...
+2026-12-10T08:13:59.6321957Z [command]/usr/bin/tar --posix -cf cache.tzst --exclude cache.tzst -P -C /home/runner/work/accelerator/accelerator --files-from manifest.txt --use-compress-program zstdmt
+2026-12-10T08:14:20.2041355Z Failed to save: Unable to reserve cache with key v0-rust-test-unit-Linux-x64-b1c81373-0a1b5451, another job may be creating this cache.
+2026-12-10T08:14:20.3660162Z Post job cleanup.
+2026-12-10T08:14:20.4400899Z [command]/usr/bin/git version

@@ -493,6 +493,32 @@ description = "Print per-test nextest durations from a measure:build --record or
 depends = ["deps:install:python"]
 run = "invoke measure.test-durations"
 
+# Deliberately NOT in the aggregate `check`, the bare `default` task, or any
+# workflow: an operator-run read of GitHub Actions runs that needs network
+# egress and a `gh` login. See tasks/README.md#the-measure-namespace.
+[tasks."measure:ci-run"]
+description = "Read a GitHub Actions run into a saved copy and a CI timing record (network, gh auth)"
+depends = ["deps:install:python"]
+run = "invoke measure.ci-run"
+
+# Deliberately NOT in the aggregate `check`, the bare `default` task, or any
+# workflow: an operator-run comparison of GitHub Actions runs that reads
+# saved copies, fetching what they lack over the network with a `gh` login.
+# See tasks/README.md#the-measure-namespace.
+[tasks."measure:compare-ci"]
+description = "Compare a baseline and a candidate set of GitHub Actions runs within one OS and CPU-count stratum under the decision rule (network unless --offline, gh auth)"
+depends = ["deps:install:python"]
+run = "invoke measure.compare-ci"
+
+# Deliberately NOT in the aggregate `check`, the bare `default` task, or any
+# workflow: an operator-run check of the CI timing tool against the reference
+# runs, read over the network with a `gh` login unless --offline.
+# See tasks/README.md#the-measure-namespace.
+[tasks."measure:check-ci-accuracy"]
+description = "Check the CI timing tool reproduces every figure of the CI pipeline speed research's reference-runs appendix, or names why it is left out (network unless --offline, gh auth)"
+depends = ["deps:install:python"]
+run = "invoke measure.check-ci-accuracy"
+
 # Deliberately NOT in the aggregate `check`, the bare `default` task, or the
 # test roll-up, these evals: a run needs the claude CLI, network egress and
 # model usage. See tasks/README.md#the-eval-namespace.

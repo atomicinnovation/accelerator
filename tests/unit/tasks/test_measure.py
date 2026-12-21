@@ -6,6 +6,7 @@ function over recorded observations, because the measurement session runs once
 and a defect in it yields a plausible-looking ratio rather than a crash.
 """
 
+import hashlib
 import json
 import os
 import platform
@@ -110,7 +111,10 @@ from tasks.measure import (
     write_personal_config,
 )
 from tasks.measure import build as build_task
+from tasks.measure import check_ci_accuracy as check_ci_accuracy_task
+from tasks.measure import ci_run as ci_run_task
 from tasks.measure import compare_builds as compare_builds_task
+from tasks.measure import compare_ci as compare_ci_task
 from tasks.measure import per_test_durations as durations_task
 from tasks.shared.build_measurement.cache_states import BuildCacheState
 from tasks.shared.build_measurement.locations import RUN_DIRECTORY_ROOT
@@ -122,6 +126,12 @@ from tasks.shared.build_measurement.tracked_processes import (
     with_ide_patterns,
 )
 from tasks.shared.build_measurement.wiring import real_ports
+from tasks.shared.ci_timing import wiring as ci_timing_wiring
+from tasks.shared.ci_timing.accuracy import REFERENCE_FIGURES_FILE
+from tasks.shared.ci_timing.comparison import ArmComparison
+from tasks.shared.ci_timing.errors import ApiRequestError
+from tasks.shared.ci_timing.locations import CI_COPIES_ROOT
+from tasks.shared.ci_timing.record import RECORD_NAME
 from tasks.shared.measurement import (
     PLATFORM_KEY_ENV,
     ArtefactState,
@@ -183,6 +193,18 @@ from tests.unit.tasks.shared.build_measurement.doubles import (
     TEST_FAILS,
     FakeSession,
     measured_build,
+)
+from tests.unit.tasks.shared.ci_timing.doubles import (
+    RUN_ID,
+    FixtureRun,
+    RecordedTransport,
+    api_job,
+    awaiting_approval_job,
+    checkout_log,
+    job_record,
+    jobs_endpoint,
+    main_path,
+    run_record,
 )
 
 REPO = Path(__file__).resolve().parents[3]
@@ -1356,6 +1378,71 @@ class TestMeasureNamespaceDocs:
             "CONTRIBUTING.md#faster-local-builds-on-macos",
             "measure:compare-builds",
             "--task",
+        ):
+            assert required in section, required
+
+    def test_ci_timing_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "measure:ci-run",
+            ".accelerator-measure/ci/",
+            "--offline",
+            "--copies",
+            "copy.json",
+            "attempt-<n>/record.json",
+            "[--record <path>]",
+            "API requests",
+            "gh auth login",
+            "gh auth status",
+            "(HTTP 404)",
+        ):
+            assert required in section, required
+
+    def test_failure_attribution_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "[--signatures <path>]",
+            "tasks/shared/ci_timing/failure_signatures.toml",
+            "[[signature]]",
+            "`step`, `task` and `pattern`",
+            "the first signature, in file order, that matches",
+            "`unmatched`",
+            "`##[error]`",
+            "SHA-256",
+        ):
+            assert required in section, required
+
+    def test_comparing_ci_runs_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "measure:compare-ci",
+            "--baseline <run-ref>",
+            "--candidate <run-ref>",
+            "<run-id>[/<attempt>]",
+            "--os macos --cpus 3",
+            "job:<job>",
+            "task:<job>/<task>[#<step>]",
+            "critical-path",
+            "--qualifying-only",
+            "--json",
+            "`schema_version`",
+            "Every verdict exits 0",
+            "too few runs",
+            "rejected",
+            "accepted",
+            "within noise",
+        ):
+            assert required in section, required
+
+    def test_the_accuracy_check_is_documented(self):
+        section = _measure_prose()
+        for required in (
+            "measure:check-ci-accuracy",
+            "tasks/shared/ci_timing/reference_figures.toml",
+            "`ok`, `MISS`, `UNMAPPED`, `UNALLOWED` or `UNREADABLE`",
+            "early to mid-March 2027",
+            "the reference copies are to be preserved",
+            "--offline --copies <root>",
         ):
             assert required in section, required
 
@@ -4252,3 +4339,748 @@ class TestTestDurationsTask:
         assert parsed.args.binary.value == ["x", "y"]
         assert parsed.args.charge.value == ["c"]
         assert parsed.args.served_by.value == ["d"]
+
+
+class TestCiRunTask:
+    JOBS = (
+        api_job(1, "Check cli"),
+        api_job(2, "Release", runner_name=None, conclusion="skipped"),
+    )
+
+    @pytest.fixture
+    def transport(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
+        transport = FixtureRun(
+            repository="atomicinnovation/accelerator",
+            pages=(self.JOBS,),
+            archives={1: {"0_Check cli.txt": checkout_log()}},
+        ).transport()
+        monkeypatch.setattr(
+            ci_timing_wiring, "live_transport", lambda: transport
+        )
+        return transport
+
+    def test_the_copy_is_saved_under_the_default_root(
+        self, transport, tmp_path
+    ):
+        ci_run_task(Context(), f"{RUN_ID}/1")
+
+        directory = tmp_path / CI_COPIES_ROOT / str(RUN_ID) / "attempt-1"
+        assert (directory / "copy.json").is_file()
+
+    def test_it_prints_the_attempt_and_each_jobs_conclusion(
+        self, transport, capsys
+    ):
+        ci_run_task(Context(), f"{RUN_ID}/1")
+
+        out = capsys.readouterr().out
+        assert f"Run {RUN_ID}/1" in out
+        assert "  Check cli: success" in out
+        assert "  Release: skipped" in out
+        assert "API requests" not in out
+
+    @pytest.mark.parametrize(
+        ("reference", "requests"), [(f"{RUN_ID}/1", 4), (str(RUN_ID), 5)]
+    )
+    def test_it_reports_the_requests_it_made(
+        self, transport, capsys, reference, requests
+    ):
+        ci_run_task(Context(), reference)
+
+        assert len(transport.requests) == requests
+        assert capsys.readouterr().err == f"API requests: {requests}\n"
+
+    def test_a_second_read_of_an_attempt_makes_no_request(
+        self, transport, capsys
+    ):
+        ci_run_task(Context(), f"{RUN_ID}/1")
+        capsys.readouterr()
+
+        ci_run_task(Context(), f"{RUN_ID}/1")
+
+        assert capsys.readouterr().err == "API requests: 0\n"
+
+    def test_offline_with_no_copy_exits_one_naming_the_run(
+        self, transport, capsys
+    ):
+        with pytest.raises(Exit, match=f"run {RUN_ID}") as refusal:
+            ci_run_task(Context(), str(RUN_ID), offline=True)
+
+        assert refusal.value.code == 1
+        assert transport.requests == []
+        assert capsys.readouterr().err == "API requests: 0\n"
+
+    def test_a_failed_request_exits_one_still_reporting_the_count(
+        self, transport, capsys
+    ):
+        transport.answer(
+            jobs_endpoint(1, repository="atomicinnovation/accelerator"),
+            ApiRequestError("jobs", "HTTP 500"),
+        )
+
+        with pytest.raises(Exit, match="HTTP 500") as refusal:
+            ci_run_task(Context(), str(RUN_ID))
+
+        assert refusal.value.code == 1
+        assert len(transport.requests) == 3
+        assert capsys.readouterr().err == "API requests: 3\n"
+
+    def test_an_invalid_run_reference_exits_one(self, transport):
+        with pytest.raises(Exit, match="not a run reference") as refusal:
+            ci_run_task(Context(), "latest")
+
+        assert refusal.value.code == 1
+
+    def test_a_preserved_copy_is_read_from_its_root_without_requests(
+        self, transport, tmp_path, capsys
+    ):
+        ci_run_task(Context(), f"{RUN_ID}/1")
+        preserved = tmp_path / "preserved"
+        shutil.copytree(tmp_path / CI_COPIES_ROOT, preserved)
+        capsys.readouterr()
+
+        ci_run_task(Context(), str(RUN_ID), copies=str(preserved))
+
+        captured = capsys.readouterr()
+        assert "  Check cli: success" in captured.out
+        assert captured.err == "API requests: 0\n"
+
+    def test_a_run_awaiting_approval_is_read_offline_as_provisional(
+        self, monkeypatch, tmp_path, capsys
+    ):
+        monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
+        transport = FixtureRun(
+            repository="atomicinnovation/accelerator",
+            status="waiting",
+            pages=(
+                (api_job(1, "Check cli"), awaiting_approval_job(2, "Release")),
+            ),
+            archives={},
+            job_logs={1: checkout_log()},
+        ).transport()
+        monkeypatch.setattr(
+            ci_timing_wiring, "live_transport", lambda: transport
+        )
+        ci_run_task(Context(), f"{RUN_ID}/1")
+        capsys.readouterr()
+
+        ci_run_task(Context(), f"{RUN_ID}/1", offline=True)
+
+        out = capsys.readouterr().out
+        assert "  Check cli: success" in out
+        assert (
+            "  Release: not reported (an environment approval is still "
+            "pending)" in out
+        )
+        assert (
+            "Provisional: taken while an environment approval was pending; "
+            "read it again once the run completes" in out
+        )
+
+    def test_a_completed_run_is_not_called_provisional(self, transport, capsys):
+        ci_run_task(Context(), f"{RUN_ID}/1")
+
+        assert "Provisional" not in capsys.readouterr().out
+
+    def test_the_default_root_named_with_copies_is_still_written(
+        self, transport, tmp_path
+    ):
+        ci_run_task(
+            Context(),
+            f"{RUN_ID}/1",
+            copies=str(tmp_path / CI_COPIES_ROOT),
+        )
+
+        assert (tmp_path / CI_COPIES_ROOT / str(RUN_ID)).is_dir()
+
+    def test_another_repository_is_read(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
+        transport = FixtureRun(repository="fork/accel").transport()
+        monkeypatch.setattr(
+            ci_timing_wiring, "live_transport", lambda: transport
+        )
+
+        ci_run_task(Context(), f"{RUN_ID}/1", repository="fork/accel")
+
+        assert all(
+            e.startswith("repos/fork/accel/") for e in transport.endpoints
+        )
+
+    def test_the_record_is_written_beside_the_copy(self, transport, tmp_path):
+        ci_run_task(Context(), f"{RUN_ID}/1")
+
+        record = json.loads(
+            (
+                tmp_path
+                / CI_COPIES_ROOT
+                / str(RUN_ID)
+                / "attempt-1"
+                / RECORD_NAME
+            ).read_text()
+        )
+        assert (record["run_id"], record["attempt"]) == (RUN_ID, 1)
+        assert [job["name"] for job in record["jobs"]] == [
+            "Check cli",
+            "Release",
+        ]
+
+    def test_the_summary_names_the_record(self, transport, tmp_path, capsys):
+        ci_run_task(Context(), f"{RUN_ID}/1")
+
+        path = (
+            tmp_path / CI_COPIES_ROOT / str(RUN_ID) / "attempt-1" / RECORD_NAME
+        )
+        assert f"Record: {path}" in capsys.readouterr().out
+
+    def test_an_offline_rebuild_writes_the_same_record_with_no_request(
+        self, transport, tmp_path, monkeypatch, capsys
+    ):
+        ci_run_task(Context(), f"{RUN_ID}/1")
+        path = (
+            tmp_path / CI_COPIES_ROOT / str(RUN_ID) / "attempt-1" / RECORD_NAME
+        )
+        fetched = path.read_bytes()
+        path.unlink()
+        silent = RecordedTransport()
+        monkeypatch.setattr(ci_timing_wiring, "live_transport", lambda: silent)
+        capsys.readouterr()
+
+        ci_run_task(Context(), f"{RUN_ID}/1", offline=True)
+
+        assert path.read_bytes() == fetched
+        assert silent.requests == []
+        assert capsys.readouterr().err == "API requests: 0\n"
+
+    def test_a_preserved_copy_writes_its_record_where_asked(
+        self, transport, tmp_path
+    ):
+        preserved = self._preserved(tmp_path)
+        before = sorted(preserved.rglob("*"))
+        record = tmp_path / "elsewhere" / "record.json"
+
+        ci_run_task(
+            Context(),
+            f"{RUN_ID}/1",
+            copies=str(preserved),
+            record=str(record),
+        )
+
+        assert json.loads(record.read_text())["run_id"] == RUN_ID
+        assert sorted(preserved.rglob("*")) == before
+
+    def test_a_preserved_copy_writes_its_record_under_the_default_root(
+        self, transport, tmp_path
+    ):
+        preserved = self._preserved(tmp_path)
+        before = sorted(preserved.rglob("*"))
+
+        ci_run_task(Context(), f"{RUN_ID}/1", copies=str(preserved))
+
+        assert (
+            tmp_path / CI_COPIES_ROOT / str(RUN_ID) / "attempt-1" / RECORD_NAME
+        ).is_file()
+        assert sorted(preserved.rglob("*")) == before
+
+    @staticmethod
+    def _preserved(tmp_path: Path) -> Path:
+        ci_run_task(Context(), f"{RUN_ID}/1")
+        preserved = tmp_path / "preserved"
+        shutil.copytree(tmp_path / CI_COPIES_ROOT, preserved)
+        shutil.rmtree(tmp_path / CI_COPIES_ROOT)
+        for record in preserved.rglob(RECORD_NAME):
+            record.unlink()
+        return preserved
+
+    def test_each_argument_has_help(self):
+        assert set(ci_run_task.help) == {
+            "run",
+            "offline",
+            "copies",
+            "record",
+            "signatures",
+            "repository",
+        }
+
+    def test_the_record_names_the_committed_signatures_by_default(
+        self, transport, tmp_path
+    ):
+        ci_run_task(Context(), f"{RUN_ID}/1")
+
+        record = json.loads(
+            (
+                tmp_path
+                / CI_COPIES_ROOT
+                / str(RUN_ID)
+                / "attempt-1"
+                / RECORD_NAME
+            ).read_text()
+        )
+        assert record["signatures"]["path"] == (
+            "tasks/shared/ci_timing/failure_signatures.toml"
+        )
+
+    def test_the_failures_are_matched_with_the_signatures_named(
+        self, transport, tmp_path
+    ):
+        signatures = tmp_path / "signatures.toml"
+        signatures.write_text('[[signature]]\nname = "any"\nstep = "Build"\n')
+
+        ci_run_task(Context(), f"{RUN_ID}/1", signatures=str(signatures))
+
+        record = json.loads(
+            (
+                tmp_path
+                / CI_COPIES_ROOT
+                / str(RUN_ID)
+                / "attempt-1"
+                / RECORD_NAME
+            ).read_text()
+        )
+        assert record["signatures"]["sha256"] == (
+            hashlib.sha256(signatures.read_bytes()).hexdigest()
+        )
+
+    def test_an_unreadable_signatures_file_exits_one_naming_it(
+        self, transport, tmp_path, capsys
+    ):
+        signatures = tmp_path / "signatures.toml"
+        signatures.write_text('[[signature]]\nname = "bare"\n')
+
+        with pytest.raises(Exit, match=str(signatures)) as refusal:
+            ci_run_task(Context(), f"{RUN_ID}/1", signatures=str(signatures))
+
+        assert refusal.value.code == 1
+        assert capsys.readouterr().err == "API requests: 0\n"
+
+    def test_the_run_reference_is_positional(self):
+        context = ParserContext(
+            name="measure.ci-run", args=ci_run_task.get_arguments()
+        )
+        [parsed] = Parser(contexts=[context]).parse_argv(
+            ["measure.ci-run", "49881498629/1", "--offline"]
+        )
+        assert parsed.args.run.value == "49881498629/1"
+        assert parsed.args.offline.value is True
+
+
+COMPARISON_EXAMPLE = (
+    REPO_ROOT / "tests/unit/tasks/fixtures/ci-timing/comparison-example.json"
+)
+INTEGRATION_MACOS = "Run integration tests (macos-latest)"
+
+
+def _key_orders(document: object, path: tuple[str, ...] = ()):
+    if isinstance(document, dict):
+        yield path, tuple(document)
+        for key, value in document.items():
+            yield from _key_orders(value, (*path, key))
+    elif isinstance(document, list):
+        for value in document:
+            yield from _key_orders(value, (*path, "[]"))
+
+
+class TestCompareCiTask:
+    BASELINE = tuple(f"{RUN_ID + offset}/1" for offset in range(5))
+    CANDIDATE = tuple(f"{RUN_ID + offset}/1" for offset in range(5, 10))
+
+    @pytest.fixture
+    def transport(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
+        transport = RecordedTransport()
+        for offset in range(10):
+            FixtureRun(
+                repository="atomicinnovation/accelerator",
+                run_id=RUN_ID + offset,
+            ).answer(transport)
+        monkeypatch.setattr(
+            ci_timing_wiring, "live_transport", lambda: transport
+        )
+        return transport
+
+    @pytest.fixture
+    def records(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(
+            ci_timing_wiring, "live_transport", RecordedTransport
+        )
+        built: dict[str, object] = {}
+
+        def record_for(
+            repository, reference, transport, source, *, offline, signatures
+        ):
+            return built[str(reference)]
+
+        monkeypatch.setattr(measure_module, "record_for", record_for)
+        return built
+
+    def _compare(self, **arguments) -> None:
+        arguments = {
+            "baseline": list(self.BASELINE),
+            "candidate": list(self.CANDIDATE),
+            "os": "ubuntu",
+            "figure": "job:Check cli",
+            **arguments,
+        }
+        compare_ci_task(Context(), **arguments)
+
+    def test_it_fetches_each_missing_copy_then_compares_the_records(
+        self, transport, capsys
+    ):
+        self._compare()
+
+        captured = capsys.readouterr()
+        assert captured.out.endswith("\nVerdict: within noise\n")
+        assert captured.err == "API requests: 40\n"
+
+    def test_offline_it_compares_saved_copies_with_no_request(
+        self, transport, monkeypatch, capsys
+    ):
+        self._compare()
+        silent = RecordedTransport()
+        monkeypatch.setattr(ci_timing_wiring, "live_transport", lambda: silent)
+        capsys.readouterr()
+
+        self._compare(offline=True)
+
+        captured = capsys.readouterr()
+        assert captured.out.endswith("\nVerdict: within noise\n")
+        assert captured.err == "API requests: 0\n"
+        assert silent.requests == []
+
+    def test_a_missing_copy_offline_exits_one(self, transport, capsys):
+        with pytest.raises(Exit, match=f"run {RUN_ID}") as refusal:
+            self._compare(baseline=[str(RUN_ID)], offline=True)
+
+        assert refusal.value.code == 1
+        assert capsys.readouterr().err == "API requests: 0\n"
+
+    def test_a_preserved_copies_root_is_read(self, transport, tmp_path, capsys):
+        self._compare()
+        preserved = tmp_path / "preserved"
+        shutil.copytree(tmp_path / CI_COPIES_ROOT, preserved)
+        capsys.readouterr()
+
+        self._compare(
+            baseline=[str(RUN_ID), *self.BASELINE[1:]], copies=str(preserved)
+        )
+
+        assert capsys.readouterr().err == "API requests: 0\n"
+
+    def test_the_report_names_each_arms_resolved_runs(self, transport, capsys):
+        self._compare(baseline=[str(RUN_ID)])
+
+        out = capsys.readouterr().out
+        assert f"Baseline runs: {RUN_ID}/1\n" in out
+        assert f"Candidate runs: {' '.join(self.CANDIDATE)}\n" in out
+
+    def test_json_prints_the_comparison_document_alone(self, transport, capsys):
+        self._compare(baseline=[str(RUN_ID)], json=True)
+
+        captured = capsys.readouterr()
+        comparison = ArmComparison.model_validate_json(captured.out)
+        assert comparison.schema_version == 1
+        assert comparison.baseline_runs == (f"{RUN_ID}/1",)
+        assert captured.err == "API requests: 25\n"
+
+    def test_the_json_keys_are_in_the_committed_examples_order(
+        self, transport, capsys
+    ):
+        self._compare(json=True)
+
+        printed = dict(_key_orders(json.loads(capsys.readouterr().out)))
+        example = dict(_key_orders(json.loads(COMPARISON_EXAMPLE.read_text())))
+        assert printed
+        for path, keys in printed.items():
+            assert example[path] == keys, path
+
+    def test_only_qualifying_runs_are_compared_when_asked(
+        self, transport, capsys
+    ):
+        self._compare(qualifying_only=True)
+
+        out = capsys.readouterr().out
+        assert f"  baseline {RUN_ID}/1: the run does not qualify\n" in out
+        assert out.endswith("\nVerdict: too few runs\n")
+
+    @pytest.mark.parametrize(
+        ("candidate_seconds", "verdict"),
+        [
+            ((90.0,) * 5, "accepted"),
+            ((100.0,) * 5, "within noise"),
+            ((120.0,) * 5, "rejected"),
+            ((90.0,) * 4, "too few runs"),
+        ],
+    )
+    def test_every_verdict_exits_zero(
+        self, records, capsys, candidate_seconds, verdict
+    ):
+        for offset in range(5):
+            records[f"{100 + offset}/1"] = run_record(
+                100 + offset, job_record(INTEGRATION_MACOS, seconds=100.0)
+            )
+        for offset, seconds in enumerate(candidate_seconds):
+            records[f"{200 + offset}/1"] = run_record(
+                200 + offset, job_record(INTEGRATION_MACOS, seconds=seconds)
+            )
+
+        self._compare(
+            baseline=[f"{100 + offset}/1" for offset in range(5)],
+            candidate=[
+                f"{200 + offset}/1" for offset in range(len(candidate_seconds))
+            ],
+            os="macos",
+            cpus="3",
+            figure=f"job:{INTEGRATION_MACOS}",
+        )
+
+        assert capsys.readouterr().out.endswith(f"\nVerdict: {verdict}\n")
+
+    def test_mixed_critical_paths_exit_one(self, records, capsys):
+        records["1/1"] = run_record(1, job_record(INTEGRATION_MACOS))
+        records["2/1"] = run_record(
+            2, job_record(INTEGRATION_MACOS), critical_path=main_path()
+        )
+
+        with pytest.raises(Exit, match="critical paths") as refusal:
+            self._compare(
+                baseline=["1/1"],
+                candidate=["2/1"],
+                os="macos",
+                cpus="3",
+                figure=f"job:{INTEGRATION_MACOS}",
+            )
+
+        assert refusal.value.code == 1
+        assert capsys.readouterr().err == "API requests: 0\n"
+
+    @pytest.mark.parametrize(
+        ("arguments", "named"),
+        [
+            ({"figure": "job:Nonexistent"}, "job:Check cli"),
+            ({"figure": None}, "--figure"),
+            ({"os": "macos"}, "--cpus"),
+            ({"os": "ubuntu", "cpus": "3"}, "--cpus"),
+            ({"os": None}, "--os"),
+        ],
+    )
+    def test_a_refusal_exits_one_reporting_its_requests(
+        self, transport, capsys, arguments, named
+    ):
+        with pytest.raises(Exit, match=re.escape(named)) as refusal:
+            self._compare(**arguments)
+
+        assert refusal.value.code == 1
+        assert capsys.readouterr().err.startswith("API requests: ")
+
+    def test_each_argument_has_help(self):
+        assert set(compare_ci_task.help) == {
+            "baseline",
+            "candidate",
+            "os",
+            "cpus",
+            "figure",
+            "qualifying_only",
+            "offline",
+            "copies",
+            "signatures",
+            "repository",
+            "json",
+        }
+
+    def test_an_unreadable_signatures_file_exits_one_naming_it(
+        self, transport, tmp_path
+    ):
+        signatures = tmp_path / "signatures.toml"
+        signatures.write_text("[[signature]\n")
+
+        with pytest.raises(Exit, match=str(signatures)) as refusal:
+            self._compare(signatures=str(signatures))
+
+        assert refusal.value.code == 1
+
+    def test_the_records_are_built_with_the_signatures_named(
+        self, transport, tmp_path, monkeypatch
+    ):
+        signatures = tmp_path / "signatures.toml"
+        signatures.write_text('[[signature]]\nname = "any"\nstep = "Build"\n')
+        built = measure_module.record_for
+        built_with: list[str] = []
+
+        def record_for(*arguments, **keywords):
+            record = built(*arguments, **keywords)
+            built_with.append(record.signatures.sha256)
+            return record
+
+        monkeypatch.setattr(measure_module, "record_for", record_for)
+
+        self._compare(signatures=str(signatures))
+
+        assert set(built_with) == {
+            hashlib.sha256(signatures.read_bytes()).hexdigest()
+        }
+
+    def test_repeated_flags_reach_the_task(self):
+        context = ParserContext(
+            name="measure.compare-ci", args=compare_ci_task.get_arguments()
+        )
+        [parsed] = Parser(contexts=[context]).parse_argv(
+            [
+                "measure.compare-ci",
+                "--baseline",
+                "1/1",
+                "--baseline",
+                "2",
+                "--candidate",
+                "3",
+                "--os",
+                "macos",
+                "--cpus",
+                "3",
+                "--figure",
+                "critical-path",
+                "--qualifying-only",
+                "--offline",
+                "--copies",
+                "kept",
+                "--json",
+            ]
+        )
+        assert parsed.args.baseline.value == ["1/1", "2"]
+        assert parsed.args.candidate.value == ["3"]
+        assert parsed.args.os.value == "macos"
+        assert parsed.args.cpus.value == "3"
+        assert parsed.args.figure.value == "critical-path"
+        assert parsed.args.qualifying_only.value is True
+        assert parsed.args.offline.value is True
+        assert parsed.args.copies.value == "kept"
+        assert parsed.args.json.value is True
+
+
+def _jobs_figure(figure_id: str, run: str, expected: int) -> str:
+    return (
+        "[[figure]]\n"
+        f'id = "{figure_id}"\n'
+        f'runs = ["{run}"]\n'
+        'appendix = "15"\n'
+        'passage = "15"\n'
+        "index = 0\n"
+        'output = { selector = "jobs-before-ci-passed.count" }\n'
+        f"expected = {expected}\n"
+        'tolerance = "exact"\n'
+    )
+
+
+class TestCheckCiAccuracyTask:
+    @pytest.fixture
+    def transport(self, monkeypatch, tmp_path):
+        monkeypatch.setattr(measure_module, "REPO_ROOT", tmp_path)
+        transport = FixtureRun(
+            repository="atomicinnovation/accelerator"
+        ).transport()
+        monkeypatch.setattr(
+            ci_timing_wiring, "live_transport", lambda: transport
+        )
+        return transport
+
+    @pytest.fixture
+    def figures(self, monkeypatch, tmp_path):
+        path = tmp_path / "reference_figures.toml"
+        monkeypatch.setattr(measure_module, "REFERENCE_FIGURES_FILE", path)
+        return path
+
+    def test_it_reads_each_reference_run_and_prints_each_figure(
+        self, transport, figures, capsys
+    ):
+        figures.write_text(
+            _jobs_figure("jobs", f"{RUN_ID}/1", 1) + "[[figure]]\n"
+            'id = "batched"\n'
+            'appendix = "yes"\n'
+            'passage = "yes"\n'
+            "index = 0\n"
+            'left_out = "batched-column"\n'
+        )
+
+        check_ci_accuracy_task(Context())
+
+        captured = capsys.readouterr()
+        assert captured.out == (
+            "ok          jobs: expected 1, measured 1\n"
+            "ok          batched: left out (batched-column)\n"
+            "\n"
+            "Figures: 2; ok 2, MISS 0, UNMAPPED 0, UNALLOWED 0, "
+            "UNREADABLE 0\n"
+        )
+        assert captured.err == "API requests: 4\n"
+
+    def test_a_failing_figure_exits_one_listing_it_again(
+        self, transport, figures, capsys
+    ):
+        figures.write_text(_jobs_figure("jobs", f"{RUN_ID}/1", 15))
+
+        with pytest.raises(Exit) as failure:
+            check_ci_accuracy_task(Context())
+
+        assert failure.value.code == 1
+        captured = capsys.readouterr()
+        assert captured.out.endswith(
+            "\nFailing:\nMISS        jobs: expected 15, measured 1\n"
+        )
+        assert captured.err == "API requests: 4\n"
+
+    def test_a_run_that_cannot_be_read_leaves_its_figures_unreadable(
+        self, transport, figures, capsys
+    ):
+        transport.answer(
+            "repos/atomicinnovation/accelerator/actions/runs/8/attempts/1",
+            ApiRequestError("runs/8/attempts/1", "HTTP 502"),
+        )
+        figures.write_text(
+            _jobs_figure("readable", f"{RUN_ID}/1", 1)
+            + _jobs_figure("unreadable", "8/1", 1)
+        )
+
+        with pytest.raises(Exit) as failure:
+            check_ci_accuracy_task(Context())
+
+        assert failure.value.code == 1
+        out = capsys.readouterr().out
+        assert "ok          readable: expected 1, measured 1\n" in out
+        assert "UNREADABLE  unreadable: gh api runs/8/attempts/1 failed" in out
+
+    def test_offline_it_reads_a_preserved_copies_root_with_no_request(
+        self, transport, figures, tmp_path, monkeypatch, capsys
+    ):
+        figures.write_text(_jobs_figure("jobs", f"{RUN_ID}/1", 1))
+        check_ci_accuracy_task(Context())
+        preserved = tmp_path / "preserved"
+        shutil.move(tmp_path / CI_COPIES_ROOT, preserved)
+        silent = RecordedTransport()
+        monkeypatch.setattr(ci_timing_wiring, "live_transport", lambda: silent)
+        capsys.readouterr()
+
+        check_ci_accuracy_task(Context(), offline=True, copies=str(preserved))
+
+        captured = capsys.readouterr()
+        assert "ok          jobs: expected 1, measured 1\n" in captured.out
+        assert captured.err == "API requests: 0\n"
+        assert silent.requests == []
+
+    def test_an_unreadable_figures_file_exits_one_naming_it(
+        self, transport, figures
+    ):
+        figures.write_text("[[figure]]\nid = 1\n")
+
+        with pytest.raises(Exit, match=r"reference_figures\.toml") as refusal:
+            check_ci_accuracy_task(Context())
+
+        assert refusal.value.code == 1
+
+    def test_each_argument_has_help(self):
+        assert set(check_ci_accuracy_task.help) == {
+            "offline",
+            "copies",
+            "repository",
+        }
+
+    def test_the_committed_figures_are_checked_by_default(self):
+        assert measure_module.REFERENCE_FIGURES_FILE == REFERENCE_FIGURES_FILE

@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "stratum": {
+    "os": "macos",
+    "cpus": 3
+  },
+  "figure_under_test": "job:Run integration tests (macos-latest)",
+  "qualifying_only": true,
+  "baseline_runs": [
+    "49655686661/4",
+    "49686152022/1"
+  ],
+  "candidate_runs": [
+    "49856472226/2"
+  ],
+  "spreads": [
+    {
+      "figure": "job:Run integration tests (macos-latest)",
+      "unit": "seconds",
+      "baseline": {
+        "median": 1842.0,
+        "minimum": 1800.5,
+        "maximum": 1900.0,
+        "values": 5
+      },
+      "candidate": {
+        "median": 1830.0,
+        "minimum": 1790.0,
+        "maximum": 1850.25,
+        "values": 6
+      }
+    },
+    {
+      "figure": "lane:test:integration:tasks",
+      "unit": "tests",
+      "baseline": {
+        "median": 1842.0,
+        "minimum": 1800.5,
+        "maximum": 1900.0,
+        "values": 5
+      },
+      "candidate": {
+        "median": 1830.0,
+        "minimum": 1790.0,
+        "maximum": 1850.25,
+        "values": 6
+      }
+    }
+  ],
+  "left_out": [
+    {
+      "arm": "baseline",
+      "run": "49686152022/1",
+      "figure": "job:Run integration tests (macos-latest)",
+      "job": "Run integration tests (macos-latest)",
+      "reason": "the job ran off the stratum's CPU count",
+      "not_reported": null
+    }
+  ],
+  "failing_candidate_tasks": [
+    {
+      "run": "49856472226/2",
+      "job": "Run integration tests (macos-latest)",
+      "task": "test:integration:research"
+    }
+  ],
+  "regressions": [
+    {
+      "figure": "task:Run integration tests (macos-latest)/build:cli:dev",
+      "kind": "the candidate median is more than 5% above the baseline median",
+      "baseline": 10.2,
+      "candidate": 10.72
+    }
+  ],
+  "not_judged": [
+    {
+      "figure": "lane:test:integration:tasks",
+      "baseline_values": 5,
+      "candidate_values": 4
+    }
+  ],
+  "verdict": "rejected"
+}

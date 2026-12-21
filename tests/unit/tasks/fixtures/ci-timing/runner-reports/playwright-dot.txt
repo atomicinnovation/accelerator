@@ -1,0 +1,18 @@
+$ invoke test.e2e.visualiser ${usage_filter+--filter="$usage_filter"}
+
+> accelerator-visualiser-frontend@0.1.0 test:e2e
+> playwright test
+
+[WebServer] [e2e] Health server listening on http://127.0.0.1:42383
+[WebServer] [e2e] Visualiser server ready at http://127.0.0.1:37583
+[e2e] BASE_URL set to http://127.0.0.1:37583
+
+Running 356 tests using 3 workers
+················································································
+····································°···········································
+················································································
+················································································
+····································
+  1 skipped
+  355 passed (2.3m)
+Finished in 137.76s

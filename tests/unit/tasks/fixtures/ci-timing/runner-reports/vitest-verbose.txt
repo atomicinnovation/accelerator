@@ -1,0 +1,35 @@
+
+ RUN  v5.1.0 /tmp/capture/vt
+
+ ✓ src/lane.test.ts > a lane > passes 1ms
+ ↓ src/lane.test.ts > a lane > is skipped
+ × src/lane.test.ts > a lane > fails 2ms
+   → expected 1 to be 2 // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/lane.test.ts > a lane > fails
+AssertionError: expected 1 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 1
+
+ ❯ src/lane.test.ts:5:33
+      3|   it("passes", () => {});
+      4|   it.skip("is skipped", () => {});
+      5|   it("fails", () => { expect(1).toBe(2); });
+       |                                 ^
+      6| });
+      7|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed | 1 skipped (3)
+   Start at  19:47:34
+   Duration  292ms (transform 83%, worker 9%, import 5%, tests 3%)
+

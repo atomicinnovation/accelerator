@@ -1,0 +1,240 @@
+{
+  "total_count": 3,
+  "jobs": [
+    {
+      "id": 149014167185,
+      "run_id": 48501144593,
+      "workflow_name": "Main",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/atomicinnovation/accelerator/actions/runs/48501144593",
+      "run_attempt": 1,
+      "node_id": "CR_kwDORnRTdc8AAAAise--kQ",
+      "head_sha": "468a632c9ac4994cd4fbda3968e56fe0098b0468",
+      "url": "https://api.github.com/repos/atomicinnovation/accelerator/actions/jobs/149014167185",
+      "html_url": "https://github.com/atomicinnovation/accelerator/actions/runs/48501144593/job/149014167185",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-10T08:39:22Z",
+      "started_at": "2026-12-10T08:39:25Z",
+      "completed_at": "2026-12-10T08:39:30Z",
+      "name": "CI passed",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-10T08:39:26Z",
+          "completed_at": "2026-12-10T08:39:26Z"
+        },
+        {
+          "name": "Require every check to have succeeded",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-10T08:39:26Z",
+          "completed_at": "2026-12-10T08:39:27Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-10T08:39:27Z",
+          "completed_at": "2026-12-10T08:39:27Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/atomicinnovation/accelerator/check-runs/149014167185",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1000043802,
+      "runner_name": "GitHub Actions 1000043802",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 149014168829,
+      "run_id": 48501144593,
+      "workflow_name": "Main",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/atomicinnovation/accelerator/actions/runs/48501144593",
+      "run_attempt": 1,
+      "node_id": "CR_kwDORnRTdc8AAAAise_E_Q",
+      "head_sha": "468a632c9ac4994cd4fbda3968e56fe0098b0468",
+      "url": "https://api.github.com/repos/atomicinnovation/accelerator/actions/jobs/149014168829",
+      "html_url": "https://github.com/atomicinnovation/accelerator/actions/runs/48501144593/job/149014168829",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-10T08:39:22Z",
+      "started_at": "2026-12-10T10:10:49Z",
+      "completed_at": "2026-12-10T11:55:14Z",
+      "name": "Create prerelease",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-10T10:10:50Z",
+          "completed_at": "2026-12-10T10:10:55Z"
+        },
+        {
+          "name": "Get releaser token",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-10T10:10:55Z",
+          "completed_at": "2026-12-10T10:10:56Z"
+        },
+        {
+          "name": "Checkout code",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-10T10:10:56Z",
+          "completed_at": "2026-12-10T10:11:04Z"
+        },
+        {
+          "name": "Install dependencies",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-10T10:11:04Z",
+          "completed_at": "2026-12-10T10:11:40Z"
+        },
+        {
+          "name": "Cache cargo build",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-10T10:11:40Z",
+          "completed_at": "2026-12-10T10:12:36Z"
+        },
+        {
+          "name": "Download assembled runtime",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 6,
+          "started_at": "2026-12-10T10:12:36Z",
+          "completed_at": "2026-12-10T10:12:44Z"
+        },
+        {
+          "name": "Prepare prerelease",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 7,
+          "started_at": "2026-12-10T10:12:44Z",
+          "completed_at": "2026-12-10T11:46:11Z"
+        },
+        {
+          "name": "Sign prerelease",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 8,
+          "started_at": "2026-12-10T11:46:11Z",
+          "completed_at": "2026-12-10T11:46:23Z"
+        },
+        {
+          "name": "Attest binary provenance",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 9,
+          "started_at": "2026-12-10T11:46:23Z",
+          "completed_at": "2026-12-10T11:46:27Z"
+        },
+        {
+          "name": "Refresh releaser token for the push",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 10,
+          "started_at": "2026-12-10T11:46:27Z",
+          "completed_at": "2026-12-10T11:46:28Z"
+        },
+        {
+          "name": "Finalise prerelease",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 11,
+          "started_at": "2026-12-10T11:46:28Z",
+          "completed_at": "2026-12-10T11:55:08Z"
+        },
+        {
+          "name": "Post Refresh releaser token for the push",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 19,
+          "started_at": "2026-12-10T11:55:08Z",
+          "completed_at": "2026-12-10T11:55:09Z"
+        },
+        {
+          "name": "Post Cache cargo build",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 20,
+          "started_at": "2026-12-10T11:55:09Z",
+          "completed_at": "2026-12-10T11:55:09Z"
+        },
+        {
+          "name": "Post Checkout code",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 21,
+          "started_at": "2026-12-10T11:55:09Z",
+          "completed_at": "2026-12-10T11:55:10Z"
+        },
+        {
+          "name": "Post Get releaser token",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 22,
+          "started_at": "2026-12-10T11:55:10Z",
+          "completed_at": "2026-12-10T11:55:10Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 23,
+          "started_at": "2026-12-10T11:55:10Z",
+          "completed_at": "2026-12-10T11:55:13Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/atomicinnovation/accelerator/check-runs/149014168829",
+      "labels": [
+        "macos-latest"
+      ],
+      "runner_id": 1000043829,
+      "runner_name": "GitHub Actions 1000043829",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    },
+    {
+      "id": 149130144866,
+      "run_id": 48501144593,
+      "workflow_name": "Main",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/atomicinnovation/accelerator/actions/runs/48501144593",
+      "run_attempt": 1,
+      "node_id": "CR_kwDORnRTdc8AAAAiuNlsYg",
+      "head_sha": "468a632c9ac4994cd4fbda3968e56fe0098b0468",
+      "url": "https://api.github.com/repos/atomicinnovation/accelerator/actions/jobs/149130144866",
+      "html_url": "https://github.com/atomicinnovation/accelerator/actions/runs/48501144593/job/149130144866",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "created_at": "2026-12-10T11:55:15Z",
+      "started_at": "2026-12-10T11:55:15Z",
+      "completed_at": "2026-12-15T09:22:06Z",
+      "name": "Approve release",
+      "steps": [],
+      "check_run_url": "https://api.github.com/repos/atomicinnovation/accelerator/check-runs/149130144866",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 0,
+      "runner_name": "",
+      "runner_group_id": 0,
+      "runner_group_name": ""
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+﻿2026-12-10T10:10:50.0955350Z Current runner version: '2.338.2'
+2026-12-10T11:46:11.6918800Z   CACHE_ON_FAILURE: false
+2026-12-10T11:46:11.6922490Z   CARGO_INCREMENTAL: 0
+2026-12-10T11:46:11.6925290Z   ACCELERATOR_RELEASE_SECRET_KEY: ***
+2026-12-10T11:46:11.6928800Z ##[endgroup]
+2026-12-10T11:46:12.3191800Z [32m[prerelease:sign][0m [1m$ invoke prerelease.sign[0m
+2026-12-10T11:46:23.2216870Z ##[group]Run actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373
+2026-12-10T11:46:23.2217680Z with:
+2026-12-10T11:46:23.2218640Z   subject-path: skills/visualisation/visualise/bin/accelerator-visualiser-*
+dist/release/accelerator-*
+dist/release/manifest.json
+dist/release/manifest.minisig
+
+2026-12-10T11:46:23.2219430Z   push-to-registry: false
+2026-12-10T11:46:23.2219770Z   create-storage-record: true
+2026-12-10T11:46:23.2220320Z   show-summary: true
+2026-12-10T11:46:23.2222780Z   github-token: ***
+2026-12-10T11:46:23.2223200Z env:
+2026-12-10T11:46:23.2223670Z   MISE_EXPERIMENTAL: 1
+2026-12-10T11:46:23.2224000Z   MISE_LOG_LEVEL: info
+2026-12-10T11:46:23.2226210Z   MISE_GITHUB_TOKEN: ***
+2026-12-10T11:46:23.2226990Z   MISE_TRUSTED_CONFIG_PATHS: /Users/runner/work/accelerator/accelerator
+2026-12-10T11:46:23.2228030Z   MISE_YES: 1
+2026-12-10T11:46:23.2228410Z   CARGO_HOME: /Users/runner/.cargo
+2026-12-10T11:46:23.2234830Z   PATH: /Users/runner/work/accelerator/accelerator/.venv/bin:/Users/runner/.local/share/mise/installs/uv/0.11.6/uv-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/python/3.14.4/bin:/Users/runner/.local/share/mise/installs/gh/2.89.0/gh_2.89.0_macOS_arm64/bin:/opt/homebrew/opt/rustup/bin:/Users/runner/.local/share/mise/installs/node/22.23.4/bin:/Users/runner/.local/share/mise/installs/shellcheck/0.11.0/shellcheck-v0.11.0:/Users/runner/.local/share/mise/installs/shfmt/3.13.1:/Users/runner/.local/share/mise/installs/jj/0.43.0:/Users/runner/.local/share/mise/installs/jq/1.7.1:/Users/runner/.local/share/mise/installs/aqua-rhysd-actionlint/1.7.12:/Users/runner/.local/share/mise/installs/aqua-embark-studios-cargo-deny/0.19.8/cargo-deny-0.19.8-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/aqua-nextest-rs-nextest-cargo-nextest/0.9.138:/Users/runner/.local/share/mise/installs/aqua-taiki-e-cargo-llvm-cov/0.8.7:/Users/runner/.local/share/mise/installs/ubi-jedisct1-minisign/0.12:/Users/runner/.local/share/mise/installs/ubi-sigstore-cosign/3.1.3:/Users/runner/.local/share/mise/shims:/Users/runner/.local/share/mise/bin:/opt/homebrew/lib/ruby/gems/3.4.0/bin:/opt/homebrew/opt/ruby@3.4/bin:/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/Users/runner/.cargo/bin:/usr/local/opt/curl/bin:/usr/local/bin:/usr/local/sbin:/Users/runner/bin:/Users/runner/.yarn/bin:/Users/runner/Library/Android/sdk/tools:/Users/runner/Library/Android/sdk/platform-tools:/Library/Frameworks/Python.framework/Versions/Current/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/usr/bin:/bin:/usr/sbin:/sbin:/Users/runner/.dotnet/tools
+2026-12-10T11:46:23.2240850Z   RUSTUP_HOME: /Users/runner/.rustup
+2026-12-10T11:46:23.2241180Z   RUSTUP_TOOLCHAIN: 1.90.0
+2026-12-10T11:46:23.2241640Z   VIRTUAL_ENV: /Users/runner/work/accelerator/accelerator/.venv
+2026-12-10T11:46:23.2253480Z   CACHE_ON_FAILURE: false
+2026-12-10T11:46:23.2253860Z   CARGO_INCREMENTAL: 0
+2026-12-10T11:46:23.2254190Z ##[endgroup]
+2026-12-10T11:46:23.2337470Z ##[start-action display=Attest;id=__actions_attest-build-provenance.attest]
+2026-12-10T11:46:23.2435180Z ##[group]Run actions/attest@a1948c3f048ba23858d222213b7c278aabede763
+2026-12-10T11:46:23.2435590Z with:
+2026-12-10T11:46:23.2436230Z   subject-path: skills/visualisation/visualise/bin/accelerator-visualiser-*
+dist/release/accelerator-*
+dist/release/manifest.json
+dist/release/manifest.minisig
+
+2026-12-10T11:46:23.2436930Z   push-to-registry: false
+2026-12-10T11:46:23.2437220Z   create-storage-record: true
+2026-12-10T11:46:23.2437490Z   show-summary: true
+2026-12-10T11:46:23.2439620Z   github-token: ***
+2026-12-10T11:46:23.2439850Z env:
+2026-12-10T11:46:23.2440070Z   MISE_EXPERIMENTAL: 1
+2026-12-10T11:46:23.2440320Z   MISE_LOG_LEVEL: info
+2026-12-10T11:46:23.2442770Z   MISE_GITHUB_TOKEN: ***
+2026-12-10T11:46:23.2443450Z   MISE_TRUSTED_CONFIG_PATHS: /Users/runner/work/accelerator/accelerator
+2026-12-10T11:46:23.2444030Z   MISE_YES: 1
+2026-12-10T11:46:23.2444500Z   CARGO_HOME: /Users/runner/.cargo
+2026-12-10T11:46:23.2450950Z   PATH: /Users/runner/work/accelerator/accelerator/.venv/bin:/Users/runner/.local/share/mise/installs/uv/0.11.6/uv-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/python/3.14.4/bin:/Users/runner/.local/share/mise/installs/gh/2.89.0/gh_2.89.0_macOS_arm64/bin:/opt/homebrew/opt/rustup/bin:/Users/runner/.local/share/mise/installs/node/22.23.4/bin:/Users/runner/.local/share/mise/installs/shellcheck/0.11.0/shellcheck-v0.11.0:/Users/runner/.local/share/mise/installs/shfmt/3.13.1:/Users/runner/.local/share/mise/installs/jj/0.43.0:/Users/runner/.local/share/mise/installs/jq/1.7.1:/Users/runner/.local/share/mise/installs/aqua-rhysd-actionlint/1.7.12:/Users/runner/.local/share/mise/installs/aqua-embark-studios-cargo-deny/0.19.8/cargo-deny-0.19.8-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/aqua-nextest-rs-nextest-cargo-nextest/0.9.138:/Users/runner/.local/share/mise/installs/aqua-taiki-e-cargo-llvm-cov/0.8.7:/Users/runner/.local/share/mise/installs/ubi-jedisct1-minisign/0.12:/Users/runner/.local/share/mise/installs/ubi-sigstore-cosign/3.1.3:/Users/runner/.local/share/mise/shims:/Users/runner/.local/share/mise/bin:/opt/homebrew/lib/ruby/gems/3.4.0/bin:/opt/homebrew/opt/ruby@3.4/bin:/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/Users/runner/.cargo/bin:/usr/local/opt/curl/bin:/usr/local/bin:/usr/local/sbin:/Users/runner/bin:/Users/runner/.yarn/bin:/Users/runner/Library/Android/sdk/tools:/Users/runner/Library/Android/sdk/platform-tools:/Library/Frameworks/Python.framework/Versions/Current/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/usr/bin:/bin:/usr/sbin:/sbin:/Users/runner/.dotnet/tools
+2026-12-10T11:46:23.2461570Z   RUSTUP_HOME: /Users/runner/.rustup
+2026-12-10T11:46:23.2464510Z   RUSTUP_TOOLCHAIN: 1.90.0
+2026-12-10T11:46:23.2465220Z   VIRTUAL_ENV: /Users/runner/work/accelerator/accelerator/.venv
+2026-12-10T11:46:23.2480240Z   CACHE_ON_FAILURE: false
+2026-12-10T11:46:23.2480560Z   CARGO_INCREMENTAL: 0
+2026-12-10T11:46:23.2480970Z   NODE_OPTIONS: --max-http-header-size=32768
+2026-12-10T11:46:23.2481330Z ##[endgroup]
+2026-12-10T11:46:23.6808530Z Attestation type: Build Provenance
+2026-12-10T11:46:27.5177180Z Attestation created for 139 subjects
+2026-12-10T11:46:27.5428610Z ##[group][36mAttestation signed using certificate from Public Good Sigstore instance[39m
+2026-12-10T11:46:27.6041840Z 
+2026-12-10T11:46:27.6042370Z ##[endgroup]
+2026-12-10T11:46:27.6043020Z [36mAttestation signature uploaded to Rekor transparency log[39m
+2026-12-10T11:46:27.6043730Z https://search.sigstore.dev?logIndex=4331363662
+2026-12-10T11:46:27.6044710Z [36mAttestation uploaded to repository[39m
+2026-12-10T11:46:27.6046040Z https://github.com/atomicinnovation/accelerator/attestations/79216024
+2026-12-10T11:46:27.6072450Z ##[end-action id=__actions_attest-build-provenance.attest;outcome=success;conclusion=success;duration_ms=4373]
+2026-12-10T11:46:27.6263540Z ##[group]Run actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1
+2026-12-10T11:46:27.6264080Z with:
+2026-12-10T11:46:27.6264380Z   client-id: Iv23li3y0yN4uriioV9F
+2026-12-10T11:46:27.6270680Z   private-key: ***
+
+2026-12-10T11:46:27.6270950Z   skip-token-revoke: false
+2026-12-10T11:46:27.6271480Z   github-api-url: https://api.github.com
+2026-12-10T11:46:27.6272110Z env:
+2026-12-10T11:46:27.6272340Z   MISE_EXPERIMENTAL: 1
+2026-12-10T11:46:27.6272650Z   MISE_LOG_LEVEL: info
+2026-12-10T11:46:27.6275070Z   MISE_GITHUB_TOKEN: ***
+2026-12-10T11:46:27.6275480Z   MISE_TRUSTED_CONFIG_PATHS: /Users/runner/work/accelerator/accelerator
+2026-12-10T11:46:27.6275950Z   MISE_YES: 1
+2026-12-10T11:46:27.6276230Z   CARGO_HOME: /Users/runner/.cargo
+2026-12-10T11:46:27.6282190Z   PATH: /Users/runner/work/accelerator/accelerator/.venv/bin:/Users/runner/.local/share/mise/installs/uv/0.11.6/uv-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/python/3.14.4/bin:/Users/runner/.local/share/mise/installs/gh/2.89.0/gh_2.89.0_macOS_arm64/bin:/opt/homebrew/opt/rustup/bin:/Users/runner/.local/share/mise/installs/node/22.23.4/bin:/Users/runner/.local/share/mise/installs/shellcheck/0.11.0/shellcheck-v0.11.0:/Users/runner/.local/share/mise/installs/shfmt/3.13.1:/Users/runner/.local/share/mise/installs/jj/0.43.0:/Users/runner/.local/share/mise/installs/jq/1.7.1:/Users/runner/.local/share/mise/installs/aqua-rhysd-actionlint/1.7.12:/Users/runner/.local/share/mise/installs/aqua-embark-studios-cargo-deny/0.19.8/cargo-deny-0.19.8-aarch64-apple-darwin:/Users/runner/.local/share/mise/installs/aqua-nextest-rs-nextest-cargo-nextest/0.9.138:/Users/runner/.local/share/mise/installs/aqua-taiki-e-cargo-llvm-cov/0.8.7:/Users/runner/.local/share/mise/installs/ubi-jedisct1-minisign/0.12:/Users/runner/.local/share/mise/installs/ubi-sigstore-cosign/3.1.3:/Users/runner/.local/share/mise/shims:/Users/runner/.local/share/mise/bin:/opt/homebrew/lib/ruby/gems/3.4.0/bin:/opt/homebrew/opt/ruby@3.4/bin:/Users/runner/.local/bin:/opt/homebrew/bin:/opt/homebrew/sbin:/Users/runner/.cargo/bin:/usr/local/opt/curl/bin:/usr/local/bin:/usr/local/sbin:/Users/runner/bin:/Users/runner/.yarn/bin:/Users/runner/Library/Android/sdk/tools:/Users/runner/Library/Android/sdk/platform-tools:/Library/Frameworks/Python.framework/Versions/Current/bin:/Library/Frameworks/Mono.framework/Versions/Current/Commands:/usr/bin:/bin:/usr/sbin:/sbin:/Users/runner/.dotnet/tools
+2026-12-10T11:46:27.6288050Z   RUSTUP_HOME: /Users/runner/.rustup
+2026-12-10T11:46:27.6288370Z   RUSTUP_TOOLCHAIN: 1.90.0
+2026-12-10T11:46:27.6288770Z   VIRTUAL_ENV: /Users/runner/work/accelerator/accelerator/.venv
+2026-12-10T11:46:27.6289170Z   CACHE_ON_FAILURE: false
+2026-12-10T11:46:27.6289450Z   CARGO_INCREMENTAL: 0
+2026-12-10T11:46:27.6289710Z ##[endgroup]
+2026-12-10T11:46:27.7294010Z Inputs 'owner' and 'repositories' are not set. Creating token for this repository (atomicinnovation/accelerator).
+2026-12-10T11:46:28.3811890Z ##[group]Run mise run prerelease:finalise
+2026-12-10T11:46:28.3812350Z [36;1mmise run prerelease:finalise[0m
+2026-12-10T11:46:28.3861270Z shell: /bin/bash -e {0}
+2026-12-10T11:46:28.3861620Z env:
+2026-12-10T11:46:28.3861950Z   MISE_EXPERIMENTAL: 1

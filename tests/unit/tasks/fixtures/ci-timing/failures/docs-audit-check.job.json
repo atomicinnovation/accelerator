@@ -1,0 +1,56 @@
+{
+  "completed_at": "2026-12-05T13:50:03Z",
+  "id": 145695868257,
+  "name": "Check documentation site",
+  "started_at": "2026-12-05T13:49:19Z",
+  "steps": [
+    {
+      "completed_at": "2026-12-05T13:49:21Z",
+      "conclusion": "success",
+      "name": "Set up job",
+      "number": 1,
+      "started_at": "2026-12-05T13:49:20Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-05T13:49:27Z",
+      "conclusion": "success",
+      "name": "Checkout code",
+      "number": 2,
+      "started_at": "2026-12-05T13:49:21Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-05T13:49:46Z",
+      "conclusion": "success",
+      "name": "Install dependencies",
+      "number": 3,
+      "started_at": "2026-12-05T13:49:27Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-05T13:50:01Z",
+      "conclusion": "failure",
+      "name": "Run documentation site checks",
+      "number": 4,
+      "started_at": "2026-12-05T13:49:46Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-05T13:50:01Z",
+      "conclusion": "success",
+      "name": "Post Checkout code",
+      "number": 8,
+      "started_at": "2026-12-05T13:50:01Z",
+      "status": "completed"
+    },
+    {
+      "completed_at": "2026-12-05T13:50:02Z",
+      "conclusion": "success",
+      "name": "Complete job",
+      "number": 9,
+      "started_at": "2026-12-05T13:50:01Z",
+      "status": "completed"
+    }
+  ]
+}

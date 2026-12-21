@@ -1,0 +1,14 @@
+{
+  "id": 50000000001,
+  "run_attempt": 1,
+  "event": "workflow_dispatch",
+  "status": "completed",
+  "conclusion": "success",
+  "head_sha": "cccccccccccccccccccccccccccccccccccccccc",
+  "head_branch": "main",
+  "workflow_id": 300000001,
+  "path": ".github/workflows/experiment.yml",
+  "created_at": "2026-12-18T09:00:00Z",
+  "run_started_at": "2026-12-18T09:00:00Z",
+  "repository": {"full_name": "atomicinnovation/accelerator"}
+}

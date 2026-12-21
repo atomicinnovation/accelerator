@@ -701,8 +701,10 @@ lines say why each unit rebuilt.
 `measure:*` and `test:integration:measure` drive two harnesses in
 `tasks/measure.py`: the warm-dispatch latency harness (analysis in
 `tasks/shared/measurement.py`) and the build-timing harness behind
-`measure:build` (in `tasks/shared/build_measurement/`). They are deliberately
-in **neither** the aggregate `check` nor the bare `default` task, and
+`measure:build` (in `tasks/shared/build_measurement/`), plus the CI timing
+tool behind `measure:ci-run`, `measure:compare-ci` and
+`measure:check-ci-accuracy`. They are deliberately in **neither** the
+aggregate `check` nor the bare `default` task, and
 `test:integration:measure` is out of the `test:integration` roll-up too. A
 warm-dispatch run dispatches through the real bootstrap, so it needs network
 egress and a published signed release for the tree's own version, and it is
@@ -952,6 +954,257 @@ to compare with the baseline):
 - the baseline commit's launcher release must stay published while records
   are still compared with the baseline: a re-measurement from that commit
   downloads it in the hooks smoke test.
+
+#### CI timing
+
+`measure:ci-run` reads one GitHub Actions run attempt into a saved copy
+and a CI run record (`tasks/shared/ci_timing/`), `measure:compare-ci`
+compares two sets of runs under the decision rule, and
+`measure:check-ci-accuracy` checks the tool against the reference runs. All
+three are operator-run on
+any host and, like the rest of the namespace, reachable from neither `check`
+nor `default`; a guard in `tests/unit/tasks/test_workflows.py` also keeps
+them out of every workflow, keyed on the invoke target so an alias is caught
+too.
+
+```bash
+mise run measure:ci-run -- <run-id>[/<attempt>] [--offline] \
+  [--copies <root>] [--record <path>] [--signatures <path>] \
+  [--repository <owner>/<name>]
+```
+
+It needs a `gh` login that can read the repository's Actions (`gh auth
+login`; check it with `gh auth status`). Every request is one `gh api`
+invocation, and every invocation ends by writing `API requests: <n>` to
+stderr, on success and on refusal alike, so stdout carries only the report.
+`--repository` defaults to `atomicinnovation/accelerator`.
+
+**The saved copy.** A read first saves GitHub's raw responses, byte for byte,
+under `.accelerator-measure/ci/<run-id>/attempt-<n>/`, then reads only that
+copy:
+
+```text
+attempt.json            GET runs/{id}/attempts/{n}
+jobs/page-<k>.json      GET runs/{id}/attempts/{n}/jobs?per_page=100&page=<k>
+jobs-all/page-<k>.json  GET runs/{id}/jobs?filter=all&per_page=100&page=<k>,
+                        only when a job was carried over
+logs/attempt-<m>.zip    GET runs/{id}/attempts/{m}/logs, one per attempt a
+                        job ran in
+logs/job-<job-id>.txt   GET actions/jobs/{id}/logs, one per job that ran, in
+                        place of the zips while the run awaits an approval
+workflow/<commit>.yml   GET contents/{path}?ref={commit}, raw
+concurrency/job-<job-id>/runs-page-<k>.json
+concurrency/job-<job-id>/run-<id>-jobs-page-<k>.json
+copy.json               the manifest, written last
+```
+
+Jobs are read page by page until a short page. A re-run attempt lists a job
+carried over from an earlier attempt as a new job whose `started_at` precedes
+its `created_at`; its log is in the zip of the attempt that ran it, found
+through the every-attempt listing by name, `runner_name` and `started_at`. A
+carried-over job matching no earlier job, or several, has its log recorded as
+not reported, with the reason. A pull-request run executes
+its merge commit's workflow file, read from the `git log -1` line
+`actions/checkout` prints; when GitHub no longer serves that commit, the head
+commit's is read instead, and `copy.json` names which. The `concurrency/`
+queries are the holder lookups for a job that waited on a concurrency group.
+
+`copy.json` holds `layout_version: 1`, the repository, run, attempt, the
+workflow commit and its source, whether the copy was taken while the run
+awaited an approval, and each file's path, endpoint and accept header. It
+is the contract copies are preserved under once GitHub stops serving their
+logs, so its fields are fixed: an unknown field or another
+`layout_version` makes the copy unreadable, and neither a fetch nor a read
+accepts a manifest of a newer layout. Layout 1 is the paths, endpoints,
+page sizes and holder lookback above, and a copy is read only when its
+manifest records exactly the requests this checkout's layout 1 would make
+for it. The golden copies under
+`tests/unit/tasks/fixtures/ci-timing/layout-v1/` pin it: each must read
+back to the `record.json` beside it, and fetching its run must make the
+requests and save the files its manifest records, so changing any of them
+fails unless the layout version changes too. A copy is complete when
+nothing the manifest lists, nor anything the saved responses show is
+needed, is missing; an interrupted fetch resumes by requesting only what is
+missing, and a complete copy of a completed run costs no request.
+
+**Unfinished runs.** A run attempt that has not completed is refused,
+saving nothing, unless its only unfinished jobs are waiting on an
+environment approval, as a prerelease's `Approve release` job does. Such a
+run is read: each job awaiting approval, and the run's conclusion, are
+recorded as not reported, with the reason. GitHub serves no logs zip until
+a run completes, so each job that ran has its own log fetched. The copy is
+marked as taken awaiting approval, `measure:ci-run` prints a `Provisional:`
+line for it, offline too, and the record's `provisional` is true. An
+online read of a marked copy fetches the attempt again, replacing the copy
+whole once the run completes; a run that has since started another job is
+refused, and the marked copy is kept.
+
+**Roots.** `--offline` makes no request and reads the default root. A
+`--copies` root other than the default is read-only: a run absent from it,
+or an incomplete copy in it, is refused rather than fetched. Without an
+attempt, a read makes one request for the run's latest attempt, or, offline
+or from a `--copies` root, reads the highest saved attempt.
+
+**The record.** The record is built from the saved copy alone, so a
+rebuild with `--offline` writes the same bytes without a request. It is
+written to `.accelerator-measure/ci/<run-id>/attempt-<n>/record.json`,
+under the default root even when the copy was read from another `--copies`
+root, or wherever `[--record <path>]` names. The record is an output for
+people and later tools, never an input: every reader rebuilds it from the
+copy. It holds, per job, the runner's OS and labels, the logical CPU count
+the job's log reports, its queue and execution times and conclusion; per
+step, its execution time and the workflow command it ran; and per mise task,
+the step that ran it, its `Finished in` time, its outcome, the distinct
+third-party crates it compiled (a `Compiling` line whose source is not under
+the checkout's `cli/`) and each cargo build it ran, timed by cargo's
+`Finished` line, with the workspace crates the build compiled. A value that
+applies but cannot be read is recorded as `not reported` with its reason,
+never dropped: a job whose log was not read records its tasks and lanes as
+not reported, not as none. A log line belongs to the
+step it was printed in: the walk advances at a step's own opening line
+(`##[group]Run <command>` or `Post job cleanup.`) or once a line's second is
+past the step's end, and skipped steps receive none.
+
+**Failures.** A failed job's record names where it failed and why: the
+failing step (the first whose conclusion is `failure`), the first task mise
+reported failing in it, and, when that task is a lane, the first test its
+runner names as failing. The cause is the first signature, in file order,
+that matches the failure; a failure no signature matches is recorded as
+`unmatched` with its `##[error]` lines and the 10 lines of the failing step
+before the first of them. Signatures are read from
+`tasks/shared/ci_timing/failure_signatures.toml`, or the file
+`[--signatures <path>]` names, as `[[signature]]` entries, each with a
+`name` and any of `step`, `task` and `pattern`: `step` names the failing
+step, `task` lists task names of which the failing task is any one, and
+`pattern` is a regular expression searched for in each of the failing
+step's lines, colour removed. A signature matches only when every field it
+declares holds, and declares at least one. A failed job with no failing step
+names none, and its whole log stands in for the failing step's lines. The
+record names the signatures file and its SHA-256, so it says which
+signatures its causes were matched with.
+
+**Comparing runs.** `measure:compare-ci` rebuilds each run's record from its
+copy, fetching what a copy lacks unless `--offline`, and compares a baseline
+set of runs with a candidate set:
+
+```bash
+mise run measure:compare-ci -- --baseline <run-ref> [--baseline <run-ref> ...] \
+  --candidate <run-ref> [--candidate <run-ref> ...] \
+  --os <os> [--cpus <n>] --figure <figure> [--qualifying-only] \
+  [--offline] [--copies <root>] [--signatures <path>] \
+  [--repository <owner>/<name>] [--json]
+```
+
+A run reference is `<run-id>[/<attempt>]`; the report and the JSON name each
+run as the `<run-id>/<attempt>` it resolved to. References resolving to the
+same run attempt, in one arm or across both, are refused, so no run counts
+twice. The comparison is within one
+stratum: `--os` is `ubuntu`, `macos` or `macos-intel`, and a `macos` stratum
+also names its runners' CPU count, as in `--os macos --cpus 3`; `--cpus` is
+refused with any other OS. A stratum selects jobs, not runs. A job of the
+stratum's OS is left out when it did not complete or, in a `macos` stratum,
+ran at another CPU count or with no reported CPU count. A run's critical path
+is compared only in a `macos` stratum, admitted when every `macos` job on it
+that ran did so at the stratum's CPU count, and arms mixing pull-request and
+`main` critical paths are refused. The record reports a critical path only
+when its last job ran in the attempt and every job on it succeeded, so a run
+cut short by a cancelled or failed job gives no path. `--qualifying-only`
+leaves out every run that does not qualify. Every left-out run, job,
+critical path or value is listed with its run and reason: a value the
+record does not report (a job's time, a task's `Finished in` time, a lane's
+count, or the tasks and lanes of a job whose log was not read) is listed
+with the record's reason, never dropped.
+
+Figures are spelt the same way in `--figure`, the report and the JSON:
+`job:<job>` (execution time), `task:<job>/<task>[#<step>]` (a task's
+`Finished in` time, with the step only when the task ran in more than one),
+`crates:<job>/<task>[#<step>]` (its third-party crates), `lane:<leaf>` (the
+tests a run's admitted jobs ran in the lane, summed) and `critical-path`. The
+figure under test is a `job:`, `task:` or `critical-path` figure. Each figure
+is reported per arm as its median, minimum and maximum, computed exactly from
+the decimals the logs print.
+
+An experiment run names each repetition of its job under test
+`<slug> / <arm> / <os> / rep <n>` and its gate job
+`<slug> / <arm> / gate / attempt <n>`. Every repetition is one value, in
+its arm, of the figures of `<slug> / <os>`, whichever run it landed in:
+`job:<slug> / <os>`, `task:<slug> / <os>/<task>[#<step>]`,
+`crates:<slug> / <os>/<task>[#<step>]` and `lane:<slug> / <os>/<leaf>`, the
+lane counted per repetition rather than summed over the run. So five
+repetitions in one run are five values, and a top-up attempt's repetitions
+add to its arm. A run given as one arm that holds a repetition of the other
+is refused, naming the run and the job. Two slugs or two OS labels are never
+pooled: runs that mix them are compared, not refused, with each slug and OS
+giving separate figures of its own. Gate jobs give no figure, are never left
+out and fail no candidate.
+
+The decision rule. A run, or in an experiment a repetition, counts towards an
+arm when it gives a value of the figure under test; an arm of fewer than 5
+counted runs gives **too few runs**
+and nothing is judged. Otherwise every figure with at least 5 values in each
+arm is judged, and one with fewer is listed as not judged. A job or the
+critical path regresses when the candidate median is above the baseline
+maximum; a task's time or crates regress when the candidate median is more
+than 5% above the baseline median, so a rise of exactly 5% does not and any
+rise from zero does; a lane's count falls when the candidate's lowest is
+below the baseline's lowest. A run's count sums its admitted jobs of the
+stratum's OS, and a run admitting such jobs, none of which ran the lane,
+counts zero. A run gives no count when a job that ran the lane in any
+compared run was left out of it, when an admitted job's log was not read,
+or when a failing task cut the lane short. The verdict is **rejected** when
+anything regressed or any task failed in a candidate run, even one
+`--qualifying-only` left out, naming each cause; otherwise **accepted** when
+the candidate median of the figure under test is below the baseline
+minimum, and **within noise** when it is not. Every verdict exits 0; a
+refusal exits 1. `--json` prints the comparison document instead of the
+report: `schema_version` 1, the stratum, the figure under test, whether only
+qualifying runs were compared (`qualifying_only`), each arm's runs, the
+spreads, the left-out entries (each with the record's `not_reported` reason
+when it gives one), the failing candidate tasks, the regressions, the
+figures not judged and the verdict.
+
+**The accuracy check.** `measure:check-ci-accuracy` checks that the tool
+reproduces every figure of the CI pipeline speed research's reference-runs
+appendix (`meta/research/codebase/2026-12-16-PP-1014-ci-pipeline-speed.md`):
+
+```bash
+mise run measure:check-ci-accuracy [-- [--offline] [--copies <root>] \
+  [--repository <owner>/<name>]]
+```
+
+Each figure is an entry of `tasks/shared/ci_timing/reference_figures.toml`
+naming the runs it reads, each with its attempt, the appendix text it quotes
+and the token it claims there, and either an output (a selector reading a
+record value in the appendix's unit, combined over its runs as a value,
+median, sum, range, each or count), the expected value and a tolerance, or
+the allowed reason it is `left_out`. A duration is within 5% of the expected
+value, judged in exact arithmetic; a count, CPU count, cache key fragment,
+flag or signature matches exactly. A unit test tokenises the appendix and
+holds every figure in it to exactly one entry. The check reads every
+reference run attempt the way `measure:ci-run` does, fetching what a copy
+lacks unless `--offline`, then prints a line per figure led by `ok`, `MISS`,
+`UNMAPPED`, `UNALLOWED` or `UNREADABLE`, a tally, and the failing figures
+again with their expected and measured values; it exits 1 when any figure
+fails. A run that cannot be read leaves its figures `UNREADABLE`; a run
+waiting only on an environment approval is read provisionally, as above.
+A cold check makes at most 500 requests plus, for each run read
+provisionally, its per-job log requests and holder lookups. A re-run reads
+each complete copy of a completed run without a request, but, unless
+`--offline`, fetches each provisional run's attempt and jobs listing again
+to see whether it has completed.
+
+The appendix's December runs' logs expire around early to mid-March 2027,
+and the November prerelease failures' around mid-February 2027, after which
+GitHub serves no log to fetch, so the reference copies are to be preserved
+before then; check against them with `--offline --copies <root>`, which
+reads the preserved copies without a request and never writes to them.
+
+**Pinned `gh`.** The adapter relies on two behaviours of the pinned `gh`:
+`gh api` writes the logs zip to a pipe unchanged, and a missing resource
+prints `(HTTP 404)` on stderr. A `gh` pin bump must keep both; re-capture
+`tests/unit/tasks/fixtures/ci-timing/gh-not-found.stderr` with it. Newer `gh`
+refuses to print a text response holding escape sequences without
+`--allow-escape-sequences`; no request the tool makes returns one.
 
 ### The eval namespace
 

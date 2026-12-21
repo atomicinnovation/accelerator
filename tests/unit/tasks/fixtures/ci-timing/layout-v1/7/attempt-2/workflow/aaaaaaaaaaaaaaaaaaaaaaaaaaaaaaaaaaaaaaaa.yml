@@ -1,0 +1,19 @@
+name: Main
+on:
+  pull_request:
+jobs:
+  check-cli:
+    name: Check cli
+    runs-on: ubuntu-latest
+    steps:
+      - run: mise run cli:check
+  integration:
+    name: Run integration tests
+    runs-on: macos-latest
+    steps:
+      - run: mise run test:integration
+  approve:
+    name: Approve release
+    runs-on: ubuntu-latest
+    environment: release
+    needs: [check-cli, integration]
