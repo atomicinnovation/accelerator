@@ -71,8 +71,8 @@ def canonical_gate_job(branch: ExperimentBranch) -> dict[str, Any]:
                 "name": "Install the gate's tools",
                 "working-directory": GATE_DIRECTORY,
                 "env": dict(MISE_TRUSTS_THE_GATE_DIRECTORY),
-                "run": f"cat > mise.toml <<'EOF'\n{_gate_mise_toml()}EOF\n"
-                "mise install\n",
+                "run": _writing("mise.toml", _gate_mise_toml_lines())
+                + "mise install\n",
             },
             {
                 "name": "Run the experiment gate",
@@ -87,8 +87,12 @@ def canonical_gate_job(branch: ExperimentBranch) -> dict[str, Any]:
     }
 
 
-def _gate_mise_toml() -> str:
-    pins = "".join(
-        f'{tool} = "{version}"\n' for tool, version in GATE_TOOLS.items()
+def _gate_mise_toml_lines() -> list[str]:
+    pins = [f'{tool} = "{version}"' for tool, version in GATE_TOOLS.items()]
+    return ["[tools]", *pins]
+
+
+def _writing(file_name: str, lines: list[str]) -> str:
+    return "".join(
+        f"{line}\n" for line in [f"cat > {file_name} <<'EOF'", *lines, "EOF"]
     )
-    return f"[tools]\n{pins}"
