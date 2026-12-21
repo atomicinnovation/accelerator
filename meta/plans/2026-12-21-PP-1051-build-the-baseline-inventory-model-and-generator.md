@@ -1760,13 +1760,13 @@ D23 refusals.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "derived_runs or tests_and_lanes"`
+- [x] `mise run test:unit:tasks --filter "derived_runs or tests_and_lanes"`
       passes.
-- [ ] `mise run build-system:check` and `mise run` exit 0.
+- [x] `mise run build-system:check` and `mise run` exit 0.
 
 #### Manual Verification
 
-- [ ] Each refusal message names the lane by leaf and OS, and the run as
+- [x] Each refusal message names the lane by leaf and OS, and the run as
       `<id>/<attempt>`, and ends with a remedy.
 
 ---
@@ -2935,3 +2935,116 @@ append-only; a changed decision is a new entry that supersedes the old.
   — `status="waiting" if run.awaiting_approval else "completed",`
 - **Pinned by**:
   `tests/unit/tasks/shared/baseline_inventory/test_saved_runs.py::test_a_job_awaiting_approval_is_read_as_awaiting_it`
+
+### D36: The `main` check source run is the baseline `main` run
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: the latest `main` attempt, whatever its harness did
+- **Why**: the baseline is the run whose harness succeeded; keying the
+  pipeline's checks on another run would describe a different commit.
+- **Cost**: a later `main` run's extra checks appear only as checks from
+  other runs.
+- **Enforced at**: `tasks/shared/baseline_inventory/derived_runs.py` —
+  `Pipeline.MAIN: baseline_main,`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_derived_runs.py::TestTheBaselineAndCheckSourceRuns::test_the_baseline_is_the_latest_main_attempt_whose_harness_succeeded`
+
+### D37: A run is the baseline only when it lists a harness job and every instance succeeded
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: any `main` run with no failed harness job
+- **Why**: a run that lists no harness job has not shown the harness
+  passes at its commit.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/baseline_inventory/derived_runs.py` —
+  `return bool(harness) and all(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_derived_runs.py::TestTheBaselineAndCheckSourceRuns::test_a_main_run_listing_no_harness_job_is_no_baseline`
+
+### D38: Source a lane from the baseline, else the latest `main` run of it, else the latest pull-request run of it
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: the latest run of the lane in either pipeline
+- **Why**: `main` runs are what the baseline describes; a pull-request
+  run supplies only the lanes no `main` run ran.
+- **Cost**: a lane's source can be older than a pull-request run that
+  also ran it.
+- **Enforced at**: `tasks/shared/baseline_inventory/derived_runs.py` —
+  `for run in (*pull_requests, *main_runs, baseline_main):`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_inventory/test_derived_runs.py::TestLaneSourceRuns::test_a_lane_only_older_main_runs_ran_comes_from_the_latest_of_them`
+  - `tests/unit/tasks/shared/baseline_inventory/test_derived_runs.py::TestLaneSourceRuns::test_a_pull_request_only_lane_comes_from_the_latest_run_of_it`
+
+### D39: Make the shared lane order public as `lane_order`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: repeat the `(leaf, OS declaration)` order in the
+  generator
+- **Why**: lanes merged from several runs must sort as
+  `lane_references_of` sorts one run's lanes; one rule keeps the JSON
+  and the index in the same order.
+- **Cost**: one more public name in PP-1049's contract module.
+- **Enforced at**: `tasks/shared/ci_timing/baseline_inventory.py` —
+  `def lane_order(lane: LaneKey) -> tuple[str, int]:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_tests_and_lanes.py::TestTheLanesEachPipelineRuns::test_a_lane_only_some_runs_of_a_pipeline_ran_names_them`
+
+### D40: List one-OS identities only for leaves run on more than one OS
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: list every test of a single-OS leaf, such as
+  `test:e2e:visualiser:docker`
+- **Why**: a one-OS identity is a difference between a leaf's OSes; a leaf
+  run on one OS has no such difference, and listing all its tests would
+  bury the real ones.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/baseline_inventory/tests_and_lanes.py` —
+  `if len(entry.oses) == 1 and len(oses_of_leaf[entry.leaf]) > 1:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_tests_and_lanes.py::TestTheIdentitiesOfSomeLegsOrOses::test_identities_found_on_one_os_are_listed_per_leaf`
+
+### D41: A leg's identity count is its distinct identities
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the number of identities as the runner listed them
+- **Why**: references are distinct, so a repeat shows as an identity
+  count below the leg's count, beside the runner's count.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/baseline_inventory/tests_and_lanes.py` —
+  `return Reported(value=len(set(leg.identities.value)))`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_tests_and_lanes.py::TestLaneCountsByRun::test_a_legs_identity_count_is_its_distinct_tests`
+
+### D42: Vouch for a lane's source legs wherever its references are read
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: rely on callers to run `refuse_unvouched_lanes` first
+- **Why**: `baseline_tests` and `baseline_lanes` would otherwise count a
+  lane whose references are not reported as empty; each leg's count must
+  equal its runner's count and its distinct identities.
+- **Cost**: the source legs are checked once per derivation.
+- **Enforced at**: `tasks/shared/baseline_inventory/tests_and_lanes.py` —
+  `def _vouched_references(`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_inventory/test_tests_and_lanes.py::TestLanesARecordCannotVouchFor::test_the_baseline_of_a_lane_it_cannot_vouch_for_is_refused`
+  - `tests/unit/tasks/shared/baseline_inventory/test_tests_and_lanes.py::TestLanesARecordCannotVouchFor::test_a_source_leg_whose_identities_repeat_is_refused`
+
+### D43: Attach a contract bug to its lane in its run, not to a leg
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: attach it to each not-reported leg
+- **Why**: the choices key a contract bug by `(run, lane)`; the index
+  shows it beside each of that lane's legs in that run.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/baseline_inventory/tests_and_lanes.py` —
+  `if (bug.run, bug.lane) == (run_id, lane)`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_tests_and_lanes.py::TestLaneCountsByRun::test_a_leg_not_reported_shows_why_and_the_contract_bug_named`

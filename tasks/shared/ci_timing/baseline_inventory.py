@@ -209,7 +209,7 @@ class LaneKey(RecordModel):
 _OS_ORDER: Final = {os: position for position, os in enumerate(OperatingSystem)}
 
 
-def _lane_order(lane: LaneKey) -> tuple[str, int]:
+def lane_order(lane: LaneKey) -> tuple[str, int]:
     return (lane.leaf, _OS_ORDER[lane.os])
 
 
@@ -493,7 +493,7 @@ def lane_references_of(
         for leg in job.lanes.value:
             lane = LaneKey(leaf=leg.leaf, os=_runner_os(job))
             lanes[lane] = _joined(lane, lanes.get(lane), leg)
-    return {lane: lanes[lane] for lane in sorted(lanes, key=_lane_order)}
+    return {lane: lanes[lane] for lane in sorted(lanes, key=lane_order)}
 
 
 @unique
@@ -579,7 +579,7 @@ class BaselineInventory(RecordModel):
             if lane.source != self.baseline_main_run:
                 supplied.setdefault(lane.source, []).append(lane.lane)
         return tuple(
-            LaneSource(run=run, lanes=tuple(sorted(lanes, key=_lane_order)))
+            LaneSource(run=run, lanes=tuple(sorted(lanes, key=lane_order)))
             for run, lanes in sorted(
                 supplied.items(),
                 key=lambda entry: positions.get(entry[0], len(positions)),
