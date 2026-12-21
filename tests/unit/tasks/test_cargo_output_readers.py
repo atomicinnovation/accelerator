@@ -27,7 +27,10 @@ READER_LINES_BY_FORM = {
     "segment_joined": [1, 2, 3, 4, 5, 6, 7],
     "os_path_join": [1, 2, 3, 4, 5, 6, 7, 8],
     "f_string": [1, 2, 3, 4, 5, 6, 7, 8],
-    "local_alias": [4, 5, 6, 7, 8, 9, *range(22, 32), 41],
+    "local_alias": [4, 5, 6, 7, 8, 9, *range(22, 32), 41, 49, 55, 62, 68],
+    "pathlib_forms": [1, 2, 3, 4, 5, 6],
+    "file_relative_root": [1, 2, 3, 5, 6],
+    "runtime_binary_name": [1, 2, 3, 4, 5, 6, 7],
     "toolchain_debug": [1, 2, 3, 4, 5, 6, 7, 8],
     "output_path_mapping": [1, 2, 3],
 }
@@ -63,7 +66,7 @@ def test_the_claim_helpers_and_guard_fixtures_are_exempt(form, path):
     assert _reader_lines(_fixture(form), path) == []
 
 
-def test_paths_rooted_elsewhere_or_not_wholly_constant_are_not_readers():
+def test_paths_rooted_elsewhere_or_rebound_away_are_not_readers():
     assert _reader_lines(_fixture("other_roots")) == []
 
 

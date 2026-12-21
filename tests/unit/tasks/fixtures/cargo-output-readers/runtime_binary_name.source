@@ -1,0 +1,7 @@
+CLI_TARGET_DIR / "debug" / LAUNCHER.name
+f"{REPO_ROOT}/cli/target/debug/{binary}"
+os.path.join(REPO_ROOT, "cli/target/debug", binary)
+REPO_ROOT / "cli/target/debug" / f"accelerator-{suffix}"
+REPO_ROOT.joinpath("cli", "target", "debug", binary)
+str(CLI_TARGET_DIR / "debug") + "/" + binary
+f"{REPO_ROOT}/cli/target/debug/accelerator-{suffix}"

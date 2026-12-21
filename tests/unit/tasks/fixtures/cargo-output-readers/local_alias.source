@@ -42,3 +42,28 @@ class Holder:
 
     def method(self):
         return held / "accelerator"
+
+
+def annotated():
+    annotated_root: Path = REPO_ROOT
+    annotated_root / "cli/target/debug/accelerator"
+
+
+def rebound_to_the_repository(tmp_path):
+    moved = tmp_path
+    moved = REPO_ROOT
+    moved / "cli/target/debug/accelerator"
+
+
+def rooted_on_some_branch(tmp_path, flag):
+    branched = tmp_path
+    if flag:
+        branched = REPO_ROOT
+    branched / "cli/target/debug/accelerator"
+
+
+def rooted_later_in_a_loop(tmp_path, binaries):
+    looped = tmp_path
+    for _ in binaries:
+        looped / "cli/target/debug/accelerator"
+        looped = REPO_ROOT

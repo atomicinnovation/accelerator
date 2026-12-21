@@ -1,0 +1,6 @@
+Path(__file__).resolve().parents[3] / "cli/target/debug/accelerator"
+Path(__file__).parents[3] / "cli/target/debug/accelerator-research"
+Path(__file__).parent.parent.parent.parent / "cli/target/debug/accelerator-work"
+_CLI = Path(__file__).resolve().parents[3] / "cli"
+_CLI / "target/debug/accelerator-corpus"
+Toolchain.debug(Path(__file__).absolute().parents[3])

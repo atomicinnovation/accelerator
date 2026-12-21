@@ -1,0 +1,6 @@
+Path(REPO_ROOT) / "cli/target/debug/accelerator"
+Path(REPO_ROOT, "cli/target/debug/accelerator-research")
+pathlib.PurePath(REPO_ROOT, "cli", "target", "debug", "accelerator-work")
+REPO_ROOT.joinpath("cli", "target", "debug", "accelerator-corpus")
+str(REPO_ROOT) + "/cli/target/debug/accelerator-vcs"
+Toolchain.debug(Path(REPO_ROOT))
