@@ -355,6 +355,9 @@ jobs:
       - name: Report the runner's CPU counts
         run: mise run host:cpu-counts
 
+      - name: Mark the changed-step experiment
+        run: echo "PP-1015 phase 9 step 6 changed-step marker"
+
       - name: Run build system checks
         run: mise run build-system:check
 
