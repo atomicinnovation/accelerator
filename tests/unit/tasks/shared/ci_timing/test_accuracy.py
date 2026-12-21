@@ -544,7 +544,12 @@ class TestTolerances:
 
         assert result.status is FigureStatus.OK
 
-    def test_a_range_fails_when_either_end_does(self, tmp_path):
+    @pytest.mark.parametrize(
+        ("lowest", "highest"), [(540, 1200), (600, 1320)], ids=["min", "max"]
+    )
+    def test_a_range_fails_when_either_end_does(
+        self, tmp_path, lowest, highest
+    ):
         figures = _figures(
             tmp_path,
             _entry(
@@ -556,7 +561,9 @@ class TestTolerances:
                 ),
             ),
         )
-        records = _records(_pull_request(101, 600), _pull_request(102, 1320))
+        records = _records(
+            _pull_request(101, lowest), _pull_request(102, highest)
+        )
 
         assert _only(evaluate(figures, records)).status is FigureStatus.MISS
 

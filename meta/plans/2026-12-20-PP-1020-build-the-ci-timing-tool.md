@@ -5,7 +5,7 @@ title: "Build the CI Timing Tool Implementation Plan"
 date: "2026-12-20T17:42:20+00:00"
 author: "Toby Clemson"
 producer: "create-plan"
-status: "draft"
+status: "done"
 work_item_id: "work-item:PP-1020"
 parent: "work-item:PP-1020"
 derived_from: ["codebase-research:2026-12-20-PP-1020-ci-timing-tool", "codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1045", "work-item:PP-1046", "work-item:PP-1027", "wor
 tags: ["build-system", "ci", "performance", "measurement", "github-api"]
 revision: "8e916f26d26577390f90fbb01c3e467ae67644dc"
 repository: "accelerator"
-last_updated: "2026-12-21T12:00:00+00:00"
+last_updated: "2026-12-21T00:19:26+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1921,7 +1921,7 @@ vacuity sets. **`tasks/README.md`**: document the check.
       Implementation notes); the follow-up live read made 20 and judged
       140 `ok`. The bound is 500 + 144 + 130 = 774, and 599 is within it.
 - [x] Re-run with `--offline`: exits 0 with `API requests: 0`.
-- [ ] Every work-item acceptance criterion is ticked against the record,
+- [x] Every work-item acceptance criterion is ticked against the record,
       comparison and accuracy outputs above.
 
 #### Implementation notes

@@ -15,7 +15,7 @@ blocks: ["work-item:PP-1027", "work-item:PP-1043", "work-item:PP-1022", "work-it
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1029", "work-item:PP-1015", "work-item:PP-1039", "work-item:PP-1033"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "measurement", "github-api"]
-last_updated: "2026-12-20T19:30:00+00:00"
+last_updated: "2026-12-21T00:19:26+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 blocked_by: ["work-item:PP-1045"]
@@ -238,7 +238,7 @@ candidate is accepted and what counts as a regression.
 
 ## Acceptance Criteria
 
-- [ ] Given a completed `Main` workflow run ID, when the tool reads it,
+- [x] Given a completed `Main` workflow run ID, when the tool reads it,
       then it writes a versioned record holding every per-job, per-task,
       per-lane, cache, failure, critical-path and qualification figure
       listed under "What a record holds", with each figure the run's logs
@@ -246,26 +246,26 @@ candidate is accepted and what counts as a regression.
       49881498629, made before PP-1045, then the CPU counts of
       its jobs that do not run `host:cpu-counts` are recorded as not
       reported, with the reason.
-- [ ] Given a `Main` run made after PP-1045 merges, then its record
+- [x] Given a `Main` run made after PP-1045 merges, then its record
       carries a CPU count for every job, and every
       lane's test count equals both the number of test identities it lists
       and the number of tests its test runner's summary reports as run,
       excluding skipped and ignored tests.
-- [ ] Given a fixture run of a workflow other than `Main`, then the tool
+- [x] Given a fixture run of a workflow other than `Main`, then the tool
       reads it and derives its critical path from that workflow's file.
-- [ ] Given a run the tool has already read, when it rebuilds the record
+- [x] Given a run the tool has already read, when it rebuilds the record
       from its saved copy with the network unavailable, then the record is
       identical to the one built live and no API request is made.
-- [ ] Given an invocation against a recorded transport, then the request
+- [x] Given an invocation against a recorded transport, then the request
       count it reports equals the number of requests the transport
       received, and an offline rebuild reports 0.
-- [ ] Given the mapping of reference figures, when the accuracy check runs,
+- [x] Given the mapping of reference figures, when the accuracy check runs,
       then every appendix figure has a mapping or is one of the figures
       the Requirements allow to be left out, every duration is reproduced
       within 5%, every count exactly and every range at both ends, and the
       check fails naming any figure that misses, has no mapping, or is left
       out without being allowed to be.
-- [ ] Given fixture inputs, then the tool's figures match their expected
+- [x] Given fixture inputs, then the tool's figures match their expected
       values:
       - a workflow file with a known `needs` graph and job timings gives
         the expected execution-time critical path and the jobs on it
@@ -275,7 +275,7 @@ candidate is accepted and what counts as a regression.
       - run 48501144593 gives a release-lock wait of 86.4 minutes and a
         runner queue time of 5.05 minutes, each within 5% and reported
         apart, whose sum is within 5% of the 91.5-minute total queue
-- [ ] Given the 7 November prerelease failures in the appendix, then each
+- [x] Given the 7 November prerelease failures in the appendix, then each
       record attributes the failure to the step `Finalise prerelease`
       with the rejected-push signature. Given a fixture log of a job
       failed by each of `deny:check`, `test:integration:deny` and
@@ -286,7 +286,7 @@ candidate is accepted and what counts as a regression.
       record names that test. Given a signature added only to the
       signatures file, then a fixture failure it matches is attributed to
       it.
-- [ ] Given a baseline set and a candidate set, when the tool compares
+- [x] Given a baseline set and a candidate set, when the tool compares
       them, then it reports each job's, task's and lane's figures within
       one OS and CPU-count stratum, lists the jobs it left out and why,
       and gives the decision rule's verdict. A fixture set exercises:
@@ -306,7 +306,7 @@ candidate is accepted and what counts as a regression.
         CPU count, each left out with its reason; a critical path with a
         5-CPU macOS job on it, left out
       - qualifying-only mode, listing each non-qualifying run as left out
-- [ ] Given a fixture run, then the record lists every reason it does not
+- [x] Given a fixture run, then the record lists every reason it does not
       qualify, and only those: a 5-CPU macOS job; a macOS job with no
       reported CPU count and nothing else wrong; a red result; a required
       job that did not complete; and all of these at once. Given a fixture
@@ -314,7 +314,7 @@ candidate is accepted and what counts as a regression.
       the record marks it qualifying. Given run 49686152022, its reasons
       include the 5-CPU macOS job; given run 49722960117, its reasons
       include the red result.
-- [ ] The tool's commands are absent from `check`, `default` and every
+- [x] The tool's commands are absent from `check`, `default` and every
       workflow, and `mise run` exits 0.
 
 ## Open Questions

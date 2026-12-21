@@ -822,10 +822,12 @@ class TestFailingCandidateRuns:
 
 
 class TestTooFewRuns:
-    def test_an_arm_of_4_counted_runs_judges_nothing(self):
+    def test_an_arm_of_4_counted_runs_judges_nothing_not_even_a_regression(
+        self,
+    ):
         comparison = _compare(
             _timed(BASELINE_RUNS, [100.0] * 5),
-            _timed(CANDIDATE_RUNS, [100.0, 100.0, 100.0, 500.0]),
+            _timed(CANDIDATE_RUNS, [100.0, 100.0, 110.0, 110.0]),
         )
 
         assert comparison.verdict is Verdict.TOO_FEW_RUNS
