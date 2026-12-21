@@ -2253,7 +2253,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: renaming or reordering a field changes the test with it.
 - **Enforced at**:
   - `tests/unit/tasks/test_experiment_ledger.py` — `_FIELD = re.compile(r"^- \*\*(?P<name>[^*]+)\*\*:", re.MULTILINE)`
-  - `meta/measurements/PP-1014-experiment-ledger.md` — `- **Baseline tests its replacements cover**: <the baseline tests the`
+  - `meta/measurements/PP-1014-experiment-ledger.md` — `- **Lanes removed from a pipeline**: <one item a line,`
 - **Pinned by**: `tests/unit/tasks/test_experiment_ledger.py::test_each_template_names_the_fields_of_its_kind`
 
 ### D26: The budget is a pure function of the Actions state, with its numbers in `Budget`

@@ -472,14 +472,14 @@ The placeholder lines wrap with a two-space indent that never begins
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter test_experiment_ledger` passes,
+- [x] `mise run test:unit:tasks --filter test_experiment_ledger` passes,
       having failed before the template changed.
-- [ ] `mise run build-system:check` exits 0.
-- [ ] `mise run` exits 0.
+- [x] `mise run build-system:check` exits 0.
+- [x] `mise run` exits 0.
 
 #### Manual Verification
 
-- [ ] The rendered ledger shows the seven fields, and each example item
+- [x] The rendered ledger shows the seven fields, and each example item
       reads as a sample a gate-change author can copy.
 
 ---
@@ -1965,3 +1965,46 @@ anywhere:
   `tasks/shared/ci_timing/comparison_report.py` (report sections);
   `tests/unit/tasks/shared/build_measurement/repositories.py`;
   `tests/unit/tasks/shared/ci_timing/doubles.py:416-587`.
+
+## Decision Log
+
+Kept by implement-plan as this plan was implemented: each choice a
+reasonable engineer could have made differently. Not a phase. Entries are
+append-only; a changed decision is a new entry that supersedes the old.
+
+### D1: A gate change's list fields hold one-line sub-bullet items, split at spaces
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - keep "Baseline tests its replacements cover" as free prose
+  - a structured block (YAML or a table) inside each entry
+- **Why**: reference and check key text never holds whitespace, so a
+  single line split at spaces is enough to parse, and an entry still
+  reads as the ledger's other bold-field bullets. Each list field states
+  its item syntax in its placeholder and gives one example item, so an
+  author copies a sample that parses.
+- **Cost**: a long reference makes a long line that must not wrap; an
+  item continued onto a second line is malformed.
+- **Enforced at**:
+  - `meta/measurements/PP-1014-experiment-ledger.md` — `- **Baseline references replaced**: <one item a line per replacement,`
+  - `meta/measurements/PP-1014-experiment-ledger.md` — `list field's placeholder with nothing and its example with your items, one`
+  - `tests/unit/tasks/test_experiment_ledger.py` — `GATE_CHANGE_SYNTAX_WORDS = {`
+- **Pinned by**:
+  - `tests/unit/tasks/test_experiment_ledger.py::test_each_gate_change_list_field_gives_one_example_item`
+  - `tests/unit/tasks/test_experiment_ledger.py::test_each_gate_change_list_field_states_its_item_syntax`
+
+### D2: The template test parses the examples' tests and checks at their token positions
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: find the replacement as the token after the first
+  `by` anywhere in the item
+- **Why**: a reference written with an unescaped space splits into two
+  tokens and its first half still parses; requiring `by` as the second
+  token catches it, as a mutation of the example showed.
+- **Cost**: only the reference and check tokens are parsed until the
+  gate-change parser reads whole items; the lane example is not checked
+  against `LaneKey` here.
+- **Enforced at**: `tests/unit/tasks/test_experiment_ledger.py` — `assert by == "by"`
+- **Pinned by**: `tests/unit/tasks/test_experiment_ledger.py::test_the_gate_change_examples_name_tests_and_checks_in_their_text_forms`
