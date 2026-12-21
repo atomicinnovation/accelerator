@@ -7,7 +7,7 @@ title: "Qualify a main run on its prerelease, not on its release approval"
 date: "2026-12-21T09:07:17+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "ready"
+status: "done"
 kind: "bug"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -21,7 +21,7 @@ schema_version: 1
 # PP-1050: Qualify a main run on its prerelease, not on its release approval
 
 **Kind**: Bug
-**Status**: Ready
+**Status**: Done
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -143,15 +143,17 @@ Unchanged:
 
 ## Acceptance Criteria
 
-- [ ] Given the preserved provisional copy of each evidence run (50686327383,
+- [x] Given the preserved provisional copy of each evidence run (50686327383,
       50708091811, 50710528049, 50716900970), when the tool reads it
       offline from its preserved copies root, then its qualification is `qualifying: true` with no
       reasons.
-- [ ] Given a `main` run whose prerelease failed, was skipped, or is
+      Evidence: all four read offline from `~/.local/share/accelerator/ci-copies/` give `{"qualifying": true, "reasons": []}`, `API requests: 0`, the `Provisional:` line, and the conclusion still "an environment approval is still pending"; `SHA256SUMS` verifies (129 files OK).
+- [x] Given a `main` run whose prerelease failed, was skipped, or is
       missing from the job listing, whose required jobs all completed,
       and whose judged macOS jobs that ran all reported 3 CPUs, when the tool reads it, then its reasons are exactly
       ["the run's result is not green"].
-- [ ] Given a `main` run whose prerelease is green but one job it needs,
+      Evidence: `test_qualification.py::TestAMainRun::test_a_red_skipped_or_missing_prerelease_gives_only_the_red_result`.
+- [x] Given a `main` run whose prerelease is green but one job it needs,
       directly or transitively, failed, was cancelled, was skipped, or
       is missing from the listing (such as `smoke-runtime`, which no
       required job covers), when the tool reads it, then it does not qualify, and its reasons
@@ -159,7 +161,8 @@ Unchanged:
       workflow fixture in which that job is reachable only through
       another need, since every job in `main.yml`'s closure is also a
       direct need.
-- [ ] Given a `main` run whose judged jobs are all green and on 3-CPU
+      Evidence: `test_a_judged_need_that_is_not_green_gives_the_red_result`; transitive case `test_a_failed_job_judged_only_through_another_need_gives_a_red_result`.
+- [x] Given a `main` run whose judged jobs are all green and on 3-CPU
       macOS runners, but whose `approve-release`, `release`,
       `build-docs`, `deploy-docs`, `ci-passed` or `check-measure-harness`
       job failed, was rejected, timed out, is waiting, or ran on a macOS
@@ -170,35 +173,52 @@ Unchanged:
       since an unjudged job gives no reason whatever its conclusion, the
       exact conclusion GitHub reports for a rejection or timeout does
       not change the expected result.
-- [ ] Given a `main` run whose judged jobs are all green except that one
+      Evidence: `test_an_unjudged_job_gives_no_reason_whatever_its_outcome` (8 cases covering every listed job and the macOS `check-measure-harness` CPU outcomes).
+- [x] Given a `main` run whose judged jobs are all green except that one
       judged macOS job ran off 3 CPUs, or reported no CPU count, when the
       tool reads it, then it does not qualify, with the same reason and
       job it gives today.
-- [ ] Given a `main` run whose judged jobs are green except one required
+      Evidence: `test_a_judged_macos_job_off_three_cpus_gives_the_same_reason_as_today`.
+- [x] Given a `main` run whose judged jobs are green except one required
       Linux job that was cancelled or is missing from the listing, and
       whose judged macOS jobs that ran all reported 3 CPUs, when the
       tool reads it, then its reasons are exactly ["the run's result is
       not green", "a required job did not complete" naming that job].
-- [ ] Given a `main` run whose judged jobs are all green and on 3-CPU
+      Evidence: `test_an_incomplete_required_linux_job_gives_red_then_required_reason`.
+- [x] Given a `main` run whose judged jobs are all green and on 3-CPU
       macOS runners, but whose workflow has no required-checks gate,
       when the tool reads it, then its reasons are exactly ["no
       required-checks gate"].
-- [ ] Given a `push` run whose workflow defines no `prerelease` job and
+      Evidence: `test_a_main_run_with_no_gate_gives_only_the_gate_reason`.
+- [x] Given a `push` run whose workflow defines no `prerelease` job and
       whose conclusion is not green, when the tool reads it, then it does
       not qualify, with the reason "the run's result is not green".
-- [ ] Given one `main` run's provisional copy and fixture copies of it
+      Evidence: `test_a_push_run_with_no_prerelease_that_is_not_green_gives_red_result`.
+- [x] Given one `main` run's provisional copy and fixture copies of it
       after the approval was rejected, timed out, or approved (with
       `release` then succeeding or failing), when the tool reads each,
       then every record's `qualification` and `critical_path` are equal,
       while each record's run-level `conclusion` reports that copy's own
       run conclusion.
-- [ ] Given every pull-request and workflow-kind run fixture in the
+      Evidence: `test_reading.py::TestAMainRunAwaitingItsReleaseApproval::test_the_approval_outcome_changes_neither_qualification_nor_main_path`.
+- [x] Given every pull-request and workflow-kind run fixture in the
       existing tests, then its qualification is unchanged.
-- [ ] Given the reference runs, when the accuracy check runs offline,
+      Evidence: existing qualification tests pass unchanged; the golden `7` and `48501144593` records are unchanged since the base.
+- [x] Given the reference runs, when the accuracy check runs offline,
       then it reports 140/140 with `API requests: 0`.
-- [ ] Given a saved copy of a `main` run read online by the fixed tool,
+      Evidence: `measure:check-ci-accuracy -- --offline --copies .accelerator-measure/ci` reports 140/140, `API requests: 0` (validation report).
+- [x] Given a saved copy of a `main` run read online by the fixed tool,
       when its record is rebuilt offline by the same tool, then it is
       byte-for-byte identical to the record built online.
+      Evidence: `test_reading.py::test_an_online_read_of_a_main_run_rebuilds_byte_for_byte_offline`.
+
+## Outstanding Follow-ups
+
+- The full evidence copies of runs 50686327383, 50708091811, 50710528049
+  and 50716900970 live only at `~/.local/share/accelerator/ci-copies/`
+  on the operator's machine (only a trimmed golden copy of 50686327383 is
+  committed) until PP-1029 adopts them. This is not an acceptance gate,
+  but PP-1029 should adopt them before the approvals fail in January 2027.
 
 ## Dependencies
 
