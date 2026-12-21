@@ -1,0 +1,69 @@
+repository = REPO_ROOT
+cli = CLI_DIR
+debug = CLI_TARGET_DIR / "debug"
+repository / "cli/target/debug/accelerator"
+cli / "target" / "debug" / "accelerator-work"
+debug / "accelerator-research"
+f"{repository}/cli/target/debug/accelerator-vcs"
+os.path.join(cli, "target/debug/accelerator-corpus")
+Toolchain.debug(repository)
+
+
+def every_root():
+    from_repo_root = REPO_ROOT
+    from_private_repo_root = _REPO_ROOT
+    from_repo = REPO
+    from_private_repo = _REPO
+    from_function = repo_root()
+    from_cli = CLI_DIR
+    from_target = CLI_TARGET_DIR
+    local_debug = CLI_TARGET_DIR / "debug"
+    rebound = from_repo_root
+    from_repo_root / "cli/target/debug/accelerator"
+    from_private_repo_root / "cli/target/debug/accelerator-research"
+    from_repo / "cli/target/debug/accelerator-work"
+    from_private_repo / "cli/target/debug/accelerator-corpus"
+    from_function / "cli/target/debug/accelerator-vcs"
+    from_cli / "target/debug/accelerator-migrate"
+    from_target / "debug/accelerator-verify"
+    local_debug / "accelerator"
+    rebound / "cli/target/debug/accelerator"
+    debug / "accelerator-research"
+
+
+def sibling():
+    local_debug / "accelerator"
+    from_repo_root / "cli/target/debug/accelerator"
+
+
+class Holder:
+    held = CLI_TARGET_DIR / "debug"
+    reported = held / "accelerator"
+
+    def method(self):
+        return held / "accelerator"
+
+
+def annotated():
+    annotated_root: Path = REPO_ROOT
+    annotated_root / "cli/target/debug/accelerator"
+
+
+def rebound_to_the_repository(tmp_path):
+    moved = tmp_path
+    moved = REPO_ROOT
+    moved / "cli/target/debug/accelerator"
+
+
+def rooted_on_some_branch(tmp_path, flag):
+    branched = tmp_path
+    if flag:
+        branched = REPO_ROOT
+    branched / "cli/target/debug/accelerator"
+
+
+def rooted_later_in_a_loop(tmp_path, binaries):
+    looped = tmp_path
+    for _ in binaries:
+        looped / "cli/target/debug/accelerator"
+        looped = REPO_ROOT

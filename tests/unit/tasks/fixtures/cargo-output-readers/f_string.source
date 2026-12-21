@@ -1,0 +1,8 @@
+f"{REPO_ROOT}/cli/target/debug/accelerator"
+f"{_REPO_ROOT}/cli/target/debug/accelerator-research"
+f"{REPO}/cli/target/debug/accelerator-work"
+f"{_REPO}/cli/target/debug/accelerator-corpus"
+f"{repo_root()}/cli/target/debug/accelerator-vcs"
+f"{CLI_DIR}/target/debug/accelerator-migrate"
+f"{CLI_TARGET_DIR}/debug/accelerator-verify"
+f"{REPO_ROOT / 'cli/target/debug/accelerator'}"

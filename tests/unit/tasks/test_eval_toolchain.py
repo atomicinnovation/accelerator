@@ -53,6 +53,30 @@ def test_the_toolchain_is_the_workspace_s_debug_builds(tmp_path: Path) -> None:
     )
 
 
+def test_a_resolved_toolchain_takes_every_binary_from_its_resolver(
+    tmp_path: Path,
+) -> None:
+    resolved: list[str] = []
+
+    def resolve(binary: str) -> Path:
+        resolved.append(binary)
+        return tmp_path / "claimed" / binary
+
+    toolchain = Toolchain.resolved(tmp_path, resolve)
+
+    assert toolchain == Toolchain(
+        plugin_root=tmp_path,
+        bootstrap=tmp_path / "bin/accelerator",
+        launcher=tmp_path / "claimed/accelerator",
+        corpus=tmp_path / "claimed/accelerator-corpus",
+        research=tmp_path / "claimed/accelerator-research",
+        vcs=tmp_path / "claimed/accelerator-vcs",
+        migrate=tmp_path / "claimed/accelerator-migrate",
+    )
+    assert sorted(resolved) == sorted(set(resolved))
+    assert set(resolved) <= DEV_BUILD_NAMES
+
+
 def test_every_toolchain_binary_is_one_the_dev_build_makes(
     tmp_path: Path,
 ) -> None:

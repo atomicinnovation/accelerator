@@ -22,13 +22,12 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from pytest_mock import MockerFixture
+
+from tests.support import artefacts
+from tests.support.claimed_copies import assert_claimed_copy_of
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-WORK = Path(
-    os.environ.get(
-        "ACCELERATOR_WORK_BIN", REPO_ROOT / "cli/target/debug/accelerator-work"
-    )
-)
 SKILLS = (
     "create-work-item",
     "update-work-item",
@@ -155,9 +154,11 @@ def _repository(tmp_path: Path, name: str, work: str) -> Path:
     return root
 
 
-def _run(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def _run(
+    work_cli: Path, root: Path, *args: str
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [str(WORK), *args],
+        [str(work_cli), *args],
         cwd=root,
         env={**os.environ, "ACCELERATOR_PLUGIN_ROOT": str(REPO_ROOT)},
         capture_output=True,
@@ -166,7 +167,9 @@ def _run(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _elicited(tmp_path: Path) -> dict[str, subprocess.CompletedProcess[str]]:
+def _elicited(
+    work_cli: Path, tmp_path: Path
+) -> dict[str, subprocess.CompletedProcess[str]]:
     keyed = '  id_pattern: "{key}-{number:04d}"\n  key: PP\n'
     numeric = '  id_pattern: "{number:04d}"\n'
     held = _repository(tmp_path, "held", numeric)
@@ -177,6 +180,7 @@ def _elicited(tmp_path: Path) -> dict[str, subprocess.CompletedProcess[str]]:
     (malformed / "meta/work/0399.md").write_text('---\nid: "0399"\n---\n')
     elicited = {
         "E_ID_WITH_PROJECT": _run(
+            work_cli,
             _repository(tmp_path, "project", keyed),
             "create",
             "Item",
@@ -189,6 +193,7 @@ def _elicited(tmp_path: Path) -> dict[str, subprocess.CompletedProcess[str]]:
             "--dry-run",
         ),
         "E_ID_TRACKER_OWNED": _run(
+            work_cli,
             _repository(
                 tmp_path,
                 "tracker",
@@ -200,6 +205,7 @@ def _elicited(tmp_path: Path) -> dict[str, subprocess.CompletedProcess[str]]:
             "0400",
         ),
         "E_ID_DRAFT_RESERVED": _run(
+            work_cli,
             _repository(tmp_path, "draft", numeric),
             "id",
             "check",
@@ -207,21 +213,28 @@ def _elicited(tmp_path: Path) -> dict[str, subprocess.CompletedProcess[str]]:
             "draft-k7mq3x",
         ),
         "E_ID_PATTERN_MISMATCH": _run(
+            work_cli,
             _repository(tmp_path, "mismatch", numeric),
             "id",
             "check",
             "--",
             "foo",
         ),
-        "E_ID_TAKEN": _run(held, "id", "check", "--", "0400"),
-        "E_REKEY_REQUIRED": _run(off_pattern, "id", "check", "--", "0400"),
-        "E_WORK_ITEM_MALFORMED": _run(malformed, "id", "check", "--", "0400"),
+        "E_ID_TAKEN": _run(work_cli, held, "id", "check", "--", "0400"),
+        "E_REKEY_REQUIRED": _run(
+            work_cli, off_pattern, "id", "check", "--", "0400"
+        ),
+        "E_WORK_ITEM_MALFORMED": _run(
+            work_cli, malformed, "id", "check", "--", "0400"
+        ),
         "E_WORK_ID_PATTERN_INVALID": _run(
+            work_cli,
             _repository(tmp_path, "invalid", '  id_pattern: "{bogus}"\n'),
             "resolve",
             "0041",
         ),
         "E_RESOLVE_INVALID": _run(
+            work_cli,
             _repository(tmp_path, "unresolvable", numeric),
             "resolve",
             "--",
@@ -233,7 +246,9 @@ def _elicited(tmp_path: Path) -> dict[str, subprocess.CompletedProcess[str]]:
     return elicited
 
 
-def _variants(tmp_path: Path) -> list[subprocess.CompletedProcess[str]]:
+def _variants(
+    work_cli: Path, tmp_path: Path
+) -> list[subprocess.CompletedProcess[str]]:
     """Runs printing the other forms a quoted refusal or warning takes."""
     keyed = '  id_pattern: "{key}-{number:04d}"\n  key: PP\n'
     two_off = _repository(tmp_path, "two-off-pattern", keyed)
@@ -255,39 +270,51 @@ def _variants(tmp_path: Path) -> list[subprocess.CompletedProcess[str]]:
         b'---\nid: "0398"\ntitle: Caf\xe9\n---\n'
     )
     return [
-        _run(two_off, "id", "check", "--", "0400"),
-        _run(tracker, "resolve", "--", "meta/work/0042-search.md"),
-        _run(one_off, "list"),
-        _run(malformed, "id", "check", "--", "0400"),
+        _run(work_cli, two_off, "id", "check", "--", "0400"),
+        _run(work_cli, tracker, "resolve", "--", "meta/work/0042-search.md"),
+        _run(work_cli, one_off, "list"),
+        _run(work_cli, malformed, "id", "check", "--", "0400"),
     ]
 
 
-def _verdict_field_counts(tmp_path: Path) -> dict[str, set[int]]:
+def _verdict_field_counts(
+    work_cli: Path, tmp_path: Path
+) -> dict[str, set[int]]:
     root = _repository(
         tmp_path, "verdicts", '  id_pattern: "{key}-{number:04d}"\n  key: PP\n'
     )
     counts: dict[str, set[int]] = {kind: set() for kind in VERDICT_KINDS}
     for requested in ("PP-0400", "XY-0400", "400", "xy-400"):
-        run = _run(root, "id", "check", "--", requested)
+        run = _run(work_cli, root, "id", "check", "--", requested)
         assert run.returncode == 0, run.stderr
         fields = run.stdout.strip().split("\t")
         counts[fields[0]].add(len(fields))
     return counts
 
 
+def work_binary() -> Path:
+    return artefacts.overridden_or_task_built(
+        "accelerator-work", override="ACCELERATOR_WORK_BIN"
+    )
+
+
 @pytest.fixture(scope="module")
-def cli(tmp_path_factory: pytest.TempPathFactory) -> dict:
-    assert WORK.exists(), f"build {WORK} first (mise run build:cli:dev)"
+def work_cli() -> Path:
+    return work_binary()
+
+
+@pytest.fixture(scope="module")
+def cli(work_cli: Path, tmp_path_factory: pytest.TempPathFactory) -> dict:
     tmp_path = tmp_path_factory.mktemp("eval-contract")
-    elicited = _elicited(tmp_path)
+    elicited = _elicited(work_cli, tmp_path)
     lines: dict[tuple[str, str], set[str]] = {}
-    for run in [*elicited.values(), *_variants(tmp_path)]:
+    for run in [*elicited.values(), *_variants(work_cli, tmp_path)]:
         for owner, printed in printed_lines(run.stderr).items():
             lines.setdefault(owner, set()).update(printed)
     return {
         "exit_codes": {code: run.returncode for code, run in elicited.items()},
         "lines": lines,
-        "verdict_fields": _verdict_field_counts(tmp_path),
+        "verdict_fields": _verdict_field_counts(work_cli, tmp_path),
     }
 
 
@@ -382,3 +409,24 @@ def test_every_quoted_verdict_has_the_fields_its_kind_prints(cli: dict) -> None:
         fields = verdict.split("\t")
         assert len(fields) in cli["verdict_fields"][fields[0]], verdict
         assert all(fields), verdict
+
+
+def test_without_an_override_the_work_binary_is_a_claimed_copy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ACCELERATOR_WORK_BIN", raising=False)
+
+    assert_claimed_copy_of(work_binary(), "accelerator-work")
+
+
+def test_an_overridden_work_binary_is_used_without_claiming(
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    tmp_path: Path,
+) -> None:
+    stub = tmp_path / "accelerator-work"
+    monkeypatch.setenv("ACCELERATOR_WORK_BIN", str(stub))
+    claims = mocker.patch.object(artefacts, "claim_task_built")
+
+    assert work_binary() == stub
+    claims.assert_not_called()

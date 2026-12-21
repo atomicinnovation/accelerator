@@ -1,0 +1,3 @@
+cargo_output_path("accelerator")
+claim(cargo_output_path, "accelerator-research")
+dev_binary_claims.cargo_output_path("accelerator-work")

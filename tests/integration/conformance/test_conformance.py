@@ -10,20 +10,24 @@ plus a per-axis negative self-test proving the guard is wired.
 
 The launcher is resolved from `ACCELERATOR_BIN` (the integration lane sets it
 and `ACCELERATOR_CORPUS_BIN` via `accelerator_env(corpus_bin=True)`, and builds
-them via `build:cli:dev`). This lane fails rather
-than skips when the launcher is absent: a skipped conformance guard is
+them via `build:cli:dev`), or else claimed from that build. This lane fails
+rather than skips when the launcher is absent: a skipped conformance guard is
 indistinguishable from a passing one.
 """
 
 import functools
 import json
-import os
 import re
 import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
+from pytest_mock import MockerFixture
+
+from tasks.shared.dev_binary_claims import overridden_or_claimed
+from tests.support import artefacts
+from tests.support.claimed_copies import assert_claimed_copy_of
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 TEMPLATES_DIR = REPO_ROOT / "templates"
@@ -72,8 +76,10 @@ DISCOVERY_RE = re.compile(
 
 
 def _launcher() -> str:
-    return os.environ.get(
-        "ACCELERATOR_BIN", str(REPO_ROOT / "cli/target/debug/accelerator")
+    return overridden_or_claimed(
+        "accelerator",
+        override="ACCELERATOR_BIN",
+        claim=artefacts.claim_task_built,
     )
 
 
@@ -494,3 +500,24 @@ def test_a_topic_research_template_declares_exactly_its_schema_row(
         *row["typed_linkage_keys"],
     }
     assert _template_keys(template) == expected
+
+
+def test_without_an_override_the_launcher_is_a_claimed_copy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ACCELERATOR_BIN", raising=False)
+
+    assert_claimed_copy_of(Path(_launcher()), "accelerator")
+
+
+def test_an_overridden_launcher_is_used_without_claiming(
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    tmp_path: Path,
+) -> None:
+    stub = str(tmp_path / "accelerator")
+    monkeypatch.setenv("ACCELERATOR_BIN", stub)
+    claims = mocker.patch.object(artefacts, "claim_task_built")
+
+    assert _launcher() == stub
+    claims.assert_not_called()

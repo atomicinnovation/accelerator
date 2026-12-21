@@ -16,7 +16,7 @@ blocked_by: ["work-item:PP-1020", "work-item:PP-1027", "work-item:PP-1015"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "flakes", "policy-checks", "gate-change"]
-last_updated: "2026-12-17T09:24:43+00:00"
+last_updated: "2026-12-20T21:47:51+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -51,6 +51,15 @@ guardrails this item is judged by.
 - Flakes: Vitest RPC, `fetch_doi`/`arxiv_pacing`, design-automation ARIA,
   lexer-differential control, `test_build_runner` reap, entrypoint cold
   cache, Playwright install.
+- The "lexer-differential control" and "entrypoint cold cache" flakes may
+  be the uplift-gap failure that PP-1047 fixed: a lane running a dev
+  binary from `cli/target/debug/` while a concurrent build uplifts it. No
+  CI log cited by the PP-1014 research shows "No such file or directory"
+  for a `cli/target/debug/` binary: the research cites no log for either
+  flake, and the cited runs with failed attempts (49722960117 attempt 1,
+  49655686661 attempt 1, 49856472226 attempt 1) failed only in unit and
+  E2E jobs. PP-1029 has archived no copies. Both stay on this list, marked
+  as possibly that failure.
 - Policy checks move to a schedule plus `main` (gate change, approved to
   propose and proceed).
 

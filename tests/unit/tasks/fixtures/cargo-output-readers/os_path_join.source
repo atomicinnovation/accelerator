@@ -1,0 +1,8 @@
+os.path.join(REPO_ROOT, "cli", "target", "debug", "accelerator")
+os.path.join(_REPO_ROOT, "cli/target", "debug/accelerator-research")
+os.path.join(REPO, "cli/target/debug/accelerator-work")
+os.path.join(_REPO, "cli", "target", "debug", "accelerator-corpus")
+os.path.join(repo_root(), "cli", "target", "debug", "accelerator-vcs")
+os.path.join(CLI_DIR, "target", "debug", "accelerator-migrate")
+os.path.join(CLI_TARGET_DIR, "debug", "accelerator-verify")
+os.path.join(CLI_TARGET_DIR / "debug/accelerator", ".")

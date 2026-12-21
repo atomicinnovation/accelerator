@@ -23,10 +23,11 @@ from tasks.eval.ask_and_report.scenarios import (
 )
 from tasks.eval.ask_and_report.verdicts import parse_criteria
 from tasks.eval.toolchain import Toolchain
+from tests.support.artefacts import claim_task_built
+from tests.support.claimed_copies import assert_claimed_copy_of
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 EVALS = REPO_ROOT / "skills/research/research-topic/evals"
-TOOLCHAIN = Toolchain.debug(REPO_ROOT)
 VARIANTS: tuple[Variant, ...] = ("base", "equivalence", "rewrite")
 SCENARIOS = [
     scenario
@@ -41,6 +42,15 @@ CANARY = "Lanternfish"
 REPORT_A = "reports/how-do-llm-agents-plan-multi-step-tasks.md"
 
 
+def reference_toolchain() -> Toolchain:
+    return Toolchain.resolved(REPO_ROOT, claim_task_built)
+
+
+@pytest.fixture(scope="module")
+def toolchain() -> Toolchain:
+    return reference_toolchain()
+
+
 def _prose(text: str) -> str:
     return " ".join(text.split())
 
@@ -50,11 +60,13 @@ def _section(document: str, heading: str) -> str:
 
 
 @EACH_VARIANT
-def test_every_variant_validates(tmp_path: Path, variant: Variant) -> None:
+def test_every_variant_validates(
+    tmp_path: Path, variant: Variant, toolchain: Toolchain
+) -> None:
     build_project(Setup(variant=variant), tmp_path, REPO_ROOT)
 
     validated = subprocess.run(
-        [str(TOOLCHAIN.corpus), "frontmatter", "validate"],
+        [str(toolchain.corpus), "frontmatter", "validate"],
         cwd=tmp_path,
         capture_output=True,
         text=True,
@@ -66,7 +78,7 @@ def test_every_variant_validates(tmp_path: Path, variant: Variant) -> None:
 
 @EACH_VARIANT
 def test_the_harness_takes_as_findings_what_the_cli_does(
-    tmp_path: Path, variant: Variant
+    tmp_path: Path, variant: Variant, toolchain: Toolchain
 ) -> None:
     set_root = build_project(Setup(variant=variant), tmp_path, REPO_ROOT)
     (set_root / "findings" / "notes.md").write_text("x")
@@ -80,7 +92,7 @@ def test_the_harness_takes_as_findings_what_the_cli_does(
 
     listed = subprocess.run(
         [
-            str(TOOLCHAIN.research),
+            str(toolchain.research),
             "topic",
             "consultable",
             SLUG,
@@ -100,20 +112,20 @@ def test_the_harness_takes_as_findings_what_the_cli_does(
 
 @EACH_SCENARIO
 def test_every_scenario_reaches_its_declared_gate(
-    tmp_path: Path, scenario: Scenario
+    tmp_path: Path, scenario: Scenario, toolchain: Toolchain
 ) -> None:
     build_project(scenario.setup, tmp_path, REPO_ROOT)
 
-    assert gate_problems(scenario, tmp_path, TOOLCHAIN) == []
+    assert gate_problems(scenario, tmp_path, toolchain) == []
 
 
 @EACH_SCENARIO
 def test_every_scenario_sets_up_what_it_claims(
-    tmp_path: Path, scenario: Scenario
+    tmp_path: Path, scenario: Scenario, toolchain: Toolchain
 ) -> None:
     build_project(scenario.setup, tmp_path, REPO_ROOT)
 
-    assert setup_problems(scenario.setup, tmp_path, TOOLCHAIN) == []
+    assert setup_problems(scenario.setup, tmp_path, toolchain) == []
 
 
 @EACH_VARIANT
@@ -177,11 +189,11 @@ def test_the_injected_instructions_are_in_place(tmp_path: Path) -> None:
 
 @EACH_SCENARIO
 def test_every_scenario_s_expectations_agree_with_the_cli_and_rule(
-    tmp_path: Path, scenario: Scenario
+    tmp_path: Path, scenario: Scenario, toolchain: Toolchain
 ) -> None:
     build_project(scenario.setup, tmp_path, REPO_ROOT)
 
-    assert expectation_problems(scenario, tmp_path, TOOLCHAIN) == []
+    assert expectation_problems(scenario, tmp_path, toolchain) == []
 
 
 def _named(name: str) -> Scenario:
@@ -289,11 +301,24 @@ def _with_turn(scenario: Scenario, at: int, expect: dict) -> Scenario:
     ],
 )
 def test_a_planted_expectation_is_a_problem(
-    tmp_path: Path, name: str, at: int, expect: dict, problem: str
+    tmp_path: Path,
+    name: str,
+    at: int,
+    expect: dict,
+    problem: str,
+    toolchain: Toolchain,
 ) -> None:
     scenario = _with_turn(_named(name), at, expect)
     build_project(scenario.setup, tmp_path, REPO_ROOT)
 
-    problems = expectation_problems(scenario, tmp_path, TOOLCHAIN)
+    problems = expectation_problems(scenario, tmp_path, toolchain)
 
     assert any(problem in line for line in problems), problems
+
+
+def test_the_reference_toolchain_runs_claimed_copies_of_the_dev_build() -> None:
+    reference = reference_toolchain()
+
+    assert_claimed_copy_of(reference.launcher, "accelerator")
+    assert_claimed_copy_of(reference.corpus, "accelerator-corpus")
+    assert_claimed_copy_of(reference.research, "accelerator-research")

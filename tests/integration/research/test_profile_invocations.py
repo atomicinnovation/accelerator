@@ -8,22 +8,19 @@ call.
 """
 
 import json
-import os
 import re
 import subprocess
 from pathlib import Path
 
 import pytest
+from pytest_mock import MockerFixture
 
 from tasks.shared.skill_parsing import fenced_blocks
+from tests.support import artefacts
+from tests.support.artefacts import research_guard
+from tests.support.claimed_copies import assert_claimed_copy_of
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-GUARD = Path(
-    os.environ.get(
-        "ACCELERATOR_RESEARCH_BIN",
-        REPO_ROOT / "cli/target/debug/accelerator-research",
-    )
-)
 WORKED_QUERY = re.compile(r"`'([^`]*)'`")
 SEARCHING_FAMILIES = {"openalex", "arxiv"}
 FEWEST_INVOCATIONS = {"openalex": 3, "arxiv": 3, "web": 3}
@@ -50,7 +47,14 @@ def _invocations(family: str) -> list[str]:
     return _fenced_commands(text) + worked
 
 
-def _guard(command: str, cwd: Path) -> subprocess.CompletedProcess[str]:
+@pytest.fixture(scope="module")
+def guard() -> Path:
+    return research_guard()
+
+
+def _judged_by(
+    guard: Path, command: str, cwd: Path
+) -> subprocess.CompletedProcess[str]:
     payload = {
         "agent_id": "profile-invocations",
         "agent_type": "accelerator:researcher",
@@ -59,7 +63,7 @@ def _guard(command: str, cwd: Path) -> subprocess.CompletedProcess[str]:
         "tool_input": {"command": command},
     }
     return subprocess.run(
-        [str(GUARD), "guard"],
+        [str(guard), "guard"],
         input=json.dumps(payload),
         capture_output=True,
         text=True,
@@ -67,30 +71,44 @@ def _guard(command: str, cwd: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _require_guard() -> None:
-    assert GUARD.is_file(), (
-        f"{GUARD} is absent; build it (build:cli:dev) — this lane "
-        "fails rather than skips"
-    )
-
-
-def test_the_guard_confines_the_researcher_here(tmp_path: Path) -> None:
-    _require_guard()
-    assert _guard("ls", tmp_path).returncode == 2
+def test_the_guard_confines_the_researcher_here(
+    guard: Path, tmp_path: Path
+) -> None:
+    assert _judged_by(guard, "ls", tmp_path).returncode == 2
 
 
 @pytest.mark.parametrize("family", sorted(FEWEST_INVOCATIONS))
 def test_every_profile_invocation_passes_the_guard(
-    family: str, tmp_path: Path
+    family: str, guard: Path, tmp_path: Path
 ) -> None:
-    _require_guard()
     invocations = _invocations(family)
     assert len(invocations) >= FEWEST_INVOCATIONS[family], (
         f"the {family} profile shows too few invocations: {invocations}"
     )
     for invocation in invocations:
-        result = _guard(invocation, tmp_path)
+        result = _judged_by(guard, invocation, tmp_path)
         assert result.returncode == 0, (
             f"the {family} profile shows a call the guard blocks: "
             f"{invocation}\n{result.stderr}"
         )
+
+
+def test_without_an_override_the_guard_is_a_claimed_copy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ACCELERATOR_RESEARCH_BIN", raising=False)
+
+    assert_claimed_copy_of(research_guard(), "accelerator-research")
+
+
+def test_an_overridden_guard_is_used_without_claiming(
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    tmp_path: Path,
+) -> None:
+    stub = tmp_path / "accelerator-research"
+    monkeypatch.setenv("ACCELERATOR_RESEARCH_BIN", str(stub))
+    claims = mocker.patch.object(artefacts, "claim_task_built")
+
+    assert research_guard() == stub
+    claims.assert_not_called()

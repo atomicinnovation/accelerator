@@ -52,6 +52,22 @@ def outside_a_ci_cache_job(
 
 
 @pytest.fixture(autouse=True)
+def overlay_binaries_stubbed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> dict[str, str]:
+    """Keep the test-lane overlay from claiming out of the real cli/target/."""
+    stubs = {
+        "ACCELERATOR_BIN": str(tmp_path / "stub-bin" / "accelerator"),
+        "ACCELERATOR_CORPUS_BIN": str(
+            tmp_path / "stub-bin" / "accelerator-corpus"
+        ),
+    }
+    for variable, stub in stubs.items():
+        monkeypatch.setenv(variable, stub)
+    return stubs
+
+
+@pytest.fixture(autouse=True)
 def frontend_dist_in_tmp(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> FrontendDist:

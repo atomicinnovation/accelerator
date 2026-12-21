@@ -612,12 +612,35 @@ that runs one of those binaries depends on the leaf; the tasks suites build
 the shim themselves and carry no edge. `_LANES_RUNNING_DEV_BINARIES` and
 `_EVALS_RUNNING_DEV_BINARIES` in `tests/unit/tasks/test_mise.py` pin those
 edges. `claim_task_built` refuses any binary outside `DEV_BUILD`, and
-`test_eval_toolchain.py` holds the evals' binaries to it. A suite that runs a
-debug binary should claim it rather than read `cli/target/debug` directly, so
-the refusal covers it.
+`test_eval_toolchain.py` holds the evals' binaries to it.
 
-`build_launcher()` runs the same build, without the guard's message format,
-which changes no fingerprint, so after the mise build it rebuilds nothing. A narrower selection would relink the launcher.
+No test lane under `tests/` or `tasks/test/` runs a dev-build binary from
+`cli/target/debug/` itself: a concurrent `cargo build` uplifts that path, and
+a process started in the gap fails with "No such file or directory". It runs a
+claimed copy instead. The operator-run evals are the exception: they still
+run `cli/target/debug/` through `Toolchain.debug`, so an eval started during a
+concurrent build can still fail that way.
+`tasks/shared/dev_binary_claims.py` holds the claim: it copies the binary
+into a temporary directory kept for the life of the process, retrying
+through the gap for up to five seconds before failing with
+"not built: <path>", and refuses any binary outside `DEV_BUILD`. Tasks claim
+with `claim_or_exit`, which exits with that message and no traceback; the
+test-lane overlay `accelerator_env()` does so for `ACCELERATOR_BIN` and
+`ACCELERATOR_CORPUS_BIN` unless they are set. Suites claim with
+`claim_task_built`, or with `overridden_or_task_built` where an
+`ACCELERATOR_*_BIN` override may name another build. The guard in
+`tests/unit/tasks/test_cargo_output_readers.py` fails on any expression
+under `tests/` or `tasks/test/` that names cargo's output path for a
+dev-build binary, or for a binary whose name is only known at run time, any
+`Toolchain.debug` rooted at the repository, and any use of
+`cargo_output_path`; only the claim helpers in `tests/support/` and the
+guard's own fixtures are exempt.
+
+`build_launcher()` runs the same build, without the `json-render-diagnostics`
+message format that `run_cargo` adds for the cache guard (see
+[Compiling cargo calls](#compiling-cargo-calls)). The message format changes
+no fingerprint, so after the mise build it rebuilds nothing. A narrower
+selection would relink the launcher.
 
 `build_shim()` builds the shim's package alone. Its units are a subset of the
 dev build's only while no member enables a feature on `minisign-verify`, which

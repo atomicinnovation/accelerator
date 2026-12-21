@@ -1,0 +1,8 @@
+Toolchain.debug(REPO_ROOT)
+Toolchain.debug(_REPO_ROOT)
+Toolchain.debug(REPO)
+Toolchain.debug(_REPO)
+Toolchain.debug(repo_root())
+Toolchain.debug(CLI_DIR / "..")
+Toolchain.debug(CLI_TARGET_DIR / "../..")
+toolchain.Toolchain.debug(root=REPO_ROOT)

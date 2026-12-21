@@ -1,80 +1,68 @@
-"""Binaries built from `cli/` for a suite to run.
-
-Cargo unlinks and re-hardlinks `cli/target/debug/<bin>` at the end of every
-build, a no-op one included, so that path is intermittently absent whenever
-anything else builds in the same workspace — which several suites and build
-tasks do concurrently under a full `mise run`. A suite therefore never runs the
-uplifted binary directly: it claims its own copy, which no later build can pull
-out from under it.
+"""Binaries built from `cli/` for a suite to run, claimed out of cargo's
+output path as `tasks.shared.dev_binary_claims` describes.
 """
 
 import os
-import shutil
 import subprocess
-import tempfile
-import time
 from pathlib import Path
 
 import pytest
 
 from tasks.shared.cargo_command import CargoCommand
+from tasks.shared.dev_binary_claims import (
+    CLAIM_TIMEOUT_SECONDS,
+    ClaimedBinaries,
+    ClaimRefusedError,
+    NotBuiltError,
+    cargo_output_path,
+    overridden_or_claimed,
+)
 from tasks.shared.dev_builds import (
     DEV_BUILD,
-    DEV_BUILD_NAMES,
     LAUNCHER,
     SHIM,
     dev_build_command,
     package_build_command,
 )
+from tasks.shared.paths import CLI_TARGET_DIR
 from tests.support.tools import require
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-CLI_TARGET_DIR = REPO_ROOT / "cli/target"
-
-# How long a claim keeps retrying while cargo's uplift path is absent. The gap
-# between the unlink and the re-link is milliseconds; anything approaching this
-# bound means the binary was never built at all.
-CLAIM_TIMEOUT_SECONDS = 5.0
-
-# Every claimed binary lives here for the life of the process, out of reach of
-# any concurrent cargo invocation.
-_ARTEFACTS = tempfile.TemporaryDirectory(prefix="accelerator-artefacts-")
+_ARTEFACTS = ClaimedBinaries("accelerator-artefacts-")
 _CLAIMED: dict[str, Path] = {}
+_TASK_BUILT = ClaimedBinaries("accelerator-task-built-")
 
 
-def claim_artefact(built: Path, claimed_name: str | None = None) -> Path:
-    """Copy a freshly built binary out of cargo's uplift path.
-
-    Only the `open` has to land while the link is live, so a source that has
-    vanished into the re-link window is retried rather than fatal.
-    """
-    claimed = Path(_ARTEFACTS.name) / (claimed_name or built.name)
-    deadline = time.monotonic() + CLAIM_TIMEOUT_SECONDS
-    while True:
-        try:
-            shutil.copy2(built, claimed)
-        except FileNotFoundError:
-            if time.monotonic() >= deadline:
-                pytest.fail(f"not built: {built}")
-            time.sleep(0.05)
-            continue
-        return claimed
+def claim_artefact(
+    built: Path, *, timeout: float = CLAIM_TIMEOUT_SECONDS
+) -> Path:
+    try:
+        return _ARTEFACTS.claim_built(built, timeout=timeout)
+    except NotBuiltError as error:
+        pytest.fail(str(error))
 
 
-def claim_task_built(binary: str) -> Path:
-    """Claim a binary that build:cli:dev produced before the suite ran.
+def claim_task_built(
+    binary: str,
+    *,
+    target_dir: Path = CLI_TARGET_DIR,
+    timeout: float = CLAIM_TIMEOUT_SECONDS,
+) -> Path:
+    """Claim a binary that build:cli:dev produced before the suite ran."""
+    try:
+        return _TASK_BUILT.claim(binary, target_dir=target_dir, timeout=timeout)
+    except ClaimRefusedError as refused:
+        pytest.fail(str(refused))
 
-    Claimed under its own name, because `build_launcher()` memoises its claim
-    of `accelerator`: a second copy landing on that path would swap the binary
-    under every module already holding it.
-    """
-    if binary not in DEV_BUILD_NAMES:
-        pytest.fail(
-            f"{binary} is not in the dev build; add its token to _DEV_BUILT "
-            "in tasks/shared/dev_builds.py"
-        )
-    return claim_artefact(
-        CLI_TARGET_DIR / "debug" / binary, f"task-built-{binary}"
+
+def overridden_or_task_built(binary: str, *, override: str) -> Path:
+    return Path(
+        overridden_or_claimed(binary, override=override, claim=claim_task_built)
+    )
+
+
+def research_guard() -> Path:
+    return overridden_or_task_built(
+        "accelerator-research", override="ACCELERATOR_RESEARCH_BIN"
     )
 
 
@@ -88,7 +76,7 @@ def _cargo_build(command: CargoCommand, binary: str) -> Path:
         capture_output=True,
         text=True,
     )
-    claimed = claim_artefact(CLI_TARGET_DIR / "debug" / binary)
+    claimed = claim_artefact(cargo_output_path(binary))
     if not os.access(claimed, os.X_OK):
         pytest.fail(f"not executable: {claimed}")
     _CLAIMED[binary] = claimed

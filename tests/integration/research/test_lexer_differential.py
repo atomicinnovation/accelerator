@@ -30,16 +30,11 @@ from pathlib import Path
 
 import pytest
 
+from tests.support.artefacts import research_guard
 from tests.support.guard_commands import permitted_command
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = REPO_ROOT / "cli/research/tests/fixtures"
-GUARD = Path(
-    os.environ.get(
-        "ACCELERATOR_RESEARCH_BIN",
-        REPO_ROOT / "cli/target/debug/accelerator-research",
-    )
-)
 
 _FETCH = permitted_command("FETCH")
 _NODE_QUERY = permitted_command("NODE_QUERY")
@@ -187,6 +182,7 @@ class Listener:
 
 @dataclass
 class Harness:
+    guard: Path
     shells: list[str]
     work: Path
     home: Path
@@ -216,7 +212,7 @@ class Harness:
             "tool_input": {"command": command},
         }
         return subprocess.run(
-            [str(GUARD), "guard"],
+            [str(self.guard), "guard"],
             input=json.dumps(payload),
             capture_output=True,
             text=True,
@@ -289,11 +285,13 @@ def _shells() -> list[str]:
     return shells
 
 
+@pytest.fixture(scope="module")
+def guard() -> Path:
+    return research_guard()
+
+
 @pytest.fixture
-def harness(tmp_path: Path) -> Iterator[Harness]:
-    assert GUARD.is_file(), (
-        f"{GUARD} is absent; build it (build:cli:dev) before this lane"
-    )
+def harness(guard: Path, tmp_path: Path) -> Iterator[Harness]:
     stub_dir = tmp_path / "stub"
     stub_dir.mkdir()
     stub = stub_dir / "accelerator"
@@ -304,6 +302,7 @@ def harness(tmp_path: Path) -> Iterator[Harness]:
     work = tmp_path / "work"
     work.mkdir()
     yield Harness(
+        guard=guard,
         shells=_shells(),
         work=work,
         home=home,
