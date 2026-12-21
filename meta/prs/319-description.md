@@ -14,7 +14,7 @@ pr_number: 319
 tags: ["build-system", "ci", "performance", "measurement", "github-api"]
 revision: "311b308895b15bb3612618025fd7a7bae8abd899"
 repository: "accelerator"
-last_updated: "2026-12-21T01:03:01+00:00"
+last_updated: "2026-12-21T02:10:00+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -49,9 +49,17 @@ as three operator-run mise tasks.
   the manifest, written last, with fixed fields at `layout_version: 1`
   (PP-1029 preserves copies under it).
   - An interrupted fetch resumes by requesting only what is missing.
-  - A complete copy costs no requests.
+  - A complete copy of a completed run costs no requests. Online, a
+    provisional copy has its attempt and jobs listing fetched again.
   - `--offline` rebuilds the same record bytes with no requests.
   - A `--copies` root other than the default is read-only.
+  - Layout 1 is pinned by two golden copies under
+    `tests/unit/tasks/fixtures/ci-timing/layout-v1/`. Each must read back
+    to the record beside it, and re-fetching it must make the same
+    requests and save the same files. A copy whose manifest records
+    other requests than this checkout would make is refused.
+  - A `head_sha` or workflow commit that is not a 40-hex SHA is refused
+    before it becomes a path.
 - **The per-run record.** The record is versioned JSON built from the
   copy alone. It covers:
   - **Per job:** OS and runner labels, CPU count, queue and execution
@@ -61,7 +69,8 @@ as three operator-run mise tasks.
     third-party crates it compiled, and each cargo build it ran.
 
   A value that applies but cannot be read is recorded as `not reported`
-  with a reason, never dropped. Carried-over jobs in re-run attempts find
+  with a reason, never dropped. That includes the tasks and lanes of a
+  job whose log could not be read. Carried-over jobs in re-run attempts find
   their logs in the zip of the attempt that ran them. A pull-request run
   reads the workflow file of its merge commit, falling back to the head
   commit's.
@@ -85,9 +94,13 @@ as three operator-run mise tasks.
   - **`main` runs:** the wall to the gate and the wall to the published
     prerelease.
 
+  A path is reported only when its last job ran and every job on it
+  succeeded, so a run cut short gives no path.
+
   For a job that waited on a concurrency group, the holder lookups find
   the job holding the lock. The tool then splits the job's queue time
-  into lock wait and runner queue, naming the holder.
+  into lock wait and runner queue, naming the holder. The branch and
+  event are percent-encoded into the lookup's query.
 - **Rust cache and qualification.** Each job records the `rust-cache`
   keys it restored, whether each was a full match, and whether it saved.
   Each run records whether it qualifies and lists every reason it does
@@ -109,13 +122,17 @@ as three operator-run mise tasks.
   - A task's time or crates regress when the candidate median is more
     than 5% above the baseline median. Exactly 5% is not a regression;
     any rise from zero is.
-  - A lane regresses when its count falls.
-  - **A candidate with any failed task is never accepted.** It is
-    rejected and the task is named.
+  - A lane regresses when its count falls. A run that left out a job
+    running the lane gives no count for it, rather than 0.
+  - **A candidate with any failed task is never accepted.** That holds
+    for every candidate run supplied, including one `--qualifying-only`
+    left out. The arm is rejected and the task and run are named.
   - Otherwise the verdict is **accepted** when the candidate median is
     below the baseline minimum, and **within noise** when it is not.
 
-  Every left-out run, job or critical path is listed with its reason.
+  Every left-out run, job, critical path or value is listed with its
+  reason. A value the record does not report is listed with the
+  record's own reason. A run attempt given more than once is refused.
   `--json` prints the versioned comparison document instead.
 - **Failure attribution with signatures.** A failed job's record names:
   - the failing step
@@ -150,7 +167,7 @@ as three operator-run mise tasks.
   each test it runs. PP-1046 builds the release estimate on top of it.
 - Research: `meta/research/codebase/2026-12-20-PP-1020-ci-timing-tool.md`
 - Plan: `meta/plans/2026-12-20-PP-1020-build-the-ci-timing-tool.md`. The
-  Decision Log runs from D1 to D83.
+  Decision Log runs from D1 to D96.
 - Plan review:
   `meta/reviews/plans/2026-12-20-PP-1020-build-the-ci-timing-tool-review-1.md`
 - Validation:
@@ -218,6 +235,10 @@ workflows, keyed on the invoke target so it also catches an alias.
     same way.
 
   Every mutation was restored, and the suites were green afterwards.
+- [x] After the review fixes: bare `mise run` exits 0 (7663 tasks tests
+  passed), and the offline accuracy check is **140/140** `ok`, line for
+  line as before, with `API requests: 0`. The Phase 6 comparison checks
+  were re-run offline; their changes are recorded in the plan.
 - [ ] **Follow-up cold check after 15 January 2027.** The six provisional
   prereleases complete between about 4 and 15 January 2027, when GitHub
   fails their pending approvals. After that, re-run a cold
@@ -238,6 +259,14 @@ workflows, keyed on the invoke target so it also catches an alias.
 - **Log expiry.** The appendix's runs' logs expire from mid-February to
   mid-March 2027. PP-1029 preserves the reference copies; after that,
   check against them with `--offline --copies <root>`.
+- **Review response (`meta/reviews/prs/319-review-1.md`).** Each fix
+  started from a failing test and was mutation-checked; the decisions
+  are D84 to D96. The offline accuracy check stayed 140/140 `ok`, line
+  for line, after every fix. Two changes alter what a comparison
+  reports. The same runs can no longer be both arms (D93). The lanes of
+  a left-out job are now listed as left out (D86), along with each
+  value the record does not report (D87). The plan's Phase 6 notes
+  record the re-run checks.
 - **Pinned `gh`.** The adapter relies on two behaviours of the pinned
   `gh`: `gh api` writes a zip to a pipe unchanged, and a 404 prints
   `(HTTP 404)` on stderr. A pin bump must keep both.
