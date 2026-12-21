@@ -10,6 +10,9 @@ GATE_TOOLS: Mapping[str, str] = {"uv": "0.11.6", "python": "3.14.4"}
 VERIFIED_CHECKOUT_ACTION_REF = "9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
 VERIFIED_MISE_ACTION_REF = "e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
 GATE_MISE_VERSION = "2026.10.8"
+GATE_MISE_LINUX_X64_SHA256 = (
+    "c72477ae6c3a8e7d817a322f43da70e4643e75ee5c21265f1c19c894273b7428"
+)
 GATE_DIRECTORY = "${{ runner.temp }}/gate"
 MISE_TRUSTS_THE_GATE_DIRECTORY: Mapping[str, str] = {
     "MISE_TRUSTED_CONFIG_PATHS": GATE_DIRECTORY
@@ -57,6 +60,7 @@ def canonical_gate_job(branch: ExperimentBranch) -> dict[str, Any]:
                 "env": dict(MISE_TRUSTS_THE_GATE_DIRECTORY),
                 "with": {
                     "version": GATE_MISE_VERSION,
+                    "sha256": GATE_MISE_LINUX_X64_SHA256,
                     "working_directory": GATE_DIRECTORY,
                     "mise_toml": _gate_mise_toml(),
                     "cache": False,

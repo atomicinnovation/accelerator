@@ -3282,3 +3282,24 @@ append-only; a changed decision is a new entry that supersedes the old.
   - `tasks/ci_experiment/gate_job.py` — `VERIFIED_CHECKOUT_ACTION_REF`, `VERIFIED_MISE_ACTION_REF`
   - `tasks/ci_experiment/guard.py` — `if gate.definition != canonical_gate_job(branch):`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_guard.py::test_each_breakage_reports_exactly_its_rules` (a checkout at another full SHA, a tool install at another full SHA, gate actions moved with the pipeline's); `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_gate_runs_only_the_verified_actions`, `test_the_verified_checkout_action_ref_is_the_one_main_uses`; `tests/unit/tasks/ci_experiment/test_generator.py::test_the_gate_runs_the_verified_actions_whatever_the_arm_pins`
+
+### D93: The gate verifies its mise binary against the release's checksum
+
+- **Decided in**: PR #320 review
+- **Status**: active
+- **Alternatives**: trust the download over TLS alone, as `main.yml` does;
+  verify a checksum per OS
+- **Why**: the mise the install step downloads installs the uv and Python
+  the gate then runs, so a substituted binary would run inside the gate.
+  The pinned `jdx/mise-action` hashes the extracted `mise` binary when its
+  `sha256` input is set. The gate runs on `ubuntu-latest`, a linux-x64
+  runner, so one checksum covers it: `c72477ae…7428`, the entry for
+  `mise-v2026.10.8-linux-x64` in that release's `SHASUMS256.txt`
+  (https://github.com/jdx/mise/releases/tag/v2026.10.8, read on
+  2026-12-21). The binary extracted from both the `.tar.gz` and the
+  `.tar.zst` archive hashes to the same value, so the check holds whichever
+  archive the action picks.
+- **Cost**: a mise bump must record the new release's checksum beside the
+  version; a runner other than linux-x64 would fail the check.
+- **Enforced at**: `tasks/ci_experiment/gate_job.py` — `GATE_MISE_LINUX_X64_SHA256`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_gate_verifies_its_mise_binary_against_its_release_checksum`

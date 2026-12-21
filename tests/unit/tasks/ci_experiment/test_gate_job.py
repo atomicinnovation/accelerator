@@ -70,6 +70,25 @@ def test_the_gate_installs_its_tools_with_the_mise_main_uses():
     assert versions == {_gate_tool_install().inputs.get("version")}
 
 
+MISE_RELEASE_LINUX_X64_BINARY_SHA256 = {
+    "2026.10.8": (
+        "c72477ae6c3a8e7d817a322f43da70e4643e75ee5c21265f1c19c894273b7428"
+    ),
+}
+
+
+def test_the_gate_verifies_its_mise_binary_against_its_release_checksum():
+    install = _gate_tool_install()
+    version = install.inputs.get("version")
+
+    assert install.inputs.get("sha256") == (
+        MISE_RELEASE_LINUX_X64_BINARY_SHA256.get(version)
+    ), (
+        f"record the linux-x64 binary checksum from mise {version}'s "
+        "SHASUMS256.txt here and in the gate together"
+    )
+
+
 def test_mise_trusts_the_directory_the_gate_writes_its_tools_to():
     gate_directory = _gate_tool_install().inputs["working_directory"]
     in_gate_directory = [
