@@ -146,6 +146,7 @@ def inventory(
     pipelines: Mapping[Pipeline, Iterable[LaneKey]] | None = None,
     checks: Sequence[BaselineCheck] = (),
     runs: Sequence[InventoryRun] = (),
+    ran_only_in: Mapping[LaneKey, Sequence[str]] | None = None,
 ) -> BaselineInventory:
     lanes = _lanes_of(tests)
     pipeline_lanes = pipelines or {
@@ -171,7 +172,10 @@ def inventory(
                 pipeline=pipeline,
                 check_source=check_sources[pipeline],
                 lanes=tuple(
-                    PipelineLane(lane=lane, ran_only_in=())
+                    PipelineLane(
+                        lane=lane,
+                        ran_only_in=tuple((ran_only_in or {}).get(lane, ())),
+                    )
                     for lane in pipeline_lanes.get(pipeline, ())
                 ),
             )

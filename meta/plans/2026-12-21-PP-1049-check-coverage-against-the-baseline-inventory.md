@@ -1304,14 +1304,16 @@ itself, so it is compared with the baseline count.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter baseline_coverage` passes,
+- [x] `mise run test:unit:tasks --filter baseline_coverage` passes,
       having failed first.
-- [ ] `mise run build-system:check` exits 0.
-- [ ] `mise run` exits 0.
+- [x] `mise run build-system:check` exits 0.
+- [ ] `mise run` exits 0. Every part but `docs:audit:check` passes; it
+      fails on the parse5 advisory GHSA-wp8c-jm64-5g84 in `docs-site`,
+      as it does on trunk, and `npm audit fix` breaks the docs build.
 
 #### Manual Verification
 
-- [ ] The worked example's arithmetic matches the work item's criterion
+- [x] The worked example's arithmetic matches the work item's criterion
       by hand.
 
 ---
@@ -2383,3 +2385,102 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: the check judgement adds the two members it gives.
 - **Enforced at**: `tasks/shared/baseline_coverage/accounting.py` — `class Accounting(StrEnum):`
 - **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_references.py::test_every_inventory_reference_is_judged_exactly_once`
+
+### D28: A lane's expected count follows the gate changes and accepted removals of its pipeline, never a rename
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - subtract a `--renamed` reference as well
+  - add every replacement mapped into the lane, baseline references
+    included
+- **Why**: a renamed test still runs and still counts, so a rename that in
+  fact removed a test shows as a fallen count; a replacement that is
+  already a baseline reference is already in the baseline count, and one
+  identity mapped in by several entries runs once.
+- **Cost**: a lane whose count rose for reasons no entry names is not
+  reported, since only a fall is.
+- **Enforced at**:
+  - `tasks/shared/baseline_coverage/lane_counts.py` — `if judgement.accepted and judgement.named.kind is OrdinaryChange.REMOVED`
+  - `tasks/shared/baseline_coverage/lane_counts.py` — `added = ledger.replacements_into(lane, pipeline) - baseline_references`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_the_worked_example_expects_eight_in_either_pipeline`
+  - `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_a_new_replacement_named_by_two_entries_is_added_once`
+  - `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_a_replacement_that_is_a_baseline_reference_is_not_added`
+  - `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_a_rejected_removal_does_not_lower_the_expected_count`
+  - `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_a_pull_request_only_removal_lowers_only_pull_request_counts`
+  - `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_a_removal_on_one_os_does_not_lower_the_lane_on_another`
+
+### D29: A run the inventory was read from is compared with the baseline count
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: compare every run with the expected count
+- **Why**: the inventory's own runs are the baseline, so a gate change
+  made since cannot show in them; comparing them with the expected count
+  would report a lane a new replacement raised as fallen in the baseline
+  itself.
+- **Cost**: none beyond the choice.
+- **Enforced at**: `tasks/shared/baseline_coverage/lane_counts.py` — `if compared.compared_with is LaneComparison.BASELINE_COUNT:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_the_baseline_main_run_is_compared_with_baseline_counts`
+  - `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_a_lane_source_run_is_compared_with_baseline_counts_for_its_lanes`
+
+### D30: A lane absent from a run counts zero unless it is removed from or run by only some of the pipeline's runs
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: compare only the lanes a run ran
+- **Why**: a lane that stops running loses all its tests at once, which
+  is the largest fall there is; an entry listing it `every run` takes it
+  out of the comparison, and `some runs` or a lane the inventory marks as
+  run by only some runs is compared only where it ran.
+- **Cost**: an entry is needed for every lane a pipeline stops running,
+  even when its references are accounted for elsewhere.
+- **Enforced at**:
+  - `tasks/shared/baseline_coverage/lane_counts.py` — `return Reported(value=0)`
+  - `tasks/shared/baseline_coverage/lane_counts.py` — `removal.extent is LaneRemovalExtent.EVERY_RUN`
+  - `tasks/shared/baseline_coverage/lane_counts.py` — `if self.ledger.lane_removals_of(lane, pipeline):`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_a_lane_the_run_did_not_run_is_fallen_at_zero`
+  - `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_a_lane_removed_from_some_runs_may_be_absent_but_not_fall`
+  - `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_a_lane_removed_from_every_run_is_not_compared`
+  - `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_a_lane_that_ran_only_in_some_runs_may_be_absent_but_not_fall`
+
+### D31: An absent lane a reading not reported could hide is fallen with that reading's reason
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - only a job on the lane's OS whose lanes are not reported hides it, as
+    the plan listed
+  - count a hidden lane zero, as an absent one
+- **Why**: a job whose OS is not reported could have run any lane, as
+  the reference judgement already holds; naming the reading tells the
+  operator which copy to look at, and a `some runs` entry cannot excuse a
+  lane that may have run unseen.
+- **Cost**: one unreadable job leaves every absent lane of the run fallen,
+  and only the first reading that could hide a lane is named.
+- **Enforced at**:
+  - `tasks/shared/baseline_coverage/lane_counts.py` — `_READINGS_HIDING_A_LANE = frozenset({"os", "lanes"})`
+  - `tasks/shared/baseline_coverage/lane_counts.py` — `if (hidden := _hiding_reading(compared, lane)) is not None:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_a_job_whose_lanes_are_not_reported_leaves_lanes_on_its_os_fallen`
+  - `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_a_job_whose_os_is_not_reported_leaves_every_absent_lane_fallen`
+  - `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_a_job_whose_lanes_are_not_reported_hides_no_lane_on_another_os`
+  - `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_a_lane_whose_count_is_not_reported_hides_no_absent_lane`
+  - `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_a_lane_hidden_by_a_reading_falls_even_when_removed_from_some_runs`
+  - `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_a_hidden_lane_removed_from_every_run_is_not_fallen`
+  - `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_a_hidden_lane_that_ran_only_in_some_runs_is_not_fallen`
+
+### D32: A lane whose count is not reported is fallen in that run
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: pass over a lane whose count is not reported
+- **Why**: a count that cannot be read cannot show the lane kept its
+  tests, and the reason tells the operator why.
+- **Cost**: a lane cut short by an unrelated failure is reported as
+  fallen.
+- **Enforced at**: `tasks/shared/baseline_coverage/lane_counts.py` — `return isinstance(count, NotReported) or count.value < expected`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_lane_counts.py::test_a_lane_whose_count_is_not_reported_is_fallen_with_the_reason`
