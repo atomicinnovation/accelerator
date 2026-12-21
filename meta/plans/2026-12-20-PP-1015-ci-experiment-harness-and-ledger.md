@@ -3303,3 +3303,20 @@ append-only; a changed decision is a new entry that supersedes the old.
   version; a runner other than linux-x64 would fail the check.
 - **Enforced at**: `tasks/ci_experiment/gate_job.py` — `GATE_MISE_LINUX_X64_SHA256`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_gate_verifies_its_mise_binary_against_its_release_checksum`
+
+### D94: `NO_VERDICT` is inferred by the harness, never read from the gate
+
+- **Decided in**: PR #320 review
+- **Status**: active
+- **Alternatives**: move `NO_VERDICT` into a harness-side vocabulary of its
+  own
+- **Why**: `GateFault` is the vocabulary the gate writes as annotation
+  titles, and the harness reads reasons back by title. `NO_VERDICT` is what
+  the harness concludes when the gate wrote none, so a `NO_VERDICT` title
+  is read like an unknown one. A gate that writes it, or a job step that
+  forges it, still reaches no verdict rather than a named transient reason,
+  and the one concept keeps one route. It stays in `GateFault` so that
+  `runs` and `push` render it like every other reason.
+- **Cost**: one member of the vocabulary is excluded from parsing by name.
+- **Enforced at**: `tasks/ci_experiment/gate_reasons.py` — `def is_inferred_by_the_harness(self) -> bool:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_annotations.py::test_no_verdict_is_inferred_by_the_harness_never_read_from_a_title`; `tests/unit/tasks/ci_experiment/test_runs.py::test_a_gate_annotation_titled_no_verdict_still_reached_no_verdict`

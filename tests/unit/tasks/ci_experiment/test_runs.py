@@ -113,6 +113,20 @@ def test_a_failed_gate_with_no_recognised_annotation_reached_no_verdict():
     )
 
 
+def test_a_gate_annotation_titled_no_verdict_still_reached_no_verdict():
+    no_verdict = GateFault.NO_VERDICT
+    api = FakeActionsApi(
+        annotations={
+            GATE_JOB: [
+                _annotation(no_verdict.name, f"{no_verdict.value}: anything")
+            ]
+        }
+    )
+
+    with pytest.raises(GateReachedNoVerdictError):
+        _tracker(api).gate_reasons(GATE_JOB)
+
+
 def test_nine_guard_rules_and_more_reasons_give_the_rules_and_the_count():
     rules = list(GuardRule)[:9]
     api = FakeActionsApi(

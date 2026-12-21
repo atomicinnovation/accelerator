@@ -28,8 +28,13 @@ class GateReason:
     def from_title(cls, title: str) -> Self | None:
         for vocabulary in _VOCABULARIES:
             if title in vocabulary.__members__:
-                return cls(vocabulary[title])
+                reason = cls(vocabulary[title])
+                return None if reason.is_inferred_by_the_harness else reason
         return None
+
+    @property
+    def is_inferred_by_the_harness(self) -> bool:
+        return self.member is GateFault.NO_VERDICT
 
     @property
     def title(self) -> str:
