@@ -1011,16 +1011,16 @@ it directly.
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter baseline_coverage` passes,
+- [x] `mise run test:unit:tasks --filter baseline_coverage` passes,
       having failed first.
-- [ ] Every existing CI timing test still passes:
+- [x] Every existing CI timing test still passes:
       `mise run test:unit:tasks --filter ci_timing`.
-- [ ] `mise run build-system:check` exits 0.
-- [ ] `mise run` exits 0.
+- [x] `mise run build-system:check` exits 0.
+- [x] `mise run` exits 0.
 
 #### Manual Verification
 
-- [ ] Each apart reason reads as a sentence an operator can act on.
+- [x] Each apart reason reads as a sentence an operator can act on.
 
 ---
 
@@ -2109,3 +2109,142 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   - `tests/unit/tasks/shared/baseline_coverage/test_named_commits.py::test_a_reference_holding_an_equals_sign_splits_at_the_last_one`
   - `tests/unit/tasks/shared/baseline_coverage/test_named_commits.py::test_an_unreadable_argument_is_refused_naming_it`
+
+### D10: A run is classified by its workflow file and event, never by branch
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: classify by the run's branch as well
+- **Why**: `main.yml` triggers only on `push` to `main` and on
+  `pull_request`, so the event names the pipeline; the record holds no
+  branch.
+- **Cost**: a future trigger on `main.yml` would be read as a pipeline
+  run until the rule changes.
+- **Enforced at**: `tasks/shared/baseline_coverage/runs.py` — `def _classified(record: CiRunRecord) -> ClassifiedRun | None:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_runs.py::test_a_push_run_of_another_workflow_is_apart_as_no_run_of_a_place`
+  - `tests/unit/tasks/shared/baseline_coverage/test_runs.py::test_a_scheduled_run_whose_jobs_all_completed_is_counted`
+
+### D11: Ancestry is asked only about held commits; a baseline not held refuses
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: let ancestry fail on a commit not held and refuse
+  the whole check
+- **Why**: a pull request's head is often not fetched; naming it among
+  the runs listed apart, with the fetch remedy, lets the rest of the
+  set be judged. Without the baseline commit nothing can be judged.
+- **Cost**: a run not fetched counts for nothing until it is fetched.
+- **Enforced at**:
+  - `tasks/shared/baseline_coverage/runs.py` — `if not self.history.has_commit(record.head_sha):`
+  - `tasks/shared/baseline_coverage/runs.py` — `raise BaselineCommitNotHeldError(`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_runs.py::test_a_run_whose_commit_is_not_held_is_apart_and_its_ancestry_unasked`
+  - `tests/unit/tasks/shared/baseline_coverage/test_runs.py::test_the_baseline_commit_not_held_is_refused_naming_the_remedy`
+
+### D12: The inventory's source runs count for what the inventory takes from them, whatever their commit or qualification
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: judge source runs by the counted-run rules alone
+- **Why**: the baseline was read from them; judging them again against
+  today's qualification or history could only report the baseline as
+  missing from itself.
+- **Cost**: a set made only of source runs judges the baseline against
+  itself, so it passes trivially for what they supply.
+- **Enforced at**:
+  - `tasks/shared/baseline_coverage/runs.py` — `lane_sources={`
+  - `tasks/shared/baseline_coverage/observations.py` — `def _source_runs(`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_runs.py::test_the_inventorys_source_runs_before_the_baseline_keep_their_roles`
+  - `tests/unit/tasks/shared/baseline_coverage/test_runs_shown.py::test_each_source_run_not_counted_shows_only_what_it_counts_for`
+
+### D13: A scheduled run counts for what its completed jobs ran, and is listed apart for the rest
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: count a scheduled run only when every job completed
+- **Why**: scheduled workflows never qualify, and a failed job still ran
+  its checks; a cancelled job's checks are named, not silently lost.
+- **Cost**: the same run is both counted and listed apart.
+- **Enforced at**:
+  - `tasks/shared/baseline_coverage/observations.py` — `if job.ran and (job.completed or not scheduled)`
+  - `tasks/shared/baseline_coverage/runs.py` — `for job in jobs_not_completed(record)`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_runs.py::test_a_scheduled_run_with_jobs_not_completed_is_counted_and_apart_once`
+  - `tests/unit/tasks/shared/baseline_coverage/test_observations.py::test_a_scheduled_run_shows_only_its_completed_jobs_checks`
+  - `tests/unit/tasks/shared/baseline_coverage/test_runs_shown.py::test_a_partly_completed_scheduled_run_names_the_checks_it_does_not_count`
+
+### D14: A lane of several legs with identities not reported has no count
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: add the legs' recorded counts
+- **Why**: a test that ran on more than one leg would be counted twice.
+- **Cost**: such a lane is fallen in that run, though its tests may all
+  have run.
+- **Enforced at**: `tasks/shared/baseline_coverage/observations.py` — `def sole_leg_count(legs: Sequence[LaneRecord]) -> Reading[int]:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_observations.py::test_several_legs_give_no_count_whatever_their_counts`
+  - `tests/unit/tasks/shared/baseline_coverage/test_observations.py::test_several_legs_one_without_identities_leave_the_lane_uncounted`
+
+### D15: A lane shown names the jobs that ran it, so a reference sighting names its jobs
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: keep `LaneShown` to references and count, as the
+  plan drew it, and give reference sightings no jobs
+- **Why**: `Sighting.jobs` is filled for checks; leaving it always empty
+  for references would make the report name a run but not where in it
+  a test ran.
+- **Cost**: one more field on `LaneShown`.
+- **Enforced at**: `tasks/shared/baseline_coverage/observations.py` — `jobs=tuple(dict.fromkeys(leg.job for leg in lane_legs)),`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_observations.py::test_the_legs_of_one_lane_are_joined_and_counted_once_each`
+  - `tests/unit/tasks/shared/baseline_coverage/test_runs_shown.py::test_the_counted_baseline_main_run_is_shown_once`
+
+### D16: The standings carry each pipeline's baseline lanes, and the runs shown carry their compared runs
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - pass the inventory to `runs_shown` as well
+  - derive `lane_counts` on each call from fields the plan listed
+- **Why**: a counted run answers for every lane its pipeline ran at the
+  baseline, which only the inventory knows; carrying it on
+  `RunStandings` keeps `runs_shown(standings, expected_scheduled_checks)`
+  as the plan and later phases call it, and the comparisons are worked
+  out once.
+- **Cost**: `RunStandings` holds one piece of the inventory beside how
+  runs stand, and `RunsShown` gains a `compared_runs` field the plan did
+  not list.
+- **Enforced at**:
+  - `tasks/shared/baseline_coverage/runs.py` — `pipeline_lanes: Mapping[Pipeline, frozenset[LaneKey]]`
+  - `tasks/shared/baseline_coverage/observations.py` — `compared_runs: Mapping[Pipeline, tuple[ComparedRun, ...]]`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_runs.py::test_the_standings_name_the_lanes_each_pipeline_ran_at_the_baseline`
+  - `tests/unit/tasks/shared/baseline_coverage/test_runs_shown.py::test_the_inventorys_own_runs_are_compared_with_baseline_counts`
+
+### D17: Runs are listed in the order the operator named them
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: list the inventory's own runs in the inventory's order
+- **Why**: counted runs already follow the set's order; one order for
+  every list keeps the report predictable.
+- **Cost**: none beyond the choice.
+- **Enforced at**: `tasks/shared/baseline_coverage/runs.py` — `run for attempt, run in by_attempt.items() if attempt in inventory_runs`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_runs_shown.py::test_each_source_run_not_counted_shows_only_what_it_counts_for`
+
+### D18: A source run not counted reports readings only for the lanes it supplies
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: report every reading not reported in a source run
+- **Why**: a source run counts only for what the inventory takes from
+  it, so a reading of another lane could hide nothing the judgement
+  asks of it.
+- **Cost**: a reading not reported in a source run is not listed when it
+  concerns a lane that run does not supply.
+- **Enforced at**: `tasks/shared/baseline_coverage/observations.py` — `_what_run_shows(source.run, source.lanes or None)`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_runs_shown.py::test_a_source_run_reports_no_reading_of_lanes_it_does_not_supply`

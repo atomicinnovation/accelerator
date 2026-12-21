@@ -11,3 +11,7 @@ class UnreadableNamedCommitError(CiTimingRefusedError):
 
 class UnreadableHistoryError(CiTimingRefusedError):
     pass
+
+
+class BaselineCommitNotHeldError(CiTimingRefusedError):
+    pass
