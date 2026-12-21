@@ -403,8 +403,6 @@ machine-readable file holds them.
   runners. PP-1034 probes how macOS runner sizes are assigned. If the
   runs come slowly, the operator reports progress to the epic's owner,
   who decides whether to keep waiting.
-- PP-1050 is not yet in this corpus, so `blocked_by` cannot name it; add
-  `work-item:PP-1050` there once it is.
 
 ## Assumptions
 
