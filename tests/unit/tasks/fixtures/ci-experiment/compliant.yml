@@ -28,7 +28,7 @@ jobs:
         run: |
           mkdir "${{ runner.temp }}/gate"
           cp -R tasks/ci_experiment pyproject.toml uv.lock "${{ runner.temp }}/gate/"
-      - name: Install the gate's tools
+      - name: Install mise
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
         env:
           MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}/gate
@@ -36,12 +36,20 @@ jobs:
           version: "2026.10.8"
           sha256: c72477ae6c3a8e7d817a322f43da70e4643e75ee5c21265f1c19c894273b7428
           working_directory: ${{ runner.temp }}/gate
-          mise_toml: |
-            [tools]
-            uv = "0.11.6"
-            python = "3.14.4"
+          install: false
           cache: false
           env: false
+      - name: Install the gate's tools
+        working-directory: ${{ runner.temp }}/gate
+        env:
+          MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}/gate
+        run: |
+          cat > mise.toml <<'EOF'
+          [tools]
+          uv = "0.11.6"
+          python = "3.14.4"
+          EOF
+          mise install
       - name: Run the experiment gate
         working-directory: ${{ runner.temp }}/gate
         env:

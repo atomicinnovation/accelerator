@@ -55,17 +55,24 @@ def canonical_gate_job(branch: ExperimentBranch) -> dict[str, Any]:
                 f'"{GATE_DIRECTORY}/"\n',
             },
             {
-                "name": "Install the gate's tools",
+                "name": "Install mise",
                 "uses": f"{MISE_ACTION}@{VERIFIED_MISE_ACTION_REF}",
                 "env": dict(MISE_TRUSTS_THE_GATE_DIRECTORY),
                 "with": {
                     "version": GATE_MISE_VERSION,
                     "sha256": GATE_MISE_LINUX_X64_SHA256,
                     "working_directory": GATE_DIRECTORY,
-                    "mise_toml": _gate_mise_toml(),
+                    "install": False,
                     "cache": False,
                     "env": False,
                 },
+            },
+            {
+                "name": "Install the gate's tools",
+                "working-directory": GATE_DIRECTORY,
+                "env": dict(MISE_TRUSTS_THE_GATE_DIRECTORY),
+                "run": f"cat > mise.toml <<'EOF'\n{_gate_mise_toml()}EOF\n"
+                "mise install\n",
             },
             {
                 "name": "Run the experiment gate",

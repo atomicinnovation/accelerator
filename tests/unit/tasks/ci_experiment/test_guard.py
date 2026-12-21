@@ -76,7 +76,11 @@ def _checkout(document: Document) -> dict:
     return _gate_step(document, "Check out the attempt")
 
 
-def _install(document: Document) -> dict:
+def _mise_install(document: Document) -> dict:
+    return _gate_step(document, "Install mise")
+
+
+def _tools_install(document: Document) -> dict:
     return _gate_step(document, "Install the gate's tools")
 
 
@@ -572,14 +576,27 @@ GUARD_BREAKAGES = [
     ),
     *(
         _breakage(
-            f"the gate tool install's {key} changed",
-            _set_input(_install, key, value),
+            f"the gate mise install's {key} changed",
+            _set_input(_mise_install, key, value),
             Rule.BYPASSES_THE_GATE,
         )
         for key, value in [
             ("working_directory", "."),
             ("mise_toml", '[tools]\npython = "3.12"\n'),
+            ("install", True),
             ("env", True),
+        ]
+    ),
+    *(
+        _breakage(
+            f"the gate tool install's {key} changed",
+            _set(_tools_install, key, value),
+            Rule.BYPASSES_THE_GATE,
+        )
+        for key, value in [
+            ("working-directory", "."),
+            ("run", "mise install"),
+            ("env", {"MISE_TRUSTED_CONFIG_PATHS": "."}),
         ]
     ),
     _breakage(
@@ -613,7 +630,7 @@ GUARD_BREAKAGES = [
     ),
     _breakage(
         "another action at the tool install's position",
-        _uses(_install, "someone/mise-action@" + SHA),
+        _uses(_mise_install, "someone/mise-action@" + SHA),
         Rule.BYPASSES_THE_GATE,
     ),
     _breakage(
@@ -623,14 +640,14 @@ GUARD_BREAKAGES = [
     ),
     _breakage(
         "a tool install at another full SHA",
-        _uses(_install, f"{MISE_ACTION}@{SHA}"),
+        _uses(_mise_install, f"{MISE_ACTION}@{SHA}"),
         Rule.BYPASSES_THE_GATE,
     ),
     _breakage(
         "gate actions moved with the pipeline's to another full SHA",
         _both(
             _uses(_checkout, f"{CHECKOUT_ACTION}@{SHA}"),
-            _uses(_install, f"{MISE_ACTION}@{SHA}"),
+            _uses(_mise_install, f"{MISE_ACTION}@{SHA}"),
             _in_pipeline(_uses(_job_checkout, f"{CHECKOUT_ACTION}@{SHA}")),
             _in_pipeline(_uses(_mise, f"{MISE_ACTION}@{SHA}")),
         ),

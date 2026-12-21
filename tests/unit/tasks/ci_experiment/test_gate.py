@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import shutil
@@ -14,7 +15,6 @@ from tasks.ci_experiment.gate import main
 from tasks.ci_experiment.gate_job import (
     GATE_MISE_VERSION,
     GATE_TOOLS,
-    VERIFIED_MISE_ACTION_REF,
 )
 from tasks.ci_experiment.gate_reasons import GateFault, GateReason
 from tasks.ci_experiment.guard import GuardRule
@@ -27,6 +27,9 @@ from tests.unit.tasks.ci_experiment.actions_api import (
     run_record,
 )
 from tests.unit.tasks.ci_experiment.canonical_gate import canonical_gate_steps
+from tests.unit.tasks.ci_experiment.mise_action import (
+    run_of_the_verified_mise_action,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 FIXTURES = REPO_ROOT / "tests/unit/tasks/fixtures/ci-experiment"
@@ -347,36 +350,33 @@ def test_the_gate_steps_reject_a_violating_checkout(tmp_path, gate_environment):
 
 
 MISE_TRUSTING_ONLY_WHAT_IT_IS_TOLD = {"MISE_PARANOID": "1"}
-MISE_ACTION_MODELLED_AT = "e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+GATE_STEP = "Run the experiment gate"
 
 
-def _exported_by_the_verified_mise_action(
-    step_environment: dict[str, str], workspace: Path
-) -> dict[str, str]:
-    assert VERIFIED_MISE_ACTION_REF == MISE_ACTION_MODELLED_AT, (
-        f"{MISE_ACTION} moved to {VERIFIED_MISE_ACTION_REF}: re-read what its "
-        "src/index.ts exports at that ref, then update this model and "
-        "MISE_ACTION_MODELLED_AT"
-    )
-    exports = {"MISE_YES": "1", "MISE_TRUSTED_CONFIG_PATHS": str(workspace)}
+def _in_runner_step(step: Step, runner_temp: Path) -> Step:
+    def resolved(value: object) -> object:
+        if isinstance(value, str):
+            return _in_runner(value, runner_temp)
+        if isinstance(value, dict):
+            return {key: resolved(item) for key, item in value.items()}
+        return value
+
+    return Step(resolved(dict(step.definition)))
+
+
+def _mise_environment(step: Step) -> dict[str, str]:
     return {
         key: value
-        for key, value in exports.items()
-        if key not in step_environment
-    }
-
-
-def _step_environment(step: Step, runner_temp: Path) -> dict[str, str]:
-    return {
-        key: _in_runner(value, runner_temp)
         for key, value in step.definition.get("env", {}).items()
         if key.startswith("MISE_")
     }
 
 
-def _isolated_mise(home: Path) -> dict[str, str]:
+def _isolated_mise(mise: str, home: Path) -> dict[str, str]:
     return {
-        "PATH": os.environ["PATH"],
+        "PATH": os.pathsep.join(
+            [str(Path(mise).resolve().parent), "/usr/bin", "/bin"]
+        ),
         "HOME": str(home),
         "MISE_DATA_DIR": str(home / "data"),
         "MISE_CONFIG_DIR": str(home / "config"),
@@ -405,6 +405,70 @@ def gate_mise() -> str:
     return mise
 
 
+def _already_installed_gate_tools(mise: str, home: Path) -> None:
+    home.mkdir()
+    for tool, version in GATE_TOOLS.items():
+        where = subprocess.run(
+            [mise, "where", f"{tool}@{version}"],
+            cwd=home,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert where.returncode == 0, (
+            f"install {tool}@{version} with mise so the gate's install can "
+            f"find it without the network: {where.stderr}"
+        )
+        installs = home / "data/installs" / tool
+        installs.mkdir(parents=True)
+        (installs / version).symlink_to(where.stdout.strip())
+
+
+def _run(command: list[str], directory: Path, environ: dict[str, str]):
+    ran = subprocess.run(
+        command,
+        cwd=directory,
+        env=environ,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+
+
+def _run_the_steps_before_the_gate(
+    mise: str, workspace: Path, runner_temp: Path, home: Path
+) -> tuple[Path, dict[str, str]]:
+    environ = _isolated_mise(mise, home) | {"GITHUB_WORKSPACE": str(workspace)}
+    for unresolved in canonical_gate_steps().values():
+        step = _in_runner_step(unresolved, runner_temp)
+        step_environment = environ | _mise_environment(step)
+        directory = Path(step.definition.get("working-directory", workspace))
+        if step.name == GATE_STEP:
+            return directory, step_environment
+        if step.action == MISE_ACTION:
+            action = run_of_the_verified_mise_action(
+                step,
+                workspace,
+                _mise_environment(step),
+                Path(environ["MISE_DATA_DIR"]),
+            )
+            for path, body in action.writes.items():
+                path.write_text(body)
+            if action.installs:
+                _run([mise, "install"], action.runs_mise_in, step_environment)
+            environ |= action.exports | {
+                "PATH": f"{action.adds_to_path}{os.pathsep}{environ['PATH']}"
+            }
+        elif step.action is None:
+            _run(
+                ["bash", "-e", "-c", step.run_text], directory, step_environment
+            )
+    raise AssertionError(f"the gate job has no {GATE_STEP!r} step")
+
+
 def _tools_mise_resolves(
     mise: str, directory: Path, environ: dict[str, str]
 ) -> dict:
@@ -424,33 +488,64 @@ def _tools_mise_resolves(
     }
 
 
-def test_the_gate_tools_resolve_where_the_gate_runs(tmp_path, gate_mise):
-    steps = canonical_gate_steps()
-    install = steps["Install the gate's tools"]
-    run_gate = steps["Run the experiment gate"]
-    workspace = tmp_path / "workspace"
-    workspace.mkdir()
+def _version_the_gate_runs(
+    tool: str, directory: Path, environ: dict[str, str]
+) -> str:
+    ran = subprocess.run(
+        [tool, "--version"],
+        cwd=directory,
+        env=environ,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert ran.returncode == 0, ran.stderr
+    return ran.stdout.strip()
+
+
+def _files_under(directory: Path) -> dict[Path, str]:
+    return {
+        path.relative_to(directory): hashlib.sha256(
+            path.read_bytes()
+        ).hexdigest()
+        for path in directory.rglob("*")
+        if path.is_file()
+    }
+
+
+@pytest.fixture
+def runner(tmp_path) -> tuple[Path, Path, Path]:
+    workspace = _checkout(tmp_path / "workspace", violating=False)
+    shutil.copy(REPO_ROOT / "mise.toml", workspace / "mise.toml")
     runner_temp = tmp_path / "runner-temp"
-    gate_directory = Path(
-        _in_runner(install.inputs["working_directory"], runner_temp)
-    )
-    gate_directory.mkdir(parents=True)
-    (gate_directory / "mise.toml").write_text(install.inputs["mise_toml"])
-    install_environment = _step_environment(install, runner_temp)
-    exported = _exported_by_the_verified_mise_action(
-        install_environment, workspace
-    )
-    mise = _isolated_mise(tmp_path / "home")
-    expected = {tool: {version} for tool, version in GATE_TOOLS.items()}
+    runner_temp.mkdir()
+    return workspace, runner_temp, tmp_path / "home"
 
-    installing = _tools_mise_resolves(
-        gate_mise, gate_directory, mise | exported | install_environment
-    )
-    running = _tools_mise_resolves(
-        gate_mise,
-        Path(_in_runner(run_gate.definition["working-directory"], runner_temp)),
-        mise | exported | _step_environment(run_gate, runner_temp),
+
+def test_the_gate_tools_resolve_where_the_gate_runs(runner, gate_mise):
+    workspace, runner_temp, home = runner
+    _already_installed_gate_tools(gate_mise, home)
+
+    directory, environ = _run_the_steps_before_the_gate(
+        gate_mise, workspace, runner_temp, home
     )
 
-    assert installing == expected
-    assert running == expected
+    assert _tools_mise_resolves(gate_mise, directory, environ) == {
+        tool: {version} for tool, version in GATE_TOOLS.items()
+    }
+    shims = home / "data/shims"
+    assert shutil.which("python", path=environ["PATH"]) == str(shims / "python")
+    assert _version_the_gate_runs("python", directory, environ) == (
+        f"Python {GATE_TOOLS['python']}"
+    )
+
+
+def test_the_gate_steps_leave_the_checkout_as_it_was(runner, gate_mise):
+    workspace, runner_temp, home = runner
+    _already_installed_gate_tools(gate_mise, home)
+    checked_out = _files_under(workspace)
+
+    _run_the_steps_before_the_gate(gate_mise, workspace, runner_temp, home)
+
+    assert _files_under(workspace) == checked_out

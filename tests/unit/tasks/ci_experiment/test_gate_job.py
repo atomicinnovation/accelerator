@@ -17,6 +17,9 @@ from tasks.ci_experiment.workflow import (
 )
 from tasks.shared.ci_log_contract import LOGICAL_CPUS_LINE
 from tests.unit.tasks.ci_experiment.canonical_gate import canonical_gate_steps
+from tests.unit.tasks.ci_experiment.mise_action import (
+    run_of_the_verified_mise_action,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 FIXTURES = REPO_ROOT / "tests/unit/tasks/fixtures/ci-experiment"
@@ -51,7 +54,7 @@ def test_the_verified_checkout_action_ref_is_the_one_main_uses():
     assert _main_refs_of(CHECKOUT_ACTION) == {VERIFIED_CHECKOUT_ACTION_REF}
 
 
-def _gate_tool_install() -> Step:
+def _mise_install() -> Step:
     return next(
         step
         for step in canonical_gate_steps().values()
@@ -64,7 +67,7 @@ def test_the_gate_installs_its_tools_with_the_mise_main_uses():
         step.inputs.get("version") for step in _main_steps_using(MISE_ACTION)
     }
 
-    assert versions == {_gate_tool_install().inputs.get("version")}
+    assert versions == {_mise_install().inputs.get("version")}
 
 
 MISE_RELEASE_LINUX_X64_BINARY_SHA256 = {
@@ -75,7 +78,7 @@ MISE_RELEASE_LINUX_X64_BINARY_SHA256 = {
 
 
 def test_the_gate_verifies_its_mise_binary_against_its_release_checksum():
-    install = _gate_tool_install()
+    install = _mise_install()
     version = install.inputs.get("version")
 
     assert install.inputs.get("sha256") == (
@@ -87,7 +90,7 @@ def test_the_gate_verifies_its_mise_binary_against_its_release_checksum():
 
 
 def test_mise_trusts_the_directory_the_gate_writes_its_tools_to():
-    gate_directory = _gate_tool_install().inputs["working_directory"]
+    gate_directory = _mise_install().inputs["working_directory"]
     in_gate_directory = [
         step
         for step in canonical_gate_steps().values()
@@ -99,6 +102,7 @@ def test_mise_trusts_the_directory_the_gate_writes_its_tools_to():
     ]
 
     assert [step.name for step in in_gate_directory] == [
+        "Install mise",
         "Install the gate's tools",
         "Run the experiment gate",
     ]
@@ -107,6 +111,20 @@ def test_mise_trusts_the_directory_the_gate_writes_its_tools_to():
             "MISE_TRUSTED_CONFIG_PATHS"
         )
         assert trusted == gate_directory, step.name
+
+
+def test_the_mise_action_installs_only_mise_leaving_the_tools_to_the_gate():
+    install = _mise_install()
+
+    action = run_of_the_verified_mise_action(
+        install,
+        Path("/workspace"),
+        install.definition.get("env", {}),
+        Path("/mise"),
+    )
+
+    assert action.writes == {}
+    assert not action.installs
 
 
 def test_the_gate_runs_only_the_verified_actions():
