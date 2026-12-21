@@ -7,7 +7,7 @@ title: "Record the CI baseline inventory"
 date: "2026-12-16T23:01:50+00:00"
 author: "Toby Clemson"
 producer: "extract-work-items"
-status: "draft"
+status: "ready"
 kind: "task"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -16,14 +16,14 @@ blocked_by: ["work-item:PP-1020", "work-item:PP-1045", "work-item:PP-1051"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1015", "work-item:PP-1029", "work-item:PP-1039", "work-item:PP-1033", "work-item:PP-1034"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "performance", "measurement", "confidence"]
-last_updated: "2026-12-21T10:09:46+00:00"
+last_updated: "2026-12-21T10:14:02+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1027: Record the CI baseline inventory
 
 **Kind**: Task
-**Status**: Draft
+**Status**: Ready
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -182,7 +182,10 @@ What makes the inventory possible now:
 - Each run in the set records which runs of the epic's experiment, probe
   or harness work (PP-1043, PP-1015's harness, PP-1034) overlapped it,
   comparing each run's span from creation to its last job's completion, so
-  that runner contention behind its queue figures is visible.
+  that runner contention behind its queue figures is visible. Those runs
+  are every run on a `ci-experiment/` branch and every run of a workflow
+  those items added, as the operator's listing showed them; the index
+  lists them with their spans.
 - The index lists every GitHub API read the operator made for the
   inventory, failed ones included: each `measure:ci-run` fetch with the
   `<run-id>/<attempt>` it fetched, and any other read, such as listing
@@ -263,10 +266,9 @@ What makes the inventory possible now:
 - [ ] Given the baseline `main` run, then the inventory lists every lane
       with every test identity it ran; each lane's
       count equals both its number of references and its runner's reported
-      count; and no lane's identities are recorded as not reported.
-- [ ] Given each run left out for a 5-CPU macOS job, then the macOS
-      5-CPU section gives its macOS jobs' figures, its critical path and
-      its wall time, each equal to its record.
+      count; no lane's identities are recorded as not reported; and the
+      baseline `main` run is a run in the set whose `check-measure-harness`
+      job succeeded.
 - [ ] Given `runtime-pin-guard.yml`, then the run the inventory names is
       its latest run before the baseline `main` run, scheduled or
       `workflow_dispatch` alike, read with the tool.
