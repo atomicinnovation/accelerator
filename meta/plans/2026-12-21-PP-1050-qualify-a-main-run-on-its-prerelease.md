@@ -591,14 +591,14 @@ Add one bullet under **Dependencies** in each item:
 
 #### Automated Verification
 
-- [ ] Frontmatter stays valid: `accelerator corpus frontmatter validate
+- [x] Frontmatter stays valid: `accelerator corpus frontmatter validate
       --file <each edited meta file>`
-- [ ] Docs and checks pass: `mise run check`
+- [x] Docs and checks pass: `mise run check`
 
 #### Manual Verification
 
-- [ ] D81's entry differs from before only in its Status line.
-- [ ] Each of the eight coupled items has exactly one new PP-1050 line.
+- [x] D81's entry differs from before only in its Status line.
+- [x] Each of the eight coupled items has exactly one new PP-1050 line.
 
 ---
 

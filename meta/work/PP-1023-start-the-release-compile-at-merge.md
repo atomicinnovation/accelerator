@@ -58,6 +58,12 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
 - Blocked by: PP-1026, PP-1042, PP-1020, PP-1027,
   PP-1015, PP-1046 (release estimate).
 - Blocks: none
+- Coupled: PP-1050 judges a `main` run on its `prerelease` and every job it
+  needs. A release compile started in a job the prerelease needs becomes
+  judged, and renaming or splitting `prerelease` drops `main` runs to the
+  whole-run judgement, where a run awaiting approval never qualifies. Keep a
+  `prerelease` job whose needs closure is the merge target and runs green on
+  `main`, or change qualification with it.
 
 ## Drafting Notes
 

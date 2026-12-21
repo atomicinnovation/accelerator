@@ -1065,6 +1065,15 @@ step it was printed in: the walk advances at a step's own opening line
 (`##[group]Run <command>` or `Post job cleanup.`) or once a line's second is
 past the step's end, and skipped steps receive none.
 
+**Qualification.** A run qualifies when its required jobs all completed,
+its macOS jobs all ran on 3-CPU runners, and it ended green. A `main` run
+(a `push` run whose workflow defines a `prerelease` job) is judged on the
+prerelease and every job it needs, transitively: they must all have
+succeeded, and only their macOS jobs are held to 3 CPUs. An approval the
+run waits on, and every job after or beside the prerelease, does not
+count, so its record is final for qualification while it still awaits
+approval.
+
 **Failures.** A failed job's record names where it failed and why: the
 failing step (the first whose conclusion is `failure`), the first task mise
 reported failing in it, and, when that task is a lane, the first test its
