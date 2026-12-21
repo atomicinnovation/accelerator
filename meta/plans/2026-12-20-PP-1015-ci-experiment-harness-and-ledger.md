@@ -1789,6 +1789,12 @@ pushes to `main`, approves an environment or runs a release job.
    found`, so every repetition was skipped. The gate's `mise.toml` was
    outside the only directory mise trusted, under an unpinned mise (D90);
    `runs` reported the crash as "no reason" (D91).
+   The second live attempt (runs 50794145018 and 50794144508) failed the
+   same way: the pinned mise downloaded and passed its checksum, but
+   `mise install` reported every tool installed and `mise ls` listed none.
+   The action wrote its `mise_toml` input into the checkout, not the gate's
+   directory where it ran mise, so the gate now writes its own tool config
+   and installs from it (D96).
 2. **Shape and overlap.** With `gh api` on each run's jobs, check: one gate
    job and 5 repetitions per run and no other job; no `Main` run on either
    branch; the arms overlap in time (neither arm's last repetition finishes
@@ -3220,7 +3226,8 @@ append-only; a changed decision is a new entry that supersedes the old.
 
 - **Decided in**: Phase 9 step 1's first live attempt (runs 50765005041,
   50765005104), which failed closed
-- **Status**: active
+- **Status**: active, except that the action delivers the gate's
+  `mise.toml`, which D96 supersedes
 - **Alternatives**: trust the workspace as well; run `mise trust` in a step;
   install uv and Python without mise
 - **Why**: `jdx/mise-action` sets `MISE_TRUSTED_CONFIG_PATHS` to the
@@ -3342,3 +3349,38 @@ append-only; a changed decision is a new entry that supersedes the old.
   loop that ignores the message.
 - **Enforced at**: `tasks/ci_experiment/runs.py` — `self.reason = GateReason(GateFault.NO_VERDICT)`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_runs.py::test_no_verdict_says_to_read_the_gate_jobs_log_before_re_running`, `test_a_failed_gate_with_no_recognised_annotation_reached_no_verdict`
+
+### D96: The gate writes and installs its own tools; the action installs only mise
+
+- **Decided in**: Phase 9 step 1's second live attempt (runs 50794145018,
+  50794144508), which failed closed
+- **Status**: active
+- **Supersedes**: D90's delivery of the gate's `mise.toml` through the
+  action's `mise_toml` and `working_directory` inputs
+- **Alternatives**: keep the action's install and write the `mise.toml`
+  into the gate's directory in an earlier step; install uv and Python
+  without mise
+- **Why**: the pinned `jdx/mise-action` (`e6a8b397…`, `src/index.ts` and
+  `dist/index.js` read on 2026-12-21) writes `mise_toml` to `mise.toml`
+  relative to its process's directory, the checkout, while
+  `working_directory` only sets where it runs `mise install`, `mise ls`
+  and `mise env`. The gate's directory held no config, so mise installed
+  nothing, and the action overwrote the checkout's own `mise.toml`. The
+  action now runs with `install: false` and no `mise_toml`: it downloads
+  the pinned mise, verifies its checksum, puts mise and its shims on
+  `PATH`, and exports nothing that widens trust, since the step itself
+  sets `MISE_TRUSTED_CONFIG_PATHS`. Its `working_directory` stays the
+  gate's directory so that its `mise ls` never reads the checkout. A
+  `run:` step the harness owns then writes the gate's `mise.toml` into
+  `${{ runner.temp }}/gate` and runs `mise install` there, trusting only
+  that directory, and the gate step's `uv` resolves through the shims from
+  the same config. Nothing writes the checkout. The canonical gate job
+  stays one exact value the guard compares against, so the guard and the
+  gate loosen nowhere.
+- **Cost**: one more step in the canonical gate job; a test models the
+  action at `VERIFIED_MISE_ACTION_REF` and must be re-read when it moves.
+  Offline, the tests can resolve Python through the gate's shims but not
+  uv, whose aqua install needs the network, so uv's shim is first proven
+  live.
+- **Enforced at**: `tasks/ci_experiment/gate_job.py` — `"name": "Install the gate's tools",`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_mise_action_installs_only_mise_leaving_the_tools_to_the_gate`; `tests/unit/tasks/ci_experiment/test_gate.py::test_the_gate_tools_resolve_where_the_gate_runs`, `test_the_gate_steps_leave_the_checkout_as_it_was` (both run the gate's steps under `GATE_MISE_VERSION` in paranoid mode, with the action replaced by `tests/unit/tasks/ci_experiment/mise_action.py`, a model of it that fails when `VERIFIED_MISE_ACTION_REF` moves)
