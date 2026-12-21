@@ -614,9 +614,12 @@ the shim themselves and carry no edge. `_LANES_RUNNING_DEV_BINARIES` and
 edges. `claim_task_built` refuses any binary outside `DEV_BUILD`, and
 `test_eval_toolchain.py` holds the evals' binaries to it.
 
-Nothing runs a dev-build binary from `cli/target/debug/` itself: a
-concurrent `cargo build` uplifts that path, and a process started in the gap
-fails with "No such file or directory". It runs a claimed copy instead.
+No test lane under `tests/` or `tasks/test/` runs a dev-build binary from
+`cli/target/debug/` itself: a concurrent `cargo build` uplifts that path, and
+a process started in the gap fails with "No such file or directory". It runs a
+claimed copy instead. The operator-run evals are the exception: they still
+run `cli/target/debug/` through `Toolchain.debug`, so an eval started during a
+concurrent build can still fail that way.
 `tasks/shared/dev_binary_claims.py` holds the claim: it copies the binary
 into a temporary directory kept for the life of the process, retrying
 through the gap for up to five seconds before failing with
@@ -628,12 +631,16 @@ test-lane overlay `accelerator_env()` does so for `ACCELERATOR_BIN` and
 `ACCELERATOR_*_BIN` override may name another build. The guard in
 `tests/unit/tasks/test_cargo_output_readers.py` fails on any expression
 under `tests/` or `tasks/test/` that names cargo's output path for a
-dev-build binary, any `Toolchain.debug` rooted at the repository, and any use
-of `cargo_output_path`; only the claim helpers in `tests/support/` and the
+dev-build binary, or for a binary whose name is only known at run time, any
+`Toolchain.debug` rooted at the repository, and any use of
+`cargo_output_path`; only the claim helpers in `tests/support/` and the
 guard's own fixtures are exempt.
 
-`build_launcher()` runs the same build, without the guard's message format,
-which changes no fingerprint, so after the mise build it rebuilds nothing. A narrower selection would relink the launcher.
+`build_launcher()` runs the same build, without the `json-render-diagnostics`
+message format that `run_cargo` adds for the cache guard (see
+[Compiling cargo calls](#compiling-cargo-calls)). The message format changes
+no fingerprint, so after the mise build it rebuilds nothing. A narrower
+selection would relink the launcher.
 
 `build_shim()` builds the shim's package alone. Its units are a subset of the
 dev build's only while no member enables a feature on `minisign-verify`, which

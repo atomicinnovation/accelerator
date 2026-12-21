@@ -2,9 +2,10 @@
 
 Cargo unlinks and re-hardlinks `cli/target/debug/<bin>` at the end of every
 build, a no-op one included, so that path is intermittently absent whenever
-anything else builds in the same workspace. A reader therefore never runs the
-uplifted binary directly: it claims its own copy, which no later build can
-pull out from under it.
+anything else builds in the same workspace. A test lane therefore never runs
+the uplifted binary directly: it claims its own copy, which no later build can
+pull out from under it. The operator-run evals still read the uplifted path
+through `Toolchain.debug`.
 """
 
 import os
