@@ -88,7 +88,6 @@ def _generated(
 ) -> str:
     return experiment_workflow(
         Workflow.load(pipeline),
-        Workflow.load(MAIN_TEXT),
         ExperimentDesign(
             branch=branch,
             job_id=job,

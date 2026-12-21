@@ -5,6 +5,7 @@ from pathlib import Path
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.gate_job import (
     GATE_TOOLS,
+    VERIFIED_CHECKOUT_ACTION_REF,
     VERIFIED_MISE_ACTION_REF,
     canonical_gate_job,
 )
@@ -21,26 +22,28 @@ FIXTURES = REPO_ROOT / "tests/unit/tasks/fixtures/ci-experiment"
 BRANCH = ExperimentBranch("aa-check", Arm.BASELINE, 1)
 
 
-def _pipeline() -> Workflow:
-    return Workflow.load((FIXTURES / "pipeline.yml").read_text())
-
-
 def test_the_gate_tools_are_the_repositorys_uv_and_python_pins():
     tools = tomllib.loads((REPO_ROOT / "mise.toml").read_text())["tools"]
 
     assert {"uv": tools["uv"], "python": tools["python"]} == GATE_TOOLS
 
 
-def test_the_verified_mise_action_ref_is_the_one_main_uses():
+def _main_refs_of(action: str) -> set[str | None]:
     main = Workflow.load((REPO_ROOT / ".github/workflows/main.yml").read_text())
-    refs = {
+    return {
         step.ref
         for job in main.jobs.values()
         for step in job.steps
-        if step.action == MISE_ACTION
+        if step.action == action
     }
 
-    assert refs == {VERIFIED_MISE_ACTION_REF}
+
+def test_the_verified_mise_action_ref_is_the_one_main_uses():
+    assert _main_refs_of(MISE_ACTION) == {VERIFIED_MISE_ACTION_REF}
+
+
+def test_the_verified_checkout_action_ref_is_the_one_main_uses():
+    assert _main_refs_of(CHECKOUT_ACTION) == {VERIFIED_CHECKOUT_ACTION_REF}
 
 
 def _main_mise_steps() -> list[Step]:
@@ -54,9 +57,7 @@ def _main_mise_steps() -> list[Step]:
 
 
 def _gate_steps() -> list[Step]:
-    return [
-        Step(step) for step in canonical_gate_job(BRANCH, _pipeline())["steps"]
-    ]
+    return [Step(step) for step in canonical_gate_job(BRANCH)["steps"]]
 
 
 def _gate_tool_install() -> Step:
@@ -92,26 +93,26 @@ def test_mise_trusts_the_directory_the_gate_writes_its_tools_to():
         assert trusted == gate_directory, step.name
 
 
-def test_the_gate_copies_its_action_pins_from_the_pipeline():
-    gate = canonical_gate_job(BRANCH, _pipeline())
+def test_the_gate_runs_only_the_verified_actions():
+    gate = canonical_gate_job(BRANCH)
     uses = [step["uses"] for step in gate["steps"] if "uses" in step]
 
     assert uses == [
-        f"{CHECKOUT_ACTION}@1111111111111111111111111111111111111111",
-        f"{MISE_ACTION}@2222222222222222222222222222222222222222",
+        f"{CHECKOUT_ACTION}@{VERIFIED_CHECKOUT_ACTION_REF}",
+        f"{MISE_ACTION}@{VERIFIED_MISE_ACTION_REF}",
     ]
 
 
 def test_the_gate_is_named_for_the_attempt():
     branch = ExperimentBranch("warm-cache", Arm.CANDIDATE, 4)
 
-    gate = canonical_gate_job(branch, _pipeline())
+    gate = canonical_gate_job(branch)
 
     assert gate["name"] == "warm-cache / candidate / gate / attempt 4"
 
 
 def test_the_gate_runs_on_ubuntu_with_read_only_permissions():
-    gate = canonical_gate_job(BRANCH, _pipeline())
+    gate = canonical_gate_job(BRANCH)
 
     assert gate["runs-on"] == "ubuntu-latest"
     assert gate["timeout-minutes"] == 10
@@ -122,12 +123,12 @@ def test_the_compliant_fixture_holds_the_canonical_gate():
     compliant = Workflow.load((FIXTURES / "compliant.yml").read_text())
 
     assert compliant.document["jobs"]["experiment-gate"] == (
-        canonical_gate_job(BRANCH, _pipeline())
+        canonical_gate_job(BRANCH)
     )
 
 
 def test_the_gate_first_reports_its_runners_cpu_count_on_the_contract_line():
-    report = canonical_gate_job(BRANCH, _pipeline())["steps"][0]
+    report = canonical_gate_job(BRANCH)["steps"][0]
 
     printed = subprocess.run(
         [report["shell"], "-c", report["run"]],

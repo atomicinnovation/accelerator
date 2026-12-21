@@ -14,7 +14,6 @@ from tasks.ci_experiment.gate import main
 from tasks.ci_experiment.gate_job import GATE_TOOLS, canonical_gate_job
 from tasks.ci_experiment.gate_reasons import GateFault, GateReason
 from tasks.ci_experiment.guard import GuardRule
-from tasks.ci_experiment.workflow import Workflow
 from tests.unit.tasks.ci_experiment.actions_api import (
     REPOSITORY,
     FakeActionsApi,
@@ -217,11 +216,7 @@ def test_the_gate_rejects_a_run_on_anything_but_an_attempt_branch(
 
 
 def _gate_steps() -> dict[str, str]:
-    pipeline = Workflow.load((FIXTURES / "pipeline.yml").read_text())
-    return {
-        step["name"]: step
-        for step in canonical_gate_job(BRANCH, pipeline)["steps"]
-    }
+    return {step["name"]: step for step in canonical_gate_job(BRANCH)["steps"]}
 
 
 def _in_runner(text: str, runner_temp: Path) -> str:

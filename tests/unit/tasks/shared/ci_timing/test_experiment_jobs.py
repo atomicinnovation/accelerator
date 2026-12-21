@@ -120,7 +120,7 @@ def _generated_jobs(
         timeout_minutes=None,
         cache_policy=CachePolicy.RESTORE_ONLY,
     )
-    return experiment_workflow(MAIN, MAIN, design).document["jobs"]
+    return experiment_workflow(MAIN, design).document["jobs"]
 
 
 def _as_github_renders(name: str, os: str, repetition: int) -> str:

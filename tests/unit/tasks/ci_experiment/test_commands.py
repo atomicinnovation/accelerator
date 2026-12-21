@@ -1,4 +1,3 @@
-import copy
 from pathlib import Path
 
 import pytest
@@ -33,33 +32,6 @@ def test_generate_refuses_a_timeout_for_a_job_that_sets_its_own():
 
     assert refused.value.code == 1
     assert "timeout-minutes: 20" in str(refused.value.message)
-
-
-def test_generate_refuses_a_pipeline_without_the_gates_pinned_actions():
-    document = copy.deepcopy(MAIN.document)
-    for job in document["jobs"].values():
-        job["steps"] = [
-            step
-            for step in job.get("steps", [])
-            if "actions/checkout" not in str(step.get("uses", ""))
-        ]
-
-    with pytest.raises(Exit) as refused:
-        generate_with(
-            Workflow(document),
-            slug="probe",
-            arm="baseline",
-            attempt=1,
-            job="test-unit",
-            oses=["ubuntu-latest"],
-            first_repetition=1,
-            last_repetition=5,
-            max_parallel=None,
-            timeout_minutes=None,
-        )
-
-    assert refused.value.code == 1
-    assert "actions/checkout" in str(refused.value.message)
 
 
 def _strategy(text: str, job: str) -> dict:
@@ -155,7 +127,6 @@ def _refusals() -> dict[type, object]:
         budget,
         cache_quota,
         commands,
-        gate_job,
         generator,
         github_repository,
         guard,
@@ -221,7 +192,6 @@ def _refusals() -> dict[type, object]:
         generator.UnsupportedOsError("check-cli", "macos", ["ubuntu"]),
         generator.UnsupportedCacheStepError("check-cli", Step({"uses": "x"})),
         generator.CpuCountsNotReportedError("check-cli"),
-        gate_job.ActionNotPinnedError("actions/checkout"),
         generator.TimeoutSetByTheJobError("test-visual-regression", 20, 45),
         guard.GuardViolatedError(
             [

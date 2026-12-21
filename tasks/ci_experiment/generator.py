@@ -116,7 +116,7 @@ def supported_job_ids(pipeline: Workflow) -> tuple[str, ...]:
 
 
 def experiment_workflow(
-    arm_pipeline: Workflow, base_pipeline: Workflow, design: ExperimentDesign
+    arm_pipeline: Workflow, design: ExperimentDesign
 ) -> Workflow:
     _require_testable(arm_pipeline, design)
     rewrites: Sequence[Rewrite] = (
@@ -124,7 +124,7 @@ def experiment_workflow(
         trigger_on_experiment_pushes,
         repeat_over(design),
         name_by_repetition(design.branch),
-        gate_behind(canonical_gate_job(design.branch, base_pipeline)),
+        gate_behind(canonical_gate_job(design.branch)),
         caches_kept_by(design),
         narrow_permissions,
         bound_by_timeout(design.timeout_minutes),

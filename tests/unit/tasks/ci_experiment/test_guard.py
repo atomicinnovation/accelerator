@@ -19,7 +19,7 @@ from tasks.ci_experiment.guard import (
     is_experiment_workflow,
 )
 from tasks.ci_experiment.refusals import ChangeRequiredError
-from tasks.ci_experiment.workflow import Workflow
+from tasks.ci_experiment.workflow import CHECKOUT_ACTION, MISE_ACTION, Workflow
 from tests.unit.tasks.ci_experiment_trigger_shapes import (
     EVERY_TRIGGER_SHAPE,
     workflow_with_triggers,
@@ -86,6 +86,10 @@ def _run_gate(document: Document) -> dict:
 
 def _mise(document: Document) -> dict:
     return _job_step(document, "Install dependencies")
+
+
+def _job_checkout(document: Document) -> dict:
+    return _job_step(document, "Checkout code")
 
 
 def _rust_cache(document: Document) -> dict:
@@ -186,6 +190,10 @@ def _gate_reads_pull_requests(document: Document, _: Document) -> None:
 
 def _uses(target: Callable[[Document], dict], uses: str) -> Mutation:
     return _set(target, "uses", uses)
+
+
+def _in_pipeline(mutation: Mutation) -> Mutation:
+    return lambda document, pipeline: mutation(pipeline, document)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -608,6 +616,26 @@ GUARD_BREAKAGES = [
         _uses(_install, "someone/mise-action@" + SHA),
         Rule.BYPASSES_THE_GATE,
     ),
+    _breakage(
+        "a checkout at another full SHA",
+        _uses(_checkout, f"{CHECKOUT_ACTION}@{SHA}"),
+        Rule.BYPASSES_THE_GATE,
+    ),
+    _breakage(
+        "a tool install at another full SHA",
+        _uses(_install, f"{MISE_ACTION}@{SHA}"),
+        Rule.BYPASSES_THE_GATE,
+    ),
+    _breakage(
+        "gate actions moved with the pipeline's to another full SHA",
+        _both(
+            _uses(_checkout, f"{CHECKOUT_ACTION}@{SHA}"),
+            _uses(_install, f"{MISE_ACTION}@{SHA}"),
+            _in_pipeline(_uses(_job_checkout, f"{CHECKOUT_ACTION}@{SHA}")),
+            _in_pipeline(_uses(_mise, f"{MISE_ACTION}@{SHA}")),
+        ),
+        Rule.BYPASSES_THE_GATE,
+    ),
 ]
 
 COMPLIANT_VARIANTS = [
@@ -692,13 +720,6 @@ COMPLIANT_VARIANTS = [
     _breakage(
         "pushes filtered by a single experiment pattern",
         _triggers({"push": {"branches": "ci-experiment/**"}}),
-    ),
-    _breakage(
-        "gate pins at other full SHAs",
-        _both(
-            _uses(_checkout, "actions/checkout@" + SHA),
-            _uses(_install, "jdx/mise-action@" + SHA),
-        ),
     ),
 ]
 

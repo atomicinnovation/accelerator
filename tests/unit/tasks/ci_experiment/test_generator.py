@@ -9,6 +9,10 @@ import yaml
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.cache_actions import CACHE_ACTIONS, is_cache_step
 from tasks.ci_experiment.design import CachePolicy, ExperimentDesign
+from tasks.ci_experiment.gate_job import (
+    VERIFIED_CHECKOUT_ACTION_REF,
+    VERIFIED_MISE_ACTION_REF,
+)
 from tasks.ci_experiment.generator import (
     CpuCountsNotReportedError,
     PublishingJobRefusedError,
@@ -108,9 +112,7 @@ def _design(
 
 
 def _generated(job_id: str, arm: Workflow | None = None, **design) -> Workflow:
-    return experiment_workflow(
-        arm or _main(), _main(), _design(job_id, **design)
-    )
+    return experiment_workflow(arm or _main(), _design(job_id, **design))
 
 
 def _job_under_test(workflow: Workflow, job_id: str) -> dict:
@@ -307,14 +309,12 @@ def test_a_cache_step_with_no_restore_only_form_is_refused_naming_it(step):
     assert step["name"] in str(refused.value)
 
 
-def test_generating_leaves_the_pipelines_unchanged():
+def test_generating_leaves_the_pipeline_unchanged():
     arm = _main()
-    base = _main()
 
-    experiment_workflow(arm, base, _design("test-integration"))
+    experiment_workflow(arm, _design("test-integration"))
 
     assert arm.dump() == MAIN_DUMPED
-    assert base.dump() == MAIN_DUMPED
 
 
 def test_by_default_five_repetitions_run_from_the_first():
@@ -474,7 +474,7 @@ def _of_policy(job_id: str, os: str, arm: Arm, policy: CachePolicy) -> Workflow:
         branch=ExperimentBranch("probe", arm, 3),
         cache_policy=policy,
     )
-    return experiment_workflow(_main(), _main(), design)
+    return experiment_workflow(_main(), design)
 
 
 _GENERATED_TEXTS = _every_generated_text()
@@ -514,10 +514,14 @@ def test_permissions_are_narrowed_to_what_each_job_needs():
     }
 
 
-def test_the_gate_takes_its_action_pins_from_the_base():
-    base = Workflow.load((FIXTURES / "pipeline.yml").read_text())
+def test_the_gate_runs_the_verified_actions_whatever_the_arm_pins():
+    arm = Workflow.load(
+        MAIN_TEXT.replace(VERIFIED_CHECKOUT_ACTION_REF, "1" * 40).replace(
+            VERIFIED_MISE_ACTION_REF, "2" * 40
+        )
+    )
 
-    generated = experiment_workflow(_main(), base, _design("check-cli"))
+    generated = experiment_workflow(arm, _design("check-cli"))
 
     uses = [
         step["uses"]
@@ -525,8 +529,8 @@ def test_the_gate_takes_its_action_pins_from_the_base():
         if "uses" in step
     ]
     assert uses == [
-        f"{CHECKOUT_ACTION}@" + "1" * 40,
-        f"{MISE_ACTION}@" + "2" * 40,
+        f"{CHECKOUT_ACTION}@{VERIFIED_CHECKOUT_ACTION_REF}",
+        f"{MISE_ACTION}@{VERIFIED_MISE_ACTION_REF}",
     ]
 
 
@@ -577,7 +581,7 @@ def _saving(job_id: str, os: str, arm: Arm) -> Workflow:
         branch=ExperimentBranch("probe", arm, 3),
         cache_policy=CachePolicy.SAVE_UNDER_PREFIX,
     )
-    return experiment_workflow(_main(), _main(), design)
+    return experiment_workflow(_main(), design)
 
 
 def _cache_steps(workflow: Workflow, job_id: str) -> list[Step]:
@@ -689,7 +693,6 @@ def test_a_mise_step_with_a_full_cache_key_saves_under_the_prefix_too():
 
     generated = experiment_workflow(
         Workflow(document),
-        _main(),
         dataclasses.replace(
             _design("check-cli"), cache_policy=CachePolicy.SAVE_UNDER_PREFIX
         ),
@@ -704,7 +707,6 @@ def test_a_mise_step_with_a_full_cache_key_saves_under_the_prefix_too():
 @pytest.mark.parametrize("policy", list(CachePolicy))
 def test_the_cache_policy_is_read_back_from_the_workflow(policy):
     generated = experiment_workflow(
-        _main(),
         _main(),
         dataclasses.replace(_design("check-cli"), cache_policy=policy),
     )

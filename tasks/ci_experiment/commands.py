@@ -159,7 +159,7 @@ def generate_with(
             timeout_minutes=timeout_minutes,
             cache_policy=CachePolicy.RESTORE_ONLY,
         )
-        return experiment_workflow(pipeline, pipeline, design).dump()
+        return experiment_workflow(pipeline, design).dump()
     except ExperimentRefusedError as refusal:
         raise refused(refusal) from refusal
 

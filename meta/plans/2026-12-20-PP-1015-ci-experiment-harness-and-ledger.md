@@ -1966,7 +1966,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D4: The gate rule compares the whole gate job with the canonical one
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D92
 - **Alternatives**: check a list of known bypasses
 - **Why**: Decision 8a; any change to the gate job, beyond its checkout and
   mise-action refs moving to another full commit SHA of the same action,
@@ -3256,3 +3256,29 @@ append-only; a changed decision is a new entry that supersedes the old.
   would repeat it until someone reads the named fault.
 - **Enforced at**: `tasks/ci_experiment/runs.py` — `class GateReachedNoVerdictError(TransientRefusalError):`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_runs.py::test_a_failed_gate_with_no_recognised_annotation_reached_no_verdict`; `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_lists_each_attempt_then_each_arms_landed_repetitions`; `tests/unit/tasks/ci_experiment/test_push.py::test_a_rejected_alternating_attempt_stops_the_command`
+
+### D92: The gate runs only the action refs the harness verified
+
+- **Decided in**: PR #320 review
+- **Status**: active
+- **Supersedes**: D4
+- **Alternatives**: keep tolerating any full commit SHA of the same action,
+  recording why in D4; keep copying the refs from the pipeline and refuse
+  only refs other than the verified ones
+- **Why**: action code runs in the gate job before the gate step and can
+  rewrite `GITHUB_ENV` and `GITHUB_PATH`, undoing the gate's trust scoping
+  and its mise pin. The tolerance let an attempt choose that code: any full
+  SHA of `actions/checkout` or `jdx/mise-action` passed, and because the
+  guard took its canonical refs from the attempt's own `main.yml`, moving
+  that file's pins moved the canonical gate with them. The canonical gate
+  now names `VERIFIED_CHECKOUT_ACTION_REF` and `VERIFIED_MISE_ACTION_REF`,
+  and the guard compares the gate job for exact equality, so the gate adds
+  no action pin `main` does not use and an attempt can change none.
+- **Cost**: a bump of either action on `main` fails a test until the
+  matching constant moves with it, as a mise-action bump already did;
+  `ActionNotPinnedError` and the generator's base pipeline are gone, since
+  the gate no longer reads any pipeline.
+- **Enforced at**:
+  - `tasks/ci_experiment/gate_job.py` — `VERIFIED_CHECKOUT_ACTION_REF`, `VERIFIED_MISE_ACTION_REF`
+  - `tasks/ci_experiment/guard.py` — `if gate.definition != canonical_gate_job(branch):`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_guard.py::test_each_breakage_reports_exactly_its_rules` (a checkout at another full SHA, a tool install at another full SHA, gate actions moved with the pipeline's); `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_gate_runs_only_the_verified_actions`, `test_the_verified_checkout_action_ref_is_the_one_main_uses`; `tests/unit/tasks/ci_experiment/test_generator.py::test_the_gate_runs_the_verified_actions_whatever_the_arm_pins`

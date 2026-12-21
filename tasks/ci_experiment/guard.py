@@ -20,13 +20,12 @@ from .cache_actions import (
     EXPERIMENT_CACHE_PREFIX,
     is_cache_step,
 )
-from .gate_job import GATE_JOB_ID, ActionNotPinnedError, canonical_gate_job
+from .gate_job import GATE_JOB_ID, canonical_gate_job
 from .publishing import PublishingChain
 from .refusals import ChangeRequiredError
 from .workflow import (
     Job,
     Permissions,
-    Step,
     UnreadableWorkflowError,
     Workflow,
 )
@@ -47,7 +46,6 @@ _SECRET_OTHER_THAN_THE_JOB_TOKEN = re.compile(
 _STATUS_CHECK = re.compile(
     r"\b(?:success|failure|always|cancelled)\s*\(", re.IGNORECASE
 )
-_FULL_COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
 
 
 @unique
@@ -164,7 +162,7 @@ def guard_findings(
         *_unneeded_write_findings(workflow),
         *_cache_findings(workflow),
         *_trigger_findings(workflow),
-        *_gate_findings(workflow, pipeline, branch),
+        *_gate_findings(workflow, branch),
         *_unseen_code_findings(workflow),
     ]
 
@@ -342,7 +340,7 @@ def _push_filter_findings(
 
 
 def _gate_findings(
-    workflow: Workflow, pipeline: Workflow, branch: ExperimentBranch
+    workflow: Workflow, branch: ExperimentBranch
 ) -> Iterator[GuardFinding]:
     for key in ("env", "defaults"):
         if key in workflow.document:
@@ -357,56 +355,21 @@ def _gate_findings(
             GuardRule.BYPASSES_THE_GATE, f"the workflow: has no {GATE_JOB_ID}"
         )
     else:
-        yield from _canonical_gate_findings(gate, pipeline, branch)
+        yield from _canonical_gate_findings(gate, branch)
     for job in jobs.values():
         if job.id != GATE_JOB_ID:
             yield from _gated_job_findings(job)
 
 
 def _canonical_gate_findings(
-    gate: Job, pipeline: Workflow, branch: ExperimentBranch
+    gate: Job, branch: ExperimentBranch
 ) -> Iterator[GuardFinding]:
-    try:
-        canonical = canonical_gate_job(branch, pipeline)
-    except ActionNotPinnedError as error:
-        yield GuardFinding(
-            GuardRule.BYPASSES_THE_GATE, f"{PIPELINE_FILE}: {error}"
-        )
-        return
-    if _with_tolerated_pins(gate.definition, canonical) != canonical:
+    if gate.definition != canonical_gate_job(branch):
         yield GuardFinding(
             GuardRule.BYPASSES_THE_GATE,
             f"{GATE_JOB_ID}: differs from the canonical gate job for "
             f"{branch.name}",
         )
-
-
-def _with_tolerated_pins(
-    gate: Mapping[str, Any], canonical: Mapping[str, Any]
-) -> Mapping[str, Any]:
-    steps = gate.get("steps")
-    canonical_steps = canonical["steps"]
-    if not isinstance(steps, list) or len(steps) != len(canonical_steps):
-        return gate
-    return {
-        **gate,
-        "steps": [
-            _with_tolerated_pin(step, canonical_step)
-            for step, canonical_step in zip(steps, canonical_steps, strict=True)
-        ],
-    }
-
-
-def _with_tolerated_pin(step: object, canonical: Mapping[str, Any]) -> object:
-    if not isinstance(step, Mapping) or "uses" not in canonical:
-        return step
-    actual = Step(step)
-    expected = Step(canonical)
-    if actual.action == expected.action and _FULL_COMMIT_SHA.fullmatch(
-        actual.ref or ""
-    ):
-        return {**step, "uses": canonical["uses"]}
-    return step
 
 
 def _gated_job_findings(job: Job) -> Iterator[GuardFinding]:
