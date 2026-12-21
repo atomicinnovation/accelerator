@@ -34,7 +34,11 @@ from .push import (
     WouldPush,
     push_experiment,
 )
-from .refusals import ExperimentRefusedError, TransientRefusalError
+from .refusals import (
+    ChangeRequiredError,
+    ExperimentRefusedError,
+    TransientRefusalError,
+)
 from .run_plan import RepetitionRange
 from .runs import (
     AttemptRun,
@@ -45,11 +49,16 @@ from .runs import (
 from .schedule import RunTracking
 from .vcs import AttemptBranches, AttemptCommit, JjExperimentRepository
 from .wall_clock import utc_now
-from .workflow import Workflow
+from .workflow import UnreadableWorkflowError, Workflow
 
 PIPELINE = REPO_ROOT / ".github/workflows/main.yml"
 EXIT_TRANSIENT = os.EX_TEMPFAIL
 EXIT_CHANGE_REQUIRED = 1
+
+
+class WorkingCopyPipelineUnreadableError(ChangeRequiredError):
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"{PIPELINE} cannot be read: {reason}")
 
 
 @task(
@@ -94,7 +103,7 @@ def generate(
     """
     print(
         generate_with(
-            Workflow.load(PIPELINE.read_text()),
+            _working_copy_pipeline(),
             slug=_required("--slug", slug),
             arm=_required("--arm", arm),
             attempt=_whole_number("--attempt", _required("--attempt", attempt)),
@@ -113,6 +122,13 @@ def generate(
         ),
         end="",
     )
+
+
+def _working_copy_pipeline() -> Workflow:
+    try:
+        return Workflow.load(PIPELINE.read_text())
+    except (OSError, UnicodeDecodeError, UnreadableWorkflowError) as error:
+        raise refused(WorkingCopyPipelineUnreadableError(str(error))) from error
 
 
 def generate_with(

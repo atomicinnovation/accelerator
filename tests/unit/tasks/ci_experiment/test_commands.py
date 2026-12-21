@@ -154,6 +154,7 @@ def _refusals() -> dict[type, object]:
         branches,
         budget,
         cache_quota,
+        commands,
         gate_job,
         generator,
         github_repository,
@@ -265,6 +266,7 @@ def _refusals() -> dict[type, object]:
         push.ConflictingSettingError("job", "check-cli", request),
         push.PartialPairError([branch], request),
         push.ArmPipelineUnreadableError("b", "missing"),
+        commands.WorkingCopyPipelineUnreadableError("missing"),
         push.RepositoryCachesOverTheLimitError(
             cache_quota.RepositoryCacheUsage(251, 250), request
         ),
@@ -344,6 +346,37 @@ def test_generating_without_a_required_option_names_it(missing):
 
     assert refused.value.code == 1
     assert f"--{missing}" in str(refused.value.message)
+
+
+@pytest.mark.parametrize(
+    "written",
+    [None, b"jobs: [unclosed\n", b"- a list\n", b"\xff\xfe"],
+    ids=["missing", "not YAML", "not a mapping", "not UTF-8"],
+)
+def test_generate_refuses_a_working_copy_pipeline_it_cannot_read(
+    monkeypatch, tmp_path, written
+):
+    from invoke import Context
+
+    from tasks.ci_experiment import commands
+
+    pipeline = tmp_path / "main.yml"
+    if written is not None:
+        pipeline.write_bytes(written)
+    monkeypatch.setattr(commands, "PIPELINE", pipeline)
+
+    with pytest.raises(Exit) as refused:
+        commands.generate.body(
+            Context(),
+            slug="probe",
+            arm="baseline",
+            attempt=1,
+            job="test-unit",
+            os_=["ubuntu-latest"],
+        )
+
+    assert refused.value.code == 1
+    assert str(pipeline) in str(refused.value.message)
 
 
 def test_every_task_parameter_has_help_text():
