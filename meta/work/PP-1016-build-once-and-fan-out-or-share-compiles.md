@@ -68,6 +68,12 @@ Skeleton; detailed criteria are left to `/refine-work-item`.
   every entry its runs save has a key under the experiments' prefix; a
   child that adds a cache mechanism extends PP-1015's guard cache rule
   and the harness's cache rewriting to cover it.
+- Coupled: PP-1050 judges a `main` run on its `prerelease` and every job it
+  needs. A shared build job the prerelease needs, directly or through a check,
+  becomes judged, and renaming or splitting `prerelease` drops `main` runs to
+  the whole-run judgement, where a run awaiting approval never qualifies. Keep
+  a `prerelease` job whose needs closure is the merge target and runs green on
+  `main`, or change qualification with it.
 
 ## Drafting Notes
 

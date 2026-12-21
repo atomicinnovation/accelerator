@@ -974,6 +974,7 @@ LAYOUT_V1 = CopySource(
 )
 LAYOUT_V1_RUNS = [
     RunAddress("atomicinnovation/accelerator", 48501144593, 1),
+    RunAddress("atomicinnovation/accelerator", 50686327383, 1),
     RunAddress(REPOSITORY, RUN_ID, 2),
 ]
 

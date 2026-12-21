@@ -18,7 +18,11 @@ from tasks.shared.ci_timing.job_log import (
     read_job_log,
 )
 from tasks.shared.ci_timing.lanes import lanes_of
-from tasks.shared.ci_timing.qualification import qualify, required_jobs
+from tasks.shared.ci_timing.qualification import (
+    judgement_of,
+    qualify,
+    required_jobs,
+)
 from tasks.shared.ci_timing.record import (
     AWAITING_APPROVAL,
     CiRunRecord,
@@ -250,6 +254,8 @@ def read_run(copy: RunCopy, signatures: Signatures) -> CiRunRecord:
     conclusion = _conclusion(
         attempt.conclusion, awaiting_approval=attempt.awaiting_approval
     )
+    listed = tuple(job.name for job in copy.jobs)
+    event = api_value(RunEvent, "event", attempt.event)
     return CiRunRecord(
         repository=copy.manifest.repository,
         run_id=attempt.run_id,
@@ -258,7 +264,7 @@ def read_run(copy: RunCopy, signatures: Signatures) -> CiRunRecord:
         workflow_commit=copy.manifest.workflow_commit,
         workflow_commit_source=copy.manifest.workflow_commit_source,
         head_sha=attempt.head_sha,
-        event=api_value(RunEvent, "event", attempt.event),
+        event=event,
         created_at=attempt.created_at,
         attempt_started_at=attempt.run_started_at,
         conclusion=conclusion,
@@ -266,9 +272,9 @@ def read_run(copy: RunCopy, signatures: Signatures) -> CiRunRecord:
             JobGraph.from_workflow(workflow, copy.jobs, queue_splits), attempt
         ),
         qualification=qualify(
-            conclusion,
             jobs,
-            required_jobs(workflow, (job.name for job in copy.jobs)),
+            required_jobs(workflow, listed),
+            judgement=judgement_of(workflow, event, conclusion, listed),
         ),
         signatures=signatures.source,
         jobs=tuple(jobs),

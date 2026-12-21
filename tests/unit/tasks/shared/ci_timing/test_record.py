@@ -23,6 +23,7 @@ from tasks.shared.ci_timing.record import (
     OperatingSystem,
     PullRequestCriticalPath,
     Qualification,
+    Reading,
     Reported,
     RunEvent,
     RustCache,
@@ -269,3 +270,28 @@ def test_a_missing_api_value_is_unknown():
 )
 def test_documented_events_are_read(event):
     assert api_value(RunEvent, "event", event) == event
+
+
+def _job_concluding(conclusion: Reading[JobConclusion]) -> JobRecord:
+    return (
+        example_record().jobs[0].model_copy(update={"conclusion": conclusion})
+    )
+
+
+def test_a_job_that_succeeded_is_green():
+    assert _job_concluding(Reported(value=JobConclusion.SUCCESS)).green
+
+
+@pytest.mark.parametrize(
+    "conclusion",
+    [
+        Reported(value=JobConclusion.FAILURE),
+        Reported(value=JobConclusion.CANCELLED),
+        Reported(value=JobConclusion.SKIPPED),
+        Reported(value=JobConclusion.TIMED_OUT),
+        NotReported(reason=NotReportedReason.AWAITING_APPROVAL),
+    ],
+    ids=["failure", "cancelled", "skipped", "timed out", "awaiting approval"],
+)
+def test_a_job_that_did_not_succeed_is_not_green(conclusion):
+    assert not _job_concluding(conclusion).green

@@ -137,6 +137,7 @@ def attempt_document(
     event: str = "pull_request",
     status: str = "completed",
     run_id: int = RUN_ID,
+    conclusion: str | None = "success",
 ) -> bytes:
     return json.dumps(
         {
@@ -148,7 +149,7 @@ def attempt_document(
             "head_branch": "main" if event == "push" else "feature",
             "workflow_id": 11,
             "path": WORKFLOW_PATH,
-            "conclusion": "success" if status == "completed" else None,
+            "conclusion": conclusion if status == "completed" else None,
             "created_at": "2026-12-16T17:14:50Z",
             "run_started_at": "2026-12-16T17:14:50Z",
         }
@@ -284,6 +285,7 @@ class FixtureRun:
     attempt: int = 1
     event: str = "pull_request"
     status: str = "completed"
+    conclusion: str | None = "success"
     pages: Sequence[Sequence[dict]] = ((api_job(1, "Check cli"),),)
     all_pages: Sequence[Sequence[dict]] = ()
     archives: Mapping[int, Mapping[str, str]] = field(
@@ -306,6 +308,7 @@ class FixtureRun:
                 event=self.event,
                 status=self.status,
                 run_id=self.run_id,
+                conclusion=self.conclusion,
             ),
         )
         for page, jobs in enumerate(self.pages, start=1):
