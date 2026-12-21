@@ -60,6 +60,12 @@ def overridden_or_task_built(binary: str, *, override: str) -> Path:
     )
 
 
+def research_guard() -> Path:
+    return overridden_or_task_built(
+        "accelerator-research", override="ACCELERATOR_RESEARCH_BIN"
+    )
+
+
 def _cargo_build(command: CargoCommand, binary: str) -> Path:
     if binary in _CLAIMED:
         return _CLAIMED[binary]

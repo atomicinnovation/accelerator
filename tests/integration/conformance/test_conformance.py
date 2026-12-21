@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pytest_mock import MockerFixture
 
 from tasks.shared.dev_binary_claims import overridden_or_claimed
 from tests.support import artefacts
@@ -501,15 +502,19 @@ def test_a_topic_research_template_declares_exactly_its_schema_row(
     assert _template_keys(template) == expected
 
 
-def test_without_an_override_the_launcher_is_a_claimed_copy(monkeypatch):
+def test_without_an_override_the_launcher_is_a_claimed_copy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.delenv("ACCELERATOR_BIN", raising=False)
 
     assert_claimed_copy_of(Path(_launcher()), "accelerator")
 
 
 def test_an_overridden_launcher_is_used_without_claiming(
-    monkeypatch, mocker, tmp_path
-):
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    tmp_path: Path,
+) -> None:
     stub = str(tmp_path / "accelerator")
     monkeypatch.setenv("ACCELERATOR_BIN", stub)
     claims = mocker.patch.object(artefacts, "claim_task_built")

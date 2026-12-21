@@ -13,9 +13,11 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from pytest_mock import MockerFixture
 
 from tasks.shared.skill_parsing import fenced_blocks
 from tests.support import artefacts
+from tests.support.artefacts import research_guard
 from tests.support.claimed_copies import assert_claimed_copy_of
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -43,12 +45,6 @@ def _invocations(family: str) -> list[str]:
         for query in WORKED_QUERY.findall(text)
     ]
     return _fenced_commands(text) + worked
-
-
-def research_guard() -> Path:
-    return artefacts.overridden_or_task_built(
-        "accelerator-research", override="ACCELERATOR_RESEARCH_BIN"
-    )
 
 
 @pytest.fixture(scope="module")
@@ -97,15 +93,19 @@ def test_every_profile_invocation_passes_the_guard(
         )
 
 
-def test_without_an_override_the_guard_is_a_claimed_copy(monkeypatch):
+def test_without_an_override_the_guard_is_a_claimed_copy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.delenv("ACCELERATOR_RESEARCH_BIN", raising=False)
 
     assert_claimed_copy_of(research_guard(), "accelerator-research")
 
 
 def test_an_overridden_guard_is_used_without_claiming(
-    monkeypatch, mocker, tmp_path
-):
+    monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
+    tmp_path: Path,
+) -> None:
     stub = tmp_path / "accelerator-research"
     monkeypatch.setenv("ACCELERATOR_RESEARCH_BIN", str(stub))
     claims = mocker.patch.object(artefacts, "claim_task_built")

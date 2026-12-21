@@ -186,9 +186,9 @@ def test_an_unresolvable_guard_never_blocks(
     assert f"failed to exec {missing}" in result.stderr, result.stderr
 
 
-def test_the_launcher_is_a_claimed_copy():
+def test_the_launcher_is_a_claimed_copy() -> None:
     assert_claimed_copy_of(built_launcher(), "accelerator")
 
 
-def test_the_research_guard_is_a_claimed_copy():
+def test_the_research_guard_is_a_claimed_copy() -> None:
     assert_claimed_copy_of(built_research(), "accelerator-research")
