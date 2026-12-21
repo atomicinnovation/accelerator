@@ -1784,6 +1784,11 @@ pushes to `main`, approves an environment or runs a release job.
    matching its current key. Run `mise run ci-experiment:push -- --slug
    aa-check-cli --base <c> --candidate <c> --job check-cli --os
    ubuntu-latest` (5 repetitions, `max-parallel` 2).
+   The first live attempt (runs 50765005041 and 50765005104) failed closed:
+   each gate job stopped at "Run the experiment gate" with `uv: command not
+   found`, so every repetition was skipped. The gate's `mise.toml` was
+   outside the only directory mise trusted, under an unpinned mise (D90);
+   `runs` reported the crash as "no reason" (D91).
 2. **Shape and overlap.** With `gh api` on each run's jobs, check: one gate
    job and 5 repetitions per run and no other job; no `Main` run on either
    branch; the arms overlap in time (neither arm's last repetition finishes
@@ -1961,7 +1966,7 @@ append-only; a changed decision is a new entry that supersedes the old.
 ### D4: The gate rule compares the whole gate job with the canonical one
 
 - **Decided in**: plan
-- **Status**: active
+- **Status**: superseded by D92
 - **Alternatives**: check a list of known bypasses
 - **Why**: Decision 8a; any change to the gate job, beyond its checkout and
   mise-action refs moving to another full commit SHA of the same action,
@@ -3210,3 +3215,130 @@ append-only; a changed decision is a new entry that supersedes the old.
   another tidy-up, frees at least 20 GB; Phase 9 step 10 waits with it.
 - **Enforced at**: `tasks/ci_experiment/cache_quota.py` — `def has_room_to_save(self) -> bool:`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_cache_quota.py::test_a_saving_experiment_has_room_only_while_its_quota_fits_the_limit`, `test_the_repositorys_cache_usage_is_read_against_its_limit`; `tests/unit/tasks/ci_experiment/test_push.py::test_a_saving_push_waits_while_the_repository_lacks_room_for_the_quota`, `test_a_saving_push_whose_quota_fits_the_limit_is_admitted`, `test_a_saving_dry_run_reports_whether_it_would_be_admitted`, `test_a_restore_only_push_makes_no_quota_request`
+
+### D90: The gate's tools install under main's mise, trusting only the gate's directory
+
+- **Decided in**: Phase 9 step 1's first live attempt (runs 50765005041,
+  50765005104), which failed closed
+- **Status**: active
+- **Alternatives**: trust the workspace as well; run `mise trust` in a step;
+  install uv and Python without mise
+- **Why**: `jdx/mise-action` sets `MISE_TRUSTED_CONFIG_PATHS` to the
+  workspace unless the step already sets it, and the gate writes its
+  `mise.toml` to `${{ runner.temp }}/gate`, outside it. With no `version`
+  the action fetched mise 2026.12.14, whose `mise install` reported every
+  tool installed and whose `mise ls` listed none, so `uv` was missing.
+  mise 2026.10.8, which `main.yml` pins, reads a tools-only config whether
+  trusted or not, and refuses an untrusted one in paranoid mode. The fix
+  removes both causes: the install step and the gate step set
+  `MISE_TRUSTED_CONFIG_PATHS` to the gate's directory alone, and the
+  install pins `main.yml`'s mise version. Trusting only the copied gate
+  keeps the attempt's own `mise.toml` out of the gate, so neither the
+  guard nor the gate loosens. The version is a constant rather than read
+  from the pipeline because the guard judges an attempt against its own
+  `main.yml`: a version taken from there would let an attempt choose the
+  mise its gate runs, so the constant keeps it out of the attempt's reach
+  and a test keeps it equal to `main`'s.
+- **Cost**: the gate's mise version is a constant beside
+  `VERIFIED_MISE_ACTION_REF`; a test fails when `main.yml` moves.
+- **Enforced at**: `tasks/ci_experiment/gate_job.py` — `MISE_TRUSTS_THE_GATE_DIRECTORY`, `GATE_MISE_VERSION`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_gate_installs_its_tools_with_the_mise_main_uses`, `test_mise_trusts_the_directory_the_gate_writes_its_tools_to`; `tests/unit/tasks/ci_experiment/test_gate.py::test_the_gate_tools_resolve_where_the_gate_runs` (run under `GATE_MISE_VERSION`, against a model of the pinned action's exports that fails when `VERIFIED_MISE_ACTION_REF` moves)
+
+### D91: A gate that fails without a reason reached no verdict, a transient refusal
+
+- **Decided in**: Phase 9 step 1's first live attempt
+- **Status**: active
+- **Alternatives**: report it as needing a change (exit 1)
+- **Why**: a gate job that fails without writing any reason annotation
+  crashed or timed out before judging the attempt. `GateFault.NO_VERDICT`
+  ("the gate did not run to a verdict") names it: `runs` prints
+  `NO_VERDICT` instead of "no reason", and `push` refuses with it,
+  as before with exit 75. The canonical gate job is the harness's, not the
+  experimenter's, so no change to the attempt can fix it; re-running is
+  the experimenter's remedy, and a harness defect is fixed in the harness.
+- **Cost**: a deterministic harness defect also exits 75, so a retry loop
+  would repeat it until someone reads the named fault.
+- **Enforced at**: `tasks/ci_experiment/runs.py` — `class GateReachedNoVerdictError(TransientRefusalError):`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_runs.py::test_a_failed_gate_with_no_recognised_annotation_reached_no_verdict`; `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_lists_each_attempt_then_each_arms_landed_repetitions`; `tests/unit/tasks/ci_experiment/test_push.py::test_a_rejected_alternating_attempt_stops_the_command`
+
+### D92: The gate runs only the action refs the harness verified
+
+- **Decided in**: PR #320 review
+- **Status**: active
+- **Supersedes**: D4
+- **Alternatives**: keep tolerating any full commit SHA of the same action,
+  recording why in D4; keep copying the refs from the pipeline and refuse
+  only refs other than the verified ones
+- **Why**: action code runs in the gate job before the gate step and can
+  rewrite `GITHUB_ENV` and `GITHUB_PATH`, undoing the gate's trust scoping
+  and its mise pin. The tolerance let an attempt choose that code: any full
+  SHA of `actions/checkout` or `jdx/mise-action` passed, and because the
+  guard took its canonical refs from the attempt's own `main.yml`, moving
+  that file's pins moved the canonical gate with them. The canonical gate
+  now names `VERIFIED_CHECKOUT_ACTION_REF` and `VERIFIED_MISE_ACTION_REF`,
+  and the guard compares the gate job for exact equality, so the gate adds
+  no action pin `main` does not use and an attempt can change none.
+- **Cost**: a bump of either action on `main` fails a test until the
+  matching constant moves with it, as a mise-action bump already did;
+  `ActionNotPinnedError` and the generator's base pipeline are gone, since
+  the gate no longer reads any pipeline.
+- **Enforced at**:
+  - `tasks/ci_experiment/gate_job.py` — `VERIFIED_CHECKOUT_ACTION_REF`, `VERIFIED_MISE_ACTION_REF`
+  - `tasks/ci_experiment/guard.py` — `if gate.definition != canonical_gate_job(branch):`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_guard.py::test_each_breakage_reports_exactly_its_rules` (a checkout at another full SHA, a tool install at another full SHA, gate actions moved with the pipeline's); `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_gate_runs_only_the_verified_actions`, `test_the_verified_checkout_action_ref_is_the_one_main_uses`; `tests/unit/tasks/ci_experiment/test_generator.py::test_the_gate_runs_the_verified_actions_whatever_the_arm_pins`
+
+### D93: The gate verifies its mise binary against the release's checksum
+
+- **Decided in**: PR #320 review
+- **Status**: active
+- **Alternatives**: trust the download over TLS alone, as `main.yml` does;
+  verify a checksum per OS
+- **Why**: the mise the install step downloads installs the uv and Python
+  the gate then runs, so a substituted binary would run inside the gate.
+  The pinned `jdx/mise-action` hashes the extracted `mise` binary when its
+  `sha256` input is set. The gate runs on `ubuntu-latest`, a linux-x64
+  runner, so one checksum covers it: `c72477ae…7428`, the entry for
+  `mise-v2026.10.8-linux-x64` in that release's `SHASUMS256.txt`
+  (https://github.com/jdx/mise/releases/tag/v2026.10.8, read on
+  2026-12-21). The binary extracted from both the `.tar.gz` and the
+  `.tar.zst` archive hashes to the same value, so the check holds whichever
+  archive the action picks.
+- **Cost**: a mise bump must record the new release's checksum beside the
+  version; a runner other than linux-x64 would fail the check.
+- **Enforced at**: `tasks/ci_experiment/gate_job.py` — `GATE_MISE_LINUX_X64_SHA256`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_gate_verifies_its_mise_binary_against_its_release_checksum`
+
+### D94: `NO_VERDICT` is inferred by the harness, never read from the gate
+
+- **Decided in**: PR #320 review
+- **Status**: active
+- **Alternatives**: move `NO_VERDICT` into a harness-side vocabulary of its
+  own
+- **Why**: `GateFault` is the vocabulary the gate writes as annotation
+  titles, and the harness reads reasons back by title. `NO_VERDICT` is what
+  the harness concludes when the gate wrote none, so a `NO_VERDICT` title
+  is read like an unknown one. A gate that writes it, or a job step that
+  forges it, still reaches no verdict rather than a named transient reason,
+  and the one concept keeps one route. It stays in `GateFault` so that
+  `runs` and `push` render it like every other reason.
+- **Cost**: one member of the vocabulary is excluded from parsing by name.
+- **Enforced at**: `tasks/ci_experiment/gate_reasons.py` — `def is_inferred_by_the_harness(self) -> bool:`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_annotations.py::test_no_verdict_is_inferred_by_the_harness_never_read_from_a_title`; `tests/unit/tasks/ci_experiment/test_runs.py::test_a_gate_annotation_titled_no_verdict_still_reached_no_verdict`
+
+### D95: `NO_VERDICT` tells the operator to read the gate job's log first
+
+- **Decided in**: PR #320 review
+- **Status**: active
+- **Alternatives**: make `NO_VERDICT` exit 1, so no retry loop repeats it
+- **Why**: D91 keeps exit 75, since a crash or a timeout clears by
+  re-running, but a harness defect or a base that predates a gate fix
+  fails every attempt the same way. The refusal now names that cause and
+  says to read the gate job's log before re-running, and the README's exit
+  codes say it can be deterministic. The error carries its `GateReason`,
+  so `runs` renders the same classification `runs.py` builds, and the
+  message is formatted by `GateReason.described`, as a rejection's reasons
+  are.
+- **Cost**: the remedy is still a person reading a log; nothing stops a
+  loop that ignores the message.
+- **Enforced at**: `tasks/ci_experiment/runs.py` — `self.reason = GateReason(GateFault.NO_VERDICT)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_runs.py::test_no_verdict_says_to_read_the_gate_jobs_log_before_re_running`, `test_a_failed_gate_with_no_recognised_annotation_reached_no_verdict`

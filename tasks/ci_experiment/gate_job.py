@@ -2,14 +2,21 @@ from collections.abc import Mapping
 from typing import Any
 
 from .branches import ExperimentBranch
-from .refusals import ChangeRequiredError
-from .workflow import CHECKOUT_ACTION, MISE_ACTION, Workflow
+from .workflow import CHECKOUT_ACTION, MISE_ACTION
 
 GATE_JOB_ID = "experiment-gate"
 GATE_TIMEOUT_MINUTES = 10
 GATE_TOOLS: Mapping[str, str] = {"uv": "0.11.6", "python": "3.14.4"}
+VERIFIED_CHECKOUT_ACTION_REF = "9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"
 VERIFIED_MISE_ACTION_REF = "e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+GATE_MISE_VERSION = "2026.10.8"
+GATE_MISE_LINUX_X64_SHA256 = (
+    "c72477ae6c3a8e7d817a322f43da70e4643e75ee5c21265f1c19c894273b7428"
+)
 GATE_DIRECTORY = "${{ runner.temp }}/gate"
+MISE_TRUSTS_THE_GATE_DIRECTORY: Mapping[str, str] = {
+    "MISE_TRUSTED_CONFIG_PATHS": GATE_DIRECTORY
+}
 REPORT_CPU_COUNTS_WITHOUT_TOOLS = (
     'echo "logical CPUs (psutil): $(getconf _NPROCESSORS_ONLN)"'
 )
@@ -20,18 +27,11 @@ GATE_COMMAND = (
 )
 
 
-class ActionNotPinnedError(ChangeRequiredError):
-    def __init__(self, action: str) -> None:
-        super().__init__(f"the pipeline has no step using {action}")
-
-
 def gate_job_name(branch: ExperimentBranch) -> str:
     return f"{branch.slug} / {branch.arm} / gate / attempt {branch.attempt}"
 
 
-def canonical_gate_job(
-    branch: ExperimentBranch, pins_from: Workflow
-) -> dict[str, Any]:
+def canonical_gate_job(branch: ExperimentBranch) -> dict[str, Any]:
     return {
         "name": gate_job_name(branch),
         "runs-on": "ubuntu-latest",
@@ -45,7 +45,7 @@ def canonical_gate_job(
             },
             {
                 "name": "Check out the attempt",
-                "uses": _pinned(CHECKOUT_ACTION, pins_from),
+                "uses": f"{CHECKOUT_ACTION}@{VERIFIED_CHECKOUT_ACTION_REF}",
                 "with": {"persist-credentials": False},
             },
             {
@@ -56,8 +56,11 @@ def canonical_gate_job(
             },
             {
                 "name": "Install the gate's tools",
-                "uses": _pinned(MISE_ACTION, pins_from),
+                "uses": f"{MISE_ACTION}@{VERIFIED_MISE_ACTION_REF}",
+                "env": dict(MISE_TRUSTS_THE_GATE_DIRECTORY),
                 "with": {
+                    "version": GATE_MISE_VERSION,
+                    "sha256": GATE_MISE_LINUX_X64_SHA256,
                     "working_directory": GATE_DIRECTORY,
                     "mise_toml": _gate_mise_toml(),
                     "cache": False,
@@ -67,7 +70,10 @@ def canonical_gate_job(
             {
                 "name": "Run the experiment gate",
                 "working-directory": GATE_DIRECTORY,
-                "env": {"GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}"},
+                "env": {
+                    **MISE_TRUSTS_THE_GATE_DIRECTORY,
+                    "GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}",
+                },
                 "run": GATE_COMMAND,
             },
         ],
@@ -79,17 +85,3 @@ def _gate_mise_toml() -> str:
         f'{tool} = "{version}"\n' for tool, version in GATE_TOOLS.items()
     )
     return f"[tools]\n{pins}"
-
-
-def _pinned(action: str, pipeline: Workflow) -> str:
-    uses = next(
-        (
-            step.uses
-            for _, step in pipeline.all_steps()
-            if step.action == action
-        ),
-        None,
-    )
-    if uses is None:
-        raise ActionNotPinnedError(action)
-    return uses

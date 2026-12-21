@@ -54,7 +54,7 @@ class GateReasons:
 
     @property
     def described(self) -> str:
-        lines = [f"{reason.title}: {detail}" for reason, detail in self.reasons]
+        lines = [reason.described(detail) for reason, detail in self.reasons]
         if self.omitted:
             lines.append(f"and {self.omitted} more reasons GitHub did not keep")
         return "\n".join(lines)
@@ -73,17 +73,22 @@ def _standing(landed: Mapping[Arm, int] | None, resume: str | None) -> str:
     return "".join(f"\n{line}" for line in lines)
 
 
-class GateFailedWithoutReasonError(TransientRefusalError):
+class GateReachedNoVerdictError(TransientRefusalError):
     def __init__(
         self,
         gate_job_id: int,
         landed: Mapping[Arm, int] | None = None,
         resume: str | None = None,
     ) -> None:
-        super().__init__(
+        self.reason = GateReason(GateFault.NO_VERDICT)
+        detail = (
             f"the gate job {gate_job_id} failed without naming a reason, as "
-            "when its tools fail to install or it times out"
-            f"{_standing(landed, resume)}"
+            "when its tools fail to install, it times out or the harness has "
+            "a defect; read the gate job's log before re-running, since a "
+            "harness defect fails every attempt the same way"
+        )
+        super().__init__(
+            f"{self.reason.described(detail)}{_standing(landed, resume)}"
         )
 
 
@@ -201,7 +206,7 @@ class RunTracker:
             else:
                 reasons.append((reason, detail))
         if not reasons:
-            raise GateFailedWithoutReasonError(gate_job_id)
+            raise GateReachedNoVerdictError(gate_job_id)
         return GateReasons(tuple(reasons), omitted)
 
     def _classified(

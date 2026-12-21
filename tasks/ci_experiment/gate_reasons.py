@@ -14,6 +14,7 @@ MAXIMUM_ANNOTATIONS = 10
 class GateFault(StrEnum):
     COULD_NOT_READ_GITHUB = "the gate could not read the repository's Actions"
     MORE_REASONS = "GitHub keeps no more annotations for the gate"
+    NO_VERDICT = "the gate did not run to a verdict"
 
 
 type ReasonMember = GuardRule | BudgetLimit | GateFault
@@ -27,8 +28,13 @@ class GateReason:
     def from_title(cls, title: str) -> Self | None:
         for vocabulary in _VOCABULARIES:
             if title in vocabulary.__members__:
-                return cls(vocabulary[title])
+                reason = cls(vocabulary[title])
+                return None if reason.is_inferred_by_the_harness else reason
         return None
+
+    @property
+    def is_inferred_by_the_harness(self) -> bool:
+        return self.member is GateFault.NO_VERDICT
 
     @property
     def title(self) -> str:
@@ -41,6 +47,9 @@ class GateReason:
     @property
     def is_transient(self) -> bool:
         return not isinstance(self.member, GuardRule)
+
+    def described(self, detail: str) -> str:
+        return f"{self.title}: {detail}"
 
     def annotation(self, detail: str) -> Annotation:
         return Annotation(Severity.ERROR, self.title, f"{self.text}: {detail}")

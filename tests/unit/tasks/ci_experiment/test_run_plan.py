@@ -40,7 +40,6 @@ def _generated(
     main = Workflow.load(MAIN.read_text())
     return experiment_workflow(
         main,
-        main,
         ExperimentDesign(
             branch=ExperimentBranch("probe", Arm.BASELINE, 2),
             job_id=job_id,

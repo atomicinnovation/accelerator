@@ -21,7 +21,7 @@ jobs:
         shell: bash
         run: 'echo "logical CPUs (psutil): $(getconf _NPROCESSORS_ONLN)"'
       - name: Check out the attempt
-        uses: actions/checkout@1111111111111111111111111111111111111111
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           persist-credentials: false
       - name: Copy the gate out of the workspace
@@ -29,8 +29,12 @@ jobs:
           mkdir "${{ runner.temp }}/gate"
           cp -R tasks/ci_experiment pyproject.toml uv.lock "${{ runner.temp }}/gate/"
       - name: Install the gate's tools
-        uses: jdx/mise-action@2222222222222222222222222222222222222222
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d
+        env:
+          MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}/gate
         with:
+          version: "2026.10.8"
+          sha256: c72477ae6c3a8e7d817a322f43da70e4643e75ee5c21265f1c19c894273b7428
           working_directory: ${{ runner.temp }}/gate
           mise_toml: |
             [tools]
@@ -41,6 +45,7 @@ jobs:
       - name: Run the experiment gate
         working-directory: ${{ runner.temp }}/gate
         env:
+          MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}/gate
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >-
           uv run --frozen --only-group build --project .

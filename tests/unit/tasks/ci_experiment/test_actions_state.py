@@ -37,7 +37,6 @@ def _experiment_workflow(oses: tuple[str, ...] = ("macos-latest",)) -> str:
     main = Workflow.load(MAIN.read_text())
     return experiment_workflow(
         main,
-        main,
         ExperimentDesign(
             branch=ExperimentBranch("aa-check", Arm.CANDIDATE, 1),
             job_id="test-unit",

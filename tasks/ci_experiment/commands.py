@@ -43,7 +43,7 @@ from .run_plan import RepetitionRange
 from .runs import (
     AttemptRun,
     AttemptRunState,
-    GateFailedWithoutReasonError,
+    GateReachedNoVerdictError,
     RunTracker,
 )
 from .schedule import RunTracking
@@ -158,7 +158,7 @@ def generate_with(
             timeout_minutes=timeout_minutes,
             cache_policy=CachePolicy.RESTORE_ONLY,
         )
-        return experiment_workflow(pipeline, pipeline, design).dump()
+        return experiment_workflow(pipeline, design).dump()
     except ExperimentRefusedError as refusal:
         raise refused(refusal) from refusal
 
@@ -415,8 +415,8 @@ def _run_line(run: AttemptRun | None, run_tracker: RunTracking) -> str:
         return line
     try:
         reasons = run_tracker.gate_reasons(run.gate_job_id)
-    except GateFailedWithoutReasonError:
-        return f"{line} no reason"
+    except GateReachedNoVerdictError as no_verdict:
+        return f"{line} {no_verdict.reason.title}"
     return f"{line} {','.join(reason.title for reason, _ in reasons.reasons)}"
 
 

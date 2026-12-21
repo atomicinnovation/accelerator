@@ -35,7 +35,14 @@ def test_an_annotation_escapes_what_would_end_it(annotation, command):
     assert annotation.workflow_command() == command
 
 
-@pytest.mark.parametrize("rule", [*GuardRule, *BudgetLimit, *GateFault])
+WRITTEN_BY_THE_GATE = [
+    *GuardRule,
+    *BudgetLimit,
+    *(fault for fault in GateFault if fault is not GateFault.NO_VERDICT),
+]
+
+
+@pytest.mark.parametrize("rule", WRITTEN_BY_THE_GATE)
 def test_a_reason_is_titled_by_its_stable_name_and_says_what_it_means(rule):
     reason = GateReason(rule)
 
@@ -49,6 +56,10 @@ def test_a_reason_is_titled_by_its_stable_name_and_says_what_it_means(rule):
 
 def test_a_title_no_reason_has_maps_to_nothing():
     assert GateReason.from_title("NOT_A_REASON") is None
+
+
+def test_no_verdict_is_inferred_by_the_harness_never_read_from_a_title():
+    assert GateReason.from_title(GateFault.NO_VERDICT.name) is None
 
 
 def test_more_reasons_maps_back_from_its_title():

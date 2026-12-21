@@ -39,7 +39,7 @@ from .run_plan import RepetitionRange
 from .runs import (
     AttemptRun,
     AttemptRunState,
-    GateFailedWithoutReasonError,
+    GateReachedNoVerdictError,
     RunCancelledError,
     RunFailedToStartError,
     attempt_rejected,
@@ -459,8 +459,8 @@ def _require_landed(
         return
     try:
         reasons = ports.run_tracker.gate_reasons(run.gate_job_id)
-    except GateFailedWithoutReasonError as failed:
-        raise GateFailedWithoutReasonError(
+    except GateReachedNoVerdictError as failed:
+        raise GateReachedNoVerdictError(
             run.gate_job_id, landed, resume
         ) from failed
     raise attempt_rejected(reasons, landed, resume)
@@ -570,9 +570,7 @@ def _attempt_of(
         cache_policy=settings.cache_policy,
     )
     workflow = experiment_workflow(
-        _pipeline_at(tree_from, ports.revisions),
-        _pipeline_at(settings.base, ports.revisions),
-        design,
+        _pipeline_at(tree_from, ports.revisions), design
     )
     return AttemptCommit(
         branch=design.branch,
