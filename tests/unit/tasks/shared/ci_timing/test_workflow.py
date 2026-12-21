@@ -8,6 +8,7 @@ with no matrix values, because the jobs were skipped.
 """
 
 import pytest
+import yaml
 
 from tasks.shared.ci_timing.errors import UnmappedJobError
 from tasks.shared.ci_timing.job_log import POST_STEP_OPENING
@@ -16,7 +17,12 @@ from tasks.shared.ci_timing.record import (
     NotReportedReason,
     Reported,
 )
-from tasks.shared.ci_timing.workflow import MappedStep, Workflow
+from tasks.shared.ci_timing.workflow import (
+    JobInstance,
+    MappedStep,
+    Workflow,
+    job_instances,
+)
 
 WORKFLOW = """\
 name: Main
@@ -126,6 +132,66 @@ def test_on_is_read_as_the_triggers_yaml_parses_as_true(workflow):
 )
 def test_an_api_job_name_maps_to_its_workflow_job(workflow, api_name, key):
     assert workflow.job_named(api_name).key == key
+
+
+def _instances_of(key: str) -> tuple[JobInstance, ...]:
+    return job_instances(key, yaml.safe_load(WORKFLOW)["jobs"][key])
+
+
+@pytest.mark.parametrize(
+    ("key", "instances"),
+    [
+        ("lint", (JobInstance("lint", {}),)),
+        ("check-cli", (JobInstance("Check cli", {}),)),
+        (
+            "multi",
+            (
+                JobInstance(
+                    "Cross (ubuntu-latest, dev)",
+                    {"os": "ubuntu-latest", "profile": "dev"},
+                ),
+                JobInstance(
+                    "Cross (ubuntu-latest, release)",
+                    {"os": "ubuntu-latest", "profile": "release"},
+                ),
+                JobInstance(
+                    "Cross (macos-latest, release)",
+                    {"os": "macos-latest", "profile": "release"},
+                ),
+            ),
+        ),
+        (
+            "smoke-runtime",
+            (
+                JobInstance(
+                    "Smoke vendored runtime (darwin-arm64, macos-latest)",
+                    {"platform": "darwin-arm64", "os": "macos-latest"},
+                ),
+                JobInstance(
+                    "Smoke vendored runtime (darwin-x64, macos-15-intel)",
+                    {"platform": "darwin-x64", "os": "macos-15-intel"},
+                ),
+            ),
+        ),
+        (
+            "rendered",
+            (JobInstance("Build on ubuntu-latest", {"os": "ubuntu-latest"}),),
+        ),
+    ],
+)
+def test_each_instance_of_a_job_is_named_with_its_combination(key, instances):
+    assert _instances_of(key) == instances
+
+
+@pytest.mark.parametrize(
+    "key", ["lint", "check-cli", "multi", "smoke-runtime", "rendered"]
+)
+def test_the_instances_are_named_as_the_workflow_names_them(workflow, key):
+    [job] = [job for job in workflow.jobs if job.key == key]
+
+    assert {instance.name for instance in _instances_of(key)} == (
+        job.instance_names
+    )
 
 
 def test_an_excluded_combination_maps_to_no_job(workflow):

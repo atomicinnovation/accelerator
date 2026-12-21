@@ -15,13 +15,17 @@ from pathlib import Path
 from tasks.shared.ci_timing.concurrency_wait import HolderWindow, WaitingJob
 from tasks.shared.ci_timing.copy_source import CopySource
 from tasks.shared.ci_timing.log_archive import sanitised_job_name
+from tasks.shared.ci_timing.read_path import record_for
+from tasks.shared.ci_timing.record import CiRunRecord
 from tasks.shared.ci_timing.run_copy import fetch_run_copy
-from tasks.shared.ci_timing.run_reference import RunAddress
+from tasks.shared.ci_timing.run_reference import RunAddress, RunReference
 from tests.unit.tasks.shared.ci_timing.doubles import (
     HEAD_SHA,
     REPOSITORY,
+    SIGNATURES,
     WORKFLOW_PATH,
     FixtureRun,
+    RecordedTransport,
     api_job,
     api_step,
     jobs_page,
@@ -46,6 +50,7 @@ class SavedStep:
     command: str | None = None
     tasks: Sequence[SavedTask] = ()
     ran: bool = True
+    log: Sequence[str] = ()
 
 
 @dataclass(frozen=True)
@@ -64,8 +69,9 @@ class SavedJob:
     labels: Sequence[str] = ("ubuntu-latest",)
     cpus: int | None = None
     steps: Sequence[SavedStep] = ()
-    conclusion: str = "success"
+    conclusion: str | None = None
     ran: bool = True
+    awaiting_approval: bool = False
     created_at: str | None = None
     started_at: str | None = None
     holders: Sequence[SavedHolder] = ()
@@ -98,6 +104,10 @@ class SavedRun:
     @property
     def branch(self) -> str:
         return "main" if self.event == "push" else "feature"
+
+    @property
+    def awaiting_approval(self) -> bool:
+        return any(job.awaiting_approval for job in self.jobs)
 
 
 def _instant(stamp: str) -> datetime:
@@ -141,6 +151,7 @@ def _step_lines(step: SavedStep) -> list[str]:
     )
     return [
         *opening,
+        *step.log,
         *(line for task in step.tasks for line in _task_lines(task)),
     ]
 
@@ -181,13 +192,23 @@ def _api_steps(started_at: datetime, steps: Sequence[SavedStep]) -> list[dict]:
 
 def _api_job(run: SavedRun, job: SavedJob) -> dict:
     created_at = _created_at(run, job)
+    if job.awaiting_approval:
+        return api_job(
+            job.job_id,
+            job.name,
+            run_attempt=run.attempt,
+            runner_name=None,
+            conclusion=None,
+            created_at=_api_stamp(created_at),
+            labels=job.labels,
+        ) | {"status": "waiting", "completed_at": None}
     if not job.ran:
         return api_job(
             job.job_id,
             job.name,
             run_attempt=run.attempt,
             runner_name=None,
-            conclusion="skipped",
+            conclusion=job.conclusion or "skipped",
             created_at=_api_stamp(created_at),
             labels=job.labels,
         )
@@ -197,7 +218,7 @@ def _api_job(run: SavedRun, job: SavedJob) -> dict:
         job.name,
         run_attempt=run.attempt,
         runner_name=f"GitHub Actions {job.job_id}",
-        conclusion=job.conclusion,
+        conclusion=job.conclusion or "success",
         created_at=_api_stamp(created_at),
         started_at=_api_stamp(started_at),
         completed_at=_api_stamp(_step_start(started_at, len(job.steps))),
@@ -253,20 +274,28 @@ def _holder_lookups(run: SavedRun, job: SavedJob) -> dict[str, bytes]:
 
 def _fixture_run(run: SavedRun) -> FixtureRun:
     ran = [job for job in run.jobs if job.ran]
+    logs = [
+        (job, _job_log(run, job, first=ordinal == 0))
+        for ordinal, job in enumerate(ran)
+    ]
     return FixtureRun(
         repository=run.repository,
         run_id=run.run_id,
         attempt=run.attempt,
         event=run.event,
+        status="waiting" if run.awaiting_approval else "completed",
         pages=(tuple(_api_job(run, job) for job in run.jobs),),
-        archives={
+        archives={}
+        if run.awaiting_approval
+        else {
             run.attempt: {
-                f"{ordinal}_{sanitised_job_name(job.name)}.txt": _job_log(
-                    run, job, first=ordinal == 0
-                )
-                for ordinal, job in enumerate(ran)
+                f"{ordinal}_{sanitised_job_name(job.name)}.txt": log
+                for ordinal, (job, log) in enumerate(logs)
             }
         },
+        job_logs={job.job_id: log for job, log in logs}
+        if run.awaiting_approval
+        else {},
         workflows={run.workflow_commit: run.workflow.encode()},
         head_sha=run.head_sha,
         created_at=run.created_at,
@@ -290,3 +319,21 @@ def saved_run(run: SavedRun, root: Path) -> RunAddress:
         ),
     )
     return address
+
+
+class _RefusingTransport(RecordedTransport):
+    def get(self, endpoint, accept):
+        raise AssertionError(f"an offline read requested {endpoint}")
+
+
+def recorded(run: SavedRun, root: Path) -> CiRunRecord:
+    """`run` saved under `root`, then read back offline and read-only."""
+    address = saved_run(run, root)
+    return record_for(
+        address.repository,
+        RunReference(address.run_id, address.attempt),
+        _RefusingTransport(),
+        CopySource(root, writable=False),
+        offline=True,
+        signatures=SIGNATURES,
+    )

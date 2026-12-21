@@ -1626,13 +1626,13 @@ def baseline_checks(sources: CheckSources) -> tuple[BaselineCheck, ...]: ...
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "workflow_jobs or job_listings or test_checks or test_workflow"`
+- [x] `mise run test:unit:tasks --filter "workflow_jobs or job_listings or test_checks or test_workflow"`
       passes, and every existing `ci_timing` test still passes.
-- [ ] `mise run build-system:check` and `mise run` exit 0.
+- [x] `mise run build-system:check` and `mise run` exit 0.
 
 #### Manual Verification
 
-- [ ] Run `workflow_jobs` over today's `.github/workflows/main.yml` in a
+- [x] Run `workflow_jobs` over today's `.github/workflows/main.yml` in a
       REPL and check that:
   - every job that can go unrun resolves an OS for each instance;
   - `test-e2e`'s `os_of` raises `UnreadableRunnerOsError`;
@@ -2758,3 +2758,180 @@ append-only; a changed decision is a new entry that supersedes the old.
   — `for endpoint, lookup in _holder_lookups(run, job).items()`
 - **Pinned by**:
   `tests/unit/tasks/shared/baseline_inventory/test_saved_runs.py::test_a_release_lock_wait_is_read_from_the_holder_lookups`
+
+### D24: Read a never-run job's OS from `runs-on:` only when it is asked for
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: read every job's OS while reading the workflow
+- **Why**: `test-e2e`'s conditional `runs-on:` cannot be read, but that
+  job always runs, so reading the workflow must not refuse it.
+- **Cost**: an unreadable `runs-on:` surfaces only when its job goes
+  unrun.
+- **Enforced at**: `tasks/shared/baseline_inventory/workflow_jobs.py` —
+  `def os_of(self, instance: str) -> OperatingSystem:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_workflow_jobs.py::test_an_instances_os_is_read_from_its_runs_on`
+
+### D25: Refuse any `runs-on:` expression other than `${{ matrix.os }}`
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: evaluate GitHub expressions; guess ubuntu
+- **Why**: a named error is the honest answer to an OS the file cannot
+  state; a guess would key a never-run job's checks on the wrong OS.
+- **Cost**: a conditional `runs-on:` on a job that can go unrun must be
+  rewritten before the inventory can be generated.
+- **Enforced at**: `tasks/shared/baseline_inventory/workflow_jobs.py` —
+  `if _MATRIX_OS.match(self.runs_on) and "os" in combination:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_workflow_jobs.py::test_a_runs_on_naming_no_os_is_refused_naming_the_job`
+
+### D26: Give a job that did not run the first reason that holds, in the plan's order
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: report the job's `if:` alone
+- **Why**: a needed job's failure, an approval or a cancellation says
+  more than the condition; a status function in `if:` makes the needed
+  job's outcome irrelevant.
+- **Cost**: none.
+- **Enforced at**: `tasks/shared/baseline_inventory/jobs_not_run.py` —
+  `if unmet and not _STATUS_FUNCTION.search(spec.condition or ""):`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_checks.py::test_a_job_whose_if_holds_always_did_not_meet_its_condition`
+
+### D27: List a job that did not run once per matrix instance, matched through its bare listing
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: one `NotRun` per workflow job, named by its bare
+  display name
+- **Why**: a check key carries the OS, which only an instance has; GitHub
+  lists a matrix job skipped at job level once, under its bare name, and
+  that listing speaks for every instance.
+- **Cost**: a skipped matrix job is listed as many times as it has
+  instances.
+- **Enforced at**: `tasks/shared/baseline_inventory/jobs_not_run.py` —
+  `bare_names = sorted(spec.listed_names - set(spec.instance_names))`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_checks.py::test_a_matrix_job_listed_once_under_its_bare_name_was_skipped`
+
+### D28: A check ran in a pipeline when any run of it in the set ran it, and is not run there only otherwise
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - judge "not run" by the check source run alone
+  - list a not-run entry beside a pipeline that also ran the check
+- **Why**: the work item marks as not run a check held only by a job no
+  run ran; a check another run ran is listed with those runs instead, so
+  a check's pipelines and its not-run pipelines never overlap.
+- **Cost**: a not-run job that shares a key with a job that ran is not
+  named among the check's jobs.
+- **Enforced at**: `tasks/shared/baseline_inventory/checks.py` —
+  `if holding.not_run is None or holding.venue not in ran`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_inventory/test_checks.py::test_a_check_one_pipeline_ran_is_not_run_in_the_other_only`
+  - `tests/unit/tasks/shared/baseline_inventory/test_checks.py::test_a_check_only_another_run_ran_is_listed_in_its_pipeline`
+
+### D29: Carry the runs of a check the check source run did not run in the pipeline's jobs, not in the check
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: add a runs field to the shared `BaselineCheck`
+- **Why**: the shared model is PP-1049's contract and names no runs; which
+  run ran a check is an index fact, so `PipelineJobs` holds it beside the
+  pipeline's job list.
+- **Cost**: the JSON says only that the pipeline ran the check; the runs
+  appear in the index.
+- **Enforced at**: `tasks/shared/baseline_inventory/job_listings.py` —
+  `class OtherRunCheck:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_job_listings.py::test_a_check_only_another_run_ran_is_listed_with_that_run`
+
+### D30: List steps that did not execute as not run only for the scheduled workflow
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: list them for both pipelines too
+- **Why**: the pipelines' skipped steps are OS guards such as `runner.os
+  == 'Linux'`, whose checks belong to the other OS's job that ran them.
+- **Cost**: a pipeline step skipped for another reason is not listed.
+- **Enforced at**: `tasks/shared/baseline_inventory/checks.py` —
+  `yield from _unrun_steps(`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_checks.py::TestTheScheduledWorkflow::test_a_step_it_did_not_execute_is_not_run_with_its_if`
+
+### D31: Key a step that did not execute on the OS its workflow job names
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the OS of the job's record
+- **Why**: one rule, `os_of`, gives the OS of every check that did not
+  run; the record's OS of a job that ran is already refused by
+  `check_keys_of` when it is not reported.
+- **Cost**: a job whose `runs-on:` is an expression other than
+  `${{ matrix.os }}` cannot have a step that did not execute.
+- **Enforced at**: `tasks/shared/baseline_inventory/checks.py` —
+  `os = unrun.spec.os_of(unrun.job.name)`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_checks.py::TestTheScheduledWorkflow::test_a_step_it_did_not_execute_is_not_run_with_its_if`
+
+### D32: Extract `job_instances(key, job)` and `WorkflowStep.command` from the workflow model
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: `job_instances(job)` as the plan named it; repeat the
+  command rule in the generator
+- **Why**: a job's display name falls back to its key, so the key is
+  needed; a never-run step's command must be the one a record's step
+  carries, so both read one property.
+- **Cost**: none; `WorkflowJob.from_yaml` and `mapped` behave as before.
+- **Enforced at**: `tasks/shared/ci_timing/workflow.py`:
+  - `def job_instances(`
+  - `def command(self) -> str:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/ci_timing/test_workflow.py::test_each_instance_of_a_job_is_named_with_its_combination`
+  - `tests/unit/tasks/shared/baseline_inventory/test_workflow_jobs.py::test_each_step_is_read_with_its_name_condition_and_command`
+
+### D33: List the scheduled workflow's jobs in their own `ScheduledWorkflowJobs`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: a `PipelineJobs` keyed by the workflow's file
+- **Why**: the scheduled workflow has one run, no check source, and steps
+  as well as jobs not run; a pipeline's checks from other runs mean
+  nothing there.
+- **Cost**: Phase 7 renders two shapes of job list.
+- **Enforced at**: `tasks/shared/baseline_inventory/job_listings.py` —
+  `def scheduled_workflow_jobs(sources: CheckSources) -> ScheduledWorkflowJobs:`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_job_listings.py::TestTheScheduledWorkflow::test_every_job_and_step_it_did_not_execute_is_listed_not_run`
+
+### D34: Give a listed job's figures for each run of its pipeline that ran a job of its name
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: the check source run's figures alone
+- **Why**: the work item lists each job's CPU count and Rust-cache state
+  per run; a job is the same job across runs by its name.
+- **Cost**: the runs are in check-source-then-given order; Phase 7 orders
+  them for the index.
+- **Enforced at**: `tasks/shared/baseline_inventory/job_listings.py` —
+  `if ran.name == job.name and ran.ran`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_job_listings.py::test_a_job_two_runs_ran_has_exactly_each_runs_cpus_and_cache`
+
+### D35: Save a run with a job awaiting approval as a waiting run with per-job logs
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: build such records with the `doubles.py` builders
+- **Why**: fixtures go through the real fetch and offline read path, and
+  GitHub serves no logs archive for a run still waiting.
+- **Cost**: none.
+- **Enforced at**: `tests/unit/tasks/shared/baseline_inventory/saved_runs.py`
+  — `status="waiting" if run.awaiting_approval else "completed",`
+- **Pinned by**:
+  `tests/unit/tasks/shared/baseline_inventory/test_saved_runs.py::test_a_job_awaiting_approval_is_read_as_awaiting_it`

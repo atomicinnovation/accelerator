@@ -2,9 +2,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from tasks.shared.ci_timing.copy_source import CopySource
-from tasks.shared.ci_timing.read_path import record_for
 from tasks.shared.ci_timing.record import (
+    AWAITING_APPROVAL,
     CiRunRecord,
     ExecutedTest,
     JobConclusion,
@@ -13,8 +12,9 @@ from tasks.shared.ci_timing.record import (
     OperatingSystem,
     Reported,
     RunEvent,
+    RustCache,
+    RustCacheRestore,
 )
-from tasks.shared.ci_timing.run_reference import RunReference
 from tasks.shared.ci_timing.workflow_commit import WorkflowCommitSource
 from tests.unit.tasks.shared.baseline_inventory.saved_runs import (
     SavedHolder,
@@ -22,14 +22,9 @@ from tests.unit.tasks.shared.baseline_inventory.saved_runs import (
     SavedRun,
     SavedStep,
     SavedTask,
-    saved_run,
+    recorded,
 )
-from tests.unit.tasks.shared.ci_timing.doubles import (
-    REPOSITORY,
-    SIGNATURES,
-    RecordedTransport,
-    runner_output,
-)
+from tests.unit.tasks.shared.ci_timing.doubles import runner_output
 
 HEAD = "e" * 40
 MERGE = "f" * 40
@@ -128,26 +123,9 @@ def _run(**overrides) -> SavedRun:
     return SavedRun(**(fields | overrides))
 
 
-class RefusingTransport(RecordedTransport):
-    def get(self, endpoint, accept):
-        raise AssertionError(f"an offline read requested {endpoint}")
-
-
-def _read(run: SavedRun, tmp_path) -> CiRunRecord:
-    address = saved_run(run, tmp_path)
-    return record_for(
-        REPOSITORY,
-        RunReference(address.run_id, address.attempt),
-        RefusingTransport(),
-        CopySource(tmp_path, writable=False),
-        offline=True,
-        signatures=SIGNATURES,
-    )
-
-
 @pytest.fixture(scope="module")
 def record(tmp_path_factory) -> CiRunRecord:
-    return _read(_run(), tmp_path_factory.mktemp("copies"))
+    return recorded(_run(), tmp_path_factory.mktemp("copies"))
 
 
 def test_the_run_is_read_as_saved(record):
@@ -224,7 +202,7 @@ def test_a_release_lock_wait_is_read_from_the_holder_lookups(record):
 
 
 def test_a_pull_request_run_is_read_at_its_merge_commit(tmp_path):
-    record = _read(_run(event="pull_request", merge_sha=MERGE), tmp_path)
+    record = recorded(_run(event="pull_request", merge_sha=MERGE), tmp_path)
 
     assert record.event is RunEvent.PULL_REQUEST
     assert record.workflow_commit == MERGE
@@ -232,7 +210,7 @@ def test_a_pull_request_run_is_read_at_its_merge_commit(tmp_path):
 
 
 def test_a_later_attempt_is_read_with_its_start(tmp_path):
-    record = _read(
+    record = recorded(
         _run(attempt=2, run_started_at="2026-12-18T12:00:00Z"), tmp_path
     )
 
@@ -246,7 +224,79 @@ def test_a_job_that_did_not_run_is_read_as_skipped(tmp_path):
         SavedJob(3, "Create prerelease", labels=("macos-latest",), ran=False),
     )
 
-    record = _read(_run(jobs=jobs), tmp_path)
+    record = recorded(_run(jobs=jobs), tmp_path)
 
     assert record.jobs[2].conclusion == Reported(value=JobConclusion.SKIPPED)
     assert not record.jobs[2].ran
+
+
+def test_a_job_awaiting_approval_is_read_as_awaiting_it(tmp_path):
+    jobs = (
+        *_run().jobs[:2],
+        SavedJob(
+            3,
+            "Create prerelease",
+            labels=("macos-latest",),
+            ran=False,
+            awaiting_approval=True,
+        ),
+    )
+
+    record = recorded(_run(jobs=jobs), tmp_path)
+
+    assert record.jobs[2].conclusion == AWAITING_APPROVAL
+    assert (
+        record.jobs[0].tasks == recorded(_run(), tmp_path / "all").jobs[0].tasks
+    )
+
+
+def test_a_job_cancelled_before_it_ran_is_read_as_cancelled(tmp_path):
+    jobs = (
+        *_run().jobs[:2],
+        SavedJob(
+            3,
+            "Create prerelease",
+            labels=("macos-latest",),
+            ran=False,
+            conclusion="cancelled",
+        ),
+    )
+
+    record = recorded(_run(jobs=jobs), tmp_path)
+
+    assert record.jobs[2].conclusion == Reported(value=JobConclusion.CANCELLED)
+    assert not record.jobs[2].ran
+
+
+def test_a_steps_own_log_lines_are_read_as_its_rust_cache(tmp_path):
+    cache_step = SavedStep(
+        "Cache cargo build",
+        command="Swatinem/rust-cache@v2",
+        log=(
+            "Cache Key:",
+            "  v0-rust-a",
+            'Restored from cache key "v0-rust-b" full match: false.',
+            "... Saving cache ...",
+        ),
+    )
+    jobs = (
+        SavedJob(
+            1,
+            "Check tasks (ubuntu-latest)",
+            cpus=4,
+            steps=(cache_step, UNIT_TESTS),
+        ),
+    )
+
+    record = recorded(_run(jobs=jobs), tmp_path)
+
+    assert record.jobs[0].rust_cache == Reported(
+        value=RustCache(
+            restores=(
+                RustCacheRestore(
+                    key="v0-rust-a", restored_from="v0-rust-b", full_match=False
+                ),
+            ),
+            saved=True,
+        )
+    )

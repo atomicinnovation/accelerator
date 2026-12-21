@@ -51,10 +51,13 @@ class WorkflowStep:
         return self.name or f"Run {self._invocation}"
 
     @property
+    def command(self) -> str:
+        return self.run.strip() if self.run is not None else str(self.uses)
+
+    @property
     def mapped(self) -> MappedStep:
-        command = self.run.strip() if self.run is not None else str(self.uses)
         return MappedStep(
-            command=Reported(value=command),
+            command=Reported(value=self.command),
             opened_by=f"{RUN_HEADER}{self._invocation}",
         )
 
@@ -124,6 +127,21 @@ def _rendered(name: str, combination: Combination) -> str:
     return f"{name} ({values})"
 
 
+@dataclass(frozen=True, slots=True)
+class JobInstance:
+    name: str
+    combination: Combination
+
+
+def job_instances(key: str, job: Mapping[str, Any]) -> tuple[JobInstance, ...]:
+    display_name = str(job.get("name") or key)
+    matrix = (job.get("strategy") or {}).get("matrix")
+    return tuple(
+        JobInstance(_rendered(display_name, combination), combination)
+        for combination in _combinations(matrix)
+    ) or (JobInstance(display_name, {}),)
+
+
 def _needs(job: Mapping[str, Any]) -> tuple[str, ...]:
     needs = job.get("needs") or ()
     return (needs,) if isinstance(needs, str) else tuple(needs)
@@ -148,11 +166,9 @@ class WorkflowJob:
     @classmethod
     def from_yaml(cls, key: str, job: Mapping[str, Any]) -> Self:
         display_name = str(job.get("name") or key)
-        matrix = (job.get("strategy") or {}).get("matrix")
         instance_names = frozenset(
-            _rendered(display_name, combination)
-            for combination in _combinations(matrix)
-        ) or frozenset({display_name})
+            instance.name for instance in job_instances(key, job)
+        )
         return cls(
             key=key,
             listed_names=instance_names | {display_name},
