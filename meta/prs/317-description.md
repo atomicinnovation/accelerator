@@ -12,9 +12,9 @@ relates_to: ["work-item:PP-1014", "work-item:PP-1024", "work-item:PP-1041", "wor
 pr_url: "https://github.com/atomicinnovation/accelerator/pull/317"
 pr_number: 317
 tags: ["build-system", "ci", "flakes"]
-revision: "4b6c76b03d77bd8fb11b2fbadb1afe4537bc03fb"
+revision: "acb5c81a249952d14757ef68d73c6a6eeec80d91"
 repository: "accelerator"
-last_updated: "2026-12-21T00:29:43+00:00"
+last_updated: "2026-12-21T01:04:17+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -46,11 +46,15 @@ AST guard so the tree cannot grow a new reader.
   no traceback. The `accelerator_env()` overlay (`tasks/test/helpers.py`) now
   hands its child processes claimed copies for `ACCELERATOR_BIN` and
   `ACCELERATOR_CORPUS_BIN`. Overrides that are already set are used as given.
-  This also covers the conformance, visualiser and runtime-tree tasks.
+  This also covers the conformance, visualiser and runtime-tree tasks. The
+  overlay takes its claim as a parameter, so a unit test runs the real claim
+  against a temporary target directory.
 - **Pytest-side helpers rebuilt on the core.** `claim_artefact` and
   `claim_task_built` in `tests/support/artefacts.py` now delegate to the
-  shared core. The new `overridden_or_task_built` respects an
-  `ACCELERATOR_*_BIN` override.
+  shared core, and each claims into a directory of its own, so no claim
+  replaces another of the same name. The new `overridden_or_task_built`
+  respects an `ACCELERATOR_*_BIN` override, and the research suites share one
+  `research_guard()` lookup.
 - **Readers migrated.** Each reader gets its binary through a named lookup
   that has its own test:
   - the research suites (`test_lexer_differential.py`,
@@ -65,17 +69,21 @@ AST guard so the tree cannot grow a new reader.
 - **Guard, `tests/unit/tasks/cargo_output_readers.py` with
   `test_cargo_output_readers.py`.** It scans `tests/` and `tasks/test/` for
   any expression that names cargo's output path for a binary in
-  `DEV_BUILD_NAMES`, rooted at a repository root name or a local alias of one.
-  It catches all of these forms:
+  `DEV_BUILD_NAMES`, or for a binary whose name is known only at run time
+  (`LAUNCHER.name`, `{binary}`, a variable). The path may be rooted at a
+  repository root name, at `Path(__file__)` through `.parents[n]` or
+  `.parent`, or at a local alias of either, annotated or not; a name rebound
+  to something else stops counting as a root. It catches all of these forms:
   - string literals;
   - `/`-joins, including joins split into segments;
   - `os.path.join` calls;
   - f-strings;
+  - `Path(...)`, `.joinpath(...)`, `str(...)` and string concatenation;
   - `Toolchain.debug(<repo root>)` calls;
   - uses of `cargo_output_path`.
 
   Paths with any other root are ignored, as are binaries outside the dev
-  build, such as the visualiser in `tasks/test/e2e.py`. Only the claim helpers
+  build written as literals, such as the visualiser in `tasks/test/e2e.py`. Only the claim helpers
   and the guard's own fixtures (`*.source` files under
   `tests/unit/tasks/fixtures/cargo-output-readers/`) are exempt. On `main` it
   reported exactly the ten expected findings. Now it reports none.
@@ -126,15 +134,20 @@ AST guard so the tree cannot grow a new reader.
       temporary target exits non-zero with no traceback. No test touches the
       real `cli/target/`.
 - [x] Each reader's lookup asserts that the returned path is outside
-      `cli/target/`, byte-identical to cargo's output, and executable
-      (`assert_claimed_copy_of` in `tests/support/claimed_copies.py`).
+      `cli/target/`, executable, and byte-identical to what it copied from
+      cargo's output path (`assert_claimed_copy_of` in
+      `tests/support/claimed_copies.py`). Each copy records its source and
+      digest, so a later relink of cargo's output cannot fail the check.
 
 ## Notes for Reviewers
 
 - **Accepted limitations.**
   - Evals that an operator runs still build their toolchain with
     `Toolchain.debug`, which resolves to cargo's output path, so those evals
-    keep the race.
+    keep the race. Moving them onto claimed copies through
+    `Toolchain.resolved` first needs `bin/accelerator`'s launcher containment
+    rule to change: `session_env()` exports the launcher, and the bootstrap
+    refuses one outside `<plugin root>/cli/target/`.
   - A task process killed by a signal leaves its claimed copies in the
     temporary directory. The pytest-side claims already behave this way.
 - `tests/unit/tasks/test_ask_and_report_runs.py` builds a `Toolchain` but runs
@@ -142,6 +155,7 @@ AST guard so the tree cannot grow a new reader.
   repository, which satisfies the guard and makes it plain that the test runs
   nothing.
 - The guard is the main thing to check: what counts as a repository root
-  (`_ROOTED_NAMES`, `_ROOT_FINDERS`, local aliases) and the exempt set.
+  (`_ROOTED_NAMES`, `_ROOT_FINDERS`, roots reached from `__file__`, local
+  aliases), its failing closed on run-time binary names, and the exempt set.
   Future work such as PP-1016 and PP-1041 must get binaries through the claim
   helpers, or the guard fails.
