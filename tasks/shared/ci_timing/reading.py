@@ -19,7 +19,7 @@ from tasks.shared.ci_timing.job_log import (
 )
 from tasks.shared.ci_timing.lanes import lanes_of
 from tasks.shared.ci_timing.qualification import (
-    merge_target_of,
+    judgement_of,
     qualify,
     required_jobs,
 )
@@ -272,10 +272,9 @@ def read_run(copy: RunCopy, signatures: Signatures) -> CiRunRecord:
             JobGraph.from_workflow(workflow, copy.jobs, queue_splits), attempt
         ),
         qualification=qualify(
-            conclusion,
             jobs,
             required_jobs(workflow, listed),
-            merge_target=merge_target_of(workflow, event, listed),
+            judgement=judgement_of(workflow, event, conclusion, listed),
         ),
         signatures=signatures.source,
         jobs=tuple(jobs),

@@ -658,7 +658,7 @@ append-only; a changed decision is a new entry that supersedes the old.
   reason on `main`; renaming or splitting `prerelease`, or skipping a
   judged job on `main`, changes which runs qualify.
 - **Enforced at**: `tasks/shared/ci_timing/qualification.py` —
-  `def merge_target_of(`
+  `def judgement_of(` (named `merge_target_of` until D8)
 - **Pinned by**: `test_qualification.py::TestAMainRun`,
   `test_reading.py::TestAMainRunAwaitingItsReleaseApproval`
 
@@ -791,6 +791,25 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**: `test_workflow.py::test_a_push_run_of_a_workflow_with_a_prerelease_is_a_main_run`,
   `test_workflow.py::test_a_run_not_pushed_is_not_a_main_run`,
   `test_job_graph.py::TestAMainRun`
+
+### D8: A run is judged by an explicit `Judgement`, whole or by its merge target
+
+- **Decided in**: PR #321 review (the coordinator's decision)
+- **Status**: active; refines D1's enforcement
+- **Alternatives**:
+  - keep `MergeTarget | None`, with `None` meaning "judge the whole run"
+    (`_reasons` branched on it twice, and every older test passed
+    `merge_target=None`)
+- **Why**: `WholeRun(conclusion)` and `MergeTarget(judged_names)` both
+  answer `result_reason(jobs)` and `judges(job)`, so `_reasons` asks the
+  judgement and never asks which kind it is. `judgement_of` replaces
+  `merge_target_of`, and `qualify` takes the run's conclusion only through
+  a `WholeRun`.
+- **Cost**: none beyond the changed signatures of `qualify` and
+  `judgement_of`; no record changes.
+- **Enforced at**: `tasks/shared/ci_timing/qualification.py` —
+  `type Judgement = WholeRun | MergeTarget`
+- **Pinned by**: `test_qualification.py`
 
 ## References
 

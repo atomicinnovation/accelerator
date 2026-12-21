@@ -2,7 +2,8 @@ import pytest
 
 from tasks.shared.ci_timing.qualification import (
     MergeTarget,
-    merge_target_of,
+    WholeRun,
+    judgement_of,
     qualify,
     required_jobs,
 )
@@ -78,10 +79,9 @@ def _reasons(qualification: Qualification) -> tuple[NonQualifyingReason, ...]:
 
 def test_a_green_complete_run_on_three_cpus_qualifies():
     assert qualify(
-        Reported(value=JobConclusion.SUCCESS),
         _green_run(),
         REQUIRED,
-        merge_target=None,
+        judgement=WholeRun(Reported(value=JobConclusion.SUCCESS)),
     ) == (Qualification(qualifying=True, reasons=()))
 
 
@@ -94,10 +94,9 @@ def test_a_macos_job_on_five_cpus_does_not_qualify():
 
     assert _reasons(
         qualify(
-            Reported(value=JobConclusion.SUCCESS),
             jobs,
             REQUIRED,
-            merge_target=None,
+            judgement=WholeRun(Reported(value=JobConclusion.SUCCESS)),
         )
     ) == (
         _reason(NonQualifyingKind.MACOS_JOB_OFF_THREE_CPUS, INTEGRATION_MACOS),
@@ -113,10 +112,9 @@ def test_a_macos_job_with_no_cpu_count_does_not_qualify():
 
     assert _reasons(
         qualify(
-            Reported(value=JobConclusion.SUCCESS),
             jobs,
             REQUIRED,
-            merge_target=None,
+            judgement=WholeRun(Reported(value=JobConclusion.SUCCESS)),
         )
     ) == (
         _reason(
@@ -128,10 +126,9 @@ def test_a_macos_job_with_no_cpu_count_does_not_qualify():
 def test_a_red_result_does_not_qualify():
     assert _reasons(
         qualify(
-            Reported(value=JobConclusion.FAILURE),
             _green_run(),
             REQUIRED,
-            merge_target=None,
+            judgement=WholeRun(Reported(value=JobConclusion.FAILURE)),
         )
     ) == (_reason(NonQualifyingKind.RED_RESULT, None),)
 
@@ -145,10 +142,9 @@ def test_a_cancelled_required_job_did_not_complete():
 
     assert _reasons(
         qualify(
-            Reported(value=JobConclusion.SUCCESS),
             jobs,
             REQUIRED,
-            merge_target=None,
+            judgement=WholeRun(Reported(value=JobConclusion.SUCCESS)),
         )
     ) == (_reason(NonQualifyingKind.REQUIRED_JOB_DID_NOT_COMPLETE, UNIT),)
 
@@ -162,10 +158,9 @@ def test_a_skipped_required_job_did_not_complete():
 
     assert _reasons(
         qualify(
-            Reported(value=JobConclusion.SUCCESS),
             jobs,
             REQUIRED,
-            merge_target=None,
+            judgement=WholeRun(Reported(value=JobConclusion.SUCCESS)),
         )
     ) == (_reason(NonQualifyingKind.REQUIRED_JOB_DID_NOT_COMPLETE, E2E_MACOS),)
 
@@ -179,10 +174,9 @@ def test_a_failed_required_job_completed():
 
     assert _reasons(
         qualify(
-            Reported(value=JobConclusion.FAILURE),
             jobs,
             REQUIRED,
-            merge_target=None,
+            judgement=WholeRun(Reported(value=JobConclusion.FAILURE)),
         )
     ) == (_reason(NonQualifyingKind.RED_RESULT, None),)
 
@@ -192,10 +186,9 @@ def test_a_required_job_missing_from_the_run_did_not_complete():
 
     assert _reasons(
         qualify(
-            Reported(value=JobConclusion.SUCCESS),
             jobs,
             REQUIRED,
-            merge_target=None,
+            judgement=WholeRun(Reported(value=JobConclusion.SUCCESS)),
         )
     ) == (_reason(NonQualifyingKind.REQUIRED_JOB_DID_NOT_COMPLETE, E2E_MACOS),)
 
@@ -203,10 +196,9 @@ def test_a_required_job_missing_from_the_run_did_not_complete():
 def test_a_run_missing_every_required_job_names_each_one():
     assert _reasons(
         qualify(
-            Reported(value=JobConclusion.SUCCESS),
             [],
             REQUIRED,
-            merge_target=None,
+            judgement=WholeRun(Reported(value=JobConclusion.SUCCESS)),
         )
     ) == tuple(
         _reason(NonQualifyingKind.REQUIRED_JOB_DID_NOT_COMPLETE, job)
@@ -223,10 +215,9 @@ def test_every_reason_is_listed_at_once():
 
     assert _reasons(
         qualify(
-            Reported(value=JobConclusion.FAILURE),
             jobs,
             REQUIRED,
-            merge_target=None,
+            judgement=WholeRun(Reported(value=JobConclusion.FAILURE)),
         )
     ) == (
         _reason(NonQualifyingKind.RED_RESULT, None),
@@ -244,10 +235,9 @@ def test_a_failing_job_that_is_not_required_gives_only_the_red_result():
 
     assert _reasons(
         qualify(
-            Reported(value=JobConclusion.FAILURE),
             jobs,
             REQUIRED,
-            merge_target=None,
+            judgement=WholeRun(Reported(value=JobConclusion.FAILURE)),
         )
     ) == (_reason(NonQualifyingKind.RED_RESULT, None),)
 
@@ -266,7 +256,9 @@ def test_macos_jobs_that_did_not_run_and_intel_jobs_have_no_cpu_rule():
     ]
 
     assert qualify(
-        Reported(value=JobConclusion.SUCCESS), jobs, REQUIRED, merge_target=None
+        jobs,
+        REQUIRED,
+        judgement=WholeRun(Reported(value=JobConclusion.SUCCESS)),
     ).qualifying
 
 
@@ -274,17 +266,16 @@ def test_a_run_awaiting_approval_does_not_qualify_naming_that():
     awaiting = NotReported(reason=NotReportedReason.AWAITING_APPROVAL)
 
     assert _reasons(
-        qualify(awaiting, _green_run(), REQUIRED, merge_target=None)
+        qualify(_green_run(), REQUIRED, judgement=WholeRun(awaiting))
     ) == (_reason(NonQualifyingKind.AWAITING_APPROVAL, None),)
 
 
 def test_a_workflow_without_a_required_checks_gate_does_not_qualify():
     assert _reasons(
         qualify(
-            Reported(value=JobConclusion.SUCCESS),
             _green_run(),
             None,
-            merge_target=None,
+            judgement=WholeRun(Reported(value=JobConclusion.SUCCESS)),
         )
     ) == (_reason(NonQualifyingKind.NO_REQUIRED_CHECKS_GATE, None),)
 
@@ -522,16 +513,16 @@ jobs:
     ) -> Qualification:
         listed = [job.name for job in jobs]
         return qualify(
-            conclusion,
             jobs,
             required_jobs(workflow, listed),
-            merge_target=merge_target_of(workflow, RunEvent.PUSH, listed),
+            judgement=judgement_of(workflow, RunEvent.PUSH, conclusion, listed),
         )
 
     def test_a_main_run_judges_the_prerelease_and_every_job_it_needs(self):
-        assert merge_target_of(
+        assert judgement_of(
             self.WORKFLOW,
             RunEvent.PUSH,
+            AWAITING_APPROVAL,
             [job.name for job in self._awaiting_its_approval()],
         ) == MergeTarget(
             frozenset(
@@ -553,9 +544,11 @@ jobs:
             (REPO_ROOT / ".github/workflows/main.yml").read_text()
         )
 
-        merge_target = merge_target_of(workflow, RunEvent.PUSH, [])
+        merge_target = judgement_of(
+            workflow, RunEvent.PUSH, AWAITING_APPROVAL, []
+        )
 
-        assert merge_target is not None
+        assert isinstance(merge_target, MergeTarget)
         assert self.PRERELEASE in merge_target.judged_names
         assert self.APPROVE not in merge_target.judged_names
         assert self.GATE not in merge_target.judged_names
@@ -585,9 +578,10 @@ jobs:
         )
 
     def test_a_job_needed_only_through_another_need_is_judged(self):
-        assert merge_target_of(
+        assert judgement_of(
             self.NEEDED_THROUGH_ANOTHER,
             RunEvent.PUSH,
+            AWAITING_APPROVAL,
             ["B", "A", "Create prerelease", "CI passed"],
         ) == MergeTarget(frozenset({"B", "A", "Create prerelease"}))
 
@@ -600,29 +594,29 @@ jobs:
             if job.name not in {self.INTEGRATION_UBUNTU, self.INTEGRATION_MACOS}
         ]
 
-        merge_target = merge_target_of(self.WORKFLOW, RunEvent.PUSH, listed)
+        merge_target = judgement_of(
+            self.WORKFLOW, RunEvent.PUSH, AWAITING_APPROVAL, listed
+        )
 
         assert merge_target == MergeTarget(self.JUDGED)
 
-    def test_a_pull_request_run_has_no_merge_target(self):
-        assert (
-            merge_target_of(
-                self.WORKFLOW,
-                RunEvent.PULL_REQUEST,
-                [job.name for job in self._awaiting_its_approval()],
-            )
-            is None
-        )
+    def test_a_pull_request_run_is_judged_as_a_whole(self):
+        assert judgement_of(
+            self.WORKFLOW,
+            RunEvent.PULL_REQUEST,
+            AWAITING_APPROVAL,
+            [job.name for job in self._awaiting_its_approval()],
+        ) == WholeRun(AWAITING_APPROVAL)
 
-    def test_a_push_run_of_a_workflow_with_no_prerelease_has_no_merge_target(
+    def test_a_push_run_of_a_workflow_with_no_prerelease_is_judged_whole(
         self,
     ):
-        assert (
-            merge_target_of(
-                TestRequiredJobs.WORKFLOW, RunEvent.PUSH, ["Check cli"]
-            )
-            is None
-        )
+        assert judgement_of(
+            TestRequiredJobs.WORKFLOW,
+            RunEvent.PUSH,
+            AWAITING_APPROVAL,
+            ["Check cli"],
+        ) == WholeRun(AWAITING_APPROVAL)
 
     def test_a_main_run_awaiting_approval_with_a_green_merge_target_qualifies(
         self,

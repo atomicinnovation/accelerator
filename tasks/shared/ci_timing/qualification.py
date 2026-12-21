@@ -19,6 +19,26 @@ QUALIFYING_MACOS_CPUS = 3
 
 
 @dataclass(frozen=True, slots=True)
+class WholeRun:
+    conclusion: Reading[JobConclusion]
+
+    def judges(self, job: JobRecord) -> bool:
+        return True
+
+    def result_reason(
+        self, jobs: Sequence[JobRecord]
+    ) -> NonQualifyingReason | None:
+        match self.conclusion:
+            case Reported(value=JobConclusion.SUCCESS):
+                return None
+            case NotReported():
+                kind = NonQualifyingKind.AWAITING_APPROVAL
+            case Reported():
+                kind = NonQualifyingKind.RED_RESULT
+        return NonQualifyingReason(kind=kind, job=None)
+
+
+@dataclass(frozen=True, slots=True)
 class MergeTarget:
     judged_names: frozenset[str]
 
@@ -59,11 +79,17 @@ def required_jobs(
     return _reported_names(workflow, gate.needs, api_names)
 
 
-def merge_target_of(
-    workflow: Workflow, event: RunEvent, api_names: Iterable[str]
-) -> MergeTarget | None:
+type Judgement = WholeRun | MergeTarget
+
+
+def judgement_of(
+    workflow: Workflow,
+    event: RunEvent,
+    conclusion: Reading[JobConclusion],
+    api_names: Iterable[str],
+) -> Judgement:
     if (prerelease := workflow.main_run_prerelease(event)) is None:
-        return None
+        return WholeRun(conclusion)
     gate = workflow.required_checks_gate()
     judged_keys = workflow.needs_closure(prerelease).union(
         gate.needs if gate is not None else ()
@@ -84,32 +110,13 @@ def _cpu_reason(job: JobRecord) -> NonQualifyingReason | None:
     )
 
 
-def _whole_run_result_reason(
-    conclusion: Reading[JobConclusion],
-) -> NonQualifyingReason | None:
-    match conclusion:
-        case Reported(value=JobConclusion.SUCCESS):
-            return None
-        case NotReported():
-            kind = NonQualifyingKind.AWAITING_APPROVAL
-        case Reported():
-            kind = NonQualifyingKind.RED_RESULT
-    return NonQualifyingReason(kind=kind, job=None)
-
-
 def _reasons(
-    conclusion: Reading[JobConclusion],
     jobs: Sequence[JobRecord],
     required: frozenset[str] | None,
     *,
-    merge_target: MergeTarget | None,
+    judgement: Judgement,
 ) -> Iterator[NonQualifyingReason]:
-    result_reason = (
-        _whole_run_result_reason(conclusion)
-        if merge_target is None
-        else merge_target.result_reason(jobs)
-    )
-    if result_reason is not None:
+    if (result_reason := judgement.result_reason(jobs)) is not None:
         yield result_reason
     for job in jobs:
         if required is not None and job.name in required and not job.completed:
@@ -117,8 +124,10 @@ def _reasons(
                 kind=NonQualifyingKind.REQUIRED_JOB_DID_NOT_COMPLETE,
                 job=job.name,
             )
-        judged = merge_target is None or merge_target.judges(job)
-        if judged and (cpu_reason := _cpu_reason(job)) is not None:
+        if (
+            judgement.judges(job)
+            and (cpu_reason := _cpu_reason(job)) is not None
+        ):
             yield cpu_reason
     if required is None:
         yield NonQualifyingReason(
@@ -132,13 +141,10 @@ def _reasons(
 
 
 def qualify(
-    conclusion: Reading[JobConclusion],
     jobs: Sequence[JobRecord],
     required: frozenset[str] | None,
     *,
-    merge_target: MergeTarget | None,
+    judgement: Judgement,
 ) -> Qualification:
-    reasons = tuple(
-        _reasons(conclusion, jobs, required, merge_target=merge_target)
-    )
+    reasons = tuple(_reasons(jobs, required, judgement=judgement))
     return Qualification(qualifying=not reasons, reasons=reasons)
