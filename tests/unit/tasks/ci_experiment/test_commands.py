@@ -110,7 +110,7 @@ def _all_refusal_classes() -> set[type]:
 
 
 def _refusals() -> dict[type, object]:
-    from datetime import UTC, datetime
+    from datetime import UTC, datetime, timedelta
 
     from tasks.ci_experiment import (
         admission,
@@ -194,7 +194,9 @@ def _refusals() -> dict[type, object]:
         refusals.GhRequestRejectedError("gh api x", "HTTP 404", 404),
         vcs.RevisionUnresolvableError("x", "missing"),
         vcs.JjFailedError(["log"], "broken"),
+        vcs.JjTimedOutError(["log"], timedelta(minutes=2)),
         vcs.RemoteUnreachableError(["git", "push"], "offline"),
+        vcs.RemoteRefusedError(["git", "push"], "rejected"),
         vcs.PartialPushError([branch]),
         vcs.AttemptUnreadableError("b", "no record"),
         schedule.RunNotFoundError([branch], "resume"),

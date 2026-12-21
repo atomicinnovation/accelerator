@@ -9,6 +9,10 @@ from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.design import CachePolicy
 from tasks.ci_experiment.github_repository import GitHubRepository
 from tasks.ci_experiment.history import ExperimentRecord
+from tasks.ci_experiment.refusals import (
+    ChangeRequiredError,
+    TransientRefusalError,
+)
 from tasks.ci_experiment.run_plan import (
     EXPERIMENT_WORKFLOW_PATH,
     RepetitionRange,
@@ -16,7 +20,10 @@ from tasks.ci_experiment.run_plan import (
 from tasks.ci_experiment.vcs import (
     AttemptCommit,
     JjExperimentRepository,
+    JjFailedError,
     PartialPushError,
+    RemoteRefusedError,
+    RemoteUnreachableError,
     RevisionUnresolvableError,
 )
 from tests.unit.tasks.shared.build_measurement.repositories import (
@@ -253,6 +260,66 @@ def test_a_branch_the_remote_refused_can_be_pushed_again(experiment):
     experiment.repository.push_attempts([experiment.attempt(Arm.CANDIDATE)])
 
     assert "ci-experiment/aa-check/candidate/1" in experiment.remote_branches()
+
+
+def _reject_every_ref(origin: Path) -> None:
+    hook = origin / "hooks/update"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+
+
+def test_an_origin_refusing_every_branch_needs_a_change(experiment):
+    _reject_every_ref(experiment.origin)
+
+    with pytest.raises(RemoteRefusedError) as refused:
+        experiment.repository.push_attempts([experiment.attempt(Arm.BASELINE)])
+
+    assert isinstance(refused.value, ChangeRequiredError)
+    assert "could not reach" not in str(refused.value)
+    assert experiment.remote_branches() == ["main"]
+    (experiment.origin / "hooks/update").unlink()
+    experiment.repository.push_attempts([experiment.attempt(Arm.BASELINE)])
+    assert "ci-experiment/aa-check/baseline/1" in experiment.remote_branches()
+
+
+def test_an_unreachable_origin_clears_by_waiting(experiment):
+    experiment.jj(
+        "git", "remote", "set-url", "origin", "https://127.0.0.1:1/x.git"
+    )
+
+    with pytest.raises(RemoteUnreachableError) as unreachable:
+        experiment.repository.history(SLUG, Arm.BASELINE)
+
+    assert isinstance(unreachable.value, TransientRefusalError)
+    assert "could not reach origin" in str(unreachable.value)
+
+
+def test_a_remote_command_that_hangs_is_refused_once_its_time_is_up(
+    experiment, monkeypatch
+):
+    experiment.jj(
+        "git", "remote", "set-url", "origin", "ssh://git@example.test/x.git"
+    )
+    monkeypatch.setenv("GIT_SSH_COMMAND", "sleep 5 #")
+    impatient = JjExperimentRepository(
+        experiment.root,
+        scratch=experiment.scratch,
+        remote_timeout=timedelta(milliseconds=500),
+    )
+
+    with pytest.raises(RemoteUnreachableError) as unreachable:
+        impatient.history(SLUG, Arm.BASELINE)
+
+    assert "no answer within" in str(unreachable.value)
+
+
+def test_a_missing_jj_needs_a_change_naming_it(experiment, monkeypatch):
+    monkeypatch.setenv("PATH", str(experiment.scratch))
+
+    with pytest.raises(JjFailedError) as failed:
+        experiment.repository.origin()
+
+    assert "install jj" in str(failed.value)
 
 
 def test_history_reads_a_saving_attempt_as_saving(experiment):

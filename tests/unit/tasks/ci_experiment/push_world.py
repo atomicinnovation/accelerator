@@ -34,6 +34,7 @@ from tasks.ci_experiment.vcs import (
     HARNESS_DIRECTORY,
     AttemptCommit,
     PartialPushError,
+    RemoteUnreachableError,
     RevisionUnresolvableError,
 )
 from tasks.ci_experiment.workflow import Workflow
@@ -120,6 +121,7 @@ class FakeRepository:
         self.remote: dict[str, PushedAttempt] = {}
         self.pushes: list[list[AttemptCommit]] = []
         self.rejecting: set[Arm] = set()
+        self.origin_hangs = False
         self.on_push: list[Callable[[AttemptCommit, str], None]] = []
         self.workflows_by_commit: dict[str, str] = {}
         base_files = {
@@ -217,6 +219,10 @@ class FakeRepository:
 
     def push_attempts(self, attempts: Sequence[AttemptCommit]) -> None:
         self.pushes.append(list(attempts))
+        if self.origin_hangs:
+            raise RemoteUnreachableError(
+                ["git", "push"], "no answer within 300s"
+            )
         pushed: list[ExperimentBranch] = []
         for attempt in attempts:
             if attempt.branch.arm in self.rejecting:

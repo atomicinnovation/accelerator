@@ -453,6 +453,16 @@ def _push_lock_is_free(world: World) -> bool:
     return True
 
 
+def test_a_push_origin_never_answers_releases_the_lock_and_says_so(world):
+    world.repository.origin_hangs = True
+
+    refusal = _refusal(FIRST_PUSH, world)
+
+    assert refusal.code == 75
+    assert "no answer within 300s" in str(refusal.message)
+    assert _push_lock_is_free(world)
+
+
 def test_runs_never_listed_are_refused_after_five_minutes(world):
     world.start_runs_on_push = False
 

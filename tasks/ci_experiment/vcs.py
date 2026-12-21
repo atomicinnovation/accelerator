@@ -1,10 +1,11 @@
 import contextlib
 import dataclasses
+import re
 import shutil
 import subprocess
 import tempfile
 from collections.abc import Iterator, Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Protocol
 
@@ -24,6 +25,14 @@ ORIGIN = "origin"
 MAIN_AT_ORIGIN = f"main@{ORIGIN}"
 WORKFLOWS_DIRECTORY = ".github/workflows"
 HARNESS_DIRECTORY = "tasks/ci_experiment"
+REMOTE_TIMEOUT = timedelta(minutes=5)
+LOCAL_TIMEOUT = timedelta(minutes=2)
+_UNREACHABLE = re.compile(
+    r"could not resolve|failed to connect|connection (?:refused|reset|timed "
+    r"out)|network is unreachable|operation timed out|temporary failure in "
+    r"name resolution",
+    re.IGNORECASE,
+)
 _FIELD_SEPARATOR = "\t"
 _PUSHED_AT_FORMAT = "%Y-%m-%dT%H:%M:%S+00:00"
 
@@ -37,13 +46,28 @@ class RevisionUnresolvableError(ChangeRequiredError):
 
 class JjFailedError(ChangeRequiredError):
     def __init__(self, argv: Sequence[str], reason: str) -> None:
+        self.reason = reason
         super().__init__(f"jj {' '.join(argv)} failed: {reason}")
+
+
+class JjTimedOutError(JjFailedError):
+    def __init__(self, argv: Sequence[str], timeout: timedelta) -> None:
+        super().__init__(
+            argv, f"no answer within {int(timeout.total_seconds())}s"
+        )
 
 
 class RemoteUnreachableError(TransientRefusalError):
     def __init__(self, argv: Sequence[str], reason: str) -> None:
         super().__init__(
             f"jj {' '.join(argv)} could not reach {ORIGIN}: {reason}"
+        )
+
+
+class RemoteRefusedError(ChangeRequiredError):
+    def __init__(self, argv: Sequence[str], reason: str) -> None:
+        super().__init__(
+            f"jj {' '.join(argv)} reached {ORIGIN}, which refused it: {reason}"
         )
 
 
@@ -101,9 +125,16 @@ class AttemptBranches(Protocol):
 
 
 class JjExperimentRepository:
-    def __init__(self, root: Path, *, scratch: Path | None = None) -> None:
+    def __init__(
+        self,
+        root: Path,
+        *,
+        scratch: Path | None = None,
+        remote_timeout: timedelta = REMOTE_TIMEOUT,
+    ) -> None:
         self._root = root
         self._scratch = scratch
+        self._remote_timeout = remote_timeout
 
     def origin(self) -> GitHubRepository:
         for line in self._jj("git", "remote", "list").splitlines():
@@ -118,7 +149,7 @@ class JjExperimentRepository:
                 "log", "--no-graph", "-r", revision, "-T", 'commit_id ++ "\\n"'
             )
         except JjFailedError as failure:
-            raise RevisionUnresolvableError(revision, str(failure)) from None
+            raise RevisionUnresolvableError(revision, str(failure)) from failure
         commits = listed.split()
         if len(commits) != 1:
             raise RevisionUnresolvableError(
@@ -199,7 +230,7 @@ class JjExperimentRepository:
         ]
         try:
             self._jj_remote("git", "push", "--remote", ORIGIN, *named)
-        except RemoteUnreachableError:
+        except RemoteUnreachableError, RemoteRefusedError:
             self._settle_a_failed_push(commits)
             raise
         finally:
@@ -341,12 +372,20 @@ class JjExperimentRepository:
 
     def _jj_remote(self, *argv: str) -> None:
         try:
-            self._jj(*argv)
+            self._jj(*argv, timeout=self._remote_timeout)
+        except JjTimedOutError as timed_out:
+            raise RemoteUnreachableError(argv, timed_out.reason) from timed_out
         except JjFailedError as failure:
-            raise RemoteUnreachableError(argv, str(failure)) from None
+            if _UNREACHABLE.search(failure.reason):
+                raise RemoteUnreachableError(argv, failure.reason) from failure
+            raise RemoteRefusedError(argv, failure.reason) from failure
 
     def _jj(
-        self, *argv: str, cwd: Path | None = None, strip: bool = True
+        self,
+        *argv: str,
+        cwd: Path | None = None,
+        strip: bool = True,
+        timeout: timedelta = LOCAL_TIMEOUT,
     ) -> str:
         try:
             completed = subprocess.run(
@@ -355,7 +394,14 @@ class JjExperimentRepository:
                 check=True,
                 capture_output=True,
                 text=True,
+                timeout=timeout.total_seconds(),
             )
         except subprocess.CalledProcessError as error:
-            raise JjFailedError(argv, (error.stderr or "").strip()) from None
+            raise JjFailedError(argv, (error.stderr or "").strip()) from error
+        except subprocess.TimeoutExpired as error:
+            raise JjTimedOutError(argv, timeout) from error
+        except OSError as error:
+            raise JjFailedError(
+                argv, f"install jj on PATH ({error})"
+            ) from error
         return completed.stdout.strip() if strip else completed.stdout
