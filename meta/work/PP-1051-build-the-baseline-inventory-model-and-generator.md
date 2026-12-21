@@ -7,7 +7,7 @@ title: "Build the baseline inventory model and generator"
 date: "2026-12-21T10:09:21+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "draft"
+status: "ready"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
@@ -16,14 +16,14 @@ blocked_by: ["work-item:PP-1020"]
 relates_to: ["codebase-research:2026-12-16-PP-1014-ci-pipeline-speed", "work-item:PP-1015", "work-item:PP-1029"]
 source: "work-item:PP-1027"
 tags: ["build-system", "ci", "performance", "measurement", "confidence"]
-last_updated: "2026-12-21T10:09:21+00:00"
+last_updated: "2026-12-21T10:15:59+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1051: Build the baseline inventory model and generator
 
 **Kind**: Story
-**Status**: Draft
+**Status**: Ready
 **Priority**: High
 **Author**: Toby Clemson
 
@@ -72,9 +72,9 @@ operator's recorded choices. A **qualifying run** is one the tool records
 as qualifying.
 
 Terms from the epic: a **stratum** is a group of jobs whose figures are
-compared together, and the inventory has two: ubuntu jobs, pooling the
-tool's ubuntu OS and CPU-count strata, which the new task does, and macOS
-jobs on 3 CPUs (macOS jobs on 5 CPUs are reported in a separate section
+compared together, and the inventory has two: ubuntu jobs, the tool's
+ubuntu stratum, which it does not split by CPU count, and macOS jobs on 3
+CPUs (macOS jobs on 5 CPUs are reported in a separate section
 that is not a stratum); the **release-lock wait** is time a job waits on
 the `accelerator-release` concurrency group, the release lock;
 **PP-1045's contract** is that every job prints its CPU count and every
@@ -151,7 +151,7 @@ name them, the task derives these runs itself:
   is listed with the runs that ran it. Each lane is listed with its
   baseline count and its lane source run.
 - **Lane source runs.** A lane's **lane source run** is the run its tests,
-  references and baseline count come from, under the same identity rule:
+  references and baseline count come from:
   - the baseline `main` run, if it ran the lane;
   - otherwise, if another `main` run in the set ran the lane, the latest
     such run;
@@ -167,8 +167,9 @@ name them, the task derives these runs itself:
   attribution check or a prerelease artefact gate, is listed by identity
   and platform. A **baseline check** is keyed at PP-1049's unit: its OS
   and either a mise task that is not a `test:*` task, leaf or aggregate,
-  as a record's job `tasks` names it, or, for a step that runs no mise
-  task, the step's command as the record names it. A mise task is keyed
+  as a record's job `tasks` names it, or, for a step whose command does
+  anything other than `mise run` tasks in its job's `tasks`, the step's
+  command as the record names it. A mise task is keyed
   by its name exactly as the record lists it, an aggregate task included.
   Each is listed once per key, with the pipelines and scheduled
   workflows, by file, it ran in, and the jobs that ran it, which are
@@ -177,9 +178,10 @@ name them, the task derives these runs itself:
   The push-only jobs of `main` runs are included. A job in `main.yml` at
   the baseline commit that no run in the set ran (such as
   `approve-release`, `release`, `build-docs`, `deploy-docs`) is listed
-  from the workflow file, marked as not run, with the reason; a job
-  awaiting approval when its run was fetched counts as not run, whatever
-  happens to the approval later.
+  from the workflow file, marked as not run, with the reason: its `if:`
+  condition, or that it awaited approval; a job awaiting approval when its
+  run was fetched counts as not run, whatever happens to the approval
+  later.
 - **Check key text form.** Each baseline check key has a one-line text
   form, like a reference's, that parses back to exactly its OS and mise
   task or step command.
@@ -246,10 +248,11 @@ file is checked in that file.
 - A new operator-run `measure:` task assembles both files, byte for byte,
   with no network access and no API request, from exactly these inputs:
   - the saved copies of every run the inventory names, the set, the runs
-    left out and the `runtime-pin-guard.yml` run;
+    left out and the `runtime-pin-guard.yml` run, each holding the
+    workflow file at its run's commit;
   - the operator's recorded choices, committed beside the inventory
     under `meta/measurements/`: every fact the index holds that no copy
-    supplies. These are the runs in the set; the runs left out; the
+    supplies, in PP-1027's terms. These are the runs in the set; the runs left out; the
     `runtime-pin-guard.yml` run; the cut-off; the first improvement
     merge, or that none had merged, with the children checked and when;
     the log of API reads, failed ones included; each pull-request run's
@@ -261,7 +264,8 @@ file is checked in that file.
     fix or PP-1033's merge, as git showed it when recorded.
   The task checks each recorded ancestry against the repository's git
   history wherever the commit is present, and uses the recorded value
-  where it is not, as for a deleted pull-request branch.
+  where it is not, as for a deleted pull-request branch, so the output
+  never depends on which commits are present.
   The index records a digest of every copy, so a copy can be shown to be
   the one the inventory was built from.
   Like the rest of the namespace it is kept out of `check`, `default` and
@@ -281,12 +285,11 @@ file is checked in that file.
   the identities found on only one OS; the figures and the macOS 5-CPU
   section; each value the tool records as not reported, with its reason;
   each PP-1045 contract bug the recorded choices name, beside the lane
-  count it explains; and, for each `main` run, whether it contains
-  PP-1033's merge.
+  count it explains; and each run's recorded ancestry.
 - The task refuses, with a named error, to write an inventory that breaks
   its invariants: a lane whose count differs from its references or its
-  runner's count, a lane whose identities are not reported in its lane
-  source run, references that are not unique, or references that do not
+  runner's count, a lane whose identities its lane source run's record
+  marks as not reported, references that are not unique, or references that do not
   sum to the baseline counts.
 - Makes no API request and costs no CI minutes: it reads only saved
   copies.
@@ -314,11 +317,16 @@ of every inventory the task writes; PP-1027 checks the real one.
       pull-request run in the set that ran it, and lists every test
       identity that run's lane ran, with a count equal to both its number
       of references and its runner's reported count; given no such lane
-      of either kind, then the inventory says there is none.
+      of either kind, then the inventory says there is none. The tests
+      show this on a fixture holding both kinds of lane and a
+      pull-request run later than the `main` run that supplies a lane.
 - [ ] Given the set, then the baseline `main` run the inventory names is
       the latest `main` run in it whose `check-measure-harness` job
       succeeded, the `main` check source run is that run, and the
-      pull-request check source run is the latest pull-request run in it.
+      pull-request check source run is the latest pull-request run in it,
+      as the tests show on a set whose latest `main` run's
+      `check-measure-harness` job failed and in which a retried attempt's
+      start, not its run's creation, decides which run is latest.
 - [ ] Given a test the baseline runs on both ubuntu and macOS, then it is
       one entry listing both OSes and carrying one reference per OS; given
       a lane on one OS only, such as `test:e2e:visualiser:docker`'s, then
@@ -344,9 +352,9 @@ of every inventory the task writes; PP-1027 checks the real one.
       check other runs in the set ran and it did not is listed with those
       runs.
 - [ ] Given the jobs listed, then each baseline check is listed once per
-      key, its OS and either a mise task that is not a `test:*` task or,
-      for a step that runs no mise task, the step's command, as the record
-      names them; a check several jobs run appears once, with those jobs
+      key, its OS and either a mise task that is not a `test:*` task or a
+      step's command, under the rule in "Checks", as the record names
+      them; a check several jobs run appears once, with those jobs
       and the pipelines and scheduled workflows it ran in; no `test:*`
       task is listed as a check; and a check held only by a job no run ran is
       marked as not run with the reason.
@@ -359,7 +367,7 @@ of every inventory the task writes; PP-1027 checks the real one.
 - [ ] Given the inventory's runs, then for each pipeline it reports, per
       stratum, the median, minimum and maximum of every job's queue and
       execution time and every task's `Finished in` time and third-party
-      crate count, and in the macOS 3-CPU stratum the critical path, with
+      crate count, and under the macOS 3-CPU heading the critical path, with
       runner queue and release-lock wait as separate figures, and the wall
       time to `CI passed` for pull-request runs and to the published
       prerelease for `main` runs; every value the tool records as not
@@ -380,8 +388,8 @@ of every inventory the task writes; PP-1027 checks the real one.
       step it executed, the mise tasks the step is attributed to and the
       command key it produced, if any; a step is attributed to a task
       only when its recorded command invokes `mise run` with that task
-      and the task is in its job's `tasks`, and any other command in the
-      step keys a check of its own; so every step appears either as a
+      and the task is in its job's `tasks`, and a step whose command does
+      anything else also keys a check by that command; so every step appears either as a
       command-keyed check or under its job's mise tasks, as
       the new task's tests show on a fixture holding a step that runs no
       mise task, one that runs a task that is not `test:*`, one that
@@ -434,6 +442,10 @@ of every inventory the task writes; PP-1027 checks the real one.
 - [ ] Given its inputs, then the index records a copy digest for every
       run the inventory names, in the set, left out or the
       `runtime-pin-guard.yml` run.
+- [ ] Given the recorded choices, then the index shows each fact they
+      supply as they give it, as the new task's tests show on a fixture
+      holding at least one of each, a failed API read and a `main` run
+      without PP-1033's merge included.
 - [ ] Given the new task's tests, then they hold committed fixture
       copies, operator's choices and expected output files, and in a test
       lane that the default `mise run` task runs they regenerate both
@@ -447,8 +459,8 @@ of every inventory the task writes; PP-1027 checks the real one.
       value for a commit that is absent.
 - [ ] Given its inputs, then the new task fails with a named error,
       shown by a fixture case for each, when a lane's count differs from
-      its references or its runner's count, a lane's identities are not
-      reported in a lane source run, references are not unique, or the
+      its references or its runner's count, a lane's identities are
+      marked as not reported in its lane source run's record, references are not unique, or the
       references do not sum to the baseline counts; so a successful
       regeneration shows they hold on a real inventory.
 - [ ] Given a change to PP-1020's comparison code, then PP-1020's
@@ -526,8 +538,6 @@ None.
   job, which is why the baseline `main` run is the latest whose
   `check-measure-harness` job succeeded: that lane's identities then come
   from the same run as every other `main` lane's.
-- A record lists a job's mise tasks and its steps separately; which
-  steps run no mise task, and so key a check by command, is for the plan.
 
 ## Drafting Notes
 
