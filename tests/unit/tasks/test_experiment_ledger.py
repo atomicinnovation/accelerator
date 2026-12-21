@@ -3,9 +3,14 @@ import re
 import pytest
 
 from tasks.shared.ci_timing.baseline_inventory import CheckKey, TestReference
-from tasks.shared.sources import repo_root
-
-LEDGER = repo_root() / "meta/measurements/PP-1014-experiment-ledger.md"
+from tests.unit.tasks.ledger_templates import (
+    FIELD,
+    ITEM,
+    LEDGER,
+    gate_change_examples,
+    gate_change_fields,
+    ledger_templates,
+)
 
 FIELDS_BY_KIND = {
     "Iteration": [
@@ -66,51 +71,11 @@ RECORD_SECTIONS = [
     "Abandoned children",
 ]
 
-_FIELD = re.compile(r"^- \*\*(?P<name>[^*]+)\*\*:", re.MULTILINE)
-_ITEM = re.compile(r"^  - (?P<item>.*)$", re.MULTILINE)
-_TEMPLATE_BLOCK = re.compile(
-    r"^```markdown\n(?P<template>.*?)^```$", re.DOTALL | re.MULTILINE
-)
-
-
-def _section(text: str, heading: str) -> str:
-    start = text.index(f"\n## {heading}\n")
-    end = text.find("\n## ", start + 1)
-    return text[start : end if end != -1 else len(text)]
-
-
-def _templates() -> dict[str, str]:
-    templates_section = _section(LEDGER.read_text(), "Templates")
-    kinds = re.split(r"^### (.+)$", templates_section, flags=re.MULTILINE)
-    return {
-        kind: _TEMPLATE_BLOCK.search(body)["template"]
-        for kind, body in zip(kinds[1::2], kinds[2::2], strict=True)
-    }
-
-
-def _gate_change_fields() -> dict[str, str]:
-    template = _templates()["Gate change"]
-    starts = [match.start() for match in _FIELD.finditer(template)]
-    bodies = [
-        template[start:end]
-        for start, end in zip(starts, [*starts[1:], len(template)], strict=True)
-    ]
-    return {_FIELD.match(body)["name"]: body for body in bodies}
-
 
 def _placeholder(field_body: str) -> str:
     return " ".join(
-        line.strip()
-        for line in field_body.splitlines()
-        if not _ITEM.match(line)
+        line.strip() for line in field_body.splitlines() if not ITEM.match(line)
     )
-
-
-def gate_change_examples() -> dict[str, list[str]]:
-    return {
-        field: _ITEM.findall(body)
-        for field, body in _gate_change_fields().items()
-    }
 
 
 def _example_tokens(field: str) -> list[str]:
@@ -119,12 +84,12 @@ def _example_tokens(field: str) -> list[str]:
 
 
 def test_the_ledger_has_one_template_per_kind_of_entry():
-    assert list(_templates()) == list(FIELDS_BY_KIND)
+    assert list(ledger_templates()) == list(FIELDS_BY_KIND)
 
 
 @pytest.mark.parametrize("kind", FIELDS_BY_KIND)
 def test_each_template_names_the_fields_of_its_kind(kind):
-    fields = _FIELD.findall(_templates()[kind])
+    fields = FIELD.findall(ledger_templates()[kind])
     assert fields == FIELDS_BY_KIND[kind]
 
 
@@ -140,7 +105,7 @@ def test_each_gate_change_list_field_gives_one_example_item(field):
 
 @pytest.mark.parametrize("field", GATE_CHANGE_LIST_FIELDS)
 def test_each_gate_change_list_field_states_its_item_syntax(field):
-    placeholder = _placeholder(_gate_change_fields()[field])
+    placeholder = _placeholder(gate_change_fields()[field])
     for word in GATE_CHANGE_SYNTAX_WORDS[field]:
         assert word in placeholder
 

@@ -757,14 +757,14 @@ the shared helper as `LEDGER`, `ledger_section`, `ledger_templates` and
 
 #### Automated Verification
 
-- [ ] `mise run test:unit:tasks --filter "baseline_coverage or test_experiment_ledger"`
+- [x] `mise run test:unit:tasks --filter "baseline_coverage or test_experiment_ledger"`
       passes, having failed first.
-- [ ] `mise run build-system:check` exits 0.
-- [ ] `mise run` exits 0.
+- [x] `mise run build-system:check` exits 0.
+- [x] `mise run` exits 0.
 
 #### Manual Verification
 
-- [ ] Each malformed-entry message names the entry heading and the field
+- [x] Each malformed-entry message names the entry heading and the field
       in words a gate-change author can act on.
 
 ---
@@ -2008,3 +2008,104 @@ append-only; a changed decision is a new entry that supersedes the old.
   against `LaneKey` here.
 - **Enforced at**: `tests/unit/tasks/test_experiment_ledger.py` — `assert by == "by"`
 - **Pinned by**: `tests/unit/tasks/test_experiment_ledger.py::test_the_gate_change_examples_name_tests_and_checks_in_their_text_forms`
+
+### D3: A malformed gate-change entry is a finding, and its well-formed fields still apply
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: refuse the whole ledger at the first malformed entry
+- **Why**: an author sees every problem of every entry in one run, and
+  what a malformed entry fails to account for is still reported.
+- **Cost**: the judgement runs over a ledger known to be wrong, so its
+  other findings may be noise until the entry is fixed.
+- **Enforced at**: `tasks/shared/baseline_coverage/gate_changes.py` — `self.malformed.append(MalformedEntry(self.entry, name, problem))`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_gate_changes.py::test_a_malformed_field_is_named_and_the_others_still_parse`
+
+### D4: The well-formed items of a malformed field apply; a continued item does not
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - drop every item of a field that holds a malformed item
+  - apply the first line of an item continued onto a second line
+- **Why**: one bad item should not hide what its siblings account for;
+  a continued item's first line may parse to a narrower meaning than its
+  author wrote, such as a scope cut short.
+- **Cost**: a field can be partly applied, so the report must be read
+  with its malformed findings.
+- **Enforced at**: `tasks/shared/baseline_coverage/gate_changes.py` — `if lines.continued:`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_gate_changes.py::test_the_well_formed_items_of_a_malformed_field_still_apply`
+  - `tests/unit/tasks/shared/baseline_coverage/test_gate_changes.py::test_an_item_continued_onto_a_second_line_is_not_applied`
+
+### D5: A check's everywhere is resolved to its baseline places when the item is parsed
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: keep `everywhere` as a marker the judgements resolve
+- **Why**: the judgements read scopes only through the ledger's queries,
+  so no judgement re-derives what everywhere means.
+- **Cost**: the parser needs the inventory, so a ledger cannot be parsed
+  without one.
+- **Enforced at**: `tasks/shared/baseline_coverage/gate_changes.py` — `check.key, _places(scope, baseline_places(check)), entry`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_gate_changes.py::test_everywhere_for_a_check_is_every_place_it_ran_at_the_baseline`
+
+### D6: main.yml is written as its pipelines, never as a scheduled workflow
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: accept `main.yml` as a place meaning both pipelines
+- **Why**: one spelling per place keeps scopes comparable, and the
+  pipelines are what the inventory records.
+- **Cost**: an author who writes `main.yml` gets a malformed finding.
+- **Enforced at**: `tasks/shared/baseline_coverage/places.py` — `if name == _PIPELINE_WORKFLOW_NAME:`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_places.py::test_the_pipelines_workflow_is_no_scheduled_workflow`
+
+### D7: A lane item's leaf is read back with unquote and must be as escaped_field writes it
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**:
+  - import PP-1051's private `_unescaped`
+  - parse the lane as a test reference with a dummy name
+- **Why**: only `escaped_field` is public; decoding with `unquote` and
+  comparing with `escaped_field`'s output refuses every non-canonical
+  spelling, malformed escapes included, without reaching into PP-1051's
+  internals.
+- **Cost**: two decoders of the same form exist; they agree only through
+  the round-trip check.
+- **Enforced at**: `tasks/shared/baseline_coverage/gate_changes.py` — `canonical = f"{escaped_field(leaf)}|{os}"`
+- **Pinned by**: `tests/unit/tasks/shared/baseline_coverage/test_gate_changes.py::test_a_malformed_field_is_named_and_the_others_still_parse`
+
+### D8: The coverage check reads history through PP-1051's adapters, refusing as UnreadableHistoryError
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**:
+  - an ancestry adapter of the coverage package's own
+  - reuse PP-1051's `live_ancestry`, which lacks `changed_paths`
+- **Why**: one set of ancestry methods serves both items; the coverage
+  package's own port adds `changed_paths`, and its refusal is a
+  `CiTimingRefusedError` that `counted_refusals()` maps to exit 1.
+- **Cost**: two thin wrappers over the same adapters, one per package.
+- **Enforced at**:
+  - `tasks/shared/baseline_coverage/history_refusals.py` — `class RefusingHistory:`
+  - `tasks/shared/baseline_coverage/wiring.py` — `return RefusingHistory(JjHistory(root) if kind.is_jj else GitHistory(root))`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_history_refusals.py::test_a_history_that_cannot_be_read_is_refused_naming_the_command`
+  - `tests/unit/tasks/shared/baseline_coverage/test_imports.py::test_only_wiring_imports_the_history_adapters_and_their_refusals`
+
+### D9: A named commit is a full SHA after the argument's last equals sign
+
+- **Decided in**: plan
+- **Status**: active
+- **Alternatives**: accept any revision and resolve it through jj or git
+- **Why**: identities may hold `=`, and a full SHA keeps every revset or
+  revision expression away from jj and git.
+- **Cost**: an operator must look up the full SHA.
+- **Enforced at**:
+  - `tasks/shared/baseline_coverage/named_commits.py` — `text, separator, commit = argument.rpartition("=")`
+  - `tasks/shared/baseline_coverage/named_commits.py` — `if not re.fullmatch(COMMIT_SHA_PATTERN, commit):`
+- **Pinned by**:
+  - `tests/unit/tasks/shared/baseline_coverage/test_named_commits.py::test_a_reference_holding_an_equals_sign_splits_at_the_last_one`
+  - `tests/unit/tasks/shared/baseline_coverage/test_named_commits.py::test_an_unreadable_argument_is_refused_naming_it`
