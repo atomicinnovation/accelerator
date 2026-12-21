@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -10,7 +11,7 @@ import pytest
 from tasks.ci_experiment.branches import Arm, ExperimentBranch
 from tasks.ci_experiment.budget import BudgetLimit
 from tasks.ci_experiment.gate import main
-from tasks.ci_experiment.gate_job import canonical_gate_job
+from tasks.ci_experiment.gate_job import GATE_TOOLS, canonical_gate_job
 from tasks.ci_experiment.gate_reasons import GateFault, GateReason
 from tasks.ci_experiment.guard import GuardRule
 from tasks.ci_experiment.workflow import Workflow
@@ -345,3 +346,80 @@ def test_the_gate_steps_reject_a_violating_checkout(tmp_path, gate_environment):
         GuardRule.TRIGGERS_BEYOND_EXPERIMENT_PUSHES.name
     }
     assert _fake_gh_calls(tmp_path) == []
+
+
+MISE_TRUSTING_ONLY_WHAT_IT_IS_TOLD = {"MISE_PARANOID": "1"}
+
+
+def _mise_action_exports(workspace: Path) -> dict[str, str]:
+    return {"MISE_YES": "1", "MISE_TRUSTED_CONFIG_PATHS": str(workspace)}
+
+
+def _step_environment(step: dict, runner_temp: Path) -> dict[str, str]:
+    return {
+        key: _in_runner(value, runner_temp)
+        for key, value in step.get("env", {}).items()
+        if key.startswith("MISE_")
+    }
+
+
+def _isolated_mise(home: Path) -> dict[str, str]:
+    return {
+        "PATH": os.environ["PATH"],
+        "HOME": str(home),
+        "MISE_DATA_DIR": str(home / "data"),
+        "MISE_CONFIG_DIR": str(home / "config"),
+        "MISE_STATE_DIR": str(home / "state"),
+        "MISE_CACHE_DIR": str(home / "cache"),
+    } | MISE_TRUSTING_ONLY_WHAT_IT_IS_TOLD
+
+
+def _tools_mise_resolves(directory: Path, environ: dict[str, str]) -> dict:
+    listed = subprocess.run(
+        [shutil.which("mise") or "mise", "ls", "--current", "--json"],
+        cwd=directory,
+        env=environ,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert listed.returncode == 0, listed.stderr
+    return {
+        tool: {entry["requested_version"] for entry in entries}
+        for tool, entries in json.loads(listed.stdout).items()
+    }
+
+
+def test_the_gate_tools_resolve_where_the_gate_runs(tmp_path):
+    steps = _gate_steps()
+    install = steps["Install the gate's tools"]
+    run_gate = steps["Run the experiment gate"]
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    runner_temp = tmp_path / "runner-temp"
+    gate_directory = Path(
+        _in_runner(install["with"]["working_directory"], runner_temp)
+    )
+    gate_directory.mkdir(parents=True)
+    (gate_directory / "mise.toml").write_text(install["with"]["mise_toml"])
+    install_environment = _step_environment(install, runner_temp)
+    exported = {
+        key: value
+        for key, value in _mise_action_exports(workspace).items()
+        if key not in install_environment
+    }
+    mise = _isolated_mise(tmp_path / "home")
+    expected = {tool: {version} for tool, version in GATE_TOOLS.items()}
+
+    installing = _tools_mise_resolves(
+        gate_directory,
+        mise | _mise_action_exports(workspace) | install_environment,
+    )
+    running = _tools_mise_resolves(
+        Path(_in_runner(run_gate["working-directory"], runner_temp)),
+        mise | exported | _step_environment(run_gate, runner_temp),
+    )
+
+    assert installing == expected
+    assert running == expected

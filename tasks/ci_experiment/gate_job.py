@@ -9,7 +9,11 @@ GATE_JOB_ID = "experiment-gate"
 GATE_TIMEOUT_MINUTES = 10
 GATE_TOOLS: Mapping[str, str] = {"uv": "0.11.6", "python": "3.14.4"}
 VERIFIED_MISE_ACTION_REF = "e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d"
+GATE_MISE_VERSION = "2026.10.8"
 GATE_DIRECTORY = "${{ runner.temp }}/gate"
+MISE_TRUSTS_THE_GATE_DIRECTORY: Mapping[str, str] = {
+    "MISE_TRUSTED_CONFIG_PATHS": GATE_DIRECTORY
+}
 REPORT_CPU_COUNTS_WITHOUT_TOOLS = (
     'echo "logical CPUs (psutil): $(getconf _NPROCESSORS_ONLN)"'
 )
@@ -57,7 +61,9 @@ def canonical_gate_job(
             {
                 "name": "Install the gate's tools",
                 "uses": _pinned(MISE_ACTION, pins_from),
+                "env": dict(MISE_TRUSTS_THE_GATE_DIRECTORY),
                 "with": {
+                    "version": GATE_MISE_VERSION,
                     "working_directory": GATE_DIRECTORY,
                     "mise_toml": _gate_mise_toml(),
                     "cache": False,
@@ -67,7 +73,10 @@ def canonical_gate_job(
             {
                 "name": "Run the experiment gate",
                 "working-directory": GATE_DIRECTORY,
-                "env": {"GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}"},
+                "env": {
+                    **MISE_TRUSTS_THE_GATE_DIRECTORY,
+                    "GH_TOKEN": "${{ secrets.GITHUB_TOKEN }}",
+                },
                 "run": GATE_COMMAND,
             },
         ],

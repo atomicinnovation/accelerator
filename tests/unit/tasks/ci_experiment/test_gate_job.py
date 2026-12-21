@@ -11,6 +11,7 @@ from tasks.ci_experiment.gate_job import (
 from tasks.ci_experiment.workflow import (
     CHECKOUT_ACTION,
     MISE_ACTION,
+    Step,
     Workflow,
 )
 from tasks.shared.ci_log_contract import LOGICAL_CPUS_LINE
@@ -40,6 +41,55 @@ def test_the_verified_mise_action_ref_is_the_one_main_uses():
     }
 
     assert refs == {VERIFIED_MISE_ACTION_REF}
+
+
+def _main_mise_steps() -> list[Step]:
+    main = Workflow.load((REPO_ROOT / ".github/workflows/main.yml").read_text())
+    return [
+        step
+        for job in main.jobs.values()
+        for step in job.steps
+        if step.action == MISE_ACTION
+    ]
+
+
+def _gate_steps() -> list[Step]:
+    return [
+        Step(step) for step in canonical_gate_job(BRANCH, _pipeline())["steps"]
+    ]
+
+
+def _gate_tool_install() -> Step:
+    return next(step for step in _gate_steps() if step.action == MISE_ACTION)
+
+
+def test_the_gate_installs_its_tools_with_the_mise_main_uses():
+    versions = {step.inputs.get("version") for step in _main_mise_steps()}
+
+    assert versions == {_gate_tool_install().inputs.get("version")}
+
+
+def test_mise_trusts_the_directory_the_gate_writes_its_tools_to():
+    gate_directory = _gate_tool_install().inputs["working_directory"]
+    in_gate_directory = [
+        step
+        for step in _gate_steps()
+        if gate_directory
+        in (
+            step.inputs.get("working_directory"),
+            step.definition.get("working-directory"),
+        )
+    ]
+
+    assert [step.name for step in in_gate_directory] == [
+        "Install the gate's tools",
+        "Run the experiment gate",
+    ]
+    for step in in_gate_directory:
+        trusted = step.definition.get("env", {}).get(
+            "MISE_TRUSTED_CONFIG_PATHS"
+        )
+        assert trusted == gate_directory, step.name
 
 
 def test_the_gate_copies_its_action_pins_from_the_pipeline():

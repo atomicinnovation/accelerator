@@ -30,7 +30,10 @@ jobs:
           cp -R tasks/ci_experiment pyproject.toml uv.lock "${{ runner.temp }}/gate/"
       - name: Install the gate's tools
         uses: jdx/mise-action@2222222222222222222222222222222222222222
+        env:
+          MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}/gate
         with:
+          version: "2026.10.8"
           working_directory: ${{ runner.temp }}/gate
           mise_toml: |
             [tools]
@@ -41,6 +44,7 @@ jobs:
       - name: Run the experiment gate
         working-directory: ${{ runner.temp }}/gate
         env:
+          MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}/gate
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: >-
           uv run --frozen --only-group build --project .
