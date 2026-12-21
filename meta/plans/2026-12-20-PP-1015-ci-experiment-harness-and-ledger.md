@@ -1784,6 +1784,11 @@ pushes to `main`, approves an environment or runs a release job.
    matching its current key. Run `mise run ci-experiment:push -- --slug
    aa-check-cli --base <c> --candidate <c> --job check-cli --os
    ubuntu-latest` (5 repetitions, `max-parallel` 2).
+   The first live attempt (runs 50765005041 and 50765005104) failed closed:
+   each gate job stopped at "Run the experiment gate" with `uv: command not
+   found`, so every repetition was skipped. The gate's `mise.toml` was
+   outside the only directory mise trusted, under an unpinned mise (D90);
+   `runs` reported the crash as "no reason" (D91).
 2. **Shape and overlap.** With `gh api` on each run's jobs, check: one gate
    job and 5 repetitions per run and no other job; no `Main` run on either
    branch; the arms overlap in time (neither arm's last repetition finishes
@@ -3210,3 +3215,44 @@ append-only; a changed decision is a new entry that supersedes the old.
   another tidy-up, frees at least 20 GB; Phase 9 step 10 waits with it.
 - **Enforced at**: `tasks/ci_experiment/cache_quota.py` — `def has_room_to_save(self) -> bool:`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_cache_quota.py::test_a_saving_experiment_has_room_only_while_its_quota_fits_the_limit`, `test_the_repositorys_cache_usage_is_read_against_its_limit`; `tests/unit/tasks/ci_experiment/test_push.py::test_a_saving_push_waits_while_the_repository_lacks_room_for_the_quota`, `test_a_saving_push_whose_quota_fits_the_limit_is_admitted`, `test_a_saving_dry_run_reports_whether_it_would_be_admitted`, `test_a_restore_only_push_makes_no_quota_request`
+
+### D90: The gate's tools install under main's mise, trusting only the gate's directory
+
+- **Decided in**: Phase 9 step 1's first live attempt (runs 50765005041,
+  50765005104), which failed closed
+- **Status**: active
+- **Alternatives**: trust the workspace as well; run `mise trust` in a step;
+  install uv and Python without mise
+- **Why**: `jdx/mise-action` sets `MISE_TRUSTED_CONFIG_PATHS` to the
+  workspace unless the step already sets it, and the gate writes its
+  `mise.toml` to `${{ runner.temp }}/gate`, outside it. With no `version`
+  the action fetched mise 2026.12.14, whose `mise install` reported every
+  tool installed and whose `mise ls` listed none, so `uv` was missing.
+  mise 2026.10.8, which `main.yml` pins, reads a tools-only config whether
+  trusted or not, and refuses an untrusted one in paranoid mode. The fix
+  removes both causes: the install step and the gate step set
+  `MISE_TRUSTED_CONFIG_PATHS` to the gate's directory alone, and the
+  install pins `main.yml`'s mise version. Trusting only the copied gate
+  keeps the attempt's own `mise.toml` out of the gate, so neither the
+  guard nor the gate loosens.
+- **Cost**: the gate's mise version is a constant beside
+  `VERIFIED_MISE_ACTION_REF`; a test fails when `main.yml` moves.
+- **Enforced at**: `tasks/ci_experiment/gate_job.py` — `MISE_TRUSTS_THE_GATE_DIRECTORY`, `GATE_MISE_VERSION`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_gate_installs_its_tools_with_the_mise_main_uses`, `test_mise_trusts_the_directory_the_gate_writes_its_tools_to`; `tests/unit/tasks/ci_experiment/test_gate.py::test_the_gate_tools_resolve_where_the_gate_runs`
+
+### D91: A gate that fails without a reason reached no verdict, a transient refusal
+
+- **Decided in**: Phase 9 step 1's first live attempt
+- **Status**: active
+- **Alternatives**: report it as needing a change (exit 1)
+- **Why**: a gate job that fails without writing any reason annotation
+  crashed or timed out before judging the attempt. `GateFault.NO_VERDICT`
+  ("the gate did not run to a verdict") names it: `runs` prints
+  `NO_VERDICT` instead of "no reason", and `push` refuses with it,
+  as before with exit 75. The canonical gate job is the harness's, not the
+  experimenter's, so no change to the attempt can fix it; re-running is
+  the experimenter's remedy, and a harness defect is fixed in the harness.
+- **Cost**: a deterministic harness defect also exits 75, so a retry loop
+  would repeat it until someone reads the named fault.
+- **Enforced at**: `tasks/ci_experiment/runs.py` — `class GateReachedNoVerdictError(TransientRefusalError):`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_runs.py::test_a_failed_gate_with_no_recognised_annotation_reached_no_verdict`; `tests/unit/tasks/ci_experiment/test_commands.py::test_runs_lists_each_attempt_then_each_arms_landed_repetitions`; `tests/unit/tasks/ci_experiment/test_push.py::test_a_rejected_alternating_attempt_stops_the_command`
