@@ -13,7 +13,7 @@ relates_to: ["work-item:PP-1045", "work-item:PP-1046", "work-item:PP-1027", "wor
 tags: ["build-system", "ci", "performance", "measurement", "github-api"]
 revision: "8e916f26d26577390f90fbb01c3e467ae67644dc"
 repository: "accelerator"
-last_updated: "2026-12-21T00:19:26+00:00"
+last_updated: "2026-12-21T01:43:19+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
@@ -1679,6 +1679,26 @@ is not a regression, and the report never disagrees with the verdict.
 - The first `mise run` failed only on `test:integration:evals`, whose
   `cli/target/debug/accelerator-work` vanished mid-run (the known
   vanishing-binary race, here in a fourth lane); the re-run exited 0.
+- **Re-run after the PR #319 review (2026-12-21, offline, 0 requests).**
+  The same 8 3-CPU runs as both arms are now refused, naming all 8
+  attempts (D93), so the identical-arms `within noise` check cannot be
+  made; the 7 green runs are too few to split into two 5-run arms. With
+  the 8 3-CPU runs as the baseline and the four 5-CPU runs as the
+  candidate, the integration job's baseline is unchanged: median 1839.5 s
+  (30.66 min, within 5% of the appendix's 30.7), minimum 1594 s, maximum
+  2166 s, 8 runs. Each 5-CPU integration job is listed as left out, "the
+  job ran off the stratum's CPU count", now with each of the 14 lanes it
+  ran too (D86), 56 lane entries in all, where before those lanes gave no
+  value silently. 49722960117/1's critical path is now not reported, "a
+  job on the path did not succeed" (D88), so the baseline path is 1835 s
+  over 7 runs, not 1843.5 s over 8. Each `host:cpu-counts` and
+  `deps:install:python` task without a `Finished in` line is listed as
+  left out with that reason (D87). The verdict is `too few runs`, the
+  candidate having no 3-CPU integration value. With the 7 green 3-CPU
+  runs and the 5-CPU runs as the baseline and 49722960117/1 alone as the
+  candidate, its failed tasks are listed and the verdict is `too few
+  runs` (D58). The offline accuracy check stayed 140/140 `ok`, line for
+  line, after every fix.
 
 ---
 
