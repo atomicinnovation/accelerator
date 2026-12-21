@@ -7,225 +7,682 @@ title: "Check coverage against the baseline inventory"
 date: "2026-12-21T08:57:40+00:00"
 author: "Toby Clemson"
 producer: "create-work-item"
-status: "draft"
+status: "ready"
 kind: "story"
 priority: "high"
 parent: "work-item:PP-1014"
 blocks: ["work-item:PP-1022", "work-item:PP-1024", "work-item:PP-1018", "work-item:PP-1031"]
 blocked_by: ["work-item:PP-1027", "work-item:PP-1020"]
-relates_to: ["work-item:PP-1015"]
+relates_to: ["work-item:PP-1015", "work-item:PP-1029", "work-item:PP-1021", "work-item:PP-1030", "work-item:PP-1040", "work-item:PP-1035", "work-item:PP-1038", "work-item:PP-1025", "work-item:PP-1032", "work-item:PP-1036"]
 source: "work-item:PP-1014"
 tags: ["build-system", "ci", "measurement", "confidence"]
-last_updated: "2026-12-21T08:57:40+00:00"
+last_updated: "2026-12-21T09:28:36+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 # PP-1049: Check coverage against the baseline inventory
 
 **Kind**: Story
-**Status**: Draft
+**Status**: Ready
 **Priority**: High
 **Author**: Toby Clemson
 
 ## Summary
 
-As the user deciding PP-1014's gate changes, I want a check that compares
-later CI runs against the baseline inventory, so that every baseline test
-is shown, from the CI timing tool's records, to still run on its
-platforms, on pull requests or on `main`, before a gate change merges or
-an evidence case is accepted. The check reads PP-1027's committed
-inventory, the experiment ledger's gate-change mappings and the records of
-a named set of runs, and lists every baseline test that no longer runs
-where it did, with the reason.
+As the user deciding PP-1014's gate changes, I want a coverage check that
+compares later CI runs against the baseline inventory, so that before a gate
+change merges or an evidence case is accepted, the CI timing tool's records show
+that no baseline coverage was lost unless something accounts for it.
+
+- Every baseline test still runs on each of its OSes, on pull requests or
+  on `main`, unless a gate change or an ordinary removal or rename
+  accounts for it.
+- Every baseline check still runs on its OS, in a pipeline or scheduled
+  workflow it ran in at the baseline, unless a gate change accounts for
+  it.
+- No lane's test count has fallen once those are applied.
+
+The task, `measure:check-coverage`, lists whatever fails these with the
+reason, and can print the full mapping from every baseline reference and
+check to how it is accounted for. This item also extends the ledger's
+"Gate change" template so the coverage check can read each entry's mappings.
 
 ## Context
 
 Child of PP-1014, group "Tooling and preconditions". The epic's coverage
 criterion requires every test and check in the baseline inventory to
 still run, on the same platforms, except where the user approved a gate
-change; each approved gate change records in the ledger which baseline
-tests its replacements cover; and no lane's test count falls once those
-mappings are applied.
+change. Each approved gate change records in the ledger which baseline
+tests its replacements cover, and no lane's test count may fall once
+those mappings are applied.
+
+Terms, as PP-1014 ("Confidence principles") and PP-1027 define them:
+
+- A **lane** is one `mise run test:*` leaf on one OS.
+- A **gate change** is anything that removes, moves, skips or weakens a
+  test or check, except a removal or rename by a commit that is not a CI
+  change (see Requirements), which the user's decision 2 below makes
+  ordinary work.
+- A **pipeline** is one of the two ways the `Main` workflow runs: on pull
+  requests, or on pushes to `main`. A **scheduled workflow** is one run
+  on a schedule, named by its file; at the baseline the only one is
+  `runtime-pin-guard.yml`, and a gate change may move checks to another.
+- A **qualifying run** of a pipeline is one the CI timing tool's record
+  marks as qualifying. The coverage check relies on that recorded
+  qualification alone, not on PP-1027's wording of it.
+- The **baseline commit** is the commit of the latest `main` run in
+  PP-1027's set.
+- An **evidence case** is the case PP-1018 and PP-1031 put to the user for
+  their gate changes, mapping every baseline test to where it still runs.
+
+What this item builds on:
 
 - PP-1027 records the baseline inventory under `meta/measurements/`: an
   index document, `PP-1014-baseline-inventory.md`, and a machine-readable
-  file of the baseline tests, each with a stable reference made of its
-  leaf, OS and identity, and each lane's count at the baseline commit.
-  It leaves checking later runs against the inventory out of scope.
+  file of the baseline tests. Each test is listed once with the OSes it
+  runs on, and on each OS has a stable reference made of its leaf, that
+  OS and its identity. The inventory also records each lane's count, the
+  lanes each pipeline runs, every job's checks, and the scheduled
+  workflow's checks; as drafted, only in the index document, which is why
+  this item needs PP-1027 amended (see Open Questions). PP-1027 leaves
+  checking later runs against the inventory to this item.
 - PP-1020's CI timing tool (`tasks/shared/ci_timing/`, `measure:ci-run`,
-  `measure:compare-ci`; see `tasks/README.md` "CI timing") builds a
-  versioned record per run attempt holding, per lane, every test identity
-  run, its count and the runner's reported count, and each job's OS and
-  the run's qualification. It leaves applying gate-change test mappings to
-  the ledger and the inventory.
+  `measure:compare-ci`; see `tasks/README.md` "CI timing") saves a copy of
+  each run attempt and rebuilds a versioned record from it. Per job, the
+  record holds the job's OS, its steps by command and the mise tasks it
+  ran. Per lane, it holds every test identity the lane ran, its count and
+  the runner's reported count. Any of these may be recorded as not
+  reported, with a reason. It also holds the run's head commit, event and
+  qualification. The tool leaves applying gate-change test mappings to
+  this item.
 - PP-1015's ledger, `meta/measurements/PP-1014-experiment-ledger.md`,
-  holds one "Gate change" entry per approved gate change: the gate, what
-  replaces it, and the baseline tests its replacements cover.
+  holds one "Gate change" entry per approved gate change. The current
+  template's "Baseline tests its replacements cover" field is free text,
+  and `tests/unit/tasks/test_experiment_ledger.py` checks each template's
+  field names. No gate-change entry has been recorded yet.
 - The first gate changes to merge are PP-1022 (release-guard) and PP-1024
-  (time-driven checks to a schedule); the evidence cases for PP-1018
-  (path-based skipping) and PP-1031 (the macOS subset on pull requests)
-  each need a mapping from every baseline test to where it still runs.
+  (time-driven checks to a schedule plus `main`). PP-1018 (path-based
+  skipping on pull requests) and PP-1031 (a macOS subset on pull
+  requests) each need the full mapping for their evidence cases.
 
 The user decided on 2026-12-21:
 
-1. This check is a child of its own, blocked by PP-1027 and PP-1020, and
-   blocking PP-1022, PP-1024 and the evidence cases of PP-1018 and
-   PP-1031, rather than being built in PP-1027 or left to hand mapping.
+1. This coverage check is a child of its own, blocked by PP-1027 and PP-1020,
+   and blocking PP-1022, PP-1024 and the evidence cases of PP-1018 and PP-1031,
+   rather than being built in PP-1027 or left to hand mapping.
 2. A baseline test that a later ordinary change, one that is not a CI
    change, removes or renames counts as accounted for when the commit
    that removed or renamed it is named and is not a CI change.
 
 ## Requirements
 
-### What the check reads
+### The unit the coverage check judges
 
-- PP-1027's committed baseline inventory: its baseline tests by reference,
-  with their OSes, and its lanes and per-lane counts per OS.
-- The records the CI timing tool builds for a named set of run attempts,
-  pull-request runs, `main` runs or both. Where a baseline test runs is
-  taken only from those records' lane identities and job OSes; nothing is
-  mapped by hand.
-- The ledger's "Gate change" entries. Each entry names, by baseline
-  reference, the baseline tests its gate change removes, and, for each
-  test its replacements cover, the replacement's leaf, OS and identity.
-  The ledger template is extended so that this is read without
-  interpretation.
-- The named removal and rename commits: for a baseline test no run still
-  names, the commit that removed or renamed it.
+- A **baseline reference** is one baseline test on one OS: its leaf, that
+  OS and its identity, as PP-1027 defines it. A test that ran on ubuntu
+  and macOS has two references. The coverage check judges, reports and maps each
+  reference on its own, and the ledger names references in the
+  inventory's reference form.
+- A **baseline check** is one non-test check the inventory lists. It is
+  identified by its OS and either a mise task name, as a record's job
+  `tasks` name it, or, for a step that runs no mise task, the step's
+  command as the record names it. `test:*` leaves are lanes, never
+  checks. The job that runs a check is reported but not matched, since
+  splitting or merging jobs is not a gate change.
+- **Counted runs.** A commit **contains** the baseline commit when the baseline
+  commit is its ancestor or itself. A **counted pipeline run** is a qualifying
+  pull-request or `main` run whose commit contains the baseline commit, since
+  earlier runs cannot show what later changes did. A run of a scheduled
+  workflow, which the tool never qualifies, is a **counted scheduled run for a
+  baseline check** when its commit contains the baseline commit and the job that
+  runs that baseline check completed, whatever its conclusion, since a
+  time-driven check may fail on its own; so one scheduled run can count for some
+  baseline checks and not others. Rules about references and lanes use counted
+  pipeline runs only; rules about baseline checks use both. A run that does not
+  count is listed apart with its reasons; a scheduled run is listed apart once,
+  naming each baseline check it does not count for and the job that did not
+  complete, or whose completion is recorded as not reported. A run whose commit
+  the repository does not hold is listed apart with that reason.
+- **Readings not reported.** A lane's count is the record's lane `count`: the
+  runner's reported count, or, where the runner reports none, the number of
+  identities the lane names. Where the two disagree, the tool records the lane's
+  identities as not reported and keeps the count, so the lane's count is still
+  compared while none of its references is found in that run. Where a counted
+  pipeline run records a job's lanes, or a lane's identities, as not reported,
+  no reference in those lanes is found in that run; where it records a lane's
+  count as not reported, the lane is listed as fallen in that run. Where any
+  counted run records a job's OS or tasks as not reported, nothing that job ran
+  is found in that run, and where it records a step's command as not reported,
+  no baseline check identified by that command is found in it. Each is listed
+  with the tool's reason.
 
-### What the check decides
+### What the coverage check reads
 
-- **Still runs.** A baseline test still runs when its leaf runs on each of
-  its baseline OSes in at least one qualifying run of the set, on pull
-  requests or on `main`, and that lane's record names its identity.
-- **Covered by a gate change.** A baseline test whose gate change the
-  ledger records is accounted for when each replacement it names is found
-  by identity, on its OS, in a record of the set; or, for a test the gate
-  change removes outright, when the entry names it as removed.
-- **Removed or renamed by ordinary work.** A baseline test is accounted
-  for when the commit that removed or renamed it is named, is reachable
-  from the runs' commits, and is not a CI change. A CI change is a commit
-  that changes a workflow under `.github/workflows/`, a `mise run`
-  task's registration or its CI wiring, or a gate; such a commit must be
-  an approved gate change recorded in the ledger instead.
-- **Missing.** Every other baseline test is listed as missing, with its
-  reference, its OSes and the OSes it was found on, if any.
-- **macOS.** A baseline test that ran on macOS and is found only on
-  ubuntu is missing on macOS, unless a gate change records its removal
-  from macOS.
-- **Lane counts.** Each lane's count in each run of the set is compared
-  with its baseline count after applying the gate-change mappings and the
-  accounted removals and renames; a lane whose count falls otherwise is
-  reported.
-- **Checks.** Every non-test check the inventory lists, by job, OS and
-  mise task, is shown to still run in a record of the set, or is
-  accounted for by a gate change.
+- PP-1027's committed inventory, in machine-readable form: its baseline
+  references; each lane's baseline count; the lanes each pipeline runs,
+  per OS; and its checks, with their OS, mise task or command, the
+  pipelines or workflow each runs in, and any marked as not run.
+- The records of a named set of run attempts, given as
+  `<run-id>/<attempt>` arguments in `measure:ci-run`'s form. They may be
+  pull-request runs, `main` runs, runs of scheduled workflows, or any
+  mix. Each record is rebuilt from its saved copy, as `measure:compare-ci`
+  does, fetching only what a copy lacks unless `--offline`. Where a
+  baseline reference runs is taken only from those records' lane
+  identities and job OSes; nothing is mapped by hand.
+- The ledger's "Gate change" entries, in the extended template below. The
+  coverage check applies every entry of the ledger it is given. The committed
+  ledger holds approved gate changes, since a gate-change item adds its entry in
+  the pull request whose gate change the user approves. Before the user decides,
+  the gate-change item's author runs the coverage check on that pull request's
+  ledger, to show the coverage the proposed entry would leave. Whoever runs the
+  coverage check is its operator.
+- The ordinary removals and renames, each given as an argument naming its
+  kind, a baseline reference and a commit: `--removed <reference>=<commit>`
+  or `--renamed <reference>=<commit>`. They are printed in the report and
+  the full mapping, so the evidence a decision relies on is kept with it.
+- The local repository's history, to decide whether a named commit is
+  reachable and which paths it changes. A named commit the repository
+  does not hold is not reachable. Pull-request runs' head commits live on
+  branches a plain clone may not hold, so the operator fetches them, for
+  example `refs/pull/*/head`, before running the coverage check.
+- The inventory path, the ledger path, the repository and the saved
+  copies' root default to the committed inventory, the committed ledger,
+  the working repository and `.accelerator-measure/ci/`,
+  and can each be given, so every rule can be shown against fixtures.
+
+### The extended "Gate change" template
+
+This item extends the template in
+`meta/measurements/PP-1014-experiment-ledger.md` and its test. The
+template keeps **Gate** and **Replaced by**, and replaces the free-text
+**Baseline tests its replacements cover** with these fields, each a list
+with one item per line, every reference in the inventory's reference form.
+Beside each field the template states the field's item syntax and gives
+one example item; this item's plan fixes the syntax, and this item's
+first merge delivers the extended template and its test, ahead of the
+check, before any gate-change item writes an entry.
+
+- **Baseline references removed**: each reference the gate change stops
+  running, with the pipelines it stops running in, or all of them. A
+  reference removed from macOS only is its macOS reference.
+- **Baseline references replaced**: each reference its replacements
+  cover, with each replacement's leaf, OS and identity, and the pipelines
+  it is replaced in, or all of them.
+- **Lanes removed from a pipeline**: each lane the gate change stops
+  running in a pipeline, marked `every run`, or `some runs` for a lane
+  that pipeline runs only on some runs, such as a lane a pull request
+  skips by path. This only changes how the lane's count is compared; its
+  references must still run in another pipeline, or be listed under
+  "Baseline references removed" or "Baseline references replaced".
+- **Baseline checks removed**: each check it stops running, with the
+  pipelines or scheduled workflows it stops running in, or all of them.
+- **Baseline checks moved**: each check it moves, with every pipeline or
+  scheduled workflow, by file, and OS where it now runs.
+
+A field that does not apply holds `none`. The coverage check exits non-zero,
+naming the entry and the field, for an entry with a field missing, an
+item it cannot parse, a reference or check the inventory does not hold,
+or a replacement without its leaf, OS or identity.
+
+### What the coverage check decides
+
+- **Still runs.** A baseline reference still runs when a counted
+  pipeline run of the set ran its leaf on its OS and that lane's record
+  names its identity.
+- **Covered by a gate change.** A baseline reference listed under
+  "Baseline references replaced" is accounted for when every replacement
+  mapped to that reference is found by identity, in its leaf, on its OS,
+  in a counted run of each pipeline it is replaced in; each replacement
+  may be found in a different run. A reference replaced in one pipeline
+  only must also still run in the other. A reference listed under
+  "Baseline references removed" for every pipeline is accounted for by
+  that entry; one removed from one pipeline only must still run in the
+  other, and is listed as still running there, naming the entry.
+- **Removed or renamed by ordinary work.** A baseline reference named by
+  `--removed` or `--renamed` is accounted for when the commit is reachable from
+  the commit of a counted pipeline run in the set and not from the baseline
+  commit, and is not a CI change. A **CI change** is a commit that changes,
+  against its first parent, any path under the repository root's `.github/` or
+  `tasks/` directories, or the root `mise.toml`: the workflows, and the build
+  system that holds the task registrations, their CI wiring and its own
+  guards. The
+  coverage check rejects such a commit; recording the change as an approved gate
+  change in the ledger is its author's part. A renamed test's new identity is
+  not matched to its old reference.
+- **Missing.** Every other baseline reference is missing. It is reported
+  with its reference, the OSes its test was found on in the set, if any,
+  and the reason: not found; not reported in a run, with the tool's
+  reason; a replacement mapped to it not found in a pipeline the entry
+  replaces it in, naming the replacement, even where the reference still
+  runs in another pipeline;
+  or its named commit a CI change, not reachable from any counted
+  pipeline run's commit, or reachable from the baseline commit.
+- **macOS.** Because each OS is its own reference, a test found only on
+  ubuntu is missing on macOS unless a gate-change entry or a named
+  commit accounts for its macOS reference under the rules above. An entry
+  that removes or replaces it in pull requests only, as PP-1031 may,
+  leaves it required to run on macOS on `main`.
+- **Lane counts.** Each lane's count in each counted pipeline run is
+  compared with
+  its expected count for that run's pipeline. The expected count is the
+  baseline count, the lane's count in the baseline `main` run as PP-1027
+  records it, less every reference in the lane that a gate-change entry
+  removes from or replaces in that pipeline, or that `--removed`
+  accounts for; plus every distinct replacement identity that gate-change
+  entries map into the lane for that pipeline and that is not itself a
+  baseline reference.
+  For a lane only pull-request runs ran at the baseline, the baseline
+  count is its count in that lane's **baseline pull-request run**: the
+  pull-request run, one per such lane, that the amended PP-1027 names
+  for it (see Open Questions). A `--renamed` reference is
+  not subtracted, since the renamed test
+  still runs and still counts, so a rename that in fact removed a test
+  shows as a fallen count. A lane the pipeline ran at the baseline that
+  the run did not run counts zero, unless a gate-change entry lists it
+  under "Lanes removed from a pipeline" for that pipeline. A lane listed
+  `every run` is not compared in that pipeline; a lane listed `some runs`
+  is compared in each run of that pipeline that ran it. A lane whose
+  count is below its expected count is reported with the lane, its OS,
+  the run and both counts.
+- **Checks.** A baseline check still runs when a counted run, of either
+  pipeline it ran in at the baseline or of the scheduled workflow it ran
+  in, ran it on its OS. A check listed under "Baseline checks
+  removed" for everywhere it ran is accounted for by that entry; one
+  removed from some of them only must still run in another of them, and is
+  reported as still running there. A check listed under "Baseline checks
+  moved" is accounted for when, for every destination the entry names, a
+  counted run of that pipeline or scheduled workflow ran it on that
+  destination's OS; otherwise it is missing, naming each destination
+  where it was not found. A move to "a schedule plus `main`" thus needs
+  both. A check
+  the inventory marks as not run is reported as not run at the baseline
+  and never as missing. A scheduled-workflow check with no counted
+  scheduled run for it in the set is missing, with that reason.
 
 ### How it is run
 
-- A `measure:` task, kept out of `check`, `default` and every workflow
-  like the rest of the namespace, documented in `tasks/README.md` beside
-  "CI timing".
-- It reads only the committed inventory, the ledger and the runs' saved
-  copies or records, so it makes no API request beyond what
-  `measure:ci-run` already makes, and reports `API requests: <n>`.
-- It exits non-zero when any baseline test or check is missing or any
-  lane's count falls, and prints a report listing each with its reason.
-- It can print the full mapping, every baseline reference with where it
-  still runs or how it is accounted for, as the mapping the evidence cases
-  for PP-1018 and PP-1031 need, and as a versioned JSON document.
+- A `measure:` task, kept out of `check`, `default` and every GitHub
+  workflow
+  like the rest of the namespace, through the guard in
+  `tests/unit/tasks/test_workflows.py`, and documented in
+  `tasks/README.md` beside "CI timing".
+- Its only inputs are the inventory, the ledger, the named runs with
+  their saved copies, the named removals and renames, and the
+  repository's history. It reports `API requests: <n>`; with every copy
+  saved and `--offline`, it makes none, and with `--offline` and a copy
+  missing it exits non-zero naming the run.
+- It exits non-zero when any baseline reference or check is missing, any
+  lane's count falls, any gate-change entry is malformed, or a run's copy
+  is missing under `--offline`, and prints a report listing each with its
+  reason. Runs listed apart and checks not run at the baseline do not on
+  their own make it exit non-zero.
+- The task is `measure:check-coverage`. With `--mapping` it prints the
+  full mapping: every baseline reference and check once, with its
+  accounting, which is one of still runs, replaced by a gate change,
+  removed by a gate change, moved by a gate change, removed by a named
+  commit, renamed by a named commit, not run at the baseline or missing
+  with its reason. A reference or check a gate change removes from some
+  pipelines only, and that still runs in another, is still runs, naming
+  the entry; a reference a gate change replaces in some pipelines only,
+  whose replacements are found there and which still runs in another, is
+  replaced by a gate change, naming the entry and both. Each is printed with
+  the counted runs and OSes where it still runs or the entry or commit
+  that accounts for it. With `--json` it prints its output, the report
+  and, with `--mapping`, the mapping too, as one JSON document with
+  `schema_version: 1`, holding everything the text output prints.
 
 ### Out of scope
 
 - Recording the baseline inventory, which PP-1027 does.
 - Deciding or recording gate changes, which each gate-change item does in
   the ledger for the user's decision.
-- Running the check in CI; it stays operator-run, like the rest of the
+- Running the coverage check in CI; it stays operator-run, like the rest of the
   `measure:` namespace.
+- Preserving runs' saved copies past GitHub's log expiry.
 
 ## Acceptance Criteria
 
-- [ ] Given the baseline inventory and the records of the inventory's own
-      baseline `main` run, when the check runs, then it reports no
-      missing test, no missing check and no fallen lane count.
-- [ ] Given a record set in which one baseline test's identity is absent
-      from its lane on one of its OSes, with no gate change and no named
-      commit, then the check exits non-zero and lists that test's
-      reference and the OS it is missing on.
+Every criterion is shown against fixture inventories, ledgers, records
+and repositories, except the first, which uses the recorded baseline,
+and the criteria on the committed ledger template and on the task's
+documentation and registration.
+
+- [ ] With the saved copies of the runs below present, or their logs
+      still served by GitHub, given PP-1027's baseline inventory and the
+      records of runs named by `<run-id>/<attempt>` when the criterion is
+      shown: the baseline `main` run; a run of the scheduled workflow on
+      a commit containing the baseline commit, counted for every
+      scheduled-workflow check; and, if the inventory lists any lane or
+      check that only pull-request runs ran, a counted pull-request run
+      whose branch is based on the baseline commit and changes no test or
+      check; when the coverage check runs, then it lists no missing
+      reference, no missing check and no fallen lane count, lists each
+      check marked as not run as such, and exits 0. This criterion shows
+      the wiring to real data; the fixture criteria show the judgement.
+      Run with no path arguments, the coverage check reads the committed
+      inventory and ledger.
+- [ ] Given a fixture run set in which every baseline reference, check
+      and lane either still runs or is accounted for, by every kind of
+      accounting, then the coverage check reports nothing missing or fallen and
+      exits 0.
+- [ ] Given a record set in which one baseline reference's identity is absent
+      from its lane, with no gate change and no named commit, then the coverage
+      check lists that reference, with the reason not found and the OSes
+      its test was found on.
+- [ ] Given a counted pipeline run whose lane identities are recorded as not
+      reported, then each reference of that lane not found in another counted
+      pipeline run is reported missing, naming the lane and the tool's reason.
+      Given a counted pipeline run whose lane count is recorded as not reported,
+      then the lane is reported fallen in that run with the tool's reason. Given
+      a job whose OS or tasks are recorded as not reported, then nothing that
+      job ran is found in that run. Given a job whose lanes are recorded as
+      not reported, then no reference in them is found in that run; given
+      a step whose command is recorded as not reported, then no baseline
+      check identified by that command is found in that run.
+- [ ] Given a scheduled run whose commit does not contain the baseline
+      commit, then it is listed apart and accounts for no baseline check.
+- [ ] Given a pipeline run whose commit does not contain the baseline
+      commit, then it is listed apart and nothing in it is found.
 - [ ] Given a baseline test that ran on macOS and is found only on ubuntu
-      in the set, then it is reported missing on macOS, unless a ledger
-      gate change records its removal from macOS.
-- [ ] Given a ledger gate-change entry mapping a baseline reference to a
-      replacement leaf, OS and identity, when a record in the set names
-      that replacement, then the baseline test is accounted for and the
-      lane comparison applies the mapping; when no record names it, then
-      the baseline test is reported missing with the replacement it
-      expected.
-- [ ] Given a baseline test removed or renamed by a named commit that is
-      not a CI change, then it is reported accounted for, with that
-      commit; given the named commit is a CI change, or names no commit
-      reachable from the runs' commits, then the test is reported missing
-      with that reason.
-- [ ] Given a lane whose count falls below its baseline count after the
-      mappings and accounted removals are applied, then the check exits
-      non-zero and reports the lane, its OS, the run and both counts.
-- [ ] Given a non-test check the inventory lists that no record in the set
-      runs on its OS, with no gate change, then it is reported missing.
-- [ ] Given the full-mapping option, then every baseline reference is
-      printed once with where it still runs, or how it is accounted for,
-      and the same as a versioned JSON document.
-- [ ] Every finding comes from the CI timing tool's records, the committed
-      inventory and the ledger; no mapping is supplied by hand outside the
-      ledger.
+      in the set, then its macOS reference is reported missing, unless a
+      gate-change entry removes or replaces it in every pipeline, or a
+      named commit accounts for it; an entry removing or replacing it in
+      pull requests only does not account for it without a counted `main`
+      run on macOS.
+- [ ] Given a baseline reference found on its OS only in a run that does
+      not qualify, then it is reported missing, and the run is listed
+      apart with its reasons; given a test found on ubuntu only in a
+      pull-request run and on macOS only in a `main` run, then both its
+      references are reported as still running, each naming its run.
+- [ ] Given a gate-change entry removing a macOS reference from pull
+      requests only, then it is accounted for when a counted `main` run
+      ran it on macOS, and otherwise reported missing; and the expected
+      count of its lane falls by one for pull-request runs but not for
+      `main` runs.
+- [ ] Given a gate-change entry replacing a baseline reference with a
+      replacement leaf, OS and identity, when a counted record names that
+      replacement, then the reference is accounted for by that entry; when
+      none does, then the reference is reported missing, naming the
+      replacement it expected. Given a reference mapped to two
+      replacements found in different counted runs, then it is accounted
+      for; with one of them absent, it is missing, naming that one. Given
+      an entry replacing a reference in pull requests only and a counted
+      pull-request run naming the replacement, then the reference is
+      accounted for only if a counted `main` run also ran it, and the
+      replacement raises its own lane's expected count for pull-request
+      runs only.
+- [ ] Given `--removed` or `--renamed` naming a commit that is reachable
+      from a counted pipeline run's commit and not from the baseline
+      commit, and changes no path under the root `.github/` or `tasks/`
+      and not the root `mise.toml`, then the reference is reported
+      accounted for, with the commit and its kind; a commit changing only
+      a nested `mise.toml` or a `tasks/` directory below the root is not a
+      CI change. Given a named commit that changes such a path against its
+      first parent, including a merge commit, or is reachable only from a
+      run that does not count, or from no run, or is reachable from the
+      baseline commit, then the reference is reported missing with that
+      reason, and a `--removed` reference so rejected does not lower its
+      lane's expected count.
+- [ ] Given a lane with baseline count 10 and three separate gate-change
+      entries, each applying to every pipeline (one removing one of the
+      lane's references, one replacing another with a replacement in
+      another lane, and one replacing a reference of another lane with a
+      new replacement in this lane), with a `--removed` reference whose
+      named commit accounts for it and a `--renamed` reference, then the
+      expected count is 8 in either
+      pipeline: a counted pipeline run whose count for the lane is 8
+      passes, and one whose count is 7 is reported with the lane, its OS,
+      the run and both counts. Given two entries mapping the same new
+      replacement identity into the lane, it is added once; given a
+      replacement that is itself a baseline reference, it is not added.
+      Given a lane the inventory lists for pull requests only, with
+      baseline count N, a counted pull-request run counting N-1 is listed
+      as fallen.
+- [ ] Given a pull-request run that did not run a lane the pull-request
+      pipeline ran at the baseline, then the lane is reported at count
+      zero, unless a gate-change entry lists the lane under "Lanes removed
+      from a pipeline" for pull requests. Given the lane listed `some
+      runs`, a pull-request run that did not run it is not listed, and
+      one that ran it with a count below its expected count is. Given the
+      lane listed `every run`, a pull-request run that ran it with a lower
+      count is not listed.
+- [ ] Given a baseline check that no counted run of its pipelines or
+      workflow ran on its OS, with no gate change, then it is reported
+      missing. Given an entry removing it from everywhere it ran, then it
+      is accounted for by that entry; given an entry removing it from pull
+      requests only, then it is accounted for when a counted `main` run
+      ran it, and otherwise reported missing. Given an entry moving it to
+      a scheduled workflow, then
+      it is accounted for when a counted run of that workflow ran it, and
+      otherwise reported missing, naming where it was expected. Given a
+      check the inventory marks as not run and no run in the set runs it,
+      then it is reported as not run at the baseline. Given a baseline
+      check whose mise task now runs in a differently named job on the
+      same OS, then it still runs, naming the new job; given a check with
+      no mise task, then it is matched by its step command, and is
+      missing when that command differs in every counted run.
+- [ ] Given a scheduled run whose job running a check completed with a
+      failure, then that baseline check still runs; given one whose job did not
+      complete, then the run is listed apart and does not account for the
+      check; given a set with no counted scheduled run, then each
+      scheduled-workflow check is reported missing with that reason.
+- [ ] Given a gate-change entry with a field missing, an item the coverage check
+      cannot parse, a reference or check the inventory does not hold, or a
+      replacement without its leaf, OS or identity, then the coverage check
+      names the entry and the field. Given a ledger whose only gate-change
+      entry is the example extracted, at test time, from the committed
+      ledger's "Gate change" template, over a fixture inventory holding its
+      references and checks, then every field parses.
+- [ ] The coverage check exits non-zero for each missing reference or check,
+      fallen lane count, malformed gate-change entry, and run missing its
+      saved copy under `--offline`; a run set whose only other outcomes
+      are runs listed apart or checks not run at the baseline exits 0.
+- [ ] Given an entry moving a check from ubuntu to macOS, then it is
+      accounted for when a counted run ran it on macOS, and otherwise
+      reported missing, naming macOS; given an entry moving a check to a
+      scheduled workflow plus `main`, then it is missing unless counted
+      runs of both ran it; given a baseline check found only on an OS
+      other than its own, with no entry, then it is reported missing.
+- [ ] Given a scheduled run in which the job running check A completed
+      and the job running check B did not, then A still runs in that run,
+      and the run is listed apart for B with the job.
+- [ ] Given `--removed` naming a commit the repository does not hold, then
+      the reference is reported missing as not reachable; given a run
+      whose commit the repository does not hold, then the run is listed
+      apart with that reason.
+- [ ] Given complete saved copies of every run, none taken while a run
+      awaited an approval (such a copy is incomplete and the tool fetches
+      it again), and no `--offline`, then the coverage check
+      reports `API requests: 0`; given a run with no saved copy, then it
+      reads the run through the CI timing tool and reports the tool's
+      request count.
+- [ ] The ledger's "Gate change" template names Gate, Replaced by,
+      Baseline references removed, Baseline references replaced, Lanes
+      removed from a pipeline, Baseline checks removed and Baseline checks
+      moved, and `tests/unit/tasks/test_experiment_ledger.py` asserts them.
+- [ ] Given `--mapping`, then every baseline reference and check is
+      printed once with its accounting, and a fixture exercising every
+      kind of accounting shows each. With `--mapping --json`, the document
+      carries `schema_version: 1`, lists exactly the inventory's
+      references and checks, each once, with the same accounting as the
+      text mapping, and holds the same findings as the text report.
+      Given an entry removing a reference from pull requests only and a
+      counted `main` run that ran it, the mapping shows it as still runs,
+      naming that run and that entry. Given `--json` alone, over a fixture
+      with a missing reference, a fallen lane, a run listed apart and a
+      malformed entry, the document holds each, as the text report does,
+      and no mapping.
+- [ ] Given the saved copies of every run in the set and `--offline`,
+      then the coverage check completes and reports `API requests: 0`; given one
+      run with no saved copy and `--offline`, then it exits non-zero
+      naming that run and reports `API requests: 0`.
 - [ ] The task is documented in `tasks/README.md`, is reachable from
       neither `check`, `default` nor any workflow, and `mise run` exits 0.
 
+## Open Questions
+
+- **PP-1027's machine-readable output.** This item reads, in
+  machine-readable form, each lane's baseline count, the lanes each
+  pipeline runs per OS, and the checks, each check at this item's unit:
+  one per OS per mise task, or per step command where no task runs, not
+  per job. For a lane only pull-request runs ran at the baseline, it also
+  reads that lane's count and references, from a baseline pull-request
+  run. PP-1027 as drafted commits only the baseline tests from the `main`
+  run machine-readably, the rest in its index document, and still lists
+  no open question. PP-1027 is to be amended, with a criterion, before
+  its runs are recorded, and its description of this item updated to
+  cover checks; whoever coordinates PP-1014's children for the user (the
+  **coordinator**) owns that amendment. The question is resolved when
+  PP-1027's criteria name the file and fields for these data. Until
+  then, this item is blocked on the format, not only on the recorded
+  inventory. If PP-1027 records first, the coordinator reopens PP-1027
+  to extend its regeneration command, which rebuilds the inventory from
+  the saved copies, to emit these data, while the copies are saved
+  locally or GitHub still serves the logs, about 90 days after the
+  earliest baseline run, or once PP-1029 preserves the copies.
+
+The user settled the item's placement and the removal rule on
+2026-12-21. The two scope calls made in drafting, extending the ledger's
+"Gate change" template and covering the inventory's non-test checks,
+were accepted the same day. The definition of a CI change and the per-OS
+reference are settled in Requirements.
+
 ## Dependencies
 
-- Blocked by: PP-1027, the baseline inventory the check reads; PP-1020,
-  the CI timing tool whose records it reads.
-- Blocks: PP-1022 and PP-1024, the first gate changes to merge; PP-1018
-  and PP-1031, whose evidence cases need its mapping from every baseline
-  test to where it still runs.
-- PP-1015: the ledger's "Gate change" template is extended so its
-  mappings name baseline references and replacement identities that the
-  check reads.
+- Blocked by: PP-1027, the baseline inventory the coverage check reads,
+  in the amended format above; PP-1020, done, the CI timing tool whose
+  records it reads. Work against fixtures may start once PP-1027's
+  criteria name the file and fields, the event that resolves the open
+  question; only the first acceptance criterion needs the recorded
+  inventory.
+- Blocks: the first gate changes to merge, PP-1022 and PP-1024's gate
+  change moving policy checks to a schedule plus `main` (not its flake
+  fixes); and PP-1018 and PP-1031, whose evidence cases need its full
+  mapping. Each of them
+  writes its gate-change entry in the extended template, as does any gate
+  change proposed later.
+- Blocks, through its first merge, the extended template only: PP-1021
+  and PP-1030 if they change a lane or the step command of a check that
+  runs no mise task, and any gate change the stage loops propose (see
+  Coordination actions).
+- The inventory's reference form, the CI timing tool's identity rule in
+  `lanes.py`, and its record fields (each job's `os`, `tasks`, `steps`
+  and `lanes`, their not-reported reasons, and the run's
+  `qualification`) are a shared contract: a change to either side needs
+  this coverage check changed with it. PP-1018 is known to extend the
+  record.
+- PP-1024 and PP-1022 may move checks to a new scheduled workflow; a
+  "Baseline checks moved" item names it by file, so the coverage check
+  needs no change for it.
+- Used by, without blocking: the epic's coverage criterion at its close,
+  and the children that restructure jobs or test binaries, such as
+  PP-1021, PP-1030, PP-1040 and PP-1035. Any of them that merges before
+  this coverage check exists is checked with it when the epic closes.
+- PP-1015: owns the ledger and its template test, and is in progress.
+  This item makes the "Gate change" template extension; PP-1015, and any
+  item writing ledger entries while it is open, leaves that template as
+  it is.
+- PP-1029: the baseline runs' saved copies are gitignored under
+  `.accelerator-measure/ci/` in the workspace that recorded PP-1027, and
+  GitHub serves their logs for about 90 days after each run. The first
+  acceptance criterion reads those copies from a copies root given to
+  the coverage check, as `measure:ci-run`'s `--copies` is, or
+  re-fetches while GitHub still serves the logs, so it is to be shown
+  within about 90 days of the earliest baseline run unless PP-1029
+  preserves the copies. Its pull-request run, if one is needed, is pushed
+  for the purpose within that window.
+
+### Coordination actions
+
+The coordinator is to make these notes in other items, which this item
+may not edit; each is done when the named item carries the note.
+
+- **PP-1015**: this item owns the "Gate change" template's fields and
+  their test assertions.
+- **PP-1022, PP-1024, PP-1018, PP-1031**: their entries use the extended
+  fields.
+- **The stage loops (PP-1038, PP-1025, PP-1032, PP-1036)**, the epic's
+  per-stage improvement loops: a gate change one proposes waits on this
+  coverage check and writes its entry in the extended template.
+- **PP-1029**: its refinement adds the baseline runs and names PP-1027
+  and this item as depending on it.
+- **PP-1035, PP-1040**: either becomes blocked by this item if its
+  refinement skips tests on `main` or changes test identities.
+- **PP-1027**: the amendment in Open Questions, done when PP-1027's criteria
+  name the file and fields for these data, its pull-request-only lanes' baseline
+  pull-request runs, and its description of this item covers checks; before its
+  runs are recorded; and its list of tooling and precondition children that are
+  not improvements names this item, so this item's first merge may land inside
+  the baseline window.
+- **PP-1024**: when it is split, this item's block moves to the gate
+  change only.
+- **PP-1021, PP-1030**: changing a lane, or the step command of a check
+  that runs no mise task, needs a gate-change entry under this item's
+  unit, so such a change waits on this item's first merge, the extended
+  template.
+- **PP-1018**: its extension of the record keeps the shared contract
+  above.
 
 ## Assumptions
 
-- PP-1027's machine-readable test file and each record's lane identities
-  use the same identity rule, so a baseline reference can be matched to a
-  record's identity without translation.
-- A CI change can be recognised from the paths a commit touches, such as
-  `.github/workflows/` and the task registrations under `tasks/`.
+- PP-1027's references and each record's lane identities use the same
+  identity rule, so a baseline reference can be matched to a record's
+  identity without translation.
+- Fetching what a copy lacks uses the CI timing tool's `gh` login and
+  stays within the epic's budget of 1,000 GitHub API requests an hour.
 
 ## Technical Notes
 
-- `tasks/shared/ci_timing/lanes.py` and `record.py` hold the lane
-  identities and record format; `comparison.py` already compares lane
-  counts within a stratum.
-- The check needs only lane identities and OSes, so it may read records
-  of any stratum; qualification decides only which runs count.
+- `tasks/shared/ci_timing/record.py` holds the record format: each job's
+  `os`, `steps`, `tasks` and `lanes`, each lane's `leaf` and
+  `identities`, and the run's `head_sha`, `event` and `qualification`.
+  `lanes.py` builds lane identities; `comparison.py` already rebuilds
+  records from copies and compares lane counts within a stratum, an OS
+  and runner CPU count.
+- The coverage check applies no stratum filter of its own; a run with a macOS
+  job off 3 CPUs does not count because it does not qualify.
+- The tool's qualification gives a scheduled-workflow run the reason "no
+  required-checks gate", which is why scheduled runs are counted by the
+  completion of the job that runs each baseline check instead.
+- The ledger's "Gate change" section is empty, so extending the template
+  needs no migration of existing entries.
 
 ## Drafting Notes
 
-- Took a CI change to mean a commit touching a workflow, a task
-  registration or its CI wiring, or a gate, so that ordinary test
-  refactors count under the user's removal rule while CI changes must go
-  through the ledger.
-- Required the ledger's gate-change mapping to name references and
-  replacement identities explicitly, since the current template's free
-  text cannot be read by the check; the extension is part of this item.
-- Let a baseline test count as still running if it runs on either
-  pipeline, as the epic allows, while still requiring each of its
-  baseline OSes.
-- Included the inventory's non-test checks, since the epic's criterion
-  covers every test and check.
+- Took a CI change to mean a commit touching the root `.github/`,
+  `tasks/` or `mise.toml`, so that it is recognisable from paths alone and
+  ordinary test refactors count under the user's removal rule, while CI
+  changes must go through the ledger.
+- Required a named commit to come after the baseline commit and to be
+  reachable from a counted pipeline run's commit, so a commit that
+  predates the baseline
+  cannot account for a test.
+- Made the operator name a removal or a rename, and subtracted only
+  removals from the expected lane count, so a mislabelled removal still
+  shows as a fallen count.
+- Required the ledger's gate-change mapping to name references and replacement
+  identities explicitly, since the current template's free text cannot be read
+  by the coverage check, and let entries name the pipelines a removal applies
+  to, since PP-1018 and PP-1031 change pull requests only.
+- Let a baseline reference or check count as still running if it runs on
+  either pipeline, as the epic allows, while each OS is its own
+  reference.
+- Matched checks by mise task or command and OS, not job, since the epic
+  says splitting or merging jobs is not a gate change.
+- Judged scheduled-workflow checks against runs of that workflow in the
+  set, so that moving time-driven checks to a schedule (PP-1024) is
+  checked like any other move.
+- Kept the item whole rather than splitting commit classification and the
+  full mapping out: the removal rule is part of the epic's coverage
+  criterion that PP-1022 and PP-1024 rely on too, and the full mapping is
+  the same accounting printed in full.
 
 ## References
 
 - Source: `meta/work/PP-1014-get-fast-trustworthy-ci-feedback-across-the-whole-pipeline.md`
 - Related: PP-1027 (`meta/work/PP-1027-record-the-ci-baseline-inventory.md`),
   PP-1020 (`tasks/shared/ci_timing/`, `tasks/README.md` "CI timing"),
-  PP-1015 (`meta/measurements/PP-1014-experiment-ledger.md`), PP-1022,
-  PP-1024, PP-1018, PP-1031
+  PP-1015 (`meta/measurements/PP-1014-experiment-ledger.md`,
+  `tests/unit/tasks/test_experiment_ledger.py`), PP-1029, PP-1022,
+  PP-1024, PP-1018, PP-1031, PP-1021, PP-1030, PP-1040, PP-1035; each
+  under `meta/work/`
