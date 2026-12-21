@@ -244,7 +244,9 @@ Unchanged:
   judged job it skips is not green, so every such run would stop
   qualifying. Each must keep a `prerelease` job whose needs closure is
   the merge target and runs green on `main`, or change qualification
-  with it.
+  with it. A check added to `ci-passed` must also be added to
+  `prerelease`: a unit test fails while the gate needs a job outside the
+  prerelease's closure.
 - External: GitHub fails a pending approval after 30 days, so the
   evidence runs can be read provisionally only until mid-to-late January
   2027. Their provisional copies must be saved before then and kept

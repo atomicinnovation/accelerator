@@ -560,6 +560,30 @@ jobs:
         assert self.APPROVE not in merge_target.judged_names
         assert self.GATE not in merge_target.judged_names
 
+    def test_the_main_workflow_gate_needs_only_jobs_the_prerelease_needs(
+        self,
+    ):
+        workflow = Workflow.parse(
+            (REPO_ROOT / ".github/workflows/main.yml").read_text()
+        )
+        gate = workflow.required_checks_gate()
+        prerelease = workflow.prerelease()
+        assert gate is not None
+        assert prerelease is not None
+
+        beside_the_merge_target = set(gate.needs) - workflow.needs_closure(
+            prerelease
+        )
+
+        assert not beside_the_merge_target, (
+            f"ci-passed needs {sorted(beside_the_merge_target)}, which the "
+            "prerelease does not need. A main run is judged on every job "
+            "either needs, so such a check decides whether a main run "
+            "qualifies without being part of its merge target, and if it "
+            "does not run green on main (a pull-request-only check, say) no "
+            "main run qualifies. Add it to the prerelease's needs as well."
+        )
+
     def test_a_job_needed_only_through_another_need_is_judged(self):
         assert merge_target_of(
             self.NEEDED_THROUGH_ANOTHER,

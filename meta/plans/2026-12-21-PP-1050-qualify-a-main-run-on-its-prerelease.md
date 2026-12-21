@@ -748,6 +748,25 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Pinned by**:
   `test_qualification.py::TestAMainRun::test_a_failed_job_only_the_gate_needs_gives_a_red_result`
 
+### D6: A unit test holds `main.yml`'s gate needs inside the prerelease's closure
+
+- **Decided in**: PR #321 review (the coordinator's decision)
+- **Status**: active
+- **Alternatives**:
+  - rely on D5 alone (a gate-only check that does not run green on `main`
+    would silently stop every `main` run qualifying)
+  - let `main` runs judge the gate's needs only for completion (reopens
+    the path D5 closes)
+- **Why**: the merge target is the prerelease and what it needs. A check
+  `ci-passed` needs but the prerelease does not would decide `main`
+  qualification from outside the merge target, so the drift fails a unit
+  test that names the check and says why, before it reaches a `main` run.
+- **Cost**: adding a check to `ci-passed` means adding it to `prerelease`
+  too, or changing this rule.
+- **Enforced at**: `tests/unit/tasks/shared/ci_timing/test_qualification.py`
+  — `def test_the_main_workflow_gate_needs_only_jobs_the_prerelease_needs(`
+- **Pinned by**: the same test, against the live `.github/workflows/main.yml`
+
 ## References
 
 - Work item: `meta/work/PP-1050-qualify-a-main-run-on-its-prerelease-not-on-its-release.md`
