@@ -3234,11 +3234,15 @@ append-only; a changed decision is a new entry that supersedes the old.
   `MISE_TRUSTED_CONFIG_PATHS` to the gate's directory alone, and the
   install pins `main.yml`'s mise version. Trusting only the copied gate
   keeps the attempt's own `mise.toml` out of the gate, so neither the
-  guard nor the gate loosens.
+  guard nor the gate loosens. The version is a constant rather than read
+  from the pipeline because the guard judges an attempt against its own
+  `main.yml`: a version taken from there would let an attempt choose the
+  mise its gate runs, so the constant keeps it out of the attempt's reach
+  and a test keeps it equal to `main`'s.
 - **Cost**: the gate's mise version is a constant beside
   `VERIFIED_MISE_ACTION_REF`; a test fails when `main.yml` moves.
 - **Enforced at**: `tasks/ci_experiment/gate_job.py` — `MISE_TRUSTS_THE_GATE_DIRECTORY`, `GATE_MISE_VERSION`
-- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_gate_installs_its_tools_with_the_mise_main_uses`, `test_mise_trusts_the_directory_the_gate_writes_its_tools_to`; `tests/unit/tasks/ci_experiment/test_gate.py::test_the_gate_tools_resolve_where_the_gate_runs`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate_job.py::test_the_gate_installs_its_tools_with_the_mise_main_uses`, `test_mise_trusts_the_directory_the_gate_writes_its_tools_to`; `tests/unit/tasks/ci_experiment/test_gate.py::test_the_gate_tools_resolve_where_the_gate_runs` (run under `GATE_MISE_VERSION`, against a model of the pinned action's exports that fails when `VERIFIED_MISE_ACTION_REF` moves)
 
 ### D91: A gate that fails without a reason reached no verdict, a transient refusal
 
