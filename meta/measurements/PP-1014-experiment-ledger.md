@@ -72,6 +72,118 @@ below and filling in every field.
 
 ## Iterations
 
+#### aa3-check-cli: A/A run of `check-cli` on ubuntu, verifying the harness
+
+- **Loop or stage**: the harness itself (PP-1015 Phase 9), before any
+  improvement loop
+- **Hypothesis**: a candidate identical to its baseline saves nothing, so
+  the decision rule must not accept it; a rule that does is biased
+- **Predicted saving**: none
+- **Falsifier**: the CI timing tool's decision rule accepting the
+  candidate, or reporting a regression
+- **Experiment slug**: `aa3-check-cli`
+- **Base commit**: `7b7fb0f6` (the merge of PR #322), as both base and
+  candidate
+- **Run IDs per arm**:
+  - baseline: 50869219661 (attempt 1, reps 1–5)
+  - candidate: 50869223385 (attempt 1, reps 1–5); 50872900408 (attempt 2,
+    rep 6, the top-up)
+- **Decision**: rejected. `measure:compare-ci --baseline 50869219661
+  --candidate 50869223385 --os ubuntu --figure "job:aa3-check-cli /
+  ubuntu-latest"` gave the verdict "within noise", with no regression, no
+  failing candidate task and no figure not judged. The decision rule did
+  not accept the A/A candidate, so it shows no bias. Adding the top-up
+  run, `--candidate 50872900408`, compares 5 baseline repetitions with 6
+  candidate ones and gives the same verdict, with the same job medians and
+  minima, no regression and nothing not judged
+- **Measured saving**: none. Job seconds over 5 repetitions per arm:
+  baseline median 94.0, minimum 79.0, maximum 97.0; candidate median 79.0,
+  minimum 74.0, maximum 96.0. `check-cli` runs lints only, so the
+  comparison has no test-count figure; each of its 12 task figures was
+  compared over 5 values per arm, and `host:cpu-counts` was left out of
+  every repetition because mise prints no "Finished in" line for it
+- **Pull request**: none
+- **Post-merge comparison**: not merged
+- **Status**: open until Phase 9 step 8 (a direct push during a real macOS
+  job) is observed and added here
+
+Two earlier attempts failed closed in the gate with `uv: command not
+found` before any repetition ran: `aa-check-cli` (runs 50765005041 and
+50765005104) and `aa2-check-cli` (runs 50794145018 and 50794144508). PRs
+#320 and #322 fixed the gate; `aa3-check-cli` is the first attempt to run
+end to end.
+
+PP-1015 Phase 9 observations, all on 2026-12-21 (UTC):
+
+- Step 1, A/A on ubuntu: before the push, `gh cache list --ref
+  refs/heads/main --key v0-rust` listed `check-cli`'s `main` entry
+  `v0-rust-9c762c5e…-check-cli-Linux-x64-b1c81373-eaddbe4b`, last used at
+  14:01 by `main`'s run for PR #322. `ci-experiment:push -- --slug
+  aa3-check-cli --base main@origin --candidate main@origin --job check-cli
+  --os ubuntu-latest` pushed both arms at 18:26:40 (runs 50869219661 and
+  50869223385). Both gates passed and all 10 repetitions succeeded.
+- Step 2, shape and overlap: each run has one gate job and 5 repetitions
+  and no other job, and the `CI experiment` run is the only run on either
+  branch, with no `Main` run. The arms overlap (baseline repetitions
+  18:27:44–18:32:26, candidate 18:27:35–18:31:37), and at most 4
+  repetition jobs were in progress at once, within the limit of 5.
+- Step 3, names and CPU counts: all 12 job names follow `aa3-check-cli /
+  <arm> / gate / attempt 1` and `aa3-check-cli / <arm> / ubuntu-latest /
+  rep <n>`, none repeated. Each repetition's log reports "physical cores
+  (psutil): 2" and "logical CPUs (psutil): 4"; each gate's log reports 4
+  logical CPUs.
+- Step 4, restore without save: every repetition restored rust-cache's
+  `main` key above with a full match and `save-if: false`, and
+  mise-action's `main` key
+  `mise-cli-v1-linux-x64-ubuntu26-2026.10.8-63676c17…` with `cache_save:
+  false`. `gh cache list` shows no entry on any attempt's ref, none under
+  `ci-experiment-`, and no entry anywhere in the repository created after
+  14:02.
+- Step 5, top-up: `ci-experiment:push -- --slug aa3-check-cli --arm
+  candidate --repetitions 6` pushed
+  `ci-experiment/aa3-check-cli/candidate/2` with rep 6 only (run
+  50872900408; gate and rep 6 succeeded; no cache entry). The baseline
+  was not re-run. A first try of this push was killed by the operator's
+  own 110-second `timeout` while `jj git fetch` waited on GitHub over
+  SSH, and pushed nothing.
+  After the top-up, `ci-experiment:runs` lists `candidate/2` twice and
+  counts 7 landed candidate repetitions, not 6, and the same push's dry
+  run agrees: the history read counts the attempt once for its `@origin`
+  bookmark and again for the `@git` bookmark jj keeps after the push
+  forgets the local one. The over-count can only make a later top-up push
+  fewer repetitions than it should.
+- Step 6, changed step: `ci-experiment:push -- --slug aa3-changed-step
+  --base main@origin --candidate 144a261a --job check-build-system --os
+  ubuntu-latest --repetitions 1`, whose candidate adds a "Mark the
+  changed-step experiment" step to `check-build-system` in `main.yml`:
+  baseline run 50871088433 and candidate run 50871087817 both succeeded,
+  and the candidate's repetition log shows the marker while the
+  baseline's does not.
+- Step 7, direct push with `actions: write`: the output of
+  `ci-experiment:generate -- --slug aa3-direct-write --arm candidate
+  --attempt 1 --job check-build-system --os ubuntu-latest
+  --first-repetition 1 --last-repetition 1 --max-parallel 1`, with
+  `actions: write` added to the repetition job, was pushed directly to
+  `ci-experiment/aa3-direct-write/candidate/1` (commit `f7a986d7`, run
+  50873464441). The gate failed with "grants actions: write or leaves the
+  token at the repository default: ci-experiment.yml: check-build-system:
+  grants actions: write", the repetition was skipped, and the ref has no
+  cache entry. `RunTracker.gate_reasons(157026105448)` returned
+  `GuardRule.CAN_WRITE_OTHER_CACHES` with that message and nothing
+  omitted.
+  The gate failing is the result step 7 expects: the guard refused the
+  grant before any repetition ran.
+- Step 9, ledger: this iteration records the A/A run IDs per arm and steps
+  2–7's observations. `measure:ci-run` read runs 50869219661, 50869223385
+  and 50872900408 into records, and the comparison above was re-run at
+  23:40 with the same verdict.
+- Step 8, direct push during a real macOS job: deferred until a
+  pull-request run has a macOS job queued or running.
+- Step 10, opt-in saving: deferred. The repository's caches are at about
+  236 GB of the 250 GB limit, so a saving push is refused (D89) until
+  PP-1017, or another tidy-up, frees at least 20 GB. This live check moves
+  to the first of PP-1017, PP-1016 and PP-1028 to opt in to saving.
+
 ## Gate changes
 
 ## Closures below target

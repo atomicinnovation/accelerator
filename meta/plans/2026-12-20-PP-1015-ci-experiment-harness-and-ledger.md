@@ -1808,6 +1808,10 @@ pushes to `main`, approves an environment or runs a release job.
    `src/index.ts`), not to `working_directory`, so the gate directory
    `/home/runner/work/_temp/gate` that mise runs in and trusts holds no
    `mise.toml`. Steps 2–7 and 9 were not run.
+   The third attempt, after PR #322 (slug `aa3-check-cli`, base and
+   candidate `7b7fb0f6`, runs 50869219661 baseline and 50869223385
+   candidate), ran end to end; steps 1–7 and 9 are recorded in the
+   ledger's `aa3-check-cli` iteration (D98, D99).
 2. **Shape and overlap.** With `gh api` on each run's jobs, check: one gate
    job and 5 repetitions per run and no other job; no `Main` run on either
    branch; the arms overlap in time (neither arm's last repetition finishes
@@ -1850,12 +1854,15 @@ pushes to `main`, approves an environment or runs a release job.
 #### Automated Verification
 
 - [ ] Full local CI mirror passes after the ledger entry: `mise run`
+      Not yet run after the `aa3-check-cli` entry, which changes only
+      `meta/`.
 
 #### Manual Verification
 
 - [ ] Steps 1–9 each observed as described, with run IDs noted in the
-      ledger entry.
-- [ ] Step 10 done, or its deferral recorded.
+      ledger entry. Steps 1–7 and 9 are; step 8 waits for a pull-request
+      run with a macOS job queued or running.
+- [x] Step 10 done, or its deferral recorded.
 - [ ] PP-1015 moved to done.
 
 ---
@@ -3431,3 +3438,31 @@ append-only; a changed decision is a new entry that supersedes the old.
   would read the attempt's config; the tests below fail first.
 - **Enforced at**: `tasks/ci_experiment/gate_job.py` — `GATE_DIRECTORY = "${{ runner.temp }}/gate"`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_gate.py::test_mise_finds_no_config_between_the_gate_directory_and_the_root`, `test_the_gate_config_is_valid_and_trusted_by_its_path`; `tests/unit/tasks/ci_experiment/test_gate_job.py::test_no_gate_step_in_the_checkout_names_a_mise_config_file`, `test_mise_trusts_the_directory_the_gate_writes_its_tools_to`
+
+### D98: The A/A iteration runs under a fresh slug, `aa3-check-cli`
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: reuse the plan's `aa-check-cli`, or `aa2-check-cli`
+- **Why**: both earlier slugs hold failed-closed attempts whose ledger
+  history would mix with the A/A's; a fresh slug keeps the A/A's arms to
+  the runs that ran end to end, and steps 5–7 follow it with
+  `aa3-check-cli`, `aa3-changed-step` and `aa3-direct-write`.
+- **Cost**: the plan's step 5 command names `aa-check-cli`; the ledger
+  names the slug actually used.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `- **Experiment slug**: `aa3-check-cli``
+- **Pinned by**: the ledger's `aa3-check-cli` iteration
+
+### D99: The A/A is judged on the job figure named by slug and OS
+
+- **Decided in**: implementation
+- **Status**: active
+- **Alternatives**: name the figure `job:check-cli`, as `main.yml` does
+- **Why**: `measure:compare-ci` names an experiment's job by its slug and
+  OS with the arm removed, `job:aa3-check-cli / ubuntu-latest`, and
+  refuses `job:check-cli` as not a figure in the stratum; ubuntu runners
+  are not split by CPU count, so `--cpus` is not passed.
+- **Cost**: each experiment's figure names its slug, so the same job's
+  figures are not compared across experiments by name.
+- **Enforced at**: `meta/measurements/PP-1014-experiment-ledger.md` — `--candidate 50869223385 --os ubuntu --figure "job:aa3-check-cli /`
+- **Pinned by**: the ledger's `aa3-check-cli` iteration
