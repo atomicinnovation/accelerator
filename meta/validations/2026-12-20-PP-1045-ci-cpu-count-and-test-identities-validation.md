@@ -6,28 +6,23 @@ date: "2026-12-20T19:50:02+00:00"
 author: "Toby Clemson"
 producer: "validate-plan"
 status: "complete"
-result: "partial"
+result: "pass"
 target: "plan:2026-12-20-PP-1045-ci-cpu-count-and-test-identities"
 tags: ["build-system", "ci", "measurement"]
-last_updated: "2026-12-20T21:34:32+00:00"
+last_updated: "2026-12-21T00:57:51+00:00"
 last_updated_by: "Toby Clemson"
 schema_version: 1
 ---
 
 ## Validation Report: CI CPU-Count Reporting and Test-Lane Identities Implementation Plan
 
-All five phases are implemented and verified as far as they can be before
-merge. Phases 1–4 match the plan. Phase 5's pull-request checks (steps 1–4)
-hold on PR #314's green `Main` run `50676436259`. One success criterion is
-still open: Phase 5 step 5, which repeats the checks on the first `main` run
-after merge. The coordinator runs it after the merge, so it cannot be run
-yet. Step 6, closing the work item, follows it.
-
-The result is `partial` only because of that post-merge check. This skill
-sets the plan to `done` when the result is `pass`. Closing the plan before
-its last success criterion holds would be wrong, so the plan stays open.
-Once the post-merge check holds, re-validate to `pass`, which also marks the
-plan `done`.
+All five phases are implemented and verified. Phases 1–4 match the plan.
+Phase 5's pull-request checks (steps 1–4) hold on PR #314's green `Main`
+run `50676436259`, and the post-merge check (step 5) holds on the first
+`main` run after the merge, `50686327383` on merge commit `2022045a`. The
+work item is closed with the findings recorded (step 6). Every success
+criterion in the plan is ticked, so the result is `pass` and the plan is
+marked `done`.
 
 ### Implementation Status
 
@@ -35,7 +30,7 @@ plan `done`.
 ✓ Phase 2: Verify the reporters empirically and pin zero-tests detection - Fully implemented (with recorded deviation D6)
 ✓ Phase 3: Vitest and Playwright lanes name each test - Fully implemented (with recorded deviation D9)
 ✓ Phase 4: Each `test:unit:visualiser` pass is identifiable - Fully implemented
-⏳ Phase 5: Verify on CI and close - Steps 1–4 verified on the PR run. Step 5 (first post-merge `main` run, owned by the coordinator) and step 6 (close the work item) are outstanding.
+✓ Phase 5: Verify on CI and close - Steps 1–4 verified on the PR run, step 5 on the first post-merge `main` run, step 6 done (work item `done`, findings recorded).
 
 ### Automated Verification Results
 
@@ -50,6 +45,10 @@ plan `done`.
   `SUCCESS` or, for the push-only and approval-gated jobs, `SKIPPED`.
 ✓ Every Decision Log `Enforced at` path and `Pinned by` test exists, after
   the correction listed under Deviations.
+✓ `main` run `50686327383` (push of merge commit `2022045a`): all 24
+  completed jobs `success`, `Approve release` waiting as expected. The
+  only later `main` commit, `ed0d093c`, is a `[skip ci]` version bump
+  (version strings and `Cargo.lock`), so this run covers the merged code.
 
 ### Code Review Findings
 
@@ -87,6 +86,19 @@ plan `done`.
     (2697 → 2723). In both, the set differences are accounted for exactly
     by the tests the PR removes and adds.
 
+- Post-merge findings (run `50686327383`, recorded in the plan and work
+  item):
+  - All 24 completed jobs print exactly one `logical CPUs (psutil): <n>`
+    line, including the push-only `check-measure-harness` (ubuntu `4`,
+    macOS `3`), `assemble-runtime` (`4`), the four `smoke-runtime` legs
+    (linux-x64 `4`, linux-arm64 `4`, darwin-x64 `4`, darwin-arm64 `3`)
+    and `Create prerelease` (macOS `3`); `ci-passed` uses the shell form
+    (`4`). `approve-release`, `release`, `build-docs` and `deploy-docs`
+    had not started and are covered by the invariant.
+  - On all 44 lane instances, named = distinct = the summary run count,
+    and each lane's run and skipped counts equal the PR run's. The two
+    `test:integration:measure` legs are a guard that names no tests.
+
 #### Deviations from Plan:
 
 - D6 and D9, both recorded in the plan, are unchanged from the previous
@@ -117,20 +129,9 @@ plan `done`.
 
 ### Manual Testing Required:
 
-1. Post-merge (Phase 5 step 5, owned by the coordinator):
-  - [ ] On the first `main` run after PR #314 merges, every started job
-        prints `logical CPUs (psutil): <n>`. That includes the push-only
-        jobs `check-measure-harness`, `assemble-runtime`, `smoke-runtime`
-        and `prerelease`. Approval-gated jobs that don't start are recorded
-        as covered by the invariant.
-  - [ ] Step 3's name extraction holds on that run: named count = summary
-        run count for every `test:*` leaf.
-2. Close-out (Phase 5 step 6):
-  - [ ] Copy the Phase 5 findings onto the work item, tick its acceptance
-        criteria and move it to done via `accelerator:update-work-item`.
+None outstanding. The post-merge check and the close-out are done.
 
 ### Recommendations:
 
-- After merge, run Phase 5 step 5, tick its criterion in the plan and
-  re-run `validate-plan`. A `pass` result then sets the plan to `done`.
-  Then close the work item (step 6).
+- None. The plan is complete; PP-1020 can rely on the CPU-count line and
+  the per-lane test identities, minding the two log-reading caveats above.
