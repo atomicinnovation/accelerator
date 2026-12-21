@@ -19,7 +19,6 @@ from .cache_quota import (
     trim_to_quota,
 )
 from .design import CachePolicy, ExperimentDesign, default_max_parallel
-from .gate_reasons import GateFault, GateReason
 from .generator import experiment_workflow
 from .gh import run_gh
 from .history import ArmHistory
@@ -416,8 +415,8 @@ def _run_line(run: AttemptRun | None, run_tracker: RunTracking) -> str:
         return line
     try:
         reasons = run_tracker.gate_reasons(run.gate_job_id)
-    except GateReachedNoVerdictError:
-        return f"{line} {GateReason(GateFault.NO_VERDICT).title}"
+    except GateReachedNoVerdictError as no_verdict:
+        return f"{line} {no_verdict.reason.title}"
     return f"{line} {','.join(reason.title for reason, _ in reasons.reasons)}"
 
 

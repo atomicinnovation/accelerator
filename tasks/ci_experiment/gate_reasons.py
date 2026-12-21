@@ -48,6 +48,9 @@ class GateReason:
     def is_transient(self) -> bool:
         return not isinstance(self.member, GuardRule)
 
+    def described(self, detail: str) -> str:
+        return f"{self.title}: {detail}"
+
     def annotation(self, detail: str) -> Annotation:
         return Annotation(Severity.ERROR, self.title, f"{self.text}: {detail}")
 

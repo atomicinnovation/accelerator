@@ -54,7 +54,7 @@ class GateReasons:
 
     @property
     def described(self) -> str:
-        lines = [f"{reason.title}: {detail}" for reason, detail in self.reasons]
+        lines = [reason.described(detail) for reason, detail in self.reasons]
         if self.omitted:
             lines.append(f"and {self.omitted} more reasons GitHub did not keep")
         return "\n".join(lines)
@@ -80,11 +80,15 @@ class GateReachedNoVerdictError(TransientRefusalError):
         landed: Mapping[Arm, int] | None = None,
         resume: str | None = None,
     ) -> None:
-        no_verdict = GateReason(GateFault.NO_VERDICT)
+        self.reason = GateReason(GateFault.NO_VERDICT)
+        detail = (
+            f"the gate job {gate_job_id} failed without naming a reason, as "
+            "when its tools fail to install, it times out or the harness has "
+            "a defect; read the gate job's log before re-running, since a "
+            "harness defect fails every attempt the same way"
+        )
         super().__init__(
-            f"{no_verdict.title}: {no_verdict.text}: the gate job "
-            f"{gate_job_id} failed without naming a reason, as when its "
-            f"tools fail to install or it times out{_standing(landed, resume)}"
+            f"{self.reason.described(detail)}{_standing(landed, resume)}"
         )
 
 

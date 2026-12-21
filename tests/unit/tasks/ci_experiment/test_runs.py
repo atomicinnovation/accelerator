@@ -108,9 +108,18 @@ def test_a_failed_gate_with_no_recognised_annotation_reached_no_verdict():
         _tracker(api).gate_reasons(GATE_JOB)
 
     assert isinstance(failed.value, TransientRefusalError)
-    assert str(failed.value).startswith(
-        f"{GateFault.NO_VERDICT.name}: {GateFault.NO_VERDICT.value}"
+    assert failed.value.reason == GateReason(GateFault.NO_VERDICT)
+
+
+def test_no_verdict_says_to_read_the_gate_jobs_log_before_re_running():
+    message = str(GateReachedNoVerdictError(GATE_JOB))
+
+    assert message.startswith(
+        f"{GateFault.NO_VERDICT.name}: the gate job {GATE_JOB} failed "
+        "without naming a reason"
     )
+    assert "harness defect" in message
+    assert "read the gate job's log before re-running" in message
 
 
 def test_a_gate_annotation_titled_no_verdict_still_reached_no_verdict():

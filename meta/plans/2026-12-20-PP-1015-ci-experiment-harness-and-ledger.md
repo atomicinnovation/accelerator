@@ -3320,3 +3320,21 @@ append-only; a changed decision is a new entry that supersedes the old.
 - **Cost**: one member of the vocabulary is excluded from parsing by name.
 - **Enforced at**: `tasks/ci_experiment/gate_reasons.py` — `def is_inferred_by_the_harness(self) -> bool:`
 - **Pinned by**: `tests/unit/tasks/ci_experiment/test_annotations.py::test_no_verdict_is_inferred_by_the_harness_never_read_from_a_title`; `tests/unit/tasks/ci_experiment/test_runs.py::test_a_gate_annotation_titled_no_verdict_still_reached_no_verdict`
+
+### D95: `NO_VERDICT` tells the operator to read the gate job's log first
+
+- **Decided in**: PR #320 review
+- **Status**: active
+- **Alternatives**: make `NO_VERDICT` exit 1, so no retry loop repeats it
+- **Why**: D91 keeps exit 75, since a crash or a timeout clears by
+  re-running, but a harness defect or a base that predates a gate fix
+  fails every attempt the same way. The refusal now names that cause and
+  says to read the gate job's log before re-running, and the README's exit
+  codes say it can be deterministic. The error carries its `GateReason`,
+  so `runs` renders the same classification `runs.py` builds, and the
+  message is formatted by `GateReason.described`, as a rejection's reasons
+  are.
+- **Cost**: the remedy is still a person reading a log; nothing stops a
+  loop that ignores the message.
+- **Enforced at**: `tasks/ci_experiment/runs.py` — `self.reason = GateReason(GateFault.NO_VERDICT)`
+- **Pinned by**: `tests/unit/tasks/ci_experiment/test_runs.py::test_no_verdict_says_to_read_the_gate_jobs_log_before_re_running`, `test_a_failed_gate_with_no_recognised_annotation_reached_no_verdict`
